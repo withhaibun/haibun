@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build } from "esbuild";
 import { runInNewContext } from "node:vm";
-import { buildInMemory, ensureBuilt, lazyLoadsStatic, nodeEnvDefine, splitBundleRefusal, testsForChangedSources, type TBundle } from "./bundles.ts";
+import { buildInMemory, ensureBuilt, lazyLoadsStatic, nodeEnvDefine, splitBundleRefusal, testsForChangedSources, type TBundle, workerEntryRefusal } from "./bundles.ts";
 
 const DEV_MODE = join(import.meta.dirname, "../../../core/src/lib/domains/dev-mode.ts");
 
@@ -121,5 +121,23 @@ describe("a bundle that a test builds where a source changed", () => {
 	it("isn't one that loads chunks, as the page that a server serves does", async () => {
 		dir = mkdtempSync(join(tmpdir(), "ensured-"));
 		await expect(ensureBuilt(dir, [{ ...bundle, splitting: { chunkDir: "chunks" } }])).rejects.toThrow(splitBundleRefusal("build"));
+	});
+
+	it("holds the code of a worker, with what it imports, as the text its module returns, and states the worker's sources with its own", async () => {
+		dir = mkdtempSync(join(tmpdir(), "worker-source-"));
+		writeFileSync(join(dir, "tsconfig.json"), "{}");
+		writeFileSync(join(dir, "twice.ts"), "export const twice = (n: number): number => n * 2;\n");
+		writeFileSync(join(dir, "sum.worker.ts"), 'import { twice } from "./twice.ts";\nglobalThis.placed = twice(21);\n');
+		writeFileSync(join(dir, "sum.worker-source.ts"), 'const WORKER_ENTRY = "./sum.worker.ts";\nexport const workerSource = (): string => { throw new Error(WORKER_ENTRY); };\n');
+		writeFileSync(join(dir, "entry.ts"), 'import { workerSource } from "./sum.worker-source.ts";\nglobalThis.code = workerSource();\n');
+		const bundle = { entryPoints: [{ out: "entry", in: "entry.ts" }], outdir: "out", splitting: false as const, sourcemap: false };
+		const { metafile, outputs } = await buildInMemory(dir, bundle);
+		const page: { code?: string; placed?: number } = {};
+		new Function("globalThis", Object.values(outputs).join("\n"))(page);
+		new Function("globalThis", page.code ?? "")(page);
+		expect(page.placed).toBe(42);
+		expect(Object.keys(metafile.inputs)).toEqual(expect.arrayContaining(["sum.worker.ts", "twice.ts"]));
+		writeFileSync(join(dir, "sum.worker-source.ts"), 'export const workerSource = (): string => "";\n');
+		await expect(buildInMemory(dir, bundle)).rejects.toThrow(workerEntryRefusal(join(dir, "sum.worker-source.ts")));
 	});
 });

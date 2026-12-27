@@ -1,27 +1,24 @@
 /// <reference path="../../../force-deps.d.ts" />
 /**
- * Where the nodes go. A layout writes each node's x/y from the graph's own physics: the charge, collide, link and
- * cohesion forces configured in force-layout.ts, and honours the fx/fy pins a drag, a lane or a group sets. The
- * simulation is 2D: z is the time axis, assigned from data at each repaint, and physics never touches it.
+ * Where the nodes go: the x and y of each node from the forces force-layout.ts states for it. The simulation is 2D: z is the time
+ * axis, assigned from data at each repaint, and physics never touches it.
  *
  * The graph library runs the same simulation internally, which is why the force views' positions were only ever
  * available inside it. Running it here makes every view's positions the scene's own, computed before anything displays
- * them, so a renderer for another medium draws the force views too and the placing is testable without WebGL.
+ * them, so a renderer for another medium draws the force views too and the placing is testable without WebGL. It reads
+ * and returns arrays alone, so a page runs it in a worker (`adapters/layout.worker.ts`).
  */
-import { forceLink, forceManyBody, forceSimulation, type Simulation } from "d3-force-3d";
-import { ALPHA_DECAY, VELOCITY_DECAY } from "./layout-forces.js";
-import { configureForces, type ForceContext } from "./force-layout.js";
-import { linkEndId, type FGLink, type FGNode } from "../domains/graph-types.js";
+import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force-3d";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import type { TLayoutInput, TPlaces } from "../domains/layout.js";
 
-/** How a scene places its nodes. */
-export interface IGraphLayout {
-	/** Write x/y for every node, leaving pinned ones where they are pinned. */
-	place(nodes: FGNode[], links: FGLink[], opts: { damped: boolean }): void;
-}
-
+/** How strongly the collision force keeps chips apart. */
+const COLLIDE_STRENGTH = 0.9;
+const ALPHA_DECAY = 0.06;
+const VELOCITY_DECAY = 0.5;
 /** Heavy friction for a streamed clump: newcomers settle near their seeds instead of flying across the layout. */
 const DAMPED_VELOCITY_DECAY = 0.82;
-/** Total tick use for one placement, split by node count so a big graph cannot stall the main thread. */
+/** Total tick use for one placement, split by node count so a big graph is placed in a time a reader waits. */
 const PLACE_TICK_LIMIT = 40_000;
 /** A damped placement's tick count, newcomers only move a short way, so a long run doesn't improve the placement. */
 const DAMPED_TICKS = 40;
@@ -32,48 +29,45 @@ function placeTicksFor(nodeCount: number, damped: boolean): number {
 	return Math.max(30, Math.min(130, Math.round(PLACE_TICK_LIMIT / Math.max(nodeCount, 1))));
 }
 
-/**
- * The graph's own force placement. The three forces the library starts with are registered here for the same reason it
- * registers them, a link spring, repulsion between nodes, and a pull toward the centre, and configureForces then
- * applies this graph's physics on top, exactly as it applied them to the library's simulation.
- */
-export function forceLayout(ctx: ForceContext): IGraphLayout {
-	const sim: Simulation = forceSimulation().numDimensions(2).alphaDecay(ALPHA_DECAY);
-	sim.force(
-		"link",
-		forceLink().id((n: never) => (n as FGNode).id),
-	);
-	sim.force("charge", forceManyBody());
-	// The simulation doesn't add a centre force. d3-force-3d's forceCenter recentres z unconditionally, numDimensions(2) does not spare it:
-	// and z is the time axis, data-owned: the first placement shifted every node's depth by the cloud's z-mean, the
-	// camera framed the shifted cloud, and the next merge's re-assigned data z snapped the whole graph out of frame.
-	// Bounding the layout is already configureForces' containment (groupX/groupY pull free nodes to the origin), and
-	// d3 itself documents forceCenter's hard mean-translation as incompatible with those positioning forces.
-	sim.stop();
-	configureForces({ d3Force: (name: string, force?: unknown) => (force === undefined ? sim.force(name) : sim.force(name, force)) }, ctx);
+type TPlaced = { index: number; x: number; y: number; fx?: number; fy?: number };
+type TJoined = { index: number };
+type TDefaultStrength = (link: unknown, i: number, all: unknown[]) => number;
 
-	return {
-		place(nodes, links, opts) {
-			const { damped } = opts;
-			sim.velocityDecay(damped ? DAMPED_VELOCITY_DECAY : VELOCITY_DECAY);
-			sim.nodes(nodes);
-			const link = sim.force("link") as { links(l: unknown[]): unknown } | undefined;
-			// Resolve the ORIGINAL links' endpoints: d3's link force replaces each id with its node reference, and every
-			// consumer of these links, the tween, the library positioning its lines, reads endpoints from them. The
-			// library's forces are removed, so this is the one resolver. A link naming a node that is not in the set
-			// throws here, which is the defect it would be.
-			for (const l of links) {
-				l.source = linkEndId(l.source);
-				l.target = linkEndId(l.target);
-			}
-			link?.links(links);
-			// Every node pinned means the nodes can't move, the common streamed merge that only updates properties, so the
-			// synchronous tick loop is skipped and the main thread does only the link resolution the drawn lines need.
-			if (nodes.every((n) => n.fx !== undefined)) return;
-			sim.alpha(1);
-			const ticks = placeTicksFor(nodes.length, damped);
-			for (let i = 0; i < ticks; i++) sim.tick();
-			sim.stop();
-		},
-	};
+/** Returns `number`, and undefined where it isn't stated. */
+const stated = (number: number): number | undefined => (Number.isNaN(number) ? undefined : number);
+
+/** Places the nodes of `input` by its forces: a spring along each link, repulsion between nodes, room for each node's label, and a pull toward where each belongs. */
+// The simulation doesn't add a centre force: d3-force-3d's forceCenter moves every node by the mean of the cloud, which the pull toward the origin already bounds, and d3
+// itself documents that as incompatible with positioning forces.
+export function placeByForce(input: TLayoutInput): TPlaces {
+	const { at, held, toward, charge, radius, ends, length, spring, damped } = input;
+	const nodes = Array.from(charge, (_, i): TPlaced => {
+		const [fx, fy] = [stated(itemAt(held, 2 * i)), stated(itemAt(held, 2 * i + 1))];
+		return { index: i, x: fx ?? itemAt(at, 2 * i), y: fy ?? itemAt(at, 2 * i + 1), ...(fx !== undefined && { fx }), ...(fy !== undefined && { fy }) };
+	});
+	// A streamed merge that only updates properties holds every node, so nothing moves.
+	if (nodes.some(({ fx }) => fx === undefined)) {
+		const of =
+			(numbers: ArrayLike<number>, stride = 1, offset = 0) =>
+			(item: unknown) =>
+				itemAt(numbers, (item as TJoined).index * stride + offset);
+		const link = forceLink(Array.from(length, (_, i) => ({ source: itemAt(ends, 2 * i), target: itemAt(ends, 2 * i + 1) })));
+		const byEnds = link.strength() as TDefaultStrength;
+		link.strength((l: unknown, i: number, all: unknown[]) => stated(itemAt(spring, i)) ?? byEnds(l, i, all));
+		link.distance(of(length));
+		const body = forceManyBody();
+		body.strength(of(charge));
+		const sim = forceSimulation(nodes)
+			.numDimensions(2)
+			.stop()
+			.alphaDecay(ALPHA_DECAY)
+			.velocityDecay(damped ? DAMPED_VELOCITY_DECAY : VELOCITY_DECAY)
+			.force("link", link)
+			.force("charge", body)
+			.force("collide", forceCollide().radius(of(radius)).strength(COLLIDE_STRENGTH))
+			.force("groupX", forceX(of(toward, 3)).strength(of(toward, 3, 2)))
+			.force("groupY", forceY(of(toward, 3, 1)).strength(of(toward, 3, 2)));
+		sim.tick(placeTicksFor(nodes.length, damped));
+	}
+	return Float64Array.from(nodes.flatMap(({ x, y }) => [x, y]));
 }

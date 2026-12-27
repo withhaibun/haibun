@@ -6,18 +6,19 @@
 import { EFFECT_MS, easeInOutCubic } from "../domains/effects.js";
 import { reportFailure } from "../../controllers/client-log-controller.js";
 import { pageClock } from "../../root.js";
-import { graphEngine, graphFrameLoop, graphFrameTime } from "../root.js";
+import { graphEngine, graphFrameLoop, graphFrameTime, graphLayout } from "../root.js";
 import { FrameScheduler } from "../machines/frame-scheduler.js";
 import { LightTween } from "../machines/light-tween.js";
 import { LayoutTween } from "../machines/layout-tween.js";
 import { DataPipeline, type DataPipelineDeps } from "../pipelines/data-pipeline.js";
 import type { TClock } from "../../ports.js";
-import type { TGraphEngine, TGraphFrameLoop, TGraphFrameTime } from "../ports.js";
+import type { IGraphLayout, TGraphEngine, TGraphFrameLoop, TGraphFrameTime } from "../ports.js";
 import type { TAframeScene } from "../adapters/frame-loop.js";
 import type { TFenceGl } from "../adapters/frame-time.js";
 
 export class SceneController {
 	readonly engine: TGraphEngine = graphEngine();
+	readonly layout: IGraphLayout = graphLayout();
 	readonly frame = new FrameScheduler((name, err) => reportFailure("polymorphic-frame", `the frame job "${name}" failed and is disabled`, err));
 	readonly tween = new LayoutTween(EFFECT_MS.move, easeInOutCubic);
 

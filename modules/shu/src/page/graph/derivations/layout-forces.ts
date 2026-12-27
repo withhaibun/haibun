@@ -1,10 +1,6 @@
-/// <reference path="../../../force-deps.d.ts" />
 /**
- * Graph layout physics as pure d3-force config: the charge/collide/link constants and the sprite-sized collision
- * force. The same forces register on a paint's live simulation and on a raw forceSimulation, so layout stability is
- * one source of truth (e.g. "feeding a new node must not move the existing ones").
+ * The numbers of the graph's layout: how strongly its nodes repel, how long its links are, how far a view draws a node to its place, and the room a node's label takes.
  */
-import { forceCollide } from "d3-force-3d";
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
 
 export const CHARGE = -90;
@@ -25,9 +21,6 @@ export const PINNED_STRENGTH = 0.35; // the positional-force strength a pinned v
 // World-unit gaps the layered (td/lr) solver leaves between ranks (flow axis) and between siblings (cross axis).
 export const LAYERED_RANK_GAP = 40;
 export const LAYERED_SIBLING_GAP = 16;
-const COLLIDE_STRENGTH = 0.9;
-export const ALPHA_DECAY = 0.06;
-export const VELOCITY_DECAY = 0.5;
 /** Text and strokes on a node chip, dark on the light type-colour fill. */
 export const NODE_TEXT_COLOR = "#000000";
 
@@ -59,10 +52,3 @@ export const labelHalfWidth = (label: string, isCluster = false): number => {
 
 /** A node chip's half-width, which the collision force keeps chips apart by. */
 export const collideRadius = (n: LayoutNode): number => labelHalfWidth(n.name, n.isCluster);
-
-/** Sprite-sized collision force: the exact force the browser sim and a headless test both register. A node `onLane` places on a
- *  lane view's lane doesn't collide: the lanes keep the marks apart, and a label's width would push a mark off its lane. */
-export const collideForce = (onLane: (n: unknown) => boolean = () => false) =>
-	forceCollide()
-		.radius((n: unknown) => (onLane(n) ? 0 : collideRadius(n as LayoutNode)))
-		.strength(COLLIDE_STRENGTH);

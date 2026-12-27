@@ -9,6 +9,7 @@ import type { Vec3 } from "./components/enclosure.js";
 import type { TIntervalInput, TIntervalModel } from "./derivations/interval-model.js";
 import type { NodeMark } from "./domains/graph-scene.js";
 import type { FGLink, FGNode, TEdgeRoute, TExtent, XYZ } from "./domains/graph-types.js";
+import type { TLayoutInput, TPlaces } from "./domains/layout.js";
 import type { TAxisLegend, TBarDrop, TModePlace, TSpatialSurfaceKind, TViewForces } from "./domains/scene-mode.js";
 import type { FrameMove, ReframeMode } from "./domains/views.js";
 import type { TScreenAxes } from "./machines/camera.js";
@@ -24,6 +25,13 @@ export type TGraphRenderer = {
 	/** The node shapes changed kind (a chip became a bar), not just their places. */
 	rebuildNodes(): void;
 };
+
+/** Where the nodes go: returns the x and y of each node of `input`, which hands its arrays over. */
+export interface IGraphLayout {
+	place(input: TLayoutInput): Promise<TPlaces>;
+	/** Ends a placement that is computed now, whose result is never returned. */
+	dispose(): void;
+}
 
 /** What each layout of the graph decides. The scene holds the drawing and one mode (`components/scene-mode.ts`), and asks the mode. */
 // C-DECISION: a mode doesn't state which layout it is, so nothing that holds one can test it. What differs between layouts is a member here.

@@ -48,7 +48,8 @@ export type TRepaintDeps = {
 	groupAnchors: (nodes: FGNode[]) => void;
 	/** Pins the nodes already placed across a data feed; the pins release at the next engine stop. */
 	pinPlaced: (existing: ReadonlySet<string>, nodes: FGNode[]) => void;
-	place: (nodes: FGNode[], links: FGLink[], damped: boolean) => void;
+	/** Places the nodes, which stay where they are until it has. */
+	place: (nodes: FGNode[], links: FGLink[], damped: boolean) => Promise<void>;
 	settle: () => void;
 	draw: (nodes: FGNode[], links: FGLink[]) => void;
 	markDirty: (cause: TWakeCause) => void;
@@ -64,12 +65,14 @@ export class RepaintController {
 	#layoutTimer?: () => void;
 	#modelHash?: number;
 	#inputHash?: number;
+	/** Whether the nodes are being placed. The scene repaints for a later change once they are. */
+	#placing = false;
 
 	constructor(private readonly deps: TRepaintDeps) {}
 
-	/** Whether a repaint or a relayout is scheduled. */
+	/** Whether a repaint or a relayout is scheduled, or places its nodes. */
 	get pending(): boolean {
-		return this.#dataTimer !== undefined || this.#layoutTimer !== undefined;
+		return this.#placing || this.#dataTimer !== undefined || this.#layoutTimer !== undefined;
 	}
 
 	/** Whether a layout change is scheduled, whose way the nodes then take. */
@@ -114,7 +117,7 @@ export class RepaintController {
 		const d = this.deps;
 		// The scene boots asynchronously; a model set before it can draw data retries here until it can.
 		// A tween or an active drag owns the layout, so a merge waits: it would re-place under the drag and overwrite the dragged bar's z.
-		if (!d.canFeed() || d.layoutHeld()) return this.scheduleData();
+		if (!d.canFeed() || d.layoutHeld() || this.#placing) return this.scheduleData();
 		// A batch that leaves the scene's inputs as they were doesn't build a model; a pending shape rebuild still feeds.
 		const inputHash = d.inputHash();
 		if (inputHash === this.#inputHash && !d.rebuildPending()) return;
@@ -136,18 +139,36 @@ export class RepaintController {
 		d.pinPlaced(existing, nodes);
 		// Place before the feed: the placed nodes are pinned, so only newcomers move, from their seeds, damped. The first feed
 		// places from scratch and rests at equilibrium, so a later focus pass moves an at-rest layout by zero.
-		d.place(nodes, links, !firstFeed && !d.reducedMotion());
-		d.settle();
-		if (d.rebuildPending()) d.rebuildNodes();
-		d.draw(nodes, links);
-		d.afterFeed(freshLinks);
+		this.#place(nodes, links, !firstFeed && !d.reducedMotion(), () => {
+			d.markDirty("data");
+			d.settle();
+			if (d.rebuildPending()) d.rebuildNodes();
+			d.draw(nodes, links);
+			d.afterFeed(freshLinks);
+		});
 	}
 
-	/** A layout change: rebuild the model, solve the final layout off-screen, then glide every surviving node from where it is to
+	/** Places the nodes, and then draws them by `draw`. A layout that fails is an error of the page, which leaves the graph as it was drawn and has the next repaint feed it whole. */
+	#place(nodes: FGNode[], links: FGLink[], damped: boolean, draw: () => void): void {
+		this.#placing = true;
+		this.deps
+			.place(nodes, links, damped)
+			.finally(() => {
+				this.#placing = false;
+			})
+			.then(draw)
+			.catch((cause: unknown) => {
+				[this.#inputHash, this.#modelHash] = [undefined, undefined];
+				reportError(cause);
+			});
+	}
+
+	/** A layout change: rebuild the model, solve the final layout apart from the page, then glide every surviving node from where it is to
 	 *  where it lands over one eased tween, without physics moving the nodes. A new node appears at its target. */
 	repaintLayout(): void {
 		const d = this.deps;
 		if (!d.canFeed()) return;
+		if (this.#placing) return this.scheduleLayout();
 		d.resetForLayout(); // a layout change moves everything: the parked positions and the link objects are stale
 		// A model without a node to lay out, such as a persisted grouping restored before any data, doesn't run an empty solve,
 		// whose engine stop would consume the one-time initial warmup on which the first real feed relies.
@@ -162,9 +183,10 @@ export class RepaintController {
 		this.#modelHash = d.hashModel(nodes, links);
 		this.#inputHash = d.inputHash();
 		d.fed(links);
-		d.place(nodes, links, false);
-		d.beginTween(from, nodes);
-		if (d.rebuildPending()) d.rebuildNodes(); // chip and box on a view switch, or resized gantt bars
-		d.draw(nodes, links);
+		this.#place(nodes, links, false, () => {
+			d.beginTween(from, nodes);
+			if (d.rebuildPending()) d.rebuildNodes(); // chip and box on a view switch, or resized gantt bars
+			d.draw(nodes, links);
+		});
 	}
 }

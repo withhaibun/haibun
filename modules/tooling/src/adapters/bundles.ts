@@ -213,6 +213,44 @@ export const lazyLoadsStatic: Plugin = {
 	},
 };
 
+/** The plugin that writes a build's files, which a build within another doesn't. */
+const WRITES_BESIDE = "write-files-and-metafile";
+/** A module that stands for the code of a worker, and the path it states of the worker's entry, from itself. */
+const [WORKER_SOURCE, WORKER_ENTRY] = [/[\\/][\w-]+\.worker-source\.[jt]s$/, /WORKER_ENTRY = "([^"]+)"/];
+/** The refusal of a module named for a worker's code that doesn't state which worker. */
+export const workerEntryRefusal = (path: string): string =>
+	`${path} doesn't state the worker it holds the code of. Declare WORKER_ENTRY in it, the path of the worker's entry from it.`;
+
+/** Writes the code of a worker, with what it imports, as the text that the module standing for it returns, so a bundle starts the worker from the text it holds, wherever the page was opened from. The
+ *  build's metafile states each source the worker read, as it does the bundle's own. */
+export const workerSources: Plugin = {
+	name: "worker-sources",
+	setup(builder) {
+		const read: Metafile["inputs"][] = [];
+		builder.onLoad({ filter: WORKER_SOURCE }, async ({ path }) => {
+			const entry = WORKER_ENTRY.exec(readFileSync(path, "utf8"))?.[1];
+			if (entry === undefined) return { errors: [{ text: workerEntryRefusal(path) }] };
+			const { absWorkingDir, tsconfig, target, minify, conditions, define, plugins } = builder.initialOptions;
+			const own = { absWorkingDir, tsconfig, target, minify, conditions, define, plugins: plugins?.filter(({ name }) => name !== WRITES_BESIDE) };
+			const { metafile, outputFiles, errors } = await build({
+				...own,
+				entryPoints: [join(dirname(path), entry)],
+				bundle: true,
+				format: "iife",
+				platform: "browser",
+				write: false,
+				metafile: true,
+			});
+			read.push(metafile.inputs);
+			const watchFiles = Object.keys(metafile.inputs).map((input) => resolve(absWorkingDir ?? ".", input));
+			return { errors, contents: `export const workerSource = () => ${JSON.stringify(outputFiles.map(({ text }) => text).join(""))};`, loader: "js", watchFiles };
+		});
+		builder.onEnd(({ metafile }) => {
+			if (metafile !== undefined) for (const inputs of read) metafile.inputs = { ...inputs, ...metafile.inputs };
+		});
+	},
+};
+
 const [PRODUCTION, DEVELOPMENT] = ["production", "development"];
 
 /** Carries the build's NODE_ENV into a bundle: production where the process that builds states it, and development for every other value, as core's `isDev` reads it. A bundle that a test builds is
@@ -246,6 +284,7 @@ const bundleOptions = (root: string, bundle: TBundle): BuildOptions & { metafile
 		gzipAlone,
 		decodeAlone,
 		nothingFromElsewhere,
+		workerSources,
 		...(bundle.splitting === false ? [lazyLoadsStatic] : []),
 	],
 	metafile: true,
@@ -268,7 +307,7 @@ export function besideFiles(root: string, bundle: TBundle): Record<string, strin
 
 /** The plugin that writes a build's metafile, its declared files and its copied files beside its outputs. */
 const writesBeside = (root: string, bundle: TBundle): Plugin => ({
-	name: "write-files-and-metafile",
+	name: WRITES_BESIDE,
 	setup(builder) {
 		builder.onEnd(({ metafile }) => {
 			if (metafile === undefined) return;

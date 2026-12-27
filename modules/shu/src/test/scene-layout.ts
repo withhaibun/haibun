@@ -11,7 +11,8 @@ import { DataPipeline } from "../page/graph/pipelines/data-pipeline.js";
 import { sceneModes } from "../page/graph/components/scene-mode.js";
 import { visibleGraphModel } from "../page/graph/derivations/scene-data.js";
 import { intervalNodesOf, type TIntervalNode } from "../page/graph/derivations/interval-model.js";
-import { forceLayout } from "../page/graph/derivations/polymorphic-layout.js";
+import { layoutInput, placeAt } from "../page/graph/derivations/force-layout.js";
+import { placeByForce } from "../page/graph/derivations/polymorphic-layout.js";
 import { ENCLOSURE_PAD, GROUP_GAP, groupBounds, groupKeyOf, shelfPack, type GroupAnchor, type GroupBox, type GroupKeyMode } from "../page/graph/derivations/grouping.js";
 import { groupCellSize } from "../page/graph/derivations/group-grid.js";
 import { drawnSummaryOf } from "../page/graph/derivations/effort-forecast.js";
@@ -306,11 +307,8 @@ export class SceneLayout {
 
 	#place(nodes: FGNode[], links: FGLink[], damped: boolean): void {
 		const grouped = this.#effective().grouped;
-		forceLayout({ grouped, groupBy: this.options.groupBy, anchors: this.#anchors, nodeMap: this.pipeline.nodeMap, lanePlacement: (id) => this.mode.placeOf(id) }).place(
-			nodes,
-			links,
-			{ damped },
-		);
+		const context = { grouped, groupBy: this.options.groupBy, anchors: this.#anchors, lanePlacement: (id: string) => this.mode.placeOf(id) };
+		placeAt(nodes, placeByForce(layoutInput(nodes, links, context, damped)));
 	}
 
 	#recomputeGroupAnchors(nodes: FGNode[]): void {

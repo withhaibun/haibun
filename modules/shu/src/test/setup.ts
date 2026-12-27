@@ -208,7 +208,8 @@ function servingThePage(artifact: (url: string, init?: RequestInit) => Response,
 		const answer = site();
 		return answer !== undefined && route.startsWith(RPC_ROUTE) ? answeringTheHandshake(callsOf(answer))(route, init) : through(url, init);
 	}) as typeof fetch;
-	URL.createObjectURL = () => "blob:artifact";
+	// A page starts a worker from the address of its code, which stays its own.
+	URL.createObjectURL = (held) => (held instanceof Blob && held.type === MEDIA_TYPE.javascript ? objectUrl.call(URL, held) : "blob:artifact");
 	return () => {
 		globalThis.fetch = through;
 		URL.createObjectURL = objectUrl;

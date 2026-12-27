@@ -99,7 +99,7 @@ import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { GRAPH_EXPANSION_BLIP, GRAPH_FRAMING_BLIP, GRAPH_MORPH_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, drawnK, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
-import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
+import { type ForceContext, layoutInput, placeAt } from "../derivations/force-layout.js";
 import { markHalfExtent } from "./node-shapes.js";
 import { scaledExtent } from "../derivations/grouping.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
@@ -710,7 +710,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				}
 			}
 		},
-		place: (nodes, links, damped) => this.layoutForFeed().place(nodes, links, { damped }),
+		place: (nodes, links, damped) => this.placeNodes(nodes, links, damped),
 		settle: () => this.#parts.engine.settle(),
 		draw: (nodes, links) => this.renderer?.draw({ nodes, links }),
 		markDirty: (cause) => this.markDirty(cause),
@@ -1000,6 +1000,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.#spatial.clear();
 			this.marks.dispose();
 			this.labels.dispose();
+			this.#parts.layout.dispose();
 			this.enclosureCtl.dispose(); // boxes + the shared unit geometries (the gantt ghost reuses unitEdges but never disposes it)
 			// Release the scene's WebGL context deterministically: a context otherwise frees only at GC, and past the
 			// browser's concurrent-context cap the OLDEST context is silently lost, closed views must never be able to
@@ -1172,24 +1173,16 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.dispatchEvent(new CustomEvent<TGraphEdgeChosen>(GRAPH_SCENE_EVENT.EDGE_CHOSEN, { detail, bubbles: true, composed: true }));
 	}
 
-	/**
-	 * The scene's own placement for this feed. A fresh layout each time, because d3 caches each force's accessor at
-	 * initialize: the anchors and lane targets refresh only through re-registration. z is assigned from data in
-	 * toGraphData: the time axis in gantt, the recorded-time depth otherwise.
-	 */
-	private layoutForFeed(): IGraphLayout {
-		return forceLayout({
-			grouped: this.groupingActive(),
-			groupBy: this.groupBy,
-			anchors: this.enclosureCtl.anchors,
-			nodeMap: this.nodeMap,
-			lanePlacement: (id) => this.mode.placeOf(id),
-		});
+	/** Places the nodes in the scene's own layout, by the group anchors and the lane targets as they are now. z is assigned from data in
+	 *  toGraphData: the time axis in gantt, the recorded-time depth otherwise. */
+	private async placeNodes(nodes: FGNode[], links: FGLink[], damped: boolean): Promise<void> {
+		const context: ForceContext = { grouped: this.groupingActive(), groupBy: this.groupBy, anchors: this.enclosureCtl.anchors, lanePlacement: (id) => this.mode.placeOf(id) };
+		placeAt(nodes, await this.#parts.layout.place(layoutInput(nodes, links, context, damped)));
 	}
 
 	/**
 	 * Remove the library simulation's forces, so its ticks only move sprites: a pinned node tracks its pin, an unpinned
-	 * one doesn't have velocity and stays put. The layout places the nodes before the feed (layoutForFeed), never the
+	 * one doesn't have velocity and stays put. The layout places the nodes before the feed (placeNodes), never the
 	 * library: which is what lets any renderer display the same positions.
 	 */
 	private removeLibraryForces(): void {
