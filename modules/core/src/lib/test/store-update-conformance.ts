@@ -14,12 +14,15 @@ import { noteDomainDefinition } from "../domains/note-domain.js";
 import { principalDomainDefinition } from "../domains/resource-domains.js";
 import { influenceDomainDefinition } from "../records/domains/influence.js";
 import { updates as foreignActivities } from "../records/updates/outside-activities.js";
+import { EARL_LABEL, EARL_MODE, earlDomainDefinitions, TEST_CASE_KIND, waypointTestCase } from "../domains/earl.js";
+import { FEATURE_TEST_SEPARATOR, featureTestId } from "../records/domains/suite.js";
+import { updates as featureTests } from "../records/updates/feature-tests.js";
 import { updates as featureTraces } from "../records/updates/feature-traces.js";
 import { updates as stepRequests } from "../records/updates/step-request.js";
 import { aStepRecord } from "./actuality-records.js";
 import { OK, Origin, RECORDED_STATUS } from "../domains/protocol.js";
 import { deriveNamingDomains, mapDefinitionsToDomains, refDomainKey } from "../domains/domains.js";
-import { readerAt, runInCall } from "../domains/capability-context.js";
+import { readerAt, runInCall, runAsInstance } from "../domains/capability-context.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { StepArguments } from "../steps/pipelines/populate-action-args.js";
@@ -642,6 +645,36 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 			const read = await held(NOTE_LABEL, note);
 			expect(referencedNames(read[LinkRelations.WAS_GENERATED_BY.rel])).toEqual([{ label: OUTSIDE_ACTIVITY_LABEL, id: step }]);
 			expect(read.seqPath, "a link that reaches steps alone keeps the name, which opens the activity").toBe(feature);
+			await close();
+		});
+
+		it("are the test cases of features, each named by its config, its file and its name, with each assertion's link to it, and no test case of another kind", async () => {
+			const { opens } = await kept();
+			const [{ from }] = featureTests as [TRecordUpdate];
+			const [config, path, name] = ["suite/tests/config.json", "/features/a.feature.ts", "First of #2"];
+			const id = featureTestId({ config, path, name });
+			const earlier = `${config}${FEATURE_TEST_SEPARATOR}${path}`;
+			const waypoint = waypointTestCase("Opened");
+			const types = [seqPathDomainDefinition, principalDomainDefinition, influenceDomainDefinition, ...TRACE_RECORD_DOMAINS];
+			const others = earlDomainDefinitions.filter(({ topology }) => topology?.persistedAs !== EARL_LABEL.testCase);
+			const quiet = () => undefined;
+			const before = await opens(
+				[{ ...earlDomainDefinitions.find(({ topology }) => topology?.persistedAs === EARL_LABEL.testCase), ...from } as TDomainDefinition, ...others, ...types],
+				updateContext([], quiet),
+			);
+			const testCase = { "@type": EARL_LABEL.testCase, ...at, accessLevel: Access.public };
+			await runEngineCopy(async () => {
+				await before.store.create({ ...testCase, id: earlier, name, kind: TEST_CASE_KIND.feature });
+				await before.store.create({ ...testCase, id: waypoint.id, name: "Opened", kind: TEST_CASE_KIND.waypoint });
+				const links = { test: referenceTo(EARL_LABEL.testCase, earlier), assertedBy: referenceTo(EARL_LABEL.assertor, "assertor") };
+				await runAsInstance(() => before.store.create({ "@type": EARL_LABEL.assertion, id: "as-1", mode: EARL_MODE.automatic, ...at, accessLevel: Access.public, ...links }));
+			});
+			await before.close();
+			const { store, close } = await opens([...earlDomainDefinitions, ...types], updateContext(featureTests, quiet));
+			const cases = await readUpTo(store, { label: EARL_LABEL.testCase, accessLevel: AccessQuery.all }, PAGE_ROWS);
+			expect(cases.map((each) => each.id).sort()).toEqual([id, waypoint.id].sort());
+			expect(referencedNames((await recordOf(store, EARL_LABEL.assertion, "as-1", AccessQuery.all))?.test)).toEqual([{ label: EARL_LABEL.testCase, id }]);
+			expect(await renamedOf(store, { label: EARL_LABEL.testCase, id: earlier }, AccessQuery.all)).toEqual({ label: EARL_LABEL.testCase, id });
 			await close();
 		});
 

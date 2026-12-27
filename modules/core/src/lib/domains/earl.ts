@@ -203,10 +203,9 @@ const TestSubjectSchema = PersistedVertexSchema.extend({
 });
 /** A test subject's edge: the subject it is part of, as a config is part of the suite that runs it. */
 export const TEST_SUBJECT_EDGE = { isPartOf: "isPartOf" } as const;
-/** An id that names a feature's file, a path after a config's id and `#`, and none of the features the file holds. */
-const FILE_ALONE = /^(?![^#]*#\/[^#]*$)/;
 export const TestCaseSchema = PersistedVertexSchema.extend({
-	id: z.string().regex(FILE_ALONE, "a feature's test case is named by its config, its file and its name"),
+	// C-DECISION: an update rewrites a record under the id it had and then names it anew, so the schema of the type takes an id of the earlier form. `featureTestId` alone makes the id of a feature's test case.
+	id: z.string().min(1),
 	name: z.string(),
 	/** What kind of test the test case is, which a reader groups test cases by. */
 	kind: z.enum(TEST_CASE_KIND),
