@@ -25,13 +25,13 @@ import { LinkRelations } from "../domains/resources.js";
 const quadKey = (q: TQuad): string =>
 	q.objectType !== undefined ? `${q.namedGraph}|${q.subject}|${q.predicate}|${String(q.object)}` : `${q.namedGraph}|${q.subject}|${q.predicate}`;
 
-/** Returns the cluster of a type that holds the records `held` samples and those the later part `part` samples. */
-function joinedCluster(held: TCluster, part: TCluster): TCluster {
+/** Returns the cluster of a type that holds the records `held` samples and those `part` samples, with what is left out under each record as `counted` counts it. */
+function joinedCluster(held: TCluster, part: TCluster, counted: TCluster): TCluster {
 	const sampledSubjects = [...new Set([...held.sampledSubjects, ...part.sampledSubjects])];
 	const totalCount = Math.max(part.totalCount, sampledSubjects.length);
 	const sites = held.sites === undefined && part.sites === undefined ? {} : { sites: { ...held.sites, ...part.sites } };
 	const counts = { totalCount, sampledCount: sampledSubjects.length, omittedCount: totalCount - sampledSubjects.length };
-	return { ...part, ...counts, sampledSubjects, displayLabels: { ...held.displayLabels, ...part.displayLabels }, ...sites };
+	return { ...part, ...counts, omittedUnder: counted.omittedUnder, sampledSubjects, displayLabels: { ...held.displayLabels, ...part.displayLabels }, ...sites };
 }
 
 /** Returns a type's rels for the shared display-label rule. The server reads the registry's fields and the client calls getRels. */
@@ -81,9 +81,10 @@ export class QuadGraphModel {
 	}
 
 	/** Adds a part of the clustered snapshot to the parts the model holds: its quads, and to each type's cluster the records the part samples. The part's
-	 *  own count of a type, and of what is left out under each record, replaces the earlier part's. Returns whether the part brought a quad the
+	 *  own count of a type replaces the earlier part's, and so does its count of what is left out under each record, except where the part is of another read, whose
+	 *  clusters through the part `read` holds and which has read fewer records of the type than the model holds. Returns whether the part brought a quad the
 	 *  model didn't hold. Later merges add to the clusters and don't compute them again. */
-	extend(part: TClusteredQuads): boolean {
+	extend(part: TClusteredQuads, read?: readonly TCluster[]): boolean {
 		// The stable wrapper holds the responding instance's site principal. Merges extend the quads and clusters and don't change the site.
 		this.stableSnapshot.site = part.site;
 		const before = this.quads.length;
@@ -92,7 +93,10 @@ export class QuadGraphModel {
 		for (const c of part.clusters) {
 			const held = clusters.get(c.type);
 			if (held === undefined) this.clusters.push(c);
-			else if (c.sampledSubjects.length > 0) this.clusters[this.clusters.indexOf(held)] = joinedCluster(held, c);
+			else if (c.sampledSubjects.length > 0) {
+				const behind = (read?.find(({ type }) => type === c.type)?.sampledCount ?? held.sampledCount) < held.sampledCount;
+				this.clusters[this.clusters.indexOf(held)] = joinedCluster(held, c, behind ? held : c);
+			}
 		}
 		return this.quads.length > before;
 	}

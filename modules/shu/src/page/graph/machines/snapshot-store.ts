@@ -72,7 +72,7 @@ export class SnapshotStore {
 		const st = this.#scope(scope);
 		if (st.newest?.started !== started) return { newest: false, grew: false };
 		if (st.held === model || (!last && st.held !== undefined && JSON.stringify(st.narrowing) === JSON.stringify(started.narrowing))) {
-			const grew = st.held === model || st.held.extend(part);
+			const grew = st.held === model || st.held.extend(part, model.clusters);
 			if (started.received !== undefined) st.held.merge(started.received);
 			return { newest: true, grew };
 		}

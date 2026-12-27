@@ -182,7 +182,14 @@ describe("a graph snapshot read in parts", () => {
 				asked.push(params);
 				const { perTypeLimit, offset = 0 } = params;
 				const ids = Array.from({ length: Math.max(0, Math.min(perTypeLimit, HELD - offset)) }, (_, at) => artifact(offset + at));
-				const cluster = { type: "Artifact", totalCount: HELD, sampledCount: ids.length, omittedCount: HELD - ids.length, sampledSubjects: ids };
+				const cluster = {
+					type: "Artifact",
+					totalCount: HELD,
+					sampledCount: ids.length,
+					omittedCount: HELD - ids.length,
+					sampledSubjects: ids,
+					omittedUnder: { [artifact(0)]: HELD - offset - ids.length },
+				};
 				return Promise.resolve(schema.parse({ quads: drawnOf(ids), clusters: [{ ...cluster, displayLabels: {} }], taskStates: { tasks: [] } }));
 			},
 		} as ReturnType<TSnapshotScope["conduit"]>;
@@ -217,6 +224,23 @@ describe("a graph snapshot read in parts", () => {
 		await Promise.all([overtaken, expect.poll(() => later).toBeDefined()]);
 		await later;
 		expect([count(store), (await overtaken).quads.length], "the later read's records alone").toEqual([20, 20]);
+	});
+
+	it("states what is left out under a record by whichever read has read more records, while a scope is read again", async () => {
+		const [{ scope, asked }, store, under] = [inParts(), new SnapshotStore(), new Map<number | undefined, number | undefined>()];
+		await readSnapshot(scope, store, { ...ASK, perTypeLimit: 3_000 });
+		const follow: ReturnType<TSnapshotScope["conduit"]>["follow"] = (...call) => {
+			under.set(asked.length, store.current("graph").clusters[0]?.omittedUnder?.[artifact(0)]);
+			return scope.conduit().follow(...call);
+		};
+		const first = asked.length;
+		await readSnapshot({ ...scope, conduit: () => ({ ...scope.conduit(), follow }) }, store, { ...ASK, perTypeLimit: 4_500 });
+		expect([...under].map(([at, left]) => [Number(at) - first, left])).toEqual([
+			[0, HELD - 3_000],
+			[1, HELD - 3_000],
+			[2, HELD - 3_000],
+			[3, HELD - 4_100],
+		]);
 	});
 
 	it("reads every part for a view that stays, where the view whose later read overtook its own left the page before that read ended", async () => {
