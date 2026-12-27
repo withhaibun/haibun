@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { callerAt, RUN_AUTHORITY } from "../domains/capability-context.js";
 import { engineFieldsOf, recordWriterOf, topologyEdges } from "../domains/domain-topology.js";
 import { sourceFieldsOf } from "../domains/record-identity.js";
-import { AccessQuery, edgeRanges, isPersisted, type TRegisteredDomain } from "../domains/resources.js";
+import { ACCESS_BROADEST_FIRST, AccessQuery, edgeRanges, isPersisted, type TRegisteredDomain } from "../domains/resources.js";
 import { PROVENANCE_RELS } from "../domains/link-relations.js";
 import { ENGINE_WRITE_ISSUE, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
 import { derivedId } from "../records/derivations/record-id.js";
@@ -30,7 +30,7 @@ type TMark = {
 	id: string;
 	accessLevel: unknown;
 	keys?: Readonly<Record<"held" | "unheld", Readonly<Record<string, unknown>>>>;
-	/** The faults that a node of a type marked whole states beside the mark: ids that differ, a key its type doesn't declare, and no level. */
+	/** The faults that a node of a type marked whole states beside the mark: ids that differ, a key its type doesn't declare, and another level. */
 	faults?: Readonly<Record<string, unknown>>;
 	/** `source` states that the field is the source of the record's name, which goes with a removed record. */
 	field?: { name: string; held: unknown; other: unknown; names?: boolean; source?: boolean };
@@ -80,7 +80,9 @@ async function unrefusedByMark(store: IQuadStore, domains: TDomains, given: TEve
 		const keys = derivesId(topology) ? { keys: { held: keysOf((name) => record?.[name]), unheld: keysOf(unheldOf) } } : {};
 		const mark = { label, id, accessLevel: record?.accessLevel, ...keys };
 		// Who writes a type is judged before what a node states of its record, so a node with every fault gets the refusal of its type's writer.
-		const faults = { [NODE_KEY.id]: UNHELD, [topology.id]: `${UNHELD}-otherwise`, [UNHELD]: referenceTo(given.anyType, UNHELD), accessLevel: undefined };
+		// A node without a level reaches no store that another instance serves, since a call states one.
+		const accessLevel = ACCESS_BROADEST_FIRST.find((level) => level !== record?.accessLevel);
+		const faults = { [NODE_KEY.id]: UNHELD, [topology.id]: `${UNHELD}-otherwise`, [UNHELD]: referenceTo(given.anyType, UNHELD), accessLevel };
 		if (recordWriterOf(topology) !== undefined) marks.push(mark, { ...mark, faults });
 		for (const name of Object.keys(engineFieldsOf(topology) ?? {})) {
 			const other = unheldOf(name);
