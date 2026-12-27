@@ -200,7 +200,17 @@ function orderSubset(subset: readonly string[], predToSucc: ReadonlyMap<string, 
 		}
 	}
 	const cmpId = (a: string, b: string) => compareNodes(valueAt(nodeById, a, CHILDREN_ERR), valueAt(nodeById, b, CHILDREN_ERR));
-	const ready = subset.filter((id) => valueAt(inDegree, id, CHILDREN_ERR) === 0).sort(cmpId);
+	// The nodes ready to be placed, the next of them last, so that taking one moves none of the others.
+	const ready = subset.filter((id) => valueAt(inDegree, id, CHILDREN_ERR) === 0).sort((a, b) => cmpId(b, a));
+	const makeReady = (id: string): void => {
+		let [low, high] = [0, ready.length];
+		while (low < high) {
+			const mid = (low + high) >>> 1;
+			if (cmpId(itemAt(ready, mid), id) > 0) low = mid + 1;
+			else high = mid;
+		}
+		ready.splice(low, 0, id);
+	};
 	const out: string[] = [];
 	const placed = new Set<string>();
 
@@ -212,9 +222,7 @@ function orderSubset(subset: readonly string[], predToSucc: ReadonlyMap<string, 
 		}
 	};
 
-	while (ready.length > 0) {
-		const u = ready.shift();
-		if (u === undefined) break;
+	for (let u = ready.pop(); u !== undefined; u = ready.pop()) {
 		if (placed.has(u)) continue;
 		placed.add(u);
 		out.push(u);
@@ -224,10 +232,9 @@ function orderSubset(subset: readonly string[], predToSucc: ReadonlyMap<string, 
 				if (!set.has(v) || placed.has(v)) continue;
 				const nextDeg = valueAt(inDegree, v, CHILDREN_ERR) - 1;
 				inDegree.set(v, nextDeg);
-				if (nextDeg === 0) ready.push(v);
+				if (nextDeg === 0) makeReady(v);
 			}
 		}
-		ready.sort(cmpId);
 	}
 	if (out.length < subset.length) pushRemainingCycles();
 	return out;
@@ -236,17 +243,7 @@ function orderSubset(subset: readonly string[], predToSucc: ReadonlyMap<string, 
 type SpineExtraction = { components: string[][]; trunkSet: Set<string>; branchRootsByTrunk: Map<string, string[]> };
 
 /** Determines which ordered container bands unfold onto the trunk when `orderPredicates` edges exist. */
-function orderedSpineForComponent(
-	rootId: string,
-	forest: TreeForest,
-	nodeById: ReadonlyMap<string, TIntervalNode>,
-	edges: readonly TIntervalEdge[],
-	relations: TSpineRelations,
-): string[] {
-	const containmentPairs = new Set<string>();
-	for (const e of edges) {
-		if (relations.containmentPredicates.has(e.predicate)) containmentPairs.add(`${e.from}->${e.to}`);
-	}
+function orderedSpineForComponent(rootId: string, forest: TreeForest, nodeById: ReadonlyMap<string, TIntervalNode>, containmentPairs: ReadonlySet<string>): string[] {
 	const isSameTypeChild = (parentId: string, childId: string): boolean => {
 		const p = valueAt(nodeById, parentId, CHILDREN_ERR);
 		const c = valueAt(nodeById, childId, CHILDREN_ERR);
@@ -307,8 +304,9 @@ function extractSpines(
 ): SpineExtraction {
 	const components: string[][] = [];
 	const trunkSet = new Set<string>();
+	const containmentPairs = new Set(edges.filter((e) => relations.containmentPredicates.has(e.predicate)).map((e) => `${e.from}->${e.to}`));
 	for (const rootId of orderedComponentRoots) {
-		const seq = hasOrderEdges ? orderedSpineForComponent(rootId, forest, nodeById, edges, relations) : heavyPathForComponent(rootId, forest, mass, nodeById);
+		const seq = hasOrderEdges ? orderedSpineForComponent(rootId, forest, nodeById, containmentPairs) : heavyPathForComponent(rootId, forest, mass, nodeById);
 		components.push(seq);
 		for (const id of seq) trunkSet.add(id);
 	}
@@ -392,17 +390,19 @@ function placeMarginNodes(
 		maxRightEdge = Math.max(maxRightEdge, p.x + hw);
 	}
 
-	const idealY = (id: string): number => {
-		const ys: number[] = [];
-		for (const e of edges) {
-			if (e.from === id) {
-				const p = positions.get(e.to);
-				if (p !== undefined) ys.push(p.y);
-			} else if (e.to === id) {
-				const p = positions.get(e.from);
-				if (p !== undefined) ys.push(p.y);
-			}
+	// The heights of the placed nodes that each anchor is linked to, whose mean the anchor stands at.
+	const linkedHeights = new Map<string, number[]>(anchors.map((node) => [node.id, []]));
+	for (const { from, to } of edges) {
+		for (const [id, other] of [
+			[from, to],
+			[to, from],
+		] as const) {
+			const placed = positions.get(other);
+			if (placed !== undefined) linkedHeights.get(id)?.push(placed.y);
 		}
+	}
+	const idealY = (id: string): number => {
+		const ys = valueAt(linkedHeights, id, CHILDREN_ERR);
 		return ys.length === 0 ? 0 : ys.reduce((s, v) => s + v, 0) / ys.length;
 	};
 
@@ -445,7 +445,8 @@ export function spineLayout(nodes: ReadonlyArray<TIntervalNode>, edges: Readonly
 	const predToSucc = new Map<string, Set<string>>();
 	let hasOrderEdges = false;
 	const linkedNodeIds = new Set<string>();
-	const hierarchyNodeIds = new Set<string>();
+	/** The nodes that a sequence, a containment or an attachment gives a place on the trunk or on a branch of it. */
+	const trunkNodeIds = new Set<string>();
 	for (const e of validEdges) {
 		linkedNodeIds.add(e.from);
 		linkedNodeIds.add(e.to);
@@ -456,23 +457,14 @@ export function spineLayout(nodes: ReadonlyArray<TIntervalNode>, edges: Readonly
 			set.add(e.from);
 			predToSucc.set(e.to, set);
 		}
-		if (relations.containmentPredicates.has(e.predicate) || relations.attachmentPredicates.has(e.predicate)) {
-			hierarchyNodeIds.add(e.from);
-			hierarchyNodeIds.add(e.to);
+		if (relations.orderPredicates.has(e.predicate) || relations.containmentPredicates.has(e.predicate) || relations.attachmentPredicates.has(e.predicate)) {
+			trunkNodeIds.add(e.from);
+			trunkNodeIds.add(e.to);
 		}
 	}
 
 	const forest = buildSpanningForest(nodeById, orderedIds, validEdges, relations);
-	for (const rootId of forest.roots) {
-		const children = valueAt(forest.childrenOf, rootId, CHILDREN_ERR);
-		forest.childrenOf.set(rootId, orderSubset(children, predToSucc, nodeById));
-	}
-	for (const id of orderedIds) {
-		if (!forest.roots.includes(id)) {
-			const children = valueAt(forest.childrenOf, id, CHILDREN_ERR);
-			if (children.length > 1) forest.childrenOf.set(id, orderSubset(children, predToSucc, nodeById));
-		}
-	}
+	for (const [id, children] of forest.childrenOf) if (children.length > 1) forest.childrenOf.set(id, orderSubset(children, predToSucc, nodeById));
 
 	const mass = new Map<string, number>();
 	const computeMass = (id: string): number => {
@@ -486,9 +478,7 @@ export function spineLayout(nodes: ReadonlyArray<TIntervalNode>, edges: Readonly
 
 	// Nodes participating only in cross edges are placed as anchors; zero-edge nodes stay in the outer margin rather than crowding the trunk.
 	const componentRoots = orderSubset(
-		forest.roots.filter(
-			(id) => hierarchyNodeIds.has(id) || predToSucc.has(id) || validEdges.some((e) => relations.orderPredicates.has(e.predicate) && (e.from === id || e.to === id)),
-		),
+		forest.roots.filter((id) => trunkNodeIds.has(id)),
 		predToSucc,
 		nodeById,
 	);

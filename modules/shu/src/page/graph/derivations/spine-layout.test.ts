@@ -152,4 +152,30 @@ describe("spineLayout: non-actuality trees, cycles, anchors, and link styling", 
 		expect(spineLinkCurvature({ role: SPINE_EDGE_ROLE.trunk, mass: 1 })).toBeLessThan(spineLinkCurvature({ role: SPINE_EDGE_ROLE.branch, mass: 1 }));
 		expect(spineLinkCurvature({ role: SPINE_EDGE_ROLE.branch, mass: 1 })).toBeLessThan(spineLinkCurvature({ role: SPINE_EDGE_ROLE.cross, mass: 1 }));
 	});
+
+	it("reads each record and link as often in a large graph as in a small one, whether or not its records follow each other", () => {
+		const readsPerRecord = (count: number, follows: boolean): number => {
+			let reads = 0;
+			const counted = <T extends object>(record: T): T =>
+				new Proxy(record, {
+					get: (held, key, self) => {
+						reads++;
+						return Reflect.get(held, key, self);
+					},
+				});
+			const ids = Array.from({ length: count }, (_, i) => i);
+			const nodes = ids.map((i) => counted(node(`r-${i}`, i % 5 === 4 ? PRINCIPAL_TYPE : NOTE_TYPE, count - i)));
+			const edges = ids.slice(5).flatMap((i): TIntervalEdge[] => {
+				if (i % 5 === 4) return [{ from: `r-${i - 1}`, to: `r-${i}`, predicate: PERFORMED_BY }];
+				return i % 5 === 1
+					? [{ from: `r-${i}`, to: `r-${i - 1}`, predicate: PART_OF }]
+					: i % 5 === 0 && follows
+						? [{ from: `r-${i}`, to: `r-${i - 5}`, predicate: PRECEDED_BY }]
+						: [];
+			});
+			spineLayout(nodes, edges.map(counted), DEFAULT_SPINE_RELATIONS);
+			return reads / count;
+		};
+		for (const follows of [false, true]) expect(readsPerRecord(4_000, follows)).toBeLessThan(2 * readsPerRecord(400, follows));
+	});
 });
