@@ -115,6 +115,27 @@ describe("spatial geometry parsing", () => {
 		}
 	});
 
+	it("takes an edge across the 180th meridian the short way, in an area, its hole, a line and an area around a pole", () => {
+		const shapeOf = (wkt: string) => {
+			const parsed = parseWktGeometry(wkt);
+			if (parsed === undefined) throw new Error(`${wkt} isn't parsed`);
+			const { latitude, longitude } = parsed.centroid;
+			const holds = (lon: number, lat: number) => geoContains(parsed.geojson, [lon, lat]);
+			return { ...parsed, holds, isCentred: holds(longitude, latitude) };
+		};
+		for (const ring of ["170 -20, -170 -20, -170 -10, 170 -10, 170 -20", "-170 -10, -170 -20, 170 -20, 170 -10, -170 -10"]) {
+			const fiji = shapeOf(`POLYGON((${ring}))`);
+			expect([fiji.holds(178, -15), fiji.holds(-178, -15), fiji.holds(0, -15), fiji.holds(0, 60), fiji.isCentred], ring).toEqual([true, true, false, false, true]);
+		}
+		const holed = shapeOf("POLYGON((170 -20, -170 -20, -170 0, 170 0, 170 -20),(-178 -12, -174 -12, -174 -8, -178 -8, -178 -12))");
+		expect([holed.holds(175, -10), holed.holds(-176, -10), holed.isCentred]).toEqual([true, false, true]);
+		expect(shapeOf("LINESTRING(170 10, -170 10)").centroid.longitude, "the middle of the line").toBeCloseTo(180);
+		const arctic = shapeOf("POLYGON((0 70, 90 70, 180 70, -90 70, 0 70))");
+		expect([arctic.holds(45, 85), arctic.holds(-135, 75), arctic.holds(45, 60), arctic.isCentred]).toEqual([true, true, false, true]);
+		const world = shapeOf("POLYGON((-180 0, 180 0, 180 80, -180 80, -180 0))");
+		expect([world.holds(0, 40), world.holds(0, -40)], "an edge of a whole turn follows its parallel").toEqual([true, false]);
+	});
+
 	it("returns undefined for malformed or out-of-range WGS84 values", () => {
 		expect(parseWktGeometry("POLYGON((200 43, 201 43, 201 44, 200 43))")).toBeUndefined();
 		expect(parseWktGeometry("POLYGON((-80 95, -79 95, -79 96, -80 95))")).toBeUndefined();

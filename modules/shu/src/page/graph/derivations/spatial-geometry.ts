@@ -17,6 +17,7 @@ const LAT_MIN = -90;
 const LAT_MAX = 90;
 const LON_MIN = -180;
 const LON_MAX = 180;
+const TURN = LON_MAX - LON_MIN;
 const MAX_EDGE_DEG = 2;
 
 /** Maximum evenly spaced latitude scanlines inspected when finding a polygon's interior point. */
@@ -103,6 +104,31 @@ function ensureClosedRing(ring: [number, number][]): [number, number][] | undefi
 	return ring.length >= 4 ? ring : undefined;
 }
 
+/** States the longitudes of `coords` without a jump, past ±180° where an edge crosses the 180th meridian, so the planar readings below hold across it. */
+// C-DECISION: an edge that spans more than half a turn goes the short way, as a geography's does, since data that crosses the 180th meridian states it so. An edge of a whole turn follows its parallel.
+function unrolled(coords: readonly [number, number][]): [number, number][] {
+	let turned = 0;
+	return coords.map(([lon, lat], at) => {
+		const step = lon - (coords[at - 1]?.[0] ?? lon);
+		if (Math.abs(step) > TURN / 2 && Math.abs(step) < TURN) turned -= Math.sign(step) * TURN;
+		return [lon + turned, lat];
+	});
+}
+
+/** The unrolled `ring`, closed over the nearer pole where it goes around the globe. */
+function closedAroundPole(ring: [number, number][]): [number, number][] {
+	const [first, last] = [ring[0], ring.at(-1)];
+	if (first === undefined || last === undefined || first[0] === last[0]) return ring;
+	const pole = ring.reduce((sum, [, lat]) => sum + lat, 0) < 0 ? LAT_MIN : LAT_MAX;
+	return [...ring, [last[0], pole], [first[0], pole], first];
+}
+
+/** `hole`, moved by the whole turn that places it in `outer`, whose longitudes may be stated past ±180°. */
+function turnedInto(outer: readonly [number, number][], hole: [number, number][]): [number, number][] {
+	const turned = [0, TURN, -TURN].map((turn) => hole.map(([lon, lat]): [number, number] => [lon + turn, lat]));
+	return turned.find((ring) => ring.some((point) => pointInPlanarRing(point, outer))) ?? hole;
+}
+
 /** Densifies edges linearly in `(lon, lat)` so straight parallels and meridians do not bow along great circles. */
 function densifyCoords(coords: readonly [number, number][]): [number, number][] {
 	if (coords.length < 2) return [...coords];
@@ -158,7 +184,9 @@ function parsePolygonRings(inner: string, swapLatLon: boolean): [number, number]
 		if (coords === undefined) return undefined;
 		const closed = ensureClosedRing(coords);
 		if (closed === undefined) return undefined;
-		rings.push(closed);
+		const ring = closedAroundPole(unrolled(closed));
+		const [outer] = rings;
+		rings.push(outer === undefined ? ring : turnedInto(outer, ring));
 	}
 	return orientPolygonRings(rings);
 }
@@ -259,7 +287,8 @@ function polygonNetArea(rings: readonly [number, number][][]): number {
 
 function buildParsed(geojson: GeoPermissibleObjects, kind: TParsedGeometry["kind"], lonLat: readonly [number, number] | undefined): TParsedGeometry | undefined {
 	if (lonLat === undefined) return undefined;
-	const [lon, lat] = lonLat;
+	const [stated, lat] = lonLat;
+	const lon = Math.abs(stated) > LON_MAX ? stated - Math.sign(stated) * TURN : stated;
 	if (!validLatLon(lon, lat)) return undefined;
 	return { geojson, kind, centroid: { latitude: lat, longitude: lon } };
 }
@@ -286,7 +315,7 @@ export function parseWktGeometry(raw: unknown): TParsedGeometry | undefined {
 	if (kindToken === "LINESTRING") {
 		const coords = parseCoordList(inner, swapLatLon);
 		if (coords === undefined || coords.length < 2) return undefined;
-		const densified = densifyCoords(coords);
+		const densified = densifyCoords(unrolled(coords));
 		const mid = densified[Math.floor(densified.length / 2)];
 		return buildParsed({ type: "LineString", coordinates: densified }, "LineString", mid);
 	}
@@ -344,7 +373,5 @@ export function parseGeoBoxGeometry(raw: unknown): TParsedGeometry | undefined {
 	if (west <= east) {
 		return buildParsed({ type: "Polygon", coordinates: rect(west, east) }, "Polygon", [(west + east) / 2, midLat]);
 	}
-	const wrappedLon = (west + (east + 360)) / 2;
-	const midLon = wrappedLon > LON_MAX ? wrappedLon - 360 : wrappedLon;
-	return buildParsed({ type: "MultiPolygon", coordinates: [rect(west, LON_MAX), rect(LON_MIN, east)] }, "MultiPolygon", [midLon, midLat]);
+	return buildParsed({ type: "MultiPolygon", coordinates: [rect(west, LON_MAX), rect(LON_MIN, east)] }, "MultiPolygon", [(west + east + TURN) / 2, midLat]);
 }
