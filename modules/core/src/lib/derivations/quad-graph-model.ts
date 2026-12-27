@@ -75,22 +75,14 @@ export class QuadGraphModel {
 		return this.stableSnapshot;
 	}
 
-	/** Returns the keys of the pinned records (`subjectKey`) read-only, so a caller can carry them across a re-seed. */
+	/** Returns the keys of the pinned records (`subjectKey`) read-only, so a caller can carry them into the model of a new read. */
 	get pinnedSubjects(): ReadonlySet<string> {
 		return this.pinned;
 	}
 
-	/** Replaces the quads and clusters with an already-clustered snapshot unchanged, such as a server RPC result. Later merges extend it and don't recompute it. */
-	seed(snapshot: TClusteredQuads): void {
-		this.quads.length = 0;
-		this.clusters.length = 0;
-		this.quadIndex.clear();
-		this.extend(snapshot);
-	}
-
 	/** Adds a part of the clustered snapshot to the parts the model holds: its quads, and to each type's cluster the records the part samples. The part's
 	 *  own count of a type, and of what is left out under each record, replaces the earlier part's. Returns whether the part brought a quad the
-	 *  model didn't hold. */
+	 *  model didn't hold. Later merges add to the clusters and don't compute them again. */
 	extend(part: TClusteredQuads): boolean {
 		// The stable wrapper holds the responding instance's site principal. Merges extend the quads and clusters and don't change the site.
 		this.stableSnapshot.site = part.site;
@@ -197,7 +189,7 @@ export class QuadGraphModel {
 	 *  subject's quads are bucketed, not only the touched ones. A type titled through an iri-ranged rel then resolves its
 	 *  target's quads even when this merge didn't touch the target.
 	 *
-	 *  A subject that already has a title keeps it. The seed reads the whole record, its body included, and a merge reads
+	 *  A subject that already has a title keeps it. A store titles a sampled record from the whole of it, its body included, and a merge reads
 	 *  only the quads it receives. A request narrowed to some types doesn't carry body quads, and a title computed from the
 	 *  remaining quads would replace the record's own text with a weak pointer such as its seqPath. This method titles only
 	 *  an untitled subject or one whose title is its bare id. */

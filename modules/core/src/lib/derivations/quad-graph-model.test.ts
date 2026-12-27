@@ -80,7 +80,7 @@ describe("QuadGraphModel", () => {
 		// The view refetches only the visible types when a reader hides a type. That merge doesn't carry the Body quads that
 		// store a record's text. A title computed from the remaining quads would replace a note's text with its seqPath.
 		const m = new QuadGraphModel(10, noRels, noTitles, noOwned);
-		m.seed({
+		m.extend({
 			quads: [q("cmt-1", "seqPath", "0.1.2", "Note")],
 			clusters: [{ type: "Note", totalCount: 1, sampledCount: 1, omittedCount: 0, sampledSubjects: ["cmt-1"], displayLabels: { "cmt-1": "what the note states" } }],
 			site: "did:site:0",

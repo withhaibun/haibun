@@ -819,6 +819,22 @@ export function describeQuadStore(
 				expect(parts.map(({ total }) => total)).toEqual([8, 8, 8]);
 			});
 
+			it.runIf(bounds)("states nothing of a record the caller doesn't read in any part of a sample: not its edges, nor an edge to it, nor its count", async () => {
+				for (const [minute, id] of ["whole", "read"].entries()) await hold(ISSUE, id, minute);
+				await store.merge({ "@type": ISSUE, id: "unread", generatedAtTime: at(2), accessLevel: Access.private, [PART_OF]: referenceTo(ISSUE, "whole") });
+				await partOf("whole", "unread");
+				await partOf("read", "whole");
+				const parts = await runReadingAt(Access.public, () =>
+					Promise.all([0, 1, 2].map((offset) => store.getClusteredQuads({ perTypeLimit: 1, offset, types: [ISSUE], accessLevel: AccessQuery.all, records: "drawn" }))),
+				);
+				expect(JSON.stringify(parts)).not.toContain("unread");
+				expect(parts.map(({ clusters }) => clusters.find(({ type }) => type === ISSUE)).map((cluster) => [cluster?.totalCount, cluster?.omittedUnder])).toEqual([
+					[2, { whole: 1 }],
+					[2, undefined],
+					[2, undefined],
+				]);
+			});
+
 			it("states every field of a record it samples whole, a body's text among them, for a reader that opens the record from its own copy", async () => {
 				await store.merge({ "@type": POST, id: "p1", name: "Post p1", generatedAtTime: CREATED_AT, accessLevel: Access.public, ...bodyOfPost("p1", "the text of its body") });
 				const { quads } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "whole" });
