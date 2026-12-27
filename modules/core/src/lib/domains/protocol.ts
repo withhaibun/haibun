@@ -519,7 +519,7 @@ export type TFeatureResult = {
 	/** The name of each pending scenario the feature states, in order. */
 	pending: string[];
 	/** Where the feature stopped at a line that is unknown because a service it reads doesn't respond: the line and why. The feature is
-	 *  untested rather than failed, so `ok` holds. */
+	 *  untested rather than failed, so `ok` holds. A feature is untested too where it read what a feature that hasn't run writes, and `ok` doesn't hold then. */
 	untested?: { line: string; why: string };
 	/** What the feature read and wrote of the store, and whether that trace is whole (L5). A feature traces itself where its actuality read
 	 *  the digest of its dependencies, which is where its actuality is recorded. */

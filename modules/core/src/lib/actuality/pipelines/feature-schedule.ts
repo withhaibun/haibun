@@ -3,15 +3,15 @@
  * (`featuresToRun`), actuality executes those, in the planned order, and asks for the plan again after each: a feature whose generators ran again and wrote the same
  * content stays unrun. Each change of what runs is stated. A file whose kireji export holds several features is one path, so its features run or stay together.
  *
- * A changed feature may read what a feature that stays unrun writes. That feature then runs, and the changed one again after it, whose first run has no verdict.
+ * A changed feature may read, for the first time, what a feature that stays unrun writes. It then ends untested and the actuality fails, and the next plan runs that writer before it.
  *
  * A failed feature leaves the verdict of each later feature that may read its output open, so that feature doesn't run, and neither does a feature that may read what
  * a feature held back so writes. One whose last trace shows it reads neither runs (L5). Without a plan's traces each later feature may read it.
  */
 import type { TFeatureResult } from "../../domains/protocol.js";
 import type { TResolvedFeature } from "../../steps/domains/stepper.js";
-import { lackedBy, readsOutputOf } from "../derivations/feature-currency.js";
-import { CAUSE, type TFeatureTrace, type TRan, type TRerun, type TTried } from "../domains/feature-trace.js";
+import { HeldReaders, lackedBy, readsOutputOf } from "../derivations/feature-currency.js";
+import { CAUSE, type TFeatureTrace, type TRan, type TRerun } from "../domains/feature-trace.js";
 import type { TWorld } from "../domains/world.js";
 
 export class FeatureSchedule {
@@ -20,16 +20,19 @@ export class FeatureSchedule {
 	readonly #continueAfterError: boolean;
 	#plan: readonly TRerun[] | undefined;
 	readonly #ran: TRan[] = [];
-	readonly #tried = new Map<string, TTried>();
 	readonly #ended = new Map<TResolvedFeature, TFeatureResult>();
-	readonly #failed: TFeatureResult[] = [];
-	readonly #heldBack = new Set<TResolvedFeature>();
+	/** Holds the path of the feature that failed, by each feature it holds back. */
+	readonly #held = new HeldReaders<TResolvedFeature, string>((writer, reader) => {
+		const ended = this.#ended.get(writer);
+		return readsOutputOf(ended === undefined ? this.#traceOf(writer.path) : ended.trace, writer.path, this.#traceOf(reader.path));
+	});
+	readonly #said = new Set<TResolvedFeature>();
 	/** The features planned as the actuality starts, in order. */
 	readonly planned: readonly TResolvedFeature[];
 
 	constructor(features: readonly TResolvedFeature[], world: TWorld, continueAfterError: boolean) {
 		[this.#world, this.#features, this.#continueAfterError] = [world, features, continueAfterError];
-		this.#plan = world.runtime.featuresToRun?.([], []);
+		this.#plan = world.runtime.featuresToRun?.([]);
 		this.planned = this.#waiting();
 		const left = [...new Set(features.filter((feature) => !this.planned.includes(feature)).map(({ path }) => path))];
 		if (left.length > 0) world.eventLogger.info(`these features stay unrun, since what each read holds as it read it: ${left.join(", ")}`);
@@ -44,39 +47,26 @@ export class FeatureSchedule {
 	/** Returns the next feature that runs, or undefined where none is left, and states each feature a failed one holds back before it. */
 	next(): TResolvedFeature | undefined {
 		for (const feature of this.#waiting()) {
-			const cause = this.#holding(feature);
-			if (cause === undefined) return feature;
-			if (!this.#heldBack.has(feature))
-				this.#world.eventLogger.info(
-					`${feature.path} doesn't run: it may read what ${cause} writes, and ${cause} ${this.#failed.some(({ path }) => path === cause) ? "failed" : "didn't run"}`,
-				);
-			this.#heldBack.add(feature);
+			const failed = this.#held.heldBy(feature);
+			if (failed === undefined) return feature;
+			if (!this.#said.has(feature))
+				this.#world.eventLogger.info(`${feature.path} doesn't run: ${failed} didn't pass, and it may read what that feature, or one held back after it, writes`);
+			this.#said.add(feature);
 		}
 		return undefined;
 	}
 
 	#traceOf = (path: string): TFeatureTrace | undefined => this.#world.runtime.featureTraces?.find((one) => one.path === path);
 
-	/** Returns the path of the feature that failed, or was held back, whose output `feature` may read, or undefined where none holds it back. */
-	#holding(feature: TResolvedFeature): string | undefined {
-		if (this.#continueAfterError) return undefined;
-		const [last, tried] = [this.#traceOf(feature.path), this.#tried.get(feature.path)];
-		const reader = last === undefined || tried === undefined ? last : { ...last, passed: true, used: tried.used };
-		const writers = [...this.#failed, ...[...this.#heldBack].filter((held) => held !== feature).map(({ path }) => ({ path, trace: this.#traceOf(path) }))];
-		return writers.find(({ path, trace }) => readsOutputOf(trace, path, reader))?.path;
-	}
-
-	/** Returns the first feature that has yet to run and writes what `feature` read as it ran to `result`, which then isn't its verdict, or undefined where it lacked none. */
-	lacked({ path }: TResolvedFeature, { trace }: TFeatureResult): string | undefined {
-		if (this.#plan === undefined || trace === undefined) return undefined;
-		return lackedBy([...new Set(this.#features.map((feature) => feature.path))], this.#world.runtime.featureTraces ?? [], this.#ran, { path, used: trace.used })[0];
-	}
-
-	/** Leaves `feature` without a verdict, since `result` read what `lacked` writes before that one had written it: each such writer runs, and the feature again after it. */
-	again({ path }: TResolvedFeature, { trace }: TFeatureResult, lacked: string): void {
-		this.#world.eventLogger.info(`${path} runs again after ${lacked}, which writes what it read, so it has no verdict yet`);
-		this.#tried.set(path, { path, used: trace?.used ?? {}, lacked });
-		this.#replan();
+	/** Returns `result` as the result of `feature`: untested where it read what a feature that hasn't run writes, since the actuality didn't give it what it reads. */
+	judged({ path }: TResolvedFeature, result: TFeatureResult): TFeatureResult {
+		if (this.#plan === undefined || result.trace === undefined) return result;
+		const listed = [...new Set(this.#features.map((feature) => feature.path))];
+		const lacked = lackedBy(listed, this.#world.runtime.featureTraces ?? [], this.#ran, { path, used: result.trace.used });
+		if (lacked === undefined) return result;
+		// C-DECISION: it keeps its trace, since evidence is read back to the last actuality that traced a feature: without this one the next plan would read what the feature read before it changed.
+		const why = `it read ${lacked.key} for the first time, which ${lacked.writer} writes, and ${lacked.writer} hasn't run. Run the same command again, which runs ${lacked.writer} first`;
+		return { ...result, ok: false, untested: { line: this.#world.runtime.stepResults.at(-1)?.in ?? path, why } };
 	}
 
 	/** Takes the result of `feature`, which has ended, and plans the rest from it. Returns whether it was the last, and whether another runs after it as it ended. */
@@ -84,19 +74,18 @@ export class FeatureSchedule {
 		this.#ended.set(feature, result);
 		const ofPath = this.#features.filter(({ path }) => path === feature.path);
 		if (ofPath.every((each) => this.#ended.has(each))) {
-			this.#tried.delete(feature.path);
 			this.#ran.push({ path: feature.path, generated: Object.assign({}, ...ofPath.map((each) => this.#ended.get(each)?.trace?.generated)) });
 			this.#replan();
 		}
 		const isLast = this.next() === undefined;
-		if (!result.ok) this.#failed.push(result);
+		if (!result.ok && !this.#continueAfterError) this.#held.failed(feature, feature.path);
 		return { isLast, continues: this.next() !== undefined };
 	}
 
 	/** Plans the features again from those that ran, and states each feature that no longer runs, and each that does now, with why. */
 	#replan(): void {
 		const { runtime, eventLogger } = this.#world;
-		const [was, now] = [this.#plan, runtime.featuresToRun?.(this.#ran, [...this.#tried.values()])];
+		const [was, now] = [this.#plan, runtime.featuresToRun?.(this.#ran)];
 		if (was === undefined || now === undefined) return;
 		this.#plan = now;
 		const without = (some: readonly TRerun[], others: readonly TRerun[]) => some.filter(({ path }) => ![...others, ...this.#ran].some((other) => other.path === path));

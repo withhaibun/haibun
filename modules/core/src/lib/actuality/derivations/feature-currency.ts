@@ -13,12 +13,12 @@
  * again, and the actuality asks again after each feature. What a feature that runs for the first time writes is known then too, which adds each reader of it. A feature with a trace yet to be recorded, or one that failed partway, may read the output of
  * each feature listed before it.
  *
- * What a changed feature reads is known once it ran. Where it read what an earlier listed feature writes that hasn't run, that feature runs, and the changed one again after it, and only its last result is its
- * verdict (`lackedBy`). Each such writer runs once, so this ends.
+ * What a changed feature reads is known once it ran. Where it read what an earlier listed feature writes that hasn't run (`lackedBy`), it ends untested, and as such may read what each earlier feature
+ * writes, so the next plan runs those before it.
  *
  * The store of an actuality starts empty, so a current feature that wrote what a feature that runs again reads runs again to provide it.
  */
-import { CAUSE, type TEndedTrace, type TFeatureTrace, type TPlaced, type TPresent, type TRan, type TRerun, type TTried } from "../domains/feature-trace.js";
+import { CAUSE, type TEndedTrace, type TFeatureTrace, type TPlaced, type TPresent, type TRan, type TRerun } from "../domains/feature-trace.js";
 
 /** A digest that may be absent, as a cause states it: null where it is. */
 const heldOrNull = (digest: string | undefined): string | null => (digest === undefined ? null : digest);
@@ -41,13 +41,10 @@ class FeatureReads {
 		readonly listed: readonly string[],
 		traces: readonly TFeatureTrace[],
 		ran: readonly TRan[] = [],
-		tried: readonly TTried[] = [],
 	) {
 		this.#place = new Map(listed.map((path, at) => [path, at]));
-		const last = new Map(traces.filter(({ path }) => this.#place.has(path)).map((one) => [one.path, one]));
-		for (const { path, used } of tried) last.set(path, { sources: {}, generated: {}, ...last.get(path), path, passed: true, used });
-		this.#traces = last;
-		this.#used = new Map([...last].map(([path, { used }]) => [path, Object.entries(used)]));
+		this.#traces = new Map(traces.filter(({ path }) => this.#place.has(path)).map((one) => [one.path, one]));
+		this.#used = new Map([...this.#traces].map(([path, { used }]) => [path, Object.entries(used)]));
 		this.#ran = new Map(ran.map((one) => [one.path, one]));
 	}
 
@@ -67,40 +64,52 @@ class FeatureReads {
 	informs = (generator: string, reader: string): boolean => this.readOf(generator, reader).length > 0;
 	differsFor = (generator: string, reader: string): boolean =>
 		this.readOf(generator, reader).some((key) => this.traceOf(reader)?.used[key]?.[generator] !== this.#generatedBy(generator)[key]);
-	/** Each feature listed before `reader` that hasn't run again and writes under a key `reader` read as it ran: the read returned nothing of what that feature writes. */
-	lackedBy = ({ path, used }: Pick<TFeatureTrace, "path" | "used">): string[] =>
-		this.listed.filter((writer) => this.#before(writer, path) && !this.ranAgain(writer) && Object.keys(used).some((key) => key in this.#generatedBy(writer)));
+	/** Returns the first feature listed before `path` that hasn't run again and writes under a key of `used`, which `path` read as it ran, with that key, or undefined where none does. */
+	lackedBy = ({ path, used }: Pick<TFeatureTrace, "path" | "used">): { writer: string; key: string } | undefined => {
+		const unrun = this.listed.filter((writer) => this.#before(writer, path) && !this.ranAgain(writer));
+		return unrun.flatMap((writer) => Object.keys(used).flatMap((key) => (key in this.#generatedBy(writer) ? [{ writer, key }] : [])))[0];
+	};
 	order = (): TPlaced[] => orderByReads(this.listed, this.readOf);
 }
 
-/** The order of the features `listed` that what each read and wrote as it left `traces` gives, with why each stands where it does (`orderByReads`). `ran` and `tried` are those of `featuresToRun`. */
+/** The order of the features `listed` that what each read and wrote as it left `traces` gives, with why each stands where it does (`orderByReads`). `ran` is that of `featuresToRun`. */
 export const featureOrder = (...of: ConstructorParameters<typeof FeatureReads>): TPlaced[] => new FeatureReads(...of).order();
 
-/** The features whose writes the feature `ended` read before any of them ran again, where `ran` holds those that did: what it read then isn't what the actuality gives it, so its result isn't a verdict. */
-export const lackedBy = (listed: readonly string[], traces: readonly TFeatureTrace[], ran: readonly TRan[], ended: Pick<TFeatureTrace, "path" | "used">): string[] =>
+/** Returns the first feature whose writes the feature `ended` read before that one ran, with the key it read them by, where `ran` holds those that ran: what it read isn't what the actuality gives it, so its
+ *  result isn't a verdict. Undefined where it lacked none. */
+export const lackedBy = (listed: readonly string[], traces: readonly TFeatureTrace[], ran: readonly TRan[], ended: Pick<TFeatureTrace, "path" | "used">) =>
 	new FeatureReads(listed, traces, ran).lackedBy(ended);
+
+/** What a failure holds back of a run's features, or of a suite's lanes: each that may read what one that failed leaves, and each that may read what one held back so would leave, all for that one failure. */
+export class HeldReaders<T, F> {
+	/** The failure of each that failed, and of each that it holds back. */
+	readonly #failures = new Map<T, F>();
+
+	constructor(private readonly mayRead: (writer: T, reader: T) => boolean) {}
+
+	failed(one: T, failure: F): void {
+		this.#failures.set(one, failure);
+	}
+
+	/** Returns the failure that holds `reader` back, or undefined where none does. */
+	heldBy(reader: T): F | undefined {
+		const failure = this.#failures.get(reader) ?? [...this.#failures].find(([writer]) => this.mayRead(writer, reader))?.[1];
+		if (failure !== undefined) this.#failures.set(reader, failure);
+		return failure;
+	}
+}
 
 /** The features of `listed` that run again, in the order `orderByReads` gives, each with why.
  *  `age` is the instant the actuality that left `traces` was recorded. `ran` holds the features that already ran again: each feature that read
- *  what one of them wrote runs only where that differs now, and one that has yet to run may write other content, so its readers run. `tried`
- *  holds each that ran before a feature whose writes it reads, which runs again after that one, by what it read as it ran. */
-export function featuresToRun(
-	listed: readonly string[],
-	traces: readonly TFeatureTrace[],
-	present: TPresent,
-	age: number,
-	ran: readonly TRan[] = [],
-	tried: readonly TTried[] = [],
-): TRerun[] {
-	const reads = new FeatureReads(listed, traces, ran, tried);
+ *  what one of them wrote runs only where that differs now, and one that has yet to run may write other content, so its readers run. */
+export function featuresToRun(listed: readonly string[], traces: readonly TFeatureTrace[], present: TPresent, age: number, ran: readonly TRan[] = []): TRerun[] {
+	const reads = new FeatureReads(listed, traces, ran);
 	const { traceOf, ranAgain, informs, differsFor } = reads;
 
 	const reruns = new Map<string, TRerun>();
 	for (const path of listed.filter((each) => !ranAgain(each))) {
 		const trace = traceOf(path);
-		const lacked = tried.find((one) => one.path === path);
-		if (lacked !== undefined) reruns.set(path, { path, cause: { kind: CAUSE.informed, of: lacked.lacked, age } });
-		else if (trace === undefined) reruns.set(path, { path, cause: { kind: CAUSE.untraced, age } });
+		if (trace === undefined) reruns.set(path, { path, cause: { kind: CAUSE.untraced, age } });
 		else if (trace.untested !== undefined) reruns.set(path, { path, cause: { kind: CAUSE.untested, ...trace.untested, age } });
 		else if (!trace.passed) reruns.set(path, { path, cause: { kind: CAUSE.failed, age } });
 		else if (present.sources[path] !== trace.source)
