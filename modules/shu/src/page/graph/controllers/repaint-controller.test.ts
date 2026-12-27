@@ -44,7 +44,7 @@ function repaintOf(patch: Partial<TRepaintDeps> = {}) {
 		fed: () => void log.push("fed"),
 		afterFeed: () => void log.push("after"),
 		beginTween: () => void log.push("tween"),
-		laidOut: (failed) => void log.push(failed === undefined ? "laid out" : `failed: ${failed.cause}`),
+		laidOut: (failed) => void log.push(failed === undefined ? "laid out" : `failed: ${String(failed.cause)}`),
 		...patch,
 	};
 	return { ctl: new RepaintController(deps), log, timers, cancelled, setHash: (h: number) => (hash = h), setInput: (i: number) => (input = i), setRebuild: () => (rebuild = true) };

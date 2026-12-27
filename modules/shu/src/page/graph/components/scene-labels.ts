@@ -24,6 +24,9 @@ export type TSceneLabelLook = {
 	halo?: string;
 };
 
+/** An object of three.js as far as the scene it stands in. */
+type TInScene = { parent?: TInScene | null; isScene?: boolean };
+
 /** Where a text `w` wide and `h` high starts from its position on each axis, by its anchor. */
 const STARTS = { left: 0, center: -0.5, right: -1, bottom: 0, middle: -0.5, top: -1 } as const;
 
@@ -83,9 +86,9 @@ export class SceneLabel implements MarkLabel {
 
 	/** Whether what holds the label stands in a scene, so the picture may draw it. */
 	get stands(): boolean {
-		let at: { parent?: unknown; isScene?: boolean } | null | undefined = this.look.parent as object;
-		while (at != null && at.isScene !== true) at = at.parent as typeof at;
-		return at != null;
+		let at: TInScene | null | undefined = this.look.parent as TInScene | null | undefined;
+		while (at && at.isScene !== true) at = at.parent;
+		return at?.isScene === true;
 	}
 
 	/** Places the label at `at` on what holds it. */
