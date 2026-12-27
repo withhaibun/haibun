@@ -13,7 +13,7 @@ import type { TDomainDefinition } from "./domain-definition.js";
 import { contentFieldsOf, relOfProperty, type THypermediaTopology } from "./domain-topology.js";
 import { isPersisted, isSubPropertyOf, LinkRelations } from "./resources.js";
 
-// X-DECISION: naming whoever made a record (`recallBy`) doesn't make it an annotation, since a claim, such as an EARL assertion or an
+// X-DECISION: naming whoever made a record (`removedByMaker`) doesn't make it an annotation, since a claim, such as an EARL assertion or an
 // extracted relation, names its maker and is read for itself. A reaction and a tagging annotate another record through the target that
 // bounds their level.
 /** Whether `topology`'s records annotate another record: their target bounds their level and their type declares its content fields empty. */

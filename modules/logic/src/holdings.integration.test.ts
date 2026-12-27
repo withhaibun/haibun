@@ -2,6 +2,7 @@
  * What a caller holds and what it reaches from there: the six categories, each record and count within what the caller reads and within its window of time, what isn't settled with the
  * verdict it is held at, and a closure of steps from each category that calls none of them.
  */
+import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -64,7 +65,7 @@ const held = (selector: keyof typeof LABEL, holding: THolding, ending: THypermed
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, generatedAtTime: LinkRelations.PUBLISHED.rel, ...ending },
 			edges: {
 				after: { rel: LinkRelations.REQUIRES.rel, range: LABEL[selector], reference: true },
-				[KEEPER]: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true },
+				[KEEPER]: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true, maker: MAKER.source },
 			},
 		},
 	});

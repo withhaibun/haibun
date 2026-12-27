@@ -5,7 +5,7 @@
  */
 import { CallLinksSchema, type TCallLink } from "../../domains/call-links.js";
 import { primaryFieldsOf, threadEdgesOf } from "../../domains/concern-tallies.js";
-import { locatingField } from "../../domains/domain-topology.js";
+import { locatingField, MAKER } from "../../domains/domain-topology.js";
 import {
 	MAX_DISPLAY_LABEL_LEN,
 	TITLE_RELS,
@@ -156,6 +156,10 @@ export class ConcernType {
 	/** Returns the first field whose relation is `rel` or beneath it. */
 	fieldBeneath(rel: string): string | undefined {
 		return Object.keys(this.fields).find((field) => isSubPropertyOf(this.fields[field] ?? "", rel));
+	}
+	/** Whether the party that the property or edge `field` names is one that a source states, which neither the record's writer nor a signature vouches for. */
+	partyFromSource(field: string): boolean {
+		return (this.declared.properties[field] ?? this.declared.edges[field])?.maker === MAKER.source;
 	}
 	/** Returns the media type the type declares for the content field `field`. */
 	mediaOf(field: string): string | undefined {

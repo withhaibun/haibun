@@ -3,6 +3,7 @@
  * that allow one action, and the principal that controls a grant. Each relation's rules read a grant's fields by the IRIs its type
  * declares, as a check states the facts of the records it reads.
  */
+import { MAKER } from "../domains/domain-topology.js";
 import { MADE_HERE } from "../domains/record-identity.js";
 import * as z from "zod";
 import { Access, AccessLevelSchema, GeneratedAtTimeTextSchema, LinkRelations, PROPERTY_HOLDS } from "../domains/resources.js";
@@ -33,7 +34,7 @@ export const GRANT = {
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 			allowedAction: LinkRelations.ALLOWED_ACTION.rel,
 			revoked: LinkRelations.REVOKED.rel,
-			controller: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address },
+			controller: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, maker: MAKER.source },
 		},
 	},
 };

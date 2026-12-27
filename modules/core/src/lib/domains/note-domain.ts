@@ -12,7 +12,7 @@ import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { OutsideIdentityPart, PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { ASSERTION_SET_LABEL, HAS_BODY_EDGE, NOTE_DOMAIN, NOTE_LABEL, OWNED_BODY, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
-import { PROPERTY_HOLDS, type THypermediaTopology, type TTypeLevels } from "./domain-topology.js";
+import { MAKER, PROPERTY_HOLDS, type THypermediaTopology, type TTypeLevels } from "./domain-topology.js";
 
 import type { TDomainDefinition } from "./domain-definition.js";
 
@@ -113,7 +113,7 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		id: LinkRelations.IDENTIFIER.rel,
 		name: LinkRelations.NAME.rel,
 		// This instance signs what an actor it hosts writes, so a Note names one as its author only in a call that acts as the actor.
-		[NOTE_AUTHOR_FIELD]: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, signsAs: "served" },
+		[NOTE_AUTHOR_FIELD]: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, signsAs: "served", maker: MAKER.source },
 		startedAtTime: LinkRelations.STARTED_AT_TIME.rel,
 		endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
 		body: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.markdown },
@@ -133,7 +133,7 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		// and doesn't only name it in a string. The edge reaches any type, since an author is a Principal or a model's
 		// record that responds, as the addressee is. The property with the same rel remains because author is a sort
 		// and filter column. The store may not hold the author's record, as an external principal's isn't written.
-		[LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: RESOURCE_LABEL, reference: true, signsAs: "served" },
+		[LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: RESOURCE_LABEL, reference: true, signsAs: "served", maker: MAKER.source },
 		// The note's subject: any Resource, such as an entity or another Note in a thread. A note isn't read more widely than its
 		// subject, so a private note on a public record writes, and a public note on a private record is refused.
 		[LinkRelations.TARGET.rel]: { rel: LinkRelations.TARGET.rel, range: RESOURCE_LABEL, boundsLevel: true },
@@ -142,10 +142,10 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		// edge and attributedTo let a view read a discourse as messages between agents. oa:hasTarget holds the
 		// comment's subject.
 		// The store may not hold the addressee's record, as an external principal's isn't written.
-		[LinkRelations.ADDRESSED_TO.rel]: { rel: LinkRelations.ADDRESSED_TO.rel, range: RESOURCE_LABEL, reference: true },
+		[LinkRelations.ADDRESSED_TO.rel]: { rel: LinkRelations.ADDRESSED_TO.rel, range: RESOURCE_LABEL, reference: true, maker: MAKER.source },
 		// The group a note is posted in (as:audience), as FEP-1b12 states it of a group's Note. The store may not hold the group's
 		// record, as a remote group's isn't written before its Notes.
-		[LinkRelations.AUDIENCE.rel]: { rel: LinkRelations.AUDIENCE.rel, range: RESOURCE_LABEL, reference: true },
+		[LinkRelations.AUDIENCE.rel]: { rel: LinkRelations.AUDIENCE.rel, range: RESOURCE_LABEL, reference: true, maker: MAKER.source },
 		// The record the note carries: a change request carries the proposal it requests, and a measure carries its
 		// observation. The edge is declared so a view can follow it to the carried record. It is a reference, since a key reads
 		// it, and an import writes a note with its key before the record it carries.

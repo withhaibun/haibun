@@ -7,6 +7,7 @@
  * step that made it, so what a step found is read the same way as what a step produced. Each type records a check actuality made,
  * so actuality writes an assertion while any step is in progress, and a step's contract doesn't list it.
  */
+import { MAKER } from "./domain-topology.js";
 import { MADE_HERE, namedByItself } from "./record-identity.js";
 import {
 	DCTERMS_DESCRIPTION,
@@ -429,7 +430,8 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 					range: [EARL_LABEL.assertor, PRINCIPAL_LABEL],
 					roleNoun: "Assertor",
 					reference: true,
-					recallBy: true,
+					maker: MAKER.writer,
+					removedByMaker: true,
 				},
 				[EARL_ASSERTION_EDGE.subject]: { rel: LinkRelations.TARGET.rel, iri: EARL_SUBJECT, range: EARL_LABEL.testSubject },
 				[EARL_ASSERTION_EDGE.test]: { rel: LinkRelations.CONTEXT.rel, iri: EARL_TEST, range: EARL_LABEL.testCase },
@@ -471,7 +473,8 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 					roleNoun: "Assertor",
 					reference: true,
 					functional: true,
-					recallBy: true,
+					maker: MAKER.writer,
+					removedByMaker: true,
 				},
 			},
 			displayLabel: "name",

@@ -630,7 +630,7 @@ export const openSourceRefusal = (persistedAs: string, fields: readonly string[]
 	`a ${persistedAs} record is identified by a name and its source, and any caller could write the source in ${fields.join(", ")}. Mark each field writtenByEngine, so that a name is held to the source this instance established`;
 /** The refusal of a type that states who may do what in a field any caller could write, which says how to mark it. */
 export const openAuthorityRefusal = (persistedAs: string, fields: readonly string[]): string =>
-	`${persistedAs} states authority in ${fields.join(", ")}, which any caller could write. Mark each field writtenByEngine, or the type where its whole record is trusted, or use a relation that doesn't state authority`;
+	`${persistedAs} states authority or the signer of a document in ${fields.join(", ")}, which any caller could write. Mark each field writtenByEngine, or the type where its whole record is trusted, use a relation that doesn't state authority, or state the party's maker as its source`;
 
 /** The refusal of a value that holds a secret, which states neither the value nor the schema's reason, since a reason can quote a part of the value. */
 export const secretUnfitRefusal = (term: string, domain: string): string => `${term} holds a secret, and its value isn't one that ${domain} takes`;

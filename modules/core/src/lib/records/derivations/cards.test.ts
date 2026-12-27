@@ -1,3 +1,4 @@
+import { MAKER } from "../../domains/domain-topology.js";
 import { MADE_HERE } from "../../domains/record-identity.js";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
@@ -73,7 +74,7 @@ describe("the card of a record core's store holds", () => {
 		});
 	const domains = [
 		typeOf(NOTE, { edges: { about: { rel: CONTEXT.rel, range: GRANT } }, incomingTallies: [LIKES] }),
-		typeOf(LIKE, { edges: { object: { rel: TARGET.rel, range: NOTE }, actor: { rel: AS_ACTOR.rel, range: PERSON, reference: true, functional: true } } }),
+		typeOf(LIKE, { edges: { object: { rel: TARGET.rel, range: NOTE }, actor: { rel: AS_ACTOR.rel, range: PERSON, reference: true, functional: true, maker: MAKER.source } } }),
 		typeOf(PERSON, {}, true),
 		typeOf(MARK, { edges: { means: { rel: IS_RELATED_TO.rel, range: PERSON } }, displayLabel: "means" }),
 		typeOf(GRANT, { edges: { grantee: { rel: CONTEXT.rel, range: PERSON } }, displayLabel: "grantee" }),

@@ -1,4 +1,5 @@
 /** Tests that a type's declaration states the form of each field, and that one which doesn't is refused where the type is registered. */
+import { MAKER } from "./domain-topology.js";
 import { MADE_HERE } from "./record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -44,8 +45,8 @@ describe("the form of each field a type declares", () => {
 			{
 				identity: [{ key: ["label"] }],
 				properties: {
-					sender: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address },
-					courier: { rel: LinkRelations.PERFORMED_BY.rel, holds: PROPERTY_HOLDS.unlinkedId },
+					sender: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, maker: MAKER.source },
+					courier: { rel: LinkRelations.PERFORMED_BY.rel, holds: PROPERTY_HOLDS.unlinkedId, maker: MAKER.source },
 					kind: LinkRelations.ADDITIONAL_TYPE.rel,
 					label: ID,
 					sourcePath: LinkRelations.SOURCE_PATH.rel,
@@ -69,7 +70,7 @@ describe("the form of each field a type declares", () => {
 	});
 
 	it("is refused unstated where the relation reaches a resource", () => {
-		const properties = { sender: LinkRelations.ATTRIBUTED_TO.rel };
+		const properties = { sender: { rel: LinkRelations.ATTRIBUTED_TO.rel, maker: MAKER.source } };
 		expect(() => registered({ sender: text }, { properties })).toThrow(undecidedFormRefusal(LABEL, ["sender"]));
 		const { topology, schema } = parcel({ sender: text }, { properties });
 		expect(() => fieldFormsOf({ topology: topology as THypermediaTopology, schema }), "no form is written for a reviewer").toThrow(undecidedFormRefusal(LABEL, ["sender"]));

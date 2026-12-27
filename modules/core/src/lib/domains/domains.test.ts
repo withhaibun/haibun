@@ -1,3 +1,4 @@
+import { MAKER, PROPERTY_HOLDS } from "./domain-topology.js";
 import { MADE_HERE } from "./record-identity.js";
 import { beforeAll, describe, it, expect } from "vitest";
 import { failWithDefaults, getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS, warmSteppers } from "../test/lib.js";
@@ -162,8 +163,8 @@ describe("a persisted type's keys", () => {
 				identity: MADE_HERE,
 				accessLevel: Access.private,
 				id: "id",
-				properties: { id: LinkRelations.IDENTIFIER.rel, author: LinkRelations.ATTRIBUTED_TO.rel },
-				edges: { author: { range: "Person" } },
+				properties: { id: LinkRelations.IDENTIFIER.rel, author: { rel: LinkRelations.ATTRIBUTED_TO.rel, maker: MAKER.source } },
+				edges: { author: { range: "Person", maker: MAKER.source } },
 			},
 		});
 		expect(() => toRegisteredDomain(punned, resolveOrigin)).toThrow(punnedKeysRefusal("Note", ["author"]));
@@ -187,7 +188,7 @@ describe("a persisted type's keys", () => {
 		expect(() => toRegisteredDomain(placed(z.string().optional()), resolveOrigin)).not.toThrow();
 	});
 
-	it("refuses a field that states authority and that any caller could write, and takes it where the field or its type is marked", () => {
+	it("refuses a field that states authority or the signer of a document and that any caller could write, and takes it where the field or its type is marked", () => {
 		const permit = (allows: TPropertyDef, writtenByEngine?: true) =>
 			declareDomain({
 				selectors: ["permit"],
@@ -200,6 +201,9 @@ describe("a persisted type's keys", () => {
 			expect(() => toRegisteredDomain(permit({ rel, writtenByEngine: true }), resolveOrigin), rel).not.toThrow();
 			expect(() => toRegisteredDomain(permit(rel, true), resolveOrigin), rel).not.toThrow();
 		}
+		const signer = { rel: LinkRelations.PERFORMED_BY.rel, holds: PROPERTY_HOLDS.address, maker: MAKER.signer };
+		expect(() => toRegisteredDomain(permit(signer), resolveOrigin), "a party that a verified document's signer states").toThrow(openAuthorityRefusal("Permit", ["allows"]));
+		expect(() => toRegisteredDomain(permit({ ...signer, writtenByEngine: true }), resolveOrigin)).not.toThrow();
 	});
 });
 

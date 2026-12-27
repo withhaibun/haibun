@@ -219,6 +219,7 @@ export const {
 	"record-json": plain("The disclosure that holds the whole record as JSON, last in its details"),
 	"record-details": plain("What a record states beyond its reading, shown while its pane shows its details"),
 	"entity-heading": plain("Who a record is from and to and when it was published, under its title"),
+	"party-source": plain("The record that a party beside it was read from, where neither the record's writer nor a signature states the party"),
 	"entity-stub": plain("A record's view before its record has opened"),
 	edge: keyed("The link to an edge's target, by the edge's relation, or by the path of relations to it (`edgePathKey`)"),
 	spinner: plain("The mark of a read in progress"),

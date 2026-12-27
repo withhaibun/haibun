@@ -2,6 +2,7 @@
  * The declarations of urakata, the steps that run outside the feature flow: the record of a registered ticker, its id's domain,
  * and the ticker and registry a stepper implements and reads.
  */
+import { MAKER } from "./domain-topology.js";
 import { MADE_HERE } from "./record-identity.js";
 import * as z from "zod";
 import { NameSchema } from "./domains.js";
@@ -109,7 +110,7 @@ export const urakataTaskDomainDefinition: TDomainDefinition = declareDomain({
 		// The store may not hold the starter's record, and it holds the steps' records for a time of their own.
 		edges: {
 			[ENDED_BY_FIELD]: { rel: LinkRelations.WAS_ENDED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
-			startedBy: { rel: LinkRelations.PERFORMED_BY.rel, range: PRINCIPAL_LABEL, reference: true },
+			startedBy: { rel: LinkRelations.PERFORMED_BY.rel, range: PRINCIPAL_LABEL, reference: true, maker: MAKER.signer },
 			targetCollection: { rel: LinkRelations.TARGET_COLLECTION.rel, range: CLASS_LABEL, reference: true },
 		},
 		sortColumns: { stoppedAt: "TIMESTAMPTZ" },

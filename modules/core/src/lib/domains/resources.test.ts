@@ -65,7 +65,7 @@ import { fieldRefusal } from "./refusal-terms.js";
 import { anchorDigestWithoutSourceRefusal, anchorStaleBodyRefusal } from "../records/pipelines/anchor-digests.js";
 import { WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
 import { ungroundedNoteRefusal } from "./discourse-writes.js";
-import { vocabularyUnboundRefusal } from "./domain-topology.js";
+import { MAKER, vocabularyUnboundRefusal } from "./domain-topology.js";
 import { callerAt, runInCall } from "./capability-context.js";
 import { EVERY_ACTION } from "./actions.js";
 import {
@@ -554,7 +554,7 @@ describe("noteDomainDefinition", () => {
 		expect(t.persistedAs).toBe(NOTE_LABEL);
 		expect(t.id).toBe("id");
 		expect((t.properties as Record<string, unknown>).discourse).toBeUndefined();
-		expect(t.properties.author).toEqual({ rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, signsAs: "served" });
+		expect(t.properties.author).toEqual({ rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, signsAs: "served", maker: MAKER.source });
 	});
 
 	it("passes buildConcernCatalog validation", () => {

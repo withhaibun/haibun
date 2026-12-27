@@ -4,6 +4,7 @@
  * type is chosen, page target keys that carry the caller's number, and a call's outcome. A value that doesn't parse refuses the
  * form's values without a call, a step the site refuses shows the site's refusal, and a result's rows read as one table.
  */
+import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ADD_RELATION_LABEL, ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
@@ -389,7 +390,7 @@ describe("shu-step-caller", () => {
 					properties: Object.fromEntries(["rating", "days", "pinned", "extra"].map((field) => [field, LinkRelations.NAME.rel])),
 					fields: { rating: z.enum(["low", "high"]), days: z.array(z.enum(["Monday", "Tuesday"])).optional(), pinned: z.boolean().optional(), extra: z.unknown().optional() },
 					edges: {
-						actor: { rel: LinkRelations.AS_ACTOR.rel, range: [PERSON, GROUP], functional: true, label: "Posted by" },
+						actor: { rel: LinkRelations.AS_ACTOR.rel, range: [PERSON, GROUP], functional: true, label: "Posted by", maker: MAKER.source },
 						cites: { rel: LinkRelations.IS_RELATED_TO.rel, range: PERSON },
 					},
 				}),

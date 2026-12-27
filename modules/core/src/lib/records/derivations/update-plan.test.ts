@@ -1,3 +1,4 @@
+import { MAKER } from "../../domains/domain-topology.js";
 import { describe, expect, it } from "vitest";
 import { withRecordProperties } from "../../domains/domains.js";
 import { isPersisted, LinkRelations, PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
@@ -28,7 +29,7 @@ describe("the update a store needs", () => {
 		const edges = {
 			...topology.edges,
 			[stated]: { rel: WAS_STATED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
-			[posted]: { rel: AUDIENCE.rel, range: PRINCIPAL_LABEL, reference: true },
+			[posted]: { rel: AUDIENCE.rel, range: PRINCIPAL_LABEL, reference: true, maker: MAKER.source },
 		};
 		return registered({ ...declaration, topology: { ...topology, edges } });
 	};

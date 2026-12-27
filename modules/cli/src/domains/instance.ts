@@ -3,6 +3,7 @@
  * proves. The record's id is the instance's origin, which a standing actuality states as `ranOn`, so the actuality and the instance
  * it ran on are joined by that value.
  */
+import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { namedByItself } from "@haibun/core/lib/domains/record-identity.js";
 import * as z from "zod";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, PRINCIPAL_LABEL, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
@@ -51,7 +52,7 @@ export const instanceRecordDomainDefinition: TDomainDefinition = declareDomain({
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 		},
 		// The site is the principal another instance states, whose record this store may not hold.
-		edges: { site: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true } },
+		edges: { site: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true, maker: MAKER.source } },
 	},
 });
 

@@ -3,6 +3,7 @@
  * the processed served context, so a text field's value that has an IRI's form is a literal, a value of a field whose values are
  * IRIs or a vocabulary's terms is a named node, and a term a standard context defines states the standard's IRI and kind.
  */
+import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -61,7 +62,7 @@ const kindsDomain = declareDomain({
 			type: { rel: LinkRelations.CONTEXT.rel, iri: RDF_TYPE_TERM, vocab: CLASSES },
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 			name: LinkRelations.NAME.rel,
-			attributedTo: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address },
+			attributedTo: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, maker: MAKER.source },
 			outcome: { rel: LinkRelations.CONTEXT.rel, iri: EARL_OUTCOME_PROPERTY, vocab: NAMESPACE.earl },
 			expires: LinkRelations.PUBLISHED.rel,
 			controller: LinkRelations.NAME.rel,

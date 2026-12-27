@@ -12,6 +12,7 @@
  * And it specifies that no read of the store states that the store holds a record its caller doesn't read. Each read of the store's port has an
  * entry in one of two tables, `READS_AT` and `READS`, so the suite doesn't compile where the port gains a read that neither states.
  */
+import { MAKER } from "../domains/domain-topology.js";
 import { MADE_HERE } from "../domains/record-identity.js";
 import { isDeepStrictEqual } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
@@ -96,7 +97,9 @@ const markDefinition: TDomainDefinition = declareDomain({
 		id: "id",
 		accessLevel: ACCESS_BROADEST_FIRST,
 		properties: { id: LinkRelations.IDENTIFIER.rel },
-		edges: { [LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: LEDGER, reference: true, functional: true, recallBy: true } },
+		edges: {
+			[LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: LEDGER, reference: true, functional: true, maker: MAKER.writer, removedByMaker: true },
+		},
 		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
 	},
 });

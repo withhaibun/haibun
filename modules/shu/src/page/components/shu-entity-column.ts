@@ -682,7 +682,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return html`${listed(
 			shown.map((item) => this.fieldValueTpl(item, k)),
 			LIST_SEPARATOR,
-		)}${value === undefined ? nothing : this.fieldEvidence(k, value)}${this.fieldStatus(k, shown)}`;
+		)}${value === undefined ? nothing : html`${this.#partySource(k)}${this.fieldEvidence(k, value)}`}${this.fieldStatus(k, shown)}`;
 	}
 
 	/** The record's header, as a message's: its name as its title, then its other key fields (a relation that declares the summary
@@ -734,6 +734,18 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return { template, fields: [...titles, ...keyed, ...published] };
 	}
 
+	/** The records that a party which the field `field` names was read from, where a source states the party, so a reader sees that nobody signed for the name. A record that names no source shows none.
+	 *  C-DECISION: the source is what the record was derived from, which the instance's import states, and not a text of the record that names one. */
+	#partySource(field: string): TemplateResult | typeof nothing {
+		if (catalog().type(this.state.persistedAs)?.partyFromSource(field) !== true) return nothing;
+		const sources = this.edges.filter((edge) => edge.direction !== "in" && catalog().relationOf(edge.type, this.state.persistedAs) === LinkRelations.WAS_DERIVED_FROM.rel);
+		if (sources.length === 0) return nothing;
+		return html` <span data-concern=${SHU_CONCERNS["party-source"]}>stated in ${listed(
+			sources.map((edge) => this.renderEdgeTarget(edge.target, edge.type)),
+			LIST_SEPARATOR,
+		)}</span>`;
+	}
+
 	/** Who the record is from and who it is to: its source actors, then its target actors, each edge's targets on one line. */
 	#actorLines(): TemplateResult[] {
 		const from = catalog().fromActorEdges;
@@ -751,7 +763,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 					html`<dt>${this.#rolePhrase(type)}</dt><dd>${listed(
 						edges.map((e) => this.renderEdgeTarget(e.target, e.type)),
 						LIST_SEPARATOR,
-					)}</dd>`,
+					)}${this.#partySource(type)}</dd>`,
 			);
 	}
 

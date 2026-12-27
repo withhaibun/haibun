@@ -2,6 +2,7 @@
  * The specification of a property and an edge that the engine alone writes (`writtenByEngine`), on a store that holds the Principal: its public key and the record that proves a person are
  * written on the engine's path alone, and every other write changes the rest of the record. Core runs it on its stores in memory and in SQLite, and a graph store runs it on each of its engines.
  */
+import { MAKER } from "../domains/domain-topology.js";
 import { MADE_HERE } from "../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -46,7 +47,17 @@ export const OUTBOX_DEFINITION = declareDomain({
 			replyTo: { rel: LinkRelations.TAG.rel, signsAs: "served" },
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 		},
-		edges: { operator: { range: PRINCIPAL_LABEL, rel: LinkRelations.ATTRIBUTED_TO.rel, reference: true, functional: true, writtenByEngine: OUTBOX_STEPS, signsAs: true } },
+		edges: {
+			operator: {
+				range: PRINCIPAL_LABEL,
+				rel: LinkRelations.ATTRIBUTED_TO.rel,
+				reference: true,
+				functional: true,
+				writtenByEngine: OUTBOX_STEPS,
+				signsAs: true,
+				maker: MAKER.signer,
+			},
+		},
 	},
 });
 

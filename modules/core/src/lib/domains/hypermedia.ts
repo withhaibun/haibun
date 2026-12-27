@@ -33,6 +33,7 @@ import {
 	OfferedCallSchema,
 	PersistedVertexSchema,
 	propertyVocabOf,
+	namesParty,
 	REL_CONTEXT,
 	sortFieldOf,
 	statesGenerated,
@@ -86,6 +87,7 @@ import {
 	titledByOf,
 	type TTitledBy,
 } from "./title-sources.js";
+import { PRINCIPAL_LABEL } from "./record-labels.js";
 import { endingOf, retentionOf, type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
 
 export * from "./type-fields.js";
@@ -119,7 +121,19 @@ export {
 } from "./context-terms.js";
 export { jsonDocumentTitle, MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
 export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
-import { contentFieldsOf, edgeReach, hostOnlyFieldsOf, PROPERTY_HOLDS, type TEdgeDef, type TPropertyDef } from "./domain-topology.js";
+import {
+	MAKER,
+	sourcedRel,
+	type TDeclaredEdges,
+	contentFieldsOf,
+	edgeReach,
+	hostOnlyFieldsOf,
+	PROPERTY_HOLDS,
+	isOpenRange,
+	type TEdgeDef,
+	type TMaker,
+	type TPropertyDef,
+} from "./domain-topology.js";
 export { edgeReach, isOpenRange } from "./domain-topology.js";
 
 /** The kind of a field its schema types as a date. */
@@ -350,7 +364,9 @@ const relValues = Object.values(LinkRelations).map((lr) => lr.rel) as [string, .
 export const RelSchema = z.enum(relValues);
 
 /** A field of a type: its term, its relation, and, where it holds a text, the text's media type and the kind of the Body that holds it, unless that is the default one. */
-const PropertyConcernSchema = z.object({ term: z.string(), rel: RelSchema, mediaType: z.string().optional(), kind: z.string().optional() });
+/** Who states the party a field names, where it names one (`TMaker`): a view shows the source of one that a source states beside it. */
+const MakerSchema = z.enum(MAKER).optional();
+const PropertyConcernSchema = z.object({ term: z.string(), rel: RelSchema, mediaType: z.string().optional(), kind: z.string().optional(), maker: MakerSchema });
 type TPropertyConcern = z.infer<typeof PropertyConcernSchema>;
 
 /** An outgoing edge with its vocabulary term, classifying rel, and target persisted label. A consumer-declared edge
@@ -377,6 +393,7 @@ const EdgeConcernSchema = z.object({
 	/** Whether the instance states the edge as it writes or reads a record, so a form doesn't offer it: the activity that wrote the
 	 *  record's first version and its latest, the record's writer, what actuality observed, and an edge a read composes. */
 	instanceStates: z.literal(true).optional(),
+	maker: MakerSchema,
 });
 export type TEdgeConcern = z.infer<typeof EdgeConcernSchema>;
 
@@ -462,9 +479,16 @@ export type TConcernCatalog = z.infer<typeof ConcernCatalogSchema>;
 // Builder
 // ============================================================================
 
-/** Whether the instance states an edge of a type itself (`EdgeConcernSchema.instanceStates`). */
-const instanceStates = ({ composed, attributesWriter, observesActuality }: TEdgeDef, rel: string): boolean =>
-	composed === true || attributesWriter === true || observesActuality === true || PROVENANCE_RELS.has(rel) || rel === LinkRelations.WAS_STATED_BY.rel;
+/** Returns who states the party a property or an edge names, as a concern states it. */
+const makerOf = (def: TPropertyDef | TEdgeDef): { maker?: TMaker } => (typeof def === "object" && "maker" in def && def.maker !== undefined ? { maker: def.maker } : {});
+
+/** Whether the instance states an edge of a type itself (`EdgeConcernSchema.instanceStates`), as it states the principal that writes a record. A writer of another type, such as an actor, states itself. */
+const instanceStates = ({ composed, maker, observesActuality, range }: TEdgeDef, rel: string): boolean =>
+	composed === true ||
+	(maker === MAKER.writer && [range].flat().some((label) => label === PRINCIPAL_LABEL || isOpenRange(label))) ||
+	observesActuality === true ||
+	PROVENANCE_RELS.has(rel) ||
+	rel === LinkRelations.WAS_STATED_BY.rel;
 
 /** Refuses a type whose records state when they were generated and that doesn't declare one required field for it, and a type whose records
  *  state no such time (`statesGenerated`) and that declares a field for it. */
@@ -522,6 +546,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 				rel,
 				...(mediaType === undefined ? {} : { mediaType }),
 				...(content?.kind === undefined ? {} : { kind: content.kind }),
+				...makerOf(propDef),
 			};
 		}
 
@@ -541,6 +566,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 				...(edgeDef.reference === undefined ? {} : { reference: edgeDef.reference }),
 				...(edgeDef.functional === undefined ? {} : { functional: edgeDef.functional }),
 				...(instanceStates(edgeDef, rel) ? { instanceStates: true } : {}),
+				...makerOf(edgeDef),
 			};
 		}
 
@@ -667,14 +693,14 @@ const STRING_KIND = { zod: () => z.string(), sql: "TEXT" };
 /**
  * Build a persisted domain's topology + schema from a JSON-LD `@context` (inverse of the emission above).
  * The field mapped to `@id` is the identifier (required: a persisted type is invalid without one);
- * entries with a `range` are edges; one typed `@id` holds an address outside the store; others are properties whose rel comes from the IRI (canonical
+ * entries with a `range` are edges; a party that one names is stated by a source; one typed `@id` holds an address outside the store; others are properties whose rel comes from the IRI (canonical
  * REL_CONTEXT vocabulary). `published` (structural timeline field) is auto-injected if absent;
  * `@queryable` fields become typed sortColumns. `@disjointWith` names the declared types that don't share a record with it.
  */
 export function hypermediaDomainFromContext(domainName: string, doc: THypermediaContext): { topology: THypermediaTopology; schema: z.ZodType } {
 	const ctx = doc["@context"];
 	const properties: Record<string, TPropertyDef> = {};
-	const edges: Record<string, { range: string; rel: TRel }> = {};
+	const edges: TDeclaredEdges = {};
 	const fields: Record<string, z.ZodType> = {};
 	const sqlKinds: Record<string, string> = {};
 	let idField: string | undefined;
@@ -689,13 +715,13 @@ export function hypermediaDomainFromContext(domainName: string, doc: THypermedia
 		const rel = IRI_TO_REL[obj["@id"]];
 		if (!rel) throw new Error(`declare type ${domainName}: unknown rel IRI "${obj["@id"]}" for "${field}" (not in the link-relation vocabulary)`);
 		if (obj.range) {
-			edges[field] = { range: obj.range, rel };
+			edges[field] = { range: obj.range, ...sourcedRel(rel) };
 			continue;
 		}
 		// JSON-LD states a field whose values are addresses by the type "@id".
 		const isAddress = obj["@type"] === ADDRESS_TYPE;
 		const kind = isAddress ? STRING_KIND : kindOf(obj["@type"]);
-		properties[field] = isAddress ? { rel, holds: PROPERTY_HOLDS.address } : rel;
+		properties[field] = isAddress ? { ...sourcedRel(rel), holds: PROPERTY_HOLDS.address } : namesParty(rel) ? { rel, maker: MAKER.source } : rel;
 		fields[field] = kind.zod();
 		sqlKinds[field] = kind.sql;
 	}

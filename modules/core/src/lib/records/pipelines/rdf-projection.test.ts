@@ -1,3 +1,4 @@
+import { MAKER } from "../../domains/domain-topology.js";
 import { MADE_HERE } from "../../domains/record-identity.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -71,7 +72,7 @@ const domains = mapDefinitionsToDomains(
 					steps: LinkRelations.TAG.rel,
 					kinds: { rel: LinkRelations.CONTEXT.rel, iri: RDF_TYPE_TERM, vocab: "https://classes.example/ns#" },
 				},
-				edges: { attributedTo: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: PERSON } },
+				edges: { attributedTo: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: PERSON, maker: MAKER.source } },
 			},
 		}),
 	],

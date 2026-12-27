@@ -3,6 +3,7 @@
  * fields or of one of its edges, an edge's removal included, whichever write makes it. The store links the activity that made the latest change, and each model that took part in
  * it. A record that another owns is part of its owner's content, so a change of it alone is a change of each owner, and needs what a write of the owner needs.
  */
+import { MAKER } from "../domains/domain-topology.js";
 import { MADE_HERE } from "../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -82,7 +83,7 @@ const letterOf = (
 				[ANSWERS]: { rel: LinkRelations.IN_REPLY_TO.rel, range: persistedAs, reference: true },
 				[OPENS_WITH]: { rel: LinkRelations.PART_OF.rel, range: persistedAs, reference: true, functional: true },
 				[ENCLOSES]: { rel: LinkRelations.ATTACHMENT.rel, range: persistedAs, reference: true },
-				[LinkRelations.AUDIENCE.rel]: { rel: LinkRelations.AUDIENCE.rel, range: persistedAs, reference: true },
+				[LinkRelations.AUDIENCE.rel]: { rel: LinkRelations.AUDIENCE.rel, range: persistedAs, reference: true, maker: MAKER.source },
 			},
 			...stated,
 		},
@@ -102,7 +103,7 @@ const folderDefinition: TDomainDefinition = declareDomain({
 });
 
 /** The principal who makes an assertion in person, and whose agent changes it. */
-const MAKER = "did:key:zMaker";
+const MAKER_DID = "did:key:zMaker";
 const CLOSED = { accessLevel: Access.private };
 /** A caller who proved no key and reads and writes at every level. */
 const READS_PRIVATE = { held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: undefined };
@@ -408,7 +409,7 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 						AT,
 					);
 				await runAsInstance(() => inTestStep("1", () => asserting(ofInstance)));
-				await inTestCallOf(personCall(MAKER, ["*"]), () => asserting(ofPerson));
+				await inTestCallOf(personCall(MAKER_DID, ["*"]), () => asserting(ofPerson));
 				const stated = { ...CLOSED, generatedAtTime: AT };
 				for (const subject of [ofInstance, ofPerson]) {
 					const assertion = `${step} ${subject} ${test}`;
@@ -428,7 +429,7 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				const assertion = `${step} ${ofPerson} ${test}`;
 				const modeOf = async () => (await store.query({ subject: assertion, predicate: "mode", namedGraph: EARL_LABEL.assertion })).map(({ object }) => object);
 				expect(await modeOf()).toEqual([EARL_MODE.manual]);
-				await asAgentOf(MAKER)(() => store.merge({ [NODE_KEY.type]: EARL_LABEL.testResult, id: `${assertion} result`, outcome: EARL_OUTCOME.passed, ...stated }));
+				await asAgentOf(MAKER_DID)(() => store.merge({ [NODE_KEY.type]: EARL_LABEL.testResult, id: `${assertion} result`, outcome: EARL_OUTCOME.passed, ...stated }));
 				expect([await outcomeOf(`${assertion} result`), await modeOf()], "a change that its maker's agent makes").toEqual([[EARL_OUTCOME.passed], [EARL_MODE.automatic]]);
 				await done?.();
 			});

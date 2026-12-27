@@ -5,6 +5,7 @@
  * a server registered from the served concern catalog and doesn't import these definitions, so they are kept in a
  * module of their own that page bundles don't include.
  */
+import { MAKER } from "./domain-topology.js";
 import { MADE_HERE, PART_OF_RECORD, namedByItself } from "./record-identity.js";
 import * as z from "zod";
 import { HOLDING } from "./holding.js";
@@ -100,9 +101,9 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 		// The key a delegation names acts for the key that signed it, which can be recorded after it, so the edge reaches a reference.
 		edges: {
 			service: { rel: LinkRelations.SERVICE.rel, range: ENDPOINT_LABEL },
-			controller: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true },
+			controller: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true, maker: MAKER.source },
 			provenBy: { rel: LinkRelations.WAS_DERIVED_FROM.rel, range: RESOURCE_LABEL, reference: true, writtenByEngine: true },
-			[LinkRelations.ACTED_ON_BEHALF_OF.rel]: { rel: LinkRelations.ACTED_ON_BEHALF_OF.rel, range: PRINCIPAL_LABEL, reference: true },
+			[LinkRelations.ACTED_ON_BEHALF_OF.rel]: { rel: LinkRelations.ACTED_ON_BEHALF_OF.rel, range: PRINCIPAL_LABEL, reference: true, maker: MAKER.source },
 		},
 		index: { threadEdges: [LinkRelations.ACTED_ON_BEHALF_OF.rel] },
 		sortColumns: { name: TEXT_COLUMN, controller: TEXT_COLUMN, kind: TEXT_COLUMN, generatedAtTime: TIME_COLUMN },

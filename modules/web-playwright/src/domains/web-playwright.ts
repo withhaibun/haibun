@@ -1,4 +1,5 @@
 /** The browser's domains: the ways a step locates an element, what reading a page and a response returns, the HTTP and network records the page's observer keeps, and the options a step takes. */
+import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { MADE_HERE, namedByItself } from "@haibun/core/lib/domains/record-identity.js";
 import { AS_APPLICATION, AS_SERVICE, FOAF_DOCUMENT, HTTP_REQUEST, NAMESPACE, PROV_ENTITY, SCHEMA_WEB_PAGE } from "@haibun/core/lib/domains/vocabularies.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
@@ -667,7 +668,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 			// The browser performs a request, or the site does where it requests something itself; a request targets the
 			// endpoint of this site it reached, or the external host that received it.
 			edges: {
-				performedBy: { rel: LinkRelations.PERFORMED_BY.rel, range: [HTTP_CLIENT_LABEL, HTTP_HOST_LABEL] },
+				performedBy: { rel: LinkRelations.PERFORMED_BY.rel, range: [HTTP_CLIENT_LABEL, HTTP_HOST_LABEL], maker: MAKER.source },
 				target: { rel: LinkRelations.AS_TARGET.rel, range: [ENDPOINT_LABEL, HTTP_HOST_LABEL], reference: true },
 			},
 			// This type doesn't declare a displayLabel: the id ("GET /path") is the title; status and duration are fields, not a stored summary copy.

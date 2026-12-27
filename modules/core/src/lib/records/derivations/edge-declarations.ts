@@ -1,4 +1,5 @@
 /** Declares what a write reads of a type's declaration. A store derives a unit's parts from it. */
+import { type TMaker } from "../../domains/domain-topology.js";
 import type { TClassField } from "../../domains/context-terms.js";
 import { RESOURCE_LABEL, type TContentField, type TRecordIdentity } from "../../domains/resources.js";
 import { RECORD_REL } from "../../domains/call-links.js";
@@ -39,10 +40,10 @@ export type TEdgeDeclaration = {
 	readonly functional: boolean;
 	/** Whether the record's level may not be broader than the target's. */
 	readonly boundsLevel: boolean;
+	/** Who states the party the edge names (`TMaker`): the store states a record's writer where a create leaves the edge out. */
+	readonly maker: TMaker | undefined;
 	/** Whether only the principal the edge reaches may remove the record. */
-	readonly recallBy: boolean;
-	/** Whether the store states the record's writer through the edge where a create leaves it out. */
-	readonly attributesWriter: boolean;
+	readonly removedByMaker: boolean;
 	/** Whether a store that removes or restricts the target removes or restricts the record with it. */
 	readonly dependent: boolean;
 	readonly observesActuality: boolean;
@@ -153,8 +154,8 @@ export function edgeDeclarationsOf(
 						reference?: boolean;
 						functional?: true;
 						boundsLevel?: true;
-						recallBy?: true;
-						attributesWriter?: true;
+						maker?: TMaker;
+						removedByMaker?: true;
 						dependent?: true;
 						observesActuality?: true;
 						composed?: true;
@@ -165,7 +166,7 @@ export function edgeDeclarationsOf(
 ): Record<string, TEdgeDeclaration> {
 	return Object.fromEntries(
 		Object.entries(edges === undefined ? {} : edges).map(
-			([key, { range, owns, reference, functional, boundsLevel, recallBy, attributesWriter, dependent, observesActuality, composed }]) => [
+			([key, { range, owns, reference, functional, boundsLevel, maker, removedByMaker, dependent, observesActuality, composed }]) => [
 				key,
 				{
 					ranges: [range].flat().includes(RESOURCE_LABEL) ? [] : [range].flat(),
@@ -173,8 +174,8 @@ export function edgeDeclarationsOf(
 					reference: reference === true,
 					functional: functional === true,
 					boundsLevel: boundsLevel === true,
-					recallBy: recallBy === true,
-					attributesWriter: attributesWriter === true,
+					maker,
+					removedByMaker: removedByMaker === true,
 					dependent: dependent === true,
 					observesActuality: observesActuality === true,
 					composed: composed === true,

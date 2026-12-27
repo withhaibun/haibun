@@ -10,6 +10,7 @@
  * An authoritative store requires the identity field a type declares, and a page holds what it read under its `@id`. Each
  * store tests its own identity rule in its own suite.
  */
+import { MAKER } from "../domains/domain-topology.js";
 import { MADE_HERE } from "../domains/record-identity.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import * as z from "zod";
@@ -50,7 +51,7 @@ import {
 	RESOURCE_LABEL,
 	BODY_LABEL,
 	HAS_BODY_EDGE,
-	type TEdgeDef,
+	type TDeclaredEdges,
 	type TRegisteredDomain,
 	type AccessLevel,
 	AccessQuery,
@@ -148,7 +149,7 @@ const VerdictSchema = PersistedVertexSchema.extend({ id: z.string(), generatedAt
 
 /** Returns the declaration of one of the suite's types. `edges` are its relations, and `unique` the sets of its properties that
  *  two of its records don't share. */
-const domainOf = (persistedAs: string, schema: z.ZodType, edges: Record<string, TEdgeDef>, unique?: readonly (readonly string[])[]): TRegisteredDomain =>
+const domainOf = (persistedAs: string, schema: z.ZodType, edges: TDeclaredEdges, unique?: readonly (readonly string[])[]): TRegisteredDomain =>
 	withResolvedOrigin(
 		declareDomain({
 			selectors: [`conformance-${persistedAs.toLowerCase()}`],
@@ -164,7 +165,7 @@ const domainOf = (persistedAs: string, schema: z.ZodType, edges: Record<string, 
 				properties: {
 					id: LinkRelations.IDENTIFIER.rel,
 					content: LinkRelations.CONTENT.rel,
-					author: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address },
+					author: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, maker: MAKER.source },
 					// A context rel is a facet, which a store compares, so the density cases group by it.
 					status: LinkRelations.CONTEXT.rel,
 					// A directory has a meaning only on the computer that holds the store.
@@ -215,7 +216,7 @@ export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
 					edges: {
 						[HAS_BODY_EDGE]: { range: BODY_LABEL, owns: true },
 						[IN_REPLY_TO]: { rel: IN_REPLY_TO, range: POST, reference: true },
-						[ADDRESSED_TO]: { rel: ADDRESSED_TO, range: ISSUE, reference: true },
+						[ADDRESSED_TO]: { rel: ADDRESSED_TO, range: ISSUE, reference: true, maker: MAKER.source },
 					},
 					index: { bodyPreviewChars: POST_PREVIEW_CHARS },
 					incomingTallies: [{ id: MARKS_TALLY, fromLabel: MARK, edgeRel: LinkRelations.TARGET.rel, label: "Marks", groupBy: "name" }],
@@ -257,8 +258,8 @@ export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
 	"conformance-memo": domainOf(MEMO, MemoSchema, {
 		[ABOUT]: { range: ISSUE },
 		[MENTIONS]: { range: ISSUE },
-		[AUDIENCE]: { rel: AUDIENCE, range: RESOURCE_LABEL, reference: true },
-		[ADDRESSED_TO]: { rel: ADDRESSED_TO, range: RESOURCE_LABEL, reference: true },
+		[AUDIENCE]: { rel: AUDIENCE, range: RESOURCE_LABEL, reference: true, maker: MAKER.source },
+		[ADDRESSED_TO]: { rel: ADDRESSED_TO, range: RESOURCE_LABEL, reference: true, maker: MAKER.source },
 		[IN_REPLY_TO]: { rel: IN_REPLY_TO, range: ISSUE, reference: true },
 		[CITES]: { rel: CITES, range: ISSUE, reference: true },
 	}),

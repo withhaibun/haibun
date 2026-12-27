@@ -1,3 +1,4 @@
+import { MAKER } from "../../domains/domain-topology.js";
 import { describe, expect, it } from "vitest";
 import {
 	ATTRIBUTION_ISSUE,
@@ -51,10 +52,10 @@ describe("who may remove an attributed record", () => {
 describe("who a write is attributed to", () => {
 	const REL = "attributedTo";
 	/** An edge to any record, whose declaration's ranges are empty. */
-	const EDGES = { [REL]: { ranges: [], recallBy: true, attributesWriter: false } };
+	const EDGES = { [REL]: { ranges: [], maker: MAKER.writer, removedByMaker: true } };
 	const DECLARED = { id: "id", edges: EDGES };
 	/** An edge that names an actor of another server, which a principal isn't. */
-	const ACTOR_DECLARED = { id: "id", edges: { [REL]: { ranges: ["PersonActor"], recallBy: true, attributesWriter: false } } };
+	const ACTOR_DECLARED = { id: "id", edges: { [REL]: { ranges: ["PersonActor"], maker: MAKER.writer, removedByMaker: true } } };
 	/** A node of a record its write creates, whose id the store derives. */
 	const node = { "@type": TAG.label, accessLevel: Access.private };
 	const reader = writerOf({ root: false, controller: READER }, () => undefined);
@@ -121,8 +122,8 @@ describe("who a write is attributed to", () => {
 		expect(refusalOf(() => attributedNode(node, WRITE_VERB.create, ACTOR_DECLARED, reader))).toMatchObject(unstated);
 	});
 
-	it("states the writer of a create through an edge any type declares attributesWriter, and writes a record whose writer it can't state", () => {
-		const WRITER_EDGES = { [REL]: { ranges: [], recallBy: false, attributesWriter: true } };
+	it("states the writer of a create through an edge any type declares to name its writer, and writes a record whose writer it can't state", () => {
+		const WRITER_EDGES = { [REL]: { ranges: [], maker: MAKER.writer, removedByMaker: false } };
 		const declared = { id: "id", edges: WRITER_EDGES };
 		const named = { ...node, id: TAG.id };
 		expect(attributingRelsOf(WRITER_EDGES)).toEqual([REL]);

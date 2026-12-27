@@ -2,6 +2,7 @@
  * The members a class expression entails: the records of each type a named class subsumes through its declared IRI, the records
  * an existential over a property reaches, and the refusal of a property the ontology doesn't hold.
  */
+import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -47,8 +48,8 @@ const typeOf = (persistedAs: string, type: string) =>
 			edges: {
 				about: { rel: LinkRelations.PART_OF.rel, range: STEP },
 				cites: { rel: LinkRelations.CONFORMS_TO.rel, range: STEP, reference: true },
-				by: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: STEP },
-				[LinkRelations.WAS_ATTRIBUTED_TO.rel]: { rel: LinkRelations.WAS_ATTRIBUTED_TO.rel, range: STEP, reference: true },
+				by: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: STEP, maker: MAKER.source },
+				[LinkRelations.WAS_ATTRIBUTED_TO.rel]: { rel: LinkRelations.WAS_ATTRIBUTED_TO.rel, range: STEP, reference: true, maker: MAKER.source },
 				[LinkRelations.IN_REPLY_TO.rel]: { rel: LinkRelations.IN_REPLY_TO.rel, range: STEP, reference: true },
 				[LinkRelations.NARRATE.rel]: { rel: LinkRelations.NARRATE.rel, range: STEP, reference: true },
 			},

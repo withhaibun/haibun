@@ -2,6 +2,7 @@
  * The domain definitions of the records of a text that several people edit at the same time (`text-draft.ts`). A page reads them from the
  * served concern catalog, so they are apart from the schemas a page reads.
  */
+import { MAKER } from "./domain-topology.js";
 import { ITSELF, MADE_HERE } from "./record-identity.js";
 import { HOLDING } from "./holding.js";
 import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
@@ -73,7 +74,7 @@ export const textDraftUpdateDomainDefinition: TDomainDefinition = declareDomain(
 			[UPDATE_DRAFT]: { rel: UPDATE_DRAFT, range: TEXT_DRAFT_LABEL, boundsLevel: true, dependent: true },
 			// The text bounds the update as its draft does, so an update sent late to a draft of a text that was restricted isn't read more widely than the text.
 			[DRAFT_SOURCE]: DRAFTED_BODY,
-			[UPDATE_WRITER]: { rel: UPDATE_WRITER, range: PRINCIPAL_LABEL, reference: true, functional: true, attributesWriter: true },
+			[UPDATE_WRITER]: { rel: UPDATE_WRITER, range: PRINCIPAL_LABEL, reference: true, functional: true, maker: MAKER.writer },
 		},
 		sortColumns: { generatedAtTime: TIME_COLUMN },
 	},

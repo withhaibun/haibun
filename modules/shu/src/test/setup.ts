@@ -16,6 +16,7 @@
  * what was missed.
  */
 
+import type { TDeclaredEdges } from "@haibun/core/lib/domains/domain-topology.js";
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT } from "@haibun/core/lib/domains/earl.js";
@@ -156,7 +157,7 @@ import { stepRequirements, type TStepReads } from "@haibun/core/lib/domains/acti
 import { steppersOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { ARTIFACTS_ROUTE } from "@haibun/core/lib/domains/run-artifact.js";
 import { buildConcernCatalog, counted, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
-import { Access, LinkRelations, type TDomainDefinition, type TEdgeDef, type TOfferedCall, type TPropertyDef, annotationListOf } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, type TDomainDefinition, type TOfferedCall, type TPropertyDef, annotationListOf } from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import * as z from "zod";
 import { STEPS_CHANGED } from "@haibun/core/lib/domains/protocol.js";
@@ -269,7 +270,7 @@ export function persistedTypeDefinition(
 		selector?: string;
 		description?: string;
 		properties?: Record<string, TPropertyDef>;
-		edges?: Record<string, TEdgeDef>;
+		edges?: TDeclaredEdges;
 		fields?: Record<string, z.ZodType>;
 		declared?: boolean;
 		subClassOf?: string;

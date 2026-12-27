@@ -764,7 +764,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return inBacking;
 	}
 
-	/** Refuses the removal of a record its type attributes through an edge declared `recallBy`, for a caller other than the principal
+	/** Refuses the removal of a record its type attributes through an edge declared `removedByMaker`, for a caller other than the principal
 	 *  the edge reaches or the instance acting as itself. It reads who made the record as the layer holds it, whether or not the caller reads it. */
 	private assertRecallable(name: TRecordName): void {
 		const rels = recallRelsOf(this.partDeclaration(name.label)?.edges);

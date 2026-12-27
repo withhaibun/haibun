@@ -226,13 +226,13 @@ export const LinkRelations = {
 	// schema.org: the ordered steps of a HowTo. A saved waypoint's wayfare holds the lines it runs in this rel.
 	STEP: { rel: "step", uri: SCHEMA_STEP, range: REL_RANGE.container },
 	PUBLISHED: { rel: "published", uri: AS_PUBLISHED, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.startTime },
-	ATTRIBUTED_TO: { rel: "attributedTo", uri: AS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.wasAttributedTo, rolePriority: 10 },
+	ATTRIBUTED_TO: { rel: "attributedTo", uri: AS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.wasAttributedTo, rolePriority: 10, namesParty: true },
 	// The addressee of an act: a message's recipients, a question's addressee, or the requester to whom a decision responds.
 	// It is a toActor member, so an addressed act reads as a message from its attributed agent to its addressee.
-	ADDRESSED_TO: { rel: "addressedTo", uri: AS_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.toActor, rolePriority: 45 },
+	ADDRESSED_TO: { rel: "addressedTo", uri: AS_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.toActor, rolePriority: 45, namesParty: true },
 	// The actors to which an object is relevant, which ActivityStreams states as `audience` apart from the addressee: the group in
 	// which a message is posted, or the verifier for which a presentation is made. It is a toActor member, after the addressee.
-	AUDIENCE: { rel: "audience", uri: AS_AUDIENCE, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.toActor, rolePriority: 46 },
+	AUDIENCE: { rel: "audience", uri: AS_AUDIENCE, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.toActor, rolePriority: 46, namesParty: true },
 	CONTEXT: { rel: "groupedAs", uri: AS_CONTEXT, range: REL_RANGE.container },
 	UPDATED: { rel: "updated", uri: AS_UPDATED, range: REL_RANGE.literal },
 	CONTENT: { rel: "content", uri: AS_CONTENT, range: REL_RANGE.literal, presentation: REL_PRESENTATION.body },
@@ -292,10 +292,17 @@ export const LinkRelations = {
 	// query over it finds whom a record of any type is attributed to. It is a role attribution through fromActor, and fromActor is a
 	// sub-property of the broad role super-property inRoleOf below. The polymorphic view's HypermediaRole grouping axis therefore
 	// derives it (see roleRels).
-	WAS_ATTRIBUTED_TO: { rel: PARENT_REL.wasAttributedTo, uri: PROV_WAS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 20 },
+	WAS_ATTRIBUTED_TO: {
+		rel: PARENT_REL.wasAttributedTo,
+		uri: PROV_WAS_ATTRIBUTED_TO,
+		range: REL_RANGE.iri,
+		subPropertyOf: PARENT_REL.fromActor,
+		rolePriority: 20,
+		namesParty: true,
+	},
 	// Agent → the agent it acts for: a key a delegation names acts for the key that signed the delegation.
 	HAD_PLAN: { rel: "hadPlan", uri: PROV_HAD_PLAN, range: REL_RANGE.iri },
-	ACTED_ON_BEHALF_OF: { rel: "actedOnBehalfOf", uri: PROV_ACTED_ON_BEHALF_OF, range: REL_RANGE.iri },
+	ACTED_ON_BEHALF_OF: { rel: "actedOnBehalfOf", uri: PROV_ACTED_ON_BEHALF_OF, range: REL_RANGE.iri, namesParty: true },
 	// What an activity produced, such as the commits of a task.
 	GENERATED: { rel: "generated", uri: PROV_GENERATED, range: REL_RANGE.iri },
 	WAS_GENERATED_BY: { rel: "wasGeneratedBy", uri: PROV_WAS_GENERATED_BY, range: REL_RANGE.iri },
@@ -378,8 +385,8 @@ export const LinkRelations = {
 	// The place that contains a place (https://schema.org/containedInPlace), where `location` states where an event or an organization is.
 	CONTAINED_IN_PLACE: { rel: "containedInPlace", uri: SCHEMA_CONTAINED_IN_PLACE, range: REL_RANGE.iri },
 	SPATIAL_COVERAGE: { rel: "spatialCoverage", uri: SCHEMA_SPATIAL_COVERAGE, range: REL_RANGE.iri },
-	ORGANIZER: { rel: "organizer", uri: SCHEMA_ORGANIZER, range: REL_RANGE.literal },
-	ATTENDEE: { rel: "attendee", uri: SCHEMA_ATTENDEE, range: REL_RANGE.literal },
+	ORGANIZER: { rel: "organizer", uri: SCHEMA_ORGANIZER, range: REL_RANGE.literal, namesParty: true },
+	ATTENDEE: { rel: "attendee", uri: SCHEMA_ATTENDEE, range: REL_RANGE.literal, namesParty: true },
 	EVENT_STATUS: { rel: "eventStatus", uri: SCHEMA_EVENT_STATUS, range: REL_RANGE.iri },
 	EVENT_SCHEDULE: { rel: "eventSchedule", uri: SCHEMA_EVENT_SCHEDULE, range: REL_RANGE.iri },
 	REPEAT_FREQUENCY: { rel: "repeatFrequency", uri: SCHEMA_REPEAT_FREQUENCY, range: REL_RANGE.literal },
@@ -393,7 +400,7 @@ export const LinkRelations = {
 	FORECAST_START: { rel: "forecastStart", uri: hbnTerm("forecastStart"), range: REL_RANGE.literal },
 	FORECAST_END: { rel: "forecastEnd", uri: hbnTerm("forecastEnd"), range: REL_RANGE.literal },
 	/** The worker a schedule forecasts a task on, the lane a calendar draws its bar in when it groups by this relation. */
-	FORECAST_AGENT: { rel: "forecastAgent", uri: hbnTerm("forecastAgent"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 41 },
+	FORECAST_AGENT: { rel: "forecastAgent", uri: hbnTerm("forecastAgent"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 41, namesParty: true },
 	/** Why a schedule places a task nowhere, as the schedule states it: a task that states a reason holds no forecast start or end. */
 	FORECAST_UNPLACED: { rel: "forecastUnplaced", uri: hbnTerm("forecastUnplaced"), range: REL_RANGE.literal },
 	// A task that starts only after another ends: the order a prerequisite states, which a calendar reads.
@@ -462,7 +469,7 @@ export const LinkRelations = {
 	ICON: { rel: "icon", uri: hbnTerm("icon"), range: REL_RANGE.literal },
 	PRESENTATION: { rel: "presentation", uri: hbnTerm("presentation"), range: REL_RANGE.literal },
 	// W3C Security (sec:): controllers, delegation, key material and proofs (DID and zcap-LD vocabulary)
-	CONTROLLER: { rel: "controller", uri: SEC_CONTROLLER_PROPERTY, range: REL_RANGE.iri },
+	CONTROLLER: { rel: "controller", uri: SEC_CONTROLLER_PROPERTY, range: REL_RANGE.iri, namesParty: true },
 	/** An endpoint a principal publishes. A reader reaches the deployment through it. DID Core states a controller's
 	 *  services this way. */
 	SERVICE: { rel: "service", uri: DID_SERVICE, range: REL_RANGE.iri },
@@ -497,17 +504,17 @@ export const LinkRelations = {
 	// Both are abstract. Each is a classification target like inRoleOf and never a written edge label. A consumer's domain
 	// declaration uses them as upper ontology pointers. An edge declared `{ rel: PARENT_REL.fromActor, iri: "<its own term>" }`
 	// classifies under the pointer and serves its own vocabulary IRI, so consumer vocabularies don't appear here.
-	FROM_ACTOR: { rel: PARENT_REL.fromActor, uri: hbnTerm("fromActor"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inRoleOf, abstract: true },
-	TO_ACTOR: { rel: PARENT_REL.toActor, uri: hbnTerm("toActor"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inRoleOf, abstract: true },
+	FROM_ACTOR: { rel: PARENT_REL.fromActor, uri: hbnTerm("fromActor"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inRoleOf, abstract: true, namesParty: true },
+	TO_ACTOR: { rel: PARENT_REL.toActor, uri: hbnTerm("toActor"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inRoleOf, abstract: true, namesParty: true },
 	// Concrete general actor rels. The graph edge label a stepper writes is the rel string, because the role merge
 	// matches the quad predicate against the edge label. Each rel declares its direction (fromActor for the source,
 	// toActor for the destination) and its rolePriority. The highest-priority role edge names a node's container or lane
 	// when the node carries several. Consumer-declared edges share this view ordering and carry their own rolePriority
 	// in their domain declarations.
-	PERFORMED_BY: { rel: "performedBy", uri: PROV_WAS_ASSOCIATED_WITH, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40 },
-	AUTHOR: { rel: "author", uri: SCHEMA_AUTHOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.wasAttributedTo, rolePriority: 30 },
+	PERFORMED_BY: { rel: "performedBy", uri: PROV_WAS_ASSOCIATED_WITH, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40, namesParty: true },
+	AUTHOR: { rel: "author", uri: SCHEMA_AUTHOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.wasAttributedTo, rolePriority: 30, namesParty: true },
 	// The agent a planned row names as its owner, whose address the row's `Agent:` label states as the did of an Agent record.
-	AGENT: { rel: "agent", uri: SCHEMA_AGENT, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40 },
+	AGENT: { rel: "agent", uri: SCHEMA_AGENT, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40, namesParty: true },
 	// The general destination actor: the party or point that receives an activity, such as the endpoint a request calls.
 	// Consumers declare their own `toActor` rels (recipient, …). A sequence reads it as the lifeline that
 	// receives a message.
@@ -517,7 +524,7 @@ export const LinkRelations = {
 	AS_OBJECT: { rel: "object", uri: AS_OBJECT, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.toActor, rolePriority: 50 },
 	// The actor that performs an activity, such as the follower of a Follow, whose object is the actor it follows. The record of the
 	// activity is the actor's, so it is attributed to the actor.
-	AS_ACTOR: { rel: "actor", uri: AS_ACTOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.wasAttributedTo, rolePriority: 40 },
+	AS_ACTOR: { rel: "actor", uri: AS_ACTOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.wasAttributedTo, rolePriority: 40, namesParty: true },
 	SAME_AS: { rel: "sameAs", uri: SCHEMA_SAME_AS, range: REL_RANGE.iri },
 	REQUIRES: { rel: "requires", uri: DCTERMS_REQUIRES, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.intervalAfter },
 	REPLACES: { rel: "replaces", uri: DCTERMS_REPLACES, range: REL_RANGE.iri },
@@ -568,12 +575,18 @@ export const isHostOnly = (rel: string): boolean => (RELATION_BY_REL.get(rel) as
 /** Whether the values of a rel state who may do what, so a type that holds one marks its field `writtenByEngine`. */
 export const statesAuthority = (rel: string): boolean => (RELATION_BY_REL.get(rel) as { statesAuthority?: boolean } | undefined)?.statesAuthority === true;
 
+/** Whether a rel names a party, so a field under it declares who states the party. */
+export const namesParty = (rel: TRel): rel is TPartyRel => (RELATION_BY_REL.get(rel) as { namesParty?: boolean } | undefined)?.namesParty === true;
+
 /** Returns a rel's declared presentation hint. Clients render a rel that declares one outside the default field table. Other rels render as regular field cells. */
 export function getRelPresentation(rel: string): TRelPresentation | undefined {
 	return (RELATION_BY_REL.get(rel) as { presentation?: TRelPresentation } | undefined)?.presentation;
 }
 
-export type TRel = (typeof LinkRelations)[keyof typeof LinkRelations]["rel"];
+type TLinkRelation = (typeof LinkRelations)[keyof typeof LinkRelations];
+export type TRel = TLinkRelation["rel"];
+/** The relations that name a party: who made, sent, received, controls or acts in what a record states. A field under one declares who states the party (`TMaker`). */
+export type TPartyRel = Extract<TLinkRelation, { namesParty: true }>["rel"];
 
 /** JSON-LD context mapping: rel → standard URI. Derived from LinkRelations. */
 export const REL_CONTEXT: Record<TRel, string> = Object.fromEntries(Object.values(LinkRelations).map(({ rel, uri }) => [rel, uri])) as Record<TRel, string>;
@@ -620,6 +633,8 @@ export const EdgePredicates = {
 } as const;
 
 type TEdgePredicate = keyof typeof EdgePredicates;
+/** The edge predicates whose relation names a party. */
+export type TPartyPredicate = { [K in TEdgePredicate]: (typeof EdgePredicates)[K]["rel"] extends TPartyRel ? K : never }[TEdgePredicate];
 
 /** Edge predicate name strings. Use `EDGE.from` instead of `"from"`. */
 export const EDGE: { [K in TEdgePredicate]: K } = Object.fromEntries(Object.keys(EdgePredicates).map((k) => [k, k])) as {

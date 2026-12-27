@@ -1,3 +1,4 @@
+import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -17,7 +18,7 @@ const names = catalogNames(
 		mapDefinitionsToDomains(
 			[
 				persistedTypeDefinition(NOTE, {
-					properties: { attributedTo: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address }, content: LinkRelations.CONTENT.rel },
+					properties: { attributedTo: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, maker: MAKER.source }, content: LinkRelations.CONTENT.rel },
 				}),
 			],
 			resolveOrigin,

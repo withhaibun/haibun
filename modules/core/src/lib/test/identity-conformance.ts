@@ -1,19 +1,21 @@
 /**
  * The specification of `identity` over every declared type and store. A record that one source states neither replaces one that another source states nor keeps it out, whichever is written first.
  * The types are the ones the store is over, so a type added later is held to it by its declaration alone. A `key` and a name that is its own source have one meaning whoever states them, so two
- * writes of one of those are of one record.
+ * writes of one of those are of one record. A party a record names is stated by its writer, by the signer of the document it came from or by its source, as `maker` declares of its field.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { callerAt, RUN_AUTHORITY, runInCall } from "../domains/capability-context.js";
 import { ACCESS_BROADEST_FIRST, AccessQuery, edgeRanges, isPersisted, type TRegisteredDomain, type THypermediaTopology } from "../domains/resources.js";
 import { contentAddress } from "../domains/content-address.js";
-import { engineFieldsOf, recordWriterOf, topologyEdges } from "../domains/domain-topology.js";
+import { engineFieldsOf, MAKER, makersOf, recordWriterOf, topologyEdges, type TMaker } from "../domains/domain-topology.js";
 import { derivingForms, fieldsOfForm, identitySaid, ITSELF, readsLevel, type TNamedForm } from "../domains/record-identity.js";
+import { PRINCIPAL_LABEL } from "../domains/record-labels.js";
+import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { errorDetail } from "../domains/util.js";
 import { itemAt } from "../domains/item-at.js";
 import { levelMovedRefusal, runEngineWrite, UNDERIVED_ID_ISSUE } from "../records/domains/engine-writes.js";
 import { STANDING_QUERY_LABEL } from "../records/domains/invalidation.js";
-import { identityMissingWriteRefusal, idFromRecord } from "../records/derivations/record-id.js";
+import { derivedIdMismatchRefusal, identifiedBy, identityMissingWriteRefusal, idFromRecord } from "../records/derivations/record-id.js";
 import { isReference, NODE_KEY, recordOfCurie, referencedIds, referenceTo, WRITE_VERB, type TNode } from "../records/domains/unit.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
@@ -47,7 +49,7 @@ export function describeIdentities(
 		).values(),
 	];
 
-	describe(`${name}: what identifies a record of each type`, () => {
+	describe(`${name}: what identifies a record of each type, and who states each party it names`, () => {
 		let [store, close]: [IQuadStore | undefined, () => Promise<void>] = [undefined, () => Promise.resolve()];
 		/** The node each type's record was first written from. */
 		const nodes = new Map<string, TNode>();
@@ -55,6 +57,14 @@ export function describeIdentities(
 		const written = (topology: THypermediaTopology, node: TNode): Promise<string> => {
 			const create = () => held().create(node);
 			return asWriter(() => (statesEngineWriter(topology) ? asItsSigners(topology, node, () => runEngineWrite(create)) : create()));
+		};
+		/** Returns `node` as one that names another record in `field`, held where the record can't state it before it is held. */
+		const statingAnother = async (topology: THypermediaTopology, node: Partial<TNode>, field: string, apart: string): Promise<TNode> => {
+			const stated = another(node[field], apart);
+			const edge = topologyEdges(topology)[field];
+			const of = edge === undefined || edge.reference === true ? undefined : types.find(({ persistedAs }) => edgeRanges(edge).includes(persistedAs));
+			if (of !== undefined) await written(of, { ...itemAt([nodes.get(of.persistedAs)], 0), [of.id]: referencedIds(stated)[0] } as TNode);
+			return { ...node, [field]: stated } as TNode;
 		};
 		beforeAll(async () => {
 			const open = await opened();
@@ -76,14 +86,7 @@ export function describeIdentities(
 			const { [NODE_KEY.id]: _named, [topology.id]: _id, ...stating } = itemAt([nodes.get(label)], 0) as TNode;
 			const node = Object.fromEntries(Object.entries(stating).filter(([field]) => !earlier.includes(field)));
 			if (node[source] === undefined) throw new Error(`the ${label} of the suite states no ${source}. State it in \`stated\``);
-			/** The record that another source gives the name the record states, with the source's own record where the record can't state it before it is held. */
-			const by = async (from: string): Promise<TNode> => {
-				const stated = another(node[source], from);
-				const edge = topologyEdges(topology)[source];
-				const of = edge === undefined || edge.reference === true ? undefined : types.find(({ persistedAs }) => edgeRanges(edge).includes(persistedAs));
-				if (of !== undefined) await written(of, { ...itemAt([nodes.get(of.persistedAs)], 0), [of.id]: referencedIds(stated)[0] } as TNode);
-				return { ...node, [source]: stated } as TNode;
-			};
+			const by = (from: string) => statingAnother(topology, node, source, from);
 			// Each order is of two sources that the suite hasn't written, so the one written first is held alone.
 			for (const [one, two] of [
 				["-first", "-second"],
@@ -134,11 +137,56 @@ export function describeIdentities(
 					const moved = asWriter(() => runEngineWrite(() => held().merge({ [NODE_KEY.type]: label, [topology.id]: id, accessLevel })));
 					// A record that states the fields its id is made of is refused by the id the other level gives.
 					const said = await moved.then(String, errorDetail);
-					expect([errorDetail(levelMovedRefusal(label, id, accessLevel)), identityMissingWriteRefusal(label, identitySaid(topology.identity), WRITE_VERB.merge)], label).toContain(
-						said,
-					);
+					const identity = identitySaid(topology.identity);
+					const derived = identifiedBy(label, topology.identity, { accessLevel });
+					const refusals = [errorDetail(levelMovedRefusal(label, id, accessLevel)), identityMissingWriteRefusal(label, identity, WRITE_VERB.merge)];
+					expect([...refusals, ...(derived === undefined ? [] : [derivedIdMismatchRefusal(label, identity, derived, id)])], label).toContain(said);
 				}
 				expect(await recordOf(held(), label, id, AccessQuery.all), label).toEqual(before);
+			}
+		});
+
+		/** Each field of a type whose party `maker` states and that the type's record of the suite states, with the record as one that a store hasn't named. */
+		const madeBy = (maker: TMaker) =>
+			types.flatMap((topology) => {
+				const { [NODE_KEY.id]: _named, [topology.id]: _id, ...node } = itemAt([nodes.get(topology.persistedAs)], 0) as TNode;
+				const fields = Object.entries(makersOf(topology)).flatMap(([field, each]) => (each === maker && node[field] !== undefined ? [field] : []));
+				return fields.map((field) => ({ topology, node: node as TNode, field, at: `${topology.persistedAs}.${field}` }));
+			});
+
+		it("a party that the writer states is the writer of the call, which a store states where a record leaves it out, and refuses as another", async () => {
+			const stating = madeBy(MAKER.writer);
+			expect(stating.length).toBeGreaterThan(0);
+			for (const { topology, node, field, at } of stating) {
+				const { [field]: _party, ...left } = node;
+				const id = await asWriter(() => held().create(left as TNode));
+				expect(referencedIds((await recordOf(held(), topology.persistedAs, id, AccessQuery.all))?.[field]), at).toEqual([EVERY_TYPE_WRITER]);
+				const as = asWriter(() => held().create({ ...node, [field]: referenceTo(PRINCIPAL_LABEL, `${EVERY_TYPE_WRITER}-other`) }));
+				await expect(as, at).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.mismatch, field } });
+			}
+		});
+
+		it("a party that the signer of a document states is written by the step that verified it alone", async () => {
+			const stating = madeBy(MAKER.signer);
+			expect(stating.length).toBeGreaterThan(0);
+			for (const { topology, node, field, at } of stating) {
+				const verified = engineFieldsOf(topology) ?? {};
+				const open = Object.fromEntries(Object.entries(node).filter(([each]) => each === field || verified[each] === undefined));
+				await expect(
+					asWriter(() => held().create(open as TNode)),
+					at,
+				).rejects.toBeInstanceOf(Error);
+			}
+		});
+
+		it("a party that a source states is held as the source states it, whoever writes the record", async () => {
+			const stating = madeBy(MAKER.source);
+			expect(stating.length).toBeGreaterThan(0);
+			for (const { topology, node, field, at } of stating) {
+				const other = await statingAnother(topology, node, field, "-named");
+				const record = await recordOf(held(), topology.persistedAs, await written(topology, other), AccessQuery.all);
+				const named = (value: unknown) => (referencedIds(value).length === 0 ? [value].flat() : referencedIds(value));
+				expect(named(record?.[field]), at).toEqual(expect.arrayContaining(named(other[field])));
 			}
 		});
 

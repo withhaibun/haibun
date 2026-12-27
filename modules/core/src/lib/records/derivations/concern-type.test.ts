@@ -1,4 +1,5 @@
 /** A type asked for what its declaration states, a record asked with its type, and a catalog asked for what its types state together. */
+import { MAKER } from "../../domains/domain-topology.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { resolveOrigin } from "../../adapters/source-files.js";
@@ -45,7 +46,7 @@ const catalog = catalogOf(
 	typed(TASK, {
 		properties: { title: LinkRelations.NAME.rel, begins: LinkRelations.START_TIME.rel, room: LinkRelations.CONTEXT.rel },
 		edges: {
-			worker: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: WORKER },
+			worker: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: WORKER, maker: MAKER.source },
 			waitsFor: { rel: LinkRelations.REQUIRES.rel, range: TASK },
 			about: { rel: LinkRelations.CONTEXT.rel, range: TOPIC },
 			anything: { rel: LinkRelations.MENTIONS.rel, range: RESOURCE_LABEL },
@@ -55,8 +56,8 @@ const catalog = catalogOf(
 	typed(TOPIC, { properties: { worker: LinkRelations.NAME.rel } }),
 	typed(PERMIT, {
 		edges: {
-			issuedBy: { rel: LinkRelations.FROM_ACTOR.rel, range: WORKER },
-			filedIn: { rel: LinkRelations.TO_ACTOR.rel, range: TOPIC },
+			issuedBy: { rel: LinkRelations.FROM_ACTOR.rel, range: WORKER, maker: MAKER.source },
+			filedIn: { rel: LinkRelations.TO_ACTOR.rel, range: TOPIC, maker: MAKER.source },
 			covers: { rel: LinkRelations.ATTACHMENT.rel, range: TASK },
 		},
 	}),

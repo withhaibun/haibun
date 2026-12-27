@@ -4384,6 +4384,14 @@
 									},
 									"kind": {
 										"type": "string"
+									},
+									"maker": {
+										"type": "string",
+										"enum": [
+											"writer",
+											"signer",
+											"source"
+										]
 									}
 								},
 								"required": [
@@ -4612,6 +4620,14 @@
 									"instanceStates": {
 										"type": "boolean",
 										"const": true
+									},
+									"maker": {
+										"type": "string",
+										"enum": [
+											"writer",
+											"signer",
+											"source"
+										]
 									}
 								},
 								"required": [

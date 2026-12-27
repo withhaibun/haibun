@@ -6,6 +6,8 @@
  * about, who it involves or its context. It leaves out every other rel, including the identifier, a record's times, its
  * seqPath, its access level, its media type and `tag`.
  */
+import type { TPartyRel } from "./link-relations.js";
+import { MAKER } from "./domain-topology.js";
 import { MADE_HERE } from "./record-identity.js";
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
@@ -92,15 +94,21 @@ describe("the fields a text search reads", () => {
 			identity: MADE_HERE,
 			accessLevel: Access.private,
 			id: "messageId",
-			properties: { messageId: LinkRelations.IDENTIFIER.rel, from: LinkRelations.ATTRIBUTED_TO.rel, to: LinkRelations.ADDRESSED_TO.rel, folder: LinkRelations.CONTEXT.rel },
+			properties: {
+				messageId: LinkRelations.IDENTIFIER.rel,
+				from: { rel: LinkRelations.ATTRIBUTED_TO.rel, maker: MAKER.source },
+				to: { rel: LinkRelations.ADDRESSED_TO.rel, maker: MAKER.source },
+				folder: LinkRelations.CONTEXT.rel,
+			},
 		};
 		expect(searchableFields({ schema, topology }), "a list of recipients is text, since each recipient is a string").toEqual(["folder", "from", "to"]);
 	});
 
 	it("reads each field that names whom a record is attributed to, whom it is for or who controls it, whatever vocabulary's term names them, and not who performed it", () => {
 		const { IDENTIFIER, WAS_ATTRIBUTED_TO, AS_ACTOR, TO_ACTOR, CONTROLLER, PERFORMED_BY } = LinkRelations;
-		const named = { owner: WAS_ATTRIBUTED_TO.rel, liker: AS_ACTOR.rel, holder: TO_ACTOR.rel, controller: CONTROLLER.rel };
-		const properties = { id: IDENTIFIER.rel, ...named, ran: PERFORMED_BY.rel };
+		const party = <R extends TPartyRel>(rel: R) => ({ rel, maker: MAKER.source });
+		const named = { owner: party(WAS_ATTRIBUTED_TO.rel), liker: party(AS_ACTOR.rel), holder: party(TO_ACTOR.rel), controller: party(CONTROLLER.rel) };
+		const properties = { id: IDENTIFIER.rel, ...named, ran: party(PERFORMED_BY.rel) };
 		const schema = z.object(Object.fromEntries(Object.keys(properties).map((field) => [field, z.string()])));
 		expect(searchableFields({ schema, topology: { persistedAs: "Involving", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties } })).toEqual(
 			Object.keys(named).sort(),

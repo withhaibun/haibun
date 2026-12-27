@@ -4,6 +4,7 @@
  * quorum and the attesters it counts, its port and its host id; the record, which the supervisor's store holds at `private`, adds its directory, its status and when
  * its web server last served a request from outside.
  */
+import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { namedByItself } from "@haibun/core/lib/domains/record-identity.js";
 import * as z from "zod";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, PRINCIPAL_LABEL, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
@@ -127,7 +128,7 @@ export const PEER_SPACE_RECORD_DOMAIN = declareDomain({
 		},
 		// An owner and an agent are each named by a did:key, whose record this store may not hold.
 		edges: {
-			ownerKeys: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true },
+			ownerKeys: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true, maker: MAKER.source },
 			agentKeys: { rel: LinkRelations.IS_RELATED_TO.rel, range: PRINCIPAL_LABEL, reference: true },
 		},
 	},

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // A record's view names its type as a link to the type's own view, which holds the description, and lists the record's fields.
+import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { declareCatalog } from "../../test/catalog-fixture.js";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { pagePinned } from "../adapters/page-held.js";
@@ -299,7 +300,7 @@ describe("a field whose relation points at a record (HM17)", () => {
 					[
 						persistedTypeDefinition("Widget", {
 							description: "A widget.",
-							properties: { name: LinkRelations.NAME.rel, owner: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address } },
+							properties: { name: LinkRelations.NAME.rel, owner: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, maker: MAKER.source } },
 						}),
 					],
 					resolveOrigin,

@@ -1,5 +1,6 @@
 /** The schema of a step's form, by what the catalog declares of the types its parameters name. The types are core's own EARL declarations and types this
  *  test declares, each as an instance registers it. */
+import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
@@ -19,8 +20,9 @@ const DEFINITIONS = [
 	persistedTypeDefinition(POST, {
 		fields: { author: z.string(), readers: z.array(z.string()).optional() },
 		edges: {
-			author: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: PERSON },
-			readers: { rel: LinkRelations.TO_ACTOR.rel, range: PERSON },
+			author: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: PERSON, maker: MAKER.source },
+			readers: { rel: LinkRelations.TO_ACTOR.rel, range: PERSON, maker: MAKER.source },
+			sharedBy: { rel: LinkRelations.AGENT.rel, range: [PERSON, PRINCIPAL_LABEL], reference: true, maker: MAKER.source },
 			object: { rel: LinkRelations.AS_OBJECT.rel, range: RESOURCE_LABEL, functional: true, label: "About" },
 		},
 	}),
@@ -67,11 +69,11 @@ describe("formSchemaOf", () => {
 		expect(inputKindOf(object)).toBe(INPUT_KIND.rows);
 	});
 
-	it("offers an assertion's relations to several types with each, and none a write embeds, a read composes or the instance states", () => {
+	it("offers a relation to several types with each, and none a write embeds, a read composes or the instance states, as it states who writes a record", () => {
+		expect(itemsOf(dataOf(POST).sharedBy)?.recordTypes).toEqual([PERSON, PRINCIPAL_LABEL]);
 		const data = dataOf(EARL_LABEL.assertion);
 		const { assertedBy, result, assumedIn, wasStatedBy } = EARL_ASSERTION_EDGE;
-		expect(itemsOf(data[assertedBy])?.recordTypes).toEqual([EARL_LABEL.assertor, PRINCIPAL_LABEL]);
-		expect([result, assumedIn, wasStatedBy].filter((relation) => data[relation] !== undefined)).toEqual([]);
+		expect([assertedBy, result, assumedIn, wasStatedBy].filter((relation) => data[relation] !== undefined)).toEqual([]);
 	});
 
 	it("takes each field its data starts with, as JSON where the form asks for none by that name", () => {

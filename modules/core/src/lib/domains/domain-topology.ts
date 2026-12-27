@@ -6,7 +6,7 @@ import { itemAt } from "./item-at.js";
 import { ACCESS_BROADEST_FIRST, type AccessLevel } from "./access-levels.js";
 import { HAIBUN_PREFIX, RESOURCE_LABEL } from "./resource-identity.js";
 import { HAS_BODY_EDGE, OWNED_BODY } from "./record-labels.js";
-import { isHostOnly, LinkRelations, REL_CONTEXT, statesAuthority, type TRel } from "./link-relations.js";
+import { isHostOnly, LinkRelations, namesParty, REL_CONTEXT, statesAuthority, type TPartyPredicate, type TPartyRel, type TRel } from "./link-relations.js";
 import type { THolding } from "./holding.js";
 import { selfNamedFields, sourceFieldsOf, type TRecordIdentity } from "./record-identity.js";
 import type { TIncomingTally, TIndexView, TOfferedCall } from "./index-view.js";
@@ -30,6 +30,16 @@ type TContentPropertyDef = { rel: "content"; mediaType: string; kind?: string; i
  *  declares the media type of the text it holds. */
 export type TNamePropertyDef = { rel: "name"; mediaType: string; iri?: string };
 
+/** Who states the party that a field names. `writer`: the caller that writes the record, whom the store states from the call in progress, refusing another. `signer`: whoever signed the document
+ *  that the record came from, whom the step that verified it writes, so the field is marked `writtenByEngine`. `source`: what the record was read from, which nobody signed for, or any caller that
+ *  names another party, so a view shows the source beside the name. */
+export const MAKER = { writer: "writer", signer: "signer", source: "source" } as const;
+export type TMaker = keyof typeof MAKER;
+/** A relation, with who states the party where the relation names one. Any other field may state it too, such as an issuer that an outside vocabulary's term names. */
+type TStatedRel = { rel: Exclude<TRel, TPartyRel>; maker?: TMaker } | { rel: TPartyRel; maker: TMaker };
+/** Returns a relation as a type declared by data states it: a party it names is one that a source states, which claims the least. */
+export const sourcedRel = (rel: TRel): TStatedRel => (namesParty(rel) ? { rel, maker: MAKER.source } : { rel });
+
 /**
  * A property whose vocabulary IRI isn't its rel's default. The rel still determines behaviour (sort, facet,
  * presentation). The served `@context` maps the field to `iri`, so a standards-conformant field carries its own term
@@ -37,14 +47,14 @@ export type TNamePropertyDef = { rel: "name"; mediaType: string; iri?: string };
  * the consumer's declared prefix. `iri` is a CURIE whose prefix the context declares (topology.namespaces). `mediaType`
  * is the media type of the text the field holds, where a reader renders it, such as markdown whose links a reader follows.
  */
-export type TTermPropertyDef = { rel: TRel; iri: string; vocab?: string; mediaType?: string };
+export type TTermPropertyDef = { iri: string; vocab?: string; mediaType?: string } & TStatedRel;
 
 /** What a property holds whose relation reaches a resource (`REL_RANGE.iri`) and whose values aren't records of a store: an address outside the
  *  store, such as another server's actor or a standard's IRI, or an id that no edge links, since the declaration
  *  can't name the type of its record or no record is written for it. */
 export const PROPERTY_HOLDS = { address: "address", unlinkedId: "unlinkedId" } as const;
 /** A property that states what its values are, under a relation that an edge to a record also uses. */
-export type THeldPropertyDef = { rel: TRel; holds: (typeof PROPERTY_HOLDS)[keyof typeof PROPERTY_HOLDS]; iri?: string };
+export type THeldPropertyDef = { holds: (typeof PROPERTY_HOLDS)[keyof typeof PROPERTY_HOLDS]; iri?: string } & TStatedRel;
 
 /** The mark of a property or an edge that its type's own steps check and write: who alone writes it, as a type's own `writtenByEngine` states of its whole records. */
 type TEngineWritten = { writtenByEngine: TWrittenByEngine };
@@ -58,9 +68,10 @@ type TSigner = { signsAs: TSignsAs };
 type TBoundsLevel = { boundsLevel: true };
 
 export type TPropertyDef =
-	| TRel
+	| Exclude<TRel, TPartyRel>
 	| ((TContentPropertyDef | TTermPropertyDef | TNamePropertyDef | THeldPropertyDef) & Partial<TEngineWritten & TSigner & TBoundsLevel>)
-	| ((TEngineWritten | TSigner | TBoundsLevel) & Partial<TEngineWritten & TSigner & TBoundsLevel> & { rel: TRel; iri?: string });
+	| ({ rel: TPartyRel; maker: TMaker; iri?: string } & Partial<TEngineWritten & TSigner & TBoundsLevel>)
+	| ((TEngineWritten | TSigner | TBoundsLevel) & Partial<TEngineWritten & TSigner & TBoundsLevel> & TStatedRel & { iri?: string });
 
 /** Returns the relation a property declares, written as the relation alone or as a definition that states it. */
 export const relOfProperty = (def: string | { rel: string }): string => (typeof def === "string" ? def : def.rel);
@@ -111,14 +122,21 @@ export function signerFieldsOf({ properties, edges }: Pick<THypermediaTopology, 
 	return marked.length === 0 ? undefined : Object.fromEntries(marked);
 }
 
-/** Returns the properties and edges of a type that state authority, under a relation that does or as the party a later signature is made as, which any caller could write: neither the type nor the
+/** Returns who states the party that each property and edge of a type names, by its name (`TMaker`). */
+export const makersOf = ({ properties, edges }: Pick<THypermediaTopology, "properties" | "edges">): Readonly<Record<string, TMaker>> =>
+	Object.fromEntries(
+		Object.entries({ ...properties, ...edges }).flatMap(([field, def]) => (typeof def === "object" && "maker" in def && def.maker !== undefined ? [[field, def.maker]] : [])),
+	);
+
+/** Returns the properties and edges of a type that state authority, under a relation that does, as the party a later signature is made as, or as the signer of a verified document, which any caller could write: neither the type nor the
  *  field is marked `writtenByEngine`. */
 export function openAuthorityFieldsOf(topology: Pick<THypermediaTopology, "properties" | "edges" | "writtenByEngine" | "observesActuality">): string[] {
 	if (recordWriterOf(topology) !== undefined) return [];
 	const marked = engineFieldsOf(topology);
 	const signers = Object.entries(signerFieldsOf(topology) ?? {}).flatMap(([field, mark]) => (mark === true ? [field] : []));
+	const verified = Object.entries(makersOf(topology)).flatMap(([field, maker]) => (maker === MAKER.signer ? [field] : []));
 	const stating = Object.entries(topology.properties).flatMap(([field, def]) => (statesAuthority(relOfProperty(def)) ? [field] : []));
-	return [...new Set([...stating, ...signers])].filter((field) => marked?.[field] === undefined);
+	return [...new Set([...stating, ...signers, ...verified])].filter((field) => marked?.[field] === undefined);
 }
 
 /** Returns the fields and edges by which a type's identity names the source of an outside name, and which any caller could write. */
@@ -136,23 +154,23 @@ export const claimKeyRefusal = (persistedAs: string, unnamed: readonly string[])
 export const claimUnrecalledRefusal = (persistedAs: string): string =>
 	`${persistedAs} declares a claim but not the property ${LinkRelations.INVALIDATED_AT_TIME.rel}, which is set when the claim is recalled. Declare that property`;
 
-/** The refusal of a claim that no edge of its type names as the claim's maker through recallBy. */
+/** The refusal of a claim that no edge of its type names as the claim's maker, declared removedByMaker. */
 export const claimWithoutMakerRefusal = (persistedAs: string): string =>
-	`${persistedAs} declares a claim but no edge with recallBy, which identifies who made the claim. Set recallBy on the edge to the claim's maker`;
+	`${persistedAs} declares a claim but no edge with removedByMaker, which identifies who made the claim. Set removedByMaker on the edge to the claim's maker`;
 
 /** The refusal of a type whose terms are in a vocabulary its namespaces don't map. */
 export const vocabularyUnboundRefusal = (persistedAs: string, vocabulary: string): string =>
 	`persisted domain "${persistedAs}" defines its terms in the vocabulary "${vocabulary}", which has no entry in its namespaces. Add it to namespaces`;
 
 /** Returns why a type's claim declaration doesn't hold, or undefined where it holds or the type doesn't declare a claim: its key names
- *  one or more of the type's fields and edges, the type declares `invalidatedAtTime`, and an edge declared `recallBy` names its maker. */
+ *  one or more of the type's fields and edges, the type declares `invalidatedAtTime`, and an edge declared `removedByMaker` names its maker. */
 export function claimDeclarationError({ persistedAs, claim, properties, edges }: Pick<THypermediaTopology, "persistedAs" | "claim" | "properties" | "edges">): string | undefined {
 	if (claim === undefined) return undefined;
 	const declared = { ...properties, ...edges };
 	const unnamed = claim.key.filter((field) => declared[field] === undefined);
 	if (claim.key.length === 0 || unnamed.length > 0) return claimKeyRefusal(persistedAs, unnamed);
 	if (properties[LinkRelations.INVALIDATED_AT_TIME.rel] === undefined) return claimUnrecalledRefusal(persistedAs);
-	if (!Object.values(edges === undefined ? {} : edges).some(({ recallBy }) => recallBy === true)) return claimWithoutMakerRefusal(persistedAs);
+	if (!Object.values(edges === undefined ? {} : edges).some(({ removedByMaker }) => removedByMaker === true)) return claimWithoutMakerRefusal(persistedAs);
 	return undefined;
 }
 
@@ -213,10 +231,15 @@ export function edgeReach(ranges: readonly string[], persisted: readonly string[
  *  its rel, such as `fromActor` or `toActor`, and `iri` carries its own term. The edge key is the written edge label,
  *  the rel classifies it and the iri serves it. `rolePriority` orders actor edges when a node carries several, and the
  *  highest names its container or lane. It uses the same scale as the core rels' declared rolePriority. */
-export type TEdgeDef = {
+export type TEdgeDef = TEdgeTraits & ({ rel?: Exclude<TRel, TPartyRel>; maker?: TMaker } | { rel: TPartyRel; maker: TMaker }) & TRemoval;
+/** Set on an edge whose maker is the writer, where a store removes the record only for the principal it reaches, or for the instance acting as itself, so one caller can't remove another's tag or
+ *  reaction. A store refuses such a record where it can't state its writer, and writes one without this mark and without the edge. */
+type TRemoval = { removedByMaker?: undefined } | { maker: typeof MAKER.writer; removedByMaker: true };
+/** The edges a type declares. An edge whose key is a predicate that names a party states no relation, and declares its maker as one that states it does. */
+export type TDeclaredEdges = Record<string, TEdgeDef> & { [K in TPartyPredicate]?: TEdgeDef & { maker: TMaker } };
+type TEdgeTraits = {
 	/** The edge's target type, or each type it may target where it has more than one. */
 	range: string | string[];
-	rel?: TRel;
 	iri?: string;
 	rolePriority?: number;
 	label?: string;
@@ -234,13 +257,6 @@ export type TEdgeDef = {
 	/** Set where the record's access level may not be broader than the target's, as a tag, a reaction or a note on a record is
 	 *  bounded by that record: a store refuses a write whose level is broader than a target's, or whose target it can't read. */
 	boundsLevel?: true;
-	/** Set where the edge reaches whoever made the record, as a tagging's tagger: a store removes the record only for that
-	 *  principal, or for the instance acting as itself, so one caller can't remove another's tag or reaction. */
-	recallBy?: true;
-	/** Set where the edge reaches whoever wrote the record, as an Action's maker: a store states the writer where a create or a write
-	 *  that doesn't name its record leaves the edge out, and refuses a write that states another principal there. Unlike `recallBy`,
-	 *  a record whose writer the store can't state is written without it, and any caller that may remove the record removes it. */
-	attributesWriter?: true;
 	/** Set where the record states something of the edge's target alone, as a revision keeps an earlier state of its record: a store that
 	 *  removes the target removes the record with it, and one that restricts the target to fewer readers restricts the record, whatever audience
 	 *  the write is confined to. A target that is opened leaves the record at its level. */
@@ -335,12 +351,12 @@ export type THypermediaTopology = {
 	/** What identifies a record of the type, in the order a store tries the forms. A store makes a record's id from the first whose fields the record states, and refuses a write that states another. */
 	identity: TRecordIdentity;
 	/** The fields and edges that state the claim a record makes, apart from its maker and its source, such as a tagging's target and
-	 *  concept. A type that declares it declares `invalidatedAtTime` and an edge declared `recallBy`. A correction names the claim's
+	 *  concept. A type that declares it declares `invalidatedAtTime` and an edge declared `removedByMaker`. A correction names the claim's
 	 *  EARL test case (`claimTestCase`), whose id is the type and a digest of the key's values, so the same statement from another
 	 *  source names the same test case. */
 	claim?: { readonly key: readonly string[] };
 	properties: Record<string, TPropertyDef>;
-	edges?: Record<string, TEdgeDef>;
+	edges?: TDeclaredEdges;
 	/** Per-property ranges (sh:node / rdfs:range). See TDomainRanges. */
 	ranges?: TDomainRanges;
 	/** DB-specific: the sortable columns, each with its SQL type. */

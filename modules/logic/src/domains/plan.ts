@@ -3,6 +3,7 @@
  * principal that began it, and the facts its calls asserted. The step that begins a plan and the step that advances it write
  * the record at the read ceiling of their caller, and list the type as their change.
  */
+import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { HOLDING } from "@haibun/core/lib/domains/holding.js";
 import * as z from "zod";
@@ -49,7 +50,7 @@ export const planDomainDefinition: TDomainDefinition = declareDomain({
 		},
 		// The store may not hold the owner's record, and a fact may be removed while its plan is held.
 		edges: {
-			[PLAN_FIELD.owner]: { rel: LinkRelations.WAS_ATTRIBUTED_TO.rel, range: PRINCIPAL_LABEL, reference: true },
+			[PLAN_FIELD.owner]: { rel: LinkRelations.WAS_ATTRIBUTED_TO.rel, range: PRINCIPAL_LABEL, reference: true, maker: MAKER.source },
 			[PLAN_FIELD.factIds]: { rel: LinkRelations.SCHEMA_RESULT.rel, range: FACT_LABEL, reference: true },
 		},
 	},

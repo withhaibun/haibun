@@ -11,7 +11,7 @@ import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { CONCEPT_DOMAIN, CONCEPT_LABEL, TAGGING_DOMAIN, TAGGING_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
-import { PROPERTY_HOLDS } from "./domain-topology.js";
+import { MAKER, PROPERTY_HOLDS } from "./domain-topology.js";
 import type { TDomainDefinition } from "./domain-definition.js";
 import type { TRecordType } from "../steps/domains/quad-types.js";
 
@@ -81,7 +81,14 @@ export const taggingDomainDefinition: TDomainDefinition = declareDomain({
 			[LinkRelations.TARGET.rel]: { rel: LinkRelations.TARGET.rel, range: RESOURCE_LABEL, functional: true, boundsLevel: true },
 			[LinkRelations.HAS_BODY.rel]: { rel: LinkRelations.HAS_BODY.rel, range: CONCEPT_LABEL, functional: true },
 			// Who tagged: a principal or an agent, whose record the store may not hold, and who alone removes the tagging.
-			[LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: RESOURCE_LABEL, reference: true, functional: true, recallBy: true },
+			[LinkRelations.ATTRIBUTED_TO.rel]: {
+				rel: LinkRelations.ATTRIBUTED_TO.rel,
+				range: RESOURCE_LABEL,
+				reference: true,
+				functional: true,
+				maker: MAKER.writer,
+				removedByMaker: true,
+			},
 		},
 	},
 });

@@ -1,3 +1,4 @@
+import { MAKER } from "./domain-topology.js";
 import { MADE_HERE } from "./record-identity.js";
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
@@ -218,7 +219,7 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 				id: "id",
 				holding: { category: HOLDING.credential, by },
 				properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
-				edges: { holder: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true } },
+				edges: { holder: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true, maker: MAKER.source } },
 			};
 			const schema = z.object({ id: z.string(), generatedAtTime: z.string() });
 			return () =>
@@ -705,7 +706,10 @@ describe("a type's tallies", () => {
 							accessLevel: Access.private,
 							id: "id",
 							properties: ids,
-							edges: { object: { rel: LinkRelations.TARGET.rel, range: POST, functional: true }, actor: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: "Actor" } },
+							edges: {
+								object: { rel: LinkRelations.TARGET.rel, range: POST, functional: true },
+								actor: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: "Actor", maker: MAKER.source },
+							},
 							links: { [REMOVE]: { method: "Likes-remove", params: ["id"], summary: "Remove", changedBy: [] } },
 						},
 					}),

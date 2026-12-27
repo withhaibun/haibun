@@ -86,6 +86,27 @@
 					"steps": 2
 				}
 			}
+		},
+		"ee346afc9ed71978": {
+			"actuality": {
+				"text": "vscode-extension/lsp-server",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"sources": "86fbf25b8a6df49dc0c68a445372e6d5b844f0d0661d17290a3ce45f69f4111b"
+				}
+			},
+			"features": {
+				"/features/serve-lsp.feature": {
+					"text": "/features/serve-lsp",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "bd6bd51bde3345b5db03a3ba1c679cc64ba9fb3d"
+					},
+					"steps": 2
+				}
+			}
 		}
 	}
 }

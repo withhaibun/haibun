@@ -58,7 +58,7 @@ export abstract class RecordStore {
 		return this.writeOne({ verb: WRITE_VERB.merge, node });
 	}
 
-	/** Returns `node` attributed to its writer through each edge its type declares `recallBy` or `attributesWriter`, before its key derives its id, and an EARL
+	/** Returns `node` attributed to its writer through each edge whose maker is the writer, before its key derives its id, and an EARL
 	 *  assertion with its maker and its mode as the call attributes them (`attributedWrite`). A caller that derives a keyed id from the node reads it
 	 *  attributed, since the attribution is part of the key. */
 	// U-DECISION: a library waypoint's create leaves its maker to the store, which states it, so a typed create reads the maker

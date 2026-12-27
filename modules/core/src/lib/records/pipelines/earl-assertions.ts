@@ -291,7 +291,7 @@ export async function writeCorrection(ports: TCorrectionPorts, { claim, reason, 
 
 /**
  * Recalls the claim `claim` states for `reason`. A claim `caller` made, as an edge declared
- * `recallBy` names it, is removed, which writes no correction, whatever kind of call makes it. Another's claim is kept, and
+ * `removedByMaker` names it, is removed, which writes no correction, whatever kind of call makes it. Another's claim is kept, and
  * `writeCorrection` writes its correction, which marks the claim where a person writes it.
  * Returns the correction, or the removed claim. Refuses a claim the caller doesn't read.
  */

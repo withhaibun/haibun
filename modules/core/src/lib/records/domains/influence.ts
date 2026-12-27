@@ -7,7 +7,7 @@
  */
 import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
-import { PROPERTY_HOLDS } from "../../domains/domain-topology.js";
+import { MAKER, PROPERTY_HOLDS } from "../../domains/domain-topology.js";
 import { ACCESS_BROADEST_FIRST, INFLUENCE_LABEL, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
 import { PROV_AGENT_OF, PROV_INFLUENCE } from "../../domains/vocabularies.js";
 import type { TRecordIdentity } from "../../domains/record-identity.js";
@@ -43,7 +43,7 @@ export const influenceDomainDefinition: TDomainDefinition = declareDomain({
 		properties: {
 			[INFLUENCE_FIELD.id]: LinkRelations.IDENTIFIER.rel,
 			// The agent is the id a deployment gives its model, whose type haibun doesn't know, so no edge links it.
-			[INFLUENCE_FIELD.agent]: { rel: LinkRelations.ATTRIBUTED_TO.rel, iri: PROV_AGENT_OF, holds: PROPERTY_HOLDS.unlinkedId },
+			[INFLUENCE_FIELD.agent]: { rel: LinkRelations.ATTRIBUTED_TO.rel, iri: PROV_AGENT_OF, holds: PROPERTY_HOLDS.unlinkedId, maker: MAKER.source },
 			[INFLUENCE_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 		},
 	},

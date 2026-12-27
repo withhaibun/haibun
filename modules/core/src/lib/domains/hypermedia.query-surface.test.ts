@@ -6,6 +6,7 @@
  * field doesn't return a match for that field. It doesn't state that it skipped the field. querySurface computes the
  * primitive that reaches each property from the type's declaration.
  */
+import { MAKER } from "./domain-topology.js";
 import { MADE_HERE } from "./record-identity.js";
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
@@ -26,7 +27,7 @@ const topology: THypermediaTopology = {
 		unread: LinkRelations.TAG.rel,
 		generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 	},
-	edges: { from: { range: "Person" }, attachment: { range: "File" } },
+	edges: { from: { range: "Person", maker: MAKER.source }, attachment: { range: "File" } },
 };
 const message = { schema: MessageSchema, topology };
 
@@ -38,7 +39,7 @@ describe("what a type offers a reader", () => {
 	});
 
 	it("states every type in a relation's range when the range lists more than one", () => {
-		const forwarded = { schema: MessageSchema, topology: { ...topology, edges: { ...topology.edges, from: { range: ["Person", "Mailbox"] } } } };
+		const forwarded = { schema: MessageSchema, topology: { ...topology, edges: { ...topology.edges, from: { range: ["Person", "Mailbox"], maker: MAKER.source } } } };
 		expect(querySurface(forwarded).references.from).toEqual(["Person", "Mailbox"]);
 		expect(pointsThrough(querySurface(forwarded))).toEqual(["attachment (File)", "from (Person | Mailbox)"]);
 	});

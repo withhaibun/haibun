@@ -11,6 +11,7 @@
  * stores for its status (RECORDED_STATUS). This file declares the schema, the domain
  * selectors and the domain definition that steppers register.
  */
+import { MAKER } from "../../domains/domain-topology.js";
 import { MADE_HERE } from "../../domains/record-identity.js";
 import { ActionSchema } from "../../domains/actions.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -503,7 +504,7 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			// The result is a text of its own, so it is a Body of its own kind beside the parameters.
 			[SEQ_PATH_FIELD.result]: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.plain, kind: SEQ_PATH_FIELD.result },
 			// C-DECISION: the agent is the id a deployment gives its model, whose type haibun doesn't know, so the field states an id that no edge links.
-			[SEQ_PATH_FIELD.attributedTo]: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.unlinkedId },
+			[SEQ_PATH_FIELD.attributedTo]: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.unlinkedId, maker: MAKER.source },
 			// Grouped-as, so the type offers the records of one state as a filter, such as the scenarios that declare the same lines.
 			[SEQ_PATH_FIELD.digest]: LinkRelations.CONTEXT.rel,
 			[SEQ_PATH_FIELD.generatedKeys]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.generatedKeys },
@@ -522,7 +523,7 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			// A step's position, its performer, its ask and its delegation are each one record, so each edge is functional; a step uses many sources.
 			[SEQ_PATH_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, reference: true, functional: true },
 			[SEQ_PATH_EDGE.precededBy]: { rel: LinkRelations.PRECEDED_BY.rel, range: SEQ_PATH_LABEL, reference: true, functional: true },
-			[SEQ_PATH_EDGE.performedBy]: { rel: LinkRelations.PERFORMED_BY.rel, range: PRINCIPAL_LABEL, reference: true, functional: true },
+			[SEQ_PATH_EDGE.performedBy]: { rel: LinkRelations.PERFORMED_BY.rel, range: PRINCIPAL_LABEL, reference: true, functional: true, maker: MAKER.signer },
 			[SEQ_PATH_EDGE.askedIn]: { rel: LinkRelations.IN_REPLY_TO.rel, range: NOTE_LABEL, functional: true },
 			// The deployment declares the type of its capability records, so the edge reaches a record of any type, which the store
 			// may not hold where the delegation is the root of its chain.
