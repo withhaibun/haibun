@@ -45,7 +45,7 @@ import {
 import { removeEach, writeRouted } from "@haibun/core/lib/records/pipelines/write-many.js";
 import { partDeclarationIn, restatesHeld, statesOnlyId, UNDECLARED_ID_FIELD, unitParts, type TPart } from "@haibun/core/lib/records/derivations/unit-parts.js";
 import { RecordVersions } from "@haibun/core/lib/records/pipelines/record-versions.js";
-import { leveledUnit, SERVED_LEVELS, writtenRecordOf } from "@haibun/core/lib/records/derivations/write-levels.js";
+import { leveledUnit, SERVED_LEVELS } from "@haibun/core/lib/records/derivations/write-levels.js";
 import type { TDeviceChange } from "../ports.js";
 
 /** Whether a quad marks its subject as a reference, which a read doesn't return. */
@@ -195,7 +195,7 @@ export class DeviceGraph implements TDeviceGraph {
 
 	/** Writes the unit a verb writes from a node in one transaction of the device's quads, each field in place of the quad of its
 	 *  predicate and a null removing it, and each edge in place of the record's edge to its target, or to any target where it is
-	 *  the record's one target of the relation. Returns the unit's record with the level it is held at. */
+	 *  the record's one target of the relation. Returns the unit's record with the version it is held at. */
 	private async writeNow(verb: TWriteVerb, node: TMergeNode, version: TReadVersion | undefined): Promise<TWrittenRecord> {
 		// A page's write isn't part of a step of actuality.
 		const stated = unitParts(verb, node, version, (label) => partDeclarationIn(this.declarations(), label), undefined);
@@ -224,7 +224,7 @@ export class DeviceGraph implements TDeviceGraph {
 		const changes = written.map(({ part, held }) => changeOf(part, held));
 		await this.quads.change({ removes: changes.flatMap(({ removes }) => removes), adds: changes.flatMap(({ adds }) => adds) });
 		for (const { part } of written) this.versions.changed(part);
-		return writtenRecordOf(record, parts, await this.versionOf(record));
+		return { id: record.id, version: await this.versionOf(record) };
 	}
 
 	/** Reads a page of the records the device holds, without a search of their text. */
