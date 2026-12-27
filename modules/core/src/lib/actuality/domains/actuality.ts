@@ -41,7 +41,7 @@ export const SpeclSchema = zr.looseObject({
 	 *  and keep across their own processes, which an earlier run leaves. */
 	clears: zr.array(zr.string()).optional(),
 	/** The configs, by path from this config's directory, that leave what this config's features read in a directory their steppers keep
-	 *  (an option declared as a `directory`), such as a browser's profile. A run of this config where that directory isn't as the last of
+	 *  (an option declared as a `directory`), such as a browser's profile, or in a file of theirs. A suite runs those first. A run of this config where that directory isn't as the last of
 	 *  those configs left it runs those configs first. */
 	informedBy: zr.array(zr.string()).optional(),
 	/** The paths outside the config's directory that a run writes, each from the directory or by a package's export, such as another

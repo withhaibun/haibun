@@ -237,6 +237,24 @@ describe("a suite", () => {
 		error.mockRestore();
 	});
 
+	it("states a config that reads what a config of another directory leaves, runs it after that one, and leaves it unrun where that one fails", async () => {
+		const root = configsWithPorts({ reader: 8100, writer: 8300 });
+		writeFileSync(join(root, "reader", "config.json"), JSON.stringify({ steppers: [], informedBy: ["../writer/config.json"], moduleOptions: { [PORT_OPTION]: "8100" } }));
+		const [reader, writer] = [join(root, "reader"), join(root, "writer")];
+		const [error, info] = [vitest.spyOn(console, "error").mockImplementation(() => undefined), vitest.spyOn(console, "info").mockImplementation(() => undefined)];
+		const suiteOfBoth = async (failing: string[]) => {
+			const ran: string[] = [];
+			const { suite, run, releasing } = runs(ran, { failing, concurrency: 2 });
+			return { code: await releasing(runSuite("e2e.json", [reader, writer], ["e2e.json"], root, {}, { fs: fileSystem, suite }, run)), ran };
+		};
+		expect(await suiteOfBoth([])).toEqual({ code: 0, ran: [`${root}: ${writer}`, `${root}: ${reader}`] });
+		expect(info.mock.calls[0]?.[0], "before a config starts").toBe(`e2e.json: ${reader} runs after ${writer} (${join(writer, "config.json")}), whose writes it reads`);
+		expect(await suiteOfBoth(["writer"])).toEqual({ code: 3, ran: [`${root}: ${writer}`] });
+		expect(error).toHaveBeenCalledWith(expect.stringContaining(sharesFilesRefusal(reader, writer)));
+		error.mockRestore();
+		info.mockRestore();
+	});
+
 	it("prints the configs it lists as a JSON array with --list, in place of running them", async () => {
 		const ran: string[] = [];
 		const info = vitest.spyOn(console, "info").mockImplementation(() => undefined);

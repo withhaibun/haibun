@@ -13,11 +13,11 @@ export const rehearses = (args: readonly string[]): boolean => args.includes(OPT
 export const OPTION_LIST = "--list";
 
 /** The configs of a suite that run one after another, in the order the suite lists them, the ports they open, the directories
- *  their configs state they write beside their own (`writes`), and the instances its configs start (`instances`): each config of the
+ *  their configs state they write beside their own (`writes`), the files of the configs that leave what they read (`informedBy`), and the instances its configs start (`instances`): each config of the
  *  lane, and every instance config and space template its directory declares. A suite runs its lanes at once.
  *  The configs of one directory share their actualities file and their captures, and a later one can read what an earlier one
  *  wrote, so they form one lane. */
-export type TLane = { configs: string[]; ports: readonly number[]; writes: readonly string[]; instances: number };
+export type TLane = { configs: string[]; files: readonly string[]; informedBy: readonly string[]; ports: readonly number[]; writes: readonly string[]; instances: number };
 
 /** The processors one instance holds while its config runs: the CLI process it forks loads its steppers and opens its store, and the steps
  *  that drive it query that store and warm a browser or a client beside it. A suite runs as many instances at once as its host's processors hold. */
