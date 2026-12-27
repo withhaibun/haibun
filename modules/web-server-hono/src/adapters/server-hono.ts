@@ -357,9 +357,13 @@ export class ServerHono implements IWebServer {
 		// A folder mounted at the root shares its addresses with the server's other routes, so a request for a file it doesn't hold passes its gates by to the routes after it.
 		// A folder mounted elsewhere serves every address under its mount, held or not, so a gate refuses a caller before the folder shows what it holds.
 		const serving: MiddlewareHandler = (c, next) => {
-			const file = servedFile(entry, c.req.path.slice(mountAt.length).replace(/^\/+/, ""));
-			if (file === undefined && mountAt === ROOT) return next();
-			const sent: MiddlewareHandler = file === undefined ? (_c, after) => after() : serveStatic({ path: file });
+			const held = () => servedFile(entry, c.req.path.slice(mountAt.length).replace(/^\/+/, ""));
+			if (mountAt === ROOT && held() === undefined) return next();
+			// A gate waits while it judges a request, so the file is found once the gates have passed it.
+			const sent: MiddlewareHandler = (passed, after) => {
+				const file = held();
+				return file === undefined ? after() : serveStatic({ path: file })(passed, after);
+			};
 			return every(...before, sent)(c, next);
 		};
 		this._app.get(mountAt.endsWith("/") ? `${mountAt}*` : `${mountAt}/*`, serving);

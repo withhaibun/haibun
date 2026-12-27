@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { tmpdir } from "node:os";
 import { createServer, request } from "node:http";
 import { once } from "node:events";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { streamSSE } from "hono/streaming";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -502,6 +502,17 @@ describe("ServerHono", () => {
 			server.addFolder(folder, "/files", P);
 			expect(await (await server.app.request("/files/a%20page.html")).text()).toBe("a page");
 			for (const name of ["link/kept.txt", "absent.txt"]) expect((await server.app.request(`/files/${name}`)).status, name).toBe(404);
+		});
+
+		it("serves the file a name leads to once the folder's gates have passed the request, and none outside the folder that it leads to by then", async () => {
+			const [folder, beside] = [testTempDir("served-"), testTempDir("beside-")];
+			for (const file of [join(folder, "page.html"), join(beside, "kept.txt")]) writeFileSync(file, "a page");
+			server.addFolder(folder, "/files", P, async (_c, next) => {
+				rmSync(join(folder, "page.html"));
+				symlinkSync(join(beside, "kept.txt"), join(folder, "page.html"));
+				await next();
+			});
+			expect((await server.app.request("/files/page.html")).status).toBe(404);
 		});
 
 		it("gates the files a folder at the root holds, and passes a request for a route beside it to that route", async () => {
