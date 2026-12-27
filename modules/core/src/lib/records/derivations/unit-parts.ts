@@ -10,7 +10,7 @@
 import { isVocabularyEdge } from "../../domains/hypermedia.js";
 import { hasRecordAddress, recordOfIri } from "./record-iri.js";
 import type { z } from "zod";
-import { unwrap, unwrapToObject, zodTypeLabel } from "../../domains/zod-unwrap.js";
+import { holdsList, unwrapToObject } from "../../domains/zod-unwrap.js";
 import type { TReadDeclaration, TReadDeclarations } from "./read-records.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
 import { EDGE_TARGET, edgeWriteOf, reaches, type TEdgeDeclaration, type TEdgeWrite, type TPartDeclaration } from "./edge-declarations.js";
@@ -703,7 +703,7 @@ export function partDeclarationOf({
 		const shape = Object.entries(object?.shape ?? {});
 		held = {
 			fields: new Set(shape.map(([field]) => field)),
-			lists: new Set(shape.flatMap(([field, type]) => (zodTypeLabel(unwrap(type).inner) === "array" ? [field] : []))),
+			lists: new Set(shape.flatMap(([field, type]) => (holdsList(type) ? [field] : []))),
 			required: new Set(shape.flatMap(([field, type]) => (type.isOptional() ? [] : [field]))),
 			...((object?.def.checks ?? []).length === 0 ? {} : { checkedTogether: true as const }),
 		};

@@ -21,7 +21,7 @@ import { fieldsOfForm, identitySaid, ITSELF } from "./record-identity.js";
 import { getRelRange, isHostOnly, LinkRelations, REL_RANGE, servedUnder } from "./link-relations.js";
 import { PROV_ACTIVITY } from "./vocabularies.js";
 import type { TRegisteredDomain } from "./domain-definition.js";
-import { unwrap, unwrapToShape } from "./zod-unwrap.js";
+import { memberOf, unwrapToShape } from "./zod-unwrap.js";
 
 /** The forms a field takes. An edge states the types it reaches after its form. */
 export const FIELD_FORM = {
@@ -43,12 +43,6 @@ type TDeclared = { topology: THypermediaTopology; schema: ZodType };
 
 /** A term a vocabulary names, by its prefix or in full. */
 const NAMED_TERM = /^[A-Za-z][\w+.-]*:\S+$/;
-
-/** The values under a field's wrappers and list. */
-const memberOf = (field: ZodType): ZodType => {
-	const { inner } = unwrap(field);
-	return inner instanceof z.ZodArray ? memberOf(inner.element as ZodType) : inner;
-};
 
 /** Whether a field's schema lists its values, each a term a vocabulary names. */
 const listsTerms = (field: ZodType | undefined): boolean => {

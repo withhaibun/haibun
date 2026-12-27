@@ -7,7 +7,7 @@ import { isRecord, parsedRecord } from "../../domains/json-text.js";
 import { edgeRelOf, LinkRelations, PROVENANCE_RELS } from "../../domains/link-relations.js";
 import { HAS_BODY_EDGE, isPersisted } from "../../domains/resources.js";
 import { withRecordProperties } from "../../domains/domains.js";
-import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
+import { holdsList, unwrapToShape } from "../../domains/zod-unwrap.js";
 import { storedShapes, type TStoredShapes } from "../domains/stored-shapes.js";
 import {
 	noUpdateRefusal,
@@ -92,7 +92,7 @@ export function assertFits({ topology, schema }: TStoredDeclaration, record: TNo
 	const fields = stated.flatMap(([field, value]): [string, unknown][] => {
 		const [ids, declared] = [referencedIds(value), shape?.[field]];
 		if (ids.length === 0) return [[field, value]];
-		return declared === undefined ? [] : [[field, zodTypeLabel(unwrap(declared).inner) === "array" ? ids : ids[0]]];
+		return declared === undefined ? [] : [[field, holdsList(declared) ? ids : ids[0]]];
 	});
 	parsedRecord(storedFieldsOf(schema, contentFieldsOf(topology.properties), topology.persistedAs), topology.persistedAs, Object.fromEntries(fields), false);
 }

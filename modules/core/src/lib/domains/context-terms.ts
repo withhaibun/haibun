@@ -14,8 +14,11 @@ import {
 	LinkRelations,
 	propertyIriOf,
 	propertyVocabOf,
+	servedUnder,
 	topologyEdges,
 	type THypermediaTopology,
+	type TPropertyDef,
+	type TRecordNamespace,
 } from "./resources.js";
 import { relOf } from "./type-fields.js";
 import { segmentText } from "./web-address.js";
@@ -211,6 +214,13 @@ export function iriIn(context: Record<string, unknown>, term: string): string {
 
 /** Returns the IRI of a type's field or edge: its term, expanded through the namespaces the served context binds for the type. */
 export const declaredFieldIri = (topology: THypermediaTopology, field: string): string => iriIn(namespacesOfType(topology), fieldTermOf(topology, field));
+
+/** Returns the IRI that a text value of a property expands under, as the served context binds it: the path that the instance of `records` serves the values under, or else the vocabulary that the
+ *  property declares. */
+export function valueVocabOf(def: TPropertyDef | undefined, records: TRecordNamespace | undefined): string | undefined {
+	const served = records === undefined || def === undefined ? undefined : servedUnder(relOf(def));
+	return served === undefined ? propertyVocabOf(def) : new URL(served, records?.namespace).href;
+}
 
 /** The field of a type whose values are the classes its records state beside the type's own: the field, the name and the IRI of the class the type declares, and
  *  the vocabulary that a class's name is a term of. */

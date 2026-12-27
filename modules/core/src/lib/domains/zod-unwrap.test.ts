@@ -19,6 +19,7 @@ describe("unwrap", () => {
 		["default", z.string().default("x"), false],
 		["default over optional", z.string().optional().default("x"), true],
 		["optional over nullable", z.string().nullable().optional(), true],
+		["readonly", z.string().readonly(), false],
 		["a preprocess", z.preprocess((value) => value, z.string()), false],
 	])("reaches the underlying type through %s", (_name, schema, optional) => {
 		const got = unwrap(schema as z.ZodType);

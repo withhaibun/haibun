@@ -1,7 +1,7 @@
 /**
  * The one walk through zod's wrapper types.
  *
- * `optional`, `nullable` and `default` each wrap the type they qualify. A preprocess wraps the type that parses its
+ * `optional`, `nullable`, `default` and `readonly` each wrap the type they qualify. A preprocess wraps the type that parses its
  * transformed input. A reader of the underlying type walks through these wrappers. The walk reads zod's private
  * `_zod.def`. A zod version may move it, and this module is the one place to correct when the library changes.
  */
@@ -13,7 +13,7 @@ type TWrapperDef = { type?: string; innerType?: z.ZodType; in?: z.ZodType; out?:
  *  where the type doesn't carry `_zod.def`. */
 const wrapperDef = (t: z.ZodType): TWrapperDef | undefined => (t as { _zod?: { def?: TWrapperDef } })._zod?.def;
 
-/** Walks through optional, nullable, default and preprocess wrappers and returns the underlying type. It also returns
+/** Walks through optional, nullable, default, readonly and preprocess wrappers and returns the underlying type. It also returns
  *  whether an optional or nullable wrapper is present. A preprocess is a pipe from a transform into the type its value
  *  takes. */
 export function unwrap(zodType: z.ZodType): { inner: z.ZodType; optional: boolean } {
@@ -29,7 +29,7 @@ export function unwrap(zodType: z.ZodType): { inner: z.ZodType; optional: boolea
 				continue;
 			}
 		}
-		if (def.type === "default" && def.innerType) {
+		if ((def.type === "default" || def.type === "readonly") && def.innerType) {
 			current = def.innerType;
 			continue;
 		}
@@ -55,3 +55,12 @@ export function unwrapToShape(zodType: z.ZodType): Record<string, z.ZodType> | n
 /** A Zod type's label, such as "string", "number", "date", "array", "object" or "enum", or undefined where the value doesn't
  *  carry a Zod definition. A toJSONSchema override's ctx.zodSchema is such a value, so the parameter is unknown. */
 export const zodTypeLabel = (zodType: unknown): string | undefined => (zodType as { _zod?: { def?: { type?: string } } })._zod?.def?.type;
+
+/** Whether a field holds a list, under its wrappers. */
+export const holdsList = (field: z.ZodType): boolean => zodTypeLabel(unwrap(field).inner) === "array";
+
+/** Returns the type of each value of a field: its own under its wrappers, or that of a list's items. */
+export function memberOf(field: z.ZodType): z.ZodType {
+	const { inner } = unwrap(field);
+	return zodTypeLabel(inner) === "array" ? memberOf((inner as z.ZodArray<z.ZodType>).element) : inner;
+}

@@ -16,7 +16,7 @@ import { COUNT_CEILING, CountedFields, CountedSchema, DEFAULT_SORT_ORDER, MAX_PA
 import type { TJsonArtifact } from "../../domains/protocol.js";
 import { ellipsize } from "../../domains/util.js";
 import { curieOf, recordKey, referencedName, type TRecordName } from "../../records/domains/unit.js";
-import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
+import { holdsList, unwrapToShape } from "../../domains/zod-unwrap.js";
 import { uiOnly } from "../../domains/json-schema-of.js";
 import { ReadPresentationSchema } from "./card-projection.js";
 import { TimeWindowSchema, type TTimeWindow } from "../../records/domains/time-window.js";
@@ -377,7 +377,7 @@ export function fieldsOfNode(record: Readonly<Record<string, unknown>>, schema: 
 			const literals = values.filter((one) => referencedName(one) === undefined);
 			const field = shape?.[key];
 			if (literals.length === 0 || field === undefined) return [];
-			return [[key, zodTypeLabel(unwrap(field).inner) === "array" ? literals : literals[0]]];
+			return [[key, holdsList(field) ? literals : literals[0]]];
 		}),
 	);
 }

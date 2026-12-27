@@ -23,7 +23,6 @@ import {
 	GeneratedAtTimeTextSchema,
 	getRelRange,
 	REL_RANGE,
-	servedUnder,
 	IncomingTallySchema,
 	AccessLevelSchema,
 	IndexViewSchema,
@@ -32,7 +31,6 @@ import {
 	LinkRelations,
 	OfferedCallSchema,
 	PersistedVertexSchema,
-	propertyVocabOf,
 	namesParty,
 	REL_CONTEXT,
 	sortFieldOf,
@@ -68,6 +66,7 @@ import {
 	persistedDomainNamed,
 	STANDARD_NAMESPACES,
 	datatypeOfField,
+	valueVocabOf,
 	type THypermediaContext,
 } from "./context-terms.js";
 import {
@@ -1102,8 +1101,7 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 			}
 			const linkRel = linkRelFromSemantic(rel);
 			// A path the instance serves expands under the origin of the records, so a context without their namespace leaves it a path.
-			const served = records === undefined ? undefined : servedUnder(rel);
-			const vocab = served === undefined ? propertyVocabOf(def) : new URL(served, records?.namespace).href;
+			const vocab = valueVocabOf(def, records);
 			const node: Record<string, unknown> = { "@id": uri };
 			if (vocab !== undefined) {
 				node["@type"] = "@vocab";
