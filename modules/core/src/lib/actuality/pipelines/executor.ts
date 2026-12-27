@@ -137,12 +137,10 @@ export class Executor {
 		const featureResults: TFeatureResult[] = [];
 		let featureNum = 0;
 		// What each feature of this actuality wrote under each store key, which each feature's trace states beside a read of the key.
-		let writers: TWriters = new Map();
+		const writers: TWriters = new Map();
 
 		for (let feature = schedule.next(); feature !== undefined; feature = schedule.next()) {
 			featureNum++;
-			// What the feature starts from, which it starts from again where it lacked what another feature writes.
-			const start = { shared: world.shared, writers: new Map([...writers].map(([key, written]) => [key, new Map(written)])) };
 			const featureName = featureNameOf(feature);
 			const newWorld = { ...world, tag: { ...world.tag, featureNum, featureName } };
 			// The feature's trace starts before its variables are carried and its steppers' start cycles run, so what those write is the
@@ -165,18 +163,7 @@ export class Executor {
 			await doStepperCycle(steppers, "featureStarted", { resolvedFeature: feature, index: featureNum });
 			world.eventLogger.info(`feature ${featureNum}/${schedule.planned.length}: ${feature.path}${feature.name && feature.name !== featureName ? ` [${feature.name}]` : ""}`);
 
-			const ended = await featureExecutor.doFeature(feature);
-			const lacked = schedule.lacked(feature, ended);
-			// C-DECISION: a run that lacked what another feature writes ends untested, EARL's outcome of a test that wasn't carried out, and states no trace, so no later run reads it as evidence.
-			const featureResult =
-				lacked === undefined
-					? ended
-					: {
-							...ended,
-							ok: true,
-							trace: undefined,
-							untested: { line: world.runtime.stepResults.at(-1)?.in ?? feature.path, why: `it read what ${lacked} writes before ${lacked} ran` },
-						};
+			const featureResult = schedule.judged(feature, await featureExecutor.doFeature(feature));
 			// The next feature starts from the records this feature's store holds.
 			world.shared = newWorld.shared;
 			const thisFeatureOK = featureResult.ok;
@@ -200,14 +187,7 @@ export class Executor {
 					world.clock.now(),
 				),
 			);
-			const ending: Omit<TEndFeature, "shouldClose" | "isLast"> = { featurePath: feature.path, okSoFar: okSoFar && thisFeatureOK, continueAfterError, thisFeatureOK };
-			if (lacked !== undefined) {
-				[world.shared, writers] = [start.shared, start.writers];
-				schedule.again(feature, ended, lacked);
-				await doStepperCycle(steppers, "endFeature", <TEndFeature>{ ...ending, shouldClose: true, isLast: false });
-				continue;
-			}
-			okSoFar = ending.okSoFar;
+			okSoFar = okSoFar && thisFeatureOK;
 			// The feature that finished keeps its payloads for the caller that receives this result. The previous feature's
 			// payloads don't have a reader, so releasePayloads clears its passing steps' payloads.
 			const previous = featureResults[featureResults.length - 1];
@@ -216,7 +196,7 @@ export class Executor {
 
 			const { isLast, continues } = schedule.end(feature, featureResult);
 			const shouldClose = calculateShouldClose({ thisFeatureOK, isLast, continueAfterError: continues, stay: world.options[STAY] });
-			await doStepperCycle(steppers, "endFeature", <TEndFeature>{ ...ending, shouldClose, isLast });
+			await doStepperCycle(steppers, "endFeature", <TEndFeature>{ featurePath: feature.path, shouldClose, isLast, okSoFar, continueAfterError, thisFeatureOK });
 		}
 
 		// HAIBUN_STAY keeps the process serving requests after executeFeatures returns. An instance that stays after its features

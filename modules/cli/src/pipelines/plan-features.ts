@@ -15,32 +15,24 @@ import {
 	type TPlaced,
 	type TRan,
 	type TRerun,
-	type TTried,
 } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { TGroupEnded } from "../adapters/actualities.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** The features that run again, in order, each with why: of `traces`' features in `listed`, and every one of them where a directory the
  *  steppers keep outside the repository isn't as the actuality left it, for the cause the first such directory states. */
-function rerunsOf(
-	{ present, age, external }: TEvidence,
-	listed: readonly string[],
-	traces: readonly TFeatureTrace[],
-	ran: readonly TRan[] = [],
-	tried: readonly TTried[] = [],
-): TRerun[] {
+function rerunsOf({ present, age, external }: TEvidence, listed: readonly string[], traces: readonly TFeatureTrace[], ran: readonly TRan[] = []): TRerun[] {
 	const changed = Object.entries(external.present).find(([key, now]) => external.recorded[key] !== now);
-	if (changed === undefined) return featuresToRun(listed, traces, present, age, ran, tried);
+	if (changed === undefined) return featuresToRun(listed, traces, present, age, ran);
 	const [key, now] = changed;
 	const cause = { kind: CAUSE.input, of: key, was: external.recorded[key] ?? null, now, age } as const;
-	return featureOrder(listed, traces, ran, tried).flatMap(({ path }) => (ran.some((one) => one.path === path) ? [] : [{ path, cause }]));
+	return featureOrder(listed, traces, ran).flatMap(({ path }) => (ran.some((one) => one.path === path) ? [] : [{ path, cause }]));
 }
 
 /** The features that run again, in order, each with why: of `collected` where a run collected its features, in the collector's order,
- *  and otherwise of the features the evidence lists. `ran` holds those that already ran again, which leaves the rest, and
- *  `tried` those that run again after a feature whose writes they read. */
-export const planOf = (evidence: TEvidence, collected?: readonly string[], ran?: readonly TRan[], tried?: readonly TTried[]): TRerun[] =>
-	rerunsOf(evidence, collected ?? evidence.listed, evidence.traces, ran, tried);
+ *  and otherwise of the features the evidence lists. `ran` holds those that already ran again, which leaves the rest. */
+export const planOf = (evidence: TEvidence, collected?: readonly string[], ran?: readonly TRan[]): TRerun[] =>
+	rerunsOf(evidence, collected ?? evidence.listed, evidence.traces, ran);
 
 /** The order in which `collected` stand by what each read and wrote as it last ran, each with why it stands there. */
 export const orderOf = ({ traces }: TEvidence, collected: readonly string[]): TPlaced[] => featureOrder(collected, traces);

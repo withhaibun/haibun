@@ -100,9 +100,6 @@ export type TRerunCause = Exclude<TCause, { kind: typeof CAUSE.unchanged | typeo
 /** A feature that ran again in the actuality in progress, with what it wrote. */
 export type TRan = Pick<TFeatureTrace, "path" | "generated">;
 
-/** A feature that ran before `lacked`, whose writes it reads, with what it read: it runs again after `lacked`. */
-export type TTried = Pick<TFeatureTrace, "path" | "used"> & { readonly lacked: string };
-
 /** A feature that runs again, and why. */
 export type TRerun = { path: string; cause: TRerunCause };
 

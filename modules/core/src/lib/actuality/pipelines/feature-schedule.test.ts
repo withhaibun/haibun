@@ -57,7 +57,7 @@ async function ran(text: string, traces?: readonly TFeatureTrace[], changed: rea
 	world.runtime.digest = {};
 	if (traces !== undefined) {
 		const sources = Object.fromEntries(LISTED.map((path) => [path, changed.includes(path) ? "changed" : "source"]));
-		world.runtime.featuresToRun = (ended, tried) => featuresToRun(LISTED, traces, { sources, fingerprints: {} }, 0, ended, tried);
+		world.runtime.featuresToRun = (ended) => featuresToRun(LISTED, traces, { sources, fingerprints: {} }, 0, ended);
 		world.runtime.featureTraces = traces;
 		world.runtime.featureCauses = Object.fromEntries(LISTED.map((path) => [path, { kind: CAUSE.unchanged, age: 0 }]));
 	}
@@ -67,14 +67,16 @@ async function ran(text: string, traces?: readonly TFeatureTrace[], changed: rea
 		if (event.stage === "start") starts.push(String(event.featurePath));
 		else ends.push(String(event.status));
 	});
-	const { featureResults } = await testWithWorld(world, featuresOf(text, other), [TestSteps, Notes]);
+	const { featureResults, ok, failure } = await testWithWorld(world, featuresOf(text, other), [TestSteps, Notes]);
 	const left = featureResults.map(
-		({ path, ok, trace }): TFeatureTrace => ({ path, passed: ok, source: "source", sources: {}, used: trace?.used ?? {}, generated: trace?.generated ?? {} }),
+		({ path, ok, trace, untested }): TFeatureTrace => ({ path, passed: ok, source: "source", sources: {}, used: trace?.used ?? {}, generated: trace?.generated ?? {}, untested }),
 	);
 	const latest = LISTED.flatMap((path) => left.find((one) => one.path === path) ?? traces?.find((one) => one.path === path) ?? []);
 	return {
 		starts,
 		ends,
+		ok,
+		failure: failure?.error.message,
 		results: featureResults.map(({ path, ok }) => [path, ok]),
 		paths: featureResults.map(({ path }) => path),
 		left: latest,
@@ -123,25 +125,23 @@ describe("the features an actuality executes", () => {
 		expect((await ran("b", left, [WRITER], both)).paths).toEqual([WRITER, READER, OTHER]);
 	});
 
-	it("runs what a changed feature reads for the first time, and the feature again after it, whose last result alone is its verdict", async () => {
+	it("ends a changed feature untested that reads for the first time what an unrun feature writes, and the next plan runs that one before it", async () => {
 		const { left } = await ran("a");
-		const again = await ran("a", left, [OTHER], 'find "1" notes');
-		expect(again.starts, "the writer stayed unrun until the changed feature read the notes").toEqual([OTHER, WRITER, OTHER]);
-		expect(again.results).toEqual([
-			[WRITER, true],
-			[OTHER, true],
-		]);
-		expect(again.ends, "the first run states neither a pass nor a failure").toEqual([STATUS.untested, STATUS.completed, STATUS.completed]);
-		expect((await ran("a", again.left, [], 'find "1" notes')).paths).toEqual([]);
-	});
-
-	it("fails a changed feature by its result once what it reads was written", async () => {
-		const { left } = await ran("a");
-		const again = await ran("a", left, [OTHER], 'find "0" notes');
-		expect(again.results).toEqual([
-			[WRITER, true],
-			[OTHER, false],
-		]);
+		for (const finds of ['find "0" notes', 'find "1" notes']) {
+			const again = await ran("a", left, [OTHER], finds);
+			expect(again.starts, "the writer stayed unrun").toEqual([OTHER]);
+			expect(again.ends, "it states neither a pass nor a failure, whichever its lines gave").toEqual([STATUS.untested]);
+			expect(again.ok).toBe(false);
+			expect(again.failure).toBe(
+				`${OTHER} at \`${finds}\`: it read Note for the first time, which ${WRITER} writes, and ${WRITER} hasn't run. Run the same command again, which runs ${WRITER} first`,
+			);
+			const next = await ran("a", again.left, [], 'find "1" notes');
+			expect(next.results).toEqual([
+				[WRITER, true],
+				[OTHER, true],
+			]);
+			expect((await ran("a", next.left)).paths).toEqual([]);
+		}
 	});
 
 	it("runs a changed feature once where its reads need nothing that stayed unrun", async () => {

@@ -26,12 +26,16 @@ export const EXECUTE_PHASE = "Execute";
  * failed feature step in `steps.failed` in place of an earlier failed synthetic dispatch or nested call. A synthetic
  * dispatch has a negative seqPath segment. A model's tool call and an RPC dispatch are synthetic dispatches. The parent
  * step can recover from a failed synthetic dispatch, so naming the dispatch would report a recovered tool call as
- * actuality's failure. Where every feature is untested, the failure names each. Undefined where
- * every feature passed.
+ * actuality's failure. Where none failed, the failure names each feature that is untested since it read what a feature that hasn't run writes,
+ * or every feature where each is untested. Undefined where every feature passed.
  */
 export function actualityFailure(featureResults: readonly TFeatureResult[]): TExecutorResult["failure"] | undefined {
-	const failedStep = featureResults.find((fr) => !fr.ok)?.steps.failed;
-	if (!failedStep) return everyUntested(featureResults) ? { stage: EXECUTE_PHASE, error: { message: untestedMessage(featureResults), details: {} } } : undefined;
+	const failedStep = featureResults.find(({ ok, untested }) => !ok && untested === undefined)?.steps.failed;
+	if (!failedStep) {
+		const lacking = untestedSaid(featureResults.filter(({ ok }) => !ok));
+		const message = lacking || (everyUntested(featureResults) ? `${EVERY_FEATURE_UNTESTED}: ${untestedSaid(featureResults)}` : "");
+		return message === "" ? undefined : { stage: EXECUTE_PHASE, error: { message, details: {} } };
+	}
 	if (failedStep.errorMessage === undefined)
 		throw new Error(`the step "${failedStep.in}" failed but gave no error message. Its action must return actionNotOK with the reason it failed.`);
 	return { stage: EXECUTE_PHASE, error: { message: failedStep.errorMessage, details: { step: failedStep.in, path: failedStep.path, seqPath: failedStep.seqPath } } };
@@ -56,8 +60,8 @@ export const EVERY_FEATURE_UNTESTED = "every feature is untested, since a servic
 export const untestedAt = (path: string, line: string): string => `${path} at \`${line}\``;
 
 /** States each untested feature with the line it stopped at and why. */
-const untestedMessage = (featureResults: readonly TFeatureResult[]): string =>
-	`${EVERY_FEATURE_UNTESTED}: ${featureResults.flatMap(({ path, untested }) => (untested === undefined ? [] : [`${untestedAt(path, untested.line)}: ${untested.why}`])).join("; ")}`;
+const untestedSaid = (featureResults: readonly TFeatureResult[]): string =>
+	featureResults.flatMap(({ path, untested }) => (untested === undefined ? [] : [`${untestedAt(path, untested.line)}: ${untested.why}`])).join("; ");
 
 /** The waypoints a scenario ensured: each `ensure` step whose path is under the scenario's, by its line and the verdict it gave. */
 export const reachedWaypoints = (stepResults: readonly TStepResult[], scenarioPath: readonly number[]): TReachedWaypoint[] =>

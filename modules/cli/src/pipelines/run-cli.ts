@@ -248,7 +248,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const collected = [...new Set(featuresBackgrounds.features.map(({ path: at }) => at))];
 		const reruns = evidence === undefined ? undefined : planOf(evidence, collected);
 		if (evidence !== undefined) {
-			world.runtime.featuresToRun = (ran, tried) => planOf(evidence, collected, ran, tried);
+			world.runtime.featuresToRun = (ran) => planOf(evidence, collected, ran);
 			world.runtime.featureTraces = evidence.traces;
 			if (!parsed.dryRun) for (const line of movedLines(collected, orderOf(evidence, collected))) world.eventLogger.info(line);
 		}
@@ -593,7 +593,7 @@ async function reported(executorResult: TExecutorResult, world: TWorld, protoOpt
 		world.eventLogger.info(`the event loop's delay: ${maxMs} ms at most, ${p99Ms} ms at the 99th percentile, and ${blocked} stretches past ${LOOP_BLOCK_WARN_MS} ms`);
 	}
 
-	const failed = featureResults.filter(({ ok }) => !ok).length;
+	const failed = featureResults.filter(({ ok, untested }) => !ok && untested === undefined).length;
 	const untested = featureResults.filter((result) => result.untested !== undefined);
 	const pending = featureResults.flatMap((result) => result.pending).length;
 	const counted = `${featureResults.length - failed - untested.length} features passed, ${untested.length} are untested, ${failed} failed, and ${pending} scenarios are pending.`;

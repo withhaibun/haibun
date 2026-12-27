@@ -4,7 +4,7 @@
  * `report` used the `Summary` that `digest` wrote, and `lone` read the source `clock` alone.
  */
 import { describe, expect, it } from "vitest";
-import { featureOrder, featuresToRun, lackedBy, readsOutputOf } from "./feature-currency.js";
+import { featureOrder, featuresToRun, HeldReaders, lackedBy, readsOutputOf } from "./feature-currency.js";
 import { CAUSE, CauseSchema, OUTSIDE_STORE, placedSaid, RERUN, type TFeatureTrace, type TPresent } from "../domains/feature-trace.js";
 
 const AGE = 1000;
@@ -253,11 +253,19 @@ describe("what a feature read before a feature that writes it ran", () => {
 			{ path: "report", used },
 		);
 
-	it("is of each feature listed before it that has yet to run and writes a key it read", () => {
-		expect(lacking({ Email: {} })).toEqual(["index"]);
-		expect(lacking({ Email: { index: CONTENT } }, ["index"]), "it ran first").toEqual([]);
-		expect(lacking({ Clock: {} }), "no feature writes the key").toEqual([]);
+	it("is the first feature listed before it that has yet to run and writes a key it read, with the key", () => {
+		expect(lacking({ Email: {} })).toEqual({ writer: "index", key: "Email" });
+		expect(lacking({ Email: { index: CONTENT } }, ["index"]), "it ran first").toBeUndefined();
+		expect(lacking({ Clock: {} }), "no feature writes the key").toBeUndefined();
 	});
+});
+
+it("a failure holds back what may read what the one that failed leaves, and what may read what one held back would leave", () => {
+	const reads: Record<string, string[]> = { search: ["index"], digest: ["search"], lone: [] };
+	const held = new HeldReaders<string, string>((writer, reader) => reads[reader]?.includes(writer) === true);
+	expect(held.heldBy("search")).toBeUndefined();
+	held.failed("index", "index failed");
+	expect(["search", "digest", "lone"].map((reader) => held.heldBy(reader))).toEqual(["index failed", "index failed", undefined]);
 });
 
 describe("a feature that may read a failed feature's output", () => {

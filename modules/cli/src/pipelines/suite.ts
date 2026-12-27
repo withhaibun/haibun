@@ -18,6 +18,7 @@ import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
 import { ConfigReader } from "./specl.js";
 import { STAY_ENV } from "../domains/run.js";
 import { offsetPorts } from "../domains/listening-ports.js";
+import { HeldReaders } from "@haibun/core/lib/actuality/derivations/feature-currency.js";
 import { placedSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
@@ -207,8 +208,8 @@ export async function runSuite(
 	const waitsFor = new Map(ordered.map((one) => [one.lane, one.waitsFor]));
 	/** The lanes that ended with each config passed. */
 	const passed = new Set<TLane>();
-	/** Each lane that doesn't run, with the config that failed and leaves what it reads. */
-	const heldBack = new Map<TLane, string>();
+	/** Holds the config that failed, by each lane that waits for what it leaves. */
+	const readers = new HeldReaders<TLane, string>((writer, reader) => waitsFor.get(reader)?.includes(writer) === true);
 	const concurrency = rehearsal ? ports.suite.rehearsalConcurrency : ports.suite.concurrency;
 	const capacity = ports.suite.instanceCapacity;
 	const running = new Map<TLane, Promise<void>>();
@@ -218,13 +219,9 @@ export async function runSuite(
 	let held = 0;
 	while (running.size > 0 || waiting.length > 0) {
 		for (const lane of [...waiting]) {
-			const failing = waitsFor
-				.get(lane)
-				?.map((other) => heldBack.get(other))
-				.find((config) => config !== undefined);
+			const failing = readers.heldBy(lane);
 			if (failing === undefined) continue;
 			waiting.splice(waiting.indexOf(lane), 1);
-			heldBack.set(lane, failing);
 			for (const config of lane.configs) console.error(`\n${suite}: ${sharesFilesRefusal(config, failing)}`);
 		}
 		const ready = waiting.filter((lane) => waitsFor.get(lane)?.every((other) => passed.has(other)));
@@ -240,7 +237,7 @@ export async function runSuite(
 					if (ended === undefined) passed.add(lane);
 					else {
 						failed.push(ended);
-						heldBack.set(lane, ended.config);
+						readers.failed(lane, ended.config);
 					}
 					running.delete(lane);
 				}),
