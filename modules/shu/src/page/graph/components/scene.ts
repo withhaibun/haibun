@@ -71,6 +71,7 @@ import { nodeVisualOf } from "./node-visual.js";
 import { DrawingGate } from "../controllers/drawing-gate.js";
 import { RepaintController } from "../controllers/repaint-controller.js";
 import { LayoutTweenDriver } from "../controllers/layout-tween-driver.js";
+import { ViewChange } from "../controllers/view-change.js";
 import { ScenePointer } from "../controllers/scene-pointer.js";
 import { RenderContext } from "./render-context.js";
 import { SceneController } from "../controllers/scene-controller.js";
@@ -80,7 +81,6 @@ import type { TCellCount } from "../domains/scene-mode.js";
 import { defaultSurfaceLoaders, SpatialSurfaceHost, type TSpatialSurfaceFrame } from "./spatial-surface-host.js";
 import type { GlobeThree } from "./globe-overlay.js";
 import type { TSpatialCatalog } from "../derivations/spatial-placement.js";
-import type { TClientPoint } from "../derivations/project.js";
 import { holdsSchema, schemaTypes } from "../../../derivations/ontology-projection.js";
 import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { compositeRenderer, threeRenderer } from "./renderer.js";
@@ -186,10 +186,19 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	);
 	/** The store's count of each cell, which the view that holds the scene reads. */
 	#cellCounts?: readonly TCellCount[];
-	/** The most that the records and the world beneath them were apart on the way of the last layout change, as a share of that way. */
-	#apart = 0;
-	/** Screen pixel of the selected record captured before a view switch so hold-to-morph keeps it stationary. */
-	#morphAnchor?: { readonly id: string; readonly px: TClientPoint };
+	/** The change of view under way: the record it holds, the framing it ends with and the world that moves with the records. */
+	readonly #viewChange = new ViewChange({
+		world: this.#spatial,
+		tween: this.#parts.tween,
+		repainter: () => this.repainter,
+		camera: () => this.cameraCtl,
+		selectedId: () => this.selectedSubject,
+		nodeOf: (id) => this.nodeMap.get(id),
+		project: (id) => this.pick.project(id),
+		aim: () => this.mode.reframe,
+		arrived: () => void this.#refreshSpatial(),
+		held: ({ node, distance, apart }) => recordViewBlip(this, GRAPH_MORPH_BLIP, distance, { node, to: this.config.viewType, projection: this.config.projection, apart }),
+	});
 	/** The host's time-filtered data slice; replaced whole via setModel. */
 	private model: GraphSceneModel = DEFAULT_MODEL;
 	/** The host's layout choices; patched via setConfig. */
@@ -243,11 +252,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 	/** Whether a repaint or a relayout is scheduled, the world of a map is on its way, the camera hasn't rested, a newcomer's welcome is to end, or a chip's text is to land. */
 	private settling(): boolean {
-		return this.repainter.pending || this.#spatial.share < 1 || this.cameraCtl.pending || this.focusCtl.welcoming > 0 || this.measuresText();
-	}
-	/** Whether a chosen layout is still to be laid out, until when the nodes rest where the layout before it left them. */
-	get #arranging(): boolean {
-		return this.repainter.arranging || this.#spatial.awaiting;
+		return this.repainter.pending || this.#viewChange.worldMoves || this.cameraCtl.pending || this.focusCtl.welcoming > 0 || this.measuresText();
 	}
 	/** Whether a chip's text is still to be measured, before which the scene can't tell what the chip draws. */
 	private measuresText(): boolean {
@@ -331,7 +336,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		laneExtent: () => this.pipeline.intervals?.extent ?? null,
 		drawnCorners: (n, axes) => this.mode.cornersOf(n, axes),
 		backdropCorners: () => this.mode.backdropCorners(),
-		layoutRests: () => this.#parts.engine.mode === "frozen" && !this.#arranging && !this.measuresText(),
+		layoutRests: () => this.#parts.engine.mode === "frozen" && !this.#viewChange.arranging && !this.measuresText(),
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,
 		reducedMotion: this.#parts.reducedMotion,
@@ -671,7 +676,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.frameEmbedScope();
 		},
 		beginTween: (from, nodes) => {
-			this.#apart = 0;
+			this.#viewChange.glides();
 			this.layoutTween.begin(from, nodes);
 		},
 	});
@@ -765,7 +770,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const prevMode = this.modes[prev.viewType];
 		const viewChanged = mode !== prevMode;
 		if (viewChanged) {
-			this.#holdSelected();
+			this.#viewChange.begin(mode.reframe !== prevMode.reframe || mode.surface !== prevMode.surface ? mode.reframe : null);
 			// A view built on ACTORS needs its actors: a hidden actor type leaves the exchange without a participant, so
 			// choosing the view reveals them, exactly as it settles the layout options it cannot honour.
 			if (mode.lanesAreActors) this.revealActorTypes();
@@ -776,7 +781,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.offscreenObjects.hide(); // its marks are at the edge of the picture being left, and the new layout's rest shows them again
 			this.#ensureSpatial();
 			this.#refreshSpatial();
-			if (this.#morphAnchor === undefined && (mode.reframe !== prevMode.reframe || mode.surface !== prevMode.surface)) this.cameraCtl.camera.queueFrame(mode.reframe);
 			// The library holds each node's object, so a view that draws its marks another way, flat on the lanes or headed by an actor's name, builds them again.
 			if (mode.onLanes !== prevMode.onLanes || mode.lanesAreActors !== prevMode.lanesAreActors) this.nodeRebuildPending = true;
 			this.graph?.linkWidth((l) => mode.linkWidth(l)); // builds each edge again, at the new view's width, along its route
@@ -785,9 +789,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (patch.borders !== undefined && patch.borders !== prev.borders) this.#redrawSpatial();
 		const projectionChanged = mode.offersProjection && patch.projection !== undefined && patch.projection !== prev.projection;
 		if (projectionChanged && !viewChanged) {
-			this.#holdSelected();
+			this.#viewChange.begin(mode.fitMove);
 			this.#refreshSpatial();
-			if (this.#morphAnchor === undefined) this.cameraCtl.camera.queueFrame(mode.fitMove);
 		}
 		if (patch.readAsDocument !== undefined && patch.readAsDocument !== prev.readAsDocument) this.requestUpdate();
 		const zBasisChanged = patch.zBasis !== undefined && patch.zBasis !== prev.zBasis;
@@ -1357,8 +1360,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			"layout-tween",
 			() => {
 				this.layoutTween.update();
-				this.#moveSpatial();
-				this.#applyMorphAnchor();
+				this.#viewChange.step();
 			},
 			EVERY_FRAME,
 		);
@@ -1794,10 +1796,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  a pan or an orbit the moment the layout came to rest. */
 	private onLayoutSettled(): void {
 		this.#refreshSpatial();
-		if (this.#morphAnchor !== undefined && !this.#arranging) {
-			this.#applyMorphAnchor(true);
-			this.#morphAnchor = undefined;
-		}
+		this.#viewChange.rests();
 		this.cameraCtl.settled();
 		this.updateLaneAxis();
 		if (this.#search !== undefined) this.showSearchNode(); // the found nodes moved: the node and its links follow where they stop
@@ -1818,14 +1817,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Draws the map or the globe again over the places its records hold, and states it again in the reading. */
 	#redrawSpatial(): void {
 		if (this.#refreshSpatial() !== undefined) this.#reading?.draw({ nodes: [...this.nodeMap.values()], links: this.currentLinks });
-	}
-
-	/** Takes the pixel of the selected record, which stays there while the records and the world beneath them move. A record outside
-	 *  the canvas has no pixel to keep, so the new view is framed as it is without a selected record. */
-	#holdSelected(): void {
-		const id = this.selectedSubject;
-		const px = id === null ? null : this.cameraCtl.pixelOf(id);
-		this.#morphAnchor = id === null || px === null ? undefined : { id, px };
 	}
 
 	#ensureSpatial(): void {
@@ -1862,32 +1853,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.requestUpdate();
 		}
 		return frame;
-	}
-
-	/** Draws the map or the globe as far on its way as the records are on theirs. It waits for a layout to be solved, and arrives at once where none moves a record. */
-	#moveSpatial(): void {
-		const { share } = this.#parts.tween;
-		if (this.#spatial.move(this.repainter.arranging ? 0 : (share ?? 1))) this.#refreshSpatial();
-		if (share !== undefined && this.#spatial.share < 1) this.#apart = Math.max(this.#apart, Math.abs(share - this.#spatial.share));
-	}
-
-	/** Keeps the held record at its pre-transition screen pixel during and at the end of a view switch. */
-	#applyMorphAnchor(record = false): void {
-		const anchor = this.#morphAnchor;
-		if (anchor === undefined) return;
-		const node = this.nodeMap.get(anchor.id);
-		if (node === undefined || !isPlaced(node)) return;
-		this.cameraCtl.holdPointAtPixel(node, anchor.px, this.mode.reframe);
-		if (record) {
-			const now = this.pick.project(anchor.id);
-			if (now !== null)
-				recordViewBlip(this, GRAPH_MORPH_BLIP, Math.hypot(now.x - anchor.px.x, now.y - anchor.px.y), {
-					node: anchor.id,
-					to: this.config.viewType,
-					projection: this.config.projection,
-					apart: this.#apart,
-				});
-		}
 	}
 
 	/** Draw the ruler of a view that places records by their dates, and take it off screen for one that does not, so a
