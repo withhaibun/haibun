@@ -150,7 +150,7 @@ export type TWrittenRecord = { id: string; version: TReadVersion };
 /** How one unit of a batch ended: the record the store wrote, or why the store didn't write it. */
 export type TUnitWritten = TWrittenRecord | TUnitRefused;
 
-/** Returns whether one unit of a batch was written, with the id of its record and the level it was written at. */
+/** Returns whether one unit of a batch was written, with the id of its record and the version its store holds it at. */
 export const isWritten = (outcome: TUnitWritten): outcome is TWrittenRecord => "id" in outcome;
 
 /** The version a refused write states of its record's read, with the version the store holds. A write that states that the store didn't hold the record, as a `create` does, has read no
