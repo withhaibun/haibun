@@ -35,7 +35,7 @@ import { actionsToReadAndWrite, heldOutsideAudience, readAction, writeAction } f
 import { resolveOrigin } from "../adapters/source-files.js";
 import { WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
 import { OWNERS_BOUND, SECOND_OWNER_ISSUE } from "../records/derivations/record-changes.js";
-import { WRITTEN_ONCE_ISSUE } from "../records/derivations/record-edits.js";
+import { WRITTEN_ONCE_ISSUE, writtenOnceRefusal } from "../records/derivations/record-edits.js";
 import { ENGINE_WRITE_ISSUE, runImporting, runEngineCopy, runEngineWrite, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
 import { keptLevel, NODE_KEY, referenceTo, WRITE_VERB, type TMergeNode, type TNode, type TRecordName } from "../records/domains/unit.js";
 import { writeEarlAssertions } from "../records/pipelines/earl-assertions.js";
@@ -564,11 +564,19 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 
 			it("is compared with the fields of a public record, which everyone may read, and never with what a public record owns", async () => {
 				const open = { accessLevel: Access.public };
-				const store = await written(held(TIMER, { ...open, id: "t", ends: "noon" }), held(FOLDER, { ...open, id: "one" }), held(FOLDER, { ...open, id: "two" }));
+				const store = await written(
+					held(TIMER, { ...open, id: "t", ends: "noon" }),
+					held(FOLDER, { ...open, id: "one" }),
+					held(FOLDER, { ...open, id: "two" }),
+					letter(STATUTE, "s", open),
+				);
 				const writing = callerAt({ held: [writeAction(Access.public)], principal: MAKER_DID });
 				const merging = (id: string, stated: Record<string, unknown>) => runInCall(writing, () => inTestStep("3", () => store.merge(stating(TIMER, id, { ...open, ...stated }))));
 				expect(await merging("t", { ends: "midnight" })).toBe("t");
 				expect((await store.query({ subject: "t", predicate: "ends", namedGraph: TIMER })).map(({ object }) => object)).toEqual(["midnight"]);
+				const enacting = (title: string) => runInCall(writing, () => inTestStep("3", () => store.merge(stating(STATUTE, "s", { ...open, title }))));
+				expect(await enacting("s"), "a record that is written once, as it is held").toBe("s");
+				await expect(enacting("another"), "a record that is written once").rejects.toThrow(writtenOnceRefusal({ label: STATUTE, id: "s" }, ["title"]));
 				for (const owner of ["one", "two"]) {
 					const owning = () => store.merge(stating(FOLDER, owner, { ...open, [HOLDS]: [letter(LETTER, "a", open)] }));
 					await expect(

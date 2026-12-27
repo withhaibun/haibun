@@ -38,7 +38,7 @@ import { ownerAttribution, type TWritingCall } from "./recall.js";
 import { HELD_OTHERWISE_ISSUE, heldOtherwiseRefusal, revisionOf, UNEDITED_FIELDS, UPDATED, WRITTEN_ONCE_ISSUE, writtenOnceRefusal } from "./record-edits.js";
 import { changedFieldsIn, changedKeys, statesOnlyId, UNDECLARED_ID_FIELD, type TEdgeName, type THeldContent, type TPart } from "./unit-parts.js";
 import { levelBreachRefused } from "./level-bounds.js";
-import { answeredByHeld, readsHeld, unreadLevelRefused, unreadOwnerRefused } from "./write-levels.js";
+import { answeredByHeld, isAnswered, readsHeld, type TNeedsHeld, unreadLevelRefused, unreadOwnerRefused } from "./write-levels.js";
 
 const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 const TIME = LinkRelations.GENERATED_AT_TIME.rel;
@@ -119,7 +119,7 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 	) {
 		for (const part of stated) this.add(part);
 		const isContent = (owned: TRecordName) => this.changeOf.get(curieOf(owned))?.written.part.contentOf !== undefined;
-		this.refuseUnread((part, held) => answeredByHeld(part, held.level, reads.declarationOf(part.label), isContent));
+		this.refuseUnread((part) => answeredByHeld(part, reads.declarationOf(part.label), isContent));
 		// The owners of a record that the writer doesn't read are asked whether or not the write changes it, so the answer is the same.
 		const changed = this.changes.filter(({ written: { part }, held, read, changed: keys }) => held !== undefined && (!read || keys.length > 0) && !this.placed.has(curieOf(part)));
 		this.unread = copiesRecords() ? [] : [...changed.map(({ written }) => written.part), ...this.adoptions(), ...(removed === undefined ? [] : [removed])];
@@ -233,9 +233,9 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 		return up;
 	}
 
-	/** Refuses a write into a held record that the writer doesn't read, where `needsHeld` states that the answer needs what the record holds, whether or not the values match. */
-	private refuseUnread(needsHeld: (part: TPart, held: THeldContent) => boolean): void {
-		const unread = this.changes.find(({ written: { part }, held, read }) => held !== undefined && !read && needsHeld(part, held));
+	/** Refuses a write into a held record that the writer doesn't read, where `needsHeld` states that the answer needs what the writer isn't told of the record, whether or not the values match. */
+	private refuseUnread(needsHeld: (part: TPart) => TNeedsHeld): void {
+		const unread = this.changes.find(({ written: { part }, held, read }) => held !== undefined && !read && !isAnswered(held.level, needsHeld(part)));
 		if (unread !== undefined) throw unreadLevelRefused(unread.written.part);
 	}
 
@@ -285,7 +285,7 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 	/** Returns the parts as the store writes them: each stated part and each owner a change reaches, stamped and linked, and then the Revisions the write leaves. `activity` returns the
 	 *  record name of the activity in progress. */
 	written(activity: () => string): T[] {
-		this.refuseUnread((part) => this.isWrittenOnce(part));
+		this.refuseUnread((part) => ({ fields: this.isWrittenOnce(part), owned: false }));
 		this.refuseHeldOtherwise();
 		this.refuseWrittenOnce();
 		const keeping = new Set(
