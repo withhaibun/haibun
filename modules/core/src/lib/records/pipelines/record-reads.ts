@@ -16,6 +16,7 @@ import {
 	GraphQuerySchema,
 	MAX_REACHED_EDGES,
 	MAX_REACHING_RECORDS,
+	OUTGOING_EDGE_LIMIT,
 	ReachingEdgeSchema,
 	SortOrderSchema,
 	statedQuery,
@@ -73,9 +74,6 @@ export type TRecordReader = Pick<IQuadStore, "readRecords">;
 /** Reads the quads that match a pattern. */
 type TPatternRead = (pattern: TQuadPattern) => Promise<TQuad[]>;
 
-/** The most records one read of a record's outgoing edges returns. The page states its count, so a record with more edges
- *  states a total past the records the page holds. */
-const OUTGOING_EDGE_LIMIT = 200;
 /** The refusal of a record whose outgoing edges pass the limit one read follows, stating its count and the limit. */
 export const outgoingEdgeLimitRefusal = (label: string, id: string, total: string, limit: number): string =>
 	`${label}(${id}) has ${total} outgoing edges, more than the ${limit} that outgoingEdgesOf reads`;

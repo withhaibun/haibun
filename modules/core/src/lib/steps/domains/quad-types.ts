@@ -116,6 +116,9 @@ export const MAX_REACHING_RECORDS = 50;
 /** The most outgoing edges one `reachedFrom` read follows from its records. A store refuses a read whose records hold more edges
  *  through its relations, so the records it reaches fit one page. */
 export const MAX_REACHED_EDGES = MAX_PAGE_ROWS;
+/** The most outgoing edges one read states of a record, as a page of its edges and a graph's sample do. Each states the count of the
+ *  record's edges beside those it holds. */
+export const OUTGOING_EDGE_LIMIT = 200;
 
 /** Several records by their types and ids, and the relations a read follows from each. A read follows every relation where `via`
  *  is absent. */
@@ -550,6 +553,9 @@ const ClusterSchema = z.object({
 	/** The count of the individuals the sample leaves out under each sampled subject that contains them, by that subject.
 	 *  The sample doesn't hold a subject that contains the rest of `omittedCount`. */
 	omittedUnder: z.record(z.string(), z.number().int().nonnegative()).optional(),
+	/** The count of the edges that `quads` leaves out of each sampled subject with more than `OUTGOING_EDGE_LIMIT`, by that subject. It
+	 *  counts edges to records the caller reads alone. */
+	omittedEdges: z.record(z.string(), z.number().int().nonnegative()).optional(),
 	/** Display label for every sampled subject: the single source of a node's title. Each producer fills one entry per
 	 *  `sampledSubjects` through the shared `composeDisplayLabel`, so views render straight from it. */
 	displayLabels: z.record(z.string(), z.string()),

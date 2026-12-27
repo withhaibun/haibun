@@ -7,7 +7,7 @@ import { readOrder, type TReadDeclaration } from "../../records/derivations/read
 import { compareByOrder } from "../domains/quad-types.js";
 import { LinkRelations, AccessQuery } from "../../domains/resources.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
-import { ORDER_KEY, statedQuery, type TCluster, type TClusteredQuads, type TClusteredQuadsOpts, type TOrderKey, type TQuad } from "../domains/quad-types.js";
+import { ORDER_KEY, OUTGOING_EDGE_LIMIT, statedQuery, type TCluster, type TClusteredQuads, type TClusteredQuadsOpts, type TOrderKey, type TQuad } from "../domains/quad-types.js";
 
 /** What a sample reads of a type's declaration, where the type declares one: the property or edge that titles its records,
  *  its field relations, the field that orders its records, and the relations its records point through, with the types each reaches. */
@@ -104,12 +104,19 @@ export function sampleOrder(defaultSort: string | undefined): TOrderKey[] {
 
 /**
  * Returns a type's cluster: its count, the subjects its sample holds in sample order, the count it leaves out under each
- * held subject that contains them, and the label of each held subject. A cluster states `omittedUnder` only where the sample
- * leaves out a part of a held subject. Every store returns its clusters through this function.
+ * held subject that contains them, the count of the edges it leaves out of each, and the label of each. A cluster states `omittedUnder`
+ * only where the sample leaves out a part of a held subject, and `omittedEdges` where it leaves out an edge of one. Every store returns
+ * its clusters through this function.
  */
-export function sampledCluster(type: string, totalCount: number, sampledSubjects: string[], omittedUnder: Record<string, number>, displayLabels: Record<string, string>): TCluster {
-	const under = Object.keys(omittedUnder).length > 0 ? { omittedUnder } : {};
-	return { type, totalCount, sampledCount: sampledSubjects.length, omittedCount: Math.max(0, totalCount - sampledSubjects.length), sampledSubjects, displayLabels, ...under };
+export function sampledCluster(
+	type: string,
+	totalCount: number,
+	sampledSubjects: string[],
+	omitted: Required<Pick<TCluster, "omittedUnder" | "omittedEdges">>,
+	displayLabels: Record<string, string>,
+): TCluster {
+	const stated = Object.fromEntries(Object.entries(omitted).filter(([, left]) => Object.keys(left).length > 0));
+	return { type, totalCount, sampledCount: sampledSubjects.length, omittedCount: Math.max(0, totalCount - sampledSubjects.length), sampledSubjects, displayLabels, ...stated };
 }
 
 /** Returns a type's subjects in `sampleOrder`. `parentOf` holds the subject of the type each subject is part of, and
@@ -129,6 +136,17 @@ function inSampleOrder(subjects: readonly string[], parentOf: ReadonlyMap<string
 	const keyValue = (key: string, item: (typeof keyed)[number]): unknown =>
 		key === ORDER_KEY.depth ? item.depth : key === ORDER_KEY.hasParts ? item.hasParts : key === ORDER_KEY.id ? item.subject : sortValueOf(item.subject);
 	return keyed.sort(compareByOrder(sampleOrder(defaultSort), keyValue)).map(({ subject }) => subject);
+}
+
+/** Returns `quads` with at most `OUTGOING_EDGE_LIMIT` edges of each subject, by relation and then in the order held, and the count of the edges left out of each subject that has more. */
+function withinEdgeLimit(quads: readonly TQuad[]): { quads: TQuad[]; omittedEdges: Record<string, number> } {
+	const edgesOf = Map.groupBy(
+		quads.filter(({ objectType }) => objectType !== undefined),
+		({ subject }) => subject,
+	);
+	const over = [...edgesOf].filter(([, edges]) => edges.length > OUTGOING_EDGE_LIMIT);
+	const left = new Set(over.flatMap(([, edges]) => [...edges].sort((a, b) => (a.predicate === b.predicate ? 0 : a.predicate < b.predicate ? -1 : 1)).slice(OUTGOING_EDGE_LIMIT)));
+	return { quads: quads.filter((quad) => !left.has(quad)), omittedEdges: Object.fromEntries(over.map(([subject, edges]) => [subject, edges.length - OUTGOING_EDGE_LIMIT])) };
 }
 
 /** The fields a sample states of the records of one type, or undefined where the sample states every field each record holds. */
@@ -184,9 +202,13 @@ export function sliceQuadsPerType(
 		const keep = new Set([...alreadySampled, ...newSubjects.slice(offset, through)]);
 		const stated = statedFields?.(type);
 		const owned = ownedOf(declared, type);
-		for (const q of heldList(quadsByType, type))
-			if (keep.has(q.subject) && (stated === undefined || stated.includes(q.predicate) || q.predicate === HYPERMEDIA.LINKS || q.objectType !== undefined || owned.has(q.predicate)))
-				sampledQuads.push(q);
+		const { quads: kept, omittedEdges } = withinEdgeLimit(
+			heldList(quadsByType, type).filter(
+				(q) =>
+					keep.has(q.subject) && (stated === undefined || stated.includes(q.predicate) || q.predicate === HYPERMEDIA.LINKS || q.objectType !== undefined || owned.has(q.predicate)),
+			),
+		);
+		for (const q of kept) sampledQuads.push(q);
 		// A record left out under a record the sample holds is counted under that record, so a view draws it there.
 		const read = new Set([...alreadySampled, ...newSubjects.slice(0, through)]);
 		const leftUnder = Map.groupBy(newSubjects.slice(through), (subject) => parentOf.get(subject));
@@ -206,7 +228,7 @@ export function sliceQuadsPerType(
 					declaredLabelFor(type, subject, quadsBySubject, bodyFor, declared, new Set()),
 				);
 		}
-		clusters.push(sampledCluster(type, alreadySampled.size + subjectSet.size, [...keep], omittedUnder, displayLabels));
+		clusters.push(sampledCluster(type, alreadySampled.size + subjectSet.size, [...keep], { omittedUnder, omittedEdges }, displayLabels));
 	}
 	return { quads: sampledQuads, clusters };
 }

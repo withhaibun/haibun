@@ -73,6 +73,10 @@ export function buildGraphModelFromQuads(quads: TQuad[], options?: TBuildGraphMo
 		}
 		const parts = new Set(edges.filter((e) => e.predicate === LinkRelations.PART_OF.rel).map((e) => e.from));
 		for (const c of options.clusters) {
+			for (const [subject, total] of Object.entries(c.omittedEdges ?? {})) {
+				const node = nodeMap.get(subject);
+				if (node !== undefined) node.omitted = { total, saturated: false };
+			}
 			let rest = c.omittedCount;
 			for (const [under, total] of c.omittedUnder === undefined ? [] : Object.entries(c.omittedUnder)) {
 				if (!nodeMap.has(under)) continue;

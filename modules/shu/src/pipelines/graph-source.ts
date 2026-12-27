@@ -73,8 +73,8 @@ function resourceRels(domains: TWorld["domains"]): ReturnType<typeof buildResour
 	return rels;
 }
 
-/** The first line of an axiom text whose sample leaves out records, naming the count omitted per type. */
-export const sampleOmitsNote = (omitted: readonly string[]): string => `# Sample omits records (${omitted.join("; ")}). Universal claims aren't proved by these frames.`;
+/** The first line of an axiom text whose sample leaves out records, or edges of the records it holds, naming the count of each per type. */
+export const sampleOmitsNote = (omitted: readonly string[]): string => `# Sample omits ${omitted.join("; ")}. Universal claims aren't proved by these frames.`;
 
 /** Whether a field's value is a literal an individual's fact states: text, a number or a boolean. */
 const isLiteral = (value: unknown): value is string | number | boolean => typeof value === "string" || typeof value === "number" || typeof value === "boolean";
@@ -177,7 +177,10 @@ export class GraphSource {
 			references: [],
 		});
 		const axioms = graphAxioms(model, this.ontologyStatements(), this.edgeRelOf());
-		const omitted = clusters.filter(({ omittedCount }) => omittedCount > 0).map(({ type, omittedCount }) => `${type}: ${omittedCount}`);
+		const omitted = clusters.flatMap(({ type, omittedCount, omittedEdges = {} }) => {
+			const edges = Object.values(omittedEdges).reduce((sum, left) => sum + left, 0);
+			return [...(omittedCount > 0 ? [`${omittedCount} records of ${type}`] : []), ...(edges > 0 ? [`${edges} links of ${type}`] : [])];
+		});
 		return { ...axioms, text: omitted.length === 0 ? axioms.text : `${sampleOmitsNote(omitted)}\n${axioms.text}`, graphView: view };
 	}
 

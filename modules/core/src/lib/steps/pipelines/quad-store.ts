@@ -1007,6 +1007,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			if (c.saturated) existing.saturated = true;
 			if (c.sites) existing.sites = { ...existing.sites, ...c.sites };
 			if (c.omittedUnder) existing.omittedUnder = { ...existing.omittedUnder, ...c.omittedUnder };
+			if (c.omittedEdges) existing.omittedEdges = { ...existing.omittedEdges, ...c.omittedEdges };
 		};
 
 		// Federated peers and remote backing stores merge beside local backing stores; each states the site of its subjects

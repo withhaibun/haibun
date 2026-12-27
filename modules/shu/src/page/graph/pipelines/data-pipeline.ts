@@ -234,7 +234,7 @@ export class DataPipeline {
 		}
 		for (const n of nodes) {
 			const label = truncateLabel(n.displayLabel ?? n.id); // bound a long base64 id so the chip can't render hundreds of units wide
-			const name = n.isCluster && n.omitted ? omittedLabel(n.omitted) : label;
+			const name = n.omitted === undefined ? label : n.isCluster ? omittedLabel(n.omitted) : `${label} (${omittedLabel(n.omitted)} links)`;
 			const existing = this.nodeMap.get(n.id);
 			// The deterministic PIN target. Grouped: the container cell (groupPin) wins in every view, so the member lies in
 			// its shelf-packed cell and the box stays exclusive. Ungrouped: the lane pin wins: the td/lr Sugiyama {x,y} or the

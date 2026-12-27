@@ -374,7 +374,7 @@ describe("the axioms of what a graph view shows", () => {
 		const axioms = await new GraphSource(world).axiomsOf({ perTypeLimit, accessLevel: Access.private, overrides: {}, hiddenPredicates: [], prune: false });
 		expect(axioms.summary.individuals).toBe(3 - omitted);
 		const [firstLine] = axioms.text.split("\n");
-		if (omitted > 0) expect(firstLine).toBe(sampleOmitsNote([`${EMAIL}: ${omitted}`]));
+		if (omitted > 0) expect(firstLine).toBe(sampleOmitsNote([`${omitted} records of ${EMAIL}`]));
 		else expect(firstLine).toBe(`Class: ${EMAIL}`);
 	});
 

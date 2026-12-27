@@ -31,7 +31,8 @@ function joinedCluster(held: TCluster, part: TCluster, counted: TCluster): TClus
 	const totalCount = Math.max(part.totalCount, sampledSubjects.length);
 	const sites = held.sites === undefined && part.sites === undefined ? {} : { sites: { ...held.sites, ...part.sites } };
 	const counts = { totalCount, sampledCount: sampledSubjects.length, omittedCount: totalCount - sampledSubjects.length };
-	return { ...part, ...counts, omittedUnder: counted.omittedUnder, sampledSubjects, displayLabels: { ...held.displayLabels, ...part.displayLabels }, ...sites };
+	const omittedEdges = held.omittedEdges === undefined && part.omittedEdges === undefined ? {} : { omittedEdges: { ...held.omittedEdges, ...part.omittedEdges } };
+	return { ...part, ...counts, omittedUnder: counted.omittedUnder, ...omittedEdges, sampledSubjects, displayLabels: { ...held.displayLabels, ...part.displayLabels }, ...sites };
 }
 
 /** Returns a type's rels for the shared display-label rule. The server reads the registry's fields and the client calls getRels. */

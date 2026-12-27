@@ -91,6 +91,18 @@ describe("QuadGraphModel", () => {
 		expect(typeof c?.displayLabels["cmt-2"]).toBe("string"); // the merge titles a subject the seed doesn't contain
 	});
 
+	it("keeps the count of the edges a sample leaves out of each record as a later part joins it", () => {
+		const m = new QuadGraphModel(10, noRels, noTitles, noOwned);
+		const part = (subject: string, omittedEdges: Record<string, number>) => ({
+			quads: [q(subject, "name", subject, "T")],
+			clusters: [{ type: "T", totalCount: 2, sampledCount: 1, omittedCount: 1, sampledSubjects: [subject], displayLabels: {}, omittedEdges }],
+			site: "did:site:0",
+		});
+		m.extend(part("a", { a: 5 }));
+		m.extend(part("b", { b: 3 }));
+		expect(m.clusters[0]?.omittedEdges).toEqual({ a: 5, b: 3 });
+	});
+
 	it("dedups a scalar property by (namedGraph|subject|predicate) and replaces it in place", () => {
 		const m = new QuadGraphModel(10, noRels, noTitles, noOwned);
 		m.merge([q("a", "name", "A", "Letter", 1)]);

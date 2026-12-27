@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LinkRelations, Access } from "../../domains/resources.js";
-import type { TQuad } from "../domains/quad-types.js";
+import { OUTGOING_EDGE_LIMIT, type TQuad } from "../domains/quad-types.js";
 import { sliceQuadsPerType } from "./quad-sample.js";
 
 const TYPE = "Part";
@@ -109,5 +109,18 @@ describe("a sample of a type's records", () => {
 		expect(labelFor("Note", "https://example.org/items/2")).toBe("Explicit Label");
 		expect(labelFor("Review", "https://example.org/reviews/1")).toBe("First Item");
 		expect(labelFor("Plain", "https://example.org/plain/1")).toBe("https://example.org/plain/1");
+	});
+});
+
+describe("the edges a sample states of each record", () => {
+	it("are the first by relation up to the limit, each record's bound its own, and the cluster counts the rest", () => {
+		const edges = (subject: string, predicate: string, count: number): TQuad[] =>
+			Array.from({ length: count }, (_, n) => ({ accessLevel: Access.private, subject, predicate, object: `${predicate}-${n}`, objectType: TYPE, namedGraph: TYPE, timestamp: 1 }));
+		const over = [...record("over", 1), ...edges("over", "relation", 3), ...edges("over", "cites", OUTGOING_EDGE_LIMIT)];
+		const { quads, clusters } = sliceQuadsPerType([...over, ...record("at", 2), ...edges("at", "relation", OUTGOING_EDGE_LIMIT)], { perTypeLimit: 10 }, [], declared);
+		const stated = (id: string) => quads.filter(({ subject, objectType }) => subject === id && objectType !== undefined);
+		expect([...new Set(stated("over").map(({ predicate }) => predicate))]).toEqual(["cites"]);
+		expect([stated("over").length, stated("at").length]).toEqual([OUTGOING_EDGE_LIMIT, OUTGOING_EDGE_LIMIT]);
+		expect(clusters[0]?.omittedEdges).toEqual({ over: 3 });
 	});
 });

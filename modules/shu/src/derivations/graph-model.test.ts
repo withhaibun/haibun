@@ -229,6 +229,19 @@ describe("the records a sample leaves out under a record it holds", () => {
 	});
 });
 
+describe("the edges a sample leaves out under a record it holds", () => {
+	it("are counted on that record's own node", () => {
+		const clusters: TCluster[] = [
+			{ type: "Part", totalCount: 2, sampledCount: 2, omittedCount: 0, sampledSubjects: ["whole", "part"], omittedEdges: { part: 5 }, displayLabels: {} },
+		];
+		const { nodes } = buildGraphModelFromQuads([q("whole", "name", "W", "Part"), q("part", "name", "P", "Part")], { clusters });
+		expect(nodes.map(({ id, omitted }) => [id, omitted])).toEqual([
+			["whole", undefined],
+			["part", { total: 5, saturated: false }],
+		]);
+	});
+});
+
 describe("the record an edge names, as a grouping axis reads it (groupRels)", () => {
 	it("records each edge's record on properties[predicate], whether or not the model draws that record", () => {
 		const quads = [

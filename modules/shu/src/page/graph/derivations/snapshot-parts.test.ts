@@ -12,7 +12,7 @@ const cluster = (type: string, sampled: number, total: number) =>
 		type,
 		total,
 		Array.from({ length: sampled }, (_, n) => `${type}-${n}`),
-		{},
+		{ omittedUnder: {}, omittedEdges: {} },
 		{},
 	);
 const FIRST = { perTypeLimit: 100, offset: 0, types: undefined };

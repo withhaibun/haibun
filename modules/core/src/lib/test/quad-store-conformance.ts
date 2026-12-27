@@ -25,6 +25,7 @@ import {
 	typeBound,
 	VIA_FIELD,
 	type TGraphQueryFieldsInput,
+	OUTGOING_EDGE_LIMIT,
 	type TPageBound,
 	type TQuad,
 	type TSearchCondition,
@@ -817,6 +818,47 @@ export function describeQuadStore(
 					"what the parts so far leave out under a record of an earlier part",
 				).toEqual([{ "part-1": 2, "part-2": 3 }, { "part-1": 2 }, undefined]);
 				expect(parts.map(({ total }) => total)).toEqual([8, 8, 8]);
+			});
+
+			/** Writes the memo `id`, which cites the issues `cited` and is about the issues `about`. */
+			const cite = (id: string, cited: readonly string[], about: readonly string[] = []) => {
+				const edges = { [CITES]: cited.map((issue) => referenceTo(ISSUE, issue)), [ABOUT]: about.map((issue) => referenceTo(ISSUE, issue)) };
+				return store.merge({ "@type": MEMO, id, generatedAtTime: at(1), accessLevel: Access.public, ...edges });
+			};
+			/** Reads the memos' sample at `level`: the relations of the edges it states of a memo, and what it leaves out of each. */
+			const memosAt = (level: AccessLevel) =>
+				runReadingAt(level, async () => {
+					const { quads, clusters } = await store.getClusteredQuads({ perTypeLimit: 10, types: [MEMO], accessLevel: AccessQuery.all, records: "drawn" });
+					const relationsOf = (id: string) => quads.filter(({ subject, objectType }) => subject === id && objectType !== undefined).map(({ predicate }) => predicate);
+					return { relationsOf, omittedEdges: clusters.find(({ type }) => type === MEMO)?.omittedEdges };
+				});
+			/** Returns how many edges the sample states of a memo that was written without one: a store may state the edge to the activity that wrote it. */
+			const edgesWithoutOne = async (): Promise<number> => {
+				await cite("without", []);
+				return (await memosAt(Access.public)).relationsOf("without").length;
+			};
+
+			it("states of each record the first edges by relation, up to the limit, and counts those it leaves out under a record with more", async () => {
+				const issues = Array.from({ length: OUTGOING_EDGE_LIMIT }, (_, n) => `i${n}`);
+				for (const id of issues) await hold(ISSUE, id, 0);
+				const without = await edgesWithoutOne();
+				await cite("over", issues, ["i0", "i1"]);
+				await cite("at", issues.slice(without));
+				const { relationsOf, omittedEdges } = await memosAt(Access.public);
+				expect(relationsOf("at")).toHaveLength(OUTGOING_EDGE_LIMIT);
+				expect(relationsOf("over"), "the relations in their order").toEqual(issues.map(() => CITES));
+				expect(omittedEdges).toEqual({ over: 2 + without });
+			});
+
+			it.runIf(bounds)("counts no edge to a record the caller doesn't read among those it leaves out", async () => {
+				const issues = Array.from({ length: OUTGOING_EDGE_LIMIT + 1 }, (_, n) => `i${n}`);
+				for (const id of issues) await hold(ISSUE, id, 0);
+				const unread = ["unread-1", "unread-2"];
+				for (const id of unread) await store.merge({ "@type": ISSUE, id, generatedAtTime: at(0), accessLevel: Access.private });
+				const without = await edgesWithoutOne();
+				await cite("citing", [...issues, ...unread]);
+				expect((await memosAt(Access.public)).omittedEdges).toEqual({ citing: 1 + without });
+				expect((await memosAt(Access.private)).omittedEdges).toEqual({ citing: 1 + without + unread.length });
 			});
 
 			it.runIf(bounds)("states nothing of a record the caller doesn't read in any part of a sample: not its edges, nor an edge to it, nor its count", async () => {
