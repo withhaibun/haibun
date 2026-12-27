@@ -1,13 +1,12 @@
 /**
  * The record of a request to another host that a call sends: an activity of its own, part of the step that sends it, from the
- * request to its reply. It states the shape of the request and what the reply says it used, and never the posted content.
+ * request to its reply. It states the shape of the request, what the reply says it used and how it ended, and never the posted content or the host.
  */
 import type { TIndividualAddress } from "../../domains/references.js";
 import { sentRequestSaid, type TSentRequest } from "../../domains/called.js";
 import { attributedAgentOf, inCall, recordingTheCall } from "../../domains/capability-context.js";
 import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
 import { RECORDED_STATUS } from "../../domains/protocol.js";
-import { errorDetail } from "../../domains/util.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { performingPrincipal } from "../../pipelines/principal.js";
 import { runEngineWrite } from "../../records/domains/engine-writes.js";
@@ -20,6 +19,9 @@ import { recordedAs } from "./move-actuality.js";
 
 /** The agent whose turn sends a request, and the record of that request. */
 export type TRequestRecorded = { record: TIndividualAddress; agent: string | undefined };
+
+/** What the record of a request that failed states, since an error names the host and can repeat what was posted. */
+export const REQUEST_FAILED = "the request failed. The step that sent it states why.";
 
 /** Records the request `sent` from before `send` sends it until `send` settles, and returns what `send` returns. `send` is handed the
  *  request's record, and states the request again with what its reply says it used through `replied`. */
@@ -43,7 +45,7 @@ export async function recordingRequest<T>(
 	try {
 		reply = await send({ record: { persistedAs: SEQ_PATH_LABEL, id: stepRecordOf(world.tag, seqPath) }, agent }, (stated) => (request = stated));
 	} catch (err) {
-		await end({ status: RECORDED_STATUS.failed, error: errorDetail(err) });
+		await end({ status: RECORDED_STATUS.failed, error: REQUEST_FAILED });
 		throw err;
 	}
 	await end({ status: RECORDED_STATUS.completed });
