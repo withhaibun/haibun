@@ -221,7 +221,6 @@ describe("RepaintController", () => {
 		ctl.repaint();
 		await placed();
 		expect(log.filter((l) => l === "draw")).toHaveLength(1);
-		expect(ctl.modelHash).toBe(1);
 	});
 
 	it("leaves the graph as it was drawn where a layout fails, states why with what lays the graph out again, and that it is laid out once it is", async () => {
@@ -277,6 +276,26 @@ describe("RepaintController", () => {
 		expect(timers).toHaveLength(2);
 		await placed();
 		expect(["place:false", "draw"].map((step) => log.filter((l) => l === step).length)).toEqual([1, 1]);
+	});
+
+	it.each([
+		["a feed", (ctl: RepaintController) => ctl.repaint()],
+		["a layout change", (ctl: RepaintController) => ctl.repaintLayout()],
+	])("builds the model again for data that arrives between the steps of %s, whatever inputs it has by the time they are compared", async (_, begin) => {
+		let paused = (): void => undefined;
+		const { ctl, log, setInput, setHash } = repaintOf({ pause: () => Promise.resolve().then(() => paused()) });
+		paused = () => {
+			paused = () => undefined;
+			setInput(2);
+			ctl.scheduleData();
+		};
+		begin(ctl);
+		await placed();
+		if (_ === "a feed") setInput(1); // the reader takes the change back
+		setHash(2);
+		ctl.flush();
+		await placed();
+		expect([log.filter((l) => l === "build").length, log.filter((l) => l === "draw").length]).toEqual([2, 2]);
 	});
 
 	it("lets the page answer between the steps of a repaint", async () => {

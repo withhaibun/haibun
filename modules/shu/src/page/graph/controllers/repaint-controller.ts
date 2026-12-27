@@ -83,6 +83,8 @@ export class RepaintController {
 	#inputHash?: number;
 	/** Whether a repaint is under way. The scene repaints for a later change once it ends. */
 	#repainting = false;
+	/** Whether data that the graph shows changed during the repaint under way, some of whose steps read it before the change. */
+	#outdated = false;
 	/** Whether what the scene shows is a part of a read in progress. */
 	#reading = false;
 	/** Whether a read that the reader waits for is under way. */
@@ -103,11 +105,6 @@ export class RepaintController {
 	/** Whether a layout change is chosen and not drawn yet, so the picture is still the one before it. A change whose placement failed stays so until the graph is laid out again. */
 	get arranging(): boolean {
 		return this.#arranging;
-	}
-
-	/** The hash of the model the last repaint fed. */
-	get modelHash(): number | undefined {
-		return this.#modelHash;
 	}
 
 	/** Whether a repaint welcomes each node it adds, as one that arrived while the reader looks: not the nodes of the first repaint, or of a read. */
@@ -150,6 +147,7 @@ export class RepaintController {
 	scheduleData(shown = true): void {
 		if (shown && !this.#dataShown) this.deps.busy(true);
 		this.#dataShown ||= shown;
+		this.#outdated ||= shown && this.#repainting;
 		this.#dataTimer ??= this.deps.clock.after(DATA_DEBOUNCE_MS, () => this.flush());
 	}
 
@@ -184,7 +182,8 @@ export class RepaintController {
 		this.#run(() => this.#feed());
 	}
 
-	/** Runs `repainting`. A repaint that fails is an error of the page, which leaves the graph as it was drawn and has the next repaint feed it whole. */
+	/** Runs `repainting`. A repaint that fails is an error of the page, which leaves the graph as it was drawn and has the next repaint feed it whole. One whose data changed
+	 *  between its steps has the next build the model again, whatever the inputs are by then. */
 	#run(repainting: () => Promise<void>): void {
 		this.#repainting = true;
 		repainting()
@@ -193,7 +192,8 @@ export class RepaintController {
 				reportError(cause);
 			})
 			.finally(() => {
-				this.#repainting = false;
+				if (this.#outdated) this.#inputHash = undefined;
+				[this.#repainting, this.#outdated] = [false, false];
 				this.#partDrawn();
 			});
 	}
