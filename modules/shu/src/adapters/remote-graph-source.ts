@@ -51,6 +51,7 @@ export class RemoteGraphSource implements TPeerGraphSource {
 		const remote = this.site;
 		const params: Record<string, unknown> = {
 			perTypeLimit: opts.perTypeLimit,
+			...(opts.offset === undefined ? {} : { offset: opts.offset }),
 			scope: "own",
 			...(opts.types ? { types: JSON.stringify(opts.types) } : {}),
 			...sampleSelecting(opts.accessLevel, Object.fromEntries(Object.entries(opts.only ?? {}).map(([type, { expression }]) => [type, expression])), opts.window),

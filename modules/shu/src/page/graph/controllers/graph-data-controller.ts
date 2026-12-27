@@ -11,7 +11,7 @@ import { readSteps } from "../../pipelines/read-steps.js";
 import { readSnapshot } from "../pipelines/snapshot.js";
 import { INCOMING_LIMIT, neighbourhoodOf } from "../derivations/neighbourhood.js";
 import { mergeAt } from "../derivations/snapshot-merge.js";
-import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TNarrowing, type TReadSnapshot } from "../domains/snapshot.js";
+import { DEFAULT_PER_TYPE_LIMIT, type TDrawnPart, type TGraphSnapshot, type TNarrowing, type TReadSnapshot } from "../domains/snapshot.js";
 import { catalog } from "../../controllers/catalog-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
 import { incomingEdges, readIndividual, readsIncoming, heldSelectedRecords } from "../../controllers/read-controller.js";
@@ -49,8 +49,8 @@ export class GraphDataController {
 	constructor(private readonly scope: () => string) {}
 
 	/** Read the scope's snapshot again, at `perTypeLimit`, of `types` or of every type, the records `narrowing` selects: of each type its queries name, and in its
-	 *  window of time. */
-	readSnapshot(perTypeLimit: number, types: readonly string[] | undefined, narrowing: TNarrowing): Promise<TReadSnapshot> {
+	 *  window of time. `reading` draws each part the read returns before its last, and its signal ends the read. */
+	readSnapshot(perTypeLimit: number, types: readonly string[] | undefined, narrowing: TNarrowing, reading: { drawn: TDrawnPart; signal: AbortSignal }): Promise<TReadSnapshot> {
 		const [accessLevel, window] = [appAccessLevel(), narrowing.pageWindow === undefined ? undefined : windowAt(narrowing.pageWindow, pageClock().now())];
 		const scope = {
 			steps: () => readSteps(registryScope()),
@@ -62,7 +62,7 @@ export class GraphDataController {
 			window,
 			heldSelected: (queries: Readonly<Record<string, string>>) => heldSelectedRecords({ accessLevel, window, queries }),
 		};
-		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, ...narrowing });
+		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, ...narrowing, ...reading });
 	}
 
 	/** Ends the pins of the records the reader revealed in the scope. Returns whether it held one. */

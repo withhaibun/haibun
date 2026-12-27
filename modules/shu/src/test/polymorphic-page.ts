@@ -3,6 +3,8 @@ import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js"
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "playwright";
+import type { TClusteredQuadsOpts } from "@haibun/core/lib/quad-types.js";
+import { sliceQuadsPerType } from "@haibun/core/lib/steps/derivations/quad-sample.js";
 import { SHU_EVENT } from "../domains/elements.js";
 import { SHARED_CELLS_KEY } from "../page/adapters/shared-cell.js";
 import type { TSubjectState } from "../page/machines/current-subject.js";
@@ -80,9 +82,10 @@ const pageWith = (
 	external: boolean,
 	box: TBox,
 	column: boolean,
+	holds: boolean,
 ): string => `<!doctype html><html><head><meta charset="utf-8"><script type="module" src="${POLYMORPHIC_ROUTE.entry}"></script></head>
 <body style="margin:0">
-	<div id="box" ${external ? "data-external" : ""} style="position:fixed;left:0;top:0;width:${box.width}px;height:${box.height}px;"></div>${
+	<div id="box" ${external ? "data-external" : ""} ${holds ? "data-holds" : ""} style="position:fixed;left:0;top:0;width:${box.width}px;height:${box.height}px;"></div>${
 		column ? `<aside id="column" style="position:fixed;right:0;top:0;width:420px;height:100vh;overflow:auto"></aside>` : ""
 	}
 </body></html>`;
@@ -376,6 +379,13 @@ export type TMountedPage = Pick<TTestPage, "requested"> & {
 	close(): Promise<void>;
 };
 
+/** The clustered sample of `quads` that a read whose parameters `asked` states as JSON returns, as an instance's store samples its records. */
+function sampleOf(quads: readonly TQuadFed[], asked: string): unknown {
+	const { types, ...part } = JSON.parse(asked) as TClusteredQuadsOpts;
+	const named = types === undefined ? quads : quads.filter(({ namedGraph }) => types.includes(namedGraph));
+	return { ...sliceQuadsPerType(named, part, [], () => undefined), taskStates: { tasks: [] } };
+}
+
 /** How long the page has to mount its scene: its entry started, the bundle run and the first frame sized. */
 const PAGE_OPEN_TIMEOUT_MS = 30_000;
 /** How long a feed of a few hundred nodes has to lay out, and a scene to rest after a change, under a software rasterizer. */
@@ -386,19 +396,17 @@ const CLEAR_OF_NODES_PX = 48;
 /** The page as a test opens it: the page's entry started, the view mounted in a box of `box`, at `deviceScaleFactor`. */
 export type TOpenedPage = Pick<TTestPage, "requested"> & { page: Page; errors(): string[]; close(): Promise<void> };
 
+/** What the page's site holds, and what it doesn't serve. */
+type TSiteOptions = { holds?: readonly TQuadFed[]; withheld?: ReadonlySet<string> };
+
 /** Opens the page with the view mounted, and waits for its scene to hold a camera and a sized canvas. Where `adapter` is false, the
- *  browser gives the page no WebGL adapter, so no scene is built to wait for: the wait is for the view's own status line. The site
- *  doesn't serve the addresses that `withheld` holds at the time of a request. */
-export async function openPolymorphicPage(opts: {
-	external: boolean;
-	box: TBox;
-	column?: boolean;
-	deviceScaleFactor: number;
-	adapter?: boolean;
-	withheld?: ReadonlySet<string>;
-}): Promise<TOpenedPage> {
+ *  browser gives the page no WebGL adapter, so no scene is built to wait for: the wait is for the view's own status line. The page's site holds the
+ *  records `holds` states, whose sample the view reads, where a test gives them, and doesn't serve the addresses that `withheld` holds at the time of a request. */
+export async function openPolymorphicPage(
+	opts: TSiteOptions & { external: boolean; box: TBox; column?: boolean; deviceScaleFactor: number; adapter?: boolean },
+): Promise<TOpenedPage> {
 	const hasAdapter = opts.adapter !== false;
-	const html = pageWith(opts.external, opts.box, opts.column ?? false);
+	const html = pageWith(opts.external, opts.box, opts.column ?? false, opts.holds !== undefined);
 	const built = await pageBuild();
 	const opened = await openTestPage(
 		(url, res) => {
@@ -406,6 +414,8 @@ export async function openPolymorphicPage(opts: {
 			if (opts.withheld?.has(url)) return false;
 			if (url === "/") res.writeHead(200, { "Content-Type": MEDIA_TYPE.html }).end(html);
 			else if (output !== undefined) res.writeHead(200, { "Content-Type": MEDIA_TYPE.javascript }).end(output);
+			else if (opts.holds !== undefined && url.startsWith(`${POLYMORPHIC_ROUTE.sample}?`))
+				res.writeHead(200, { "Content-Type": MEDIA_TYPE.json }).end(JSON.stringify(sampleOf(opts.holds, decodeURIComponent(url.slice(POLYMORPHIC_ROUTE.sample.length + 1)))));
 			else if (url === LABEL_FONT) res.writeHead(200, { "Content-Type": "font/woff" }).end(Buffer.from(bundleFile().labelFont()));
 			else if (url.startsWith(`${LABEL_FONT_FALLBACKS}/`)) {
 				const response = labelFontResponse(bundleFile(), url.slice(LABEL_FONT_FALLBACKS.length + 1));
@@ -445,9 +455,9 @@ export async function openPolymorphicPage(opts: {
 	return { page, requested, errors: () => pageErrors, close };
 }
 
-type TMountOptions = { external?: boolean; column?: boolean; box?: TBox; withheld?: ReadonlySet<string> };
-export async function mountPolymorphicPage({ external = false, column = false, box = BOX, withheld = new Set() }: TMountOptions = {}): Promise<TMountedPage> {
-	const { page, requested, errors, close } = await openPolymorphicPage({ external, column, box, deviceScaleFactor: 1, withheld });
+type TMountOptions = TSiteOptions & { external?: boolean; column?: boolean; box?: TBox };
+export async function mountPolymorphicPage({ external = false, column = false, box = BOX, ...site }: TMountOptions = {}): Promise<TMountedPage> {
+	const { page, requested, errors, close } = await openPolymorphicPage({ external, column, box, deviceScaleFactor: 1, ...site });
 
 	const atRest = async (): Promise<void> => {
 		await page.waitForFunction((at) => document.querySelector(`${at.view} ${at.reading}`)?.getAttribute("aria-busy") === "false", IN_PAGE, { timeout: LAYOUT_TIMEOUT_MS });

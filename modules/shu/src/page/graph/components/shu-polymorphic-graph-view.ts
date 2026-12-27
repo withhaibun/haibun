@@ -633,7 +633,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	#countsTpl(drawing: string): TemplateResult {
 		const counts = this.counts;
 		if (counts === null) return html`<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]}></span>`;
-		const { lead, rest } = statedCountParts(counts, this.state.prune, this.#access);
+		const { lead, rest } = statedCountParts(counts, this.state.prune, this.#access, this.readInParts);
 		return html`<details id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${drawing}
 			><summary>${lead}</summary><span class="counts-rest">${rest.join(" · ")}</span></details
 		>`;
@@ -644,7 +644,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		// A host's own graph doesn't have axioms the store states: only the main graph reads them.
 		const axioms = this.usesExternalData ? undefined : this.#offered.named(AXIOMS_FORMAT.step);
 		const open = this.state.openSettings;
-		const drawing = statedDrawing(this.#drawing, this.counts, this.state.prune, this.#access);
+		const drawing = statedDrawing(this.#drawing, this.counts, this.state.prune, this.#access, this.readInParts);
 		return html`
 			${safeHTML(styleHtml(FISHEYE_CSS))}
 			<div class="view-root" ${this.usesExternalData ? frameRole(this.state.expanded, "graph") : nothing}>

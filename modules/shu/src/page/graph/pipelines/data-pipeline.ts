@@ -50,7 +50,7 @@ export type DataPipelineDeps = {
 	visibleQuads: () => TQuad[];
 	hiddenGraphs: () => string[]; // cgState.hiddenGraphs
 	visibleModel: () => GraphModel;
-	lastModelHash: () => number | undefined; // undefined = first feed / post-reset (everything is "new", without arrival pops)
+	welcomes: () => boolean; // whether a node this build adds arrives while the reader looks, so it is announced
 	timeCursor: () => number | null; // the resolved cursor (a pinned view's frozen instant, else the global cursor); null = live
 	zBasis: () => "valid" | "indexed" | "connections"; // what places depth: the object's valid time (its declared field), its indexed time (generatedAtTime), or its number of connections
 	relationOf: RelOf; // the catalog's relation of a predicate, which the gantt reads a task's schedule by
@@ -212,8 +212,7 @@ export class DataPipeline {
 		const groupBy = this.deps.groupBy();
 		const groupAnchors = this.deps.groupAnchors();
 		const groupSizes = this.deps.groupSizes();
-		// Before the first paint (or after a relayout reset) everything is "new", announce arrivals only for live additions.
-		const isInitial = this.deps.lastModelHash() === undefined;
+		const welcomes = this.deps.welcomes();
 		const nextMap = new Map<string, FGNode>();
 		const fgNodes: FGNode[] = [];
 		const unseeded: FGNode[] = []; // newcomers without a position yet (ungrouped, or grouped without an anchor), seeded from neighbours below
@@ -280,7 +279,7 @@ export class DataPipeline {
 				} else {
 					unseeded.push(fgNode); // ungrouped (or without an anchor): seed from a placed neighbour once the links are built
 				}
-				if (!isInitial) this.deps.startNewcomerPop(fgNode); // newly arrived: welcomed, and grown in where decoration runs
+				if (welcomes) this.deps.startNewcomerPop(fgNode); // newly arrived: welcomed, and grown in where decoration runs
 			}
 			// The model node's properties (including the merged HypermediaRole, so groupKeyOf(fgNode, "role") resolves), with the task
 			// states its record holds, which its mark reads.
@@ -333,7 +332,7 @@ export class DataPipeline {
 				nextLinkMap.set(k, l);
 				const asGroup = edgeAxis !== undefined && drawnAsGroup(ed, source(ed.from), edgeAxis, this.deps.relationOf);
 				if (asGroup) this.asGroups.add(l);
-				else if (!isInitial && reused === undefined) freshLinks.push(l);
+				else if (welcomes && reused === undefined) freshLinks.push(l);
 				return l;
 			});
 		this.linkMap = nextLinkMap;

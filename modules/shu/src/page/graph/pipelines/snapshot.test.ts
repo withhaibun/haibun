@@ -45,7 +45,7 @@ const artifactKey = (subject: string): string => subjectKey({ namedGraph: "Artif
 const drawnIn = (store: SnapshotStore): string[] => store.current("graph").quads.map(({ subject }) => subject);
 /** A window of the last hour, as the page's route states it. */
 const WINDOW = PageWindowSchema.parse({ span: "1h" });
-const ASK = { scope: "graph", perTypeLimit: 10, types: undefined, queries: {}, pageWindow: undefined };
+const ASK = { scope: "graph", perTypeLimit: 10, types: undefined, queries: {}, pageWindow: undefined, drawn: () => Promise.resolve(), signal: new AbortController().signal };
 
 describe("a graph snapshot read again", () => {
 	/** A scope whose site returns each read's sample when the test releases it, in the order the reads started. */
@@ -165,6 +165,69 @@ describe("a graph snapshot read again", () => {
 		replies[0]?.(sampleOf("older"));
 		expect((await Promise.all(reads)).map(({ quads }) => quads.map(({ subject }) => subject))).toEqual([["newer"], ["newer"]]);
 		expect(drawnIn(store)).toEqual(["newer"]);
+	});
+});
+
+describe("a graph snapshot read in parts", () => {
+	/** How many Artifacts the site holds. */
+	const HELD = 5_000;
+	const artifact = (n: number) => `a-${n}`;
+	const drawnOf = (ids: readonly string[]) => ids.flatMap((id) => sampleOf(id).quads);
+	/** A scope whose site samples `HELD` Artifacts by the limit and the offset of each read, with the reads made. */
+	const inParts = () => {
+		const asked: { perTypeLimit: number; offset?: number; types?: string[]; selection?: unknown }[] = [];
+		const site = {
+			follow: (link, _why, schema) => {
+				const params = link.params as (typeof asked)[number];
+				asked.push(params);
+				const { perTypeLimit, offset = 0 } = params;
+				const ids = Array.from({ length: Math.max(0, Math.min(perTypeLimit, HELD - offset)) }, (_, at) => artifact(offset + at));
+				const cluster = { type: "Artifact", totalCount: HELD, sampledCount: ids.length, omittedCount: HELD - ids.length, sampledSubjects: ids };
+				return Promise.resolve(schema.parse({ quads: drawnOf(ids), clusters: [{ ...cluster, displayLabels: {} }], taskStates: { tasks: [] } }));
+			},
+		} as ReturnType<TSnapshotScope["conduit"]>;
+		return { scope: { ...scopeOver(new DeviceGraph(new MemoryQuads("snapshot-parts", 1000), () => servedTypes({ Artifact: {} }))), conduit: () => site }, asked };
+	};
+	const count = (store: SnapshotStore) => new Set(drawnIn(store)).size;
+
+	it("draws each part before it reads more than the next, and holds what a read at once would", async () => {
+		const [{ scope, asked }, store, drawn] = [inParts(), new SnapshotStore(), [] as number[]];
+		const ask = { ...ASK, perTypeLimit: 4_500, drawn: async () => void drawn.push(count(store)) };
+		const { quads, clusters } = await readSnapshot(scope, store, ask);
+		expect(drawn, "the last part is drawn by the view, as every snapshot is").toEqual([100, 2_100, 4_100]);
+		expect(asked.map(({ perTypeLimit, offset }) => [offset, perTypeLimit])).toEqual([
+			[undefined, 100],
+			[100, 2_000],
+			[2_100, 2_000],
+			[4_100, 400],
+		]);
+		expect(quads).toHaveLength(4_500);
+		expect(clusters).toMatchObject([{ totalCount: HELD, sampledCount: 4_500, omittedCount: 500 }]);
+	});
+
+	it("reads each part at the level and in the window the read started with, and reads no part once a later read or the view's leaving ends it", async () => {
+		const [{ scope, asked }, store] = [inParts(), new SnapshotStore()];
+		const leaving = new AbortController();
+		const left = { ...ASK, perTypeLimit: 5_000, signal: leaving.signal, drawn: () => Promise.resolve(leaving.abort()) };
+		await readSnapshot(scope, store, left);
+		expect(asked).toHaveLength(2);
+		expect(new Set(asked.map(({ selection }) => JSON.stringify(selection))), "one selection for every part").toEqual(new Set([JSON.stringify({ accessLevel: Access.private })]));
+		let later: Promise<unknown> | undefined;
+		const overtaken = readSnapshot(scope, store, { ...ASK, perTypeLimit: 5_000, drawn: async () => void (later ??= readSnapshot(scope, store, { ...ASK, perTypeLimit: 20 })) });
+		await Promise.all([overtaken, expect.poll(() => later).toBeDefined()]);
+		await later;
+		expect([count(store), (await overtaken).quads.length], "the later read's records alone").toEqual([20, 20]);
+	});
+
+	it("extends what the scope holds while it is read again, and replaces it at the first part of a read that selects other records", async () => {
+		const [{ scope }, store, drawn] = [inParts(), new SnapshotStore(), [] as number[]];
+		const ask = { ...ASK, perTypeLimit: 3_000, drawn: async () => void drawn.push(count(store)) };
+		await readSnapshot(scope, store, ask);
+		await readSnapshot(scope, store, { ...ask, perTypeLimit: 4_000 });
+		expect(drawn, "read further, the parts that bring nothing aren't drawn").toEqual([100, 2_100]);
+		expect(count(store)).toBe(4_000);
+		await readSnapshot(scope, store, { ...ask, queries: { Artifact: "name value open" } });
+		expect(drawn.slice(2), "of another query").toEqual([100, 2_100]);
 	});
 });
 

@@ -7,10 +7,17 @@ import { ClusteredQuadsSchema, type TClusteredQuads, type TQuad } from "@haibun/
 import type { TPageWindow } from "../../domains/page-window.js";
 import { TaskStatesReadSchema, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 
-/** The per-type sample a snapshot reads where a view hasn't chosen one. */
+/** The per-type sample a snapshot reads where a view hasn't chosen one, and the first part of a larger one. */
 export const DEFAULT_PER_TYPE_LIMIT = 100;
 /** Ceiling for the per-type sample, everywhere the limit can be set (the filter slider AND the +N-more cluster expand), so a path can't silently inflate the limit past what the slider expresses. */
 export const MAX_PER_TYPE_LIMIT = 1000;
+
+// C-DECISION: a part holds what a page parses, merges and draws within a tenth of a second, so a reader's act is answered between two parts.
+/** The most records, of every type together, in a part of a snapshot after its first. */
+export const PART_RECORDS = 2_000;
+
+/** The part of a snapshot a read asks for: the records of each type it holds at most, after how many of each, and the types, every one where it names none. */
+export type TSnapshotPart = { perTypeLimit: number; offset: number; types: readonly string[] | undefined };
 
 /** The client-held graph snapshot is the wire shape (quads, clusters and the responding site), so the shapes don't drift. */
 export type TGraphSnapshot = TClusteredQuads;
@@ -27,6 +34,9 @@ export type TCarriedSnapshot = z.infer<typeof CarriedSnapshotSchema>;
 
 /** A snapshot a view reads, with the task states the site read with it, or that a report carries for the graph it holds. */
 export type TReadSnapshot = TGraphSnapshot & { taskStates?: TTaskStatesRead };
+
+/** Draws the parts of a snapshot read so far, with their task states, and resolves once they are drawn. */
+export type TDrawnPart = (taskStates: TTaskStatesRead | undefined) => Promise<void>;
 
 /** What a read narrows a scope's records by: the query of each type it narrows to the records it selects, by the type, and the window of time as the page states it,
  *  undefined for the records of every time. */

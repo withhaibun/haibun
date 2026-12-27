@@ -194,7 +194,7 @@ export class SceneLayout {
 			visibleQuads: () => this.#quads,
 			hiddenGraphs: () => this.options.hiddenGraphs,
 			visibleModel: () => this.#visible(),
-			lastModelHash: () => this.#lastModelHash,
+			welcomes: () => this.#lastModelHash !== undefined,
 			timeCursor: () => null,
 			zBasis: () => this.options.zBasis,
 			relationOf: messageRelOf,

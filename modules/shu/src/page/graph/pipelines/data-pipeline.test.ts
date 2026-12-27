@@ -102,7 +102,7 @@ const placementDeps = (over: Partial<DataPipelineDeps>): DataPipelineDeps =>
 		visibleQuads: () => [],
 		hiddenGraphs: () => [],
 		visibleModel: () => ({ nodes: [{ id: "n1", type: "Note" }], edges: [] }) as unknown as ReturnType<DataPipelineDeps["visibleModel"]>,
-		lastModelHash: () => 1,
+		welcomes: () => true,
 		timeCursor: () => null,
 		zBasis: () => "valid",
 		relationOf: (predicate) => predicate,

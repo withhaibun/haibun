@@ -1034,7 +1034,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 				: undefined;
 		const declared = { of: (type: string) => this.declarations?.().of(type) };
 		const read = quadsInWindow(await this.asRead(held.filter(seen)), opts.window, declared, this.accessedIn(opts.window, opts.accessLevel));
-		const localClustered = sliceOnlyPerType(read, opts.perTypeLimit, allQuads, declared.of, opts.only, statedFields);
+		const localClustered = sliceOnlyPerType(read, opts, allQuads, declared.of, statedFields);
 		allQuads.push(...localClustered.quads);
 		for (const c of localClustered.clusters) mergeCluster(c);
 

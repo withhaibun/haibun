@@ -794,6 +794,31 @@ export function describeQuadStore(
 				expect(notes?.omittedUnder).toBeUndefined();
 			});
 
+			it("reads a sample in parts, whose records, edges and counts of what is left out are those of the sample read at once", async () => {
+				const parents = { "part-1": "whole", "part-2": "whole", "leaf-1": "part-1", "leaf-2": "part-1", "leaf-3": "part-2", "leaf-4": "part-2", "leaf-5": "part-2" };
+				await hold(ISSUE, "whole", 0);
+				for (const [at, part] of Object.keys(parents).entries()) await hold(ISSUE, part, at + 1);
+				for (const [part, whole] of Object.entries(parents)) await partOf(part, whole);
+				const read = async (perTypeLimit: number, offset?: number) => {
+					const { quads, clusters } = await store.getClusteredQuads({ perTypeLimit, offset, types: [ISSUE], accessLevel: Access.public, records: "drawn" });
+					const cluster = clusters.find(({ type }) => type === ISSUE);
+					const edges = quads.filter(({ objectType }) => objectType !== undefined).map(({ subject, predicate, object }) => [subject, predicate, object].join(" "));
+					return { subjects: cluster?.sampledSubjects ?? [], total: cluster?.totalCount, omittedUnder: cluster?.omittedUnder, edges };
+				};
+				const whole = await read(10);
+				const parts = [await read(3), await read(3, 3), await read(3, 6)];
+				expect(
+					parts.flatMap(({ subjects }) => subjects),
+					"each record in one part, in the order of the sample",
+				).toEqual(whole.subjects);
+				expect(parts.flatMap(({ edges }) => edges).sort(), "each edge with the record that states it, whichever part holds its other end").toEqual(whole.edges.sort());
+				expect(
+					parts.map(({ omittedUnder }) => omittedUnder),
+					"what the parts so far leave out under a record of an earlier part",
+				).toEqual([{ "part-1": 2, "part-2": 3 }, { "part-1": 2 }, undefined]);
+				expect(parts.map(({ total }) => total)).toEqual([8, 8, 8]);
+			});
+
 			it("states every field of a record it samples whole, a body's text among them, for a reader that opens the record from its own copy", async () => {
 				await store.merge({ "@type": POST, id: "p1", name: "Post p1", generatedAtTime: CREATED_AT, accessLevel: Access.public, ...bodyOfPost("p1", "the text of its body") });
 				const { quads } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "whole" });

@@ -75,9 +75,23 @@ export function pageLimit(method: string, limit: number): number {
 	return limit;
 }
 
+/** The refusal of a read of `method` whose offset isn't a whole number of rows from 0 to `GRAPH_RECORDS_MAX`. */
+export const pageOffsetRefusal = (method: string, offset: number): string =>
+	`${method} can't read after ${offset} rows: a part of a sample follows from 0 to ${GRAPH_RECORDS_MAX} rows. State how many rows the parts before it hold.`;
+
+/** Returns `offset`, 0 where a read doesn't state it, where it is a whole number from 0 to `GRAPH_RECORDS_MAX`. Throws an error that names `method` otherwise. */
+export function pageOffset(method: string, offset = 0): number {
+	if (!Number.isInteger(offset) || offset < 0 || offset > GRAPH_RECORDS_MAX) throw new Error(pageOffsetRefusal(method, offset));
+	return offset;
+}
+
 /** The most records a count reaches. A count that reaches it states a floor and `saturated`. Every store counts to this
  *  ceiling, so a page states one count whichever store returns it. */
 export const COUNT_CEILING = 1_000;
+
+// C-DECISION: a sample counts past `COUNT_CEILING`, since its reader sets how many records of a type a graph draws by the type's count. No other read's count changes.
+/** The most records a graph draws, and the most records of a type its clustered sample counts. */
+export const GRAPH_RECORDS_MAX = 50_000;
 
 /** A page of records with the count of the read that returned it. */
 export type TCountedPage<T> = { vertices: readonly T[] } & TCounted;

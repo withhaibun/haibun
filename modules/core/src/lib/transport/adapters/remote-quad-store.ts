@@ -167,7 +167,7 @@ export class RemoteQuadStore implements IQuadStore {
 		const site = this.site;
 		const r = await this.call(
 			"getClusteredQuads",
-			{ perTypeLimit: opts.perTypeLimit, types, accessLevel: opts.accessLevel, records: opts.records, scope: opts.scope, window: opts.window },
+			{ perTypeLimit: opts.perTypeLimit, offset: opts.offset, types, accessLevel: opts.accessLevel, records: opts.records, scope: opts.scope, window: opts.window },
 			ClusteredQuadsSchema,
 		);
 		const defaultSite = r.site ?? site;

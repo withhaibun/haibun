@@ -514,6 +514,8 @@ export type TSampledRecords = (typeof SAMPLED_RECORDS)[number];
  */
 export type TClusteredQuadsOpts = {
 	perTypeLimit: number;
+	/** The count of records of each type, in sample order, that the parts read before this one hold. A read that doesn't state it reads the first part. */
+	offset?: number;
 	types?: string[];
 	accessLevel: AccessQueryLevel;
 	records: TSampledRecords;

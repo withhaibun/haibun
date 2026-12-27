@@ -6,7 +6,7 @@
 import type { TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, actionRefuted } from "@haibun/core/lib/domains/util.js";
 import { AUTHORITY_STEPPER } from "@haibun/core/lib/steps/domains/stepper-names.js";
-import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, enumValuesOf, selectFieldsOf } from "@haibun/core/lib/domains/hypermedia.js";
+import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, pageOffset, enumValuesOf, selectFieldsOf } from "@haibun/core/lib/domains/hypermedia.js";
 import { hypermediaDomainMap, linkVocabularyFor, persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
 import { AccessQuery, LinkRelations, RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { topologyEdges, type THypermediaTopology } from "@haibun/core/lib/domains/domain-topology.js";
@@ -14,7 +14,6 @@ import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { pageBound, recordFieldsOf, type TClusteredQuads, type TOnlyRecords, type TQuad } from "@haibun/core/lib/quad-types.js";
-import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { QuadStore } from "@haibun/core/lib/quad-store.js";
 import { queriedRecords } from "@haibun/core/lib/records/pipelines/sample-queries.js";
 import { enumerateStandardVocab } from "@haibun/core/lib/records/pipelines/standard-vocabulary.js";
@@ -58,9 +57,9 @@ type TReportGraph = {
 /** The tokens a feature matches a graph's layout by: a node is `graph|subject|label`, an edge `source|predicate|target`. */
 type TGraphLayout = { nodes: string[]; edges: string[]; clusters: { type: string; total: number; sampled: number }[] };
 
-/** What a page requests of the clustered sample: records per type, the types, the records it selects, and the read's scope. The sample is
+/** What a page requests of the clustered sample: records per type, how many of each the parts before this one hold, the types, the records it selects, and the read's scope. The sample is
  *  the drawn form: each record states the fields its view draws and its link, which is what the store is read for here. */
-type TClusteredRequest = { perTypeLimit: number; types?: string[]; selection?: TSampleSelection; scope?: "own" | "federated" };
+type TClusteredRequest = { perTypeLimit: number; offset?: number; types?: string[]; selection?: TSampleSelection; scope?: "own" | "federated" };
 
 /** The resource relations of a world's domains, built once for each count of them, so a domain declared at runtime builds
  *  them again. Building them walks every domain. */
@@ -107,25 +106,18 @@ export class GraphSource {
 	constructor(private readonly world: TWorld) {}
 
 	/**
-	 * The clustered sample a graph view draws, bounded by the records requested of each type. The store's sample merges into
-	 * one model that admits at most that many of each type, and the response carries the schema its terms use and the site
-	 * that served it.
+	 * The clustered sample a graph view draws, bounded by the records requested of each type. The response carries the schema
+	 * its terms use and the site that served it.
 	 */
 	async clustered(request: TClusteredRequest): Promise<TClusteredQuads> {
-		const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
+		const [perTypeLimit, offset] = [pageLimit("getClusteredQuads", request.perTypeLimit), pageOffset("getClusteredQuads", request.offset)];
 		const { accessLevel = AccessQuery.all, queries, window } = request.selection === undefined ? {} : request.selection;
 		// A query reads every level: the records it names are sampled at the level the selection states, as every other record is.
 		const only = queries === undefined ? undefined : await this.sampledOnly(queries, window);
-		const result = await this.world.shared.getStore().getClusteredQuads({ perTypeLimit, types: request.types, accessLevel, records: "drawn", scope: request.scope, only, window });
-		const rels = resourceRels(this.world.domains);
-		const model = new QuadGraphModel(
-			perTypeLimit,
-			(type) => rels.fields(type),
-			(type) => rels.titledBy(type),
-			(type) => rels.ownedEdges(type),
-		);
-		model.seed({ quads: result.quads as TQuad[], clusters: [...result.clusters] });
-		const quads = model.snapshot.quads.map(({ subject, predicate, object, objectType, namedGraph, timestamp, properties, accessLevel }) => ({
+		const result = await this.world.shared
+			.getStore()
+			.getClusteredQuads({ perTypeLimit, offset, types: request.types, accessLevel, records: "drawn", scope: request.scope, only, window });
+		const quads = result.quads.map(({ subject, predicate, object, objectType, namedGraph, timestamp, properties, accessLevel }) => ({
 			accessLevel,
 			subject,
 			predicate,
@@ -135,7 +127,7 @@ export class GraphSource {
 			timestamp,
 			properties,
 		}));
-		return { ...(await this.withSchema({ quads, clusters: model.snapshot.clusters })), site: activeSitePrincipal(this.world) };
+		return { ...(await this.withSchema({ quads, clusters: result.clusters })), site: activeSitePrincipal(this.world) };
 	}
 
 	/** Returns the task states of each sampled record of a type that states actionStatus, read in one bounded read, as a clustered read

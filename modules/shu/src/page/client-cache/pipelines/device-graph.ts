@@ -275,10 +275,9 @@ export class DeviceGraph implements TDeviceGraph {
 				opts.window,
 				declarations,
 			),
-			opts.perTypeLimit,
+			opts,
 			[],
 			(type) => declarations.of(type),
-			opts.only,
 		);
 	}
 }

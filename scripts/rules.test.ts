@@ -49,6 +49,8 @@ describeRepositoryRules({
 	unexpiring: {},
 	testSteppers: ["e2e-tests/src/test-server.ts"],
 	inputSelections: {
+		"GraphSourceStepper.getClusteredQuads":
+			"after names the part of a sample a read takes, as its count names how much of it. A sample is several lists, one of each type, so a page of one list doesn't state it",
 		"InstanceStepper.startRun": "matching names the features a run starts, a selection of its input",
 		"TestRunnerStepper.noteSourceChanged": "matching names the features a note covers, a selection of its input",
 		"TestRunnerStepper.runTest": "matching names the features a test run runs, a selection of its input",

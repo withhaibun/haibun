@@ -19,9 +19,11 @@ import { SHU_EVENT, SHU_ATTR } from "../../../domains/elements.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
-import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
+import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
+import { joinedTaskStates, readSoFar, type TReadSoFar } from "../derivations/snapshot-parts.js";
+import { graphDrawing } from "../controllers/drawing-controller.js";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import type { TRecord } from "../../domains/current-subject.js";
@@ -50,23 +52,11 @@ const LOG_WARN = "warn";
 /** What a graph states where it draws a marked record without the edges that reach it. */
 export const INCOMING_UNSERVED_SAID = "the edges that reach a marked record aren't drawn: this site doesn't offer the step that reads them";
 
-const ClusterFieldSchema = z.object({
-	type: z.string(),
-	totalCount: z.number(),
-	sampledCount: z.number(),
-	omittedCount: z.number(),
-	saturated: z.boolean().optional(),
-	sampledSubjects: z.array(z.string()),
-	omittedUnder: z.record(z.string(), z.number()).optional(),
-	displayLabels: z.record(z.string(), z.string()),
-	// Site principal per sampled subject served by a FEDERATED peer (omitting it makes the parse strip the federation stamp).
-	sites: z.record(z.string(), z.string()).optional(),
-});
-
+// C-DECISION: the state doesn't parse the graph's records again. The page parsed them where it read them, and a parse at each change of any field would take as long as the graph is large.
 /** The state fields every clustered-graph view shares; a subclass spreads this into its own `z.object({...})`. */
 export const clusteredGraphStateShape = {
-	quads: z.array(QuadSchema),
-	clusters: z.array(ClusterFieldSchema),
+	quads: z.custom<TQuad[]>(Array.isArray),
+	clusters: z.custom<TCluster[]>(Array.isArray),
 	/** The responding instance's site principal: the serving site of every subject a cluster's `sites` doesn't override. */
 	site: z.string().optional(),
 	perTypeLimit: z.number().int().positive(),
@@ -207,10 +197,28 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return this.ownElement<ShuGraphFilter>("shu-graph-filter");
 	}
 
+	/** Draws the parts of a read in progress that the scope's snapshot holds, with what arrived beside them, and resolves once the scene has drawn them. */
+	#drawSoFar(extra?: Partial<TClusteredGraphState>): Promise<void> {
+		this.#hold(currentSnapshot(this.graphScope().snapshot), extra);
+		this.readInParts = readSoFar(this.cgState.clusters, this.cgState.perTypeLimit);
+		this.requestUpdate();
+		this.#feedFilter();
+		// A browser that gives the graph nothing to draw with doesn't draw a part, and its view still states every record read.
+		return this.scene !== null && graphDrawing().draws ? this.scene.drawPart(this.buildSceneModel()) : Promise.resolve();
+	}
+
+	/** How many records the read in progress has read of how many, or undefined where the view shows the whole of what it read. */
+	protected readInParts: TReadSoFar | undefined;
+
+	/** Gives the filter the records its chips count. */
+	#feedFilter(): void {
+		this.filterEl?.setSource(this.knownClusters, this.cgState.quads, this.subjectType, this.takesWindow);
+	}
+
 	/** Feed the scene the current data slice and refresh the filter's chip source (the filter is host-owned). A slice the
 	 *  filter narrowed is laid out again and framed, so the records left don't stand among the space of the ones hidden. */
 	protected pushSceneModel(): void {
-		this.filterEl?.setSource(this.knownClusters, this.cgState.quads, this.subjectType, this.takesWindow);
+		this.#feedFilter();
 		const scene = this.scene;
 		if (scene === null) return;
 		const model = this.buildSceneModel();
@@ -466,16 +474,31 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	 *  the snapshot the view holds. */
 	protected readonly snapshot = new LoadController<TReadSnapshot>(
 		this,
-		() => {
+		(signal) => {
 			const pageWindow = this.#pageWindow;
 			// Another window holds other types, and other counts of each, so its first read finds them all.
 			if (JSON.stringify(pageWindow) !== JSON.stringify(this.#readIn)) this.#readsEveryType = true;
 			this.#readIn = pageWindow;
 			const types = this.#readsEveryType || !this.narrowsRefetchToVisible ? undefined : this.#visibleTypes();
-			return readOutcome(() => this.data.readSnapshot(this.cgState.perTypeLimit, types, { queries: this.filterQueries, pageWindow }));
+			return readOutcome(() =>
+				this.data.readSnapshot(
+					this.cgState.perTypeLimit,
+					types,
+					{ queries: this.filterQueries, pageWindow },
+					{
+						signal,
+						drawn: (states) => {
+							this.taskStatesRead = joinedTaskStates(this.taskStatesRead, states);
+							return this.#drawSoFar();
+						},
+					},
+				),
+			);
 		},
 		(read) => {
-			if (!read.ok) return;
+			const partly = this.readInParts !== undefined;
+			this.readInParts = undefined;
+			if (!read.ok) return partly ? this.onGraphData() : undefined; // the parts that were read before it failed are placed
 			if (this.#readsEveryType) this.knownClusters = new Map();
 			this.#readsEveryType = false;
 			this.taskStatesRead = read.value.taskStates;
@@ -496,18 +519,26 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 
 	/** Draw `snap` with the edges its task states derive, with the `extra` fields a caller sets beside it. */
 	#draw(snap: TGraphSnapshot, extra?: Partial<TClusteredGraphState>): void {
+		this.#hold(snap, extra);
+		this.onGraphData();
+	}
+
+	/** Holds `snap` as what the view shows, as `#draw` states it. */
+	#hold(snap: TGraphSnapshot, extra?: Partial<TClusteredGraphState>): void {
 		for (const c of snap.clusters) this.knownClusters.set(c.type, c);
 		// hiddenGraphs is derived again on every live SSE batch, so a graph that FIRST appears mid-run (e.g. a new observation/*
 		// type from a web interaction) is classified the moment it streams in, not left visible until the next refetch.
 		// Safe to do every batch because an imperative renderer keys its repaint off the VISIBLE model, not this set: a
 		// hidden-only change leaves the visible model untouched, so it never triggers a re-layout.
-		this.setGraphState({ quads: withTestEdges(snap.quads, this.taskStatesRead), clusters: snap.clusters, site: snap.site, hiddenGraphs: this.hiddenForSnapshot(snap), ...extra });
-		this.onGraphData();
+		// The snapshot's lists grow with the stream, and what the view shows changes when it draws them.
+		const quads = [...withTestEdges(snap.quads, this.taskStatesRead)];
+		this.setGraphState({ quads, clusters: snap.clusters.map((cluster) => ({ ...cluster })), site: snap.site, hiddenGraphs: this.hiddenForSnapshot(snap), ...extra });
 	}
 
 	/** Draw the scope's current snapshot, with the `extra` fields a caller sets beside it. */
 	protected syncFromSnapshot(extra?: Partial<TClusteredGraphState>): void {
-		this.#draw(currentSnapshot(this.graphScope().snapshot), extra);
+		if (this.readInParts !== undefined && this.nextModelChange !== "unshown") void this.#drawSoFar(extra);
+		else this.#draw(currentSnapshot(this.graphScope().snapshot), extra);
 	}
 
 	/** Draws the scope's snapshot after a live batch of `types`. What the filter reported last is for the read it asked for, so the batch leaves it in place. */

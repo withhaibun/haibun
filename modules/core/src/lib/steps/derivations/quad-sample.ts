@@ -7,7 +7,7 @@ import { readOrder, type TReadDeclaration } from "../../records/derivations/read
 import { compareByOrder } from "../domains/quad-types.js";
 import { LinkRelations, AccessQuery } from "../../domains/resources.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
-import { ORDER_KEY, statedQuery, type TCluster, type TClusteredQuads, type TOnlyRecords, type TOrderKey, type TQuad } from "../domains/quad-types.js";
+import { ORDER_KEY, statedQuery, type TCluster, type TClusteredQuads, type TClusteredQuadsOpts, type TOrderKey, type TQuad } from "../domains/quad-types.js";
 
 /** What a sample reads of a type's declaration, where the type declares one: the property or edge that titles its records,
  *  its field relations, the field that orders its records, and the relations its records point through, with the types each reaches. */
@@ -134,9 +134,13 @@ function inSampleOrder(subjects: readonly string[], parentOf: ReadonlyMap<string
 /** The fields a sample states of the records of one type, or undefined where the sample states every field each record holds. */
 type TStatedFieldsOf = (type: string) => readonly string[] | undefined;
 
+/** The part of each type's sample a read returns: how many records it holds at most, after how many. */
+type TSampledPart = Pick<TClusteredQuadsOpts, "perTypeLimit" | "offset">;
+
 /**
- * Groups quads by named graph, keeps up to `perTypeLimit` distinct subjects of each group in `sampleOrder`, and summarizes
- * each group as a TCluster, with the count of the records it leaves out under each held record that contains them.
+ * Groups quads by named graph, keeps up to `perTypeLimit` distinct subjects of each group in `sampleOrder`, after the `offset`
+ * that the parts before this one hold, and summarizes each group as a TCluster, with the count of the records that this part and those
+ * before it leave out under each record they hold that contains them.
  * `sampledElsewhere` holds the quads another store already sampled, so a merged count holds each subject once. Each record
  * this sample holds is labelled the way every producer labels it: its declared title, the shortest linked body's text, or
  * its id. `statedFields` names the fields the sample states of each type, which a graph's sample draws: a type it names no
@@ -145,7 +149,7 @@ type TStatedFieldsOf = (type: string) => readonly string[] | undefined;
  */
 export function sliceQuadsPerType(
 	quads: readonly TQuad[],
-	perTypeLimit: number,
+	{ perTypeLimit, offset = 0 }: TSampledPart,
 	sampledElsewhere: readonly TQuad[],
 	declared: TSampledDeclarationOf,
 	statedFields?: TStatedFieldsOf,
@@ -176,16 +180,17 @@ export function sliceQuadsPerType(
 		const sortValueOf = (subject: string): unknown => quadsBySubject.get(subject)?.find((q) => q.namedGraph === type && q.predicate === sortField)?.object;
 		const alreadySampled = heldSet(sampledByType, type);
 		const newSubjects = inSampleOrder([...subjectSet], parentOf, sortField, sortValueOf).filter((s) => !alreadySampled.has(s));
-		const kept = Math.max(0, perTypeLimit - alreadySampled.size);
-		const keep = new Set([...alreadySampled, ...newSubjects.slice(0, kept)]);
+		const through = offset + perTypeLimit;
+		const keep = new Set([...alreadySampled, ...newSubjects.slice(offset, through)]);
 		const stated = statedFields?.(type);
 		const owned = ownedOf(declared, type);
 		for (const q of heldList(quadsByType, type))
 			if (keep.has(q.subject) && (stated === undefined || stated.includes(q.predicate) || q.predicate === HYPERMEDIA.LINKS || q.objectType !== undefined || owned.has(q.predicate)))
 				sampledQuads.push(q);
 		// A record left out under a record the sample holds is counted under that record, so a view draws it there.
-		const leftUnder = Map.groupBy(newSubjects.slice(kept), (subject) => parentOf.get(subject));
-		const omittedUnder = Object.fromEntries([...leftUnder].flatMap(([parent, left]) => (parent !== undefined && keep.has(parent) ? [[parent, left.length]] : [])));
+		const read = new Set([...alreadySampled, ...newSubjects.slice(0, through)]);
+		const leftUnder = Map.groupBy(newSubjects.slice(through), (subject) => parentOf.get(subject));
+		const omittedUnder = Object.fromEntries([...leftUnder].flatMap(([parent, left]) => (parent !== undefined && read.has(parent) ? [[parent, left.length]] : [])));
 		// A subject another store sampled labels itself, so this sample labels only the subjects it holds.
 		const displayLabels: Record<string, string> = {};
 		for (const subject of keep) {
@@ -206,20 +211,20 @@ export function sliceQuadsPerType(
 	return { quads: sampledQuads, clusters };
 }
 
-/** Returns the sample of `quads` by type, as `sliceQuadsPerType` takes it, of the records `only` names of each type it names. The cluster of a
+/** Returns the part of the sample of `quads` by type that `opts` states, as `sliceQuadsPerType` takes it, of the records `opts.only` names of each type it names. The cluster of a
  *  type `only` names counts every record of the type `quads` holds, so a view states how many records the narrowing leaves out. */
 export function sliceOnlyPerType(
 	quads: readonly TQuad[],
-	perTypeLimit: number,
+	opts: TSampledPart & Pick<TClusteredQuadsOpts, "only">,
 	sampledElsewhere: readonly TQuad[],
 	declared: TSampledDeclarationOf,
-	only: TOnlyRecords | undefined,
 	statedFields?: TStatedFieldsOf,
 ): TClusteredQuads {
-	if (only === undefined) return sliceQuadsPerType(quads, perTypeLimit, sampledElsewhere, declared, statedFields);
+	const { only } = opts;
+	if (only === undefined) return sliceQuadsPerType(quads, opts, sampledElsewhere, declared, statedFields);
 	const named = new Map(Object.entries(only).map(([type, { ids }]) => [type, new Set(ids)]));
 	const selected = quads.filter((q) => named.get(q.namedGraph)?.has(q.subject) ?? true);
-	const sliced = sliceQuadsPerType(selected, perTypeLimit, sampledElsewhere, declared, statedFields);
+	const sliced = sliceQuadsPerType(selected, opts, sampledElsewhere, declared, statedFields);
 	const holding = Map.groupBy(quads, (q) => q.namedGraph);
 	const heldOf = (type: string): number => new Set(holding.get(type)?.map((q) => q.subject)).size;
 	const counted = (c: TCluster): TCluster => (named.has(c.type) ? { ...c, totalCount: heldOf(c.type), omittedCount: heldOf(c.type) - c.sampledCount } : c);

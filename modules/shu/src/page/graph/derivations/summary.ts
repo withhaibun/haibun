@@ -14,10 +14,11 @@ import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
-import { statedRecords } from "@haibun/core/lib/domains/hypermedia.js";
+import { counted, statedRecords } from "@haibun/core/lib/domains/hypermedia.js";
 import { accessScopeText, type TAccessScope } from "../../derivations/access.js";
 import type { GraphSceneChangedDetail } from "../domains/scene-model.js";
 import type { TDrawing } from "../domains/drawing.js";
+import type { TReadSoFar } from "./snapshot-parts.js";
 
 /** What the refusal of a step the sample holds without its label names as the holder of the labelled steps. */
 const LABELLED_SAMPLE = "the labelled sample";
@@ -91,11 +92,12 @@ export function visibleGraphLd(
 	};
 }
 
-/** What the status line states of what the graph shows, as the part it leads with and the rest: it leads with what the graph omits, since a
+/** What the status line states of what the graph shows, as the part it leads with and the rest: while its read is in progress it leads with how many
+ *  records it has read, and then with what the graph omits, since a
  *  reader weighs a drawing by what it leaves out, or with its nodes where it omits nothing; the rest is the references among its nodes
  *  that the store doesn't hold, its edges and their types, how many of its edges the group boxes draw, the nodes that prune removes where
  *  prune is set, and the access of its records, once for the graph. */
-export function statedCountParts(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope): { lead: string; rest: string[] } {
+export function statedCountParts(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope, reading?: TReadSoFar): { lead: string; rest: string[] } {
 	const nodes = `${c.nodes} nodes`;
 	const omits = c.omitted.total > 0;
 	const references = c.references > 0 ? [`${c.references} ${c.references === 1 ? "reference" : "references"}`] : [];
@@ -108,19 +110,20 @@ export function statedCountParts(c: GraphSceneChangedDetail["counts"], prune: bo
 		...(prune ? [`${c.pruned} pruned`] : []),
 		...(levels === "" ? [] : [levels]),
 	];
+	if (reading !== undefined) return { lead: `${statedRecords(counted(reading.of), reading.read)} read`, rest: omits ? rest : [nodes, ...rest] };
 	return { lead: omits ? `${statedRecords(c.omitted)} omitted` : nodes, rest };
 }
 
 /** The status line's counts as one line, the part it leads with first. */
-export function statedCounts(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope): string {
-	const { lead, rest } = statedCountParts(c, prune, access);
+export function statedCounts(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope, reading?: TReadSoFar): string {
+	const { lead, rest } = statedCountParts(c, prune, access, reading);
 	return [lead, ...rest].join(" · ");
 }
 
 /** What the graph's status line states of its drawing: where the browser hands the renderer no adapter, what the browser lacks, since
  *  nothing of the graph reaches the screen to count; where it hands one, the counts of what the scene draws. The two readings differ by
  *  more than their numbers, so a reader and a feature keep a graph that was never drawn apart from one whose store holds nothing. */
-export function statedDrawing(drawing: TDrawing, counts: GraphSceneChangedDetail["counts"] | null, prune: boolean, access: TAccessScope): string {
+export function statedDrawing(drawing: TDrawing, counts: GraphSceneChangedDetail["counts"] | null, prune: boolean, access: TAccessScope, reading?: TReadSoFar): string {
 	if (!drawing.draws) return `the browser gives this graph ${drawing.lacks}, so the graph can't be shown`;
-	return counts === null ? "" : statedCounts(counts, prune, access);
+	return counts === null ? "" : statedCounts(counts, prune, access, reading);
 }

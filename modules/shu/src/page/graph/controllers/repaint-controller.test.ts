@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { RepaintController, type TFailedWork, type TRepaintDeps } from "./repaint-controller.js";
 import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
 
@@ -28,7 +28,8 @@ function repaintOf(patch: Partial<TRepaintDeps> = {}) {
 			rebuild = false;
 			log.push("rebuild");
 		},
-		invalidateModel: () => void log.push("invalidate"),
+		buildModel: () => void log.push("build"),
+		pause: () => Promise.resolve(),
 		nodes: () => [node("old")],
 		empty: () => false,
 		toGraphData: () => ({ nodes: [node("a")], links: [] as FGLink[], freshLinks: [] as FGLink[] }),
@@ -239,6 +240,32 @@ describe("RepaintController", () => {
 		expect(log.slice(log.indexOf("laid out"))).toEqual(["laid out", "dirty:data", "settle", "draw", "after"]);
 	});
 
+	it("draws the same graph again after a drawing that threw, which is an error of the page and not a failed layout", async () => {
+		const reported: unknown[] = [];
+		vi.stubGlobal("reportError", (cause: unknown) => void reported.push(cause));
+		const [refused, broken] = [[] as TFailedWork[], new Error("the renderer lost its context")];
+		let throws = true;
+		const { ctl, log } = repaintOf({
+			draw: () => {
+				if (throws) throw broken;
+				log.push("draw");
+			},
+			laidOut: (work) => void (work !== undefined && refused.push(work)),
+		});
+		for (const change of [() => ctl.repaint(), () => ctl.repaintLayout()]) {
+			throws = true;
+			change();
+			await placed();
+			expect([ctl.pending, log.includes("draw")]).toEqual([false, false]);
+			throws = false;
+			ctl.repaint();
+			await placed();
+			expect(log.splice(0), "the same model is fed again").toContain("draw");
+		}
+		expect([reported, refused]).toEqual([[broken, broken], []]);
+		vi.unstubAllGlobals();
+	});
+
 	it("waits with a later change, of the data or of the layout, until the nodes of the one before it are placed, and states itself pending until they are drawn", async () => {
 		const { ctl, log, timers, setHash, setInput } = repaintOf();
 		ctl.repaint();
@@ -247,8 +274,56 @@ describe("RepaintController", () => {
 		setInput(2);
 		ctl.repaint();
 		ctl.repaintLayout();
-		expect([timers.length, log.filter((l) => l.startsWith("place:")).length]).toEqual([2, 1]);
+		expect(timers).toHaveLength(2);
 		await placed();
-		expect(log.filter((l) => l === "draw")).toHaveLength(1);
+		expect(["place:false", "draw"].map((step) => log.filter((l) => l === step).length)).toEqual([1, 1]);
+	});
+
+	it("lets the page answer between the steps of a repaint", async () => {
+		const { ctl, log } = repaintOf({ pause: () => new Promise((resolve) => void setImmediate(() => (log.push("pause"), resolve()))) });
+		ctl.repaint();
+		await expect.poll(() => ctl.pending).toBe(false);
+		expect(log).toEqual([
+			"pause",
+			"build",
+			"pause",
+			"pause",
+			"dirty:data",
+			"fed",
+			"pause",
+			"anchors",
+			"pin:old",
+			"place:false",
+			"laid out",
+			"placed",
+			"dirty:data",
+			"settle",
+			"draw",
+			"after",
+			"pause",
+		]);
+	});
+
+	it("draws the parts of a read where their nodes are seeded, without a welcome, and places them once the read has ended", async () => {
+		const { ctl, log, setHash, setInput } = repaintOf();
+		await ctl.drawPart();
+		expect([log.filter((l) => l.startsWith("place:")), ctl.unplaced], "the first part is placed").toEqual([["place:false"], false]);
+		setHash(2);
+		setInput(2);
+		await ctl.drawPart();
+		expect([log.filter((l) => l === "draw").length, log.filter((l) => l.startsWith("place:")).length, ctl.unplaced, ctl.welcomes]).toEqual([2, 1, true, false]);
+		await ctl.drawPart();
+		expect(
+			log.filter((l) => l === "draw"),
+			"a part that brings nothing isn't drawn",
+		).toHaveLength(2);
+		ctl.endRead();
+		ctl.repaint();
+		await placed();
+		expect(
+			log.filter((l) => l.startsWith("place:")),
+			"the same model, placed",
+		).toEqual(["place:false", "place:true"]);
+		expect([ctl.unplaced, ctl.welcomes]).toEqual([false, true]);
 	});
 });

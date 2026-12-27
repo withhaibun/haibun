@@ -25,6 +25,15 @@ import { LinkRelations } from "../domains/resources.js";
 const quadKey = (q: TQuad): string =>
 	q.objectType !== undefined ? `${q.namedGraph}|${q.subject}|${q.predicate}|${String(q.object)}` : `${q.namedGraph}|${q.subject}|${q.predicate}`;
 
+/** Returns the cluster of a type that holds the records `held` samples and those the later part `part` samples. */
+function joinedCluster(held: TCluster, part: TCluster): TCluster {
+	const sampledSubjects = [...new Set([...held.sampledSubjects, ...part.sampledSubjects])];
+	const totalCount = Math.max(part.totalCount, sampledSubjects.length);
+	const sites = held.sites === undefined && part.sites === undefined ? {} : { sites: { ...held.sites, ...part.sites } };
+	const counts = { totalCount, sampledCount: sampledSubjects.length, omittedCount: totalCount - sampledSubjects.length };
+	return { ...part, ...counts, sampledSubjects, displayLabels: { ...held.displayLabels, ...part.displayLabels }, ...sites };
+}
+
 /** Returns a type's rels for the shared display-label rule. The server reads the registry's fields and the client calls getRels. */
 type RelsProvider = (type: string) => Record<string, string> | undefined;
 
@@ -76,13 +85,33 @@ export class QuadGraphModel {
 		this.quads.length = 0;
 		this.clusters.length = 0;
 		this.quadIndex.clear();
+		this.extend(snapshot);
+	}
+
+	/** Adds a part of the clustered snapshot to the parts the model holds: its quads, and to each type's cluster the records the part samples. The part's
+	 *  own count of a type, and of what is left out under each record, replaces the earlier part's. Returns whether the part brought a quad the
+	 *  model didn't hold. */
+	extend(part: TClusteredQuads): boolean {
 		// The stable wrapper holds the responding instance's site principal. Merges extend the quads and clusters and don't change the site.
-		this.stableSnapshot.site = snapshot.site;
-		for (const q of snapshot.quads) {
-			this.quadIndex.set(quadKey(q), this.quads.length);
-			this.quads.push(q);
+		this.stableSnapshot.site = part.site;
+		const before = this.quads.length;
+		for (const q of part.quads) this.hold(q);
+		const clusters = new Map(this.clusters.map((c) => [c.type, c]));
+		for (const c of part.clusters) {
+			const held = clusters.get(c.type);
+			if (held === undefined) this.clusters.push(c);
+			else if (c.sampledSubjects.length > 0) this.clusters[this.clusters.indexOf(held)] = joinedCluster(held, c);
 		}
-		for (const c of snapshot.clusters) this.clusters.push(c);
+		return this.quads.length > before;
+	}
+
+	/** Holds a quad in place of the one with its key, or after the others. */
+	private hold(q: TQuad): void {
+		const key = quadKey(q);
+		const at = this.quadIndex.get(key);
+		this.quadIndex.set(key, at ?? this.quads.length);
+		if (at === undefined) this.quads.push(q);
+		else this.quads[at] = q;
 	}
 
 	/** Pins the records `keys` name (`subjectKey`) into the working set. A merge admits their quads past the type's limit. */
@@ -113,12 +142,10 @@ export class QuadGraphModel {
 		// otherwise increment totalCount again.
 		const countedThisCall = new Set<string>();
 		for (const q of quads) {
-			const key = quadKey(q);
-			const existingIdx = this.quadIndex.get(key);
 			// The stream can emit the same fact twice: a property quad of a record's write and the edge quad of its unit.
 			// Replacing in place keeps the later quad.
-			if (existingIdx !== undefined) {
-				this.quads[existingIdx] = q;
+			if (this.quadIndex.has(quadKey(q))) {
+				this.hold(q);
 				touched.add(q.subject);
 				continue;
 			}
@@ -148,8 +175,7 @@ export class QuadGraphModel {
 					continue;
 				}
 			}
-			this.quadIndex.set(key, this.quads.length);
-			this.quads.push(q);
+			this.hold(q);
 			cluster.omittedCount = Math.max(0, cluster.totalCount - cluster.sampledCount);
 			touched.add(q.subject);
 		}

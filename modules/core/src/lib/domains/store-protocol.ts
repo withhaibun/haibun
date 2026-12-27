@@ -131,6 +131,7 @@ const STORE_METHODS = {
 		write: false,
 		params: z.object({
 			perTypeLimit: z.number(),
+			offset: z.number().optional(),
 			types: z.array(z.string()).optional(),
 			accessLevel: AccessQueryLevelSchema,
 			records: z.enum(SAMPLED_RECORDS),
@@ -241,8 +242,8 @@ export async function handleStoreCall(store: IQuadStore, method: string, rawPara
 			return { result: await store.density(query) };
 		}
 		case "getClusteredQuads": {
-			const { perTypeLimit, types, accessLevel, records, scope, window } = paramsOf(STORE_METHODS.getClusteredQuads.params, rawParams);
-			return { result: await store.getClusteredQuads({ perTypeLimit, types, accessLevel, records, scope, window }) };
+			const { perTypeLimit, offset, types, accessLevel, records, scope, window } = paramsOf(STORE_METHODS.getClusteredQuads.params, rawParams);
+			return { result: await store.getClusteredQuads({ perTypeLimit, offset, types, accessLevel, records, scope, window }) };
 		}
 	}
 }

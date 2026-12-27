@@ -401,7 +401,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		visibleQuads: () => this.model.visibleQuads,
 		hiddenGraphs: () => this.model.hiddenGraphs,
 		visibleModel: () => this.visibleModel(),
-		lastModelHash: () => this.repainter.modelHash,
+		welcomes: () => this.repainter.welcomes,
 		timeCursor: () => this.model.timeCursor, // the pinning-aware cursor the host resolved (a snapshot-pinned view reads its frozen instant)
 		zBasis: () => this.config.zBasis,
 		relationOf: (predicate, graph) => catalog().relationOf(predicate, graph),
@@ -683,7 +683,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		inputHash: () => sceneDataHash(this.sceneData()),
 		rebuildPending: () => this.nodeRebuildPending,
 		rebuildNodes: () => this.forceNodeObjectRebuild(),
-		invalidateModel: () => this.visible.invalidate(),
+		buildModel: () => {
+			this.visible.invalidate();
+			this.visibleModel();
+		},
+		pause: () => new Promise((resolve) => void this.#parts.clock.after(0, resolve)),
 		nodes: () => [...this.nodeMap.values()],
 		empty: () => this.nodeMap.size === 0 && this.model.quads.length === 0,
 		toGraphData: (rearrange) => {
@@ -768,11 +772,21 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Replace the whole data slice and repaint via the streamed-data path (a trailing coalesce, positions preserved). A host
 	 *  whose reader holds the places and the camera through a filter change states "hold", which keeps every record that
-	 *  has a place pinned and leaves the camera alone until a change the reader didn't hold arrives. "unshown" states that what changed is of types the graph doesn't show. */
+	 *  has a place pinned and leaves the camera alone until a change the reader didn't hold arrives. "unshown" states that what changed is of types the graph doesn't show, which ends no read. */
 	setModel(model: GraphSceneModel, change: "hold" | "unshown" | null = null): void {
-		if (change !== "unshown") this.holdsPlacesThroughChange = change === "hold";
+		if (change !== "unshown") {
+			this.repainter.endRead();
+			if (this.repainter.unplaced && change !== "hold") return this.arrangeModel(model);
+			this.holdsPlacesThroughChange = change === "hold";
+		}
 		this.takeModel(model);
 		this.repainter.scheduleData(change !== "unshown");
+	}
+
+	/** Draws a part of a read in progress beside the parts before it, and resolves once it is drawn. The model the host sets once the read has ended is placed. */
+	drawPart(model: GraphSceneModel): Promise<void> {
+		this.takeModel(model);
+		return this.repainter.drawPart();
 	}
 
 	/** Replace the data slice and lay out what it selects, as a view change does: the same off-screen solve, then one glide
@@ -780,6 +794,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  stop rather than where they stand. A host whose reader holds the places and the camera through a filter change keeps
 	 *  `setModel`, which preserves them. */
 	arrangeModel(model: GraphSceneModel): void {
+		this.repainter.endRead();
 		this.holdsPlacesThroughChange = false;
 		this.takeModel(model);
 		this.cameraCtl.camera.queueFrame(this.mode.fitMove);

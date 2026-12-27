@@ -14,6 +14,7 @@ import { namedStepAction } from "@haibun/core/lib/domains/actions.js";
 import { PAGE_REPORT_ACTIONS } from "../page/domains/page-calls.js";
 import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
 import { GRAPH_READ_STEPS, catalogOf, domainsOf, type TCatalogSpec } from "./catalog-fixture.js";
+import { RPC_METHOD } from "../domains/elements.js";
 import { getAvailableSteps } from "../page/controllers/registry-controller.js";
 import { DISPATCHED_KEY, EMBEDDED_SCOPE, LOCKED_TASK, POLYMORPHIC_ROUTE } from "./polymorphic-routes.js";
 import { persistingUnder, provideGraphScope } from "../page/graph/controllers/graph-scope.js";
@@ -69,11 +70,15 @@ const declared = declaringSteps(() => shown);
 const dispatched: string[] = [];
 Object.assign(globalThis, { [DISPATCHED_KEY]: dispatched });
 const WITHHELD: ReadonlySet<string> = new Set([namedStepAction(EDITS_TASK.stepperName, EDITS_TASK.stepName), ...PAGE_REPORT_ACTIONS]);
+const box = document.getElementById("box") as HTMLElement;
+/** The sample of the records the page's site holds, read over HTTP as an instance serves one, where the test gives the site records. */
+const sampled = async (params: Record<string, unknown>): Promise<unknown> => (await fetch(`${POLYMORPHIC_ROUTE.sample}?${encodeURIComponent(JSON.stringify(params))}`)).json();
 setupShuTest({
 	// The page holds every action but the edit's, and those of a report to actuality, which this page's conduit doesn't serve.
 	may: (action) => !WITHHELD.has(action),
 	dispatch: (method, params, link) => {
 		dispatched.push(method);
+		if (method === RPC_METHOD.CLUSTERED_QUADS && box.hasAttribute("data-holds")) return sampled(params);
 		const answer = COLUMN_ANSWERS[method];
 		return answer === undefined ? declared(method, params, link) : answer(params);
 	},
@@ -90,7 +95,6 @@ document.head.append(bundle);
 await loaded;
 // The view attaches after the bundle has run, as the app attaches a view it has loaded, so the element is upgraded
 // once the bundle has recorded its own URL and can resolve the label font beside it.
-const box = document.getElementById("box") as HTMLElement;
 const view = document.createElement("shu-polymorphic-graph-view");
 if (box.hasAttribute("data-external")) {
 	view.setAttribute("data-external", "");

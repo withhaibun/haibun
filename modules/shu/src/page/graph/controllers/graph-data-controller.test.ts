@@ -70,6 +70,8 @@ afterEach(() => page.teardown());
 
 /** A read of the graph that no query and no window of time narrows. */
 const UNNARROWED = { queries: {}, pageWindow: undefined };
+/** How each read of these tests is drawn and ended: it draws no part, and runs to its end. */
+const READING = { drawn: () => Promise.resolve(), signal: new AbortController().signal };
 
 describe("the page's one store of graph snapshots", () => {
 	it("holds the store on the page, where another bundle's copy of this module finds it", () => {
@@ -276,7 +278,7 @@ describe("the graph a page caches, without a server to query", () => {
 			]),
 		);
 		installGraph(store);
-		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, UNNARROWED);
+		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, UNNARROWED, READING);
 		const stated = statedAgainst("the page's graph snapshot", measureResponse(snapshot), SNAPSHOT_BOUND);
 		expect(stated.bytes, stated.message).toBeLessThanOrEqual(SNAPSHOT_BOUND.bytes);
 		expect(stated.repeats, stated.message).toBeLessThanOrEqual(SNAPSHOT_BOUND.repeats);
@@ -289,14 +291,14 @@ describe("the graph a page caches, without a server to query", () => {
 			{ accessLevel: Access.private, subject: "c2", predicate: "content", object: "two", namedGraph: "Note", timestamp: 2 },
 		]);
 		installGraph(store);
-		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, UNNARROWED);
+		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, UNNARROWED, READING);
 		expect(snapshot.quads.length, "the graph it caches").toBe(2);
 		expect(Array.isArray(snapshot.clusters), "clustered by the store, not by a captured response").toBe(true);
 	});
 
 	it("reports that the graph is not available when it doesn't cache one and a server doesn't respond", async () => {
 		installGraph(pageCache());
-		await expect(new GraphDataController(() => "empty").readSnapshot(10, undefined, UNNARROWED)).rejects.toThrow();
+		await expect(new GraphDataController(() => "empty").readSnapshot(10, undefined, UNNARROWED, READING)).rejects.toThrow();
 	});
 
 	it("reports the site's failure, and doesn't read the graph it caches, where the site responds with an error", async () => {
@@ -304,7 +306,7 @@ describe("the graph a page caches, without a server to query", () => {
 		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
 		installGraph(store);
 		page.siteAnswers(() => new Response("the site failed", { status: 500 }));
-		await expect(new GraphDataController(() => "faulted").readSnapshot(10, undefined, UNNARROWED)).rejects.toThrow();
+		await expect(new GraphDataController(() => "faulted").readSnapshot(10, undefined, UNNARROWED, READING)).rejects.toThrow();
 	});
 });
 
@@ -322,7 +324,7 @@ describe("the records a filter's query narrows the graph to, without a server to
 
 	it("draws the records the query selects, and counts the rest the type holds", async () => {
 		await held();
-		const snapshot = await new GraphDataController(() => "queried").readSnapshot(10, undefined, { queries: { Email: 'folder value "Sent"' }, pageWindow: undefined });
+		const snapshot = await new GraphDataController(() => "queried").readSnapshot(10, undefined, { queries: { Email: 'folder value "Sent"' }, pageWindow: undefined }, READING);
 		expect(new Set(snapshot.quads.filter((q) => q.namedGraph === "Email").map((q) => q.subject)), "the record the query selects").toEqual(new Set(["b"]));
 		expect(snapshot.clusters.find((c) => c.type === "Email")?.omittedCount, "the record it leaves out").toBe(1);
 	});
@@ -330,7 +332,7 @@ describe("the records a filter's query narrows the graph to, without a server to
 	it("draws no streamed record of the type before the store is read again, since the page doesn't run its query on it, and names the scope to read", async () => {
 		await held();
 		const scope = "streamed";
-		await new GraphDataController(() => scope).readSnapshot(10, undefined, { queries: { Email: 'folder value "Sent"' }, pageWindow: undefined });
+		await new GraphDataController(() => scope).readSnapshot(10, undefined, { queries: { Email: 'folder value "Sent"' }, pageWindow: undefined }, READING);
 		const folders = () => currentSnapshot(scope).quads.flatMap(({ subject, predicate, object }) => (predicate === "folder" ? [[subject, object]] : []));
 		const streamed = (subject: string, folder: string, namedGraph = "Email"): TQuad => ({
 			accessLevel: Access.private,
@@ -361,7 +363,7 @@ describe("the records a filter's query narrows the graph to, without a server to
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
 		for (const id of ["a", "b", "c"]) await store.merge({ "@type": "Email", id, messageId: id, folder: "Sent", accessLevel: Access.private });
 		installGraph(cachedGraphOver(store));
-		const snapshot = await new GraphDataController(() => "sampled").readSnapshot(2, undefined, { queries: { Email: 'folder value "Sent"' }, pageWindow: undefined });
+		const snapshot = await new GraphDataController(() => "sampled").readSnapshot(2, undefined, { queries: { Email: 'folder value "Sent"' }, pageWindow: undefined }, READING);
 		expect(new Set(snapshot.quads.filter((q) => q.namedGraph === "Email").map((q) => q.subject)).size, "the page draws two of the three records the query selects").toBe(2);
 		expect(snapshot.clusters.find((c) => c.type === "Email")?.omittedCount, "the record the sample leaves out is stated beside it").toBe(1);
 	});
@@ -371,7 +373,7 @@ describe("the records a filter's query narrows the graph to, without a server to
 		installGraph(cachedGraphOver(await visitsHeldBy(new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(WINDOW_DOMAINS)))));
 		const pageWindow = PageWindowSchema.parse({ at: "2026-02-20T00:00:00.000Z", span: "60d" });
 		const drawnIn = async (stated: Partial<TPageWindow>, queries: Record<string, string> = {}) => {
-			const { quads } = await new GraphDataController(() => "windowed").readSnapshot(10, undefined, { queries, pageWindow: { ...pageWindow, ...stated } });
+			const { quads } = await new GraphDataController(() => "windowed").readSnapshot(10, undefined, { queries, pageWindow: { ...pageWindow, ...stated } }, READING);
 			return [...new Set(quads.filter((q) => q.namedGraph === VISIT).map((q) => q.subject))].sort();
 		};
 		expect(await drawnIn({})).toEqual(["spring", "winter"]);
@@ -381,7 +383,7 @@ describe("the records a filter's query narrows the graph to, without a server to
 
 	it("refuses a query the graph it holds doesn't read, naming the query's field", async () => {
 		await held();
-		const read = new GraphDataController(() => "refused").readSnapshot(10, undefined, { queries: { Email: "Note" }, pageWindow: undefined });
+		const read = new GraphDataController(() => "refused").readSnapshot(10, undefined, { queries: { Email: "Note" }, pageWindow: undefined }, READING);
 		await expect(read).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "queries.Email" } });
 	});
 });

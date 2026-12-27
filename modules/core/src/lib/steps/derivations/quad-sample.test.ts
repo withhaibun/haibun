@@ -29,7 +29,7 @@ describe("the fields a sample states of each record", () => {
 	it("states the fields the read names, beside every edge and the record's link, and keeps the label a field it doesn't state gives", () => {
 		const link = { accessLevel: Access.private, subject: "part-1", predicate: "_links", object: { self: "urn:part-1" }, namedGraph: TYPE, timestamp: 1 };
 		const name = { accessLevel: Access.private, subject: "part-1", predicate: "name", object: "the whole's part", namedGraph: TYPE, timestamp: 1 };
-		const { quads } = sliceQuadsPerType([...record("whole", 0), ...record("part-1", 1, "whole"), name, link], 10, [], declared, () => [SORT]);
+		const { quads } = sliceQuadsPerType([...record("whole", 0), ...record("part-1", 1, "whole"), name, link], { perTypeLimit: 10 }, [], declared, () => [SORT]);
 		expect([...new Set(quads.filter((q) => q.subject === "part-1").map(({ predicate }) => predicate))].sort(), "the named field, the edge and the link").toEqual([
 			"_links",
 			SORT,
@@ -44,14 +44,14 @@ describe("the fields a sample states of each record", () => {
 
 describe("a sample of a type's records", () => {
 	it("holds each record after the record it is part of, and the records that have parts before the leaves of one depth", () => {
-		const [cluster] = sliceQuadsPerType(tree(), 4, [], declared).clusters;
+		const [cluster] = sliceQuadsPerType(tree(), { perTypeLimit: 4 }, [], declared).clusters;
 		expect(cluster?.sampledSubjects, "the whole, its parts, then the latest leaf by the declared sort").toEqual(["whole", "part-2", "part-1", "leaf-2-8"]);
 	});
 
 	it("orders a type whose records aren't parts of one another by its declared sort, the latest first", () => {
 		const [cluster] = sliceQuadsPerType(
 			[1, 2, 3].flatMap((at) => record(`flat-${at}`, at)),
-			2,
+			{ perTypeLimit: 2 },
 			[],
 			declared,
 		).clusters;
@@ -60,24 +60,24 @@ describe("a sample of a type's records", () => {
 	});
 
 	it("counts the records it leaves out under the record it holds that they are part of", () => {
-		const [cluster] = sliceQuadsPerType(tree(), 4, [], declared).clusters;
+		const [cluster] = sliceQuadsPerType(tree(), { perTypeLimit: 4 }, [], declared).clusters;
 		expect(cluster?.omittedCount).toBe(5);
 		expect(cluster?.omittedUnder).toEqual({ "part-1": 3, "part-2": 2 });
 	});
 
 	it("holds a record that is part of one the store doesn't hold after every record of the held hierarchy", () => {
-		const [cluster] = sliceQuadsPerType([...record("orphan", -1, "absent"), ...tree()], 3, [], declared).clusters;
+		const [cluster] = sliceQuadsPerType([...record("orphan", -1, "absent"), ...tree()], { perTypeLimit: 3 }, [], declared).clusters;
 		expect(cluster?.sampledSubjects).toEqual(["whole", "part-2", "part-1"]);
 		expect(cluster?.omittedUnder, "the sample doesn't hold the orphan's parent").toEqual({ "part-1": 3, "part-2": 3 });
 	});
 
 	it("holds records whose containment returns to itself after every record of the held hierarchy", () => {
-		const [cluster] = sliceQuadsPerType([...record("loop-a", 10, "loop-b"), ...record("loop-b", 11, "loop-a"), ...tree()], 11, [], declared).clusters;
+		const [cluster] = sliceQuadsPerType([...record("loop-a", 10, "loop-b"), ...record("loop-b", 11, "loop-a"), ...tree()], { perTypeLimit: 11 }, [], declared).clusters;
 		expect(cluster?.sampledSubjects.slice(-2)).toEqual(["loop-b", "loop-a"]);
 	});
 
 	it("doesn't state omitted records under a record where it holds every record", () => {
-		const [cluster] = sliceQuadsPerType(tree(), 100, [], declared).clusters;
+		const [cluster] = sliceQuadsPerType(tree(), { perTypeLimit: 100 }, [], declared).clusters;
 		expect(cluster?.omittedUnder).toBeUndefined();
 	});
 
@@ -103,7 +103,7 @@ describe("a sample of a type's records", () => {
 			Review: { defaultSort: "id", title: { key: "item", through: true }, rels: {} },
 			Plain: { defaultSort: "id", rels: { tag: LinkRelations.TAG.rel } },
 		};
-		const { clusters } = sliceQuadsPerType(quads, 10, [], (t) => decls[t]);
+		const { clusters } = sliceQuadsPerType(quads, { perTypeLimit: 10 }, [], (t) => decls[t]);
 		const labelFor = (type: string, subject: string) => clusters.find((c) => c.type === type)?.displayLabels[subject];
 		expect(labelFor("Item", "https://example.org/items/1")).toBe("First Item");
 		expect(labelFor("Note", "https://example.org/items/2")).toBe("Explicit Label");
