@@ -41,7 +41,7 @@ import {
 import { STORED_RECORD_WITHOUT_LEVEL, unknownAccessLevelRefusal } from "./access-levels.js";
 import { Access, type AccessLevel, levelsWithin, withinAccess } from "./resources.js";
 import { REFUSAL_CAUSE } from "./refusal.js";
-import { OUTSIDE_ACTION } from "./vocabularies.js";
+import { OUTSIDE_ACTION, type TOutsideAction } from "./vocabularies.js";
 import { recordChange } from "../steps/domains/contract.js";
 import { declareSteps, PROCESS_GRANT } from "../steps/domains/stepper.js";
 import { refusalOf } from "../test/refusals.js";
@@ -164,12 +164,20 @@ describe("whether a step is a read", () => {
 		expect(outlivesFeature(new Haibun().steps.atStore), "a named store, such as an archive's file, outlives the feature").toBe(true);
 	});
 
-	it("ends with its feature where it reads the page of a browser it starts, or reports to actuality's log, and not where it checks the environment", () => {
+	it("ends with its feature where it changes nothing, as a read of the page of a browser it starts or a check of the environment doesn't, or reports to actuality's log", () => {
 		const childProcess = [PROCESS_GRANT.childProcess];
 		const ends = [OUTSIDE_ACTION.read, OUTSIDE_ACTION.inform, OUTSIDE_ACTION.check].map((actionType) =>
 			outlivesFeature({ contract: { actionType, changes: [] }, processGrants: childProcess }),
 		);
-		expect(ends, "a check's verdict rests on the environment, which the store doesn't record").toEqual([false, false, true]);
+		expect(ends).toEqual([false, false, false]);
+	});
+
+	it("is called, recorded and proven under the same rules whether or not what it does outlives its feature", () => {
+		const gates = (actionType: TOutsideAction) => {
+			const step = { contract: { actionType, changes: [] } };
+			return [isRead(step), isSafe(step), leavesRecord(step), requiredAction("Pool", "drain", step)];
+		};
+		for (const outlives of [OUTSIDE_ACTION.create, OUTSIDE_ACTION.send, OUTSIDE_ACTION.update]) expect(gates(OUTSIDE_ACTION.control)).toEqual(gates(outlives));
 	});
 });
 
