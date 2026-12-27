@@ -9,7 +9,7 @@ import type { TCluster } from "@haibun/core/lib/quad-types.js";
 import type { TGraphPresenter } from "../../ports.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
-import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
+import { SETTINGS_GROUP, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import type { ShuColumnPane } from "../../components/shu-column-pane.js";
 import { SETTINGS_GROUP_NAMES } from "./view-head.js";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
@@ -77,6 +77,31 @@ test("keeps every control of the head and the graph below it in place while the 
 	expect(await mounted.page.locator(`${VIEW} #polymorphic-step`).textContent(), "the graph states its latest step").toBe(STEP_LINE);
 	expect(await placed()).toEqual(before);
 	expect(mounted.errors()).toEqual([]);
+});
+
+test("opens the filter, whose limit shows them, from what the graph states it omits", { timeout: 90_000 }, async () => {
+	await show(MANY, [cluster("Email", MANY_IDS, 12_345, {})], "12345 records omitted");
+	const limit = mounted.page.locator(`${VIEW} ${concernSelector({ concern: SHU_CONCERNS["graph-filter-limit"] })}`);
+	expect(await limit.isVisible(), "the filter is closed").toBe(false);
+	await mounted.page.locator(`${VIEW} ${concernSelector({ concern: SHU_CONCERNS["polymorphic-omitted"] })}`).click();
+	await limit.waitFor({ state: "visible" });
+	await limit.press("End");
+	expect(await limit.getAttribute("aria-valuetext"), "the limit reaches the class's count").toBe(String(MANY_IDS.length + 12_345));
+	await mounted.page.locator(`${VIEW} ${concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: SETTINGS_GROUP.filters })}`).click();
+});
+
+test("states no record of a type the reader hid as omitted, since a higher limit wouldn't show it", { timeout: 90_000 }, async () => {
+	const visibility = (visible: boolean) =>
+		mounted.page.evaluate(
+			({ view, type, on }) =>
+				(document.querySelector(`${view} shu-graph-filter`) as unknown as { setTypeVisibility(types: readonly string[], visible: boolean): void }).setTypeVisibility([type], on),
+			{ view: VIEW, type: "Note", on: visible },
+		);
+	const notes: TQuadFed[] = [{ subject: "n-1", namedGraph: "Note", predicate: "name", object: "n-1", timestamp: 0, accessLevel: Access.private }];
+	await show([...FEW, ...notes], [cluster("Email", ["e-1", "e-2"], 3, {}), cluster("Note", ["n-1"], 40, {})], "43 records omitted");
+	await visibility(false);
+	await mounted.page.waitForFunction((view) => document.querySelector(`${view} #polymorphic-counts`)?.textContent.startsWith("3 records omitted"), VIEW, { timeout: 10_000 });
+	await visibility(true);
 });
 
 test("shows a short latest step whole on the status line, where the counts give way to it", { timeout: 90_000 }, async () => {

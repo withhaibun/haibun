@@ -304,6 +304,18 @@ describe("RepaintController", () => {
 		]);
 	});
 
+	it("is pending from the start of a read a reader waits for until it ends, between its parts too, whatever else is drawn meanwhile", async () => {
+		const { ctl, log } = repaintOf();
+		ctl.awaitRead();
+		expect([ctl.pending, log]).toEqual([true, ["busy:true"]]);
+		await ctl.drawPart();
+		expect(ctl.pending, "between two parts").toBe(true);
+		ctl.endRead();
+		expect(ctl.pending, "a batch of the stream is drawn").toBe(true);
+		ctl.readEnded();
+		expect(ctl.pending).toBe(false);
+	});
+
 	it("draws the parts of a read where their nodes are seeded, without a welcome, and places them once the read has ended", async () => {
 		const { ctl, log, setHash, setInput } = repaintOf();
 		await ctl.drawPart();

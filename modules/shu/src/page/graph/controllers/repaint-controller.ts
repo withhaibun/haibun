@@ -85,6 +85,8 @@ export class RepaintController {
 	#repainting = false;
 	/** Whether what the scene shows is a part of a read in progress. */
 	#reading = false;
+	/** Whether a read that the reader waits for is under way. */
+	#awaitsRead = false;
 	/** The nodes drawn where they were seeded, which the first repaint after the read places. */
 	readonly #seeded = new Set<string>();
 	/** What waits for the part it gave to be drawn. */
@@ -92,10 +94,10 @@ export class RepaintController {
 
 	constructor(private readonly deps: TRepaintDeps) {}
 
-	/** Whether a repaint or a relayout is scheduled or under way. A scheduled repaint for data that the graph doesn't show leaves the picture as it is, so nothing waits for it: actuality's own
+	/** Whether a read the reader waits for, a repaint or a relayout is scheduled or under way. A scheduled repaint for data that the graph doesn't show leaves the picture as it is, so nothing waits for it: actuality's own
 	 *  records arrive for as long as it runs. */
 	get pending(): boolean {
-		return this.#repainting || this.#dataShown || this.#layoutTimer !== undefined;
+		return this.#awaitsRead || this.#repainting || this.#dataShown || this.#layoutTimer !== undefined;
 	}
 
 	/** Whether a layout change is chosen and not drawn yet, so the picture is still the one before it. A change whose placement failed stays so until the graph is laid out again. */
@@ -116,6 +118,17 @@ export class RepaintController {
 	/** Whether the scene shows nodes of a read in parts that aren't placed yet. */
 	get unplaced(): boolean {
 		return this.#seeded.size > 0;
+	}
+
+	/** A read that the reader waits for has started, so what the scene shows changes until `readEnded`, whatever else is drawn meanwhile. */
+	awaitRead(): void {
+		this.#awaitsRead = true;
+		this.deps.busy(true);
+	}
+
+	/** The read that the reader waited for has ended, whether or not it returned records. */
+	readEnded(): void {
+		this.#awaitsRead = false;
 	}
 
 	/** Repaints for a part of a read in progress, and resolves once the part is drawn. */

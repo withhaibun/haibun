@@ -79,6 +79,9 @@ export const optionPart = (selected: boolean, id?: string): DirectiveResult =>
 export const scrollbarPart = (max: number, now: number): DirectiveResult =>
 	accessibleAttributes({ role: "scrollbar", "aria-orientation": "vertical", "aria-valuemin": "0", "aria-valuemax": String(max), "aria-valuenow": String(now) });
 
+/** States the value of a range control as `text`, where the control's number is a place among the values it offers. */
+export const valuedAs = (text: string): DirectiveResult => accessibleAttributes({ "aria-valuetext": text });
+
 /** Hides its element from assistive technology: a decorative mark beside text that states the same, or a placeholder. */
 export const decorative = (): DirectiveResult => accessibleAttributes({ "aria-hidden": "true" });
 

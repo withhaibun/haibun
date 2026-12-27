@@ -27,8 +27,8 @@ import {
 	sceneUnoffered,
 	unsavableLevelRefusal,
 	viewNotOnPageRefusal,
+	SCENE_PER_TYPE_LIMIT,
 } from "./scenes-controller.js";
-import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { clearStoredFields } from "../../../test/setup.js";
 import { FORCE_LAYOUT, SceneLayout, type TLayoutOptions } from "../../../test/scene-layout.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -223,7 +223,7 @@ describe("the actuality scene every deployment with step records has", () => {
 		expect(scene?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]).toEqual({ viewType: "spine", nodeLabels: false, edgeLabels: false });
 		expect(scene?.state[SHU_TAG.GRAPH_FILTER]).toEqual({
 			overrides: { Body: false, Email: false, Fact: true, LogMessage: true, Note: true, Principal: true, RunArtifact: true, SeqPath: true },
-			perTypeLimit: MAX_PER_TYPE_LIMIT,
+			perTypeLimit: SCENE_PER_TYPE_LIMIT,
 		});
 	});
 });
@@ -415,7 +415,7 @@ describe("the proof scene every deployment whose records conform to tests has", 
 		const conforming = "conformsTo some TestCase";
 		expect(builtInScenes().find((s) => s.id === BUILT_IN_SCENE.proof)?.state[SHU_TAG.GRAPH_FILTER]).toMatchObject({
 			queries: { Action: `${conforming} or inverse requires some ${conforming}` },
-			perTypeLimit: MAX_PER_TYPE_LIMIT,
+			perTypeLimit: SCENE_PER_TYPE_LIMIT,
 		});
 		expect(provedSetOf("Section"), "a type without an edge to a test has no such set").toBeUndefined();
 	});

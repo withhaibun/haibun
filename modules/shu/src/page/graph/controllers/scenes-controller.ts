@@ -24,10 +24,14 @@ import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.
 import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW, type ViewType } from "../domains/views.js";
-import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { anyOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import { typesOfGroups } from "../derivations/graph-filter.js";
 import { UNFINISHED_STATUSES } from "@haibun/core/lib/domains/action-status.js";
+
+// C-DECISION: a scene that a reader hasn't changed reads more of each class than the default, since a timeline of a hundred steps says little, and less than a page
+// draws, since it opens before the reader has asked for a size.
+/** The records per class of a scene whose types are read in order or by query. */
+export const SCENE_PER_TYPE_LIMIT = 1_000;
 
 /** An element whose options a scene states. */
 export type TSceneView = Element & Pick<ShuElement<never>, "captureSceneState" | "applySceneState" | "checkSceneState" | "showsChoices" | "returnToChoices" | "savedChoices">;
@@ -261,7 +265,7 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 		reach: { out: () => true, into: [SPINE.partOf, LinkRelations.WAS_GENERATED_BY, LinkRelations.WAS_STATED_BY] },
 		state: (types) => ({
 			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: false, edgeLabels: false },
-			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), perTypeLimit: MAX_PER_TYPE_LIMIT },
+			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), perTypeLimit: SCENE_PER_TYPE_LIMIT },
 		}),
 	},
 	// A task is a type outside the hidden groups that orders itself after another, or states a start, an end and a status; where none does,
@@ -278,7 +282,7 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 			const sections = partOf === undefined ? {} : { grouped: true, groupBy: partOf };
 			return {
 				[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, monochrome: true, ...sections },
-				[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: setsOf(types, workingSetOf), perTypeLimit: MAX_PER_TYPE_LIMIT },
+				[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: setsOf(types, workingSetOf), perTypeLimit: SCENE_PER_TYPE_LIMIT },
 			};
 		},
 	},
@@ -295,7 +299,7 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 		reach: { out: (_edge, rel) => rel !== undefined && PROOF_REACH.some((reached) => isSubPropertyOf(rel, reached)), kindOf: EARL_TEST_CRITERION },
 		state: (types) => ({
 			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, prune: true },
-			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: setsOf(types, provedSetOf), perTypeLimit: MAX_PER_TYPE_LIMIT },
+			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: setsOf(types, provedSetOf), perTypeLimit: SCENE_PER_TYPE_LIMIT },
 		}),
 	},
 };

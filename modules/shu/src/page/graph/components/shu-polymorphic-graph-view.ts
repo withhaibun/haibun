@@ -122,9 +122,11 @@ const FISHEYE_CSS = `
 	shu-polymorphic-graph-view .view-status { width: 100%; min-width: 0; display: flex; align-items: center; gap: var(--shu-space-2); min-height: calc(1lh + 2 * var(--shu-space-1)); white-space: nowrap; }
 	shu-polymorphic-graph-view .view-status > * { overflow: hidden; text-overflow: ellipsis; }
 	shu-polymorphic-graph-view #polymorphic-counts, shu-polymorphic-graph-view #polymorphic-no-adapter { flex: 1 1 0; min-width: 0; color: var(--shu-fg-muted); }
-	shu-polymorphic-graph-view details#polymorphic-counts { position: relative; overflow: visible; }
-	shu-polymorphic-graph-view details#polymorphic-counts > summary { overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-	shu-polymorphic-graph-view details#polymorphic-counts > .counts-rest {
+	shu-polymorphic-graph-view #polymorphic-counts { display: flex; gap: var(--shu-space-2); overflow: visible; }
+	shu-polymorphic-graph-view #polymorphic-counts > button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0; border: none; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; user-select: text; }
+	shu-polymorphic-graph-view #polymorphic-counts > details { flex: 1 1 0; min-width: 0; position: relative; }
+	shu-polymorphic-graph-view #polymorphic-counts summary { overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+	shu-polymorphic-graph-view #polymorphic-counts .counts-rest {
 		position: absolute; top: 100%; left: 0; z-index: 2; white-space: normal; background: var(--shu-bg); border: 1px solid var(--shu-border);
 		border-radius: var(--shu-radius); padding: var(--shu-space-1) var(--shu-space-2);
 	}
@@ -474,7 +476,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	 *  so a record revealed before it is drawn only where the scene selects it. */
 	applyScene(state: TSceneState): void {
 		const { [TIME_CURSOR_KEY]: cursor, ...views } = state;
-		if (!this.usesExternalData && this.data.release()) void this.snapshot.refresh();
+		if (!this.usesExternalData && this.data.release()) void this.readShown();
 		this.#settingOptions = true;
 		try {
 			applyScene(this.#sceneViews, views);
@@ -628,14 +630,16 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (this.state.openSettings === "scenes" && !this.usesExternalData) void this.#scenes.refresh();
 	}
 
-	/** The graph's counts on its status line: what it omits, or its nodes where it omits nothing, and the rest of its counts in a disclosure
-	 *  the reader opens, so the line stays one line high and leads with what a reader weighs a drawing by. */
+	/** The graph's counts on its status line: what it omits, as the control that opens the filter, whose limit and queries show those records; its nodes; and the
+	 *  rest of its counts in a disclosure the reader opens, so the line stays one line high and leads with what a reader weighs a drawing by. */
 	#countsTpl(drawing: string): TemplateResult {
 		const counts = this.counts;
 		if (counts === null) return html`<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]}></span>`;
-		const { lead, rest } = statedCountParts(counts, this.state.prune, this.#access, this.readInParts);
-		return html`<details id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${drawing}
-			><summary>${lead}</summary><span class="counts-rest">${rest.join(" · ")}</span></details
+		const { omitted, lead, rest } = statedCountParts(counts, this.state.prune, this.#access, this.readInParts);
+		return html`<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${drawing}
+			>${omitted === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["polymorphic-omitted"]} title="Raise the records per class or narrow the query in the filter" @click=${() => this.openGroup("filters")}>${omitted}</button>`}<details
+				><summary>${lead}</summary><span class="counts-rest">${rest.join(" · ")}</span></details
+			></span
 		>`;
 	}
 
@@ -1108,7 +1112,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		else offered.press(write);
 		const outcome = await written;
 		this.rescheduleRefusal = outcome === undefined || outcome.ok ? null : noteReadAgain(outcome.refusal, () => void this.applyReschedule(updates));
-		await this.snapshot.refresh();
+		await this.readShown();
 		this.scene?.flushRepaint();
 		this.requestUpdate();
 	}

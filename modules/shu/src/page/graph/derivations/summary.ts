@@ -92,32 +92,35 @@ export function visibleGraphLd(
 	};
 }
 
-/** What the status line states of what the graph shows, as the part it leads with and the rest: while its read is in progress it leads with how many
- *  records it has read, and then with what the graph omits, since a
- *  reader weighs a drawing by what it leaves out, or with its nodes where it omits nothing; the rest is the references among its nodes
+/** What the status line states of what the graph shows: what the graph omits, where it does, since a reader weighs a drawing by what it leaves out; the part
+ *  it leads with, which is how many records it has read while its read is in progress, and then its nodes; and the rest, which is its nodes during a read, the references among its nodes
  *  that the store doesn't hold, its edges and their types, how many of its edges the group boxes draw, the nodes that prune removes where
  *  prune is set, and the access of its records, once for the graph. */
-export function statedCountParts(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope, reading?: TReadSoFar): { lead: string; rest: string[] } {
+export function statedCountParts(
+	c: GraphSceneChangedDetail["counts"],
+	prune: boolean,
+	access: TAccessScope,
+	reading?: TReadSoFar,
+): { omitted?: string; lead: string; rest: string[] } {
 	const nodes = `${c.nodes} nodes`;
-	const omits = c.omitted.total > 0;
 	const references = c.references > 0 ? [`${c.references} ${c.references === 1 ? "reference" : "references"}`] : [];
 	const levels = accessScopeText(access);
 	const rest = [
-		...(omits ? [nodes] : []),
+		...(reading === undefined ? [] : [nodes]),
 		...references,
 		`${c.edges} edges (${c.relTypes} ${c.relTypes === 1 ? "type" : "types"})`,
 		...(c.asGroups > 0 ? [`${c.asGroups} drawn as groups`] : []),
 		...(prune ? [`${c.pruned} pruned`] : []),
 		...(levels === "" ? [] : [levels]),
 	];
-	if (reading !== undefined) return { lead: `${statedRecords(counted(reading.of), reading.read)} read`, rest: omits ? rest : [nodes, ...rest] };
-	return { lead: omits ? `${statedRecords(c.omitted)} omitted` : nodes, rest };
+	if (reading !== undefined) return { lead: `${statedRecords(counted(reading.of), reading.read)} read`, rest };
+	return { ...(c.omitted.total > 0 ? { omitted: `${statedRecords(c.omitted)} omitted` } : {}), lead: nodes, rest };
 }
 
-/** The status line's counts as one line, the part it leads with first. */
+/** The status line's counts as one line, what the graph omits first. */
 export function statedCounts(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope, reading?: TReadSoFar): string {
-	const { lead, rest } = statedCountParts(c, prune, access, reading);
-	return [lead, ...rest].join(" · ");
+	const { omitted, lead, rest } = statedCountParts(c, prune, access, reading);
+	return [...(omitted === undefined ? [] : [omitted]), lead, ...rest].join(" · ");
 }
 
 /** What the graph's status line states of its drawing: where the browser hands the renderer no adapter, what the browser lacks, since

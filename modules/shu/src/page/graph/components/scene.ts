@@ -783,6 +783,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.repainter.scheduleData(change !== "unshown");
 	}
 
+	/** States whether a read that the reader waits for is under way: the graph isn't at rest until it has ended and what it read is drawn. */
+	readUnderWay(underWay: boolean): void {
+		if (underWay) this.repainter.awaitRead();
+		else this.repainter.readEnded();
+	}
+
 	/** Draws a part of a read in progress beside the parts before it, and resolves once it is drawn. The model the host sets once the read has ended is placed. */
 	drawPart(model: GraphSceneModel): Promise<void> {
 		this.takeModel(model);
@@ -1547,7 +1553,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  refreshes this scene's own axis-legend chrome. */
 	private emitSceneChanged(): void {
 		const links = this.currentLinks;
-		const left = this.model.clusters.map(omittedOf);
+		const hidden = new Set(this.model.hiddenGraphs);
+		// A higher limit doesn't show a record of a type the reader hid, so none is stated as omitted.
+		const left = this.model.clusters.filter(({ type }) => !hidden.has(type)).map(omittedOf);
 		const omitted = { total: left.reduce((sum, c) => sum + c.total, 0), saturated: left.some((c) => c.saturated) };
 		const relTypes = new Set(links.map((l) => l.predicate)).size;
 		// Building the visible model sets the prune count, so the count matches the nodes drawn.

@@ -21,7 +21,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
-import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
+import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
 import { joinedTaskStates, readSoFar, type TReadSoFar } from "../derivations/snapshot-parts.js";
 import { graphDrawing } from "../controllers/drawing-controller.js";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots } from "../controllers/graph-data-controller.js";
@@ -337,14 +337,9 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			this.commitOverrides();
 		}) as EventListener);
 		this.autoListen(this, SHU_EVENT.GRAPH_CLUSTER_EXPAND, (() => {
-			// Raise the sample toward the SAME ceiling the filter slider expresses, never silently past it. The filter
-			// owns the limit: raising it there persists the value and its dispatch drives the one refetch path a slider
-			// change takes.
-			const nextLimit = Math.min(MAX_PER_TYPE_LIMIT, Math.max(this.cgState.perTypeLimit * 2, this.cgState.perTypeLimit + 100));
-			if (nextLimit === this.cgState.perTypeLimit) return;
 			const filter = this.filterEl;
 			if (!filter) throw new Error(`<${this.localName}> has no graph filter, so the sample limit can't be raised`);
-			filter.raiseLimitTo(nextLimit);
+			filter.raiseLimit();
 		}) as EventListener);
 
 		// One persistence source for the overrides + limit across every clustered view: the embedded <shu-graph-filter>,
@@ -368,7 +363,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		await this.openScenes();
 		this.connecting = false;
 		this.#readsEveryType = true;
-		await this.snapshot.refresh();
+		await this.readShown();
 
 		if (left.aborted || this.hasAttribute(SHU_ATTR.SNAPSHOT_TIME)) return; // snapshot mode: one fetch, without live updates
 
@@ -447,7 +442,13 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		this.setGraphState({ hiddenGraphs: this.computeHiddenGraphs() });
 		// An external host's graph is all there is: the view draws it again, and doesn't read from the store.
 		if (this.usesExternalData) this.onGraphData();
-		else void this.snapshot.refresh();
+		else void this.readShown();
+	}
+
+	/** Reads what the reader chose to be shown, and states the graph as changing until the read has ended. */
+	protected async readShown(): Promise<void> {
+		this.scene?.readUnderWay(true);
+		await this.snapshot.refresh();
 	}
 
 	/** The types a read of the visible ones names, or undefined where none is known. */
@@ -498,13 +499,17 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		(read) => {
 			const partly = this.readInParts !== undefined;
 			this.readInParts = undefined;
-			if (!read.ok) return partly ? this.onGraphData() : undefined; // the parts that were read before it failed are placed
-			if (this.#readsEveryType) this.knownClusters = new Map();
-			this.#readsEveryType = false;
-			this.taskStatesRead = read.value.taskStates;
-			// The snapshot keeps the records a reader revealed. A later selection of one reads its neighborhood again, which can have changed since.
-			this.fetchedSubjects.clear();
-			this.#draw(read.value);
+			if (!read.ok) {
+				if (partly) this.onGraphData(); // the parts that were read before it failed are placed
+			} else {
+				if (this.#readsEveryType) this.knownClusters = new Map();
+				this.#readsEveryType = false;
+				this.taskStatesRead = read.value.taskStates;
+				// The snapshot keeps the records a reader revealed. A later selection of one reads its neighborhood again, which can have changed since.
+				this.fetchedSubjects.clear();
+				this.#draw(read.value);
+			}
+			this.scene?.readUnderWay(false);
 		},
 		() => this.takesWindow,
 	);

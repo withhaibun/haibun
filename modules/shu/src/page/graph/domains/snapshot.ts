@@ -9,8 +9,6 @@ import { TaskStatesReadSchema, type TTaskStatesRead } from "@haibun/core/lib/rec
 
 /** The per-type sample a snapshot reads where a view hasn't chosen one, and the first part of a larger one. */
 export const DEFAULT_PER_TYPE_LIMIT = 100;
-/** Ceiling for the per-type sample, everywhere the limit can be set (the filter slider AND the +N-more cluster expand), so a path can't silently inflate the limit past what the slider expresses. */
-export const MAX_PER_TYPE_LIMIT = 1000;
 
 // C-DECISION: a part holds what a page parses, merges and draws within a tenth of a second, so a reader's act is answered between two parts.
 /** The most records, of every type together, in a part of a snapshot after its first. */

@@ -42,6 +42,7 @@ vi.mock("./scene.js", async () => {
 			"arrangeModel",
 			"fitGraph",
 			"flushRepaint",
+			"readUnderWay",
 			"setCellCounts",
 			"setModel",
 			"setPreview",

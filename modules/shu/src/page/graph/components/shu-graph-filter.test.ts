@@ -8,6 +8,7 @@ import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/re
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import "./shu-graph-filter.js";
+import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import type { ShuGraphFilter } from "./shu-graph-filter.js";
 import { MAIN_GRAPH_SCOPE, persistingUnder, provideGraphScope } from "../controllers/graph-scope.js";
 import { pagePreferences } from "../../browser/root.js";
@@ -20,7 +21,6 @@ import type { TSelectOption } from "../../derivations/catalog.js";
 import { INSTANCE_OF } from "../../../domains/ontology.js";
 import { FILTER_TERM, type TTerm } from "../../../domains/filter-terms.js";
 import { COUNT_CEILING, statedTotal } from "@haibun/core/lib/domains/hypermedia.js";
-import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -507,13 +507,23 @@ describe("a type chip's count", () => {
 });
 
 describe("the records per class control's offered values", () => {
-	// A class of 31 records needs a setting of 31 to draw whole: a step of 10 offered 30 and 40, and the reader who wanted
-	// the class whole had no value to choose. The ceiling stays the view's own, which the +N-more expand shares.
-	it("offers a class's exact count in single steps, up to the view's own ceiling", async () => {
-		const el = await mount(false);
+	beforeEach(() => pagePreferences().forget(SHU_TAG.GRAPH_FILTER, MAIN_GRAPH_SCOPE));
+
+	// A class of 31 records needs a setting of 31 to draw whole, so the control offers each class's own count among its round numbers.
+	it("offers a class's exact count, states the limit it stands at, and reports the one a reader chooses", async () => {
+		const el = await mount(false, new Map([["Email", { ...cluster("Email"), totalCount: 31_000 }]]));
 		const limit = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-limit"])) as HTMLInputElement;
-		expect(limit).not.toBeNull();
-		expect(Number(limit.getAttribute("step")), "the control offers a class's exact count, not only multiples of ten").toBe(1);
-		expect(Number(limit.getAttribute("max")), "the highest value the control offers is the ceiling the view expands toward").toBe(MAX_PER_TYPE_LIMIT);
+		expect(limit.getAttribute("aria-valuetext"), "the default").toBe(String(DEFAULT_PER_TYPE_LIMIT));
+		limit.value = limit.max;
+		limit.dispatchEvent(new Event("change"));
+		expect(el.report.perTypeLimit, "the end of the control draws the whole class").toBe(31_000);
+	});
+	it("raises the limit to one the control offers, and no further than the largest class", async () => {
+		const el = await mount(false, new Map([["Email", { ...cluster("Email"), totalCount: 230 }]]));
+		el.raiseLimit();
+		expect(el.report.perTypeLimit).toBe(200);
+		await el.updateComplete;
+		el.raiseLimit();
+		expect(el.report.perTypeLimit).toBe(230);
 	});
 });

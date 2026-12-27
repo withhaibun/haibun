@@ -26,7 +26,8 @@ import { shuBaseStyles, FIELD_ROW_CLASS, SHU_ACCENT_CONTROL_CSS } from "../../co
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 
-import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
+import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
+import { limitStops, raisedLimit } from "../derivations/limit-stops.js";
 import { colorForType } from "../derivations/type-colors.js";
 import { readStoredFields } from "../../controllers/setting-controller.js";
 import { catalog, hasUsableSelectValues, setSelectValues } from "../../controllers/catalog-controller.js";
@@ -34,7 +35,7 @@ import { projectFilterClusters, offeredTypes, type TGroupChip, subjectScopedOver
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { FILTER_TERM, predicateTerm } from "../../../domains/filter-terms.js";
-import { decorative, descriptionOf, labelledAs, roleOf } from "../../components/accessible-attributes.js";
+import { decorative, descriptionOf, labelledAs, roleOf, valuedAs } from "../../components/accessible-attributes.js";
 import {
 	expressionLabel,
 	subSearchSelects,
@@ -56,8 +57,8 @@ import "../../components/shu-field.js";
 import type { TChip, TChipControls } from "../../components/shu-chip-group.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { pageWindowStated } from "../../controllers/page-window-controller.js";
+import { itemAt } from "@haibun/core/lib/util/item-at.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
-import { clamp } from "../../derivations/layout.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 
 /** The filter's sub-search controls of `type`: keyed by the type, a hyphen and the field, since one group's panel holds several types', and
@@ -296,8 +297,10 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		return projectFilterClusters({ knownClusters: this.knownClusters, allQuads: this.quads, visibleQuads, timeCursor: this.#inWindow ? null : this.#timeline.cursor });
 	}
 
-	private clampLimit(raw: string): number {
-		return clamp(Math.round(parseInt(raw, 10)), 1, MAX_PER_TYPE_LIMIT);
+	/** The limits the control offers, in order. The control's value is the place of one of them. */
+	#limits: readonly number[] = limitStops([], DEFAULT_PER_TYPE_LIMIT);
+	#limitAt(e: Event): number {
+		return itemAt(this.#limits, (e.target as HTMLInputElement).valueAsNumber);
 	}
 
 	/** A host slotting its options after this filter first rendered, re-render, so the settings row appears with them.
@@ -307,18 +310,20 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 
 	/** Track the drag so the value label follows the handle; the refetch waits for the release (onLimitChange). */
 	private onLimitInput = (e: Event): void => {
-		this.setState({ perTypeLimit: this.clampLimit((e.target as HTMLInputElement).value) });
+		this.setState({ perTypeLimit: this.#limitAt(e) });
 	};
 
 	private onLimitChange = (e: Event): void => {
-		this.setState({ perTypeLimit: this.clampLimit((e.target as HTMLInputElement).value) });
+		this.setState({ perTypeLimit: this.#limitAt(e) });
 		this.dispatchChange();
 	};
 
-	/** A host-driven raise (the +N-more cluster expand) takes the SAME change path a slider release takes:
+	/** Raises the limit to one the control offers, as the expansion of a `+N more` cluster does, by the path a release of the control takes:
 	 *  the filter owns the limit, persists it, and its dispatch drives the host's one refetch handler. */
-	raiseLimitTo(perTypeLimit: number): void {
-		this.setState({ perTypeLimit: clamp(perTypeLimit, 1, MAX_PER_TYPE_LIMIT) });
+	raiseLimit(): void {
+		const perTypeLimit = raisedLimit(this.#limits, this.state.perTypeLimit);
+		if (perTypeLimit === this.state.perTypeLimit) return;
+		this.setState({ perTypeLimit });
 		this.dispatchChange();
 	}
 
@@ -455,6 +460,10 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		});
 		if (this.state.showControls) this.loadSubSearchValues(offered.drawn);
 		const queried = Object.keys(this.state.queries).length > 0;
+		this.#limits = limitStops(
+			clusters.filter(({ type }) => !hiddenTypes.has(type)).map(({ totalCount }) => totalCount),
+			this.state.perTypeLimit,
+		);
 		// Every control of a row of controls, keyed as `FILTER_ROW_CONTROLS` names it: the row's declaration alone states the order a reader reads them in.
 		const control: Record<string, TemplateResult> = {
 			words: html`<shu-field label="words">
@@ -467,7 +476,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 				<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />
 			</shu-field>`,
 			perTypeLimit: html`<shu-field label=${FILTER_TERM.perTypeLimit.label} term=${FILTER_TERM.perTypeLimit.iri}>
-				<input type="range" data-concern=${SHU_CONCERNS["graph-filter-limit"]} min="10" max=${MAX_PER_TYPE_LIMIT} step="1" .value=${String(this.state.perTypeLimit)} @input=${this.onLimitInput} @change=${this.onLimitChange} />
+				<input type="range" data-concern=${SHU_CONCERNS["graph-filter-limit"]} min="0" max=${this.#limits.length - 1} step="1" ${valuedAs(String(this.state.perTypeLimit))} .value=${String(this.#limits.indexOf(this.state.perTypeLimit))} @input=${this.onLimitInput} @change=${this.onLimitChange} />
 				<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-limit-value"]}>${this.state.perTypeLimit}</span>
 			</shu-field>`,
 			quads: html`<span class="quad-count" title=${FILTER_TERM.quads.iri} ${descriptionOf(FILTER_TERM.quads.iri)}>${visibleQuads.length} ${FILTER_TERM.quads.label}</span>`,

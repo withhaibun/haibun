@@ -62,6 +62,7 @@ class DrawnView extends ReadsView {
 	readonly given: Array<"arrange" | "hold" | "unshown" | null> = [];
 	readonly #scene = {
 		setModel: (_: GraphSceneModel, change: "hold" | "unshown" | null) => void this.given.push(change),
+		readUnderWay: () => undefined,
 		arrangeModel: () => void this.given.push("arrange"),
 		setSelectedSubject: () => undefined,
 	};

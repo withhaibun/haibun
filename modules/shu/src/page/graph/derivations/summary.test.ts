@@ -113,10 +113,11 @@ describe("what the status line states of what the graph shows", () => {
 		expect(statedCounts({ ...counts, asGroups: 2 }, false, accessScope([]))).toBe("4 nodes · 3 edges (2 types) · 2 drawn as groups");
 	});
 
-	it("leads with what the graph omits, and with its nodes where it omits nothing", () => {
+	it("states what the graph omits before its nodes", () => {
 		expect(statedCountParts({ ...counts, omitted: { total: 3, saturated: false } }, false, accessScope([]))).toEqual({
-			lead: "3 records omitted",
-			rest: ["4 nodes", "3 edges (2 types)"],
+			omitted: "3 records omitted",
+			lead: "4 nodes",
+			rest: ["3 edges (2 types)"],
 		});
 		expect(statedCountParts(counts, false, accessScope([]))).toEqual({ lead: "4 nodes", rest: ["3 edges (2 types)"] });
 	});
