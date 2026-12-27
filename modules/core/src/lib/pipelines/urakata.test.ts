@@ -16,6 +16,7 @@ import { actionsToReadAndWrite, EVERY_ACTION, NamedActionSchema, readAction, wri
 import { Access, AccessQuery, LinkRelations, SEQ_PATH_LABEL } from "../domains/resources.js";
 import { RECORDED_STATUS } from "../domains/protocol.js";
 import { itemAt } from "../domains/item-at.js";
+import { StoreClosingError } from "../domains/store-closing.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { urakataTaskDomainDefinition } from "../domains/urakata.js";
@@ -273,6 +274,25 @@ describe("UrakataRegistry", () => {
 		expect(calls).toBeGreaterThan(1);
 		expect(registry.get(u.id).errorCount).toBe(calls);
 		expect(reported).toEqual([{ id: "bad", message: "boom" }]);
+	});
+
+	it("ends the ticks of a task whose tick a closing store refuses, and neither counts nor reports the refusal, since the task didn't fail", async () => {
+		const failed = vi.fn();
+		const world = getDefaultWorld();
+		const due: (() => void)[] = [];
+		world.clock = { ...world.clock, after: (_, run) => (due.push(run), () => undefined) };
+		const [warned, registry] = [vi.spyOn(world.eventLogger, "warn"), new UrakataRegistry(world, reporting(failed))];
+		const tick = vi.fn(() => Promise.reject(new Error("the read failed", { cause: new StoreClosingError("a read") })));
+		registry.register({ needs: [], id: "reads", targetCollection: TICKED, description: "reads the store on every tick", intervalMs: 1, tick });
+		itemAt(due, 0)();
+		await new Promise((ran) => setImmediate(ran));
+		expect(tick).toHaveBeenCalledTimes(1);
+		expect(due, "no tick is due after it").toHaveLength(1);
+		expect(registry.get("reads").errorCount).toBe(0);
+		expect(failed).not.toHaveBeenCalled();
+		expect(warned).not.toHaveBeenCalled();
+		await registry.stop("reads");
+		expect(registry.get("reads").actionStatus).toBe(RECORDED_STATUS.stopped);
 	});
 
 	it("reports a task that succeeds after failing ticks once, with how many failed", async () => {

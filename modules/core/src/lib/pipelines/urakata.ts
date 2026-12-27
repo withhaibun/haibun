@@ -13,6 +13,7 @@
  *     there as an activity of its starter's, in which each tick runs, so a record a tick writes names who wrote it.
  *   - reports a task's failing ticks once as they start failing, with the first error, and once as a tick succeeds again,
  *     with how many failed. UrakataStepper's reporter logs the start as a step.failure warning.
+ *   - ends a ticker's ticks at the first one that a closing store refuses, which isn't a failure of the ticker.
  *
  * UrakataStepper calls stopAll() on endFeature(shouldClose). A ticker's timer doesn't hold the
  * process open unless the ticker sets keepAlive.
@@ -26,6 +27,7 @@
  */
 
 import { allocateSyntheticSeqPath } from "../domains/host-id.js";
+import { isStoreClosing } from "../domains/store-closing.js";
 import { releaseSeqPaths } from "../actuality/pipelines/step-dispatch.js";
 import { callConfinement, inCall, inStep, runAsTaken, runInCall, startedCall, turnBound, turnTaken, type TCallContext } from "../domains/capability-context.js";
 import { capabilityAllows } from "../domains/actions.js";
@@ -237,6 +239,11 @@ export class UrakataRegistry implements IUrakataRegistry {
 					if (!controller.signal.aborted) this.tickHeld(urakata, tickSeqPath);
 				} catch (err) {
 					if (stopped && controller.signal.aborted) return;
+					// A store closes as its instance or its feature ends, so a tick that it refuses ends the ticks and isn't a failure of the ticker.
+					if (isStoreClosing(err)) {
+						stopped = true;
+						return;
+					}
 					this.tickFailed(urakata, tickSeqPath, err instanceof Error ? err : new Error(String(err)));
 				} finally {
 					taken = turnOfAll([taken, turnTaken(tick)]);
