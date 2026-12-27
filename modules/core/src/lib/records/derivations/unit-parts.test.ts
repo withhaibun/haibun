@@ -432,7 +432,12 @@ describe("a record that its fields identify", () => {
 
 describe("a part's changed fields", () => {
 	it("are the fields whose values differ from what the store holds, and a null where the store holds a value", () => {
-		const kept = partDeclarationOf({ id: "id", schema: z.object({ id: z.string(), content: z.string(), stale: z.string().optional(), kept: z.number() }), edges: {} });
+		const kept = partDeclarationOf({
+			id: "id",
+			identity: MADE_HERE,
+			schema: z.object({ id: z.string(), content: z.string(), stale: z.string().optional(), kept: z.number() }),
+			edges: {},
+		});
 		const stated = unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": BODY, id: "b2", content: "new", stale: null, kept: 1 }, undefined, () => kept, undefined);
 		const [part] = leveledUnit(stated, SERVED_LEVELS, () => undefined).parts;
 		if (part === undefined) throw new Error("the unit holds its record's part");

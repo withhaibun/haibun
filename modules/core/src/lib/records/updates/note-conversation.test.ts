@@ -23,7 +23,8 @@ describe("the update of the notes whose schema states their conversation", () =>
 			accessLevel: Access.private,
 			[LinkRelations.CONTEXT.rel]: "n1",
 		};
-		expect(next(held)).toEqual(held);
-		expect(NoteSchema.parse(next(held))[LinkRelations.CONTEXT.rel]).toBe("n1");
+		const updated = next(held, [], () => false);
+		expect(updated).toEqual(held);
+		expect(NoteSchema.parse(updated)[LinkRelations.CONTEXT.rel]).toBe("n1");
 	});
 });

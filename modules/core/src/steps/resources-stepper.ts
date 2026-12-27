@@ -171,7 +171,7 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 	afterStep: () => stepper.requiredGate(),
 	getConcerns: () => ({
 		phrases: RESOURCES_PHRASES,
-		updates: [...NOTE_UPDATES, ...RECORD_UPDATES],
+		updates: [...RECORD_UPDATES, ...NOTE_UPDATES],
 		domains: [
 			bodyDomainDefinition,
 			revisionDomainDefinition,
