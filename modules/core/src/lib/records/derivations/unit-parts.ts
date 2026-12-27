@@ -33,7 +33,7 @@ import {
 	type TWriteVerb,
 } from "../domains/unit.js";
 import { derivingForms, fieldsOfForm, identitySaid, ITSELF, type TRecordIdentity } from "../../domains/record-identity.js";
-import { derivedIdMismatchRefusal, identifiedBy, identityMissingWriteRefusal, madeId } from "./record-id.js";
+import { derivedIdMismatchRefusal, givenId, identifiedBy, identityMissingWriteRefusal, madeId } from "./record-id.js";
 import { isRecord } from "../../domains/json-text.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
@@ -100,7 +100,11 @@ export type TPart = TRecordName & {
 	readonly iri?: string;
 	/** The record and the content fields a Body holds, for a Body the unit writes from a record's content fields. */
 	readonly contentOf?: TPartChanges;
+	/** What gives the id of a record that a merge names by its fields, which a record held under that id states too. */
+	readonly givenBy?: TGivenBy;
 };
+/** The fields and edges that give a record its id, with the edge to the activity in progress where that is one of them, which the store states. */
+export type TGivenBy = { readonly fields: readonly string[]; readonly generated?: TEdgeName };
 
 /** The level of a part a merge keeps: the level the store holds the record `of` at, which a Body derived from that record, and a record it embeds that keeps its level, take as well. */
 export type TKeptLevelOf = TKeptLevel & { readonly of: TRecordName };
@@ -220,9 +224,15 @@ export const isEditedCopy = (declaration: { readonly keepsRevisions?: boolean } 
  * Returns the id of a node's record, as its type's identity makes it (`identifiedBy`). A node that states the fields of a form is written under the id they give, and one that states another id is
  * refused. A node that doesn't state them names a record by its id, as an update, a write of edges alone and a reference at its level do; a write of an edge the type doesn't declare is refused
  * for that edge. A create that copies a record that was edited keeps the id it states. A type whose ids this instance makes takes the id its engine states, and a create that states none is
- * given a new one. The id of a part is made from its owner (`idFromRecord`), so its node states it. Throws where nothing the node states identifies the record.
+ * given a new one. A merge states with the id what gave it (`TGivenBy`). The id of a part is made from its owner (`idFromRecord`), so its node states it. Throws where nothing the node states identifies the record.
  */
-function idOf(node: Readonly<Record<string, unknown>>, label: string, declaration: TPartDeclaration | undefined, verb: TWriteVerb, provenance: TStatesProvenance): string {
+function idOf(
+	node: Readonly<Record<string, unknown>>,
+	label: string,
+	declaration: TPartDeclaration | undefined,
+	verb: TWriteVerb,
+	provenance: TStatesProvenance,
+): { id: string; givenBy?: TGivenBy } {
 	const idField = declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id;
 	const identity = declaration === undefined ? UNDECLARED_IDENTITY : declaration.identity;
 	const stated = statedIdOf(node, label, idField);
@@ -230,12 +240,11 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 	// the id it states. Any other create that states the time of an edit is written under the id its fields give, since a caller who chose the id could take the one that another
 	// writer's record has before that record is written. A merge writes over the record the store holds, so it can't state one.
 	const copied = verb === WRITE_VERB.create && provenance?.keepsRecords() !== false;
-	if (copied && isEditedCopy(declaration, node) && stated !== undefined) return stated;
+	if (copied && isEditedCopy(declaration, node) && stated !== undefined) return { id: stated };
 	const forms = derivingForms(identity);
-	const derived = identifiedBy(label, identity, {
-		...(verb === WRITE_VERB.update ? node : asGenerated(node, label, provenance?.activity)),
-		...(stated === undefined ? {} : { [idField]: stated }),
-	});
+	const read = verb === WRITE_VERB.update ? node : asGenerated(node, label, provenance?.activity);
+	const given = givenId(label, identity, { ...read, ...(stated === undefined ? {} : { [idField]: stated }) });
+	const derived = given?.id;
 	// C-DECISION: an import names an activity of its document by another id than the document does (`OutsideActivity`), so an id made of the activity that generated the record is the document's,
 	// which the import checks against what the document states.
 	const byGeneration =
@@ -245,16 +254,22 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 			identity.filter((form) => !fieldsOfForm(form).includes(LinkRelations.WAS_GENERATED_BY.rel)),
 			node,
 		) === undefined;
-	if (byGeneration && derived !== undefined && stated !== undefined) return stated;
+	if (byGeneration && derived !== undefined && stated !== undefined) return { id: stated };
 	if (derived !== undefined && stated !== undefined && stated !== derived)
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.mismatch, field: idField, expected: derived, stated },
 			{ do: REMEDY.edit, field: idField },
 			derivedIdMismatchRefusal(label, identitySaid(forms), derived, stated),
 		);
-	if (derived !== undefined) return derived;
-	if (forms.length < identity.length && stated !== undefined) return stated;
-	if (verb === WRITE_VERB.create && identity.some((form) => "made" in form)) return madeId();
+	if (given !== undefined) {
+		// An update names a record its caller read, whose fields it changes. A copy is of the record that another store holds under the id.
+		if (verb !== WRITE_VERB.merge || provenance?.keepsRecords() !== false) return { id: given.id };
+		const rel = LinkRelations.WAS_GENERATED_BY.rel;
+		const activity = given.fields.includes(rel) && node[rel] === undefined ? generatingStep(label, provenance.activity) : undefined;
+		return { id: given.id, givenBy: { fields: given.fields, ...(activity === undefined ? {} : { generated: { rel, label: SEQ_PATH_LABEL, id: activity } }) } };
+	}
+	if (forms.length < identity.length && stated !== undefined) return { id: stated };
+	if (verb === WRITE_VERB.create && identity.some((form) => "made" in form)) return { id: madeId() };
 	const namesHeld =
 		verb === WRITE_VERB.update ||
 		Object.entries(node).every(
@@ -266,7 +281,7 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 				edgeOf(declaration, field, value) !== undefined ||
 				[value].flat().every(isReference),
 		);
-	if (stated !== undefined && namesHeld) return stated;
+	if (stated !== undefined && namesHeld) return { id: stated };
 	throw new Error(
 		forms.every((form) => fieldsOfForm(form).join() === idField) ? idSourceMissingRefusal(label, idField) : identityMissingWriteRefusal(label, identitySaid(forms), verb),
 	);
@@ -325,6 +340,78 @@ const composedEdgeRefusal = (label: string, rel: string): CausedRefusal =>
 export const nameMismatchRefusal = (label: string, nameFrom: string): string =>
 	`a ${label}'s ${NAME} is taken from its ${nameFrom}, and this record gives a different ${NAME}. Leave ${NAME} out of the record.`;
 
+/** The keys of a node that name its record and its level, which every type's records have. */
+const NODE_KEYS: ReadonlySet<string> = new Set([NODE_KEY.type, NODE_KEY.id, LEVEL]);
+
+/** Returns the type of the record `target` embedded under the edge `declared`: the one it states, or the edge's one range. */
+function embeddedLabel({ ranges }: TEdgeDeclaration, target: Readonly<Record<string, unknown>>): string | undefined {
+	const stated = target[NODE_KEY.type];
+	return typeof stated === "string" ? stated : ranges.length === 1 ? ranges[0] : undefined;
+}
+
+/** A node that a write states a record by, with its type and what the type declares. */
+type TStatedNode = { readonly node: Readonly<Record<string, unknown>>; readonly label: string; readonly declaration: TPartDeclaration | undefined };
+type TDeclarationOf = (label: string) => TPartDeclaration | undefined;
+
+/** Returns `node` and each node embedded in it under an edge, transitively. */
+function statedNodes(node: Readonly<Record<string, unknown>>, label: string, declarationOf: TDeclarationOf): TStatedNode[] {
+	const declaration = declarationOf(label);
+	const embedded = Object.entries(node).flatMap(([key, value]) => {
+		const declared = edgeOf(declaration, key, value);
+		if (declared === undefined) return [];
+		return [value].flat().flatMap((target) => {
+			if (!isRecord(target) || isReference(target)) return [];
+			const toLabel = embeddedLabel(declared, target);
+			return toLabel === undefined ? [] : statedNodes(target, toLabel, declarationOf);
+		});
+	});
+	return [{ node, label, declaration }, ...embedded];
+}
+
+/** Throws where a node states a key that no write states of its type: one the store derives or a read composes, one that names what wrote the record, or one the type declares neither as a field nor as an edge. */
+function refuseKeys({ node, label, declaration }: TStatedNode, provenance: TStatesProvenance): void {
+	for (const [key, value] of Object.entries(normalizeGeoFields(node, declaration?.rels))) {
+		if (NODE_KEYS.has(key) || value === undefined) continue;
+		if (key === SPATIAL_CELL_FIELD)
+			throw refusalError(
+				fieldRefusal(SPATIAL_CELL_FIELD, "derived"),
+				`a ${label} states ${SPATIAL_CELL_FIELD}, which is derived as an index key from latitude and longitude. Leave ${SPATIAL_CELL_FIELD} out`,
+			);
+		if (provenance?.leavesWriterOut(label, key) === true) continue;
+		const [targets, declared] = [[value].flat(), edgeOf(declaration, key, value)];
+		if (declared?.composed === true && value !== null) throw composedEdgeRefusal(label, key);
+		if (declared !== undefined && (targets.some(isRecord) || (targets.length === 0 && declaration?.lists.has(key) !== true))) continue;
+		if (targets.some(isReference)) throw new Error(undeclaredEdgeRefusal(label, key));
+		if (declaration?.fields?.has(key) !== false) continue;
+		if (declared === undefined) throw undeclaredKeyRefusal(label, key);
+		// The type has the edge alone, so a target named by text would be stored as a field no reader follows.
+		if (value !== null) throw new Error(edgeNamedAsTextRefusal(label, key, declared.ranges, value));
+	}
+}
+
+/** Returns the type of a node to write. Throws where it states none. */
+function typeOf(node: Readonly<Record<string, unknown>>): string {
+	const label = node[NODE_KEY.type];
+	if (typeof label === "string" && label.length > 0) return label;
+	throw new Error(`a node to write must give its record's type in "${NODE_KEY.type}", and this node has none: ${JSON.stringify(node)}`);
+}
+
+/** Judges what a caller states before a store reads any of it: `refuseUnwritable` throws where the caller may not write a type, and is asked of every node before any node's keys are
+ *  judged. A unit's parts are judged by their identity and then by their level (`unitParts`), so each refusal follows the ones that say less of the record. */
+export function refuseStated(
+	node: TMergeNode,
+	declarationOf: TDeclarationOf,
+	provenance: TStatesProvenance,
+	refuseUnwritable: (name: { label: string; id?: string }) => void,
+): void {
+	const nodes = statedNodes(node, typeOf(node), declarationOf);
+	for (const { node: each, label, declaration } of nodes) {
+		const id = each[declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id] ?? namedId(each[NODE_KEY.id]);
+		refuseUnwritable({ label, ...(typeof id === "string" ? { id } : {}) });
+	}
+	for (const each of nodes) refuseKeys(each, provenance);
+}
+
 /**
  * Derives a node's own part and the parts of the records it owns, transitively. A key is an edge where the type declares it, or
  * the vocabulary holds it and each value is a reference, and it holds a record; else it is a field. A key that names both a field
@@ -347,7 +434,7 @@ function partsOf(
 	const declaration = declarationOf(label);
 	const normalizedNode = normalizeGeoFields(node, declaration?.rels);
 	validateCoordinates(normalizedNode, declaration?.rels, label);
-	const id = idOf(normalizedNode, label, declaration, verb, provenance);
+	const { id, givenBy } = idOf(normalizedNode, label, declaration, verb, provenance);
 	if (!hasRecordAddress(id)) throw unaddressedIdRefusal(label, declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id, id);
 	const iri = normalizedNode[NODE_KEY.id];
 	const part = {
@@ -356,21 +443,14 @@ function partsOf(
 		fields: { [LEVEL]: partLevelOf(normalizedNode, label, id, verb, ofOwner) } as Record<string, unknown> & TStatedPart["fields"],
 		edges: [] as TUnitEdge[],
 		...(typeof iri === "string" ? { iri } : {}),
+		...(givenBy === undefined ? {} : { givenBy }),
 	};
 	const removes: string[] = [];
 	const owned: TStatedPart[] = [];
 	for (const [key, value] of Object.entries(normalizedNode)) {
-		if (key === NODE_KEY.type || key === NODE_KEY.id || key === LEVEL || value === undefined) continue;
-		if (key === SPATIAL_CELL_FIELD) {
-			throw refusalError(
-				fieldRefusal(SPATIAL_CELL_FIELD, "derived"),
-				`a ${label} states ${SPATIAL_CELL_FIELD}, which is derived as an index key from latitude and longitude. Leave ${SPATIAL_CELL_FIELD} out`,
-			);
-		}
-		if (provenance?.leavesWriterOut(label, key) === true) continue;
+		if (NODE_KEYS.has(key) || value === undefined || provenance?.leavesWriterOut(label, key) === true) continue;
 		const targets = [value].flat();
 		const declared = edgeOf(declaration, key, value);
-		if (declared?.composed === true && value !== null) throw composedEdgeRefusal(label, key);
 		const records = targets.filter(isRecord);
 		if (declared !== undefined && targets.length === 0 && declaration?.lists.has(key) !== true) continue;
 		const fieldEdge = edgeFieldOf(declaration, key);
@@ -381,12 +461,6 @@ function partsOf(
 		// The references a field states beside its ids are of the one value it holds, so each of its edges replaces the relation's earlier ones.
 		const functional = declared?.functional === true || named.length > 0;
 		if (declared === undefined || records.length === 0) {
-			if (targets.some(isReference)) throw new Error(undeclaredEdgeRefusal(label, key));
-			if (declaration?.fields?.has(key) === false) {
-				if (declared === undefined) throw undeclaredKeyRefusal(label, key);
-				// The type has the edge alone, so a target named by text would be stored as a field no reader follows.
-				if (value !== null) throw new Error(edgeNamedAsTextRefusal(label, key, declared.ranges, value));
-			}
 			part.fields[key] = value;
 			continue;
 		}
@@ -398,8 +472,8 @@ function partsOf(
 				addEdge(part, { rel: key, ...to, ...edgeWriteOf({ ...declared, functional }) });
 				continue;
 			}
-			const [{ ranges }, stated] = [declared, target[NODE_KEY.type]];
-			const toLabel = typeof stated === "string" ? stated : ranges.length === 1 ? ranges[0] : undefined;
+			const { ranges } = declared;
+			const toLabel = embeddedLabel(declared, target);
 			if (toLabel === undefined) throw new Error(`${label}'s edge ${key} can point to several types, so each record embedded under it must give its type in "${NODE_KEY.type}"`);
 			if (!declared.owns) throw new Error(unownedEmbeddingRefusal(toLabel, label, key));
 			if (!reaches(declared, toLabel)) throw refusalError(fieldRefusal(key, EDGE_RANGE_ISSUE), embeddedTypeRefusal(label, key, ranges, toLabel));
@@ -440,9 +514,8 @@ export function unitParts(
 	declarationOf: (label: string) => TPartDeclaration | undefined,
 	provenance: TStatesProvenance,
 ): TStatedUnit {
-	const label = node[NODE_KEY.type];
-	if (typeof label !== "string" || label.length === 0)
-		throw new Error(`a node to write must give its record's type in "${NODE_KEY.type}", and this node has none: ${JSON.stringify(node)}`);
+	const label = typeOf(node);
+	for (const each of statedNodes(node, label, declarationOf)) refuseKeys(each, provenance);
 	const { part, owned } = partsOf(node, label, declarationOf, verb, provenance);
 	return { verb, version: statedVersion(verb, version), record: { label, id: part.id }, parts: [...owned, part] };
 }

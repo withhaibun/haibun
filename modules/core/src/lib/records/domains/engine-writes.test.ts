@@ -12,11 +12,12 @@ import { EXPR } from "../../steps/domains/statement-ast.js";
 import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { registeredWaypointQuery, rootInvalidation, waypointQueryIdOf } from "../derivations/dependencies.js";
+import { statedIdsRefusal } from "../derivations/unit-parts.js";
 import { mergeAll } from "../pipelines/write-many.js";
 import { recordOf } from "../pipelines/record-reads.js";
 import { ENGINE_WRITE_ISSUE, runEngineWrite, runOutsideEngineWrite, runWritingOf, STEPS_WRITE_ISSUE } from "./engine-writes.js";
 import { INVALIDATION_DOMAINS, INVALIDATION_LABEL, STANDING_QUERY_LABEL } from "./invalidation.js";
-import { NODE_KEY, WRITE_VERB } from "./unit.js";
+import { NODE_KEY, referenceTo, WRITE_VERB, type TNode } from "./unit.js";
 
 const AT = new Date("2026-12-07T00:00:00.000Z");
 const OUTCOME = "a page is held";
@@ -51,6 +52,21 @@ describe("the engine's write path", () => {
 		await runEngineWrite(() => runOutsideEngineWrite(async () => expect(await refusalOf(() => store.merge(forged)), "a step the engine runs").toEqual(refused)));
 		await runEngineWrite(() => store.merge(forged));
 		expect(await recordOf(store, STANDING_QUERY_LABEL, ID, AccessQuery.all), "the engine's own write").toMatchObject({ verdict: VERDICT.proved });
+	});
+
+	it("judges who may write the type, then the keys, then what identifies the record, then its level, in every verb", async () => {
+		const store = storeOfDomains([...INVALIDATION_DOMAINS, conceptDomainDefinition], OPEN_TEST_LEVELS);
+		const concept = String(conceptDomainDefinition.topology?.persistedAs);
+		const undeclared = { toldBy: referenceTo(concept, "other") };
+		const every = async (stated: Record<string, unknown>, expected: string) => {
+			const node = stated as TNode;
+			for (const write of [() => store.create(node), () => store.merge(node), () => store.update(node, null)]) await expect(write()).rejects.toThrow(expected);
+		};
+		const unidentified = { [NODE_KEY.type]: concept, [NODE_KEY.id]: "a", id: "b" };
+		await every({ ...unidentified, [NODE_KEY.type]: STANDING_QUERY_LABEL, ...undeclared }, "is written by the engine");
+		await every({ ...unidentified, ...undeclared }, "toldBy");
+		await every(unidentified, statedIdsRefusal(concept, "id", "b", "a"));
+		await every({ [NODE_KEY.type]: concept, id: "b" }, "accessLevel");
 	});
 
 	it("opens a type its own steps write to a write of that type alone, and refuses any other write with one of those steps as its remedy", async () => {

@@ -25,32 +25,41 @@ function ownName(label: string, field: string, node: TFields): string {
 	return value;
 }
 
+/** The id that a node's fields give, with the fields it is made of. */
+type TGivenId = { readonly id: string; readonly fields: readonly string[] };
+
+/** Returns the content address of a `label` record by `fields`, after the texts `before`. */
+const addressBy = (label: string, node: TFields, fields: readonly string[], before: readonly string[] = []): TGivenId => ({
+	id: contentAddress(label, [...before, ...fields.map((field) => (states(node, field) ? statedValueOf(node[field]) : null))]),
+	fields: fields.filter((field) => states(node, field)),
+});
+
 /** Returns the id an outside name gives, or undefined where the node doesn't state the name or what sets it apart, or states no source of it. */
-function namedId(label: string, { named, by, apart = [] }: TNamedForm, node: TFields): string | undefined {
+function namedId(label: string, { named, by, apart = [] }: TNamedForm, node: TFields): TGivenId | undefined {
 	if (![named, ...apart].some((field) => states(node, field))) return undefined;
-	if (by === ITSELF) return ownName(label, named, node);
+	if (by === ITSELF) return { id: ownName(label, named, node), fields: [named] };
 	const source = by.find((field) => states(node, field));
-	return source === undefined ? undefined : contentAddress(label, [source, ...[source, named, ...apart].map((field) => (states(node, field) ? statedValueOf(node[field]) : null))]);
+	return source === undefined ? undefined : addressBy(label, node, [source, named, ...apart], [source]);
 }
 
 /** Returns the id a form gives, or undefined where the node doesn't state what the form reads. */
-function idByForm(label: string, form: TIdentityForm, node: TFields): string | undefined {
+function idByForm(label: string, form: TIdentityForm, node: TFields): TGivenId | undefined {
 	if ("named" in form) return namedId(label, form, node);
 	if (!("key" in form) || !form.key.every((field) => states(node, field))) return undefined;
-	return contentAddress(
-		label,
-		[...form.key, ...(form.apart ?? [])].map((field) => (states(node, field) ? statedValueOf(node[field]) : null)),
-	);
+	return addressBy(label, node, [...form.key, ...(form.apart ?? [])]);
 }
 
-/** Returns the id that the fields of a `label` record give, by the first form of its identity whose fields the node states, or undefined where it states those of none. */
-export function identifiedBy(label: string, identity: readonly TIdentityForm[], node: TFields): string | undefined {
+/** Returns the id that the fields of a `label` record give, by the first form of its identity whose fields the node states, with those fields, or undefined where it states those of none. */
+export function givenId(label: string, identity: readonly TIdentityForm[], node: TFields): TGivenId | undefined {
 	for (const form of identity) {
 		const id = idByForm(label, form, node);
 		if (id !== undefined) return id;
 	}
 	return undefined;
 }
+
+/** Returns the id of `givenId` alone. */
+export const identifiedBy = (label: string, identity: readonly TIdentityForm[], node: TFields): string | undefined => givenId(label, identity, node)?.id;
 
 /** Returns the id that the fields of a `label` record give, as `identifiedBy` does, for a writer that names the record before it writes it. Throws where the node doesn't state the fields of any
  *  form. */

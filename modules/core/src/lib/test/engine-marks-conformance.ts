@@ -30,13 +30,15 @@ type TMark = {
 	id: string;
 	accessLevel: unknown;
 	keys?: Readonly<Record<"held" | "unheld", Readonly<Record<string, unknown>>>>;
+	/** The faults that a node of a type marked whole states beside the mark: ids that differ, a key its type doesn't declare, and no level. */
+	faults?: Readonly<Record<string, unknown>>;
 	/** `source` states that the field is the source of the record's name, which goes with a removed record. */
 	field?: { name: string; held: unknown; other: unknown; names?: boolean; source?: boolean };
 };
 
 /** The writes of the port that change what a declaration marks, each by its method. A record of a type that derives its id from its keys is named by the keys it holds. A field that its id is
  *  derived from `names` it, so another value of a marked one is that of a record the store doesn't hold. */
-const writesOf = (store: IQuadStore, { label, id, accessLevel, keys, field }: TMark) => {
+const writesOf = (store: IQuadStore, { label, id, accessLevel, keys, faults, field }: TMark) => {
 	const keyed = field?.names === true;
 	const node = (named: string, value: unknown): TNode =>
 		({
@@ -44,6 +46,7 @@ const writesOf = (store: IQuadStore, { label, id, accessLevel, keys, field }: TM
 			...(keys === undefined ? { [NODE_KEY.id]: named } : named === UNHELD ? keys.unheld : keys.held),
 			accessLevel,
 			...(field === undefined ? {} : { [field.name]: value }),
+			...faults,
 		}) as TNode;
 	const changed = node(id, field?.held === undefined || keyed ? field?.other : null);
 	const held = { label, id };
@@ -76,7 +79,9 @@ async function unrefusedByMark(store: IQuadStore, domains: TDomains, given: TEve
 		const keysOf = (stated: (name: string) => unknown) => Object.fromEntries(keyed.map((name) => [name, stated(name)]));
 		const keys = derivesId(topology) ? { keys: { held: keysOf((name) => record?.[name]), unheld: keysOf(unheldOf) } } : {};
 		const mark = { label, id, accessLevel: record?.accessLevel, ...keys };
-		if (recordWriterOf(topology) !== undefined) marks.push(mark);
+		// Who writes a type is judged before what a node states of its record, so a node with every fault gets the refusal of its type's writer.
+		const faults = { [NODE_KEY.id]: UNHELD, [topology.id]: `${UNHELD}-otherwise`, [UNHELD]: referenceTo(given.anyType, UNHELD), accessLevel: undefined };
+		if (recordWriterOf(topology) !== undefined) marks.push(mark, { ...mark, faults });
 		for (const name of Object.keys(engineFieldsOf(topology) ?? {})) {
 			const other = unheldOf(name);
 			const names = keys.keys !== undefined && derivedId(label, topology.identity, { ...keys.keys.held, [name]: other }) !== id;
@@ -88,10 +93,10 @@ async function unrefusedByMark(store: IQuadStore, domains: TDomains, given: TEve
 		const written: string[] = [];
 		for (const [method, write] of Object.entries(writesOf(store, mark))) {
 			// A write or a removal of several states how each ended, and one alone throws its refusal.
-			const ended = JSON.stringify(await write().then((made) => made ?? "removed", carriedRefusal));
+			const ended = JSON.stringify(await write().then((made) => ({ made }), carriedRefusal));
 			if (![ENGINE_WRITE_ISSUE, STEPS_WRITE_ISSUE].some((issue) => ended.includes(JSON.stringify(issue)))) written.push(`${method}: ${ended}`);
 		}
-		unrefused[mark.field === undefined ? mark.label : `${mark.label}.${mark.field.name}`] = written;
+		unrefused[[mark.label, mark.field?.name, mark.faults === undefined ? undefined : "stated with every fault"].filter((each) => each !== undefined).join(".")] = written;
 	}
 	return unrefused;
 }

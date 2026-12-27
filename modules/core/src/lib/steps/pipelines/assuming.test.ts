@@ -14,6 +14,7 @@ import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/references.js";
 import { REMEDY } from "../../transport/domains/rpc-wire.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
+import { runWritingOf } from "../../records/domains/engine-writes.js";
 import { NODE_KEY, referencedNames, referenceTo } from "../../records/domains/unit.js";
 import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
 import { writeEarlAssertions } from "../../records/pipelines/earl-assertions.js";
@@ -122,7 +123,7 @@ describe("an assertion set", () => {
 			generatedAtTime: AT,
 			[EARL_ASSERTION_EDGE.assumedIn]: referenceTo(EARL_LABEL.assertionSet, id),
 		};
-		expect(await refusalOf(() => runInCall(callOf(PERSON), () => store.create(member)))).toMatchObject({
+		expect(await refusalOf(() => runInCall(callOf(PERSON), () => runWritingOf(EARL_LABEL.assertion, () => store.create(member))))).toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.invalid, field: EARL_ASSERTION_EDGE.assumedIn, issue: COMPOSED_EDGE_ISSUE },
 			remedy: { do: REMEDY.edit, field: EARL_ASSERTION_EDGE.assumedIn },
 		});

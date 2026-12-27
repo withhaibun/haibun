@@ -13,7 +13,7 @@ import { refuseLocalFileIdentity } from "../../records/derivations/outside-ident
 import { attributedWrite, writerOf, type TWriter } from "../../records/derivations/recall.js";
 import { provenanceBy } from "../../records/derivations/provenance.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
-import { copiedUnit, unitParts, type TStatedUnit } from "../../records/derivations/unit-parts.js";
+import { copiedUnit, refuseStated, unitParts, type TStatedUnit, type TStatesProvenance } from "../../records/derivations/unit-parts.js";
 import { ACCESS_KIND, ACCESS_RING_CAPACITY, ACCESS_SCOPE } from "../../records/domains/access-ring.js";
 import { copiesRecords, refuseEngineWrite, refuseRemoval } from "../../records/domains/engine-writes.js";
 import { NODE_KEY, WRITE_VERB, type TMergeNode, type TNode, type TReadVersion, type TRemoval, type TUnitWrite, type TWriteVerb } from "../../records/domains/unit.js";
@@ -58,14 +58,21 @@ export abstract class RecordStore {
 		return this.writeOne({ verb: WRITE_VERB.merge, node });
 	}
 
-	/** Returns `node` attributed to its writer through each edge whose maker is the writer, before its key derives its id, and an EARL
+	/** Throws where the caller may not write a type that `node` states a record of, or states a key that no write states (`refuseStated`). Returns `node` attributed to its writer through each edge whose maker is the writer, before its key derives its id, and an EARL
 	 *  assertion with its maker and its mode as the call attributes them (`attributedWrite`). A caller that derives a keyed id from the node reads it
 	 *  attributed, since the attribution is part of the key. */
 	// U-DECISION: a library waypoint's create leaves its maker to the store, which states it, so a typed create reads the maker
 	// before it parses the node against the type's schema.
 	attributed(verb: TWriteVerb, node: TMergeNode): TMergeNode {
+		refuseStated(node, this.partDeclaration, this.provenance(), (name) => this.refuseUnwritable(name, []));
 		const writer = this.writerOfCall();
 		return writer === undefined ? node : attributedWrite(node, verb, this.partDeclaration(node[NODE_KEY.type]), writer, callAttribution(inCall()));
+	}
+
+	/** What a write states of what wrote each record, or undefined in a store that holds a copy of what a site served. */
+	private provenance(): TStatesProvenance {
+		const writing = this.writing();
+		return writing === undefined ? undefined : provenanceBy(writing.currentStep);
 	}
 
 	/** The writer of the call in force, where the instance acting as itself is attributed to the principal it acts as. */
@@ -104,17 +111,10 @@ export abstract class RecordStore {
 
 	private unitDeclaredBy(write: TUnitWrite, declarationOf: (label: string) => TPartDeclaration | undefined): TStatedUnit {
 		const { verb, node } = write;
-		this.refuseAssumed(node[NODE_KEY.type]);
 		const version = write.verb === WRITE_VERB.update ? write.version : undefined;
-		const writing = this.writing();
-		const provenance = writing === undefined ? undefined : provenanceBy(writing.currentStep);
-		const stated = withBodies(unitParts(verb, this.attributed(verb, node), version, declarationOf, provenance), this.partDeclaration);
+		const stated = withBodies(unitParts(verb, this.attributed(verb, node), version, declarationOf, this.provenance()), this.partDeclaration);
 		const unit = copiesRecords() ? copiedUnit(stated) : stated;
-		for (const part of unit.parts) {
-			// The store that writes the part states what it changes of the record it holds (`assertWritesWithin`).
-			this.refuseUnwritable(part, []);
-			refuseLocalFileIdentity(part);
-		}
+		for (const part of unit.parts) refuseLocalFileIdentity(part);
 		for (const { label, id } of unit.parts) this.observer()?.wrote(label, id);
 		return unit;
 	}

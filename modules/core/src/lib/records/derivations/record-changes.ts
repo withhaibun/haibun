@@ -14,7 +14,17 @@
  * retention as a citation does.
  */
 import { type TWriteBound, writtenAt } from "../../domains/actions.js";
-import { BODY_LABEL, INFLUENCE_LABEL, type AccessLevel, LinkRelations, moreRestricted, readMoreWidely, PROVENANCE_RELS, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import {
+	BODY_DIGEST,
+	BODY_LABEL,
+	INFLUENCE_LABEL,
+	type AccessLevel,
+	LinkRelations,
+	moreRestricted,
+	readMoreWidely,
+	PROVENANCE_RELS,
+	SEQ_PATH_LABEL,
+} from "../../domains/resources.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { EXCEEDED_BOUND } from "../../domains/refusal.js";
 import { boundRefusal, fieldRefusal } from "../../domains/refusal-terms.js";
@@ -25,7 +35,7 @@ import { bodyIdOf, formsByKind } from "./bodies.js";
 import { type TPartDeclaration } from "./edge-declarations.js";
 import { activityLink, influenceLinks, keepsItsGeneration } from "./provenance.js";
 import { ownerAttribution, type TWritingCall } from "./recall.js";
-import { revisionOf, UNEDITED_FIELDS, UPDATED, WRITTEN_ONCE_ISSUE, writtenOnceRefusal } from "./record-edits.js";
+import { HELD_OTHERWISE_ISSUE, heldOtherwiseRefusal, revisionOf, UNEDITED_FIELDS, UPDATED, WRITTEN_ONCE_ISSUE, writtenOnceRefusal } from "./record-edits.js";
 import { changedFieldsIn, changedKeys, statesOnlyId, UNDECLARED_ID_FIELD, type TEdgeName, type THeldContent, type TPart } from "./unit-parts.js";
 import { levelBreachRefused } from "./level-bounds.js";
 import { unreadOwnerRefused } from "./write-levels.js";
@@ -212,6 +222,23 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 		return up;
 	}
 
+	/** Refuses a write that names a held record by fields that the record doesn't state, which is another record under the id those fields give. */
+	private refuseHeldOtherwise(): void {
+		// The content fields of a record are in the Bodies it owns, each compared by its digest.
+		const contents = Map.groupBy(
+			this.changes.filter(({ written: { part }, changed }) => part.contentOf !== undefined && changed.includes(BODY_DIGEST)),
+			({ written: { part } }) => curieOf(part.contentOf ?? part),
+		);
+		for (const { written, held, changed } of this.changes) {
+			const { givenBy, ...part } = written.part;
+			if (held === undefined || givenBy === undefined) continue;
+			const { fields, generated } = givenBy;
+			const others = [...changed, ...(contents.get(curieOf(part)) ?? []).flatMap((content) => content.written.part.contentOf?.changed ?? [])];
+			const other = generated !== undefined && !held.holds(generated) ? generated.rel : others.find((key) => fields.includes(key));
+			if (other !== undefined) throw refusalError(fieldRefusal(other, HELD_OTHERWISE_ISSUE), heldOtherwiseRefusal(part, other));
+		}
+	}
+
 	/** Refuses a write that changes a held record of a type whose records are written once, or what it owns, or that opens one of them to more readers. */
 	private refuseWrittenOnce(): void {
 		const refused = new Map<string, string[]>();
@@ -235,6 +262,7 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 	/** Returns the parts as the store writes them: each stated part and each owner a change reaches, stamped and linked, and then the Revisions the write leaves. `activity` returns the
 	 *  record name of the activity in progress. */
 	written(activity: () => string): T[] {
+		this.refuseHeldOtherwise();
 		this.refuseWrittenOnce();
 		const keeping = new Set(
 			this.changes.map(({ written: { part } }) => part).flatMap((part) => (this.reads.declarationOf(part.label)?.keepsRevisions === true ? [curieOf(part)] : [])),

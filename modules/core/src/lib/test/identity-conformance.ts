@@ -9,12 +9,14 @@ import { ACCESS_BROADEST_FIRST, AccessQuery, edgeRanges, isPersisted, type TRegi
 import { contentAddress } from "../domains/content-address.js";
 import { engineFieldsOf, MAKER, makersOf, recordWriterOf, topologyEdges, type TMaker } from "../domains/domain-topology.js";
 import { derivingForms, fieldsOfForm, identitySaid, ITSELF, readsLevel, type TNamedForm } from "../domains/record-identity.js";
-import { PRINCIPAL_LABEL } from "../domains/record-labels.js";
+import { LinkRelations } from "../domains/link-relations.js";
+import { OUTSIDE_ACTIVITY_LABEL, PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "../domains/record-labels.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { errorDetail } from "../domains/util.js";
 import { itemAt } from "../domains/item-at.js";
-import { levelMovedRefusal, runEngineWrite, UNDERIVED_ID_ISSUE } from "../records/domains/engine-writes.js";
+import { levelMovedRefusal, runEngineWrite, runImporting, UNDERIVED_ID_ISSUE } from "../records/domains/engine-writes.js";
 import { STANDING_QUERY_LABEL } from "../records/domains/invalidation.js";
+import { HELD_OTHERWISE_ISSUE } from "../records/derivations/record-edits.js";
 import { derivedIdMismatchRefusal, identifiedBy, identityMissingWriteRefusal, idFromRecord } from "../records/derivations/record-id.js";
 import { isReference, NODE_KEY, recordOfCurie, referencedIds, referenceTo, WRITE_VERB, type TNode } from "../records/domains/unit.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
@@ -121,6 +123,39 @@ export function describeIdentities(
 				const derived = contentAddress(label, ["a name"]);
 				const create = asWriter(() => held().create({ ...Object.fromEntries(node), [topology.id]: derived } as TNode));
 				await expect(create, label).rejects.toMatchObject({ refused: { issue: recordWriterOf(topology) === undefined ? UNDERIVED_ID_ISSUE : expect.any(String) } });
+			}
+		});
+
+		it("a write that names its record by the activity in progress is refused where the held record states another activity", async () => {
+			const rel = LinkRelations.WAS_GENERATED_BY.rel;
+			const outside = itemAt(
+				types.filter(({ persistedAs }) => persistedAs === OUTSIDE_ACTIVITY_LABEL),
+				0,
+			);
+			const activity = await written(outside, itemAt([nodes.get(OUTSIDE_ACTIVITY_LABEL)], 0) as TNode, WRITE_VERB.merge);
+			const generated = types.filter((topology) => recordWriterOf(topology) === undefined && derivingForms(topology.identity).some((form) => fieldsOfForm(form).includes(rel)));
+			expect(generated.length).toBeGreaterThan(0);
+			for (const topology of generated) {
+				const { persistedAs: label, id: idField, identity } = topology;
+				const forms = derivingForms(identity).map(fieldsOfForm);
+				const form = itemAt(
+					forms.filter((fields) => fields.includes(rel)),
+					0,
+				);
+				const others = new Set([NODE_KEY.id, idField, ...Object.keys(engineFieldsOf(topology) ?? {}), ...forms.flat().filter((field) => !form.includes(field))]);
+				// A document names no step of this instance.
+				const steps = Object.entries(topologyEdges(topology)).flatMap(([field, edge]) => (edgeRanges(edge).includes(SEQ_PATH_LABEL) ? [field] : []));
+				const node = Object.fromEntries(Object.entries(nodes.get(label) as TNode).filter(([field]) => !others.has(field) && !steps.includes(field))) as TNode;
+				const merge = () => asWriter(() => held().merge(node));
+				const id = await merge();
+				expect(await merge(), `${label}: the activity that wrote the record names it again`).toBe(id);
+				await asWriter(() => held().remove({ label, id }));
+				await asWriter(() => runImporting(() => held().create({ ...node, [idField]: id, [rel]: referenceTo(OUTSIDE_ACTIVITY_LABEL, activity) })));
+				const before = await recordOf(held(), label, id, AccessQuery.all);
+				await expect(merge(), label).rejects.toMatchObject({ refused: { field: rel, issue: HELD_OTHERWISE_ISSUE } });
+				const [several] = await asWriter(() => held().writeMany([{ verb: WRITE_VERB.merge, node }]));
+				expect(several, `${label}: a write of several`).toMatchObject({ caused: { refused: { issue: HELD_OTHERWISE_ISSUE } } });
+				expect(await recordOf(held(), label, id, AccessQuery.all), label).toEqual(before);
 			}
 		});
 

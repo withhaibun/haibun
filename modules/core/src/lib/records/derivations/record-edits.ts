@@ -32,6 +32,12 @@ export const revisionOf = ({ label, id, fields }: TPart, held: Pick<THeldContent
 
 /** Why a write that changes a record of a type whose records are written once is refused. */
 export const WRITTEN_ONCE_ISSUE = "written-once";
+/** Why a write that names a held record by its fields is refused where the record states others. */
+export const HELD_OTHERWISE_ISSUE = "held-otherwise";
+/** The refusal of a write whose `field` is one of those that give it the id of the record `name`, which the store holds with another. */
+export const heldOtherwiseRefusal = ({ label, id }: TRecordName, field: string): string =>
+	`the ${field} of this ${label} gives it the id "${id}", and the ${label} held under that id doesn't state the same ${field}, so it is another record. Remove that record, or write to it by its id`;
+
 /** The refusal of a write that changes `keys`, the fields and the relations of the record `name` or of what it owns, from what the record was written with. */
 export const writtenOnceRefusal = ({ label, id }: TRecordName, keys: readonly string[]): string =>
 	`the ${label} "${id}" isn't changed once it is written, and this write states another ${keys.join(" and ")}. Write another record`;
