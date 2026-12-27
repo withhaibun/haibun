@@ -71,6 +71,9 @@ export function requireHeld({ runtime }: Pick<TWorld, "runtime">, action: (typeo
 	if (refusal !== undefined) throw new CausedRefusal(refusal.refused, refusal.remedy);
 }
 
+/** Returns the actions that only an argument determines which the call in progress may take under the quorum the instance declares, as `requireHeld` checks them. */
+export const argumentActionsHeld = (quorum: TDeclaredQuorum | undefined): TAction[] => ARGUMENT_ACTIONS.filter((action) => actionRefusal(action, inCall(), quorum) === undefined);
+
 /** A caller from outside actuality as its refusal reads it: `delegate`, the key it proved, where it proves a delegation of this instance, and
  *  the chain its proof rests on. */
 export type TRefusedCaller = { delegate: string | undefined; restsOn?: Pick<TRestsOn, "delegators"> };

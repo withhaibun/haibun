@@ -533,7 +533,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			throw statementsRefused(`each line of a saved declaration resolves to one step: ${errorDetail(err)}`);
 		}
 		const parts = this.savedWaypointParts(steps);
-		const actions = actionsToSave([...parts.proof, ...parts.wayfare]);
+		const actions = actionsToSave([...parts.proof, ...parts.wayfare], world.runtime.quorum);
 		const statements = steps.map((step) => ({ statement: statementOf(step, world.domains), line: step.in }));
 		// Saving the same lines again returns the existing record, or records the actions it doesn't list; every other outcome that is already a rule's is refused before the record is written.
 		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, parts.outcome, AccessQuery.all);

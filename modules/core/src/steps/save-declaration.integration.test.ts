@@ -362,11 +362,19 @@ describe("the bound of a saved waypoint's lines", () => {
 		expect([...(call?.held ?? [])].sort()).toEqual([NOTES, READS_PUBLIC].sort());
 	});
 
-	it("doesn't reach an action that an argument of a line determines, which its save doesn't record", async () => {
+	it("reaches an action that an argument of a line determines where its writer may take it at the save, and its record lists it", async () => {
 		const line = "read a file that an argument names";
-		expect((await passWithDefaults(`${line}\n`, STEPPERS)).ok).toBe(true);
-		const refused = await failWithDefaults(`${saving([line, `waypoint ${NOTED}`])}\n${later(NOTED)}\n`, STEPPERS);
-		expect(refused.featureResults[0]?.stepResults.at(-1)).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: READ_FILES_ACTION } });
+		const save = saving([line, `waypoint ${NOTED}`]);
+		const kept = await passWithDefaults(`${save}\n${later(NOTED)}\n`, STEPPERS);
+		expect((await savedIn(kept.world))[0]?.allowedAction).toEqual(expect.arrayContaining([READ_FILES_ACTION]));
+		for (const bound of [
+			`holding only "${[WAYFARE_ACTIONS.saveDeclaration, requiredAction(SavedWaypointProbe.name, "readTheFile", {}), READS_PUBLIC].join(",")}"`,
+			`confirming "${READ_FILES_ACTION}"`,
+		]) {
+			const refused = await failWithDefaults(`${bound}, ${save}\n${later(NOTED)}\n`, STEPPERS);
+			expect((await savedIn(refused.world))[0]?.allowedAction, bound).not.toContain(READ_FILES_ACTION);
+			expect(refused.featureResults[0]?.stepResults.at(-1), bound).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: READ_FILES_ACTION } });
+		}
 	});
 
 	it("isn't every action: a line that requires every action is refused as it is saved", async () => {
@@ -376,7 +384,7 @@ describe("the bound of a saved waypoint's lines", () => {
 
 	it("reads no more widely than the call that saved the lines", async () => {
 		const [call] = await notedBy(`reading at public, ${savesNote}\n${later(NOTED)}\n`);
-		expect([...(call?.held ?? [])].sort()).toEqual([NOTES, READS_PUBLIC].sort());
+		expect([...(call?.held ?? [])].filter((action) => action.startsWith("Read:"))).toEqual([READS_PUBLIC]);
 	});
 
 	it("is written by the steps that save a declaration alone", async () => {

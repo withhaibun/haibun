@@ -4,9 +4,11 @@
  */
 import { actionsRequired, capabilityAllows, EVERY_ACTION, stepRequirements, widening, type TAction, type TRequirements } from "../../domains/actions.js";
 import { admitApart, inCall, mayRun, readsHeld, runAnothersText } from "../../domains/capability-context.js";
+import type { TDeclaredQuorum } from "../../domains/quorum.js";
 import { SAVE_DECLARATION_METHOD } from "../../domains/saved-declaration.js";
 import { fieldRefusal, type TCausedRefusal } from "../../domains/refusal-terms.js";
 import { heldOfCall } from "../../pipelines/principal.js";
+import { argumentActionsHeld } from "../../steps/pipelines/gate.js";
 import type { TFeatureStep, TStepContext, TWaypointRule } from "../../steps/domains/stepper.js";
 import { REMEDY, refusalError } from "../../transport/domains/rpc-wire.js";
 import { reachedSteps } from "../derivations/feature-waypoints.js";
@@ -19,15 +21,17 @@ export const STATEMENTS_FIELD = "statements";
 const requirementsOf = (lines: readonly TFeatureStep[]): TRequirements[] =>
 	reachedSteps(lines).map(({ action }) => stepRequirements(action.stepperName, action.actionName, action.step));
 
-/** Returns each action that `requirements` name, once. An action that only an argument of a call determines, as a file's address does, isn't among them. */
+/** Returns each action that `requirements` name, once. An action that only an argument of a call determines, as a file's address does, isn't among them (`argumentActionsHeld`). */
 const actionsIn = (requirements: readonly TRequirements[]): TAction[] => [...new Set(requirements.flatMap(actionsRequired))];
 
 // C-DECISION: the lines run apart from the statement that saves them, so an action that a person confirms for that statement refuses the save as it refuses the start of a process.
 // C-DECISION: the step of a line declares what every caller of it needs, and a read returns what its caller reads. So the list holds each read of the writer beside what the lines require, and the lines read
 // as widely as their writer did.
+// C-DECISION: an argument may name a file only as its line runs, as a variable does, so the list holds each action that only an argument determines which the writer may take at the save. One that a person
+// confirms, or that the quorum lists, isn't among them, and a line that comes to need it is refused as it runs.
 /** Returns the actions that `lines` run under once they are saved. Throws the refusal of the first action that the call in force lacks of those they require, of one that a person confirms before
  *  the call takes it, and of a line that requires every action, since no list bounds it. */
-export function actionsToSave(lines: readonly TFeatureStep[]): TAction[] {
+export function actionsToSave(lines: readonly TFeatureStep[], quorum: TDeclaredQuorum | undefined): TAction[] {
 	const requirements = requirementsOf(lines);
 	const lacked = requirements.map((each) => mayRun(inCall(), each)).find((action) => action !== undefined);
 	if (lacked !== undefined) throw refusalError(widening(lacked));
@@ -35,7 +39,7 @@ export function actionsToSave(lines: readonly TFeatureStep[]): TAction[] {
 	if (actions.some((action) => action === EVERY_ACTION))
 		throw refusalError(fieldRefusal(STATEMENTS_FIELD, "a line requires every action, which only a feature's own line holds. State that line in the feature instead of saving it"));
 	admitApart("a saved declaration", actions);
-	return [...new Set([...actions, ...readsHeld()])];
+	return [...new Set([...actions, ...argumentActionsHeld(quorum), ...readsHeld()])];
 }
 
 /** Returns the context that runs text which another party wrote under `allowed`, the actions that a record keeps for the text, of which it holds those that the call in force holds. */
