@@ -25,8 +25,9 @@ const wordsOf = (name: string): string =>
 export const soughtTexts = (texts: readonly string[]): string[] => texts.filter((text) => text.length > 2);
 
 const SECRET_WORDS = /password|passwd|secret|\b(?:token|(?:api|private|access|signing) ?key)$/;
-// C-DECISION: `pass` names a password only as the last part of a snake-case name, such as NC_PASS, since a camel-case name such as firstPass names a run.
-const SNAKE_CASE_PASS = /(?:^|_)pass$/i;
+// C-DECISION: `pass` names a password only as the last part of a snake-case name, such as NC_PASS, since a camel-case name such as firstPass names a run, and `pwd` only after another part, such as
+// DB_PWD, since a shell states its working directory as PWD.
+const SNAKE_CASE_PASS = /(?:^|_)pass$|_pwd$/i;
 
 /** Whether the name of a variable, a setting or an option marks its value secret: it holds password, passwd or secret, or its last word is token, or key after api, private, access or signing. A name
  *  that ends otherwise, such as KEY_DIRECTORY or TURN_MAX_TOKENS, states something about a credential. A setting that no option declares is judged more broadly (`isSecretUndeclared`). */

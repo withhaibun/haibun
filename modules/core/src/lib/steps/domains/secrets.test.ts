@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isSecretName } from "./secrets.js";
 
 describe("the name of a secret", () => {
-	it.each(["password", "dbpassword", "SPOPG_READER_PASSWORD", "passwd", "ORIGINAL_URL_SECRET", "secretNumber", "NC_PASS", "nc_pass", "PASS"])(
+	it.each(["password", "dbpassword", "SPOPG_READER_PASSWORD", "passwd", "ORIGINAL_URL_SECRET", "secretNumber", "NC_PASS", "nc_pass", "PASS", "DB_PWD"])(
 		"is %s, which holds the word",
 		(name) => {
 			expect(isSecretName(name)).toBe(true);
@@ -30,6 +30,8 @@ describe("the name of a secret", () => {
 		"token.expiresIn",
 		"CREDENTIALSSTEPPER_ENDPOINTS",
 		"firstPass",
+		"PWD",
+		"OLDPWD",
 		"compass",
 		"monkey",
 	])("isn't %s, which states another value", (name) => {
