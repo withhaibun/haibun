@@ -30,7 +30,6 @@ import { ownedEdges, recordsOfQuads, returnedFields, type THeldRecord, type TRea
 import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { curieOf, NotUnique, recordKey, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
 import {
-	changedKeys,
 	heldContentOf,
 	partDeclarationIn,
 	restatesHeld,
@@ -41,6 +40,7 @@ import {
 	type THeldContent,
 	type TPart,
 } from "../../records/derivations/unit-parts.js";
+import { readsHeld } from "../../records/derivations/write-levels.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
 import { callAssuming, readsHostFields } from "../../domains/capability-context.js";
 import type { TBatchCommits } from "../../records/pipelines/write-many.js";
@@ -138,12 +138,17 @@ export abstract class OwnLayerStore extends RecordStore {
 	/** Returns the fields and relations a part changes in this store's own layer (`changedKeys`), as a step's contract states them. */
 	protected partChanges(part: TPart): TPartChanges {
 		const held = this.heldContent(part);
-		return contractChangesOf(part, changedKeys(part, held, this.idField(part.label)), this.partDeclaration, held);
+		return contractChangesOf(part, this.idField(part.label), this.partDeclaration, held, this.readsLevel(part.label, held?.level));
 	}
 
 	/** Whether a part states nothing this store's own layer doesn't hold of its record. */
 	protected restatesHeld(part: TPart): boolean {
 		return restatesHeld(part, [...this.quads.ofSubject(part.label, part.id)], this.idField(part.label));
+	}
+
+	/** Whether the caller reads a record of the type `label` that this store holds at `level`. A record it doesn't hold leaves nothing to read of, and a store without levels bounds no caller. */
+	protected readsLevel(label: string, level: AccessLevel | undefined): boolean {
+		return this.levels === undefined || level === undefined || readsHeld(this.levels.writeBound(), label, level);
 	}
 
 	/** Returns the level of the record `name` that this store's own layer holds, or undefined where it doesn't hold the record. */

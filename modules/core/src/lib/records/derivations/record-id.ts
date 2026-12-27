@@ -8,9 +8,9 @@ import { isReference, NODE_KEY, recordOfCurie, referenceTo, type TNode, type TRe
 
 type TFields = Readonly<Record<string, unknown>>;
 
-/** Returns a value of a field as a content address reads it: a reference as the typed CURIE it states, which names the record's type and its id, a list of one value as that value, as a read
+/** Returns a value of a field as a content address reads it, and as a write compares it with the held one: a reference as the typed CURIE it states, which names the record's type and its id, a list of one value as that value, as a read
  *  states an edge's one target in a list, and a list of values each so. */
-const statedValueOf = (value: unknown): unknown =>
+export const statedValueOf = (value: unknown): unknown =>
 	Array.isArray(value) ? (value.length === 1 ? statedValueOf(value[0]) : value.map(statedValueOf)) : isReference(value) ? value[NODE_KEY.id] : value;
 
 const states = (node: TFields, field: string): boolean => node[field] !== undefined && node[field] !== null;

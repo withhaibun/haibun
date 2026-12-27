@@ -36,7 +36,7 @@ export const WRITTEN_ONCE_ISSUE = "written-once";
 export const HELD_OTHERWISE_ISSUE = "held-otherwise";
 /** The refusal of a write whose `field` is one of those that give it the id of the record `name`, which the store holds with another. */
 export const heldOtherwiseRefusal = ({ label, id }: TRecordName, field: string): string =>
-	`the ${field} of this ${label} gives it the id "${id}", and the ${label} held under that id doesn't state the same ${field}, so it is another record. Remove that record, or write to it by its id`;
+	`the ${field} of this ${label} gives it the id "${id}", and the ${label} held under that id doesn't state the same ${field}, so it is another record. Remove that record, or update it by its id`;
 
 /** The refusal of a write that changes `keys`, the fields and the relations of the record `name` or of what it owns, from what the record was written with. */
 export const writtenOnceRefusal = ({ label, id }: TRecordName, keys: readonly string[]): string =>

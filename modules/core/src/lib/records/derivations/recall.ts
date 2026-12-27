@@ -11,6 +11,7 @@
 import { MAKER, type TMaker } from "../../domains/domain-topology.js";
 import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import type { TEdgeDeclaration } from "./edge-declarations.js";
+import { unreadLevelRefused } from "./write-levels.js";
 import type { TActingFor } from "../../domains/authority-types.js";
 import {
 	curieOf,
@@ -171,13 +172,14 @@ export function unattributedRefusal(name: TRecordName, edges: TAttributingEdges 
 
 /** Returns the refusal of the attribution that the edges `written` of a write of `name` state, or undefined where the writer may state it: of a held record,
  *  which names the principals `held`, a change that `acting` may not make (`reattributionRefusal`), and of a record the store doesn't hold, where `held` is
- *  undefined, one that `writer` leaves out (`unattributedRefusal`). */
+ *  undefined, one that `writer` leaves out (`unattributedRefusal`). A writer that doesn't read the held record (`read`) states its attribution only as its maker, whoever it states, and the refusal
+ *  names no maker. */
 export function misattributionRefusal(
 	name: TRecordName,
 	edges: TAttributingEdges | undefined,
 	written: readonly { readonly rel: string; readonly id: string }[],
 	held: readonly string[] | undefined,
-	{ acting, writer }: { readonly acting: TActingFor | undefined; readonly writer: TWriter },
+	{ acting, writer, read }: { readonly acting: TActingFor | undefined; readonly writer: TWriter; readonly read: boolean },
 ): CausedRefusal | undefined {
 	const rels = attributingRelsOf(edges);
 	const stated = written.filter(({ rel }) => rels.includes(rel));
@@ -188,6 +190,7 @@ export function misattributionRefusal(
 			stated.map(({ rel }) => rel),
 			writer,
 		);
+	if (!read) return stated.length === 0 || (acting?.root === false && held.includes(acting.controller)) ? undefined : unreadLevelRefused(name);
 	return reattributionRefusal(
 		name,
 		held,
@@ -331,7 +334,7 @@ export function ownerAttribution(
 	const merged = attributedWrite({ [NODE_KEY.type]: label, [NODE_KEY.id]: id, ...fields }, WRITE_VERB.merge, declaration, writer, attribution);
 	const { [NODE_KEY.type]: _type, [NODE_KEY.id]: _id, accessLevel: _level, ...stated } = merged;
 	const names = Object.entries(stated).flatMap(([rel, value]) => (rel in declaration.edges ? referencedIds(value).map((to) => ({ rel, id: to })) : []));
-	const refusal = misattributionRefusal({ label, id }, declaration.edges, names, held, { acting, writer });
+	const refusal = misattributionRefusal({ label, id }, declaration.edges, names, held, { acting, writer, read: true });
 	if (refusal !== undefined) throw refusal;
 	return { ...Object.fromEntries(Object.entries(stated).filter(([key]) => !(key in declaration.edges))), ...fields };
 }

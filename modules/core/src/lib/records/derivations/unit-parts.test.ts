@@ -443,6 +443,10 @@ describe("a part's changed fields", () => {
 		if (part === undefined) throw new Error("the unit holds its record's part");
 		expect(changedFields(part, { id: "b2", accessLevel: Access.private, content: "old", stale: "x", kept: 1 }, "id")).toEqual(["content", "stale"]);
 		expect(changedFields(part, undefined, "id"), "every stated field of a record the store doesn't hold, its level included").toEqual(["accessLevel", "content", "kept"]);
+		const listed = { ...part, fields: { ...part.fields, content: ["old"], stale: ["x", "y"] } };
+		expect(changedFields(listed, { accessLevel: Access.private, content: "old", stale: "x", kept: [1] }, "id"), "a list of one value is that value, as an id reads it").toEqual([
+			"stale",
+		]);
 	});
 });
 

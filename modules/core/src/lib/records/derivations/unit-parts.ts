@@ -10,7 +10,7 @@
 import { isVocabularyEdge } from "../../domains/hypermedia.js";
 import { hasRecordAddress, recordOfIri } from "./record-iri.js";
 import type { z } from "zod";
-import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
+import { unwrap, unwrapToObject, zodTypeLabel } from "../../domains/zod-unwrap.js";
 import type { TReadDeclaration, TReadDeclarations } from "./read-records.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
 import { EDGE_TARGET, edgeWriteOf, reaches, type TEdgeDeclaration, type TEdgeWrite, type TPartDeclaration } from "./edge-declarations.js";
@@ -33,7 +33,7 @@ import {
 	type TWriteVerb,
 } from "../domains/unit.js";
 import { derivingForms, fieldsOfForm, identitySaid, ITSELF, type TRecordIdentity } from "../../domains/record-identity.js";
-import { derivedIdMismatchRefusal, givenId, identifiedBy, identityMissingWriteRefusal, madeId } from "./record-id.js";
+import { derivedIdMismatchRefusal, givenId, identifiedBy, identityMissingWriteRefusal, madeId, statedValueOf } from "./record-id.js";
 import { isRecord } from "../../domains/json-text.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
@@ -262,8 +262,8 @@ function idOf(
 			derivedIdMismatchRefusal(label, identitySaid(forms), derived, stated),
 		);
 	if (given !== undefined) {
-		// An update names a record its caller read, whose fields it changes. A copy is of the record that another store holds under the id.
-		if (verb !== WRITE_VERB.merge || provenance?.keepsRecords() !== false) return { id: given.id };
+		// An update names a record its caller read, whose fields it changes. A copy is of the record that another store holds under the id. A record that its id field alone names is named by its id.
+		if (verb !== WRITE_VERB.merge || provenance?.keepsRecords() !== false || given.fields.every((field) => field === idField)) return { id: given.id };
 		const rel = LinkRelations.WAS_GENERATED_BY.rel;
 		const activity = given.fields.includes(rel) && node[rel] === undefined ? generatingStep(label, provenance.activity) : undefined;
 		return { id: given.id, givenBy: { fields: given.fields, ...(activity === undefined ? {} : { generated: { rel, label: SEQ_PATH_LABEL, id: activity } }) } };
@@ -531,8 +531,9 @@ export const copiedUnit = ({ parts, ...unit }: TStatedUnit): TStatedUnit => ({
 });
 
 /** Whether a stated value changes the value a store holds of a field: a null changes a field the store holds, and any other value
- *  changes it where it differs from the held value. Each store's merge of a record compares its fields through it. */
-export const fieldChanged = (stated: unknown, held: unknown): boolean => (stated === null ? held !== undefined && held !== null : JSON.stringify(stated) !== JSON.stringify(held));
+ *  changes it where it differs from the held value, each read as the id of a record reads it, so a list of one value is that value. Each store's merge of a record compares its fields through it. */
+export const fieldChanged = (stated: unknown, held: unknown): boolean =>
+	stated === null ? held !== undefined && held !== null : JSON.stringify(statedValueOf(stated)) !== JSON.stringify(statedValueOf(held));
 
 /** Returns the fields of a part that change what the store holds: each field whose value differs from the held value, apart from
  *  the field that identifies the record. A field the node restates as the store holds it isn't a change. */
@@ -568,6 +569,12 @@ export function changedKeys(part: TPart, held: THeldContent | undefined, idField
 	const dropped = (part.drops ?? []).map(({ rel }) => rel);
 	return [...new Set([...changedFieldsIn(part, held, idField), ...stated, ...dropped, ...(part.removes ?? []).filter(others)])];
 }
+
+/** Returns the fields and the relations a part states, other than its id and its level: what a write of it may change, whatever the store holds. */
+export const statedKeys = ({ fields, edges, drops = [], removes = [] }: TPart, idField: string): string[] => {
+	const stated = Object.entries(fields).flatMap(([field, value]) => (value === undefined || field === idField || field === LEVEL ? [] : [field]));
+	return [...new Set([...stated, ...[...edges, ...drops].map(({ rel }) => rel), ...removes])];
+};
 
 /** Returns what the quads `held` state of a part's record, or undefined where there are none. */
 export function heldContentOf(part: TPart, held: readonly TQuad[]): THeldContent | undefined {
@@ -622,10 +629,10 @@ export function partDeclarationIn(declarations: Pick<TReadDeclarations, "of">, l
 }
 
 /** Each schema's field names, the names of its fields that hold a list and of those it requires, read once. */
-const schemaFields = new WeakMap<z.ZodType, Pick<TPartDeclaration, "fields" | "lists" | "required">>();
+const schemaFields = new WeakMap<z.ZodType, Pick<TPartDeclaration, "fields" | "lists" | "required" | "checkedTogether">>();
 
-/** Returns what a write reads of a type's read declaration: its id field, its schema's fields, those that hold a list, those it requires, and
- *  its edges. */
+/** Returns what a write reads of a type's read declaration: its id field, its schema's fields, those that hold a list, those it requires, whether it
+ *  checks fields together, and its edges. */
 export function partDeclarationOf({
 	id,
 	identity,
@@ -641,6 +648,7 @@ export function partDeclarationOf({
 	levelBound,
 	keepsRevisions,
 	writtenOnce,
+	unique,
 	nameFrom,
 	claim,
 	idNamesNode,
@@ -662,6 +670,7 @@ export function partDeclarationOf({
 	| "levelBound"
 	| "keepsRevisions"
 	| "writtenOnce"
+	| "unique"
 	| "nameFrom"
 	| "claim"
 	| "idNamesNode"
@@ -680,6 +689,7 @@ export function partDeclarationOf({
 		...(levelBound === undefined ? {} : { levelBound }),
 		...(keepsRevisions === undefined ? {} : { keepsRevisions }),
 		...(writtenOnce === undefined ? {} : { writtenOnce }),
+		...(unique === undefined ? {} : { unique }),
 		...(nameFrom === undefined ? {} : { nameFrom }),
 		...(claim === undefined ? {} : { claim }),
 		...(idNamesNode === undefined ? {} : { idNamesNode }),
@@ -689,12 +699,13 @@ export function partDeclarationOf({
 	if (schema === undefined) return { id, fields: undefined, lists: new Set(), required: new Set(), edges, ...digested };
 	let held = schemaFields.get(schema);
 	if (held === undefined) {
-		const shaped = unwrapToShape(schema);
-		const shape = shaped === null ? [] : Object.entries(shaped);
+		const object = unwrapToObject(schema);
+		const shape = Object.entries(object?.shape ?? {});
 		held = {
 			fields: new Set(shape.map(([field]) => field)),
 			lists: new Set(shape.flatMap(([field, type]) => (zodTypeLabel(unwrap(type).inner) === "array" ? [field] : []))),
 			required: new Set(shape.flatMap(([field, type]) => (type.isOptional() ? [] : [field]))),
+			...((object?.def.checks ?? []).length === 0 ? {} : { checkedTogether: true as const }),
 		};
 		schemaFields.set(schema, held);
 	}

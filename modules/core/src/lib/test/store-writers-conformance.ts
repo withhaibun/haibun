@@ -15,7 +15,7 @@ import { EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_K
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { itemAt } from "../domains/item-at.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
-import { BODY_LABEL, HAS_BODY_EDGE, REVISION_LABEL } from "../domains/record-labels.js";
+import { BODY_LABEL, HAS_BODY_EDGE, PRINCIPAL_LABEL, REVISION_LABEL } from "../domains/record-labels.js";
 import { fieldRefusal } from "../domains/refusal-terms.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../domains/refusal.js";
 import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
@@ -23,19 +23,21 @@ import {
 	Access,
 	ACCESS_BROADEST_FIRST,
 	AccessQuery,
+	BODY_DIGEST,
+	SOURCE_DIGEST,
 	LinkRelations,
 	PersistedVertexSchema,
 	SEQ_PATH_LABEL,
 	type TDomainDefinition,
 	type THypermediaTopology,
 } from "../domains/resources.js";
-import { actionsToReadAndWrite, heldOutsideAudience } from "../domains/actions.js";
+import { actionsToReadAndWrite, heldOutsideAudience, readAction } from "../domains/actions.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
 import { OWNERS_BOUND, SECOND_OWNER_ISSUE } from "../records/derivations/record-changes.js";
 import { WRITTEN_ONCE_ISSUE } from "../records/derivations/record-edits.js";
 import { ENGINE_WRITE_ISSUE, runImporting, runEngineCopy, runEngineWrite, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
-import { NODE_KEY, referenceTo, WRITE_VERB, type TNode, type TRecordName } from "../records/domains/unit.js";
+import { NODE_KEY, referenceTo, WRITE_VERB, type TMergeNode, type TNode, type TRecordName } from "../records/domains/unit.js";
 import { writeEarlAssertions } from "../records/pipelines/earl-assertions.js";
 import { readUpTo } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
@@ -47,6 +49,7 @@ import { aTurn, personCall } from "./lib.js";
 const AT = "2026-12-25T08:00:00.000Z";
 /** The relations of a letter: every letter it answers, the one letter it opens with, and the letter it encloses, which a field names. A folder's relation to the letters and folders it owns. */
 const [ANSWERS, OPENS_WITH, ENCLOSES, HOLDS] = ["answers", "opensWith", "encloses", "holds"];
+const [MADE_BY, QUOTES] = [LinkRelations.ATTRIBUTED_TO.rel, LinkRelations.HAS_SOURCE.rel];
 /** The audience a letter is addressed to, where it is addressed to one. */
 const CLUB = "the-club";
 /** A letter, whose text is a Body it owns; one whose type keeps its revisions; one that is written once; one that only its steps write; and one whose text the engine alone writes. A folder
@@ -103,8 +106,34 @@ const folderDefinition: TDomainDefinition = declareDomain({
 	},
 });
 
+/** A record of the pantry, by its type: one that its title and its book name, one whose shelf and place no other holds, one whose fields are checked together, one that names who made it, and one that quotes a text. */
+const [RECIPE, JAR, TIMER, LABELLED, QUOTED] = ["Recipe", "Jar", "Timer", "Labelled", "Quoted"];
+const pantryOf = (
+	persistedAs: string,
+	fields: readonly string[],
+	stated: Partial<Pick<THypermediaTopology, "identity" | "unique" | "edges">> = {},
+	check: (held: Record<string, unknown>) => boolean = () => true,
+) => {
+	const schema = PersistedVertexSchema.extend({ id: z.string(), ...Object.fromEntries(fields.map((field) => [field, z.string().optional()])), generatedAtTime: z.string() });
+	const properties = Object.fromEntries(fields.map((field) => [field, field === SOURCE_DIGEST ? LinkRelations.SOURCE_DIGEST.rel : LinkRelations.TAG.rel]));
+	return declareDomain({
+		selectors: [persistedAs.toLowerCase()],
+		description: `A ${persistedAs}`,
+		schema: persistedAs === TIMER ? schema.refine(check, "a timer states its end or its duration") : schema,
+		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: ACCESS_BROADEST_FIRST, properties: { id: LinkRelations.IDENTIFIER.rel, ...properties }, ...stated },
+	});
+};
+const pantry = [
+	pantryOf(RECIPE, ["title", "book", "servings"], { identity: [{ key: ["title", "book"] }] }),
+	pantryOf(JAR, ["shelf", "place", "holds"], { unique: [["shelf", "place"]] }),
+	pantryOf(TIMER, ["ends", "lasts"], {}, ({ ends, lasts }) => ends === undefined || lasts === undefined),
+	pantryOf(LABELLED, ["title"], { edges: { [MADE_BY]: { rel: MADE_BY, range: PRINCIPAL_LABEL, reference: true, maker: MAKER.writer } } }),
+	pantryOf(QUOTED, [SOURCE_DIGEST], { edges: { [QUOTES]: { rel: QUOTES, range: BODY_LABEL, reference: true } } }),
+];
+
 /** The principal who makes an assertion in person, and whose agent changes it. */
 const MAKER_DID = "did:key:zMaker";
+const OTHER_DID = "did:key:zOther";
 const CLOSED = { accessLevel: Access.private };
 /** A caller who proved no key and reads and writes at every level. */
 const READS_PRIVATE = { held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: undefined };
@@ -122,6 +151,7 @@ export const WRITERS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitions
 		letterOf(DECREE, { writtenByEngine: ["Office-issueDecree"] }),
 		letterOf(SEALED, {}, { writtenByEngine: true }),
 		folderDefinition,
+		...pantry,
 	],
 	resolveOrigin,
 );
@@ -451,6 +481,83 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				expect(String(outside)).toContain(heldOutsideAudience(LETTER, "a", CLUB));
 				for (const refused of [...refusals, outside]) expect(JSON.stringify([refused, String(refused)])).not.toMatch(/outer|Folder/);
 				expect(await writersOf(store, LETTER, "a")).toEqual([wrote("1"), []]);
+				await done?.();
+			});
+		});
+
+		describe("into a record that its caller doesn't read", () => {
+			/** A caller that writes private records and reads public ones alone. */
+			const WRITER = callerAt({ held: [readAction(Access.public), "Write:private"], principal: MAKER_DID });
+			const unheld = (label: string) => ({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: label } } });
+			const held = (label: string, stated: Record<string, unknown>): TNode => ({ [NODE_KEY.type]: label, generatedAtTime: AT, ...CLOSED, ...stated }) as TNode;
+			const answerOf = (write: () => Promise<unknown>) =>
+				runInCall(WRITER, () => inTestStep("3", write)).then(
+					(written) => ({ written }),
+					({ refused, message }: { refused?: unknown; message: string }) => ({ refused, message }),
+				);
+			/** The answers to a merge of `node` by itself, in a batch and in an import. */
+			const answersTo = async (store: IQuadStore, node: TMergeNode) => {
+				const [batched] = [await answerOf(() => store.writeMany([{ verb: WRITE_VERB.merge, node }]))];
+				const [one] = "written" in batched ? (batched.written as { caused?: { refused: unknown }; refused?: string }[]) : [];
+				const inBatch = "refused" in batched ? batched : one?.caused === undefined ? { written: one } : { refused: one.caused.refused, message: one.refused };
+				return [await answerOf(() => store.merge(node)), inBatch, await answerOf(() => runImporting(() => store.merge(node)))];
+			};
+
+			it("is refused as one of a record the store doesn't hold where its answer needs a comparison with the record, whether or not the values match", async () => {
+				const recipe = held(RECIPE, { title: "Halva", book: "Sweets", servings: "12" });
+				const store = await written(
+					recipe,
+					letter(STATUTE, "s", CLOSED),
+					held(JAR, { id: "j", shelf: "top", place: "1" }),
+					held(TIMER, { id: "t", ends: "noon" }),
+					held(TIMER, { id: "u" }),
+					held(LABELLED, { id: "l", title: "salt", [MADE_BY]: referenceTo(PRINCIPAL_LABEL, OTHER_DID) }),
+				);
+				const renamed = held(RECIPE, { title: "Baklava", book: "Sweets", servings: "12" });
+				const id = await inTestStep("1", () => store.merge(renamed as TMergeNode));
+				const version = await store.versionOf({ label: RECIPE, id });
+				await inTestStep("2", () => store.update({ [NODE_KEY.type]: RECIPE, [NODE_KEY.id]: id, title: "Tahini halva", ...CLOSED } as TNode, version));
+				const body = await bodyOf(store, STATUTE, "s");
+				// The first of each pair of writes states what the store holds, and the second doesn't.
+				const writes: [string, string, TMergeNode, TMergeNode][] = [
+					["a record named by its fields", RECIPE, recipe as TMergeNode, { ...recipe, servings: "11" } as TMergeNode],
+					["a record whose naming fields changed", RECIPE, recipe as TMergeNode, renamed as TMergeNode],
+					["a record that is written once", STATUTE, stating(STATUTE, "s", { ...CLOSED, title: "s" }), stating(STATUTE, "s", { ...CLOSED, title: "another" })],
+					["the text of a record that is written once", BODY_LABEL, text(body, "the text of s", CLOSED), text(body, "another text", CLOSED)],
+					["some of the values no two records share", JAR, stating(JAR, "j", { ...CLOSED, place: "1" }), stating(JAR, "j", { ...CLOSED, place: "2" })],
+				];
+				for (const [said, label, same, other] of writes) {
+					const [toSame, toOther] = [await answersTo(store, same), await answersTo(store, other)];
+					// A document's record is held under the id its own store gave it, so an import compares no naming field.
+					const compared = ([alone, inBatch, imported]: unknown[]) => (label === RECIPE ? [alone, inBatch] : [alone, inBatch, imported]);
+					for (const answer of [...compared(toSame), ...compared(toOther)]) expect(answer, said).toMatchObject(unheld(label));
+					const [importsSame, importsOther] = [toSame, toOther].map((answers) => Object.keys(itemAt(answers, 2)));
+					expect(importsOther, said).toEqual(importsSame);
+					if (label !== RECIPE) expect(toOther, said).toEqual(toSame);
+				}
+				for (const timer of ["t", "u"])
+					for (const answer of await answersTo(store, stating(TIMER, timer, { ...CLOSED, lasts: "an hour" }))) expect(answer, timer).toMatchObject(unheld(TIMER));
+				const labelled = await answersTo(store, stating(LABELLED, "l", { ...CLOSED, [MADE_BY]: referenceTo(PRINCIPAL_LABEL, MAKER_DID) }));
+				for (const answer of labelled) expect(answer, "a record whose maker the write states").toMatchObject(unheld(LABELLED));
+				expect(JSON.stringify(labelled), "names no maker").not.toContain(OTHER_DID);
+				const [digest] = (await store.query({ subject: body, predicate: BODY_DIGEST, namedGraph: BODY_LABEL })).map(({ object }) => object);
+				expect(digest).toEqual(expect.any(String));
+				const quoting = (stated: unknown) => answerOf(() => store.create(held(QUOTED, { id: "q", [SOURCE_DIGEST]: stated, [QUOTES]: referenceTo(BODY_LABEL, body) })));
+				const quoted = await quoting(digest);
+				expect(quoted, "a quote of a text").toHaveProperty("refused");
+				expect(await quoting("another digest"), "a quote of a text").toEqual(quoted);
+				const creating = (place: string) => answerOf(() => store.create(held(JAR, { id: "j", shelf: "top", place })));
+				expect(await creating("2"), "a create of a held record").toEqual(await creating("1"));
+				expect(await store.merge({ ...recipe, servings: "11" } as TMergeNode), "a merge by the instance").toEqual(expect.any(String));
+				await done?.();
+			});
+
+			it("is written at the held level where its answer states nothing of what the record holds, and states no version", async () => {
+				const store = await written(letter(LETTER, "a", CLOSED));
+				const titled = (title: string) => answerOf(() => store.writeMany([{ verb: WRITE_VERB.merge, node: stating(LETTER, "a", { ...CLOSED, title }) }]));
+				const answer = { written: [{ id: "a", accessLevel: Access.private, version: null }] };
+				expect([await titled("a"), await titled("another")]).toEqual([answer, answer]);
+				expect((await store.query({ subject: "a", predicate: "title", namedGraph: LETTER })).map(({ object }) => object)).toEqual(["another"]);
 				await done?.();
 			});
 		});

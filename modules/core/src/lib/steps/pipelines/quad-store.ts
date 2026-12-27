@@ -457,7 +457,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			const rels = attributingRelsOf(edges);
 			if (rels.length === 0) continue;
 			const heldIds = held ? this.attributions(part, rels) : undefined;
-			const refusal = misattributionRefusal(part, edges, part.edges, heldIds, { acting: actingFor(), writer });
+			const refusal = misattributionRefusal(part, edges, part.edges, heldIds, { acting: actingFor(), writer, read: this.readsLevel(part.label, this.recordLevelOf(part)) });
 			if (refusal !== undefined) throw refusal;
 		}
 	}
@@ -506,7 +506,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const recordPart = unit.parts.find(({ label, id }) => label === unit.record.label && id === unit.record.id);
 		const sets = this.declarations?.().of(unit.record.label)?.unique;
 		const taken = () =>
-			recordPart === undefined || sets === undefined
+			recordPart === undefined || sets === undefined || !this.readsLevel(unit.record.label, this.recordLevelOf(unit.record))
 				? undefined
 				: takenValues(
 						sets,
@@ -539,7 +539,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			parts,
 			this.movedWith(unit.parts).map((part) => ({ part, held: true })),
 		);
-		return writtenRecordOf(unit.record, unit.parts, this.versions.of(unit.record, this.holds(unit.record)));
+		return writtenRecordOf(unit.record, unit.parts, this.versions.of(unit.record, this.holds(unit.record)), this.levelRule().bound);
 	}
 
 	/** Makes the changes that `parts` state in this store's own layer, and those of `moved`, which take no link to their writer, with the removal of the record `removed`, where it is stated,

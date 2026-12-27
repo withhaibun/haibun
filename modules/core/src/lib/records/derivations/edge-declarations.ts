@@ -129,6 +129,10 @@ export type TPartDeclaration = {
 	readonly keepsRevisions?: true;
 	/** Set where a record isn't changed once it is written. */
 	readonly writtenOnce?: true;
+	/** Each set of properties whose values two records of the type don't share. */
+	readonly unique?: readonly (readonly string[])[];
+	/** Set where the type's schema checks several fields of a record together. */
+	readonly checkedTogether?: true;
 	/** The content field whose text names each record. */
 	readonly nameFrom?: string;
 	/** Set where the context of a record's document names the record by its id field, so the document states the id as `@id` alone. */

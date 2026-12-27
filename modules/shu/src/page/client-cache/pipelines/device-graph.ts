@@ -224,7 +224,7 @@ export class DeviceGraph implements TDeviceGraph {
 		const changes = written.map(({ part, held }) => changeOf(part, held));
 		await this.quads.change({ removes: changes.flatMap(({ removes }) => removes), adds: changes.flatMap(({ adds }) => adds) });
 		for (const { part } of written) this.versions.changed(part);
-		return writtenRecordOf(record, parts, await this.versionOf(record));
+		return writtenRecordOf(record, parts, await this.versionOf(record), SERVED_LEVELS.bound);
 	}
 
 	/** Reads a page of the records the device holds, without a search of their text. */

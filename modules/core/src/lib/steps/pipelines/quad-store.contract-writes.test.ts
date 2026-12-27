@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Access, LinkRelations } from "../../domains/resources.js";
-import { inCall, inStep, runInCall } from "../../domains/capability-context.js";
-import { storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
+import { readAction } from "../../domains/actions.js";
+import { callerAt, inCall, inStep, runInCall } from "../../domains/capability-context.js";
+import { OPEN_TEST_LEVELS, storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
 import type { QuadStore } from "./quad-store.js";
 import { relationChange, type TStepWrites } from "../domains/contract.js";
 import { outsideContractRefusal, referenceTo, WriteOutsideContract } from "../../records/domains/unit.js";
@@ -80,6 +81,17 @@ describe("a unit written in a step with a contract", () => {
 		await inStepAt("0.1", DELEGATES, () => store.merge({ "@type": NOTE, id: "n-8", says: "kept", accessLevel: Access.public, revoked: "2026-11-08" }));
 		expect(await store.get("n-8", "revoked", NOTE)).toBe("2026-11-08");
 		expect(DELEGATES.refused).toEqual([]);
+	});
+
+	it("counts every field a node states of a record its caller doesn't read, whether or not the store holds the value", async () => {
+		const leveled = storeDeclaring({ [NOTE]: {} }, OPEN_TEST_LEVELS);
+		await leveled.create({ "@type": NOTE, id: "n-9", says: "kept", accessLevel: Access.private });
+		const writer = callerAt({ held: [readAction(Access.public), "Write:private"], principal: "did:example:writer" });
+		const merging = (stated: Record<string, unknown>) =>
+			runInCall(writer, () => inStepAt("0.1", DELEGATES, () => leveled.merge({ "@type": NOTE, "@id": "n-9", accessLevel: Access.private, ...stated })));
+		for (const says of ["kept", "another"]) await expect(merging({ says }), says).rejects.toThrow(outsideContractRefusal(DELEGATE, [`${NOTE}.says`]));
+		await merging({ revoked: "2026-11-08" });
+		expect(await leveled.get("n-9", "revoked", NOTE)).toBe("2026-11-08");
 	});
 
 	it("is refused where it writes outside the contract, names the step and each write, and isn't made", async () => {

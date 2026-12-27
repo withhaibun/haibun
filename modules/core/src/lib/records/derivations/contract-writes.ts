@@ -16,7 +16,7 @@ import { signersNamed, type TSignerNamed } from "../domains/engine-writes.js";
 import { referenceTo, type TRecordName } from "../domains/unit.js";
 import type { TPartDeclaration } from "./edge-declarations.js";
 import { identifiedBy } from "./record-id.js";
-import { statesOnlyId, type THeldContent, type TPart } from "./unit-parts.js";
+import { changedKeys, statedKeys, statesOnlyId, type THeldContent, type TPart } from "./unit-parts.js";
 
 /** A part's changes, as the store holding it computes them: its record, each field and relation that changes what it holds, whether its record's type records what actuality did, and what each
  *  changed field that names the party a later signature is made as (`signsAs`) names. */
@@ -54,17 +54,19 @@ const takesDerivedId = ({ label, id, fields, edges }: Pick<TPart, "label" | "id"
 	identity.some((form) => "made" in form) &&
 	identifiedBy(label, identity, { ...fields, ...Object.fromEntries(edges.map((edge) => [edge.rel, referenceTo(edge.label, edge.id)])) }) === undefined;
 
-/** Returns the changes of a part as a step's contract reads them, from the fields and relations `changed` names: a Body that holds
+/** Returns the changes of a part as a step's contract reads them, from the fields and relations it changes, which are all it states where its writer doesn't read the held record (`read`): a Body that holds
  *  a record's content changes the record's content fields `contentOf` names, where it changes at all, and another part changes its
  *  own. A record whose type records what actuality did doesn't change anything a contract lists, and the part states that its type
  *  records it. An edge whose declaration states it doesn't change anything a contract lists either, nor do the `generatedAtTime` and
  *  the level of a record's first write, where the store holds nothing of it (`held`). */
 export function contractChangesOf(
-	part: Pick<TPart, "label" | "id" | "fields" | "edges" | "contentOf">,
-	changed: readonly string[],
+	part: TPart,
+	idField: string,
 	declarationOf: (label: string) => TPartDeclaration | undefined,
 	held: THeldContent | undefined,
+	read: boolean,
 ): TPartChanges {
+	const changed = held === undefined || read ? changedKeys(part, held, idField) : statedKeys(part, idField);
 	const firstWrite = held === undefined;
 	// X-DECISION: the time a writer states on a record's first write is provenance, which a contract doesn't list, as it doesn't list
 	// the step a record names through prov:wasGeneratedBy. The level of a first write is the level every store gives a part as it receives

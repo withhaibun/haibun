@@ -27,16 +27,16 @@ export const SERVED_LEVELS: TLevelRule = { declared: () => undefined, bound: { c
 
 /** Whether the writer `bound` states reads the record of the type `label` its store holds at `level`. A store refuses a confined writer the
  *  records outside its audience apart, so the audience isn't compared here. */
-const readsHeld = ({ ceiling, reads, readsRecords }: TWriteBound, label: string, level: AccessLevel): boolean =>
+export const readsHeld = ({ ceiling, reads, readsRecords }: TWriteBound, label: string, level: AccessLevel): boolean =>
 	readsRecords && isReadable(readableBy<never>({ ceiling, ...(reads === undefined ? {} : { reads }) }, AccessQuery.all), { level, label });
 
 /** The message of `unreadLevelRefused`. */
 export const unreadLevelRefusal = (name: TRecordName): string =>
-	`${curieOf(name)} isn't a record this call reads, so a write doesn't keep the access level it is held at, or change it. Make the call with an action that reads the record`;
+	`${curieOf(name)} isn't a record this call reads, so a write doesn't compare with what is held of it, keep its access level, or change it. Make the call with an action that reads the record`;
 
-/** The refusal of a write that keeps or changes the level of a record its writer doesn't read. It reads the same for a record the store
+/** The refusal of a write that keeps or changes the level of a record its writer doesn't read, or that is answered by what the record holds. It reads the same for a record the store
  *  doesn't hold, so it doesn't reveal whether the store holds one. */
-const unreadLevelRefused = (name: TRecordName): CausedRefusal =>
+export const unreadLevelRefused = (name: TRecordName): CausedRefusal =>
 	new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: name.label, id: name.id } }, typeCollectionRemedy(name.label), unreadLevelRefusal(name));
 
 /** The message of `unreadOwnerRefused`. */
@@ -58,6 +58,9 @@ export const unreadOwnerRefused = (name: TRecordName): CausedRefusal =>
  */
 // C-DECISION: a writer that doesn't read a record may write into it at the level it is held at, as a caller limited to public records writes
 // a private one, and never changes its level: a change of level is what could open the record to its writer.
+// It writes into one only where the answer states nothing of what the record holds: a write whose answer needs a comparison with the record is refused before it, whether or not the values match
+// (`RecordChanges`, `misattributionRefusal`), a step's contract covers every field the write states, and the answer leaves out the version. That a caller who states every naming field of a
+// record learns that it is held is accepted, since the fields give its id.
 export function leveledUnit(unit: TStatedUnit, { declared, bound }: TLevelRule, heldLevelOf: (name: TRecordName) => AccessLevel | undefined): TUnitParts {
 	const keptLevelOf = ({ of, unheld }: TKeptLevelOf): AccessLevel => {
 		const held = heldLevelOf(of);
@@ -92,9 +95,10 @@ export const writesHeldRecord = ({ verb, record, parts }: TStatedUnit): boolean 
 /** The refusal of a unit whose parts don't hold the record it writes. */
 export const unitWithoutRecordRefusal = (record: TRecordName): string => `the parts of the unit that writes ${curieOf(record)} don't include the record itself`;
 /** Returns the record a unit wrote, with the level of its part among `parts` and the `version` its store holds it at once the unit is
- *  written. Throws where the parts don't hold the record. */
-export function writtenRecordOf(record: TRecordName, parts: readonly TPart[], version: TReadVersion): TWrittenRecord {
+ *  written, or null, as for an absent record, where the writer `bound` states doesn't read it. Throws where the parts don't hold the record. */
+export function writtenRecordOf(record: TRecordName, parts: readonly TPart[], version: TReadVersion, bound: TWriteBound): TWrittenRecord {
 	const written = parts.find((part) => part.label === record.label && part.id === record.id);
 	if (written === undefined) throw new Error(unitWithoutRecordRefusal(record));
-	return { id: record.id, accessLevel: written.fields[LEVEL], version };
+	const accessLevel = written.fields[LEVEL];
+	return { id: record.id, accessLevel, version: readsHeld(bound, record.label, accessLevel) ? version : null };
 }
