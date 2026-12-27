@@ -12,13 +12,15 @@ import { recordOf } from "@haibun/core/lib/domains/json-text.js";
 import { egress } from "@haibun/core/lib/adapters/egress-gate.js";
 import { connectionOf, DESTINATION_KIND } from "@haibun/core/lib/domains/egress.js";
 import { Access, AccessQuery, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { edgeRanges, HELD_BY } from "@haibun/core/lib/domains/domain-topology.js";
+import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import { haibunNsForHost } from "@haibun/core/lib/domains/resource-identity.js";
 import { actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { recordAddress, recordOfAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { readOneOver, recordOf as heldRecordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { UNITS_GIVEN } from "@haibun/core/lib/steps/domains/contract.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
-import { walkAddresses } from "@haibun/core/lib/test/address-walk.js";
+import { walkAddresses, walkedOf } from "@haibun/core/lib/test/address-walk.js";
 import { type TStatedFields, writeEveryType } from "@haibun/core/lib/test/every-type.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 
@@ -27,6 +29,11 @@ const ADDRESSES_WALKED = "addresses-walked";
 const WrittenSchema = z.object({ types: z.number() });
 const WalkedSchema = z.object({ types: z.number(), followed: z.number(), unheld: z.number(), outside: z.number(), left: z.number() });
 
+// C-DECISION: the target of a capability can name an authority alone: the origin, as the target of the root of an instance's delegations does, and each path below the components', where the target of a component's delegation is and no
+// route may be. The walk expects no document there.
+const AUTHORITIES = new RegExp(`^/(?:${COMPONENTS_PATH.slice(1)}/.*)?$`);
+/** How many of the newest records of a type whose records reply to one another the walk looks for a reply and another among. */
+const NEWEST_READ = 100;
 /** How many findings the refusal of a walk names. */
 const FINDINGS_NAMED = 40;
 
@@ -79,13 +86,18 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 				const { shared, runtime } = this.getWorld();
 				const [store, types, { records }] = [shared.getStore(), this.types(), runtime];
 				const { origin } = new URL(records.namespace);
-				// C-DECISION: the target of a component's delegation names the authority of the component under the origin, and no route may be below it, so
-				// the walk doesn't expect a document there.
-				const named = new Map<string, string | undefined>();
-				for (const [label, { topology }] of types) {
-					const [record] = await readOneOver(store, { label, accessLevel: AccessQuery.all }, 0);
-					named.set(label, record === undefined ? undefined : recordAddress(records, label, String(record[topology.id])));
-				}
+				const walked = new Map(
+					[...types].map(([label, { topology }]) => {
+						const replies = Object.entries(topology.edges ?? {}).flatMap(([key, edge]) =>
+							edge.rel === LinkRelations.IN_REPLY_TO.rel && edgeRanges(edge).includes(label) ? [key] : [],
+						);
+						const recordsNow = async () => {
+							const held = await readOneOver(store, { label, accessLevel: AccessQuery.all }, replies.length === 0 ? 0 : NEWEST_READ);
+							return walkedOf(held, replies).map((record) => recordAddress(records, label, String(record[topology.id])));
+						};
+						return [label, { records: recordsNow, dropped: topology.heldBy === HELD_BY.accessRing }] as const;
+					}),
+				);
 				const labels = new Map([...types.keys()].map((label) => [label.toLowerCase(), label]));
 				const holds = async (address: string): Promise<boolean | undefined> => {
 					const record = recordOfAddress(records, address);
@@ -97,13 +109,13 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 					const response = await egress({ kind: DESTINATION_KIND.party, ...connectionOf(origin) }, () => fetch(address, { headers: { accept } }));
 					return { status: response.status, links: response.headers.get("link"), text: await response.text() };
 				};
-				const { findings, ...walked } = await walkAddresses(
+				const { findings, ...found } = await walkAddresses(
 					{ get, holds },
-					{ origin, terms: haibunNsForHost(origin), records: records.namespace, unserved: `${COMPONENTS_PATH}/`, types: named },
+					{ origin, terms: haibunNsForHost(origin), records: records.namespace, authorities: AUTHORITIES, types: walked },
 					limit,
 				);
 				return findings.length === 0
-					? actionOKWithProducts(walked)
+					? actionOKWithProducts(found)
 					: actionNotOK(`${findings.length} addresses don't lead where they say: ${findings.slice(0, FINDINGS_NAMED).join("; ")}`);
 			},
 		},

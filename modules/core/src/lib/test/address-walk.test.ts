@@ -1,12 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 import { SHAPE_SUFFIX } from "../records/derivations/shapes.js";
-import { addressFinding, malformedLinkFinding, type TAddressResponse, typeWithoutRecordFinding, unnamedRecordFinding, unreadableFinding, walkAddresses } from "./address-walk.js";
+import {
+	addressFinding,
+	malformedLinkFinding,
+	type TAddressResponse,
+	typeWithoutRecordFinding,
+	unnamedRecordFinding,
+	unreadableFinding,
+	walkAddresses,
+	walkedOf,
+} from "./address-walk.js";
 
 const ORIGIN = "https://instance.example";
 const [TERMS, RECORDS] = [`${ORIGIN}/ns/`, `${ORIGIN}/records/`];
 const [NOTE, SECOND, ABSENT] = [`${RECORDS}note/n1`, `${RECORDS}note/n2`, `${RECORDS}note/absent`];
-const UNSERVED = "/authorities/";
+const AUTHORITIES = /^\/(?:authorities\/.*)?$/;
 const REL = "https://vocabulary.example/rel";
 const linking = (subject: string, ...objects: string[]): string => objects.map((object) => `<${subject}> <${REL}> <${object}> .`).join("\n");
 const ALTERNATES = [MEDIA_TYPE.turtle, MEDIA_TYPE.html].map((type) => `<${NOTE}>; rel="alternate"; type="${type}"`).join(", ");
@@ -23,14 +32,15 @@ const documents = (changed: Record<string, string> = {}): Record<string, string>
 	...changed,
 });
 
-const walk = (served: Record<string, string>, { limit = 100, record = NOTE }: { limit?: number; record?: string | undefined } = {}) => {
+const walk = (served: Record<string, string>, { limit = 100, record = NOTE, dropped = false }: { limit?: number; record?: string | undefined; dropped?: boolean } = {}) => {
 	const get = (address: string, accept: string): Promise<TAddressResponse> => {
 		const text = served[`${address} ${accept}`];
 		return Promise.resolve({ status: text === undefined ? 404 : 200, links: address === NOTE ? ALTERNATES : null, text: text ?? "" });
 	};
+	const records = () => Promise.resolve(record === undefined ? [] : [record]);
 	return walkAddresses(
 		{ get, holds: (address) => Promise.resolve(address.endsWith("/content") ? undefined : address.startsWith(SECOND)) },
-		{ origin: ORIGIN, terms: TERMS, records: RECORDS, unserved: UNSERVED, types: new Map([["Note", record]]) },
+		{ origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, types: new Map([["Note", { records, dropped }]]) },
 		limit,
 	);
 };
@@ -64,24 +74,59 @@ describe("walkAddresses", () => {
 
 	it("expects no document at an address that names an authority, and either response where the store doesn't state what is held", async () => {
 		const file = `${NOTE}/content`;
-		const served = documents({ [`${NOTE} ${MEDIA_TYPE.turtle}`]: linking(NOTE, `${ORIGIN}${UNSERVED}one`, file) });
-		expect(await walk(served)).toMatchObject({ followed: 3, unheld: 1, outside: 3, findings: [] });
+		const served = documents({ [`${NOTE} ${MEDIA_TYPE.turtle}`]: linking(NOTE, `${ORIGIN}/authorities/one`, ORIGIN, file) });
+		expect(await walk(served)).toMatchObject({ followed: 3, unheld: 1, outside: 4, findings: [] });
 		expect(await walk({ ...served, [`${file} */*`]: "" })).toMatchObject({ followed: 3, unheld: 0, findings: [] });
 	});
 
 	it("finds a type no record shows, and a type whose shape isn't served", async () => {
 		const shape = `${TERMS}Note${SHAPE_SUFFIX}`;
 		const { [`${shape} ${MEDIA_TYPE.turtle}`]: _shape, ...served } = documents();
-		const types = new Map([["Note", undefined]]);
+		const types = new Map([["Note", { records: () => Promise.resolve([]), dropped: false }]]);
 		const { findings } = await walkAddresses(
 			{
 				get: (address, accept) => Promise.resolve({ status: served[`${address} ${accept}`] === undefined ? 404 : 200, links: null, text: served[`${address} ${accept}`] ?? "" }),
 				holds: () => Promise.resolve(false),
 			},
-			{ origin: ORIGIN, terms: TERMS, records: RECORDS, unserved: UNSERVED, types },
+			{ origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, types },
 			0,
 		);
 		expect(findings).toEqual([addressFinding(`${shape} as ${MEDIA_TYPE.turtle}`, "Note", 404), typeWithoutRecordFinding("Note")].sort());
+	});
+
+	it("passes over a record that is gone as its address opens only where the store drops the records of its type", async () => {
+		const { [`${NOTE} ${MEDIA_TYPE.jsonld}`]: _gone, ...served } = documents();
+		expect((await walk(served)).findings).toEqual([addressFinding(`${NOTE} as ${MEDIA_TYPE.jsonld}`, "Note", 404)]);
+		expect(await walk(served, { dropped: true })).toMatchObject({ unheld: 1, findings: [] });
+		const { [`${TERMS}Note ${MEDIA_TYPE.turtle}`]: _type, ...untyped } = served;
+		expect((await walk(untyped, { dropped: true })).findings, "the type itself").toEqual([addressFinding(`${TERMS}Note as ${MEDIA_TYPE.turtle}`, "Note", 404)]);
+	});
+
+	it("reads the records of a type at the type's turn", async () => {
+		const order: string[] = [];
+		const served = documents();
+		const get = (address: string, accept: string): Promise<TAddressResponse> => {
+			order.push(address);
+			return Promise.resolve({ status: 200, links: null, text: served[`${address} ${accept}`] ?? "" });
+		};
+		const records = () => {
+			order.push("asked");
+			return Promise.resolve([NOTE]);
+		};
+		const types = new Map([["Note", { records, dropped: true }]]);
+		await walkAddresses({ get, holds: () => Promise.resolve(true) }, { origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, types }, 0);
+		expect(order.slice(0, 4)).toEqual([`${TERMS}Note`, `${TERMS}Note${SHAPE_SUFFIX}`, "asked", NOTE]);
+	});
+
+	it("reads the first record that replies to another and the first that doesn't, whichever is newest", () => {
+		const [root, delegation, later] = [{ id: "root" }, { id: "one", parent: "root" }, { id: "two", parent: "root" }];
+		for (const held of [
+			[root, delegation, later],
+			[delegation, later, root],
+		])
+			expect(walkedOf(held, ["parent"])).toEqual([delegation, root]);
+		expect(walkedOf([root], ["parent"])).toEqual([root]);
+		expect(walkedOf([delegation, later], []), "a type whose records don't reply").toEqual([delegation]);
 	});
 
 	it("counts the addresses its limit leaves unread", async () => {
