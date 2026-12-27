@@ -8,7 +8,7 @@ import path from "node:path";
 import { parseEnv } from "node:util";
 import { namesPackage, type TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TBase, TBaseOptions, TProtoOptions } from "@haibun/core/lib/world.js";
-import { DOTENV, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, DOTENV, READS_HOSTS, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
 import { basesFrom, createSteppers, optionsByName } from "@haibun/core/lib/domains/util.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, parseRunPolicyArgs, parseRunPolicyOption, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { loadAndValidateRunPolicy } from "@haibun/core/run-policy/pipelines/policy-file.js";
@@ -53,6 +53,9 @@ export const GRANTS_REPORT = "HAIBUN_GRANTS_REPORT";
 /** The ports a command line is read through: the file system that holds its configs, the steppers it loads, and its group's evidence. */
 type TCommandPorts = Pick<TCliPorts, "steppers"> & TEvidencePorts;
 
+/** The variable that states the hosts of one deployment. */
+const HOSTS = `${BASE_PREFIX}${READS_HOSTS}`;
+
 /** One config read for actuality in one directory: the environment it gives its steppers and the policy it takes. */
 export class RunConfig {
 	constructor(
@@ -63,10 +66,10 @@ export class RunConfig {
 
 	/** Returns the environment of a run of `specl` in the directory `runDir`: a copy of the shell's, so a subprocess doesn't receive what the config
 	 *  states, with each variable of the config's .env file and env that the shell leaves unstated; `environment`, each variable those state, at the value its
-	 *  features read, which a read of its backgrounds' lines loads them with; the addresses of the .env file that its record leaves out; and the options it states. */
+	 *  features read, which a read of its backgrounds' lines loads them with; the addresses that its record leaves out, those of the .env file and the hosts READS_HOSTS states; and the options it states. */
 	environment(shell: NodeJS.ProcessEnv) {
 		const { env, environment, dotenv } = this.variables(shell);
-		return { env, environment, addresses: dotenvAddresses(dotenv), stated: processBaseEnvToOptionsAndErrors(env, this.specl) };
+		return { env, environment, addresses: dotenvAddresses({ ...dotenv, [HOSTS]: env[HOSTS] }), stated: processBaseEnvToOptionsAndErrors(env, this.specl) };
 	}
 
 	/** Returns the environment of a run as `environment` does, before its options are read, and what its config's .env file states. */

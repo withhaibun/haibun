@@ -746,6 +746,15 @@ describe("a run's permissions", () => {
 		expect(run).toHaveBeenCalledOnce();
 	});
 
+	it("leaves the hosts of one deployment out of what a run records, whether the shell or the .env file states them", () => {
+		const dir = testTempDir("reads-hosts-recorded-");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], dotenv: true }));
+		writeFileSync(join(dir, ".env"), "HAIBUN_READS_HOSTS=192.0.2.7\n");
+		const { config } = command.runCommandOf([join(dir, "config.json")], dir, cliPorts().fs);
+		expect(config.environment({}).addresses).toEqual(["192.0.2.7"]);
+		expect(config.environment({ HAIBUN_READS_HOSTS: "peer.example" }).addresses, "a shell's statement stands over the file's").toContain("peer.example");
+	});
+
 	it("starts a config named directly in the config's directory, naming the config by its absolute path", async () => {
 		const started: { args: readonly string[]; cwd: string }[] = [];
 		const ports = {
