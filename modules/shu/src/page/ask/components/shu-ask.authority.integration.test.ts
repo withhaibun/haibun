@@ -6,7 +6,7 @@
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { A_CATALOG, CHAT_STEP, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
-import { openReportingPage, setupShuTest, type TDispatch, type TShuTestHandle, mounted, nextTask } from "../../../test/setup.js";
+import { openReportingPage, pageHoldsWhere, setupShuTest, type TDispatch, type TShuTestHandle, mounted, nextTask } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuAsk } from "./shu-ask.js";
 import { ASSUMING_PARAM, RPC_METHOD, RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
@@ -157,6 +157,7 @@ describe("the turns' authority", () => {
 
 describe("a question's files", () => {
 	it("are added through an attach icon after the draft, which opens the hidden file input", async () => {
+		pageHoldsWhere(() => true);
 		const el = await anAsk(false);
 		const icon = within<HTMLButtonElement>(el.shadowRoot, targetSelector(SHU_TARGETS["ask-attach"]));
 		expect(icon.title).toBe("Add files to the question");

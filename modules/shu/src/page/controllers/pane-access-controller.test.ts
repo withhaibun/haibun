@@ -66,6 +66,8 @@ describe("the steps a view offers", () => {
 	});
 
 	it("lacks nothing on a page that carries a record of actuality, which calls no site", () => {
+		page.teardown();
+		page = setupShuTest();
 		carryAnActuality();
 		declareRegistry(stepsShown([READS, WRITES]));
 		expect(new OfferedSteps(host, () => pane).named("writeNote").lacks).toBeUndefined();

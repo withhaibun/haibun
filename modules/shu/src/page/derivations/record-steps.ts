@@ -281,7 +281,7 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 			}
 		}
 
-		if (Object.keys(bound).length === 0) continue;
+		if (Object.keys(bound).length === 0 || !list.mayCall(step)) continue;
 
 		seenMethods.add(step.method);
 		result.push(stepLink(step, { params: bound }, label, step.description, step.kaname === true && !anyRecord, undefined));

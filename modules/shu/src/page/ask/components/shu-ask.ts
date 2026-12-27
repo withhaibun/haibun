@@ -353,9 +353,9 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	/** Every target actuality offers, of each conversation target type, with the type of each and the providers whose models actuality didn't register. */
 	private async readCatalog(): Promise<TAskCatalog> {
-		await getAvailableSteps();
+		const callable = await getAvailableSteps();
 		const types = targetTypes(catalog());
-		if (types.length === 0 || findStep(READS_A_TYPE)?.callable !== true) return EMPTY_CATALOG;
+		if (types.length === 0 || !callable.some((step) => step === findStep(READS_A_TYPE))) return EMPTY_CATALOG;
 		const targets = await Promise.all(types.map(async (type) => ({ type, models: await recordsOnSite(type, ConversationModelSchema) })));
 		return {
 			models: targets.flatMap(({ models }) => models),

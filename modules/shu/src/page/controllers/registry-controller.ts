@@ -11,7 +11,7 @@ import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/l
 import { hostOfMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { ownRootActions } from "@haibun/core/lib/steps/derivations/own-root.js";
 import { conversationTarget, pageRegistry, registryScope } from "../root.js";
-import { readAgain, readSteps } from "../pipelines/read-steps.js";
+import { readSteps } from "../pipelines/read-steps.js";
 import { heldSteps } from "../pipelines/held-catalog.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import { REGISTRY_EVENT, REGISTRY_STATUS, type TRegistryOrigin, type TStepList } from "../machines/registry.js";
@@ -35,14 +35,14 @@ function heldList(): TStepList | undefined {
 /** Returns the steps the page holds. Throws before its first read, and names what reads them. */
 const readList = (what: string): TStepList => heldSteps(pageRegistry(), what);
 
-/** Returns actuality's steps, read where the page doesn't hold them. */
-export const getAvailableSteps = async (): Promise<TStepDefinition[]> => (await stepList()).steps;
-
-/** Reads actuality's steps again, each with whether the page may call it, as where what the page holds changed. */
-export const readStepsAgain = (): Promise<void> => readAgain(registryScope());
+/** Returns the steps this page may call, read where the page doesn't hold them. */
+export async function getAvailableSteps(): Promise<TStepDefinition[]> {
+	const { steps, mayCall } = await stepList();
+	return steps.filter(mayCall);
+}
 
 /** Returns every step actuality declares, whether or not this page may call it, read where the page doesn't hold them. */
-export const getDeclaredSteps = async (): Promise<TStepDefinition[]> => (await stepList()).declared;
+export const getDeclaredSteps = async (): Promise<TStepDefinition[]> => (await stepList()).steps;
 
 /** Returns actuality's steps, or the refusal of their read. */
 export const availableStepsRead = (): Promise<TCallOutcome<TStepDefinition[]>> => outcomeOf(getAvailableSteps);
@@ -54,7 +54,7 @@ export const domainsRead = (): Promise<TCallOutcome<Record<string, TDomainDiscov
 export const getAvailablePredicates = async (): Promise<TPredicate[]> => (await stepList()).predicates;
 
 /** Returns every step actuality declares, whether or not the page may call it, none before their first read. */
-export const heldDeclaredStepsOf = (): readonly TStepDefinition[] => heldList()?.declared ?? [];
+export const heldDeclaredStepsOf = (): readonly TStepDefinition[] => heldList()?.steps ?? [];
 
 /** Returns the step `name` names, or undefined where the page doesn't hold it, as before its first read. */
 export function findStep(name: string): TStepDefinition | undefined {
@@ -118,17 +118,17 @@ export function chosenConversation(): TConversation | undefined {
 }
 
 /** Returns the steps this page may call whose required action `action` allows. */
-export const stepsAllowedBy = (action: string): TStepDefinition[] => Steps.stepsAllowedBy(readList(`the steps ${action} allows`).steps, action);
+export const stepsAllowedBy = (action: string): TStepDefinition[] => declaredStepsAllowedBy(action).filter(readList(`the steps ${action} allows`).mayCall);
 
 /** Returns every step actuality declares whose required action `action` allows, whether or not this page may call it. */
-export const declaredStepsAllowedBy = (action: string): TStepDefinition[] => Steps.stepsAllowedBy(readList(`the steps ${action} allows`).declared, action);
+export const declaredStepsAllowedBy = (action: string): TStepDefinition[] => Steps.stepsAllowedBy(readList(`the steps ${action} allows`).steps, action);
 
 /** The refusal of a method actuality doesn't declare, which names it. */
 export const undeclaredStepRefusal = (method: string): string => `actuality doesn't declare ${method}; choose a step from the actions bar's step input`;
 
-/** Returns the step `method` names as actuality declares it, with whether this page may call it. Throws for a method actuality doesn't declare. */
+/** Returns the step `method` names as actuality declares it, whether or not this page may call it. Throws for a method actuality doesn't declare. */
 export async function declaredStep(method: string): Promise<TStepDefinition> {
-	const step = (await stepList()).declared.find((one) => one.method === method);
+	const step = (await stepList()).steps.find((one) => one.method === method);
 	if (step === undefined) throw new Error(undeclaredStepRefusal(method));
 	return step;
 }

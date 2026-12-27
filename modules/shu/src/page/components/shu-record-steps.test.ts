@@ -7,7 +7,7 @@ import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { anIndividual, aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { lockedStepTitle } from "../derivations/record-steps.js";
-import { callFormIn, stateInline, stepsShown, mounted, refusalsIn, stepNames, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { callFormIn, stateInline, stepsShown, mounted, refusalsIn, stepNames, nextTask, pageLacksStep, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -18,8 +18,6 @@ import { RefusedCall, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { UNDECLARED_STEP } from "../derivations/record-steps.js";
 import { runsImmediatelyRefusal } from "@haibun/core/lib/domains/call-links.js";
-import { REGISTRY_STATUS } from "../machines/registry.js";
-import { pageRegistry } from "../root.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
@@ -35,7 +33,8 @@ const RENEW_PERMIT = stepMethodName("Permits", "renewPermit");
 const SUSPEND_PERMIT = stepMethodName("Permits", "suspendPermit");
 const NOTE_PERMIT = stepMethodName("Permits", "notePermit");
 const GONE_PERMIT = stepMethodName("Permits", "gonePermit");
-const CLOSE_PERMIT = stepMethodName("Permits", "closePermit");
+/** A record's link to its inspection, by which the record offers the step where the page may not call it too. */
+const INSPECTS = { inspect: { method: INSPECT_PERMIT, params: { permit: { id: "permit-100" } } } };
 
 const PERMIT = "Permit";
 
@@ -70,7 +69,7 @@ describe("<shu-record-steps>", () => {
 	let page: TShuTestHandle;
 	afterEach(() => page.teardown());
 	beforeEach(() => {
-		page = setupShuTest({ may: (action) => action !== "Read:public" });
+		page = setupShuTest();
 		const catalog = { ...catalogOf({ types: [PERMIT] }), references: { "permit-ref": { refDomain: "permit-ref", targetDomain: "permit", targetPersistedAs: PERMIT } } };
 
 		const listed = stepsShown(
@@ -141,12 +140,6 @@ describe("<shu-record-steps>", () => {
 
 		const moreButtons = more?.querySelectorAll(concernSelector({ concern: SHU_CONCERNS["record-step"] }));
 		expect(moreButtons?.length, "the steps past the first 3, the note among them").toBe(3);
-
-		const inspectBtn = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="inspect"]');
-		const inspectAction = requiredActionOf(INSPECT_PERMIT);
-		if (inspectAction === undefined) throw new Error("the inspect step requires an action");
-		expect(inspectBtn?.title).toBe(lockedStepTitle("Inspects a permit.", inspectAction));
-		expect(inspectBtn?.textContent).toContain(SYMBOLS.locked.glyph);
 
 		const renew = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="renew"]');
 		expect(renew?.textContent.trim(), "the operation, without the clause of the input its form takes").toBe("renew");
@@ -249,7 +242,8 @@ describe("<shu-record-steps>", () => {
 	});
 
 	it("offers its steps to its column rather than rendering them, each link by its rel, and runs one pressed in place", async () => {
-		const { el, followed } = await mountWith({ suspend: { method: SUSPEND_PERMIT, params: { permit: { id: "permit-100" } }, invoke: "direct" } }, false);
+		pageLacksStep(INSPECT_PERMIT);
+		const { el, followed } = await mountWith({ suspend: { method: SUSPEND_PERMIT, params: { permit: { id: "permit-100" } }, invoke: "direct" }, ...INSPECTS }, false);
 		expect(el.shadowRoot?.querySelector(".record-steps-bar"), "the bar a compact view renders").toBeNull();
 		const offers = el.offers();
 		const suspend = offers.find((a) => a.concern.key === "suspend");
@@ -436,23 +430,17 @@ describe("<shu-record-steps>", () => {
 	});
 
 	it("offers a link to a step the caller may not call from the step's declaration, locked by the action it requires", async () => {
-		const read = pageRegistry().state.get();
-		if (read.status !== REGISTRY_STATUS.READ) throw new Error("the test declares the registry before it mounts");
-		// The inspect step requires an action the page doesn't hold; a step like it that the caller may not call is the page's to offer.
-		const inspect = read.read.list.declared.find((step) => step.stepName === "inspectPermit");
-		if (inspect === undefined) throw new Error("the test declares the inspect step");
-		const close = { ...inspect, method: CLOSE_PERMIT, stepName: "closePermit", pattern: "close permit {permit}", callable: false };
-		declareRegistry({ steps: [...read.read.list.declared, close], domains: read.read.list.domains, concerns: read.read.list.concerns, predicates: [] });
-		const { el } = await mountWith({ close: { method: CLOSE_PERMIT, params: { permit: { id: "permit-100" } } } }, false);
-		const offered = el.offers().find((a) => (a.concern.key ?? "").toLowerCase().includes("close"));
-		if (offered === undefined) throw new Error("the record isn't offered the step the caller may not call");
-		expect(offered.label, "offered from its declaration, not as an undeclared step").not.toContain(UNDECLARED_STEP);
-		expect(offered.locked).toBe(true);
+		pageLacksStep(INSPECT_PERMIT);
+		const { el } = await mountWith(INSPECTS, true);
+		const inspect = el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-concern-key*="inspect"]');
+		expect(inspect?.title).toBe(lockedStepTitle("Inspects a permit.", String(requiredActionOf(INSPECT_PERMIT))));
+		expect(inspect?.textContent).toContain(SYMBOLS.locked.glyph);
 	});
 
 	it("outside a pane, which has no access to open, sends the call of a step the page lacks the action of, whose refusal states what it needs", async () => {
-		const { el, followed } = await mountWith({}, false);
-		const inspect = el.offers().find((a) => (a.concern.key ?? "").toLowerCase().includes("inspect"));
+		pageLacksStep(INSPECT_PERMIT);
+		const { el, followed } = await mountWith(INSPECTS, false);
+		const inspect = el.offers().find((a) => a.concern.key === "inspect");
 		if (inspect === undefined) throw new Error("the record isn't offered the inspect step");
 		expect(inspect.locked).toBe(true);
 		inspect.press();

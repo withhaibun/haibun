@@ -1,13 +1,14 @@
 import type { TAction, TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { lacksActionCallRefused, RefusedCall, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { lacksActionCallRefused, RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
-import { actionsRequired, capabilityAllows, delegatedActions, recordReadAction } from "@haibun/core/lib/domains/actions.js";
+import { capabilityAllows, delegatedActions, recordReadAction } from "@haibun/core/lib/domains/actions.js";
 import { conduit } from "./conduit-controller.js";
 import { deploymentAllowedWithoutDelegation, deploymentVerifiesDelegations } from "./hydration-controller.js";
-import { declaredStep, getAvailableSteps, onStepsHeld, readStepsAgain } from "./registry-controller.js";
+import { declaredStep, getAvailableSteps, onStepsHeld } from "./registry-controller.js";
 import { DELEGATIONS_READ_METHOD, DelegationsSchema } from "@haibun/core/lib/domains/authority-types.js";
+import { lackedOf } from "../domains/page-calls.js";
 import { reads } from "../domains/links.js";
 import { pageAuthorityPort } from "../root.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
@@ -28,34 +29,24 @@ export const readAuthority = (): Promise<TPageAuthority> =>
 		deploymentAllowedWithoutDelegation(),
 	);
 
-/** Reads again what the page holds, and where that changed, which steps it may call. Returns the refusal of a read that fails, which leaves what the page held. */
+/** Reads again what the page holds. Returns the refusal of a read that fails, which leaves what the page held. */
 export const readAuthorityAgain = (): Promise<TCallOutcome<void>> =>
 	outcomeOf(async () => {
-		const before = pageHolds();
 		await pageAuthorityPort().readAgain(readAuthority);
-		const now = new Set(pageHolds());
-		if (now.size !== before.length || before.some((action) => !now.has(action))) await readStepsAgain();
 	});
 
-/** Returns the first action the page lacks of those a call of `step` requires, as the gate of the call reads them, or undefined where the page
- *  holds each. */
-export const pageLacks = (step: TRequirements): TAction | undefined => actionsRequired(step).find((action) => !pageMay(action));
+/** Returns the first action the page lacks of those a call of `step` requires, or undefined where it lacks none: the page's one reading of whether it may call a step. */
+export const pageLacks = (step: TRequirements): TAction | undefined => lackedOf(pageAuthorityPort(), step);
 
-/** Returns the action the page lacks to call `step`, which actuality states it may not call: the one its own holdings lack, or the step's. */
-export const pageLacksFor = (step: TRequirements): TAction => pageLacks(step) ?? step.capability;
+/** Whether the page hasn't read what it holds, so it can't state that it lacks an action. */
+export const authorityUnread = (): boolean => pageAuthorityPort().held() === undefined;
 
-/** Returns the refusal of a call of `method` that the page may not make, as the site refuses it: the action the page lacks to call `step`, its request as the
- *  remedy, and the key that can delegate it, where the page's delegations state one. */
-export function pageLacksRefused(method: string, step: TRequirements): TRpcRefusal {
-	const action = pageLacksFor(step);
-	return lacksActionCallRefused(method, action, pageAuthorityPort().delegator(action));
-}
-
-/** Returns the definition of the step `method` names, once the page has read actuality's steps. Throws for a step that
- *  actuality doesn't declare, and refuses a declared step the page may not call for the action it lacks, as a call of it is refused. */
+/** Returns the definition of the step `method` names, once the page has read actuality's steps. Throws for a step that actuality doesn't declare, and refuses a declared
+ *  step the page may not call as the site refuses a call of it: the action it lacks, its request as the remedy, and the key that can delegate it, where one is stated. */
 export async function callableStep(method: string): Promise<TStepDefinition> {
 	const definition = await declaredStep(method);
-	if (!definition.callable) throw new RefusedCall(pageLacksRefused(method, definition));
+	const lacks = pageLacks(definition);
+	if (lacks !== undefined) throw new RefusedCall(lacksActionCallRefused(method, lacks, pageAuthorityPort().delegator(lacks)));
 	return definition;
 }
 

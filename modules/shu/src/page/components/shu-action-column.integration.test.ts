@@ -12,7 +12,7 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { ShuActionColumn } from "./shu-action-column.js";
 import "./shu-ref-element.js";
 
-import { openReportingPage, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
+import { openReportingPage, pageLacksStep, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { installMemoryDeviceStore } from "../client-cache/root.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -28,7 +28,7 @@ const [PUBLIC_READ, PRIVATE_READ, DELEGATES, REVOKES] = [
 ];
 
 const SUSPENDS = ActionSchema.parse("AccountStepper:suspendAccount");
-const SUSPEND = { ...stepNames("AccountStepper", "suspendAccount"), pattern: "suspend account {id}", callable: false };
+const SUSPEND = { ...stepNames("AccountStepper", "suspendAccount"), pattern: "suspend account {id}" };
 const DELEGATION = { id: "urn:uuid:delegation-1", persistedAs: "Delegation" };
 const EXPIRES = "2099-01-01T00:00:00Z";
 
@@ -71,6 +71,7 @@ describe("an action's view", () => {
 	});
 
 	it("links each step actuality declares that an action allows where it doesn't allow a step this page may call, and states that the page doesn't hold it", async () => {
+		pageLacksStep(SUSPEND.method);
 		const view = await opened(SUSPENDS);
 		expect(linked(view, SHU_TARGETS["action-column-requirer"], "method")).toEqual([SUSPEND.method]);
 		expect(linked(view, SHU_TARGETS["action-column-holds"], "action")).toEqual([SUSPENDS]);

@@ -21,7 +21,7 @@ import { HISTORY, navigate } from "../controllers/route-controller.js";
 import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
 import { catalog } from "../controllers/catalog-controller.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
-import { persistedTypeDefinition, stepsShown, refusalsIn, stepNames, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { persistedTypeDefinition, stepsShown, refusalsIn, stepNames, nextTask, pageLacksStep, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { requiredActionOf, undeclaredStepRefusal } from "../controllers/registry-controller.js";
 import "./shu-step-caller.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
@@ -819,7 +819,8 @@ describe("shu-step-caller", () => {
 	});
 
 	it("draws a declared step the page may not call as the refusal of the action it lacks, with the request of that action as its remedy", async () => {
-		declareRegistry(stepsShown([{ ...stepNames("Lists", "open"), pattern: "open {list}", paramDomains: { list: "string" }, callable: false }]));
+		declareRegistry(stepsShown([{ ...stepNames("Lists", "open"), pattern: "open {list}", paramDomains: { list: "string" } }]));
+		pageLacksStep(OPEN);
 		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", OPEN);
 		document.body.appendChild(caller);

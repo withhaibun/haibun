@@ -18,10 +18,10 @@ export const NO_STEP_SAID = "This pane offers no step. An action that a call her
 export const CARRIED_SAID = "This page carries a record of actuality and calls no step, so it needs none of these.";
 
 const actionTpl = (required: TPaneAction, carried: boolean): TemplateResult => {
-	const { action, methods, refused, holder } = required;
+	const { action, methods, refused, holder, lacked } = required;
 	const { concern, key } = pageConcern("pane-access-action", action);
 	return html`<li data-concern=${concern} data-concern-key=${key}>
-		${carried || holder.holds ? nothing : `${SYMBOLS.locked.glyph} `}${actionRef(action)}${carried ? nothing : html`: ${heldTpl(holder)}`}${refused ? ", and refused here" : nothing}${
+		${carried || !lacked ? nothing : `${SYMBOLS.locked.glyph} `}${actionRef(action)}${carried ? nothing : refused ? html`: refused here${holder.holds ? ", though the page reads that its key holds it" : html`, and ${heldTpl(holder)}`}` : html`: ${heldTpl(holder)}`}${
 			methods.length === 0
 				? nothing
 				: html`. Required by ${methods.map((method, i) => html`${i === 0 ? "" : ", "}${stepRef(StepMethodSchema.parse(method), undefined, pageConcern("pane-access-step"))}`)}`

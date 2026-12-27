@@ -27,8 +27,7 @@ import { DELEGATION_PURPOSE } from "@haibun/core/lib/domains/actions.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { TestConduit } from "../../test/setup.js";
 import { callStep, heldForApproval, issuingCall, recordingCall, type TCallScope } from "./call-step.js";
-import { stepListOf } from "../machines/registry.js";
-import { stepNames, stepsShown } from "../../test/setup.js";
+import { listHeld, stepNames, stepsShown } from "../../test/setup.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const REMEDY_APPROVE: TApproveCall = { do: REMEDY.approve, step: stepMethodName("Holder", "holdForApproval"), page: "/approve" };
@@ -39,7 +38,7 @@ describe("heldForApproval", () => {
 		const called: { method: string; params: Record<string, unknown> }[] = [];
 		const conduit = new TestConduit((method, params) => (called.push({ method, params }), { challenge: "Y2hhbGxlbmdl" }));
 		const scope: TCallScope = {
-			steps: () => Promise.resolve({ steps: [], declared: [], domains: {}, concerns: buildConcernCatalog({}, []), predicates: [] }),
+			steps: () => Promise.resolve(listHeld({ steps: [], domains: {}, concerns: buildConcernCatalog({}, []), predicates: [] })),
 			conduit: () => conduit,
 			carried: () => undefined,
 		};
@@ -65,7 +64,7 @@ describe("an act the gate refuses", () => {
 			throw new RefusedCall(refusal);
 		});
 		const called = await callStep(
-			{ steps: () => Promise.resolve(stepListOf(stepsShown([READ, WRITE]))), conduit: () => conduit, carried: () => undefined },
+			{ steps: () => Promise.resolve(listHeld(stepsShown([READ, WRITE]))), conduit: () => conduit, carried: () => undefined },
 			method,
 			{ text: "rye" },
 			"a call",

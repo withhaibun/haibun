@@ -8,7 +8,8 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { ActionSchema, actionsRequired, type TAction, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
-import { holderNow, onAccessChanged, pageLacks, pageMay, readAuthorityAgain, type THolder } from "./authority-controller.js";
+import { callAnswered } from "./conduit-controller.js";
+import { authorityUnread, holderNow, onAccessChanged, pageLacks, pageMay, readAuthorityAgain, type THolder } from "./authority-controller.js";
 import { lockedStepTitle } from "../derivations/record-steps.js";
 import { noteReadAgain } from "../domains/refusal.js";
 import { pageObservers } from "../root.js";
@@ -19,8 +20,9 @@ import { isOffline } from "./hydration-controller.js";
 /** A step as a pane states it: its method and what a call of it requires. */
 export type TRequiringStep = TRequirements & { readonly method: string };
 
-/** An action a pane requires: the methods of the pane's steps that require it, whether a call in the pane was refused for it, and who holds it. */
-export type TPaneAction = { readonly action: TAction; readonly methods: readonly string[]; readonly refused: boolean; readonly holder: THolder };
+/** An action a pane requires: the methods of the pane's steps that require it, whether the site refused a call in the pane for it, who holds it as the page reads
+ *  it, and whether the page lacks it, as it does an action the site refused, whatever the page reads. */
+export type TPaneAction = { readonly action: TAction; readonly methods: readonly string[]; readonly refused: boolean; readonly holder: THolder; readonly lacked: boolean };
 
 /** What a pane's views state to it, and the call that opens its details at its access. */
 export type TStatesAccess = Pick<PaneAccess, "offers" | "withdraws" | "refused" | "open">;
@@ -46,9 +48,11 @@ export class PaneAccess implements ReactiveController {
 
 	hostConnected(): void {
 		const stops = [
-			onAccessChanged(() => {
-				for (const action of this.#refused) if (pageMay(action)) this.#refused.delete(action);
-				this.#host.requestUpdate();
+			onAccessChanged(() => this.#host.requestUpdate()),
+			callAnswered().subscribe((link) => {
+				const step = link === null ? undefined : findStep(link.method);
+				const allowed = step === undefined ? [] : actionsRequired(step).filter((action) => this.#refused.delete(action));
+				if (allowed.length > 0) this.#host.requestUpdate();
 			}),
 			// A person who was delegated an action elsewhere returns to the page, which reads what it holds again where the pane lacks something.
 			pageObservers().shownAgain(() => {
@@ -95,21 +99,16 @@ export class PaneAccess implements ReactiveController {
 		if (this.#offered.delete(view)) this.#host.requestUpdate();
 	}
 
-	/** Holds the actions a refusal drawn in the pane names, those the page lacks, until the page holds each. Where the page read that it holds every one of them, as
-	 *  where its delegation ended since, it reads what it holds again, so the pane's locks agree with the refusal. */
+	/** Holds the actions a refusal drawn in the pane names as refused, until a call of a step that requires each returns. Where the page read that it holds one, as where its
+	 *  delegation was revoked since, it reads what it holds again. The controls of the action's steps lock by what the page reads, so where a read still returns the
+	 *  action, a press sends the call again and the gate decides. */
 	refused(refusal: TPageRefusal): void {
 		const named = refusal.unrun ?? ("refused" in refusal && refusal.refused.cause === REFUSAL_CAUSE.lacksAction ? [ActionSchema.parse(refusal.refused.action)] : []);
-		if (named.length === 0 || isOffline() || this.#holdRefused(named)) return;
-		void this.#readAgain().then(() => this.#holdRefused(named));
-	}
-
-	/** Holds those of `named` the page lacks, and returns whether it lacks one. */
-	#holdRefused(named: readonly TAction[]): boolean {
-		const lacked = named.filter((action) => !pageMay(action));
-		const added = lacked.filter((action) => !this.#refused.has(action));
+		const added = isOffline() ? [] : named.filter((action) => !this.#refused.has(action));
+		if (added.length === 0) return;
 		for (const action of added) this.#refused.add(action);
-		if (added.length > 0) this.#host.requestUpdate();
-		return lacked.length > 0;
+		this.#host.requestUpdate();
+		if (added.some(pageMay)) void this.#readAgain();
 	}
 
 	/** The steps the pane states. Of the steps that open it, those the page may call where it may call one, since one opens it. */
@@ -130,12 +129,13 @@ export class PaneAccess implements ReactiveController {
 			}
 		return [...methods]
 			.map(([action, requiring]) => ({ action, methods: [...requiring].sort(), refused: this.#refused.has(action), holder: holderNow(action) }))
-			.sort((a, b) => Number(a.holder.holds) - Number(b.holder.holds) || a.action.localeCompare(b.action));
+			.map((stated) => ({ ...stated, lacked: stated.refused || !stated.holder.holds }))
+			.sort((a, b) => Number(b.lacked) - Number(a.lacked) || a.action.localeCompare(b.action));
 	}
 
-	/** How many of the pane's actions the page lacks. A page that carries a record of actuality calls no site, so it lacks none. */
+	/** How many of the pane's actions the page lacks. A page that hasn't read what it holds states none. */
 	lacks(): number {
-		return isOffline() ? 0 : this.actions().filter(({ holder }) => !holder.holds).length;
+		return authorityUnread() ? 0 : this.actions().filter(({ lacked }) => lacked).length;
 	}
 }
 
@@ -167,7 +167,6 @@ export class OfferedSteps implements ReactiveController {
 	readonly #host: ReactiveControllerHost;
 	readonly #pane: () => TColumnPane | undefined;
 	#offered = new Map<string, TRequiringStep>();
-	#unfollow: (() => void) | undefined;
 
 	/** `pane` returns the pane that hosts the view, undefined outside a pane. */
 	constructor(host: ReactiveControllerHost, pane: () => TColumnPane | undefined) {
@@ -188,15 +187,13 @@ export class OfferedSteps implements ReactiveController {
 		return this.#offer(findStep(name)?.method ?? name, steps, steps.length === names.length);
 	}
 
-	/** A page that carries a record of actuality calls no site, so it lacks no action. */
 	#offer(method: string, pressed: readonly TRequiringStep[], declared: boolean): OfferedStep {
 		for (const each of pressed) this.#offered.set(each.method, each);
-		const lacks = isOffline() ? undefined : pressed.map(pageLacks).find((action) => action !== undefined);
+		const lacks = pressed.map(pageLacks).find((action) => action !== undefined);
 		return new OfferedStep(method, declared, lacks, this.#pane);
 	}
 
 	hostConnected(): void {
-		this.#unfollow = onAccessChanged(() => this.#host.requestUpdate());
 		this.#host.requestUpdate();
 	}
 
@@ -209,8 +206,6 @@ export class OfferedSteps implements ReactiveController {
 	}
 
 	hostDisconnected(): void {
-		this.#unfollow?.();
-		this.#unfollow = undefined;
 		this.#pane()?.access.withdraws(this);
 	}
 }

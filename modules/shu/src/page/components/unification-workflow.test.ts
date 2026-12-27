@@ -140,7 +140,7 @@ describe("the unification's one workflow", () => {
 
 	it("names the action the page lacks in place of a path's control, where the page may not call the path's step", async () => {
 		held = false;
-		declareRegistry(stepsShown([SHOW_UNIFICATION, ...PATH_STEPS.map((step) => ({ ...step, callable: false }))]));
+		declareRegistry(stepsShown([SHOW_UNIFICATION, ...PATH_STEPS]));
 		declareFakeGraphPresenter({ [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } }, [SEQ_PATH_LABEL]);
 		for (const [kind, { address, starts }] of kinds) {
 			const column = await opened(address);

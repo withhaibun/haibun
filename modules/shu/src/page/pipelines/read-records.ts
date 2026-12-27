@@ -239,7 +239,7 @@ export const readIndividual = (scope: TReadScope, label: string, id: string, acc
 /** The step that reads the edges that reach a record. */
 export const INCOMING_READ = "getIncomingEdges";
 /** Whether the page can read the edges that reach a record: the site it reads offers the step to this caller, or the page reads the graph it holds. */
-export const readsIncoming = async (scope: TReadScope): Promise<boolean> => !scope.readsSite || Steps.stepNamed(await scope.steps(), INCOMING_READ)?.callable === true;
+export const readsIncoming = async (scope: TReadScope): Promise<boolean> => !scope.readsSite || Steps.mayCallNamed(await scope.steps(), INCOMING_READ);
 
 /** Returns the edges that reach a record, in `window`. The page reads the window before it reads a record, so a hub reads a
  *  window of its edges rather than each of them. */
@@ -262,7 +262,7 @@ export const selectValuesFor = (scope: TReadScope, label: string): Promise<Recor
 	askElseHeld(
 		scope,
 		async (list) => {
-			if (Steps.stepNamed(list, SELECT_VALUES_STEP)?.callable !== true) return {};
+			if (!Steps.mayCallNamed(list, SELECT_VALUES_STEP)) return {};
 			return (await scope.conduit().follow(reads(Steps.methodOf(list, SELECT_VALUES_STEP), { label }), `select values for ${label}`, SelectValuesSchema)).values;
 		},
 		async () => {

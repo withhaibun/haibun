@@ -3,7 +3,7 @@ import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { servedTypes } from "@haibun/core/lib/test/declared-types.js";
-import { stepsShown } from "../../../test/setup.js";
+import { listHeld, stepsShown } from "../../../test/setup.js";
 import { PageWindowSchema } from "../../domains/page-window.js";
 import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
@@ -27,7 +27,7 @@ const UNDECLARED = (): undefined => undefined;
 
 /** A scope whose site serves `DRAWN` as its clustered sample, over a page that holds `device`. */
 const scopeOver = (device: DeviceGraph): TSnapshotScope => ({
-	steps: () => Promise.resolve({ ...SITE_STEPS, declared: SITE_STEPS.steps }),
+	steps: () => Promise.resolve(listHeld(SITE_STEPS)),
 	conduit: () => SITE,
 	carried: () => undefined,
 	held: () => device,

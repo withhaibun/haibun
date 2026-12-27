@@ -10,6 +10,8 @@ import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { Access, annotationListOf } from "@haibun/core/lib/domains/resources.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { declaringSteps, setupShuTest, stepNames, stepsShown } from "./setup.js";
+import { namedStepAction } from "@haibun/core/lib/domains/actions.js";
+import { PAGE_REPORT_ACTIONS } from "../page/domains/page-calls.js";
 import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
 import { GRAPH_READ_STEPS, catalogOf, domainsOf, type TCatalogSpec } from "./catalog-fixture.js";
 import { getAvailableSteps } from "../page/controllers/registry-controller.js";
@@ -21,7 +23,7 @@ import { installShuTokens } from "../page/components/styles.js";
 installShuTokens();
 
 /** The step that writes a record of `LOCKED_TASK`, which the page may not call. */
-const EDITS_TASK = { ...stepNames("ErrandStepper", "editErrand"), pattern: "edit errand {id}", callable: false };
+const EDITS_TASK = { ...stepNames("ErrandStepper", "editErrand"), pattern: "edit errand {id}" };
 /** The types the test's quads name (`quadsNamed`), each titled by its name, and a type whose records offer their edit. */
 const SPEC: TCatalogSpec = {
 	types: ["Email", LOCKED_TASK],
@@ -60,7 +62,10 @@ const shown = stepsShown(heldSteps, domainsOf(SPEC), catalogOf(SPEC));
 const declared = declaringSteps(() => shown);
 const dispatched: string[] = [];
 Object.assign(globalThis, { [DISPATCHED_KEY]: dispatched });
+const WITHHELD: ReadonlySet<string> = new Set([namedStepAction(EDITS_TASK.stepperName, EDITS_TASK.stepName), ...PAGE_REPORT_ACTIONS]);
 setupShuTest({
+	// The page holds every action but the edit's, and those of a report to actuality, which this page's conduit doesn't serve.
+	may: (action) => !WITHHELD.has(action),
 	dispatch: (method, params, link) => {
 		dispatched.push(method);
 		const answer = COLUMN_ANSWERS[method];

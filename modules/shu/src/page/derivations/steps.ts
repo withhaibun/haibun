@@ -16,17 +16,23 @@ import { acts, reads, type TLink } from "../domains/links.js";
 /** The index of each list's steps by both names of each step, made once per list. */
 const indexes = new WeakMap<TStepList, Map<string, TStepDefinition>>();
 
-/** Returns the index of every step `list` declares by name (`stepsByName`), whether or not the page may call it, which each step states as `callable`. */
+/** Returns the index of every step `list` declares by name (`stepsByName`), whether or not the page may call it. */
 function indexOf(list: TStepList): Map<string, TStepDefinition> {
 	const held = indexes.get(list);
 	if (held !== undefined) return held;
-	const byName = stepsByName(list.declared);
+	const byName = stepsByName(list.steps);
 	indexes.set(list, byName);
 	return byName;
 }
 
 /** Returns the step `name` names, by its friendly name or its method, or undefined where `list` doesn't declare one. */
 export const stepNamed = (list: TStepList, name: string): TStepDefinition | undefined => indexOf(list).get(name);
+
+/** Whether `list` declares the step `name` names and the page may call it. */
+export function mayCallNamed(list: TStepList, name: string): boolean {
+	const step = stepNamed(list, name);
+	return step !== undefined && list.mayCall(step);
+}
 
 /** Returns the definition of the step `name` names. Throws where `list` doesn't hold one. */
 export function definitionOf(list: TStepList, name: string): TStepDefinition {
@@ -45,15 +51,15 @@ export function linkOf(list: TStepList, method: string, params: Record<string, u
 	return step !== undefined && requestsRead(step) ? reads(method, params, summary) : acts(method, params, summary);
 }
 
-/** Returns the steps that take a domain and the steps that return it, the domain named by its key or by the type it persists
+/** Returns the steps the page may call that take a domain and that return it, the domain named by its key or by the type it persists
  *  as. A step that takes a union takes each of its parts. */
 export function stepsJoining(list: TStepList, name: string): { taking: TStepDefinition[]; returning: TStepDefinition[] } {
 	const keys = new Set(Object.entries(list.domains).flatMap(([key, info]) => (key === name || info.persistedAs === name ? [key] : [])));
 	return {
-		taking: list.steps.filter((step) => Object.values(step.paramDomains).some((domain) => domainParts(domain).some((part) => keys.has(part)))),
+		taking: list.steps.filter((step) => Object.values(step.paramDomains).some((domain) => domainParts(domain).some((part) => keys.has(part))) && list.mayCall(step)),
 		returning: list.steps.filter((step) => {
 			const { domain } = contractProducts(step);
-			return domain !== undefined && keys.has(domain);
+			return domain !== undefined && keys.has(domain) && list.mayCall(step);
 		}),
 	};
 }
@@ -61,7 +67,7 @@ export function stepsJoining(list: TStepList, name: string): { taking: TStepDefi
 /** Returns every step `list` declares that returns the concern `domain`, whose pane it opens, whether or not the page may call it. A type whose records
  *  are persisted has none: a step that returns one reads or writes a record, and doesn't open its pane. */
 export const stepsOpening = (list: TStepList, domain: string): TStepDefinition[] =>
-	list.domains[domain]?.persistedAs === undefined ? list.declared.filter((step) => contractProducts(step).domain === domain) : [];
+	list.domains[domain]?.persistedAs === undefined ? list.steps.filter((step) => contractProducts(step).domain === domain) : [];
 
 /** Returns the type a step's products persist as, or undefined where `list` doesn't declare the step or its products aren't a persisted type. */
 export function typeProducedBy(list: TStepList, method: string): string | undefined {

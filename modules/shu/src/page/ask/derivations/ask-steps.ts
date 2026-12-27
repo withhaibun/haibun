@@ -45,7 +45,7 @@ export const fileStepOf = (list: TStepList, ofHost: (step: TStepDefinition) => b
 function conversationOf(list: TStepList, targetType: string, link: TOfferedCall): TConversation | undefined {
 	if (!("method" in link)) throw new Error(`${targetType}'s ${CONVERSATION_LINK} link calls the waypoint "${link.waypoint}", but it must call a step that takes a question`);
 	const { method } = link;
-	const ask = list.steps.find((step) => step.method === method);
+	const ask = list.steps.find((step) => step.method === method && list.mayCall(step));
 	if (ask === undefined) return undefined;
 	const answers = stepsJoining(list, CONVERSATION_DOMAIN.RESPONSE).returning;
 	if (!stepsJoining(list, CONVERSATION_DOMAIN.QUESTION).taking.includes(ask) || !answers.includes(ask))

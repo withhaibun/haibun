@@ -11,7 +11,7 @@ import { STEPS_CHANGED } from "@haibun/core/lib/domains/protocol.js";
 import { SHOW_STEP_DEFINITIONS_METHOD, ShownStepDefinitionsSchema, readStepDefinitions } from "@haibun/core/lib/step-discovery.js";
 import type { Machine } from "@haibun/core/lib/machines/machine.js";
 import { reads } from "../domains/links.js";
-import { REGISTRY_EVENT, REGISTRY_STATUS, stepListOf, type TRegistryEvent, type TRegistryRead, type TRegistryState, type TStepList } from "../machines/registry.js";
+import { REGISTRY_EVENT, REGISTRY_STATUS, type TRegistryEvent, type TRegistryRead, type TRegistryState, type TStepList } from "../machines/registry.js";
 import type { TClientLog, TConduit, TEventStream, TLiveReads } from "../ports.js";
 import type { TDeviceStore } from "../client-cache/ports.js";
 
@@ -22,11 +22,12 @@ const REGISTRY_SOURCE = "rpc-registry";
  *  actuality's signals, undefined until the first read. */
 export type TRegistryReads = { pending: Promise<TStepList> | undefined; unfollow: (() => void) | undefined };
 
-/** What reading actuality's steps reads and writes: the registry machine, the reads under way, the conduit, the stream, the page's live reads, and
- *  the device's store, which holds the steps a site served for a page the site doesn't serve. */
+/** What reading actuality's steps reads and writes: the registry machine, the reads under way, whether the page may call a step, the conduit, the stream, the page's
+ *  live reads, and the device's store, which holds the steps a site served for a page the site doesn't serve. */
 export type TReadStepsScope = {
 	registry: Machine<TRegistryState, TRegistryEvent>;
 	reads: TRegistryReads;
+	mayCall: TStepList["mayCall"];
 	conduit: () => TConduit;
 	stream: () => TEventStream;
 	live: () => TLiveReads;
@@ -45,7 +46,7 @@ export function readSteps(scope: TReadStepsScope): Promise<TStepList> {
  *  so a step the page looks up during the read is found. */
 async function read(scope: TReadStepsScope, type: TRegistryEvent["type"]): Promise<TStepList> {
 	if (scope.reads.unfollow === undefined) scope.reads.unfollow = followActuality(scope);
-	const discovery = discover(scope.conduit(), scope.device(), scope.log).then((registryRead) => {
+	const discovery = discover(scope).then((registryRead) => {
 		scope.registry.dispatch({ type, read: registryRead });
 		return registryRead.list;
 	});
@@ -58,11 +59,12 @@ async function read(scope: TReadStepsScope, type: TRegistryEvent["type"]): Promi
 }
 
 /** Reads actuality's steps from the site, and from the device's copy where the site doesn't respond. */
-async function discover(conduit: TConduit, device: TDeviceStore, log: TClientLog): Promise<TRegistryRead> {
+async function discover({ mayCall, log, ...scope }: TReadStepsScope): Promise<TRegistryRead> {
+	const device = scope.device();
 	try {
-		const shown = await conduit.follow(reads(SHOW_STEP_DEFINITIONS_METHOD), "rpc-registry: discover available steps", ShownStepDefinitionsSchema);
+		const shown = await scope.conduit().follow(reads(SHOW_STEP_DEFINITIONS_METHOD), "rpc-registry: discover available steps", ShownStepDefinitionsSchema);
 		void device.setRegistry(shown).catch((err) => log.failure(REGISTRY_SOURCE, "the registry was not cached on the device", err));
-		return { list: stepListOf(shown), from: "site" };
+		return { list: { ...shown, mayCall }, from: "site" };
 	} catch (err) {
 		if (!isServerUnreachable(err)) throw err;
 		const cached = await device.registry();
@@ -72,7 +74,7 @@ async function discover(conduit: TConduit, device: TDeviceStore, log: TClientLog
 			REGISTRY_SOURCE,
 			`the server did not respond; the registry cached on this device (${new Date(cached.savedAt).toISOString()}) is in use: ${errorDetail(err)}`,
 		);
-		return { list: stepListOf(readStepDefinitions(cached.response)), from: "device", savedAt: cached.savedAt };
+		return { list: { ...readStepDefinitions(cached.response), mayCall }, from: "device", savedAt: cached.savedAt };
 	}
 }
 

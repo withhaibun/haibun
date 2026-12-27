@@ -34,7 +34,7 @@ const READ = {
 	paramDomains: { [TYPE_PARAM]: "persisted-type", id: RECORD_ID },
 	recordIds: { id: TYPE_PARAM },
 };
-const SUSPEND = { ...stepNames("AccountStepper", "suspendAccount"), pattern: "suspend account {id}", description: "Suspends an account", callable: false };
+const SUSPEND = { ...stepNames("AccountStepper", "suspendAccount"), pattern: "suspend account {id}", description: "Suspends an account" };
 const SUSPENDING = ActionSchema.parse("AccountStepper:suspendAccount");
 const EXPORT = {
 	...stepNames("AccountStepper", "exportAccounts"),
@@ -56,6 +56,7 @@ describe("a step's view", () => {
 		endPage();
 		installMemoryDeviceStore();
 		handle = setupShuTest({
+			may: (action) => action !== SUSPENDING,
 			dispatch: (method) => {
 				if (method === SHOW_STEP_DEFINITIONS_METHOD) {
 					const shown = stepsShown([VERIFY, HOLDING, READ, SUSPEND, EXPORT], { [RECORD]: { persistedAs: RECORD_TYPE }, [CHECK]: {} });

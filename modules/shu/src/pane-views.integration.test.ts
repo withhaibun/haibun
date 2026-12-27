@@ -121,10 +121,12 @@ describe("pane kinds' views", () => {
 });
 
 describe("a view's lock", () => {
+	// The command line lists every declared step and a step's definition states what its call requires: neither draws a control that calls the step it reads this of.
+	const LISTS_STEPS = ["modules/shu/src/page/components/actions-bar-steps.ts", "modules/shu/src/page/components/shu-step-definition.ts"];
 	it("is read through the steps the view states to its pane, so a view doesn't lock a control for an action its pane doesn't state", () => {
 		const reading = sourceFiles(REPOSITORY, ["modules/shu/src/page"]).filter(
 			(file) => !TEST_MODULE.test(file) && /import \{[^}]*\bpageLacks\b[^}]*\}/.test(readFileSync(join(REPOSITORY, file), "utf-8")),
 		);
-		expect(reading).toEqual(["modules/shu/src/page/controllers/pane-access-controller.ts"]);
+		expect(reading.sort()).toEqual([...LISTS_STEPS, "modules/shu/src/page/controllers/pane-access-controller.ts"]);
 	});
 });

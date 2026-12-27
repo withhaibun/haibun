@@ -118,6 +118,7 @@ describe("the access of a pane that shows a record", () => {
 			dispatch: (method, params, options) => {
 				called.push(method);
 				if (method === FINISH && refuses !== undefined) throw new RefusedCall(refuses);
+				if (method === FINISH) return {};
 				return method === DELEGATIONS_READ_METHOD ? read() : entity(method, params, options);
 			},
 		});
@@ -146,7 +147,7 @@ describe("the access of a pane that shows a record", () => {
 		expect(stated(pane, FINISHES)?.querySelector("shu-ref")?.shadowRoot?.querySelector("a")?.getAttribute("href")).toBe(paneHref({ paneType: "action", action: FINISHES }));
 	});
 
-	it("states an action a call in it was refused for, which no step of the pane states, until the page holds it", async () => {
+	it("states an action a call in it was refused for, which no step of the pane states, though the page then reads that it holds it", async () => {
 		await mayDo(FINISHES);
 		const pane = await taskPane();
 		expect(lock(pane), "a pane that lacks nothing has no mark").toBeNull();
@@ -160,7 +161,8 @@ describe("the access of a pane that shows a record", () => {
 		expect(words(stated(pane, SWEEPS))).toContain("refused here");
 		await mayDo(FINISHES, SWEEPS);
 		await drawn(pane);
-		expect([lock(pane), stated(pane, SWEEPS)]).toEqual([null, null]);
+		expect(lock(pane)?.title).toBe(paneLacksSaid(1));
+		expect(words(stated(pane, SWEEPS))).toContain("refused here, though the page reads that its key holds it");
 	});
 
 	it("takes the mark away as the page is delegated the action, unlocks the step it offers, and puts both back as the page loses it", async () => {
@@ -236,6 +238,34 @@ describe("the access of a pane that shows a record", () => {
 		expect(words(stated(pane, FINISHES))).toContain("refused here");
 	});
 
+	it("states an action the site refused as refused while the page still reads that it holds it, offers its step again, and lets it go as a call of the step succeeds", async () => {
+		await mayDo(FINISHES);
+		const pane = await taskPane();
+		declareFinish();
+		await drawn(pane);
+		// The site refuses the action although each read of the page's delegations returns it, as for a revoked delegation that an embedding page gave.
+		refuses = gateRefusal(FINISH, FINISHES, { delegate: undefined });
+		const press = () =>
+			pane
+				.columnActions()
+				.find(({ label }) => label.includes("finish"))
+				?.press();
+		press();
+		await vi.waitFor(() => expect(lock(pane)?.title).toBe(paneLacksSaid(1)));
+		lock(pane)?.click();
+		await drawn(pane);
+		expect(words(stated(pane, FINISHES))).toContain("refused here");
+		expect(words(stated(pane, FINISHES)), "the row doesn't state that the key holds what the site refuses").not.toContain(": held by");
+		expect(
+			pane.columnActions().filter(({ locked }) => locked),
+			"a press sends the call again, which the gate decides",
+		).toEqual([]);
+		refuses = undefined;
+		press();
+		await vi.waitFor(() => expect(lock(pane)).toBeNull());
+		expect(words(stated(pane, FINISHES))).toContain("held by this page's key");
+	});
+
 	it("shows an action delegated since the page opened as held once a person opens it, without a reload", async () => {
 		const pane = await taskPane();
 		delegate(FINISHES);
@@ -300,15 +330,7 @@ describe("the access of each view a declaration names", () => {
 
 	it.each(views.map(({ key, ui, component }) => [component, key, ui] as const))("%s states the step that opens it, by the pane alone", async (component, key, ui) => {
 		endPage();
-		const opens = {
-			method: "ViewsStepper-open",
-			stepperName: "ViewsStepper",
-			stepName: "open",
-			pattern: "open",
-			capability: OPENS,
-			contract: { read: false, products: key },
-			callable: false,
-		};
+		const opens = { method: "ViewsStepper-open", stepperName: "ViewsStepper", stepName: "open", pattern: "open", capability: OPENS, contract: { read: false, products: key } };
 		handle = setupShuTest({ may: () => false });
 		declareRegistry({ ...stepsShown([opens]), domains: { [key]: { ui } } });
 		const pane = newPane();

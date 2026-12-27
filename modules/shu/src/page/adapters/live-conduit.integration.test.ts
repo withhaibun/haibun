@@ -65,10 +65,9 @@ describe("conduit accessor", () => {
 		expect(() => conduit()).toThrow(NO_CONDUIT_REFUSAL);
 	});
 
-	it("returns the installed instance after setConduit", () => {
-		const c = new TestConduit(() => ({ _type: "Email" }));
-		installConduit(c);
-		expect(conduit()).toBe(c);
+	it("returns the conduit the page installed", () => {
+		const installed = installConduit(new TestConduit(() => ({ _type: "Email" })));
+		expect(conduit()).toBe(installed);
 	});
 
 	it("a page that has ended doesn't have a conduit installed", () => {

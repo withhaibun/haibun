@@ -16,7 +16,7 @@ import { contractLines, contractProducts } from "@haibun/core/lib/contract.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { concernedTypes, offersAsk, getAvailablePredicates, getDeclaredSteps, StepsChangedController } from "../controllers/registry-controller.js";
-import { pageLacksFor } from "../controllers/authority-controller.js";
+import { pageLacks } from "../controllers/authority-controller.js";
 import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import type { TColumnPane } from "../controllers/column-pane-context.js";
 import { lockedStepTitle } from "../derivations/record-steps.js";
@@ -78,7 +78,8 @@ export const UNDERSTANDING_STEPS: readonly string[] = [RPC_METHOD.SHOW_AXIOMS, R
  *  other step the page may call, then each step it may not, locked, with the action it lacks. Each option states its description, and its value is
  *  the step's full method, since a step's own name can repeat across steppers. */
 export function stepOptions(declared: readonly TStepDefinition[], forTheType: readonly TStepDefinition[]): TComboboxOption[] {
-	const steps = declared.filter((step) => step.callable);
+	const lacked = new Map(declared.map((step) => [step, pageLacks(step)]));
+	const steps = declared.filter((step) => lacked.get(step) === undefined);
 	const option = (step: TStepDefinition, mark?: string, secondary = stepSecondary(step)): TComboboxOption => ({
 		value: step.method,
 		label: prettifyGwta(step.pattern),
@@ -86,15 +87,16 @@ export function stepOptions(declared: readonly TStepDefinition[], forTheType: re
 		secondary,
 		details: stepDetails(step),
 	});
-	const locked = (step: TStepDefinition): TComboboxOption => option(step, LOCKED, lockedStepTitle(stepSecondary(step), pageLacksFor(step)).trim());
 	const understanding = UNDERSTANDING_STEPS.flatMap((method) => steps.filter((step) => step.method === method));
-	const typeSteps = [...forTheType.filter((step) => step.kaname), ...forTheType.filter((step) => !step.kaname)].filter((step) => !UNDERSTANDING_STEPS.includes(step.method));
+	const typeSteps = [...forTheType.filter((step) => step.kaname), ...forTheType.filter((step) => !step.kaname)].filter(
+		(step) => lacked.get(step) === undefined && !UNDERSTANDING_STEPS.includes(step.method),
+	);
 	const placed = new Set([...understanding, ...typeSteps].map((step) => step.method));
 	return [
 		...understanding.map((step) => option(step)),
 		...typeSteps.map((step) => option(step, FOR_THE_TYPE)),
 		...steps.filter((step) => !placed.has(step.method)).map((step) => option(step)),
-		...declared.filter((step) => !step.callable).map(locked),
+		...[...lacked].flatMap(([step, lacks]) => (lacks === undefined ? [] : [option(step, LOCKED, lockedStepTitle(stepSecondary(step), lacks).trim())])),
 	];
 }
 
@@ -262,7 +264,7 @@ export class ActionsBarSteps {
 			const ofType = (value: string, type: string): boolean => this.#concerned.get(value)?.types.includes(type) === true;
 			const within = (value: string): boolean => limit === "" || ofType(value, limit) || this.#concerned.get(value)?.any === true;
 			const offered = this.#steps.filter(({ method }) => within(method));
-			const first = offered.filter((step) => step.callable && ofType(step.method, limit === "" ? label : limit));
+			const first = offered.filter((step) => ofType(step.method, limit === "" ? label : limit));
 			this.#optionsHeld = { label, limit, options: [...stepOptions(offered, first), ...this.#outcomes.filter(({ value }) => within(value))] };
 		}
 		return this.#optionsHeld.options;

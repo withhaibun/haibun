@@ -16,7 +16,7 @@ import { findStep, undeclaredStepRefusal } from "./registry-controller.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import { aControllerHost } from "../components/controller-host.test-fake.js";
-import { openReportingPage, reportingTo, setupShuTest, stepsShown, type TReportedToRun, type TShuTestHandle, stepNames } from "../../test/setup.js";
+import { openReportingPage, reportingTo, pageLacksStep, setupShuTest, stepsShown, type TReportedToRun, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { FIELD_REQUIRED, unfilledSaid } from "../derivations/step-input.js";
 import { readAgain, readAgainOf, type TReadAgainRemedy } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -27,7 +27,7 @@ const STEP = stepMethodName("Absent", "step");
 const GREET = { ...stepNames("GreetStepper", "greet"), pattern: "greet {name}", paramDomains: { name: "string" } };
 const CALL = pageConcern("step-call", "greet-0");
 /** A step actuality declares that the page may not call. */
-const LOCKED = { ...stepNames("GreetStepper", "dismiss"), pattern: "dismiss {name}", paramDomains: { name: "string" }, callable: false };
+const LOCKED = { ...stepNames("GreetStepper", "dismiss"), pattern: "dismiss {name}", paramDomains: { name: "string" } };
 /** What actuality holds back for the call, and the cause the refusal states. */
 const REFUSED = 'GreetStepper-greet: "name" must not be empty.';
 
@@ -122,6 +122,7 @@ describe("the log of a step call's end", () => {
 
 	it("refuses the definition of a declared step the page may not call for the action it lacks, with the request of that action as its remedy", async () => {
 		const controller = await aPage(() => ({}), [], [GREET, LOCKED]);
+		pageLacksStep(LOCKED.method);
 		const refused = await controller.definitionOf(LOCKED.method).then(
 			() => undefined,
 			(err: unknown) => (err instanceof RefusedCall ? err.refusal : undefined),

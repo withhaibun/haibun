@@ -17,7 +17,7 @@ import { shuBaseStyles } from "./styles.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { declaredStepRead } from "../controllers/registry-controller.js";
-import { AuthorityController, holderOf, pageLacksFor, type THolder } from "../controllers/authority-controller.js";
+import { AuthorityController, holderOf, pageLacks, type THolder } from "../controllers/authority-controller.js";
 import { actionsRequired, isRead, leavesRecord, requirementsOf, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { chooseStep } from "../controllers/step-choice.js";
@@ -74,8 +74,8 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 		const declared = await declaredStepRead(method);
 		if (!declared.ok) return declared;
 		const step = declared.value;
-		if (step.callable) return { ok: true, value: { step } };
-		const action = pageLacksFor(step);
+		const action = pageLacks(step);
+		if (action === undefined) return { ok: true, value: { step } };
 		return { ok: true, value: { step, lacks: { action, holder: await holderOf(action) } } };
 	});
 

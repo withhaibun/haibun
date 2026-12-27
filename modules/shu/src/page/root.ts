@@ -4,6 +4,8 @@
  */
 import * as z from "zod";
 import { pagePinned } from "./adapters/page-held.js";
+import { lackedOf } from "./domains/page-calls.js";
+import type { TLink } from "./domains/links.js";
 import { loadedOnFirstUse } from "./adapters/loaded-on-first-use.js";
 
 /** A load made at its first use: a view loads a module it rarely needs with it. */
@@ -81,7 +83,7 @@ import { liveEventStream, type TLiveStreamSource } from "./adapters/live-event-s
 import { CarriedEventStream } from "./adapters/carried-event-stream.js";
 import { INITIAL_STREAM_STATUS, STREAM_EVENT, streamTransition, type TStreamEvent, type TStreamStatus } from "./machines/event-stream.js";
 import { LiveReads } from "./adapters/live-reads.js";
-import { INITIAL_REGISTRY, registryTransition, type TRegistryEvent, type TRegistryState } from "./machines/registry.js";
+import { INITIAL_REGISTRY, REGISTRY_EVENT, REGISTRY_STATUS, registryTransition, type TRegistryEvent, type TRegistryState } from "./machines/registry.js";
 import type { TReadStepsScope, TRegistryReads } from "./pipelines/read-steps.js";
 import type { TRecordStore } from "./pipelines/open-record.js";
 import { pageDeviceStore } from "./client-cache/root.js";
@@ -98,6 +100,7 @@ const LIVE_READS_KEY = "__SHU_LIVE_READS__";
 const STREAM_STATUS_KEY = "__SHU_STREAM_STATUS__";
 const STREAM_REFUSAL_KEY = "__SHU_STREAM_REFUSAL__";
 const CONDUIT_KEY = "__SHU_CONDUIT__";
+const CALL_ANSWERED_KEY = "__SHU_CALL_ANSWERED__";
 const CONDUIT_HELD_KEY = "__SHU_CONDUIT_HELD__";
 const AUTHORITY_PORT_KEY = "__SHU_AUTHORITY_PORT__";
 const HYDRATION_KEY = "__SHU_HYDRATION__";
@@ -127,8 +130,9 @@ declare global {
 		[STREAM_STATUS_KEY]: Machine<TStreamStatus, TStreamEvent>;
 		[STREAM_REFUSAL_KEY]: ICell<TPageRefusal | null>;
 		[CONDUIT_KEY]: { conduit?: TConduit };
+		[CALL_ANSWERED_KEY]: ICell<TLink | null>;
 		[CONDUIT_HELD_KEY]: TConduitHeld;
-		[AUTHORITY_PORT_KEY]: { authority: TAuthority | undefined };
+		[AUTHORITY_PORT_KEY]: { authority: TAuthority | undefined; unfollow: (() => void) | undefined };
 		[HYDRATION_KEY]: { hydration: THydrationRead | undefined };
 		[HELD_DOCUMENTS_KEY]: THeldDocuments;
 		[REGISTRY_KEY]: Machine<TRegistryState, TRegistryEvent>;
@@ -232,10 +236,11 @@ const registryReads = (): TRegistryReads =>
 		(reads) => reads.unfollow?.(),
 	);
 
-/** Returns what a read of actuality's steps reads: the registry, the reads under way, the conduit, the stream and the page's live reads. */
+/** Returns what a read of actuality's steps reads: the registry, the reads under way, the page's authority, the conduit, the stream and the page's live reads. */
 export const registryScope = (): TReadStepsScope => ({
 	registry: pageRegistry(),
 	reads: registryReads(),
+	mayCall: (step) => lackedOf(pageAuthorityPort(), step) === undefined,
 	conduit: pageConduit,
 	stream: pageEventStream,
 	live: pageLiveReads,
@@ -333,12 +338,26 @@ export function pageHydration(): THydrationRead {
 	return hydration;
 }
 
-const installedAuthority = () => pagePinned(AUTHORITY_PORT_KEY, () => ({ authority: undefined }));
+const installedAuthority = () =>
+	pagePinned(
+		AUTHORITY_PORT_KEY,
+		() => ({ authority: undefined, unfollow: undefined }),
+		(installed) => installed.unfollow?.(),
+	);
 
-/** Installs `authority` as the reader's authority on the page. The page's start, and a test's `setupShuTest`, install the
- *  authority area's (`page/authority/`). */
+/** Holds actuality's steps anew, since what the page holds states which of them it may call, so each view that draws from them draws again. */
+function holdStepsAnew(): void {
+	const state = pageRegistry().state.get();
+	if (state.status === REGISTRY_STATUS.READ) pageRegistry().dispatch({ type: REGISTRY_EVENT.READ_AGAIN, read: { ...state.read, list: { ...state.read.list } } });
+}
+
+/** Installs `authority` as the reader's authority on the page, and holds the steps anew each time it changes. The page's start, and a test's `setupShuTest`,
+ *  install the authority area's (`page/authority/`). */
 export function installAuthority(authority: TAuthority): TAuthority {
-	installedAuthority().authority = authority;
+	const installed = installedAuthority();
+	installed.unfollow?.();
+	installed.authority = authority;
+	installed.unfollow = authority.changed(holdStepsAnew);
 	return authority;
 }
 
@@ -351,10 +370,31 @@ export function pageAuthorityPort(): TAuthority {
 
 const installedConduit = () => pagePinned(CONDUIT_KEY, () => ({}));
 
+/** The last call that returned, which the site's gate allowed, or null before the first. */
+export const callAnswered = (): ICell<TLink | null> => pagePinned(CALL_ANSWERED_KEY, () => new Cell<TLink | null>(null));
+
+/** Returns `conduit`, each call of which that returns the page holds as answered (`callAnswered`). */
+function answering(conduit: TConduit): TConduit {
+	const stated = <T>(link: TLink, call: Promise<T>): Promise<T> => {
+		void call.then(
+			() => callAnswered().set({ ...link }),
+			() => undefined,
+		);
+		return call;
+	};
+	return {
+		follow: (link, why, schema, signal) => stated(link, conduit.follow(link, why, schema, signal)),
+		followStream: (link, onChunk, opts) => stated(link, conduit.followStream(link, onChunk, opts)),
+		group: (why, fn) => conduit.group(why, (g) => fn(answering(g))),
+		sign: (link) => conduit.sign(link),
+	};
+}
+
 /** Installs `conduit` as the page's conduit, in place of the conduit the page holds. A test installs its own. */
 export function installConduit(conduit: TConduit): TConduit {
-	installedConduit().conduit = conduit;
-	return conduit;
+	const installed = answering(conduit);
+	installedConduit().conduit = installed;
+	return installed;
 }
 
 /** Installs the conduit that calls the site at `basePath`, signed with the page's authority under the action `required`

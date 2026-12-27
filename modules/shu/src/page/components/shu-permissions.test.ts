@@ -4,7 +4,7 @@
  * delegation that granted each action, and the way to what steps reach from there.
  */
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { arriveAt, clearStoredFields, mounted, nextTask, refusalsIn, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { arriveAt, clearStoredFields, mounted, nextTask, refusalsIn, pageLacksStep, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { heldOf, HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
 import { FORWARD_SAID, HOLDINGS_READ, NO_DELEGATION, NOTHING_HELD, ShuPermissions } from "./shu-permissions.js";
@@ -61,7 +61,8 @@ const headsOf = (el: ShuPermissions) => groupsOf(el).map((group) => group.queryS
 /** The panel of a page that holds `authority`, whose read of its holdings is answered with `shown`, or refused where the page may not call the step. */
 async function panel(authority = held, shown: THoldings | null = HOLDINGS) {
 	pageHolding(authority);
-	declareRegistry(stepsShown([{ ...HOLDINGS_STEP, callable: shown !== null }]));
+	declareRegistry(stepsShown([HOLDINGS_STEP]));
+	if (shown === null) pageLacksStep(HOLDINGS_STEP.method);
 	handle.answers((method) => {
 		if (method !== RPC_METHOD.SHOW_HOLDINGS || shown === null) throw new Error(`the panel calls ${method}`);
 		return shown;

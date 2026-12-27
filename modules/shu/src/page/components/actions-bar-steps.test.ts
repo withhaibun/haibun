@@ -22,7 +22,7 @@ import { aControllerHost } from "./controller-host.test-fake.js";
 import { ANY_TYPE_LABEL, CALL_OUTCOME, SHU_ATTR, SHU_TAG, STEP_TYPE_LABEL } from "../../domains/elements.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle, refusalsIn, nextTask } from "../../test/setup.js";
+import { declaringSteps, pageHoldsWhere, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle, refusalsIn, nextTask } from "../../test/setup.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { DOMAIN_PERSISTED_TYPE } from "@haibun/core/lib/domains/resources.js";
@@ -50,7 +50,6 @@ const step = (
 		pattern,
 		capability: namedStepAction(stepperName, stepName),
 		description: `what ${pattern} does`,
-		callable: true,
 		paramDomains: Object.fromEntries(Object.entries(paramDomains).map(([name, key]) => [name, DomainKeySchema.parse(key)])),
 		...(contract === undefined ? {} : { contract: StepContractSchema.parse(contract) }),
 		...rest,
@@ -139,8 +138,9 @@ describe("the actions bar's step mode", () => {
 
 	it("offers a step the page may not call last, locked, with the action it lacks, and a pick of it outside a pane shows the refusal that requests the action", async () => {
 		t.teardown();
-		offered.push({ ...ASK, callable: false });
+		offered.push(ASK);
 		t = anActuality();
+		pageHoldsWhere((action) => action !== namedStepAction(CHAT_STEPPER, CHAT_STEP.ask));
 		const { host, history, steps } = await aStepsPage();
 		const line = document.createElement("div");
 		render(steps.template(html``), line);
@@ -160,8 +160,9 @@ describe("the actions bar's step mode", () => {
 
 	it("opens the pane's access on a pick of a step the page may not call, in place of a caller, and states the step to the pane", async () => {
 		t.teardown();
-		offered.push({ ...ASK, callable: false });
+		offered.push(ASK);
 		t = anActuality();
+		pageHoldsWhere((action) => action !== namedStepAction(CHAT_STEPPER, CHAT_STEP.ask));
 		const access = { open: vi.fn(), offers: vi.fn(), withdraws: vi.fn(), refused: vi.fn() };
 		const { host, history, steps } = await aStepsPage("", Object.assign(document.createElement("div"), { access }) as unknown as TColumnPane);
 		steps.pick(ASK.method, {});

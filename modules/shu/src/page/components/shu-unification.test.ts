@@ -21,7 +21,7 @@ import { SHU_SYMBOLS } from "../../domains/symbols.js";
 import { declareFakeGraphPresenter } from "../../graph-presenter.test-fake.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
-import { arriveAt, clearStoredFields, mounted, movedPageClock, nextTask, refusalsIn, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { arriveAt, clearStoredFields, mounted, movedPageClock, nextTask, refusalsIn, pageLacksStep, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { dispatchMarkers, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { hashWithColumns } from "../derivations/address.js";
@@ -309,7 +309,8 @@ describe("shu-unification", () => {
 				reads++;
 				return holdings;
 			});
-			declareRegistry(stepsShown([{ ...HOLDINGS_STEP, callable }]));
+			declareRegistry(stepsShown([HOLDINGS_STEP]));
+			if (!callable) pageLacksStep(HOLDINGS_STEP.method);
 			return { panel: await offeredPanel(GOALS_SHOWN), reads: () => reads };
 		};
 

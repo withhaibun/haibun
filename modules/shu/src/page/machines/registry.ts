@@ -3,18 +3,12 @@
  * from the copy the device holds where the site doesn't respond. Each read again after actuality signals its steps
  * changed replaces what the page holds, and a view that follows the registry reads again at that move.
  */
-import type { TStepDefinition, TStepDefinitions } from "@haibun/core/lib/step-discovery.js";
+import type { TRequirements } from "@haibun/core/lib/domains/actions.js";
+import type { TStepDefinitions } from "@haibun/core/lib/step-discovery.js";
 
-/** What the page reads of actuality's steps: the steps it may call, every step actuality declares, the domains, the concern
- *  catalog and the predicates the steps prove. A view of a step the page can't call, or of an action, reads `declared`. */
-export type TStepList = Pick<TStepDefinitions, "domains" | "concerns" | "predicates"> & { steps: TStepDefinition[]; declared: TStepDefinition[] };
-
-/** The step list of a read of actuality's step definitions, whose steps state whether the page may call each: by the actions it holds, as the read states,
- *  or with its key's own root, which each page has. */
-export function stepListOf({ steps, ...read }: Pick<TStepDefinitions, "steps" | "domains" | "concerns" | "predicates">): TStepList {
-	const declared = steps.map((step) => (step.callable || step.admitsOwnRoot === undefined ? step : { ...step, callable: true }));
-	return { ...read, steps: declared.filter((step) => step.callable), declared };
-}
+/** What the page reads of actuality's steps: every step actuality declares, the domains, the concern catalog and the predicates the steps prove, and whether the
+ *  page may call a step (`mayCall`), by what it holds as it is asked. */
+export type TStepList = Pick<TStepDefinitions, "steps" | "domains" | "concerns" | "predicates"> & { readonly mayCall: (step: TRequirements) => boolean };
 
 /** Where a read came from: the site, or the device's copy of the site's response, saved at `savedAt`. */
 export type TRegistryOrigin = { from: "site" } | { from: "device"; savedAt: number };

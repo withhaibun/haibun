@@ -29,7 +29,16 @@ import { pageConcern } from "../domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ASK_TOOL_LIMIT, RESPONSE_TIMEOUT_MS, type TDeploymentSettings } from "../domains/hydration.js";
 import { RECONNECT_DELAY_MS } from "@haibun/core/lib/domains/pacing.js";
-import { installAuthority, installConduit, installHydration, installCarriedEventStream, installServedConduit, pagePreferences, installClock } from "../page/root.js";
+import {
+	installAuthority,
+	pageAuthorityPort,
+	installConduit,
+	installHydration,
+	installCarriedEventStream,
+	installServedConduit,
+	pagePreferences,
+	installClock,
+} from "../page/root.js";
 import { readHydration } from "../page/pipelines/hydrate.js";
 import type { TConduit, TEvent, TClock } from "../page/ports.js";
 import { HYPERMEDIA, VERDICT, type THaibunLogLevel, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
@@ -129,8 +138,9 @@ import { installMemoryDeviceStore } from "../page/client-cache/root.js";
 import { hydrateFromDom } from "../page/controllers/hydration-controller.js";
 import { routeCell } from "../page/controllers/route-controller.js";
 import { heldOwnRootActions, onStepsChanged, requiredActionOf } from "../page/controllers/registry-controller.js";
+import type { TStepList } from "../page/machines/registry.js";
 import { CLIENT_LOG_METHOD, PAGE_REPORT_ACTIONS } from "../page/domains/page-calls.js";
-import { authorityPort, invokesWithOwnRoot, openPageAuthority, type TPageAuthority } from "../page/authority/controllers/page-authority-controller.js";
+import { authorityPort, invokesWithOwnRoot, openPageAuthority, pageAuthority, type TPageAuthority } from "../page/authority/controllers/page-authority-controller.js";
 import type { TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import {
 	SHOW_STEP_DEFINITIONS_METHOD,
@@ -305,8 +315,6 @@ export function stepsShown(
 			fallback?: boolean;
 			kaname?: boolean;
 			answersTheTurn?: boolean;
-			/** Whether the page may call the step, which it may where this isn't stated. */
-			callable?: boolean;
 			paramDomains?: Record<string, string>;
 			contract?: TStatedContract;
 			recordData?: Record<string, string>;
@@ -319,7 +327,7 @@ export function stepsShown(
 	concerns: TConcernCatalog = buildConcernCatalog({}, []),
 ): TStepDefinitions {
 	// A step that doesn't state its input schema takes an empty object, and one that doesn't state its description is described as a test's.
-	const described = steps.map(({ callable: _callable, ...step }) =>
+	const described = steps.map((step) =>
 		StepDescriptorSchema.parse({
 			inputSchema: { type: "object" as const, properties: {}, required: [] },
 			description: TEST_STEP,
@@ -333,7 +341,7 @@ export function stepsShown(
 			answersTheTurn: step.answersTheTurn === true,
 		}),
 	);
-	const definitions = described.map((step, at) => stepDefinition(step, steps[at]?.callable !== false));
+	const definitions = described.map((step) => stepDefinition(step, true));
 	return readStepDefinitions({ steppers: steppersOf(described), steps: definitions, domains, concerns, predicates: [], ...counted(described.length) });
 }
 
@@ -556,6 +564,18 @@ function holdPageAuthority(): void {
 	installAuthority(authorityPort());
 }
 
+/** What a page that was delegated nothing holds, once it read that. */
+const NOTHING_DELEGATED: TPageAuthority = { controller: "did:key:zTestPage", delegations: [], records: undefined, withoutDelegation: [] };
+
+/** Makes the page one that read what it holds and holds the actions `may` states, in a test that starts on such a page or reaches one. */
+export const pageHoldsWhere = (may: (action: string) => boolean): void => void installAuthority({ ...pageAuthorityPort(), may, held: () => pageAuthority() ?? NOTHING_DELEGATED });
+
+/** Makes the page one that lacks the action the step `method` names requires, and holds every other. */
+export const pageLacksStep = (method: string): void => pageHoldsWhere((action) => action !== requiredActionOf(method));
+
+/** What a read of the step definitions shows, as the list a page holds that may call each step `mayCall` states, which is every step unless a test states otherwise. */
+export const listHeld = (shown: Omit<TStepList, "mayCall">, mayCall: TStepList["mayCall"] = () => true): TStepList => ({ ...shown, mayCall });
+
 /** The message for a method a test's dispatch doesn't configure, which names the method and how to configure it. */
 export const unconfiguredDispatchRefusal = (method: string): string =>
 	`setupShuTest: a dispatch for "${method}" isn't configured. Pass setupShuTest({ dispatch: (method, params) => ... }) and return a wire result for the methods this test exercises.`;
@@ -582,10 +602,10 @@ export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 	holdPageAuthority();
 	installAuthority({
 		...authorityPort(),
-		...(may === undefined ? {} : { may }),
 		...(delegator === undefined ? {} : { delegator: () => delegator }),
 		...(writer === undefined ? {} : { writer: typeof writer === "string" ? () => Promise.resolve(writer) : writer }),
 	});
+	if (may !== undefined) pageHoldsWhere(may);
 	installMemoryDeviceStore();
 	serveThePage();
 	return {

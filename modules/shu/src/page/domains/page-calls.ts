@@ -3,9 +3,10 @@
  * actuality's steps. A page reports a diagnostic and sends its occurrences from its start, a reload among them, and a call's
  * proof signs under the action the page states for its method, so such a call is signed once the page holds its key and its
  * delegations, whether or not the page has read actuality's steps (TX20).
+ * And the first action a page lacks of those any call requires (`lackedOf`).
  */
 import { MONITOR_STEPPER } from "../../domains/stepper-names.js";
-import { requiredAction } from "@haibun/core/lib/domains/actions.js";
+import { actionsRequired, requiredAction, type TAction, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
@@ -28,3 +29,9 @@ export const PAGE_REPORT_ACTIONS = [CLIENT_LOG_ACTION, RECORD_BLIPS_ACTION];
  *  discovery's to the registry's controller, since discovery's module carries the schemas of every step, which a view's
  *  bundle that reports a diagnostic doesn't load. */
 export const PAGE_CALL_ACTIONS: Readonly<Record<string, string>> = { [CLIENT_LOG_METHOD]: CLIENT_LOG_ACTION, [RECORD_BLIPS_METHOD]: RECORD_BLIPS_ACTION };
+
+/** Returns the first action the page lacks of those a call of `step` requires, as the gate of the call reads them, or undefined where the page holds each. */
+// C-DECISION: a page that hasn't read what it holds, as one that carries a record of actuality or whose site doesn't respond, lacks nothing it can state, so it locks
+// no control, and a call states its own refusal.
+export const lackedOf = (authority: { held(): unknown; may(action: string): boolean }, step: TRequirements): TAction | undefined =>
+	authority.held() === undefined ? undefined : actionsRequired(step).find((action) => !authority.may(action));

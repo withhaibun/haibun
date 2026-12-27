@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
-import { stepsShown, stepNames } from "../../test/setup.js";
+import { listHeld, stepsShown, stepNames } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import {
 	filledCall,
@@ -20,8 +20,7 @@ import {
 	stepVerb,
 	waypointCallUnstatedRefusal,
 } from "./record-steps.js";
-import { domainOptions, methodOf, stepNamed } from "./steps.js";
-import { stepListOf } from "../machines/registry.js";
+import { domainOptions, methodOf, mayCallNamed, stepNamed } from "./steps.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { Access, DOMAIN_PERSISTED_TYPE } from "@haibun/core/lib/domains/resources.js";
 import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -77,7 +76,7 @@ const listed = stepsShown(
 	{ "permit-ref": { description: "A reference to a permit.", persistedAs: PERMIT } },
 	catalog,
 );
-const list = { ...listed, declared: listed.steps };
+const list = listHeld(listed);
 
 describe("the steps a viewport shows a record", () => {
 	it("are its type's steps, its own kaname steps first, then its links, then acts and reads, where a step that takes any record isn't its kaname step, each naming the record and stating what it does and requires, and a step whose stepper declares its phrase labelled by the phrase", () => {
@@ -122,7 +121,7 @@ describe("the step that reads a record", () => {
 			paramDomains: { label: DOMAIN_PERSISTED_TYPE, id: DOMAIN_RECORD_ID },
 		};
 		const { steps } = stepsShown([read], {}, catalog);
-		expect(recordSteps({ ...list, steps, declared: steps }, PERMIT, "permit-1")).toEqual([]);
+		expect(recordSteps({ ...list, steps }, PERMIT, "permit-1")).toEqual([]);
 	});
 });
 
@@ -228,7 +227,7 @@ describe("domainOptions", () => {
 });
 
 describe("the step a name indexes where two steppers offer it", () => {
-	const read = (stepperName: string, more: { fallback?: boolean; callable?: boolean }) => ({
+	const read = (stepperName: string, more: { fallback?: boolean }) => ({
 		method: `${stepperName}-readRecord`,
 		stepperName,
 		stepName: "readRecord",
@@ -238,17 +237,12 @@ describe("the step a name indexes where two steppers offer it", () => {
 		...more,
 	});
 	const core = read("Core", { fallback: true });
-	/** The list a page holds of the steps a site shows. */
-	const listOf = (steps: Parameters<typeof stepsShown>[0]) => {
-		const shown = stepsShown(steps);
-		return { ...shown, declared: shown.steps };
-	};
+	const listOf = (steps: Parameters<typeof stepsShown>[0]) => listHeld(stepsShown(steps));
 
-	it("names a declared step the page may not call, which states that it isn't callable", () => {
-		const shown = stepsShown([read("Own", { callable: false })]);
-		const locked = stepNamed(stepListOf(shown), READ_RECORD);
-		expect(locked).toMatchObject({ method: READ_RECORD, callable: false });
-		expect(stepNamed(stepListOf(shown), stepMethodName("Absent", "step")), "a method no list holds").toBeUndefined();
+	it("names a declared step the page may not call, which the list states it may not", () => {
+		const list = listHeld(stepsShown([read("Own", {})]), () => false);
+		expect([stepNamed(list, READ_RECORD)?.method, mayCallNamed(list, READ_RECORD)]).toEqual([READ_RECORD, false]);
+		expect(stepNamed(list, stepMethodName("Absent", "step")), "a method no list holds").toBeUndefined();
 	});
 
 	it("is the step that isn't a fallback, whichever the site lists first", () => {
