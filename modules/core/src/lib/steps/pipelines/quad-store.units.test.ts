@@ -5,8 +5,9 @@
  * fields. It removes a record with what it owns, or one of its edges.
  */
 import { describe, expect, it } from "vitest";
-import { Access, BODY_LABEL, NOTE_LABEL, LinkRelations, noteDomainDefinition, AccessQuery } from "../../domains/resources.js";
+import { Access, BODY_LABEL, NOTE_LABEL, PRINCIPAL_LABEL, SEQ_PATH_LABEL, LinkRelations, noteDomainDefinition, AccessQuery } from "../../domains/resources.js";
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
+import { OUTSIDE_ACTIVITY_LABEL } from "../../domains/record-labels.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { ChangedSinceRead, referenceTo, WRITE_VERB, type TUnitWrite } from "../../records/domains/unit.js";
 import {
@@ -15,6 +16,8 @@ import {
 	ownedByDifferentStoresRefusal,
 	QuadStore,
 	ROUTED_APART_ISSUE,
+	ROUTED_AWAY_ISSUE,
+	routedAwayRefusal,
 	routedApartRefusal,
 	routedSinceRefusal,
 	unheldTargetRefusal,
@@ -24,7 +27,7 @@ import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { WIDER_THAN_EDGE_TARGET } from "../../records/derivations/level-bounds.js";
-import { declaredTypes, inTestStep, OPEN_TEST_LEVELS, storeDeclaring, storeOfDomains, TEST_LEVELS } from "../../test/declared-types.js";
+import { declaredTypes, inTestStep, OPEN_TEST_LEVELS, storeDeclaring, storeOfDomains, TEST_LEVELS, WRITER_DEFINITIONS } from "../../test/declared-types.js";
 import type { IQuadStore } from "../ports.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
 import { errorDetail } from "../../domains/util.js";
@@ -277,6 +280,18 @@ describe("a unit the in-memory store writes", () => {
 		);
 		await store.registerStore(new QuadStore(newStoreChain(), undefined, types), [APART]);
 		expect(await backing.get("n1", "title", NOTE)).toBe("part");
+	});
+
+	it("refuses to route a type that this instance alone writes to a store another instance serves, and routes it to one of its own", async () => {
+		const [store, backing] = [0, 1].map(() => storeOfDomains([...WRITER_DEFINITIONS], TEST_LEVELS)) as [QuadStore, QuadStore];
+		const served: IQuadStore = Object.assign(Object.create(backing) as QuadStore, { isRemote: true });
+		for (const label of [SEQ_PATH_LABEL, OUTSIDE_ACTIVITY_LABEL])
+			await expect(store.registerStore(served, [PRINCIPAL_LABEL, label]), label).rejects.toMatchObject({
+				...fieldRefusal("types", ROUTED_AWAY_ISSUE),
+				message: routedAwayRefusal([label]),
+			});
+		await store.registerStore(served, [PRINCIPAL_LABEL]);
+		await store.registerStore(backing, [SEQ_PATH_LABEL]);
 	});
 
 	it("writes each consecutive run of a batch's units one backing store holds through one call of that store's writeMany, in their order", async () => {

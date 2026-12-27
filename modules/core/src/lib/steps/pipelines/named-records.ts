@@ -11,8 +11,8 @@ import { heldLevels, renamedOf } from "../../records/pipelines/record-reads.js";
 import { stepParts } from "../domains/phrase.js";
 import type { TStepperStep } from "../domains/stepper.js";
 
-/** Returns the records that `args` of a call of `step` name, each with its parameter: by its address, by a reference to its type, or by its id beside its type. */
-export function namedRecords(domains: TWorld["domains"], step: TStepperStep, args: TStepArgs): { param: string; name: TRecordName }[] {
+/** Returns the records that `args` of a call of `step` name, each with its parameter: by its address, by a reference to its type, or by its id beside its type, which the parameter `typeIn` states. */
+export function namedRecords(domains: TWorld["domains"], step: TStepperStep, args: TStepArgs): { param: string; name: TRecordName; typeIn?: string }[] {
 	const addressed = stepParts(step).flatMap(({ name: param, domain }) => {
 		const registered = domains[normalizeDomainKey(domain)];
 		const address = IndividualAddressSchema.partial({ persistedAs: true }).safeParse(args[param]);
@@ -25,7 +25,7 @@ export function namedRecords(domains: TWorld["domains"], step: TStepperStep, arg
 	});
 	const paired = Object.entries(step.recordIds ?? {}).flatMap(([param, type]) => {
 		const [id, label] = [args[param], args[type]];
-		return typeof id === "string" && typeof label === "string" ? [{ param, name: { label, id } }] : [];
+		return typeof id === "string" && typeof label === "string" ? [{ param, name: { label, id }, typeIn: type }] : [];
 	});
 	return [...addressed, ...paired];
 }
@@ -46,10 +46,13 @@ export async function atPresentNames(world: TWorld, step: TStepperStep, args: TS
 		named.map(({ name }) => name),
 	);
 	const present = { ...args };
-	for (const { param, name } of named.filter((each) => levels.get(curieOf(each.name)) === undefined)) {
+	for (const { param, name, typeIn } of named.filter((each) => levels.get(curieOf(each.name)) === undefined)) {
 		const renamed = await renamedOf(store, name, AccessQuery.all);
-		const stated = args[param];
-		if (renamed !== undefined) present[param] = typeof stated === "string" ? renamed.id : { ...(stated as { id: string }), id: renamed.id };
+		const stated = IndividualAddressSchema.partial({ persistedAs: true }).safeParse(args[param]).data;
+		// A parameter that takes one type's records can't name a record that is of another type now.
+		if (renamed === undefined || (renamed.label !== name.label && typeIn === undefined && stated?.persistedAs === undefined)) continue;
+		if (typeIn !== undefined) present[typeIn] = renamed.label;
+		present[param] = stated === undefined ? renamed.id : { ...stated, id: renamed.id, ...(stated.persistedAs === undefined ? {} : { persistedAs: renamed.label }) };
 	}
 	return present;
 }

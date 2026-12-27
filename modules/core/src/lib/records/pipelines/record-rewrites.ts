@@ -9,7 +9,7 @@ import type { TPartDeclaration } from "../derivations/edge-declarations.js";
 import { idOnceRenamed } from "../derivations/record-id.js";
 import { edgesAsNode, heldNodeOf } from "../derivations/unit-parts.js";
 import { RecordNotUpdated, type TRewrite, type TRewritten } from "../domains/record-updates.js";
-import { curieOf, referencedNames, type TNode, type TRecordName } from "../domains/unit.js";
+import { curieOf, NODE_KEY, referencedNames, type TNode, type TRecordName } from "../domains/unit.js";
 
 /** A record as a store holds it: its own fields, its edges, and its level where its fields don't state it. */
 export type THeldFields = { readonly fields: Readonly<Record<string, unknown>>; readonly edges: ReadonlyArray<TRecordName & { readonly rel: string }>; readonly level?: unknown };
@@ -35,6 +35,9 @@ export interface IRewrittenRecords<H extends THeldFields> {
 	identified(names: readonly TRecordName[]): TGiven<readonly TLinked[]>;
 	/** Writes each node whole in place of the record it names. */
 	replace(replacements: readonly TReplacement<H>[]): TGiven<void>;
+	/** Writes each node as a record of its own type under the id it has, moves each edge that can reach that type to it, and removes the earlier record with the parts it owned. Every other edge keeps
+	 *  the earlier name, which the node's record states it had. */
+	retype(replacements: readonly TReplacement<H>[]): TGiven<void>;
 	/** Removes the edges by which `owner` owns `part`, and links the activity `by`, which did so. */
 	leave(owner: TRecordName, part: TRecordName, by: TRecordName): TGiven<void>;
 	/** Gives each record its id, in the record, in each edge that reaches it and in each field that holds the ids of such an edge, and has it state the id it had. A reference that has the id
@@ -90,7 +93,9 @@ export class RecordRewrites<H extends THeldFields> {
 					const next = before === undefined ? undefined : nextOf(rewrite, name, before, owners.get(curieOf(name)) ?? [], beside);
 					return before === undefined || next === undefined ? [] : [{ name, held: before, node: next.node, next }];
 				});
-				if (replaced.length > 0) yield* given(records.replace(replaced));
+				const { kept = [], retyped = [] } = Object.groupBy(replaced, ({ node }) => (node[NODE_KEY.type] === label ? "kept" : "retyped"));
+				if (kept.length > 0) yield* given(records.replace(kept));
+				if (retyped.length > 0) yield* given(records.retype(retyped));
 				for (const { name, next } of replaced) if (next.leaves !== undefined) for (const owner of next.leaves.owners) yield* given(records.leave(owner, name, next.leaves.by));
 				written.push(...replaced.map(({ next }) => next));
 				const renamed = replaced.flatMap(({ name, next: { id } }) => (id === name.id ? [] : [{ name, id }]));

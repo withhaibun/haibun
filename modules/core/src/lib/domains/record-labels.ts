@@ -73,6 +73,9 @@ export const TEXT_DRAFT_UPDATE_LABEL = "TextDraftUpdate";
  */
 export const SEQ_PATH_LABEL = "SeqPath";
 
+/** What an imported document states that another instance did (`outside-activity.ts`). */
+export const OUTSIDE_ACTIVITY_LABEL = "OutsideActivity";
+
 /** A model's part in what an instance holds, by the model and the level its turns read at, which each record that a turn of the model wrote links. */
 export const INFLUENCE_LABEL = "Influence";
 

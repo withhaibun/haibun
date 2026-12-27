@@ -2,6 +2,7 @@
  * Read declarations for a test store's own types. A store of quads reads a type's records only where it holds the type's
  * declaration, so a test that writes records of a type it names declares that type here.
  */
+import { outsideActivityDomainDefinition } from "../actuality/domains/outside-activity.js";
 import { MADE_HERE } from "../domains/record-identity.js";
 import * as z from "zod";
 import { querySurface, REACHED_BY, type TCardConcern } from "../domains/hypermedia.js";
@@ -157,9 +158,9 @@ export const inTestStep = <T>(seqPath: string, call: () => T): T => runInCall(in
 /** Runs `call` in a step of the caller `caller` states, as a caller outside actuality writes in the step it calls. */
 export const inTestCallOf = <T>(caller: TCallContext, call: () => T): T => runInCall(caller, () => inTestStep("0", call));
 
-/** The types through which a record names its writer: the activity that wrote it, the principal who performed that activity, and each model that took part. A test of a store
+/** The types through which a record names its writer: the activity that wrote it, of this instance or of another, the principal who performed that activity, and each model that took part. A test of a store
  *  whose edges reach declared types alone declares them beside its own. */
-export const WRITER_DEFINITIONS: readonly TDomainDefinition[] = [seqPathDomainDefinition, principalDomainDefinition, influenceDomainDefinition];
+export const WRITER_DEFINITIONS: readonly TDomainDefinition[] = [seqPathDomainDefinition, outsideActivityDomainDefinition, principalDomainDefinition, influenceDomainDefinition];
 
 /** Returns the record name of the step that `inTestStep` runs at `seqPath`. */
 export const testStepRecord = (seqPath: string): string => formatRecordName({ actuality: TEST_ACTUALITY, path: seqPath.split(".").map(Number) });
@@ -176,7 +177,7 @@ export const writersOf = (store: Pick<IQuadStore, "query">, label: string, id: s
 export const testCurrentStep = (): string => (inCall()?.step === undefined ? testStepRecord("0") : activityInFlight(TEST_ACTUALITY));
 
 /** Runs a write a test makes through a served store as the serving instance runs it, in the activity of its caller's writes at `0.9`. */
-export const testServedWrite: TServedWrite = ({ writes }, write) => runDelegatedWrites({ seqPath: "0.9", writes }, write);
+export const testServedWrite: TServedWrite = (writes, write) => runDelegatedWrites({ seqPath: "0.9", writes }, write);
 
 /** The levels of a test's store that holds what a writer writes, as actuality's store does: it reads and writes within the call in
  *  progress, holds a record that doesn't state its level at private, checks each write against the step in progress, links each

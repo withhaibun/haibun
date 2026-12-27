@@ -60,6 +60,32 @@ export const BackgroundLinesSchema = PersistedVertexSchema.extend({
 	[BACKGROUND_LINES_FIELD.generatedAtTime]: z.iso.datetime(),
 });
 
+/** The type of a source at a digest, which a document that an import reads is as well. */
+export const sourceVersionDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "source version", plural: "source versions" },
+	selectors: [SOURCE_VERSION_DOMAIN],
+	schema: SourceVersionSchema,
+	description: "A source at a digest, which each feature that read the source at that digest used.",
+	topology: {
+		persistedAs: SOURCE_VERSION_LABEL,
+		identity: [{ key: [SOURCE_VERSION_FIELD.source, SOURCE_VERSION_FIELD.digest] }],
+		accessLevel: SOURCE_VERSION_LEVELS.levels,
+		type: TRACE_TERMS.SourceVersion,
+		subClassOf: PROV_ENTITY,
+		id: SOURCE_VERSION_FIELD.id,
+		displayLabel: SOURCE_VERSION_FIELD.source,
+		instrumentation: true,
+		observesActuality: true,
+		properties: {
+			[SOURCE_VERSION_FIELD.id]: LinkRelations.IDENTIFIER.rel,
+			[SOURCE_VERSION_FIELD.source]: { rel: LinkRelations.VALUE.rel, iri: TRACE_TERMS.source },
+			[SOURCE_VERSION_FIELD.digest]: LinkRelations.TEXT_DIGEST.rel,
+			[SOURCE_VERSION_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
+		},
+		sortColumns: { [SOURCE_VERSION_FIELD.generatedAtTime]: "TIMESTAMPTZ" },
+	},
+});
+
 export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 	declareDomain({
 		noun: { singular: "background lines", plural: "background lines" },
@@ -88,30 +114,7 @@ export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 			sortColumns: { [BACKGROUND_LINES_FIELD.generatedAtTime]: "TIMESTAMPTZ" },
 		},
 	}),
-	declareDomain({
-		noun: { singular: "source version", plural: "source versions" },
-		selectors: [SOURCE_VERSION_DOMAIN],
-		schema: SourceVersionSchema,
-		description: "A source at a digest, which each feature that read the source at that digest used.",
-		topology: {
-			persistedAs: SOURCE_VERSION_LABEL,
-			identity: [{ key: [SOURCE_VERSION_FIELD.source, SOURCE_VERSION_FIELD.digest] }],
-			accessLevel: SOURCE_VERSION_LEVELS.levels,
-			type: TRACE_TERMS.SourceVersion,
-			subClassOf: PROV_ENTITY,
-			id: SOURCE_VERSION_FIELD.id,
-			displayLabel: SOURCE_VERSION_FIELD.source,
-			instrumentation: true,
-			observesActuality: true,
-			properties: {
-				[SOURCE_VERSION_FIELD.id]: LinkRelations.IDENTIFIER.rel,
-				[SOURCE_VERSION_FIELD.source]: { rel: LinkRelations.VALUE.rel, iri: TRACE_TERMS.source },
-				[SOURCE_VERSION_FIELD.digest]: LinkRelations.TEXT_DIGEST.rel,
-				[SOURCE_VERSION_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
-			},
-			sortColumns: { [SOURCE_VERSION_FIELD.generatedAtTime]: "TIMESTAMPTZ" },
-		},
-	}),
+	sourceVersionDomainDefinition,
 	declareDomain({
 		noun: { singular: "store read", plural: "store reads" },
 		selectors: [STORE_READ_DOMAIN],

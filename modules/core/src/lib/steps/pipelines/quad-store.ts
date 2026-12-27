@@ -10,6 +10,7 @@
  */
 import { actingFor, callAttribution, inCall } from "../../domains/capability-context.js";
 import { attributingRelsOf, misattributionRefusal, recallRefusal, recallRelsOf, writingCall, type TWriter } from "../../records/derivations/recall.js";
+import { recordWriterOf } from "../../domains/domain-topology.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { automaticClaims, refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
 import { boundingEdgesOf, levelBoundBreach, levelBreachRefused, opensHeld, restrictedPart, type THeldBound } from "../../records/derivations/level-bounds.js";
@@ -127,6 +128,11 @@ export const ROUTED_APART_ISSUE = "routed-apart-from-its-parts";
 /** The refusal of a registration that routes `routed` to a store and leaves `apart` in another, whose records own the routed ones or are their parts. */
 export const routedApartRefusal = (routed: readonly string[], apart: readonly string[]): string =>
 	`a record and its parts are held by one store, since a change of a part is a change of the record. ${apart.join(", ")} would be held apart from ${routed.join(", ")}, so route them together: ${[...routed, ...apart].join(", ")}`;
+/** The issue of a registration that routes a type whose records an instance alone writes to a store that another instance serves. */
+export const ROUTED_AWAY_ISSUE = "routed-away-from-its-writer";
+/** The refusal of a registration that routes `kept`, types whose records this instance's engine or its own steps alone write, to a store that another instance serves. */
+export const routedAwayRefusal = (kept: readonly string[]): string =>
+	`this instance alone writes its ${kept.join(", ")} records and reads them as its own, so they stay in its own store. Leave ${kept.join(", ")} out of the types to route`;
 /** The refusal of a second source for a site that is already federated. */
 export const federatedSiteRefusal = (site: string): string => `a source for site ${site} is already federated; unfederate it before federating another`;
 /** The refusal of a term whose types are held by more than one store, naming the types when the term states them. */
@@ -235,6 +241,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	// C-DECISION: a store another instance serves states itself what writes a record there, so a record moved into one names this instance's work there as its writer, as each record this
 	// instance writes there does. It refuses a record whose key reads the step that generated it, so it isn't registered for that type once this store holds such records.
 	async registerStore(store: IQuadStore, namedGraphs: string[]): Promise<void> {
+		const kept = store.isRemote ? namedGraphs.filter((label) => recordWriterOf(this.partDeclaration(label) ?? {}) !== undefined) : [];
+		if (kept.length > 0) throw refusalError(fieldRefusal(ROUTED_TYPES_FIELD, ROUTED_AWAY_ISSUE), routedAwayRefusal(kept));
 		const backed = await this.heldInBacking(namedGraphs);
 		// Nothing awaits from this check until the types are routed, so a write in progress is applied before the check reads it, or finds the route.
 		const apart = this.apartFrom(store, namedGraphs, backed);
@@ -775,7 +783,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** Returns `name` and each record it owns, transitively: `own` holds those of this store's own layer, and `inBacking` those a backing
 	 *  store holds, which this store doesn't read further. */
-	private ownedClosure(name: TRecordName): { own: TRecordName[]; inBacking: TBackedPart[] } {
+	protected ownedClosure(name: TRecordName): { own: TRecordName[]; inBacking: TBackedPart[] } {
 		const own = new Map<string, TRecordName>();
 		const inBacking = new Map<string, TBackedPart>();
 		for (let pending = [name], next = pending.pop(); next !== undefined; next = pending.pop()) {

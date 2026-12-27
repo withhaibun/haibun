@@ -3,6 +3,7 @@
  * fields or of one of its edges, an edge's removal included, whichever write makes it. The store links the activity that made the latest change, and each model that took part in
  * it. A record that another owns is part of its owner's content, so a change of it alone is a change of each owner, and needs what a write of the owner needs.
  */
+import { OUTSIDE_ACTIVITY_LABEL } from "../domains/record-labels.js";
 import { MAKER } from "../domains/domain-topology.js";
 import { MADE_HERE } from "../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
@@ -33,7 +34,7 @@ import { resolveOrigin } from "../adapters/source-files.js";
 import { WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
 import { OWNERS_BOUND, SECOND_OWNER_ISSUE } from "../records/derivations/record-changes.js";
 import { WRITTEN_ONCE_ISSUE } from "../records/derivations/record-edits.js";
-import { ENGINE_WRITE_ISSUE, runCarrying, runEngineCopy, runEngineWrite, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
+import { ENGINE_WRITE_ISSUE, runImporting, runEngineCopy, runEngineWrite, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
 import { NODE_KEY, referenceTo, WRITE_VERB, type TNode, type TRecordName } from "../records/domains/unit.js";
 import { writeEarlAssertions } from "../records/pipelines/earl-assertions.js";
 import { readUpTo } from "../records/pipelines/record-reads.js";
@@ -234,8 +235,8 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 
 		it("names one first writer of a record that a document stated by its id and its links before a step created it", async () => {
 			const store = await written(letter(LETTER, "a"));
-			const generated = { [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, testStepRecord("1")) };
-			const importing = (node: TNode) => inTestStep("2", () => runCarrying({ provenance: new Map(), keepsGeneration: true }, () => store.create(node)));
+			const generated = { [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(OUTSIDE_ACTIVITY_LABEL, "an activity there") };
+			const importing = (node: TNode) => inTestStep("2", () => runImporting(() => store.create(node)));
 			await importing(stating(LETTER, "b", { ...generated, [ANSWERS]: referenceTo(LETTER, "a") }));
 			await inTestStep("3", () => store.create(letter(LETTER, "b")));
 			expect(await writersOf(store, LETTER, "b"), "the step that stated its links is named beside the one that created it").toEqual([wrote("3"), wrote("2")]);

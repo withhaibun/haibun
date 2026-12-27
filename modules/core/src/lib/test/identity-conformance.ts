@@ -54,16 +54,24 @@ export function describeIdentities(
 		/** The node each type's record was first written from. */
 		const nodes = new Map<string, TNode>();
 		const held = () => store as IQuadStore;
-		const written = (topology: THypermediaTopology, node: TNode): Promise<string> => {
-			const create = () => held().create(node);
-			return asWriter(() => (statesEngineWriter(topology) ? asItsSigners(topology, node, () => runEngineWrite(create)) : create()));
+		const written = (topology: THypermediaTopology, node: TNode, verb: "create" | "merge" = WRITE_VERB.create): Promise<string> => {
+			const write = () => held()[verb](node);
+			return asWriter(() => (statesEngineWriter(topology) ? asItsSigners(topology, node, () => runEngineWrite(write)) : write()));
 		};
 		/** Returns `node` as one that names another record in `field`, held where the record can't state it before it is held. */
 		const statingAnother = async (topology: THypermediaTopology, node: Partial<TNode>, field: string, apart: string): Promise<TNode> => {
 			const stated = another(node[field], apart);
 			const edge = topologyEdges(topology)[field];
 			const of = edge === undefined || edge.reference === true ? undefined : types.find(({ persistedAs }) => edgeRanges(edge).includes(persistedAs));
-			if (of !== undefined) await written(of, { ...itemAt([nodes.get(of.persistedAs)], 0), [of.id]: referencedIds(stated)[0] } as TNode);
+			if (of !== undefined) {
+				const id = referencedIds(stated)[0];
+				const record = itemAt([nodes.get(of.persistedAs)], 0) as TNode;
+				// A name that is its own source gives the record's id, so another record states another name.
+				const named = of.identity.flatMap((form) => ("named" in form && form.by === ITSELF && typeof record[form.named] === "string" ? [[form.named, id]] : []));
+				// Two records can name one party.
+				if ((await recordOf(held(), of.persistedAs, String(id), AccessQuery.all)) === undefined)
+					await written(of, { ...record, ...Object.fromEntries(named), [of.id]: id } as TNode);
+			}
 			return { ...node, [field]: stated } as TNode;
 		};
 		beforeAll(async () => {
@@ -89,8 +97,8 @@ export function describeIdentities(
 			const by = (from: string) => statingAnother(topology, node, source, from);
 			// Each order is of two sources that the suite hasn't written, so the one written first is held alone.
 			for (const [one, two] of [
-				["-first", "-second"],
-				["-fourth", "-third"],
+				["first", "second"],
+				["fourth", "third"],
 			] as const) {
 				const [first, second] = [await by(one), await by(two)];
 				const id = await written(topology, first);
@@ -146,22 +154,30 @@ export function describeIdentities(
 			}
 		});
 
-		/** Each field of a type whose party `maker` states and that the type's record of the suite states, with the record as one that a store hasn't named. */
+		/** Each field of a type whose party `maker` states and that the type's record of the suite states, with the record as one of its own: under the id its fields give, or an id that no other
+		 *  record has. */
 		const madeBy = (maker: TMaker) =>
 			types.flatMap((topology) => {
-				const { [NODE_KEY.id]: _named, [topology.id]: _id, ...node } = itemAt([nodes.get(topology.persistedAs)], 0) as TNode;
-				const fields = Object.entries(makersOf(topology)).flatMap(([field, each]) => (each === maker && node[field] !== undefined ? [field] : []));
-				return fields.map((field) => ({ topology, node: node as TNode, field, at: `${topology.persistedAs}.${field}` }));
+				const { [NODE_KEY.id]: named, [topology.id]: id = named, ...fieldsStated } = itemAt([nodes.get(topology.persistedAs)], 0) as TNode;
+				const derives = identifiedBy(topology.persistedAs, topology.identity, fieldsStated) !== undefined;
+				const nodeOf = (field: string) => ({ ...fieldsStated, ...(derives || id === undefined ? {} : { [topology.id]: `${String(id)}-by-${field.toLowerCase()}` }) }) as TNode;
+				const fields = Object.entries(makersOf(topology)).flatMap(([field, each]) => (each === maker && fieldsStated[field] !== undefined ? [field] : []));
+				return fields.map((field) => ({ topology, node: nodeOf(field), verb: derives ? WRITE_VERB.merge : WRITE_VERB.create, field, at: `${topology.persistedAs}.${field}` }));
 			});
 
 		it("a party that the writer states is the writer of the call, which a store states where a record leaves it out, and refuses as another", async () => {
 			const stating = madeBy(MAKER.writer);
 			expect(stating.length).toBeGreaterThan(0);
-			for (const { topology, node, field, at } of stating) {
+			for (const { topology, node, verb, field, at } of stating) {
 				const { [field]: _party, ...left } = node;
-				const id = await asWriter(() => held().create(left as TNode));
-				expect(referencedIds((await recordOf(held(), topology.persistedAs, id, AccessQuery.all))?.[field]), at).toEqual([EVERY_TYPE_WRITER]);
-				const as = asWriter(() => held().create({ ...node, [field]: referenceTo(PRINCIPAL_LABEL, `${EVERY_TYPE_WRITER}-other`) }));
+				const edge = topologyEdges(topology)[field];
+				const ranges = edge === undefined ? [] : edgeRanges(edge);
+				// An edge that reaches no Principal names the writer's actor, which the writer states.
+				if (ranges.length === 0 || ranges.includes(PRINCIPAL_LABEL)) {
+					const id = await asWriter(() => held()[verb](left as TNode));
+					expect(referencedIds((await recordOf(held(), topology.persistedAs, id, AccessQuery.all))?.[field]), at).toEqual([EVERY_TYPE_WRITER]);
+				}
+				const as = asWriter(() => held()[verb]({ ...node, [field]: referenceTo(ranges[0] ?? PRINCIPAL_LABEL, `${EVERY_TYPE_WRITER}-other`) }));
 				await expect(as, at).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.mismatch, field } });
 			}
 		});
@@ -182,9 +198,9 @@ export function describeIdentities(
 		it("a party that a source states is held as the source states it, whoever writes the record", async () => {
 			const stating = madeBy(MAKER.source);
 			expect(stating.length).toBeGreaterThan(0);
-			for (const { topology, node, field, at } of stating) {
-				const other = await statingAnother(topology, node, field, "-named");
-				const record = await recordOf(held(), topology.persistedAs, await written(topology, other), AccessQuery.all);
+			for (const { topology, node, verb, field, at } of stating) {
+				const other = await statingAnother(topology, node, field, "named");
+				const record = await recordOf(held(), topology.persistedAs, await written(topology, other, verb), AccessQuery.all);
 				const named = (value: unknown) => (referencedIds(value).length === 0 ? [value].flat() : referencedIds(value));
 				expect(named(record?.[field]), at).toEqual(expect.arrayContaining(named(other[field])));
 			}

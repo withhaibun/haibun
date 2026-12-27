@@ -209,7 +209,6 @@ describeRepositoryRules({
 			// Which records link an influence is read whatever the caller reads, and the caller is given the influences it reads alone.
 			"modules/core/src/lib/records/pipelines/influences.ts",
 			// Who wrote a record is read whatever the caller reads, and the caller is given the activity alone where it asks for it.
-			"modules/core/src/lib/records/pipelines/writing-activities.ts",
 			"modules/core/src/lib/records/root.ts",
 		],
 		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],

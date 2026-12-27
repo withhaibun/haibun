@@ -20,6 +20,9 @@ export type TRecordUpdate = {
 	readonly outcome: string;
 	readonly from: TStoredDeclaration;
 	readonly next: (record: TNode, beside: readonly TNode[]) => TNode;
+	/** The label of the type that some of the records are of now. `next` returns the node of that type for each of them, which keeps its id, its level and what wrote it. The store moves each link that
+	 *  can reach the type to the record, and every other link keeps the name the record had, which opens the record. */
+	readonly retypes?: string;
 	/** The edge whose records `next` reads beside each record, as the store holds them, where what a record becomes depends on them. */
 	readonly beside?: string;
 	readonly named?: (record: TNode, owner: TRecordName | undefined) => string;
@@ -80,7 +83,7 @@ export type TRewritten = {
 export type TBeside = Readonly<Record<string, readonly TNode[]>>;
 
 /** What an update makes of the records it reads. `readsOwners` states whether it reads the records that own each, `beside` lists the edges whose records it reads beside each, and `of` returns what a record becomes, or undefined where this update made it
- *  so already: a record that takes another id can come after the place it was read at. */
+ *  so already, or leaves the record as it is: a record that takes another id can come after the place it was read at. */
 export type TRewrite = {
 	readonly readsOwners: boolean;
 	readonly beside: readonly string[];

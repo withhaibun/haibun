@@ -210,6 +210,10 @@ const unaddressedIdRefusal = (label: string, idField: string, id: string): Cause
 /** The identity of a type that the reader of a node doesn't hold the declaration of: its node states its id. */
 const UNDECLARED_IDENTITY: TRecordIdentity = [{ named: UNDECLARED_ID_FIELD, by: ITSELF }];
 
+/** Whether a node of a type that keeps its records' revisions states the time of an edit, so its fields may no longer be those its id was made of. */
+export const isEditedCopy = (declaration: { readonly keepsRevisions?: boolean } | undefined, node: Readonly<Record<string, unknown>>): boolean =>
+	declaration?.keepsRevisions === true && node[LinkRelations.UPDATED.rel] !== undefined;
+
 /**
  * Returns the id of a node's record, as its type's identity makes it (`identifiedBy`). A node that states the fields of a form is written under the id they give, and one that states another id is
  * refused. A node that doesn't state them names a record by its id, as an update, a write of edges alone and a reference at its level do; a write of an edge the type doesn't declare is refused
@@ -224,12 +228,22 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 	// the id it states. Any other create that states the time of an edit is written under the id its fields give, since a caller who chose the id could take the one that another
 	// writer's record has before that record is written. A merge writes over the record the store holds, so it can't state one.
 	const copied = verb === WRITE_VERB.create && provenance?.keepsRecords() !== false;
-	if (copied && declaration?.keepsRevisions === true && node[LinkRelations.UPDATED.rel] !== undefined && stated !== undefined) return stated;
+	if (copied && isEditedCopy(declaration, node) && stated !== undefined) return stated;
 	const forms = derivingForms(identity);
 	const derived = identifiedBy(label, identity, {
 		...(verb === WRITE_VERB.update ? node : asGenerated(node, label, provenance?.activity)),
 		...(stated === undefined ? {} : { [idField]: stated }),
 	});
+	// C-DECISION: an import names an activity of its document by another id than the document does (`OutsideActivity`), so an id made of the activity that generated the record is the document's,
+	// which the import checks against what the document states.
+	const byGeneration =
+		copied &&
+		identifiedBy(
+			label,
+			identity.filter((form) => !fieldsOfForm(form).includes(LinkRelations.WAS_GENERATED_BY.rel)),
+			node,
+		) === undefined;
+	if (byGeneration && derived !== undefined && stated !== undefined) return stated;
 	if (derived !== undefined && stated !== undefined && stated !== derived)
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.mismatch, field: idField, expected: derived, stated },

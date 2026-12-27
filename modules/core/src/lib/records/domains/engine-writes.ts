@@ -13,12 +13,12 @@
  * changes it and a removal of a record that holds it, on the same paths. A write that states the value the record holds changes nothing, so a caller that sends the whole record can change the rest.
  *
  * The records of what wrote a record, which are activities and influences, have two narrower paths. A reading of a feature's line writes the line's links into the record of its step
- * alone, and a write that carries another instance's records here writes those that `carriedProvenance` allows.
+ * alone, and the import of a document writes what the document states of other instances' activities, the source it states them in, and its influences (`runImporting`).
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
-import { INFLUENCE_LABEL, SEQ_PATH_LABEL } from "../../domains/record-labels.js";
+import { INFLUENCE_LABEL, OUTSIDE_ACTIVITY_LABEL, SEQ_PATH_LABEL, SOURCE_VERSION_LABEL } from "../../domains/record-labels.js";
 import { LinkRelations, PROVENANCE_RELS } from "../../domains/link-relations.js";
 import type { TSignsAs, TWrittenByEngine } from "../../domains/domain-topology.js";
 import { isServedHereOrUnknown } from "../../domains/capability-context.js";
@@ -27,15 +27,14 @@ import { fieldRefusal, REMEDY } from "../../domains/refusal-terms.js";
 import { sourceFieldsOf, type TRecordIdentity } from "../../domains/record-identity.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
-import { curieOf, NODE_KEY, referencedName, type TRecordName, type TRemoval } from "./unit.js";
+import { NODE_KEY, referencedName, type TRemoval } from "./unit.js";
 
-/** The records of another instance's activities and influences that a write carries here: the typed CURIE of each, with whether this store held it when the write was allowed, and whether the
- *  records the write carries keep what their own store states generated them, as the records of a document do. */
-export type TCarried = { readonly provenance: ReadonlyMap<string, boolean>; readonly keepsGeneration: boolean };
+/** The types whose records the import of a document writes: what the document states of activities, the version of the document, and its influences. */
+const IMPORTED: readonly string[] = [OUTSIDE_ACTIVITY_LABEL, SOURCE_VERSION_LABEL, INFLUENCE_LABEL];
 
-/** What the write in progress may write of the types the engine alone writes: every record, copied from another of its stores where `copies` is set, the records of the types it names, the record
- *  of one activity, or the activities and influences it carries. */
-type TWritePath = { readonly engine: true; readonly copies?: true } | { readonly only: readonly string[] } | { readonly activity: string } | TCarried | undefined;
+/** What the write in progress may write of the types the engine alone writes: every record, copied from another of its stores where `copies` is set, the records of the types it names, as a
+ *  document states them where `document` is set, or the record of one activity. */
+type TWritePath = { readonly engine: true; readonly copies?: true } | { readonly only: readonly string[]; readonly document?: true } | { readonly activity: string } | undefined;
 
 const writePath = new AsyncLocalStorage<TWritePath>();
 /** The parties that the write in progress may name in a field marked `signsAs`, each a party its call acts as (`runWritingAs`). */
@@ -64,14 +63,9 @@ export async function runWritingAs<T>(world: TPartyWorld, source: TPartySource, 
 /** Runs `within` where a store writes the record of the activity `id`, and no other record of a type the engine alone writes. */
 export const runWritingActivity = <T>(id: string, within: () => T): T => writePath.run({ activity: id }, within);
 
-/** Runs `within` where a store writes the records of the activities and influences `carried` names, and no other record of a type the engine alone writes. */
-export const runCarrying = <T>(carried: TCarried, within: () => T): T => writePath.run(carried, within);
-
-/** What the write in progress carries, or undefined where it carries none. */
-function carriedNow(): TCarried | undefined {
-	const path = writePath.getStore();
-	return path !== undefined && "provenance" in path ? path : undefined;
-}
+/** Runs `within` as the import of a document, whose records keep the activity that the document states generated them, and which writes no other record of a type the engine alone writes
+ *  than those of the types `IMPORTED` names. */
+export const runImporting = <T>(within: () => T): T => writePath.run({ only: IMPORTED, document: true }, within);
 
 /** Whether the write in progress copies records of another store of this instance (`runEngineCopy`). */
 export function copiesRecords(): boolean {
@@ -80,14 +74,26 @@ export function copiesRecords(): boolean {
 }
 
 /** Whether the write in progress writes the records of a document. */
-export const carriesDocument = (): boolean => carriedNow()?.keepsGeneration === true;
+export function carriesDocument(): boolean {
+	const path = writePath.getStore();
+	return path !== undefined && "only" in path && path.document === true;
+}
 
 /** Whether the write in progress writes records as another store holds them: a copy of one of this instance's stores, or a document's records. A write that another
  *  instance's caller makes here isn't one, since its nodes state what that caller chose. */
 export const keepsRecords = (): boolean => copiesRecords() || carriesDocument();
 
-/** Whether this store held the record `name` when the write in progress was allowed to carry it, or undefined where the write doesn't carry it. */
-export const heldWhenCarried = (name: TRecordName): boolean | undefined => carriedNow()?.provenance.get(curieOf(name));
+/** Why a document's record that names a step of this instance is refused. */
+export const DOCUMENT_STEP_ISSUE = "step-of-this-instance";
+/** Throws where the write in progress writes a document's records and `edges`, those of a `label` record, reach the record of a step: nothing in a document proves what this instance did. */
+export function refuseDocumentStep(label: string, edges: readonly { readonly rel: string; readonly label: string }[]): void {
+	const named = carriesDocument() ? edges.find((edge) => edge.label === SEQ_PATH_LABEL) : undefined;
+	if (named === undefined) return;
+	throw refusalError(
+		fieldRefusal(named.rel, DOCUMENT_STEP_ISSUE),
+		`a ${label} of a document names a ${SEQ_PATH_LABEL} through ${named.rel}, and a ${SEQ_PATH_LABEL} records what this instance did. Name the activity as an ${OUTSIDE_ACTIVITY_LABEL}, or leave ${named.rel} out`,
+	);
+}
 
 /** Whether the write in progress may write the `label` record `id`, whose type the engine alone writes. */
 function writesHere(label: string, id: string | undefined): boolean {
@@ -95,8 +101,7 @@ function writesHere(label: string, id: string | undefined): boolean {
 	if (path === undefined) return false;
 	if ("engine" in path) return true;
 	if ("only" in path) return path.only.includes(label);
-	if (id === undefined) return false;
-	return "activity" in path ? label === SEQ_PATH_LABEL && path.activity === id : path.provenance.has(curieOf({ label, id }));
+	return label === SEQ_PATH_LABEL && path.activity === id;
 }
 
 /** Why a write of a record of a type the engine alone writes is refused outside the engine's path, and one of a type the steps its declaration names write. */
@@ -225,7 +230,7 @@ export function leavesWriterOut(label: string, key: string): boolean {
 	if (!PROVENANCE_RELS.has(key) || copiesRecords()) return false;
 	if (!keepsRecords()) throw writerStatedRefusal(label, key);
 	if (key === LinkRelations.QUALIFIED_INFLUENCE.rel) return false;
-	return key !== LinkRelations.WAS_GENERATED_BY.rel || label === SEQ_PATH_LABEL;
+	return key !== LinkRelations.WAS_GENERATED_BY.rel;
 }
 
 /** Why the removal of the link from a record to what it depends on is refused. */

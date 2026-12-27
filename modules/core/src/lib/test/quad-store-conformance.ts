@@ -38,15 +38,13 @@ import { type IQuadStore } from "../steps/ports.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS, readInPages } from "../domains/hypermedia.js";
 import { readInPagesCountRefusal } from "../domains/counted-pages.js";
 import {
+	isPersisted,
 	Access,
 	ACCESS_BROADEST_FIRST,
 	PersistedVertexSchema,
 	OutsideIdentityPart,
 	EDGE,
 	LinkRelations,
-	INFLUENCE_LABEL,
-	PRINCIPAL_LABEL,
-	SEQ_PATH_LABEL,
 	PROPERTY_HOLDS,
 	RESOURCE_LABEL,
 	BODY_LABEL,
@@ -122,7 +120,7 @@ const MEMO = CONFORMANCE_TYPES.memo;
 const ISSUE = CONFORMANCE_TYPES.issue;
 const { post: POST, mark: MARK, verdict: VERDICT } = CONFORMANCE_TYPES;
 /** The types every store under the suite holds, in the order its refusals name them. */
-const HELD_TYPES = [...Object.values(CONFORMANCE_TYPES), SEQ_PATH_LABEL, PRINCIPAL_LABEL, INFLUENCE_LABEL].sort();
+const HELD_TYPES = [...Object.values(CONFORMANCE_TYPES), ...WRITER_DEFINITIONS.flatMap(({ topology }) => (isPersisted(topology) ? [topology.persistedAs] : []))].sort();
 const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF, audience: AUDIENCE, addressedTo: ADDRESSED_TO, inReplyTo: IN_REPLY_TO, cites: CITES } = CONFORMANCE_RELATIONS;
 
 const RecordSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape)

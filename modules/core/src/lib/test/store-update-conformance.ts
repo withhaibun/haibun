@@ -3,10 +3,18 @@
  * cases: a file of quads, and a consumer's graph over each of its databases. The suite writes parcels in the shape `EARLIER` declares, and opens the store again under the
  * shape `DECLARED` states, two updates later.
  */
+import { NOTE_LABEL, OUTSIDE_ACTIVITY_LABEL } from "../domains/record-labels.js";
 import { generateKeyPairSync, sign, verify } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import * as z from "zod";
-import { SEQ_PATH_FIELD } from "../actuality/domains/seq-path.js";
+import { SEQ_PATH_FIELD, seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
+import { outsideActivityDomainDefinition } from "../actuality/domains/outside-activity.js";
+import { TRACE_RECORD_DOMAINS } from "../actuality/domains/trace-records.js";
+import { noteDomainDefinition } from "../domains/note-domain.js";
+import { principalDomainDefinition } from "../domains/resource-domains.js";
+import { influenceDomainDefinition } from "../records/domains/influence.js";
+import { updates as foreignActivities } from "../records/updates/outside-activities.js";
+import { aStepRecord } from "./actuality-records.js";
 import { OK, Origin, RECORDED_STATUS } from "../domains/protocol.js";
 import { deriveNamingDomains, mapDefinitionsToDomains, refDomainKey } from "../domains/domains.js";
 import { readerAt, runInCall } from "../domains/capability-context.js";
@@ -21,7 +29,18 @@ import ResourcesStepper from "../../steps/resources-stepper.js";
 import { declaredUpdates } from "../steps/domains/stepper.js";
 import { updatesIn } from "../records/adapters/update-files.js";
 import { bodyIdOf, DEFAULT_BODY_KIND } from "../records/derivations/bodies.js";
-import { Access, AccessQuery, BODY_LABEL, LinkRelations, OWNED_BODY, SEQ_PATH_LABEL, type AccessLevel, type TDomainDefinition } from "../domains/resources.js";
+import {
+	Access,
+	AccessQuery,
+	BODY_LABEL,
+	EDGE,
+	LinkRelations,
+	OWNED_BODY,
+	RESOURCE_LABEL,
+	SEQ_PATH_LABEL,
+	type AccessLevel,
+	type TDomainDefinition,
+} from "../domains/resources.js";
 import {
 	noUpdateRefusal,
 	otherDocumentRefusal,
@@ -31,8 +50,8 @@ import {
 	UPDATE_PAGE,
 	type TRecordUpdate,
 } from "../records/domains/record-updates.js";
-import { runCarrying, runEngineCopy, runEngineWrite } from "../records/domains/engine-writes.js";
-import { referencedIds, referenceTo, type TNode } from "../records/domains/unit.js";
+import { runImporting, runEngineCopy, runEngineWrite } from "../records/domains/engine-writes.js";
+import { referencedIds, referencedNames, referenceTo, type TNode } from "../records/domains/unit.js";
 import { updateEndedSaid, type TUpdateContext } from "../records/pipelines/store-update.js";
 import { readUpTo, recordOf, renamedOf } from "../records/pipelines/record-reads.js";
 import { derivedId } from "../records/derivations/record-id.js";
@@ -156,15 +175,15 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 			await over(opens, [EARLIER], [], async (store) => {
 				await inTestStep("1", () => store.writeMany([unrevised, revised].map((node) => ({ verb: "create" as const, node }))));
 				await inTestStep("2", () => store.merge({ ...revised, weight: "9" }));
-				const document = { ...imported, [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, elsewhere) };
-				await inTestStep("3", () => runCarrying({ provenance: new Map(), keepsGeneration: true }, () => store.create(document)));
+				const document = { ...imported, [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(OUTSIDE_ACTIVITY_LABEL, elsewhere) };
+				await inTestStep("3", () => runImporting(() => store.create(document)));
 			});
 			const updatesOf = async (store: IQuadStore, id: unknown) =>
 				(await store.query({ subject: String(id), predicate: LinkRelations.WAS_RESHAPED_BY.rel, namedGraph: PARCEL })).map(({ object }) => String(object)).sort();
 			const writers = [
 				[[wrote("1")], []],
 				[[wrote("1")], [wrote("2")]],
-				[[[SEQ_PATH_LABEL, elsewhere]], [wrote("3")]],
+				[[[OUTSIDE_ACTIVITY_LABEL, elsewhere]], [wrote("3")]],
 			];
 			const versions: [TDomainDefinition, readonly TRecordUpdate[], number][] = [
 				[MIDDLE, UPDATES.slice(0, 1), 1],
@@ -451,15 +470,21 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 		accessLevel,
 		...(answers === undefined ? {} : { [REPLY]: referenceTo(LETTER, answers) }),
 	});
+	/** Runs `within` over the store opened under `types` and `applied`, and closes it. */
+	const over = async (opens: TOpensForUpdate, types: TDomainDefinition[], applied: readonly TRecordUpdate[], within: (store: IQuadStore) => Promise<void>): Promise<void> => {
+		const { store, close } = await opens(
+			withSuiteTypes(types),
+			updateContext(applied, () => undefined),
+		);
+		await within(store).finally(close);
+	};
 	/** Runs `within` over a store that held `nodes` under the ids they state, once the update named them. */
 	const renamed = async (nodes: readonly TNode[], within: (store: IQuadStore) => Promise<void>, applied = updates): Promise<void> => {
 		const { opens } = await kept();
-		const quiet = () => undefined;
-		const before = await opens([...WRITER_DEFINITIONS, ...earlier], updateContext([], quiet));
-		for (const node of nodes) await runEngineWrite(() => before.store.create(node));
-		await before.close();
-		const { store, close } = await opens([...WRITER_DEFINITIONS, ...declared], updateContext(applied, quiet));
-		await within(store).finally(close);
+		await over(opens, earlier, [], async (store) => {
+			for (const node of nodes) await runEngineWrite(() => store.create(node));
+		});
+		await over(opens, declared, applied, within);
 	};
 
 	describe(`${name}: the records an update names anew`, () => {
@@ -497,6 +522,100 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 				] as const)
 					expect(await runInCall(readerAt(Access.public), () => taken(stated))).toEqual({ args: { letter: { id: takes } } });
 			}));
+
+		it("become records of another type where an update says so, with each link that can reach that type, and every other link opens the record by the name it had", async () => {
+			const [POSTCARD, FROM, OFFICE] = ["Postcard", EDGE.wasDerivedFrom, "south"];
+			const answering = (range: string) => ({ [REPLY]: { rel: REPLY, range, reference: true } });
+			const postcard = typeOf(POSTCARD, { number: z.string() }, { properties: { number: LinkRelations.TAG.rel }, edges: answering(POSTCARD) });
+			const [mixed, letters] = [
+				typeOf(
+					LETTER,
+					{ ...texts, content: z.string().optional() },
+					{ properties: { number: LinkRelations.TAG.rel, office: LinkRelations.TAG.rel, content }, edges: { ...answering(LETTER), [HAS_BODY]: OWNED_BODY } },
+				),
+				typeOf(
+					LETTER,
+					{ office: texts.office, content: z.string().optional() },
+					{ properties: { office: LinkRelations.TAG.rel, content }, edges: { ...answering(LETTER), [HAS_BODY]: OWNED_BODY } },
+				),
+			];
+			const about = typeOf(CLIPPING, {}, { edges: { [ABOUT]: { rel: ABOUT, range: LETTER, reference: true }, [FROM]: { rel: FROM, range: RESOURCE_LABEL, reference: true } } });
+			const update: TRecordUpdate = {
+				outcome: "A letter from the south is a postcard",
+				from: mixed,
+				retypes: POSTCARD,
+				next: (held) => {
+					const { office, content: _, [HAS_BODY]: text, [REPLY]: answered, ...stated } = held;
+					if (office !== OFFICE) return held;
+					const answers = referencedIds(answered).map((to) => referenceTo(POSTCARD, to));
+					return { ...stated, "@type": POSTCARD, accessLevel: held.accessLevel, number: String(referencedIds(text).length), ...(answers.length === 0 ? {} : { [REPLY]: answers }) };
+				},
+			};
+			const { opens } = await kept();
+			await over(opens, [mixed, about, postcard], [], async (store) => {
+				for (const [id, office, answers] of [
+					["a", OFFICE, "b"],
+					["b", OFFICE, undefined],
+					["c", OFFICE, "a"],
+					["kept", "north", undefined],
+				] as const)
+					await runEngineWrite(() => store.create({ ...written(id, office, Access.private, answers), content: `the text of ${id}` }));
+				await store.create({ "@type": CLIPPING, id: "clip", ...at, accessLevel: Access.private, [ABOUT]: referenceTo(LETTER, "a"), [FROM]: referenceTo(LETTER, "a") });
+			});
+			await over(opens, [letters, about, postcard], [update], async (store) => {
+				const ids = async (label: string) => (await readUpTo(store, { label, accessLevel: AccessQuery.all }, PAGE_ROWS)).map(({ id }) => id).sort();
+				expect([await ids(LETTER), await ids(POSTCARD)]).toEqual([["kept"], ["a", "b", "c"]]);
+				expect((await ids(BODY_LABEL)).length, "the text of a letter that isn't one now goes with it").toBe(1);
+				const held = async (label: string, id: string) => (await recordOf(store, label, id, AccessQuery.all)) ?? {};
+				expect(await held(POSTCARD, "a")).toMatchObject({ number: "1", accessLevel: Access.private });
+				expect([referencedNames((await held(POSTCARD, "a"))[REPLY]), referencedNames((await held(POSTCARD, "c"))[REPLY])]).toEqual([
+					[{ label: POSTCARD, id: "b" }],
+					[{ label: POSTCARD, id: "a" }],
+				]);
+				const clip = await store.readRecords(
+					GraphQuerySchema.parse({ referencedBy: { label: CLIPPING, id: "clip", via: [FROM] }, bound: pageBound(1), accessLevel: AccessQuery.all }),
+				);
+				expect(clip.vertices.map((each) => [each["@type"], each.id])).toEqual([[POSTCARD, "a"]]);
+				expect(referencedNames((await held(CLIPPING, "clip"))[ABOUT])).toEqual([{ label: LETTER, id: "a" }]);
+				expect(await renamedOf(store, { label: LETTER, id: "a" }, AccessQuery.all)).toEqual({ label: POSTCARD, id: "a" });
+				expect(await renamedOf(store, { label: LETTER, id: "a" }, AccessQuery.public), "a record the reader doesn't read").toBeUndefined();
+			});
+		});
+
+		it("are the activities another instance recorded, each held as one of another instance and no longer as a step of this one, with what brought it here and each link to it", async () => {
+			const { opens } = await kept();
+			const [{ from, outcome }] = foreignActivities as [TRecordUpdate];
+			const [run, own] = ["1700000000000-1", testStepRecord("1")];
+			const [feature, step] = [`${run}.0`, `${run}.0.1`];
+			const brought = { [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, own) };
+			const others = [noteDomainDefinition, bodyDomainDefinition, principalDomainDefinition, influenceDomainDefinition, ...TRACE_RECORD_DOMAINS, outsideActivityDomainDefinition];
+			const quiet = () => undefined;
+			const before = await opens([{ ...seqPathDomainDefinition, ...from } as TDomainDefinition, ...others], updateContext([], quiet));
+			const note = await runEngineCopy(async () => {
+				await before.store.create({ ...aStepRecord(own, 0) });
+				await before.store.create({ ...aStepRecord(step, 0), ...brought, isPartOf: referenceTo(SEQ_PATH_LABEL, feature) });
+				await before.store.create({ ...aStepRecord(feature, 0), ...brought });
+				const written = { [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, step), seqPath: feature };
+				return await before.store.create({ "@type": NOTE_LABEL, author: "did:example:a", body: "a note", ...at, accessLevel: Access.private, ...written });
+			});
+			await before.close();
+			const { store, close } = await opens([seqPathDomainDefinition, ...others], updateContext(foreignActivities, quiet));
+			const all = { accessLevel: AccessQuery.all };
+			const steps = (await readUpTo(store, { label: SEQ_PATH_LABEL, ...all }, PAGE_ROWS)).filter(({ stepText }) => !String(stepText).startsWith(outcome)).map(({ id }) => id);
+			expect(steps).toEqual([own]);
+			const held = async (label: string, id: string) => (await recordOf(store, label, id, AccessQuery.all)) ?? {};
+			for (const id of [feature, step]) {
+				const activity = await held(OUTSIDE_ACTIVITY_LABEL, id);
+				expect(activity).toMatchObject({ name: id });
+				expect(referencedNames(activity[LinkRelations.WAS_GENERATED_BY.rel])).toEqual([{ label: SEQ_PATH_LABEL, id: own }]);
+				expect(await renamedOf(store, { label: SEQ_PATH_LABEL, id }, AccessQuery.all)).toEqual({ label: OUTSIDE_ACTIVITY_LABEL, id });
+			}
+			expect(referencedNames((await held(OUTSIDE_ACTIVITY_LABEL, step)).isPartOf)).toEqual([{ label: OUTSIDE_ACTIVITY_LABEL, id: feature }]);
+			const read = await held(NOTE_LABEL, note);
+			expect(referencedNames(read[LinkRelations.WAS_GENERATED_BY.rel])).toEqual([{ label: OUTSIDE_ACTIVITY_LABEL, id: step }]);
+			expect(read.seqPath, "a link that reaches steps alone keeps the name, which opens the activity").toBe(feature);
+			await close();
+		});
 
 		it("keep each link between them, whichever of two linked records is named first, and a link to a letter the store doesn't hold states the id it will have", () =>
 			renamed([written("a", "north", Access.private, "b"), written("b", "north", Access.private, "a"), written("c", "north", Access.private, "absent")], async (store) => {

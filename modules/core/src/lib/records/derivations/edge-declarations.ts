@@ -74,6 +74,12 @@ export const identifiesBy = ({ identity }: TReadEdges, rel: string): boolean => 
 /** Whether a field of a type's schema holds the ids that its edge `rel` reaches, beside the edge. */
 export const statesAsField = ({ fields }: TReadEdges, rel: string): boolean => fields?.has(rel) === true;
 
+/** Whether an edge `rel` of a type that declares `edges` can reach a record of the type `label`: a relation the type doesn't declare, as each that states what wrote a record is, can reach any. */
+export const canReach = (edges: Readonly<Record<string, TEdgeDeclaration>> | undefined, rel: string, label: string): boolean => {
+	const edge = edges?.[rel];
+	return edge === undefined || reaches(edge, label);
+};
+
 /** Returns the edges that reach a record of the type `target` and of which `holds` holds, as `edgesStating` returns those of one mark. */
 export const edgesReaching = (
 	target: string,

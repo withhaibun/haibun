@@ -17,8 +17,9 @@ import {
 	type THypermediaTopology,
 	type TPropertyDef,
 } from "./domain-topology.js";
-import { fieldsOfForm, identitySaid, ITSELF, type TRecordIdentity } from "./record-identity.js";
+import { fieldsOfForm, identitySaid, ITSELF } from "./record-identity.js";
 import { getRelRange, isHostOnly, LinkRelations, REL_RANGE, servedUnder } from "./link-relations.js";
+import { PROV_ACTIVITY } from "./vocabularies.js";
 import type { TRegisteredDomain } from "./domain-definition.js";
 import { unwrap, unwrapToShape } from "./zod-unwrap.js";
 
@@ -68,9 +69,13 @@ const isNamedIdentifier = (def: TPropertyDef): boolean => typeof def === "object
 /** The fields that identify a type's records, with its id field. */
 const identifying = ({ id, identity }: THypermediaTopology): ReadonlySet<string> => new Set([id, ...identity.flatMap(fieldsOfForm)]);
 
+/** What the form of the id of an activity that actuality alone records states, since a store holds no other instance's activity as one. */
+const OWN_ACTIVITY = "an activity of this instance";
+
 /** Returns the form of a type's id. An id made from another record, or from a source and a name, says so, since a reader finds the record by making that id again: a store whose records are named in
  *  another way has another shape. */
-function idFormOf(identity: TRecordIdentity): string {
+function idFormOf({ identity, observesActuality, subClassOf }: THypermediaTopology): string {
+	if (observesActuality === true && [subClassOf].flat().includes(PROV_ACTIVITY)) return `${FIELD_FORM.id}: ${OWN_ACTIVITY}`;
 	const found = identity.filter((form) => "part" in form || ("named" in form && form.by !== ITSELF));
 	return found.length === 0 ? FIELD_FORM.id : `${FIELD_FORM.id}: ${identitySaid(found)}`;
 }
@@ -79,7 +84,7 @@ function idFormOf(identity: TRecordIdentity): string {
  *  which form its values take. */
 function propertyFormOf({ topology, schema }: TDeclared, field: string, def: TPropertyDef): string | undefined {
 	const [rel, stated] = [relOfProperty(def), unwrapToShape(schema)?.[field]];
-	if (field === topology.id) return idFormOf(topology.identity);
+	if (field === topology.id) return idFormOf(topology);
 	if (isHostOnly(rel)) return FIELD_FORM.hostOnly;
 	if (servedUnder(rel) !== undefined) return FIELD_FORM.source;
 	if (contentFieldsOf({ [field]: def }).length > 0) return FIELD_FORM.content;

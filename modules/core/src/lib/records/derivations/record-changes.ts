@@ -11,7 +11,7 @@
  * The links a store states itself aren't a change of a record, and nor is a reference that states a record's id alone.
  *
  * The record of an activity of this instance, and what it owns, take no link to an activity: the record states who performed it, and a link from its own Body would hold it past its
- * retention as a citation does. The record of an activity that another instance recorded takes the link, so a reader tells the two apart (`isOwnActivity`).
+ * retention as a citation does.
  */
 import { type TWriteBound, writtenAt } from "../../domains/actions.js";
 import { BODY_LABEL, INFLUENCE_LABEL, type AccessLevel, LinkRelations, moreRestricted, readMoreWidely, PROVENANCE_RELS, SEQ_PATH_LABEL } from "../../domains/resources.js";
@@ -19,8 +19,8 @@ import { typeCollectionRemedy } from "../../domains/references.js";
 import { EXCEEDED_BOUND } from "../../domains/refusal.js";
 import { boundRefusal, fieldRefusal } from "../../domains/refusal-terms.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
-import { copiesRecords, heldWhenCarried, refuseEngineWrite } from "../domains/engine-writes.js";
-import { ChangedSinceRead, curieOf, type TRecordName } from "../domains/unit.js";
+import { copiesRecords, refuseDocumentStep, refuseEngineWrite } from "../domains/engine-writes.js";
+import { curieOf, type TRecordName } from "../domains/unit.js";
 import { bodyIdOf, formsByKind } from "./bodies.js";
 import { type TPartDeclaration } from "./edge-declarations.js";
 import { activityLink, influenceLinks, keepsItsGeneration } from "./provenance.js";
@@ -187,6 +187,7 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 		const keepsTime = declaration?.writtenOnce === true && held !== undefined && stated.part.fields[TIME] !== undefined;
 		const written = keepsTime ? { ...stated, part: { ...stated.part, fields: { ...stated.part.fields, [TIME]: held.fields[TIME] } } } : stated;
 		const { part } = written;
+		refuseDocumentStep(part.label, part.edges);
 		const isReference = held === undefined && statesOnlyId(part);
 		const changed = changedKeys(part, held, idField).filter((key) => !PROVENANCE_RELS.has(key) && !(isReference && key === LEVEL));
 		const edited = held !== undefined && changedFieldsIn(part, held, idField).some((field) => !UNEDITED_FIELDS.has(field));
@@ -259,16 +260,12 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 		const reference = !held && statesOnlyId(part);
 		// The step that states the links of a record the store doesn't hold isn't the one that creates it, whose write is the record's first.
 		const edges = reference ? part.edges.filter(({ rel }) => rel !== LinkRelations.WAS_GENERATED_BY.rel) : part.edges;
-		const writers = this.linksActivity(part, held) ? [activityLink(activity(), held || reference || keepsItsGeneration(part))] : [];
+		const writers = this.linksActivity(part) ? [activityLink(activity(), held || reference || keepsItsGeneration(part))] : [];
 		return { ...written, part: { ...part, edges: [...edges, ...writers, ...influenceLinks(part, held)] } };
 	}
 
 	/** Whether a part takes a link to the activity that writes it, which the record of an activity of this instance and what it owns don't. */
-	private linksActivity(part: TPart, held: boolean): boolean {
-		if (![...this.upFrom(part)].some((curie) => this.changeOf.get(curie)?.written.part.label === SEQ_PATH_LABEL)) return true;
-		const heldBefore = part.label === SEQ_PATH_LABEL ? heldWhenCarried(part) : undefined;
-		// The write was allowed as one of an activity the store didn't hold, and another caller wrote that activity since.
-		if (held && heldBefore === false) throw new ChangedSinceRead(part, { read: null });
-		return heldBefore !== undefined;
+	private linksActivity(part: TPart): boolean {
+		return ![...this.upFrom(part)].some((curie) => this.changeOf.get(curie)?.written.part.label === SEQ_PATH_LABEL);
 	}
 }

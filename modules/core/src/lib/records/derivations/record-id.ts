@@ -44,7 +44,7 @@ function idByForm(label: string, form: TIdentityForm, node: TFields): string | u
 }
 
 /** Returns the id that the fields of a `label` record give, by the first form of its identity whose fields the node states, or undefined where it states those of none. */
-export function identifiedBy(label: string, identity: TRecordIdentity, node: TFields): string | undefined {
+export function identifiedBy(label: string, identity: readonly TIdentityForm[], node: TFields): string | undefined {
 	for (const form of identity) {
 		const id = idByForm(label, form, node);
 		if (id !== undefined) return id;

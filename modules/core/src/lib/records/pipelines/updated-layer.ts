@@ -4,9 +4,9 @@ import { marksReference } from "../../steps/pipelines/own-layer-store.js";
 import { LinkRelations, type TRegisteredDomain } from "../../domains/resources.js";
 import { runEngineCopy, runEngineWrite } from "../domains/engine-writes.js";
 import { afterPage, endedElsewhere, heldElsewhere, takenNameRefusal, UPDATE_PAGE, type THeldShape, type TRewrite, type TUpdateRun } from "../domains/record-updates.js";
-import { curieOf, type TNode, type TRecordName } from "../domains/unit.js";
+import { curieOf, NODE_KEY, type TNode, type TRecordName } from "../domains/unit.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
-import { edgesReaching, identifiesBy } from "../derivations/edge-declarations.js";
+import { canReach, edgesReaching, identifiesBy } from "../derivations/edge-declarations.js";
 import { readDeclarationsOf, recordsOfQuads, type TReadDeclarations } from "../derivations/read-records.js";
 import type { IUpdatedLayer, IUpdatedStore } from "../ports.js";
 import { RecordRewrites, runNow, type IRewrittenRecords, type THeldFields } from "./record-rewrites.js";
@@ -100,11 +100,33 @@ class UpdatedQuadStore extends QuadStore implements IUpdatedStore {
 					this.applyOwnWhole(this.rewrittenUnitOf(node), new Map());
 				}
 			},
+			retype: (replacements) => {
+				for (const { name, node } of replacements) this.retype(name, node);
+			},
 			leave: (owner, part, by) => this.leave(owner, part, by),
 			move: (moves) => {
 				for (const { name, id } of moves) this.move(name, id);
 			},
 		};
+	}
+
+	/** Writes `node` as the record of its type in place of the record `name`, with each edge that can reach the type. */
+	private retype(name: TRecordName, node: TNode): void {
+		const label = String(node[NODE_KEY.type]);
+		if (this.holds({ label, id: name.id })) throw new Error(takenNameRefusal(label, name.id));
+		const { own } = this.ownedClosure(name);
+		for (const removed of own) this.removeQuads([...this.quads.ofSubject(removed.label, removed.id)]);
+		this.applyOwnWhole(this.rewrittenUnitOf(node), new Map());
+		const moved = [...this.quads.edgesTo(name)].filter(({ namedGraph, predicate }) => canReach(this.partDeclaration(namedGraph)?.edges, predicate, label));
+		this.removeQuads(moved);
+		for (const quad of moved) this.quads.add({ ...quad, objectType: label });
+		this.linkEarlier({ label, id: name.id }, name);
+	}
+
+	/** Has the held record `name` state the name `earlier` that it had. */
+	private linkEarlier({ label, id }: TRecordName, earlier: TRecordName): void {
+		const [first] = this.quads.ofSubject(label, id);
+		if (first !== undefined) this.quads.add({ ...first, predicate: LinkRelations.WAS_RENAMED_FROM.rel, object: earlier.id, objectType: earlier.label });
 	}
 
 	/** Removes the edges by which `owner` owns `part`, and links the activity `by`, which did so. */
@@ -138,8 +160,7 @@ class UpdatedQuadStore extends QuadStore implements IUpdatedStore {
 		const naming = new Set([...held, ...reaching, ...fields]);
 		this.removeQuads([...naming]);
 		for (const quad of naming) this.quads.add({ ...quad, subject: quad.namedGraph === label && quad.subject === name.id ? id : quad.subject, object: objectOf(quad) });
-		const [first] = held;
-		if (first !== undefined) this.quads.add({ ...first, subject: id, predicate: LinkRelations.WAS_RENAMED_FROM.rel, object: name.id, objectType: label });
+		this.linkEarlier({ label, id }, name);
 	}
 }
 

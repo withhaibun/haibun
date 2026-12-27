@@ -47,7 +47,8 @@ const RESHAPED_BY = LinkRelations.WAS_RESHAPED_BY.rel;
 // authorship depends on, finds the writers it found before the update.
 function rewriteBy({ label, id: idField, rewrite, beside, named }: TTypeUpdate, activity: string): TRewrite {
 	const by = { label: SEQ_PATH_LABEL, id: activity };
-	const linked = (node: TNode): TNode => (label === SEQ_PATH_LABEL ? node : { ...node, [RESHAPED_BY]: [...[node[RESHAPED_BY] ?? []].flat(), referenceTo(by.label, by.id)] });
+	const linked = (node: TNode): TNode =>
+		node[NODE_KEY.type] === SEQ_PATH_LABEL ? node : { ...node, [RESHAPED_BY]: [...[node[RESHAPED_BY] ?? []].flat(), referenceTo(by.label, by.id)] };
 	return {
 		readsOwners: named !== undefined,
 		beside,
@@ -55,7 +56,8 @@ function rewriteBy({ label, id: idField, rewrite, beside, named }: TTypeUpdate, 
 			if (referencedIds(record[RESHAPED_BY]).includes(activity)) return undefined;
 			const [node, name]: [TNode, TRecordName] = [linked(rewrite(record, reached)), { label, id: String(record[idField]) }];
 			if (owners.length > 1) return { node: { ...node, [LinkRelations.ACCESS_LEVEL.rel]: Access.private }, record: name, id: name.id, leaves: { owners, by } };
-			return { node, record: name, id: named === undefined ? name.id : named(node, owners[0]) };
+			const id = named === undefined || node[NODE_KEY.type] !== label ? name.id : named(node, owners[0]);
+			return node === record && id === name.id ? undefined : { node, record: name, id };
 		},
 	};
 }

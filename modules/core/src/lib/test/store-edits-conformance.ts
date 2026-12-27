@@ -1,11 +1,8 @@
-/**
- * The specification of an edit, which each store that holds its records as their record runs: core's store with levels, and a
- * consumer's graph engine. A write that changes a held record of a type that keeps its revisions stamps `updated` and keeps the earlier
- * state as a Revision, which is read no more widely than that state was, a type named from its text is renamed, a write that restates
- * what the store holds isn't an edit, the later of two edits from one read is refused, a record that is written once isn't changed, and a
- * removed record's revisions and drafts are removed with it. Each version a write leaves names the activity that wrote it, whose record
- * states who performed it.
- */
+import { sourceVersionDomainDefinition } from "../actuality/domains/trace-records.js";
+import { OUTSIDE_ACTIVITY_LABEL, SOURCE_VERSION_LABEL } from "../domains/record-labels.js";
+import { RECORDED_STATUS } from "../domains/protocol.js";
+import { sourceVersionId } from "../actuality/derivations/trace-records.js";
+import { SEQ_PATH_EDGE } from "../actuality/domains/seq-path.js";
 import { MADE_HERE } from "../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -47,8 +44,15 @@ import { Influences } from "../records/pipelines/influences.js";
 import { InfluenceSchema } from "../records/domains/influence.js";
 import { influencesOf } from "../records/derivations/stated-influences.js";
 import { fieldsOfNode } from "../steps/domains/quad-types.js";
-import { carriedProvenance } from "../records/pipelines/writing-activities.js";
-import { DEPENDS_ISSUE, ENGINE_WRITE_ISSUE, INFLUENCE_KEPT_ISSUE, runCarrying, runEngineWrite, WRITER_STATED_ISSUE } from "../records/domains/engine-writes.js";
+import {
+	DEPENDS_ISSUE,
+	DOCUMENT_STEP_ISSUE,
+	ENGINE_WRITE_ISSUE,
+	INFLUENCE_KEPT_ISSUE,
+	runImporting,
+	runEngineWrite,
+	WRITER_STATED_ISSUE,
+} from "../records/domains/engine-writes.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { carriedRefusal } from "../transport/domains/rpc-wire.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
@@ -62,7 +66,7 @@ import { EVERY_ACTION, readAction } from "../domains/actions.js";
 import { callerAt, runInCall } from "../domains/capability-context.js";
 import { itemAt } from "../domains/item-at.js";
 import { aStepRecord } from "./actuality-records.js";
-import { inTestStep, OPEN_TEST_LEVELS, TEST_ACTUALITY, testStepRecord, WRITER_DEFINITIONS, writersOf } from "./declared-types.js";
+import { inTestStep, OPEN_TEST_LEVELS, testStepRecord, WRITER_DEFINITIONS, writersOf } from "./declared-types.js";
 import { TURN_MODEL } from "./lib.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 
@@ -89,7 +93,16 @@ export const draftDefinition: TDomainDefinition = declareDomain({
 /** The declarations every store under the suite holds: a Note with its Body, and a Draft, each of which keeps its revisions; the Revision;
  *  the draft of a text and its updates; and the step and the principal those records name as their writers. */
 export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains(
-	[noteDomainDefinition, bodyDomainDefinition, revisionDomainDefinition, textDraftDomainDefinition, textDraftUpdateDomainDefinition, ...WRITER_DEFINITIONS, draftDefinition],
+	[
+		noteDomainDefinition,
+		bodyDomainDefinition,
+		revisionDomainDefinition,
+		textDraftDomainDefinition,
+		textDraftUpdateDomainDefinition,
+		...WRITER_DEFINITIONS,
+		sourceVersionDomainDefinition,
+		draftDefinition,
+	],
 	resolveOrigin,
 );
 
@@ -420,15 +433,8 @@ export function describeStoreEdits(
 			await done?.();
 		});
 
-		/** A step of another instance's actuality, and its record. */
+		/** The name of an activity that a document states. */
 		const ELSEWHERE = "77-1.0.1";
-		const elsewhere = (stated: Record<string, unknown> = {}) => aStepRecord(ELSEWHERE, Date.parse(WRITTEN), { accessLevel: WRITER.accessLevel, ...stated });
-		const stepNamed = (id: string) => ({ label: SEQ_PATH_LABEL, id });
-		/** Runs `write` as one that carries the activities `ids` names for `writer`. */
-		const carrying = async <T>(store: IQuadStore, writer: string | undefined, write: () => Promise<T>, ids: readonly string[] = [ELSEWHERE]): Promise<T> => {
-			const { allowed } = await carriedProvenance(store, ids.map(stepNamed), TEST_ACTUALITY, writer);
-			return await runCarrying({ provenance: allowed, keepsGeneration: false }, write);
-		};
 		/** Writes the record of a step of this instance that `performer` performed, as the engine does. */
 		const recordStep = (store: IQuadStore, seqPath: string, performer: string, stated: Record<string, unknown> = {}) =>
 			runEngineWrite(() => store.merge(aStepRecord(testStepRecord(seqPath), Date.parse(WRITTEN), { performedBy: performer, endedAtTime: WRITTEN, ...stated })));
@@ -439,12 +445,12 @@ export function describeStoreEdits(
 				"@type": NOTE_LABEL,
 				...WRITER,
 				body: "A note from elsewhere",
-				wasGeneratedBy: referenceTo(SEQ_PATH_LABEL, ELSEWHERE),
+				wasGeneratedBy: referenceTo(OUTSIDE_ACTIVITY_LABEL, ELSEWHERE),
 				wasRevisedBy: referenceTo(SEQ_PATH_LABEL, "77-1.0.2"),
 				wasReshapedBy: referenceTo(SEQ_PATH_LABEL, "77-1.0.3"),
 			};
-			const id = await inTestStep("1", () => runCarrying({ provenance: new Map(), keepsGeneration: true }, () => store.create(document)));
-			expect(await writersOf(store, NOTE_LABEL, id)).toEqual([[[SEQ_PATH_LABEL, ELSEWHERE]], [step("1")]]);
+			const id = await inTestStep("1", () => runImporting(() => store.create(document)));
+			expect(await writersOf(store, NOTE_LABEL, id)).toEqual([[[OUTSIDE_ACTIVITY_LABEL, ELSEWHERE]], [step("1")]]);
 			expect(await store.query({ subject: id, predicate: LinkRelations.WAS_RESHAPED_BY.rel, namedGraph: NOTE_LABEL })).toEqual([]);
 			await done?.();
 		});
@@ -457,10 +463,7 @@ export function describeStoreEdits(
 			const create = () => inTestStep("2", () => store.create(edited));
 			const taken = { cause: REFUSAL_CAUSE.mismatch, field: "id", stated: id };
 			expect(await refusalOf(create), "a caller's create").toMatchObject(taken);
-			expect(await refusalOf(() => runCarrying({ provenance: new Map(), keepsGeneration: false }, create)), "a write that another instance's caller makes here").toMatchObject(
-				taken,
-			);
-			expect(await runCarrying({ provenance: new Map(), keepsGeneration: true }, create), "a document's record").toBe(id);
+			expect(await runImporting(create), "a document's record").toBe(id);
 			await done?.();
 		});
 
@@ -475,34 +478,44 @@ export function describeStoreEdits(
 				["another performer", () => store.merge({ ...forged, performedBy: "did:example:another" })],
 				["a removal", () => store.remove({ label: SEQ_PATH_LABEL, id })],
 				["a removal of its performer", () => store.remove({ label: SEQ_PATH_LABEL, id, edge: { rel: "performedBy", to: { label: PRINCIPAL_LABEL, id: "did:example:person" } } })],
-				[
-					"a create carried from another instance",
-					() => carrying(store, "did:example:sibling", () => store.create(aStepRecord(testStepRecord("5"), Date.parse(WRITTEN))), [testStepRecord("5")]),
-				],
 			];
 			for (const [said, write] of writes) expect(await inTestStep("3", () => refusalOf(write)), said).toEqual(refused);
 			await done?.();
 		});
 
-		it("lets the principal who brought an activity's record from another instance change it, and nobody else", async () => {
+		it("holds what a document states of an activity as the document's, and refuses a document's record that is a step of this instance or names one", async () => {
 			const { store } = await opened();
-			await recordStep(store, "1", "did:example:sibling");
-			await recordStep(store, "2", "did:example:another");
-			await inTestStep("1", () => carrying(store, "did:example:sibling", () => store.merge(elsewhere())));
-			expect(await writersOf(store, SEQ_PATH_LABEL, ELSEWHERE), "a step from elsewhere names the activity that brought it").toEqual([[step("1")], []]);
-			await inTestStep("1", () => carrying(store, "did:example:sibling", () => store.merge(elsewhere({ stepText: "a step that ended" }))));
-			const change = (writer: string | undefined) => () => carrying(store, writer, () => store.merge(elsewhere({ stepText: "a forged step" })));
-			const refused = { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE };
-			for (const writer of ["did:example:another", undefined]) expect(await inTestStep("2", () => refusalOf(change(writer))), String(writer)).toEqual(refused);
-			const { allowed } = await carriedProvenance(store, [stepNamed("77-1.0.3")], TEST_ACTUALITY, "did:example:another");
-			await inTestStep("1", () => carrying(store, "did:example:sibling", () => store.merge(aStepRecord("77-1.0.3", Date.parse(WRITTEN))), ["77-1.0.3"]));
-			await expect(
-				inTestStep("2", () =>
-					runCarrying({ provenance: allowed, keepsGeneration: false }, () => store.merge(aStepRecord("77-1.0.3", Date.parse(WRITTEN), { stepText: "a race" }))),
-				),
-				"a write allowed before another caller wrote the activity",
-			).rejects.toThrow(ChangedSinceRead);
-			expect(await recordOf(store, SEQ_PATH_LABEL, ELSEWHERE, AccessQuery.all)).toMatchObject({ stepText: "a step that ended" });
+			await recordStep(store, "1", "did:example:person");
+			const [version, own] = [{ source: "elsewhere.jsonld", digest: "d1" }, testStepRecord("1")];
+			const leveled = { generatedAtTime: WRITTEN, accessLevel: WRITER.accessLevel };
+			const activity = {
+				"@type": OUTSIDE_ACTIVITY_LABEL,
+				name: own,
+				stepText: "a step elsewhere",
+				actionStatus: RECORDED_STATUS.completed,
+				wasDerivedFrom: referenceTo(SOURCE_VERSION_LABEL, sourceVersionId(version.source, version.digest)),
+				...leveled,
+			};
+			const importing = (node: TNode) => inTestStep("2", () => runImporting(() => store.create(node)));
+			const [first, second] = [
+				await importing(activity),
+				await importing({ ...activity, wasDerivedFrom: referenceTo(SOURCE_VERSION_LABEL, sourceVersionId(version.source, "d2")) }),
+			];
+			expect(new Set([first, second, own]).size, "a name that two versions of a document state, which a step here has too").toBe(3);
+			expect(await recordOf(store, SEQ_PATH_LABEL, own, AccessQuery.all), "the step here").toMatchObject({ [SEQ_PATH_EDGE.performedBy]: "did:example:person" });
+			const forged = [aStepRecord(ELSEWHERE, Date.parse(WRITTEN)), aStepRecord(own, Date.parse(WRITTEN))];
+			for (const node of forged) expect(await refusalOf(() => importing(node))).toEqual({ cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE });
+			for (const rel of [LinkRelations.WAS_GENERATED_BY.rel, LinkRelations.WAS_STATED_BY.rel])
+				expect(await refusalOf(() => importing({ "@type": NOTE_LABEL, ...WRITER, body: "A note", [rel]: referenceTo(SEQ_PATH_LABEL, own) })), rel).toEqual({
+					cause: REFUSAL_CAUSE.invalid,
+					field: rel,
+					issue: DOCUMENT_STEP_ISSUE,
+				});
+			expect(await refusalOf(() => inTestStep("3", () => store.create(activity))), "a caller's own statement of one").toEqual({
+				cause: REFUSAL_CAUSE.invalid,
+				field: NODE_KEY.type,
+				issue: ENGINE_WRITE_ISSUE,
+			});
 			await done?.();
 		});
 
@@ -597,10 +610,7 @@ export function describeStoreEdits(
 		it("adds what a document states of a model's part, and keeps what a record it already holds states of one, whatever the document states or leaves out", async () => {
 			const { store } = await opened();
 			const importing = async (units: readonly TUnitWrite[]) => {
-				const named = units.flatMap(({ node }) => (node["@type"] === INFLUENCE_LABEL && typeof node.id === "string" ? [{ label: INFLUENCE_LABEL, id: node.id }] : []));
-				const { allowed, held } = await carriedProvenance(store, named, TEST_ACTUALITY, undefined);
-				const provenance = new Map([...allowed, ...held.map((name) => [name, true] as const)]);
-				return await inTestStep("1", () => runCarrying({ provenance, keepsGeneration: true }, () => store.writeMany(units)));
+				return await inTestStep("1", () => runImporting(() => store.writeMany(units)));
 			};
 			const influenceAt = (ceiling: AccessLevel) => itemAt([...influencesOf({ ceiling, agents: [TURN_MODEL] })], 0);
 			const [private_, public_] = [influenceAt(Access.private), influenceAt(Access.public)];

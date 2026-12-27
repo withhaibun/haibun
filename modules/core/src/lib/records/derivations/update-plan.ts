@@ -97,11 +97,13 @@ export function assertFits({ topology, schema }: TStoredDeclaration, record: TNo
 }
 
 /** Returns what `update` makes of a record, in the shape `to` declares. Refuses one that names another record than the one it read, or that doesn't keep the activities and the audience the record states, its signed document and each record it owns. */
-function updated({ from, next, beside, id, label }: TReadingUpdate, to: TStoredDeclaration, record: TNode, reached: TBeside): TNode {
+function updated({ from, next, beside, id, label, retypes }: TReadingUpdate, declaredAs: (returned: TNode) => TStoredDeclaration, record: TNode, reached: TBeside): TNode {
 	assertFits(from, record);
 	const returned = next(record, beside === undefined ? [] : (reached[beside] ?? []));
+	const retyped = retypes !== undefined && returned[NODE_KEY.type] === retypes;
+	const to = declaredAs(returned);
 	const kept = [
-		[NODE_KEY.type, record[NODE_KEY.type], returned[NODE_KEY.type]],
+		[NODE_KEY.type, retyped ? retypes : record[NODE_KEY.type], returned[NODE_KEY.type]],
 		[id, record[id], returned[id]],
 		[LinkRelations.ACCESS_LEVEL.rel, record.accessLevel, returned.accessLevel],
 		...KEPT_RELS.map((rel) => [rel, namesLinked(from, record, rel), namesLinked(to, returned, rel)] as const),
@@ -109,7 +111,8 @@ function updated({ from, next, beside, id, label }: TReadingUpdate, to: TStoredD
 	for (const [field, read, now] of kept) if (now !== read) throw new Error(otherRecordRefusal(field, read, now));
 	const named = String(record[id]);
 	if (signedDocumentOf(from, named, record) !== signedDocumentOf(to, named, returned)) throw new Error(otherDocumentRefusal(label));
-	const unlinked = unlinkedOwned(from, record, returned);
+	// A record of another type holds what that type declares alone, so what it owned as the earlier one goes with the earlier one.
+	const unlinked = retyped ? undefined : unlinkedOwned(from, record, returned);
 	if (unlinked !== undefined) throw new Error(unlinkedOwnedRefusal(unlinked));
 	return returned;
 }
@@ -147,6 +150,12 @@ export class UpdatePlan {
 			.sort((a, b) => Number(b.named !== undefined) - Number(a.named !== undefined) || place(a) - place(b));
 	}
 
+	/** Returns the declaration of the type that an update of the records of `label` returned a record of, or undefined where the record is one of `label` still. */
+	#typeOf(returned: TNode, label: string): TStoredDeclaration | undefined {
+		const type = String(returned[NODE_KEY.type]);
+		return type === label ? undefined : this.#declared.get(type);
+	}
+
 	/** Returns the update of the type `label` from the shape `from`, or undefined where no update leads from it. */
 	#updateOf(label: string, from: string | undefined): TTypeUpdate | undefined {
 		const [declared, to] = [this.#declared.get(label), this.shapes[label]];
@@ -157,7 +166,12 @@ export class UpdatePlan {
 		const chain = ofType.slice(first);
 		const renamed = chain.find(({ id }) => id !== declared.id);
 		if (renamed !== undefined) throw new Error(otherIdFieldRefusal(label, renamed.id, declared.id));
-		const rewrite = (record: TNode, reached: TBeside) => chain.reduce((each, update, at) => updated(update, chain[at + 1]?.from ?? declared, each, reached), record);
+		const rewrite = (record: TNode, reached: TBeside) =>
+			chain.reduce(
+				(each, update, at) =>
+					each[NODE_KEY.type] === label ? updated(update, (returned) => this.#typeOf(returned, label) ?? chain[at + 1]?.from ?? declared, each, reached) : each,
+				record,
+			);
 		const beside = chain.flatMap((update) => update.beside ?? []);
 		const naming = chain.flatMap(({ named }) => (named === undefined ? [] : [named]));
 		const named = (record: TNode, owner: TRecordName | undefined) => String(naming.reduce((each, name) => ({ ...each, [declared.id]: name(each, owner) }), record)[declared.id]);
