@@ -80,6 +80,8 @@ export type TStepInFlight = {
 	action?: string;
 	reportsAt: THaibunLogLevel | undefined;
 	writes?: TStepWrites;
+	/** Whether what the step does outside the store outlives its feature, as its declaration states (`outlivesFeature`). */
+	outlives?: boolean;
 	outermost: string;
 	attributedTo?: string;
 	servedAt?: readonly string[];
@@ -617,13 +619,14 @@ export const writingIn = (call: TCallContext, writes: TStepWrites): TCallContext
 
 /** Runs `within`, a cycle of `stepperName` that writes as its own act beside the step in flight, with the writes `changes` lists in place
  *  of the writes the step's contract allows, so the store checks what the cycle writes against the cycle's own list, apart from a
- *  contract that doesn't name the cycle's records. Outside a call, it runs as it is. */
+ *  contract that doesn't name the cycle's records. What the step declares of its effects doesn't bound the cycle either (`assertOutlives`). Outside a call, it runs as it is. */
 export function writingAsCycle<T>(stepperName: string, changes: readonly TChange[], within: () => T): T {
 	const call = inCall();
 	if (call === undefined) return within();
 	const writes = stepWrites({ contract: { changes: [...changes] } }, stepperName, () => undefined);
 	if (writes === undefined) throw new Error(`${stepperName} must list the changes its cycle writes, so the store can check them`);
-	return runWritingIn(writes, within);
+	const cycling = writingIn(call, writes);
+	return runInCall(cycling.step === undefined ? cycling : { ...cycling, step: { ...cycling.step, outlives: undefined } }, within);
 }
 
 /** Runs `within` without the audience and the types that confine the call in progress. `within` writes actuality's record of the call, such as
@@ -639,6 +642,17 @@ export function recordingTheCall<T>(within: () => T): T {
 /** Returns the writes the contract of the step in progress allows: the step this call is part of, or the step of another
  *  instance whose store call this is. Undefined outside a step, and for a step on the contracts baseline. */
 export const writesInFlight = (): TStepWrites | undefined => inCall()?.step?.writes;
+
+/** The refusal of an act that outlives its feature in the step at `seqPath`, whose declaration states otherwise. */
+export const undeclaredOutlivingRefusal = (act: string, seqPath: string): string =>
+	`${act} outlives the feature, and the step ${seqPath} doesn't state so. State the Action type of what it does outside the store in its contract, such as a CreateAction.`;
+
+/** Throws where the step in flight does `act`, which outlives its feature outside the store, and its declaration doesn't state so: the trace of its feature reads the declaration alone. What does such an act
+ *  deep beneath a step calls it, since no source of the step's file shows the act. */
+export function assertOutlives(act: string): void {
+	const step = inCall()?.step;
+	if (step?.outlives === false) throw new Error(undeclaredOutlivingRefusal(act, step.seqPath));
+}
 
 /**
  * Runs `within` at the broadest level `ceiling` allows, narrowed by the ceiling in force.

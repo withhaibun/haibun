@@ -48,6 +48,8 @@ import {
 	readLevelWithin,
 	runReadingAt,
 	writesInFlight,
+	assertOutlives,
+	undeclaredOutlivingRefusal,
 	writingAsCycle,
 	shownTo,
 	callInvokedBy,
@@ -195,6 +197,22 @@ describe("a cycle that writes as its own act", () => {
 
 	it("runs as it is outside a call", () => {
 		expect(writingAsCycle("Cycler", changes, () => inCall())).toBeUndefined();
+	});
+});
+
+describe("an act that outlives its feature", () => {
+	const ACT = "the key it makes";
+	const acting = (outlives: boolean | undefined) => () => runInCall(inStep(inCall(), { seqPath: "0.1", reportsAt: undefined, outlives }), () => assertOutlives(ACT));
+
+	it("is refused in a step that doesn't state one, and runs in a step that does, and outside a step", () => {
+		expect(acting(false)).toThrow(undeclaredOutlivingRefusal(ACT, "0.1"));
+		expect(acting(true)).not.toThrow();
+		expect(() => assertOutlives(ACT)).not.toThrow();
+	});
+
+	it("runs in a cycle beside a step, whose declaration states nothing of the cycle", () => {
+		const cycle = () => writingAsCycle("Cycler", [recordChange("Widget")], () => assertOutlives(ACT));
+		expect(() => runInCall(inStep(inCall(), { seqPath: "0.1", reportsAt: undefined, outlives: false }), cycle)).not.toThrow();
 	});
 });
 
