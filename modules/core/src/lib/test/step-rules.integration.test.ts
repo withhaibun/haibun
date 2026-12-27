@@ -34,6 +34,8 @@ import {
 	REPOSITORY_FILE,
 	RESERVED_OPERATOR,
 	stepCount,
+	UNDECLARED_EFFECT,
+	undeclaredEffects,
 	UNDECLARED_LIST,
 	undeclaredLists,
 	UNINDEXED_FILTER,
@@ -547,6 +549,17 @@ describe("a step that takes an address", () => {
 		expect(flagged()).toEqual([]);
 		write("modules/demo/src/adapters/sites.ts", 'import { statedFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";\n');
 		expect(flagged()).toEqual(["AddressStepper.show"]);
+	});
+
+	it("states the Action type of what it does outside the store, whether it reads or writes, where its stepper's file reaches outside", () => {
+		class Moving extends AddressStepper {
+			override steps = { ...new AddressStepper().steps, ...declareSteps({ move: { gwta: "move the site", ...ACTS, contract: { changes: [recordChange("Site")] } } }) };
+		}
+		const flagged = () => keysOf(undeclaredEffects(repository, [{ file: STEPPER_FILE, stepper: new Moving() }]), UNDECLARED_EFFECT);
+		write(STEPPER_FILE, 'import { readFileSync } from "node:fs";\n');
+		expect(flagged()).toEqual([]);
+		write(STEPPER_FILE, 'import { request } from "node:https";\n');
+		expect(flagged()).toEqual(["Moving.show", "Moving.list", "Moving.move"]);
 	});
 });
 

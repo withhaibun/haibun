@@ -117,10 +117,21 @@ const READ_ACTIONS: readonly TOutsideAction[] = [OUTSIDE_ACTION.read, OUTSIDE_AC
  *  inspects something outside actuality, so it isn't a read a caller holding a read may call, and a waypoint's proof may run it. */
 const SAFE_ACTIONS: readonly TOutsideAction[] = [OUTSIDE_ACTION.read, OUTSIDE_ACTION.check];
 
-/** The schema.org Action types whose effects end with the feature: a ControlAction acts on actuality itself or its browser, whose
- *  page closes with the feature, an ActivateAction serves routes of actuality, a read leaves nothing, as a read of the page a browser
- *  it starts shows doesn't, and an InformAction reports to actuality's own log. */
-const ENDS_WITH_FEATURE: readonly TOutsideAction[] = [OUTSIDE_ACTION.control, OUTSIDE_ACTION.activate, ...READ_ACTIONS, OUTSIDE_ACTION.inform];
+/** Whether what an act of each schema.org Action type does outside the store outlives the feature, so a later feature may read it. Each Action type states it here alone. A read or a
+ *  check changes nothing, a ControlAction acts on actuality itself or its browser, and on what the instance holds and clears as the feature ends, an ActivateAction serves routes of
+ *  actuality, and an InformAction reports to actuality's own log. Any other act leaves something. */
+const OUTLIVES_FEATURE: Readonly<Record<TOutsideAction, boolean>> = {
+	[OUTSIDE_ACTION.read]: false,
+	[OUTSIDE_ACTION.view]: false,
+	[OUTSIDE_ACTION.check]: false,
+	[OUTSIDE_ACTION.control]: false,
+	[OUTSIDE_ACTION.activate]: false,
+	[OUTSIDE_ACTION.inform]: false,
+	[OUTSIDE_ACTION.create]: true,
+	[OUTSIDE_ACTION.update]: true,
+	[OUTSIDE_ACTION.send]: true,
+	[OUTSIDE_ACTION.subscribe]: true,
+};
 
 /** Returns whether a declared contract does something outside the store: it states an Action type that isn't safe, or its step
  *  starts a process. */
@@ -173,12 +184,12 @@ export const recordsCall = (step: TReadStated, asks: "read" | "act" | undefined)
  *  requesting a read, and actuality doesn't record a call that requests a read. */
 export const requestsRead = (step: TReadStated): boolean => isRead(step) && !leavesRecord(step);
 
-/** Returns whether a step's effects outlive its feature outside the store, so a feature that runs it states its trace of the store
- *  as unrecorded: it acts outside the store, and its Action type isn't one whose effects end with the feature. */
+/** Returns whether a step's effects outlive its feature outside the store, so a feature that runs it states that it left
+ *  something there (`OUTSIDE_STORE`): it acts outside the store, and its Action type isn't one whose effects end with the feature. */
 export function outlivesFeature({ contract, processGrants }: TReadStated): boolean {
 	if (contract === undefined || "read" in contract) return false;
 	const declared = contract as TStepContract;
-	return actsOutside({ contract: declared, processGrants }) && (declared.actionType === undefined || !ENDS_WITH_FEATURE.includes(declared.actionType));
+	return actsOutside({ contract: declared, processGrants }) && (declared.actionType === undefined || OUTLIVES_FEATURE[declared.actionType]);
 }
 
 /** The action of a step by its own name, which a step that doesn't declare a capability and doesn't read requires. */

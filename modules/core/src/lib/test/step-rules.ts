@@ -56,7 +56,7 @@ export const UNINDEXED_FILTER = "filters or orders a quantifier's members by a f
 export const CHECK_ANSWER = "is a check whose products hold a boolean, where its result's verdict states what it found";
 export const RECORD_TEXT = "is a waypoint that compares a record's id with its own text parameter, where a reference to the record names it";
 export const UNUSED_SELECTION = "names as a selection a step whose pattern doesn't operate on a list";
-export const UNDECLARED_EFFECT = "is a read in a stepper whose file reaches outside the store, and doesn't state a ReadAction or a ViewAction";
+export const UNDECLARED_EFFECT = "is a step of a stepper whose file reaches outside the store, and doesn't state the Action type of what it does there";
 export const ADDRESS_READ = "is a read that takes an address, in a stepper that opens connections";
 export const QUALIFIER_DOMAIN = "takes the domain of a qualifier, which only the qualifier's own step takes";
 export const STATED_ACCESS_LEVEL = "takes an access level in a slot of its own, which a qualifier states for each step of its statement";
@@ -425,15 +425,15 @@ const opensConnections = (repository: string, file: string): boolean =>
 		holdsOutside(repository, from, (text) => reachesOutside(text) || EXIT_IMPORTED.test(text)),
 	);
 
-/** Each step that is a read in a stepper whose file reaches outside the store, and that doesn't state a ReadAction or a ViewAction:
- *  such a stepper states the Action type of its steps in its declareSteps, and a step of it that only reads states one of them, so a
- *  step that acts outside the store is a read only where its declaration states one. */
+/** Each step of a stepper whose file reaches outside the store that doesn't state the Action type of what it does there: such a stepper states the Action type of its steps in its
+ *  declareSteps, or a step states its own, and a step that changes nothing outside states a ReadAction or a ViewAction. A step that acts outside the store is a read, or one whose
+ *  effects end with its feature (`outlivesFeature`), only where its declaration states so. */
 export function undeclaredEffects(repository: string, steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
 	return steppers
 		.filter(({ file }) => holdsOutside(repository, file, reachesOutside))
 		.flatMap(({ file, stepper }) =>
 			Object.entries(stepper.steps)
-				.filter(([, step]) => isRead(step) && step.contract?.actionType === undefined)
+				.filter(([, step]) => step.contract?.actionType === undefined)
 				.map(([key]) => ({ file, finding: `${UNDECLARED_EFFECT}: ${constructorName(stepper)}.${key}` })),
 		);
 }
