@@ -316,9 +316,10 @@ export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, re
 			throw refusalError(fieldRefusal(key, "invalid-coordinate"), `the coordinate "${key}" isn't a finite number. Supply a finite WGS84 number`);
 		}
 		const incoming = aliasRel === LinkRelations.LONGITUDE.rel ? canonicalLongitude(rawIncoming) : rawIncoming;
-		const rawExisting = out[target] === undefined ? finiteNumber(fields[target]) : finiteNumber(out[target]);
+		const stated = fields[target] ?? out[target];
+		const rawExisting = finiteNumber(stated);
 		const existing = rawExisting !== undefined && aliasRel === LinkRelations.LONGITUDE.rel ? canonicalLongitude(rawExisting) : rawExisting;
-		if (existing !== undefined && existing !== incoming) {
+		if (stated !== undefined && existing !== incoming) {
 			throw refusalError(fieldRefusal(target, "conflicting-coordinate"), `"${target}" and its alias "${key}" state different coordinates. Remove the alias or match the values`);
 		}
 		out[target] = incoming;

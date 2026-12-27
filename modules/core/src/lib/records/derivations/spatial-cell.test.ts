@@ -277,7 +277,13 @@ describe("spatial-cell", () => {
 		const matching = normalizeGeoFields({ [LinkRelations.LATITUDE.rel]: 43.65, [GEO_LAT]: 43.65 }, DECLARED_COORDS);
 		expect(matching).toEqual({ [LinkRelations.LATITUDE.rel]: 43.65 });
 
-		expect(() => normalizeGeoFields({ [LinkRelations.LATITUDE.rel]: 43.65, [GEO_LAT]: 44.0 }, DECLARED_COORDS)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		const [alias, fields] = [{ [GEO_LAT]: 43.65 }, [44.0, "north"].map((latitude) => ({ [LinkRelations.LATITUDE.rel]: latitude }))];
+		for (const stated of fields)
+			for (const inEitherOrder of [
+				{ ...stated, ...alias },
+				{ ...alias, ...stated },
+			])
+				expect(() => normalizeGeoFields(inEitherOrder, DECLARED_COORDS), JSON.stringify(inEitherOrder)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 
 		expect(normalizeGeoFields({ latitude: 0, longitude: 180 }, DECLARED_COORDS)).toEqual({ latitude: 0, longitude: -180 });
 		expect(normalizeGeoFields({ latitude: 0, longitude: 180, [GEO_LONG]: -180 }, DECLARED_COORDS)).toEqual({ latitude: 0, longitude: -180 });
