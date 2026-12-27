@@ -12,4 +12,4 @@ export const conduit = (): TConduit => pageConduit();
 /** Whether the page holds a conduit. */
 export const hasConduit = (): boolean => pageHasConduit();
 
-export { lastResponseAt as serverLastRespondedAt, callAnswered } from "../root.js";
+export { lastResponseAt as serverLastRespondedAt } from "../root.js";

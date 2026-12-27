@@ -95,10 +95,18 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		super(EmptyStateSchema);
 	}
 
-	/** The pane that shows the refusal states the action it names. */
+	/** The pane that shows the refusal states the action it names, until the refusal leaves it. */
 	protected override updated(changed: PropertyValues): void {
 		super.updated(changed);
-		if (changed.has("refusal") && this.refusal !== undefined) this.pane?.access.refused(this.refusal);
+		if (changed.has("refusal") && this.refusal !== undefined) this.pane?.access.refused(this, this.refusal);
+	}
+
+	protected override onConnected(): void {
+		if (this.hasUpdated) this.requestUpdate("refusal");
+	}
+
+	protected override onDisconnected(): void {
+		this.pane?.access.withdraws(this);
 	}
 
 	/** Returns the control that performs `remedy`. Throws for a reference whose kind isn't a reference's. */

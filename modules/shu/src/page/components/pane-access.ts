@@ -17,11 +17,18 @@ export const NO_STEP_SAID = "This pane offers no step. An action that a call her
 /** What a pane of a page that carries a record of actuality states of its actions. */
 export const CARRIED_SAID = "This page carries a record of actuality and calls no step, so it needs none of these.";
 
-const actionTpl = (required: TPaneAction, carried: boolean): TemplateResult => {
-	const { action, methods, refused, holder, lacked } = required;
+/** What an entry states after its action: that a call here was refused for it, and who holds it, where the page read that. */
+const accessTpl = ({ refused, holder }: TPaneAction): TemplateResult | typeof nothing => {
+	if (holder === undefined) return refused ? html`: refused here` : nothing;
+	if (!refused) return html`: ${heldTpl(holder)}`;
+	return html`: refused here${holder.holds ? ", though the page reads that its key holds it" : html`, and ${heldTpl(holder)}`}`;
+};
+
+const actionTpl = (required: TPaneAction): TemplateResult => {
+	const { action, methods, lacked } = required;
 	const { concern, key } = pageConcern("pane-access-action", action);
 	return html`<li data-concern=${concern} data-concern-key=${key}>
-		${carried || !lacked ? nothing : `${SYMBOLS.locked.glyph} `}${actionRef(action)}${carried ? nothing : refused ? html`: refused here${holder.holds ? ", though the page reads that its key holds it" : html`, and ${heldTpl(holder)}`}` : html`: ${heldTpl(holder)}`}${
+		${lacked ? `${SYMBOLS.locked.glyph} ` : nothing}${actionRef(action)}${accessTpl(required)}${
 			methods.length === 0
 				? nothing
 				: html`. Required by ${methods.map((method, i) => html`${i === 0 ? "" : ", "}${stepRef(StepMethodSchema.parse(method), undefined, pageConcern("pane-access-step"))}`)}`
@@ -36,15 +43,7 @@ export function paneAccessTpl(access: PaneAccess): TemplateResult {
 	const carried = actions.length > 0 && isOffline();
 	return html`<dt>Access</dt><dd tabindex="-1" data-concern=${SHU_CONCERNS["pane-access"]}>
 		${carried ? html`<p>${CARRIED_SAID}</p>` : nothing}
-		${
-			actions.length === 0
-				? NO_STEP_SAID
-				: html`<ul>${repeat(
-						actions,
-						({ action }) => action,
-						(action) => actionTpl(action, carried),
-					)}</ul>`
-		}
+		${actions.length === 0 ? NO_STEP_SAID : html`<ul>${repeat(actions, ({ action }) => action, actionTpl)}</ul>`}
 		${access.lacks() > 0 ? pageKeyControl() : nothing}
 		${access.unread === undefined ? nothing : refusalTpl(access.unread)}
 	</dd>`;

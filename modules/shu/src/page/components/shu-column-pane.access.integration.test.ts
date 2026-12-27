@@ -35,7 +35,7 @@ import type { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-column-pane.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import "./shu-ref-element.js";
-import { render } from "lit";
+import { nothing, render } from "lit";
 
 const TASK = "Task";
 const FINISH = "TaskStepper-finish";
@@ -258,6 +258,30 @@ describe("the access of a pane that shows a record", () => {
 		expect(words(stated(pane, FINISHES))).toContain("held by this page's key");
 	});
 
+	it("states an action over a record, which no step requires, as refused as long as the pane shows its refusal", async () => {
+		await mayDo(FINISHES);
+		const pane = await taskPane();
+		const refusing = pane.columnView?.appendChild(document.createElement("div"));
+		if (refusing === undefined) throw new Error("the pane shows a view");
+		const refuse = async (refused: boolean) => {
+			render(refused ? refusalTpl(lacksActionCallRefused("ArchiveStepper-close", ActionSchema.parse("Archive:close"), undefined)) : nothing, refusing);
+			await drawn(pane);
+			return lock(pane)?.title;
+		};
+		expect([await refuse(true), await refuse(false), await refuse(true)]).toEqual([paneLacksSaid(1), undefined, paneLacksSaid(1)]);
+	});
+
+	it("states no action as lacking before the page reads what it holds, and reads it again as the page is shown again", async () => {
+		forgetPageAuthority();
+		const pane = await taskPane();
+		pane.applyTapAction("inspect");
+		await drawn(pane);
+		expect([lock(pane), words(stated(pane, FINISHES)).startsWith(FINISHES), words(stated(pane, FINISHES)).includes("not held")]).toEqual([null, true, false]);
+		document.dispatchEvent(new Event("visibilitychange"));
+		await vi.waitFor(() => expect(words(stated(pane, FINISHES))).toContain("not held by this page's key"));
+		expect(lock(pane)?.title).toBe(paneLacksSaid(1));
+	});
+
 	it("shows an action delegated since the page opened as held once a person opens it, without a reload", async () => {
 		const pane = await taskPane();
 		delegate(FINISHES);
@@ -288,6 +312,21 @@ describe("the access of a pane that shows a record", () => {
 		pane.access.open();
 		await vi.waitFor(() => expect(words(access(pane)?.querySelector("shu-refusal")?.shadowRoot?.firstElementChild ?? access(pane))).toContain("isn't reachable"));
 		expect([lock(pane), words(stated(pane, FINISHES)).includes("held by this page's key")]).toEqual([null, true]);
+	});
+
+	it("reads what the page holds again once where the site refuses that read for an action the page read that it holds", async () => {
+		await mayDo(FINISHES);
+		const pane = await taskPane();
+		const refusing = lacksActionCallRefused(DELEGATIONS_READ_METHOD, FINISHES);
+		delegated = () => {
+			throw new RefusedCall(refusing);
+		};
+		const reads = () => called.filter((method) => method === DELEGATIONS_READ_METHOD).length;
+		pane.access.open();
+		await vi.waitFor(() => expect(words(stated(pane, FINISHES))).toContain("refused here"));
+		const read = reads();
+		for (let drawing = 0; drawing < 5; drawing++) await drawn(pane);
+		expect(reads() - read).toBeLessThanOrEqual(1);
 	});
 
 	it("keeps each action's entry as an action before it leaves the list, so a press on its link opens that action", async () => {

@@ -5,7 +5,6 @@
 import * as z from "zod";
 import { pagePinned } from "./adapters/page-held.js";
 import { lackedOf } from "./domains/page-calls.js";
-import type { TLink } from "./domains/links.js";
 import { loadedOnFirstUse } from "./adapters/loaded-on-first-use.js";
 
 /** A load made at its first use: a view loads a module it rarely needs with it. */
@@ -100,7 +99,6 @@ const LIVE_READS_KEY = "__SHU_LIVE_READS__";
 const STREAM_STATUS_KEY = "__SHU_STREAM_STATUS__";
 const STREAM_REFUSAL_KEY = "__SHU_STREAM_REFUSAL__";
 const CONDUIT_KEY = "__SHU_CONDUIT__";
-const CALL_ANSWERED_KEY = "__SHU_CALL_ANSWERED__";
 const CONDUIT_HELD_KEY = "__SHU_CONDUIT_HELD__";
 const AUTHORITY_PORT_KEY = "__SHU_AUTHORITY_PORT__";
 const HYDRATION_KEY = "__SHU_HYDRATION__";
@@ -130,7 +128,6 @@ declare global {
 		[STREAM_STATUS_KEY]: Machine<TStreamStatus, TStreamEvent>;
 		[STREAM_REFUSAL_KEY]: ICell<TPageRefusal | null>;
 		[CONDUIT_KEY]: { conduit?: TConduit };
-		[CALL_ANSWERED_KEY]: ICell<TLink | null>;
 		[CONDUIT_HELD_KEY]: TConduitHeld;
 		[AUTHORITY_PORT_KEY]: { authority: TAuthority | undefined };
 		[HYDRATION_KEY]: { hydration: THydrationRead | undefined };
@@ -363,29 +360,10 @@ export function pageAuthorityPort(): TAuthority {
 
 const installedConduit = () => pagePinned(CONDUIT_KEY, () => ({}));
 
-/** The last call that returned, which the site's gate allowed, or null before the first. */
-export const callAnswered = (): ICell<TLink | null> => pagePinned(CALL_ANSWERED_KEY, () => new Cell<TLink | null>(null));
-
-/** Returns `conduit`, each call of which that returns the page holds as answered (`callAnswered`). */
-function answering(conduit: TConduit): TConduit {
-	const stated = <T>(link: TLink, call: Promise<T>): Promise<T> => {
-		const answered = (): void => callAnswered().set({ ...link });
-		void call.then(answered, () => undefined);
-		return call;
-	};
-	return {
-		follow: (link, why, schema, signal) => stated(link, conduit.follow(link, why, schema, signal)),
-		followStream: (link, onChunk, opts) => stated(link, conduit.followStream(link, onChunk, opts)),
-		group: (why, fn) => conduit.group(why, (g) => fn(answering(g))),
-		sign: (link) => conduit.sign(link),
-	};
-}
-
 /** Installs `conduit` as the page's conduit, in place of the conduit the page holds. A test installs its own. */
 export function installConduit(conduit: TConduit): TConduit {
-	const installed = answering(conduit);
-	installedConduit().conduit = installed;
-	return installed;
+	installedConduit().conduit = conduit;
+	return conduit;
 }
 
 /** Installs the conduit that calls the site at `basePath`, signed with the page's authority under the action `required`
