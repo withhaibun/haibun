@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./shu-refusal.js"; // the module defines the element
 import { callAgainSaid, callStepSaid, FORGET_CACHED_LABEL, readAgainSaid, refusedByStatement, unnotedReadRefusal, type ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
-import { carryAnActuality, newPage, mounted, serveThePage } from "../../test/setup.js";
+import { carryAnActuality, newPage, mounted, serveThePage, setupShuTest } from "../../test/setup.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { StepChoiceSchema } from "../../domains/schemas.js";
 import { ActionSchema, EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { CachedRecordRefused, OPEN_ADDRESS, READ_AGAIN_DO, readAgain, readPageAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { UNRUN_SAID } from "../derivations/refusal.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGET_DECLARATIONS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -49,6 +50,16 @@ describe("<shu-refusal>", () => {
 		expect([cause?.textContent, cause?.getAttribute("data-copy"), view.copyOf(cause?.getAttribute("data-copy") ?? "")]).toEqual([line, line, line]);
 		expect(cause?.querySelector("[aria-hidden]"), "the mark is part of the line, so a reader hears it").toBeNull();
 		expect(remedyOf(view)).toBeNull();
+	});
+
+	it("states why the proof of an act was refused where the page holds each action of its step, and names no action as lacked", async () => {
+		const stopped = setupShuTest({ may: () => true });
+		const action = ActionSchema.parse("Notes:writeNote");
+		const view = await shown({ ...unprovenRefusal("Notes-writeNote"), unrun: [action] });
+		const cause = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent;
+		expect(cause).toBe(`${SHU_SYMBOLS.refused.glyph} ${UNRUN_SAID}: ${causeSaid({ cause: REFUSAL_CAUSE.unproven })}`);
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-action"])), "a link that requests an action").toBeNull();
+		stopped.teardown();
 	});
 
 	it("states its cause as a target declared a fault, so a page that draws it reports a fault", () => {

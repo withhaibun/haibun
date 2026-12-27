@@ -192,8 +192,10 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		// A call its caller isn't allowed was judged by no check, so its refusal states what the caller lacks and no verdict. An act refused before its step ran states
 		// that it changed nothing, so a person doesn't read its unknown verdict as doubt over whether the act happened.
 		const { unrun } = refusal;
-		const lacked = unrun?.find((action) => !pageMay(action)) ?? unrun?.[0];
-		const verdict = unrun !== undefined || ("refused" in refusal && refusal.refused.cause === REFUSAL_CAUSE.lacksAction) ? undefined : refusal.verdict;
+		const lacksAction = "refused" in refusal && refusal.refused.cause === REFUSAL_CAUSE.lacksAction;
+		// The site states the action a key lacks. Where it refuses the proof of a call, the page may still hold each action the call requires.
+		const lacked = unrun?.find((action) => lacksAction || !pageMay(action));
+		const verdict = unrun !== undefined || lacksAction ? undefined : refusal.verdict;
 		// A refusal that carries a verdict states it by its mark and its word, and one that judged no statement has the mark of a refusal, so a refused call isn't read as a refuted statement.
 		const [mark, cause] =
 			verdict === undefined

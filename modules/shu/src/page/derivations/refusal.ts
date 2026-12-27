@@ -20,16 +20,17 @@ export function refusalOf(err: unknown, again?: () => void): TPageRefusal {
 }
 
 /** Returns the actions a call of `step` requires, where `refusal` refused the call before the step ran, or undefined where the step may have run. A call is refused
- *  before its step runs for an action the step's declaration requires, or, where the refusal names no step's record, for the proof the call presented. */
+ *  before its step runs for an action the step's declaration requires, or for the proof the call presented. A refusal that names a step's record can be of a step
+ *  within it, which steps that changed something may precede. */
 function unrunActions(refusal: TRpcRefusal, step: TRequirements): TAction[] | undefined {
+	if (refusal.step !== undefined) return undefined;
 	const required = actionsRequired(step);
 	const refused = "refused" in refusal ? refusal.refused : undefined;
 	if (refused?.cause === REFUSAL_CAUSE.lacksAction) {
 		const lacked = required.filter((action) => action === refused.action);
 		return lacked.length > 0 ? lacked : undefined;
 	}
-	const proofRefused = refused?.cause === REFUSAL_CAUSE.unproven || authorityFailed(refusal);
-	return proofRefused && refusal.step === undefined ? required : undefined;
+	return refused?.cause === REFUSAL_CAUSE.unproven || authorityFailed(refusal) ? required : undefined;
 }
 
 /** Returns the failure `err` of an act that called `step`, whose refusal states that the step didn't run, where it didn't. */
