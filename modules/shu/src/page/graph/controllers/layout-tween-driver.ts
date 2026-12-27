@@ -4,7 +4,7 @@
  */
 import type { TClock } from "../../ports.js";
 import type { FGNode, XYZ } from "../domains/graph-types.js";
-import type { LayoutTween } from "../machines/layout-tween.js";
+import type { LayoutTween, TTurnPath } from "../machines/layout-tween.js";
 import type { ISceneMode, TGraphEngine } from "../ports.js";
 
 /** What the driver reads of the scene and calls on it, each at the call. */
@@ -15,10 +15,11 @@ export type TLayoutTweenDriverDeps = {
 	reducedMotion: () => boolean;
 	nodeOf: (id: string) => FGNode | undefined;
 	nodes: () => Iterable<FGNode>;
-	/** The active mode, whose axes the tween glides along. */
-	mode: () => Pick<ISceneMode, "placedAxes" | "placesByRecord">;
+	mode: () => Pick<ISceneMode, "placesByRecord">;
 	/** The node the reader chose, whose place the tween holds. */
 	selectedId: () => string | null;
+	/** The path along which a globe that turns takes the records on it. */
+	turning: () => TTurnPath | undefined;
 	/** Whether the reader dropped the node where it is. */
 	userPinned: (id: string) => boolean;
 	/** Whether a node is hovered or selected, which a focus pass is to follow once the layout rests. */
@@ -41,9 +42,8 @@ export class LayoutTweenDriver {
 	 *  The tween translates the layout so the chosen node holds its place, except in a mode that places each node by its record, as a
 	 *  lane view does at its lane and time, where a translated layout would draw every node away from its place. */
 	begin(from: Map<string, XYZ>, nodes: FGNode[]): void {
-		const { tween, engine, clock, mode, selectedId, focused, requestFocusAtRest } = this.deps;
-		const { placedAxes, placesByRecord } = mode();
-		tween.begin(clock.now(), from, nodes, placedAxes, placesByRecord ? null : selectedId());
+		const { tween, engine, clock, mode, selectedId, turning, focused, requestFocusAtRest } = this.deps;
+		tween.begin(clock.now(), from, nodes, mode().placesByRecord ? null : selectedId(), turning());
 		engine.hold();
 		if (focused()) requestFocusAtRest();
 	}

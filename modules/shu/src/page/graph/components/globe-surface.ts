@@ -21,10 +21,9 @@ import { describeSpatialCell, formatLatLon, MAX_SUMMARY_CELLS } from "../derivat
 import type { TBorderChoice } from "../domains/borders.js";
 import { attributionOf } from "../derivations/world-lines.js";
 import { READ_STATE } from "../domains/views.js";
-import type { Obj3D } from "./enclosure.js";
-import { GlobeOverlay, type GlobeThree } from "./globe-overlay.js";
+import { GlobeOverlay } from "./globe-overlay.js";
 import { mapLegendOf } from "./map-surface.js";
-import type { ISpatialSurface, TSpatialSurfaceFrame } from "./spatial-surface-host.js";
+import type { ISpatialSurface, TSpatialSurfaceFrame, TSurfaceParts } from "./spatial-surface-host.js";
 
 /** One placed or unplaced node on the 3D globe (after applying `rotation` so `anchorId` faces `+z`). */
 export type TGlobeNodePlace =
@@ -162,7 +161,7 @@ export function buildGlobeSummary(placement: TGlobePlacement, selectedId: string
 export const globeBackdrop = (radius: number): XYZ[] => extentCorners({ x: 0, y: 0, z: 0 }, { x: [-radius, radius], y: [-radius, radius], z: [-radius, radius] });
 
 /** Constructs the globe surface implementing `ISpatialSurface`. */
-export function createGlobeSurface(deps: { three: () => GlobeThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void }): ISpatialSurface {
+export function createGlobeSurface(deps: TSurfaceParts): ISpatialSurface {
 	const overlay = new GlobeOverlay(deps);
 	return {
 		refresh(input): TSpatialSurfaceFrame {
@@ -189,6 +188,8 @@ export function createGlobeSurface(deps: { three: () => GlobeThree | undefined; 
 			};
 		},
 		labels: () => overlay.labels(),
+		turn: () => overlay.turn(),
+		leave: () => overlay.leave(),
 		clear: () => overlay.clear(),
 	};
 }

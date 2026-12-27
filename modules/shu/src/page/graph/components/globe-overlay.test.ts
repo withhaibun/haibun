@@ -7,10 +7,10 @@ import { READ_STATE } from "../domains/views.js";
 import type { TSpatialCatalog } from "../derivations/spatial-placement.js";
 import { applyQuaternion, latLonToSphere } from "../derivations/globe-projection.js";
 import { INITIAL_PALETTE } from "./scene-theme.js";
-import { GlobeOverlay, type GlobeThree } from "./globe-overlay.js";
+import { GlobeOverlay } from "./globe-overlay.js";
 import { buildGlobeSummary, buildReadableArcSegments, resolveGlobePlacement } from "./globe-surface.js";
-import type { Obj3D } from "./enclosure.js";
-import { stubUndrawnCanvas, UndrawnTexture } from "../../../test/undrawn-canvas.js";
+import { stubUndrawnCanvas } from "../../../test/undrawn-canvas.js";
+import { worldParts } from "./world-parts.test-fake.js";
 
 stubUndrawnCanvas();
 
@@ -59,139 +59,6 @@ const CATALOG: TSpatialCatalog = {
 		return undefined;
 	},
 };
-
-function makeFakeGlobeThree(): GlobeThree {
-	const groups: Array<{ name: string; quaternion: { x: number; y: number; z: number; w: number; set(x: number, y: number, z: number, w: number): void }; children: unknown[] }> =
-		[];
-	class FakeVec {
-		constructor(
-			public x = 0,
-			public y = 0,
-			public z = 0,
-		) {}
-		set(x: number, y: number, z: number) {
-			this.x = x;
-			this.y = y;
-			this.z = z;
-			return this;
-		}
-	}
-	class FakeQuat {
-		x = 0;
-		y = 0;
-		z = 0;
-		w = 1;
-		set(x: number, y: number, z: number, w: number) {
-			this.x = x;
-			this.y = y;
-			this.z = z;
-			this.w = w;
-		}
-	}
-	class FakeMatrix {
-		compose() {
-			return this;
-		}
-	}
-	class FakeColor {
-		set() {
-			return this;
-		}
-	}
-	class FakeObj {
-		name = "";
-		children: unknown[] = [];
-		position = new FakeVec();
-		scale = new FakeVec(1, 1, 1);
-		quaternion = new FakeQuat();
-		renderOrder = 0;
-		raycast: (() => void) | undefined;
-		add(child: unknown) {
-			this.children.push(child);
-		}
-		remove(child: unknown) {
-			this.children = this.children.filter((c) => c !== child);
-		}
-	}
-	class FakeGroup extends FakeObj {
-		constructor() {
-			super();
-			groups.push(this);
-		}
-	}
-	class FakeGeo {
-		setAttribute = vi.fn();
-		dispose = vi.fn();
-	}
-	class FakeMat {
-		dispose = vi.fn();
-	}
-	const instancedMeshes: FakeInstancedMesh[] = [];
-	let cylinderCount = 0;
-	class FakeInstancedMesh extends FakeObj {
-		count = 0;
-		instanceMatrix = { needsUpdate: false };
-		instanceColor = { needsUpdate: false };
-		setMatrixAt = vi.fn();
-		setColorAt = vi.fn();
-		computeBoundingSphere = vi.fn();
-		dispose = vi.fn();
-		constructor(
-			public geometry: FakeGeo,
-			public material: FakeMat,
-			public capacity: number,
-		) {
-			super();
-			instancedMeshes.push(this);
-		}
-	}
-	class FakeCylinderGeo extends FakeGeo {
-		constructor() {
-			super();
-			cylinderCount += 1;
-		}
-	}
-	const makeRoot = () => new FakeObj();
-	return Object.assign(
-		{
-			Group: FakeGroup,
-			Mesh: class extends FakeObj {
-				constructor(
-					public geometry: unknown,
-					public material: unknown,
-				) {
-					super();
-				}
-			},
-			LineSegments: class extends FakeObj {
-				constructor(
-					public geometry: unknown,
-					public material: unknown,
-				) {
-					super();
-				}
-			},
-			BufferGeometry: FakeGeo,
-			Float32BufferAttribute: class {
-				constructor(
-					public array: unknown,
-					public itemSize: number,
-				) {}
-			},
-			LineBasicMaterial: FakeMat,
-			MeshBasicMaterial: FakeMat,
-			CanvasTexture: UndrawnTexture,
-			SphereGeometry: FakeGeo,
-			CylinderGeometry: FakeCylinderGeo,
-			InstancedMesh: FakeInstancedMesh,
-			Matrix4: FakeMatrix,
-			Vector3: FakeVec,
-			Quaternion: FakeQuat,
-			Color: FakeColor,
-		},
-		{ _groups: groups, _makeRoot: makeRoot, _instancedMeshes: instancedMeshes, _cylinderCount: () => cylinderCount },
-	) as unknown as GlobeThree;
-}
 
 describe("globe-overlay and globe-surface", () => {
 	it("rotates the held record to +z and locks it to the globe body quaternion, while excluding arcs to unplaced or hidden records", () => {
@@ -267,14 +134,8 @@ describe("globe-overlay and globe-surface", () => {
 
 	it("draws 50,000 density counts in one InstancedMesh and emits WebGL troika labels under renderer.xr.isPresenting", () => {
 		mocks.createdTexts = [];
-		const fakeThree = makeFakeGlobeThree() as GlobeThree & {
-			_groups: Array<{ name: string; quaternion: { x: number; y: number; z: number; w: number } }>;
-			_makeRoot: () => Obj3D & { children: unknown[] };
-			_instancedMeshes: Array<{ dispose: ReturnType<typeof vi.fn> }>;
-			_cylinderCount: () => number;
-		};
-		const parent = fakeThree._makeRoot();
-		const overlay = new GlobeOverlay({ three: () => fakeThree, parent: () => parent, laidOut: () => undefined });
+		const parts = worldParts();
+		const overlay = new GlobeOverlay(parts);
 		const c1 = cellKeyOf(43.65, -79.38).slice(0, 3);
 		const c2 = cellKeyOf(48.85, 2.35).slice(0, 3);
 		const c3 = cellKeyOf(35.67, 139.65).slice(0, 3);
@@ -288,25 +149,27 @@ describe("globe-overlay and globe-surface", () => {
 
 		expect(overlay.drawnCellCount).toBe(3);
 		expect(overlay.drawnRecordCount).toBe(50_000);
-		const body = fakeThree._groups.find((g) => g.name === "shu-globe");
-		const firstBase = fakeThree._groups.find((g) => g.name === "shu-globe-base");
-		expect(body?.quaternion).toMatchObject(rotation);
-		expect(firstBase).toBeDefined();
+		const [ground, columns] = [parts.named("shu-basemap-ground"), parts.named("shu-globe-density")];
+		const turnOf = (name: string): number[] =>
+			parts
+				.named(name)
+				.quaternion.toArray()
+				.map((part) => Number(part.toFixed(6)));
+		expect(turnOf("shu-globe-columns")).toEqual([0.1, 0.2, 0.3, 0.92]);
+		expect(turnOf("shu-basemap"), "the ground is turned with the marks on it").toEqual(turnOf("shu-globe-columns"));
 		expect(overlay.labels().length).toBe(2);
 		expect(mocks.createdTexts).toContain(attributionOf(ISO_BORDERS));
 		expect(mocks.createdTexts).toContain(`${READ_STATE.outOfPicture} (2)`);
 
 		const nextRotation = { x: 0, y: 0.5, z: 0, w: 0.866 };
 		overlay.draw({ palette: INITIAL_PALETTE, borders: ISO_BORDERS, radius: 120, rotation: nextRotation, density, unplacedCount: 1, xrPresenting: false });
-		const basesAfterRedraw = fakeThree._groups.filter((g) => g.name === "shu-globe-base");
-		expect(basesAfterRedraw).toHaveLength(1);
-		expect(fakeThree._instancedMeshes).toHaveLength(1);
-		expect(fakeThree._cylinderCount()).toBe(1);
-		expect(body?.quaternion).toMatchObject(nextRotation);
+		expect([parts.named("shu-basemap-ground"), parts.named("shu-globe-density")], "a selection builds neither again").toEqual([ground, columns]);
+		parts.basemap.move(1);
+		overlay.turn();
+		expect([turnOf("shu-basemap"), turnOf("shu-globe-columns"), turnOf("shu-globe-dynamic")]).toEqual(Array.from({ length: 3 }, () => [0, 0.5, 0, 0.866]));
 
-		overlay.clear();
-		expect(fakeThree._instancedMeshes[0]?.dispose).toHaveBeenCalledTimes(1);
-		expect(overlay.drawnCellCount).toBe(0);
-		expect(overlay.drawnRecordCount).toBe(0);
+		overlay.leave();
+		expect(parts.root.children, "the basemap stays for the next surface").toEqual([parts.named("shu-basemap")]);
+		expect([overlay.drawnCellCount, overlay.drawnRecordCount]).toEqual([0, 0]);
 	});
 });

@@ -93,6 +93,7 @@ export type FGNode = {
 	__visual?: NodeVisual; // the uniform handle for pick/billboard/focus/opacity: the one place that names the render object's type
 	__baseScale?: { x: number; y: number }; // the visual's object's scale as built; magnify multiplies it
 	__k?: number; // current magnify multiplier
+	__mostK?: number; // the greatest multiplier the mark is drawn at, below 1 where a map drawn near would show its label too large. Undefined where the view sets no limit
 	__restK?: number; // the multiplier the mark rests at: above 1 where the resting picture enlarges its label. A pick reads the mark at this size, so a focus's pop never widens it
 	properties?: Record<string, unknown>; // carried from the model node, including the merged HypermediaRole that groupKeyOf(n, "role") reads
 };
@@ -129,6 +130,9 @@ export type TEdgeVisual = {
 	/** The light of the line and its arrowhead. */
 	opacity: number;
 };
+
+/** Returns the multiplier the mark of `n` is drawn at, which is `k` within the greatest that its view draws it at. */
+export const drawnK = (n: Pick<FGNode, "__k" | "__mostK">, k = n.__k ?? 1): number => Math.min(k, n.__mostK ?? k);
 
 /** What the scene lights: a node's visual, an edge, a label, or a material. */
 export type TLitMark = { opacity: number };

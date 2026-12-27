@@ -17,7 +17,7 @@ import { truncateLabel } from "../derivations/layout-forces.js";
 import { calendarOf, lifelinesOf, timelineOf, type TIntervalEdge, type TIntervalInput, type TIntervalModel, type TIntervalNode } from "../derivations/interval-model.js";
 import type { TDrawnSummary } from "../derivations/effort-forecast.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import { extentCorners, linkEndId, type FGLink, type FGNode, type TAxis, type TEdgeRoute, type TExtent, type XYZ } from "../domains/graph-types.js";
+import { extentCorners, linkEndId, type FGLink, type FGNode, type TEdgeRoute, type TExtent, type XYZ } from "../domains/graph-types.js";
 import { presentationForType } from "../derivations/type-presentation.js";
 import type { NodeMark } from "../domains/graph-scene.js";
 import type { PresentContext } from "../derivations/node-presenters.js";
@@ -53,8 +53,6 @@ export type TStructureReads = { nodes: () => ReadonlyArray<TIntervalNode>; edges
 /** force: the free d3 force layout places x and y, and z is the depth of the recorded time. Each other mode states what it does otherwise. */
 class ForceMode implements ISceneMode {
 	constructor(protected readonly reads: TSceneReads) {}
-	/** z is the depth of the recorded time, which the data owns. */
-	readonly placedAxes: readonly TAxis[] = ["x", "y"];
 	readonly placesByRecord: boolean = false;
 	readonly onLanes: boolean = false;
 	readonly lanesAreActors: boolean = false;
@@ -63,6 +61,7 @@ class ForceMode implements ISceneMode {
 	readonly dragReschedules: boolean = false;
 	readonly offersGrouping: boolean = true;
 	readonly surface: TSpatialSurfaceKind | undefined = undefined;
+	readonly offersProjection: boolean = false;
 	readonly forces: TViewForces = {};
 	readonly reframe: ReframeMode = REFRAME.front;
 	/** How much of the depth of the recorded time the mode draws. */
@@ -290,10 +289,10 @@ class LifelinesMode extends LaneMode {
 
 /** map: a flat geographic projection on z = 0, placing every record by its declared position or at the unplaced station. */
 class MapMode extends ForceMode {
-	override readonly placedAxes: readonly TAxis[] = ["x", "y", "z"];
 	override readonly placesByRecord = true;
 	override readonly offersGrouping = false;
 	override readonly surface: TSpatialSurfaceKind = "map";
+	override readonly offersProjection: boolean = true;
 	override readonly forces: TViewForces = { grouped: false, flatten: false, labelAsZ: false };
 	override readonly reframe = REFRAME.front;
 	override backdropCorners(): readonly XYZ[] {
@@ -330,6 +329,7 @@ class MapMode extends ForceMode {
 /** globe: a 3D sphere placing every record by its declared position (rotated so the held record faces +z) or at the unplaced station. */
 class GlobeMode extends MapMode {
 	override readonly surface: TSpatialSurfaceKind = "globe";
+	override readonly offersProjection = false;
 	override readonly countsStore = true;
 	override placeOf(id: string): TModePlace | undefined {
 		const place = this.reads.spatialPlacement?.()?.places.get(id);

@@ -19,8 +19,9 @@ function driverOf(patch: Partial<TLayoutTweenDriverDeps> = {}) {
 		reducedMotion: () => false,
 		nodeOf: (id) => nodes.find((n) => n.id === id),
 		nodes: () => nodes,
-		mode: () => ({ placedAxes: ["x", "y"], placesByRecord: false }),
+		mode: () => ({ placesByRecord: false }),
 		selectedId: () => null,
+		turning: () => undefined,
 		userPinned: () => false,
 		focused: () => false,
 		requestFocusAtRest: () => void calls.focusRequests++,
@@ -79,7 +80,7 @@ describe("LayoutTweenDriver", () => {
 
 	it("holds the chosen node where it was, except in a mode that places each node by its record", () => {
 		const heldAt = (placesByRecord: boolean) => {
-			const { driver, nodes, at } = driverOf({ selectedId: () => "a", mode: () => ({ placedAxes: ["x", "y"], placesByRecord }) });
+			const { driver, nodes, at } = driverOf({ selectedId: () => "a", mode: () => ({ placesByRecord }) });
 			driver.begin(new Map([["a", { x: 0, y: 0, z: 0 }]]), nodes);
 			at(100);
 			driver.update();

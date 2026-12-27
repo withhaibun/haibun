@@ -4,6 +4,7 @@ import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
 import { BORDER_CHOICES, ISO_BORDERS } from "../domains/borders.js";
+import { EQUIRECTANGULAR, MAP_PROJECTIONS } from "../domains/projections.js";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import { accessScope, quadsAccess, type TAccessScope } from "../../derivations/access.js";
@@ -152,6 +153,8 @@ const PolymorphicStateSchema = z.object({
 	monochrome: z.boolean(),
 	/** Whether a map or a globe draws the ISO borders, or none. */
 	borders: z.enum(BORDER_CHOICES),
+	/** The projection a flat map is drawn in. */
+	projection: z.enum(MAP_PROJECTIONS),
 	/** Positions the user pinned by dragging, id → [x,y]. Persisted so a dragged layout survives a reload (a page-wide layout choice). */
 	pins: z.record(z.string(), z.tuple([z.number(), z.number()])),
 	/** Keep the active (selected) node centred and readable through selection changes and re-layouts. */
@@ -185,6 +188,7 @@ const POLYMORPHIC_INITIAL_STATE: z.input<typeof PolymorphicStateSchema> = {
 	edgeLabels: true,
 	monochrome: false,
 	borders: ISO_BORDERS,
+	projection: EQUIRECTANGULAR,
 	pins: {},
 	follow: false,
 	prune: false,
@@ -221,6 +225,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		"edgeLabels",
 		"monochrome",
 		"borders",
+		"projection",
 		"pins",
 		"follow",
 		"prune",
@@ -236,6 +241,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private forces: TViewForces = {};
 	private offersGrouping = true;
 	private offersBorders = false;
+	private offersProjection = false;
 	/** What the graph shows, as the scene last counted it, which the status line states. */
 	private counts: GraphSceneChangedDetail["counts"] | null = null;
 	/** What this browser gives the scene to draw with, read once as the view is made: where it hands no WebGL2 adapter, nothing of the
@@ -738,6 +744,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				.forces=${this.forces}
 				.offersGrouping=${this.offersGrouping}
 				.offersBorders=${this.offersBorders}
+				.offersProjection=${this.offersProjection}
 				.saved=${this.#scenes.page}
 				.activeScene=${this.activeScene}
 				.onChange=${this.onSettingsChange}
@@ -844,6 +851,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.forces = d.forces;
 		this.offersGrouping = d.offersGrouping;
 		this.offersBorders = d.offersBorders;
+		this.offersProjection = d.offersProjection;
 		this.counts = d.counts;
 		// U-DECISION: the graph states its records' access once, on the status line above both of its media, the canvas and the
 		// guide, as the index states it above its records; a record's own level stays in its pane's Details.
@@ -898,6 +906,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			edgeLabels: s.edgeLabels,
 			monochrome: s.monochrome,
 			borders: s.borders,
+			projection: s.projection,
 			follow: s.follow,
 			prune: s.prune,
 			readAsDocument: s.readAsDocument,

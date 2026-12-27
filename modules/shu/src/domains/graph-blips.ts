@@ -56,7 +56,7 @@ export const GRAPH_FRAMING_BLIP = "haibun.shu.graph.framing";
  *  fitted again as it returns, which `refitted` states, so its nodes move. */
 export const GRAPH_EXPANSION_BLIP = "haibun.shu.graph.expansion";
 
-/** A view switch settled with a held record anchored on screen. `value` is the distance in pixels between the record's screen pixel before the switch
+/** A view switch, or a change of a flat map's projection, settled with a held record anchored on screen. `value` is the distance in pixels between the record's screen pixel before the switch
  *  and after the camera anchored it in the target view `to`. */
 export const GRAPH_MORPH_BLIP = "haibun.shu.graph.morph";
 
@@ -64,9 +64,10 @@ const GRAPH_BLIPS: TBlipDeclaration[] = [
 	{
 		name: GRAPH_MORPH_BLIP,
 		instrument: "span-event",
-		description: "A view switch settled with a held record anchored on screen. `value` is how many pixels `node` moved between the previous view and `to`.",
+		description:
+			"A view switch settled with a held record anchored on screen. `value` is how many pixels `node` moved between the previous view and `to`, or as a flat map changed to `projection`, the one that the view's flat map is drawn in. `apart` is the most that the records and the world beneath them were apart on the way, as a share of it.",
 		unit: "px",
-		attributes: viewAttributes.extend({ node: z.string(), to: z.string() }),
+		attributes: viewAttributes.extend({ node: z.string(), to: z.string(), projection: z.string(), apart: z.number() }),
 		dimensions: ["view", "to"],
 		origin: true,
 	},

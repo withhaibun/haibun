@@ -9,7 +9,7 @@
  * All rotations compose via unit quaternions so the sphere shell, Natural Earth coastlines, `d3-geo`-clipped regions,
  * great-circle arcs, density columns, and every visible record move as one rigid body.
  */
-import { geoDistance, geoGraticule10, geoInterpolate, type GeoPermissibleObjects } from "d3-geo";
+import { geoDistance, geoInterpolate, type GeoPermissibleObjects } from "d3-geo";
 import { cellBoundsOf } from "@haibun/core/lib/records/derivations/spatial-cell.js";
 import { IDENTITY_QUAT, type TQuat4, type XYZ } from "../domains/graph-types.js";
 
@@ -83,6 +83,18 @@ export function applyQuaternion(q: TQuat4, v: XYZ): XYZ {
 	const y = iy * qw + iw * -qy + iz * -qx - ix * -qz;
 	const z = iz * qw + iw * -qz + ix * -qy - iy * -qx;
 	return { x: x === 0 ? 0 : x, y: y === 0 ? 0 : y, z: z === 0 ? 0 : z };
+}
+
+/** Returns the turn that undoes the unit quaternion `q`. */
+export const inverseTurn = ({ x, y, z, w }: TQuat4): TQuat4 => ({ x: -x, y: -y, z: -z, w });
+
+/** Returns the turn at `share` of the shortest way from the unit quaternion `a` to `b`. */
+export function turnBetween(a: TQuat4, b: TQuat4, share: number): TQuat4 {
+	const dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+	const [angle, sign] = [Math.acos(Math.min(Math.abs(dot), 1)), dot < 0 ? -1 : 1];
+	// Two turns this near each other lie on a straight line, where the arc's formula would divide by zero.
+	const [of, to] = angle < 1e-4 ? [1 - share, share * sign] : [Math.sin((1 - share) * angle) / Math.sin(angle), (sign * Math.sin(share * angle)) / Math.sin(angle)];
+	return normalizeQuaternion({ x: a.x * of + b.x * to, y: a.y * of + b.y * to, z: a.z * of + b.z * to, w: a.w * of + b.w * to });
 }
 
 /** Computes the unit quaternion rotating `+y` `(0, 1, 0)` onto the unit normal `dir` (for radial cell columns). */
@@ -168,11 +180,6 @@ export function collectGlobeGeoJsonSegments(geojson: GeoPermissibleObjects, radi
 		}
 	}
 	return out;
-}
-
-/** Projects a `d3-geo` 10° graticule onto the globe surface. */
-export function globeGraticuleSegments(radius: number = DEFAULT_GLOBE_RADIUS): number[] {
-	return collectGlobeGeoJsonSegments(geoGraticule10(), radius * 1.0005);
 }
 
 /** Computes the radial column placement and scale for one store density cell on the globe surface. */

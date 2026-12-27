@@ -1,18 +1,22 @@
 /**
  * The ghost tween of a layout change: the final layout is solved off-screen, and every node glides along one eased path
- * from where it was to where it lands, while links follow. The physics doesn't move the nodes during the glide; the tween
- * writes their pins each frame, along the axes the layout places. The data places a node along any other axis, as the recorded time places it
- * along z, so the tween doesn't write there.
+ * from where it was to where it lands, in depth as in the plane, while links follow. The physics doesn't move the nodes during the glide: the
+ * tween writes their places and their pins each frame, since the simulation takes a pin in the plane alone.
  */
-import type { FGNode, TAxis } from "../domains/graph-types.js";
+import { type FGNode, isPlaced, type TAxis, type XYZ } from "../domains/graph-types.js";
 
-/** Where a node is along each axis the layout places. */
-type TPlace = Partial<Record<TAxis, number>>;
-type TActive = { start: number; axes: readonly TAxis[]; from: ReadonlyMap<string, TPlace>; to: ReadonlyMap<string, TPlace> };
+/** The path along which a surface that turns takes a place on it, from `at` at the start of its turn. */
+export type TTurnPath = (at: XYZ, share: number) => XYZ;
+type TActive = { start: number; share: number; turning: TTurnPath | undefined; from: ReadonlyMap<string, XYZ>; to: ReadonlyMap<string, XYZ> };
 
 /** The field that pins a node along each axis. */
 const PIN = { x: "fx", y: "fy", z: "fz" } as const satisfies Record<TAxis, keyof FGNode>;
 const AXES = Object.keys(PIN) as TAxis[];
+
+/** Places a node at `at` and pins it there. */
+const moveTo = (n: FGNode, at: XYZ): void => {
+	for (const axis of AXES) n[axis] = n[PIN[axis]] = at[axis];
+};
 
 /** The refusal of a node the layout left without a position, which the layout must place before the tween begins. */
 export const unplacedNodeRefusal = (id: string): string => `LayoutTween: node ${id} lacks a position, so the layout must place it before the tween begins`;
@@ -30,39 +34,41 @@ export class LayoutTween {
 		return this.#active !== undefined;
 	}
 
-	/**
-	 * Take each placed node's target along `axes`, those the layout places, rewind every node to its start and pin it there, so the first drawn
-	 * frame is the layout before the change. `anchorId` names the node the reader last chose: the whole solved layout is translated so that node
-	 * comes to rest where it was, which keeps the reader's reference point still and the layout's shape unchanged. A node without a start, which
-	 * the change revealed, starts at its target.
-	 */
-	begin(now: number, from: ReadonlyMap<string, TPlace>, nodes: readonly FGNode[], axes: readonly TAxis[], anchorId: string | null): void {
-		const unplaced = nodes.find((n) => axes.some((axis) => n[axis] === undefined));
-		if (unplaced) throw new Error(unplacedNodeRefusal(unplaced.id));
-		const anchorFrom = anchorId === null ? undefined : from.get(anchorId);
-		const anchorTo = nodes.find(({ id }) => id === anchorId);
-		const shiftAlong = (axis: TAxis): number => (anchorFrom?.[axis] === undefined || anchorTo?.[axis] === undefined ? 0 : anchorFrom[axis] - anchorTo[axis]);
-		const shifts = axes.map((axis) => ({ axis, by: shiftAlong(axis) }));
-		const to = new Map(nodes.map((n): [string, TPlace] => [n.id, Object.fromEntries(shifts.map(({ axis, by }) => [axis, (n[axis] as number) + by]))]));
-		for (const n of nodes) {
-			const start = from.get(n.id) ?? (to.get(n.id) as TPlace);
-			for (const axis of axes) n[axis] = n[PIN[axis]] = start[axis];
-		}
-		this.#active = { start: now, axes, from, to };
+	/** The share of the path that the nodes have covered, or undefined while no tween runs. */
+	get share(): number | undefined {
+		return this.#active?.share;
 	}
 
-	/** Ease each node's pin toward its target for the frame at `now`. Returns whether the tween has reached its end. */
+	/**
+	 * Take each node's target, rewind every node to its start and pin it there, so the first drawn frame is the layout before the change.
+	 * `anchorId` names the node the reader last chose: the whole solved layout is translated in the plane so that node comes to rest where it was,
+	 * which keeps the reader's reference point still and the layout's shape unchanged. Its depth is what the data states. A node without a start, which
+	 * the change revealed, starts at its target. A node on a surface that turns goes with it along `turning`, and not straight through the surface.
+	 */
+	begin(now: number, from: ReadonlyMap<string, XYZ>, nodes: readonly FGNode[], anchorId: string | null, turning?: TTurnPath): void {
+		const placed = nodes.map((n) => {
+			if (!isPlaced(n)) throw new Error(unplacedNodeRefusal(n.id));
+			return n;
+		});
+		const [anchorFrom, anchorTo] = anchorId === null ? [] : [from.get(anchorId), placed.find(({ id }) => id === anchorId)];
+		const shift = anchorFrom === undefined || anchorTo === undefined ? { x: 0, y: 0 } : { x: anchorFrom.x - anchorTo.x, y: anchorFrom.y - anchorTo.y };
+		const to = new Map(placed.map(({ id, x, y, z }): [string, XYZ] => [id, { x: x + shift.x, y: y + shift.y, z }]));
+		for (const n of placed) moveTo(n, from.get(n.id) ?? (to.get(n.id) as XYZ));
+		this.#active = { start: now, share: 0, turning, from, to };
+	}
+
+	/** Ease each node toward its target for the frame at `now`. Returns whether the tween has reached its end. */
 	step(now: number, nodeOf: (id: string) => FGNode | undefined, reducedMotion: boolean): boolean {
 		const active = this.#active;
 		if (active === undefined) throw new Error("LayoutTween: step was called while no tween is running. Call begin first.");
 		const e = reducedMotion ? 1 : this.ease(Math.min((now - active.start) / this.durationMs, 1));
+		active.share = e;
 		for (const [id, start] of active.from) {
 			const [target, n] = [active.to.get(id), nodeOf(id)];
 			if (target === undefined || n === undefined) continue;
-			for (const axis of active.axes) {
-				const [f, t] = [start[axis], target[axis]];
-				if (f !== undefined && t !== undefined) n[PIN[axis]] = f + (t - f) * e;
-			}
+			const moves = AXES.some((axis) => start[axis] !== target[axis]); // a node beside the surface doesn't turn with it
+			const [at, end] = moves && active.turning !== undefined ? [active.turning(start, e), active.turning(start, 1)] : [start, start];
+			moveTo(n, { x: at.x + (target.x - end.x) * e, y: at.y + (target.y - end.y) * e, z: at.z + (target.z - end.z) * e });
 		}
 		return e >= 1;
 	}

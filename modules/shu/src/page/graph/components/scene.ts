@@ -92,7 +92,7 @@ import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../dom
 import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { GRAPH_EXPANSION_BLIP, GRAPH_FRAMING_BLIP, GRAPH_MORPH_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
-import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
+import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, drawnK, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
 import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
 import { scaledExtent } from "../derivations/grouping.js";
@@ -181,11 +181,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	#reading?: A11yRenderer;
 	/** Single lazy host managing whichever spatial overlay surface (`map` or `globe`) the active mode uses. */
 	readonly #spatial: SpatialSurfaceHost = new SpatialSurfaceHost(
-		defaultSurfaceLoaders({ three: () => aframeThree(), parent: () => this.enclosureParent(), laidOut: () => this.markDirty(WAKE_LABEL) }),
+		defaultSurfaceLoaders({ light: this.#parts.light, three: () => aframeThree(), parent: () => this.enclosureParent(), laidOut: () => this.markDirty(WAKE_LABEL) }),
 		refusalShown,
 	);
 	/** The store's count of each cell, which the view that holds the scene reads. */
 	#cellCounts?: readonly TCellCount[];
+	/** The most that the records and the world beneath them were apart on the way of the last layout change, as a share of that way. */
+	#apart = 0;
 	/** Screen pixel of the selected record captured before a view switch so hold-to-morph keeps it stationary. */
 	#morphAnchor?: { readonly id: string; readonly px: TClientPoint };
 	/** The host's time-filtered data slice; replaced whole via setModel. */
@@ -239,9 +241,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private requestFocusAtRest(): void {
 		this.gate.requestFocusAtRest();
 	}
-	/** Whether a repaint or a relayout is scheduled, the camera hasn't rested, a newcomer's welcome is to end, or a chip's text is to land. */
+	/** Whether a repaint or a relayout is scheduled, the world of a map is on its way, the camera hasn't rested, a newcomer's welcome is to end, or a chip's text is to land. */
 	private settling(): boolean {
-		return this.repainter.pending || this.cameraCtl.pending || this.focusCtl.welcoming > 0 || this.measuresText();
+		return this.repainter.pending || this.#spatial.share < 1 || this.cameraCtl.pending || this.focusCtl.welcoming > 0 || this.measuresText();
+	}
+	/** Whether a chosen layout is still to be laid out, until when the nodes rest where the layout before it left them. */
+	get #arranging(): boolean {
+		return this.repainter.arranging || this.#spatial.awaiting;
 	}
 	/** Whether a chip's text is still to be measured, before which the scene can't tell what the chip draws. */
 	private measuresText(): boolean {
@@ -325,7 +331,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		laneExtent: () => this.pipeline.intervals?.extent ?? null,
 		drawnCorners: (n, axes) => this.mode.cornersOf(n, axes),
 		backdropCorners: () => this.mode.backdropCorners(),
-		layoutRests: () => this.#parts.engine.mode === "frozen" && !this.measuresText(),
+		layoutRests: () => this.#parts.engine.mode === "frozen" && !this.#arranging && !this.measuresText(),
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,
 		reducedMotion: this.#parts.reducedMotion,
@@ -400,6 +406,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		edgeLineColor: () => this.palette.edgeLine,
 		edgeLabelColor: () => this.palette.edgeLabel,
 		edgeLabels: () => this.edgeLabels,
+		limitsLabels: () => this.mode.surface !== undefined,
 		focusTextPx: () => this.palette.focusTextPx,
 		drawnLabels: () => this.drawnLabels(),
 		glowRamp: () => this.palette.glowRamp,
@@ -664,7 +671,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			if (this.hoverSubject || this.selectedSubject) this.reassertFocus();
 			this.frameEmbedScope();
 		},
-		beginTween: (from, nodes) => this.layoutTween.begin(from, nodes),
+		beginTween: (from, nodes) => {
+			this.#apart = 0;
+			this.layoutTween.begin(from, nodes);
+		},
 	});
 	/** The ghost tween of a layout change. */
 	private layoutTween = new LayoutTweenDriver({
@@ -676,6 +686,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		nodes: () => this.nodeMap.values(),
 		mode: () => this.mode,
 		selectedId: () => this.selectedSubject,
+		turning: () => this.#spatial.turning,
 		userPinned: (id) => this.userPins.has(id),
 		focused: () => this.hoverSubject !== null || this.selectedSubject !== null,
 		requestFocusAtRest: () => this.requestFocusAtRest(),
@@ -755,12 +766,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const prevMode = this.modes[prev.viewType];
 		const viewChanged = mode !== prevMode;
 		if (viewChanged) {
-			if (this.selectedSubject !== null) {
-				const px = this.pick.project(this.selectedSubject);
-				this.#morphAnchor = px === null ? undefined : { id: this.selectedSubject, px };
-			} else {
-				this.#morphAnchor = undefined;
-			}
+			this.#holdSelected();
 			// A view built on ACTORS needs its actors: a hidden actor type leaves the exchange without a participant, so
 			// choosing the view reveals them, exactly as it settles the layout options it cannot honour.
 			if (mode.lanesAreActors) this.revealActorTypes();
@@ -771,13 +777,19 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.offscreenObjects.hide(); // its marks are at the edge of the picture being left, and the new layout's rest shows them again
 			this.#ensureSpatial();
 			this.#refreshSpatial();
-			if (this.#morphAnchor === undefined && mode.reframe !== prevMode.reframe) this.cameraCtl.camera.queueFrame(mode.reframe);
+			if (this.#morphAnchor === undefined && (mode.reframe !== prevMode.reframe || mode.surface !== prevMode.surface)) this.cameraCtl.camera.queueFrame(mode.reframe);
 			// The library holds each node's object, so a view that draws its marks another way, flat on the lanes or headed by an actor's name, builds them again.
 			if (mode.onLanes !== prevMode.onLanes || mode.lanesAreActors !== prevMode.lanesAreActors) this.nodeRebuildPending = true;
 			this.graph?.linkWidth((l) => mode.linkWidth(l)); // builds each edge again, at the new view's width, along its route
 		}
 		if (patch.follow !== undefined && patch.follow && !prev.follow && this.activeSubject) this.cameraCtl.follow(this.activeSubject); // turning follow on centres the active node at once
 		if (patch.borders !== undefined && patch.borders !== prev.borders) this.#redrawSpatial();
+		const projectionChanged = mode.offersProjection && patch.projection !== undefined && patch.projection !== prev.projection;
+		if (projectionChanged && !viewChanged) {
+			this.#holdSelected();
+			this.#refreshSpatial();
+			if (this.#morphAnchor === undefined) this.cameraCtl.camera.queueFrame(mode.fitMove);
+		}
 		if (patch.readAsDocument !== undefined && patch.readAsDocument !== prev.readAsDocument) this.requestUpdate();
 		const zBasisChanged = patch.zBasis !== undefined && patch.zBasis !== prev.zBasis;
 		if (zBasisChanged && this.labelAsZ) this.nodeRebuildPending = true;
@@ -795,9 +807,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const flattenChanged = patch.flatten !== undefined && patch.flatten !== prev.flatten;
 		const groupedChanged = patch.grouped !== undefined && patch.grouped !== prev.grouped;
 		const groupByChanged = patch.groupBy !== undefined && patch.groupBy !== prev.groupBy;
-		const layoutChanged = viewChanged || flattenChanged || groupedChanged || groupByChanged || zBasisChanged;
+		const layoutChanged = viewChanged || projectionChanged || flattenChanged || groupedChanged || groupByChanged || zBasisChanged;
 		const pruneChanged = patch.prune !== undefined && patch.prune !== prev.prune;
-		if (layoutChanged) this.relayout();
+		// A map that is still loading has no place for a record yet, and lays the records out as it arrives.
+		if (layoutChanged && !this.#spatial.awaiting) this.relayout();
 		else if (pruneChanged || nodeLabelsChanged || labelAsZChanged) this.repainter.scheduleData();
 		this.emitSceneChanged();
 	}
@@ -954,6 +967,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// A mark drawn at several places keeps its size as it is focused, since a scale would move each repeat from its day.
 		n.__baseScale = mark.repeats === undefined ? { x: obj.scale.x, y: obj.scale.y } : undefined;
 		n.__k = 1;
+		n.__mostK = undefined; // the next frame limits it, where the view does
 		// A visual built after the focus was applied wears it from the next pass at rest, however late the library builds it.
 		if (this.hoverSubject || this.selectedSubject || this.preview) this.requestFocusAtRest();
 		return obj;
@@ -1049,7 +1063,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const n = this.nodeMap.get(id);
 		if (n === undefined || !isPlaced(n)) return null;
 		const worldPerPx = this.cameraCtl.camera.worldPerPxAt(n);
-		return worldPerPx === null ? null : (2 * markHalfExtent(this.mode.markOf(n), n).ry * (n.__k ?? 1)) / worldPerPx;
+		return worldPerPx === null ? null : (2 * markHalfExtent(this.mode.markOf(n), n).ry * drawnK(n)) / worldPerPx;
 	}
 
 	/** Returns the node an edge's end `end` names: the node the library holds the edge to, which until the library applies a feed is the
@@ -1329,6 +1343,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#parts.frame.add("compass", () => this.drawCompass(), 2);
 		this.#parts.frame.add("retarget-magnify", () => this.focusCtl.retargetMagnify(), 15);
 		this.#parts.frame.add("magnify", () => this.focusCtl.updateMagnify(), EVERY_FRAME);
+		this.#parts.frame.add("limit-labels", () => this.focusCtl.limitLabels(), EVERY_FRAME);
 		this.#parts.frame.add("light", () => this.#parts.light.update(), EVERY_FRAME);
 
 		this.#parts.frame.add(
@@ -1343,6 +1358,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			"layout-tween",
 			() => {
 				this.layoutTween.update();
+				this.#moveSpatial();
 				this.#applyMorphAnchor();
 			},
 			EVERY_FRAME,
@@ -1437,6 +1453,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			forces: this.mode.forces,
 			offersGrouping: this.mode.offersGrouping,
 			offersBorders: this.mode.surface !== undefined,
+			offersProjection: this.mode.offersProjection,
 			paintOptions: availablePaints(this.model.visibleQuads, (predicate, graph) => catalog().relationOf(predicate, graph), this.model.taskStates),
 			counts: { nodes: this.nodeMap.size - references, references, edges: links.length, relTypes, asGroups: this.pipeline.asGroups.size, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
@@ -1741,7 +1758,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Every mark the scene draws: each placed node's place, and what its mark draws about that place at the size the focus puts
 	 *  on it now. */
 	private drawnMarks(): TDrawnMark[] {
-		return [...this.nodeMap.values()].flatMap((n) => (isPlaced(n) ? [{ at: { x: n.x, y: n.y, z: n.z }, extent: scaledExtent(this.mode.extentOf(n), n.__k ?? 1) }] : []));
+		return [...this.nodeMap.values()].flatMap((n) => (isPlaced(n) ? [{ at: { x: n.x, y: n.y, z: n.z }, extent: scaledExtent(this.mode.extentOf(n), drawnK(n)) }] : []));
 	}
 
 	/** Draws the search's virtual node clear of the marks the picture draws, where its found nodes stand now. A found node outside
@@ -1781,7 +1798,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  a pan or an orbit the moment the layout came to rest. */
 	private onLayoutSettled(): void {
 		this.#refreshSpatial();
-		if (this.#morphAnchor !== undefined && !this.#spatial.awaiting) {
+		if (this.#morphAnchor !== undefined && !this.#arranging) {
 			this.#applyMorphAnchor(true);
 			this.#morphAnchor = undefined;
 		}
@@ -1805,6 +1822,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Draws the map or the globe again over the places its records hold, and states it again in the reading. */
 	#redrawSpatial(): void {
 		if (this.#refreshSpatial() !== undefined) this.#reading?.draw({ nodes: [...this.nodeMap.values()], links: this.currentLinks });
+	}
+
+	/** Takes the pixel of the selected record, which stays there while the records and the world beneath them move. A record outside
+	 *  the canvas has no pixel to keep, so the new view is framed as it is without a selected record. */
+	#holdSelected(): void {
+		const id = this.selectedSubject;
+		const px = id === null ? null : this.cameraCtl.pixelOf(id);
+		this.#morphAnchor = id === null || px === null ? undefined : { id, px };
 	}
 
 	#ensureSpatial(): void {
@@ -1831,6 +1856,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			catalog: this.#spatialCatalog(),
 			palette: this.palette,
 			borders: this.config.borders,
+			projection: this.config.projection,
 			selectedId: this.selectedSubject,
 			cells: this.#cellCounts,
 			xrPresenting: this.fgRenderer?.xr?.isPresenting === true,
@@ -1842,6 +1868,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return frame;
 	}
 
+	/** Draws the map or the globe as far on its way as the records are on theirs. It waits for a layout to be solved, and arrives at once where none moves a record. */
+	#moveSpatial(): void {
+		const { share } = this.#parts.tween;
+		if (this.#spatial.move(this.repainter.arranging ? 0 : (share ?? 1))) this.#refreshSpatial();
+		if (share !== undefined && this.#spatial.share < 1) this.#apart = Math.max(this.#apart, Math.abs(share - this.#spatial.share));
+	}
+
 	/** Keeps the held record at its pre-transition screen pixel during and at the end of a view switch. */
 	#applyMorphAnchor(record = false): void {
 		const anchor = this.#morphAnchor;
@@ -1851,7 +1884,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.cameraCtl.holdPointAtPixel(node, anchor.px, this.mode.reframe);
 		if (record) {
 			const now = this.pick.project(anchor.id);
-			if (now !== null) recordViewBlip(this, GRAPH_MORPH_BLIP, Math.hypot(now.x - anchor.px.x, now.y - anchor.px.y), { node: anchor.id, to: this.config.viewType });
+			if (now !== null)
+				recordViewBlip(this, GRAPH_MORPH_BLIP, Math.hypot(now.x - anchor.px.x, now.y - anchor.px.y), {
+					node: anchor.id,
+					to: this.config.viewType,
+					projection: this.config.projection,
+					apart: this.#apart,
+				});
 		}
 	}
 

@@ -3,6 +3,7 @@
  * reschedule it requests and the control-bar inputs it emits, with the values each starts from.
  */
 import { ISO_BORDERS, type TBorderChoice } from "./borders.js";
+import { EQUIRECTANGULAR, type TMapProjection } from "./projections.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TUnresolved } from "../../derivations/task-states.js";
@@ -51,6 +52,8 @@ export interface GraphSceneConfig {
 	monochrome: boolean;
 	/** Whose borders a map or a globe draws, or none. */
 	borders: TBorderChoice;
+	/** The projection a flat map is drawn in. */
+	projection: TMapProjection;
 	/** Keep the active (selected) node centred and readable: every selection change and every settle re-frames its
 	 *  local context (the node + its 1-hop neighbours), keeping the user's orbit. */
 	follow: boolean;
@@ -78,6 +81,8 @@ export interface GraphSceneChangedDetail {
 	offersGrouping: boolean;
 	/** Whether the active view draws borders, so a host offers whose. */
 	offersBorders: boolean;
+	/** Whether the active view draws a flat map, so a host offers its projection. */
+	offersProjection: boolean;
 	paintOptions: Array<{ id: string; label: string }>;
 	counts: { nodes: number; references: number; edges: number; relTypes: number; asGroups: number; omitted: TCounted; pruned: number };
 	latestStep: TLatestStep;
@@ -110,6 +115,7 @@ export const DEFAULT_CONFIG: GraphSceneConfig = {
 	edgeLabels: true,
 	monochrome: false,
 	borders: ISO_BORDERS,
+	projection: EQUIRECTANGULAR,
 	follow: false,
 	prune: false,
 	readAsDocument: false,

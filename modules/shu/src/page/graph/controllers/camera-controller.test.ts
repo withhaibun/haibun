@@ -116,7 +116,7 @@ describe("the reader's controls", () => {
 
 describe("a fit", () => {
 	/** Returns a controller that fitted one node at the centre, before a view's `backdrop`, and its camera. The scene draws each node where `project` states. */
-	const fitted = (backdrop: readonly XYZ[], project: ConstructorParameters<typeof CameraController>[0]["project"] = () => null) => {
+	const fitted = (backdrop: readonly XYZ[], project: ConstructorParameters<typeof CameraController>[0]["project"] = () => null, guide: HTMLElement | null = null) => {
 		const [scene, canvas, camera] = [document.createElement("div"), document.createElement("canvas"), new PerspectiveCamera(60, 1, 0.1, 10_000)];
 		scene.innerHTML = "<div camera></div>";
 		const node: FGNode & XYZ = { id: "a", name: "a", type: "Place", x: 0, y: 0, z: 0 };
@@ -144,7 +144,7 @@ describe("a fit", () => {
 			follows: () => false,
 			reducedMotion: () => true,
 			project,
-			guide: () => null,
+			guide: () => guide,
 			refreshPickBounds: nothing,
 			draw: nothing,
 			markDirty: nothing,
@@ -170,6 +170,20 @@ describe("a fit", () => {
 		const map = extentCorners({ x: 0, y: 0, z: 0 }, { x: [-180, 180], y: [-90, 90], z: [0, 0] });
 		expect(farthestAfterFit(map, [])).toBeGreaterThan(1);
 		expect(farthestAfterFit(map, map)).toBeLessThan(1);
+	});
+
+	it("states the pixel of a node that the reading guide covers, and none of a node outside the canvas or behind the camera", () => {
+		const guide = document.createElement("div");
+		guide.setAttribute("data-shown", "");
+		const drawn = (x: number, inFront: boolean) => {
+			const { controller } = fitted([], () => ({ x, y: 0, inFront }), guide);
+			return [controller.pixelOf("a")?.x, controller.shows("a")];
+		};
+		expect([drawn(0, true), drawn(10, true), drawn(0, false)]).toEqual([
+			[0, false],
+			[undefined, false],
+			[undefined, false],
+		]);
 	});
 
 	it("doesn't count a node behind the camera as shown, though its place projects onto the canvas", () => {

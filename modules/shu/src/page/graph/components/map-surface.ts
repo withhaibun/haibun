@@ -4,15 +4,14 @@
  * `spatial-summary.ts`, and `MapOverlay` out of `shu-bundle.js` (0 bytes added to pages without a map) and
  * out of the initial `shu-polymorphic-graph-view.js` entry chunk.
  */
-import { MapOverlay, type MapThree } from "./map-overlay.js";
-import type { Obj3D } from "./enclosure.js";
+import { MapOverlay } from "./map-overlay.js";
 import { resolveSpatialPlacement, unplacedIdsOf, type TSpatialDensityBucket, type TSpatialPlacement } from "../derivations/spatial-placement.js";
 import { buildSpatialSummary, describeSpatialCell, MAX_SUMMARY_CELLS } from "../derivations/spatial-summary.js";
-import { DEFAULT_FLAT_MAP, pickFlatMapShape } from "../derivations/spatial-projection.js";
+import { flatMapOf, pickFlatMapShape } from "../derivations/spatial-projection.js";
 import type { TBorderChoice } from "../domains/borders.js";
 import { attributionOf } from "../derivations/world-lines.js";
 import { extentCorners, type XYZ } from "../domains/graph-types.js";
-import type { ISpatialSurface, TSpatialSurfaceFrame } from "./spatial-surface-host.js";
+import type { ISpatialSurface, TSpatialSurfaceFrame, TSurfaceParts } from "./spatial-surface-host.js";
 
 /** One density cell prepared for `axisLegend`: its rounded coordinates, its count of records, and the loaded records it holds. */
 export type TMapLegendCell = { readonly cell: string; readonly label: string; readonly count: number; readonly recordIds: readonly string[] };
@@ -35,12 +34,12 @@ export function mapBackdrop({ map, stationBounds: station }: Pick<TSpatialPlacem
 }
 
 /** Constructs the flat map surface implementing `ISpatialSurface`. */
-export function createMapSurface(deps: { three: () => MapThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void }): ISpatialSurface {
+export function createMapSurface(deps: TSurfaceParts): ISpatialSurface {
 	const overlay = new MapOverlay(deps);
 	let lastPlacement: TSpatialPlacement | undefined;
 	return {
 		refresh(input): TSpatialSurfaceFrame {
-			const placement = resolveSpatialPlacement(input.nodes, input.edges, input.catalog, { map: DEFAULT_FLAT_MAP });
+			const placement = resolveSpatialPlacement(input.nodes, input.edges, input.catalog, { map: flatMapOf(input.projection) });
 			lastPlacement = placement;
 			overlay.draw({
 				palette: input.palette,
@@ -61,9 +60,7 @@ export function createMapSurface(deps: { three: () => MapThree | undefined; pare
 		},
 		pickShape: (worldX, worldY) => (lastPlacement === undefined ? undefined : pickFlatMapShape(worldX, worldY, lastPlacement.shapes, lastPlacement.map)),
 		labels: () => overlay.labels(),
-		clear: () => {
-			lastPlacement = undefined;
-			overlay.clear();
-		},
+		leave: () => overlay.leave(),
+		clear: () => overlay.clear(),
 	};
 }

@@ -1,15 +1,18 @@
 /**
- * Single lazy-loaded host for spatial overlay surfaces (`map` and `globe`).
+ * Single lazy-loaded host for spatial overlay surfaces (`map` and `globe`), and for the basemap they share, which it takes from one to the other.
  * Keeps `d3-geo`, `world-borders.ts`, `spatial-placement.ts`, `globe-projection.ts`, `instanced-marks.ts`, and
  * overlay classes out of `shu-bundle.js` (0 bytes added to pages without a spatial view) and keeps `scene.ts` free
  * of per-surface fields and branches.
  */
 import { loadedOnFirstUse } from "../../controllers/element-controller.js";
 import type { TBorderChoice } from "../domains/borders.js";
+import type { TMapProjection } from "../domains/projections.js";
 import type { LabelVisual, TQuat4, XYZ } from "../domains/graph-types.js";
 import type { TCellCount, TSpatialSurfaceKind } from "../domains/scene-mode.js";
 import type { TSpatialCatalog, TSpatialEdgeInput, TSpatialNodeInput } from "../derivations/spatial-placement.js";
+import type { Basemap } from "./basemap.js";
 import type { Obj3D } from "./enclosure.js";
+import type { TMarkLight } from "./fading-marks.js";
 import type { TMapLegendData } from "./map-surface.js";
 import type { GlobeThree } from "./globe-overlay.js";
 import type { TScenePalette } from "./scene-theme.js";
@@ -21,6 +24,7 @@ export type TSpatialSurfaceDrawInput = {
 	readonly catalog: TSpatialCatalog;
 	readonly palette: TScenePalette;
 	readonly borders: TBorderChoice;
+	readonly projection: TMapProjection;
 	readonly selectedId: string | null;
 	/** The store's count of each cell. Without it, a surface counts the records the page has loaded. */
 	readonly cells?: readonly TCellCount[];
@@ -45,23 +49,45 @@ export type TSpatialSurfaceFrame = {
 export interface ISpatialSurface {
 	refresh(input: TSpatialSurfaceDrawInput): TSpatialSurfaceFrame;
 	pickShape?(worldX: number, worldY: number): string | undefined;
-	labels(): LabelVisual[];
+	labels(): readonly LabelVisual[];
+	/** Turns the surface's marks as its basemap is turned. */
+	turn?(): void;
+	/** Lets the surface's marks go out. */
+	leave(): void;
+	/** Releases the surface's marks at once. */
 	clear(): void;
 }
 
+/** What the host does with the basemap that its surfaces draw. */
+export type TGround = Pick<Basemap, "move" | "share" | "turning" | "leave" | "clear">;
+
 /** Dependencies passed to construct a lazy spatial surface. */
-export type TSpatialSurfaceDeps = { readonly three: () => GlobeThree | undefined; readonly parent: () => Obj3D | undefined; readonly laidOut: () => void };
+export type TSpatialSurfaceDeps = {
+	readonly light: TMarkLight;
+	readonly three: () => GlobeThree | undefined;
+	readonly parent: () => Obj3D | undefined;
+	readonly laidOut: () => void;
+};
+/** What a surface draws with, the scene's one basemap among them. */
+export type TSurfaceParts = TSpatialSurfaceDeps & { readonly basemap: Basemap };
 
-type TSurfaceLoader = () => Promise<ISpatialSurface>;
+type TSurfaceLoader = () => Promise<{ readonly surface: ISpatialSurface; readonly ground: TGround }>;
 
+const loadBasemap = loadedOnFirstUse(() => import("./basemap.js"));
 const loadMapSurface = loadedOnFirstUse(() => import("./map-surface.js"));
 const loadGlobeSurface = loadedOnFirstUse(() => import("./globe-surface.js"));
 
 /** Default loaders importing each surface chunk only when first activated. */
 export function defaultSurfaceLoaders(deps: TSpatialSurfaceDeps): Readonly<Record<TSpatialSurfaceKind, TSurfaceLoader>> {
+	let shared: Basemap | undefined;
+	const over = async (create: Promise<(parts: TSurfaceParts) => ISpatialSurface>): ReturnType<TSurfaceLoader> => {
+		const [{ Basemap }, createSurface] = await Promise.all([loadBasemap(), create]);
+		const basemap = (shared ??= new Basemap(deps.light));
+		return { surface: createSurface({ ...deps, basemap }), ground: basemap };
+	};
 	return {
-		map: () => loadMapSurface().then(({ createMapSurface }) => createMapSurface(deps)),
-		globe: () => loadGlobeSurface().then(({ createGlobeSurface }) => createGlobeSurface(deps)),
+		map: () => over(loadMapSurface().then(({ createMapSurface }) => createMapSurface)),
+		globe: () => over(loadGlobeSurface().then(({ createGlobeSurface }) => createGlobeSurface)),
 	};
 }
 
@@ -74,6 +100,7 @@ export class SpatialSurfaceHost {
 	#surfaces: Partial<Record<TSpatialSurfaceKind, ISpatialSurface>> = {};
 	#loading: Partial<Record<TSpatialSurfaceKind, Promise<void>>> = {};
 	#frame: TSpatialSurfaceFrame | undefined;
+	#ground: TGround | undefined;
 
 	constructor(
 		private readonly loaders: Readonly<Record<TSpatialSurfaceKind, TSurfaceLoader>>,
@@ -100,19 +127,21 @@ export class SpatialSurfaceHost {
 		return this.#frame?.summary;
 	}
 
-	/** Activates `kind` (or deactivates all spatial surfaces when `undefined`), clearing any prior surface on change. */
+	/** Activates `kind`, or no surface when it's `undefined`. The marks of the surface before go out. The basemap stays for the next surface, and goes out where there is none. */
 	activate(kind: TSpatialSurfaceKind | undefined, onLoaded: () => void): void {
 		const prev = this.#activeKind;
 		if (prev !== undefined && prev !== kind) {
-			this.#surfaces[prev]?.clear();
+			this.#surfaces[prev]?.leave();
+			if (kind === undefined) this.#ground?.leave();
 			this.#frame = undefined;
 		}
 		this.#activeKind = kind;
 		if (kind === undefined) return;
 		if (this.#surfaces[kind] !== undefined || this.#loading[kind] !== undefined) return;
 		this.#loading[kind] = this.loaders[kind]()
-			.then((surface) => {
+			.then(({ surface, ground }) => {
 				this.#surfaces[kind] = surface;
+				this.#ground = ground;
 				if (this.#activeKind === kind) onLoaded();
 			}, this.onError)
 			.finally(() => {
@@ -139,14 +168,32 @@ export class SpatialSurfaceHost {
 	}
 
 	/** Returns WebGL labels from the active surface so the scene billboards them toward the camera/headset. */
-	labels(): LabelVisual[] {
+	labels(): readonly LabelVisual[] {
 		const kind = this.#activeKind;
 		return kind === undefined ? [] : (this.#surfaces[kind]?.labels() ?? []);
 	}
 
-	/** Clears all loaded surfaces and frame state. */
+	/** Draws the basemap at `share` of its way from the surface it was drawn on. Returns whether it arrives, after which the active surface's marks have their places. */
+	move(share: number): boolean {
+		const arrives = this.#ground?.move(share) ?? false;
+		if (this.#activeKind !== undefined) this.#surfaces[this.#activeKind]?.turn?.();
+		return arrives;
+	}
+
+	/** How much of its way the basemap has come. */
+	get share(): number {
+		return this.#ground?.share ?? 1;
+	}
+
+	/** The path of a record on a globe that turns, from its place as the turn starts, or undefined where none turns. */
+	get turning(): TGround["turning"] {
+		return this.#ground?.turning;
+	}
+
+	/** Clears all loaded surfaces, the basemap and frame state. */
 	clear(): void {
 		for (const surface of Object.values(this.#surfaces)) surface.clear();
+		this.#ground?.clear();
 		this.#frame = undefined;
 	}
 }

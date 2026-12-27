@@ -25,6 +25,8 @@ const ORBIT_ROTATE = 0;
 const ORBIT_DOLLY = 1;
 const ORBIT_PAN = 2;
 
+const within = (at: TClientPoint, r: TRect): boolean => at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;
+
 /** The a-scene slice the controls attach to: its camera, its renderer's canvas, and the camera and rig entities. */
 type TControlsScene = HTMLElement & { camera?: TSceneCamera; renderer?: { domElement: HTMLCanvasElement } };
 /** An A-Frame entity, which sets one property of a component it carries. */
@@ -339,10 +341,14 @@ export class CameraController {
 		const [canvas, covers] = [this.deps.world.canvas?.getBoundingClientRect(), this.covers()];
 		return (id) => {
 			const at = this.deps.project(id);
-			if (!at || !canvas) return true;
-			const within = (r: TRect) => at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;
-			return at.inFront && within(canvas) && !covers.some(within);
+			return !at || !canvas || (at.inFront && within(at, canvas) && !covers.some((cover) => within(at, cover)));
 		};
+	}
+
+	/** Returns the pixel the canvas draws a node at, also where something covers it, or null where the node is outside the canvas or isn't placed. */
+	pixelOf(id: string): TClientPoint | null {
+		const [at, canvas] = [this.deps.project(id), this.deps.world.canvas?.getBoundingClientRect()];
+		return at !== null && canvas !== undefined && at.inFront && within(at, canvas) ? at : null;
 	}
 
 	/** What covers the canvas: the reading guide while it shows, and every overlay on the page that declares it covers the views. */

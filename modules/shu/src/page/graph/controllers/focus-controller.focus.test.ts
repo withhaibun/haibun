@@ -10,16 +10,21 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PolymorphicFocus, type FocusDeps } from "./focus-controller.js";
 import { LightTween } from "../machines/light-tween.js";
 import type { TGraphPreview } from "../derivations/focus-policy.js";
-import { READABLE_LABEL_PX } from "../derivations/readable-labels.js";
+import { LARGEST_LABEL_PX, READABLE_LABEL_PX } from "../derivations/readable-labels.js";
 import type { FGLink, FGNode, LabelVisual, NodeVisual, TEdgeVisual } from "../domains/graph-types.js";
 
 const TIERS = { full: 1, dimmed: 0.15, resting: 0.6 };
 /** A hover pop past this reads as huge rather than readable. */
 const HOVER_POP_MAX = 2.6;
 
+/** Takes a mark's scale as the scene's own object does. */
+function scaleSet(this: { x: number; y: number }, x: number, y: number): void {
+	Object.assign(this, { x, y });
+}
+
 const visual = (): NodeVisual => {
 	const v = {
-		object: { renderOrder: 0, scale: { set: () => undefined } } as never,
+		object: { renderOrder: 0, scale: { x: 1, y: 1, set: scaleSet } } as never,
 		pickTarget: {} as never,
 		hasHighlight: false,
 		layingOut: false,
@@ -48,7 +53,7 @@ const labelVisual = (text: string): LabelVisual => ({
 beforeAll(() => vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null));
 
 /** Messages linked as a mailbox links them: b replies to a, c references a, d references e. */
-function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean; eases?: boolean } = {}) {
+function mailbox(over: { limitsLabels?: boolean; worldPerPx?: number; edgeLabels?: boolean; eases?: boolean } = {}) {
 	const node = (id: string, type: string, x: number): FGNode => ({ id, name: id, type, x, y: x / 2, z: 0, __k: 1, __baseScale: { x: 1, y: 1 }, __visual: visual() });
 	const nodes = [node("a", "Email", 0), node("b", "Email", 40), node("c", "Email", -40), node("d", "Email", 80), node("e", "Email", -80), node("p", "Person", 120)];
 	const links: FGLink[] = [
@@ -63,6 +68,7 @@ function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean; eases?: bool
 		hidden: [] as string[],
 		edgeLabels: over.edgeLabels === undefined ? true : over.edgeLabels,
 		worldPerPx: over.worldPerPx ?? 1,
+		limitsLabels: over.limitsLabels === true,
 	};
 	const time = { now: 0 };
 	const light = new LightTween(
@@ -88,6 +94,7 @@ function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean; eases?: bool
 		edgeLineColor: () => "#888888",
 		edgeLabelColor: () => "#555555",
 		edgeLabels: () => state.edgeLabels,
+		limitsLabels: () => state.limitsLabels,
 		focusTextPx: () => 13,
 		drawnLabels: () => ({
 			canvas: { left: -1000, top: -1000, width: 2000, height: 2000 },
@@ -261,6 +268,29 @@ describe("the labels a resting picture enlarges", () => {
 		state.hovered = null;
 		focus.applyFocus();
 		expect(byId("a").__k).toBe(rested);
+	});
+});
+
+describe("the labels over a map", () => {
+	it("grow to a greatest height as the reader zooms in, focused or not, and keep their natural size below it and in a view without a map", () => {
+		const { focus, state, byId } = mailbox({ worldPerPx: 1, limitsLabels: true });
+		const drawnPx = (id: string): number => (3 * (byId(id).__visual?.object.scale.x ?? Number.NaN)) / state.worldPerPx;
+		const zoomTo = (worldPerPx: number): void => {
+			state.worldPerPx = worldPerPx;
+			focus.retargetMagnify();
+			focus.limitLabels();
+		};
+		focus.applyFocus();
+		zoomTo(0.25);
+		expect(drawnPx("b"), "its natural size is within the limit").toBeCloseTo(12);
+		zoomTo(0.01);
+		state.hovered = "a";
+		focus.applyFocus();
+		focus.limitLabels();
+		expect([drawnPx("a"), drawnPx("b")].map((px) => px.toFixed(3))).toEqual([LARGEST_LABEL_PX, LARGEST_LABEL_PX].map((px) => px.toFixed(3)));
+		state.limitsLabels = false;
+		focus.limitLabels();
+		expect(drawnPx("b")).toBeCloseTo(300);
 	});
 });
 

@@ -1,25 +1,47 @@
 /**
- * Pure `d3-geo` flat map projection (equirectangular), line/polygon streaming collectors, and graticule.
+ * The flat map's projections, by `d3-geo`: where a position lies on the map, and the lines, rings and polygons of a region on it.
  */
-import { geoArea, geoContains, geoEquirectangular, geoGraticule10, geoPath, type GeoContext, type GeoPermissibleObjects, type GeoProjection } from "d3-geo";
+import { geoArea, geoContains, geoEqualEarth, geoEquirectangular, geoMercator, geoPath, type GeoContext, type GeoPermissibleObjects, type GeoProjection } from "d3-geo";
+import { EQUAL_EARTH, EQUIRECTANGULAR, MERCATOR, type TMapProjection } from "../domains/projections.js";
 import { pointInPlanarRing } from "./spatial-geometry.js";
 
-/** Dimensions for the equirectangular flat map plane (in world units centred at `(0, 0, 0)`). */
-export type TFlatMapOptions = { readonly width: number; readonly height: number };
+/** A flat map centred at `(0, 0, 0)`, `width` by `height` world units, with north up. `scale` is the one its projection takes. It reaches as far north and south as `maxLatitude`. */
+export type TFlatMap = { readonly projection: TMapProjection; readonly scale: number; readonly width: number; readonly height: number; readonly maxLatitude: number };
 
-export const DEFAULT_FLAT_MAP: TFlatMapOptions = { width: 360, height: 180 };
+/** The width of a flat map, a world unit to a degree of the equator. */
+const MAP_WIDTH = 360;
+/** The latitude at which a Mercator map of the world is as high as it is wide (https://epsg.io/3857). */
+const MERCATOR_MAX_LATITUDE = (Math.atan(Math.sinh(Math.PI)) * 180) / Math.PI;
+const PROJECTIONS = {
+	[EQUIRECTANGULAR]: { of: geoEquirectangular, maxLatitude: 90 },
+	[EQUAL_EARTH]: { of: geoEqualEarth, maxLatitude: 90 },
+	[MERCATOR]: { of: geoMercator, maxLatitude: MERCATOR_MAX_LATITUDE },
+} as const satisfies Record<TMapProjection, unknown>;
 
-/** Builds a `d3-geo` equirectangular projection mapped into centred world coordinates `[-width/2, width/2] × [-height/2, height/2]` with `+y` north. */
-export function buildFlatMapProjection(options: TFlatMapOptions = DEFAULT_FLAT_MAP): GeoProjection {
-	const scale = options.width / (2 * Math.PI);
-	// d3-geo projects with +y pointing south (SVG convention); y is flipped in projectFlatMap and collectors so +y is north.
-	return geoEquirectangular().scale(scale).translate([0, 0]).precision(0.5);
+/** Returns `projection` at `scale`, centred at the origin. */
+const scaled = (projection: TMapProjection, scale: number): GeoProjection => PROJECTIONS[projection].of().scale(scale).translate([0, 0]).precision(0.5);
+/** Returns how far from the centre `projection` at a scale of 1 draws a position. */
+const reach = (projection: TMapProjection, at: [number, number]): [number, number] => {
+	const [x, y] = scaled(projection, 1)(at) ?? [Number.NaN, Number.NaN];
+	return [Math.abs(x), Math.abs(y)];
+};
+
+/** Returns the flat map of the world in `projection`. */
+export function flatMapOf(projection: TMapProjection): TFlatMap {
+	const { maxLatitude } = PROJECTIONS[projection];
+	const scale = MAP_WIDTH / (2 * reach(projection, [180, 0])[0]);
+	return { projection, scale, width: MAP_WIDTH, height: 2 * scale * reach(projection, [0, maxLatitude])[1], maxLatitude };
 }
 
-/** Projects a WGS84 `(latitude, longitude)` point onto the flat map plane (`+x` east, `+y` north), or returns `undefined` when out of range. */
-export function projectFlatMap(latitude: number, longitude: number, options: TFlatMapOptions = DEFAULT_FLAT_MAP): { readonly x: number; readonly y: number } | undefined {
-	if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return undefined;
-	const raw = buildFlatMapProjection(options)([longitude, latitude]);
+export const DEFAULT_FLAT_MAP: TFlatMap = flatMapOf(EQUIRECTANGULAR);
+
+/** Returns the `d3-geo` projection of `map`, whose y points south. The functions below turn it, so y points north. */
+export const buildFlatMapProjection = ({ projection, scale }: TFlatMap = DEFAULT_FLAT_MAP): GeoProjection => scaled(projection, scale);
+
+/** Projects a WGS84 `(latitude, longitude)` point onto the flat map plane (`+x` east, `+y` north), or returns `undefined` where the map doesn't reach. */
+export function projectFlatMap(latitude: number, longitude: number, map: TFlatMap = DEFAULT_FLAT_MAP): { readonly x: number; readonly y: number } | undefined {
+	if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > map.maxLatitude || longitude < -180 || longitude > 180) return undefined;
+	const raw = buildFlatMapProjection(map)([longitude, latitude]);
 	if (raw === null) return undefined;
 	const [px, py] = raw;
 	const x = px === 0 ? 0 : px;
@@ -102,15 +124,6 @@ export function collectGeoJsonRings(geojson: GeoPermissibleObjects, projection: 
 	return rings;
 }
 
-/** Projects a `d3-geo` 10° graticule and map frame into flat `THREE.LineSegments` XYZ vertices. */
-export function flatMapGraticuleSegments(options: TFlatMapOptions = DEFAULT_FLAT_MAP): number[] {
-	const lines = collectGeoJsonSegments(geoGraticule10(), buildFlatMapProjection(options));
-	const hw = options.width / 2;
-	const hh = options.height / 2;
-	lines.push(-hw, -hh, 0, hw, -hh, 0, hw, -hh, 0, hw, hh, 0, hw, hh, 0, -hw, hh, 0, -hw, hh, 0, -hw, -hh, 0);
-	return lines;
-}
-
 /** One projected polygon ring group with its holes kept separate from its outer boundary. */
 export type TProjectedPolygon = { readonly outer: [number, number][]; readonly holes: [number, number][][] };
 
@@ -165,10 +178,10 @@ export function pickFlatMapShape(
 	worldX: number,
 	worldY: number,
 	shapes: readonly { readonly id: string; readonly geojson: GeoPermissibleObjects }[],
-	options: TFlatMapOptions = DEFAULT_FLAT_MAP,
+	map: TFlatMap = DEFAULT_FLAT_MAP,
 ): string | undefined {
 	if (shapes.length === 0) return undefined;
-	const inverted = buildFlatMapProjection(options).invert?.([worldX, -worldY]);
+	const inverted = buildFlatMapProjection(map).invert?.([worldX, -worldY]);
 	if (inverted === null || inverted === undefined) return undefined;
 	const [lon, lat] = inverted;
 	if (!Number.isFinite(lon) || !Number.isFinite(lat) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return undefined;

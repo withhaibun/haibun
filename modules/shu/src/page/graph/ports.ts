@@ -8,7 +8,7 @@ import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js
 import type { Vec3 } from "./components/enclosure.js";
 import type { TIntervalInput, TIntervalModel } from "./derivations/interval-model.js";
 import type { NodeMark } from "./domains/graph-scene.js";
-import type { FGLink, FGNode, TAxis, TEdgeRoute, TExtent, XYZ } from "./domains/graph-types.js";
+import type { FGLink, FGNode, TEdgeRoute, TExtent, XYZ } from "./domains/graph-types.js";
 import type { TAxisLegend, TBarDrop, TModePlace, TSpatialSurfaceKind, TViewForces } from "./domains/scene-mode.js";
 import type { FrameMove, ReframeMode } from "./domains/views.js";
 import type { TScreenAxes } from "./machines/camera.js";
@@ -28,9 +28,6 @@ export type TGraphRenderer = {
 /** What each layout of the graph decides. The scene holds the drawing and one mode (`components/scene-mode.ts`), and asks the mode. */
 // C-DECISION: a mode doesn't state which layout it is, so nothing that holds one can test it. What differs between layouts is a member here.
 export interface ISceneMode {
-	/** The axes the mode places a node along, by the layout's forces or by its own place for the node, which a change of layout glides along. The
-	 *  data places a node along an axis the list leaves out, as the recorded time places it along z, and a change of layout doesn't move it there. */
-	readonly placedAxes: readonly TAxis[];
 	/** Whether each place is computed from the node's own record, so a reader's drop doesn't replace it and a change of layout doesn't shift it. */
 	readonly placesByRecord: boolean;
 	/** Whether the mode draws on the lanes' plane, with time along it, so marks are drawn flat on that plane. */
@@ -47,6 +44,8 @@ export interface ISceneMode {
 	readonly offersGrouping: boolean;
 	/** Kind of lazily loaded spatial overlay surface this mode draws over, if any. */
 	readonly surface: TSpatialSurfaceKind | undefined;
+	/** Whether the mode draws the world flat, in the projection that the reader chooses. */
+	readonly offersProjection: boolean;
 	/** The layout options the mode settles over the reader's, stated once so every reader of the options agrees. */
 	readonly forces: TViewForces;
 	/** The camera's aim as the reader enters the view. */

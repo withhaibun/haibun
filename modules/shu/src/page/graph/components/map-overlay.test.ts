@@ -4,9 +4,11 @@ import { ISO_BORDERS, NO_BORDERS } from "../domains/borders.js";
 import { attributionOf } from "../derivations/world-lines.js";
 import { parseWktGeometry } from "../derivations/spatial-geometry.js";
 import { INITIAL_PALETTE } from "./scene-theme.js";
-import type { Obj3D } from "./enclosure.js";
-import { stubUndrawnCanvas, UndrawnTexture } from "../../../test/undrawn-canvas.js";
-import { MapOverlay, type MapThree } from "./map-overlay.js";
+import { stubUndrawnCanvas } from "../../../test/undrawn-canvas.js";
+import { worldParts } from "./world-parts.test-fake.js";
+import { DEFAULT_FLAT_MAP } from "../derivations/spatial-projection.js";
+import { Mesh, ShapeGeometry } from "three";
+import { MapOverlay } from "./map-overlay.js";
 
 stubUndrawnCanvas();
 
@@ -31,95 +33,12 @@ vi.mock("troika-three-text", () => ({
 	},
 }));
 
-function fakeThree(): { three: MapThree; root: { children: unknown[]; add(c: unknown): void; remove(c: unknown): void } } {
-	class Obj {
-		name = "";
-		children: Obj[] = [];
-		parent?: Obj;
-		position = { set: () => undefined };
-		rotation = { set: () => undefined };
-		scale = { set: () => undefined };
-		quaternion = { copy: () => undefined };
-		raycast?: () => void;
-		renderOrder = 0;
-		add(child: Obj) {
-			child.parent = this;
-			this.children.push(child);
-		}
-		remove(child: Obj) {
-			this.children = this.children.filter((c) => c !== child);
-		}
-		traverse(fn: (o: Obj) => void) {
-			fn(this);
-			for (const c of this.children) c.traverse(fn);
-		}
-	}
-	const root = new Obj();
-	const noop = (): undefined => undefined;
-	const three: MapThree = {
-		Group: Obj as unknown as MapThree["Group"],
-		Mesh: class extends Obj {
-			constructor(
-				public geometry: unknown,
-				public material: unknown,
-			) {
-				super();
-			}
-		} as unknown as MapThree["Mesh"],
-		LineSegments: class extends Obj {
-			constructor(
-				public geometry: unknown,
-				public material: unknown,
-			) {
-				super();
-			}
-		} as unknown as MapThree["LineSegments"],
-		LineBasicMaterial: class {
-			dispose = noop;
-		} as unknown as MapThree["LineBasicMaterial"],
-		MeshBasicMaterial: class {
-			dispose = noop;
-		} as unknown as MapThree["MeshBasicMaterial"],
-		CanvasTexture: UndrawnTexture,
-		PlaneGeometry: class {
-			dispose = noop;
-		} as unknown as MapThree["PlaneGeometry"],
-		EdgesGeometry: class {
-			dispose = noop;
-		} as unknown as MapThree["EdgesGeometry"],
-		BoxGeometry: class {
-			dispose = noop;
-		} as unknown as MapThree["BoxGeometry"],
-		BufferGeometry: class {
-			setAttribute = noop;
-			dispose = noop;
-		} as unknown as MapThree["BufferGeometry"],
-		Float32BufferAttribute: class {} as unknown as MapThree["Float32BufferAttribute"],
-		Path: class {
-			moveTo = noop;
-			lineTo = noop;
-			closePath = noop;
-		},
-		Shape: class {
-			holes: Array<{ moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; closePath?(): void }> = [];
-			moveTo = noop;
-			lineTo = noop;
-			closePath = noop;
-		},
-		ShapeGeometry: class {
-			constructor(public shapes: readonly unknown[]) {}
-			dispose = noop;
-		},
-		DoubleSide: 2,
-	};
-	return { three, root };
-}
-
 describe("MapOverlay", () => {
 	it("draws borders, graticule, polygon regions, attribution, and outOfPicture station label", () => {
-		const { three, root } = fakeThree();
-		const overlay = new MapOverlay({ three: () => three, parent: () => root as unknown as Obj3D, laidOut: () => undefined });
+		const parts = worldParts();
+		const overlay = new MapOverlay(parts);
 		overlay.draw({
+			map: DEFAULT_FLAT_MAP,
 			palette: INITIAL_PALETTE,
 			borders: ISO_BORDERS,
 			shapes: [
@@ -151,34 +70,33 @@ describe("MapOverlay", () => {
 		const labels = overlay.labels().map((l) => (l.object as unknown as { text: string }).text);
 		expect(labels.some((t) => t.includes(attributionOf(ISO_BORDERS)))).toBe(true);
 		expect(labels.some((t) => t.includes(READ_STATE.outOfPicture) && t.includes("2"))).toBe(true);
-		const named = (name: string) => root.children.find((child) => (child as { name: string }).name === name) as { children: unknown[] };
-		const [base, borders] = [named("shu-flat-map-base"), named("shu-flat-map-borders")];
-		overlay.draw({ palette: INITIAL_PALETTE, borders: ISO_BORDERS, shapes: [], selectedId: null });
-		expect(root.children).toHaveLength(3);
-		expect(named("shu-flat-map-borders"), "a selection doesn't build the borders again").toBe(borders);
-		overlay.draw({ palette: INITIAL_PALETTE, borders: NO_BORDERS, shapes: [], selectedId: null });
-		expect(root.children).toHaveLength(3);
-		expect(named("shu-flat-map-base"), "a change of borders keeps the coast").toBe(base);
-		expect(base.children, "the water, the graticule and the coast").toHaveLength(3);
-		expect(named("shu-flat-map-borders").children).toEqual([]);
-		overlay.clear();
+		const [ground, borders] = [parts.named("shu-basemap-ground"), parts.named("shu-basemap-borders")];
+		overlay.draw({ map: DEFAULT_FLAT_MAP, palette: INITIAL_PALETTE, borders: ISO_BORDERS, shapes: [], selectedId: null });
+		expect(parts.root.children, "the basemap and the map's marks").toHaveLength(2);
+		expect(parts.named("shu-basemap-borders"), "a selection doesn't build the borders again").toBe(borders);
+		overlay.draw({ map: DEFAULT_FLAT_MAP, palette: INITIAL_PALETTE, borders: NO_BORDERS, shapes: [], selectedId: null });
+		expect(parts.named("shu-basemap-ground"), "a change of borders keeps the coast").toBe(ground);
+		expect(ground.children, "the ground, the water, the graticule and the coast").toHaveLength(4);
+		expect(parts.named("shu-basemap-borders").children).toEqual([]);
+		overlay.leave();
 		expect(overlay.labels()).toHaveLength(0);
-		expect(root.children).toHaveLength(0);
+		expect(parts.root.children, "the basemap stays for the next surface").toEqual([parts.named("shu-basemap")]);
 	});
 
 	it("passes polygon holes as Shape.holes instead of painting a second filled ring", () => {
-		const { three, root } = fakeThree();
-		const overlay = new MapOverlay({ three: () => three, parent: () => root as unknown as Obj3D, laidOut: () => undefined });
+		const parts = worldParts();
+		const overlay = new MapOverlay(parts);
 		const donut = parseWktGeometry("POLYGON((0 0, 40 0, 40 40, 0 40, 0 0),(10 10, 30 10, 30 30, 10 30, 10 10))");
 		if (donut === undefined) throw new Error("expected valid donut polygon");
 		overlay.draw({
+			map: DEFAULT_FLAT_MAP,
 			palette: INITIAL_PALETTE,
 			borders: ISO_BORDERS,
 			shapes: [{ id: "donut", label: "Donut", geojson: donut.geojson, latitude: donut.centroid.latitude, longitude: donut.centroid.longitude, x: 4, y: 20 }],
 		});
-		const dynamic = root.children.at(-1) as { children: Array<{ geometry?: { shapes?: Array<{ holes: unknown[] }> } }> };
-		const fills = dynamic.children.filter((c) => c.geometry !== undefined && "shapes" in c.geometry);
+		const dynamic = parts.named("shu-flat-map");
+		const fills = dynamic.children.flatMap((child) => (child instanceof Mesh && child.geometry instanceof ShapeGeometry ? [child.geometry] : []));
 		expect(fills).toHaveLength(1);
-		expect(fills[0]?.geometry?.shapes?.[0]?.holes).toHaveLength(1);
+		expect([fills[0]?.parameters.shapes].flat()[0]?.holes).toHaveLength(1);
 	});
 });

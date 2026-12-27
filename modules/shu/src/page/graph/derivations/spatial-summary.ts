@@ -7,6 +7,7 @@
 import { cellBoundsOf } from "@haibun/core/lib/records/derivations/spatial-cell.js";
 import { READ_STATE } from "../domains/views.js";
 import type { TBorderChoice } from "../domains/borders.js";
+import { PROJECTION_LABELS } from "../domains/projections.js";
 import { attributionOf } from "./world-lines.js";
 import { unplacedIdsOf, type TSpatialPlacement } from "./spatial-placement.js";
 
@@ -33,7 +34,7 @@ export function buildSpatialSummary(placement: TSpatialPlacement, selectedId: st
 	const placedCount = placement.places.size - unplacedCount;
 	const shapeCount = placement.shapes.length;
 	lines.push(
-		`Flat map: ${placedCount} placed ${placedCount === 1 ? "record" : "records"}${
+		`Flat map (${PROJECTION_LABELS[placement.map.projection]}): ${placedCount} placed ${placedCount === 1 ? "record" : "records"}${
 			shapeCount > 0 ? `, ${shapeCount} ${shapeCount === 1 ? "region" : "regions"}` : ""
 		}, ${unplacedCount} ${READ_STATE.outOfPicture}.`,
 	);

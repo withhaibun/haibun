@@ -15,10 +15,10 @@ import { EFFECT_MS, easeOutBack } from "../domains/effects.js";
 import type { LightTween } from "../machines/light-tween.js";
 import { focusStateFor, opacityFor, isFullContrast, previewLights, previewLightsLink, type FocusState, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { type FGNode, type FGLink, type LabelVisual, type NodeVisual, type TEdgeColor, type XYZ, isPlaced, linkEndId, neighboursOf } from "../domains/graph-types.js";
+import { type FGNode, type FGLink, type LabelVisual, type NodeVisual, type TEdgeColor, type XYZ, drawnK, isPlaced, linkEndId, neighboursOf } from "../domains/graph-types.js";
 import { chipTextHeight } from "../derivations/layout-forces.js";
 import type { TCanvasRect } from "../derivations/project.js";
-import { labelsToEnlarge, READABLE_LABEL_PX, type TDrawnLabel } from "../derivations/readable-labels.js";
+import { LARGEST_LABEL_PX, labelsToEnlarge, READABLE_LABEL_PX, type TDrawnLabel } from "../derivations/readable-labels.js";
 import { FULL_BURN, RESTING_INTENSITY, glowColorAt, pulseAt } from "../derivations/highlight.js";
 /** The magnify multiplier of a chip at its natural size. */
 const NATURAL_K = 1;
@@ -64,6 +64,7 @@ export type FocusDeps = {
 	edgeLineColor: () => string; // resting line colour
 	edgeLabelColor: () => string; // resting edge-label colour
 	edgeLabels: () => boolean; // whether edge predicate labels are drawn on screen
+	limitsLabels: () => boolean; // whether the view draws its labels no larger than LARGEST_LABEL_PX, since they stand over a map
 	focusTextPx: () => number; // the on-screen target size the focus chip pops to
 	/** The labels the picture draws, and the canvas it draws them on: undefined where it draws none a reader would enlarge, or can't measure them yet. */
 	drawnLabels: () => { labels: TDrawnLabel[]; canvas: TCanvasRect } | undefined;
@@ -277,6 +278,24 @@ export class PolymorphicFocus {
 		return this.reaim(new Set([...was, ...this.enlarged]));
 	}
 
+	/** Holds each mark to the size at which its label's text is LARGEST_LABEL_PX high, from where the camera stands now, where the view limits its labels. */
+	limitLabels(): void {
+		const limits = this.deps.limitsLabels();
+		for (const n of this.deps.nodeMap().values()) {
+			const worldPerPx = limits && isPlaced(n) ? this.deps.worldPerPxAt(n) : null;
+			const most = worldPerPx === null ? undefined : (LARGEST_LABEL_PX * worldPerPx) / chipTextHeight(n);
+			if (most === n.__mostK) continue;
+			n.__mostK = most;
+			this.drawSize(n);
+		}
+	}
+
+	/** Draws the mark of `n` at its size now. */
+	private drawSize(n: FGNode): void {
+		const [mark, built, k] = [n.__visual?.object, n.__baseScale, drawnK(n)];
+		if (mark && built) mark.scale.set(built.x * k, built.y * k, 1);
+	}
+
 	/** Re-aims the enlarged labels and the focus chip as the camera moves, so "readable" holds while zooming. Sampled from the rAF tick. */
 	retargetMagnify(): void {
 		const { focus } = this;
@@ -313,7 +332,7 @@ export class PolymorphicFocus {
 			// once, in the frame that draws the change.
 			this.magnifyAnims.delete(n);
 			n.__k = to;
-			sprite.scale.set(n.__baseScale.x * to, n.__baseScale.y * to, 1);
+			this.drawSize(n);
 			return true;
 		}
 		this.magnifyAnims.set(n, { from: current, to, start: this.deps.now() });
@@ -375,9 +394,7 @@ export class PolymorphicFocus {
 		const now = this.deps.now();
 		const decorates = this.deps.decorates();
 		for (const [n, a] of this.magnifyAnims) {
-			const sprite = n.__visual?.object;
-			const base = n.__baseScale;
-			if (!sprite || !base) {
+			if (!n.__visual?.object || !n.__baseScale) {
 				// A grow-in is seeded before the lib builds the sprite, wait briefly; drop only if it never appears.
 				if (now - a.start > 2000) this.magnifyAnims.delete(n);
 				continue;
@@ -386,7 +403,7 @@ export class PolymorphicFocus {
 			let k = a.from + (a.to - a.from) * easeOutBack(t);
 			if (a.pulse) k += PULSE_AMP * Math.sin(Math.PI * t); // up and back, acknowledgement without a resize
 			n.__k = k;
-			sprite.scale.set(base.x * k, base.y * k, 1);
+			this.drawSize(n);
 			if (t >= 1) {
 				n.__k = a.to;
 				this.magnifyAnims.delete(n);

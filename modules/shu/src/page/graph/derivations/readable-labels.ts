@@ -11,6 +11,8 @@ import { boxesMeet, boxHolds, boxWithin, canvasBox, type TCanvasRect, type TClie
 
 /** The least height in px a label's text is read at. */
 export const READABLE_LABEL_PX = 11;
+/** The greatest height in px a label's text is drawn at over a map or a globe, so a reader who zooms in sees what lies beneath the labels. */
+export const LARGEST_LABEL_PX = 16;
 
 /** A node's label as the picture draws it at its natural size: the group its node is drawn in, how many links the node holds, the height of its
  *  text, the node's own pixel, and how far its mark reaches from that pixel. */

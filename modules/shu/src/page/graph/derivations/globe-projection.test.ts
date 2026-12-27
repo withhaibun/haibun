@@ -5,13 +5,12 @@ import {
 	collectGlobeGeoJsonSegments,
 	DEFAULT_GLOBE_RADIUS,
 	globeCellColumnTransform,
-	globeGraticuleSegments,
 	globeGreatCircleArcSegments,
 	latLonToSphere,
 	quaternionFacingLatLon,
 	quaternionFromUpTo,
+	turnBetween,
 } from "./globe-projection.js";
-import { coastline } from "./world-lines.js";
 
 describe("globe-projection", () => {
 	it("places WGS84 points on the sphere radius across hemispheres and the antimeridian", () => {
@@ -86,17 +85,18 @@ describe("globe-projection", () => {
 		expect(highest(180)).toBeCloseTo(125, 6);
 	});
 
-	it("projects the coastline and graticule as finite spherical line segments", () => {
-		const borders = collectGlobeGeoJsonSegments(coastline(), 100.1);
-		const grat = globeGraticuleSegments(100);
-		expect(borders.length).toBeGreaterThan(1000);
-		expect(grat.length).toBeGreaterThan(100);
-		expect(borders.length % 6).toBe(0);
-		expect(grat.length % 6).toBe(0);
-		for (let i = 0; i < 600; i += 3) {
-			const r = Math.hypot(borders[i] ?? 0, borders[i + 1] ?? 0, borders[i + 2] ?? 0);
-			expect(r).toBeCloseTo(100.1, 2);
-		}
+	it("turns from one record to another by the shortest way, at an even pace", () => {
+		const [toronto, sydney] = [quaternionFacingLatLon(43.6532, -79.3832), quaternionFacingLatLon(-33.8688, 151.2093)];
+		const facing = (share: number, latitude: number, longitude: number) => applyQuaternion(turnBetween(toronto, sydney, share), latLonToSphere(latitude, longitude, 1));
+		expect(facing(0, 43.6532, -79.3832).z).toBeCloseTo(1, 6);
+		expect(facing(1, -33.8688, 151.2093).z).toBeCloseTo(1, 6);
+		const parts = [0, 0.25, 0.5, 0.75, 1].map((share) => turnBetween(toronto, sydney, share));
+		const steps = parts.slice(1).map((q, at) => {
+			const p = parts[at] ?? q;
+			return Math.abs(p.x * q.x + p.y * q.y + p.z * q.z + p.w * q.w);
+		});
+		for (const step of steps) expect(step).toBeCloseTo(steps[0] ?? Number.NaN, 9);
+		expect(turnBetween(toronto, toronto, 0.5).w).toBeCloseTo(toronto.w, 9);
 	});
 
 	it("subdivides long region/box edges so every point stays on the sphere surface", () => {

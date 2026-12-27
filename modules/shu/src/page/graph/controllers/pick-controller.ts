@@ -7,7 +7,7 @@
 import { NodeDrag, type NodeDragDeps } from "../machines/node-drag.js";
 import { DRAG_THRESHOLD_PX } from "../../../domains/elements.js";
 import { clientToNdc, ndcToClient, type TClientPoint } from "../derivations/project.js";
-import { isPlaced, type FGLink, type FGNode } from "../domains/graph-types.js";
+import { drawnK, isPlaced, type FGLink, type FGNode } from "../domains/graph-types.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
 import type { RenderContext } from "../components/render-context.js";
 
@@ -37,7 +37,10 @@ export type TPickObject = {
 /** The node side: the engine's position of the node, and its resting size. */
 type TPickNode = { x: number; y: number; z: number; baseScale?: { x: number; y: number } };
 /** The scale the node's mark rests at: as it was built, or as large as the resting picture draws it for its label to be read. */
-const restingScale = ({ __baseScale: built, __restK: k = 1 }: FGNode): TPickNode["baseScale"] => built && { x: built.x * k, y: built.y * k };
+const restingScale = (n: FGNode): TPickNode["baseScale"] => {
+	const k = drawnK(n, n.__restK ?? 1);
+	return n.__baseScale && { x: n.__baseScale.x * k, y: n.__baseScale.y * k };
+};
 /** The render order the node's mark is drawn at. */
 const drawnAt = ({ __visual }: FGNode): number => __visual?.object.renderOrder ?? 0;
 /** A scale to put back after the raycast: the live magnify, replaced by the resting size while picking. */

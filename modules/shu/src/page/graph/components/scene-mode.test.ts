@@ -50,11 +50,6 @@ describe("what each view type declares about its own drawing", () => {
 		expect(VIEW_TYPES.filter((v) => all[v].onLanes)).toEqual(LANES);
 	});
 
-	it("places x and y in every mode, and also z in the flat map and globe so nodes glide onto their surface", () => {
-		const all = modes();
-		for (const v of VIEW_TYPES) expect(all[v].placedAxes).toEqual(v === VIEW.map || v === VIEW.globe ? ["x", "y", "z"] : ["x", "y"]);
-	});
-
 	it("computes each place from the node's record in lane views and the flat map, where neither a drop nor a chosen node moves it", () => {
 		const all = modes();
 		expect(VIEW_TYPES.filter((v) => all[v].placesByRecord)).toEqual(RECORD_PLACED);
@@ -262,7 +257,7 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 		for (const mode of [map, calendar]) {
 			const from = new Map([[task.id, { x: task.x, y: task.y, z: task.z }]]);
 			Object.assign(task, mode.placeOf(task.id));
-			tween.begin(0, from, [task], mode.placedAxes, mode.placesByRecord ? null : task.id);
+			tween.begin(0, from, [task], mode.placesByRecord ? null : task.id);
 			tween.step(200, () => task, false);
 			tween.finish([task], () => false);
 			expect(task).toMatchObject(mode.placeOf(task.id) as XYZ);
@@ -305,24 +300,29 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 			{ id: "toronto", name: "Toronto", type: "Place", isCluster: false, x: 100, y: 20, z: 350 },
 			{ id: "paris", name: "Paris", type: "Place", isCluster: false, x: 200, y: 40, z: 120 },
 		];
-		const from = new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y, z: n.z }]));
+		const from = new Map(nodes.map((n) => [n.id, { x: n.x ?? 0, y: n.y ?? 0, z: n.z ?? 0 }]));
 		for (const n of nodes) {
 			const p = all[VIEW.map].placeOf(n.id);
 			if (p) Object.assign(n, p);
 		}
 		const tween = new LayoutTween(200, (t) => t);
-		tween.begin(0, from, nodes, all[VIEW.map].placedAxes, all[VIEW.map].placesByRecord ? null : "toronto");
+		tween.begin(0, from, nodes, all[VIEW.map].placesByRecord ? null : "toronto");
 		tween.step(200, (id) => nodes.find((n) => n.id === id), false);
 		tween.finish(nodes, () => false);
 		expect(nodes.find((n) => n.id === "paris")).toMatchObject({ x: 2.35, y: 48.86, z: 0 });
 		expect(nodes.find((n) => n.id === "toronto")).toMatchObject({ x: -79.4, y: 43.7, z: 0 });
 
 		// Leaving map back to force restores each record's recorded depth via depthOf.
-		const backFrom = new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y, z: n.z }]));
+		const backFrom = new Map(nodes.map((n) => [n.id, { x: n.x ?? 0, y: n.y ?? 0, z: n.z ?? 0 }]));
 		for (const n of nodes) {
 			n.z = all[VIEW.force].depthOf(n.id, n.id === "toronto" ? 350 : 120);
 		}
-		tween.begin(200, backFrom, nodes, ["x", "y", "z"], null);
+		tween.begin(200, backFrom, nodes, null);
+		tween.step(300, (id) => nodes.find((n) => n.id === id), false);
+		expect(
+			nodes.map((n) => n.z),
+			"halfway back to the depth of each",
+		).toEqual([175, 60]);
 		tween.step(400, (id) => nodes.find((n) => n.id === id), false);
 		tween.finish(nodes, () => false);
 		expect(nodes.find((n) => n.id === "toronto")?.z).toBe(350);
@@ -354,7 +354,7 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 			if (next) Object.assign(n, next);
 		}
 		const tween = new LayoutTween(200, (t) => t);
-		tween.begin(0, from1, nodes, globe1.placedAxes, null);
+		tween.begin(0, from1, nodes, null);
 		tween.step(200, (id) => nodes.find((n) => n.id === id), false);
 		tween.finish(nodes, () => false);
 		expect(nodes.find((n) => n.id === "toronto")?.z).toBeCloseTo(DEFAULT_GLOBE_RADIUS, 4);
@@ -374,7 +374,7 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 			const next = globe2.placeOf(n.id);
 			if (next) Object.assign(n, next);
 		}
-		tween.begin(200, from2, nodes, globe2.placedAxes, null);
+		tween.begin(200, from2, nodes, null);
 		tween.step(400, (id) => nodes.find((n) => n.id === id), false);
 		tween.finish(nodes, () => false);
 		expect(nodes.find((n) => n.id === "tokyo")?.z).toBeCloseTo(DEFAULT_GLOBE_RADIUS, 4);

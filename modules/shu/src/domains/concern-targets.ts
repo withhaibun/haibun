@@ -416,6 +416,7 @@ export const {
 	"graph-unserved": plain("What a graph states it can't draw, where the site it reads doesn't offer the step that reads it"),
 	"polymorphic-main-cam": plain("The graph's camera"),
 	"polymorphic-view-type": plain("The choice of how the graph is drawn"),
+	"polymorphic-projection": plain("The choice of a flat map's projection"),
 	"polymorphic-borders": plain("The choice of the ISO borders or none on a map or a globe"),
 	"polymorphic-flatten": plain("The control that draws the graph flat"),
 	"polymorphic-grouped": plain("The control that groups the graph's nodes"),

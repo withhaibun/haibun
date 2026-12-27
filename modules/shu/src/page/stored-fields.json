@@ -394,6 +394,14 @@
 					"NONE"
 				]
 			},
+			"projection": {
+				"type": "string",
+				"enum": [
+					"equirectangular",
+					"equalEarth",
+					"mercator"
+				]
+			},
 			"pins": {
 				"type": "object",
 				"propertyNames": {
@@ -444,6 +452,7 @@
 			"edgeLabels",
 			"monochrome",
 			"borders",
+			"projection",
 			"pins",
 			"follow",
 			"prune",

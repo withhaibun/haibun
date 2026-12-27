@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { html, render } from "lit";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { BORDER_CHOICES, ISO_BORDERS, NO_BORDERS } from "../domains/borders.js";
+import { EQUAL_EARTH, EQUIRECTANGULAR, MAP_PROJECTIONS } from "../domains/projections.js";
 import { VIEW, VIEW_TYPES } from "../domains/views.js";
 import { SETTINGS_GROUP_NAMES, viewActions } from "./view-head.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
@@ -29,6 +30,7 @@ const OPTIONS: GraphSceneConfig = {
 	edgeLabels: true,
 	monochrome: false,
 	borders: ISO_BORDERS,
+	projection: EQUIRECTANGULAR,
 	follow: false,
 	prune: false,
 	readAsDocument: false,
@@ -54,6 +56,7 @@ type TSettings = HTMLElement & {
 	forces: TViewForces;
 	offersGrouping: boolean;
 	offersBorders: boolean;
+	offersProjection: boolean;
 	groupByAxes: string[];
 	onChange: () => void;
 	onApplyScene: () => void;
@@ -107,6 +110,23 @@ describe("the graph view's settings groups", () => {
 		select.value = NO_BORDERS;
 		select.dispatchEvent(new Event("change"));
 		expect(changes).toEqual([{ borders: NO_BORDERS }]);
+	});
+
+	it("offers a flat map's projections only where the view draws one, and reports the choice", async () => {
+		const el = await settings("layout");
+		const control = SHU_TARGETS["polymorphic-projection"];
+		el.offersBorders = true;
+		await el.updateComplete;
+		expect(shown(el, [control]), "a globe draws borders and has no projection").toEqual([]);
+		const changes: Array<Partial<GraphSceneConfig>> = [];
+		(el as unknown as { onChange: (c: Partial<GraphSceneConfig>) => void }).onChange = (c) => changes.push(c);
+		el.offersProjection = true;
+		await el.updateComplete;
+		const select = el.querySelector(targetSelector(control)) as HTMLSelectElement;
+		expect([...select.options].map((option) => option.value)).toEqual([...MAP_PROJECTIONS]);
+		select.value = EQUAL_EARTH;
+		select.dispatchEvent(new Event("change"));
+		expect(changes).toEqual([{ projection: EQUAL_EARTH }]);
 	});
 
 	it("doesn't offer the grouping a lane view settles, whose lifelines are its grouping", async () => {

@@ -1,27 +1,20 @@
 /**
- * The flat map overlay inside Shu's `<a-scene>`: caches `d3-geo`-projected Natural Earth coastlines, country borders,
- * and 10° graticule per map size and theme palette so selection/settle refreshes rebuild only regions, attribution,
- * and the `READ_STATE.outOfPicture` margin station box.
+ * What a flat map draws over its basemap: the regions, the attribution, and the box of the `READ_STATE.outOfPicture` station beside it. They come in
+ * once the basemap has arrived at the map's projection.
  * Reuses the scene's own `super-three` instance via structural types (no direct `three` import) and styles
  * strictly from `TScenePalette` (`scene-theme.ts`) so light, dark, and monochrome themes all contrast properly.
  */
 import type { LabelVisual } from "../domains/graph-types.js";
 import type { TBorderChoice } from "../domains/borders.js";
 import { READ_STATE } from "../domains/views.js";
-import {
-	buildFlatMapProjection,
-	collectGeoJsonPolygons,
-	collectGeoJsonSegments,
-	DEFAULT_FLAT_MAP,
-	flatMapGraticuleSegments,
-	type TFlatMapOptions,
-	type TProjectedPolygon,
-} from "../derivations/spatial-projection.js";
+import { buildFlatMapProjection, collectGeoJsonPolygons, collectGeoJsonSegments, type TFlatMap, type TProjectedPolygon } from "../derivations/spatial-projection.js";
+import { flatSurface } from "../derivations/world-surface.js";
 import { attributionOf } from "../derivations/world-lines.js";
 import type { TSpatialShape, TStationBounds } from "../derivations/spatial-placement.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
-import { Basemap, lineSegments, waterOn, type WaterThree } from "./basemap.js";
-import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Obj3D } from "./enclosure.js";
+import { type Basemap, lineSegments, type WaterThree } from "./basemap.js";
+import { FadingMarks, type TMarkLight } from "./fading-marks.js";
+import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, type Obj3D } from "./enclosure.js";
 import type { TScenePalette } from "./scene-theme.js";
 import { makeTroikaText } from "./troika-label.js";
 
@@ -37,14 +30,14 @@ export type MapThree = WaterThree & TShapeThree;
 export type TMapOverlayDraw = {
 	readonly palette: TScenePalette;
 	readonly borders: TBorderChoice;
-	readonly map?: TFlatMapOptions;
+	readonly map: TFlatMap;
 	readonly shapes?: readonly TSpatialShape[];
 	readonly selectedId?: string | null;
 	readonly stationBounds?: TStationBounds;
 	readonly unplacedCount?: number;
 };
 
-type TMapOverlayDeps = { three: () => MapThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void };
+type TMapOverlayDeps = { basemap: Basemap; light: TMarkLight; three: () => MapThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void };
 
 function tracePath(path: TPath2D, ring: readonly [number, number][]): void {
 	const [first, ...rest] = ring;
@@ -83,44 +76,32 @@ function stationOutlinePoints(b: TStationBounds, z = -0.4): number[] {
 /** Returns the points of segments at `z`. */
 const offsetZ = (points: readonly number[], z: number): number[] => points.map((value, at) => (at % 3 === 2 ? z : value));
 
-/** Draws and manages bundled offline flat map geometry, caching borders/graticule per map size and theme palette. */
+/** Draws a flat map's marks, and its basemap beneath them. */
 export class MapOverlay {
-	readonly #basemap = new Basemap("shu-flat-map");
-	#dynamic: Obj3D | undefined;
-	#labels: LabelVisual[] = [];
+	readonly #marks: FadingMarks;
 
-	constructor(private readonly deps: TMapOverlayDeps) {}
-
-	/** Labels created by this overlay so the scene billboards them toward the camera. */
-	labels(): LabelVisual[] {
-		return this.#labels;
+	constructor(private readonly deps: TMapOverlayDeps) {
+		this.#marks = new FadingMarks(deps.light);
 	}
 
-	/** Rebuilds dynamic regions, attribution, and station overlays while reusing cached borders/graticule when unchanged. */
+	/** Labels created by this overlay so the scene billboards them toward the camera. */
+	labels(): readonly LabelVisual[] {
+		return this.#marks.labels;
+	}
+
+	/** Draws the map as `options` states it. While the basemap is on its way to the map's projection, the marks of the projection it leaves go out. */
 	draw(options: TMapOverlayDraw): void {
 		const T = this.deps.three();
 		const parent = this.deps.parent();
 		if (!T || !parent) return;
-		const map = options.map ?? DEFAULT_FLAT_MAP;
-		const { palette } = options;
+		const { basemap } = this.deps;
+		const { map, palette, borders } = options;
+
+		basemap.draw(T, parent, { palette, borders, surface: flatSurface(map) });
+		if (basemap.unrolling) return this.#marks.leave();
 
 		const projection = buildFlatMapProjection(map);
-		this.#basemap.draw(T, parent, {
-			palette,
-			size: `${map.width}x${map.height}`,
-			borders: options.borders,
-			project: (lines) => offsetZ(collectGeoJsonSegments(lines, projection), -0.5),
-			graticule: () => offsetZ(flatMapGraticuleSegments(map), -0.6),
-			water: () => {
-				const water = waterOn(T, new T.PlaneGeometry(map.width, map.height), palette.water);
-				water.position.set(0, 0, -0.7);
-				return water;
-			},
-		});
-
-		if (this.#dynamic !== undefined) disposeGroup(this.#dynamic, true);
-		this.#labels = [];
-
+		const labels: LabelVisual[] = [];
 		const group = new T.Group();
 		(group as Obj3D & { name: string }).name = "shu-flat-map";
 
@@ -140,7 +121,7 @@ export class MapOverlay {
 			}
 		}
 
-		const attribution = makeTroikaText(attributionOf(options.borders), {
+		const attribution = makeTroikaText(attributionOf(borders), {
 			fontSize: Math.max(2.6, ENCLOSURE_LABEL_HEIGHT * 0.45),
 			color: palette.edgeLabel,
 			renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
@@ -150,7 +131,7 @@ export class MapOverlay {
 		});
 		attribution.object.position.set(-map.width / 2, -map.height / 2 - 4, -0.3);
 		group.add(attribution.object);
-		this.#labels.push(attribution);
+		labels.push(attribution);
 
 		if (options.stationBounds !== undefined) {
 			const b = options.stationBounds;
@@ -167,18 +148,19 @@ export class MapOverlay {
 			});
 			label.object.position.set(b.xMin, b.yMax + 2, -0.3);
 			group.add(label.object);
-			this.#labels.push(label);
+			labels.push(label);
 		}
 
-		parent.add(group);
-		this.#dynamic = group;
+		this.#marks.show(parent, group, labels);
 	}
 
-	/** Removes and disposes both the cached basemap and dynamic flat map overlays and labels. */
+	/** Lets the map's marks go out as the reader leaves it. */
+	leave(): void {
+		this.#marks.leave();
+	}
+
+	/** Releases the map's marks at once. */
 	clear(): void {
-		if (this.#dynamic !== undefined) disposeGroup(this.#dynamic, true);
-		this.#basemap.clear();
-		this.#dynamic = undefined;
-		this.#labels = [];
+		this.#marks.clear();
 	}
 }

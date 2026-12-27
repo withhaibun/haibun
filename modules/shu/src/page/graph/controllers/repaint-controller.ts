@@ -72,6 +72,11 @@ export class RepaintController {
 		return this.#dataTimer !== undefined || this.#layoutTimer !== undefined;
 	}
 
+	/** Whether a layout change is scheduled, whose way the nodes then take. */
+	get arranging(): boolean {
+		return this.#layoutTimer !== undefined;
+	}
+
 	/** The hash of the model the last repaint fed. */
 	get modelHash(): number | undefined {
 		return this.#modelHash;

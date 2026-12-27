@@ -12,7 +12,7 @@ import { LinkRelations, PLACE_LINK_RELS } from "@haibun/core/lib/domains/link-re
 import { cellKeyOf, positionFromFields } from "@haibun/core/lib/records/derivations/spatial-cell.js";
 import { SPATIAL_DENSITY_PREFIX_LENGTH } from "../domains/scene-mode.js";
 import { parseGeoBoxGeometry, parseWktGeometry } from "./spatial-geometry.js";
-import { DEFAULT_FLAT_MAP, projectFlatMap, type TFlatMapOptions } from "./spatial-projection.js";
+import { DEFAULT_FLAT_MAP, projectFlatMap, type TFlatMap } from "./spatial-projection.js";
 
 /** Default geohash precision for aggregating visible placed points into summary density cells. */
 export const DEFAULT_SUMMARY_CELL_PRECISION = SPATIAL_DENSITY_PREFIX_LENGTH;
@@ -54,7 +54,7 @@ export const densestFirst = (buckets: readonly TSpatialDensityBucket[]): TSpatia
 
 /** Full placement result consumed by `MapMode`, `MapOverlay`, and `spatialSummary`. */
 export type TSpatialPlacement = {
-	readonly map: TFlatMapOptions;
+	readonly map: TFlatMap;
 	readonly places: ReadonlyMap<string, TSpatialNodePlace>;
 	readonly shapes: readonly TSpatialShape[];
 	readonly stationBounds: TStationBounds | undefined;
@@ -117,7 +117,7 @@ function orderedLocationTargets(node: TSpatialNodeInput, meta: TSpatialTypeMeta 
 	return targets;
 }
 
-function stationLayout(unplacedIds: readonly string[], map: TFlatMapOptions): { slots: Map<string, { x: number; y: number }>; bounds: TStationBounds | undefined } {
+function stationLayout(unplacedIds: readonly string[], map: TFlatMap): { slots: Map<string, { x: number; y: number }>; bounds: TStationBounds | undefined } {
 	const slots = new Map<string, { x: number; y: number }>();
 	if (unplacedIds.length === 0) return { slots, bounds: undefined };
 	const sorted = [...unplacedIds].sort();
@@ -142,7 +142,7 @@ export function resolveSpatialPlacement(
 	nodes: readonly TSpatialNodeInput[],
 	edges: readonly TSpatialEdgeInput[],
 	catalog: TSpatialCatalog,
-	options: { readonly map?: TFlatMapOptions; readonly cellPrecision?: number } = {},
+	options: { readonly map?: TFlatMap; readonly cellPrecision?: number } = {},
 ): TSpatialPlacement {
 	const map = options.map ?? DEFAULT_FLAT_MAP;
 	const cellPrecision = options.cellPrecision ?? DEFAULT_SUMMARY_CELL_PRECISION;

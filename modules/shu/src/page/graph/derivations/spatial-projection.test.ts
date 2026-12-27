@@ -5,11 +5,11 @@ import {
 	collectGeoJsonRings,
 	collectGeoJsonSegments,
 	DEFAULT_FLAT_MAP,
-	flatMapGraticuleSegments,
+	flatMapOf,
 	pickFlatMapShape,
 	projectFlatMap,
 } from "./spatial-projection.js";
-import { coastline } from "./world-lines.js";
+import { EQUAL_EARTH, MAP_PROJECTIONS, MERCATOR } from "../domains/projections.js";
 import { parseGeoBoxGeometry, parseWktGeometry } from "./spatial-geometry.js";
 
 describe("d3-geo flat map projections", () => {
@@ -25,13 +25,19 @@ describe("d3-geo flat map projections", () => {
 		expect(projectFlatMap(0, 181)).toBeUndefined();
 	});
 
-	it("projects the coastline and graticule via d3-geo with finite XYZ segments", () => {
-		const borders = collectGeoJsonSegments(coastline(), buildFlatMapProjection());
-		const graticule = flatMapGraticuleSegments();
-		expect(borders.length).toBeGreaterThan(1000);
-		expect(borders.length % 6).toBe(0);
-		expect(graticule.length % 6).toBe(0);
-		expect(Array.from(borders.slice(0, 120)).every(Number.isFinite)).toBe(true);
+	it("draws each projection of the world as wide as the others, and leaves out what it doesn't reach", () => {
+		const maps = Object.fromEntries(MAP_PROJECTIONS.map((projection) => [projection, flatMapOf(projection)]));
+		expect(MAP_PROJECTIONS.map((projection) => Math.round(maps[projection]?.height ?? Number.NaN))).toEqual([180, 175, 360]);
+		for (const map of Object.values(maps)) {
+			expect(projectFlatMap(0, 180, map)?.x).toBeCloseTo(180, 6);
+			expect(projectFlatMap(map.maxLatitude, 0, map)?.y).toBeCloseTo(map.height / 2, 6);
+		}
+		expect(projectFlatMap(88, 0, maps[MERCATOR]), "Mercator draws the pole at no finite place").toBeUndefined();
+		const areaOf = (latitude: number, map = maps[EQUAL_EARTH]): number => {
+			const [south, north, east] = [projectFlatMap(latitude, 0, map), projectFlatMap(latitude + 0.1, 0, map), projectFlatMap(latitude, 0.1, map)];
+			return (((north?.y ?? Number.NaN) - (south?.y ?? Number.NaN)) * (east?.x ?? Number.NaN)) / Math.cos(((latitude + 0.05) * Math.PI) / 180);
+		};
+		expect(areaOf(60) / areaOf(0), "Equal Earth draws equal areas equal").toBeCloseTo(1, 2);
 	});
 
 	it("clips polygon shapes across the 180th meridian using d3-geo", () => {

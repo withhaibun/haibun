@@ -18,7 +18,7 @@ declare module "three/examples/jsm/controls/OrbitControls.js" {
 		addEventListener(type: "start" | "change" | "end", listener: () => void): void;
 	}
 }
-// The camera the reader's controls drive, as a test of them builds one, and the vector a test projects through it.
+// The camera the reader's controls drive, as a test of them builds one, the vector a test projects through it, and the objects a test reads what a map draws from.
 declare module "three" {
 	export class Vector3 {
 		constructor(x?: number, y?: number, z?: number);
@@ -27,6 +27,25 @@ declare module "three" {
 		z: number;
 		set(x: number, y: number, z: number): void;
 		project(camera: PerspectiveCamera): Vector3;
+		fromBufferAttribute(attribute: unknown, index: number): Vector3;
+		applyMatrix4(matrix: unknown): Vector3;
+	}
+	export class Object3D {
+		name: string;
+		readonly children: Object3D[];
+		readonly quaternion: { toArray(): number[] };
+		readonly matrixWorld: unknown;
+		getObjectByName(name: string): Object3D | undefined;
+		updateMatrixWorld(force?: boolean): void;
+	}
+	export class Group extends Object3D {}
+	export class Mesh extends Object3D {
+		readonly geometry: { getAttribute(name: string): unknown };
+		readonly material: unknown;
+	}
+	export class ShapeGeometry {
+		readonly parameters: { readonly shapes: { readonly holes: readonly unknown[] } | readonly { readonly holes: readonly unknown[] }[] };
+		getAttribute(name: string): unknown;
 	}
 	export class PerspectiveCamera {
 		constructor(fov: number, aspect: number, near: number, far: number);

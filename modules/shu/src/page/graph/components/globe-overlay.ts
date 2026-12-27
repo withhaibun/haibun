@@ -1,35 +1,29 @@
 /**
- * The globe overlay inside Shu's `<a-scene>`: renders a `super-three` sphere shell (zero `three-globe`, zero remote
- * tile fetches), `d3-geo` Natural Earth coastlines and 10° graticule, `d3-geo` region outlines (`geosparql:asWKT` and
+ * What a globe draws over its basemap inside Shu's `<a-scene>`: `d3-geo` region outlines (`geosparql:asWKT` and
  * `schema:box`), antimeridian-safe great-circle arcs strictly between readable placed endpoints, one `InstancedMesh`
  * (`InstancedMarks`) drawing a radial column per store density cell, and `troika-three-text` WebGL labels that work
  * inside stereo WebXR headsets (`renderer.xr.isPresenting === true`).
  *
- * One rotated child group holds the sphere, borders, graticule, shapes, arcs, and density columns so they share the
- * exact unit quaternion that turns the held record toward the viewer.
+ * The regions, the arcs and the columns are turned as the basemap is, by the unit quaternion that turns the held record toward the viewer.
  */
 import { IDENTITY_QUAT, type LabelVisual, type TQuat4 } from "../domains/graph-types.js";
 import type { TBorderChoice } from "../domains/borders.js";
 import { READ_STATE } from "../domains/views.js";
-import { collectGlobeGeoJsonSegments, DEFAULT_GLOBE_RADIUS, globeCellColumnTransform, globeGraticuleSegments } from "../derivations/globe-projection.js";
+import { collectGlobeGeoJsonSegments, DEFAULT_GLOBE_RADIUS, globeCellColumnTransform } from "../derivations/globe-projection.js";
+import { globeSurface } from "../derivations/world-surface.js";
 import { attributionOf } from "../derivations/world-lines.js";
 import type { TSpatialDensityBucket, TSpatialShape } from "../derivations/spatial-placement.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
-import { Basemap, lineSegments, waterOn, type WaterThree } from "./basemap.js";
-import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Obj3D } from "./enclosure.js";
+import { type Basemap, lineSegments, type TTurned, turnTo, type WaterThree } from "./basemap.js";
+import { FadingMarks, type TMarkLight } from "./fading-marks.js";
+import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, type Obj3D } from "./enclosure.js";
 import { InstancedMarks, type TInstancedMark, type TInstancedMarksThree } from "./instanced-marks.js";
 import type { TScenePalette } from "./scene-theme.js";
 import { makeTroikaText } from "./troika-label.js";
 
-/** The segments of the globe's sphere from west to east, and from pole to pole. */
-const SPHERE_SEGMENTS = [48, 24] as const;
-
 /** Structural slice of the scene's `super-three` used by `GlobeOverlay` (no direct `three` import). */
 export type GlobeThree = WaterThree &
-	TInstancedMarksThree & {
-		SphereGeometry: new (radius: number, widthSegments?: number, heightSegments?: number, phiStart?: number) => unknown;
-		CylinderGeometry: new (radiusTop: number, radiusBottom: number, height: number, radialSegments?: number) => unknown;
-	};
+	TInstancedMarksThree & { CylinderGeometry: new (radiusTop: number, radiusBottom: number, height: number, radialSegments?: number) => unknown };
 
 /** Options for drawing the globe overlay. */
 export type TGlobeOverlayDraw = {
@@ -48,27 +42,26 @@ export type TGlobeOverlayDraw = {
 	readonly xrPresenting?: boolean;
 };
 
-type TGlobeOverlayDeps = { three: () => GlobeThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void };
-
-type TGroupWithQuat = Obj3D & { name: string; quaternion: { set(x: number, y: number, z: number, w: number): void } };
+type TGlobeOverlayDeps = { basemap: Basemap; light: TMarkLight; three: () => GlobeThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void };
 
 /** Draws and manages the offline `super-three` globe, borders, arcs, density `InstancedMesh`, and XR-safe labels. */
 export class GlobeOverlay {
-	#root: Obj3D | undefined;
-	#body: TGroupWithQuat | undefined;
-	readonly #basemap = new Basemap("shu-globe");
-	#dynamic: Obj3D | undefined;
-	#labelsGroup: Obj3D | undefined;
-	#marks: InstancedMarks | undefined;
-	#labels: LabelVisual[] = [];
+	/** The regions and the arcs, the columns, and the labels. The first two turn with the globe, and the labels don't. */
+	readonly #marks: Record<"lines" | "columns" | "labels", FadingMarks>;
+	/** The groups that turn with the globe. */
+	#turned: { readonly lines: TTurned; readonly columns: TTurned } | undefined;
+	#columns: InstancedMarks | undefined;
 	#drawnCellCount = 0;
 	#drawnRecordCount = 0;
 
-	constructor(private readonly deps: TGlobeOverlayDeps) {}
+	constructor(private readonly deps: TGlobeOverlayDeps) {
+		const { light } = deps;
+		this.#marks = { lines: new FadingMarks(light), columns: new FadingMarks(light), labels: new FadingMarks(light) };
+	}
 
 	/** Labels created by this overlay so the scene billboards them toward the camera (and WebXR headset). */
-	labels(): LabelVisual[] {
-		return this.#labels;
+	labels(): readonly LabelVisual[] {
+		return this.#marks.labels.labels;
 	}
 
 	/** Number of density-cell columns drawn in the active `InstancedMesh`. */
@@ -81,7 +74,7 @@ export class GlobeOverlay {
 		return this.#drawnRecordCount;
 	}
 
-	/** Rebuilds dynamic shapes, arcs, and WebGL labels while reusing the cached basemap and `InstancedMarks` batch in place. */
+	/** Draws the globe as `options` states it, its columns in the batch it holds. While the basemap is on its way to the globe, no mark has a place. */
 	draw(options: TGlobeOverlayDraw): void {
 		const T = this.deps.three();
 		const parent = this.deps.parent();
@@ -89,48 +82,18 @@ export class GlobeOverlay {
 
 		const radius = options.radius ?? DEFAULT_GLOBE_RADIUS;
 		const rotation = options.rotation ?? IDENTITY_QUAT;
-		const { palette } = options;
+		const { palette, borders } = options;
+		const { basemap } = this.deps;
 
-		if (this.#root === undefined || this.#body === undefined) {
-			const root = new T.Group() as Obj3D & { name: string };
-			root.name = "shu-globe-root";
-			const body = new T.Group() as TGroupWithQuat;
-			body.name = "shu-globe";
-			root.add(body);
-			parent.add(root);
-			this.#root = root;
-			this.#body = body;
-		}
-		const root = this.#root;
-		const body = this.#body;
-		body.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
-
-		this.#basemap.draw(T, body, {
-			palette,
-			size: String(radius),
-			borders: options.borders,
-			project: (lines) => collectGlobeGeoJsonSegments(lines, radius * 1.001),
-			graticule: () => globeGraticuleSegments(radius),
-			// Between the shell and the coast. It starts at 180°W, where `latLonToSphere` has the far side of the globe.
-			water: () => waterOn(T, new T.SphereGeometry(radius * 0.996, ...SPHERE_SEGMENTS, -Math.PI / 2), palette.water),
-			ground: () => {
-				// Slightly inset, so coastlines and shapes on `radius * 1.001+` never z-fight.
-				const material = new T.MeshBasicMaterial({ color: palette.background, transparent: true, opacity: 0.92, depthWrite: true });
-				const shell = new T.Mesh(new T.SphereGeometry(radius * 0.992, ...SPHERE_SEGMENTS), material);
-				shell.raycast = () => undefined;
-				shell.renderOrder = ENCLOSURE_RENDER_ORDER - 1;
-				return [shell];
-			},
-		});
-
-		if (this.#dynamic !== undefined) disposeGroup(this.#dynamic, true);
-		if (this.#labelsGroup !== undefined) disposeGroup(this.#labelsGroup, true);
-		this.#labels = [];
+		basemap.draw(T, parent, { palette, borders, surface: globeSurface(rotation, radius) });
+		if (basemap.unrolling) return this.leave();
 		this.#drawnCellCount = 0;
 		this.#drawnRecordCount = 0;
 
-		const dynamic = new T.Group() as Obj3D & { name: string };
+		const dynamic = new T.Group() as TTurned;
 		dynamic.name = "shu-globe-dynamic";
+		const columns = this.#turned?.columns ?? (new T.Group() as TTurned);
+		columns.name = "shu-globe-columns";
 
 		if (options.shapes !== undefined && options.shapes.length > 0) {
 			for (const shape of options.shapes) {
@@ -149,10 +112,10 @@ export class GlobeOverlay {
 
 		const density = options.density ?? [];
 		if (density.length > 0) {
-			if (this.#marks === undefined) {
+			if (this.#columns === undefined) {
 				const colGeo = new T.CylinderGeometry(0.5, 0.5, 1, 6);
 				const colMat = new T.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.82 });
-				this.#marks = new InstancedMarks(T, colGeo, colMat, { name: "shu-globe-density", renderOrder: ENCLOSURE_RENDER_ORDER });
+				this.#columns = new InstancedMarks(T, colGeo, colMat, { name: "shu-globe-density", renderOrder: ENCLOSURE_RENDER_ORDER });
 			}
 			const maxCount = density.reduce((best, b) => Math.max(best, b.count), 0);
 			const accent = palette.compass.accent;
@@ -165,25 +128,24 @@ export class GlobeOverlay {
 				items.push({ position: xf.position, quaternion: xf.quaternion, scale: xf.scale, color: bucket.count >= maxCount * 0.5 ? accent : baseStroke });
 				total += bucket.count;
 			}
-			const { mesh, replaced } = this.#marks.update(items);
-			if (replaced !== undefined) body.remove(replaced);
-			if (mesh !== undefined && (replaced !== undefined || body.children.includes(mesh) !== true)) {
+			const { mesh, replaced } = this.#columns.update(items);
+			if (replaced !== undefined) columns.remove(replaced);
+			if (mesh !== undefined && !columns.children.includes(mesh)) {
 				mesh.raycast = () => undefined;
-				body.add(mesh);
+				columns.add(mesh);
 			}
 			this.#drawnCellCount = items.length;
 			this.#drawnRecordCount = total;
 		} else {
-			this.#marks?.update([]);
+			this.#columns?.update([]);
 		}
-		body.add(dynamic);
-		this.#dynamic = dynamic;
 
+		const labels: LabelVisual[] = [];
 		const labelsGroup = new T.Group() as Obj3D & { name: string };
 		labelsGroup.name = "shu-globe-labels";
 		// WebGL labels via `troika-three-text` render inside stereo WebXR headsets as well as desktop browsers.
 		const labelScale = options.xrPresenting === true ? 1.15 : 1;
-		const attribution = makeTroikaText(attributionOf(options.borders), {
+		const attribution = makeTroikaText(attributionOf(borders), {
 			fontSize: Math.max(2.6, ENCLOSURE_LABEL_HEIGHT * 0.45) * labelScale,
 			color: palette.edgeLabel,
 			renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
@@ -193,7 +155,7 @@ export class GlobeOverlay {
 		});
 		attribution.object.position.set(0, -radius - 10, 0);
 		labelsGroup.add(attribution.object);
-		this.#labels.push(attribution);
+		labels.push(attribution);
 
 		const unplacedCount = options.unplacedCount ?? 0;
 		if (unplacedCount > 0) {
@@ -207,24 +169,35 @@ export class GlobeOverlay {
 			});
 			stationLabel.object.position.set(radius + 24, radius * 0.6 + 8, 0);
 			labelsGroup.add(stationLabel.object);
-			this.#labels.push(stationLabel);
+			labels.push(stationLabel);
 		}
-		root.add(labelsGroup);
-		this.#labelsGroup = labelsGroup;
+		this.#turned = { lines: dynamic, columns };
+		this.turn();
+		this.#marks.lines.show(parent, dynamic);
+		this.#marks.columns.show(parent, columns);
+		this.#marks.labels.show(parent, labelsGroup, labels);
 	}
 
-	/** Removes and disposes the globe overlay, cached basemap, instanced density batch, and WebGL labels. */
+	/** Turns the globe's marks as its basemap is turned now. */
+	turn(): void {
+		if (this.#turned !== undefined) for (const group of Object.values(this.#turned)) turnTo(group, this.deps.basemap.rotation);
+	}
+
+	/** Lets the globe's marks go out as the reader leaves it. */
+	leave(): void {
+		for (const marks of Object.values(this.#marks)) marks.leave();
+		this.#forget();
+	}
+
+	/** Releases the globe's marks at once. */
 	clear(): void {
-		if (this.#marks?.mesh !== undefined) this.#body?.remove(this.#marks.mesh);
-		this.#marks?.dispose();
-		this.#marks = undefined;
-		this.#basemap.clear();
-		if (this.#root !== undefined) disposeGroup(this.#root, true);
-		this.#root = undefined;
-		this.#body = undefined;
-		this.#dynamic = undefined;
-		this.#labelsGroup = undefined;
-		this.#labels = [];
+		for (const marks of Object.values(this.#marks)) marks.clear();
+		this.#forget();
+	}
+
+	#forget(): void {
+		this.#turned = undefined;
+		this.#columns = undefined;
 		this.#drawnCellCount = 0;
 		this.#drawnRecordCount = 0;
 	}
