@@ -30,6 +30,7 @@ const [PUBLIC_READ, PRIVATE_READ, DELEGATES, REVOKES] = [
 const SUSPENDS = ActionSchema.parse("AccountStepper:suspendAccount");
 const SUSPEND = { ...stepNames("AccountStepper", "suspendAccount"), pattern: "suspend account {id}", callable: false };
 const DELEGATION = { id: "urn:uuid:delegation-1", persistedAs: "Delegation" };
+const EXPIRES = "2099-01-01T00:00:00Z";
 
 describe("an action's view", () => {
 	let handle: TShuTestHandle;
@@ -85,7 +86,7 @@ describe("an action's view", () => {
 
 	it("links the delegation of an action this page holds", async () => {
 		await openReportingPage(async () => ({
-			delegations: [{ id: DELEGATION.id, allowedAction: [DELEGATE, readAction(Access.public)] }],
+			delegations: [{ id: DELEGATION.id, allowedAction: [DELEGATE, readAction(Access.public)], expires: EXPIRES }],
 			records: { [DELEGATION.id]: { persistedAs: DELEGATION.persistedAs, accessLevel: Access.public } },
 		}));
 		const view = await opened(DELEGATE);
@@ -97,7 +98,7 @@ describe("an action's view", () => {
 		const view = await opened(DELEGATE);
 		const said = () => view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["action-column-holds"]))?.textContent;
 		expect(said()).toContain("doesn't hold");
-		await openReportingPage(async () => ({ delegations: [{ id: DELEGATION.id, allowedAction: [DELEGATE] }] }));
+		await openReportingPage(async () => ({ delegations: [{ id: DELEGATION.id, allowedAction: [DELEGATE], expires: EXPIRES }] }));
 		await vi.waitFor(() => expect(said()).toContain("key holds"));
 	});
 });

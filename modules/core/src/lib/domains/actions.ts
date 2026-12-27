@@ -587,6 +587,9 @@ export const newProofNonce = (): string => base64url(crypto.getRandomValues(new 
 // `delegatedActions` reads a document.
 export const documentActions = (actions: readonly string[]): { allowedAction?: string[] } => (actions.includes(EVERY_ACTION) ? {} : { allowedAction: [...actions] });
 
+/** Whether `delegation` states an expiry later than `now`. */
+export const isUnexpired = ({ expires }: TDelegation, now: number): boolean => typeof expires === "string" && Date.parse(expires) > now;
+
 /**
  * Returns the action a holder invokes under `delegation` for a call that requires `required` at `target`. The delegation
  * allows the call where it lists an action that allows `required` or doesn't list an action, `target` is at or under its
@@ -596,8 +599,7 @@ export const documentActions = (actions: readonly string[]): { allowedAction?: s
  */
 export function actionUnder(delegation: TDelegation, required: string, target: string, now: number): string | undefined {
 	const over = typeof delegation.invocationTarget === "string" ? delegation.invocationTarget : undefined;
-	const expires = typeof delegation.expires === "string" ? Date.parse(delegation.expires) : Number.NaN;
-	if (!over || !(target === over || target.startsWith(over.endsWith("/") ? over : `${over}/`)) || !(expires > now)) return undefined;
+	if (!over || !(target === over || target.startsWith(over.endsWith("/") ? over : `${over}/`)) || !isUnexpired(delegation, now)) return undefined;
 	const allowed = delegatedActions(delegation);
 	// A document that states every action by leaving out the field applies to `required`; a listed action is the one the invocation names.
 	if (delegation.allowedAction === undefined && allowed.includes(ActionSchema.parse(EVERY_ACTION))) return required;

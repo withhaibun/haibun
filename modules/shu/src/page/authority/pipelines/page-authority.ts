@@ -10,6 +10,7 @@ import {
 	capabilityAllows,
 	delegatedActions,
 	delegatorAllowing,
+	isUnexpired,
 	delegatorsOf,
 	type TAction,
 	type TDelegation,
@@ -110,12 +111,13 @@ export const onAuthorityChanged = ({ held }: TAuthorityScope, listener: () => vo
 /** Returns the key the page signs as once it read what it holds, or undefined until then. */
 export const pageSigner = ({ held }: TAuthorityScope): TSigningKey | undefined => held.held.get()?.key;
 
-/** Returns each action the page holds: what doesn't need a delegation here, and what its delegations list. A page that
+/** Returns each action the page holds: what doesn't need a delegation here, and what its delegations list until they expire. A page that
  *  hasn't read what it holds returns an empty list. */
 export function pageHolds(scope: TAuthorityScope): TAction[] {
 	const authority = pageAuthority(scope);
 	if (authority === undefined) return [];
-	return [...new Set([...authority.withoutDelegation.map((action) => ActionSchema.parse(action)), ...authority.delegations.flatMap(delegatedActions)])];
+	const delegated = authority.delegations.filter((delegation) => isUnexpired(delegation, Date.now())).flatMap(delegatedActions);
+	return [...new Set([...authority.withoutDelegation.map((action) => ActionSchema.parse(action)), ...delegated])];
 }
 
 /** Whether the page holds what `action` requires, as the gate of a call reads it: by what it holds, or as an action its key invokes with its own root. */

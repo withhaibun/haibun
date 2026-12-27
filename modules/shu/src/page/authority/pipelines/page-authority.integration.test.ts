@@ -193,6 +193,11 @@ describe("what a page reads again", () => {
 		invokesWithOwnRoot(heldOwnRootActions);
 	});
 
+	it("holds an action until the delegation of it expires, as it signs under it until then", async () => {
+		await opened([{ ...delegatedReading, expires: "2001-01-01T00:00:00Z" }]);
+		expect([pageMay("Read:private"), pageHolds(), await signedHeaders(call("Read:private"))]).toEqual([false, [], undefined]);
+	});
+
 	it("holds what was delegated since, shares one read among those that ask for it, and keeps a delegation another page gave", async () => {
 		const { controller } = await opened([]);
 		const given = { ...delegatedAll, id: "urn:uuid:given", controller };
