@@ -6,7 +6,7 @@ import { TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { randomInt } from "node:crypto";
 import { EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import type { TEndedTrace, TUntested } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { OUTSIDE_STORE, type TEndedTrace, type TUntested } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { execFileSync } from "node:child_process";
 import nodeFS from "node:fs";
 import path from "node:path";
@@ -66,7 +66,7 @@ export async function verifiedIn(dir: string, config: string, more: Partial<Para
 
 /** How a feature of a recorded run ended: its path, its status, the steps that ended within it, why its last step failed where that step did, how long it took in milliseconds, and its
  *  trace and why it was left untested, where it states them. A feature without a stated trace read each dependency and its own file at
- *  the digests the verification read, and its effects aren't stated to stay in the store. */
+ *  the digests the verification read, and left something outside the store. */
 export type TFeatureRun = {
 	path: string;
 	status: typeof STATUS.completed | typeof STATUS.failed | typeof STATUS.untested;
@@ -77,8 +77,13 @@ export type TFeatureRun = {
 	untested?: TUntested;
 };
 
-/** The trace of a feature that read each dependency `v` read and its own file at the digest `v` read of it. */
-const readsState = (v: TVerification, at: string): TEndedTrace => ({ sources: v.digest, used: {}, generated: [], recorded: false, source: v.sources[at] });
+/** The trace of a feature that read each dependency `v` read and its own file at the digest `v` read of it, and what each of `earlier` left outside the store, where it left something too. */
+const readsState = (v: TVerification, at: string, earlier: readonly TFeatureRun[]): TEndedTrace => ({
+	sources: v.digest,
+	used: { [OUTSIDE_STORE]: Object.fromEntries(earlier.map(({ path }) => [path, path])) },
+	generated: { [OUTSIDE_STORE]: at },
+	source: v.sources[at],
+});
 
 /** The bound of the number that keys a recorded run, as the time a process began keys its actuality. */
 const MAX_KEY = 2 ** 47;
@@ -92,7 +97,8 @@ function runEvents(v: TVerification, status: string, features: readonly TFeature
 	const event = (fields: Record<string, unknown>) => ({ kind: EVENT_KIND.lifecycle, timestamp: at++, ...fields });
 	const actuality = { id: EVENT_TYPE.actuality, type: EVENT_TYPE.actuality };
 	const started = event({ ...actuality, stage: LIFECYCLE_STAGE.start, status: STATUS.running, in: v.bases });
-	const ran = features.flatMap(({ path, status: ended, steps = 0, failed, tookMs, trace = readsState(v, path), untested }, n) => {
+	const ran = features.flatMap(({ path, status: ended, steps = 0, failed, tookMs, trace: stated, untested }, n) => {
+		const trace = stated ?? readsState(v, path, features.slice(0, n));
 		const feature = { id: `feat-${n + 1}`, type: EVENT_TYPE.feature, featurePath: path, featureName: path };
 		const step = (k: number, stage: string) => ({
 			id: `0.${n + 1}.1.${k + 1}`,

@@ -4,23 +4,28 @@
  * repository's store of records holds of a config's last actuality.
  */
 import * as z from "zod";
+import type { TWriteVerb } from "../../records/domains/unit.js";
 
 /** The line an untested feature stopped at, which names the waypoint it ensured, and why: the cause of the waypoint's unknown verdict. */
 export const UntestedSchema = z.object({ line: z.string(), why: z.string() }).strict();
 export type TUntested = z.infer<typeof UntestedSchema>;
 
+/** What the features that ran before a read had written under the key it read: the digest of what each wrote, by the feature's path. It is empty
+ *  where none had, so the read returned what the store held as actuality started. */
+export const WrittenSchema = z.record(z.string(), z.string());
+export type TWritten = Readonly<z.infer<typeof WrittenSchema>>;
+
 /** What a feature read and wrote when it last ran: whether it passed, the fingerprint of its source, each source it read with the digest
  *  it read (`prov:used` of the code: the dependency roots every feature reads, each stepper whose steps it ran, and the browser bundles
- *  a page it loaded read), each store key it read with the feature that wrote what it read, each thing it generated, and whether its
- *  actuality recorded its store reads and writes whole. */
+ *  a page it loaded read), each store key it read with what each earlier feature had written under it, each store key it generated with
+ *  the digest of what it wrote under it. */
 export type TFeatureTrace = {
 	path: string;
 	passed: boolean;
 	source?: string;
 	sources: Readonly<Record<string, string>>;
-	used: Readonly<Record<string, string>>;
-	generated: readonly string[];
-	recorded: boolean;
+	used: Readonly<Record<string, TWritten>>;
+	generated: Readonly<Record<string, string>>;
 	/** The line a feature stopped at and why, where its actuality left it untested: a service it reads didn't respond. */
 	untested?: TUntested;
 };
@@ -32,20 +37,14 @@ export const FeatureTraceSchema = z
 		passed: z.boolean(),
 		source: z.string().optional(),
 		sources: z.record(z.string(), z.string()),
-		used: z.record(z.string(), z.string()),
-		generated: z.array(z.string()),
-		recorded: z.boolean(),
+		used: z.record(z.string(), WrittenSchema),
+		generated: z.record(z.string(), z.string()),
 		untested: UntestedSchema.optional(),
 	})
 	.strict();
 
-/** The writer a store read states where no feature of its actuality wrote the key before the read: the store held it from actuality's
- *  start, as the steppers' sources derive it, or didn't hold it. */
-export const READ_AS_STARTED = "";
-
-/** What holds now: each listed feature's source fingerprint, each source's digest, and the generated things the store holds as actuality
- *  starts. A store that starts empty with each actuality holds none. */
-export type TPresent = { sources: Readonly<Record<string, string>>; fingerprints: Readonly<Record<string, string>>; held: ReadonlySet<string> };
+/** What holds now: each listed feature's source fingerprint and each source's digest. */
+export type TPresent = { sources: Readonly<Record<string, string>>; fingerprints: Readonly<Record<string, string>> };
 
 /** Why a feature runs again: it has a trace yet to be recorded, it last failed, its source changed, a source it read changed, a store key it
  *  read has a writer that isn't listed, a feature that informed it runs again, or a feature that runs again reads output of it that the
@@ -98,6 +97,9 @@ export function causeSaid(cause: TCause): string {
 /** A cause that makes a feature run again. */
 export type TRerunCause = Exclude<TCause, { kind: typeof CAUSE.unchanged | typeof CAUSE.requested }>;
 
+/** A feature that ran again in the actuality in progress, with what it wrote. */
+export type TRan = Pick<TFeatureTrace, "path" | "generated">;
+
 /** A feature that runs again, and why. */
 export type TRerun = { path: string; cause: TRerunCause };
 
@@ -121,14 +123,16 @@ export type TEvidence = {
 /** The key a feature's read of the whole store states: a read that doesn't name a type, which any write makes stale. */
 export const STORE_WIDE = "*";
 
+/** The key of what a feature's steps did outside the store that outlives the feature, such as a file they wrote. No trace holds what a feature reads there, so every feature
+ *  reads it, and nothing compares what two runs left there, so it states which run left it. */
+export const OUTSIDE_STORE = "outside the store";
+
 /** What a feature recorded of its sources and its store, its trace's `sources`, `used`, `generated` and `recorded`: each source it read with
- *  its digest; each store key it read with the feature that wrote what it read, or `READ_AS_STARTED`; each key it wrote; and whether none
- *  of its steps did something outside the store that outlives the feature. A store key names a record by its typed CURIE, every record of a
- *  type by the type's label, or the whole store by `STORE_WIDE`. */
-export const StoreTraceSchema = z
-	.object({ sources: z.record(z.string(), z.string()), used: z.record(z.string(), z.string()), generated: z.array(z.string()), recorded: z.boolean() })
-	.strict();
-export type TStoreTrace = Pick<TFeatureTrace, "sources" | "used" | "generated" | "recorded">;
+ *  its digest; each store key it read with what each earlier feature had written under it; and each key it wrote with the digest of what it
+ *  wrote. A store key names a record by its typed CURIE, every record of a
+ *  type by the type's label, the whole store by `STORE_WIDE`, or what outlives a feature outside the store by `OUTSIDE_STORE`. */
+export const StoreTraceSchema = z.object({ sources: z.record(z.string(), z.string()), used: z.record(z.string(), WrittenSchema), generated: WrittenSchema }).strict();
+export type TStoreTrace = Pick<TFeatureTrace, "sources" | "used" | "generated">;
 
 /** The trace a feature's end event states: its store trace, with the digest of the feature's own file where its caller read it. */
 export const EndedTraceSchema = StoreTraceSchema.extend({ source: z.string().optional() }).strict();
@@ -138,9 +142,24 @@ export type TEndedTrace = TStoreTrace & { source?: string };
 export const endedTrace = (trace: TStoreTrace | undefined, source: string | undefined): TEndedTrace | undefined =>
 	trace === undefined || source === undefined ? trace : { ...trace, source };
 
-/** What a store records in the trace of the feature in flight: a read of a key, a write of a record, or of every record of a type where
- *  `id` is absent, and that the store opened empty of the records of `labels`, as a store does whose records don't outlive a feature. */
-export type TStoreObserver = { read(key: string): void; wrote(label: string, id: string | undefined): void; openedEmpty(labels: readonly string[]): void };
+/** The verb by which a store states a removal to its observer, beside the verbs of a write. */
+export const OBSERVED = { removed: "removed" } as const;
+
+/** A record a store writes, as its observer reads it: its edges, and whether its id came from what the write states (`givenBy`) or the store (`made`). */
+export type TObservedPart = {
+	readonly label: string;
+	readonly id?: string;
+	readonly edges?: readonly { readonly label: string }[];
+	readonly givenBy?: object;
+	readonly made?: true;
+};
+
+/** What a store writes, as its observer reads it: the verb, and each record it writes with what the write states of it, or every record of a
+ *  type where `id` is absent. */
+export type TObservedWrite = { readonly verb: TWriteVerb | typeof OBSERVED.removed; readonly parts: readonly TObservedPart[] };
+
+/** What a store records in the trace of the feature in flight: a read of a key, a write, and that the store opened empty of the records of `labels`, as a store does whose records don't outlive a feature. */
+export type TStoreObserver = { read(key: string): void; wrote(write: TObservedWrite): void; openedEmpty(labels: readonly string[]): void };
 
 /** The trace of a feature in flight: its store's observer, the steppers whose steps it ran, whether a step's effects outlive the feature
  *  outside the store, the files of browser bundles its pages loaded, by name, or that a page of its own loaded what no one observed, and

@@ -43,8 +43,8 @@ import { statedSecrets } from "../../steps/derivations/stated-secrets.js";
 import { moveActuality } from "./move-actuality.js";
 import { actualityDigest, digestFields } from "../../domains/digest.js";
 import { SERVING } from "../../domains/serving.js";
-import { FeatureEffects } from "./feature-effects.js";
-import { readsOutputOf } from "../derivations/feature-currency.js";
+import { FeatureEffects, type TWriters } from "./feature-effects.js";
+import { FeatureSchedule } from "./feature-schedule.js";
 import { endedTrace } from "../domains/feature-trace.js";
 
 /**
@@ -112,6 +112,8 @@ export class Executor {
 		};
 		world.eventLogger.subscribe(onEventHandler);
 
+		const continueAfterError = !!world.options[CONTINUE_AFTER_ERROR];
+		const schedule = new FeatureSchedule(features, world, continueAfterError);
 		// A line's secrets are obscured from the first event, which states every line.
 		world.shared.stateSecrets(features.flatMap(({ featureSteps }) => featureSteps.flatMap(statedSecrets)));
 		world.eventLogger.emit(
@@ -120,39 +122,25 @@ export class Executor {
 				timestamp: world.clock.now(),
 				kind: "artifact",
 				artifactType: "resolvedFeatures",
-				resolvedFeatures: features.map(featureAsData),
+				resolvedFeatures: schedule.planned.map(featureAsData),
 				mimetype: MEDIA_TYPE.json,
 			}),
 		);
 
 		await moveActuality(
 			world,
-			actualityEvent({ stage: "start" }, world.clock.now(), [...new Set(features.map((f) => f.base))].join(", ")),
+			actualityEvent({ stage: "start" }, world.clock.now(), [...new Set(schedule.planned.map((f) => f.base))].join(", ")),
 			digestFields(world.runtime.digest === undefined ? undefined : actualityDigest(world.runtime.digest)),
 		);
 		await doStepperCycle(steppers, "startActuality", features);
 		let okSoFar = true;
 		const featureResults: TFeatureResult[] = [];
 		let featureNum = 0;
-		const continueAfterError = !!world.options[CONTINUE_AFTER_ERROR];
-		// The feature of this actuality that last wrote each store key, which each feature's trace states beside a read of the key.
-		const writers = new Map<string, string>();
-		// A failed feature leaves the verdict of each later feature that may read its output open, so that feature doesn't run, and a feature
-		// whose last trace shows it doesn't read that output runs (L5). Without a plan's traces each later feature may read it.
-		const failed: TFeatureResult[] = [];
-		const traceOf = (path: string) => world.runtime.featureTraces?.find((trace) => trace.path === path);
-		const dependsOnFailed = (feature: TResolvedFeature) => !continueAfterError && failed.find(({ trace }) => readsOutputOf(trace, traceOf(feature.path)));
-		const runsAfter = (at: number) => features.slice(at).some((later) => !dependsOnFailed(later));
+		// What each feature of this actuality wrote under each store key, which each feature's trace states beside a read of the key.
+		const writers: TWriters = new Map();
 
-		for (const feature of features) {
+		for (let feature = schedule.next(); feature !== undefined; feature = schedule.next()) {
 			featureNum++;
-			const cause = dependsOnFailed(feature);
-			if (cause) {
-				world.eventLogger.info(`${feature.path} doesn't run: it may read what ${cause.path} wrote, and ${cause.path} failed`);
-				continue;
-			}
-			const isLast = !runsAfter(featureNum);
-
 			const featureName = featureNameOf(feature);
 			const newWorld = { ...world, tag: { ...world.tag, featureNum, featureName } };
 			// The feature's trace starts before its variables are carried and its steppers' start cycles run, so what those write is the
@@ -173,7 +161,7 @@ export class Executor {
 			await doStepperCycle(steppers, "startFeature", { resolvedFeature: feature, index: featureNum });
 			stepRegistry.refresh(steppers, newWorld);
 			await doStepperCycle(steppers, "featureStarted", { resolvedFeature: feature, index: featureNum });
-			world.eventLogger.info(`feature ${featureNum}/${features.length}: ${feature.path}${feature.name && feature.name !== featureName ? ` [${feature.name}]` : ""}`);
+			world.eventLogger.info(`feature ${featureNum}/${schedule.planned.length}: ${feature.path}${feature.name && feature.name !== featureName ? ` [${feature.name}]` : ""}`);
 
 			const featureResult = await featureExecutor.doFeature(feature);
 			// The next feature starts from the records this feature's store holds.
@@ -200,14 +188,13 @@ export class Executor {
 				),
 			);
 			okSoFar = okSoFar && thisFeatureOK;
-			if (!thisFeatureOK) failed.push(featureResult);
 			// The feature that finished keeps its payloads for the caller that receives this result. The previous feature's
 			// payloads don't have a reader, so releasePayloads clears its passing steps' payloads.
 			const previous = featureResults[featureResults.length - 1];
 			if (previous) releasePayloads(previous);
 			featureResults.push(featureResult);
 
-			const continues = !isLast && (continueAfterError || runsAfter(featureNum));
+			const { isLast, continues } = schedule.end(feature, featureResult);
 			const shouldClose = calculateShouldClose({ thisFeatureOK, isLast, continueAfterError: continues, stay: world.options[STAY] });
 			await doStepperCycle(steppers, "endFeature", <TEndFeature>{ featurePath: feature.path, shouldClose, isLast, okSoFar, continueAfterError, thisFeatureOK });
 		}

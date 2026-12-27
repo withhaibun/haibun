@@ -188,7 +188,7 @@ export class RunRecording {
 	private async supersedeTraces({ move }: TLevelMoved): Promise<void> {
 		const machine = z.string().optional().parse(this.stated[SEQ_PATH_FIELD.machine]);
 		if (move.type !== EVENT_TYPE.actuality || move.stage !== LIFECYCLE_STAGE.end || machine === undefined) return;
-		const traced = [...this.levels.values()].filter((level) => level[SEQ_PATH_FIELD.actualityLevel] === EVENT_TYPE.feature && level[SEQ_PATH_FIELD.recordsWhole] !== undefined);
+		const traced = [...this.levels.values()].filter((level) => level[SEQ_PATH_FIELD.actualityLevel] === EVENT_TYPE.feature && level[SEQ_PATH_FIELD.generatedKeys] !== undefined);
 		const latest = traced.map((level) => FeatureLevelSchema.parse(level)).map((level) => ({ id: level[SEQ_PATH_FIELD.id], path: level[SEQ_PATH_FIELD.path] }));
 		await new RecordedEvidence(this.store()).removeSupersededTraces({ machine, config: this.subject.id }, latest);
 	}

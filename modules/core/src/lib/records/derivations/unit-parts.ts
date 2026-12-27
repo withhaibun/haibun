@@ -102,6 +102,8 @@ export type TPart = TRecordName & {
 	readonly contentOf?: TPartChanges;
 	/** What gives the id of a record that a merge names by its fields, which a record held under that id states too. */
 	readonly givenBy?: TGivenBy;
+	/** Set where the store made the record's id, which nothing the node states gives. */
+	readonly made?: true;
 };
 /** The fields and edges that give a record its id, with the edge to the activity in progress where that is one of them, which the store states. */
 export type TGivenBy = { readonly fields: readonly string[]; readonly generated?: TEdgeName };
@@ -232,7 +234,7 @@ function idOf(
 	declaration: TPartDeclaration | undefined,
 	verb: TWriteVerb,
 	provenance: TStatesProvenance,
-): { id: string; givenBy?: TGivenBy } {
+): Pick<TPart, "id" | "givenBy" | "made"> {
 	const idField = declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id;
 	const identity = declaration === undefined ? UNDECLARED_IDENTITY : declaration.identity;
 	const stated = statedIdOf(node, label, idField);
@@ -269,7 +271,7 @@ function idOf(
 		return { id: given.id, givenBy: { fields: given.fields, ...(activity === undefined ? {} : { generated: { rel, label: SEQ_PATH_LABEL, id: activity } }) } };
 	}
 	if (forms.length < identity.length && stated !== undefined) return { id: stated };
-	if (verb === WRITE_VERB.create && identity.some((form) => "made" in form)) return { id: madeId() };
+	if (verb === WRITE_VERB.create && identity.some((form) => "made" in form)) return { id: madeId(), made: true };
 	const namesHeld =
 		verb === WRITE_VERB.update ||
 		Object.entries(node).every(
@@ -434,7 +436,7 @@ function partsOf(
 	const declaration = declarationOf(label);
 	const normalizedNode = normalizeGeoFields(node, declaration?.rels);
 	validateCoordinates(normalizedNode, declaration?.rels, label);
-	const { id, givenBy } = idOf(normalizedNode, label, declaration, verb, provenance);
+	const { id, ...given } = idOf(normalizedNode, label, declaration, verb, provenance);
 	if (!hasRecordAddress(id)) throw unaddressedIdRefusal(label, declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id, id);
 	const iri = normalizedNode[NODE_KEY.id];
 	const part = {
@@ -443,7 +445,7 @@ function partsOf(
 		fields: { [LEVEL]: partLevelOf(normalizedNode, label, id, verb, ofOwner) } as Record<string, unknown> & TStatedPart["fields"],
 		edges: [] as TUnitEdge[],
 		...(typeof iri === "string" ? { iri } : {}),
-		...(givenBy === undefined ? {} : { givenBy }),
+		...given,
 	};
 	const removes: string[] = [];
 	const owned: TStatedPart[] = [];

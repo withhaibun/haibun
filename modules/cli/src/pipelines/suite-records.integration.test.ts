@@ -9,7 +9,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { endingChild } from "../test/children.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CAUSE, READ_AS_STARTED, type TCause, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CAUSE, type TCause, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { sourceVersionId } from "@haibun/core/lib/actuality/derivations/trace-records.js";
@@ -66,9 +66,8 @@ const CAUSE_OF_FEATURE: TCause = { kind: CAUSE.source, of: "src/a.ts", was: "old
  *  the key it wrote, and the digest of its own file. */
 const TRACE_OF_FEATURE: TEndedTrace = {
 	sources: { "src/a.ts": "new" },
-	used: { "Memo:m1": READ_AS_STARTED, Memo: "/features/z.feature" },
-	generated: ["Memo:m2"],
-	recorded: true,
+	used: { "Memo:m1": {}, Memo: { "/features/z.feature": "content-z" } },
+	generated: { "Memo:m2": "content-a" },
 	source: "digest-of-a",
 };
 
@@ -207,8 +206,7 @@ describe("a suite's records", () => {
 		const feature = records[SEQ_PATH_LABEL]?.find(({ actualityLevel }) => actualityLevel === "feature");
 		const versions = [sourceVersionId("src/a.ts", "new"), sourceVersionId(FEATURE, "digest-of-a")];
 		expect(referencedIds(feature?.[SEQ_PATH_EDGE.used]), "the feature used each source at its digest, its own file's among them").toEqual(versions);
-		expect(feature?.[SEQ_PATH_FIELD.generatedKeys]).toEqual(TRACE_OF_FEATURE.generated);
-		expect(feature?.[SEQ_PATH_FIELD.recordsWhole]).toBe(true);
+		expect(feature?.[SEQ_PATH_FIELD.generatedKeys]).toBe(JSON.stringify(TRACE_OF_FEATURE.generated));
 		expect(records[SOURCE_VERSION_LABEL]?.map(({ source, digest }) => ({ source, digest }))).toEqual(
 			expect.arrayContaining([
 				{ source: "src/a.ts", digest: "new" },
@@ -219,7 +217,7 @@ describe("a suite's records", () => {
 		expect(reads, "a read of a key the store held from the start names no writer").toEqual(
 			expect.arrayContaining([
 				{ key: "Memo:m1", writtenBy: undefined, readBy: [feature?.id] },
-				{ key: "Memo", writtenBy: "/features/z.feature", readBy: [feature?.id] },
+				{ key: "Memo", writtenBy: JSON.stringify(TRACE_OF_FEATURE.used.Memo), readBy: [feature?.id] },
 			]),
 		);
 	});
@@ -377,7 +375,9 @@ describe("a direct run's records", { timeout: 30_000 }, () => {
 			"the --once run's feature, then the one it left",
 		).toEqual(["/features/b.feature", FEATURE]);
 		const earl = new Set<string>(Object.values(EARL_LABEL));
-		const recorderKeys = recorded.features.flatMap(({ trace }) => [...trace.generated, ...Object.keys(trace.used)]).filter((key) => earl.has(key.split(":")[0] ?? key));
+		const recorderKeys = recorded.features
+			.flatMap(({ trace }) => [...Object.keys(trace.generated), ...Object.keys(trace.used)])
+			.filter((key) => earl.has(key.split(":")[0] ?? key));
 		expect(recorderKeys, "no feature's trace holds the records the recorder wrote of an earlier feature").toEqual([]);
 		expect(planOf(evidenceFrom(v, recorded), [FEATURE, "/features/b.feature"]), "neither feature changed since it last ran").toEqual([]);
 	});

@@ -5,7 +5,7 @@
 import { contentAddress } from "../../domains/content-address.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
 import { SEQ_PATH_LABEL, SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "../../domains/record-labels.js";
-import { READ_AS_STARTED, type TEndedTrace, type TUntested } from "../domains/feature-trace.js";
+import type { TEndedTrace, TUntested } from "../domains/feature-trace.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "../domains/seq-path.js";
 import { SOURCE_VERSION_FIELD, STORE_READ_EDGE, STORE_READ_FIELD } from "../domains/trace-records.js";
 import { NODE_KEY, referenceTo, type TNode } from "../../records/domains/unit.js";
@@ -28,8 +28,7 @@ export const tracedFields = (path: string, trace: TEndedTrace | undefined, untes
 		? {}
 		: {
 				[SEQ_PATH_EDGE.used]: versionsOf(path, trace).map(([source, digest]) => referenceTo(SOURCE_VERSION_LABEL, sourceVersionId(source, digest))),
-				[SEQ_PATH_FIELD.generatedKeys]: [...trace.generated],
-				[SEQ_PATH_FIELD.recordsWhole]: trace.recorded,
+				[SEQ_PATH_FIELD.generatedKeys]: JSON.stringify(trace.generated),
 			}),
 	...(untested === undefined ? {} : { [SEQ_PATH_FIELD.untestedLine]: untested.line, [SEQ_PATH_FIELD.untestedWhy]: untested.why }),
 });
@@ -38,7 +37,7 @@ export const tracedFields = (path: string, trace: TEndedTrace | undefined, untes
 export type TTracedFeature = { id: string; path: string };
 
 /** The records a feature's trace states beside its level record, written at `at` (an ISO time) at `level`: each version of a source it
- *  used, and each read of a store key it made, with the path of the feature whose write the read returned. */
+ *  used, and each read of a store key it made, with what each earlier feature had written under it. */
 export function traceNodes(feature: TTracedFeature, trace: TEndedTrace, level: AccessLevel, at: string): TNode[] {
 	const leveled = { accessLevel: level, generatedAtTime: at };
 	const versions = versionsOf(feature.path, trace).map(([source, digest]) => ({
@@ -48,11 +47,11 @@ export function traceNodes(feature: TTracedFeature, trace: TEndedTrace, level: A
 		[SOURCE_VERSION_FIELD.digest]: digest,
 		...leveled,
 	}));
-	const reads = Object.entries(trace.used).map(([key, writer]) => ({
+	const reads = Object.entries(trace.used).map(([key, written]) => ({
 		[NODE_KEY.type]: STORE_READ_LABEL,
 		[STORE_READ_FIELD.id]: storeReadId(feature.id, key),
 		[STORE_READ_FIELD.key]: key,
-		...(writer === READ_AS_STARTED ? {} : { [STORE_READ_FIELD.writtenBy]: writer }),
+		...(Object.keys(written).length === 0 ? {} : { [STORE_READ_FIELD.writtenBy]: JSON.stringify(written) }),
 		[STORE_READ_EDGE.isPartOf]: referenceTo(SEQ_PATH_LABEL, feature.id),
 		...leveled,
 	}));

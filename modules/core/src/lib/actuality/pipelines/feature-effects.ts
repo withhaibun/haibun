@@ -3,65 +3,84 @@
  * `prov:generated`. The feature's store reports each read and write here, and its steps' dispatch each stepper whose steps ran. A type
  * that records the actuality itself, such as a step's own record, is left out, since every feature writes it and a feature reads its own
  * alone. A page reports each file it loaded by its name, and the trace states the sources of each bundle output a loaded file names; a
- * page whose loads no one observed, such as one a person's browser already held open, reads every bundle output. A store read states the feature of the actuality that wrote what it read, which the actuality's writers hold, so a later
- * actuality reads it as that feature's output. A trace is recorded where none of the feature's steps did something outside the store that
- * outlives the feature, as `outlivesFeature` derives from its contract; any other trace states its store reads as unrecorded, so a plan reruns the feature whenever anything listed before it ran,
- * which fails closed.
+ * page whose loads no one observed, such as one a person's browser already held open, reads every bundle output. A store read states what each earlier feature of the actuality had written under the key it read, as the
+ * digest of its content apart from the actuality (`RunContent`), so a later plan reads whether each still writes the same. A store that opens empty with each feature hands nothing on, so what a feature reads and writes of its
+ * types is left out. What a step does outside the store that outlives the feature,
+ * as `outlivesFeature` derives from its contract, no trace holds, so each run of a feature that does so counts as leaving other content there.
  */
 import { featureImportsKey, isBundleOutputKey, isFeatureImportsKey } from "../../domains/digest.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import type { TWorld } from "../domains/world.js";
 import { writeKeysOf } from "../derivations/store-keys.js";
-import { READ_AS_STARTED, type TFeatureEffects, type TStoreTrace } from "../domains/feature-trace.js";
+import { CAUSE, OUTSIDE_STORE, type TFeatureEffects, type TObservedWrite, type TStoreTrace, type TWritten } from "../domains/feature-trace.js";
+import { contentHash } from "../../domains/content-address.js";
+import { RunContent } from "../derivations/run-content.js";
+import { actualityFeatureOf } from "../domains/seq-path.js";
 
 /** The label of a store key: its text before the first ":", or the whole key where it holds none. */
 const labelOf = (key: string): string => (key.includes(":") ? key.slice(0, key.indexOf(":")) : key);
 
+/** What each feature of an actuality has written under each store key, by the key and the feature's path. */
+export type TWriters = Map<string, Map<string, string>>;
+
 export class FeatureEffects implements TFeatureEffects {
-	readonly #used = new Map<string, string>();
+	readonly #used = new Map<string, TWritten>();
 	readonly #generated = new Set<string>();
+	readonly #emptied = new Set<string>();
+	readonly #content: RunContent;
 	readonly #reached = new Set<string>();
 	readonly #loaded = new Set<string>();
 	#unseen = false;
 	readonly #served: Readonly<Record<string, readonly string[]>>;
 	readonly #instrumentation: ReadonlySet<string>;
 
-	/** The trace of the feature at `path` in `world`, whose actuality's `writers` hold the feature that last wrote each key. */
+	/** The trace of the feature at `path` in `world`, whose actuality's `writers` hold what each feature wrote under each key. */
 	constructor(
-		world: TWorld,
+		private readonly world: TWorld,
 		private readonly path: string,
-		private readonly writers: Map<string, string>,
+		private readonly writers: TWriters,
 	) {
 		this.#served = world.runtime.servedBundles === undefined ? {} : world.runtime.servedBundles;
 		this.#instrumentation = new Set(getPersistedDomains(world.domains).flatMap(({ topology }) => (topology.instrumentation === true ? [topology.persistedAs] : [])));
+		// Every feature reads what earlier features left outside the store.
+		this.read(OUTSIDE_STORE);
+		this.#content = new RunContent(actualityFeatureOf(world.tag), world.clock.now(), (label) => this.#instrumentation.has(label));
 	}
 
-	/** A read of `key`, which a trace states once, with the feature that wrote what its first read read. A feature that reads a key after it
+	/** Whether no feature reads another's records of the type `key` names: the type records the actuality, or its store opened empty for this feature, as it does for each. */
+	#endsWithFeature = (key: string): boolean => this.#instrumentation.has(labelOf(key)) || this.#emptied.has(labelOf(key));
+
+	/** A read of `key`, which a trace states once, with what each feature before its first read had written under it. A feature that reads a key after it
 	 *  wrote it reads its own write, which its trace leaves out. */
 	read(key: string): void {
-		if (this.#instrumentation.has(labelOf(key)) || this.#used.has(key) || this.#generated.has(key)) return;
-		const writer = this.writers.get(key);
-		// U-DECISION: a key that no feature of this actuality wrote holds what the store held as the actuality started.
-		this.#used.set(key, writer === undefined ? READ_AS_STARTED : writer);
+		if (this.#endsWithFeature(key) || this.#used.has(key) || this.#generated.has(key)) return;
+		this.#used.set(key, Object.fromEntries(this.writers.get(key) ?? []));
 	}
 
-	/** A write of a record, or of each record of a type: it generates the record, its type, which a read of the type reads, and the
-	 *  store, which a read that doesn't name a type reads. */
-	wrote(label: string, id: string | undefined): void {
-		if (this.#instrumentation.has(label)) return;
-		for (const key of writeKeysOf(label, id)) {
-			this.#generated.add(key);
-			this.writers.set(key, this.path);
+	/** A write: each record it writes generates the record, its type, which a read of the type reads, and the store, which a read that doesn't name a
+	 *  type reads. Under each key the feature's digest is of each write it made there, in order. */
+	wrote(write: TObservedWrite): void {
+		const parts = write.parts.filter(({ label }) => !this.#endsWithFeature(label));
+		for (const [at, stated] of this.#content.textsOf({ ...write, parts }, this.world.clock.now()).entries()) {
+			const part = parts[at];
+			if (part === undefined) continue;
+			for (const key of writeKeysOf(part.label, part.id)) this.#write(key, stated);
 		}
 	}
 
-	/** A store that opened empty of the records of `labels`: no feature of the actuality wrote what it holds of them, so a later read of
-	 *  one of their keys reads as actuality started. The store-wide key keeps its writer, since other stores hold records too. */
-	// U-DECISION: a store whose records don't outlive a feature, such as a graph in memory that each feature opens from its image, states
-	// that it opened empty, so a feature isn't read as informed by what an earlier feature wrote to a store that no longer holds it.
+	/** Adds `stated` to what the feature wrote under `key`. */
+	#write(key: string, stated: string): void {
+		this.#generated.add(key);
+		const written = this.writers.get(key) ?? new Map<string, string>();
+		this.writers.set(key, written.set(this.path, contentHash(`${written.get(this.path) ?? ""}${stated}`)));
+	}
+
+	/** A store that opened empty of the records of `labels`, as it does for each feature: this feature reads nothing that an earlier one wrote to it and leaves a later one nothing. */
 	openedEmpty(labels: readonly string[]): void {
 		const emptied = new Set(labels);
+		for (const label of emptied) this.#emptied.add(label);
 		for (const key of [...this.writers.keys()]) if (emptied.has(labelOf(key))) this.writers.delete(key);
+		for (const held of [this.#used, this.#generated]) for (const key of [...held.keys()]) if (emptied.has(labelOf(key))) held.delete(key);
 	}
 
 	#outlived = false;
@@ -83,23 +102,26 @@ export class FeatureEffects implements TFeatureEffects {
 		this.#unseen = true;
 	}
 
-	// C-DECISION: only a read of what a feature wrote informs a plan, so a read of a record the store held as actuality started states the
-	// record's type. A feature that reads a store of thousands of earlier records then states a read for each type, not for each record.
-	/** The store keys the feature read, each with the feature that wrote what it read: each key a feature wrote, and the type of each record
-	 *  read as actuality started, where the feature doesn't state a read of the type. */
-	#usedKeys(): Record<string, string> {
-		const used = new Map<string, string>();
-		for (const [key, writer] of this.#used) {
-			if (writer !== READ_AS_STARTED) used.set(key, writer);
-			else if (!this.#used.has(labelOf(key))) used.set(labelOf(key), writer);
-			else if (labelOf(key) === key) used.set(key, writer);
+	// C-DECISION: a read of a record that no feature had written states the record's type, which each later write of the type reaches. A feature that reads a store of thousands of
+	// earlier records then states a read for each type, not for each record.
+	/** The store keys the feature read, each with what earlier features had written under it, and the type of each record that none had written. */
+	#usedKeys(): Record<string, TWritten> {
+		const used = new Map<string, TWritten>();
+		for (const [key, written] of this.#used) {
+			const read = Object.keys(written).length > 0 ? key : labelOf(key);
+			if (!used.has(read) || read === key) used.set(read, written);
 		}
 		return Object.fromEntries(used);
 	}
 
-	/** The trace: each source of `digest` the feature read, and its store reads and writes, recorded where none of its steps' effects
-	 *  outlive it. The feature read each digest that names neither one of `stepperNames`, a feature's imports nor a bundle output, each
-	 *  that names a stepper whose steps it ran, the imports of its own file, and each bundle output a file its pages loaded names. */
+	/** Which run of the feature did what it left outside the store: this one, or, where the feature runs only to provide what the store lost, the one whose trace it repeats. */
+	#outsideContent(): string {
+		const { featureCauses, featureTraces } = this.world.runtime;
+		const last = featureCauses?.[this.path]?.kind === CAUSE.provides ? featureTraces?.find(({ path }) => path === this.path)?.generated[OUTSIDE_STORE] : undefined;
+		return last ?? actualityFeatureOf(this.world.tag);
+	}
+
+	/** The trace: each source of `digest` the feature read, and its store reads and writes, with which run of it left something outside the store. The feature read each digest that names neither one of `stepperNames`, a feature's imports nor a bundle output, each that names a stepper whose steps it ran, the imports of its own file, and each bundle output a file its pages loaded names. */
 	trace(stepperNames: readonly string[], digest: Readonly<Record<string, string>>): TStoreTrace {
 		const named = new Set(stepperNames);
 		const own = featureImportsKey(this.path);
@@ -109,7 +131,12 @@ export class FeatureEffects implements TFeatureEffects {
 			if (isBundleOutputKey(key)) return this.#unseen || outputs.has(key);
 			return !named.has(key) || this.#reached.has(key);
 		};
-		const sources = Object.entries(digest).filter(([key]) => reads(key));
-		return { sources: Object.fromEntries(sources), used: this.#usedKeys(), generated: [...this.#generated].sort(), recorded: !this.#outlived };
+		const sources = Object.fromEntries(Object.entries(digest).filter(([key]) => reads(key)));
+		const used = this.#usedKeys();
+		if (this.#outlived) {
+			this.#generated.add(OUTSIDE_STORE);
+			this.writers.set(OUTSIDE_STORE, new Map(this.writers.get(OUTSIDE_STORE)).set(this.path, this.#outsideContent()));
+		}
+		return { sources, used, generated: Object.fromEntries([...this.#generated].sort().map((key) => [key, this.writers.get(key)?.get(this.path) ?? ""])) };
 	}
 }

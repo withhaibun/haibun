@@ -2491,17 +2491,23 @@
 											"type": "string"
 										},
 										"additionalProperties": {
-											"type": "string"
+											"type": "object",
+											"propertyNames": {
+												"type": "string"
+											},
+											"additionalProperties": {
+												"type": "string"
+											}
 										}
 									},
 									"generated": {
-										"type": "array",
-										"items": {
+										"type": "object",
+										"propertyNames": {
+											"type": "string"
+										},
+										"additionalProperties": {
 											"type": "string"
 										}
-									},
-									"recorded": {
-										"type": "boolean"
 									},
 									"source": {
 										"type": "string"
@@ -2510,8 +2516,7 @@
 								"required": [
 									"sources",
 									"used",
-									"generated",
-									"recorded"
+									"generated"
 								],
 								"additionalProperties": false
 							},

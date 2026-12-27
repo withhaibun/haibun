@@ -20,9 +20,9 @@ import { equalTo, readOneOver, readUpTo, recordsNamed } from "../../records/pipe
 import { curieOf, keptLevel, referencedIds } from "../../records/domains/unit.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { FEATURE_SEPARATOR, SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "../domains/seq-path.js";
-import { ExternalSchema, READ_AS_STARTED, type TExternal, type TFeatureTrace } from "../domains/feature-trace.js";
+import { ExternalSchema, OUTSIDE_STORE, WrittenSchema, type TExternal, type TFeatureTrace, type TWritten } from "../domains/feature-trace.js";
 import { EVIDENCE_DEFINITIONS, type TEvidenceKey, type TRecordedEvidence, type TRecordedFeature, type TTraceKey, type TTracedLevel } from "../domains/recorded-evidence.js";
-import { SourceVersionSchema, STORE_READ_EDGE, StoreReadSchema, type TStoreRead } from "../domains/trace-records.js";
+import { SourceVersionSchema, STORE_READ_EDGE, STORE_READ_FIELD, StoreReadSchema, type TStoreRead } from "../domains/trace-records.js";
 
 /** Returns a store over `layer` that reads and writes the records of a config's evidence (`EVIDENCE_DEFINITIONS`). A process that holds no actuality, such as a launcher, reads and writes a repository's
  *  store through it. */
@@ -34,7 +34,7 @@ export function evidenceStoreOver(layer: IQuadLayer, resolve: TResolveOrigin): I
 /** The actualities one read of an evidence's history reads at a time, newest first. */
 const ACTUALITY_PAGE = 20;
 
-/** A feature's level record as the evidence reads it. A record of a feature that ran without a trace states no `recordsWhole`. */
+/** A feature's level record as the evidence reads it. A record of a feature that ran without a trace states no `generatedKeys`. */
 const FeatureLevelSchema = z.object({
 	[SEQ_PATH_FIELD.id]: z.string(),
 	[SEQ_PATH_FIELD.actuality]: z.string(),
@@ -43,8 +43,7 @@ const FeatureLevelSchema = z.object({
 	[SEQ_PATH_FIELD.generatedAtTime]: z.string(),
 	[SEQ_PATH_FIELD.endedAtTime]: z.string(),
 	[SEQ_PATH_FIELD.steps]: z.number().int(),
-	[SEQ_PATH_FIELD.generatedKeys]: z.array(z.string()).optional(),
-	[SEQ_PATH_FIELD.recordsWhole]: z.boolean().optional(),
+	[SEQ_PATH_FIELD.generatedKeys]: z.string().optional(),
 	[SEQ_PATH_FIELD.untestedLine]: z.string().optional(),
 	[SEQ_PATH_FIELD.untestedWhy]: z.string().optional(),
 });
@@ -68,8 +67,8 @@ const featureNumOf = (actuality: string): number => Number(actuality.slice(actua
 
 /** The traced level records one read reads at a time. */
 const TRACED_LEVEL_PAGE = 100;
-/** Each value a traced level record states as `recordsWhole`, as a read's filter compares it. */
-const RECORDS_WHOLE_VALUES = [String(true), String(false)];
+/** Returns what a trace's JSON text states of what features wrote, or nothing where the record states none. */
+const writtenIn = (text: string | undefined): TWritten => (text === undefined ? {} : WrittenSchema.parse(JSON.parse(text)));
 
 /** The refusal of a store read the store didn't remove, which names the feature's level record and the store's reason. */
 export const storeReadKeptRefusal = (level: string, why: string): string => `a store read of the superseded feature record ${level} wasn't removed: ${why}`;
@@ -122,7 +121,7 @@ export class RecordedEvidence {
 			{ label: SEQ_PATH_LABEL, filters: [...within, ...equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature })], accessLevel: AccessQuery.all },
 			MAX_PAGE_ROWS,
 		);
-		const traced = levels.filter((level) => level[SEQ_PATH_FIELD.recordsWhole] !== undefined);
+		const traced = levels.filter((level) => level[SEQ_PATH_FIELD.generatedKeys] !== undefined);
 		if (traced.length === 0) return [];
 		const versions = await recordsNamed(
 			this.store,
@@ -150,9 +149,8 @@ export class RecordedEvidence {
 					passed: status === RECORDED_STATUS.completed,
 					source: own?.digest,
 					sources: Object.fromEntries(used.filter((version) => version !== own).map(({ source, digest }) => [source, digest])),
-					used: Object.fromEntries((reads.get(record[SEQ_PATH_FIELD.id]) ?? []).map((read) => [read.key, read.writtenBy ?? READ_AS_STARTED])),
-					generated: record[SEQ_PATH_FIELD.generatedKeys] ?? [],
-					recorded: record[SEQ_PATH_FIELD.recordsWhole] === true,
+					used: Object.fromEntries((reads.get(record[SEQ_PATH_FIELD.id]) ?? []).map((read) => [read.key, writtenIn(read.writtenBy)])),
+					generated: writtenIn(record[SEQ_PATH_FIELD.generatedKeys]),
 					untested: line === undefined || why === undefined ? undefined : { line, why },
 				};
 				const tookMs = Date.parse(record[SEQ_PATH_FIELD.endedAtTime]) - Date.parse(record[SEQ_PATH_FIELD.generatedAtTime]);
@@ -222,25 +220,25 @@ export class RecordedEvidence {
 		for (const one of removed) if ("refused" in one) throw new Error(storeReadKeptRefusal(level, one.refused));
 	}
 
-	/** Reads the level record of each feature that states a trace: one that states `recordsWhole`, whichever it states. Throws where the
+	/** Reads the level record of each feature that states a trace: one with a store read of what earlier features left outside the store, which every trace holds. Throws where the
 	 *  store holds more than `MAX_PAGE_ROWS` of them. */
 	private async tracedLevels(): Promise<Record<string, unknown>[]> {
-		const traced: Record<string, unknown>[] = [];
-		for (const whole of RECORDS_WHOLE_VALUES) {
-			const filters = equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature, [SEQ_PATH_FIELD.recordsWhole]: whole });
-			traced.push(...(await readOneOver(this.store, { label: SEQ_PATH_LABEL, filters, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS)));
-			if (traced.length > MAX_PAGE_ROWS) throw new Error(tracedLevelsOverRefusal(traced.length));
-		}
-		return traced;
+		const reads = await readOneOver(
+			this.store,
+			{ label: STORE_READ_LABEL, filters: equalTo({ [STORE_READ_FIELD.key]: OUTSIDE_STORE }), accessLevel: AccessQuery.all },
+			MAX_PAGE_ROWS,
+		);
+		if (reads.length > MAX_PAGE_ROWS) throw new Error(tracedLevelsOverRefusal(reads.length));
+		return this.levelsNamed([...new Set(reads.flatMap((read) => referencedIds(read[STORE_READ_EDGE.isPartOf])))]);
 	}
 
 	/**
-	 * Removes the trace of each earlier level record of each feature `latest` records, among the actualities of `key`: its store reads, the
-	 * keys it generated, and its statement that it records them. A config's evidence reads a feature's trace from the actuality that last ran
+	 * Removes the trace of each earlier level record of each feature `latest` records, among the actualities of `key`: its store reads and
+	 * what it generated. A config's evidence reads a feature's trace from the actuality that last ran
 	 * it with one, so an earlier trace is never read again, whether the later feature passed or failed. An earlier record keeps its other
 	 * fields, the versions of the sources it used and its assertions. A record without a trace is read as a feature that ran without one, which
 	 * runs again, so the evidence of the config's other conditions doesn't state a trace the store no longer holds. The records with a trace
-	 * are read by the `recordsWhole` they state, through the store's paged read, so the removal reads the traces the store holds and
+	 * are read by one store read each of them holds, through the store's paged read, so the removal reads the traces the store holds and
 	 * not every level record. Throws where the store holds more than `MAX_PAGE_ROWS` of them.
 	 */
 	async removeSupersededTraces(key: TTraceKey, latest: readonly TTracedLevel[]): Promise<void> {
@@ -264,7 +262,7 @@ export class RecordedEvidence {
 			for (const level of superseded) {
 				const id = String(level[SEQ_PATH_FIELD.id]);
 				await this.removeStoreReads(id);
-				const cleared = { [SEQ_PATH_FIELD.generatedKeys]: null, [SEQ_PATH_FIELD.recordsWhole]: null };
+				const cleared = { [SEQ_PATH_FIELD.generatedKeys]: null };
 				await runEngineWrite(() => this.store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: id, accessLevel: keptLevel(), ...cleared }));
 			}
 		}

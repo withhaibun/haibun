@@ -18,9 +18,8 @@ const trace = (path: string, sources: Record<string, string>, used: Record<strin
 	passed,
 	source: SOURCE,
 	sources,
-	used,
-	generated,
-	recorded: true,
+	used: Object.fromEntries(Object.entries(used).map(([key, writer]) => [key, { [writer]: "content-1" }])),
+	generated: Object.fromEntries(generated.map((key) => [key, "content-1"])),
 	untested: undefined,
 });
 const TRACES = [trace("index", { mailbox: "m1" }, {}, ["Email"]), trace("search", {}, { Email: "index" }), trace("lone", { clock: "c1" }, {})];
@@ -29,7 +28,7 @@ const TRACES = [trace("index", { mailbox: "m1" }, {}, ["Email"]), trace("search"
 const evidence = (changed: Partial<TEvidence> = {}): TEvidence => ({
 	listed: LISTED,
 	traces: TRACES,
-	present: { sources: Object.fromEntries(LISTED.map((path) => [path, SOURCE])), fingerprints: { mailbox: "m1", clock: "c1" }, held: new Set(["Email"]) },
+	present: { sources: Object.fromEntries(LISTED.map((path) => [path, SOURCE])), fingerprints: { mailbox: "m1", clock: "c1" } },
 	outcome: RECORDED_STATUS.completed,
 	untested: false,
 	age: AGE,
@@ -79,9 +78,14 @@ describe("the plan of a config against its last actuality", () => {
 		expect(first?.cause).toEqual({ kind: CAUSE.input, of: PROFILE, was: null, now: "p2", age: AGE });
 	});
 
-	it("runs a feature that failed and a feature without a trace, though every source holds, and a feature listed after the untraced one, which may read its output", () => {
+	it("runs a feature that failed and a feature without a trace, though every source holds, and once the untraced one states what it wrote, the features that read it", () => {
 		const e = evidence({ traces: [trace("index", { mailbox: "m1" }, {}, ["Email"], false), TRACES[2] as TFeatureTrace] });
-		expect(causeKinds(LISTED, e)).toEqual({ index: CAUSE.failed, search: CAUSE.untraced, lone: CAUSE.informed });
+		expect(causeKinds(LISTED, e)).toEqual({ index: CAUSE.failed, search: CAUSE.untraced, lone: CAUSE.unchanged });
+		const reader = { ...(TRACES[2] as TFeatureTrace), used: { Found: {} } };
+		const wrote = (key: string) =>
+			planOf(evidence({ traces: [TRACES[0] as TFeatureTrace, reader] }), undefined, [{ path: "search", generated: { [key]: "content-1" } }]).map(({ path }) => path);
+		expect(wrote("Found")).toEqual(["lone"]);
+		expect(wrote("Other")).toEqual([]);
 	});
 
 	it("plans only the features a run collected, and states an unrun one as unchanged", () => {

@@ -5,23 +5,24 @@
  */
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { featuresToRun } from "@haibun/core/lib/actuality/derivations/feature-currency.js";
-import { CAUSE, causeSaid, type TCause, type TEvidence, type TFeatureTrace, type TRerun } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CAUSE, causeSaid, type TCause, type TEvidence, type TFeatureTrace, type TRan, type TRerun } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { TGroupEnded } from "../adapters/actualities.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** The features that run again, in order, each with why: of `traces`' features in `listed`, and every one of them where a directory the
  *  steppers keep outside the repository isn't as the actuality left it, for the cause the first such directory states. */
-function rerunsOf({ present, age, external }: TEvidence, listed: readonly string[], traces: readonly TFeatureTrace[]): TRerun[] {
+function rerunsOf({ present, age, external }: TEvidence, listed: readonly string[], traces: readonly TFeatureTrace[], ran: readonly TRan[] = []): TRerun[] {
 	const changed = Object.entries(external.present).find(([key, now]) => external.recorded[key] !== now);
-	if (changed === undefined) return featuresToRun(listed, traces, present, age);
+	if (changed === undefined) return featuresToRun(listed, traces, present, age, ran);
 	const [key, now] = changed;
 	const cause = { kind: CAUSE.input, of: key, was: external.recorded[key] ?? null, now, age } as const;
-	return listed.map((path) => ({ path, cause }));
+	return listed.filter((path) => !ran.some((one) => one.path === path)).map((path) => ({ path, cause }));
 }
 
 /** The features that run again, in order, each with why: of `collected` where a run collected its features, in the collector's order,
- *  and otherwise of the features the evidence lists. */
-export const planOf = (evidence: TEvidence, collected?: readonly string[]): TRerun[] => rerunsOf(evidence, collected ?? evidence.listed, evidence.traces);
+ *  and otherwise of the features the evidence lists. `ran` holds those that already ran again, which leaves the rest. */
+export const planOf = (evidence: TEvidence, collected?: readonly string[], ran?: readonly TRan[]): TRerun[] =>
+	rerunsOf(evidence, collected ?? evidence.listed, evidence.traces, ran);
 
 /** Why each of `collected` runs or doesn't, by its path: the cause `planned` states for it, `unchanged` for a feature the plan left unrun, as
  *  of `evidence`'s actuality, and `requested` for each where the process read no evidence, so nothing was compared. */

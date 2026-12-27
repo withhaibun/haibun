@@ -2,7 +2,7 @@
 import nodeFS from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { READ_AS_STARTED, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { OUTSIDE_STORE, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { calledOf, formatRecordName, parseRecordName, SEQ_PATH_EDGE, SEQ_PATH_FIELD, stepLine } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
@@ -15,22 +15,17 @@ import type { TVerification } from "../adapters/actualities.js";
 import { aCheckout, RECORDED_CALL, inStoreOf, recordedIn, recordRun, verifiedIn, type TFeatureRun } from "../test/recorded-runs.js";
 
 const [A, B] = ["/features/a.feature", "/features/b.feature"];
-const READS = ["Note", "Note:1", "Note:2"];
+const READS = ["Note", "Note:1", "Note:2", OUTSIDE_STORE];
 
-/** The trace of a feature at `at` that read each key of `READS`, generated a key, and states its reads whole where `recorded` states it. */
-const traceOf = (v: TVerification, at: string, recorded: boolean): TEndedTrace => ({
+/** The trace of a feature at `at` that read each key of `READS`, and generated a key. */
+const traceOf = (v: TVerification, at: string): TEndedTrace => ({
 	sources: v.digest,
-	used: Object.fromEntries(READS.map((key) => [key, READ_AS_STARTED])),
-	generated: [`Made:${at}`],
-	recorded,
+	used: Object.fromEntries(READS.map((key) => [key, {}])),
+	generated: { [`Made:${at}`]: "content" },
 	source: v.sources[at],
 });
 
-const ran = (v: TVerification, at: string, status: TFeatureRun["status"] = STATUS.completed): TFeatureRun => ({
-	path: at,
-	status,
-	trace: traceOf(v, at, status === STATUS.completed),
-});
+const ran = (v: TVerification, at: string, status: TFeatureRun["status"] = STATUS.completed): TFeatureRun => ({ path: at, status, trace: traceOf(v, at) });
 
 /** The records of `label` the store `v` names holds. */
 const recordsOf = (v: TVerification, label: string) => inStoreOf(v, (store) => readUpTo(store, { label, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS));
@@ -38,7 +33,7 @@ const recordsOf = (v: TVerification, label: string) => inStoreOf(v, (store) => r
 /** The level records of the features the store `v` names holds, those that state a trace and those that don't. */
 async function featureLevels(v: TVerification) {
 	const levels = (await recordsOf(v, SEQ_PATH_LABEL)).filter((level) => level[SEQ_PATH_FIELD.actualityLevel] === EVENT_TYPE.feature);
-	const traced = levels.filter((level) => level[SEQ_PATH_FIELD.recordsWhole] !== undefined);
+	const traced = levels.filter((level) => level[SEQ_PATH_FIELD.generatedKeys] !== undefined);
 	return { traced, superseded: levels.filter((level) => !traced.includes(level)) };
 }
 
@@ -54,7 +49,9 @@ describe("the trace the store keeps of a config's feature", () => {
 		await recordRun(v, config, STATUS.completed, [ran(v, A), ran(v, B)], 3000);
 		expect(await recordsOf(v, STORE_READ_LABEL), "the store reads after three actualities").toHaveLength(afterOne.reads);
 		const { traced, superseded } = await featureLevels(v);
-		expect(traced.map((level) => level[SEQ_PATH_FIELD.generatedKeys]).sort(), "the latest record of each feature states what it generated").toEqual([[`Made:${A}`], [`Made:${B}`]]);
+		expect(traced.map((level) => level[SEQ_PATH_FIELD.generatedKeys]).sort(), "the latest record of each feature states what it generated").toEqual(
+			[A, B].map((at) => JSON.stringify({ [`Made:${at}`]: "content" })),
+		);
 		expect(superseded, "the two earlier records of each feature").toHaveLength(4);
 		expect(
 			superseded.filter((level) => level[SEQ_PATH_FIELD.generatedKeys] !== undefined),
@@ -68,19 +65,19 @@ describe("the trace the store keeps of a config's feature", () => {
 		expect(await recordsOf(v, EARL_LABEL.assertion), "the assertion of each feature of each actuality").toHaveLength(6);
 		const evidence = await recordedIn(v);
 		expect(
-			evidence?.features.map(({ trace }) => ({ path: trace.path, used: Object.keys(trace.used).sort(), recorded: trace.recorded })),
+			evidence?.features.map(({ trace }) => ({ path: trace.path, used: Object.keys(trace.used).sort() })),
 			"the evidence states the latest traces",
 		).toEqual([
-			{ path: A, used: READS, recorded: true },
-			{ path: B, used: READS, recorded: true },
+			{ path: A, used: READS },
+			{ path: B, used: READS },
 		]);
 	});
 
 	it("reads back whole where a feature read more keys than one page of records holds", { timeout: 60_000 }, async () => {
 		const { dir, config } = aCheckout(["features/a.feature"]);
 		const v = await verifiedIn(dir, config);
-		const used = Object.fromEntries(Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, at) => [`Note:${at}`, B]));
-		await recordRun(v, config, STATUS.completed, [{ path: A, status: STATUS.completed, trace: { ...traceOf(v, A, true), used } }], 1000);
+		const used = Object.fromEntries(Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, at) => [`Note:${at}`, { [B]: `digest-${at}` }]));
+		await recordRun(v, config, STATUS.completed, [{ path: A, status: STATUS.completed, trace: { ...traceOf(v, A), used } }], 1000);
 		expect((await recordedIn(v))?.features[0]?.trace.used).toEqual(used);
 	});
 
