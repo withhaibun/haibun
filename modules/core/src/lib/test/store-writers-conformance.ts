@@ -587,6 +587,20 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				await done?.();
 			});
 
+			it("is never compared with the links of a public record, which can reach a record that a read leaves out", async () => {
+				const open = { accessLevel: Access.public };
+				const linked = { [ANSWERS]: referenceTo(STATUTE, "p"), [ENCLOSES]: "p" };
+				const store = await written(letter(STATUTE, "p", CLOSED), letter(STATUTE, "q", CLOSED), letter(STATUTE, "s", { ...open, ...linked }), letter(STATUTE, "u", open));
+				const writing = callerAt({ held: [writeAction(Access.public)], principal: MAKER_DID });
+				for (const id of ["s", "u"])
+					for (const link of [{ [ANSWERS]: referenceTo(STATUTE, "p") }, { [ANSWERS]: referenceTo(STATUTE, "q") }, { [ENCLOSES]: null }])
+						await expect(
+							runInCall(writing, () => inTestStep("3", () => store.merge(stating(STATUTE, id, { ...open, ...link })))),
+							`${id} ${JSON.stringify(link)}`,
+						).rejects.toMatchObject(unheld(STATUTE));
+				await done?.();
+			});
+
 			it("is written at the held level where its answer states nothing of what the record holds, and states no version", async () => {
 				const store = await written(letter(LETTER, "a", CLOSED), letter(KEPT, "k", CLOSED), held(TIMER, { id: "t", ends: "noon" }));
 				const titled = (title: string) => answerOf(() => store.writeMany([{ verb: WRITE_VERB.merge, node: stating(LETTER, "a", { ...CLOSED, title }) }]));

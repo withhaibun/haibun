@@ -109,13 +109,13 @@ export const answeredRecord = (written: TStoredRecord, label: string, bound: TWr
 	version: readsHeld(bound, label, written.accessLevel) ? written.version : null,
 });
 
-/** What the answer of a write into a held record needs of the record, as `isAnswered` reads it: a comparison with its fields, or with the records it owns. */
-export type TNeedsHeld = { readonly fields: boolean; readonly owned: boolean };
+/** What the answer of a write into a held record needs of the record, as `isAnswered` reads it: a comparison with its fields, or with its links. */
+export type TNeedsHeld = { readonly fields: boolean; readonly links: boolean };
 
 // C-DECISION: everyone may read the fields of a public record, so a write is compared with them whatever its writer holds, as a step that names a shared Principal does. A record that a public one
-// owns can be private, so an owned record is never compared for a writer that doesn't read its owner.
+// links or owns can be private, and a read leaves out a link to a record that its caller doesn't read, so a link is never compared for a writer that doesn't read the record that states it.
 /** Whether a writer that doesn't read a record its store holds at `level` is told what its write needs of it. */
-export const isAnswered = (level: AccessLevel, { fields, owned }: TNeedsHeld): boolean => !owned && (!fields || !readMoreWidely(Access.public, level));
+export const isAnswered = (level: AccessLevel, { fields, links }: TNeedsHeld): boolean => !links && (!fields || !readMoreWidely(Access.public, level));
 
 /** Returns what the answer of a write of `part` needs of the held record, by what the part states: a record that its record owns, other than the Bodies its content fields give (`isContent`), or
  *  its fields, where it names the record by them, or states a field where the type checks its fields together, or some of a set of properties that no two records share. */
@@ -123,5 +123,9 @@ export function answeredByHeld(part: TPart, declaration: TPartDeclaration | unde
 	const { unique = [], checkedTogether } = declaration ?? {};
 	const states = (field: string) => part.fields[field] !== undefined;
 	const together = !statesOnlyId(part) && (checkedTogether === true || unique.some((set) => set.some(states) && !set.every(states)));
-	return { fields: part.givenBy !== undefined || together, owned: part.edges.some((edge) => edge.owns === true && !isContent(edge)) };
+	return { fields: part.givenBy !== undefined || together, links: part.edges.some((edge) => edge.owns === true && !isContent(edge)) };
 }
+
+/** Whether a write of `part` states a link, or that there is none, other than to the Bodies its content fields give (`isContent`), which are parts of their own. */
+export const statesLink = ({ edges, drops = [], removes = [] }: TPart, isContent: (owned: TRecordName) => boolean): boolean =>
+	removes.length > 0 || [...edges, ...drops].some((edge) => !isContent(edge));

@@ -38,7 +38,7 @@ import { ownerAttribution, type TWritingCall } from "./recall.js";
 import { HELD_OTHERWISE_ISSUE, heldOtherwiseRefusal, revisionOf, UNEDITED_FIELDS, UPDATED, WRITTEN_ONCE_ISSUE, writtenOnceRefusal } from "./record-edits.js";
 import { changedFieldsIn, changedKeys, statesOnlyId, UNDECLARED_ID_FIELD, type TEdgeName, type THeldContent, type TPart } from "./unit-parts.js";
 import { levelBreachRefused } from "./level-bounds.js";
-import { answeredByHeld, isAnswered, readsHeld, type TNeedsHeld, unreadLevelRefused, unreadOwnerRefused } from "./write-levels.js";
+import { answeredByHeld, isAnswered, readsHeld, statesLink, type TNeedsHeld, unreadLevelRefused, unreadOwnerRefused } from "./write-levels.js";
 
 const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 const TIME = LinkRelations.GENERATED_AT_TIME.rel;
@@ -118,12 +118,14 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 		private readonly removed?: TRecordName,
 	) {
 		for (const part of stated) this.add(part);
-		const isContent = (owned: TRecordName) => this.changeOf.get(curieOf(owned))?.written.part.contentOf !== undefined;
-		this.refuseUnread((part) => answeredByHeld(part, reads.declarationOf(part.label), isContent));
+		this.refuseUnread((part) => answeredByHeld(part, reads.declarationOf(part.label), this.isContent));
 		// The owners of a record that the writer doesn't read are asked whether or not the write changes it, so the answer is the same.
 		const changed = this.changes.filter(({ written: { part }, held, read, changed: keys }) => held !== undefined && (!read || keys.length > 0) && !this.placed.has(curieOf(part)));
 		this.unread = copiesRecords() ? [] : [...changed.map(({ written }) => written.part), ...this.adoptions(), ...(removed === undefined ? [] : [removed])];
 	}
+
+	/** Whether the write states `owned` as a Body that a content field of its owner gives. */
+	private readonly isContent = (owned: TRecordName): boolean => this.changeOf.get(curieOf(owned))?.written.part.contentOf !== undefined;
 
 	/** Returns the records that the write makes a part of another by an edge the store doesn't hold, other than a record the write creates. */
 	private adoptions(): TRecordName[] {
@@ -285,7 +287,7 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 	/** Returns the parts as the store writes them: each stated part and each owner a change reaches, stamped and linked, and then the Revisions the write leaves. `activity` returns the
 	 *  record name of the activity in progress. */
 	written(activity: () => string): T[] {
-		this.refuseUnread((part) => ({ fields: this.isWrittenOnce(part), owned: false }));
+		this.refuseUnread((part) => (this.isWrittenOnce(part) ? { fields: true, links: statesLink(part, this.isContent) } : { fields: false, links: false }));
 		this.refuseHeldOtherwise();
 		this.refuseWrittenOnce();
 		const keeping = new Set(
