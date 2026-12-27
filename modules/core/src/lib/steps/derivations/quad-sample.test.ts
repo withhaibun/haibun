@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LinkRelations, Access } from "../../domains/resources.js";
 import { OUTGOING_EDGE_LIMIT, type TQuad } from "../domains/quad-types.js";
-import { sliceQuadsPerType } from "./quad-sample.js";
+import { sliceQuadsPerType, statedEdgeOrder } from "./quad-sample.js";
 
 const TYPE = "Part";
 const SORT = "generatedAtTime";
@@ -129,5 +129,11 @@ describe("the edges a sample states of each record", () => {
 		const surface = { label: TYPE, properties: {}, references: { within: [TYPE] }, rels: { within: LinkRelations.PART_OF.rel } };
 		const { quads } = sliceQuadsPerType([field, { ...field, objectType: TYPE }], { perTypeLimit: 10 }, [], () => ({ defaultSort: SORT, surface }));
 		expect(quads).toEqual([{ ...field, objectType: TYPE }]);
+	});
+
+	it("are first those that place the record: the whole, what precedes it, what it replies to and its parties, each as its type declares the edge", () => {
+		const rels = { chapterOf: LinkRelations.PART_OF.rel, zAuthor: LinkRelations.AUTHOR.rel, relation: LinkRelations.IS_RELATED_TO.rel };
+		const edges = ["cites", "zAuthor", "relation", LinkRelations.IN_REPLY_TO.rel, LinkRelations.PRECEDED_BY.rel, "chapterOf"];
+		expect(statedEdgeOrder(edges, [{ rels }])).toEqual(["chapterOf", LinkRelations.PRECEDED_BY.rel, LinkRelations.IN_REPLY_TO.rel, "zAuthor", "cites", "relation"]);
 	});
 });

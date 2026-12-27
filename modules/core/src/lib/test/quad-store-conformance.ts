@@ -838,7 +838,7 @@ export function describeQuadStore(
 				return (await memosAt(Access.public)).relationsOf("without").length;
 			};
 
-			it("states of each record the first edges by relation, up to the limit, and counts those it leaves out under a record with more", async () => {
+			it("states of each record the first edges in the order of their relations, up to the limit, and counts those it leaves out under a record with more", async () => {
 				const issues = Array.from({ length: OUTGOING_EDGE_LIMIT }, (_, n) => `i${n}`);
 				for (const id of issues) await hold(ISSUE, id, 0);
 				const without = await edgesWithoutOne();
@@ -848,6 +848,19 @@ export function describeQuadStore(
 				expect(relationsOf("at")).toHaveLength(OUTGOING_EDGE_LIMIT);
 				expect(relationsOf("over"), "the relations in their order").toEqual(issues.map(() => CITES));
 				expect(omittedEdges).toEqual({ over: 2 + without });
+			});
+
+			it("states the edges that place a record before its others, so a record with more than the limit keeps the whole it is part of and what it replies to", async () => {
+				const issues = Array.from({ length: OUTGOING_EDGE_LIMIT }, (_, n) => `i${n}`);
+				for (const id of issues) await hold(ISSUE, id, 0);
+				const without = await edgesWithoutOne();
+				const edges = { [CITES]: issues.map((issue) => referenceTo(ISSUE, issue)), [PART_OF]: referenceTo(ISSUE, "i0"), [IN_REPLY_TO]: "i1" };
+				await store.merge({ "@type": MEMO, id: "placed", generatedAtTime: at(1), accessLevel: Access.public, ...edges });
+				const { relationsOf, omittedEdges } = await memosAt(Access.public);
+				const relations = relationsOf("placed");
+				expect(relations).toHaveLength(OUTGOING_EDGE_LIMIT);
+				expect(new Set(relations)).toEqual(new Set([PART_OF, IN_REPLY_TO, CITES]));
+				expect(omittedEdges).toEqual({ placed: 2 + without });
 			});
 
 			it.runIf(bounds)("counts no edge to a record the caller doesn't read among those it leaves out", async () => {

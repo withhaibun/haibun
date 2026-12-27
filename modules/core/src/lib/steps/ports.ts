@@ -147,7 +147,7 @@ export interface IQuadStore extends TWritePort {
 	 * `perTypeLimit` records of each type, and a summary of each type's count, so a view renders a `+N more` node where the
 	 * sample leaves records out. Every store samples at its source and doesn't read every quad to slice the sample.
 	 * `offset` reads the part of the sample after the records of each type that the parts before it hold, and each part states its records with
-	 * the edges they state, at most `OUTGOING_EDGE_LIMIT` of each record, in the order of their relations. A type's
+	 * the edges they state, at most `OUTGOING_EDGE_LIMIT` of each record, in `statedEdgeOrder`. A type's
 	 * `omittedUnder` counts the records that the parts through this one leave out, and its `omittedEdges` the edges this part leaves out of its records.
 	 * `accessLevel` selects records as every other read's does, by `readableBy`: the sample and its counts hold the records
 	 * at the stated level, within the caller's limit. An edge's target and a label are read within the limit alone.

@@ -5,7 +5,8 @@
 import { displayLabelForQuads, isOpenRange, ownedEdgesOf, type TDeclaredTitle } from "../../domains/hypermedia.js";
 import { readOrder, type TReadDeclaration } from "../../records/derivations/read-records.js";
 import { compareByOrder } from "../domains/quad-types.js";
-import { LinkRelations, AccessQuery } from "../../domains/resources.js";
+import { AccessQuery, isSubPropertyOf, LinkRelations } from "../../domains/resources.js";
+import type { TQuerySurface } from "../../domains/query-surface.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
 import { ORDER_KEY, OUTGOING_EDGE_LIMIT, statedQuery, type TCluster, type TClusteredQuads, type TClusteredQuadsOpts, type TOrderKey, type TQuad } from "../domains/quad-types.js";
 
@@ -138,14 +139,35 @@ function inSampleOrder(subjects: readonly string[], parentOf: ReadonlyMap<string
 	return keyed.sort(compareByOrder(sampleOrder(defaultSort), keyValue)).map(({ subject }) => subject);
 }
 
-/** Returns `quads` with at most `OUTGOING_EDGE_LIMIT` edges of each subject, by relation and then in the order held, and the count of the edges left out of each subject that has more. */
-function withinEdgeLimit(quads: readonly TQuad[]): { quads: TQuad[]; omittedEdges: Record<string, number> } {
+/** The relations through which a graph places a record, in the order a sample states them: the whole it is part of, the record before it, the record it replies to, and its parties. */
+const PLACING_RELATIONS = [LinkRelations.PART_OF.rel, LinkRelations.PRECEDED_BY.rel, LinkRelations.IN_REPLY_TO.rel, LinkRelations.IN_ROLE_OF.rel];
+
+/** Returns `edges` in the order in which a sample states a record's edges: those that place the record, in the order of `PLACING_RELATIONS`, then the others, each by name.
+ *  `surfaces` are those of the types that hold the edges, and classify each edge a type declares under a name of its own. Every store bounds a record's edges in this order. */
+export function statedEdgeOrder(edges: readonly string[], surfaces: ReadonlyArray<Pick<TQuerySurface, "rels"> | undefined>): string[] {
+	const placeOf = (edge: string): number => {
+		const rels = [edge, ...surfaces.flatMap((surface) => surface?.rels[edge] ?? [])];
+		const place = PLACING_RELATIONS.findIndex((placing) => rels.some((rel) => isSubPropertyOf(rel, placing)));
+		return place === -1 ? PLACING_RELATIONS.length : place;
+	};
+	return [...edges].sort().sort((a, b) => placeOf(a) - placeOf(b));
+}
+
+/** Returns the `quads` of one type with at most `OUTGOING_EDGE_LIMIT` edges of each subject, by `statedEdgeOrder` and then in the order held, and the count of the edges left out of each subject that has more. */
+function withinEdgeLimit(quads: readonly TQuad[], surface: Pick<TQuerySurface, "rels"> | undefined): { quads: TQuad[]; omittedEdges: Record<string, number> } {
 	const edgesOf = Map.groupBy(
 		quads.filter(({ objectType }) => objectType !== undefined),
 		({ subject }) => subject,
 	);
 	const over = [...edgesOf].filter(([, edges]) => edges.length > OUTGOING_EDGE_LIMIT);
-	const left = new Set(over.flatMap(([, edges]) => [...edges].sort((a, b) => (a.predicate === b.predicate ? 0 : a.predicate < b.predicate ? -1 : 1)).slice(OUTGOING_EDGE_LIMIT)));
+	const left = new Set(
+		over.flatMap(([, edges]) => {
+			const byRelation = Map.groupBy(edges, ({ predicate }) => predicate);
+			return statedEdgeOrder([...byRelation.keys()], [surface])
+				.flatMap((relation) => byRelation.get(relation) ?? [])
+				.slice(OUTGOING_EDGE_LIMIT);
+		}),
+	);
 	return { quads: quads.filter((quad) => !left.has(quad)), omittedEdges: Object.fromEntries(over.map(([subject, edges]) => [subject, edges.length - OUTGOING_EDGE_LIMIT])) };
 }
 
@@ -211,6 +233,7 @@ export function sliceQuadsPerType(
 				(q) =>
 					keep.has(q.subject) && (stated === undefined || stated.includes(q.predicate) || q.predicate === HYPERMEDIA.LINKS || q.objectType !== undefined || owned.has(q.predicate)),
 			),
+			declaration?.surface,
 		);
 		for (const q of kept) sampledQuads.push(q);
 		// A record left out under a record the sample holds is counted under that record, so a view draws it there.
