@@ -5,9 +5,9 @@
  * out of the initial `shu-polymorphic-graph-view.js` entry chunk.
  */
 import { MapOverlay } from "./map-overlay.js";
-import { resolveSpatialPlacement, unplacedIdsOf, type TSpatialDensityBucket, type TSpatialPlacement } from "../derivations/spatial-placement.js";
+import { resolveSpatialPlacement, unplacedIdsOf, type TSpatialDensityBucket } from "../derivations/spatial-placement.js";
 import { buildSpatialSummary, describeSpatialCell, MAX_SUMMARY_CELLS } from "../derivations/spatial-summary.js";
-import { flatMapOf, pickFlatMapShape } from "../derivations/spatial-projection.js";
+import { flatMapOf, pickFlatMapShape, type TFlatMap } from "../derivations/spatial-projection.js";
 import type { TBorderChoice } from "../domains/borders.js";
 import { attributionOf } from "../derivations/world-lines.js";
 import { extentCorners, type XYZ } from "../domains/graph-types.js";
@@ -26,12 +26,8 @@ export const mapLegendOf = (density: readonly TSpatialDensityBucket[], borders: 
 	attribution: attributionOf(borders),
 });
 
-/** Returns the corners of the map, and of the station beside it where a record has no place, so a fit shows the whole map whichever records lie on it. */
-export function mapBackdrop({ map, stationBounds: station }: Pick<TSpatialPlacement, "map" | "stationBounds">): XYZ[] {
-	const corners = (x: [number, number], y: [number, number]): XYZ[] => extentCorners({ x: 0, y: 0, z: 0 }, { x, y, z: [0, 0] });
-	const ofMap = corners([-map.width / 2, map.width / 2], [-map.height / 2, map.height / 2]);
-	return station === undefined ? ofMap : [...ofMap, ...corners([station.xMin, station.xMax], [station.yMin, station.yMax])];
-}
+/** Returns the corners of the map, so a fit shows the whole of it whichever records lie on it. */
+export const mapBackdrop = ({ width, height }: TFlatMap): XYZ[] => extentCorners({ x: 0, y: 0, z: 0 }, { x: [-width / 2, width / 2], y: [-height / 2, height / 2], z: [0, 0] });
 
 /** Constructs the flat map surface implementing `ISpatialSurface`. */
 export function createMapSurface(deps: TSurfaceParts): ISpatialSurface {
@@ -43,7 +39,7 @@ export function createMapSurface(deps: TSurfaceParts): ISpatialSurface {
 			const { palette, borders, selectedId } = input;
 			return {
 				draw: () => overlay.draw({ palette, borders, map, shapes, selectedId, stationBounds, unplacedCount: unplacedIdsOf(places).length }),
-				backdrop: mapBackdrop(placement),
+				backdrop: mapBackdrop(map),
 				places,
 				legend: mapLegendOf(placement.density, borders),
 				summary: buildSpatialSummary(placement, selectedId, borders),

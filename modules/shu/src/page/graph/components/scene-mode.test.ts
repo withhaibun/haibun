@@ -110,19 +110,13 @@ describe("the axis legend names what the axes mean, and only a calendar's do", (
 		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine]) expect(all[v].axisLegend()).toBeNull();
 	});
 
-	it("frames the whole map and the station beside it, and the whole globe, whichever records lie on them, and nothing but its nodes in a view without either", () => {
+	it("frames the whole map and the whole globe, whichever records lie on them, and nothing but its nodes in a view without either", () => {
 		const reach = (corners: readonly XYZ[]) =>
 			(["x", "y", "z"] as const).map((axis) => corners.map((corner) => corner[axis])).map((along) => [Math.min(...along), Math.max(...along)]);
 		const framedBy = (view: ViewType, backdrop: readonly XYZ[]) =>
 			reach(modes({ spatialPlacement: () => ({ backdrop, places: new Map([["a", { x: 100, y: 40 }]]) }) })[view].backdropCorners());
-		const flat = { map: DEFAULT_FLAT_MAP, stationBounds: undefined };
-		expect(framedBy(VIEW.map, mapBackdrop(flat))).toEqual([
+		expect(framedBy(VIEW.map, mapBackdrop(DEFAULT_FLAT_MAP))).toEqual([
 			[-180, 180],
-			[-90, 90],
-			[0, 0],
-		]);
-		expect(framedBy(VIEW.map, mapBackdrop({ ...flat, stationBounds: { xMin: 200, xMax: 300, yMin: 60, yMax: 90 } }))).toEqual([
-			[-180, 300],
 			[-90, 90],
 			[0, 0],
 		]);
@@ -133,6 +127,16 @@ describe("the axis legend names what the axes mean, and only a calendar's do", (
 		]);
 		expect(modes()[VIEW.map].backdropCorners(), "a map that hasn't loaded").toEqual([]);
 		expect(modes()[VIEW.force].backdropCorners()).toEqual([]);
+	});
+
+	it("frames the records placed on the map and the globe, and not those beside it, and every record in a view that places each", () => {
+		const places = new Map([
+			["placed", { x: 100, y: 40 }],
+			["beside", { x: 210, y: -4_000, unplaced: true as const }],
+		]);
+		const framed = (view: ViewType) => ["placed", "beside"].filter((id) => modes({ spatialPlacement: () => ({ backdrop: [], places }) })[view].frames(id));
+		for (const view of [VIEW.map, VIEW.globe]) expect(framed(view), view).toEqual(["placed"]);
+		for (const view of [VIEW.force, VIEW.gantt, VIEW.spine]) expect(framed(view), view).toEqual(["placed", "beside"]);
 	});
 
 	it("returns placed records, out-of-picture records, and capped density areas for the flat map when legend data is loaded", () => {

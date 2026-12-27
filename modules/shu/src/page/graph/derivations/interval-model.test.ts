@@ -5,7 +5,7 @@ import { linkKey } from "./model-hash.js";
 import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { TScheduleFields } from "@haibun/core/lib/domains/schedule.js";
 import type { TGanttTask } from "./gantt-model.js";
-import { ganttScale, timeToGanttX, GANTT_DAY_W, GANTT_FRAME_ROWS, GANTT_ROW_H, GANTT_RULER_LABEL_Y, GANTT_SECTION_GAP, GANTT_SECTION_REACH } from "./gantt-layout.js";
+import { ganttScale, timeToGanttX, GANTT_DAY_W, FRAME_ROWS, GANTT_ROW_H, GANTT_RULER_LABEL_Y, GANTT_SECTION_GAP, GANTT_SECTION_REACH } from "./gantt-layout.js";
 import {
 	CALENDAR_MOST_REPEATS,
 	CALENDAR_MOST_WEEKS,
@@ -65,7 +65,7 @@ describe("the extent a camera frames over lane-placed marks", () => {
 	it("frames the ruler and the top rows of a calendar that holds more, as a window a reader pans down", () => {
 		const rows = Array.from({ length: 100 }, (_, i) => ({ y: -i * GANTT_ROW_H, z: 0, zExtent: 20 }));
 		const top = GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2;
-		const half = (GANTT_FRAME_ROWS * GANTT_ROW_H) / 2;
+		const half = (FRAME_ROWS * GANTT_ROW_H) / 2;
 		expect(barsExtentOf(rows)).toEqual({ cy: top - half, cz: 0, halfH: half, halfW: 10, window: true });
 	});
 });
@@ -310,6 +310,29 @@ describe("lifelines", () => {
 		const ys = [...model.places.values()].map(({ y }) => y);
 		expect(model.extent?.halfH).toBe((Math.max(...ys) - Math.min(...ys)) / 2 + LIFELINE_SPACING);
 		expect(model.extent?.halfW).toBe((3 * LIFELINE_ROW_GAP) / 2 + GANTT_ROW_H);
+	});
+
+	it("opens on its first rows, and on the first of the lanes they read, a window a reader pans where it holds more", () => {
+		const extentOf = (count: number, actors: number) => {
+			const people = Array.from({ length: actors }, (_, i): TIntervalNode => ({ id: `person-${i}`, type: "Principal", __t: i - actors }));
+			const mails = Array.from({ length: count }, (_, i) => ({ id: `mail-${i}`, from: `person-${i % actors}`, to: `person-${(i + 1) % actors}` }));
+			return lifelinesOf({
+				nodes: [...people, ...mails.map(({ id }, i) => ({ id, type: "Email", __t: i + 1 }))],
+				edges: mails.flatMap(({ id, from, to }) => [
+					{ from: id, to: from, predicate: "sentBy" },
+					{ from: id, to, predicate: "sentTo" },
+				]),
+				tasks: () => [],
+				sectionOf: () => undefined,
+				actorEdges: ACTOR_EDGES,
+				labelOf: () => "",
+			}).extent;
+		};
+		const whole = extentOf(FRAME_ROWS + 1, 3);
+		expect(whole?.window).toBeUndefined();
+		expect(extentOf(30_000, 3)).toEqual({ ...whole, window: true });
+		const wide = extentOf(30_000, 500);
+		expect([wide?.window, wide?.halfW, (wide?.halfH ?? 0) <= (FRAME_ROWS * LIFELINE_SPACING) / 2 + LIFELINE_SPACING]).toEqual([true, whole?.halfW, true]);
 	});
 });
 

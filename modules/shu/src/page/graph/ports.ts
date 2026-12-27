@@ -64,6 +64,8 @@ export interface ISceneMode {
 	model(input: TIntervalInput): TIntervalModel | undefined;
 	/** Returns the corners of what the view draws apart from its nodes, such as a map, which a fit frames with them. */
 	backdropCorners(): readonly XYZ[];
+	/** Whether a fit takes in node `id`. The map and the globe leave out a record without a place on them, which stands beside the world and which their reading links to. */
+	frames(id: string): boolean;
 	/** Returns the place the mode gives node `id`, which the force holds it at, and undefined where the force places it. */
 	placeOf(id: string): TModePlace | undefined;
 	/** Returns the z of node `id`, whose depth by the reader's basis is `recorded`. */

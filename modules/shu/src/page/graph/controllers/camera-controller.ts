@@ -40,6 +40,8 @@ type TCameraControllerDeps = {
 	laneExtent: () => GanttExtent | null;
 	/** The corners of what a placed node draws, on a screen with the given axes. */
 	drawnCorners: (n: FGNode & XYZ, axes: TScreenAxes) => readonly XYZ[];
+	/** Whether a fit of the active view takes in the node. */
+	frames: (id: string) => boolean;
 	/** The corners of what the active view draws apart from its nodes, such as a map, which a fit frames with them. */
 	backdropCorners: () => readonly XYZ[];
 	/** Whether the layout rests and every chip's text is measured, so a framing now frames the marks where they stop, at the size they are drawn. */
@@ -135,7 +137,13 @@ export class CameraController {
 			container: () => world.container,
 			renderer: () => world.renderer,
 			canvas: () => world.canvas,
-			drawnPoints: (axes) => [...[...world.nodeMap.values()].filter(isPlaced).flatMap((n) => deps.drawnCorners(n, axes)), ...deps.backdropCorners()],
+			drawnPoints: (axes) => [
+				...[...world.nodeMap.values()]
+					.filter(isPlaced)
+					.filter(({ id }) => deps.frames(id))
+					.flatMap((n) => deps.drawnCorners(n, axes)),
+				...deps.backdropCorners(),
+			],
 			hasNodes: () => world.nodeMap.size > 0,
 			reframeMode: deps.reframeMode,
 			laneExtent: deps.laneExtent,

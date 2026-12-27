@@ -23,7 +23,7 @@ import {
 	ganttAxisTicks,
 	ganttScale,
 	timeToGanttX,
-	GANTT_FRAME_ROWS,
+	FRAME_ROWS,
 	GANTT_DAY_W,
 	GANTT_ROW_H,
 	GANTT_RULER_LABEL_Y,
@@ -127,7 +127,15 @@ export function laneExtent(spans: Iterable<TLaneSpan>, pad: { lane: number; time
 	return { cy: (minY + maxY) / 2, cz: (minZ + maxZ) / 2, halfH: Math.max((maxY - minY) / 2 + pad.lane, 1), halfW: Math.max((maxZ - minZ) / 2 + pad.time, 1) };
 }
 
-/** The extent a frame of dated bars shows: the whole span in time, and its top `GANTT_FRAME_ROWS` rows with the ruler's dates above them, a
+/** The part of an axis that a lane view opens on: from its `first` row or lane to its `last`, or `FRAME_ROWS` of them `gap` apart where that holds more, which makes the frame a window. */
+function openingRows(first: number, last: number, gap: number): { centre: number; half: number; end: number; window?: true } {
+	const reach = FRAME_ROWS * gap;
+	const holdsMore = Math.abs(last - first) > reach;
+	const end = holdsMore ? first + Math.sign(last - first) * reach : last;
+	return { centre: (first + end) / 2, half: Math.abs(end - first) / 2, end, ...(holdsMore && { window: true as const }) };
+}
+
+/** The extent a frame of dated bars shows: the whole span in time, and its top `FRAME_ROWS` rows with the ruler's dates above them, a
  *  window a reader pans down where the chart holds more. */
 export function barsExtentOf(bars: Iterable<TIntervalPlace>): GanttExtent | null {
 	const whole = laneExtent(
@@ -136,8 +144,8 @@ export function barsExtentOf(bars: Iterable<TIntervalPlace>): GanttExtent | null
 	);
 	if (whole === null) return null;
 	const top = Math.max(whole.cy + whole.halfH, GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2);
-	const bottom = Math.max(whole.cy - whole.halfH, top - GANTT_FRAME_ROWS * GANTT_ROW_H);
-	return { ...whole, cy: (top + bottom) / 2, halfH: (top - bottom) / 2, ...(bottom > whole.cy - whole.halfH ? { window: true as const } : {}) };
+	const { centre, half, window } = openingRows(top, whole.cy - whole.halfH, GANTT_ROW_H);
+	return { ...whole, cy: centre, halfH: half, ...(window && { window }) };
 }
 
 /** The places a record's mark is drawn at: its own, and each it repeats at. */
@@ -319,6 +327,7 @@ const MARGIN_LANE = "";
  * record takes a row of its own in the order records were made, and stands on the lane of the actor it came from, else of the actor it is
  * directed to, else on a margin lane outside the lifelines. An actor's mark spans the rows of its own records. A record that came from one
  * actor and is directed to another is a message, drawn as an arrow from its row on the sender's lane to the recipient's lane at that row.
+ * The frame opens on the first rows, and on the first of the lanes that those rows read.
  */
 export function lifelinesOf({ nodes, edges, actorEdges, labelOf }: TIntervalInput): TIntervalModel {
 	const byId = new Map(nodes.map((n) => [n.id, n] as const));
@@ -368,15 +377,24 @@ export function lifelinesOf({ nodes, edges, actorEdges, labelOf }: TIntervalInpu
 	const messages = actorEdgesOf.filter(
 		(e) => actorEdges.to.has(e.predicate) && isActor.has(e.to) && laneOf.has(e.from) && laneOf.get(e.from) !== e.to && (sources.get(e.from)?.size ?? 0) > 0,
 	);
+	const rows = openingRows(0, Math.max(0, records.length - 1) * LIFELINE_ROW_GAP, LIFELINE_ROW_GAP);
+	const opened = new Set(records.filter(({ id }) => valueAt(rowOf, id, "the rows") <= rows.end).map(({ id }) => id));
+	const framed = rows.window ? new Set([...opened, ...actorEdgesOf.filter(({ from }) => opened.has(from)).map(({ to }) => to)]) : places.keys();
+	const lanesRead = [...framed].map((id) => valueAt(places, id, "the places").y).sort((a, b) => a - b);
+	const [firstLane, lastLane] = [lanesRead.at(0), lanesRead.at(-1)];
+	const across = firstLane === undefined || lastLane === undefined ? null : openingRows(firstLane, lastLane, LIFELINE_SPACING);
 	return {
 		...EMPTY_MODEL,
 		places,
 		order: [...actorIds, ...records.map(({ id }) => id)],
 		lanes,
 		edges: new Set(messages.map(linkOf)),
-		extent: laneExtent(
-			[...places.values()].map(({ y, z }) => ({ y, zFrom: z, zTo: z })),
-			{ lane: LIFELINE_SPACING, time: GANTT_ROW_H },
-		),
+		extent: across && {
+			cy: across.centre,
+			cz: rows.centre,
+			halfH: across.half + LIFELINE_SPACING,
+			halfW: rows.half + GANTT_ROW_H,
+			...((rows.window ?? across.window) && { window: true }),
+		},
 	};
 }

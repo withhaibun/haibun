@@ -77,6 +77,9 @@ class ForceMode implements ISceneMode {
 		return [];
 	}
 	placeOf(_id: string): TModePlace | undefined {
+	frames(_id: string): boolean {
+		return true;
+	}
 		return undefined;
 	}
 	depthOf(_id: string, recorded: number): number {
@@ -286,6 +289,9 @@ class LifelinesMode extends LaneMode {
 		return rowRoute(start, end);
 	}
 }
+	override frames(id: string): boolean {
+		return this.reads.spatialPlacement?.()?.places.get(id)?.unplaced !== true;
+	}
 
 /** map: a flat geographic projection on z = 0, placing every record by its declared position or at the unplaced station. */
 class MapMode extends ForceMode {

@@ -360,6 +360,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// camera machine owns the arithmetic of every move; both read the render world and the layout through call-time accessors.
 	private cameraCtl: CameraController = new CameraController({
 		world: this.ctx,
+		frames: (id) => this.mode.frames(id),
 		fitMove: () => this.mode.fitMove,
 		reframeMode: () => this.mode.reframe,
 		laneExtent: () => this.pipeline.intervals?.extent ?? null,

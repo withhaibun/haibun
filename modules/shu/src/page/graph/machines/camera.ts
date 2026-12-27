@@ -54,7 +54,7 @@ export type CameraDeps = {
 	container: () => HTMLElement | undefined;
 	renderer: () => FgRenderer | undefined;
 	canvas: () => HTMLCanvasElement | undefined;
-	/** The corners of what each node the layout has placed draws. */
+	/** The corners of what each node that a fit takes in draws, and of what stands behind the nodes. */
 	drawnPoints: TFramedPoints;
 	hasNodes: () => boolean;
 	reframeMode: () => ReframeMode; // the active mode's camera aim, gantt looks down +x (time flat), front the default

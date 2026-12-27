@@ -10,8 +10,8 @@ import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
 export const GANTT_WORLD_W = 220; // the least world-units the timeline's time axis spans
 /** The world-units a day spans on the timeline, so a one-day bar holds its label and the days of a long span stay apart. */
 export const GANTT_DAY_W = 80;
-/** The rows a gantt's frame shows from its top, so a bar's label is readable; a reader pans down the rest. */
-export const GANTT_FRAME_ROWS = 24;
+/** The rows a lane view's frame opens on, so a mark's label is readable; a reader pans down the rest. */
+export const FRAME_ROWS = 24;
 export const GANTT_ROW_H = 14; // world-units between task rows: a mark on a row is centred on it and at most GANTT_BAR_H tall
 /** Where the ruler stands, a row above the first lane, and where its dates stand, a row above the ruler. */
 export const GANTT_RULER_Y = GANTT_ROW_H;
