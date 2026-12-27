@@ -53,6 +53,13 @@ describe("the plan of a config against its last actuality", () => {
 		expect(outcomeOf(e), "a changed source leaves no outcome to read").toBeUndefined();
 	});
 
+	it("runs every feature in the order that what each reads gives, where a directory outside the repository changed", () => {
+		const e = evidence({ external: { recorded: { [PROFILE]: "p1" }, present: { [PROFILE]: "p2" } } });
+		const collected = ["search", "lone", "index"];
+		expect(planOf(e, collected).map(({ path }) => path)).toEqual(["lone", "index", "search"]);
+		expect(planOf(e, collected, [{ path: "index", generated: {} }]).map(({ path }) => path)).toEqual(["lone", "search"]);
+	});
+
 	it("runs the readers of a source that changed, and no other feature", () => {
 		const e = evidence(withPresent({ fingerprints: { mailbox: "m1", clock: "c2" } }));
 		expect(planOf(e)).toEqual([{ path: "lone", cause: { kind: CAUSE.input, of: "clock", was: "c1", now: "c2", age: AGE } }]);
