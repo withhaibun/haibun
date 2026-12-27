@@ -6,10 +6,10 @@
  * act or step with remaining inputs expands into <shu-step-caller> in place, which shows its own refusal. What a press or a form came
  * to remains beside the record until dismissed or replaced.
  */
-import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, descriptionOf, labelledAs } from "./accessible-attributes.js";
-import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
 import { ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
@@ -38,6 +38,8 @@ import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispatch.js";
 import { offeredCallForm } from "./offered-call.js";
 import { callRefusalTpl, refusalTpl } from "./load-renders.js";
+import { revealInDocument } from "./reveal.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 const MAX_PRIMARY = 3;
@@ -360,6 +362,20 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			</div>
 		`;
 	}
+
+	/** What a press or a form came to scrolls into view, since a person presses a step of a column from its header, wherever the column is scrolled. */
+	protected override updated(changed: PropertyValues): void {
+		super.updated(changed);
+		const { outcome } = this.#shown;
+		if (outcome === this.#revealed) return;
+		const shown = outcome === undefined ? null : this.renderRoot.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]));
+		if (outcome !== undefined && shown === null) return;
+		this.#revealed = outcome;
+		if (shown !== null) revealInDocument(shown, { block: "nearest", inline: "nearest", behavior: "smooth" });
+	}
+
+	/** The outcome last scrolled into view. */
+	#revealed: TStepOutcome | undefined;
 
 	#dismissOutcome = (): void => {
 		this.#hold({ outcome: undefined });

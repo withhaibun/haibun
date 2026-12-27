@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { lacksActionCallRefused } from "@haibun/core/lib/rpc-wire.js";
+import { lacksActionCallRefused, RefusedCall, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { DELEGATIONS_READ_METHOD, type TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
-import { hydrate, makeEntityDispatch, PAGE_ACTUALITY, servedWith, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { hydrate, makeEntityDispatch, PAGE_ACTUALITY, servedWith, setupShuTest, stepNames, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import ClientCacheStepper from "../../client-cache-stepper.js";
 import GraphSourceStepper from "../../graph-source-stepper.js";
 import ShuStepper from "../../shu-stepper.js";
@@ -24,6 +24,14 @@ import { paneHref } from "../derivations/pane-kinds.js";
 import { NO_STEP_SAID } from "./pane-access.js";
 import { paneLacksSaid } from "./held.js";
 import { refusalTpl } from "./load-renders.js";
+import { ARIA_PART } from "../../domains/aria.js";
+import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
+import { UNRUN_SAID } from "../derivations/refusal.js";
+import { lockedStepTitle } from "../derivations/record-steps.js";
+import type { ShuRecordSteps } from "./shu-record-steps.js";
+import type { ShuRefusal } from "./shu-refusal.js";
+import type { ShuRowDetail } from "./shu-row-detail.js";
+import "./shu-row-detail.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-column-pane.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
@@ -39,7 +47,13 @@ const SWEEPS = ActionSchema.parse("TaskStepper:sweep");
 const OTHERS = [ActionSchema.parse("GraphStepper:*"), ActionSchema.parse("ResourcesStepper:*"), readAction(Access.private)];
 
 const taskRead = {
-	vertex: { "@id": recordIri(TASK, "t1"), "@type": TASK, id: "t1", title: "a task", _links: { finish: { method: FINISH, params: { id: "t1" }, summary: "Finish the task" } } },
+	vertex: {
+		"@id": recordIri(TASK, "t1"),
+		"@type": TASK,
+		id: "t1",
+		title: "a task",
+		_links: { finish: { method: FINISH, params: { id: "t1" }, summary: "Finish the task", invoke: "direct" } },
+	},
 	edges: [],
 	incomingCount: { total: 0, saturated: false },
 	stale: { invalidation: null },
@@ -77,11 +91,16 @@ describe("the access of a pane that shows a record", () => {
 	/** The methods the page called, and what the deployment returns of the page's delegations, or the failure of their read. */
 	let called: string[];
 	let delegated: () => TDelegations;
+	/** The refusal the gate returns for a call of the task's step, where a test sets one. */
+	let refuses: TRpcRefusal | undefined;
 	const read = async () => delegated();
 	const mayDo = (...actions: string[]) => {
 		delegate(...actions);
 		return openPageAuthority(read, OTHERS);
 	};
+	/** Declares the task's step among actuality's steps, as an instance that offers it does. */
+	const declareFinish = () =>
+		declareRegistry(stepsShown([{ ...stepNames("TaskStepper", "finish"), pattern: "finish {id}", paramDomains: { id: "record-id" } }], {}, catalogOf({ types: [TASK] })));
 	const taskPane = async (): Promise<ShuColumnPane> => {
 		const pane = newPane();
 		const view = pane.appendChild(new ShuEntityColumn());
@@ -93,10 +112,12 @@ describe("the access of a pane that shows a record", () => {
 	beforeEach(async () => {
 		endPage();
 		called = [];
+		refuses = undefined;
 		const entity = makeEntityDispatch({ entity: () => taskRead, concerns: catalogOf({ types: [TASK] }) });
 		handle = setupShuTest({
 			dispatch: (method, params, options) => {
 				called.push(method);
+				if (method === FINISH && refuses !== undefined) throw new RefusedCall(refuses);
 				return method === DELEGATIONS_READ_METHOD ? read() : entity(method, params, options);
 			},
 		});
@@ -166,6 +187,53 @@ describe("the access of a pane that shows a record", () => {
 		await drawn(pane);
 		expect(pane.shadowRoot?.activeElement).toBe(access(pane));
 		expect(called).not.toContain(FINISH);
+	});
+
+	it("opens its access on a press on a locked step of a row, whose control states the lock and the action, and sends no call", async () => {
+		declareFinish();
+		const pane = newPane();
+		const row = pane.appendChild(document.createElement(SHU_TAG.ROW_DETAIL)) as ShuRowDetail;
+		Object.assign(row, { record: { label: TASK, id: "t1" }, row: taskRead.vertex });
+		await drawn(pane);
+		const steps = row.renderRoot.querySelector<ShuRecordSteps>(SHU_TAG.RECORD_STEPS);
+		const finish = await vi.waitFor(() => {
+			const control = steps?.renderRoot.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["record-step"]("finish")));
+			if (!control) throw new Error("the row doesn't offer its record's step");
+			return control;
+		});
+		expect(finish.getAttribute(ARIA_PART.description)).toBe(lockedStepTitle("Finish the task", FINISHES));
+		finish.click();
+		await drawn(pane);
+		expect(pane.shadowRoot?.activeElement).toBe(access(pane));
+		expect(called).not.toContain(FINISH);
+	});
+
+	it("states that an act refused since its delegation ended changed nothing, leads to the pane's access, and locks what the page no longer holds", async () => {
+		await mayDo(FINISHES);
+		const pane = await taskPane();
+		declareFinish();
+		await drawn(pane);
+		delegate();
+		refuses = gateRefusal(FINISH, FINISHES, { delegate: undefined });
+		expect(lock(pane), "the page read that it holds the action").toBeNull();
+		pane
+			.columnActions()
+			.find(({ label }) => label.includes("finish"))
+			?.press();
+		const refusal = await vi.waitFor(() => {
+			const drawnRefusal = pane.columnView?.shadowRoot?.querySelector(SHU_TAG.RECORD_STEPS)?.shadowRoot?.querySelector<ShuRefusal>(SHU_TAG.REFUSAL);
+			if (!drawnRefusal) throw new Error("the press isn't refused yet");
+			return drawnRefusal;
+		});
+		await vi.waitFor(() => expect(lock(pane)?.title).toBe(paneLacksSaid(1)));
+		await drawn(pane);
+		expect(refusal.refusal?.verdict, "a refused call isn't judged").toBe(VERDICT.unknown);
+		expect(words(refusal.renderRoot.querySelector(targetSelector(SHU_TARGETS["refusal-cause"])))).toContain(`${UNRUN_SAID}: this page's key doesn't hold ${FINISHES}`);
+		expect(refusal.renderRoot.querySelector(targetSelector(SHU_TARGETS["refusal-action"]))?.getAttribute("linkTarget")).toContain(FINISHES);
+		refusal.renderRoot.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-access"]))?.click();
+		await drawn(pane);
+		expect(pane.shadowRoot?.activeElement).toBe(access(pane));
+		expect(words(stated(pane, FINISHES))).toContain("refused here");
 	});
 
 	it("shows an action delegated since the page opened as held once a person opens it, without a reload", async () => {

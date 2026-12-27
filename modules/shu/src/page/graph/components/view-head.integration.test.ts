@@ -9,6 +9,8 @@ import type { TCluster } from "@haibun/core/lib/quad-types.js";
 import type { TGraphPresenter } from "../../ports.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
+import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
+import type { ShuColumnPane } from "../../components/shu-column-pane.js";
 import { SETTINGS_GROUP_NAMES } from "./view-head.js";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
 
@@ -118,6 +120,26 @@ test("names each control of the head by its operation and states whether each se
 		"a control named by its glyph alone",
 	).toEqual([]);
 	expect(named.filter(({ expanded }) => expanded !== null).length, "the settings groups that state they are open or closed").toBe(3);
+});
+
+test("gives every button of a graph and of the pane beside it an accessible name", { timeout: 90_000 }, async () => {
+	const { page, close } = await mountPolymorphicPage({ column: true });
+	try {
+		await page.evaluate(({ type, pane }) => document.dispatchEvent(new CustomEvent(type, { detail: { pane } })), {
+			type: SHU_EVENT.PANE_OPEN,
+			pane: { paneType: "entity", persistedAs: "Email", id: "e-1" },
+		});
+		await page.locator(`${SHU_TAG.COLUMN_PANE} .record-details, ${SHU_TAG.COLUMN_PANE} .entity-content`).first().waitFor();
+		await page.evaluate((tag) => (document.querySelector(tag) as ShuColumnPane).applyTapAction("inspect"), SHU_TAG.COLUMN_PANE);
+		await page.locator(`${SHU_TAG.COLUMN_PANE} ${concernSelector({ concern: SHU_CONCERNS["pane-declaration"] })}`).waitFor();
+		const buttons = await page.locator("button:visible").all();
+		// The snapshot is what assistive technology reads: a button inside a part hidden from it reads as nothing.
+		const read = await Promise.all(buttons.map(async (button) => ({ read: await button.ariaSnapshot(), button: await button.evaluate((el) => el.outerHTML.slice(0, 200)) })));
+		expect(read.length, "the graph's controls and the pane's").toBeGreaterThan(12);
+		expect(read.filter((each) => !/^- '?button "[^"]/.test(each.read))).toEqual([]);
+	} finally {
+		await close();
+	}
 });
 
 test("keeps each control of the head within a view narrower than one row of them", async () => {

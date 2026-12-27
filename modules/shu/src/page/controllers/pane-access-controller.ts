@@ -95,13 +95,21 @@ export class PaneAccess implements ReactiveController {
 		if (this.#offered.delete(view)) this.#host.requestUpdate();
 	}
 
-	/** Holds the action a refusal drawn in the pane names, where the page lacks it, until the page holds it. */
+	/** Holds the actions a refusal drawn in the pane names, those the page lacks, until the page holds each. Where the page read that it holds every one of them, as
+	 *  where its delegation ended since, it reads what it holds again, so the pane's locks agree with the refusal. */
 	refused(refusal: TPageRefusal): void {
-		if (!("refused" in refusal) || refusal.refused.cause !== REFUSAL_CAUSE.lacksAction) return;
-		const action = ActionSchema.parse(refusal.refused.action);
-		if (this.#refused.has(action) || pageMay(action)) return;
-		this.#refused.add(action);
-		this.#host.requestUpdate();
+		const named = refusal.unrun ?? ("refused" in refusal && refusal.refused.cause === REFUSAL_CAUSE.lacksAction ? [ActionSchema.parse(refusal.refused.action)] : []);
+		if (named.length === 0 || isOffline() || this.#holdRefused(named)) return;
+		void this.#readAgain().then(() => this.#holdRefused(named));
+	}
+
+	/** Holds those of `named` the page lacks, and returns whether it lacks one. */
+	#holdRefused(named: readonly TAction[]): boolean {
+		const lacked = named.filter((action) => !pageMay(action));
+		const added = lacked.filter((action) => !this.#refused.has(action));
+		for (const action of added) this.#refused.add(action);
+		if (added.length > 0) this.#host.requestUpdate();
+		return lacked.length > 0;
 	}
 
 	/** The steps the pane states. Of the steps that open it, those the page may call where it may call one, since one opens it. */

@@ -6,6 +6,7 @@
 import * as z from "zod";
 import { FailedCallSchema, OPEN_DECLARATION, REMEDY, RemedySchema, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
 import { OPEN_REF } from "@haibun/core/lib/domains/references.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { PageConcernSchema } from "../../domains/concern-targets.js";
 
@@ -48,9 +49,11 @@ export type TPageRemedy = z.infer<typeof PageRemedySchema>;
 /** A refusal the site states, whose cause the page renders beside its remedy, or a failure, whose remedy may be the page's own. It states a verdict where a step
  *  judged a statement, and none where nothing was judged, as where the gate refuses a call, a form is invalid, or a read doesn't reach the site. */
 const VERDICT_WHERE_STATED = { verdict: true } as const;
+/** The actions the call of an act requires, where it was refused before its step ran, so the act changed nothing. */
+const UNRUN = { unrun: z.array(ActionSchema).optional() };
 export const PageRefusalSchema = z.union([
-	StructuredRefusalSchema.partial(VERDICT_WHERE_STATED),
-	FailedCallSchema.partial(VERDICT_WHERE_STATED).extend({ remedy: PageRemedySchema.optional() }),
+	StructuredRefusalSchema.partial(VERDICT_WHERE_STATED).extend(UNRUN),
+	FailedCallSchema.partial(VERDICT_WHERE_STATED).extend({ remedy: PageRemedySchema.optional(), ...UNRUN }),
 ]);
 export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
 

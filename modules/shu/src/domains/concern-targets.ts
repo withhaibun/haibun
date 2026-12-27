@@ -311,6 +311,8 @@ export const {
 	"field-error": keyedFault("The error of a form's field, by the field's input"),
 	"refusal-status": plain("A refusal's status"),
 	"refusal-remedy": plain("A refusal's remedy, a control"),
+	"refusal-action": plain("The action that an act refused before its step ran requires, linked to its request"),
+	"refusal-access": plain("The control of a refusal that opens the access of the pane that shows it"),
 	"refusal-delegator": plain("The key a refused reader requests the action from"),
 	"reference-statement": plain("The statement of a record the instance holds only as a reference"),
 	"reference-remedy": plain("The remedy of a reference, a control"),

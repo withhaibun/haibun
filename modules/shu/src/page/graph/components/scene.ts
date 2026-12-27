@@ -61,7 +61,7 @@ import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spin
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement, refusalShown } from "../../controllers/element-controller.js";
 import { recordViewBlip } from "../../controllers/blip-controller.js";
-import { decorative, labelledAs } from "../../components/accessible-attributes.js";
+import { decorative, labelledAs, setAccessible } from "../../components/accessible-attributes.js";
 import { hoverText, linkText, zFactorOf } from "../derivations/node-info.js";
 import { SCENE_STYLES } from "./scene-styles.js";
 import { configureLibraryGraph } from "../controllers/library-config.js";
@@ -834,7 +834,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return html`
 			${SCENE_STYLES}
 			<div id="polymorphic-info" hidden></div>
-			<div id="polymorphic-canvas" data-concern=${SHU_CONCERNS["polymorphic-graph-container"]} ${decorative()}></div>
+			<div id="polymorphic-canvas" data-concern=${SHU_CONCERNS["polymorphic-graph-container"]}></div>
 			<nav id="polymorphic-a11y" data-concern=${SHU_CONCERNS["polymorphic-a11y"]} ${labelledAs("graph guide")} ?data-shown=${this.config.readAsDocument}></nav>
 			<canvas id="polymorphic-compass" ${decorative()}></canvas>
 			${legend ? html`<div id="polymorphic-axis-legend" data-concern=${SHU_CONCERNS["polymorphic-axis-legend"]}>${axisLegendTpl(legend)}</div>` : ""}
@@ -877,6 +877,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// document.body and clobbers the fit. A truthy value makes A-Frame size to the embedding element instead.
 		scene.setAttribute("embedded", "true");
 		scene.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["polymorphic-a-scene"]);
+		// The reading states what the canvas draws, so the canvas alone is hidden from assistive technology. The library's Enter VR button beside it keeps its name.
+		const canvas = container.querySelector("canvas");
+		if (canvas !== null) setAccessible(canvas, { "aria-hidden": "true" });
 		// Plain HTTP (without a secure context, e.g. http://<host>: dev): WebXR and the device sensors can't be granted, so
 		// don't offer VR at all: don't show an enter-VR button or an A-Frame "use HTTPS" alert. HTTPS keeps the full XR UI.
 		if (!window.isSecureContext) {

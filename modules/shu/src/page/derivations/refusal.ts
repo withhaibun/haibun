@@ -1,8 +1,9 @@
 /** A failure as the page's refusal (CA4F4): the site's refusal as the site stated it, a read again where the page didn't
  *  reach the site, and any other failure's cause without a remedy. */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { isServerUnreachable, refusalCarried, refusalSaid } from "@haibun/core/lib/rpc-wire.js";
-import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
+import { authorityFailed, isServerUnreachable, refusalCarried, refusalSaid, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { actionsRequired, type TAction, type TRequirements } from "@haibun/core/lib/domains/actions.js";
+import { causeSaid, REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { failedReadOf, PageRefused, readAgain, type TPageRefusal } from "../domains/refusal.js";
 
@@ -17,6 +18,33 @@ export function refusalOf(err: unknown, again?: () => void): TPageRefusal {
 	const call = failedReadOf(err);
 	return call === undefined ? { error: errorDetail(err) } : { error: errorDetail(err), remedy: readAgain(call, again) };
 }
+
+/** Returns the actions a call of `step` requires, where `refusal` refused the call before the step ran, or undefined where the step may have run. A call is refused
+ *  before its step runs for an action the step's declaration requires, or, where the refusal names no step's record, for the proof the call presented. */
+function unrunActions(refusal: TRpcRefusal, step: TRequirements): TAction[] | undefined {
+	const required = actionsRequired(step);
+	const refused = "refused" in refusal ? refusal.refused : undefined;
+	if (refused?.cause === REFUSAL_CAUSE.lacksAction) {
+		const lacked = required.filter((action) => action === refused.action);
+		return lacked.length > 0 ? lacked : undefined;
+	}
+	const proofRefused = refused?.cause === REFUSAL_CAUSE.unproven || authorityFailed(refusal);
+	return proofRefused && refusal.step === undefined ? required : undefined;
+}
+
+/** Returns the failure `err` of an act that called `step`, whose refusal states that the step didn't run, where it didn't. */
+export function actFailure(err: unknown, step: TRequirements): unknown {
+	const refusal = refusalCarried(err);
+	const unrun = refusal === undefined ? undefined : unrunActions(refusal, step);
+	return refusal === undefined || unrun === undefined ? err : new PageRefused({ ...refusal, unrun });
+}
+
+/** What a refusal of an act states first where the act's step didn't run. */
+export const UNRUN_SAID = "Nothing changed, since the call was refused before its step ran";
+
+/** Returns the line that states an act was refused before its step ran, and why: the action the page's key doesn't hold, or what refused the proof the call presented. */
+export const unrunSaid = (refusal: TPageRefusal, lacked: TAction | undefined): string =>
+	`${UNRUN_SAID}: ${"refused" in refusal && lacked !== undefined ? `this page's key doesn't hold ${lacked}` : causeLineOf(refusal)}`;
 
 /** Returns the key a refusal names to request the lacked action from, or undefined where it names none. */
 export const delegatorNamed = (refusal: TPageRefusal): string | undefined => ("delegator" in refusal ? refusal.delegator : undefined);

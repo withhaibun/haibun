@@ -19,7 +19,7 @@ import {
 } from "@haibun/core/lib/rpc-wire.js";
 import * as Steps from "../derivations/steps.js";
 import { reads, type TLink } from "../domains/links.js";
-import { refusalOf } from "../derivations/refusal.js";
+import { actFailure, refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import type { TStepList } from "../machines/registry.js";
 import type { TConduit } from "../ports.js";
@@ -37,6 +37,16 @@ export type TCallOutcome<T> = { ok: true; value: T } | { ok: false; refusal: TPa
 /** Where a carried record's products come from, as a refusal of them names it. */
 const CARRIED_RECORD = "the record of actuality this page carries";
 
+/** Follows `link` through the conduit. Throws the call's failure, which states that an act's step didn't run, where the act was refused before it. */
+async function sent<S extends z.ZodType>({ conduit }: TCallScope, list: TStepList, link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<z.output<S>> {
+	try {
+		return await conduit().follow(link, why, schema, signal);
+	} catch (err) {
+		const step = link.asks === "act" ? Steps.stepNamed(list, link.method) : undefined;
+		throw step === undefined ? err : actFailure(err, step);
+	}
+}
+
 /** Follows the link `linked` returns to the step `step` names, and returns what the step returned, parsed by `schema`, or the refusal.
  *  A carried record's products are parsed by the same schema as a call's. */
 const followed = <S extends z.ZodType>(
@@ -52,7 +62,7 @@ const followed = <S extends z.ZodType>(
 		const list = await scope.steps();
 		const method = Steps.methodOf(list, step);
 		const carried = Object.keys(params).length === 0 ? scope.carried(method) : undefined;
-		return carried !== undefined ? parsedAnswer(method, CARRIED_RECORD, schema, carried) : await scope.conduit().follow(linked(list, method), why, schema, signal);
+		return carried !== undefined ? parsedAnswer(method, CARRIED_RECORD, schema, carried) : await sent(scope, list, linked(list, method), why, schema, signal);
 	});
 
 /** Calls the step `step` names with `params`, and returns what the step returned, parsed by `schema`, or the refusal. `why`
@@ -81,7 +91,7 @@ export const readStep = <S extends z.ZodType>(
  *  failure, so the reader that followed it states it. */
 export async function followCall<S extends z.ZodType>(scope: TCallScope, link: TCallLink, why: string, schema: S): Promise<z.output<S>> {
 	const list = await scope.steps();
-	return await scope.conduit().follow(Steps.linkOf(list, link.method, link.params, link.summary), why, schema);
+	return await sent(scope, list, Steps.linkOf(list, link.method, link.params, link.summary), why, schema);
 }
 
 /** Signs the call `link` names without sending it, calls the step of the approve remedy `remedy` with the signed request, which the

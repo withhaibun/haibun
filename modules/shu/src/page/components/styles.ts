@@ -421,11 +421,12 @@ export function iconToggle(
 	const said = b.symbol === undefined ? b.title : (b.title ?? b.symbol.title);
 	const name = b.name ?? said;
 	const title = b.offered?.titled(said) ?? said;
+	const named = b.offered?.titled(name) ?? name;
 	const symbol = b.offered?.lacks === undefined ? b.symbol : SYMBOLS.locked;
 	const press = (event: MouseEvent): void => (b.offered === undefined ? b.press(event) : b.offered.press(() => b.press(event)));
 	const face = [symbol?.glyph, b.label].filter((part) => part !== undefined).join(" ");
 	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : b.chip === true ? "chip" : ""} data-concern=${b.concern?.concern ?? nothing} data-concern-key=${b.concern?.key ?? nothing} ?disabled=${b.disabled === true}
-		title=${title} aria-label=${b.label === undefined ? (b.offered?.titled(name) ?? name) : `${b.label}: ${name}`}
+		title=${title} aria-label=${b.label === undefined ? named : `${b.label}: ${named}`}
 		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded} @click=${press}>
 		${face}
 	</button>`;

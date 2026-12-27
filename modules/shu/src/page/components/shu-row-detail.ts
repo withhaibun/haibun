@@ -1,7 +1,7 @@
 /**
  * <shu-row-detail>: what a selected row of the index states of its record beyond its cells. Its task states as the read states them, which
- * state what is done, what is under way and what can start next; the records it generated (`prov:generated`), such as the commits that did a
- * task's work, as cards; a link that opens it in each layout of the graph that draws its type; and the steps the record offers.
+ * state what is done, what is under way and what can start next; the steps the record offers, with what a press of one came to; a link that opens it in
+ * each layout of the graph that draws its type; and the records it generated (`prov:generated`), such as the commits that did a task's work, as cards.
  *
  * Events dispatched:
  *   row-click: { individualId, label, ctrlKey }, from an outcome's card
@@ -66,8 +66,9 @@ export class ShuRowDetail extends ShuElement<typeof EmptyStateSchema> {
 		if (record === undefined) return html``;
 		const states = RowStatesSchema.parse(this.row[TASK_STATES_FIELD]);
 		const links = (this.row as { _links?: Record<string, TCallLink> })._links;
-		return html`${states === undefined ? nothing : html`<div class="row-line">${taskStatesTpl(states, InReadSchema.optional().parse(this.row[IN_READ_FIELD]))}</div>`}${layoutLinksTpl([record.label])}${this.#outcomesTpl(record)}
-			<shu-record-steps compact label=${record.label} record-id=${record.id} .links=${links}></shu-record-steps>`;
+		// U-DECISION: the steps stand under the record's own line, above what it links, so what a press came to shows beside the record and the control pressed.
+		return html`${states === undefined ? nothing : html`<div class="row-line">${taskStatesTpl(states, InReadSchema.optional().parse(this.row[IN_READ_FIELD]))}</div>`}<shu-record-steps compact label=${record.label} record-id=${record.id} .links=${links}></shu-record-steps>
+			${layoutLinksTpl([record.label])}${this.#outcomesTpl(record)}`;
 	}
 
 	/** The records the record generated, as cards, with how many there are where the cards show fewer, or the refusal of their read. */

@@ -151,7 +151,7 @@ describe("the actions bar's step mode", () => {
 			[LIST.method, undefined],
 			[ASK.method, LOCKED],
 		]);
-		expect(options.at(-1)?.secondary).toContain(`requires ${lacked}`);
+		expect(options.at(-1)?.secondary).toContain(`doesn't hold ${lacked}`);
 		steps.pick(ASK.method, {});
 		const caller = itemAt(callers(history) as ShuStepCaller[], 0);
 		await vi.waitFor(() => expect(refusalsIn(caller)).toMatchObject([{ remedy: requestRemedy(lacked) }]));

@@ -24,16 +24,19 @@ import { forgetCached, openAuthority, reloadFor } from "../controllers/remedy-co
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { refTpl, requestRef, sourceRef } from "./shu-ref.js";
 import { linkTpl } from "./ref-navigation.js";
-import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { whyTpl } from "./why.js";
 import { disclosure, shuBaseStyles } from "./styles.js";
-import { causeLineOf, delegatorNamed } from "../derivations/refusal.js";
+import { pageMay } from "../controllers/authority-controller.js";
+import { causeLineOf, delegatorNamed, unrunSaid } from "../derivations/refusal.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
+/** The label of the control that opens the access of the pane that shows a refusal. */
+export const SHOW_ACCESS_LABEL = "Show this pane's access";
 /** What a reload reads again, as its control states it. */
 const RELOAD_SAID = { client: "Reload the page", actuality: "Read actuality again", authority: "Read the authority again" } as const;
 /** The label of the link that signs the person in at a site that refused the read. */
@@ -95,7 +98,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	/** The pane that shows the refusal states the action it names. */
 	protected override updated(changed: PropertyValues): void {
 		super.updated(changed);
-		if (this.refusal !== undefined) this.pane?.access.refused(this.refusal);
+		if (changed.has("refusal") && this.refusal !== undefined) this.pane?.access.refused(this.refusal);
 	}
 
 	/** Returns the control that performs `remedy`. Throws for a reference whose kind isn't a reference's. */
@@ -148,6 +151,13 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		return refTpl(reads.ref, callStepSaid(reads.ref.target.method), concern);
 	}
 
+	/** What leads on from an act refused before its step ran: the action `lacked`, where the remedy doesn't link it, and the access of the pane that shows the refusal. */
+	private unrunTpl(lacked: TAction | undefined, remedy: TPageRemedy | undefined): TemplateResult {
+		const pane = this.pane;
+		return html`${lacked === undefined || remedy?.do === "request" ? nothing : requestRef(lacked, pageConcern("refusal-action"))}
+			${pane === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["refusal-access"]} @click=${pane.access.open}>${SHOW_ACCESS_LABEL}</button>`}`;
+	}
+
 	/** The remedy and the statement that refused the call, in words, which a reader opens on demand. A read again and the page's
 	 *  addresses are the page's own remedies, which state themselves on their controls. */
 	// U-DECISION: the detail reads core's `remedySaid`, the text a log states for the same remedy, so the page doesn't hold a
@@ -179,10 +189,16 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		if (refusal === undefined) throw new Error("<shu-refusal> has no refusal to render. Set its refusal property.");
 		// C-DECISION: a saved report has no site to call, so it draws no control for a remedy that needs one. The remedy stays in the refusal's detail, in words.
 		const offered: TPageRefusal = refusal.remedy !== undefined && isOffline() && needsSite(refusal.remedy) ? { ...refusal, remedy: undefined } : refusal;
-		// A call its caller isn't allowed was judged by no check, so its refusal states what the caller lacks and no verdict.
-		const verdict = "refused" in refusal && refusal.refused.cause === REFUSAL_CAUSE.lacksAction ? undefined : refusal.verdict;
+		// A call its caller isn't allowed was judged by no check, so its refusal states what the caller lacks and no verdict. An act refused before its step ran states
+		// that it changed nothing, so a person doesn't read its unknown verdict as doubt over whether the act happened.
+		const { unrun } = refusal;
+		const lacked = unrun?.find((action) => !pageMay(action)) ?? unrun?.[0];
+		const verdict = unrun !== undefined || ("refused" in refusal && refusal.refused.cause === REFUSAL_CAUSE.lacksAction) ? undefined : refusal.verdict;
 		// A refusal that carries a verdict states it by its mark and its word, and one that judged no statement has the mark of a refusal, so a refused call isn't read as a refuted statement.
-		const [mark, cause] = verdict === undefined ? [SHU_SYMBOLS.refused, causeLineOf(refusal)] : [SYMBOLS[verdict], `${verdict}: ${causeLineOf(refusal)}`];
+		const [mark, cause] =
+			verdict === undefined
+				? [SHU_SYMBOLS.refused, unrun === undefined ? causeLineOf(refusal) : unrunSaid(refusal, lacked)]
+				: [SYMBOLS[verdict], `${verdict}: ${causeLineOf(refusal)}`];
 		const delegator = delegatorNamed(refusal);
 		// The mark is part of the line, so a reader hears it and a copy of the cause takes it with the cause.
 		const line = `${mark.glyph} ${cause}`;
@@ -191,6 +207,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${line}><span class="symbol" title=${mark.title}>${mark.glyph}</span> ${this.#said.holds(cause)}</span>
 			${offered.remedy === undefined ? nothing : this.remedyControl(offered.remedy)}
 			${delegator === undefined ? nothing : delegatorTpl(delegator)}
+			${unrun === undefined || isOffline() ? nothing : this.unrunTpl(lacked, offered.remedy)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
 			${this.detailTpl(refusal)}
 		</div>`;
