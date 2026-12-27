@@ -4,9 +4,10 @@
  *  - the name of the actuality's feature, and an instant between the feature's start and the write, are each one text;
  *  - an id that the store made, or that is the content address of what the record states, is the record's place among those the feature wrote of its type, since the content it is made from is compared
  *    itself. Such an id of a record that the feature didn't create is left as it is, since it names a record that another feature wrote;
- *  - an edge to a record of the actuality itself, which the engine states of the step that wrote the record, is left out.
+ *  - an edge that the store states to what wrote the record, which is a record of the actuality itself, is left out. An edge that a feature states to a step is compared.
  */
 import { canonicalJson, NAMED_INFORMATION_SHA256 } from "../../domains/content-address.js";
+import { PROVENANCE_RELS } from "../../domains/link-relations.js";
 import { WRITE_VERB } from "../../records/domains/unit.js";
 import type { TObservedPart, TObservedWrite } from "../domains/feature-trace.js";
 
@@ -37,7 +38,14 @@ export class RunContent {
 	textsOf({ verb, parts }: TObservedWrite, at: number): string[] {
 		for (const part of parts) if (part.id !== undefined && this.#givesId(verb, part)) this.#place(part.label, part.id);
 		return parts.map((part) =>
-			this.#apartFromRun(canonicalJson({ verb, ...part, ...(part.edges === undefined ? {} : { edges: part.edges.filter(({ label }) => !this.recordsRun(label)) }) }), at),
+			this.#apartFromRun(
+				canonicalJson({
+					verb,
+					...part,
+					...(part.edges === undefined ? {} : { edges: part.edges.filter(({ rel, label }) => !(PROVENANCE_RELS.has(rel) && this.recordsRun(label))) }),
+				}),
+				at,
+			),
 		);
 	}
 

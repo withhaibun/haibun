@@ -149,7 +149,7 @@ export const OBSERVED = { removed: "removed" } as const;
 export type TObservedPart = {
 	readonly label: string;
 	readonly id?: string;
-	readonly edges?: readonly { readonly label: string }[];
+	readonly edges?: readonly { readonly rel: string; readonly label: string }[];
 	readonly givenBy?: object;
 	readonly made?: true;
 };
