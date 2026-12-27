@@ -31,6 +31,7 @@ export const UNREAD_RECORD = { label: PRINCIPAL_LABEL, id: "did:example:unread" 
 const principalAt = (id: string, accessLevel: AccessLevel) => ({
 	[NODE_KEY.type]: PRINCIPAL_LABEL,
 	id,
+	name: `party ${id}`,
 	controller: id,
 	kind: SOFTWARE_AGENT_KIND,
 	generatedAtTime: "2026-01-02T00:00:00.000Z",
