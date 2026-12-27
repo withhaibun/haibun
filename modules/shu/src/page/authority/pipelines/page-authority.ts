@@ -33,9 +33,19 @@ export type TPageAuthority = {
 	withoutDelegation: string[];
 };
 
-/** What the page holds of its authority, across its bundles: what it holds once it read its delegations, the read under way, and who
- *  writes at the page, as that read stated. A bundle that signs a request waits on the read the page started. */
-export type TAuthorityHeld = { held: ICell<{ authority: TPageAuthority; key: TSigningKey } | undefined>; opening: Promise<TPageAuthority> | undefined; writer: string | undefined };
+/** What the page read of its authority: what it holds, its key, and the delegations the embedding page gave it, which the deployment's read doesn't return. */
+type TAuthorityRead = { authority: TPageAuthority; key: TSigningKey; given: readonly TDelegation[] };
+
+/** What the page holds of its authority, across its bundles: what it holds once it read its delegations, the read a request waits on, the read under
+ *  way, who writes at the page, as that read stated, and the actions its key invokes with its own root (`ownRootActions`). A bundle that signs a request
+ *  waits on the read the page started. */
+export type TAuthorityHeld = {
+	held: ICell<TAuthorityRead | undefined>;
+	opening: Promise<TPageAuthority> | undefined;
+	reading: Promise<TPageAuthority> | undefined;
+	writer: string | undefined;
+	ownRoot: () => readonly string[];
+};
 
 /** What the page's authority reads and writes: its key store, its invocation signer, and what it holds. */
 export type TAuthorityScope = { keys: TKeyStore; invocations: TInvocationSigner; held: TAuthorityHeld };
@@ -50,16 +60,29 @@ async function signingKey(keys: TKeyStore): Promise<TSigningKey> {
  *  deployment's delegation read, which the page signs with `ownRootHeaders`, or undefined where the deployment doesn't verify a
  *  delegation, which leaves the page what doesn't need one. */
 export function openPageAuthority({ keys, held }: TAuthorityScope, read: (() => Promise<TDelegations>) | undefined, withoutDelegation: string[]): Promise<TPageAuthority> {
-	const opening = (async () => {
+	const reading = (async () => {
 		const key = await signingKey(keys);
 		const delegated: TDelegations = read === undefined ? { delegations: [] } : await read();
-		const authority: TPageAuthority = { controller: key.controller, delegations: delegated.delegations, records: delegated.records, withoutDelegation };
+		const given = held.held.get()?.given ?? [];
+		const authority: TPageAuthority = { controller: key.controller, delegations: [...given, ...delegated.delegations], records: delegated.records, withoutDelegation };
 		held.writer = writerOf(authority);
-		held.held.set({ authority, key });
+		held.opening = Promise.resolve(authority);
+		held.held.set({ authority, key, given });
 		return authority;
 	})();
-	held.opening = opening;
-	return opening;
+	// A page that holds its authority signs with it while it reads it again, and keeps it where that read fails.
+	if (held.held.get() === undefined) held.opening = reading;
+	return reading;
+}
+
+/** Reads again what the page holds, by the read `open` makes. Reads asked for while one is under way share it, and a read that fails leaves what the page held. */
+export function readAuthorityAgain({ held }: TAuthorityScope, open: () => Promise<TPageAuthority>): Promise<TPageAuthority> {
+	if (held.reading !== undefined) return held.reading;
+	const reading = open().finally(() => {
+		held.reading = undefined;
+	});
+	held.reading = reading;
+	return reading;
 }
 
 /** Returns what the page holds once the read the page started ends, or undefined where the page didn't start one. A read that
@@ -95,8 +118,8 @@ export function pageHolds(scope: TAuthorityScope): TAction[] {
 	return [...new Set([...authority.withoutDelegation.map((action) => ActionSchema.parse(action)), ...authority.delegations.flatMap(delegatedActions)])];
 }
 
-/** Whether the page holds what `action` requires. */
-export const pageMay = (scope: TAuthorityScope, action: string): boolean => capabilityAllows(pageHolds(scope), action);
+/** Whether the page holds what `action` requires, as the gate of a call reads it: by what it holds, or as an action its key invokes with its own root. */
+export const pageMay = (scope: TAuthorityScope, action: string): boolean => capabilityAllows(pageHolds(scope), action) || scope.held.ownRoot().includes(action);
 
 /** Whether the page's key proves a delegation of this instance, as a site determines it of a caller: a page that doesn't is
  *  refused without the name of a step, an action or a type, whatever it requests. A page that hasn't read what it holds doesn't. */
@@ -125,9 +148,10 @@ export function holdGiven({ held }: TAuthorityScope, delegation: TDelegation, re
 	if (current === undefined) throw new Error(DELEGATION_BEFORE_READ_REFUSAL);
 	const { authority } = current;
 	if (delegation.controller !== authority.controller) throw new Error(delegationToOtherKeyRefusal(delegation.controller, authority.controller));
-	const holding = { ...authority, delegations: [delegation, ...authority.delegations.filter((given) => given !== replacing)] };
+	const inPlace = (delegations: readonly TDelegation[]): TDelegation[] => [delegation, ...delegations.filter((given) => given !== replacing)];
+	const holding = { ...authority, delegations: inPlace(authority.delegations) };
 	held.opening = Promise.resolve(holding);
-	held.held.set({ ...current, authority: holding });
+	held.held.set({ ...current, authority: holding, given: inPlace(current.given) });
 }
 
 /** Lets go of what the page holds, so it reads it again. The key stays in the key store, and the page keeps who writes at it. */

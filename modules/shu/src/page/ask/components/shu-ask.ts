@@ -35,6 +35,9 @@ import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
 import { pageRefusal, refusalOf } from "../../derivations/refusal.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps } from "../../controllers/registry-controller.js";
+import { OfferedSteps } from "../../controllers/pane-access-controller.js";
+import { CREATES_A_RECORD } from "../../domains/entity.js";
+import { lockTpl } from "../../components/held.js";
 import { catalog, getActionBarAskExtensionTags, getActionBarChatExtensionTags } from "../../controllers/catalog-controller.js";
 import type { TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
 import { ConversationModelSchema, ConversationProviderSchema, type TConversationModel, type TConversationProvider } from "@haibun/core/lib/conversation/domains/conversation.js";
@@ -297,6 +300,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		return `Ask about ${view === null ? "this" : view.name}...`;
 	}
 
+	readonly #offered = new OfferedSteps(this, () => this.pane);
+
 	constructor() {
 		// A deployment sets the tool limit an ask starts with, and a limit the reader chose is remembered over it.
 		super(ChatSchema, { toolLimit: deploymentAskToolLimit(), showControls: false });
@@ -466,6 +471,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const { assertion, assuming, inReplyTo } = discussing;
 		const records = discussing.patterns.flatMap((pattern) => (pattern.kind === DENOTES.individual ? [recordRef({ persistedAs: pattern.persistedAs, id: pattern.id })] : []));
 		const other = assertion === undefined || assuming !== undefined ? undefined : otherOutcome(assertion.outcome);
+		const assumes = other === undefined ? undefined : this.#offered.named(CREATES_A_RECORD);
 		const writing = this.#assumeWriting;
 		const refused = this.#assumeRefused;
 		return html`<span class="forking" data-concern=${SHU_CONCERNS["chat-discussing"]}
@@ -475,14 +481,14 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					: html`, <span data-concern=${SHU_CONCERNS["chat-assuming"]} ${liveStatus(`The steps of this branch run assuming ${assuming.persistedAs} ${assuming.id}`)}>assuming ${recordRef(assuming)}</span>`
 			}.
 			${
-				other === undefined
+				other === undefined || assumes === undefined
 					? nothing
 					: html`<button
 						type="button" data-concern=${SHU_CONCERNS["chat-assume-otherwise"]}
-						title=${`Records the hypothesis that the assertion's outcome is ${other}. The steps of this branch then run under that hypothesis.`}
+						title=${assumes.titled(`Records the hypothesis that the assertion's outcome is ${other}. The steps of this branch then run under that hypothesis.`)}
 						?disabled=${writing} ${controlState(ARIA_PARTS.busy, writing)}
-						@click=${this.onAssumeOtherwise}
-					>Assume otherwise</button>`
+						@click=${() => assumes.press(() => void this.onAssumeOtherwise())}
+					>${lockTpl(assumes)}Assume otherwise</button>`
 			}
 			<button type="button" @click=${this.onCancelBranch}>Cancel</button>
 			${refused === null ? nothing : refusalTpl(refused, { target: SHU_CONCERNS["chat-assume-refusal"] })}</span
@@ -552,10 +558,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				const { step, action, args } = call;
 				const key = asked.askId === null ? undefined : runKey(asked.askId, call);
 				const ran = key === undefined ? undefined : this.#ran.get(key);
-				const runs = ended && pageMay(action) && key !== undefined && mayRun(ran);
+				const runs = ended && key !== undefined && mayRun(ran) ? this.#offered.named(step) : undefined;
 				const allows = ended && pageMay(action) && !allowed.includes(action);
 				const controls = html`<code>${JSON.stringify(args)}</code>
-					${runs ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${labelledAs(runRefusedLabel(step))} @click=${this.onRun}>Run it with this key</button>` : nothing}
+					${runs === undefined || key === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} title=${runs.titled(runRefusedLabel(step))} ${labelledAs(runs.titled(runRefusedLabel(step)))} @click=${() => runs.press(() => void this.#run(key))}>${lockTpl(runs)}Run it with this key</button>`}
 					${allows ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${this.onAllow}>Allow ${action} for these turns</button>` : nothing}
 					${this.thisKeyTemplate()}`;
 				return html`<li>
@@ -622,7 +628,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		this.#ran.set(key, ran);
 		this.requestUpdate();
 	}
-	private onRun = (e: Event): void => void this.#run((e.currentTarget as HTMLButtonElement).value);
 
 	/** Runs the refused call `call` as a reply to the question `askId`, and carries its step's record to the session's next question. */
 	private async ranRecorded(call: TRefusedCall, askId: string, session: string | null): Promise<TRan> {

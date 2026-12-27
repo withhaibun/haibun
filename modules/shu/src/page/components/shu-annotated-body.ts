@@ -34,7 +34,6 @@ import { noteStaleBadge } from "../derivations/state-badge.js";
 import { alignTexts, renderedQuote, storedRange, type TTextAlignment } from "../derivations/text-alignment.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { AnnotatedBodySchema } from "../../domains/schemas.js";
-import type { TAnnotationDraft } from "../domains/entity.js";
 import {
 	CONCEPT_LABEL,
 	type TAnchorSource,
@@ -69,9 +68,11 @@ import { consumeRecord } from "../controllers/record-context.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { findStep } from "../controllers/registry-controller.js";
+import { lockTpl } from "./held.js";
+import { ANNOTATE_TITLE, ANNOTATES_A_PASSAGE, type TAnnotationDraft } from "../domains/entity.js";
 import { OfferedSteps, type TRequiringStep } from "../controllers/pane-access-controller.js";
 import { refreshAnnotations } from "../controllers/entity-controller.js";
-import { filledCall, lockedStepTitle } from "../derivations/record-steps.js";
+import { filledCall } from "../derivations/record-steps.js";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
 import { offeredCallForm } from "./offered-call.js";
 import { callRefusalTpl } from "./load-renders.js";
@@ -175,10 +176,10 @@ const ANNOTATED_BODY_STYLE = `
 /** A link of the record the view offers as a control: the link, what following it does, and what a call of its step requires. */
 type TOfferedControl = { link: TCallLink; summary: string; requires: TRequiringStep };
 
-/** Returns `link` as a control, where it states what it does and the page may call its step. */
+/** Returns `link` as a control, where it states what it does and the page holds its step. */
 function controlOf(link: TCallLink): TOfferedControl | undefined {
 	const step = findStep(link.method);
-	return step?.callable !== true || link.summary === undefined ? undefined : { link, summary: link.summary, requires: step };
+	return step === undefined || link.summary === undefined ? undefined : { link, summary: link.summary, requires: step };
 }
 
 /** A note card ready to place: the annotation, the top its passage requires (aligned to the highlight), and the top at
@@ -879,18 +880,19 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			this.draftCall = draftCall;
 			this.drafting = true;
 		};
+		const annotates = this.#offered.named(ANNOTATES_A_PASSAGE);
 		return html`<div class="annotation-affordances" style="${pos}">
-			<button type="button" class="annotation-add" @mousedown=${keepSelection} @click=${compose(undefined)}>${SHU_SYMBOLS.add.glyph} Annotate</button>
+			<button type="button" class="annotation-add" title=${annotates.titled(ANNOTATE_TITLE)} @mousedown=${keepSelection} @click=${() => annotates.press(compose(undefined))}>${lockTpl(annotates)}${SHU_SYMBOLS.add.glyph} Annotate</button>
 			${this.#passageCalls().map(([rel, { summary, requires }]) => {
-				const lacks = this.#offered.lacks(requires);
+				const offered = this.#offered.offer(requires);
 				return html`<button
 					type="button" class="annotation-add" data-concern=${SHU_CONCERNS["annotation-passage-call"]}
 					data-rel=${rel}
-					title=${lacks === undefined ? summary : lockedStepTitle(summary, lacks)}
+					title=${offered.titled(summary)}
 					?disabled=${this.#call.calling}
 					@mousedown=${keepSelection}
-					@click=${compose(rel)}
-				>${(lacks === undefined ? SHU_SYMBOLS.add : SYMBOLS.locked).glyph} ${summary}</button>`;
+					@click=${() => offered.press(compose(rel))}
+				>${lockTpl(offered)}${SHU_SYMBOLS.add.glyph} ${summary}</button>`;
 			})}
 		</div>`;
 	}
@@ -938,18 +940,19 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	#tagChip(tagging: TAnnotationView, concept: string): TemplateResult {
 		const link = callsAmongLinksOf(tagging.record)[RECORD_REL.recall];
 		const recall = link === undefined ? undefined : controlOf(link);
-		const lacks = recall === undefined ? undefined : this.#offered.lacks(recall.requires);
+		const offered = recall === undefined ? undefined : this.#offered.offer(recall.requires);
 		const open = recall !== undefined && this.recalling === tagging.id;
 		return html`<div class="annotation-tag" data-concern=${SHU_CONCERNS["annotation-tag"]}>
 			${recordRef({ persistedAs: CONCEPT_LABEL, id: concept }, concept)}
 			${
-				recall === undefined
+				recall === undefined || offered === undefined
 					? nothing
 					: iconToggle({
 							concern: pageConcern("annotation-tag-recall"),
-							symbol: lacks === undefined ? SYMBOLS.revoked : SYMBOLS.locked,
-							title: lacks === undefined ? recall.summary : lockedStepTitle(recall.summary, lacks),
+							symbol: SYMBOLS.revoked,
+							title: recall.summary,
 							expanded: open,
+							offered,
 							press: (e) => {
 								e.stopPropagation();
 								this.recalling = open ? undefined : tagging.id;

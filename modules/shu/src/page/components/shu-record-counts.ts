@@ -15,19 +15,19 @@ import { html, css, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
+import { lockTpl } from "./held.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { statedCount, type TCardCount } from "../derivations/card-model.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { findStep } from "../controllers/registry-controller.js";
-import { filledCall, lockedStepTitle, openInputsOf } from "../derivations/record-steps.js";
+import { filledCall, openInputsOf } from "../derivations/record-steps.js";
 import { OfferedSteps, type TRequiringStep } from "../controllers/pane-access-controller.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { callRefusalTpl } from "./load-renders.js";
 import { offeredCallForm } from "./offered-call.js";
 import { catalog } from "../controllers/catalog-controller.js";
-import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** What a press on a count does: the call it makes, or the link whose form it opens for the one input a reader states, what that does, and the action the
  *  call requires. */
@@ -90,8 +90,8 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 		super(EmptyStateSchema);
 	}
 
-	// U-DECISION: a count whose call the page may not make, or whose step it doesn't hold yet, shows as text, and the counts render again as the page reads
-	// its steps, so a count a card renders before the steps arrive becomes a control once they do.
+	// U-DECISION: a count whose step the page doesn't hold yet shows as text, and the counts render again as the page reads its steps, so a count a card
+	// renders before the steps arrive becomes a control once they do. A count whose call the page may not make is a locked control, as every such control is.
 	/** Returns what a press on `count` does: it removes the caller's record `mineId` where the caller holds one, else it adds one with `value`, each where the
 	 *  record that offers the link does. */
 	#toggleFor(count: TCardCount, mineId: string | undefined, value: string | undefined): TToggle | undefined {
@@ -99,7 +99,7 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 		if (rel === undefined) return undefined;
 		const link = mineId === undefined ? this.#record.value?.links[rel] : catalog().type(count.from)?.callOf(mineId, rel);
 		const step = link === undefined ? undefined : findStep(link.method);
-		if (link === undefined || step?.callable !== true) return undefined;
+		if (link === undefined || step === undefined) return undefined;
 		const { label } = count;
 		const does = { summary: link.summary === undefined ? label : `${label}: ${link.summary}`, requires: step };
 		const opens = openInputsOf(step, link).length > 0;
@@ -135,7 +135,7 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	#count(count: TCardCount, text: string, mineId: string | undefined, value: string | undefined, ids: TCountIds): TemplateResult {
 		const toggle = this.selected ? this.#toggleFor(count, mineId, value) : undefined;
 		if (toggle === undefined) return countTpl(text, mineId !== undefined, ids);
-		const lacks = this.#offered.lacks(toggle.requires);
+		const offered = this.#offered.offer(toggle.requires);
 		const { summary } = toggle;
 		const busy = this.#call.calling;
 		const press =
@@ -149,9 +149,9 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 			${"form" in toggle ? controlState(ARIA_PARTS.expanded, this.undoing === mineId) : nothing}
 			${controlState(ARIA_PARTS.busy, busy)}
 			?disabled=${busy}
-			title=${lacks === undefined ? summary : lockedStepTitle(summary, lacks)}
-			@click=${press}
-		>${lacks === undefined ? "" : `${SYMBOLS.locked.glyph} `}${text}</button>`;
+			title=${offered.titled(summary)}
+			@click=${() => offered.press(press)}
+		>${lockTpl(offered)}${text}</button>`;
 	}
 }
 

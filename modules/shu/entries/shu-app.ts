@@ -28,7 +28,6 @@ import "../src/page/components/shu-theme-switch.js";
 import { servedUnder, setPageBundleUrl } from "../src/page/domains/view-script.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { DELEGATIONS_READ_METHOD, DelegationsSchema } from "@haibun/core/lib/domains/authority-types.js";
 import { SERVED_RECORD_ID, SHU_TAG } from "../src/domains/elements.js";
 import {
 	embeddedPageView,
@@ -43,15 +42,14 @@ import {
 	pageObservers,
 	startPage,
 } from "../src/page/root.js";
-import { authorityPort, openPageAuthority, pageMay } from "../src/page/authority/controllers/page-authority-controller.js";
+import { authorityPort, invokesWithOwnRoot, pageMay } from "../src/page/authority/controllers/page-authority-controller.js";
 import { holdInvocationSigner } from "../src/page/authority/root.js";
 import { signerLoadedOnFirstUse } from "../src/page/authority/adapters/invocation-signer-loaded.js";
-import { conduit } from "../src/page/controllers/conduit-controller.js";
+import { readAuthority } from "../src/page/controllers/authority-controller.js";
 import { HISTORY, navigate, openRoute, statesRoute } from "../src/page/controllers/route-controller.js";
 import { pageBlipChannel } from "../src/page/controllers/blip-controller.js";
 import { statedBy } from "../src/page/derivations/address.js";
 import { COLUMN_PARAM, type TRoutePatch } from "../src/page/domains/route.js";
-import { reads } from "../src/page/domains/links.js";
 import { askEmbedderToDelegate, receiveFromEmbedder, type TEmbedding } from "../src/page/pipelines/embedding.js";
 import { openColumnsOf } from "../src/page/adapters/open-columns.js";
 import { openPage } from "../src/page/pipelines/open-page.js";
@@ -60,7 +58,6 @@ import { installShuTokens } from "../src/page/components/styles.js";
 import { applyStoredTheme } from "../src/page/components/shu-theme-switch.js";
 import type { ShuPage } from "../src/page/components/shu-page.js";
 import {
-	deploymentAllowedWithoutDelegation,
 	deploymentEmbedderOrigin,
 	deploymentVerifiesDelegations,
 	getHydratedViewHash,
@@ -113,6 +110,7 @@ async function start(): Promise<void> {
 	installViewLoaders(VIEWS_LOADED_ON_OPEN);
 	const main = document.getElementById(MAIN_ID);
 	if (main === null) throw new Error(`the served document doesn't hold its main element, #${MAIN_ID}`);
+	invokesWithOwnRoot(heldOwnRootActions);
 	startPage(authorityPort(), requiredActionOf, heldOwnRootActions, servedUnder);
 	// The page that embeds shu at the deployment's embedder origin posts the page the reader has open and a delegation to
 	// shu's key.
@@ -141,11 +139,7 @@ async function start(): Promise<void> {
 	const opening = await openPage({
 		carried: carried !== undefined,
 		arrivedWithAddress,
-		openAuthority: () =>
-			openPageAuthority(
-				deploymentVerifiesDelegations() ? () => conduit().follow(reads(DELEGATIONS_READ_METHOD), "read what was delegated to this page", DelegationsSchema) : undefined,
-				deploymentAllowedWithoutDelegation(),
-			),
+		openAuthority: readAuthority,
 		mayRead: () => pageMay(readAction(Access.public)),
 		delegateFromEmbedder:
 			embedding !== undefined && carried === undefined && deploymentVerifiesDelegations()

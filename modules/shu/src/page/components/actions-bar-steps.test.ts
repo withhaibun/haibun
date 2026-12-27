@@ -14,6 +14,7 @@ import { stepMethodName, stepOfMethod } from "@haibun/core/lib/steps/domains/ste
 import { namedStepAction } from "@haibun/core/lib/domains/actions.js";
 import { CHAT_DECLARED, CHAT_DOMAINS, CHAT_STEP, CHAT_STEPPER, MODELS_ONLY } from "../ask/components/chat-pane.test-fake.js";
 import { ActionsBarSteps, FOR_THE_TYPE, LOCKED, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS, waypointOptions } from "./actions-bar-steps.js";
+import type { TColumnPane } from "../controllers/column-pane-context.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import { REMEDY, requestRemedy } from "@haibun/core/lib/rpc-wire.js";
@@ -62,12 +63,12 @@ const ASK = step(stepMethodName(CHAT_STEPPER, CHAT_STEP.ask), "ask {prompt}", CH
 /** The history callers open in, as the steps address it. */
 type THistory = HTMLElement & { append: ReturnType<typeof vi.fn> };
 
-async function aStepsPage(selectedLabel = "") {
+async function aStepsPage(selectedLabel = "", pane?: TColumnPane) {
 	const host = aControllerHost();
 	const held = document.createElement("div");
 	const history = Object.assign(held, { append: vi.fn((entry: HTMLElement) => held.appendChild(entry)) }) as THistory;
 	host.append(history);
-	const steps = new ActionsBarSteps(host, { selectedLabel: () => selectedLabel, history: history as never });
+	const steps = new ActionsBarSteps(host, { selectedLabel: () => selectedLabel, history: history as never, pane: () => pane });
 	host.connect();
 	await steps.load();
 	return { host, history, steps };
@@ -136,7 +137,7 @@ describe("the actions bar's step mode", () => {
 		expect(options.map((o) => o.value)).toEqual([AXIOMS.method, KANAME.method, LIST.method, SHOW.method]);
 	});
 
-	it("offers a step the page may not call last, locked, with the action it lacks, and a pick of it shows the refusal that requests the action", async () => {
+	it("offers a step the page may not call last, locked, with the action it lacks, and a pick of it outside a pane shows the refusal that requests the action", async () => {
 		t.teardown();
 		offered.push({ ...ASK, callable: false });
 		t = anActuality();
@@ -154,6 +155,21 @@ describe("the actions bar's step mode", () => {
 		steps.pick(ASK.method, {});
 		const caller = itemAt(callers(history) as ShuStepCaller[], 0);
 		await vi.waitFor(() => expect(refusalsIn(caller)).toMatchObject([{ remedy: requestRemedy(lacked) }]));
+		host.disconnect();
+	});
+
+	it("opens the pane's access on a pick of a step the page may not call, in place of a caller, and states the step to the pane", async () => {
+		t.teardown();
+		offered.push({ ...ASK, callable: false });
+		t = anActuality();
+		const access = { open: vi.fn(), offers: vi.fn(), withdraws: vi.fn(), refused: vi.fn() };
+		const { host, history, steps } = await aStepsPage("", Object.assign(document.createElement("div"), { access }) as unknown as TColumnPane);
+		steps.pick(ASK.method, {});
+		expect([access.open.mock.calls.length, callers(history).length]).toEqual([1, 0]);
+		for (const controller of host.controllers) controller.hostUpdate?.();
+		steps.template(html``);
+		for (const controller of host.controllers) controller.hostUpdated?.();
+		expect([...(access.offers.mock.lastCall?.[1].keys() ?? [])]).toContain(ASK.method);
 		host.disconnect();
 	});
 

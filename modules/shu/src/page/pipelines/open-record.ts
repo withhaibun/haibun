@@ -16,7 +16,7 @@ import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { selectsLevel } from "../derivations/access.js";
 import { endsFeature, mayArrive, referenceCauseOf, unheldTargets } from "../derivations/reference.js";
-import { unreadView, type TAnnotationDraft, type TEntityView } from "../domains/entity.js";
+import { ANNOTATES_A_PASSAGE, unreadView, type TAnnotationDraft, type TEntityView } from "../domains/entity.js";
 import { LOAD_STATUS } from "../domains/load.js";
 import { annotationsHeld, annotationsOnSite, type TAnnotationScope } from "./annotations.js";
 import type { TCallOutcome, TWritten } from "./call-step.js";
@@ -257,7 +257,7 @@ export async function openRecord(scope: TOpenScope, label: string, id: string, a
  *  the note reads back anchored. Returns the refusal, so the caller can remove its placeholder and show the cause. */
 export async function annotateRecord(scope: TOpenScope, label: string, id: string, draft: TAnnotationDraft): Promise<TWritten> {
 	// The note's write returns the note, which the read of the record's notes reads back anchored.
-	const written = await scope.annotations.call("annotateNote", { data: { label, id, ...draft } }, `a note on ${label}:${id}`, z.unknown());
+	const written = await scope.annotations.call(ANNOTATES_A_PASSAGE, { data: { label, id, ...draft } }, `a note on ${label}:${id}`, z.unknown());
 	if (!written.ok) return written;
 	await refreshAnnotations(scope, label, id);
 	return { ok: true };

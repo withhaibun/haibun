@@ -4,7 +4,11 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { lacksActionCallRefused, RefusedCall, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { actionsRequired, capabilityAllows, delegatedActions, recordReadAction } from "@haibun/core/lib/domains/actions.js";
-import { declaredStep, getAvailableSteps, onStepsHeld } from "./registry-controller.js";
+import { conduit } from "./conduit-controller.js";
+import { deploymentAllowedWithoutDelegation, deploymentVerifiesDelegations } from "./hydration-controller.js";
+import { declaredStep, getAvailableSteps, onStepsHeld, readStepsAgain } from "./registry-controller.js";
+import { DELEGATIONS_READ_METHOD, DelegationsSchema } from "@haibun/core/lib/domains/authority-types.js";
+import { reads } from "../domains/links.js";
 import { pageAuthorityPort } from "../root.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageAuthority } from "../authority/pipelines/page-authority.js";
@@ -14,6 +18,24 @@ export const pageMay = (action: string): boolean => pageAuthorityPort().may(acti
 
 /** Returns each action the page holds. */
 export const pageHolds = (): TAction[] => pageAuthorityPort().holds();
+
+/** Reads what the page holds: its key, and what the deployment delegated to it, where the deployment verifies a delegation. */
+export const readAuthority = (): Promise<TPageAuthority> =>
+	pageAuthorityPort().open(
+		deploymentVerifiesDelegations()
+			? () => conduit().follow(reads(DELEGATIONS_READ_METHOD), "read what was delegated to this page", DelegationsSchema)
+			: () => Promise.resolve({ delegations: [] }),
+		deploymentAllowedWithoutDelegation(),
+	);
+
+/** Reads again what the page holds, and where that changed, which steps it may call. Returns the refusal of a read that fails, which leaves what the page held. */
+export const readAuthorityAgain = (): Promise<TCallOutcome<void>> =>
+	outcomeOf(async () => {
+		const before = pageHolds();
+		await pageAuthorityPort().readAgain(readAuthority);
+		const now = new Set(pageHolds());
+		if (now.size !== before.length || before.some((action) => !now.has(action))) await readStepsAgain();
+	});
 
 /** Returns the first action the page lacks of those a call of `step` requires, as the gate of the call reads them, or undefined where the page
  *  holds each. */
@@ -91,18 +113,30 @@ export function onAccessChanged(listener: () => void): () => void {
 }
 
 /**
- * AuthorityController: the per-view handle to what authority stands here. A view that shows permissions HOLDS one and
- * calls `read()`; it never assembles the RPC itself.
+ * AuthorityController: the per-view handle to what authority stands here. A view that shows who holds an action HOLDS one and calls `read()`, or reads a
+ * holder; it never assembles the RPC itself.
  *
- * What this page holds is read once, when the page boots, from what was delegated to its key, so a reader is told what
- * they may do even where the page may not read.
+ * The page reads what it holds from what was delegated to its key, so a reader is told what they may do even where the page may not read. `readAgain` reads
+ * what the view shows again each time that changes, so no view states a holder that another pane of the page has seen change.
  */
 export class AuthorityController implements ReactiveController {
-	constructor(host: ReactiveControllerHost) {
+	#unfollow: (() => void) | undefined;
+
+	constructor(
+		host: ReactiveControllerHost,
+		private readonly readAgain: () => void,
+	) {
 		host.addController(this);
 	}
 
-	hostConnected(): void {} // read on demand, so a view that never opens its permissions doesn't read it
+	hostConnected(): void {
+		this.#unfollow = onAccessChanged(this.readAgain);
+	}
+
+	hostDisconnected(): void {
+		this.#unfollow?.();
+		this.#unfollow = undefined;
+	}
 
 	async read(): Promise<TAuthority> {
 		await getAvailableSteps();

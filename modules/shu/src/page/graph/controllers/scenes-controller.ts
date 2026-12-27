@@ -17,6 +17,7 @@ import type { ShuElement } from "../../components/shu-element.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { typeRecords } from "../../controllers/read-controller.js";
 import { getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
+import { CREATES_A_RECORD } from "../../domains/entity.js";
 import { EARL_TEST_CRITERION, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
@@ -103,9 +104,6 @@ export function storedAccessLevel(viewing: string, declared: readonly AccessLeve
 	throw new Error(unsavableLevelRefusal(declared, required));
 }
 
-/** The step that creates a record of a type it names, which the store's stepper offers for every declared type. */
-export const SAVES_A_SCENE = "createTyped";
-
 /** Returns the levels the catalog declares for a scene. Throws where the catalog doesn't declare the type. */
 function sceneLevels(): readonly AccessLevel[] {
 	const concern = catalog().type(sceneType())?.declared;
@@ -117,7 +115,7 @@ function sceneLevels(): readonly AccessLevel[] {
 export const sceneSave = (name: string, state: TSceneState, centredLevel?: AccessLevel): Promise<TCallOutcome<{ method: string; params: Record<string, unknown> }>> =>
 	outcomeOf(async () => {
 		await getAvailableSteps();
-		return { method: requireStep(SAVES_A_SCENE), params: sceneRecord(name, state, storedAccessLevel(appAccessLevel(), sceneLevels(), centredLevel), new Date().toISOString()) };
+		return { method: requireStep(CREATES_A_RECORD), params: sceneRecord(name, state, storedAccessLevel(appAccessLevel(), sceneLevels(), centredLevel), new Date().toISOString()) };
 	});
 
 const edgeEntriesOf = (label: string): Array<[string, { rel: string; targets: string[] }]> => Object.entries(catalog().type(label)?.declared.edges ?? {});

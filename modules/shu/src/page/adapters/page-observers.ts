@@ -35,5 +35,12 @@ export function browserObservers(page: Window & typeof globalThis): TPageObserve
 			media.addEventListener("change", fn);
 			return () => media.removeEventListener("change", fn);
 		},
+		shownAgain: (fn) => {
+			const changed = (): void => {
+				if (page.document.visibilityState === "visible") fn();
+			};
+			page.document.addEventListener("visibilitychange", changed);
+			return () => page.document.removeEventListener("visibilitychange", changed);
+		},
 	};
 }

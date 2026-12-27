@@ -5,7 +5,7 @@
  * that doesn't allow one of them links the steps actuality declares that it allows, and the view states who holds the action here.
  */
 import "fake-indexeddb/auto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
@@ -91,5 +91,13 @@ describe("an action's view", () => {
 		const view = await opened(DELEGATE);
 		expect(linked(view, SHU_TARGETS["action-column-holds"], "id")).toContain(DELEGATION.id);
 		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["action-column-holds"]))?.textContent).toContain("holds");
+	});
+
+	it("states that the page holds the action once it is delegated, while the view is open", async () => {
+		const view = await opened(DELEGATE);
+		const said = () => view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["action-column-holds"]))?.textContent;
+		expect(said()).toContain("doesn't hold");
+		await openReportingPage(async () => ({ delegations: [{ id: DELEGATION.id, allowedAction: [DELEGATE] }] }));
+		await vi.waitFor(() => expect(said()).toContain("key holds"));
 	});
 });

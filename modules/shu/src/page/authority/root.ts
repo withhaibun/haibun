@@ -41,5 +41,5 @@ const heldSigner = (): TInvocationSigner =>
 export const authorityScope = (): TAuthorityScope => ({
 	keys: pageKeyStore(),
 	invocations: { headers: (request, capability, action, key) => heldSigner().headers(request, capability, action, key) },
-	held: pagePinned(AUTHORITY_KEY, () => ({ held: new Cell(undefined), opening: undefined, writer: undefined })),
+	held: pagePinned(AUTHORITY_KEY, () => ({ held: new Cell(undefined), opening: undefined, reading: undefined, writer: undefined, ownRoot: () => [] })),
 });

@@ -11,7 +11,7 @@ import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/l
 import { hostOfMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { ownRootActions } from "@haibun/core/lib/steps/derivations/own-root.js";
 import { conversationTarget, pageRegistry, registryScope } from "../root.js";
-import { readSteps } from "../pipelines/read-steps.js";
+import { readAgain, readSteps } from "../pipelines/read-steps.js";
 import { heldSteps } from "../pipelines/held-catalog.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import { REGISTRY_EVENT, REGISTRY_STATUS, type TRegistryOrigin, type TStepList } from "../machines/registry.js";
@@ -37,6 +37,9 @@ const readList = (what: string): TStepList => heldSteps(pageRegistry(), what);
 
 /** Returns actuality's steps, read where the page doesn't hold them. */
 export const getAvailableSteps = async (): Promise<TStepDefinition[]> => (await stepList()).steps;
+
+/** Reads actuality's steps again, each with whether the page may call it, as where what the page holds changed. */
+export const readStepsAgain = (): Promise<void> => readAgain(registryScope());
 
 /** Returns every step actuality declares, whether or not this page may call it, read where the page doesn't hold them. */
 export const getDeclaredSteps = async (): Promise<TStepDefinition[]> => (await stepList()).declared;

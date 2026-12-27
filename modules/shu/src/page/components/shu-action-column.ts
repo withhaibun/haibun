@@ -5,7 +5,7 @@
  * trailing `*` allows every action it begins. An action that doesn't allow a step this page may call states the steps
  * actuality declares that it allows. Either way the column states who holds the action here.
  */
-import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
+import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
@@ -17,29 +17,17 @@ import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js"
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { availableStepsRead, declaredStepsAllowedBy, stepsAllowedBy } from "../controllers/registry-controller.js";
-import { holderOf, type THolder } from "../controllers/authority-controller.js";
+import { AuthorityController, holderOf, type THolder } from "../controllers/authority-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
-import { actionRef, recordRef, stepRef } from "./shu-ref.js";
+import { stepRef } from "./shu-ref.js";
 import { loadTpl } from "./load-renders.js";
-import { delegatorTpl, pageKeyControl } from "./shu-refusal.js";
+import { holderTpl } from "./held.js";
 const StateSchema = z.object({ action: ActionSchema.or(z.literal("")) });
 
 /** What an action allows: the steps this page may call that it allows, or, where it doesn't allow one, the steps actuality declares
  *  that it allows. Either way, who holds it here. */
 type TAllows = ({ allowed: TStepDefinition[] } | { requiring: TStepDefinition[] }) & { holder: THolder };
-
-/** Who holds an action here: this page's key, with the delegation of the action to it where the page may read it, or, where the
- *  key doesn't hold it, the key that can delegate it, as the page's delegations state it, and the control that opens the page's key
- *  to hand to that key's holder. */
-export function holderTpl(action: TAction, { holds, delegation, delegator }: THolder): TemplateResult {
-	if (!holds)
-		return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]} data-copy=${action}>
-			This page's key doesn't hold ${actionRef(action)}. Request it ${delegator === undefined ? html`from a key that delegates it` : delegatorTpl(delegator)}. ${pageKeyControl()}
-		</p>`;
-	if (delegation === undefined) return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]}>This page's key holds ${actionRef(action)}.</p>`;
-	return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]}>This page's key holds ${actionRef(action)}, delegated by ${recordRef(delegation, "its delegation")}.</p>`;
-}
 
 export class ShuActionColumn extends ShuElement<typeof StateSchema> {
 	/** The action, and the steps it allows. */
@@ -87,6 +75,11 @@ export class ShuActionColumn extends ShuElement<typeof StateSchema> {
 		const holder = await holderOf(action);
 		const allowed = stepsAllowedBy(action);
 		return { ok: true, value: allowed.length > 0 ? { allowed, holder } : { requiring: declaredStepsAllowedBy(action), holder } };
+	});
+
+	/** Reads who holds the action again as what the page holds changes, once the view has read it. */
+	readonly #authority = new AuthorityController(this, () => {
+		if (this.#load.page !== undefined) void this.#load.refresh();
 	});
 
 	/** Called by the pane afterAttach hook with the action. */

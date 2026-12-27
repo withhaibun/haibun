@@ -17,7 +17,10 @@ import { CELL_KIND, cellAgainOf, type TCellAgain } from "../derivations/cell-aga
 import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { recordEditOf, type TRecordEdit } from "../derivations/card-model.js";
-import { conversations } from "../controllers/registry-controller.js";
+import { chosenConversation, conversations } from "../controllers/registry-controller.js";
+import { OfferedSteps, type OfferedStep } from "../controllers/pane-access-controller.js";
+import { lockTpl } from "./held.js";
+import { VALIDATE_STEP_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { stalenessBadgeTpl } from "./state-badge.js";
 import { evaluateCellAgain } from "../controllers/cell-again-controller.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -50,6 +53,8 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 	#refusal: TPageRefusal | undefined = undefined;
 	#provedAssuming: TIndividualAddress | undefined = undefined;
 
+	readonly #offered = new OfferedSteps(this, () => this.pane);
+
 	constructor() {
 		super(EmptyStateSchema);
 	}
@@ -60,10 +65,15 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 		return this.cell;
 	}
 
-	private onPress = (e: Event): void => {
-		// A row or a card that holds the control selects on a press, so a press on the control stops at it.
-		e.stopPropagation();
-		const cell = this.shown;
+	/** The steps a press calls: those that resolve a step cell's statement and write the cell, or the one that sends a question cell's turn, undefined where the
+	 *  reader hasn't chosen a conversation. */
+	private offered(cell: TCellAgain): OfferedStep | undefined {
+		if (cell.kind === CELL_KIND.step) return this.#offered.named(VALIDATE_STEP_METHOD, ...(this.edit === undefined ? [] : [this.edit({}).method]));
+		const conversation = chosenConversation();
+		return conversation === undefined ? undefined : this.#offered.offer(conversation.steps.ask);
+	}
+
+	private onPress = (cell: TCellAgain): void => {
 		if (cell.kind === CELL_KIND.question) {
 			const { kind: _kind, ...again } = cell;
 			document.dispatchEvent(new CustomEvent(SHU_EVENT.QUESTION_AGAIN, { detail: again }));
@@ -90,7 +100,15 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 		const cell = this.shown;
 		const key = cell.kind === CELL_KIND.step ? cell.cell.id : cell.question;
 		const proved = this.#provedAssuming;
-		return html`<button type="button" data-concern=${SHU_CONCERNS["cell-again"]} data-concern-key=${key} ?disabled=${this.#running} @click=${this.onPress}>${CONTROL_SAID[cell.kind]}</button>
+		const said = CONTROL_SAID[cell.kind];
+		const offered = this.offered(cell);
+		// A row or a card that holds the control selects on a press, so a press on the control stops at it.
+		const press = (e: Event): void => {
+			e.stopPropagation();
+			if (offered === undefined) this.onPress(cell);
+			else offered.press(() => this.onPress(cell));
+		};
+		return html`<button type="button" data-concern=${SHU_CONCERNS["cell-again"]} data-concern-key=${key} title=${offered?.titled(said) ?? said} ?disabled=${this.#running} @click=${press}>${lockTpl(offered)}${said}</button>
 			${
 				proved === undefined
 					? nothing

@@ -2,13 +2,13 @@
  * <shu-record-steps>: the steps offered on a record. A compact view, such as a record's card or row, renders them: its kaname
  * steps as primary controls, and a "more" disclosure grouping remaining acts and reads. A record's column offers them through
  * `offers()`, which the column actions drawer lists. Steps that require authority the page doesn't hold carry a lock mark and
- * the authority they require; pressing one runs it, and the site's refusal shows what it needs. Reads whose inputs are all bound run immediately in place, and the pane their products name presents them; any
+ * the authority they require; pressing one opens the pane's access. Reads whose inputs are all bound run immediately in place, and the pane their products name presents them; any
  * act or step with remaining inputs expands into <shu-step-caller> in place, which shows its own refusal. What a press or a form came
  * to remains beside the record until dismissed or replaced.
  */
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
-import { controlState, descriptionOf, labelledAs, decorative } from "./accessible-attributes.js";
+import { controlState, descriptionOf, labelledAs } from "./accessible-attributes.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
@@ -17,14 +17,13 @@ import { RecordStepsStateSchema } from "../../domains/schemas.js";
 import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
-import { pageLacksRefused } from "../controllers/authority-controller.js";
-import type { TAction } from "@haibun/core/lib/domains/actions.js";
+import { lockTpl } from "./held.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
-import { lockedStepTitle, operationLabel, pressedParams } from "../derivations/record-steps.js";
+import { operationLabel, pressedParams } from "../derivations/record-steps.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { refusalOf } from "../derivations/refusal.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -39,7 +38,6 @@ import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispatch.js";
 import { offeredCallForm } from "./offered-call.js";
 import { callRefusalTpl, refusalTpl } from "./load-renders.js";
-import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 const MAX_PRIMARY = 3;
@@ -166,10 +164,17 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	/** The record's steps as its column offers them: each by the link it follows where it follows one, else by its step. */
 	offers(): TColumnAction[] {
 		return this.#steps().map((step) => {
-			const lacks = this.#offered.lacks(step);
+			const offered = this.#offered.offer(step);
 			const stepKey = normalizeStepKey(step.method);
 			const concern = step.rel === undefined ? pageConcern("record-step", stepKey) : pageConcern("entity-offer", step.rel);
-			return { concern, label: this.#labelOf(step), title: this.#titleOf(step, lacks), asks: step.asks, locked: lacks !== undefined, press: () => this.#choose(step) };
+			return {
+				concern,
+				label: this.#labelOf(step),
+				title: offered.titled(step.summary),
+				asks: step.asks,
+				locked: offered.lacks !== undefined,
+				press: () => offered.press(() => this.#choose(step)),
+			};
 		});
 	}
 
@@ -179,7 +184,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		const steps = this.#steps();
 		if (steps.length === 0) return html``;
 		// A column lists the steps in its actions drawer, so the element states them here, where no control of its own does.
-		for (const step of steps) this.#offered.lacks(step);
+		for (const step of steps) this.#offered.offer(step);
 		if (!this.state.compact) return html`${this.#renderCaller(steps)}${this.#renderOutcome()}`;
 
 		const primary = steps.slice(0, MAX_PRIMARY);
@@ -204,15 +209,11 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		return step.rel !== undefined && this.fragment !== null ? `${label} at ${this.fragment.value}` : label;
 	}
 
-	#titleOf(step: TRecordStep, lacks: TAction | undefined): string {
-		return lacks === undefined ? step.summary : lockedStepTitle(step.summary, lacks);
-	}
-
 	#renderStepButton(step: TRecordStep): TemplateResult {
-		const lacks = this.#offered.lacks(step);
+		const offered = this.#offered.offer(step);
 		const key = stepKeyOf(step);
 		const active = this.#shown.activeStep === key;
-		const tooltip = this.#titleOf(step, lacks);
+		const tooltip = offered.titled(step.summary);
 		const normalized = normalizeStepKey(key);
 		return html`
 			<button
@@ -225,9 +226,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				title=${tooltip}
 				${labelledAs(this.#labelOf(step))}
 				${descriptionOf(tooltip)}
-				@click=${() => this.#choose(step)}
+				@click=${() => offered.press(() => this.#choose(step))}
 			>
-				${lacks === undefined ? nothing : html`<span class="lock-mark" ${decorative()}>${SYMBOLS.locked.glyph}</span>`}
+				${lockTpl(offered)}
 				<span class="btn-text">${this.#labelOf(step)}</span>
 			</button>
 		`;
@@ -286,12 +287,6 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			const call = new StepCallController(this, (outcome) => this.#pressEnded(step, call, outcome, of));
 			this.#calls.set(this.#callKey(key), call);
 			void call.call(step.method, pressedParams(step, {}, `${step.verb}, run at once,`), pageConcern("record-step", normalizeStepKey(key)));
-			return;
-		}
-
-		// A step the page may not call takes no form: its press states the action it lacks, with the request of that action as its remedy.
-		if (this.#offered.lacks(step) !== undefined) {
-			this.#hold({ activeStep: undefined, outcome: { step, refusal: pageLacksRefused(step.method, step) } });
 			return;
 		}
 

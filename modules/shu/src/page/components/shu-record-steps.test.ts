@@ -14,8 +14,7 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { ARIA_PART } from "../../domains/aria.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { recordSteps, requiredActionOf } from "../controllers/registry-controller.js";
-import { RefusedCall, requestRemedy, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
-import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { RefusedCall, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { UNDECLARED_STEP } from "../derivations/record-steps.js";
 import { runsImmediatelyRefusal } from "@haibun/core/lib/domains/call-links.js";
@@ -451,21 +450,7 @@ describe("<shu-record-steps>", () => {
 		expect(offered.locked).toBe(true);
 	});
 
-	it("states the action a locked step lacks on a press that would open its form, and opens no form", async () => {
-		const links = { inspect: { method: INSPECT_PERMIT, params: { permit: { id: "permit-100" } }, invoke: "form" as const } };
-		const { el, followed } = await mountWith(links, false);
-		const inspect = el.offers().find((a) => a.concern.key === "inspect");
-		if (inspect === undefined) throw new Error("the record isn't offered the inspect link");
-		expect(inspect.locked).toBe(true);
-		inspect.press();
-		await el.updateComplete;
-		const action = requiredActionOf(INSPECT_PERMIT);
-		expect(callFormIn(el), "no form opens").toBeNull();
-		expect(refusalsIn(el)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
-		expect(followed, "the site isn't called").toEqual([]);
-	});
-
-	it("opens a step the page lacks the authority for as any other, for the site to state what it needs", async () => {
+	it("outside a pane, which has no access to open, sends the call of a step the page lacks the action of, whose refusal states what it needs", async () => {
 		const { el, followed } = await mountWith({}, false);
 		const inspect = el.offers().find((a) => (a.concern.key ?? "").toLowerCase().includes("inspect"));
 		if (inspect === undefined) throw new Error("the record isn't offered the inspect step");

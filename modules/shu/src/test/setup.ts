@@ -130,7 +130,7 @@ import { hydrateFromDom } from "../page/controllers/hydration-controller.js";
 import { routeCell } from "../page/controllers/route-controller.js";
 import { heldOwnRootActions, onStepsChanged, requiredActionOf } from "../page/controllers/registry-controller.js";
 import { CLIENT_LOG_METHOD, PAGE_REPORT_ACTIONS } from "../page/domains/page-calls.js";
-import { authorityPort, openPageAuthority, type TPageAuthority } from "../page/authority/controllers/page-authority-controller.js";
+import { authorityPort, invokesWithOwnRoot, openPageAuthority, type TPageAuthority } from "../page/authority/controllers/page-authority-controller.js";
 import type { TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import {
 	SHOW_STEP_DEFINITIONS_METHOD,
@@ -552,6 +552,7 @@ export function serveThePage(): void {
 /** Installs the reader's authority as the page's start installs it, with the invocation signer its composition holds. */
 function holdPageAuthority(): void {
 	holdInvocationSigner(httpInvocationSigner);
+	invokesWithOwnRoot(heldOwnRootActions);
 	installAuthority(authorityPort());
 }
 

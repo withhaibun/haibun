@@ -16,6 +16,7 @@ import { iconToggle, SHU_ICON_BUTTON, shuRowSeparated } from "../../components/s
 import { SETTINGS_GROUP, type TSettingsGroup } from "../../../domains/elements.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
+import type { OfferedStep } from "../../controllers/pane-access-controller.js";
 
 /** The settings groups in row order. Each is a disclosure: its icon opens its controls row. */
 export const SETTINGS_GROUPS: ReadonlyArray<{ group: TSettingsGroup; symbol: TSymbol }> = [
@@ -50,8 +51,8 @@ export function viewHeadCss(host: string): string {
 `;
 }
 
-/** One head toggle: what it is called, how it shows, and what pressing it means. */
-type TViewToggle = { concern: TPageConcern; symbol: TSymbol; label?: string; on: boolean; onToggle: (on: boolean) => void };
+/** One head toggle: what it is called, how it shows, what pressing it means, and the step that turning it on calls, where it calls one. */
+type TViewToggle = { concern: TPageConcern; symbol: TSymbol; label?: string; on: boolean; offered?: OfferedStep; onToggle: (on: boolean) => void };
 
 /** The page target of each head-on aim's control. */
 type TRotateIds = { xyConcern: TPageConcern; zConcern: TPageConcern; onRotate: (aim: "xy" | "z") => void };
@@ -84,7 +85,7 @@ export function viewActions(o: {
 }): TemplateResult {
 	const s = o.settings;
 	return html`${iconToggle({ concern: o.fitConcern, symbol: SHU_SYMBOLS.fit, label: SHU_SYMBOLS.fit.label, press: o.onFit })}
-		${o.toggles === undefined ? "" : o.toggles.map((t) => iconToggle({ concern: t.concern, symbol: t.symbol, label: t.label, on: t.on, press: () => t.onToggle(!t.on) }))}
+		${o.toggles === undefined ? "" : o.toggles.map((t) => iconToggle({ concern: t.concern, symbol: t.symbol, label: t.label, on: t.on, offered: t.on ? undefined : t.offered, press: () => t.onToggle(!t.on) }))}
 		${
 			s
 				? SETTINGS_GROUPS.map(({ group, symbol }) =>

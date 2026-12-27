@@ -99,7 +99,7 @@ function followActuality(scope: TReadStepsScope): () => void {
 
 /** Reads actuality's steps again once the read under way ends, since that read may have begun before the change, and reports its own failure. A
  *  site that doesn't respond leaves the page on the steps it holds, as every read does, and any other failure is reported. */
-async function readAgain(scope: TReadStepsScope): Promise<void> {
+export async function readAgain(scope: TReadStepsScope): Promise<void> {
 	await Promise.allSettled([scope.reads.pending]);
 	try {
 		await read(scope, REGISTRY_EVENT.READ_AGAIN);

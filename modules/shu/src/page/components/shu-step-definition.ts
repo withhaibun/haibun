@@ -17,14 +17,14 @@ import { shuBaseStyles } from "./styles.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { declaredStepRead } from "../controllers/registry-controller.js";
-import { holderOf, pageLacksFor, type THolder } from "../controllers/authority-controller.js";
+import { AuthorityController, holderOf, pageLacksFor, type THolder } from "../controllers/authority-controller.js";
 import { actionsRequired, isRead, leavesRecord, requirementsOf, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { chooseStep } from "../controllers/step-choice.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { actionRef, domainRef, originLink, sourceRef } from "./shu-ref.js";
 import { loadTpl } from "./load-renders.js";
-import { holderTpl } from "./shu-action-column.js";
+import { holderTpl } from "./held.js";
 import { PROV_PLAN } from "@haibun/core/lib/domains/vocabularies.js";
 import { describedTpl } from "./shu-markdown.js";
 
@@ -77,6 +77,11 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 		if (step.callable) return { ok: true, value: { step } };
 		const action = pageLacksFor(step);
 		return { ok: true, value: { step, lacks: { action, holder: await holderOf(action) } } };
+	});
+
+	/** Reads who holds the step's action again as what the page holds changes, once the view has read it. */
+	readonly #authority = new AuthorityController(this, () => {
+		if (this.#load.page !== undefined) void this.#load.refresh();
 	});
 
 	/** Called by the pane afterAttach hook with the step's method. */

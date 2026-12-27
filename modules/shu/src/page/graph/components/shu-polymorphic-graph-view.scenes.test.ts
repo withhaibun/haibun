@@ -26,7 +26,8 @@ import { pagePreferences, timeCursor } from "../../root.js";
 import { persistingUnder, provideGraphScope } from "../controllers/graph-scope.js";
 import { VIEW, type ViewType } from "../domains/views.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
-import { SAVES_A_SCENE, sceneUnoffered } from "../controllers/scenes-controller.js";
+import { CREATES_A_RECORD } from "../../domains/entity.js";
+import { sceneUnoffered } from "../controllers/scenes-controller.js";
 import type { ShuGraphFilter } from "./shu-graph-filter.js";
 import "./shu-polymorphic-graph-view.js";
 import { HISTORY, navigate, route } from "../../controllers/route-controller.js";
@@ -70,7 +71,7 @@ const stepOf = (stepName: string) => ({
 	readsRecordsAt: Access.public,
 });
 const QUERY = stepOf("graphQuery").method;
-const SAVE = stepOf(SAVES_A_SCENE).method;
+const SAVE = stepOf(CREATES_A_RECORD).method;
 const NIGHT = "night-shift";
 const DAY = "day-shift";
 const REFUSED = "the store has no room for the read";
@@ -123,7 +124,7 @@ describe("the graph view's saved scenes", () => {
 			},
 		});
 		const catalog = catalogOf({ types: [SCENE_LABEL, PLACE], queryable: { [PLACE]: [SPATIAL_CELL_FIELD] } });
-		declareRegistry(stepsShown([CLUSTERED_READ, "graphQuery", "density", SAVES_A_SCENE].map(stepOf), {}, catalog));
+		declareRegistry(stepsShown([CLUSTERED_READ, "graphQuery", "density", CREATES_A_RECORD].map(stepOf), {}, catalog));
 		view = document.createElement(SHU_TAG.POLYMORPHIC_GRAPH_VIEW) as LitElement;
 	});
 	afterEach(async () => {
@@ -332,7 +333,7 @@ describe("the graph view's saved scenes", () => {
 		beforeEach(() => {
 			saved = [NIGHT];
 			options = { [NIGHT]: { [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.td }, [SHU_TAG.GRAPH_FILTER]: { overrides: { [PLAIN]: false } } } };
-			declareRegistry(stepsShown([CLUSTERED_READ, "graphQuery", SAVES_A_SCENE].map(stepOf), {}, catalogOf(site)));
+			declareRegistry(stepsShown([CLUSTERED_READ, "graphQuery", CREATES_A_RECORD].map(stepOf), {}, catalogOf(site)));
 		});
 
 		/** Opens the graph on the tasks, in the scene their type declares, after the reader chose to show another type. */

@@ -40,3 +40,10 @@ export const unreadView = (status: typeof LOAD_STATUS.PENDING | typeof LOAD_STAT
 
 /** Returns whether a view's record is still to read: its read is pending or running. */
 export const unread = (view: TEntityView): boolean => view.status === LOAD_STATUS.PENDING || view.status === LOAD_STATUS.RUNNING;
+
+/** The step that writes a note anchored in a passage of a record, by its name. */
+export const ANNOTATES_A_PASSAGE = "annotateNote";
+/** The step that creates a record of the type its call names, by its name. */
+export const CREATES_A_RECORD = "createTyped";
+/** The title of the control that starts a note on a passage. */
+export const ANNOTATE_TITLE = "Write a note on this passage";

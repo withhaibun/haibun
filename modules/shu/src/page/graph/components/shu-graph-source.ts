@@ -18,15 +18,17 @@ import { labelledAs, controlState } from "../../components/accessible-attributes
 import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import * as z from "zod";
-import { FRAME_KIND, GraphAxiomsSchema, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
+import { FRAME_KIND, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { LOGIC_VIEW, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
-import { GraphViewSchema, PresentedRecordsSchema, ViewAxiomsProductsSchema, type TPresentedRecords } from "../../../domains/graph-view.js";
+import { PresentedRecordsSchema, type TPresentedRecords } from "../../../domains/graph-view.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { saveFile } from "../../controllers/file-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { catalog } from "../../controllers/catalog-controller.js";
-import { callStep, recordEvidenceRead, recordRead } from "../../controllers/read-controller.js";
-import { findStep } from "../../controllers/registry-controller.js";
+import { recordEvidenceRead, recordRead } from "../../controllers/read-controller.js";
+import { OfferedSteps } from "../../controllers/pane-access-controller.js";
+import { lockTpl } from "../../components/held.js";
+import { evaluateClaim, evaluationSteps, presentedAxioms, recordedDerivation, requirementDerivation, viewAxioms, type TEvaluated } from "../controllers/axioms-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
 import { refusalAmong } from "../../domains/refusal.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
@@ -52,37 +54,25 @@ import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js"
 import { passageTpl } from "../../components/passage-link.js";
 import type { TEvidence } from "../../domains/claims.js";
 import { loadTpl, refusalTpl } from "../../components/load-renders.js";
-import { SOURCE_FORMATS, SOURCE_FORMAT_IDS, sourceFormat, type TSourceFormat } from "../domains/sources.js";
+import { GivenAxiomsSchema, SOURCE_FORMATS, SOURCE_FORMAT_IDS, sourceFormat, type TGivenAxioms, type TPaneAxioms, type TSourceFormat } from "../domains/sources.js";
 import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "../derivations/source-lines.js";
 import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
 import { stateBadgeTpl } from "../../components/state-badge.js";
 import { callTrees, type TCallTree } from "../derivations/derivation-calls.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { DerivationCallSchema } from "@haibun/logic/domains/logic.js";
 import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
-import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import type { TGraphEdgeChosen } from "../domains/graph-types.js";
 import { AnnounceController } from "../../controllers/announce-controller.js";
 import { POLITENESS } from "../../../domains/announcement.js";
-import { RefusalSchema, refusalReason } from "@haibun/logic/domains/readings.js";
 import type { TCopied } from "../../ports.js";
 import { optionTpl } from "../../components/option.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
-/** The axioms the pane shows, and the view they state where they state one. */
-const PaneAxiomsSchema = z.object({ ...GraphAxiomsSchema.shape, graphView: GraphViewSchema.optional() });
-type TPaneAxioms = z.output<typeof PaneAxiomsSchema>;
-/** The axioms the pane is given, the view they state, and the frame it opens at first. A step's products carry hypermedia markers
- *  and the fields of their own domain beside them, which the pane doesn't read. */
-const GivenAxiomsSchema = PaneAxiomsSchema.extend({
-	line: z.string().optional(),
-	calls: z.array(DerivationCallSchema).optional(),
-	selection: z.object({ key: z.string(), predicate: z.string(), declaredBy: DomainKeySchema }).optional(),
-});
 /** What a call of a derivation states where its record holds no verdict, as of a call whose proof didn't end. */
 export const NO_CALL_VERDICT = "no verdict recorded";
 /** The accessible name of the list of a derivation's calls. */
@@ -98,16 +88,8 @@ export const NO_AXIOMS_SHOWN = "This pane has no axioms to show yet.";
 /** The source format a reader chose, and the frames whose reason a claim didn't hold they keep open. */
 const GraphSourceStateSchema = z.object({ format: z.enum(SOURCE_FORMAT_IDS), openReasons: z.array(z.string()) });
 
-/** A claim's verdict, and why the claim didn't hold, naming its witness, where it didn't. */
-type TEvaluated = { verdict: TVerdict; reason?: string };
 /** What a line states while its claim is evaluated. */
 const EVALUATING = "Evaluating the claim";
-/** The readings a claim that doesn't hold is proved under, in order, each with the verdict of the claim where the reading holds. */
-const UNHELD_READINGS = [
-	{ method: RPC_METHOD.NOT_THAT, verdict: VERDICT.refuted },
-	{ method: RPC_METHOD.UNKNOWN_WHETHER, verdict: VERDICT.unknown },
-] as const;
-
 /** A link to the pane a frame's term opens: an individual's record, or a class's type. A property doesn't have a pane of its own. */
 function termRef({ kind, assertedBy, name }: TFrame): TemplateResult | typeof nothing {
 	if (kind === FRAME_KIND.individual && assertedBy !== undefined)
@@ -157,20 +139,19 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	readonly #axioms: LoadController<TPaneAxioms> = new LoadController<TPaneAxioms>(
 		this,
 		async (signal): Promise<TCallOutcome<TPaneAxioms>> => {
-			const read = this.derivationRead();
-			if (read !== undefined) {
-				const derived = await callStep(read.method, read.args, read.what, GivenAxiomsSchema, signal);
+			const reading = this.derivationRead(signal);
+			if (reading !== undefined) {
+				const derived = await reading;
 				return derived.ok ? { ok: true, value: this.opened(derived.value) } : derived;
 			}
 			const presented = this.#presented;
-			if (presented !== undefined) return await callStep(RPC_METHOD.SHOW_AXIOMS, { view: presented }, "the axioms of the records a view presents", PaneAxiomsSchema, signal);
+			if (presented !== undefined) return await presentedAxioms(presented, signal);
 			const view = this.#axioms.page?.graphView;
 			if (view === undefined) throw new Error("the axioms pane has nothing to read again: it was given neither a graph view nor a view's records");
-			const format = sourceFormat(this.state.format);
-			return await callStep(format.step, { view }, `the graph as ${format.label}`, ViewAxiomsProductsSchema, signal);
+			return await viewAxioms(view, sourceFormat(this.state.format), signal);
 		},
 		(read) => {
-			if (!read.ok || this.derivationRead() === undefined) return;
+			if (!read.ok || (this.#step === undefined && this.#requirement === undefined)) return;
 			this.dispatchEvent(new CustomEvent(SHU_EVENT.PROOF_READ, { detail: read.value.frames, bubbles: true, composed: true }));
 			void this.#passages.run();
 		},
@@ -200,6 +181,9 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	/** Whether the reader's line or the lit lines moved since the last render, to bring them into view. */
 	#moved = false;
 	readonly #subject = new SubjectController(this, (record) => this.follow(record === null ? undefined : record.id, this.#axioms.page));
+
+	/** The steps the pane's controls call: those that evaluate a line's claim, and each format's. */
+	readonly #offered = new OfferedSteps(this, () => this.pane);
 
 	constructor() {
 		super(GraphSourceStateSchema, { format: SOURCE_FORMATS[0].id, openReasons: [] });
@@ -237,14 +221,12 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		void this.#axioms.run();
 	}
 
-	/** The read of the derivation the pane was given: the derivation actuality recorded for a step, or the derivation of a requirement's
+	/** Reads the derivation the pane was given: the derivation actuality recorded for a step, or the derivation of a requirement's
 	 *  verdict; undefined where the pane was given neither. */
-	private derivationRead(): { method: string; args: Record<string, unknown>; what: string } | undefined {
+	private derivationRead(signal: AbortSignal): Promise<TCallOutcome<TGivenAxioms>> | undefined {
 		const [step, requirement] = [this.#step, this.#requirement];
-		if (step !== undefined)
-			return { method: RPC_METHOD.RECORDED_DERIVATION, args: { step: { persistedAs: catalog().typeShownIn(SHU_TAG.STEP_DETAIL), id: step } }, what: `the derivation of ${step}` };
-		if (requirement !== undefined) return { method: RPC_METHOD.REQUIREMENT_DERIVATION, args: { requirement }, what: `the derivation of the requirement ${requirement.id}` };
-		return undefined;
+		if (step !== undefined) return recordedDerivation(step, signal);
+		return requirement === undefined ? undefined : requirementDerivation(requirement, signal);
 	}
 
 	/** Opens the pane at the line given axioms name, lights the lines of the reader's active record, and returns the axioms. */
@@ -374,10 +356,12 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	 *  once the reader evaluated it. */
 	private renderEvaluation(frame: TFrame): TemplateResult | typeof nothing {
 		const claim = frameClaim(frame);
-		if (claim === undefined || [claim.method, ...UNHELD_READINGS.map(({ method }) => method)].some((method) => findStep(method)?.callable !== true)) return nothing;
+		if (claim === undefined) return nothing;
+		const offered = this.#offered.named(...evaluationSteps(claim));
+		if (!offered.declared) return nothing;
 		const evaluation = this.#evaluations.get(frame.name);
 		if (evaluation === undefined)
-			return html` <button type="button" data-concern=${SHU_CONCERNS["graph-source-evaluate"]} title=${`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`} @click=${() => this.evaluate(frame.name, claim)}>${LOGIC_VIEW.evaluate}</button>`;
+			return html` <button type="button" data-concern=${SHU_CONCERNS["graph-source-evaluate"]} title=${offered.titled(`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`)} @click=${() => offered.press(() => this.evaluate(frame.name, claim))}>${lockTpl(offered)}${LOGIC_VIEW.evaluate}</button>`;
 		if (evaluation.running) this.#status.holds(EVALUATING);
 		return html` ${loadTpl(evaluation, html`${EVALUATING}`, (evaluated) => this.evaluatedTpl(frame, claim, evaluated), { inLine: true })}`;
 	}
@@ -406,36 +390,27 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	/** Evaluates the claim of the frame `name` under the reader's authority through its own step, and where it doesn't hold, through
 	 *  `not that` and then `unknown whether`, so the line shows its verdict and why. Where each of them refuses the claim, the line shows the claim's own refusal. */
 	private evaluate(name: string, claim: TFrameClaim): void {
-		const why = `the claim of ${name}`;
-		const evaluation = new LoadController<TEvaluated>(this, async (signal) => {
-			const held = await callStep(claim.method, claim.params, why, z.unknown(), signal);
-			return held.ok ? { ok: true, value: { verdict: VERDICT.proved } } : await this.unheld(claim, why, held, signal);
-		});
+		const evaluation = new LoadController<TEvaluated>(this, (signal) => evaluateClaim(claim, `the claim of ${name}`, signal));
 		this.#evaluations.set(name, evaluation);
 		void evaluation.run();
 	}
 
-	/** The verdict of a claim that doesn't hold: the first reading that holds over it, with why the claim didn't hold, or the claim's
-	 *  own refusal where each reading refuses it. */
-	private async unheld(claim: TFrameClaim, why: string, refused: Extract<TCallOutcome<unknown>, { ok: false }>, signal: AbortSignal): Promise<TCallOutcome<TEvaluated>> {
-		for (const { method, verdict } of UNHELD_READINGS) {
-			const read = await callStep(method, { statements: claim }, why, RefusalSchema, signal);
-			if (read.ok) return { ok: true, value: { verdict, reason: refusalReason(read.value) } };
-		}
-		return refused;
-	}
-
 	/** The formats a view's axioms read as, which a reader chooses between. */
 	private renderFormats(chosen: TSourceFormat["id"]): TemplateResult {
-		return html`<select ${labelledAs("source format")} @change=${(e: Event) => this.chooseFormat((e.target as HTMLSelectElement).value)}>
-			${SOURCE_FORMATS.map(({ id, label }) => optionTpl(id, chosen, label))}
+		const formats = SOURCE_FORMATS.map((format) => ({ ...format, offered: this.#offered.named(format.step) }));
+		const locked = formats.map(({ offered }) => offered).find(({ lacks }) => lacks !== undefined);
+		return html`${lockTpl(locked)}<select ${labelledAs("source format")} title=${locked?.titled("source format") ?? nothing} @change=${(e: Event) => this.chooseFormat((e.target as HTMLSelectElement).value)}>
+			${formats.map(({ id, label, offered }) => optionTpl(id, chosen, offered.lacks === undefined ? label : `${SYMBOLS.locked.glyph} ${label}`))}
 		</select>`;
 	}
 
 	/** The reader chose the format the axioms read as: the pane reads its view again in it. */
 	private chooseFormat(id: string): void {
-		this.setState({ format: sourceFormat(id).id });
-		void this.#axioms.refresh();
+		const format = sourceFormat(id);
+		this.#offered.named(format.step).press(() => {
+			this.setState({ format: format.id });
+			void this.#axioms.refresh();
+		});
 	}
 
 	/** Moves the reader to a line, or lets the line go. */

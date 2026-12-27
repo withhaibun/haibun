@@ -10,12 +10,15 @@ import { StepValidationSchema } from "@haibun/core/lib/step-discovery.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { ANY_TYPE_LABEL, RPC_METHOD, SHU_TAG, STEP_INPUT_PLACEHOLDER, STEP_TYPE_LABEL, STEP_TYPE_TITLE } from "../../domains/elements.js";
 import { prettifyGwta, VALIDATE_STEP_METHOD, waypointMark, type TPredicate, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
+import { WAYPOINT_ENSURE_METHOD } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { actionsRequired } from "@haibun/core/lib/domains/actions.js";
 import { contractLines, contractProducts } from "@haibun/core/lib/contract.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
-import { concernedTypes, offersAsk, getAvailablePredicates, getDeclaredSteps, requireStep, StepsChangedController } from "../controllers/registry-controller.js";
+import { concernedTypes, offersAsk, getAvailablePredicates, getDeclaredSteps, StepsChangedController } from "../controllers/registry-controller.js";
 import { pageLacksFor } from "../controllers/authority-controller.js";
+import { OfferedSteps } from "../controllers/pane-access-controller.js";
+import type { TColumnPane } from "../controllers/column-pane-context.js";
 import { lockedStepTitle } from "../derivations/record-steps.js";
 import { concerningOfPredicate, concerningOfStep, type TConcernedTypes } from "../derivations/steps.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
@@ -38,7 +41,7 @@ type TStepOpening = { args?: Record<string, unknown>; auto?: boolean; values?: R
 
 /** What marks a step offered for the selected type. */
 export const FOR_THE_TYPE = `${SHU_SYMBOLS.forTheType.glyph} `;
-/** What marks a step the page may not call. A pick of it opens its caller, whose refusal offers the request of the action it lacks. */
+/** What marks a step the page may not call. A pick of it opens the bar's access, which states the action it lacks and links what gives it. */
 export const LOCKED = `${SYMBOLS.locked.glyph} `;
 
 /** The line under a step option: the domains of its inputs and of its output, `A, B → C`, or fewer parts where it
@@ -95,9 +98,6 @@ export function stepOptions(declared: readonly TStepDefinition[], forTheType: re
 	];
 }
 
-/** The step that ensures a waypoint, which a pick of a waypoint's outcome opens with the outcome as its statement. */
-const ENSURE = "ensure";
-
 /** The options of the waypoints actuality holds: each outcome as a sentence, marked with its description as a waypoint with the
  *  library that states its rule. Each option's value is the outcome, which a pick opens as the statement of the step that ensures it. */
 export const waypointOptions = (predicates: readonly TPredicate[]): TComboboxOption[] =>
@@ -108,8 +108,8 @@ export const waypointOptions = (predicates: readonly TPredicate[]): TComboboxOpt
 /** The concern under which the call that resolves a typed statement shows: the selector a reader types it in. */
 const STATEMENT_CONCERN = pageConcern("step-select");
 
-/** What the steps read from the bar: the selected type, and the history in which callers open. */
-type TActionsBarStepsDeps = { selectedLabel: () => string; history: ShuActivityHistory };
+/** What the steps read from the bar: the selected type, the history in which callers open, and the bar's pane, undefined outside a pane. */
+type TActionsBarStepsDeps = { selectedLabel: () => string; history: ShuActivityHistory; pane: () => TColumnPane | undefined };
 
 export class ActionsBarSteps {
 	readonly #host: TControllerHost;
@@ -123,6 +123,10 @@ export class ActionsBarSteps {
 	/** The call that resolves the statement a reader typed to the step it states, which opens that step's caller with the statement's values for the
 	 *  reader to check before the call. The selector's line shows why a statement doesn't resolve to one step. */
 	readonly #statement: StepCallController;
+	/** The steps the bar offers: the one that resolves a typed statement, and the one whose caller a reader opened last. */
+	readonly #offered: OfferedSteps;
+	/** The step whose caller a reader opened last. */
+	#opened: string | undefined = undefined;
 	/** The step the selector shows as chosen. */
 	#chosen = "";
 	/** The type the selector's options are limited to, empty for any. */
@@ -135,6 +139,7 @@ export class ActionsBarSteps {
 	constructor(host: TControllerHost, deps: TActionsBarStepsDeps) {
 		this.#host = host;
 		this.#deps = deps;
+		this.#offered = new OfferedSteps(host, deps.pane);
 		this.#statement = new StepCallController(host, (outcome) => {
 			if (!outcome.ok) return;
 			const validation = StepValidationSchema.parse(outcome.value);
@@ -176,13 +181,20 @@ export class ActionsBarSteps {
 	}
 
 	/**
-	 * Open a caller for the step at the end of the history. The last caller is removed first where it has not run and
+	 * Open a caller for the step, by its method or its name, at the end of the history, or the bar's access where the page lacks its action. The last caller is removed first where it has not run and
 	 * the new one doesn't carry fixed arguments, so a reader trying steps keeps one caller. A caller carries the method it
 	 * calls and its number among the callers of that method, which the keys of its page targets carry: the new caller takes one
 	 * past the highest number still standing, so a reader dismissing a caller never hands its number to the next, and every
 	 * caller keeps the page target of its own call. The newest caller is kept in view.
 	 */
-	open(method: string, { args, auto, values, entailment }: TStepOpening): void {
+	open(step: string, opening: TStepOpening): void {
+		const offered = this.#offered.named(step);
+		this.#opened = offered.method;
+		this.#host.requestUpdate();
+		offered.press(() => this.#openCaller(offered.method, opening));
+	}
+
+	#openCaller(method: string, { args, auto, values, entailment }: TStepOpening): void {
 		const history = this.#deps.history;
 		const last = history.querySelector<ShuStepCaller>(`${SHU_TAG.STEP_CALLER}:last-of-type`);
 		if (last?.uncalled === true && !args && !auto) last.remove();
@@ -204,6 +216,8 @@ export class ActionsBarSteps {
 	/** The step mode's input line: the mode toggle, and the step selector once actuality offers steps, those for the selected type first, over the
 	 *  refusal of the statement typed last. */
 	template(modeToggle: TemplateResult): TemplateResult {
+		this.#offered.named(VALIDATE_STEP_METHOD);
+		if (this.#opened !== undefined) this.#offered.named(this.#opened);
 		const selector =
 			this.#steps.length > 0
 				? html`<shu-combobox class="step-combo"
@@ -276,8 +290,9 @@ export class ActionsBarSteps {
 	#onComboChange = (e: CustomEvent): void => {
 		const method = e.detail?.value;
 		if (!method) return;
-		if (this.#outcomes.some((outcome) => outcome.value === method)) return this.open(requireStep(ENSURE), { args: { outcome: method } });
-		if (!this.#steps.some((step) => step.method === method)) return void this.#statement.call(VALIDATE_STEP_METHOD, { text: method }, STATEMENT_CONCERN);
+		if (this.#outcomes.some((outcome) => outcome.value === method)) return this.open(WAYPOINT_ENSURE_METHOD, { args: { outcome: method } });
+		if (!this.#steps.some((step) => step.method === method))
+			return this.#offered.named(VALIDATE_STEP_METHOD).press(() => void this.#statement.call(VALIDATE_STEP_METHOD, { text: method }, STATEMENT_CONCERN));
 		this.#chosen = method;
 		this.open(method, {});
 	};

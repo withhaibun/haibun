@@ -172,6 +172,8 @@ export type TAuthority = {
 	readingHeaders(url: string, action: string): Promise<Record<string, string>>;
 	/** Reads what the page holds: its key, and what `read` returns as delegated to it, beside what `withoutDelegation` allows. */
 	open(read: () => Promise<TDelegations>, withoutDelegation: string[]): Promise<TPageAuthority>;
+	/** Reads again what the page holds, by the read `open` makes. Reads asked for while one is under way share it, and a read that fails leaves what the page held. */
+	readAgain(open: () => Promise<TPageAuthority>): Promise<TPageAuthority>;
 	/** Returns how a request is proven as `action` with the page key's own root, which a step that admits it (`admitsOwnRoot`)
 	 *  verifies before the page holds a delegation. */
 	proveOwnRoot(action: string): TProveRequest;
@@ -233,6 +235,8 @@ export type TPageObservers = {
 	attributes(target: Element, names: readonly string[], subtree: boolean, fn: () => void): () => void;
 	/** Calls `fn` each time whether the page matches the media query `query` changes. Returns the call that stops it. */
 	mediaChanges(query: string, fn: () => void): () => void;
+	/** Calls `fn` each time the page becomes visible again, as where a person returns to its tab. Returns the call that stops it. */
+	shownAgain(fn: () => void): () => void;
 };
 
 /** An event actuality sends the page: a lifecycle, a log or a time-sync event. */

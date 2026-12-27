@@ -30,6 +30,9 @@ import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { shuBaseStyles } from "./styles.js";
 import { barModeLabel } from "../derivations/step-input.js";
 import { annotatePassage } from "../controllers/entity-controller.js";
+import { OfferedSteps } from "../controllers/pane-access-controller.js";
+import { ANNOTATE_TITLE, ANNOTATES_A_PASSAGE } from "../domains/entity.js";
+import { lockTpl } from "./held.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { selectionWithin } from "../derivations/selection.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -133,6 +136,8 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 	@state() private accessor note = "";
 	/** The passage whose note is being written, so a second Enter doesn't write it again. */
 	#writing: TPassage | undefined = undefined;
+
+	readonly #offered = new OfferedSteps(this, () => this.pane);
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -265,6 +270,7 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 		const at = `top: ${Math.round(passage.top)}px; left: ${Math.round(passage.left)}px`;
 		const { label, id } = passage.record ?? { label: undefined, id: undefined };
 		const refusal = this.refusal === null ? nothing : refusalTpl(this.refusal);
+		const annotates = passage.record === undefined ? undefined : this.#offered.named(ANNOTATES_A_PASSAGE);
 		return html`<div class=${this.drafting ? "compose" : "offers"} popover="manual" style=${at}>
 			${
 				this.drafting
@@ -287,7 +293,7 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 						${barModeLabel("ask")}
 					</button>
 					${
-						passage.record === undefined
+						annotates === undefined
 							? nothing
 							: html`<button
 								type="button"
@@ -295,12 +301,14 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 								data-record-label=${label ?? nothing}
 								data-record-id=${id ?? nothing}
 								data-quote=${passage.text}
+								title=${annotates.titled(ANNOTATE_TITLE)}
 								@mousedown=${this.keepSelection}
-								@click=${() => {
-									this.drafting = true;
-								}}
+								@click=${() =>
+									annotates.press(() => {
+										this.drafting = true;
+									})}
 						  >
-							${SHU_SYMBOLS.add.glyph} Annotate
+							${lockTpl(annotates)}${SHU_SYMBOLS.add.glyph} Annotate
 						  </button>`
 					}`
 			}

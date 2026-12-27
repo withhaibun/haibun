@@ -6,7 +6,7 @@ import * as z from "zod";
 import { BORDER_CHOICES, ISO_BORDERS } from "../domains/borders.js";
 import { EQUIRECTANGULAR, MAP_PROJECTIONS } from "../domains/projections.js";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
-import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
+import { RECORD_REL, type TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import { accessScope, quadsAccess, type TAccessScope } from "../../derivations/access.js";
 import { levelsOf } from "../../client-cache/derivations/quads.js";
 import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
@@ -23,7 +23,7 @@ import { graphRoute, graphShownBy, NO_GRAPH_HINT, type TGraphShown } from "../..
 import type { TRecord } from "../../domains/current-subject.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TFilterReport } from "./shu-graph-filter.js";
-import { applyScene, captureScene, checkedScene, readScene, savedScenes, SAVES_A_SCENE, sceneSave, shownState, type TSceneView } from "../controllers/scenes-controller.js";
+import { applyScene, captureScene, checkedScene, readScene, savedScenes, sceneSave, shownState, type TSceneView } from "../controllers/scenes-controller.js";
 import { sceneType, type TScene, type TSceneState } from "../derivations/scenes.js";
 
 /** The time a reader is looking at, held in a scene beside the views' own options. It is not an element's option but the shared time signal, so it is recorded under its own key. */
@@ -43,15 +43,18 @@ const carriesWitness = (event: TEvent): boolean => isStepEnd(event) && WitnessCa
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { VIEW, VIEW_TYPES } from "../domains/views.js";
 import type { TPolymorphicOptionChange } from "./shu-polymorphic-settings.js";
-import { ViewAxiomsProductsSchema, type TGraphView, type TViewAxioms } from "../../../domains/graph-view.js";
+import type { TGraphView, TViewAxioms } from "../../../domains/graph-view.js";
 import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema, DL_SYMBOL, GraphAxiomsSchema, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TEvent } from "../../ports.js";
 import { LoadController } from "../../controllers/load-controller.js";
-import { callStep, densityOf, readOutcome } from "../../controllers/read-controller.js";
+import { densityOf, readOutcome } from "../../controllers/read-controller.js";
 import { reschedule } from "../controllers/reschedule-controller.js";
+import { viewAxioms } from "../controllers/axioms-controller.js";
+import { OfferedSteps, type OfferedStep } from "../../controllers/pane-access-controller.js";
+import { CREATES_A_RECORD } from "../../domains/entity.js";
 import { noteReadAgain, readAgain, type TPageRefusal } from "../../domains/refusal.js";
 import { taskStatesShown } from "../../derivations/task-states.js";
 import { statedCountParts, statedDrawing, type TLatestStep } from "../derivations/summary.js";
@@ -255,7 +258,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The axioms of what the graph shows, which the DL view maps onto the scene and the axioms control opens in a pane. */
 	readonly #axioms = new LoadController<TViewAxioms>(
 		this,
-		(signal) => callStep(AXIOMS_FORMAT.step, { view: this.shownView() }, `the graph as ${AXIOMS_FORMAT.label}`, ViewAxiomsProductsSchema, signal),
+		(signal) => viewAxioms(this.shownView(), AXIOMS_FORMAT, signal),
 		() => this.mapAxioms(),
 		() => this.takesWindow,
 	);
@@ -494,6 +497,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.scene?.fitGraph();
 	}
 
+	/** The steps the view's controls call. */
+	readonly #offered = new OfferedSteps(this, () => this.pane);
+	/** The methods that write the records the last drag of a bar rescheduled. */
+	#rescheduling: readonly string[] = [];
+
 	/** The settings report the reader's intent; the host does the saving and the returning, as it does for every option. */
 	private onSaveScene = (name: string): void => void this.saveSceneAs(name);
 	private onApplyScene = (name: string): void => {
@@ -513,7 +521,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		});
 		const centredLevel = validLevels.length === 0 ? undefined : validLevels.reduce((most, next) => moreRestricted(most, next));
 		const call = await sceneSave(name, this.captureScene(), centredLevel);
-		if (!call.ok) return this.#save.refuseInput(SAVES_A_SCENE, SCENE_REFUSAL, call.refusal);
+		if (!call.ok) return this.#save.refuseInput(CREATES_A_RECORD, SCENE_REFUSAL, call.refusal);
 		this.#saving = name;
 		await this.#save.call(call.value.method, call.value.params, SCENE_REFUSAL);
 	}
@@ -630,6 +638,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	}
 
 	override render(): TemplateResult {
+		this.#rescheduleOffered();
+		// A host's own graph doesn't have axioms the store states: only the main graph reads them.
+		const axioms = this.usesExternalData ? undefined : this.#offered.named(AXIOMS_FORMAT.step);
 		const open = this.state.openSettings;
 		const drawing = statedDrawing(this.#drawing, this.counts, this.state.prune, this.#access);
 		return html`
@@ -663,18 +674,30 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 								onToggle: (on) => this.setOption({ hold: on }),
 							},
 							{ concern: pageConcern("polymorphic-read"), symbol: SHU_SYMBOLS.guide, on: this.state.readAsDocument, onToggle: (on) => this.setOption({ readAsDocument: on }) },
-							// A host's own graph doesn't have axioms the store states: only the main graph reads them.
-							...(this.usesExternalData
+							...(axioms === undefined
 								? []
-								: [{ concern: pageConcern("polymorphic-dl"), symbol: LOGIC_VIEW_SYMBOL, on: this.state.dl, onToggle: (on: boolean) => this.setOption({ dl: on }) }]),
+								: [
+										{
+											concern: pageConcern("polymorphic-dl"),
+											symbol: LOGIC_VIEW_SYMBOL,
+											on: this.state.dl,
+											offered: axioms,
+											onToggle: (on: boolean) => this.setOption({ dl: on }),
+										},
+									]),
 						],
 						settings: { openGroup: open, concernFor: (group) => pageConcern("polymorphic-settings", group), onGroup: (group) => this.openGroup(group) },
 					})}
 					${
 						// U-DECISION: the axioms control is the shared icon button, named by its operation, so its accessible name isn't its glyph.
-						this.usesExternalData
+						axioms === undefined
 							? ""
-							: iconToggle({ concern: pageConcern("polymorphic-axioms"), symbol: SHU_SYMBOLS.axioms, press: (e) => void this.openAxioms(undefined, addsToSelection(e)) })
+							: iconToggle({
+									concern: pageConcern("polymorphic-axioms"),
+									symbol: SHU_SYMBOLS.axioms,
+									offered: axioms,
+									press: (e) => void this.openAxioms(undefined, addsToSelection(e)),
+								})
 					}
 				</div>
 				${
@@ -1056,14 +1079,28 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		return refusal === undefined ? nothing : refusalTpl(refusal);
 	}
 
+	/** The writes the last drag of a bar asked for, as the view offers them; undefined where no dragged record's type states one. */
+	#rescheduleOffered(): OfferedStep | undefined {
+		const [write, ...others] = this.#rescheduling;
+		return write === undefined ? undefined : this.#offered.named(write, ...others);
+	}
+
 	/** Writes each record a gantt-bar drag reschedules, through the call the record states under `edit`, then reads the graph
 	 *  again and repaints. A record that doesn't state the call, or a refused write, ends the reschedule and the head shows
 	 *  its refusal, so a bar that moved without a write doesn't pass as written. */
+	// U-DECISION: a drag whose write the page lacks opens the pane's access, and the graph is read again as after a write, so the bar returns to its place.
 	// U-DECISION: a reschedule resolves its write through the dragged record's declared `edit` link, which the record's read states
 	// where the reader holds the write, rather than naming an application's step. A record without the link is refused by name.
 	private async applyReschedule(updates: RescheduleUpdate[]): Promise<void> {
-		const written = await reschedule(updates);
-		this.rescheduleRefusal = written.ok ? null : noteReadAgain(written.refusal, () => void this.applyReschedule(updates));
+		this.#rescheduling = [...new Set(updates.flatMap(({ label, id }) => catalog().type(label)?.callOf(id, RECORD_REL.edit)?.method ?? []))];
+		this.requestUpdate();
+		let written: ReturnType<typeof reschedule> | undefined;
+		const write = (): void => void (written = reschedule(updates));
+		const offered = this.#rescheduleOffered();
+		if (offered === undefined) write();
+		else offered.press(write);
+		const outcome = await written;
+		this.rescheduleRefusal = outcome === undefined || outcome.ok ? null : noteReadAgain(outcome.refusal, () => void this.applyReschedule(updates));
 		await this.snapshot.refresh();
 		this.scene?.flushRepaint();
 		this.requestUpdate();

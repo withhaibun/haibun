@@ -89,7 +89,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 	/** The action the page lacks to call a path's first step, or undefined where it may call the step or doesn't hold its declaration. */
 	#lacksToStart({ start }: TEntryPath): TAction | undefined {
 		const step = findStep(start.method);
-		return step === undefined ? undefined : this.#offered.lacks(step);
+		return step === undefined ? undefined : this.#offered.offer(step).lacks;
 	}
 
 	/** What the column drew last, so a read that leaves the paths as they were leaves the graph. */

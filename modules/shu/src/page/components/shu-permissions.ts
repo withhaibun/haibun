@@ -61,7 +61,9 @@ const recordTpl = ({ persistedAs, id, title, verdict, why }: THeldRecord): Templ
 export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	static override persistFields = ["opened"] as const;
 
-	#authority = new AuthorityController(this);
+	#authority = new AuthorityController(this, () => {
+		if (this.#held.page !== undefined) void this.#held.refresh();
+	});
 	/** The page's key and the actions it holds, which the page states without a read. */
 	readonly #held = new LoadController<TAuthority>(this, () => this.#authority.readOutcome());
 	/** What the page holds, by category, followed while the panel shows it. */

@@ -1,13 +1,18 @@
 /**
  * What a pane requires of the page's authority. `PaneAccess` is the pane's: it holds the steps the pane states, those that open the pane and those its
  * views offer at any depth, and the actions a call in it was refused for, and reads for each action whether the page holds it. `OfferedSteps` is a
- * view's: a view reads there what the page lacks for a step it offers, so a control can't show a lock that its pane doesn't state.
+ * view's: a view takes there each step a control of its calls, by the step or by its name, so a control can't call a step that its pane doesn't state, and a
+ * press on a control whose action the page lacks opens the pane's access in place of a call the site refuses.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { ActionSchema, actionsRequired, type TAction, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
-import { holderNow, onAccessChanged, pageLacks, pageMay, type THolder } from "./authority-controller.js";
+import { holderNow, onAccessChanged, pageLacks, pageMay, readAuthorityAgain, type THolder } from "./authority-controller.js";
+import { lockedStepTitle } from "../derivations/record-steps.js";
+import { noteReadAgain } from "../domains/refusal.js";
+import { pageObservers } from "../root.js";
+import { findStep } from "./registry-controller.js";
 import type { TColumnPane } from "./column-pane-context.js";
 import { isOffline } from "./hydration-controller.js";
 
@@ -17,8 +22,8 @@ export type TRequiringStep = TRequirements & { readonly method: string };
 /** An action a pane requires: the methods of the pane's steps that require it, whether a call in the pane was refused for it, and who holds it. */
 export type TPaneAction = { readonly action: TAction; readonly methods: readonly string[]; readonly refused: boolean; readonly holder: THolder };
 
-/** What a pane's views state to it. */
-export type TStatesAccess = Pick<PaneAccess, "offers" | "withdraws" | "refused">;
+/** What a pane's views state to it, and the call that opens its details at its access. */
+export type TStatesAccess = Pick<PaneAccess, "offers" | "withdraws" | "refused" | "open">;
 
 export class PaneAccess implements ReactiveController {
 	readonly #host: ReactiveControllerHost;
@@ -26,24 +31,55 @@ export class PaneAccess implements ReactiveController {
 	readonly #opening: () => readonly TRequiringStep[];
 	readonly #offered = new Map<object, ReadonlyMap<string, TRequiringStep>>();
 	readonly #refused = new Set<TAction>();
+	/** Shows the pane's details at its access. */
+	readonly #show: () => void;
 	#unfollow: (() => void) | undefined;
+	/** The refusal of the last read again of what the page holds, undefined where it returned. */
+	#unread: TPageRefusal | undefined;
 
-	constructor(host: ReactiveControllerHost, opening: () => readonly TRequiringStep[]) {
+	constructor(host: ReactiveControllerHost, opening: () => readonly TRequiringStep[], show: () => void) {
 		this.#host = host;
 		this.#opening = opening;
+		this.#show = show;
 		host.addController(this);
 	}
 
 	hostConnected(): void {
-		this.#unfollow = onAccessChanged(() => {
-			for (const action of this.#refused) if (pageMay(action)) this.#refused.delete(action);
-			this.#host.requestUpdate();
-		});
+		const stops = [
+			onAccessChanged(() => {
+				for (const action of this.#refused) if (pageMay(action)) this.#refused.delete(action);
+				this.#host.requestUpdate();
+			}),
+			// A person who was delegated an action elsewhere returns to the page, which reads what it holds again where the pane lacks something.
+			pageObservers().shownAgain(() => {
+				if (this.lacks() > 0) void this.#readAgain();
+			}),
+		];
+		this.#unfollow = () => {
+			for (const stop of stops) stop();
+		};
 	}
 
 	hostDisconnected(): void {
 		this.#unfollow?.();
 		this.#unfollow = undefined;
+	}
+
+	/** Opens the pane's details at its access, and reads again what the page holds, so an action delegated since the page opened shows as held. */
+	readonly open = (): void => {
+		this.#show();
+		if (!isOffline()) void this.#readAgain();
+	};
+
+	/** The refusal of the last read again of what the page holds, undefined where it returned. The pane then states what the page held before it. */
+	get unread(): TPageRefusal | undefined {
+		return this.#unread;
+	}
+
+	async #readAgain(): Promise<void> {
+		const read = await readAuthorityAgain();
+		this.#unread = read.ok ? undefined : noteReadAgain(read.refusal, () => void this.#readAgain());
+		this.#host.requestUpdate();
 	}
 
 	/** Holds `steps`, by their methods, as what `view` offers now. */
@@ -95,6 +131,29 @@ export class PaneAccess implements ReactiveController {
 	}
 }
 
+/** One control's step, as its view offers it: its method, whether actuality declares it, and the first action the page lacks to call it, or to call another
+ *  step the same press calls. A step actuality doesn't declare, as before the page reads actuality's steps, lacks none, and its call states its own refusal. */
+export class OfferedStep {
+	constructor(
+		readonly method: string,
+		readonly declared: boolean,
+		readonly lacks: TAction | undefined,
+		private readonly pane: () => TColumnPane | undefined,
+	) {}
+
+	/** Returns the control's title: `summary`, with the action the page lacks. */
+	titled(summary: string): string {
+		return this.lacks === undefined ? summary : lockedStepTitle(summary, this.lacks);
+	}
+
+	/** Performs the control's press, or opens the pane's access where the page lacks an action. A view outside a pane performs it, and shows its refusal. */
+	press(act: () => void): void {
+		const pane = this.lacks === undefined ? undefined : this.pane();
+		if (pane === undefined) act();
+		else pane.access.open();
+	}
+}
+
 /** The steps a view offers, which it states to its pane each time it renders. */
 export class OfferedSteps implements ReactiveController {
 	readonly #host: ReactiveControllerHost;
@@ -109,10 +168,23 @@ export class OfferedSteps implements ReactiveController {
 		host.addController(this);
 	}
 
-	/** Returns the action the page lacks to call `step`, or undefined where it holds each, and states the step to the pane where the view reads this as it renders. */
-	lacks(step: TRequiringStep): TAction | undefined {
-		this.#offered.set(step.method, step);
-		return pageLacks(step);
+	/** Returns `step` as a control offers it, whose press also calls `others`, and states each to the pane where the view reads this as it renders. */
+	offer(step: TRequiringStep, ...others: TRequiringStep[]): OfferedStep {
+		return this.#offer(step.method, [step, ...others], true);
+	}
+
+	/** Returns the step `name` names, by its name or its method, as `offer` does, whose press also calls the steps `others` name. */
+	named(name: string, ...others: string[]): OfferedStep {
+		const names = [name, ...others];
+		const steps = names.flatMap((each) => findStep(each) ?? []);
+		return this.#offer(findStep(name)?.method ?? name, steps, steps.length === names.length);
+	}
+
+	/** A page that carries a record of actuality calls no site, so it lacks no action. */
+	#offer(method: string, pressed: readonly TRequiringStep[], declared: boolean): OfferedStep {
+		for (const each of pressed) this.#offered.set(each.method, each);
+		const lacks = isOffline() ? undefined : pressed.map(pageLacks).find((action) => action !== undefined);
+		return new OfferedStep(method, declared, lacks, this.#pane);
 	}
 
 	hostConnected(): void {

@@ -2,24 +2,27 @@
 /** What a pane states of the actions its steps require: which the page holds, which it lacks, and which a call in the pane was refused for. */
 import "fake-indexeddb/auto";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { lacksActionCallRefused } from "@haibun/core/lib/rpc-wire.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { DELEGATIONS_READ_METHOD, type TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
-import { makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { hydrate, makeEntityDispatch, PAGE_ACTUALITY, servedWith, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import ClientCacheStepper from "../../client-cache-stepper.js";
 import GraphSourceStepper from "../../graph-source-stepper.js";
 import ShuStepper from "../../shu-stepper.js";
 import { endPage } from "../adapters/page-held.js";
+import { hydrateFromDom } from "../controllers/hydration-controller.js";
 import { forgetPageAuthority, openPageAuthority } from "../authority/controllers/page-authority-controller.js";
 import { paneHref } from "../derivations/pane-kinds.js";
-import { NO_STEP_SAID, paneLacksSaid } from "./pane-access.js";
+import { NO_STEP_SAID } from "./pane-access.js";
+import { paneLacksSaid } from "./held.js";
 import { refusalTpl } from "./load-renders.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-column-pane.js";
@@ -66,7 +69,19 @@ afterEach(() => {
 });
 
 describe("the access of a pane that shows a record", () => {
-	const mayDo = (...actions: string[]) => openPageAuthority(undefined, [...OTHERS, ...actions]);
+	const delegate = (...actions: string[]) => {
+		delegated = () => ({
+			delegations: actions.map((action) => ({ id: `urn:uuid:${action}`, invocationTarget: window.location.origin, allowedAction: [action], expires: "2099-01-01T00:00:00Z" })),
+		});
+	};
+	/** The methods the page called, and what the deployment returns of the page's delegations, or the failure of their read. */
+	let called: string[];
+	let delegated: () => TDelegations;
+	const read = async () => delegated();
+	const mayDo = (...actions: string[]) => {
+		delegate(...actions);
+		return openPageAuthority(read, OTHERS);
+	};
 	const taskPane = async (): Promise<ShuColumnPane> => {
 		const pane = newPane();
 		const view = pane.appendChild(new ShuEntityColumn());
@@ -77,7 +92,16 @@ describe("the access of a pane that shows a record", () => {
 	};
 	beforeEach(async () => {
 		endPage();
-		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: () => taskRead, concerns: catalogOf({ types: [TASK] }) }) });
+		called = [];
+		const entity = makeEntityDispatch({ entity: () => taskRead, concerns: catalogOf({ types: [TASK] }) });
+		handle = setupShuTest({
+			dispatch: (method, params, options) => {
+				called.push(method);
+				return method === DELEGATIONS_READ_METHOD ? read() : entity(method, params, options);
+			},
+		});
+		hydrate({ actualityId: PAGE_ACTUALITY, settings: servedWith({ verifiesDelegations: true, allowedWithoutDelegation: OTHERS }) });
+		hydrateFromDom();
 		await mayDo();
 	});
 
@@ -88,7 +112,7 @@ describe("the access of a pane that shows a record", () => {
 		lock(pane)?.click();
 		await drawn(pane);
 		expect(pane.shadowRoot?.activeElement).toBe(access(pane));
-		expect(words(stated(pane, FINISHES))).toContain("not allowed to this page");
+		expect(words(stated(pane, FINISHES))).toContain("not held by this page's key");
 		expect(stated(pane, FINISHES)?.querySelector(targetSelector(SHU_TARGETS["pane-access-step"]))?.getAttribute("linkTarget")).toContain(FINISH);
 		expect(access(pane)?.querySelector("li"), "a lacked action comes first").toBe(stated(pane, FINISHES));
 		expect(access(pane)?.querySelectorAll("button"), "the page's key is offered once").toHaveLength(1);
@@ -127,11 +151,67 @@ describe("the access of a pane that shows a record", () => {
 		expect([lock(pane) === null, offered()]).toEqual([true, 0]);
 		pane.applyTapAction("inspect");
 		await drawn(pane);
-		expect(words(stated(pane, FINISHES))).toContain("allowed to this page");
+		expect(words(stated(pane, FINISHES))).toContain("held by this page's key");
 		expect(access(pane)?.querySelectorAll("button"), "a pane that lacks nothing doesn't offer the page's key").toHaveLength(0);
 		await mayDo();
 		await drawn(pane);
 		expect(lock(pane)?.title).toBe(paneLacksSaid(1));
+	});
+
+	it("opens its details at its access on a press on a step the page lacks the action of, and sends no call", async () => {
+		const pane = await taskPane();
+		const finish = pane.columnActions().find(({ locked }) => locked);
+		expect(finish?.title).toContain(FINISHES);
+		finish?.press();
+		await drawn(pane);
+		expect(pane.shadowRoot?.activeElement).toBe(access(pane));
+		expect(called).not.toContain(FINISH);
+	});
+
+	it("shows an action delegated since the page opened as held once a person opens it, without a reload", async () => {
+		const pane = await taskPane();
+		delegate(FINISHES);
+		lock(pane)?.click();
+		await vi.waitFor(() => expect(lock(pane)).toBeNull());
+		expect(words(stated(pane, FINISHES))).toMatch(/^TaskStepper:finish: held by this page's key/);
+		expect(pane.columnActions().filter(({ locked }) => locked)).toEqual([]);
+	});
+
+	it("reads what the page holds again as the page is shown again while it lacks something, and not while it lacks nothing", async () => {
+		const pane = await taskPane();
+		const reads = () => called.filter((method) => method === DELEGATIONS_READ_METHOD).length;
+		delegate(FINISHES);
+		document.dispatchEvent(new Event("visibilitychange"));
+		await vi.waitFor(() => expect(lock(pane)).toBeNull());
+		expect(reads()).toBe(1);
+		document.dispatchEvent(new Event("visibilitychange"));
+		await drawn(pane);
+		expect(reads()).toBe(1);
+	});
+
+	it("keeps what the page held where the read again fails, and states the refusal in its access", async () => {
+		await mayDo(FINISHES);
+		const pane = await taskPane();
+		delegated = () => {
+			throw new Error("the deployment isn't reachable");
+		};
+		pane.access.open();
+		await vi.waitFor(() => expect(words(access(pane)?.querySelector("shu-refusal")?.shadowRoot?.firstElementChild ?? access(pane))).toContain("isn't reachable"));
+		expect([lock(pane), words(stated(pane, FINISHES)).includes("held by this page's key")]).toEqual([null, true]);
+	});
+
+	it("keeps each action's entry as an action before it leaves the list, so a press on its link opens that action", async () => {
+		const pane = await taskPane();
+		const view = {};
+		pane.access.offers(view, new Map([["ArchiveStepper-close", { method: "ArchiveStepper-close", capability: ActionSchema.parse("ArchiveStepper:close") }]]));
+		pane.access.open();
+		await drawn(pane);
+		const entry = stated(pane, FINISHES);
+		expect(entry?.previousElementSibling, "an entry comes before it").not.toBeNull();
+		pane.access.withdraws(view);
+		await drawn(pane);
+		expect(stated(pane, FINISHES)).toBe(entry);
+		expect(entry?.previousElementSibling).toBeNull();
 	});
 
 	it("lets go of a view's steps as the view leaves it", async () => {
@@ -144,7 +224,7 @@ describe("the access of a pane that shows a record", () => {
 
 describe("the access of each view a declaration names", () => {
 	const views = [new ShuStepper(), new GraphSourceStepper(), new ClientCacheStepper()].flatMap((stepper) =>
-		(stepper.cycles.getConcerns?.()?.domains ?? []).flatMap((domain) => {
+		(stepper.cycles.getConcerns?.().domains ?? []).flatMap((domain) => {
 			const [key] = domain.selectors;
 			return "ui" in domain && domain.ui?.component !== undefined && key !== undefined ? [{ key, ui: domain.ui, component: domain.ui.component }] : [];
 		}),

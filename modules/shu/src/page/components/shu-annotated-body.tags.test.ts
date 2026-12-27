@@ -17,6 +17,9 @@ import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { RecordHost } from "../controllers/record-context.test-fake.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { lockedStepTitle } from "../derivations/record-steps.js";
+import { requiredActionOf } from "../controllers/registry-controller.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const EMAIL = "Email";
@@ -54,12 +57,15 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 	let followed: Array<{ method: string; params: Record<string, unknown> }>;
 	let body: ShuAnnotatedBody;
 	let page: TShuTestHandle;
+	/** Whether the page holds each action. */
+	let holds: boolean;
 
 	holdAnnotatorRedraws({ advancing: true });
 	beforeEach(async () => {
 		followed = [];
+		holds = true;
 		page = setupShuTest({
-			may: () => true,
+			may: () => holds,
 			dispatch: (method, params) => {
 				followed.push({ method, params });
 				return {};
@@ -108,6 +114,18 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		const chips = await placed();
 		expect(chips.map((chip) => chip.textContent.replace(/\s+/g, " ").trim())).toEqual([`verified ${SYMBOLS.revoked.glyph}`, "unlinked"]);
 		expect(callFormIn(body), "a recall's form is closed until its control is pressed").toBeNull();
+	});
+
+	it("shows the lock and the action on the recall of a tagging where the page lacks the action", async () => {
+		await placed();
+		holds = false;
+		body.requestUpdate();
+		await body.updateComplete;
+		const recall = body.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["annotation-tag-recall"]));
+		expect([recall?.textContent.trim(), recall?.title]).toEqual([
+			SYMBOLS.locked.glyph,
+			lockedStepTitle("Recall this claim, stating why", ActionSchema.parse(requiredActionOf(WAYPOINT_ENSURE_METHOD))),
+		]);
 	});
 
 	it("recalls a tagging through the call its read offers, with the reason the reader states in its form, and not through the record's undo", async () => {

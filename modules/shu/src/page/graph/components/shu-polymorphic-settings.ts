@@ -31,6 +31,9 @@ import "../../components/shu-field.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { isEntered } from "../../domains/keys.js";
 import { optionTpl } from "../../components/option.js";
+import { lockTpl } from "../../components/held.js";
+import { OfferedSteps } from "../../controllers/pane-access-controller.js";
+import { CREATES_A_RECORD } from "../../domains/entity.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 
 /** What a reader reads of each measure that places a record in depth. */
@@ -93,6 +96,8 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	declare onApplyScene: (name: string) => void;
 	/** Reports that the reader named this view and saved it. */
 	declare onSaveScene: (name: string) => void;
+
+	readonly #offered = new OfferedSteps(this, () => this.pane);
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -225,6 +230,8 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 
 	/** ☆ scenes: return to a saved way of looking, or name and save this one. */
 	private renderScenes(): TemplateResult {
+		const saves = this.#offered.named(CREATES_A_RECORD);
+		const save = (): void => saves.press(() => this.saveNamed());
 		return html`
 			<shu-field label="go to">
 				<select data-concern=${SHU_CONCERNS["polymorphic-scene-picker"]} @change=${(e: Event) => this.onApplyScene((e.target as HTMLSelectElement).value)}>
@@ -233,8 +240,8 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 				</select>
 			</shu-field>
 			<shu-field label="save as">
-				<input type="text" data-concern=${SHU_CONCERNS["polymorphic-scene-name"]} @keydown=${(e: KeyboardEvent) => isEntered(e) && this.saveNamed()}>
-				<button type="button" data-concern=${SHU_CONCERNS["polymorphic-scene-save"]} @click=${() => this.saveNamed()}>save</button>
+				<input type="text" data-concern=${SHU_CONCERNS["polymorphic-scene-name"]} @keydown=${(e: KeyboardEvent) => isEntered(e) && save()}>
+				<button type="button" data-concern=${SHU_CONCERNS["polymorphic-scene-save"]} title=${saves.titled("Save this view as a scene under the name")} @click=${save}>${lockTpl(saves)}save</button>
 			</shu-field>
 		`;
 	}

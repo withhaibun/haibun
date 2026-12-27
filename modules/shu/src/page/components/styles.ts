@@ -26,7 +26,8 @@ import { css, html, nothing, unsafeCSS, type CSSResult, type TemplateResult } fr
 import { SHU_LINK_CSS } from "./link-styles.js";
 import { FONT_PX, FONT_STACK } from "../../domains/typography.js";
 import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
-import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
+import { SYMBOLS, type TSymbol } from "@haibun/core/lib/domains/symbols.js";
+import type { OfferedStep } from "../controllers/pane-access-controller.js";
 export { SHU_LINK_CSS };
 
 /** The windows in which the columns wrap: a narrow one, and one taller than it is wide. */
@@ -412,15 +413,20 @@ export function iconToggle(
 		expanded?: boolean;
 		disabled?: boolean;
 		chip?: boolean;
+		/** The step a press calls. Where the page lacks its action, the control shows the lock and the action, and a press opens the pane's access. */
+		offered?: OfferedStep;
 		press: (event: MouseEvent) => void;
 	},
 ): TemplateResult {
-	const title = b.symbol === undefined ? b.title : (b.title ?? b.symbol.title);
-	const name = b.name ?? title;
-	const face = [b.symbol?.glyph, b.label].filter((part) => part !== undefined).join(" ");
+	const said = b.symbol === undefined ? b.title : (b.title ?? b.symbol.title);
+	const name = b.name ?? said;
+	const title = b.offered?.titled(said) ?? said;
+	const symbol = b.offered?.lacks === undefined ? b.symbol : SYMBOLS.locked;
+	const press = (event: MouseEvent): void => (b.offered === undefined ? b.press(event) : b.offered.press(() => b.press(event)));
+	const face = [symbol?.glyph, b.label].filter((part) => part !== undefined).join(" ");
 	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : b.chip === true ? "chip" : ""} data-concern=${b.concern?.concern ?? nothing} data-concern-key=${b.concern?.key ?? nothing} ?disabled=${b.disabled === true}
-		title=${title} aria-label=${b.label === undefined ? name : `${b.label}: ${name}`}
-		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded} @click=${b.press}>
+		title=${title} aria-label=${b.label === undefined ? (b.offered?.titled(name) ?? name) : `${b.label}: ${name}`}
+		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded} @click=${press}>
 		${face}
 	</button>`;
 }

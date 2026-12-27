@@ -4,9 +4,9 @@
  * control offers every view the graph draws, a view that settles an option doesn't offer its control, and the actions stay on
  * the head with a settings icon for each group.
  */
-import { mounted } from "../../../test/setup.js";
+import { mounted, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 import { pageConcern, SHU_TARGETS } from "../../../domains/concern-targets.js";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { html, render } from "lit";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { BORDER_CHOICES, ISO_BORDERS, NO_BORDERS } from "../domains/borders.js";
@@ -79,6 +79,12 @@ function settings(group: "layout" | "scenes", forces: TViewForces = {}, offersGr
 const shown = (root: ParentNode, ids: readonly string[]): string[] => ids.filter((id) => root.querySelector(targetSelector(id)) !== null);
 
 describe("the graph view's settings groups", () => {
+	let page: TShuTestHandle;
+	beforeEach(() => {
+		page = setupShuTest();
+	});
+	afterEach(() => page.teardown());
+
 	it("holds every layout option under the layout group, without the scenes' controls", async () => {
 		const el = await settings("layout");
 		expect(shown(el, LAYOUT)).toEqual(LAYOUT);

@@ -16,6 +16,14 @@ export type { TPageAuthority } from "../pipelines/page-authority.js";
 export const openPageAuthority = (read: (() => Promise<TDelegations>) | undefined, withoutDelegation: string[]): Promise<Authority.TPageAuthority> =>
 	Authority.openPageAuthority(authorityScope(), read, withoutDelegation);
 
+/** Reads again what the page holds, by the read `open` makes, and keeps what it held where that read fails. */
+export const readAuthorityAgain = (open: () => Promise<Authority.TPageAuthority>): Promise<Authority.TPageAuthority> => Authority.readAuthorityAgain(authorityScope(), open);
+
+/** Holds `ownRoot`, which returns the actions a key invokes with its own root among the steps the page holds, as the page's start states it. */
+export const invokesWithOwnRoot = (ownRoot: () => readonly string[]): void => {
+	authorityScope().held.ownRoot = ownRoot;
+};
+
 /** Returns what the page holds once the read the page started ends, or undefined where the page didn't start one. */
 export const pageAuthorityReady = (): Promise<Authority.TPageAuthority | undefined> => Authority.pageAuthorityReady(authorityScope());
 
@@ -67,6 +75,7 @@ export const authorityPort = (): TAuthority => ({
 	prove: (required, ownRoot): TProveRequest => Authority.callProof(authorityScope(), required, ownRoot),
 	readingHeaders: (url, action) => Authority.readingHeaders(authorityScope(), url, action),
 	open: openPageAuthority,
+	readAgain: readAuthorityAgain,
 	proveOwnRoot:
 		(action): TProveRequest =>
 		(request) =>

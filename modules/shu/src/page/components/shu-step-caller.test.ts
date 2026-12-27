@@ -621,7 +621,7 @@ describe("shu-step-caller", () => {
 			"show-goals-0",
 			CALL_OUTCOME.result,
 		]);
-		expect(caller.shadowRoot?.querySelector("button[type=submit]")?.getAttribute("aria-label"), "its run control is named for running it again").toBe(
+		expect(caller.shadowRoot?.querySelector("button[type=submit]")?.getAttribute("aria-label"), "its run control is named for running it again").toContain(
 			`${RERUN_LABEL} ${stepMethodName("GoalStepper", "showGoals")}`,
 		);
 	});

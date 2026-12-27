@@ -78,7 +78,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	/** Search mode: the text search and the searches recorded in the history. The Index settings hold the type and its filters. */
 	#query = new ActionsBarQuery(this, { history: this._history, onTrailChange: () => pageTrail.set(this.#query.trailLabel) });
 	/** Step mode: the steps actuality offers, the step input line, and the callers opened in the history. */
-	#steps = new ActionsBarSteps(this, { selectedLabel: () => this.#query.selectedLabel, history: this._history });
+	#steps = new ActionsBarSteps(this, { selectedLabel: () => this.#query.selectedLabel, history: this._history, pane: () => this.pane });
 	/** The page's context, which the search describes, read wherever the bar is placed. */
 	#context = new SignalController(this, pageContext, (context) => {
 		if (context) this.#query.setContext(context.patterns, context);

@@ -9,12 +9,12 @@ import type { TStepDefinition, TStepDefinitions } from "@haibun/core/lib/step-di
  *  catalog and the predicates the steps prove. A view of a step the page can't call, or of an action, reads `declared`. */
 export type TStepList = Pick<TStepDefinitions, "domains" | "concerns" | "predicates"> & { steps: TStepDefinition[]; declared: TStepDefinition[] };
 
-/** The step list of a read of actuality's step definitions, whose steps state whether the page may call each. */
-export const stepListOf = ({ steps, ...read }: Pick<TStepDefinitions, "steps" | "domains" | "concerns" | "predicates">): TStepList => ({
-	...read,
-	steps: steps.filter((step) => step.callable),
-	declared: steps,
-});
+/** The step list of a read of actuality's step definitions, whose steps state whether the page may call each: by the actions it holds, as the read states,
+ *  or with its key's own root, which each page has. */
+export function stepListOf({ steps, ...read }: Pick<TStepDefinitions, "steps" | "domains" | "concerns" | "predicates">): TStepList {
+	const declared = steps.map((step) => (step.callable || step.admitsOwnRoot === undefined ? step : { ...step, callable: true }));
+	return { ...read, steps: declared.filter((step) => step.callable), declared };
+}
 
 /** Where a read came from: the site, or the device's copy of the site's response, saved at `savedAt`. */
 export type TRegistryOrigin = { from: "site" } | { from: "device"; savedAt: number };

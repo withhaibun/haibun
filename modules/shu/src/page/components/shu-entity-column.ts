@@ -62,7 +62,7 @@ import { TimelineViewController } from "../controllers/timeline-view-controller.
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { contextOfType } from "../graph/controllers/context-controller.js";
 import { readOutcome, recordClaimsRead, recordEvidenceRead } from "../controllers/read-controller.js";
-import { findStep } from "../controllers/registry-controller.js";
+import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import type { TDraftedText } from "../drafts/domains/draft-session.js";
 import { FollowedReadController } from "../controllers/followed-read-controller.js";
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
@@ -1086,15 +1086,16 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		present(products);
 	}
 
-	/** The text the reading shown holds as the page may edit it with others: where its type keeps the texts an edit replaces, and the record offers this page its
-	 *  edit call. */
+	/** The steps the column offers beside its record's. */
+	readonly #offered = new OfferedSteps(this, () => this.pane);
+
+	/** The text the reading shown holds as a person edits it with others: where its type keeps the texts an edit replaces, and the record offers its edit call. */
 	#editableText(): TDraftedText | undefined {
 		const shown = this.annotatableBody();
 		const address = this.#address;
 		if (this.vertex === null || shown === null || address === undefined) return undefined;
 		const { persistedAs: label, id } = address;
-		const edit = callsAmongLinksOf(this.vertex)[RECORD_REL.edit];
-		if (edit === undefined || findStep(edit.method)?.callable !== true) return undefined;
+		if (callsAmongLinksOf(this.vertex)[RECORD_REL.edit] === undefined) return undefined;
 		const { media, quoted } = shown;
 		const field = catalog().type(label)?.editedField(id, { body: quoted.id, media });
 		return field === undefined ? undefined : { record: { label, id }, field, body: quoted.id, accessLevel: statedLevel(this.vertex[LinkRelations.ACCESS_LEVEL.rel]) };
@@ -1106,10 +1107,15 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (text === undefined) return this.renderBodyArea(contentIframe);
 		const editing = this.editedBody === text.body;
 		if (editing) void textEditor();
+		// An edit writes the record, and the draft that holds it until it is saved.
+		const { [RECORD_REL.edit]: edit, [RECORD_REL.create]: create } = callsAmongLinksOf(this.vertex ?? {});
+		const [writes, ...drafts] = [edit, create].flatMap((link) => (link === undefined ? [] : [link.method]));
+		if (writes === undefined) return this.renderBodyArea(contentIframe);
+		const offered = this.#offered.named(writes, ...drafts);
 		const press = () => {
 			this.editedBody = editing ? undefined : text.body;
 		};
-		return html`<div class="content-toolbar">${iconToggle({ label: EDIT_TEXT_LABEL, title: EDIT_TEXT_TITLE, on: editing, concern: pageConcern("edit-text"), press })}</div>
+		return html`<div class="content-toolbar">${iconToggle({ label: EDIT_TEXT_LABEL, title: EDIT_TEXT_TITLE, on: editing, concern: pageConcern("edit-text"), offered, press })}</div>
 			${editing ? html`<shu-text-editor .drafted=${text} .quotes=${this.annotationsList}></shu-text-editor>` : this.renderBodyArea(contentIframe)}`;
 	}
 

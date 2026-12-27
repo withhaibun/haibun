@@ -33,7 +33,7 @@ import { ShuElement, type TColumnAction, type TLinkedData, type TTapActions, typ
 import { callsAmongLinksOf } from "../derivations/card-model.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
-import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, DRAG_THRESHOLD_PX, TapActionSchema, LOGIC_VIEW } from "../../domains/elements.js";
+import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, DRAG_THRESHOLD_PX, TapActionSchema, LOGIC_VIEW, RPC_METHOD } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { ACTIVE_PANE_SHARES, INDEX_PANE_KEY, PANE_STATE_ACTIONS, paneStateTitle } from "../../domains/elements.js";
@@ -53,9 +53,11 @@ import { paneTypeOf } from "../derivations/pane-kinds.js";
 import type { TPanePlace, TScrolledPart } from "../domains/entry-places.js";
 import { queryComposed } from "../domains/element-shapes.js";
 import { provideColumnPane } from "../controllers/column-pane-context.js";
-import { PaneAccess } from "../controllers/pane-access-controller.js";
+import { OfferedSteps, PaneAccess } from "../controllers/pane-access-controller.js";
 import { stepsOpening } from "../controllers/registry-controller.js";
-import { paneAccessTpl, paneLacksSaid } from "./pane-access.js";
+import { paneAccessTpl } from "./pane-access.js";
+import { lockTpl, paneLacksSaid } from "./held.js";
+import { ANNOTATES_A_PASSAGE } from "../domains/entity.js";
 import { revealInDocument } from "./reveal.js";
 import { ShuSelectionOffers } from "./shu-selection-offers.js";
 import type * as z from "zod";
@@ -335,10 +337,16 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	}
 
 	/** What the pane requires of the page's authority. */
-	readonly access = new PaneAccess(this, () => {
-		const concern = this.#declarationOf(this.columnView)?.domainKey;
-		return concern === undefined ? [] : stepsOpening(concern);
-	});
+	readonly access = new PaneAccess(
+		this,
+		() => {
+			const concern = this.#declarationOf(this.columnView)?.domainKey;
+			return concern === undefined ? [] : stepsOpening(concern);
+		},
+		() => this.#showAccess(),
+	);
+	/** The steps the pane itself offers. */
+	readonly #offered = new OfferedSteps(this, () => this);
 
 	/** The declaration that names the element of `view`, where the catalog holds one. */
 	#declarationOf(view: Element | undefined): ReturnType<ReturnType<typeof catalog>["uiOfComponent"]> {
@@ -346,7 +354,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	}
 
 	/** Opens the pane's details at what they state of its access, and moves the focus there. */
-	private onAccess = (): void => {
+	#showAccess(): void {
 		this.openWith(() => this.setState({ details: true }));
 		void this.updateComplete.then(() => {
 			const stated = this.renderRoot.querySelector<HTMLElement>(concernSelector({ concern: SHU_CONCERNS["pane-access"] }));
@@ -354,13 +362,13 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			revealInDocument(stated, { behavior: "smooth", block: "nearest", inline: "nearest" });
 			stated.focus({ preventScroll: true });
 		});
-	};
+	}
 
 	/** The control that states how many of the pane's actions the page lacks, where it lacks one. */
 	// U-DECISION: a collapsed pane keeps the mark, since its strip is one control wide, and a press on it opens the pane at its access.
 	#lacksTpl(): TemplateResult | typeof nothing {
 		const lacks = this.access.lacks();
-		return lacks === 0 ? nothing : iconToggle({ concern: pageConcern("pane-access-lacks"), symbol: SYMBOLS.locked, title: paneLacksSaid(lacks), press: this.onAccess });
+		return lacks === 0 ? nothing : iconToggle({ concern: pageConcern("pane-access-lacks"), symbol: SYMBOLS.locked, title: paneLacksSaid(lacks), press: this.access.open });
 	}
 
 	/** Whether the pane, or its view at any depth, holds the focus. */
@@ -641,9 +649,18 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		const record = this.#shownRecord();
 		if (record === undefined) return steps;
 		const press = (): void => requestPaneFrom(this, { paneType: "path", plan: recordCriterionAddress(record) }, false);
+		const reads = this.#offered.named(RPC_METHOD.SHOW_UNIFICATION);
+		const title = "Show the record's verdict and the steps that reach it";
 		return [
 			...steps,
-			{ concern: pageConcern("entity-plan"), label: PLAN_A_PATH_SAID, title: "Show the record's verdict and the steps that reach it", asks: STEP_ASKS.read, locked: false, press },
+			{
+				concern: pageConcern("entity-plan"),
+				label: PLAN_A_PATH_SAID,
+				title: reads.titled(title),
+				asks: STEP_ASKS.read,
+				locked: reads.lacks !== undefined,
+				press: () => reads.press(press),
+			},
 		];
 	}
 
@@ -692,9 +709,9 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 				${types !== undefined && types.length > 0 ? html`<dt>Type</dt><dd>${types.map((type, i) => html`${i ? ", " : ""}${domainRef(DomainKeySchema.parse(type), i === 0 ? pageConcern("pane-declaration-type") : undefined)}`)}</dd>` : nothing}
 				${typeof ui?.js === "string" ? html`<dt>Component</dt><dd><span>Source: </span>${originLink(ui.js, pageConcern("pane-component-source"))}</dd>` : nothing}
 				${declaration?.source ? html`<dt>Declaration</dt><dd>${sourceRef(declaration.source, pageConcern("pane-declaration-source"))}</dd>` : nothing}
+				${paneAccessTpl(this.access)}
 				${view instanceof ShuElement ? this.viewInspection(view) : nothing}
 				${view instanceof ShuElement ? this.statesRow(view) : nothing}
-				${paneAccessTpl(this.access)}
 			</dl>
 		</section>`;
 	}
@@ -712,6 +729,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	 *  and a control that explains the records it presents in the logic view, where it presents them (L2). The summary is read as its
 	 *  disclosure opens, as a turn reads it on demand, never on a render. */
 	private viewInspection(view: ShuElement<z.ZodObject>): TemplateResult {
+		const explains = view.presents().length > 0 ? this.#offered.named(RPC_METHOD.SHOW_AXIOMS) : undefined;
 		const summary = this.#summary;
 		const readSummary = (open: boolean): void => {
 			if (!open || summary !== undefined) return;
@@ -724,7 +742,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		const onSchemaToggle = (schemaOpen: boolean): void => this.setState({ schemaOpen });
 		return html`<dt>Schema</dt><dd>${disclosure("fields", jsonTpl(view.stateSchema()), this.state.schemaOpen, { onToggle: onSchemaToggle, concern: pageConcern("pane-declaration-schema") })}</dd>
 			<dt>Summary</dt><dd>${disclosure("linked data", read, summary !== undefined, { onToggle: readSummary, concern: pageConcern("pane-declaration-summary") })}</dd>
-			${view.presents().length > 0 ? html`<dt>${LOGIC_VIEW.name}</dt><dd><button type="button" data-concern=${SHU_CONCERNS["pane-declaration-explain"]} @click=${() => view.explain()}>${LOGIC_VIEW.explain}</button></dd>` : nothing}`;
+			${explains === undefined ? nothing : html`<dt>${LOGIC_VIEW.name}</dt><dd><button type="button" title=${explains.titled("Show the axioms of what the view presents")} data-concern=${SHU_CONCERNS["pane-declaration-explain"]} @click=${() => explains.press(() => view.explain())}>${lockTpl(explains)}${LOGIC_VIEW.explain}</button></dd>`}`;
 	}
 
 	/** A control the pane's view offers, which takes its own clicks. The rest of the strip opens the pane. */
@@ -846,6 +864,11 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		// serving as the spine so it can render only what fits the strip. Everything else is swapped for the view
 		// mounted in the spine slot.
 		const view = this.columnView;
+		// The header lists its actions apart from this render, so the pane states here the step one of them calls.
+		if (this.#shownRecord() !== undefined) this.#offered.named(RPC_METHOD.SHOW_UNIFICATION);
+		// U-DECISION: a pane that shows a record states the step its annotate control calls before a person selects a passage. Stated at the selection, its entry would
+		// move the text under the pointer.
+		if (view instanceof ShuElement && view.presents().length > 0) this.#offered.named(ANNOTATES_A_PASSAGE);
 		const ownSpine = collapsed && this.#ownSpineColumn;
 		view?.toggleAttribute(SHU_ATTR.SPINE, ownSpine);
 		// The view reads the axis it lies along. A docked pane's spine runs along the width.

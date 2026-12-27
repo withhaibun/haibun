@@ -12,6 +12,7 @@ import { insecureContextRefusal } from "../adapters/key-store.js";
 import {
 	forgetPageAuthority,
 	holdGiven,
+	invokesWithOwnRoot,
 	openPageAuthority,
 	pageAuthority,
 	pageAuthorityReady,
@@ -181,6 +182,37 @@ describe("what a page sends", () => {
 
 	it("doesn't sign a request before the page has read what it holds", async () => {
 		expect(await signedHeaders(call("ShuStepper:showShuApps"))).toBeUndefined();
+	});
+});
+
+describe("what a page reads again", () => {
+	it("holds an action its key invokes with its own root, without a delegation", async () => {
+		await opened([]);
+		invokesWithOwnRoot(() => ["Groups:redeem"]);
+		expect([pageMay("Groups:redeem"), pageMay("Groups:revoke")]).toEqual([true, false]);
+		invokesWithOwnRoot(heldOwnRootActions);
+	});
+
+	it("holds what was delegated since, shares one read among those that ask for it, and keeps a delegation another page gave", async () => {
+		const { controller } = await opened([]);
+		const given = { ...delegatedAll, id: "urn:uuid:given", controller };
+		holdGiven(given, undefined);
+		let reads = 0;
+		const again = () =>
+			authorityPort().readAgain(() => {
+				reads++;
+				return opened([delegatedReading]);
+			});
+		await Promise.all([again(), again()]);
+		expect([reads, pageAuthority()?.delegations]).toEqual([1, [given, delegatedReading]]);
+	});
+
+	it("keeps what the page held, and signs with it, where the read fails", async () => {
+		await opened([delegatedReading]);
+		await expect(authorityPort().readAgain(() => openPageAuthority(() => Promise.reject(new Error("unreachable")), []))).rejects.toThrow("unreachable");
+		expect(pageMay("Read:private")).toBe(true);
+		expect(await pageAuthorityReady()).toMatchObject({ delegations: [delegatedReading] });
+		expect(await signedHeaders(call("Read:private"))).toBeDefined();
 	});
 });
 
