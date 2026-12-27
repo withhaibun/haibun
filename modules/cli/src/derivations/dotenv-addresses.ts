@@ -2,14 +2,16 @@
  * The addresses of other hosts that a `.env` file states, which a persisted outcome leaves out beside the secrets of the settings (`settingSecrets`). A loopback address stays readable, so the record of a local failure
  * preserves its cause.
  */
+import { BASE_PREFIX, READS_HOSTS } from "@haibun/core/lib/domains/protocol.js";
 import { LOOPBACK_HOSTS, namesHost } from "@haibun/core/lib/domains/read-hosts.js";
 
 const REDACTED_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "ws:", "wss:", "postgres:", "postgresql:"]);
 const ADDRESS_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
 
-/** Returns each non-loopback address held in `entries`, with its origin and its host name. */
+/** Returns each non-loopback address held in `entries`, with its origin and its host name, and each host its READS_HOSTS states. */
 export function dotenvAddresses(entries: Readonly<Record<string, string | undefined>>): string[] {
-	const found = new Set<string>();
+	const hosts = (entries[`${BASE_PREFIX}${READS_HOSTS}`] ?? "").split(",").map((host) => host.trim().replace(/:\d+$/, ""));
+	const found = new Set<string>(hosts.filter((host) => host !== "" && !namesHost(LOOPBACK_HOSTS, host)));
 	for (const raw of Object.values(entries)) {
 		if (raw === undefined) continue;
 		for (const token of raw.trim().split(/[\s,]+/)) {

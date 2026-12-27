@@ -8,12 +8,15 @@ describe("the addresses of a .env file", () => {
 			HAIBUN_O_WEBSERVERSTEPPER_ORIGINS: "http://127.0.0.1:8727,http://192.168.0.200:8188,https://remote.example,http://localhost:3000,http://[::1]:4000",
 			HAIBUN_O_LLMSTEPPER_MODEL: "gpt-4",
 			EMPTY_VAL: "   ",
+			HAIBUN_READS_HOSTS: "mail.example:993, 127.0.0.1",
 		});
 
 		expect(addresses).toContain("https://remote.example");
 		expect(addresses).toContain("remote.example");
 		expect(addresses).toContain("http://192.168.0.200:8188");
 		expect(addresses).toContain("192.168.0.200");
+
+		expect(addresses, "a host that READS_HOSTS states").toContain("mail.example");
 
 		expect(addresses).not.toContain("http://127.0.0.1:8727");
 		expect(addresses).not.toContain("127.0.0.1");

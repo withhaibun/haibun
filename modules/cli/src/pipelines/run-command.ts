@@ -12,7 +12,7 @@ import { DOTENV, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js"
 import { basesFrom, createSteppers, optionsByName } from "@haibun/core/lib/domains/util.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, parseRunPolicyArgs, parseRunPolicyOption, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { loadAndValidateRunPolicy } from "@haibun/core/run-policy/pipelines/policy-file.js";
-import { baseOptionsByName, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
+import { baseOptionsByName, processBaseEnvToOptionsAndErrors, statedHosts } from "../domains/base-options.js";
 import { OPTION_LIST } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
@@ -65,6 +65,12 @@ export class RunConfig {
 	 *  states, with each variable of the config's .env file and env that the shell leaves unstated; `environment`, each variable those state, at the value its
 	 *  features read, which a read of its backgrounds' lines loads them with; the addresses of the .env file that its record leaves out; and the options it states. */
 	environment(shell: NodeJS.ProcessEnv) {
+		const { env, environment, dotenv } = this.variables(shell);
+		return { env, environment, addresses: dotenvAddresses(dotenv), stated: processBaseEnvToOptionsAndErrors(env, this.specl) };
+	}
+
+	/** Returns the environment of a run as `environment` does, before its options are read, and what its config's .env file states. */
+	private variables(shell: NodeJS.ProcessEnv) {
 		const { fs, specl, runDir } = this;
 		const env: NodeJS.ProcessEnv = { ...shell };
 		const environment: Record<string, string> = {};
@@ -79,7 +85,13 @@ export class RunConfig {
 		const dotenv = readsDotenv(specl) && fs.existsSync(at) ? parseEnv(String(fs.readFileSync(at))) : {};
 		states(dotenv);
 		if (specl.env !== undefined) states(specl.env);
-		return { env, environment, addresses: dotenvAddresses(dotenv), stated: processBaseEnvToOptionsAndErrors(env, specl) };
+		return { env, environment, dotenv };
+	}
+
+	/** Returns the hosts a run started from the environment `shell` reaches: those its config names, and those its READS_HOSTS option states.
+	 *  Throws where an entry isn't a host. A listing reads the hosts too, so this reads that option alone. */
+	readsHosts(shell: NodeJS.ProcessEnv): string[] {
+		return [...new Set([...(this.specl.readsHosts ?? []), ...statedHosts(this.variables(shell).env, this.specl)])];
 	}
 
 	/** Returns the policy a run takes, from --run-policy or the RUN_POLICY option, and gives the features the parameters its config

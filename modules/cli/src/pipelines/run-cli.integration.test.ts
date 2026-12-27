@@ -726,6 +726,24 @@ describe("a run's permissions", () => {
 		};
 		await expect(lib.runCli(["--config", dir, "--show-steppers"], {}, { ...cliPorts(), permission })).resolves.toBe(0);
 		expect(did).toEqual(["holds peer.example", "starts"]);
+		did.length = 0;
+		await lib.runCli(["--config", dir, "--show-steppers"], { HAIBUN_READS_HOSTS: "192.0.2.7:993, peer.example" }, { ...cliPorts(), permission });
+		expect(did, "the environment states a host beside those the config names").toEqual(["holds peer.example,192.0.2.7:993", "starts"]);
+		did.length = 0;
+		await expect(lib.runCli(["--config", dir, "--show-steppers"], { HAIBUN_READS_HOSTS: "http://192.0.2.7" }, { ...cliPorts(), permission })).resolves.toBe(1);
+		expect(did, "an entry that isn't a host starts nothing").toEqual([]);
+	});
+
+	it("reads the hosts its .env file states where the config reads one", async () => {
+		const dir = testTempDir("reads-hosts-dotenv-");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], dotenv: true }));
+		writeFileSync(join(dir, ".env"), "HAIBUN_READS_HOSTS=192.0.2.7\n");
+		const run = vitest.fn((_args: readonly string[], _grants: TGrants) => Promise.resolve(0));
+		const held: string[] = [];
+		const permission = { ...cliPorts().permission, held: () => false, holdReadsHosts: (hosts: readonly string[]) => void held.push(...hosts), run };
+		await expect(lib.runCli([join(dir, "config.json"), "--show-steppers"], {}, { ...cliPorts(), permission })).resolves.toBe(0);
+		expect(held).toEqual(["192.0.2.7"]);
+		expect(run).toHaveBeenCalledOnce();
 	});
 
 	it("starts a config named directly in the config's directory, naming the config by its absolute path", async () => {

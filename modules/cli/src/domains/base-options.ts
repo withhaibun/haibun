@@ -11,12 +11,14 @@ import {
 	LOG_LEVEL_INFO,
 	PORT_OFFSET,
 	READ_DIRECTORIES,
+	READS_HOSTS,
 	SHOWN_LOG_LEVELS,
 	STAY_ALWAYS,
 	STAY_FAILURE,
 	STEP_DELAY,
 	WRITE_DIRECTORIES,
 } from "@haibun/core/lib/domains/protocol.js";
+import { READ_HOST_ENTRY, READ_HOST_GRAMMAR } from "@haibun/core/lib/domains/read-hosts.js";
 import type { IHasOptions } from "@haibun/core/lib/astepper.js";
 import type { TStepperOptions } from "@haibun/core/lib/steps/domains/stepper.js";
 import { isSecretUndeclared } from "@haibun/core/lib/steps/domains/secrets.js";
@@ -35,6 +37,13 @@ const directoriesOption = (use: string) => ({
 			: { result: directories };
 	},
 });
+
+/** Returns the hosts `input` lists, or the error of each entry that isn't one. */
+function hostsOrError(input: string): { result: string[] } | { parseError: string } {
+	const hosts = input.split(",").map((host) => host.trim());
+	const unread = hosts.filter((host) => !READ_HOST_ENTRY.test(host));
+	return unread.length === 0 ? { result: hosts } : { parseError: `${READS_HOSTS} states ${unread.map((host) => JSON.stringify(host)).join(", ")}: ${READ_HOST_GRAMMAR}` };
+}
 
 /** What is stated of the value of the setting `name`, which a digest reads. */
 export type TSettingText = (name: string, value: string) => string;
@@ -94,6 +103,10 @@ export class BaseOptions implements IHasOptions {
 		},
 		[READ_DIRECTORIES]: directoriesOption("read"),
 		[WRITE_DIRECTORIES]: directoriesOption("write"),
+		[READS_HOSTS]: {
+			desc: "the hosts, separated by commas, that actuality reaches beside those its config's readsHosts names, such as a model's or a mail server's: each by its name, its address, a CIDR range or a *. wildcard, with an optional :port",
+			parse: hostsOrError,
+		},
 		HOST_ID: { desc: "integer id of this haibun instance. It prefixes every seqPath, so two hosts' seqPaths don't collide", parse: (input: string) => intOrError(input) },
 		SITE_KEY: {
 			desc: "the DID of this instance, such as a did:web whose document the instance serves. A value that isn't a DID becomes did:site:<value>. When unset, the instance is did:site:<HOST_ID>",
@@ -156,6 +169,15 @@ export function processBaseEnvToOptionsAndErrors(env: TEnv, specl: TSpecl): TPro
 	}
 
 	return { options: BaseOptionsSchema.parse(options), moduleOptions };
+}
+
+/** Returns the hosts the READS_HOSTS option states, in the environment over the config's options, or none where neither states it. Throws where an entry isn't a host. */
+export function statedHosts(env: TEnv, specl: TSpecl): string[] {
+	const stated = env[`${BASE_PREFIX}${READS_HOSTS}`] ?? specl.options?.[READS_HOSTS];
+	if (stated === undefined) return [];
+	const read = hostsOrError(stated);
+	if ("parseError" in read) throw new Error(read.parseError);
+	return read.result;
 }
 
 /** The base options, each by its name in a config's options and by its name in the environment. */

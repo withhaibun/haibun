@@ -51,6 +51,7 @@ import {
 	type TDestination,
 } from "../domains/egress.js";
 import { siblingModule } from "../workers/domains/worker-task.js";
+import { BASE_PREFIX, READS_HOSTS } from "../domains/protocol.js";
 import { LOCALHOST, LOOPBACK_HOSTS, lookedUpAs, namesHost, readHost } from "../domains/read-hosts.js";
 import { EGRESS_BLOCK, REFUSAL_CAUSE } from "../domains/refusal.js";
 import { CausedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
@@ -198,7 +199,7 @@ function hostRefusal(host: string, port: number | undefined, through: string): R
 		[
 			`${connectionToSaid(port === undefined ? stated : `${stated}:${port}`)} through ${through} ${BLOCKED_SAID}: ${readsHostsListSaid(named)},`,
 			`and connections and lookups are allowed only to those hosts and to this machine's loopback.`,
-			`Add ${stated} to the config's ${READS_HOSTS_FIELD}, or connect to a host it lists.`,
+			`Add ${stated} to the config's ${READS_HOSTS_FIELD}, or to ${BASE_PREFIX}${READS_HOSTS} in the environment or the .env file the config reads, or connect to a host it lists.`,
 		].join(" "),
 	);
 }

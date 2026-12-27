@@ -147,6 +147,8 @@ export const GIT_DIR = ".git";
 /** The options that state the directories whose files a step may read, and may write, by a path its caller states. */
 export const READ_DIRECTORIES = "READ_DIRECTORIES";
 export const WRITE_DIRECTORIES = "WRITE_DIRECTORIES";
+/** The option that states the hosts a run reaches beside those its config's `readsHosts` names. */
+export const READS_HOSTS = "READS_HOSTS";
 export const STEP_DELAY = "STEP_DELAY";
 /** The option that moves each port a run's steppers open by a number, so two runs of one config on one host open different ports. */
 export const PORT_OFFSET = "PORT_OFFSET";
