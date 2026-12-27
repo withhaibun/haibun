@@ -73,6 +73,50 @@ beforeEach(() => {
 });
 afterEach(() => document.removeEventListener("click", followPaneLink, { capture: true }));
 
+/** A request a turn sent its model, running where `ok` is unset. */
+const aRequest = (ok?: boolean) => ({
+	name: "POST /v1/chat/completions",
+	...(ok === undefined ? {} : { ok }),
+	record: { persistedAs: "SeqPath", id: "run.0.1.2" },
+	performer: MODEL,
+	request: {
+		method: "POST",
+		path: "/v1/chat/completions",
+		shape: JSON.stringify({ model: "a-model", messages: [{ role: "user", content: "42 characters" }] }),
+		contextSize: 32_768,
+		...(ok === undefined ? {} : { promptTokens: 9_346 }),
+	},
+});
+
+describe("a request a turn sent its model", () => {
+	it("is listed among its calls by its method and path, linked to its record, with the shape it posted and the tokens it took", async () => {
+		const el = await rendered({ id: "m1", role: "llm", status: "completed", calls: [aRequest(true)] });
+		const entry = el.querySelector(targetSelector(SHU_TARGETS["chat-call-request"]));
+		expect(entry?.textContent).toContain(`${SYMBOLS.passed.glyph} POST /v1/chat/completions`);
+		expect(entry?.textContent).toContain("9,346 of 32,768 tokens");
+		expect(entry?.textContent, "the length of a posted text stands for it").toContain("42 characters");
+		const [record] = entry?.querySelectorAll(SHU_TAG.REF) ?? [];
+		expect([record?.textContent, JSON.parse(record?.getAttribute("linkTarget") ?? "{}")]).toEqual(["run.0.1.2", { persistedAs: "SeqPath", id: "run.0.1.2" }]);
+	});
+
+	it("is the latest the Calls line states while it runs, and with its tokens once it ends", async () => {
+		const el = await rendered({ id: "m1", role: "llm", status: "running", calls: [aRequest()] });
+		const latest = () => el.querySelector(`${targetSelector(SHU_TARGETS["chat-calls"])} .shu-disclosure-latest`)?.textContent;
+		expect(latest()).toBe(`${SYMBOLS.running.glyph} POST /v1/chat/completions`);
+		el.message = ChatMessageSchema.parse({ ...SETTLED, id: "m1", role: "llm", status: "running", calls: [aRequest(true)] });
+		await el.updateComplete;
+		expect(latest()).toBe(`${SYMBOLS.passed.glyph} POST /v1/chat/completions · 9,346 of 32,768 tokens`);
+	});
+
+	it("names the agent that the response's agent symbol opens", async () => {
+		const el = await rendered({ id: "m1", role: "llm", status: "completed", calls: [aRequest(true)] });
+		const opened: unknown[] = [];
+		el.addEventListener(SHU_EVENT.AGENT_SHOWN, (e) => opened.push((e as CustomEvent).detail));
+		el.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["chat-agent"]))?.click();
+		expect(opened).toEqual([{ agent: MODEL.id }]);
+	});
+});
+
 describe("how a turn that didn't complete reads", () => {
 	it("draws why a failed turn failed as every refusal is drawn, and states a turn its reader stopped in words alone", async () => {
 		expect(refusalsIn(await rendered({ id: "m1", role: "llm", status: "failed", error: "connection reset" }))).toMatchObject([{ error: "connection reset" }]);
@@ -87,8 +131,8 @@ describe("the order a chat message reads in", () => {
 		const el = await rendered({ id: "m1", role: "llm", text: "an answer", status: "completed", context: ["Email -> total -> 1"], calls });
 		const [context, called] = [SHU_TARGETS["chat-context"], SHU_TARGETS["chat-calls"]].map((id) => el.querySelector<HTMLDetailsElement>(targetSelector(id)));
 		const answer = el.querySelector(targetSelector(SHU_TARGETS["chat-text"]));
-		expect(context?.querySelector("summary")?.textContent, "the context counts its lines").toBe("Context (1)");
-		expect(called?.querySelector("summary")?.textContent, "and the calls count apart from it").toBe("Calls (1)");
+		expect(context?.querySelector("summary")?.textContent, "the context counts its lines").toBe("Context (1) Email -> total -> 1");
+		expect(called?.querySelector("summary")?.textContent, "and the calls count apart from it").toBe(`Calls (1) ${SYMBOLS.passed.glyph} ${GET_INDIVIDUAL}`);
 		expect([context?.open, called?.open], "each closed").toEqual([false, false]);
 		expect(called?.compareDocumentPosition(answer as Node) ?? 0, "they precede the response").toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	});
@@ -97,7 +141,7 @@ describe("the order a chat message reads in", () => {
 		const [held, lacked] = [ActionSchema.parse("Read:private"), ActionSchema.parse("Example:act")];
 		const el = await rendered({ id: "m1", role: "llm", text: "an answer", delegated: [held], refused: [{ step: GET_INDIVIDUAL, action: lacked }] });
 		const authority = el.querySelector(targetSelector(SHU_TARGETS["turn-held"]));
-		expect(authority?.querySelector("summary")?.textContent).toBe(`${AUTHORITY_LABEL} (2)`);
+		expect(authority?.querySelector("summary")?.textContent).toBe(`${AUTHORITY_LABEL} (2) refused ${GET_INDIVIDUAL}`);
 		expect([...(authority?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
 			{ action: held },
 			{ method: GET_INDIVIDUAL },

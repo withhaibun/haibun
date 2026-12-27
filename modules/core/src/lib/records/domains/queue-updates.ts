@@ -2,4 +2,6 @@
 import { siblingModule } from "../../workers/domains/worker-task.js";
 
 export const QUEUE_UPDATES: readonly string[] = ["../updates/refused-party", "../updates/unread-correction"].map((file) => siblingModule(import.meta.url, file).href);
-export const RECORD_UPDATES: readonly string[] = ["../updates/part-ids", "../updates/outside-activities"].map((file) => siblingModule(import.meta.url, file).href);
+export const RECORD_UPDATES: readonly string[] = ["../updates/part-ids", "../updates/outside-activities", "../updates/step-request"].map(
+	(file) => siblingModule(import.meta.url, file).href,
+);

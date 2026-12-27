@@ -248,6 +248,13 @@ describe("each move of the page's turn", () => {
 		expect(answered.asked).toMatchObject({ askId: QUESTION.id, sayId: ANSWER.id });
 	});
 
+	it("`called` replaces a call reported again, by its record, so a call shows once as it starts and as it ends", () => {
+		const running = { ...CALL, ok: undefined };
+		const other = { ...CALL, record: { ...CALL.record, id: "tcall-2" } };
+		const asked = run(EVENT.open, EVENT.read, EVENT.ask, EVENT.started, { type: "called", calls: [running] }, { type: "called", calls: [other] }, EVENT.called).asked;
+		expect(asked?.calls).toEqual([CALL, other]);
+	});
+
 	it("`text`, `status`, `context`, `called` and `recorded` add to a running turn in order, and don't change a turn that isn't running", () => {
 		const answered = run(EVENT.open, EVENT.read, EVENT.ask, EVENT.started, EVENT.text, EVENT.status, EVENT.context, EVENT.recorded, EVENT.text, EVENT.called, EVENT.status, {
 			type: "recorded",
@@ -344,7 +351,7 @@ describe("any sequence of events", () => {
 				if (event.type === "text" && running) held.response += event.piece;
 				if (event.type === "status" && running) held.progress = event.line;
 				if (event.type === "context" && running) held.context = [...held.context, ...event.lines];
-				if (event.type === "called" && running) held.calls = [...held.calls, ...event.calls];
+				if (event.type === "called" && running) held.calls = [...new Set([...held.calls, ...event.calls])];
 				if (event.type === "recorded" && running) {
 					if (held.askId === null) held.askId = event.record.id;
 					else held.sayId = event.record.id;

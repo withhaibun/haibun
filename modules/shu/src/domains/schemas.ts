@@ -211,6 +211,9 @@ export const BundleSchema = z.object({ patterns: ContextQuerySchema, accessLevel
  *  is sent as it was or put in the input to edit. Either way it replies where the question did, as a branch there. */
 export const QuestionForkSchema = z.object({ prompt: z.string().min(1), patterns: ContextQuerySchema, inReplyTo: z.string().optional(), send: z.boolean() });
 export type TQuestionFork = z.infer<typeof QuestionForkSchema>;
+/** The agent a response's control opens: the id of the agent its turn's requests name, unset where the turn recorded no request. */
+export const AgentShownSchema = z.object({ agent: z.string().min(1).optional() }).strict();
+export type TAgentShown = z.infer<typeof AgentShownSchema>;
 /** The assertion a badge's state rests on, as a held correction's badge states it: its record's id, its outcome and the level it is
  *  held at. A hypothesis states the other outcome of it, at that level. */
 export const BadgeAssertionSchema = z.object({ assertion: z.string().min(1), outcome: EarlOutcomeSchema, accessLevel: AccessLevelSchema }).strict();

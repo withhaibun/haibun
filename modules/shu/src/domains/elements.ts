@@ -200,6 +200,8 @@ export const SHU_EVENT = {
 	STEP_CHOOSE: "step-choose",
 	/** A reader forks the conversation at a question from the history, asking it again as it was or edited (a `TQuestionFork` detail). */
 	QUESTION_FORK: "question-fork",
+	/** A reader opens the agent that responded in a turn, from its response (a `TAgentShown` detail). */
+	AGENT_SHOWN: "agent-shown",
 	/** A badge's Discuss control opens the ask about the badge's record, its derivation and the assertion its state rests on (a `TDiscussion` detail). */
 	DISCUSS: "discuss",
 	/** A stale question cell's control sends its question again to the model its turn named (a `TQuestionAgain` detail). */

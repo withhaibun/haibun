@@ -7,16 +7,21 @@ import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
 import { consumeColumnPane, type TColumnPane } from "./column-pane-context.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
-export type TViewDrawerUpdate = { owner: HTMLElement; shown: false } | { owner: HTMLElement; shown: true; control: HTMLElement; content: () => TemplateResult; close: () => void };
+/** What a view reports of one of its drawers. `from` identifies the drawer, since a view may hold several. */
+export type TViewDrawerUpdate =
+	| { owner: HTMLElement; from: ViewDrawerController; shown: false }
+	| { owner: HTMLElement; from: ViewDrawerController; shown: true; control: HTMLElement; content: () => TemplateResult; close: () => void };
 
-type TViewDrawerOptions = { concern: TPageConcern; title: string; shown: () => boolean; setShown: (shown: boolean) => void; content: () => TemplateResult };
+/** `symbol` marks a drawer that holds something other than the view's settings, which opens from its own toggle wherever the view stands. */
+type TViewDrawerOptions = { concern: TPageConcern; title: string; symbol?: TSymbol; shown: () => boolean; setShown: (shown: boolean) => void; content: () => TemplateResult };
 
 /** The toggle that opens a view's settings where a pane doesn't host the view. */
 export type TViewSettingsToggle = { concern: TPageConcern; symbol: TSymbol; title: string; expanded: boolean; press: () => void };
 
 /** Renders a view's settings in the page's shared drawer. The view retains its state and its control handlers. In a pane, the
  *  settings tap action shows them, and the drawer opens from the active title bar's Undo Settings, the one settings control there,
- *  which closes them. Where a pane doesn't host the view, the view renders the toggle in its own content. */
+ *  which closes them. Where a pane doesn't host the view, and for a drawer with a symbol of its own, the view renders the toggle in its
+ *  own content. */
 export class ViewDrawerController implements ReactiveController {
 	#host: TControllerHost;
 	/** The pane that hosts the view, through the shadow roots between them. */
@@ -35,7 +40,13 @@ export class ViewDrawerController implements ReactiveController {
 
 	/** The toggle, which the view renders where a pane doesn't host it. */
 	get settingsToggle(): TViewSettingsToggle {
-		return { concern: this.#options.concern, symbol: SHU_SYMBOLS.settings, title: this.#options.title, expanded: this.#options.shown(), press: this.toggle };
+		return {
+			concern: this.#options.concern,
+			symbol: this.#options.symbol ?? SHU_SYMBOLS.settings,
+			title: this.#options.title,
+			expanded: this.#options.shown(),
+			press: this.toggle,
+		};
 	}
 
 	/** Whether a pane hosts the view, whose settings tap action then shows the settings. */
@@ -47,7 +58,7 @@ export class ViewDrawerController implements ReactiveController {
 		const shown = this.#options.shown();
 		if (!shown && !this.#shown) return;
 		this.#shown = shown;
-		if (!shown) return this.#report({ owner: this.#host, shown: false });
+		if (!shown) return this.#report({ owner: this.#host, from: this, shown: false });
 		const pane = this.#pane();
 		// The settings are open only while the pane shows the view's controls.
 		if (pane !== undefined && !pane.showsViewControls) return this.#close();
@@ -63,7 +74,7 @@ export class ViewDrawerController implements ReactiveController {
 	#reportShown(pane: TColumnPane | undefined): boolean {
 		const selector = pane === undefined ? concernSelector(this.#options.concern) : targetSelector(SHU_TARGETS["tap-undo"]("settings"));
 		const control = (pane ?? this.#host).renderRoot.querySelector<HTMLElement>(selector);
-		if (control !== null) this.#report({ owner: this.#host, shown: true, control, content: this.#options.content, close: this.#close });
+		if (control !== null) this.#report({ owner: this.#host, from: this, shown: true, control, content: this.#options.content, close: this.#close });
 		return control !== null;
 	}
 
@@ -75,12 +86,14 @@ export class ViewDrawerController implements ReactiveController {
 		if (!this.#shown) return;
 		this.#shown = false;
 		// A disconnected element's event doesn't reach the document.
-		document.dispatchEvent(new CustomEvent<TViewDrawerUpdate>(SHU_EVENT.VIEW_DRAWER, { detail: { owner: this.#host, shown: false } }));
+		document.dispatchEvent(new CustomEvent<TViewDrawerUpdate>(SHU_EVENT.VIEW_DRAWER, { detail: { owner: this.#host, from: this, shown: false } }));
 		this.#close();
 	}
 
-	/** The pane that hosts the view as its column's own view, undefined where the view isn't one. */
+	/** The pane whose title bar opens the drawer: the one that hosts the view as its column's own view, undefined where the view isn't one or
+	 *  the drawer opens from its own toggle. */
 	#pane(): TColumnPane | undefined {
+		if (this.#options.symbol !== undefined) return undefined;
 		const pane = this.#hostingPane.value;
 		return pane?.columnView === this.#host ? pane : undefined;
 	}

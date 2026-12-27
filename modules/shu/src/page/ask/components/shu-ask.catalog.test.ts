@@ -8,13 +8,13 @@ import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { CONVERSATION_MODEL_CLASS } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { buildConcernCatalog, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { CHAT_STEP, CONVERSE_LINKS, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
+import { CHAT_STEP, CONVERSE_LINKS, captureViewDrawer, chatDispatch, openAgent } from "./chat-pane.test-fake.js";
 import type { TDriven } from "../../../test/driven-ask.js";
 import { mounted, persistedTypeDefinition, refusalsIn, setupShuTest, type TShuTestHandle, movedPageClock, type TManualClock } from "../../../test/setup.js";
 import { endPage } from "../../adapters/page-held.js";
 import "../../components/shu-combobox.js";
 import { DISCOVERY_NO_RESPONSE, NO_MODELS_SAID, ShuAsk } from "./shu-ask.js";
-import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import { SHU_TAG } from "../../../domains/elements.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
@@ -69,8 +69,8 @@ describe("the models the ask pane offers", () => {
 	it("show why they weren't read where actuality refuses the read", async () => {
 		refusedRead = "the store is unreachable";
 		const pane = new ShuAsk() as unknown as TDriven;
-		pane.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
 		await mounted(pane);
+		await openAgent(pane);
 		await time.idle();
 		await pane.updateComplete;
 		expect(refusalsIn(drawer.root)).toMatchObject([{ error: expect.stringContaining(refusedRead) }]);
@@ -79,10 +79,10 @@ describe("the models the ask pane offers", () => {
 
 	it("don't include a model where actuality doesn't have one, and are the ones actuality records after the pane opened", async () => {
 		const pane = new ShuAsk() as unknown as TDriven;
-		pane.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
 		document.body.appendChild(pane);
 		await time.idle();
 		await pane.updateComplete;
+		await openAgent(pane);
 		expect(drawer.root.querySelector(targetSelector(SHU_TARGETS["no-models"]))?.textContent).toBe(NO_MODELS_SAID);
 		expect(drawer.root.querySelector(".model-select")).toBeNull();
 
@@ -105,10 +105,10 @@ describe("the providers the ask pane lists", () => {
 			{ id: "gemini", answered: false, models: 0, why: "it refused the key" },
 		];
 		const pane = new ShuAsk() as unknown as TDriven;
-		pane.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
 		document.body.appendChild(pane);
 		await time.idle();
 		await pane.updateComplete;
+		await openAgent(pane);
 		const listed = drawer.root.querySelector(targetSelector(SHU_TARGETS["providers-without"]));
 		expect(listed?.textContent).toContain(`${DISCOVERY_NO_RESPONSE}: it refused the key`);
 		expect(JSON.parse(listed?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: PROVIDER, id: "gemini" });

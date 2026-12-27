@@ -40,6 +40,7 @@ declare global {
 		embeddedPageView: TEmbeddedPageView | null;
 		givenDelegation: TDelegation | null;
 		conversationTarget: TIndividualAddress | null;
+		contextLimit: number | null;
 	}
 }
 
@@ -88,6 +89,9 @@ export const givenDelegation = new SharedCell("givenDelegation", null);
 
 /** The record of the model the next question is sent to, whose type's conversation carries the turn, or null until one is chosen. */
 export const conversationTarget = new SharedCell("conversationTarget", null);
+
+/** The most tokens of its model's window the reader lets a question use, or null where the model's window alone limits it. */
+export const contextLimit = new SharedCell("contextLimit", null);
 
 /** Returns the page's primed tap action machine. */
 export const pageTapAction = (): Machine<TTapActionState, TTapActionEvent> => pagePinned(TAP_ACTION_KEY, () => machine(INITIAL_TAP_ACTION, tapActionTransition));

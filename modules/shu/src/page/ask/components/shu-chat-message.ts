@@ -7,7 +7,7 @@ import { labelledAs } from "../../components/accessible-attributes.js";
 import { refusalTpl } from "../../components/load-renders.js";
 import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { css, html, unsafeCSS, type TemplateResult } from "lit";
-import { disclosure, SHU_METADATA_CSS } from "../../components/styles.js";
+import { disclosure, SHU_METADATA_CSS, SHU_NARROW_CONTAINER } from "../../components/styles.js";
 import { property } from "lit/decorators.js";
 import { guard } from "lit/directives/guard.js";
 import * as z from "zod";
@@ -25,21 +25,24 @@ import { linkTpl } from "../../components/ref-navigation.js";
 import { actionRef, patternRef, recordRef, relationRef, stepRef } from "../../components/shu-ref.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { CalledSchema } from "@haibun/core/lib/domains/called.js";
+import { CalledSchema, type TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
-import { BundleSchema, ChatMessageViewSchema, type TBundle, type TQuestionFork } from "../../../domains/schemas.js";
+import { BundleSchema, ChatMessageViewSchema, type TAgentShown, type TBundle, type TQuestionFork } from "../../../domains/schemas.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { safeHTML } from "../../derivations/safe-html.js";
 import type { TCopied } from "../../ports.js";
-import { SYMBOLS, type TSymbol } from "@haibun/core/lib/domains/symbols.js";
+import { jsonTpl } from "../../components/json-disclosure.js";
+import { readerZone } from "../../derivations/time-format.js";
+import { callSaid, callSymbol, lastRequest, promptSaid } from "../derivations/turn-calls.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 
 /** Styles for a light-DOM chat message, exported for the shadow scope that hosts the activity history: the message
  *  renders in light DOM, so the scope that contains it declares the rules. */
 // The message the reader is on: the same mark a page gives the current item of any list.
 // The records the question carries, each a link to its record or type.
-// What the turn was made of, each closed until a reader opens it: the context it sent, and the calls it made.
+// What the turn was made of, each closed until a reader opens it: the context it sent, the calls it made and its authority. Where the message
+// is wide enough their lines stand side by side as tabs, and what an open one holds takes the whole width below them.
 /** The label of the control that opens another branch from a turn, which states how many other branches continue from it. */
 export const otherBranchesSaid = (count: number): string => (count === 1 ? "another branch continues from here" : `${count} other branches continue from here`);
 
@@ -55,7 +58,7 @@ export const chatMessageStyles = css`
 	}
 	shu-chat-message[data-role="user"] { background: var(--shu-bg-elevated); }
 	shu-chat-message[data-role="llm"] { background: var(--shu-bg-soft); }
-	shu-chat-message .msg-content { min-width: 0; padding: var(--shu-space-2) var(--shu-space-3); }
+	shu-chat-message .msg-content { container-type: inline-size; min-width: 0; padding: var(--shu-space-2) var(--shu-space-3); }
 	shu-chat-message .chat-prompt { font-weight: 600; padding: var(--shu-space-1) 0; white-space: pre-wrap; }
 	shu-chat-message .chat-carries { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); ${unsafeCSS(SHU_METADATA_CSS)} }
 	shu-chat-message .chat-text { font-size: inherit; overflow-wrap: break-word; word-break: break-word; }
@@ -68,6 +71,13 @@ export const chatMessageStyles = css`
 	shu-chat-message .chat-text pre { padding: var(--shu-space-2) var(--shu-space-3); overflow-x: auto; }
 	shu-chat-message .chat-stopped { color: var(--shu-fg-muted); font-size: inherit; white-space: pre-wrap; padding: var(--shu-space-2) 0; }
 	shu-chat-message .shu-disclosure ol { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; padding-inline-start: var(--shu-space-4); }
+	shu-chat-message .turn-parts { margin-block: var(--shu-space-2); }
+	@container not ${unsafeCSS(SHU_NARROW_CONTAINER)} {
+		shu-chat-message .turn-parts { display: grid; grid-template-columns: repeat(var(--turn-parts), minmax(0, 1fr)); column-gap: var(--shu-space-3); }
+		shu-chat-message .turn-parts > .shu-disclosure { display: contents; }
+		shu-chat-message .turn-parts > .shu-disclosure > summary { grid-row: 1; }
+		shu-chat-message .turn-parts > .shu-disclosure::details-content { grid-column: 1 / -1; min-width: 0; }
+	}
 	shu-chat-message .shu-disclosure li { white-space: pre-wrap; overflow-wrap: anywhere; }
 `;
 
@@ -110,8 +120,8 @@ export type TChatMessage = z.infer<typeof ChatMessageSchema>;
 /** The label of what a turn may do: in the question settings for the next turns, and in a message for the turn it responds in. */
 export const AUTHORITY_LABEL = "Authority";
 
-/** The symbol of each role, whose title states what its message is. */
-const ROLE_SYMBOL: Record<TChatRole, TSymbol> = { user: SHU_SYMBOLS.reader, llm: SHU_SYMBOLS.model };
+/** What the message of each role is, which names the link to its record. */
+const ROLE_SAID: Record<TChatRole, string> = { user: SHU_SYMBOLS.reader.label, llm: "response" };
 
 /** The controls inside a message that act for themselves: a link, a reference, a button, a disclosure's summary and a field. */
 const NESTED_CONTROLS = "a, button, shu-ref, summary, input, textarea, select";
@@ -199,6 +209,12 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 			this.dispatchEvent(new CustomEvent(SHU_EVENT.QUESTION_FORK, { detail, bubbles: true, composed: true }));
 		};
 
+	/** Opens the agent that wrote this response, in the ask that holds the history. */
+	private onAgent = (): void => {
+		const detail: TAgentShown = { agent: lastRequest(this.shown.calls)?.performer.id };
+		this.dispatchEvent(new CustomEvent(SHU_EVENT.AGENT_SHOWN, { detail, bubbles: true, composed: true }));
+	};
+
 	/** Activate the note this message was recorded as, with the bundle that its turn carried, in the actions bar's
 	 *  scope. The graph follows that note, and the next question replies to its turn. A message without a recorded
 	 *  note doesn't activate a note. */
@@ -217,9 +233,74 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		this.onSelect(e);
 	};
 
+	/** `glyph` as the link to the note this message was recorded as, or alone before it is recorded. */
+	private recordLink(glyph: string): TemplateResult | string {
+		const { recordId: id, recordType: persistedAs, role } = this.shown;
+		if (!id) return glyph;
+		return linkTpl(paneHref({ paneType: "entity", persistedAs, id }), glyph, {
+			concern: pageConcern("chat-record"),
+			label: `${ROLE_SAID[role]}: ${recordSaid({ persistedAs, id })}`,
+		});
+	}
+
+	/** One call of the turn: the step it called or the request it sent its model, each linked to its record and to the agent that performed
+	 *  it. A request states the tokens its prompt took and the shape of what it posted. */
+	private callTemplate(call: TCalled): TemplateResult {
+		const { name, record, performer, request } = call;
+		const said = `${callSymbol(call).glyph} ${name}`;
+		const by = recordRef(performer, undefined, pageConcern("chat-call-performer"));
+		if (request === undefined) return html`<li>${stepRef(StepMethodSchema.parse(name), said, pageConcern("chat-call-step", name))} ${recordRef(record, "call record")} ${by}</li>`;
+		return html`<li data-concern=${SHU_CONCERNS["chat-call-request"]}>${said} ${recordRef(record)} ${by} ${promptSaid(request, readerZone().locale) ?? ""}${jsonTpl(JSON.parse(request.shape), "posted", false)}</li>`;
+	}
+
+	/** What the turn was made of, each part on a line that states the latest of what it holds: the context it sent, the calls it made and
+	 *  what it was delegated and refused. They read before the response, since a reader weighing the response reads them first. */
+	private partsTemplate(): TemplateResult | string {
+		const m = this.shown;
+		const renderer = this.#markdown.renderer;
+		const parts: TemplateResult[] = [];
+		const sent = m.context.at(-1);
+		if (sent !== undefined)
+			parts.push(
+				disclosure(
+					"Context",
+					html`<ol>${guard([m.context.join("\n"), renderer], () => m.context.map((line) => html`<li>${renderer === undefined ? line : safeHTML(renderer.renderRefProse(line, refContext))}</li>`))}</ol>`,
+					this.state.contextOpen,
+					{
+						count: m.context.length,
+						latest: renderer === undefined ? sent : renderer.proseText(sent, refContext),
+						onToggle: (contextOpen) => this.setState({ contextOpen }),
+						concern: pageConcern("chat-context"),
+					},
+				),
+			);
+		const called = m.calls.at(-1);
+		if (called !== undefined)
+			parts.push(
+				disclosure("Calls", html`<ol>${m.calls.map((call) => this.callTemplate(call))}</ol>`, this.state.callsOpen, {
+					count: m.calls.length,
+					latest: callSaid(called, readerZone().locale),
+					onToggle: (callsOpen) => this.setState({ callsOpen }),
+					concern: pageConcern("chat-calls"),
+				}),
+			);
+		const refused = m.refused.at(-1);
+		const delegated = m.delegated.at(-1);
+		const latest = refused === undefined ? delegated && `delegated ${delegated}` : `refused ${refused.step}`;
+		if (latest !== undefined)
+			parts.push(
+				disclosure(
+					AUTHORITY_LABEL,
+					html`<ol>${m.delegated.map((action) => html`<li>delegated ${actionRef(action)}</li>`)}${m.refused.map(({ step, action }) => html`<li>refused ${stepRef(step)}, which requires ${actionRef(action)}</li>`)}</ol>`,
+					this.state.authorityOpen,
+					{ count: m.delegated.length + m.refused.length, latest, onToggle: (authorityOpen) => this.setState({ authorityOpen }), concern: pageConcern("turn-held") },
+				),
+			);
+		return parts.length === 0 ? "" : html`<div class="turn-parts" style=${`--turn-parts: ${parts.length}`}>${parts}</div>`;
+	}
+
 	render(): TemplateResult {
 		const m = this.shown;
-		const role = ROLE_SYMBOL[m.role];
 		const renderer = this.#markdown.renderer;
 		// Host attributes reflect the message on each render, so a page reader selects a message by its state.
 		const reflected: Array<[string, string | undefined]> = [
@@ -234,7 +315,12 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		return html`
 			<div class="msg" tabindex="0" @click=${this.onSelect} @keydown=${this.onKeydown}>
 				<span class="msg-label">
-					<span class="role" title=${role.title}>${m.recordId ? linkTpl(paneHref({ paneType: "entity", persistedAs: m.recordType, id: m.recordId }), role.glyph, { concern: pageConcern("chat-record"), label: `${role.label}: ${recordSaid({ persistedAs: m.recordType, id: m.recordId })}` }) : role.glyph}</span>
+					${
+						m.role === "user"
+							? html`<span class="role" title=${SHU_SYMBOLS.reader.title}>${this.recordLink(SHU_SYMBOLS.reader.glyph)}</span>`
+							: html`<button type="button" class="role" title=${SHU_SYMBOLS.agent.title} ${labelledAs(SHU_SYMBOLS.agent.label)} data-concern=${SHU_CONCERNS["chat-agent"]} @click=${this.onAgent}>${SHU_SYMBOLS.agent.glyph}</button>
+									${m.recordId ? this.recordLink(SHU_SYMBOLS.open.glyph) : ""}`
+					}
 					${
 						m.role === "user" && m.recordId && m.text
 							? // U-DECISION: the label column holds glyphs alone, so the immediate fork states that it sends in its accessible name and its title.
@@ -256,38 +342,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 							: ""
 					}
 					${m.role === "llm" ? html`<shu-spinner .status=${renderer === undefined ? m.spinnerStatus : renderer.proseText(m.spinnerStatus, refContext)} .visible=${m.spinnerVisible} .spinning=${m.spinnerSpinning}></shu-spinner>` : ""}
-					${
-						// What the response was made of reads before the response: the context the turn carried and the calls it
-						// made come first in time, and a reader weighing the response reads them first.
-						m.context.length > 0
-							? disclosure(
-									"Context",
-									html`<ol>${guard([m.context.join("\n"), renderer], () => m.context.map((line) => html`<li>${renderer === undefined ? line : safeHTML(renderer.renderRefProse(line, refContext))}</li>`))}</ol>`,
-									this.state.contextOpen,
-									{ count: m.context.length, onToggle: (contextOpen) => this.setState({ contextOpen }), concern: pageConcern("chat-context") },
-								)
-							: ""
-					}
-					${
-						m.calls.length > 0
-							? disclosure(
-									"Calls",
-									html`<ol>${m.calls.map(({ name, ok, record, performer }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? SYMBOLS.passed.glyph : SYMBOLS.returnedToCaller.glyph} ${name}`, pageConcern("chat-call-step", name))} ${recordRef(record, "call record")} ${recordRef(performer, undefined, pageConcern("chat-call-performer"))}</li>`)}</ol>`,
-									this.state.callsOpen,
-									{ count: m.calls.length, onToggle: (callsOpen) => this.setState({ callsOpen }), concern: pageConcern("chat-calls") },
-								)
-							: ""
-					}
-					${
-						m.delegated.length + m.refused.length > 0
-							? disclosure(
-									AUTHORITY_LABEL,
-									html`<ol>${m.delegated.map((action) => html`<li>delegated ${actionRef(action)}</li>`)}${m.refused.map(({ step, action }) => html`<li>refused ${stepRef(step)}, which requires ${actionRef(action)}</li>`)}</ol>`,
-									this.state.authorityOpen,
-									{ count: m.delegated.length + m.refused.length, onToggle: (authorityOpen) => this.setState({ authorityOpen }), concern: pageConcern("turn-held") },
-								)
-							: ""
-					}
+					${this.partsTemplate()}
 					${m.role === "llm" && m.text ? html`<div class="chat-text" data-concern=${SHU_CONCERNS["chat-text"]}>${renderer === undefined ? m.text : safeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
 					${m.error === undefined ? "" : m.status === STATUS.stopped ? html`<div class="chat-stopped">${m.error}</div>` : refusalTpl({ error: m.error })}
 					${m.unverified !== undefined && m.unverified.length > 0 ? html`<div class="chat-unverified">${UNVERIFIED_TURN}: ${m.unverified.join(", ")}</div>` : ""}

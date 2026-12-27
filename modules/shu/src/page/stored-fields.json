@@ -45,6 +45,12 @@
 				"minimum": 0,
 				"maximum": 99,
 				"description": "Tool calls"
+			},
+			"contextLimit": {
+				"description": "Context limit (tokens)",
+				"type": "integer",
+				"minimum": 1,
+				"maximum": 9007199254740991
 			}
 		},
 		"required": [

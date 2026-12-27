@@ -28,7 +28,7 @@ import { pageRefusal } from "../../derivations/refusal.js";
 import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { individualRemedy } from "@haibun/core/lib/domains/references.js";
-import { A_CATALOG, CHAT_STEP, MODEL_TYPE, RECORD_READ_STEP, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
+import { A_CATALOG, CHAT_STEP, MODEL_TYPE, RECORD_READ_STEP, answer, captureViewDrawer, chatDispatch, openAgent, question, readBack } from "./chat-pane.test-fake.js";
 import type { TDriven as Driven } from "../../../test/driven-ask.js";
 import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle, mounted, refusalsIn, nextTask } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
@@ -510,6 +510,7 @@ describe("the model a question is sent to", () => {
 		pane.setState({ model: "llama:thinker" });
 		await submit(pane, "what is this");
 		expect(sent.at(-1)?.target).toBe("openai:a-model");
+		await openAgent(pane);
 		expect(inside<HTMLElement & { value?: string }>(drawer.root, ".model-select").value, "and the selector shows the model that received the question").toBe("openai:a-model");
 	});
 

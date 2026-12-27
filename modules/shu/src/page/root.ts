@@ -29,6 +29,7 @@ export {
 	embeddedPageView,
 	givenDelegation,
 	conversationTarget,
+	contextLimit,
 	pageTapAction,
 } from "./cells/root.js";
 import type {

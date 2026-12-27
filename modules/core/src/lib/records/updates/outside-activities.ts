@@ -4,17 +4,18 @@
  */
 import { OUTSIDE_ACTIVITY_EDGE } from "../../actuality/domains/outside-activity.js";
 import { outsideActivityFields } from "../../actuality/derivations/outside-activities.js";
-import { seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
-import type { THypermediaTopology } from "../../domains/domain-topology.js";
 import { LinkRelations, PROVENANCE_RELS } from "../../domains/link-relations.js";
 import { OUTSIDE_ACTIVITY_LABEL, PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import type { TRecordUpdate, TStoredDeclaration } from "../domains/record-updates.js";
 import { NODE_KEY, referencedIds, referenceTo, type TNode } from "../domains/unit.js";
+import { STEP_WITHOUT_REQUEST } from "./step-request.js";
 
-const { schema, topology } = seqPathDomainDefinition;
-// C-DECISION: the fields of a step are those the type declares now, so the shape is read from it. A change of them states the shape before that change here, which the test of this update's digest asks for.
+// C-DECISION: the fields of a step are those of the shape that the type's next update leads from, which the test of this update's digest asks for.
 /** The shape of a step where a store held those of other instances too, so its id didn't state that this instance alone recorded it. */
-const EARLIER_STEP: TStoredDeclaration = { schema, topology: { ...(topology as THypermediaTopology), observesActuality: undefined, writtenByEngine: true } };
+const EARLIER_STEP: TStoredDeclaration = {
+	schema: STEP_WITHOUT_REQUEST.schema,
+	topology: { ...STEP_WITHOUT_REQUEST.topology, observesActuality: undefined, writtenByEngine: true },
+};
 
 const { isPartOf, performedBy } = OUTSIDE_ACTIVITY_EDGE;
 

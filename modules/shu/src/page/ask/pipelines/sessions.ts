@@ -123,13 +123,18 @@ export class ConversationSessions {
 	}
 
 	/** Follows each move so the actions bar's scope holds the conversation's newest record. It activates each note and
-	 *  each call the page's turn records in the open conversation, and the newest note of another page's turn once a read
+	 *  each call of a step the page's turn records in the open conversation, not the requests to its model, and the newest note of another page's turn once a read
 	 *  returns it. It writes the session to the page's route. A turn's records don't activate a conversation that is still
 	 *  opening, since the read that opens it activates its latest turn. Returns a function that stops following. */
 	follow(): () => void {
 		return this.scope.conversation.follow(({ event, before, after }) => {
 			const { asked } = after;
-			const reached = event.type === "recorded" ? event.record : event.type === "called" ? event.calls.map((call) => recordOf(call.record)).at(-1) : undefined;
+			const reached =
+				event.type === "recorded"
+					? event.record
+					: event.type === "called"
+						? event.calls.flatMap((call) => (call.request === undefined ? [recordOf(call.record)] : [])).at(-1)
+						: undefined;
 			if (reached && asked?.askId && asked !== before.asked && asksIn(after))
 				this.scope.subject({ type: "activate", scope: SCOPE.actionsBar, entry: this.entryIn(reached, asked.askId, asked.bundle) });
 			if (event.type === "read" && before.status === "open" && before.session === after.session) {

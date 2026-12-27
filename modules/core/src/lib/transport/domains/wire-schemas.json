@@ -297,7 +297,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 60
+				"const": 61
 			},
 			"hostId": {
 				"type": "number"

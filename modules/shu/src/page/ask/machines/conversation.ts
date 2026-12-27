@@ -16,6 +16,7 @@ import {
 	type TTurn,
 } from "../domains/conversation.js";
 import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
+import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { TURN_STATUS } from "@haibun/core/lib/conversation/domains/turn-status.js";
@@ -37,6 +38,12 @@ export function asksIn(conversation: TConversationState): boolean {
 
 /** Whether two refused calls are one call: the same step with the same arguments. */
 const sameCall = (a: TRefusedCall, b: TRefusedCall): boolean => a.step === b.step && JSON.stringify(a.args) === JSON.stringify(b.args);
+
+/** `calls` with each of `reported`: a call reported again, as when it ends, takes the place of its earlier report, by its record. */
+function withCalls(calls: readonly TCalled[], reported: readonly TCalled[]): TCalled[] {
+	const byRecord = new Map([...calls, ...reported].map((call) => [`${call.record.persistedAs} ${call.record.id}`, call]));
+	return [...byRecord.values()];
+}
 
 /** The turn as the conversation holds it, without what only the page's request holds. */
 export function turnOf({ session: _session, stoppedBy: _stoppedBy, ...turn }: TAskedTurn): TTurn {
@@ -69,7 +76,7 @@ function movedAsked(asked: TAskedTurn, event: TRequestEvent): TAskedTurn {
 		case "context":
 			return running ? { ...asked, context: [...asked.context, ...event.lines] } : asked;
 		case "called":
-			return running ? { ...asked, calls: [...asked.calls, ...event.calls] } : asked;
+			return running ? { ...asked, calls: withCalls(asked.calls, event.calls) } : asked;
 		case "recorded":
 			// Actuality records the question first, then the response. The question's record names the turn.
 			if (!running) return asked;

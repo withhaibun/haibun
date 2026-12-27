@@ -7,14 +7,15 @@
  * fault: the selector is always rendered, and its options fill in as sessions arrive.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { A_CATALOG, CHAT_STEP, CHAT_STEPPER, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
+import { A_CATALOG, CHAT_STEP, CHAT_STEPPER, captureViewDrawer, chatDispatch, openAgent, question, readBack } from "./chat-pane.test-fake.js";
 import { DrivenStream, setupShuTest, type TShuTestHandle, nextTask } from "../../../test/setup.js";
 // The selector must be a real combobox, so define that one element rather than the whole registry.
 import "../../components/shu-combobox.js";
-import { NO_QUESTION_YET, ShuAsk } from "./shu-ask.js";
-import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import { NO_QUESTION_YET, NO_REQUEST_YET, QUESTIONS_GO_TO, ShuAsk } from "./shu-ask.js";
+import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { askDraft, CLOSED_CONVERSATION, conversationState } from "../controllers/conversation-controller.js";
+import { askDraft, CLOSED_CONVERSATION, contextLimit, conversationState, dispatchConversationEvent } from "../controllers/conversation-controller.js";
+import { ASK_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
@@ -32,12 +33,17 @@ const aTurn = () =>
 		return Promise.resolve();
 	});
 
+/** What each question sent, by its parameters. */
+const asked: Record<string, unknown>[] = [];
 let t: TShuTestHandle;
 let drawer: ReturnType<typeof captureViewDrawer>;
 beforeEach(() => {
 	drawer = captureViewDrawer();
 	t = setupShuTest({
-		dispatch: chatDispatch((step) => (step === CHAT_STEP.sessions ? sessionsAnswer() : step === CHAT_STEP.catalog ? A_CATALOG : step === CHAT_STEP.ask ? aTurn() : {})),
+		dispatch: chatDispatch((step, params) => {
+			if (step === CHAT_STEP.ask) asked.push(params);
+			return step === CHAT_STEP.sessions ? sessionsAnswer() : step === CHAT_STEP.catalog ? A_CATALOG : step === CHAT_STEP.ask ? aTurn() : {};
+		}),
 	});
 });
 afterEach(() => {
@@ -161,7 +167,6 @@ describe("the chat's settings", () => {
 		el.setAttribute("data-show-controls", "");
 		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 		expect(drawer.root.querySelector(".session-select"), "the session").not.toBeNull();
-		expect(drawer.root.querySelector(targetSelector(SHU_TARGETS["tool-limit"])), "and the tool limit").not.toBeNull();
 		el.removeAttribute("data-show-controls");
 		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 		expect(drawer.root.childElementCount).toBe(0);
@@ -181,6 +186,70 @@ describe("the chat's settings", () => {
 		await (el as ShuAsk).updateComplete;
 		expect(settings?.getAttribute("aria-expanded")).toBe("false");
 		expect(drawer.root.childElementCount).toBe(0);
+	});
+});
+
+describe("the agent questions go to", () => {
+	const MODEL = "openai:a-model";
+	const shown = (target: string) => drawer.root.querySelector(targetSelector(target));
+	/** The conversation with a response whose last request took `promptTokens` of the 32,768 it may use, written by `agent`. */
+	const responded = (agent: string, promptTokens: number): void => {
+		const request = { method: "POST", path: "/v1/chat/completions", shape: "{}", contextSize: 32_768, promptTokens, responseTokens: 120 };
+		const calls = [{ name: "POST /v1/chat/completions", ok: true, record: { persistedAs: "SeqPath", id: "run.0.1" }, performer: { persistedAs: "Kihan", id: agent }, request }];
+		dispatchConversationEvent({ type: "open", session: question("0.1.1") });
+		dispatchConversationEvent({ type: "read", session: question("0.1.1"), turns: [{ ...readBack("0.1.1"), calls }] });
+	};
+	/** The pane once it read its models, with its question settings closed, so the drawer shows the agent alone. */
+	async function alone(): Promise<ShuAsk> {
+		const pane = (await chat()) as ShuAsk;
+		pane.removeAttribute(SHU_ATTR.SHOW_CONTROLS);
+		await nextTask();
+		await pane.updateComplete;
+		return pane;
+	}
+	beforeEach(() => conversationState.set(CLOSED_CONVERSATION));
+
+	it("opens from its symbol with its model, its limits and the tokens its last request took of the most it may use", async () => {
+		const pane = await alone();
+		await openAgent(pane);
+		expect(shown(SHU_TARGETS["agent-context"])?.textContent).toBe(NO_REQUEST_YET);
+		for (const setting of ["tool-limit", "context-limit"] as const) expect(shown(SHU_TARGETS[setting]), setting).not.toBeNull();
+		expect(drawer.root.querySelector(".model-select")).not.toBeNull();
+		responded(MODEL, 9_346);
+		await pane.updateComplete;
+		expect(shown(SHU_TARGETS["agent-context"])?.textContent).toContain("Its last request took 9,346 of 32,768 tokens, and its response 120");
+		const meter = drawer.root.querySelector("meter");
+		expect([meter?.value, meter?.max]).toEqual([9_346, 32_768]);
+	});
+
+	it("shows the agent that wrote a response where the reader opens it there, and closes where they press it again", async () => {
+		const pane = await alone();
+		responded("openai:another", 700);
+		const press = async () => {
+			pane.dispatchEvent(new CustomEvent(SHU_EVENT.AGENT_SHOWN, { detail: { agent: "openai:another" } }));
+			await pane.updateComplete;
+		};
+		await press();
+		expect(shown(SHU_TARGETS["agent-shown"])?.textContent).toContain(`${QUESTIONS_GO_TO} ${MODEL}.`);
+		expect(shown(SHU_TARGETS["agent-context"])?.textContent).toContain("700 of 32,768 tokens");
+		await press();
+		expect(drawer.root.childElementCount).toBe(0);
+	});
+
+	it("limits the tokens a question may use to the reader's entry, for the questions and their preview, and to the model's window where it is emptied", async () => {
+		const pane = await alone();
+		await openAgent(pane);
+		const enter = (value: string) => {
+			const field = shown(SHU_TARGETS["context-limit"]) as HTMLInputElement;
+			field.value = value;
+			field.dispatchEvent(new Event("change"));
+		};
+		enter("16000");
+		expect([pane.state.contextLimit, contextLimit.get()]).toEqual([16_000, 16_000]);
+		await turn(pane);
+		expect(JSON.parse(String(asked.at(-1)?.[ASK_PARAM.question]))).toMatchObject({ contextLimit: 16_000 });
+		enter("");
+		expect([pane.state.contextLimit, contextLimit.get()]).toEqual([undefined, null]);
 	});
 });
 

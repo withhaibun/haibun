@@ -289,6 +289,13 @@ export function createStepUI(wp: WebPlaywright) {
 		waitFor({ target: T["session-select"] }),
 	];
 
+	/** Open the agent questions go to: its model, the context it takes and its limits, retaining an already open drawer. */
+	const showAgentSettings: TKirejiStep[] = [
+		...enterAskMode,
+		`if not that ${readAtOnce.present(T["context-limit"])} then click ${T["agent-settings"]}`,
+		waitFor({ target: T["context-limit"] }),
+	];
+
 	/** Enter a prompt into the Ask area's chat-input whole, as one input, and submit. Keep curly braces out of the prompt when the
 	 *  reply feeds `matches`: its `{var}` interpolation breaks on a model echoing braces back. */
 	function askExchange(prompt: string): TKirejiStep[] {
@@ -482,6 +489,7 @@ export function createStepUI(wp: WebPlaywright) {
 		hideIndexSettings,
 		enterAskMode,
 		showChatSettings,
+		showAgentSettings,
 		expandActionsBar,
 		collapseActionsBar,
 		askExchange,

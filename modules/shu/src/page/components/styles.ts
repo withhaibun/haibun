@@ -210,16 +210,19 @@ export const JSON_DISCLOSURE_CSS = `
 export const SHU_DISCLOSURE_CSS = `
 	.shu-disclosure { margin-block: var(--shu-space-2); }
 	.shu-disclosure > summary { font-family: var(--shu-font-reading); font-size: var(--shu-font-sm); font-weight: 600; color: var(--shu-fg-muted); cursor: pointer; min-height: var(--shu-control-target); }
+	.shu-disclosure > summary:has(.shu-disclosure-latest) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.shu-disclosure-latest { font-weight: normal; color: var(--shu-fg-faded); }
 	.shu-disclosure-marker { display: list-item; list-style: disclosure-closed inside; }
 	.shu-disclosure-marker[aria-expanded="true"] { list-style-type: disclosure-open; }
 `;
 
-/** A section a reader opens and closes: its name, the count of what it holds, and a tally of their states, such as `3 proved, 1 unknown`. */
+/** A section a reader opens and closes: its name, the count of what it holds, a tally of their states, such as `3 proved, 1 unknown`, and
+ *  the latest of what it holds in a few words, which its line cuts where it lacks the room. */
 export const disclosure = (
 	name: string | TemplateResult,
 	inner: TemplateResult,
 	open: boolean,
-	options?: { count?: number; tally?: string; onToggle?: (open: boolean) => void; concern?: TPageConcern },
+	options?: { count?: number; tally?: string; latest?: string; onToggle?: (open: boolean) => void; concern?: TPageConcern },
 ): TemplateResult =>
 	html`<details class="shu-disclosure" ?open=${open} data-concern=${options?.concern?.concern ?? nothing} data-concern-key=${options?.concern?.key ?? nothing} @toggle=${(
 		event: Event,
@@ -227,7 +230,7 @@ export const disclosure = (
 		const next = (event.currentTarget as HTMLDetailsElement).open;
 		if (next !== open) options?.onToggle?.(next);
 	}}>
-		<summary>${name}${options?.count === undefined ? nothing : ` (${options.count})`}${options?.tally ? `: ${options.tally}` : nothing}</summary>${inner}
+		<summary>${name}${options?.count === undefined ? nothing : ` (${options.count})`}${options?.tally ? `: ${options.tally}` : nothing}${options?.latest === undefined ? nothing : html` <span class="shu-disclosure-latest" title=${options.latest}>${options.latest}</span>`}</summary>${inner}
 	</details>`;
 
 /** `list` holding `member` where `holds`, else without it, as a disclosure's owner keeps the keys of its open disclosures. */

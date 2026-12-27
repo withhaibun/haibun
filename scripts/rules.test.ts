@@ -97,6 +97,8 @@ describeRepositoryRules({
 		],
 		// A write on the engine's path writes records that a check trusts, so each importer is the writer of such a type, or a store that holds a write to its path.
 		"modules/core/src/lib/records/domains/engine-writes.ts": [
+			// A request to another host is recorded as an activity of its own by actuality, as a step is.
+			"modules/core/src/lib/actuality/pipelines/recorded-request.ts",
 			"modules/cli/src/pipelines/run-records.ts",
 			"modules/core/src/lib/actuality/pipelines/background-lines.ts",
 			"modules/core/src/lib/actuality/pipelines/executor.ts",
@@ -211,7 +213,7 @@ describeRepositoryRules({
 			// Who wrote a record is read whatever the caller reads, and the caller is given the activity alone where it asks for it.
 			"modules/core/src/lib/records/root.ts",
 		],
-		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],
+		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/recorded-request.ts", "modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],
 		runUnrecorded: ["modules/shu/src/pipelines/monitor-report.ts"],
 		runReadingHostFields: [],
 		// A store reads the corrections of a claim it is asked to write, whatever types the writer reads.

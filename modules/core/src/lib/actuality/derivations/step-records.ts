@@ -116,6 +116,12 @@ const holderOf = ({ actuality, path }: TRecordName): string => formatRecordName(
 /** The values of `names` among those the statements above a step bind. */
 const boundValues = ({ runtimeArgs }: TFeatureStep, names: readonly string[]) => Object.fromEntries(Object.entries({ ...runtimeArgs }).filter(([name]) => names.includes(name)));
 
+/** What a record states of the ask that holds its call and of the agent that made the call, where its caller names them. */
+const repliedFor = ({ askedIn, attributedTo }: TStepCall): Record<string, unknown> => ({
+	...(askedIn === undefined ? {} : { [SEQ_PATH_EDGE.askedIn]: askedIn }),
+	...(attributedTo === undefined ? {} : { [SEQ_PATH_FIELD.attributedTo]: attributedTo }),
+});
+
 /** A step's record at its start, written at `at` (an ISO time), which is also its `generatedAtTime`. It states every field the
  *  SeqPath schema requires, so a reader that reads the record during the step reads a whole record. `sourcePath` names the file that states
  *  the step's line, where a package holds it. */
@@ -139,8 +145,7 @@ export function startRecord(
 		[SEQ_PATH_FIELD.ranVia]: ran.ranVia,
 		...(params === undefined ? {} : { [SEQ_PATH_FIELD.params]: params }),
 		...(bound === undefined ? {} : { [SEQ_PATH_FIELD.bindings]: JSON.stringify(boundValues(featureStep, bound.names)) }),
-		...(call.askedIn === undefined ? {} : { [SEQ_PATH_EDGE.askedIn]: call.askedIn }),
-		...(call.attributedTo === undefined ? {} : { [SEQ_PATH_FIELD.attributedTo]: call.attributedTo }),
+		...repliedFor(call),
 		...(authorization.delegation === undefined ? {} : { [SEQ_PATH_EDGE.delegation]: referenceTo(authorization.delegation.label, authorization.delegation.id) }),
 		...(ran.ranOn === undefined ? {} : { [SEQ_PATH_FIELD.ranOn]: ran.ranOn }),
 		...(authorization.capabilityAction === undefined ? {} : { [SEQ_PATH_FIELD.capabilityAction]: authorization.capabilityAction }),
@@ -162,9 +167,13 @@ export const backgroundRecord = (
 	actualityFeature: string,
 	{ description, seqPath }: { description: string; seqPath: TSeqPath },
 	partOf: string,
-	as: TRecordedAs,
+	as: TStepCall,
 	at: string,
-): TStepRecord => ({ ...startedFields({ actuality: actualityFeature, path: seqPath }, EVENT_TYPE.step, description, as, at, true), [LinkRelations.PART_OF.rel]: partOf });
+): TStepRecord => ({
+	...startedFields({ actuality: actualityFeature, path: seqPath }, EVENT_TYPE.step, description, as, at, true),
+	...repliedFor(as),
+	[LinkRelations.PART_OF.rel]: partOf,
+});
 
 /** How a step ended, as its record states it: its status, its goal's verdict, why where it failed, a claim's result, each write a
  *  store refused during it, the checks of its contract, the parts its verdict is judged by, the view it showed where it showed one, and the whole text a call carried by a transport read back

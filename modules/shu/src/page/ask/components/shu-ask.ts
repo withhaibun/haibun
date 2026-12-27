@@ -1,6 +1,6 @@
 /**
- * The ask: its settings, the transcript, and the input line with the question, Send and Stop. The settings hold the
- * session, the model and the tool limit in the shared page drawer. The transcript scrolls above the input line.
+ * The ask: its settings, the transcript, and the input line with the question, Send and Stop. The shared page drawer shows the
+ * question's settings, which hold the session and the turns' authority, or the agent, which holds the model, the context it takes and its limits. The transcript scrolls above the input line.
  * The conversation and the page's turn are page-level machines, and the bar's
  * activity history renders the transcript from them into this element's transcript slot. This element doesn't hold either, so
  * the bar removes it when it closes and the conversation continues.
@@ -39,7 +39,7 @@ import { OfferedSteps } from "../../controllers/pane-access-controller.js";
 import { CREATES_A_RECORD } from "../../domains/entity.js";
 import { stepControl } from "../../components/step-control.js";
 import { catalog, getActionBarAskExtensionTags, getActionBarChatExtensionTags } from "../../controllers/catalog-controller.js";
-import type { TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
+import { AgentShownSchema, type TAgentShown, type TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
 import { ConversationModelSchema, ConversationProviderSchema, type TConversationModel, type TConversationProvider } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -48,6 +48,7 @@ import { TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { SignalController } from "../../controllers/signal-controller.js";
 import {
+	contextLimit,
 	nextQuestion,
 	putBack,
 	questionStates,
@@ -79,7 +80,7 @@ import {
 } from "../controllers/conversation-controller.js";
 import { pageMay } from "../../controllers/authority-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import { RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_TAG } from "../../../domains/elements.js";
+import { RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { openAuthority } from "../../controllers/remedy-controller.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -88,7 +89,8 @@ import { reportToRun } from "../../controllers/client-log-controller.js";
 import { embeddedPageView } from "../../controllers/page-cell-controller.js";
 import { embeddedViewLd } from "../../derivations/embedding.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { readerZone } from "../../derivations/time-format.js";
+import { formatCount, readerZone } from "../../derivations/time-format.js";
+import { lastCounted, tokensOf, type TRequestCalled } from "../derivations/turn-calls.js";
 import { sessionLabel, type TListedSession } from "../derivations/session-label.js";
 import "../../components/shu-combobox.js";
 import { LinkCompletionController } from "../../controllers/link-completion-controller.js";
@@ -106,6 +108,8 @@ import { isEntered } from "../../domains/keys.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 
 const TOOL_LIMIT_MIN = 0;
+/** The fewest tokens a question may be limited to. */
+const CONTEXT_LIMIT_MIN = 1;
 /** The state of a provider whose discovery returned no answer, which the reason of the failure completes. */
 export const DISCOVERY_NO_RESPONSE = "did not respond to discovery";
 /** The notice shown where the catalog completed with no model to choose. */
@@ -148,13 +152,17 @@ function modelTypes(): string[] {
 		return providers === undefined ? [targets] : [targets, providers];
 	});
 }
-/** What the chat stores between visits: the model that receives a question, and how many chained tool calls a turn may make.
+/** What the chat stores between visits: the model that receives a question, the most tokens of its window a question may use, and how many chained
+ *  tool calls a turn may make.
  *  The page's route names the conversation, so the chat doesn't store it. */
 const ChatSchema = z.object({
 	/** The model the reader chose; unset until the reader or the catalog names one. */
 	model: z.string().optional().describe("Model"),
 	toolLimit: z.number().int().min(TOOL_LIMIT_MIN).max(ASK_TOOL_LIMIT_MOST).describe("Tool calls"),
+	/** Unset where the model's window alone limits a question. */
+	contextLimit: z.number().int().min(CONTEXT_LIMIT_MIN).optional().describe("Context limit (tokens)"),
 	showControls: z.boolean(),
+	showAgent: z.boolean(),
 });
 
 /** What an empty transcript states, and the label of its control that shows the earlier conversations. */
@@ -165,6 +173,11 @@ const SHOW_EARLIER_CONVERSATIONS = "Choose an earlier conversation";
 const SESSION_LABEL = fieldLabel(TurnEnvelopeSchema.shape.session);
 const MODEL_LABEL = fieldLabel(ChatSchema.shape.model);
 const TOOL_CALLS_LABEL = fieldLabel(ChatSchema.shape.toolLimit);
+const CONTEXT_LIMIT_LABEL = fieldLabel(ChatSchema.shape.contextLimit);
+/** What the agent states of its context before it responded in the conversation. */
+export const NO_REQUEST_YET = "It hasn't responded in this conversation yet, so its use isn't known.";
+/** What the agent states of a response another agent wrote. */
+export const QUESTIONS_GO_TO = "Questions now go to";
 
 /** Size a text input to the lines it holds. */
 function fitToText(input: HTMLTextAreaElement): void {
@@ -239,8 +252,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	`,
 	];
 	static domainSelector = SHU_TAG.ASK;
-	/** A new visit restores the chosen model and tool limit. */
-	static persistFields = ["model", "toolLimit"] as const;
+	/** A new visit restores the chosen model and its limits. */
+	static persistFields = ["model", "toolLimit", "contextLimit"] as const;
 
 	readonly #settings = new ViewDrawerController(this, {
 		concern: pageConcern("question-settings"),
@@ -249,6 +262,21 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		setShown: (showControls) => this.setState({ showControls }),
 		content: () => this.settingsTemplate(this.#conversation.state),
 	});
+
+	/** The agent, in the shared drawer: the model questions go to, or the agent whose response the reader opened it from. */
+	readonly #agent = new ViewDrawerController(this, {
+		concern: pageConcern("agent-settings"),
+		title: SHU_SYMBOLS.agent.title,
+		symbol: SHU_SYMBOLS.agent,
+		shown: () => this.state.showAgent,
+		setShown: (showAgent) => {
+			this.#responded = undefined;
+			this.setState({ showAgent });
+		},
+		content: () => this.agentTemplate(this.#conversation.state),
+	});
+	/** The agent whose response the reader opened the drawer from, unset where it shows the model questions go to. */
+	#responded: string | undefined = undefined;
 
 	/** The targets the reader may choose, of each conversation target type. A question asked while it reads waits on that read
 	 *  rather than making another, and a read that fails is left for the next question to make again. */
@@ -291,7 +319,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		this,
 		conversationState,
 		(conversation, before) => this.onConversationMove(conversation, before),
-		(conversation) => [conversation.status, conversation.session, conversation.asked?.status, conversation.asked?.refused.length],
+		(conversation) => [conversation.status, conversation.session, conversation.asked?.status, conversation.asked?.refused.length, conversation.asked?.calls],
 	);
 
 	/** The input's placeholder, which names the embedded page's view where the page embeds one. */
@@ -304,12 +332,15 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	constructor() {
 		// A deployment sets the tool limit an ask starts with, and a limit the reader chose is remembered over it.
-		super(ChatSchema, { toolLimit: deploymentAskToolLimit(), showControls: false });
+		super(ChatSchema, { toolLimit: deploymentAskToolLimit(), showControls: false, showAgent: false });
 	}
 
 	protected override onConnected(): void {
 		void this.#catalog.run();
 		void this.#sessions.run();
+		this.autoListen(this, SHU_EVENT.AGENT_SHOWN, (e) => this.showAgentOf(AgentShownSchema.parse((e as CustomEvent).detail)));
+		// What each question may use is stated to the views that preview one.
+		contextLimit.set(this.state.contextLimit ?? null);
 		// A turn that any page sends changes what a session holds, so the list is read again on actuality's reports rather
 		// than on this page's own turns alone.
 		this.autoTeardown(followReportedTurns(() => this.#sessions.reread()));
@@ -411,7 +442,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	});
 
 	// U-DECISION: up front the ask keeps the draft, Send or Stop, the attach icon, the context line its extensions render, a refused
-	// call's one line and a fork's one line; the session, the model, the tool limit and the turns' authority are question settings.
+	// call's one line and a fork's one line; the session and the turns' authority are question settings, and the model and its limits are
+	// the agent's, which the agent's symbol opens in the input line and on each response.
 	render(): TemplateResult {
 		const conversation = this.#conversation.state;
 		const running = inFlight(conversation.asked?.status);
@@ -426,6 +458,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			<div class="input-line">
 				<slot name="mode-toggle"></slot>
 				${this.#settings.inPane || !this.columnActive ? nothing : iconToggle(this.#settings.settingsToggle)}
+				${this.columnActive ? iconToggle(this.#agent.settingsToggle) : nothing}
 				${this.forkingTemplate()}${this.discussingTemplate()}
 				<textarea class="chat-input" placeholder=${this.inputPlaceholder()} data-concern=${SHU_CONCERNS["chat-input"]} rows="1" autofocus @input=${this.onChatInput} @keydown=${this.onChatKeydown}></textarea>
 				${linkCompletionTemplate(this.#links)}
@@ -659,33 +692,84 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		}
 	}
 
-	/** What the reader states about the conversation: the session the questions
-	 *  join, the model that responds to them, how many tool calls a turn chains, and what a turn sends about the records. */
+	/** What the reader states about the conversation: the session the questions join, and what its turns may do. */
 	private settingsTemplate(conversation: TConversationState): TemplateResult {
 		return html`
 			${loadRefusalTpl(this.#sessions)}
 			<shu-field label=${SESSION_LABEL}>
 				<shu-combobox class="session-select" concern=${SHU_CONCERNS["session-select"]} label=${SESSION_LABEL} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
 			</shu-field>
-				${loadRefusalTpl(this.#catalog)}
-				${
-					this.#models.length > 0
-						? html`<shu-field label=${MODEL_LABEL}><shu-combobox class="model-select" concern=${SHU_CONCERNS["model-select"]} label=${MODEL_LABEL} placeholder="model..." .options=${this.#models.map((m) => ({ value: m.id, label: m.displayName || m.id }))} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
-						: this.#catalog.completed
-							? html`<span data-concern=${SHU_CONCERNS["no-models"]}>${NO_MODELS_SAID}</span>`
-							: nothing
-				}
-				${this.providersWithoutTemplate()}
-				<shu-field label=${TOOL_CALLS_LABEL} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails. With 0, the model is offered no tools.">
-					<input class="tool-limit" type="number" ${labelledAs(TOOL_CALLS_LABEL)} min=${TOOL_LIMIT_MIN} max=${ASK_TOOL_LIMIT_MOST} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
-				</shu-field>
-				${this.authorityTemplate()}
+			${this.authorityTemplate()}
 		`;
+	}
+
+	/** Opens the agent of the response `agent` names, or closes the drawer where it already shows that agent. */
+	private showAgentOf({ agent }: TAgentShown): void {
+		const closes = this.state.showAgent && this.#responded === agent;
+		this.#responded = closes ? undefined : agent;
+		this.setState({ showAgent: !closes });
+		this.requestUpdate();
+	}
+
+	/** The agent: which model questions go to, what the shown agent can do and how much of its window its last request took, and the limits
+	 *  the reader sets for the next questions. */
+	private agentTemplate(conversation: TConversationState): TemplateResult {
+		return html`
+			${loadRefusalTpl(this.#catalog)}
+			${
+				this.#models.length > 0
+					? html`<shu-field label=${MODEL_LABEL}><shu-combobox class="model-select" concern=${SHU_CONCERNS["model-select"]} label=${MODEL_LABEL} placeholder="model..." .options=${this.#models.map((m) => ({ value: m.id, label: m.displayName || m.id }))} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
+					: this.#catalog.completed
+						? html`<span data-concern=${SHU_CONCERNS["no-models"]}>${NO_MODELS_SAID}</span>`
+						: nothing
+			}
+			${this.providersWithoutTemplate()}
+			${this.shownAgentTemplate(conversation)}
+			<shu-field label=${CONTEXT_LIMIT_LABEL} title="The most tokens of the model's window that a question, with its conversation, its records and what the page shows, and its response use together. Empty, a question may fill the model's window.">
+				<input class="context-limit" type="number" ${labelledAs(CONTEXT_LIMIT_LABEL)} min=${CONTEXT_LIMIT_MIN} step="1" placeholder="the model's window" .value=${this.state.contextLimit === undefined ? "" : String(this.state.contextLimit)} data-concern=${SHU_CONCERNS["context-limit"]} @change=${this.onContextLimitChange}>
+			</shu-field>
+			<shu-field label=${TOOL_CALLS_LABEL} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails. With 0, the model is offered no tools.">
+				<input class="tool-limit" type="number" ${labelledAs(TOOL_CALLS_LABEL)} min=${TOOL_LIMIT_MIN} max=${ASK_TOOL_LIMIT_MOST} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
+			</shu-field>
+		`;
+	}
+
+	/** The agent the drawer shows, linked to its record: what it can do, the tokens its window holds, and what its last request in the
+	 *  conversation took of the most it may use. */
+	private shownAgentTemplate(conversation: TConversationState): TemplateResult | typeof nothing {
+		const next = this.state.model;
+		const id = this.#responded ?? next;
+		if (id === undefined) return nothing;
+		const model = this.#models.find((offered) => offered.id === id);
+		const last = lastCounted(conversation, id);
+		const persistedAs = this.#catalog.page?.targetTypeOf.get(id) ?? last?.performer.persistedAs;
+		const { locale } = readerZone();
+		const holds = model?.contextSize === undefined ? [] : [`a window of ${formatCount(model.contextSize, locale)} tokens`];
+		const does = [...(model?.capabilities?.tools ? ["calls steps"] : []), ...(model?.capabilities?.thinking ? ["reasons before it responds"] : [])];
+		const stated = [...does, ...holds].join(", ");
+		return html`<div class="agent-shown" data-concern=${SHU_CONCERNS["agent-shown"]}>
+				${persistedAs === undefined ? id : recordRef({ persistedAs, id })}${stated === "" ? "" : `: ${stated}`}.
+				${id === next || next === undefined ? "" : `${QUESTIONS_GO_TO} ${next}.`}
+			</div>
+			${this.contextUsedTemplate(last)}`;
+	}
+
+	/** What the agent's last request took of the most it may use, as a meter with its words, and the tokens of its response. */
+	private contextUsedTemplate(last: TRequestCalled | undefined): TemplateResult {
+		const promptTokens = last?.request.promptTokens;
+		if (last === undefined || promptTokens === undefined) return html`<div data-concern=${SHU_CONCERNS["agent-context"]}>${NO_REQUEST_YET}</div>`;
+		const { contextSize, responseTokens } = last.request;
+		const { locale } = readerZone();
+		const said = `Its last request took ${tokensOf(promptTokens, contextSize, locale)}${responseTokens === undefined ? "" : `, and its response ${formatCount(responseTokens, locale)}`}`;
+		return html`<div data-concern=${SHU_CONCERNS["agent-context"]}>
+			${contextSize === undefined ? "" : html`<meter min="0" max=${contextSize} .value=${promptTokens} ${labelledAs(said)}></meter> `}${said} (${recordRef(last.record, "request")}).
+		</div>`;
 	}
 
 	private onModelChange = (e: CustomEvent<{ value: string }>): void => {
 		const model = e.detail.value;
-		if (model === this.state.model) return;
+		this.#responded = undefined;
+		if (model === this.state.model) return this.requestUpdate();
 		this.setState({ model });
 		this.#settleModel();
 	};
@@ -696,6 +780,16 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const clamped = Number.isFinite(raw) ? Math.max(TOOL_LIMIT_MIN, Math.min(ASK_TOOL_LIMIT_MOST, raw)) : this.state.toolLimit;
 		this.setState({ toolLimit: clamped });
 		el.value = String(clamped);
+	};
+	/** Limits the tokens a question may use to the reader's entry, or leaves the model's window as the limit where the field is empty. */
+	private onContextLimitChange = (e: Event): void => {
+		const el = e.target as HTMLInputElement;
+		const raw = Number.parseInt(el.value, 10);
+		// An entry that isn't a number leaves the limit the reader last stated.
+		const limit = el.value === "" && !el.validity.badInput ? undefined : Number.isFinite(raw) ? Math.max(CONTEXT_LIMIT_MIN, raw) : this.state.contextLimit;
+		this.setState({ contextLimit: limit });
+		contextLimit.set(limit ?? null);
+		el.value = limit === undefined ? "" : String(limit);
 	};
 	private onChatInput = (e: Event): void => {
 		const el = e.target as HTMLTextAreaElement;
@@ -771,7 +865,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		}
 	};
 	/** Send `prompt` about the records `patterns` name, replying to the turn `inReplyTo` names, in the open conversation, to the
-	 *  model `target`, with the tool limit and the context reading the reader set. The view data is the active pane's, whether
+	 *  model `target`, with the limits the reader set. The view data is the active pane's, whether
 	 *  it is a column of the workspace or the bar through which the reader acts. */
 	private askWith(prompt: string, patterns: TContextPattern[], inReplyTo: string | undefined, target: string): Promise<TAskedTurn> {
 		// Read once, so the views the turn states and the level it is sent at agree where the reader changes the page's level meanwhile.
@@ -784,6 +878,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				// The page the reader is on, where a page embedding shu posts it, is part of the view with only the bar open.
 				viewLd: [...harvestChatViewLd(document, readLevel), ...embeddedViewLd(embeddedPageView.get())],
 				maxToolCalls: this.state.toolLimit,
+				contextLimit: this.state.contextLimit,
 				session: this.#conversation.state.session ?? undefined,
 				inReplyTo,
 			},

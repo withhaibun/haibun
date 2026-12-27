@@ -351,10 +351,10 @@ export class PageStripCorners implements ReactiveController {
 	#onViewDrawer = (event: Event): void => {
 		const drawer = (event as CustomEvent<TViewDrawerUpdate>).detail;
 		if (!drawer.shown) {
-			if (this.#viewDrawer?.owner === drawer.owner) this.close();
+			if (this.#viewDrawer?.from === drawer.from) this.close();
 			return;
 		}
-		if (this.#viewDrawer?.owner !== drawer.owner) this.#viewDrawer?.close();
+		if (this.#viewDrawer?.from !== drawer.from) this.#viewDrawer?.close();
 		this.#viewDrawer = drawer;
 		this.#open = CORNER.VIEW_SETTINGS;
 		this.#host.requestUpdate();

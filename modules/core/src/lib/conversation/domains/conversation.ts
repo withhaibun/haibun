@@ -23,6 +23,8 @@ export const ConversationModelSchema = z.looseObject({
 	capabilities: z.looseObject({ tools: z.boolean().optional(), thinking: z.boolean().optional() }).optional(),
 	/** Whether this is the standing default, the model that receives a call outside any turn. */
 	standing: z.boolean().optional(),
+	/** The tokens the model's window holds, where its provider or its profile states them. */
+	contextSize: z.number().int().positive().optional(),
 });
 export type TConversationModel = z.infer<typeof ConversationModelSchema>;
 
@@ -51,7 +53,9 @@ const SessionTurnSchema = z
 		),
 		unverified: z.array(z.string()).optional().describe("The handles an unverified turn's response states that its records don't hold."),
 		error: z.string().optional().describe("What the step failed with, where it failed."),
-		calls: z.array(CalledSchema).describe("The calls the turn's model made that ended, oldest first, each with whether it completed and its step record."),
+		calls: z
+			.array(CalledSchema)
+			.describe("The requests the turn sent its model's endpoint and the calls its model made, that ended, oldest first, each with whether it completed and its record."),
 	})
 	.strict();
 export type TSessionTurn = z.infer<typeof SessionTurnSchema>;
@@ -87,6 +91,8 @@ export const TurnEnvelopeSchema = z
 		viewLd: z.array(z.record(z.string(), z.unknown())),
 		/** The tool calls the turn may chain, within the most the server that runs it allows. */
 		maxToolCalls: z.number().int().min(0).optional(),
+		/** The most tokens of the model's window that a request of the turn and its response use, where the asker holds the turn to fewer than the window. */
+		contextLimit: z.number().int().positive().optional(),
 		/** The level the records sent with the turn are read at, at most. The turn reads them at the narrower of it and the level of its call, so it narrows and doesn't widen. */
 		readingAt: AccessLevelSchema.optional(),
 		session: z.string().optional().describe("Session"),

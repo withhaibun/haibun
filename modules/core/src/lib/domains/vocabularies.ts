@@ -444,6 +444,7 @@ export const TRACE_TERMS = {
 	premises: "hbn:premises",
 	premiseCount: "hbn:premiseCount",
 	bindings: "hbn:bindings",
+	request: "hbn:request",
 	machine: "hbn:machine",
 	conditions: "hbn:conditions",
 	stepCount: "hbn:stepCount",

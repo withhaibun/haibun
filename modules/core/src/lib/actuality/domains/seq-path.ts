@@ -284,6 +284,9 @@ export const SEQ_PATH_FIELD = {
 	params: "params",
 	/** The head of the text a call carried by a transport read back, where the step produced products. */
 	result: "result",
+	/** The request to another host that the activity sent, as JSON (`SentRequestSchema`). It is written only on the record of such a request, which
+	 *  calls no step. */
+	request: "request",
 	/** The agent the call is attributed to, where its caller states one: the model whose turn made the call. */
 	attributedTo: "attributedTo",
 	/** A level's digests as JSON text (digest.ts): the actuality's of each dependency root, and a scenario's of its declared lines. */
@@ -372,6 +375,7 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_FIELD.actualityLevel]: z.enum(ACTUALITY_LEVELS),
 	[SEQ_PATH_FIELD.params]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.result]: OPTIONAL_TEXT,
+	[SEQ_PATH_FIELD.request]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.attributedTo]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.digest]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.endedBy]: OPTIONAL_TEXT,
@@ -503,6 +507,7 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			[SEQ_PATH_FIELD.params]: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.json },
 			// The result is a text of its own, so it is a Body of its own kind beside the parameters.
 			[SEQ_PATH_FIELD.result]: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.plain, kind: SEQ_PATH_FIELD.result },
+			[SEQ_PATH_FIELD.request]: { rel: LinkRelations.CONTENT.rel, iri: TRACE_TERMS.request },
 			// C-DECISION: the agent is the id a deployment gives its model, whose type haibun doesn't know, so the field states an id that no edge links.
 			[SEQ_PATH_FIELD.attributedTo]: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.unlinkedId, maker: MAKER.source },
 			// Grouped-as, so the type offers the records of one state as a filter, such as the scenarios that declare the same lines.

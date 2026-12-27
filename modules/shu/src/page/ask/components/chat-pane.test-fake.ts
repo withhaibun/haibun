@@ -26,20 +26,22 @@ import { persistedTypeDefinition, stepsShown, type TDispatch } from "../../../te
 import type { TStatedContract } from "@haibun/core/lib/contract.js";
 import { nothing, render } from "lit";
 import { SHU_EVENT } from "../../../domains/elements.js";
-import type { TViewDrawerUpdate } from "../../controllers/view-drawer-controller.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import type { TViewDrawerUpdate, ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 /** Captures the settings a view sends to the drawer. The shared drawer's dismissal and ownership have separate cases. */
 export function captureViewDrawer(): { root: HTMLElement; dispose: () => void } {
 	const root = document.createElement("section");
-	let owner: HTMLElement | null = null;
+	let from: ViewDrawerController | null = null;
 	const update = (event: Event): void => {
 		const drawer = (event as CustomEvent<TViewDrawerUpdate>).detail;
 		if (!drawer.shown) {
-			if (drawer.owner === owner) render(nothing, root);
+			if (drawer.from === from) render(nothing, root);
 			return;
 		}
-		owner = drawer.owner;
+		from = drawer.from;
 		if (!root.isConnected) document.body.append(root);
 		render(drawer.content(), root);
 	};
@@ -51,6 +53,14 @@ export function captureViewDrawer(): { root: HTMLElement; dispose: () => void } 
 			root.remove();
 		},
 	};
+}
+
+/** Opens the agent in the shared drawer, by the symbol a reader presses in the input line. */
+export async function openAgent(pane: HTMLElement & { updateComplete: Promise<unknown> }): Promise<void> {
+	const toggle = pane.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["agent-settings"]));
+	if (!toggle) throw new Error("the ask pane doesn't show the symbol that opens the agent");
+	toggle.click();
+	await pane.updateComplete;
 }
 
 /** The consumer's stepper that offers the steps the pane calls. */

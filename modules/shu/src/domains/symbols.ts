@@ -51,7 +51,7 @@ export const SHU_SYMBOLS = {
 	annotation: { glyph: "\u270E\uFE0E", label: "annotation", title: "An annotation" },
 	// The conversation.
 	reader: { glyph: "🧘", label: "question", title: "The question, as the reader asked it" },
-	model: { glyph: "🤖", label: "response", title: "The model's response" },
+	agent: { glyph: "🤖", label: "agent", title: "The agent: the model it uses, the context it takes, and its limits" },
 	fork: { glyph: "⑂", label: "Fork and send", title: "Fork and send: sends it again at once, as a new branch" },
 	editAndFork: { glyph: "✍", label: "Edit and fork", title: "Edit and fork: change it, then send it as a new branch" },
 	// Lists, columns and the rail.
