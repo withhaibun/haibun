@@ -68,8 +68,9 @@ export function findFeatures(name: string, backgrounds: TFeatures): TFeatures {
 
 export const featureSplit = (content: string) => content.split("\n").map((a) => a.trim());
 
+/** The name of the feature of the file at `path` that states no name of its own: the path without its extension. */
+export const nameOfFeatureFile = (path: string): string => itemAt(path.split("."), 0);
+
 export function withName(base: string, path: string, content: string, kirejiLineMap?: Map<number, number>, featureName?: string) {
-	const s = path.split(".");
-	const name = featureName ?? itemAt(s, 0);
-	return { path, base, name, content, kirejiLineMap };
+	return { path, base, name: featureName ?? nameOfFeatureFile(path), content, kirejiLineMap };
 }

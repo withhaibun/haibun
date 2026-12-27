@@ -655,6 +655,8 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 			const id = featureTestId({ config, path, name });
 			const earlier = `${config}${FEATURE_TEST_SEPARATOR}${path}`;
 			const waypoint = waypointTestCase("Opened");
+			// A run that skipped a feature named its test case by its path.
+			const skipped = "/features/b.feature";
 			const types = [seqPathDomainDefinition, principalDomainDefinition, influenceDomainDefinition, ...TRACE_RECORD_DOMAINS];
 			const others = earlDomainDefinitions.filter(({ topology }) => topology?.persistedAs !== EARL_LABEL.testCase);
 			const quiet = () => undefined;
@@ -665,6 +667,7 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 			const testCase = { "@type": EARL_LABEL.testCase, ...at, accessLevel: Access.public };
 			await runEngineCopy(async () => {
 				await before.store.create({ ...testCase, id: earlier, name, kind: TEST_CASE_KIND.feature });
+				await before.store.create({ ...testCase, id: `${config}${FEATURE_TEST_SEPARATOR}${skipped}`, name: skipped, kind: TEST_CASE_KIND.feature });
 				await before.store.create({ ...testCase, id: waypoint.id, name: "Opened", kind: TEST_CASE_KIND.waypoint });
 				const links = { test: referenceTo(EARL_LABEL.testCase, earlier), assertedBy: referenceTo(EARL_LABEL.assertor, "assertor") };
 				await runAsInstance(() => before.store.create({ "@type": EARL_LABEL.assertion, id: "as-1", mode: EARL_MODE.automatic, ...at, accessLevel: Access.public, ...links }));
@@ -672,7 +675,8 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 			await before.close();
 			const { store, close } = await opens([...earlDomainDefinitions, ...types], updateContext(featureTests, quiet));
 			const cases = await readUpTo(store, { label: EARL_LABEL.testCase, accessLevel: AccessQuery.all }, PAGE_ROWS);
-			expect(cases.map((each) => each.id).sort()).toEqual([id, waypoint.id].sort());
+			const named = { [id]: name, [featureTestId({ config, path: skipped, name: "/features/b" })]: "/features/b", [waypoint.id]: "Opened" };
+			expect(Object.fromEntries(cases.map((each) => [each.id, each.name]))).toEqual(named);
 			expect(referencedNames((await recordOf(store, EARL_LABEL.assertion, "as-1", AccessQuery.all))?.test)).toEqual([{ label: EARL_LABEL.testCase, id }]);
 			expect(await renamedOf(store, { label: EARL_LABEL.testCase, id: earlier }, AccessQuery.all)).toEqual({ label: EARL_LABEL.testCase, id });
 			await close();
