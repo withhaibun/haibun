@@ -38,7 +38,8 @@ export async function inSavedReport<T>(path: string, act: (page: Page) => Promis
 				.map((frame) => frame.waitForLoadState()),
 		);
 		expect(thrown, "the errors the page threw").toEqual([]);
-		expect([...asked.values()], "what the report asked of a host or of the disk").toEqual([]);
+		const addresses = [...asked.values()];
+		expect(addresses, `what the report asked of a host or of the disk: ${addresses.join(", ")}`).toEqual([]);
 		return acted;
 	} finally {
 		await browser.close();
