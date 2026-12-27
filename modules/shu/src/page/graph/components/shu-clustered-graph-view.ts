@@ -108,9 +108,9 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** The class expression of each type whose sample the filter narrows to the records it selects (from <shu-graph-filter>). */
 	protected filterQueries: Record<string, string> = {};
 	/** What the next model the view pushes does to what is drawn: a filter change lays its records out again and frames them
-	 *  ("arrange"), or leaves the places and the camera where they are when the view holds them ("hold"). Every other change
-	 *  (a live batch, a cursor move, a reconnect's re-read) pushes with neither, which keeps the streamed-data path. */
-	private nextModelChange: "arrange" | "hold" | null = null;
+	 *  ("arrange"), or leaves the places and the camera where they are when the view holds them ("hold"). A live batch of types the
+	 *  view hides changes nothing drawn ("unshown"). Every other change (a live batch, a cursor move, a reconnect's re-read) pushes with none of them, which keeps the streamed-data path. */
+	private nextModelChange: "arrange" | "hold" | "unshown" | null = null;
 
 	/** Whether this view's reader keeps the places the layout holds and the camera the reader set when the filter changes.
 	 *  Only a view whose head offers the choice changes it; every other view lays the records out again, the default. */
@@ -217,7 +217,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		const change = this.nextModelChange;
 		this.nextModelChange = null;
 		if (change === "arrange") scene.arrangeModel(model);
-		else scene.setModel(model, change === "hold");
+		else scene.setModel(model, change);
 	}
 
 	/** Runs each time the view has rendered on the page, before it reads its snapshot: its scene and filter exist by then, so the scene
@@ -374,7 +374,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 					// toggleable graph elements, not a special case: they must stream in and render like any other type. The
 					// render→RPC→observe→render loop this once guarded against is gone: the overview now paints client-side
 					// (graphToSvg), so a repaint doesn't issue an RPC to re-observe. Frequent batches are coalesced by the paint debounce.
-					this.syncFromSnapshot();
+					this.#drawBatch(new Set(quads.map(({ namedGraph }) => namedGraph)));
 					const restated = changesTaskStates(this.taskStatesRead, quads, hasCatalog() ? catalog().concerns.persisted : {});
 					if (restated || behind.has(this.graphScope().snapshot)) this.snapshot.reread();
 				},
@@ -508,6 +508,15 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** Draw the scope's current snapshot, with the `extra` fields a caller sets beside it. */
 	protected syncFromSnapshot(extra?: Partial<TClusteredGraphState>): void {
 		this.#draw(currentSnapshot(this.graphScope().snapshot), extra);
+	}
+
+	/** Draws the scope's snapshot after a live batch of `types`. What the filter reported last is for the read it asked for, so the batch leaves it in place. */
+	#drawBatch(types: ReadonlySet<string>): void {
+		const reported = this.nextModelChange;
+		const hidden = new Set(this.hiddenGraphsFor(types));
+		this.nextModelChange = [...types].every((type) => hidden.has(type)) ? "unshown" : null;
+		this.syncFromSnapshot();
+		this.nextModelChange = reported;
 	}
 
 	/** Reveal a selected subject's bounded neighborhood (both directions, pinned), once per view lifetime. */

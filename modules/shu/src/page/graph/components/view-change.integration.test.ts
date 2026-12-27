@@ -12,6 +12,8 @@ import { LOCATION_QUADS, mountPolymorphicPage, type TMountedPage } from "../../.
 const HELD_FRAMES = 20;
 /** The first steps of a glide move a part by less than a picture states, and the library moves a mark in the frame after its record. */
 const FIRST_STEPS = 3;
+/** Frames of more than the 500 ms that data waits for the next before it is drawn. */
+const DATA_WAIT_FRAMES = 60;
 const VIEW_TAG = "shu-polymorphic-graph-view";
 /** The parts of the picture, each as a text that differs where it is drawn another way. */
 type TPicture = { records: string; world: string; camera: string };
@@ -152,8 +154,43 @@ test("a change chosen while the one before it glides leaves that glide whole, it
 	/** The frames in which `part` moves on from the frame before. */
 	const moves = (part: keyof TPicture): number[] => frames.flatMap(({ picture }, i) => (i > 0 && picture[part] !== frames[i - 1]?.picture[part] ? [i] : []));
 	const [records, world] = [moves("records"), moves("world")];
-	const apart = [...world.filter((i) => !records.includes(i)), ...records.filter((i) => !world.includes(i))];
-	expect(records.length).toBeGreaterThan(2);
-	expect(apart.length, `frames in which one moves without the other: ${apart.join(", ")}`).toBeLessThanOrEqual(4); // the first and the last frame of each glide, whose step rounds to nothing for one of them
+	// The first and the last steps of a glide round to nothing for the one or the other, so a frame in which one moves alone is beside one in which neither does.
+	const [moving, still] = [records.filter((i) => world.includes(i)), frames.flatMap((_, i) => (records.includes(i) || world.includes(i) ? [] : [i]))];
+	const apart = [...world.filter((i) => !records.includes(i)), ...records.filter((i) => !world.includes(i))].filter((i) => !still.some((at) => Math.abs(at - i) <= FIRST_STEPS));
+	expect(moving.length).toBeGreaterThan(2);
+	expect(apart, "frames of a glide in which one moves without the other").toEqual([]);
 	expect(mounted.errors()).toEqual([]);
+});
+
+test("data that arrives while the code of a chosen view is on its way is drawn with that view, and the picture stays as it is until then", { timeout: 110_000 }, async () => {
+	const fresh = await mountPolymorphicPage();
+	try {
+		await fresh.feed(LOCATION_QUADS);
+		await fresh.activate("toronto"); // a record opened ends the fitting of the picture
+		await fresh.select("toronto");
+		/** Where the record draws, from the middle of the canvas, which the globe's own lines above it make smaller. */
+		const drawn = async () => {
+			const [{ x, y }, box] = [await fresh.projection("toronto"), await fresh.canvasBox()];
+			return { x: x - box.x - box.w / 2, y: y - box.y - box.h / 2 };
+		};
+		const [before, read] = [await drawn(), await fresh.reading()];
+		const [asked, sent] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		await fresh.page.route("**/*.js", (route) => {
+			asked.resolve();
+			return sent.promise.then(() => route.continue());
+		});
+		await fresh.scene((scene, viewType) => scene.setConfig({ viewType }), VIEW.globe);
+		await asked.promise;
+		const late = LOCATION_QUADS.filter(({ subject }) => subject === "uncharted").map((quad) => ({ ...quad, subject: "late" }));
+		const fed = fresh.feed([...LOCATION_QUADS, ...late]);
+		await fresh.framesOver(DATA_WAIT_FRAMES);
+		expect((await fresh.reading()).map(({ id }) => id)).toEqual(read.map(({ id }) => id));
+		sent.resolve();
+		await fed;
+		const after = await drawn();
+		expect(Math.hypot(after.x - before.x, after.y - before.y), "the selected record keeps its place in the picture").toBeLessThan(1);
+		expect(fresh.errors()).toEqual([]);
+	} finally {
+		await fresh.close();
+	}
 });

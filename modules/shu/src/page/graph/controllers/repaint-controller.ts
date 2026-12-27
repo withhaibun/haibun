@@ -22,6 +22,8 @@ export type TRepaintDeps = {
 	busy: (changing: boolean) => void;
 	/** Whether the scene can draw data yet. */
 	canFeed: () => boolean;
+	/** Whether the code of the chosen view is on its way. Nothing is laid out until then, since the layout of a view follows from its code; what ends the wait schedules the layout. */
+	awaitsView: () => boolean;
 	/** Whether a tween or a drag owns the layout. */
 	layoutHeld: () => boolean;
 	/** The fingerprint of the scene's inputs. */
@@ -69,6 +71,8 @@ export type TFailedWork = { cause: unknown; again: () => void };
 
 export class RepaintController {
 	#dataTimer?: () => void;
+	/** Whether data that the queued repaint draws is of a type that the graph shows. */
+	#dataShown = false;
 	#layoutTimer?: () => void;
 	#arranging = false;
 	#modelHash?: number;
@@ -78,9 +82,10 @@ export class RepaintController {
 
 	constructor(private readonly deps: TRepaintDeps) {}
 
-	/** Whether a repaint or a relayout is scheduled, or places its nodes. */
+	/** Whether a repaint or a relayout is scheduled, or places its nodes. A repaint for data that the graph doesn't show leaves the picture as it is, so nothing waits for it: actuality's own records
+	 *  arrive for as long as it runs. */
 	get pending(): boolean {
-		return this.#placing || this.#dataTimer !== undefined || this.#layoutTimer !== undefined;
+		return this.#placing || this.#dataShown || this.#layoutTimer !== undefined;
 	}
 
 	/** Whether a layout change is chosen and not drawn yet, so the picture is still the one before it. A change whose placement failed stays so until the graph is laid out again. */
@@ -94,14 +99,11 @@ export class RepaintController {
 	}
 
 	/** New or removed streamed nodes: a short trailing coalesce so the newcomer shows promptly, with positions preserved. The
-	 *  schedule itself doesn't draw: the repaint draws when the visible model changed. */
-	scheduleData(): void {
-		if (this.#dataTimer !== undefined) return;
-		this.deps.busy(true);
-		this.#dataTimer = this.deps.clock.after(DATA_DEBOUNCE_MS, () => {
-			this.#dataTimer = undefined;
-			this.repaint();
-		});
+	 *  schedule itself doesn't draw: the repaint draws when the visible model changed. `shown` states whether the graph shows any of the data. */
+	scheduleData(shown = true): void {
+		if (shown && !this.#dataShown) this.deps.busy(true);
+		this.#dataShown ||= shown;
+		this.#dataTimer ??= this.deps.clock.after(DATA_DEBOUNCE_MS, () => this.flush());
 	}
 
 	/** A layout change (flatten, dag, group, type filter): a longer trailing coalesce so a burst of toggles collapses into one tween. */
@@ -119,14 +121,17 @@ export class RepaintController {
 	flush(): void {
 		this.#dataTimer?.();
 		this.#dataTimer = undefined;
-		this.repaint();
+		const shown = this.#dataShown;
+		this.#dataShown = false;
+		this.repaint(shown);
 	}
 
-	repaint(): void {
+	repaint(shown = true): void {
 		const d = this.deps;
 		// The scene boots asynchronously; a model set before it can draw data retries here until it can.
 		// A tween or an active drag owns the layout, so a merge waits: it would re-place under the drag and overwrite the dragged bar's z.
-		if (!d.canFeed() || d.layoutHeld() || this.#placing) return this.scheduleData();
+		if (!d.canFeed() || d.layoutHeld() || this.#placing) return this.scheduleData(shown);
+		if (d.awaitsView()) return;
 		// A layout change draws the data as it is by then.
 		if (this.#arranging) return this.#layoutTimer === undefined ? this.repaintLayout() : undefined;
 		// A batch that leaves the scene's inputs as they were doesn't build a model; a pending shape rebuild still feeds.
@@ -180,7 +185,7 @@ export class RepaintController {
 			this.#placing = false;
 		}
 		this.deps.laidOut();
-		if (stands === undefined || this.#layoutTimer === undefined) draw(settle);
+		if (stands === undefined || (this.#layoutTimer === undefined && !this.deps.awaitsView())) draw(settle);
 	}
 
 	/** A layout change: rebuild the model, solve the final layout apart from the page, then glide every surviving node from where it is to
@@ -188,6 +193,7 @@ export class RepaintController {
 	repaintLayout(): void {
 		const d = this.deps;
 		if (this.#placing) return this.scheduleLayout();
+		if (d.awaitsView()) return;
 		this.#arranging = false;
 		if (!d.canFeed()) return;
 		d.resetForLayout(); // a layout change moves everything: the parked positions and the link objects are stale

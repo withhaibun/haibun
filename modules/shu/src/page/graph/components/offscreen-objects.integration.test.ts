@@ -208,8 +208,13 @@ test.each(["setModel", "arrangeModel"] as const)(
 		const marked = mounted.page.evaluate(
 			({ tag, gone }) =>
 				new Promise<string[]>((resolve) => {
-					const { scene } = document.querySelector(tag) as unknown as { scene: { nodeMap: Map<string, unknown>; offscreenObjects: { shown?: { objects: ReadonlySet<string> } } } };
-					const look = (): void => (scene.nodeMap.has(gone) ? void requestAnimationFrame(look) : resolve([...(scene.offscreenObjects.shown?.objects ?? [])]));
+					const { scene } = document.querySelector(tag) as unknown as {
+						scene: { links: readonly { source: unknown; target: unknown }[]; offscreenObjects: { shown?: { objects: ReadonlySet<string> } } };
+					};
+					// The graph draws the record and its edges until it is given the ones without it.
+					const drawn = (): boolean =>
+						scene.links.some(({ source, target }) => [source, target].some((end) => (typeof end === "object" ? (end as { id: string }).id : end) === gone));
+					const look = (): void => (drawn() ? void requestAnimationFrame(look) : resolve([...(scene.offscreenObjects.shown?.objects ?? [])]));
 					look();
 				}),
 			{ tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, gone },

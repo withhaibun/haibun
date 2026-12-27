@@ -678,6 +678,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		reducedMotion: this.#parts.reducedMotion,
 		busy: (changing) => this.#reading?.busy(changing),
 		canFeed: () => this.canFeed,
+		awaitsView: () => this.#spatial.awaiting,
 		layoutHeld: () => this.#parts.tween.running || this.pick.drag.dragging,
 		inputHash: () => sceneDataHash(this.sceneData()),
 		rebuildPending: () => this.nodeRebuildPending,
@@ -766,12 +767,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	/** Replace the whole data slice and repaint via the streamed-data path (a trailing coalesce, positions preserved). A host
-	 *  whose reader holds the places and the camera through a filter change passes `holdsPlaces`, which keeps every record that
-	 *  has a place pinned and leaves the camera alone until a change the reader didn't hold arrives. */
-	setModel(model: GraphSceneModel, holdsPlaces = false): void {
-		this.holdsPlacesThroughChange = holdsPlaces;
+	 *  whose reader holds the places and the camera through a filter change states "hold", which keeps every record that
+	 *  has a place pinned and leaves the camera alone until a change the reader didn't hold arrives. "unshown" states that what changed is of types the graph doesn't show. */
+	setModel(model: GraphSceneModel, change: "hold" | "unshown" | null = null): void {
+		if (change !== "unshown") this.holdsPlacesThroughChange = change === "hold";
 		this.takeModel(model);
-		this.repainter.scheduleData();
+		this.repainter.scheduleData(change !== "unshown");
 	}
 
 	/** Replace the data slice and lay out what it selects, as a view change does: the same off-screen solve, then one glide

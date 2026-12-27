@@ -12,7 +12,9 @@ import { SHU_CONCERNS, SHU_TARGETS, type TShuConcern } from "../../../domains/co
 import { arriveAt, mounted, setupShuTest, stepsShown, storeFields, type TShuTestHandle, refusalsIn } from "../../../test/setup.js";
 import { catalogOf, declareRegistry } from "../../../test/catalog-fixture.js";
 import { READ_EARLIER } from "../../components/load-renders.js";
-import type { GraphSceneModel } from "../domains/scene-model.js";
+import { DEFAULT_MODEL, type GraphSceneModel } from "../domains/scene-model.js";
+import type { ShuGraphScene } from "./scene.js";
+import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { storedFields } from "../../controllers/setting-controller.js";
 import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
 import { selectWindow } from "../../controllers/page-window-controller.js";
@@ -55,6 +57,22 @@ class ReadsView extends ShuClusteredGraphView<typeof ReadsStateSchema> {
 	}
 }
 customElements.define("reads-view", ReadsView);
+/** A graph view whose scene keeps how it was given each model. */
+class DrawnView extends ReadsView {
+	readonly given: Array<"arrange" | "hold" | "unshown" | null> = [];
+	readonly #scene = {
+		setModel: (_: GraphSceneModel, change: "hold" | "unshown" | null) => void this.given.push(change),
+		arrangeModel: () => void this.given.push("arrange"),
+		setSelectedSubject: () => undefined,
+	};
+	protected override get scene(): ShuGraphScene {
+		return this.#scene as unknown as ShuGraphScene;
+	}
+	protected override buildSceneModel(): GraphSceneModel {
+		return DEFAULT_MODEL;
+	}
+}
+customElements.define("drawn-view", DrawnView);
 
 describe("graphHostOf", () => {
 	it("names the graph view nearest above an element, so a host doesn't take the scene of a presenter nested in it", () => {
@@ -94,11 +112,14 @@ describe("a graph view's reads", () => {
 	let refused: string | undefined;
 	let asked: Array<{ method: string; types: unknown; perTypeLimit: unknown; window: unknown }>;
 	let view: ReadsView;
+	/** What the site waits for before it returns a sample, where a case holds it. */
+	let sampled: Promise<void> | undefined;
 
 	beforeEach(async () => {
 		arriveAt("");
 		timeCursor.set(null);
 		refused = undefined;
+		sampled = undefined;
 		asked = [];
 		handle = setupShuTest({
 			dispatch: (method, params) => {
@@ -106,7 +127,8 @@ describe("a graph view's reads", () => {
 				if (method === stepOf(RECORD_READ).method) return REVEALED;
 				if (method === LIMITED_TO_METHOD) return { edges: [], ...counted(0) };
 				if (refused === method) throw new Error(`${method} is refused`);
-				return { quads: [email("a"), email("b")], clusters: [cluster], taskStates: { tasks: [] } };
+				const sample = { quads: [email("a"), email("b")], clusters: [cluster], taskStates: { tasks: [] } };
+				return sampled === undefined ? sample : sampled.then(() => sample);
 			},
 		});
 		declares(CLUSTERED_READ, QUERY, RECORD_READ);
@@ -127,6 +149,27 @@ describe("a graph view's reads", () => {
 		await vi.waitFor(() => expect(opened.subjects).toEqual(["a", "b"]));
 		expect(asked.at(-1)?.perTypeLimit).toBe(DEFAULT_PER_TYPE_LIMIT);
 		expect(storedFields(SHU_TAG.GRAPH_FILTER, "")).toBeUndefined();
+	});
+
+	it("gives its scene a live batch as unshown where the view hides each of its types, and leaves what the filter reported to the read it asked for", async () => {
+		const drawn = await mounted(document.createElement("drawn-view") as DrawnView);
+		await vi.waitFor(() => expect(drawn.subjects).toEqual(["a", "b"]));
+		const held = Promise.withResolvers<void>();
+		sampled = held.promise;
+		drawn.dispatchEvent(
+			new CustomEvent(SHU_EVENT.GRAPH_FILTER_CHANGE, { detail: { overrides: { Memo: false, Spam: false }, hiddenPredicates: [], perTypeLimit: 50, queries: {} } }),
+		);
+		const givenAfter = async (...types: string[]) => {
+			const before = drawn.given.length;
+			const quads = types.map((namedGraph) => ({ ...email(`late-${namedGraph}`), namedGraph }));
+			handle.emit(quadObservation(`q-${types.join("-")}`, 1, quads));
+			await vi.waitFor(() => expect(drawn.given.length).toBeGreaterThan(before));
+			return drawn.given.slice(before);
+		};
+		expect(await givenAfter("Memo")).toEqual(["unshown"]);
+		expect(await givenAfter("Memo", "Email")).toEqual([null]);
+		held.resolve();
+		await vi.waitFor(() => expect(drawn.given.at(-1)).toBe("arrange"));
 	});
 
 	it("names no type as the view opens, and the types it shows after that", async () => {

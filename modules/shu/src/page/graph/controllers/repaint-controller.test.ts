@@ -20,6 +20,7 @@ function repaintOf(patch: Partial<TRepaintDeps> = {}) {
 		reducedMotion: () => false,
 		busy: (changing) => void log.push(`busy:${changing}`),
 		canFeed: () => true,
+		awaitsView: () => false,
 		layoutHeld: () => false,
 		inputHash: () => input,
 		rebuildPending: () => rebuild,
@@ -65,6 +66,19 @@ describe("RepaintController", () => {
 		await placed();
 		expect(ctl.pending).toBe(false);
 		expect(log).toContain("draw");
+	});
+
+	it("states itself pending for data that the graph shows alone, and repaints for all of it", () => {
+		const { ctl, log, timers } = repaintOf({ canFeed: () => false });
+		ctl.scheduleData(false);
+		expect([ctl.pending, log, timers.length]).toEqual([false, [], 1]);
+		timers[0]?.();
+		expect([ctl.pending, timers.length], "a repaint that waits is still for data the graph doesn't show").toEqual([false, 2]);
+		ctl.scheduleData();
+		ctl.scheduleData(false);
+		expect([ctl.pending, log, timers.length]).toEqual([true, ["busy:true"], 2]);
+		timers[1]?.();
+		expect([ctl.pending, timers.length]).toEqual([true, 3]);
 	});
 
 	it("places the first feed from scratch and later feeds damped", async () => {
@@ -168,6 +182,25 @@ describe("RepaintController", () => {
 		ctl.repaint();
 		await placed();
 		expect([ctl.arranging, log.includes("begins"), log.includes("tween")]).toEqual([false, true, true]);
+	});
+
+	it("lays nothing out while the code of the chosen view is on its way, neither data, nor a change, nor a change placed before that view was chosen", async () => {
+		let awaits = true;
+		const { ctl, log, timers } = repaintOf({ awaitsView: () => awaits });
+		ctl.repaint();
+		ctl.repaintLayout();
+		await placed();
+		expect(log).toEqual([]);
+		awaits = false;
+		ctl.repaintLayout();
+		awaits = true;
+		await placed();
+		expect([ctl.arranging, log.includes("begins"), log.includes("draw")]).toEqual([true, false, false]);
+		awaits = false;
+		ctl.scheduleLayout();
+		timers.at(-1)?.();
+		await placed();
+		expect([ctl.arranging, log.includes("begins"), log.includes("draw")]).toEqual([false, true, true]);
 	});
 
 	it("doesn't solve a layout for an empty model, and the repaint after it still feeds", async () => {

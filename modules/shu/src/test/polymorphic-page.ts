@@ -491,7 +491,7 @@ export async function mountPolymorphicPage({ external = false, column = false, b
 	const click = (at: TPixel): Promise<string | null> => openedPane(() => page.mouse.click(at.x, at.y));
 	const activate = (id: string): Promise<string | null> =>
 		openedPane(async () => {
-			await page.evaluate(({ nid, at }) => document.querySelector<HTMLElement>(`${at.view} ${at.reading} [data-node-id="${nid}"]`)?.focus(), { nid: id, at: IN_PAGE });
+			await page.evaluate(({ nid, at }) => document.querySelector<HTMLElement>(`${at.view} ${at.reading} ol > li > [data-node-id="${nid}"]`)?.focus(), { nid: id, at: IN_PAGE });
 			await page.keyboard.press("Enter");
 		});
 	const canvasBox = () =>
@@ -534,7 +534,7 @@ export async function mountPolymorphicPage({ external = false, column = false, b
 		async select(id) {
 			await page.evaluate(`(${String(sceneIn)})(${JSON.stringify(IN_PAGE.view)}).setSelectedSubject(${JSON.stringify(id)})`);
 			await page.waitForFunction(
-				({ nid, at }) => document.querySelector(`${at.view} ${at.reading} [data-node-id="${nid}"]`)?.getAttribute("aria-current") === "true",
+				({ nid, at }) => document.querySelector(`${at.view} ${at.reading} ol > li > [data-node-id="${nid}"]`)?.getAttribute("aria-current") === "true",
 				{ nid: id, at: IN_PAGE },
 				{ timeout: 10_000 },
 			);
