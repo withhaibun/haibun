@@ -17,9 +17,12 @@ import {
 	IMPORTS_THE_NAMESPACE,
 	LOADS_AT_RUN_TIME,
 	NAMES_A_REFUSED_MEMBER,
+	ownedNameFindings,
 	packageSurfaceFindings,
+	privateKeysMadeIn,
 	RE_EXPORTS,
 	type TPackageSurfaces,
+	USES_AN_OWNED_NAME,
 	WRITES_A_REFUSED_OPTION,
 } from "./package-surfaces.js";
 
@@ -41,6 +44,27 @@ const SURFACES: TPackageSurfaces = {
 /** The findings of one file of `source` at `path`, each as its finding's text. */
 const findingsOf = (path: string, source: string): string[] =>
 	packageSurfaceFindings(new Map([[path, ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)]]), SURFACES).map(({ finding }) => finding);
+
+describe("a name that files own", () => {
+	const why = "which makes a private key";
+	const usedIn = (path: string, source: string) =>
+		ownedNameFindings(new Map([[path, ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)]]), privateKeysMadeIn([ADAPTER], why)).map(({ finding }) => finding);
+
+	it.each([
+		"await crypto.subtle.generateKey(P256, true, []);",
+		'await crypto.subtle["generateKey"](P256, true, []);',
+		"const { generateKey } = crypto.subtle;",
+		"const { generateKey: make } = crypto.subtle;",
+		'import { generateKey as make } from "node:crypto";',
+	])("is used by its owners alone: %s", (source) => {
+		expect(usedIn(ADAPTER, source)).toEqual([]);
+		expect(usedIn(PIPELINE, source)).toEqual([`${USES_AN_OWNED_NAME}: generateKey, ${why}`]);
+	});
+
+	it("may be declared and imported as a type by any file", () => {
+		expect(usedIn(PIPELINE, 'import type { generateKey } from "node:crypto";\ninterface IMaker { generateKey(): void }\n')).toEqual([]);
+	});
+});
 
 describe("a closed package's surface", () => {
 	it("holds an importer to the values its surface lists, and allows a type from any file", () => {

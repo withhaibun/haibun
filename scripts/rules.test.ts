@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { join, relative } from "node:path";
 import { describeRepositoryRules } from "@haibun/core/lib/test/repository-rules.js";
+import { privateKeysMadeIn } from "@haibun/core/lib/test/package-surfaces.js";
 import { sourceDirectoryOf, typescriptFiles, workspacePackages } from "@haibun/core/lib/test/repository-files.js";
 import { fileSystem } from "@haibun/cli/adapters/processes.js";
 import { suiteConfigFiles } from "@haibun/cli/pipelines/suite.js";
@@ -53,6 +54,10 @@ describeRepositoryRules({
 		"TestRunnerStepper.runTest": "matching names the features a test run runs, a selection of its input",
 		"WebPlaywright.requestsMatching": "matching names the requests a route writes their state for",
 	},
+	ownedNames: privateKeysMadeIn(
+		["modules/shu/src/page/authority/adapters/key-store.ts", "modules/core/src/lib/test/store-update-conformance.ts"],
+		"which makes a private key. A page's key is made in its key store, where it can't be exported, and an instance's by the module that holds its keys",
+	),
 	// The telemetry exporters send through the exit for their endpoint, which the one adapter opens, and the monitor starts spans and log
 	// records through the API alone, so an event it doesn't export reaches no exporter.
 	packageSurfaces: {

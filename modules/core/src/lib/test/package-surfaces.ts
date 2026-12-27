@@ -115,6 +115,37 @@ export function packageSurfaceFindings(sources: TSources, surfaces: TPackageSurf
 	});
 }
 
+/** Each name that the files it lists alone use, with why, such as a store's operation that one module checks a call before. */
+export type TOwnedNames = Readonly<Record<string, { readonly files: readonly string[]; readonly why: string }>>;
+export const USES_AN_OWNED_NAME = "uses a name that other files own";
+
+/** The functions of WebCrypto and of Node's crypto that make or read a private key. */
+const PRIVATE_KEY_MAKERS = ["generateKey", "generateKeyPair", "generateKeyPairSync", "createPrivateKey", "createECDH", "createDiffieHellman"];
+/** The names by which a process makes a private key, which `files` alone use, for the reason `why`. */
+export const privateKeysMadeIn = (files: readonly string[], why: string): TOwnedNames => Object.fromEntries(PRIVATE_KEY_MAKERS.map((name) => [name, { files, why }]));
+
+/** The name that `node` takes of a value: a member it reads, by a dot, a string or a destructuring, or a value it imports, under whatever name. */
+function nameTaken(node: ts.Node): string | undefined {
+	if (ts.isPropertyAccessExpression(node)) return nameOf(node.name);
+	if (ts.isElementAccessExpression(node)) return nameOf(node.argumentExpression);
+	if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+		const name = node.propertyName ?? node.name;
+		return ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name) ? undefined : nameOf(name);
+	}
+	return ts.isImportSpecifier(node) && !node.isTypeOnly && !node.parent.parent.isTypeOnly ? (node.propertyName ?? node.name).text : undefined;
+}
+
+/** Each use in `sources` of a name that `owned` gives to other files. A parser reads a name without the type of its receiver, so an owned name is one that nothing else has. */
+export function ownedNameFindings(sources: TSources, owned: TOwnedNames): TFound[] {
+	return [...sources].flatMap(([file, source]) =>
+		nodesOf(source).flatMap((node): TFound[] => {
+			const name = nameTaken(node);
+			const owner = name === undefined || !Object.hasOwn(owned, name) ? undefined : owned[name];
+			return owner === undefined || owner.files.includes(file) ? [] : [{ file, finding: `${USES_AN_OWNED_NAME}: ${name}, ${owner.why}`, line: lineOf(node) }];
+		}),
+	);
+}
+
 /** The functions through which a connection leaves the process: the gate refuses one opened outside them. */
 export const EXIT_FUNCTIONS: ReadonlySet<string> = new Set([egress.name, endpointFetch.name, statedFetch.name]);
 /** Each file that imports an exit function, with the statement of what bounds what it sends. */

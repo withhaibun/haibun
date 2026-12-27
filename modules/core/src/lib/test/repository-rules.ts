@@ -33,10 +33,12 @@ import {
 	exitFindings,
 	ioAdaptersIn,
 	ioPrimitiveFindings,
+	ownedNameFindings,
 	packageSurfaceFindings,
 	shellCommandFindings,
 	unstatedEnvFindings,
 	type TExits,
+	type TOwnedNames,
 	type TPackageSurfaces,
 } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
@@ -148,6 +150,8 @@ export type TRepositoryRules = {
 	/** Each package whose surface the repository closes: the files that import it, the values they import, and the members and options
 	 *  they don't name, such as a library's own HTTP client beside the path the repository guards. */
 	packageSurfaces?: TPackageSurfaces;
+	/** Each name that the files it lists alone use, such as the functions that make a private key, or a store's operation that one module checks a call before. */
+	ownedNames: TOwnedNames;
 	/** Each source file that opens a connection through an exit, `egress` or `endpointFetch`, with what bounds what it sends: the level of the
 	 *  records it carries, or that it carries none. The gate holds an exit to its address, and this states what goes to it. */
 	exits: TExits;
@@ -265,6 +269,9 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				it("uses each closed package in the files and through the values its surface names, and refuses each member and option its surface refuses", () => {
 					expect(described(packageSurfaceFindings(sources, packageSurfaces)), "use the package through a value its surface lists, in a file it names").toEqual([]);
 				});
+			it("uses each owned name, such as a function that makes a private key, only in the files that own it", () => {
+				expect(described(ownedNameFindings(sources, rules.ownedNames)), "reach what the name does through a file that owns it").toEqual([]);
+			});
 			it("uses each I/O primitive only in the adapters that hold it, which only shrink, apart from what io-primitives.baseline.json records (review C3, C7, C10)", async () => {
 				const baselineFile = baseline("io-primitives");
 				const holders = existsSync(baselineFile) ? ioAdaptersIn(readBaseline(baselineFile)) : "";
