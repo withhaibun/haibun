@@ -164,7 +164,9 @@ const CallContextSchema = z
 		/** The signed request the call arrived as, which the request-verification boundary verified and states (`verifiedCallerAt`). An
 		 *  attestation the call writes stores it as its proof. */
 		signedRequest: SignedRequestSchema.optional(),
-		/** Set where the call runs text that another party wrote, as a saved declaration's lines are (`runAnothersText`): the call holds what it may do, and is not the instance's own work. */
+		/** Set where the call runs text that another party wrote, as a saved declaration's lines are (`runAnothersText`): the call holds what it may do and is nobody's own act, so nothing in it signs
+		 *  as a party but under a delegation of the action, and no request of it is signed as this instance. A line that `holding only` narrows holds less too, and is its feature's own text, so its requests are
+		 *  this instance's. */
 		anothersText: z.literal(true).optional(),
 		/** The controller of the held key each request the call sends to another host is signed with (`runSigningAs`). */
 		signer: z.string().min(1).optional(),
@@ -387,13 +389,21 @@ export const mountedStore = (): TRequestFor => ({ [MOUNTED]: true });
 export const UNSIGNED_OUTSIDE_CALL_REFUSAL =
 	"a step on another host can run for a caller only when the caller has delegated to this instance, and this call isn't signed, so no caller's key is proven. Sign the call";
 
+/** The refusal of a request that saved lines send to another host where this instance runs them, which says how to name who signs it. */
+export const ANOTHERS_REQUEST_REFUSAL =
+	"a saved line's request to another host isn't signed as this instance, since whoever saved the line wrote it. Run the saved waypoint within `signing as` the party whose key signs the request, or state the line in the feature";
+
 /** The act of the call in progress, for a request that it sends: the agent's whose turn it is, the key that a statement named, whose party the call was found to act as (`runSigningAs`), the caller from
  *  outside whose call it is, or this instance's own, a statement that holds fewer actions among it, whose steps each require their action here first. Throws for a caller from outside that didn't prove a key, since it can't have delegated to a key of this instance. */
 export function requestInCall(): TRequestFor {
 	const call = inCall();
 	const agent = attributedAgentOf(call);
 	if (agent !== undefined) return { agent, signer: call?.signer };
-	if (call?.signer !== undefined || call?.outside !== true) return { signer: call?.signer };
+	if (call?.signer !== undefined) return { signer: call.signer };
+	if (call?.outside !== true) {
+		if (isAnothersText(call)) throw new RefusedCall({ error: ANOTHERS_REQUEST_REFUSAL, verdict: VERDICT.unknown });
+		return { signer: undefined };
+	}
 	if (call.principal === undefined) throw new RefusedCall({ error: UNSIGNED_OUTSIDE_CALL_REFUSAL, verdict: VERDICT.unknown });
 	return { delegator: call.principal };
 }

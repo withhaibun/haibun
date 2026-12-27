@@ -24,7 +24,7 @@ import type { TWorld } from "../actuality/domains/world.js";
 import { CausedRefusal, PROVE_KEY, requestRemedy } from "../transport/domains/rpc-wire.js";
 import { capabilityAllows } from "./actions.js";
 import type { TDelegatedBy, TPartyAction } from "./authority-types.js";
-import { attributedAgentOf, callInForce, inCall, isOwnWork, isServedHere, runInCall, runReadingAsTheInstance, type TCallContext } from "./capability-context.js";
+import { attributedAgentOf, callInForce, inCall, isAnothersText, isOwnWork, isServedHere, runInCall, runReadingAsTheInstance, type TCallContext } from "./capability-context.js";
 import { signerFieldsOf } from "./domain-topology.js";
 import { persistedDomainOf } from "./domains.js";
 import { activeSitePrincipal } from "./host-id.js";
@@ -94,8 +94,10 @@ async function actsAs(world: TPartyWorld, call: TCallContext | undefined, { did,
 	if (rests !== undefined && (await heldAuthority(runtime, `acting as ${did}`).lapsed(rests)) !== undefined) return undefined;
 	// C-DECISION: the quorum approved the exact call of a granted change request, so that call acts as this instance's own identity for the actions it was granted, whoever carries it out. A turn that it
 	// opens states no grant (`attributedCall`).
-	if (call?.invokedBy?.actions.some((granted) => granted === action) && did === activeSitePrincipal({ runtime })) return true;
-	if (attributedAgentOf(call) === undefined && (call?.principal === did || (isOwnWork(call) && did === activeSitePrincipal({ runtime })))) return true;
+	const isInstance = () => did === activeSitePrincipal({ runtime });
+	if (call?.invokedBy?.actions.some((granted) => granted === action) && isInstance()) return true;
+	// The call acts as itself where the text is its own. Another's text, a model's or a saved line's, acts as a party only under a delegation of the action.
+	if (!isAnothersText(call) && (call?.principal === did || (isOwnWork(call) && isInstance()))) return true;
 	if (action !== undefined && call !== undefined && isDelegated(call) && holdsOver(world, call, did, action)) return true;
 	const stated = isStatement(call);
 	if (action === undefined && !stated) return undefined;

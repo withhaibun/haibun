@@ -23,6 +23,7 @@ import {
 	nestedOf,
 	REQUEST_CALL,
 	runAsInstance,
+	runAnothersText,
 	runAuthorizedWith,
 	runInCall,
 	runInvoked,
@@ -240,6 +241,17 @@ describe("the party a call acts as", () => {
 		for (const call of [byFeature, turn(personCall(WREN, [ISSUE])), turn(callerAt({ held: [ISSUE], principal: DELEGATE }))])
 			expect(await runInCall(call, () => refusedOf(actingParty(world, asked)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, holder: MODEL } });
 		expect(await runInCall(byFeature, async () => await actingParty(worldWhere(new Set([MODEL])), asked))).toBe(WREN);
+	});
+
+	it("is one for text that another party wrote, such as a saved line, only under a delegation of the action, whoever runs it", async () => {
+		const world = worldWhere(new Set([DELEGATE]));
+		const running = (call: TCallContext, party: TPartyAction = asked) => runInCall(call, () => runAnothersText([ISSUE], () => refusedOf(actingParty(world, party))));
+		const byFeature = itself(() => inCall() as TCallContext);
+		const refused = { refused: { cause: REFUSAL_CAUSE.unheld } };
+		expect(await running(byFeature), "a feature").toMatchObject(refused);
+		expect(await running(byFeature, { did: INSTANCE, action: ISSUE }), "a feature, as this instance's own identity").toMatchObject(refused);
+		expect(await running(callerAt({ held: [ISSUE], principal: WREN })), "the party itself").toMatchObject(refused);
+		expect(await running(callerAt({ held: [ISSUE], principal: DELEGATE })), "a key that the party delegated the action to").toBeUndefined();
 	});
 
 	it("refuses a party that doesn't exist in the words that refuse one whose key is held", async () => {

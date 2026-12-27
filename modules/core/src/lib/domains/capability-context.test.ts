@@ -28,6 +28,7 @@ import {
 	turnTaken,
 	writeBound,
 	requestInCall,
+	ANOTHERS_REQUEST_REFUSAL,
 	inCall,
 	inStep,
 	mayRun,
@@ -545,12 +546,15 @@ describe("actuality acting as itself", () => {
 		return expect(within).resolves.toEqual([false, false]);
 	});
 
-	it("does none of its own work in text that another party wrote, in a statement, a step beneath it or a tick that it started", async () => {
+	it("does none of its own work in text that another party wrote, in a statement, a step beneath it or a tick that it started, and signs no request of it", async () => {
 		const own = { held: RUN_AUTHORITY, callerKind: CALLER_KIND.instance };
 		for (const call of [undefined, own, nestedOf(own), startedCall(own, [readAction(Access.public)])]) {
 			const within = <T>(read: () => T) => runInCall(call ?? own, () => runAnothersText([readAction(Access.public)], async () => read()));
 			expect(await within(() => [isOwnWork(inCall()), isOwnWork(nestedOf(inCall()))])).toEqual([false, false]);
+			await expect(within(requestInCall)).rejects.toThrow(ANOTHERS_REQUEST_REFUSAL);
 		}
+		expect(runInCall({ ...own, anothersText: true, signer: "did:b" }, requestInCall), "a statement around it that names a key").toEqual({ signer: "did:b" });
+		expect(runInCall({ ...callerAt({ held: ["*"], principal: "did:a" }), anothersText: true }, requestInCall), "under the caller's own delegation").toEqual({ delegator: "did:a" });
 	});
 
 	it("presents its own delegation elsewhere, and an outside caller presents only its own delegation to the instance's key", () => {
