@@ -8,7 +8,7 @@
  */
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
-import { controlState, descriptionOf, labelledAs } from "./accessible-attributes.js";
+import { controlState } from "./accessible-attributes.js";
 import { html, css, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
@@ -17,7 +17,7 @@ import { RecordStepsStateSchema } from "../../domains/schemas.js";
 import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
-import { lockTpl } from "./held.js";
+import { stepControl } from "./step-control.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
@@ -88,7 +88,6 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			.record-step-btn:hover { background: var(--shu-bg-hover); }
 			.record-step-btn.act { border-color: var(--shu-accent); font-weight: 500; }
 			.record-step-btn.active { ${unsafeCSS(SHU_SOFT_SELECTION_CSS)} }
-			.lock-mark { font-size: var(--shu-font-xs); }
 			.record-steps-bar > .shu-disclosure { border: 0; padding: 0; margin: 0; }
 			.record-steps-bar > .shu-disclosure[open] { flex-basis: 100%; }
 			.more-popup { display: flex; flex-direction: column; gap: var(--shu-space-1); padding-block-start: var(--shu-space-2); }
@@ -166,17 +165,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	/** The record's steps as its column offers them: each by the link it follows where it follows one, else by its step. */
 	offers(): TColumnAction[] {
 		return this.#steps().map((step) => {
-			const offered = this.#offered.offer(step);
 			const stepKey = normalizeStepKey(step.method);
 			const concern = step.rel === undefined ? pageConcern("record-step", stepKey) : pageConcern("entity-offer", step.rel);
-			return {
-				concern,
-				label: this.#labelOf(step),
-				title: offered.titled(step.summary),
-				asks: step.asks,
-				locked: offered.lacks !== undefined,
-				press: () => offered.press(() => this.#choose(step)),
-			};
+			return { concern, label: this.#labelOf(step), title: step.summary, asks: step.asks, offered: this.#offered.offer(step), act: () => this.#choose(step) };
 		});
 	}
 
@@ -212,10 +203,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	}
 
 	#renderStepButton(step: TRecordStep): TemplateResult {
-		const offered = this.#offered.offer(step);
 		const key = stepKeyOf(step);
 		const active = this.#shown.activeStep === key;
-		const tooltip = offered.titled(step.summary);
 		const normalized = normalizeStepKey(key);
 		return html`
 			<button
@@ -225,12 +214,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				data-concern-key=${normalized}
 				data-step=${normalized}
 				${controlState(ARIA_PARTS.busy, this.#runs(key))}
-				title=${tooltip}
-				${labelledAs(this.#labelOf(step))}
-				${descriptionOf(tooltip)}
-				@click=${() => offered.press(() => this.#choose(step))}
+				${stepControl(this.#offered.offer(step), { title: step.summary }, () => this.#choose(step))}
 			>
-				${lockTpl(offered)}
 				<span class="btn-text">${this.#labelOf(step)}</span>
 			</button>
 		`;

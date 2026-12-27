@@ -3,7 +3,7 @@
  * requests, where a view reads data through a controller it holds. A consumer's test imports the scan with its own
  * directories and its own list of views that may only shrink, so each repository holds its views to one rule. A narrower part of the rule holds for
  * every view, shu's own among them: a view doesn't import what calls a step by its name, or resolves one, since a control takes its step from
- * `OfferedSteps`, which states the step to the pane and locks the control where the page lacks its action.
+ * `OfferedSteps`, which states the step to the pane, and draws the control through `stepControl`, which locks it where the page lacks its action.
  *
  * The scan matches imports. A view reaches a primitive only by importing it, and an import match finds an alias or a
  * wrapped reference without matching a note or a string that names one. The request modules also export helpers a
@@ -55,6 +55,11 @@ function importsOneOf(source: string, named: ReadonlySet<string>): boolean {
 
 /** Whether the view `source` calls a step by its name, or resolves one, apart from the steps `OfferedSteps` offers it. */
 export const callsByName = (source: string): boolean => importsOneOf(source, CALLS_BY_NAME);
+
+/** Whether the view `source` draws a control for a step in a way of its own: it presses an offered step or writes the title of a locked one, or it takes steps from
+ *  `OfferedSteps` and hands none to `stepControl` or to a part that draws its control through it, as `offered`. */
+export const drawsItsOwnControl = (source: string): boolean =>
+	/\.press\(|\blockedStepTitle\b/.test(source) || (/\bnew OfferedSteps\(/.test(source) && !/\bstepControl\(|\boffered\b[:,]/.test(source));
 
 /** Returns each directory under `root` that one of `names` names. */
 export function viewDirectories(root: string, names: readonly string[]): string[] {

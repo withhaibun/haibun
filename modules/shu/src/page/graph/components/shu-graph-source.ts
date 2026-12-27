@@ -27,7 +27,7 @@ import { LoadController } from "../../controllers/load-controller.js";
 import { catalog } from "../../controllers/catalog-controller.js";
 import { recordEvidenceRead, recordRead } from "../../controllers/read-controller.js";
 import { OfferedSteps } from "../../controllers/pane-access-controller.js";
-import { lockTpl } from "../../components/held.js";
+import { stepControl } from "../../components/step-control.js";
 import { evaluateClaim, evaluationSteps, presentedAxioms, recordedDerivation, requirementDerivation, viewAxioms, type TEvaluated } from "../controllers/axioms-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
 import { refusalAmong } from "../../domains/refusal.js";
@@ -54,7 +54,7 @@ import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js"
 import { passageTpl } from "../../components/passage-link.js";
 import type { TEvidence } from "../../domains/claims.js";
 import { loadTpl, refusalTpl } from "../../components/load-renders.js";
-import { GivenAxiomsSchema, SOURCE_FORMATS, SOURCE_FORMAT_IDS, sourceFormat, type TGivenAxioms, type TPaneAxioms, type TSourceFormat } from "../domains/sources.js";
+import { AXIOMS_FORMAT, GivenAxiomsSchema, type TGivenAxioms, type TPaneAxioms } from "../domains/sources.js";
 import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "../derivations/source-lines.js";
 import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
 import { stateBadgeTpl } from "../../components/state-badge.js";
@@ -69,9 +69,7 @@ import type { TGraphEdgeChosen } from "../domains/graph-types.js";
 import { AnnounceController } from "../../controllers/announce-controller.js";
 import { POLITENESS } from "../../../domains/announcement.js";
 import type { TCopied } from "../../ports.js";
-import { optionTpl } from "../../components/option.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
-import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** What a call of a derivation states where its record holds no verdict, as of a call whose proof didn't end. */
 export const NO_CALL_VERDICT = "no verdict recorded";
@@ -85,8 +83,8 @@ export type TGraphSourcePane = z.input<typeof GraphSourcePaneSchema>;
 /** What a pane that has no axioms to show says in place of them. */
 export const NO_AXIOMS_SHOWN = "This pane has no axioms to show yet.";
 
-/** The source format a reader chose, and the frames whose reason a claim didn't hold they keep open. */
-const GraphSourceStateSchema = z.object({ format: z.enum(SOURCE_FORMAT_IDS), openReasons: z.array(z.string()) });
+/** The frames whose reason a claim didn't hold they keep open. */
+const GraphSourceStateSchema = z.object({ openReasons: z.array(z.string()) });
 
 /** What a line states while its claim is evaluated. */
 const EVALUATING = "Evaluating the claim";
@@ -122,7 +120,7 @@ async function passagesOf({ persistedAs, id }: TFactRecord): Promise<TCallOutcom
 }
 
 class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
-	static persistFields = ["format", "openReasons"] as const;
+	static persistFields = ["openReasons"] as const;
 
 	/** The axioms a reader reads, as the pane holds them now. */
 	summarizeForContext(): TLinkedData | null {
@@ -148,7 +146,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			if (presented !== undefined) return await presentedAxioms(presented, signal);
 			const view = this.#axioms.page?.graphView;
 			if (view === undefined) throw new Error("the axioms pane has nothing to read again: it was given neither a graph view nor a view's records");
-			return await viewAxioms(view, sourceFormat(this.state.format), signal);
+			return await viewAxioms(view, signal);
 		},
 		(read) => {
 			if (!read.ok || (this.#step === undefined && this.#requirement === undefined)) return;
@@ -182,11 +180,11 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	#moved = false;
 	readonly #subject = new SubjectController(this, (record) => this.follow(record === null ? undefined : record.id, this.#axioms.page));
 
-	/** The steps the pane's controls call: those that evaluate a line's claim, and each format's. */
+	/** The steps the pane's controls call: those that evaluate a line's claim. */
 	readonly #offered = new OfferedSteps(this, () => this.pane);
 
 	constructor() {
-		super(GraphSourceStateSchema, { format: SOURCE_FORMATS[0].id, openReasons: [] });
+		super(GraphSourceStateSchema, { openReasons: [] });
 	}
 
 	override copied(): Promise<TCopied | null> {
@@ -289,7 +287,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	];
 
 	override render(): TemplateResult {
-		return loadTpl(this.#axioms, html`Reading the graph as ${sourceFormat(this.state.format).label}`, (axioms) => this.renderAxioms(axioms), {
+		return loadTpl(this.#axioms, html`Reading the graph as ${AXIOMS_FORMAT.label}`, (axioms) => this.renderAxioms(axioms), {
 			// U-DECISION: an empty source pane states its state and links the step that reads a view's axioms, in place of a sentence
 			// that names the step as code.
 			pending: () =>
@@ -301,11 +299,9 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	}
 
 	private renderAxioms(axioms: TPaneAxioms): TemplateResult {
-		const format = sourceFormat(this.state.format);
 		const line = this.#line;
-		const file = `graph.${format.extension}`;
+		const file = `graph.${AXIOMS_FORMAT.extension}`;
 		return html`<div class="head bounded-head">
-				${axioms.graphView === undefined ? nothing : this.renderFormats(format.id)}
 				<span>${summaryOf(axioms.summary)}</span>
 				<span class="status">${this.#status.holds(
 					statusOf(
@@ -313,11 +309,11 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 						this.#lit,
 					),
 				)}</span>
-				${iconToggle({ symbol: SHU_SYMBOLS.download, title: `download the ${format.label} text as ${file}`, press: () => saveFile(axioms.text, file) })}
+				${iconToggle({ symbol: SHU_SYMBOLS.download, title: `download the ${AXIOMS_FORMAT.label} text as ${file}`, press: () => saveFile(axioms.text, file) })}
 			</div>
 			${this.#selection ? html`<p data-concern=${SHU_CONCERNS["graph-source-edge-declaration"]}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
 			${this.passagesRefusalTpl()}
-			<ol class="bounded-body" data-concern=${SHU_CONCERNS["graph-source-lines"]} ${labelledAs(`${LOGIC_VIEW.name}: the axioms in ${format.label}`)} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
+			<ol class="bounded-body" data-concern=${SHU_CONCERNS["graph-source-lines"]} ${labelledAs(`${LOGIC_VIEW.name}: the axioms in ${AXIOMS_FORMAT.label}`)} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
 				${axioms.frames.map(
 					(frame) =>
 						html`<li tabindex="-1" data-concern=${SHU_CONCERNS["graph-source-line"]} data-concern-key=${frame.name} data-name=${frame.name} ${controlState(ARIA_PARTS.current, frame.name === line)} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${lineTpl(frame)} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
@@ -361,7 +357,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		if (!offered.declared) return nothing;
 		const evaluation = this.#evaluations.get(frame.name);
 		if (evaluation === undefined)
-			return html` <button type="button" data-concern=${SHU_CONCERNS["graph-source-evaluate"]} title=${offered.titled(`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`)} @click=${() => offered.press(() => this.evaluate(frame.name, claim))}>${lockTpl(offered)}${LOGIC_VIEW.evaluate}</button>`;
+			return html` <button type="button" data-concern=${SHU_CONCERNS["graph-source-evaluate"]} ${stepControl(offered, { title: `${LOGIC_VIEW.evaluate} the claim of ${frame.name}` }, () => this.evaluate(frame.name, claim))}>${LOGIC_VIEW.evaluate}</button>`;
 		if (evaluation.running) this.#status.holds(EVALUATING);
 		return html` ${loadTpl(evaluation, html`${EVALUATING}`, (evaluated) => this.evaluatedTpl(frame, claim, evaluated), { inLine: true })}`;
 	}
@@ -393,24 +389,6 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		const evaluation = new LoadController<TEvaluated>(this, (signal) => evaluateClaim(claim, `the claim of ${name}`, signal));
 		this.#evaluations.set(name, evaluation);
 		void evaluation.run();
-	}
-
-	/** The formats a view's axioms read as, which a reader chooses between. */
-	private renderFormats(chosen: TSourceFormat["id"]): TemplateResult {
-		const formats = SOURCE_FORMATS.map((format) => ({ ...format, offered: this.#offered.named(format.step) }));
-		const locked = formats.map(({ offered }) => offered).find(({ lacks }) => lacks !== undefined);
-		return html`${lockTpl(locked)}<select ${labelledAs("source format")} title=${locked?.titled("source format") ?? nothing} @change=${(e: Event) => this.chooseFormat((e.target as HTMLSelectElement).value)}>
-			${formats.map(({ id, label, offered }) => optionTpl(id, chosen, offered.lacks === undefined ? label : `${SYMBOLS.locked.glyph} ${label}`))}
-		</select>`;
-	}
-
-	/** The reader chose the format the axioms read as: the pane reads its view again in it. */
-	private chooseFormat(id: string): void {
-		const format = sourceFormat(id);
-		this.#offered.named(format.step).press(() => {
-			this.setState({ format: format.id });
-			void this.#axioms.refresh();
-		});
 	}
 
 	/** Moves the reader to a line, or lets the line go. */

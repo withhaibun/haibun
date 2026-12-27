@@ -13,7 +13,7 @@ import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
-import { hydrate, makeEntityDispatch, PAGE_ACTUALITY, servedWith, setupShuTest, stepNames, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { hydrate, makeEntityDispatch, PAGE_ACTUALITY, servedWith, pressAction, setupShuTest, stepNames, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import ClientCacheStepper from "../../client-cache-stepper.js";
 import GraphSourceStepper from "../../graph-source-stepper.js";
 import ShuStepper from "../../shu-stepper.js";
@@ -24,10 +24,9 @@ import { paneHref } from "../derivations/pane-kinds.js";
 import { NO_STEP_SAID } from "./pane-access.js";
 import { paneLacksSaid } from "./held.js";
 import { refusalTpl } from "./load-renders.js";
-import { ARIA_PART } from "../../domains/aria.js";
 import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { UNRUN_SAID } from "../derivations/refusal.js";
-import { lockedStepTitle } from "../derivations/record-steps.js";
+import { lockedStepTitle } from "./step-control.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import type { ShuRefusal } from "./shu-refusal.js";
 import type { ShuRowDetail } from "./shu-row-detail.js";
@@ -167,7 +166,7 @@ describe("the access of a pane that shows a record", () => {
 
 	it("takes the mark away as the page is delegated the action, unlocks the step it offers, and puts both back as the page loses it", async () => {
 		const pane = await taskPane();
-		const offered = () => pane.columnActions().filter(({ locked }) => locked).length;
+		const offered = () => pane.columnActions().filter(({ offered }) => offered.lacks !== undefined).length;
 		expect([lock(pane) === null, offered()]).toEqual([false, 1]);
 		await mayDo(FINISHES);
 		await drawn(pane);
@@ -183,9 +182,9 @@ describe("the access of a pane that shows a record", () => {
 
 	it("opens its details at its access on a press on a step the page lacks the action of, and sends no call", async () => {
 		const pane = await taskPane();
-		const finish = pane.columnActions().find(({ locked }) => locked);
-		expect(finish?.title).toContain(FINISHES);
-		finish?.press();
+		const finish = pane.columnActions().find(({ offered }) => offered.lacks !== undefined);
+		expect(finish?.offered.lacks).toBe(FINISHES);
+		pressAction(finish);
 		await drawn(pane);
 		expect(pane.shadowRoot?.activeElement).toBe(access(pane));
 		expect(called).not.toContain(FINISH);
@@ -203,7 +202,7 @@ describe("the access of a pane that shows a record", () => {
 			if (!control) throw new Error("the row doesn't offer its record's step");
 			return control;
 		});
-		expect(finish.getAttribute(ARIA_PART.description)).toBe(lockedStepTitle("Finish the task", FINISHES));
+		expect(finish.title).toBe(lockedStepTitle("Finish the task", FINISHES));
 		finish.click();
 		await drawn(pane);
 		expect(pane.shadowRoot?.activeElement).toBe(access(pane));
@@ -218,10 +217,7 @@ describe("the access of a pane that shows a record", () => {
 		delegate();
 		refuses = gateRefusal(FINISH, FINISHES, { delegate: undefined });
 		expect(lock(pane), "the page read that it holds the action").toBeNull();
-		pane
-			.columnActions()
-			.find(({ label }) => label.includes("finish"))
-			?.press();
+		pressAction(pane.columnActions().find(({ label }) => label.includes("finish")));
 		const refusal = await vi.waitFor(() => {
 			const drawnRefusal = pane.columnView?.shadowRoot?.querySelector(SHU_TAG.RECORD_STEPS)?.shadowRoot?.querySelector<ShuRefusal>(SHU_TAG.REFUSAL);
 			if (!drawnRefusal) throw new Error("the press isn't refused yet");
@@ -245,11 +241,7 @@ describe("the access of a pane that shows a record", () => {
 		await drawn(pane);
 		// The site refuses the action although each read of the page's delegations returns it, as for a revoked delegation that an embedding page gave.
 		refuses = gateRefusal(FINISH, FINISHES, { delegate: undefined });
-		const press = () =>
-			pane
-				.columnActions()
-				.find(({ label }) => label.includes("finish"))
-				?.press();
+		const press = () => pressAction(pane.columnActions().find(({ label }) => label.includes("finish")));
 		press();
 		await vi.waitFor(() => expect(lock(pane)?.title).toBe(paneLacksSaid(1)));
 		lock(pane)?.click();
@@ -257,7 +249,7 @@ describe("the access of a pane that shows a record", () => {
 		expect(words(stated(pane, FINISHES))).toContain("refused here");
 		expect(words(stated(pane, FINISHES)), "the row doesn't state that the key holds what the site refuses").not.toContain(": held by");
 		expect(
-			pane.columnActions().filter(({ locked }) => locked),
+			pane.columnActions().filter(({ offered }) => offered.lacks !== undefined),
 			"a press sends the call again, which the gate decides",
 		).toEqual([]);
 		refuses = undefined;
@@ -272,7 +264,7 @@ describe("the access of a pane that shows a record", () => {
 		lock(pane)?.click();
 		await vi.waitFor(() => expect(lock(pane)).toBeNull());
 		expect(words(stated(pane, FINISHES))).toMatch(/^TaskStepper:finish: held by this page's key/);
-		expect(pane.columnActions().filter(({ locked }) => locked)).toEqual([]);
+		expect(pane.columnActions().filter(({ offered }) => offered.lacks !== undefined)).toEqual([]);
 	});
 
 	it("reads what the page holds again as the page is shown again while it lacks something, and not while it lacks nothing", async () => {

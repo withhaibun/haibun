@@ -74,7 +74,8 @@ export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; a
 /** A step a view offers on what it shows, which the column actions drawer lists beside the tap actions: its control's page target,
  *  verb and title, whether it acts or reads, whether the page lacks the authority it requires, whether it can't be pressed now,
  *  and its press. */
-export type TColumnAction = { concern: TPageConcern; label: string; title: string; asks: TRecordStep["asks"]; locked: boolean; press: () => void };
+import type { OfferedStep } from "../controllers/pane-access-controller.js";
+export type TColumnAction = { concern: TPageConcern; label: string; title: string; asks: TRecordStep["asks"]; offered: OfferedStep; act: () => void };
 import { PreferencesController } from "../controllers/preferences-controller.js";
 import { discardStoredFields } from "../controllers/setting-controller.js";
 import { onStepsHeld, StepsChangedController } from "../controllers/registry-controller.js";

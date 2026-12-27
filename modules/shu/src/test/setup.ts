@@ -138,6 +138,7 @@ import { installMemoryDeviceStore } from "../page/client-cache/root.js";
 import { hydrateFromDom } from "../page/controllers/hydration-controller.js";
 import { routeCell } from "../page/controllers/route-controller.js";
 import { heldOwnRootActions, onStepsChanged, requiredActionOf } from "../page/controllers/registry-controller.js";
+import type { TColumnAction } from "../page/components/shu-element.js";
 import type { TStepList } from "../page/machines/registry.js";
 import { CLIENT_LOG_METHOD, PAGE_REPORT_ACTIONS } from "../page/domains/page-calls.js";
 import { authorityPort, invokesWithOwnRoot, openPageAuthority, pageAuthority, type TPageAuthority } from "../page/authority/controllers/page-authority-controller.js";
@@ -575,6 +576,9 @@ export const pageLacksStep = (method: string): void => pageHoldsWhere((action) =
 
 /** What a read of the step definitions shows, as the list a page holds that may call each step `mayCall` states, which is every step unless a test states otherwise. */
 export const listHeld = (shown: Omit<TStepList, "mayCall">, mayCall: TStepList["mayCall"] = () => true): TStepList => ({ ...shown, mayCall });
+
+/** Presses an action a column offers, as its control does. */
+export const pressAction = (action: TColumnAction | undefined): void => action?.offered.press(action.act);
 
 /** The message for a method a test's dispatch doesn't configure, which names the method and how to configure it. */
 export const unconfiguredDispatchRefusal = (method: string): string =>

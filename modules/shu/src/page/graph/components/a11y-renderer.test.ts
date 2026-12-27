@@ -20,6 +20,7 @@ import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../d
 import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { OfferedStep } from "../../controllers/pane-access-controller.js";
+import { lockedStepTitle } from "../../components/step-control.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const nodes: FGNode[] = [
@@ -96,7 +97,10 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 				const button = region.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS[control](id)));
 				return { locked: button?.querySelector(".lock-mark") !== null, title: button?.title, name: button?.getAttribute("aria-label") };
 			});
-		const said = (task: string, words: string) => ({ locked: true, title: locked.titled(words), name: locked.titled(`move ${task} ${words}`) });
+		const said = (task: string, words: string) => {
+			const title = lockedStepTitle(`move ${task} ${words}`, "Task:write");
+			return { locked: true, title, name: title };
+		};
 		expect(drawn("c1")).toEqual([said("a note", "a day earlier"), said("a note", "a day later")]);
 		expect(
 			drawn("p1").map((control) => control.locked),

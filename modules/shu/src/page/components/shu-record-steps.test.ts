@@ -6,8 +6,8 @@ import { ShuRecordSteps, unaddressedStepsRefusal } from "./shu-record-steps.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { anIndividual, aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { lockedStepTitle } from "../derivations/record-steps.js";
-import { callFormIn, stateInline, stepsShown, mounted, refusalsIn, stepNames, nextTask, pageLacksStep, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { lockedStepTitle } from "./step-control.js";
+import { callFormIn, stateInline, stepsShown, mounted, refusalsIn, stepNames, nextTask, pageLacksStep, pressAction, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -143,7 +143,6 @@ describe("<shu-record-steps>", () => {
 
 		const renew = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="renew"]');
 		expect(renew?.textContent.trim(), "the operation, without the clause of the input its form takes").toBe("renew");
-		expect(renew?.getAttribute("aria-label")).toBe("renew");
 		expect(renew?.title, "the step's whole summary").toBe("Renews a permit until a date.");
 	});
 
@@ -248,12 +247,12 @@ describe("<shu-record-steps>", () => {
 		const offers = el.offers();
 		const suspend = offers.find((a) => a.concern.key === "suspend");
 		if (suspend === undefined) throw new Error(`the column isn't offered the suspend link among ${offers.map((a) => a.concern.key).join(", ")}`);
-		expect(suspend).toMatchObject({ asks: "act", locked: false });
+		expect(suspend).toMatchObject({ asks: "act", offered: { lacks: undefined } });
 		expect(
 			offers.find((a) => (a.concern.key ?? "").toLowerCase().includes("inspect")),
 			"a read the page lacks the authority for",
-		).toMatchObject({ asks: "read", locked: true });
-		suspend.press();
+		).toMatchObject({ asks: "read", offered: { lacks: requiredActionOf(INSPECT_PERMIT) } });
+		pressAction(suspend);
 		await nextTask();
 		await el.updateComplete;
 		expect(followed).toEqual([{ method: SUSPEND_PERMIT, params: { permit: { id: "permit-100" } }, asks: "act" }]);
@@ -272,10 +271,7 @@ describe("<shu-record-steps>", () => {
 			expect(await offered(), "a type").toEqual([]);
 			const first = await offered("permit-100");
 			expect(first, "a step its type takes, and the link its record states").toEqual(expect.arrayContaining(["renew", `Permits-gonePermit (${UNDECLARED_STEP})`]));
-			pane
-				.columnActions()
-				.find((action) => action.label === "renew")
-				?.press();
+			pressAction(pane.columnActions().find((action) => action.label === "renew"));
 			await vi.waitFor(() => expect(formIn(pane), "the form in the view's column").not.toBeNull());
 			expect(await offered("permit-200")).toEqual(first);
 			await vi.waitFor(() => expect(formIn(pane), "beside another record").toBeNull());
@@ -289,8 +285,8 @@ describe("<shu-record-steps>", () => {
 		const { el, followed } = await mountWith({ suspend: { method: SUSPEND_PERMIT, params: { permit: { id: "permit-100" } }, invoke: "direct" } }, false);
 		const suspend = el.offers().find((a) => a.concern.key === "suspend");
 		if (suspend === undefined) throw new Error("the record isn't offered the suspend link");
-		suspend.press();
-		suspend.press();
+		pressAction(suspend);
+		pressAction(suspend);
 		await el.updateComplete;
 		expect(refusalsIn(el), "the second press's refusal").toHaveLength(1);
 		await nextTask();
@@ -346,8 +342,8 @@ describe("<shu-record-steps>", () => {
 		await mounted(el);
 		const press = el.offers().find((a) => a.concern.key === "suspend");
 		if (press === undefined) throw new Error("the record isn't offered the suspend link");
-		press.press();
-		press.press();
+		pressAction(press);
+		pressAction(press);
 		await el.updateComplete;
 		expect(refusalsIn(el)[0]?.remedy, "the repeat press's remedy names the step to press again").toEqual({ do: "call", step: SUSPEND_PERMIT });
 		await nextTask();
@@ -372,9 +368,7 @@ describe("<shu-record-steps>", () => {
 		await mounted(el);
 		const succeeded = vi.fn();
 		el.addEventListener(SHU_EVENT.STEP_SUCCESS, succeeded);
-		el.offers()
-			.find((a) => a.concern.key === "suspend")
-			?.press();
+		pressAction(el.offers().find((a) => a.concern.key === "suspend"));
 		const refused = await vi.waitFor(() => {
 			const remedy = refusalsIn(el)[0]?.remedy;
 			if (remedy?.do !== READ_AGAIN_DO) throw new Error("the press isn't refused with a read again");
@@ -390,9 +384,7 @@ describe("<shu-record-steps>", () => {
 
 	it("leaves a form's refusal to the form, which shows it beside its inputs", async () => {
 		const { el } = await mountWith({ note: { method: NOTE_PERMIT, params: { permit: { id: "permit-100" } }, invoke: "inline" } }, false);
-		el.offers()
-			.find((a) => a.concern.key === "note")
-			?.press();
+		pressAction(el.offers().find((a) => a.concern.key === "note"));
 		await el.updateComplete;
 		el.shadowRoot
 			?.querySelector(SHU_TAG.STEP_CALLER)
@@ -415,7 +407,7 @@ describe("<shu-record-steps>", () => {
 		const gone = el.offers().find((a) => a.label === `Permits-gonePermit (${UNDECLARED_STEP})`);
 		if (gone === undefined) throw new Error("the record isn't offered the unlisted step");
 		expect(gone.asks).toBe("act");
-		gone.press();
+		pressAction(gone);
 		await nextTask();
 		expect(followed).toEqual([{ method: GONE_PERMIT, params: { permit: { id: "permit-100" } }, asks: "act" }]);
 	});
@@ -442,13 +434,13 @@ describe("<shu-record-steps>", () => {
 		const { el, followed } = await mountWith(INSPECTS, false);
 		const inspect = el.offers().find((a) => a.concern.key === "inspect");
 		if (inspect === undefined) throw new Error("the record isn't offered the inspect step");
-		expect(inspect.locked).toBe(true);
-		inspect.press();
+		expect(inspect.offered.lacks).toBe(requiredActionOf(INSPECT_PERMIT));
+		pressAction(inspect);
 		await nextTask();
 		expect(followed.map((call) => call.method)).toEqual([INSPECT_PERMIT]);
 	});
 
-	it("holds a step whose description is markdown in a tooltip, with the description as the button's accessible description and no title", async () => {
+	it("holds a step whose description is markdown in a tooltip, as its title", async () => {
 		const catalog = { ...catalogOf({ types: [PERMIT] }), references: { "permit-ref": { refDomain: "permit-ref", targetDomain: "permit", targetPersistedAs: PERMIT } } };
 		const listed = stepsShown(
 			[
@@ -472,7 +464,6 @@ describe("<shu-record-steps>", () => {
 		const button = el.shadowRoot?.querySelector("button");
 		if (button == null) throw new Error("the steps bar doesn't hold a button");
 		expect(button.getAttribute("title")).toContain("Describes a permit.");
-		expect(button.getAttribute(ARIA_PART.description)).toBe("Describes a permit.");
 	});
 
 	it("holds a step whose description states no media with its title", async () => {

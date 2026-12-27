@@ -33,10 +33,10 @@ describe("the steps a view offers", () => {
 		const act = vi.fn();
 		const [reads, writes] = [offered.named("readNote"), offered.named("writeNote")];
 		reads.press(act);
-		expect([act.mock.calls.length, access.open.mock.calls.length, reads.titled("Read it")]).toEqual([1, 0, "Read it"]);
+		expect([act.mock.calls.length, access.open.mock.calls.length]).toEqual([1, 0]);
 		writes.press(act);
 		expect([act.mock.calls.length, access.open.mock.calls.length, writes.method]).toEqual([1, 1, WRITES.method]);
-		expect(writes.titled("Write it")).toContain(String(requiredActionOf(WRITES.method)));
+		expect(writes.lacks).toBe(requiredActionOf(WRITES.method));
 	});
 
 	it("locks a press that calls several steps where the page lacks one of them", () => {

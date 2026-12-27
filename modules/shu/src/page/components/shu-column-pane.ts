@@ -56,7 +56,8 @@ import { provideColumnPane } from "../controllers/column-pane-context.js";
 import { OfferedSteps, PaneAccess } from "../controllers/pane-access-controller.js";
 import { stepsOpening } from "../controllers/registry-controller.js";
 import { paneAccessTpl } from "./pane-access.js";
-import { lockTpl, paneLacksSaid } from "./held.js";
+import { paneLacksSaid } from "./held.js";
+import { stepControl } from "./step-control.js";
 import { ANNOTATES_A_PASSAGE } from "../domains/entity.js";
 import { revealInDocument } from "./reveal.js";
 import { ShuSelectionOffers } from "./shu-selection-offers.js";
@@ -648,18 +649,15 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		const steps = this.#stepActions();
 		const record = this.#shownRecord();
 		if (record === undefined) return steps;
-		const press = (): void => requestPaneFrom(this, { paneType: "path", plan: recordCriterionAddress(record) }, false);
-		const reads = this.#offered.named(RPC_METHOD.SHOW_UNIFICATION);
-		const title = "Show the record's verdict and the steps that reach it";
 		return [
 			...steps,
 			{
 				concern: pageConcern("entity-plan"),
 				label: PLAN_A_PATH_SAID,
-				title: reads.titled(title),
+				title: "Show the record's verdict and the steps that reach it",
 				asks: STEP_ASKS.read,
-				locked: reads.lacks !== undefined,
-				press: () => reads.press(press),
+				offered: this.#offered.named(RPC_METHOD.SHOW_UNIFICATION),
+				act: () => requestPaneFrom(this, { paneType: "path", plan: recordCriterionAddress(record) }, false),
 			},
 		];
 	}
@@ -742,7 +740,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		const onSchemaToggle = (schemaOpen: boolean): void => this.setState({ schemaOpen });
 		return html`<dt>Schema</dt><dd>${disclosure("fields", jsonTpl(view.stateSchema()), this.state.schemaOpen, { onToggle: onSchemaToggle, concern: pageConcern("pane-declaration-schema") })}</dd>
 			<dt>Summary</dt><dd>${disclosure("linked data", read, summary !== undefined, { onToggle: readSummary, concern: pageConcern("pane-declaration-summary") })}</dd>
-			${explains === undefined ? nothing : html`<dt>${LOGIC_VIEW.name}</dt><dd><button type="button" title=${explains.titled("Show the axioms of what the view presents")} data-concern=${SHU_CONCERNS["pane-declaration-explain"]} @click=${() => explains.press(() => view.explain())}>${lockTpl(explains)}${LOGIC_VIEW.explain}</button></dd>`}`;
+			${explains === undefined ? nothing : html`<dt>${LOGIC_VIEW.name}</dt><dd><button type="button" data-concern=${SHU_CONCERNS["pane-declaration-explain"]} ${stepControl(explains, { title: "Show the axioms of what the view presents" }, () => view.explain())}>${LOGIC_VIEW.explain}</button></dd>`}`;
 	}
 
 	/** A control the pane's view offers, which takes its own clicks. The rest of the strip opens the pane. */

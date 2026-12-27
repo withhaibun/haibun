@@ -37,7 +37,7 @@ import { deploymentAskToolLimit } from "../../controllers/hydration-controller.j
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps } from "../../controllers/registry-controller.js";
 import { OfferedSteps } from "../../controllers/pane-access-controller.js";
 import { CREATES_A_RECORD } from "../../domains/entity.js";
-import { lockTpl } from "../../components/held.js";
+import { stepControl } from "../../components/step-control.js";
 import { catalog, getActionBarAskExtensionTags, getActionBarChatExtensionTags } from "../../controllers/catalog-controller.js";
 import type { TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
 import { ConversationModelSchema, ConversationProviderSchema, type TConversationModel, type TConversationProvider } from "@haibun/core/lib/conversation/domains/conversation.js";
@@ -485,10 +485,9 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					? nothing
 					: html`<button
 						type="button" data-concern=${SHU_CONCERNS["chat-assume-otherwise"]}
-						title=${assumes.titled(`Records the hypothesis that the assertion's outcome is ${other}. The steps of this branch then run under that hypothesis.`)}
+						${stepControl(assumes, { title: `Records the hypothesis that the assertion's outcome is ${other}. The steps of this branch then run under that hypothesis.` }, () => void this.onAssumeOtherwise())}
 						?disabled=${writing} ${controlState(ARIA_PARTS.busy, writing)}
-						@click=${() => assumes.press(() => void this.onAssumeOtherwise())}
-					>${lockTpl(assumes)}Assume otherwise</button>`
+					>Assume otherwise</button>`
 			}
 			<button type="button" @click=${this.onCancelBranch}>Cancel</button>
 			${refused === null ? nothing : refusalTpl(refused, { target: SHU_CONCERNS["chat-assume-refusal"] })}</span
@@ -561,7 +560,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				const runs = ended && key !== undefined && mayRun(ran) ? this.#offered.named(step) : undefined;
 				const allows = ended && pageMay(action) && !allowed.includes(action);
 				const controls = html`<code>${JSON.stringify(args)}</code>
-					${runs === undefined || key === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} title=${runs.titled(runRefusedLabel(step))} ${labelledAs(runs.titled(runRefusedLabel(step)))} @click=${() => runs.press(() => void this.#run(key))}>${lockTpl(runs)}Run it with this key</button>`}
+					${runs === undefined || key === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run it with this key</button>`}
 					${allows ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${this.onAllow}>Allow ${action} for these turns</button>` : nothing}
 					${this.thisKeyTemplate()}`;
 				return html`<li>

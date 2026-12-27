@@ -24,7 +24,7 @@ import { DRAWN_IN_MONOCHROME, READ_STATE } from "../domains/views.js";
 import { html, render } from "lit";
 import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, TASK_STATE_MARKS, type TEventMarkerStyle } from "../../derivations/status-mark.js";
 import type { OfferedStep } from "../../controllers/pane-access-controller.js";
-import { lockTpl } from "../../components/held.js";
+import { stepControl } from "../../components/step-control.js";
 import { referenceTpl } from "../../components/reference-statement.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
@@ -140,23 +140,15 @@ const RESCHEDULE_CONTROLS = [
 /** The class of the group that holds a task's reschedule controls, and of the control that opens a reference's type. */
 const CONTROLS_CLASS = "reading-controls";
 
-/** The controls that move task `n`'s start and end, each a press at a time. Each one's label states its effect, and its accessible name adds the task it moves. A control
- *  draws the lock where the page may not call the write, `offered`, and its title and name state the action the page lacks. */
+/** The controls that move task `n`'s start and end, each a press at a time. Each one's text states its effect, and its title and accessible name add the task it moves. */
 function rescheduleControls(doc: Document, n: FGNode, name: string, offered: OfferedStep | undefined, onReschedule: TA11yRendererDeps["onReschedule"]): HTMLSpanElement {
 	const group = doc.createElement("span");
 	group.className = CONTROLS_CLASS;
-	for (const { concern, sign, words } of RESCHEDULE_CONTROLS) {
-		const control = doc.createElement(HTML_BUTTON);
-		control.type = HTML_BUTTON;
-		control.setAttribute(CONCERN_ATTRIBUTE.concern, concern);
-		control.setAttribute(CONCERN_ATTRIBUTE.key, n.id);
+	const control = ({ concern, sign, words }: (typeof RESCHEDULE_CONTROLS)[number]) => {
 		const moves = `move ${name} ${words}`;
-		control.setAttribute(SHU_ATTR.ARIA_LABEL, offered?.titled(moves) ?? moves);
-		if (offered?.lacks !== undefined) control.title = offered.titled(words);
-		render(html`${lockTpl(offered)}${words}`, control);
-		control.addEventListener(CLICK_EVENT, () => onReschedule(n, sign * RESCHEDULE_STEP_MS));
-		group.append(control);
-	}
+		return html`<button type="button" data-concern=${concern} data-concern-key=${n.id} ${stepControl(offered, { title: moves, name: moves }, () => onReschedule(n, sign * RESCHEDULE_STEP_MS))}>${words}</button>`;
+	};
+	render(RESCHEDULE_CONTROLS.map(control), group);
 	return group;
 }
 

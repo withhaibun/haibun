@@ -68,7 +68,7 @@ import { consumeRecord } from "../controllers/record-context.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { findStep } from "../controllers/registry-controller.js";
-import { lockTpl } from "./held.js";
+import { stepControl } from "./step-control.js";
 import { ANNOTATE_TITLE, ANNOTATES_A_PASSAGE, type TAnnotationDraft } from "../domains/entity.js";
 import { OfferedSteps, type TRequiringStep } from "../controllers/pane-access-controller.js";
 import { refreshAnnotations } from "../controllers/entity-controller.js";
@@ -882,18 +882,16 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		};
 		const annotates = this.#offered.named(ANNOTATES_A_PASSAGE);
 		return html`<div class="annotation-affordances" style="${pos}">
-			<button type="button" class="annotation-add" title=${annotates.titled(ANNOTATE_TITLE)} @mousedown=${keepSelection} @click=${() => annotates.press(compose(undefined))}>${lockTpl(annotates)}${SHU_SYMBOLS.add.glyph} Annotate</button>
-			${this.#passageCalls().map(([rel, { summary, requires }]) => {
-				const offered = this.#offered.offer(requires);
-				return html`<button
+			<button type="button" class="annotation-add" @mousedown=${keepSelection} ${stepControl(annotates, { title: ANNOTATE_TITLE }, compose(undefined))}>${SHU_SYMBOLS.add.glyph} Annotate</button>
+			${this.#passageCalls().map(
+				([rel, { summary, requires }]) => html`<button
 					type="button" class="annotation-add" data-concern=${SHU_CONCERNS["annotation-passage-call"]}
 					data-rel=${rel}
-					title=${offered.titled(summary)}
 					?disabled=${this.#call.calling}
 					@mousedown=${keepSelection}
-					@click=${() => offered.press(compose(rel))}
-				>${lockTpl(offered)}${SHU_SYMBOLS.add.glyph} ${summary}</button>`;
-			})}
+					${stepControl(this.#offered.offer(requires), { title: summary }, compose(rel))}
+				>${SHU_SYMBOLS.add.glyph} ${summary}</button>`,
+			)}
 		</div>`;
 	}
 

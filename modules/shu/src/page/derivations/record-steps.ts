@@ -54,10 +54,6 @@ export function stepVerb(step: { pattern: string; gwta?: string } | string, take
 	return result;
 }
 
-/** The title of a control whose step the reader can't call: what the step does, that the control is locked, and the action the page lacks. A control's name or
- *  description states it, since the lock beside its label is a mark that assistive technology doesn't read. */
-export const lockedStepTitle = (summary: string, lacks: string): string => `${summary} (locked: this page's key doesn't hold ${lacks})`;
-
 /** The most words of a clause before the input it takes, "with access …". */
 const CLAUSE_WORDS = 2;
 

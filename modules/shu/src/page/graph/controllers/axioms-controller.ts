@@ -12,7 +12,7 @@ import { catalog } from "../../controllers/catalog-controller.js";
 import { callStep } from "../../controllers/read-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
 import type { TFrameClaim } from "../derivations/frame-claims.js";
-import { GivenAxiomsSchema, PaneAxiomsSchema, type TGivenAxioms, type TPaneAxioms, type TSourceFormat } from "../domains/sources.js";
+import { AXIOMS_FORMAT, GivenAxiomsSchema, PaneAxiomsSchema, type TGivenAxioms, type TPaneAxioms } from "../domains/sources.js";
 
 /** A claim's verdict, and why the claim didn't hold, naming its witness, where it didn't. */
 export type TEvaluated = { verdict: TVerdict; reason?: string };
@@ -26,9 +26,9 @@ const UNHELD_READINGS = [
 /** The steps an evaluation of `claim` calls: its own, then each reading a claim that doesn't hold is proved under. */
 export const evaluationSteps = ({ method }: TFrameClaim): [string, ...string[]] => [method, ...UNHELD_READINGS.map((reading) => reading.method)];
 
-/** Reads the axioms of what the graph view `view` shows, in `format`. */
-export const viewAxioms = (view: TGraphView, format: TSourceFormat, signal?: AbortSignal): Promise<TCallOutcome<TViewAxioms>> =>
-	callStep(format.step, { view }, `the graph as ${format.label}`, ViewAxiomsProductsSchema, signal);
+/** Reads the axioms of what the graph view `view` shows. */
+export const viewAxioms = (view: TGraphView, signal?: AbortSignal): Promise<TCallOutcome<TViewAxioms>> =>
+	callStep(AXIOMS_FORMAT.step, { view }, `the graph as ${AXIOMS_FORMAT.label}`, ViewAxiomsProductsSchema, signal);
 
 /** Reads the axioms of the records `view` presents. */
 export const presentedAxioms = (view: TPresentedRecords, signal?: AbortSignal): Promise<TCallOutcome<TPaneAxioms>> =>

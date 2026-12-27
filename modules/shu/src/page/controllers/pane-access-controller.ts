@@ -9,11 +9,10 @@ import { ActionSchema, actionsRequired, type TAction, type TRequirements } from 
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { callAnswered } from "./conduit-controller.js";
-import { authorityUnread, holderNow, onAccessChanged, pageLacks, pageMay, readAuthorityAgain, type THolder } from "./authority-controller.js";
-import { lockedStepTitle } from "../derivations/record-steps.js";
+import { authorityUnread, holderNow, pageLacks, pageMay, readAuthorityAgain, type THolder } from "./authority-controller.js";
 import { noteReadAgain } from "../domains/refusal.js";
 import { pageObservers } from "../root.js";
-import { findStep } from "./registry-controller.js";
+import { findStep, onStepsHeld } from "./registry-controller.js";
 import type { TColumnPane } from "./column-pane-context.js";
 import { isOffline } from "./hydration-controller.js";
 
@@ -48,7 +47,7 @@ export class PaneAccess implements ReactiveController {
 
 	hostConnected(): void {
 		const stops = [
-			onAccessChanged(() => this.#host.requestUpdate()),
+			onStepsHeld(() => this.#host.requestUpdate()),
 			callAnswered().subscribe((link) => {
 				const step = link === null ? undefined : findStep(link.method);
 				const allowed = step === undefined ? [] : actionsRequired(step).filter((action) => this.#refused.delete(action));
@@ -148,11 +147,6 @@ export class OfferedStep {
 		readonly lacks: TAction | undefined,
 		private readonly pane: () => TColumnPane | undefined,
 	) {}
-
-	/** Returns the control's title: `summary`, with the action the page lacks. */
-	titled(summary: string): string {
-		return this.lacks === undefined ? summary : lockedStepTitle(summary, this.lacks);
-	}
 
 	/** Performs the control's press, or opens the pane's access where the page lacks an action. A view outside a pane performs it, and shows its refusal. */
 	press(act: () => void): void {

@@ -132,7 +132,7 @@ declare global {
 		[CONDUIT_KEY]: { conduit?: TConduit };
 		[CALL_ANSWERED_KEY]: ICell<TLink | null>;
 		[CONDUIT_HELD_KEY]: TConduitHeld;
-		[AUTHORITY_PORT_KEY]: { authority: TAuthority | undefined; unfollow: (() => void) | undefined };
+		[AUTHORITY_PORT_KEY]: { authority: TAuthority | undefined };
 		[HYDRATION_KEY]: { hydration: THydrationRead | undefined };
 		[HELD_DOCUMENTS_KEY]: THeldDocuments;
 		[REGISTRY_KEY]: Machine<TRegistryState, TRegistryEvent>;
@@ -338,12 +338,7 @@ export function pageHydration(): THydrationRead {
 	return hydration;
 }
 
-const installedAuthority = () =>
-	pagePinned(
-		AUTHORITY_PORT_KEY,
-		() => ({ authority: undefined, unfollow: undefined }),
-		(installed) => installed.unfollow?.(),
-	);
+const installedAuthority = () => pagePinned(AUTHORITY_PORT_KEY, () => ({ authority: undefined }));
 
 /** Holds actuality's steps anew, since what the page holds states which of them it may call, so each view that draws from them draws again. */
 function holdStepsAnew(): void {
@@ -354,10 +349,8 @@ function holdStepsAnew(): void {
 /** Installs `authority` as the reader's authority on the page, and holds the steps anew each time it changes. The page's start, and a test's `setupShuTest`,
  *  install the authority area's (`page/authority/`). */
 export function installAuthority(authority: TAuthority): TAuthority {
-	const installed = installedAuthority();
-	installed.unfollow?.();
-	installed.authority = authority;
-	installed.unfollow = authority.changed(holdStepsAnew);
+	installedAuthority().authority = authority;
+	authority.changed(holdStepsAnew);
 	return authority;
 }
 
@@ -376,10 +369,8 @@ export const callAnswered = (): ICell<TLink | null> => pagePinned(CALL_ANSWERED_
 /** Returns `conduit`, each call of which that returns the page holds as answered (`callAnswered`). */
 function answering(conduit: TConduit): TConduit {
 	const stated = <T>(link: TLink, call: Promise<T>): Promise<T> => {
-		void call.then(
-			() => callAnswered().set({ ...link }),
-			() => undefined,
-		);
+		const answered = (): void => callAnswered().set({ ...link });
+		void call.then(answered, () => undefined);
 		return call;
 	};
 	return {

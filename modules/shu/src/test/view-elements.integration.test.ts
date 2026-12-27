@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { callsByName, viewDirectories, VIEWS } from "./data-access-scan.js";
+import { callsByName, drawsItsOwnControl, viewDirectories, VIEWS } from "./data-access-scan.js";
 import { controlsUnnamed, ELEMENT_BASE, elementsOffBase, enteringViews, inDirectories, readModules, scrollingViews, tagsUnimported } from "./view-elements-scan.js";
 
 /**
@@ -45,6 +45,25 @@ describe("a view's elements", () => {
 		expect([example("read-controller", "followCall"), example("pane-access-controller", "OfferedSteps")].map(callsByName)).toEqual([false, false]);
 		const naming = views.filter(({ path }) => callsByName(readFileSync(path, "utf8"))).map(({ path }) => path.replace(SRC, ""));
 		expect(naming, "each takes its step from OfferedSteps.named, and its read from a controller").toEqual([]);
+	});
+
+	it("draw each control for a step through stepControl, which alone locks it, titles it, names it and takes its press", () => {
+		const offers = "readonly #offered = new OfferedSteps(this, pane); const offered = this.#offered.named(READS);";
+		expect(
+			[`${offers} html\`<button @click=\${() => reads()}>Read</button>\``, "offered.press(() => reads())", "title=${lockedStepTitle(summary, lacks)}"].map(drawsItsOwnControl),
+			"the scan finds a view that doesn't",
+		).toEqual([true, true, true]);
+		expect([`${offers} stepControl(offered, { title }, reads)`, `${offers} iconToggle({ title, offered, press })`].map(drawsItsOwnControl)).toEqual([false, false]);
+		const drawing = views.filter(({ path }) => drawsItsOwnControl(readFileSync(path, "utf8"))).map(({ path }) => path.replace(SRC, ""));
+		// The command line lists steps as options, a path's start opens a step in the command line, and links the action the page lacks in its place, the icon toggle hands
+		// its press to stepControl, and a drag of a task's bar isn't a control.
+		expect(drawing).toEqual([
+			"page/components/actions-bar-steps.ts",
+			"page/components/shu-path-column.ts",
+			"page/components/step-control.ts",
+			"page/components/styles.ts",
+			"page/graph/components/shu-polymorphic-graph-view.ts",
+		]);
 	});
 
 	it("name each button whose content is a mark, and each choice", () => {

@@ -26,8 +26,9 @@ import { css, html, nothing, unsafeCSS, type CSSResult, type TemplateResult } fr
 import { SHU_LINK_CSS } from "./link-styles.js";
 import { FONT_PX, FONT_STACK } from "../../domains/typography.js";
 import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
-import { SYMBOLS, type TSymbol } from "@haibun/core/lib/domains/symbols.js";
+import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
 import type { OfferedStep } from "../controllers/pane-access-controller.js";
+import { stepControl } from "./step-control.js";
 export { SHU_LINK_CSS };
 
 /** The windows in which the columns wrap: a narrow one, and one taller than it is wide. */
@@ -420,14 +421,11 @@ export function iconToggle(
 ): TemplateResult {
 	const said = b.symbol === undefined ? b.title : (b.title ?? b.symbol.title);
 	const name = b.name ?? said;
-	const title = b.offered?.titled(said) ?? said;
-	const named = b.offered?.titled(name) ?? name;
-	const symbol = b.offered?.lacks === undefined ? b.symbol : SYMBOLS.locked;
-	const press = (event: MouseEvent): void => (b.offered === undefined ? b.press(event) : b.offered.press(() => b.press(event)));
-	const face = [symbol?.glyph, b.label].filter((part) => part !== undefined).join(" ");
+	// The lock takes the place of the symbol, so a row of toggles keeps its width.
+	const face = [b.offered?.lacks === undefined ? b.symbol?.glyph : undefined, b.label].filter((part) => part !== undefined).join(" ");
 	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : b.chip === true ? "chip" : ""} data-concern=${b.concern?.concern ?? nothing} data-concern-key=${b.concern?.key ?? nothing} ?disabled=${b.disabled === true}
-		title=${title} aria-label=${b.label === undefined ? named : `${b.label}: ${named}`}
-		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded} @click=${press}>
+		${stepControl(b.offered, { title: said, name: b.label === undefined ? name : `${b.label}: ${name}` }, (event) => b.press(event as MouseEvent))}
+		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded}>
 		${face}
 	</button>`;
 }

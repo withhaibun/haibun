@@ -72,7 +72,7 @@ function templateUntil(source: string, from: number, end: string): { at: number;
 	throw new Error(`a template doesn't hold ${end} after ${source.slice(from, from + 80)}`);
 }
 
-const NAMES_ITS_ELEMENT = /\blabelledAs\(|\baria-label(ledby)?=/;
+const NAMES_ITS_ELEMENT = /\blabelledAs\(|\baria-label(ledby)?=|\bstepControl\([\s\S]*\bname:/;
 const A_WORD = /\p{L}/u;
 /** Whether an expression of a button's content draws a mark: it reads a symbol's glyph, or states a text that holds no letter. */
 const drawsAMark = (expression: string): boolean =>
@@ -91,7 +91,7 @@ function unnamedControls(source: string): string[] {
 	return [...source.matchAll(/<(button|select)\b/g)].flatMap(({ 0: opening, 1: tag, index }) => {
 		const attributes = templateUntil(source, index + opening.length, ">");
 		const stated = source.slice(index, attributes.at + 1);
-		const [named, titled] = [NAMES_ITS_ELEMENT.test(stated), /\btitle=/.test(stated)];
+		const [named, titled] = [NAMES_ITS_ELEMENT.test(stated), /\btitle=|\bstepControl\(/.test(stated)];
 		if (tag === "select") return named || titled || namedAround(source.slice(0, index)) ? [] : [stated];
 		if (named && titled) return [];
 		const { text, expressions } = templateUntil(source, attributes.at + 1, "</button");

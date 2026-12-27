@@ -1,12 +1,12 @@
 import type { TAction, TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
-import type { ReactiveController, ReactiveControllerHost } from "lit";
+import type { ReactiveControllerHost } from "lit";
 import { lacksActionCallRefused, RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { capabilityAllows, delegatedActions, recordReadAction } from "@haibun/core/lib/domains/actions.js";
 import { conduit } from "./conduit-controller.js";
 import { deploymentAllowedWithoutDelegation, deploymentVerifiesDelegations } from "./hydration-controller.js";
-import { declaredStep, getAvailableSteps, onStepsHeld } from "./registry-controller.js";
+import { declaredStep, getAvailableSteps, onStepsHeld, StepsChangedController } from "./registry-controller.js";
 import { DELEGATIONS_READ_METHOD, DelegationsSchema } from "@haibun/core/lib/domains/authority-types.js";
 import { lackedOf } from "../domains/page-calls.js";
 import { reads } from "../domains/links.js";
@@ -95,14 +95,6 @@ export async function holderOf(action: TAction): Promise<THolder> {
 	return holderNow(action);
 }
 
-/** Calls `listener` each time what the page may do changes: what it holds, and actuality's steps as it reads them. Returns the call that stops it. */
-export function onAccessChanged(listener: () => void): () => void {
-	const stops = [pageAuthorityPort().changed(listener), onStepsHeld(listener)];
-	return () => {
-		for (const stop of stops) stop();
-	};
-}
-
 /**
  * AuthorityController: the per-view handle to what authority stands here. A view that shows who holds an action HOLDS one and calls `read()`, or reads a
  * holder; it never assembles the RPC itself.
@@ -110,23 +102,9 @@ export function onAccessChanged(listener: () => void): () => void {
  * The page reads what it holds from what was delegated to its key, so a reader is told what they may do even where the page may not read. `readAgain` reads
  * what the view shows again each time that changes, so no view states a holder that another pane of the page has seen change.
  */
-export class AuthorityController implements ReactiveController {
-	#unfollow: (() => void) | undefined;
-
-	constructor(
-		host: ReactiveControllerHost,
-		private readonly readAgain: () => void,
-	) {
-		host.addController(this);
-	}
-
-	hostConnected(): void {
-		this.#unfollow = onAccessChanged(this.readAgain);
-	}
-
-	hostDisconnected(): void {
-		this.#unfollow?.();
-		this.#unfollow = undefined;
+export class AuthorityController {
+	constructor(host: ReactiveControllerHost, readAgain: () => void) {
+		new StepsChangedController(host, readAgain, onStepsHeld);
 	}
 
 	async read(): Promise<TAuthority> {

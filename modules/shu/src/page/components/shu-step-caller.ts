@@ -94,7 +94,7 @@ import { findDomain, findStep } from "../controllers/registry-controller.js";
 import { followLink } from "../controllers/read-controller.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { OfferedSteps } from "../controllers/pane-access-controller.js";
-import { lockTpl } from "./held.js";
+import { stepControl } from "./step-control.js";
 import { reads } from "../domains/links.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { filledCall, oneOpenInput } from "../derivations/record-steps.js";
@@ -411,12 +411,6 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		return form;
 	}
 
-	#onSubmit = (e: Event): void => {
-		e.preventDefault();
-		const form = e.target as HTMLFormElement;
-		this.#offered.offer(this.#definitionFor("a call")).press(() => void this.callStep(this.#valuesOf(form)));
-	};
-
 	/** A choice draws what follows from it, such as the fields of the type it states. The input it leaves empty, where it names one, held the id of a
 	 *  record of the type chosen before. */
 	#onChosen =
@@ -689,23 +683,21 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const properties = this.#schemaOf(desc).properties ?? {};
 		const parts = this.#sentence(desc.pattern, (name) => this.#paramInput(desc, properties, name));
 		const { executed, calling } = this.#call;
-		const offered = this.#offered.offer(desc);
 		const runLabel = executed ? RERUN_LABEL : RUN_LABEL;
 		const described = describedWithContract(desc);
-		return html`<form class="step-form step-sentence" title=${described} ${descriptionOf(described)} @submit=${this.#onSubmit}>${parts}
-			<button type="submit" class=${executed ? "pane-icon run-inline rerun" : "pane-icon run-inline"} title=${offered.titled(runLabel)} ${labelledAs(offered.titled(`${runLabel} ${desc.method}`))} ?disabled=${calling} ${controlState(ARIA_PARTS.busy, calling)} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${lockTpl(offered)}${SHU_SYMBOLS.run.glyph}</button></form>`;
+		return html`<form class="step-form step-sentence" title=${described} ${descriptionOf(described)}>${parts}
+			<button type="submit" class=${executed ? "pane-icon run-inline rerun" : "pane-icon run-inline"} ${stepControl(this.#offered.offer(desc), { title: runLabel, name: `${runLabel} ${desc.method}` }, ({ target }) => void this.callStep(this.#valuesOf(target as HTMLFormElement)))} ?disabled=${calling} ${controlState(ARIA_PARTS.busy, calling)} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${SHU_SYMBOLS.run.glyph}</button></form>`;
 	}
 
 	/** The step's one open input in place, with its send control and its cancel. */
 	#renderInline(desc: TStepDefinition): TemplateResult {
 		const name = oneOpenInput(desc, this.#link, `the call ${this.step}, filled in place,`);
 		const busy = this.#call.calling;
-		const offered = this.#offered.offer(desc);
-		return html`<form class="inline" @submit=${this.#onInlineSubmit} @keydown=${this.#onInlineKey}>
+		return html`<form class="inline" @keydown=${this.#onInlineKey}>
 			${this.#inlineField(desc, name)}
 			<div class="inline-controls">
 				<button type="button" @click=${this.#cancel}>Cancel</button>
-				<button type="submit" title=${offered.lacks === undefined ? nothing : offered.titled(this.verb)} data-concern=${SHU_CONCERNS["step-inline-send"]} data-concern-key=${this.#concernKey()} ?disabled=${busy} ${controlState(ARIA_PARTS.busy, busy)}>${lockTpl(offered)}${this.verb}</button>
+				<button type="submit" ${stepControl(this.#offered.offer(desc), { title: this.verb }, this.#onInlineSubmit)} data-concern=${SHU_CONCERNS["step-inline-send"]} data-concern-key=${this.#concernKey()} ?disabled=${busy} ${controlState(ARIA_PARTS.busy, busy)}>${this.verb}</button>
 			</div>
 		</form>`;
 	}
@@ -730,13 +722,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	/** Calls the step with what the reader typed in place; an input left blank doesn't call it. A waypoint's call takes the value in its
 	 *  open placeholder, through the one fill a card's count makes. */
 	#onInlineSubmit = (e: Event): void => {
-		e.preventDefault();
 		const values = this.#valuesOf(e.target as HTMLFormElement);
 		if (Object.values(values).every((value) => value.trim() === "")) return;
-		this.#offered.offer(this.#definitionFor("a call filled in place")).press(() => this.#callInPlace(values));
-	};
-
-	#callInPlace(values: Record<string, string>): void {
 		if (this.fills === undefined) {
 			void this.callStep(values);
 			return;
@@ -745,7 +732,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const call = `the call ${this.step}, filled in place,`;
 		const value = values[oneOpenInput(desc, this.#link, call)];
 		void this.#send(desc.method, filledCall(desc, this.#link, value, call));
-	}
+	};
 
 	/** Sends the inline form on Ctrl or Cmd with Enter, and closes it on Escape. */
 	#onInlineKey = (e: KeyboardEvent): void => {

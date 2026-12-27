@@ -8,7 +8,7 @@ import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
-import { makeEntityDispatch, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { makeEntityDispatch, pressAction, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { endPage } from "../adapters/page-held.js";
 import { PLAN_A_PATH_SAID, type ShuColumnPane } from "./shu-column-pane.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
@@ -47,7 +47,7 @@ describe("a pane that shows one record", () => {
 		const [plan, another] = offered();
 		expect([plan?.label, another]).toEqual([PLAN_A_PATH_SAID, undefined]);
 		const opened = followPaneRequests();
-		plan?.press();
+		pressAction(plan);
 		opened.stop();
 		expect(opened.requested).toEqual([{ paneType: "path", plan: recordCriterionAddress({ persistedAs: TASK, id: "t1" }) }]);
 	});

@@ -30,6 +30,7 @@ import { PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js"
 import { applyTapTarget, findTapTarget, ShuElement, type TColumnAction } from "./shu-element.js";
 import { STEP_ASKS } from "@haibun/core/lib/domains/hypermedia.js";
 import { iconToggle } from "./styles.js";
+import { stepControl } from "./step-control.js";
 import type { TViewDrawerUpdate } from "../controllers/view-drawer-controller.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-theme-switch.js";
@@ -442,10 +443,7 @@ export class PageStripCorners implements ReactiveController {
 		if (actions.length === 0) return nothing;
 		return html`<fieldset><legend>${legend}</legend>${actions.map(
 			(a) =>
-				html`<button type="button" data-concern=${a.concern.concern} data-concern-key=${a.concern.key ?? nothing} title=${a.title} @click=${() => {
-					this.close();
-					a.press();
-				}}>${a.locked ? `${SYMBOLS.locked.glyph} ` : ""}${a.label}</button>`,
+				html`<button type="button" data-concern=${a.concern.concern} data-concern-key=${a.concern.key ?? nothing} @click=${() => this.close()} ${stepControl(a.offered, { title: a.title }, a.act)}>${a.label}</button>`,
 		)}</fieldset>`;
 	}
 

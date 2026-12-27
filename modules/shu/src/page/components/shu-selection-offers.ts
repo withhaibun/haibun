@@ -32,7 +32,7 @@ import { barModeLabel } from "../derivations/step-input.js";
 import { annotatePassage } from "../controllers/entity-controller.js";
 import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import { ANNOTATE_TITLE, ANNOTATES_A_PASSAGE } from "../domains/entity.js";
-import { lockTpl } from "./held.js";
+import { stepControl } from "./step-control.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { selectionWithin } from "../derivations/selection.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -301,14 +301,10 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 								data-record-label=${label ?? nothing}
 								data-record-id=${id ?? nothing}
 								data-quote=${passage.text}
-								title=${annotates.titled(ANNOTATE_TITLE)}
 								@mousedown=${this.keepSelection}
-								@click=${() =>
-									annotates.press(() => {
-										this.drafting = true;
-									})}
+								${stepControl(annotates, { title: ANNOTATE_TITLE }, () => void (this.drafting = true))}
 						  >
-							${lockTpl(annotates)}${SHU_SYMBOLS.add.glyph} Annotate
+							${SHU_SYMBOLS.add.glyph} Annotate
 						  </button>`
 					}`
 			}

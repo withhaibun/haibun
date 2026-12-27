@@ -179,7 +179,7 @@ export const onStepsChanged = (listener: () => Promise<void> | void): (() => voi
 		if (move.event.type === REGISTRY_EVENT.READ_AGAIN) void listener();
 	});
 
-/** Calls `listener` each time the page holds actuality's steps anew: its first read of them and each read again. Returns the call that stops it. */
+/** Calls `listener` each time the page holds actuality's steps anew: its first read of them, each read again, and each change of what the page holds, which states which it may call. Returns the call that stops it. */
 export const onStepsHeld = (listener: () => Promise<void> | void): (() => void) =>
 	pageRegistry().follow(() => {
 		void listener();

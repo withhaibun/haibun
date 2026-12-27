@@ -19,7 +19,7 @@ import { concernedTypes, offersAsk, getAvailablePredicates, getDeclaredSteps, St
 import { pageLacks } from "../controllers/authority-controller.js";
 import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import type { TColumnPane } from "../controllers/column-pane-context.js";
-import { lockedStepTitle } from "../derivations/record-steps.js";
+import { lockedStepTitle } from "./step-control.js";
 import { concerningOfPredicate, concerningOfStep, type TConcernedTypes } from "../derivations/steps.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TComboboxOption } from "../../domains/schemas.js";

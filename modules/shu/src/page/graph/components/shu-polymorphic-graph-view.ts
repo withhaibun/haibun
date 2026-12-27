@@ -62,7 +62,7 @@ import { graphDrawing } from "../controllers/drawing-controller.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
-import { SOURCE_FORMATS } from "../domains/sources.js";
+import { AXIOMS_FORMAT } from "../domains/sources.js";
 import type { TDrawn } from "../derivations/source-lines.js";
 import { axiomOverlay, sameOverlay, type TAxiomOverlay, type TCarried, type TWitness } from "../derivations/axiom-overlay.js";
 import { linkEndId, type FGNode, type TGraphEdgeChosen } from "../domains/graph-types.js";
@@ -105,8 +105,6 @@ const LOGIC_VIEW_SYMBOL: TSymbol = {
 	label: LOGIC_VIEW.name,
 	title: `${LOGIC_VIEW.name} in the graph: each node and edge with the axioms the ontology has about it, entailed types marked ${DL_SYMBOL.entails}`,
 };
-/** The format the DL view and the axioms pane read the graph's axioms in first. */
-const [AXIOMS_FORMAT] = SOURCE_FORMATS;
 
 // Composed statically and rendered through styleHtml: lit leaves bindings inside a <style> element uninterpolated,
 // so the shared view-head rules cannot be interpolated in the template itself. The view is positioned, so the scene's canvas
@@ -258,7 +256,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The axioms of what the graph shows, which the DL view maps onto the scene and the axioms control opens in a pane. */
 	readonly #axioms = new LoadController<TViewAxioms>(
 		this,
-		(signal) => viewAxioms(this.shownView(), AXIOMS_FORMAT, signal),
+		(signal) => viewAxioms(this.shownView(), signal),
 		() => this.mapAxioms(),
 		() => this.takesWindow,
 	);

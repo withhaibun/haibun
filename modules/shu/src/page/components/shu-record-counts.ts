@@ -15,7 +15,7 @@ import { html, css, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { lockTpl } from "./held.js";
+import { stepControl } from "./step-control.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { statedCount, type TCardCount } from "../derivations/card-model.js";
@@ -135,8 +135,6 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	#count(count: TCardCount, text: string, mineId: string | undefined, value: string | undefined, ids: TCountIds): TemplateResult {
 		const toggle = this.selected ? this.#toggleFor(count, mineId, value) : undefined;
 		if (toggle === undefined) return countTpl(text, mineId !== undefined, ids);
-		const offered = this.#offered.offer(toggle.requires);
-		const { summary } = toggle;
 		const busy = this.#call.calling;
 		const press =
 			"form" in toggle ? () => void (this.undoing = this.undoing === mineId ? undefined : mineId) : () => void this.#call.call(toggle.call.method, toggle.call.params, ids.concern);
@@ -149,9 +147,8 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 			${"form" in toggle ? controlState(ARIA_PARTS.expanded, this.undoing === mineId) : nothing}
 			${controlState(ARIA_PARTS.busy, busy)}
 			?disabled=${busy}
-			title=${offered.titled(summary)}
-			@click=${() => offered.press(press)}
-		>${lockTpl(offered)}${text}</button>`;
+			${stepControl(this.#offered.offer(toggle.requires), { title: toggle.summary }, press)}
+		>${text}</button>`;
 	}
 }
 

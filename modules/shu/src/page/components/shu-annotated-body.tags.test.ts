@@ -18,7 +18,7 @@ import { RecordHost } from "../controllers/record-context.test-fake.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
-import { lockedStepTitle } from "../derivations/record-steps.js";
+import { lockedStepTitle } from "./step-control.js";
 import { requiredActionOf } from "../controllers/registry-controller.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 

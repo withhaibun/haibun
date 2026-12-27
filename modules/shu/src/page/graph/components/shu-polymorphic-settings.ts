@@ -29,9 +29,8 @@ import { predicateTerm } from "../../../domains/filter-terms.js";
 import { catalog } from "../../controllers/catalog-controller.js";
 import "../../components/shu-field.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { isEntered } from "../../domains/keys.js";
 import { optionTpl } from "../../components/option.js";
-import { lockTpl } from "../../components/held.js";
+import { stepControl } from "../../components/step-control.js";
 import { OfferedSteps } from "../../controllers/pane-access-controller.js";
 import { CREATES_A_RECORD } from "../../domains/entity.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
@@ -230,8 +229,6 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 
 	/** ☆ scenes: return to a saved way of looking, or name and save this one. */
 	private renderScenes(): TemplateResult {
-		const saves = this.#offered.named(CREATES_A_RECORD);
-		const save = (): void => saves.press(() => this.saveNamed());
 		return html`
 			<shu-field label="go to">
 				<select data-concern=${SHU_CONCERNS["polymorphic-scene-picker"]} @change=${(e: Event) => this.onApplyScene((e.target as HTMLSelectElement).value)}>
@@ -239,10 +236,10 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 					${offeredScenes(this.saved ?? []).map(({ id }) => optionTpl(id, this.activeScene))}
 				</select>
 			</shu-field>
-			<shu-field label="save as">
-				<input type="text" data-concern=${SHU_CONCERNS["polymorphic-scene-name"]} @keydown=${(e: KeyboardEvent) => isEntered(e) && save()}>
-				<button type="button" data-concern=${SHU_CONCERNS["polymorphic-scene-save"]} title=${saves.titled("Save this view as a scene under the name")} @click=${save}>${lockTpl(saves)}save</button>
-			</shu-field>
+			<form><shu-field label="save as">
+				<input type="text" data-concern=${SHU_CONCERNS["polymorphic-scene-name"]}>
+				<button type="submit" data-concern=${SHU_CONCERNS["polymorphic-scene-save"]} ${stepControl(this.#offered.named(CREATES_A_RECORD), { title: "Save this view as a scene under the name" }, () => this.saveNamed())}>save</button>
+			</shu-field></form>
 		`;
 	}
 

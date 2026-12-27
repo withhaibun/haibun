@@ -16,6 +16,8 @@ import { PageStripCorners, CORNERS, timeOffsetDescription, timeOffsetLabel, time
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { aControllerHost, ControllerHostFake } from "./controller-host.test-fake.js";
 import { HOLDINGS_READ } from "./shu-permissions.js";
+import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
+import { OfferedStep } from "../controllers/pane-access-controller.js";
 import { heldOf, HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
 import { holdingsSaid } from "../derivations/holding-said.js";
 import { pageHolding } from "../controllers/authority-controller.test-fake.js";
@@ -231,15 +233,15 @@ describe("the page strip's corners", () => {
 		const pane = document.body.appendChild(new ShuColumnPane());
 		const view = pane.appendChild(new ShuEntityColumn());
 		const pressed: string[] = [];
-		const offer = (name: string, asks: "act" | "read", locked: boolean) => ({
+		const offer = (name: string, asks: "act" | "read", lacks?: TAction) => ({
 			concern: pageConcern("record-step", name),
 			label: name,
 			title: name,
 			asks,
-			locked,
-			press: () => pressed.push(name),
+			offered: new OfferedStep(name, true, lacks, () => undefined),
+			act: () => void pressed.push(name),
 		});
-		vi.spyOn(view, "columnActions").mockReturnValue([offer("reply", "act", false), offer("audit", "read", true)]);
+		vi.spyOn(view, "columnActions").mockReturnValue([offer("reply", "act"), offer("audit", "read", ActionSchema.parse("Permits:audit"))]);
 		pane.setActive(true);
 		await pane.updateComplete;
 		page.active.pane = pane;

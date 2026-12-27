@@ -2,7 +2,7 @@
 // Body sub-resources MUST always render when present. Selecting a file, note, document, etc. shows its
 // content (inline, or in a frame for foreign HTML, with a switcher when several types exist), even when the entity has few scalar
 // fields, which previously misclassified it as a "stub" and dropped the content. Regression guard for that.
-import { bodyRendered, stepsShown, refusalsIn, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { bodyRendered, stepsShown, refusalsIn, nextTask, pressAction, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf, declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -239,10 +239,7 @@ describe("annotations presented with the record", () => {
 		steps.setAttribute("label", "File");
 		(steps as unknown as { links: Record<string, unknown> }).links = { annotations: { method, params: { label: "File", id: "f1" }, summary: "Get annotations", invoke: "direct" } };
 		await (steps as unknown as { updateComplete: Promise<unknown> }).updateComplete;
-		(steps as unknown as ShuRecordSteps)
-			.offers()
-			.find((offered) => offered.label.includes("annotations"))
-			?.press();
+		pressAction((steps as unknown as ShuRecordSteps).offers().find((offered) => offered.label.includes("annotations")));
 		await nextTask();
 		await (steps as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 		expect(refusalsIn(steps), "the refusal states the action the page lacks, and requests it").toMatchObject([{ remedy: refusal.remedy }]);
