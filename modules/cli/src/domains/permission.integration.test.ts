@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { unreachedPathRefusal } from "@haibun/core/lib/steps/domains/host-files.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
+import { BASE_PREFIX, READS_HOSTS } from "@haibun/core/lib/domains/protocol.js";
 import { exitCaller, forkedFlags, grantFlags, grantsOf, HOST_FACTS, NET_FLAG, NET_GRANT_NOTE, PERMISSION_FLAG } from "./permission.js";
 
 describe("the grants of a run", () => {
@@ -139,6 +140,8 @@ console.log(JSON.stringify(said.map(([, judged]) => typeof judged === "string" ?
 		const serving = NET_GRANT_NOTE([], true);
 		expect(serving, "a config that serves and names no host states the widening and what the actuality binds with it").toContain("bind");
 		expect(serving, "and states that its egress gate is what holds the widening").toContain("egress gate");
+		for (const note of [NET_GRANT_NOTE([], false), serving, NET_GRANT_NOTE(["mail.example"], false)])
+			expect(note, "each note names both settings that state a host").toEqual(expect.stringMatching(new RegExp(`readsHosts.*${BASE_PREFIX}${READS_HOSTS}`)));
 	});
 
 	it("states whether this Node narrows --allow-net by the hosts its value names, as its grant really holds", () => {

@@ -5,6 +5,7 @@
  * open, the hosts its features read and the steppers that open its ports, so the config stays the one source of what a run touches.
  */
 import path from "node:path";
+import { BASE_PREFIX, READS_HOSTS } from "@haibun/core/lib/domains/protocol.js";
 import { LOOPBACK_HOSTS, NET_NARROWS_BY_HOST } from "@haibun/core/lib/domains/read-hosts.js";
 import type { TFileUse } from "@haibun/core/lib/steps/domains/host-files.js";
 import { PROCESS_GRANT, type TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -88,20 +89,23 @@ export function grantsOf({ configDir, clears, writes, directories, hosts, serves
 /** The grants of a step that forks a haibun process, an instance or a run. */
 export const FORKS_HAIBUN = [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons, PROCESS_GRANT.worker];
 
-/** What a run states of the network it holds: that a config naming no host and opening no port is granted none, that one whose steppers
- *  open a port is granted the flag alone so its server has something to bind with, and the widening a Node that can't scope its flag
- *  forces on a config that names hosts. An actuality states it beside the permissions it holds, so an operator reads the remedy, naming
- *  the host in the config's `readsHosts`, rather than a raw `ERR_ACCESS_DENIED` from inside a feature, and reads that its egress gate is
- *  what holds the widened grant to the hosts the config states. */
+/** The two settings that state the hosts a process reaches. */
+const STATES_HOSTS = `the config's readsHosts and ${BASE_PREFIX}${READS_HOSTS}`;
+
+/** What a run states of the network it holds: that one for which no host is stated and that opens no port is granted none, that one whose
+ *  steppers open a port is granted the flag alone so its server has something to bind with, and the widening a Node that can't scope its
+ *  flag forces where hosts are stated. An actuality states it beside the permissions it holds, so an operator reads the remedy, the
+ *  settings that state a host, rather than a raw `ERR_ACCESS_DENIED` from inside a feature, and reads that its egress gate is what holds
+ *  the widened grant to the hosts stated. */
 export const NET_GRANT_NOTE = (hosts: readonly string[], serves: boolean): string => {
 	const binds = serves ? ", and its server binds its port with the grant this states" : "";
 	if (hosts.length === 0)
 		return serves
-			? `its config names no host, but its steppers open a port, so ${NET_FLAG} carries no host list and the actuality holds network beyond what its config states: Node ${process.versions.node} admits a bind by this flag alone, and its egress gate refuses every host its readsHosts don't name`
-			: "its config names no host and its steppers open no port, so the actuality is granted no network; a feature that dials an address names its host in the config's readsHosts";
+			? `${STATES_HOSTS} name no host, but its steppers open a port, so ${NET_FLAG} carries no host list and the actuality holds network beyond what these state: Node ${process.versions.node} admits a bind by this flag alone, and its egress gate refuses every host these don't name`
+			: `${STATES_HOSTS} name no host and its steppers open no port, so the actuality is granted no network; a feature that dials an address needs its host in one of these`;
 	return NET_NARROWS_BY_HOST
-		? `its config names the hosts it reaches: ${hosts.join(", ")}, and this machine's loopback, which its egress gate holds to the same list${binds}`
-		: `its config names ${hosts.join(", ")} for the network, but Node ${process.versions.node}'s ${NET_FLAG} narrows by no host, so the actuality holds network beyond what its config states, and its egress gate refuses every host these don't name${binds}`;
+		? `${STATES_HOSTS} name the hosts it reaches: ${hosts.join(", ")}, and this machine's loopback, which its egress gate holds to the same list${binds}`
+		: `${STATES_HOSTS} name ${hosts.join(", ")} for the network, but Node ${process.versions.node}'s ${NET_FLAG} narrows by no host, so the actuality holds network beyond what these state, and its egress gate refuses every host these don't name${binds}`;
 };
 
 /** Node's flag for each process grant, and the code of the security warning Node prints where the flag is passed, on the main thread and

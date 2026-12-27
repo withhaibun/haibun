@@ -220,7 +220,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		pr.world = world;
 
 		// A process states the permissions it holds, so its log shows what it may read, write, reach and start (review C6), and what the
-		// hosts its config names did to the network it was granted.
+		// hosts stated for it did to the network it was granted.
 		world.eventLogger.info(`this process holds Node's permissions ${ports.permission.stated().join(" ")}; ${NET_GRANT_NOTE(hosts, serves)}`);
 		const warnedWorld = world;
 		loop = ports.eventLoop((heldMs, work) =>
