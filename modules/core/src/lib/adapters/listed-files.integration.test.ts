@@ -1,5 +1,5 @@
 // Tests that a command run through runInRepository reads the repository it names, not the repository the hook's environment holds.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +26,20 @@ describe("runInRepository", () => {
 			}
 			rmSync(here, { recursive: true, force: true });
 			rmSync(elsewhere, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("the settings a git command is run with", () => {
+	it("are those stated here, and not those of the command that ran the hook, which it exports", () => {
+		const here = mkdtempSync(join(tmpdir(), "listed-files-"));
+		vi.stubEnv("GIT_CONFIG_PARAMETERS", "'core.fsmonitor'='true'");
+		try {
+			execFileSync("git", ["init", "-q"], { cwd: here, env: gitEnv() });
+			expect(runInRepository("git", here, ["config", "core.fsmonitor"])).toBe("false");
+		} finally {
+			vi.unstubAllEnvs();
+			rmSync(here, { recursive: true, force: true });
 		}
 	});
 });

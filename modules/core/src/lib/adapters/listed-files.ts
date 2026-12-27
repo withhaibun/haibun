@@ -20,10 +20,11 @@ const GIT_SETTINGS = [
 ] as const;
 
 /** The environment for a git command that must read the repository of its own working directory: the variables a hook exports make
- *  git read the repository the hook itself runs in, so each git call that reads or builds another repository removes them. */
+ *  git read the repository the hook itself runs in, so each git call that reads or builds another repository removes them, with the
+ *  settings of the command that ran the hook, which git would read after GIT_SETTINGS. */
 export function gitEnv(): NodeJS.ProcessEnv {
 	const env = { ...shellEnvironment() };
-	for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"]) delete env[name];
+	for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_CONFIG_PARAMETERS"]) delete env[name];
 	const stated = env.GIT_CONFIG_COUNT === undefined ? 0 : Number(env.GIT_CONFIG_COUNT);
 	const settings = GIT_SETTINGS.flatMap(([key, value], at) => [
 		[`GIT_CONFIG_KEY_${stated + at}`, key],
