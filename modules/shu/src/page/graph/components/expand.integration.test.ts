@@ -101,7 +101,7 @@ test("the canvas takes its host's size as the host takes it, so no frame shows t
 	await mounted.page.keyboard.press("Escape");
 	const resized = await sizesAsItChanges("resize");
 	expect(resized.canvas).toEqual(resized.host);
-	await mounted.page.locator("#box").evaluate((box) => Object.assign(box.style, { width: "620px" }));
+	await mounted.takeWidth(620);
 });
 
 test("a drag pans an expanded graph by the pixels the pointer moves, and the pan stands as the graph returns", { timeout: 60_000 }, async () => {

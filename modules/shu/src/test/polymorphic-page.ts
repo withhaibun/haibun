@@ -319,6 +319,8 @@ export type TMountedPage = Pick<TTestPage, "requested"> & {
 	/** Turn the wheel at the middle of the canvas by `deltaY`, as a reader zooms, and wait until the page has handled it, from when the scene
 	 *  isn't at rest until the camera is. A value below zero brings the camera closer. */
 	wheel(deltaY: number): Promise<void>;
+	/** Give the view's host `px` pixels of width, and wait until the scene has observed it, from when the scene isn't at rest until it has taken the size. */
+	takeWidth(px: number): Promise<void>;
 	/** Click the real pointer at a pixel, and return the id of the node the scene opened, or null when it didn't open one.
 	 *  The scene opens a node in the click's own task, so the id is set when the click dispatch returns. */
 	click(at: TPixel): Promise<string | null>;
@@ -557,6 +559,21 @@ export async function mountPolymorphicPage({ external = false, column = false, b
 			await page.mouse.wheel(0, deltaY);
 			await page.evaluate(() => (globalThis as unknown as TWheelProbe).wheelHandled);
 		},
+		takeWidth: (px) =>
+			page.evaluate(
+				({ px, view }) =>
+					new Promise<void>((observed) => {
+						const [box, host] = [document.querySelector("#box") as HTMLElement, document.querySelector(`${view} canvas`)?.parentElement];
+						if (!host) throw new Error(`${view} has no canvas to resize`);
+						box.style.width = `${px}px`;
+						// The page reports a size to its observers in the order they began, so this one's report follows the scene's.
+						new ResizeObserver((_, observer) => {
+							observer.disconnect();
+							observed();
+						}).observe(host);
+					}),
+				{ px, view: IN_PAGE.view },
+			),
 		click,
 		activate,
 		recordColumn: () => page.evaluate(() => (globalThis as unknown as { recordColumn: () => TColumnOffers }).recordColumn()),

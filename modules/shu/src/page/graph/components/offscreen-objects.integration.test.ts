@@ -160,15 +160,14 @@ test("selects a linked record outside the picture by its mark, which leaves the 
 
 test("draws the marks at the edge of a view that takes another size", { timeout: 90_000 }, async () => {
 	await closeToSelected();
-	const width = (px: number) => mounted.page.evaluate((w) => void ((document.querySelector("#box") as HTMLElement).style.width = `${w}px`), px);
-	await width(BOX.width / 2);
+	await mounted.takeWidth(BOX.width / 2);
 	try {
 		await mounted.atRest();
 		const [{ x, w }, boxes] = [await mounted.canvasBox(), Object.values(await markBoxes())];
 		expect(boxes).toHaveLength(LINKED.length);
 		for (const { left, right } of boxes) expect([left >= x, right <= x + w], `${left} to ${right} in ${x} to ${x + w}`).toEqual([true, true]);
 	} finally {
-		await width(BOX.width);
+		await mounted.takeWidth(BOX.width);
 		await mounted.atRest();
 	}
 });

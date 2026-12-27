@@ -138,17 +138,13 @@ test("a view narrowed until the node falls off it is followed by its return", { 
 	await following();
 	await panLeft(350);
 	const zoom = await mounted.zoomAt(FOLLOWED);
-	await mounted.page.evaluate(() => {
-		(document.querySelector("#box") as HTMLElement).style.width = "320px";
-	});
+	await mounted.takeWidth(320);
 	try {
 		const back = await centred(FOLLOWED);
 		expect(back.centred, `the node came back into the narrowed view at (${back.at.x.toFixed(0)},${back.at.y.toFixed(0)})`).toBe(true);
 		expect(await mounted.zoomAt(FOLLOWED), "a resize does not change the zoom").toBeCloseTo(zoom, SAME_ZOOM);
 	} finally {
-		await mounted.page.evaluate((w) => {
-			(document.querySelector("#box") as HTMLElement).style.width = `${w}px`;
-		}, BOX.width);
+		await mounted.takeWidth(BOX.width);
 		await mounted.atRest();
 	}
 });
