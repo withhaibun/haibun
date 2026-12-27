@@ -97,13 +97,23 @@ export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, 
 /** The visible model of `visibleGraph`, without the count of the nodes prune took out. */
 export const visibleGraphModel = (input: TVisibleModelInput): GraphModel => visibleGraph(input).model;
 
+/** The hash of each quad and cluster hashed so far. A record's statement is never changed in place, so each is written out once and not for every repaint, of which a step of the reader's asks for several. */
+const statementHashes = new WeakMap<object, string>();
+const statementHash = (statement: TQuad | TCluster): string => {
+	const held = statementHashes.get(statement);
+	if (held !== undefined) return held;
+	const hash = String(stableHash((mix) => mix(JSON.stringify(statement))));
+	statementHashes.set(statement, hash);
+	return hash;
+};
+
 /** The hash of the scene's inputs, over the quads and clusters of the types shown, so a batch that brings only quads of a
  *  hidden type hashes as the scene it leaves unchanged. */
 export function sceneDataHash(data: TSceneData): number {
 	const hidden = new Set(data.hiddenGraphs);
 	return stableHash((mix) => {
-		for (const q of data.quads) if (!hidden.has(q.namedGraph)) mix(JSON.stringify(q));
-		for (const c of data.clusters) if (!hidden.has(c.type)) mix(JSON.stringify(c));
+		for (const q of data.quads) if (!hidden.has(q.namedGraph)) mix(statementHash(q));
+		for (const c of data.clusters) if (!hidden.has(c.type)) mix(statementHash(c));
 		mix(
 			JSON.stringify([
 				data.hiddenGraphs,

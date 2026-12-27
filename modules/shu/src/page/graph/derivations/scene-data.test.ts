@@ -120,6 +120,23 @@ describe("the hash a repaint compares before it builds a model (PF31)", () => {
 		expect(sceneDataHash(data({ quads: [...quads, quad("note-1", "name", "aside", "Note")] }))).toBe(sceneDataHash(data()));
 	});
 
+	it("reads a quad it has hashed no further, in whichever batch the quad comes again", () => {
+		let reads = 0;
+		const counted = {
+			...quad("note-2", "name", "aside", "Email"),
+			get object() {
+				reads++;
+				return "aside";
+			},
+		};
+		const first = sceneDataHash(data({ quads: [counted] }));
+		expect(reads).toBeGreaterThan(0);
+		reads = 0;
+		expect(sceneDataHash(data({ quads: [counted] }))).toBe(first);
+		expect(sceneDataHash(data({ quads: [...quads, counted] }))).not.toBe(first);
+		expect(reads).toBe(0);
+	});
+
 	it("changes with a visible quad, a hidden type, the view, an option and the time cursor", () => {
 		const base = sceneDataHash(data());
 		for (const over of [
