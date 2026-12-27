@@ -342,7 +342,8 @@ async function buildBundles(root: string, bundles: readonly TBundle[], watch: bo
 }
 
 /** Runs a repository's `bundles.ts` as its build script: it builds the groups its arguments name, and `--watch` rebuilds them
- *  as their sources change. */
+ *  as their sources change. A `bundle:watch` script also runs under Node's own `--watch`, which starts it again as this module or
+ *  a repository's declarations change, so each build is made by the code that the checkout holds. */
 export async function runBundleScript(root: string, groups: Readonly<Record<string, readonly TBundle[]>>): Promise<void> {
 	const named = process.argv.slice(2).filter((arg) => arg !== WATCH);
 	const unknown = named.filter((name) => !(name in groups));

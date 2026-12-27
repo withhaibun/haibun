@@ -22,9 +22,10 @@
 	"scripts": {
 		"build": "tsc -b . && npm run bundle",
 		"bundle": "node scripts/bundles.ts page",
+		"bundle:watch": "node --watch --watch-preserve-output scripts/bundles.ts page --watch",
 		"lint": "biome check .",
 		"format": "biome format --write .",
-		"build:watch": "concurrently \"tsc -b . --watch --preserveWatchOutput\" \"npm run bundle -- --watch\""
+		"build:watch": "concurrently \"tsc -b . --watch --preserveWatchOutput\" \"npm run bundle:watch\""
 	},
 	"dependencies": {
 		"@codemirror/autocomplete": "6.20.4",

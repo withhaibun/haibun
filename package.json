@@ -37,7 +37,7 @@
 		"test:watch": "vitest --hideSkippedTests",
 		"clean": "tsc -b --clean",
 		"build": "tsc -b && npm run bundle --workspaces --if-present",
-		"build:watch": "concurrently \"tsc -b --watch --preserveWatchOutput\" \"npm run bundle -w @haibun/shu -- --watch\"",
+		"build:watch": "concurrently \"tsc -b --watch --preserveWatchOutput\" \"npm run bundle:watch -w @haibun/shu\"",
 		"format": "biome format --write .",
 		"compile": "tsc -b",
 		"lint": "biome check . && npm run compile && NODE_OPTIONS=--max-old-space-size=12288 eslint .",

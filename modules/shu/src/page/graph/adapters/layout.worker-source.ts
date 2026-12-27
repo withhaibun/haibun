@@ -3,5 +3,7 @@
 const WORKER_ENTRY = "../../../../entries/graph-layout.worker.ts";
 
 export const workerSource = (): string => {
-	throw new Error(`the build of a bundle writes the code of ${WORKER_ENTRY} here, and this module was loaded as it stands`);
+	throw new Error("The graph can't be drawn: this page was built without the code that lays it out. Build it again with `npm run build`, and reload the page.", {
+		cause: WORKER_ENTRY,
+	});
 };
