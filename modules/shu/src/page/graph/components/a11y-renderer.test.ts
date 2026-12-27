@@ -44,6 +44,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 		order: () => null,
 		labelOf: (n) => n.name,
 		marks: () => marks,
+		found: () => [],
 		groups: () => [],
 		groupOf: () => undefined,
 		monochrome: () => false,
@@ -316,6 +317,23 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		active = null;
 		renderer.mark();
 		expect(current()).toEqual([]);
+	});
+
+	it("states the active node and each found one, however far along the reading they stand, in the reading's order", () => {
+		const many = Array.from({ length: 1_000 }, (_, at): FGNode => ({ id: `n-${at}`, name: `node ${String(at).padStart(4, "0")}`, type: "Note", z: 0 }));
+		let [active, found]: [string | null, string[]] = [null, []];
+		const { renderer, region } = harness({
+			marks: () => ({ active, tierOf: () => "resting", pinned: () => false, shows: () => true, drawnHeightPx: () => null, offscreen: { objects: new Set() } }),
+			found: () => found,
+		});
+		const stated = () => [...region.querySelectorAll("ol > li > [data-node-id]")].map((entry) => entry.getAttribute("data-node-id"));
+		renderer.draw({ nodes: many, links: [] });
+		const opens = stated();
+		expect(opens).not.toContain("n-900");
+		[active, found] = ["n-900", ["n-950", "n-800", "undrawn"]];
+		renderer.mark();
+		expect(stated()).toEqual([...opens, "n-800", "n-900", "n-950"]);
+		expect(region.querySelector('[aria-current="true"]')?.getAttribute("data-node-id")).toBe("n-900");
 	});
 
 	/** The states an entry holds as chips, in order, and the label that names it. */

@@ -57,6 +57,8 @@ export type TA11yRendererDeps = {
 	marks(): TReadingMarks;
 	/** The title of each box the picture draws around a group, empty while the view doesn't group its nodes. */
 	groups(): readonly string[];
+	/** The nodes a search found, which the reading states wherever they stand in it. */
+	found(): readonly string[];
 	/** The title of the group the picture draws node `n` in, undefined where it draws no groups. */
 	groupOf(n: FGNode): string | undefined;
 	/** Whether the picture is drawn in monochrome, which the reading states, since a type is then distinguished by its badge and group. */
@@ -345,7 +347,8 @@ export class A11yRenderer implements TGraphRenderer {
 			content.insertBefore(list, this.script?.list ?? null);
 		}
 		const script = readingOrder(nodes, this.deps.order());
-		const stated = script.slice(0, Math.min(this.reading, script.length));
+		const sought = this.#sought();
+		const stated = script.filter(({ id }, at) => at < this.reading || sought.has(id));
 		if (this.script === undefined) {
 			this.script = { list: doc.createElement("ol"), lines: new Map() };
 			content.append(this.script.list);
@@ -437,6 +440,12 @@ export class A11yRenderer implements TGraphRenderer {
 		refocus?.focus();
 	}
 
+	/** The nodes the reading states however far along it they stand, since a reader looks for them: the active node, and the first of those a search found. */
+	#sought(): ReadonlySet<string> {
+		const { active } = this.deps.marks();
+		return new Set([...(active === null ? [] : [active]), ...this.deps.found().slice(0, READING_LINES)]);
+	}
+
 	/** State on each entry what the picture shows of its node now, in place, so the entry a reader is on keeps their focus. An
 	 *  entry holds one line within the reading's width, so a change of its marks doesn't move the entries after it from under a
 	 *  pointer that presses one, and the centre of a long entry stays within the reading. */
@@ -445,6 +454,7 @@ export class A11yRenderer implements TGraphRenderer {
 		const content = this.contentEl;
 		if (drawn === undefined || content === undefined) return;
 		const { active, tierOf, pinned, shows, drawnHeightPx, offscreen } = this.deps.marks();
+		if ([...this.#sought()].some((id) => this.lastIds.has(id) && this.script?.lines.has(id) === false)) return this.draw(drawn);
 		const byId = new Map(drawn.nodes.map((n) => [n.id, n]));
 		const doc = content.ownerDocument;
 		for (const entry of content.querySelectorAll<HTMLElement>(`ol > li > [${NODE_ID_ATTR}]`)) {

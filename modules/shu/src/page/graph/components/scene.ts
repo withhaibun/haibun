@@ -988,6 +988,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				drawnHeightPx: (id) => this.drawnHeightPx(id),
 				offscreen: this.#offscreenShown(),
 			}),
+			found: () => this.#search?.ids ?? [],
 			// The groups the picture draws a box around or heads its lanes with, and the one each node is in.
 			groups: () => [...this.drawnGroups().values()],
 			groupOf: (n) => this.drawnGroups().get(groupKeyOf(n, this.groupBy)),
