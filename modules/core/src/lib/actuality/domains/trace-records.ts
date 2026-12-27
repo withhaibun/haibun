@@ -1,7 +1,7 @@
 /**
  * The records of a feature's trace beside its level record, which the plan of the features to run reads from the store: a version of a
- * source at a digest, which every feature that read the source at that digest used, and a feature's read of a store key, which names the
- * feature whose write the read returned. Beside them, the lines a config's backgrounds expand to, which a check of the config's sources reads
+ * source at a digest, which every feature that read the source at that digest used, and a feature's read of a store key, which states what
+ * each earlier feature had written under the key. Beside them, the lines a config's backgrounds expand to, which a check of the config's sources reads
  * in place of loading the backgrounds again.
  */
 import { MADE_HERE } from "../../domains/record-identity.js";
@@ -34,8 +34,8 @@ export const STORE_READ_FIELD = { id: "id", key: "key", writtenBy: "writtenBy", 
 /** The edge of a store read to the level record of the feature that read the key. */
 export const STORE_READ_EDGE = { isPartOf: "isPartOf" } as const;
 
-/** A feature's read of a store key: the key, and the path of the feature whose write it read where a feature of its actuality wrote the key
- *  before the read. Its edge names the level record of the feature that read it. */
+/** A feature's read of a store key: the key, and, where features of its actuality wrote the key before the read, the path of each with the digest of what it wrote, as JSON text (`TWritten`).
+ *  Its edge names the level record of the feature that read it. */
 export const StoreReadSchema = PersistedVertexSchema.extend({
 	[STORE_READ_FIELD.id]: z.string().min(1),
 	[STORE_READ_FIELD.key]: z.string().min(1),
@@ -119,7 +119,7 @@ export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 		noun: { singular: "store read", plural: "store reads" },
 		selectors: [STORE_READ_DOMAIN],
 		schema: StoreReadSchema,
-		description: "A feature's read of a store key, with the feature whose write the read returned.",
+		description: "A feature's read of a store key, with what each earlier feature had written under it.",
 		topology: {
 			persistedAs: STORE_READ_LABEL,
 			identity: MADE_HERE,
@@ -136,7 +136,7 @@ export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 				[STORE_READ_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			},
 			edges: { [STORE_READ_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, reference: true, functional: true } },
-			sortColumns: { [STORE_READ_FIELD.generatedAtTime]: "TIMESTAMPTZ" },
+			sortColumns: { [STORE_READ_FIELD.key]: "TEXT", [STORE_READ_FIELD.generatedAtTime]: "TIMESTAMPTZ" },
 		},
 	}),
 ];

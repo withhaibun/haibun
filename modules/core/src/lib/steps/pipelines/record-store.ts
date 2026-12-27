@@ -4,7 +4,7 @@
  * store over a query engine extends it over its engine. Each writes a unit in its own way, one by one or a batch at once.
  */
 import { MADE_HERE } from "../../domains/record-identity.js";
-import type { TStoreObserver } from "../../actuality/domains/feature-trace.js";
+import { OBSERVED, type TStoreObserver } from "../../actuality/domains/feature-trace.js";
 import { AccessLevelSchema } from "../../domains/access-levels.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { assumedWriteRefusal, attributedFor, callAssuming, callAttribution, inCall } from "../../domains/capability-context.js";
@@ -115,7 +115,7 @@ export abstract class RecordStore {
 		const stated = withBodies(unitParts(verb, this.attributed(verb, node), version, declarationOf, this.provenance()), this.partDeclaration);
 		const unit = copiesRecords() ? copiedUnit(stated) : stated;
 		for (const part of unit.parts) refuseLocalFileIdentity(part);
-		for (const { label, id } of unit.parts) this.observer()?.wrote(label, id);
+		this.observer()?.wrote(unit);
 		return unit;
 	}
 
@@ -126,7 +126,7 @@ export abstract class RecordStore {
 			this.refuseUnwritable(removal, removal.edge === undefined ? [] : [removal.edge.rel], removal.edge === undefined);
 			refuseRemoval(this.partDeclaration(removal.label), removal);
 		}
-		for (const { label, id } of removals) this.observer()?.wrote(label, id);
+		this.observer()?.wrote({ verb: OBSERVED.removed, parts: removals });
 	}
 
 	/** Records a read of each of `keys` in the trace. */

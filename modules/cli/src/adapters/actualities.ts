@@ -357,7 +357,7 @@ export function evidenceFrom(v: TVerification, recorded: Pick<TRecordedEvidence,
 	return {
 		listed: [...ran, ...selectedOf(v).filter((at) => !ran.includes(at))],
 		traces: recorded.features.map(({ trace }) => trace),
-		present: { sources: v.sources, fingerprints: v.digest, held: new Set() },
+		present: { sources: v.sources, fingerprints: v.digest },
 		outcome: recorded.outcome,
 		untested: recorded.features.some(({ status }) => status === RECORDED_STATUS.untested),
 		age: recorded.age,

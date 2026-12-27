@@ -473,7 +473,7 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 	const CURRENT: TEvidence = {
 		listed: [],
 		traces: [],
-		present: { sources: {}, fingerprints: {}, held: new Set<string>() },
+		present: { sources: {}, fingerprints: {} },
 		outcome: RECORDED_STATUS.completed,
 		untested: false,
 		age: 0,
@@ -613,7 +613,7 @@ describe("a config informed by another, which leaves what it reads in a director
 	const STALE: TEvidence = {
 		listed: ["/features/a.feature"],
 		traces: [],
-		present: { sources: {}, fingerprints: {}, held: new Set<string>() },
+		present: { sources: {}, fingerprints: {} },
 		outcome: RECORDED_STATUS.completed,
 		untested: false,
 		age: 0,

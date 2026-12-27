@@ -35,7 +35,7 @@ import {
 	type TRecordType,
 } from "../domains/quad-types.js";
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
-import { STORE_WIDE, type TStoreObserver } from "../../actuality/domains/feature-trace.js";
+import { OBSERVED, STORE_WIDE, type TStoreObserver } from "../../actuality/domains/feature-trace.js";
 import { graphKeyOf, readKeysOf } from "../../actuality/derivations/store-keys.js";
 import {
 	Access,
@@ -693,7 +693,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	async clear(namedGraph?: string): Promise<void> {
 		for (const graph of namedGraph === undefined ? this.ownGraphs() : [namedGraph])
 			this.refuseUnwritable({ label: graph }, [...new Set([...this.quads.ofGraph(graph)].map(({ predicate }) => predicate))]);
-		this.observing?.wrote(graphKeyOf(namedGraph), undefined);
+		this.observing?.wrote({ verb: OBSERVED.removed, parts: [{ label: graphKeyOf(namedGraph) }] });
 		if (namedGraph) {
 			// A backing store holds what persists, so a clear removes only what this store's own layer holds.
 			if (this.chain.routing.has(namedGraph)) return;

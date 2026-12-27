@@ -14,7 +14,7 @@ import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js
 import type { TBase, TBaseOptions, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
 import { BASE_PREFIX, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, READ_DIRECTORIES, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { causesOf, planOf, plannedLine } from "./plan-features.js";
-import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
 import { StepLevels } from "@haibun/core/lib/actuality/machines/step-levels.js";
@@ -247,12 +247,12 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		// The plan reads the features in the order the collector lists them, since an actuality whose reads are unrecorded relies on that order.
 		const collected = [...new Set(featuresBackgrounds.features.map(({ path: at }) => at))];
 		const reruns = evidence === undefined ? undefined : planOf(evidence, collected);
-		const planned = reruns === undefined ? undefined : reruns.map(({ path: at }) => at);
-		if (planned !== undefined) world.runtime.featuresToRun = planned;
-		if (evidence !== undefined) world.runtime.featureTraces = evidence.traces;
+		if (evidence !== undefined) {
+			world.runtime.featuresToRun = (ran) => planOf(evidence, collected, ran);
+			world.runtime.featureTraces = evidence.traces;
+		}
 		const causes = causesOf(collected, reruns, evidence);
 		world.runtime.featureCauses = causes;
-		const left = planned === undefined ? [] : collected.filter((at) => !planned.includes(at));
 
 		if (parsed.dryRun) return dryRun(featuresBackgrounds, evidence === undefined ? undefined : causes, policyConfig, featureFilter);
 
@@ -276,6 +276,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		if (verification && result.featureResults.length > 0) {
 			// The launcher that handed the verification over reads the dependencies again once this process ends, and removes the record where one changed.
 			const redactions = [...new Set([...world.shared.secretTexts(), ...start.addresses])];
+			const left = Object.entries(world.runtime.featureCauses).flatMap(([at, { kind }]) => (kind === CAUSE.unchanged ? [at] : []));
 			ports.actualities.recordActuality(verification, result, world.runtime.levels, left, (text) => obscuredText(text, redactions));
 		}
 

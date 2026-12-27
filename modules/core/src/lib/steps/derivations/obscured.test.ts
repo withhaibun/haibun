@@ -53,7 +53,7 @@ describe("an obscured event", () => {
 
 	it("keeps what names an event, what ran it, and the store keys a feature's trace states, which a program compares", () => {
 		const named = { ...STEP, id: SECRET, stepperName: SECRET, actionName: SECRET, featurePath: `/features/${SECRET}.feature.ts` };
-		const traced = { ...FEATURE, trace: { generated: [`Note/${SECRET}`] } };
+		const traced = { ...FEATURE, trace: { generated: { [`Note/${SECRET}`]: "content" } } };
 		for (const event of [named, traced]) expect(obscuredEvent(event as unknown as THaibunEvent, [SECRET])).toEqual(event);
 	});
 

@@ -8,7 +8,6 @@ import { reachedGrants, runGrants } from "../actuality/pipelines/process-grants.
 import { Executor, addStepperConcerns } from "../actuality/pipelines/executor.js";
 import { Resolver } from "../actuality/pipelines/resolver.js";
 import { EXECUTE_PHASE } from "../actuality/derivations/actuality-end.js";
-import { SELECT_PHASE, selectedFeatures } from "../actuality/pipelines/select-features.js";
 import { settingSecrets } from "../steps/derivations/setting-secrets.js";
 import { PhaseBailError, PhaseRunner } from "../steps/pipelines/phase-runner.js";
 import { requireStartableTickers } from "./urakata.js";
@@ -25,9 +24,7 @@ export class Runner {
 			const resolver = new Resolver(this.steppers, featuresBackgrounds.backgrounds);
 			const resolvedFeatures = await phaseRunner.tryPhase("Resolve", () => resolver.resolveStepsFromFeatures(expandedFeatures));
 
-			const selected = await phaseRunner.tryPhase(SELECT_PHASE, () => selectedFeatures(resolvedFeatures, this.world));
-
-			return await phaseRunner.tryPhase(EXECUTE_PHASE, () => Executor.executeFeatures(this.steppers, this.world, selected));
+			return await phaseRunner.tryPhase(EXECUTE_PHASE, () => Executor.executeFeatures(this.steppers, this.world, resolvedFeatures));
 		} catch (error) {
 			if (error instanceof PhaseBailError) {
 				return error.result;
