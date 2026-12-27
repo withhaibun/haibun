@@ -8,7 +8,7 @@ import { OBSERVED, type TStoreObserver } from "../../actuality/domains/feature-t
 import { AccessLevelSchema } from "../../domains/access-levels.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { assumedWriteRefusal, attributedFor, callAssuming, callAttribution, inCall } from "../../domains/capability-context.js";
-import type { TPartDeclaration } from "../../records/derivations/edge-declarations.js";
+import { withTheirParts, type TPartDeclaration } from "../../records/derivations/edge-declarations.js";
 import { refuseLocalFileIdentity } from "../../records/derivations/outside-identity.js";
 import { attributedWrite, writerOf, type TWriter } from "../../records/derivations/recall.js";
 import { provenanceBy } from "../../records/derivations/provenance.js";
@@ -119,14 +119,17 @@ export abstract class RecordStore {
 		return unit;
 	}
 
-	/** Throws where a removal is of a record no caller writes or of a link that no caller removes alone, and records each removal in the trace. */
+	/** Throws where a removal is of a record no caller writes or of a link that no caller removes alone, and records each removal in the trace, with each type whose records are parts of a record it removes whole. */
 	protected assertRemovable(removals: readonly TRemoval[]): void {
 		for (const removal of removals) {
 			// The store that removes a record states what it holds of it, and of each record it removes with it.
 			this.refuseUnwritable(removal, removal.edge === undefined ? [] : [removal.edge.rel], removal.edge === undefined);
 			refuseRemoval(this.partDeclaration(removal.label), removal);
 		}
-		this.observer()?.wrote({ verb: OBSERVED.removed, parts: removals });
+		const edgesOf = (label: string) => this.partDeclaration(label)?.edges;
+		const whole = new Set(removals.flatMap(({ label, edge }) => (edge === undefined ? [label] : [])));
+		const owned = [...withTheirParts([...whole], edgesOf)].filter((label) => !whole.has(label)).map((label) => ({ label }));
+		this.observer()?.wrote({ verb: OBSERVED.removed, parts: [...removals, ...owned] });
 	}
 
 	/** Records a read of each of `keys` in the trace. */

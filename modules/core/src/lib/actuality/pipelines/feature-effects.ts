@@ -61,12 +61,13 @@ export class FeatureEffects implements TFeatureEffects {
 	}
 
 	/** A write: each record it writes generates the record, its type, which a read of the type reads, and the store, which a read that doesn't name a
-	 *  type reads. Under each key the feature's digest is of each write it made there, in order. */
+	 *  type reads. Under each key the feature's digest is of each write it made there, in order. A write of every record of a type ends what a read of one of them by its id states, so that read states the type. */
 	wrote(write: TObservedWrite): void {
 		const parts = write.parts.filter(({ label }) => !this.#endsWithFeature(label));
 		for (const [at, stated] of this.#content.textsOf({ ...write, parts }, this.world.clock.now()).entries()) {
 			const part = parts[at];
 			if (part === undefined) continue;
+			if (part.id === undefined) for (const key of [...this.writers.keys()]) if (key !== part.label && labelOf(key) === part.label) this.writers.delete(key);
 			for (const key of writeKeysOf(part.label, part.id)) this.#write(key, stated);
 		}
 	}

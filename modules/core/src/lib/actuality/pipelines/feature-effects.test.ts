@@ -10,7 +10,10 @@ import TestSteps from "../../test/TestSteps.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import { CAUSE, OUTSIDE_STORE, STORE_WIDE, type TCause, type TObservedWrite } from "../domains/feature-trace.js";
-import { WRITE_VERB } from "../../records/domains/unit.js";
+import { curieOf, WRITE_VERB } from "../../records/domains/unit.js";
+import { Access } from "../../domains/access-levels.js";
+import { MEDIA_TYPE } from "../../domains/media-types.js";
+import { BODY_LABEL } from "../../domains/record-labels.js";
 import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
 import { OK } from "../../domains/protocol.js";
 import { bundleOutputKey, featureImportsKey } from "../../domains/digest.js";
@@ -41,6 +44,23 @@ describe("a feature's trace", () => {
 		store.observeWith(second);
 		await store.query({});
 		expect(second.trace([], {}).used, "the feature that wrote the store before the read").toEqual({ [STORE_WIDE]: BY_FIRST, ...NOTHING_OUTSIDE });
+	});
+
+	it("states a removal under each type whose records the removed one owns, which a read of one of them by its id reads", async () => {
+		const writers = new Map<string, Map<string, string>>();
+		const store = storeDeclaring({ [LABEL]: { contents: [{ field: "body", mediaType: MEDIA_TYPE.plain }] } });
+		const traced = async (path: string, act: () => Promise<unknown>) => {
+			const effects = new FeatureEffects(getDefaultWorld(), path, writers);
+			store.observeWith(effects);
+			await act();
+			return effects.trace([], {});
+		};
+		const { generated } = await traced("/writes", () => store.create({ "@type": LABEL, id: "n1", body: "a note", accessLevel: Access.private }));
+		const body = Object.keys(generated).find((key) => key.startsWith(curieOf({ label: BODY_LABEL, id: "" })));
+		if (body === undefined) throw new Error("the note's text is a Body");
+		await traced("/removes", () => store.remove({ label: LABEL, id: "n1" }));
+		const { used } = await traced("/reads", () => store.versionOf({ label: BODY_LABEL, id: body.slice(curieOf({ label: BODY_LABEL, id: "" }).length) }));
+		expect(used).toEqual({ [BODY_LABEL]: { "/writes": DIGEST, "/removes": DIGEST }, ...NOTHING_OUTSIDE });
 	});
 
 	it("records the reads and writes of a named store, opened before or after the feature's trace starts", async () => {
