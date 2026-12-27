@@ -9,6 +9,7 @@ import type { TBorderChoice } from "../domains/borders.js";
 import type { TMapProjection } from "../domains/projections.js";
 import type { LabelVisual, TQuat4, XYZ } from "../domains/graph-types.js";
 import type { TCellCount, TSpatialSurfaceKind } from "../domains/scene-mode.js";
+import { sphereAlong } from "../derivations/project.js";
 import type { TSpatialCatalog, TSpatialEdgeInput, TSpatialNodeInput } from "../derivations/spatial-placement.js";
 import type { Basemap } from "./basemap.js";
 import type { Obj3D } from "./enclosure.js";
@@ -43,6 +44,8 @@ export type TSpatialSurfaceFrame = {
 	readonly summary: string;
 	readonly rotation?: TQuat4;
 	readonly hasPickableShapes: boolean;
+	/** The radius of the ground of a globe about the scene's origin, which covers what lies behind it. A map has none. */
+	readonly groundRadius?: number;
 };
 
 /** Uniform surface contract implemented by both `map-surface.ts` and `globe-surface.ts`. */
@@ -174,6 +177,20 @@ export class SpatialSurfaceHost {
 		const kind = this.#activeKind;
 		if (kind === undefined || this.#frame?.hasPickableShapes !== true) return undefined;
 		return this.#surfaces[kind]?.pickShape?.(worldX, worldY);
+	}
+
+	/** Returns how far along the ray it meets the ground of a globe, undefined off a globe and where it misses the globe. */
+	groundAlong(origin: XYZ, along: XYZ): number | undefined {
+		const radius = this.#frame?.groundRadius;
+		return radius === undefined ? undefined : sphereAlong(radius, origin, along);
+	}
+
+	/** Whether a globe draws the arc of a link between the records `from` and `to`, which it does between two places apart from each other. */
+	drawsArc(from: string, to: string): boolean {
+		const { groundRadius, places } = this.#frame ?? {};
+		const [a, b] = [places?.get(from), places?.get(to)];
+		if (groundRadius === undefined || a === undefined || b === undefined || a.unplaced || b.unplaced) return false;
+		return a.x !== b.x || a.y !== b.y || a.z !== b.z;
 	}
 
 	/** Returns WebGL labels from the active surface so the scene billboards them toward the camera/headset. */

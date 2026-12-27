@@ -47,7 +47,7 @@ import { drawnSummaryOf } from "../derivations/effort-forecast.js";
 import { axisLegendTpl } from "./axis-legend.js";
 import { actorLabelOf, drawsGroups, type TIntervalLane } from "../derivations/interval-model.js";
 import { CameraController } from "../controllers/camera-controller.js";
-import { PickController, type TPickThree } from "../controllers/pick-controller.js";
+import { PickController, type TPicked, type TPickThree } from "../controllers/pick-controller.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
 import { OffscreenObjects, type OffscreenThree, type TOffscreenObjectsDeps, type TOffscreenShown } from "./offscreen-objects.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
@@ -74,6 +74,7 @@ import { DrawingGate } from "../controllers/drawing-gate.js";
 import { RepaintController } from "../controllers/repaint-controller.js";
 import { LayoutTweenDriver } from "../controllers/layout-tween-driver.js";
 import { ViewChange } from "../controllers/view-change.js";
+import { LaserPointer } from "../controllers/laser-pointer.js";
 import { ScenePointer } from "../controllers/scene-pointer.js";
 import { RenderContext } from "./render-context.js";
 import { SceneController } from "../controllers/scene-controller.js";
@@ -325,7 +326,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		canvas: () => this.fgCanvas,
 		sceneEl: () => this.fgSceneEl,
 		nodeMap: () => this.nodeMap,
-		currentLinks: () => this.currentLinks,
+		drawnLinks: () => this.drawnLinks,
 		linkMap: () => this.linkMap,
 	});
 	// The camera controller: the orbit controls, the frame's fit to the column, following, framing and the nudges. Its
@@ -577,7 +578,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		selectedId: () => this.selectedSubject,
 		shows: (id) => this.cameraCtl.shows(id),
 		engineSettling: () => this.#parts.engine.mode === "settling",
-		updateHoverInfo: (n) => this.updateHoverInfo(n),
+		state: (picked) => this.statePointed(picked),
 		applyFocus: () => this.applyFocus(),
 		open: (n, e) => this.onNodeClick(n, e),
 		openEdge: (l) => this.onEdgeChosen(linkEndId(l.source), l.predicate, linkEndId(l.target)),
@@ -629,13 +630,18 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		tweening: () => this.#parts.tween.running,
 		clicked: this.pointer.clicked,
 		hovered: this.pointer.hovered,
-		edgeHovered: (l) => {
-			if (this.#parts.engine.mode === "settling") return;
-			if (this.fgCanvas) this.fgCanvas.style.cursor = l === undefined ? "" : "pointer";
-			this.showInfo(l === undefined ? null : linkText(l, (id) => this.nodeMap.get(id)?.name));
-		},
+		nextFrame: (read) => this.#parts.clock.frame(read),
+		groundAlong: (origin, along) => this.#spatial.groundAlong(origin, along),
 		left: this.pointer.left,
 		markDirty: (cause) => this.markDirty(cause),
+		teardown: (end) => this.autoTeardown(end),
+	});
+	/** The controllers of a headset, which pick and choose as the mouse does. */
+	private lasers = new LaserPointer({
+		now: () => this.#parts.clock.now(),
+		pick: (ray) => this.pick.pickAlong(ray),
+		hovered: this.pointer.hovered,
+		clicked: this.pointer.clicked,
 		teardown: (end) => this.autoTeardown(end),
 	});
 	/** Repaints the scene: the trailing timers of a data change and a layout change, and the feed of the visible model. */
@@ -688,7 +694,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		markDirty: (cause) => this.markDirty(cause),
 		fed: (links) => {
 			this.currentLinks = links;
-			this.drawnLinks = links.filter((l) => this.pipeline.drawsLink(l));
+			this.#drawLinks();
 			this.#dropGone();
 			this.emitSceneChanged();
 		},
@@ -913,7 +919,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// The gate on the renderer's loop exists from the scene's creation, so a scene that ends before its first frame stops
 		// A-Frame's loop as A-Frame installs it, and the end stops the loop before the renderer is released.
 		const frameTime = this.#parts.frameTime(() => scene.renderer?.getContext?.() as TFenceGl | undefined, DEFAULT_REGULATION_THRESHOLDS.windowSamples);
-		const drawing = this.#parts.frameLoop(scene, () => frameTime.drew());
+		const drawing = this.#parts.frameLoop(scene, () => {
+			frameTime.drew();
+			this.lasers.drew();
+		});
 		this.configureGraph(this.graph);
 		// One draw, two media: WebGL shows the graph, the accessible document reads it. The a11y entries drive the same
 		// scene entries a pointer does (activate opens, focus highlights), so keyboard and pointer take one path.
@@ -1167,16 +1176,18 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const name of ["link", "charge", "center"]) this.graph?.d3Force(name, null);
 	}
 
-	/** Essentials for the node under the pointer, overlaid above the controls, and the cursor of a control over a node that a press opens. */
-	private updateHoverInfo(n: FGNode | null): void {
-		const nowhere = n === null ? undefined : nowhereSaid(n, this.model.quads);
-		if (this.fgCanvas) this.fgCanvas.style.cursor = n !== null && nowhere === undefined ? "pointer" : "";
-		const essentials = !n || n.isCluster ? null : hoverText(n, this.config.zBasis);
+	/** Essentials for the node or the edge under the pointer, overlaid above the controls, and the cursor of a control over one that a press opens. */
+	private statePointed({ node, edge }: TPicked): void {
+		const nowhere = node && nowhereSaid(node, this.model.quads);
+		if (this.fgCanvas) this.fgCanvas.style.cursor = edge !== undefined || (node !== undefined && nowhere === undefined) ? "pointer" : "";
+		if (edge !== undefined) return this.showInfo(linkText(edge, (id) => this.nodeMap.get(id)?.name));
+		const essentials = node === undefined || node.isCluster ? null : hoverText(node, this.config.zBasis);
 		this.showInfo(essentials !== null && nowhere !== undefined ? `${essentials}\n${READ_STATE.nowhere}: ${nowhere}` : essentials);
 	}
 
 	/** Shows `text` overlaid above the controls, or hides the overlay. */
 	private showInfo(text: string | null): void {
+		this.lasers.state(text);
 		const el = this.infoEl;
 		if (!el) return;
 		el.hidden = text === null;
@@ -1253,6 +1264,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		(scene.object3D as { onBeforeRender: () => void }).onBeforeRender = () => this.marks.update();
 		if (this.fgCanvas === undefined) throw new Error("shu-graph-scene: the scene has no canvas, so a node can't be picked with the pointer");
 		this.pick.attach(this.fgCanvas);
+		this.lasers.attach(scene);
 		this.cameraCtl.fitFrame();
 		this.cameraCtl.camera.onContainerResize();
 		this.#observers.resizes(container, () => {
@@ -1341,13 +1353,15 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#reading?.mark();
 	}
 
+	/** Selects the links the picture draws as lines. A globe draws the arc of a link between two places in place of its line, which would run through the globe. */
+	#drawLinks(): void {
+		this.drawnLinks = this.currentLinks.filter((l) => this.pipeline.drawsLink(l) && !this.#spatial.drawsArc(linkEndId(l.source), linkEndId(l.target)));
+	}
+
 	/** Ends what the picture shows of a record that left the graph: its marks at the edge, and the hover on it with its panel. */
 	#dropGone(): void {
 		for (const marks of this.#offscreenMarks) marks.retain((id) => this.nodeMap.has(id));
-		if (this.hoverSubject === null || this.nodeMap.has(this.hoverSubject)) return;
-		this.hoverSubject = null;
-		this.updateHoverInfo(null);
-		this.requestFocusAtRest(); // what the hover dimmed lights again
+		if (this.pointer.retain()) this.requestFocusAtRest(); // what the hover dimmed lights again
 	}
 
 	/** What the reading states of the objects outside the picture that are marked at its edge. */
@@ -1645,12 +1659,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Set or clear the hovered node as a keyboard reader's focus on an entry of the reading does: the real focus pass, the
 	 *  same effect a pointer hover has. */
 	setHoveredNode(id: string | null): void {
-		const n = id ? (this.nodeMap.get(id) ?? null) : null;
-		this.hoverSubject = n?.id ?? null;
-		this.updateHoverInfo(n);
 		this.requestFocusAtRest(); // a hover without a pointer over the canvas must still wake the paused loop
-		this.applyFocus();
-		this.pointer.about(n?.id ?? null);
+		this.pointer.focused(id === null ? null : (this.nodeMap.get(id) ?? null));
 	}
 
 	/** The current column-view node (the host publishes it through the shared selection system). Sticky focus for
@@ -1885,6 +1895,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			xrPresenting: this.fgRenderer?.xr?.isPresenting === true,
 		}));
 		if (frame !== undefined) {
+			this.#drawLinks();
 			this.markDirty(WAKE_LABEL);
 			this.requestUpdate();
 		}

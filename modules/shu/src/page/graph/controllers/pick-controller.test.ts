@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { ndcToClient } from "../derivations/project.js";
+import { ndcToClient, sphereAlong } from "../derivations/project.js";
 import { EdgeCurve } from "../derivations/edge-curve.js";
 import { freeRoute } from "../derivations/edge-route.js";
 import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
@@ -16,8 +16,8 @@ const RECT = { left: 30, top: 10, width: 1280, height: 720 };
 const SIDE = 10;
 
 /** A node whose mark is a square `SIDE` wide, centred on its place. */
-const node = (id: string, x: number, y: number, z = 0, over: Partial<FGNode> & { onLanes?: boolean; order?: number } = {}): FGNode => {
-	const { onLanes = false, order = 20, ...rest } = over;
+const node = (id: string, x: number, y: number, z = 0, over: Partial<FGNode> & { onLanes?: boolean; order?: number; light?: number } = {}): FGNode => {
+	const { onLanes = false, order = 20, light = 1, ...rest } = over;
 	const covers = (right: number, up: number, k: number) => Math.abs(right) <= (SIDE * k) / 2 && Math.abs(up) <= (SIDE * k) / 2;
 	return {
 		id,
@@ -27,12 +27,12 @@ const node = (id: string, x: number, y: number, z = 0, over: Partial<FGNode> & {
 		y,
 		z,
 		__baseScale: { x: 1, y: 1 },
-		__visual: { onLanes, covers, object: { renderOrder: order } } as unknown as FGNode["__visual"],
+		__visual: { onLanes, covers, opacity: light, object: { renderOrder: order } } as unknown as FGNode["__visual"],
 		...rest,
 	};
 };
 
-function picks(nodes: FGNode[], { from = [0, 0, 300] as [number, number, number], links = [] as FGLink[] } = {}) {
+function picks(nodes: FGNode[], { from = [0, 0, 300] as [number, number, number], links = [] as FGLink[], globe = undefined as number | undefined } = {}) {
 	const camera = new THREE.PerspectiveCamera(50, RECT.width / RECT.height, 0.1, 10_000);
 	camera.position.set(...from);
 	camera.lookAt(0, 0, 0);
@@ -45,10 +45,15 @@ function picks(nodes: FGNode[], { from = [0, 0, 300] as [number, number, number]
 		canvas: () => canvas,
 		sceneEl: () => undefined,
 		nodeMap: () => new Map(nodes.map((n) => [n.id, n])),
-		currentLinks: () => links,
+		drawnLinks: () => links,
 		linkMap: () => new Map(),
 	});
-	const pick = new PickController({ world, three: () => THREE as unknown as TPickThree, drag: {} } as unknown as ConstructorParameters<typeof PickController>[0]);
+	const pick = new PickController({
+		world,
+		three: () => THREE as unknown as TPickThree,
+		drag: {},
+		groundAlong: (origin: XYZ, along: XYZ) => globe && sphereAlong(globe, origin, along),
+	} as unknown as ConstructorParameters<typeof PickController>[0]);
 	/** What is picked at the pixel the camera draws `at`, `beside` pixels to its right. */
 	return ({ x, y, z }: XYZ, beside = 0) => {
 		camera.updateMatrixWorld(true);
@@ -104,14 +109,31 @@ describe("a pointer on a node", () => {
 });
 
 describe("a pointer on an edge", () => {
-	const edge = (predicate: string, from: XYZ, to: XYZ): FGLink => {
+	const edge = (predicate: string, from: XYZ, to: XYZ, light = 1): FGLink => {
 		const curve = new EdgeCurve(freeRoute(from, to, 0));
-		return { source: "a", target: "b", predicate, __edge: { passedAt: (ray: Parameters<EdgeCurve["passedAt"]>[0]) => curve.passedAt(ray, 0.5) } as FGLink["__edge"] };
+		return {
+			source: "a",
+			target: "b",
+			predicate,
+			__edge: { opacity: light, passedAt: (ray: Parameters<EdgeCurve["passedAt"]>[0]) => curve.passedAt(ray, 0.5) } as FGLink["__edge"],
+		};
 	};
 	it("picks the edge whose line is within a few pixels, the nearest of several, and a node before any edge", () => {
 		const [low, high] = [edge("replies to", at(0, -50), at(0, 50)), edge("cites", at(0, -50, 30), at(0, 50, 30))];
 		expect([0, 2.5, 8].map((beside) => picks([], { links: [low] })(at(0, 10), beside))).toEqual(["replies to", "replies to", undefined]);
 		expect(picks([], { links: [low, high] })(at(0, 0))).toBe("cites");
 		expect(picks([node("a", 0, 0)], { links: [low, high] })(at(0, 0))).toBe("a");
+	});
+
+	it("isn't on a dark mark, as one the reader put away is: a node as an edge", () => {
+		const [dark, lit] = [edge("cites", at(0, -50, 30), at(0, 50, 30), 0), edge("replies to", at(0, -50), at(0, 50))];
+		expect(picks([node("a", 0, 0, 0, { light: 0 })], { links: [dark, lit] })(at(0, 0))).toBe("replies to");
+	});
+
+	it("ends at a globe, which covers the edges behind it, and is on a node there, which is drawn over it", () => {
+		const behind = edge("cites", at(0, -50, -60), at(0, 50, -60));
+		expect(picks([], { links: [behind], globe: 40 })(at(0, 0, -60))).toBeUndefined();
+		expect(picks([node("far", 0, 0, -60)], { links: [behind], globe: 40 })(at(0, 0, -60))).toBe("far");
+		expect(picks([], { links: [edge("cites", at(0, -50, 45), at(0, 50, 45))], globe: 40 })(at(0, 0, 45))).toBe("cites");
 	});
 });

@@ -30,10 +30,11 @@ export type TScenePointerDeps = {
 	/** Whether the picture shows a node. */
 	shows: (id: string) => boolean;
 	engineSettling: () => boolean;
-	updateHoverInfo: (node: FGNode | null) => void;
+	/** States the node or the edge the pointer is on, or neither, in words and by the cursor. */
+	state: (picked: TPicked) => void;
 	applyFocus: () => void;
 	/** The click opens the node's column. */
-	open: (node: FGNode, e: MouseEvent) => void;
+	open: (node: FGNode, e?: MouseEvent) => void;
 	/** The click opens what the edge states. */
 	openEdge: (edge: FGLink) => void;
 	/** Optional hit test for region polygons drawn behind nodes on the flat map plane. */
@@ -52,6 +53,8 @@ export class ScenePointer {
 	#graceTimer?: () => void;
 	/** The record a hover is about: the hovered node, which stays while the pointer is on one of its marks. */
 	#about: string | null = null;
+	/** What is stated of the pointer: the node whose mark it is on, or the edge. A node stays stated for as long as its hover does, unless the pointer comes onto an edge. */
+	#stated: TPicked = {};
 
 	constructor(private readonly deps: TScenePointerDeps) {}
 
@@ -96,10 +99,10 @@ export class ScenePointer {
 		return read(offscreen, at, node === undefined && hoverId() !== null ? "corridor" : reach) ?? read(found, at, reach);
 	}
 
-	readonly clicked = ({ node, edge }: TPicked, e: MouseEvent): void => {
+	readonly clicked = ({ node, edge }: TPicked, e?: MouseEvent): void => {
 		const { open, openEdge, selectedId } = this.deps;
 		this.clearGrace();
-		const chosen = this.#marks(node, e, (marks, ...at) => marks.pick(...at)) ?? node ?? (edge === undefined ? this.deps.pickRegion?.(e) : undefined);
+		const chosen = this.#marks(node, e, (marks, ...at) => marks.pick(...at)) ?? node ?? (edge === undefined && e !== undefined ? this.deps.pickRegion?.(e) : undefined);
 		if (chosen) {
 			this.#about = null; // the chosen record becomes the selected one, whose marks show from then on
 			return open(chosen, e);
@@ -110,7 +113,8 @@ export class ScenePointer {
 		if (selectedId()) dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([], appAccessLevel()) });
 	};
 
-	readonly hovered = (node: FGNode | undefined, e?: PointerEvent): void => {
+	/** The pointer is on what is drawn on top there: a mark at the picture's edge, or else a node, or else an edge. */
+	readonly hovered = ({ node, edge }: TPicked, e?: MouseEvent): void => {
 		const { hoverId, nodeMap } = this.deps;
 		if (this.deps.engineSettling()) return;
 		const hit = this.#marks(node, e, (marks, ...at) => {
@@ -120,19 +124,44 @@ export class ScenePointer {
 		if (hit !== undefined) {
 			this.#stay();
 			// A mark, or the spoke that leads to it, focuses its object through the focus controller, as a hover on the object would.
-			const object = hit.kind === "center" ? undefined : nodeMap().get(hit.objectId);
-			if (object !== undefined && hoverId() !== object.id) this.#focus(object);
+			const object = nodeMap().get(hit.kind === "center" ? (hoverId() ?? "") : hit.objectId);
+			if (object !== undefined) this.#focus(object);
 			return;
 		}
-		if (node === undefined || !isPlaced(node)) return this.#scheduleGrace();
+		if (node === undefined || !isPlaced(node)) {
+			if (edge !== undefined || this.#stated.edge !== undefined) this.#state({ ...(edge && { edge }) });
+			return this.#scheduleGrace();
+		}
 		this.#stay();
-		if (hoverId() === node.id) return;
-		this.#focus(node);
-		this.about(node.id);
+		if (this.#focus(node)) this.about(node.id);
 	};
+
+	/** The reader's focus is on `node`, or on none, without a pointer. */
+	focused(node: FGNode | null): void {
+		if (node === null) this.#unfocus();
+		else this.#focus(node);
+		this.about(node?.id ?? null);
+	}
+
+	/** Ends what is stated of a record or an edge that left the graph. Returns whether a hover ended with it, whose light the graph takes back. */
+	retain(): boolean {
+		const { hoverId, setHoverId, nodeMap, links } = this.deps;
+		const [{ node, edge }, id] = [this.#stated, hoverId()];
+		if ((node !== undefined && !nodeMap().has(node.id)) || (edge !== undefined && !links().includes(edge))) this.#state({});
+		if (id === null || nodeMap().has(id)) return false;
+		setHoverId(null);
+		return true;
+	}
+
+	#state(picked: TPicked): void {
+		if (picked.node === this.#stated.node && picked.edge === this.#stated.edge) return;
+		this.#stated = picked;
+		this.deps.state(picked);
+	}
 
 	/** The pointer left the canvas: the hover ends, and its marks shimmer before they go. */
 	readonly left = (): void => {
+		this.#state({});
 		this.#unfocus();
 		this.#scheduleGrace();
 	};
@@ -172,16 +201,19 @@ export class ScenePointer {
 	}
 
 	#unfocus(): void {
+		if (this.#stated.node !== undefined) this.#state({});
 		if (this.deps.hoverId() === null) return;
 		this.deps.setHoverId(null);
-		this.deps.updateHoverInfo(null);
 		this.deps.applyFocus();
 	}
 
-	#focus(node: FGNode): void {
+	/** Hovers `node`, and returns whether it wasn't hovered before. */
+	#focus(node: FGNode): boolean {
+		this.#state({ node });
+		if (this.deps.hoverId() === node.id) return false;
 		this.deps.setHoverId(node.id);
-		this.deps.updateHoverInfo(node);
 		this.deps.applyFocus();
+		return true;
 	}
 
 	#scheduleGrace(): void {

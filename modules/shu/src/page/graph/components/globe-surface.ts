@@ -21,6 +21,7 @@ import { describeSpatialCell, formatLatLon, MAX_SUMMARY_CELLS } from "../derivat
 import type { TBorderChoice } from "../domains/borders.js";
 import { attributionOf } from "../derivations/world-lines.js";
 import { READ_STATE } from "../domains/views.js";
+import { LIFT } from "./basemap.js";
 import { GlobeOverlay } from "./globe-overlay.js";
 import { mapLegendOf } from "./map-surface.js";
 import type { ISpatialSurface, TSpatialSurfaceFrame, TSurfaceParts } from "./spatial-surface-host.js";
@@ -185,6 +186,7 @@ export function createGlobeSurface(deps: TSurfaceParts): ISpatialSurface {
 				summary: buildGlobeSummary(placement, input.selectedId, input.borders),
 				rotation: placement.rotation,
 				hasPickableShapes: false,
+				groundRadius: placement.radius * (1 + LIFT.ground),
 			};
 		},
 		labels: () => overlay.labels(),

@@ -124,7 +124,8 @@ export type TGraphRenderWorld<TNode, TLink> = {
 	canvas: () => HTMLCanvasElement | undefined;
 	sceneEl: () => TGraphSceneEl | undefined;
 	nodeMap: () => Map<string, TNode>;
-	currentLinks: () => TLink[];
+	/** The links the picture draws as lines. */
+	drawnLinks: () => readonly TLink[];
 	linkMap: () => Map<string, TLink>;
 };
 

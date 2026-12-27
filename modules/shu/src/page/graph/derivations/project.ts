@@ -62,3 +62,11 @@ export const boxWithin = ({ x, y }: TPxBox, { left, top, width, height }: TCanva
 /** The screen a camera draws the world on: its right and up in world space, where a world point draws in client pixels, the world length of
  *  one client pixel at a world point, which is null where the camera can't measure it, and the canvas it draws on. */
 export type TScreen = { right: TXyz; up: TXyz; drawsAt: (at: TXyz) => TClientPoint; worldPerPxAt: (at: TXyz) => number | null; canvas: TCanvasRect };
+
+/** Returns how far along the ray from `origin` in the unit direction `along` it first meets the sphere of `radius` about the world's origin, undefined where it misses it, or starts within it or past it. */
+export function sphereAlong(radius: number, origin: TXyz, along: TXyz): number | undefined {
+	const toward = -(origin.x * along.x + origin.y * along.y + origin.z * along.z);
+	const within = radius ** 2 - (origin.x ** 2 + origin.y ** 2 + origin.z ** 2 - toward ** 2);
+	const at = toward - Math.sqrt(Math.max(within, 0));
+	return within < 0 || at < 0 ? undefined : at;
+}

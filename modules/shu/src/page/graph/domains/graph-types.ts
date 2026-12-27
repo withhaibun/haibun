@@ -124,7 +124,7 @@ export type TEdgeVisual = {
 	paint(color: string): void;
 	/** The light of the line and its arrowhead. */
 	opacity: number;
-	/** Returns how far along `ray` it passes the edge's line, or undefined where it doesn't, or the edge is dark. */
+	/** Returns how far along `ray` it passes the edge's line, or undefined where it doesn't. */
 	passedAt(ray: TReachingRay): number | undefined;
 };
 

@@ -10,16 +10,14 @@ import { DRAG_THRESHOLD_PX } from "../../../domains/elements.js";
 import { drawnOver, rankOf, type TDrawnRank } from "../derivations/draw-order.js";
 import type { TReachingRay } from "../derivations/edge-curve.js";
 import { cameraBasis, clientToNdc, ndcToClient, type TClientPoint } from "../derivations/project.js";
-import { drawnK, isPlaced, type FGLink, type FGNode } from "../domains/graph-types.js";
+import { drawnK, isPlaced, type FGLink, type FGNode, type TLitMark } from "../domains/graph-types.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
 import type { RenderContext } from "../components/render-context.js";
 
 type Vec3 = { x: number; y: number; z: number };
 type TPlane = { setFromNormalAndCoplanarPoint(normal: Vec3, point: Vec3): unknown };
-type TRay = {
-	setFromCamera(coords: { x: number; y: number }, camera: unknown): void;
-	ray: { origin: Vec3; direction: Vec3; intersectPlane(plane: TPlane, target: Vec3): Vec3 | null };
-};
+type TAlong = { origin: Vec3; direction: Vec3 };
+type TRay = { setFromCamera(coords: { x: number; y: number }, camera: unknown): void; ray: TAlong & { intersectPlane(plane: TPlane, target: Vec3): Vec3 | null } };
 /** The slice of A-Frame's THREE a pick constructs: a ray from the pointer, the plane a drag slides along, and the points
  *  a projection carries through the camera. */
 export type TPickThree = {
@@ -35,8 +33,14 @@ const restingK = (n: FGNode): number => (n.__baseScale === undefined ? 1 : drawn
 const LANES = { right: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 } } as const;
 /** How far from an edge's line, in client pixels, a pointer still picks it, since a line is often thinner than a pixel. */
 const EDGE_REACH_PX = 3;
+// C-DECISION: about half a degree, which a hand holds a laser to.
+/** How far from an edge's line a laser still picks it, as a share of the distance to it. */
+const LASER_REACH = 0.01;
 const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
 const cross = (a: Vec3, b: Vec3): Vec3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+
+/** Whether a mark or an edge may be picked: a dark one, as one the reader put away is until the next repaint, isn't seen. */
+const isLit = ({ opacity }: TLitMark): boolean => opacity > 0;
 
 /** What the pointer is on: a node, or an edge where it is on no node. */
 export type TPicked = { node?: FGNode; edge?: FGLink };
@@ -50,19 +54,22 @@ type TPickControllerDeps = {
 	tweening: () => boolean;
 	/** A click that didn't move past the drag threshold: on the node or the edge the press picked, or on empty space. */
 	clicked: (picked: TPicked, e: MouseEvent) => void;
-	/** The pointer moved, on a node, or on empty space or during a drag when undefined. */
-	hovered?: (node: FGNode | undefined, e?: PointerEvent) => void;
-	/** The pointer came onto an edge, or left it for none. */
-	edgeHovered: (edge: FGLink | undefined) => void;
+	/** The pointer moved, and is on what a press there would pick; on nothing, without its event, during a drag. */
+	hovered: (picked: TPicked, e?: PointerEvent) => void;
 	/** The pointer left the canvas, so a hover it caused ends. */
 	left: () => void;
+	/** Runs `read` at the next frame, unless what it returns is called first. */
+	nextFrame: (read: () => void) => () => void;
+	/** How far along the ray the ground of a globe is drawn over what lies behind it, undefined where the ray meets none. */
+	groundAlong: (origin: Vec3, along: Vec3) => number | undefined;
 	markDirty: (cause: TWakeCause) => void;
 	teardown: (end: () => void) => void;
 };
 
 export class PickController {
 	readonly drag: NodeDrag;
-	#hoveredEdge: FGLink | undefined;
+	/** The pointer's last move, which the next frame reads: a pick of a large graph takes longer than the time between two moves. */
+	#moved: { e: PointerEvent; callOff: () => void } | undefined;
 	#lastCanvasSize: { width: number; height: number } | undefined;
 
 	constructor(private readonly deps: TPickControllerDeps) {
@@ -84,7 +91,9 @@ export class PickController {
 		let pressed: { x: number; y: number; picked: TPicked } | null = null;
 		// The pick runs at the press, because document click listeners run before this one and can move the camera.
 		const onPress = (e: PointerEvent) => {
-			pressed = { x: e.clientX, y: e.clientY, picked: this.pickAt(e) };
+			const picked = this.pickAt(e);
+			pressed = { x: e.clientX, y: e.clientY, picked };
+			if (this.#stopMove() !== undefined) this.#hover(e, picked);
 		};
 		const onClick = (e: MouseEvent) => {
 			const press = pressed;
@@ -106,17 +115,14 @@ export class PickController {
 		};
 		const onMove = (e: PointerEvent) => {
 			this.deps.markDirty("pointer");
-			// A mark at the picture's edge is drawn over the nodes, so what the pointer is on changes while the node under it doesn't.
-			const held = this.drag.dragging || this.deps.tweening();
-			const { node, edge } = held ? {} : this.pickAt(e);
-			this.#hoverEdge(edge);
-			this.deps.hovered?.(node, held ? undefined : e);
+			if (this.#moved === undefined) this.#moved = { e, callOff: this.deps.nextFrame(() => this.#readMove()) };
+			else this.#moved.e = e;
 			this.drag.move(e);
 		};
 		const onUp = () => this.drag.up();
 		const onEnter = () => this.deps.markDirty("pointer");
 		const onLeave = () => {
-			this.#hoverEdge(undefined);
+			this.#stopMove();
 			this.deps.markDirty("focus"); // draw the hover magnify easing out after the pointer leaves
 			this.deps.left();
 		};
@@ -133,6 +139,7 @@ export class PickController {
 		];
 		for (const [type, listener, capture] of listeners) canvas.addEventListener(type, listener as EventListener, capture);
 		this.deps.teardown(() => {
+			this.#stopMove();
 			for (const [type, listener, capture] of listeners) canvas.removeEventListener(type, listener as EventListener, capture);
 		});
 	}
@@ -193,10 +200,23 @@ export class PickController {
 		return this.#pointerPlaneHit(e, ground);
 	}
 
-	#hoverEdge(edge: FGLink | undefined): void {
-		if (edge === this.#hoveredEdge) return;
-		this.#hoveredEdge = edge;
-		this.deps.edgeHovered(edge);
+	/** Calls off the reading of the pointer's last move, and returns the move, undefined where none waits. */
+	#stopMove(): PointerEvent | undefined {
+		const moved = this.#moved;
+		moved?.callOff();
+		this.#moved = undefined;
+		return moved?.e;
+	}
+
+	#readMove(): void {
+		const e = this.#stopMove();
+		if (e !== undefined) this.#hover(e);
+	}
+
+	/** States what the pointer is on. It is stated again where that is the same, since a mark at the picture's edge is drawn over the nodes and may come or go under a pointer at rest on a node. */
+	#hover(e: PointerEvent, picked?: TPicked): void {
+		if (this.drag.dragging || this.deps.tweening()) this.deps.hovered({});
+		else this.deps.hovered(picked ?? this.pickAt(e), e);
 	}
 
 	/** What the pointer is on, read at the press so a drag or an orbit never waits on a hover: the node whose mark is under it, or else the edge whose line it is on. */
@@ -204,10 +224,15 @@ export class PickController {
 		const at = { x: e.clientX, y: e.clientY };
 		const [ray, beside] = [this.#pointerRay(at)?.ray, this.#pointerRay({ ...at, x: at.x + EDGE_REACH_PX })?.ray];
 		if (ray === undefined || beside === undefined) return {};
-		const node = this.#nodeOn(ray.origin, ray.direction);
-		if (node !== undefined) return { node };
 		const share = dot(beside.direction, ray.direction);
-		const edge = this.#edgeOn({ origin: ray.origin, along: ray.direction, reach: Math.sqrt(Math.max(0, 1 - share * share)) / share });
+		return this.pickAlong(ray, Math.sqrt(Math.max(0, 1 - share * share)) / share);
+	}
+
+	/** What the ray is on, a mouse's or a laser's. An edge is picked as far beside its line as `reach` states, a share of the distance to it. */
+	pickAlong({ origin, direction }: TAlong, reach = LASER_REACH): TPicked {
+		const node = this.#nodeOn(origin, direction);
+		if (node !== undefined) return { node };
+		const edge = this.#edgeOn({ origin, along: direction, reach });
 		return edge === undefined ? {} : { edge };
 	}
 
@@ -226,7 +251,7 @@ export class PickController {
 		for (const node of this.deps.world.nodeMap.values()) {
 			const { __visual: visual } = node;
 			const plane = planes[visual?.onLanes ? 1 : 0];
-			if (visual === undefined || !isPlaced(node) || plane === undefined || plane.closing === 0) continue;
+			if (visual === undefined || !isLit(visual) || !isPlaced(node) || plane === undefined || plane.closing === 0) continue;
 			const { right, up, normal, closing } = plane;
 			const [x, y, z] = [origin.x - node.x, origin.y - node.y, origin.z - node.z];
 			const at = -(x * normal.x + y * normal.y + z * normal.z) / closing;
@@ -238,12 +263,14 @@ export class PickController {
 		return top?.node;
 	}
 
-	/** The nearest edge whose line the ray is on. */
+	/** The nearest edge of those drawn whose line the ray is on, unless a globe is drawn over it there. A mark is drawn over a globe, so it is picked wherever it lies. */
 	#edgeOn(ray: TReachingRay): FGLink | undefined {
 		let nearest: { edge: FGLink; at: number } | undefined;
-		for (const edge of this.deps.world.currentLinks) {
-			const at = edge.__edge?.passedAt(ray);
-			if (at !== undefined && (nearest === undefined || at < nearest.at)) nearest = { edge, at };
+		const ground = this.deps.groundAlong(ray.origin, ray.along) ?? Infinity;
+		for (const edge of this.deps.world.drawnLinks) {
+			const { __edge: line } = edge;
+			const at = line !== undefined && isLit(line) ? line.passedAt(ray) : undefined;
+			if (at !== undefined && at < (nearest?.at ?? ground)) nearest = { edge, at };
 		}
 		return nearest?.edge;
 	}

@@ -55,7 +55,7 @@ function pointerOf(patch: Partial<TScenePointerDeps> = {}) {
 		selectedId: () => null,
 		shows: () => true,
 		engineSettling: () => false,
-		updateHoverInfo: (n) => void calls.info.push(n?.id ?? null),
+		state: ({ node, edge }) => void calls.info.push(node?.id ?? edge?.predicate ?? null),
 		applyFocus: () => void calls.focus++,
 		open: (n) => void calls.opened.push(n.id),
 		openEdge: ({ predicate }) => void calls.edges.push(predicate),
@@ -72,40 +72,73 @@ function pointerOf(patch: Partial<TScenePointerDeps> = {}) {
 describe("ScenePointer", () => {
 	it("focuses a hovered node, marks what it is linked to, and skips the same node again", () => {
 		const { pointer, calls, hover } = pointerOf();
-		pointer.hovered(placed("a"));
-		pointer.hovered(placed("a"));
+		pointer.hovered({ node: placed("a") });
+		pointer.hovered({ node: placed("a") });
 		expect(hover()).toBe("a");
 		expect([calls.focus, calls.shown]).toEqual([1, [{ record: "a", objects: ["b"] }]]);
 	});
 
 	it("ignores a hover while the engine settles", () => {
 		const { pointer, hover } = pointerOf({ engineSettling: () => true });
-		pointer.hovered(placed("a"));
+		pointer.hovered({ node: placed("a") });
 		expect(hover()).toBeNull();
 	});
 
 	it("ends the hover after the grace, which another hover cancels", () => {
 		const { pointer, timers, hover, calls } = pointerOf();
-		pointer.hovered(placed("a"));
-		pointer.hovered(undefined, AT);
+		pointer.hovered({ node: placed("a") });
+		pointer.hovered({}, AT);
 		expect(timers).toHaveLength(1);
 		timers[0]?.();
 		expect(hover()).toBeNull();
 		expect(calls.info).toEqual(["a", null]);
 	});
 
+	it("states the edge the pointer comes onto from a node, for as long as it is on it, and the node again where it returns", () => {
+		const edge = { source: "a", target: "b", predicate: "knows" };
+		const { pointer, timers, calls } = pointerOf();
+		const [a, b] = [placed("a"), placed("b")];
+		pointer.hovered({ node: a }, AT);
+		pointer.hovered({ edge }, AT);
+		pointer.hovered({ node: a }, AT);
+		pointer.hovered({ edge }, AT);
+		timers[0]?.();
+		expect(calls.info, "the hover of the node ended, and the pointer is still on the edge").toEqual(["a", "knows", "a", "knows"]);
+		pointer.hovered({}, AT);
+		pointer.hovered({ node: b, edge }, AT);
+		expect(calls.info.slice(4)).toEqual([null, "b"]);
+	});
+
+	it("states the object of a mark that is drawn over an edge", () => {
+		const { pointer, calls } = pointerOf({ found: markOf("b") });
+		pointer.hovered({ edge: { source: "a", target: "b", predicate: "knows" } }, AT);
+		expect(calls.info).toEqual(["b"]);
+	});
+
+	it("states nothing of a record or an edge that left the graph", () => {
+		const [nodes, links] = [new Map([["a", placed("a")]]), [{ source: "a", target: "a", predicate: "knows" }]];
+		const { pointer, calls, hover } = pointerOf({ nodeMap: () => nodes, links: () => links });
+		pointer.hovered({ edge: links[0] as (typeof links)[number] }, AT);
+		expect([pointer.retain(), calls.info]).toEqual([false, ["knows"]]);
+		links.length = 0;
+		expect([pointer.retain(), calls.info.at(-1)]).toEqual([false, null]);
+		pointer.hovered({ node: placed("a") });
+		nodes.clear();
+		expect([pointer.retain(), hover(), calls.info.at(-1)]).toEqual([true, null, null]);
+	});
+
 	it("keeps the hover where the pointer returns to the record before the grace ends", () => {
 		const { pointer, timers, hover } = pointerOf();
-		pointer.hovered(placed("a"));
-		pointer.hovered(undefined, AT);
-		pointer.hovered(placed("a"), AT);
+		pointer.hovered({ node: placed("a") });
+		pointer.hovered({}, AT);
+		pointer.hovered({ node: placed("a") }, AT);
 		expect([timers.length, hover()]).toEqual([0, "a"]);
 	});
 
 	it("focuses and opens the object whose mark is under the pointer, whether the hovered record or a search names it", () => {
 		for (const patch of [{ offscreen: { ...unseen, ...markOf("b") } }, { found: markOf("b") }]) {
 			const { pointer, hover, calls } = pointerOf(patch);
-			pointer.hovered(undefined, AT);
+			pointer.hovered({}, AT);
 			expect(hover()).toBe("b");
 			pointer.clicked({ node: placed("a") }, AT);
 			expect(calls.opened, "a mark is drawn over the node under the pointer").toEqual(["b"]);
@@ -136,7 +169,7 @@ describe("ScenePointer", () => {
 
 	it("ends the hover when the pointer leaves the canvas, whose marks shimmer before they go", () => {
 		const { pointer, hover, calls, timers } = pointerOf();
-		pointer.hovered(placed("a"));
+		pointer.hovered({ node: placed("a") });
 		pointer.left();
 		expect(hover()).toBeNull();
 		expect(calls.info.at(-1)).toBeNull();
@@ -147,8 +180,8 @@ describe("ScenePointer", () => {
 
 	it("marks what the hovered record names, then what the selected one does where the hover ends", () => {
 		const { pointer, timers, calls } = pointerOf({ selectedId: () => "b" });
-		pointer.hovered(placed("a"));
-		pointer.hovered(undefined, AT);
+		pointer.hovered({ node: placed("a") });
+		pointer.hovered({}, AT);
 		timers[0]?.();
 		expect(calls.shown.map(({ record }) => record)).toEqual(["a", "b"]);
 	});
@@ -156,8 +189,8 @@ describe("ScenePointer", () => {
 	it("has the marks shimmer while a hover is about to end, other than those of the selected record, which stay", () => {
 		const left = (selected: string | null): number => {
 			const { pointer, calls } = pointerOf({ selectedId: () => selected });
-			pointer.hovered(placed("a"));
-			pointer.hovered(undefined, AT);
+			pointer.hovered({ node: placed("a") });
+			pointer.hovered({}, AT);
 			return calls.left;
 		};
 		expect([left(null), left("b"), left("a")]).toEqual([1, 1, 0]);
@@ -168,16 +201,16 @@ describe("ScenePointer", () => {
 		let hits: ReturnType<TScenePointerDeps["found"]["testPointer"]> = { kind: "chip", objectId: "b" };
 		const { pointer, timers } = pointerOf({ selectedId: () => "a", offscreen: { ...unseen, leave: () => void calls.left++, testPointer: () => hits } });
 		pointer.rest();
-		pointer.hovered(undefined, AT);
+		pointer.hovered({}, AT);
 		hits = { kind: "miss" };
-		pointer.hovered(undefined, AT);
+		pointer.hovered({}, AT);
 		expect([timers.length, calls.left]).toEqual([1, 0]);
 	});
 
 	it("marks the selected record itself, alone, where the picture leaves it outside, beside what a hover names", () => {
 		const { pointer, calls } = pointerOf({ selectedId: () => "b", shows: (id) => id !== "b", links: () => [] });
 		pointer.rest();
-		pointer.hovered(placed("a"));
+		pointer.hovered({ node: placed("a") });
 		expect(calls.shown).toEqual([{ objects: ["b"] }, { record: "a", objects: ["b"] }]);
 	});
 
@@ -195,9 +228,9 @@ describe("ScenePointer", () => {
 	it("reaches the space around a chip only off a node, and the spokes only during a hover", () => {
 		const reaches: string[] = [];
 		const { pointer } = pointerOf({ offscreen: { ...unseen, testPointer: (_at, reach) => (reaches.push(reach), { kind: "miss" }) } });
-		pointer.hovered(undefined, AT);
-		pointer.hovered(placed("a"), AT);
-		pointer.hovered(undefined, AT);
+		pointer.hovered({}, AT);
+		pointer.hovered({ node: placed("a") }, AT);
+		pointer.hovered({}, AT);
 		expect(reaches).toEqual(["chips", "exact", "corridor"]);
 	});
 

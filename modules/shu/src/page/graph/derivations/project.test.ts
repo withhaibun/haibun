@@ -6,7 +6,7 @@
  * The raycast itself needs a real browser (a feature test covers it); this is the arithmetic under it.
  */
 import { describe, it, expect } from "vitest";
-import { cameraBasis, ndcToClient, clientToNdc, NDC_EDGE, type TCanvasRect, type TNdc, type TClientPoint } from "./project.js";
+import { cameraBasis, ndcToClient, sphereAlong, clientToNdc, NDC_EDGE, type TCanvasRect, type TNdc, type TClientPoint } from "./project.js";
 import { ndcOnScreen } from "../../../test/screen-share.js";
 
 /** The round trip is arithmetic, not measurement: it holds to floating-point precision, not to a tolerance. */
@@ -89,5 +89,13 @@ describe("cameraBasis", () => {
 		expect(up).toEqual({ x: h, y: h, z: 0 });
 		expect(back).toEqual({ x: h, y: -h, z: 0 });
 		expect(up.x, "the world x axis has a component along the camera's up, so the compass draws it tilted").toBeCloseTo(h);
+	});
+});
+
+describe("sphereAlong", () => {
+	it("reads how far along a ray it first meets a sphere, and nothing where it misses it or leads away", () => {
+		const along = { x: 0, y: 0, z: -1 };
+		expect([0, 3, 6].map((y) => sphereAlong(5, { x: 0, y, z: 20 }, along))).toEqual([15, 16, undefined]);
+		expect(sphereAlong(5, { x: 0, y: 0, z: -20 }, along)).toBeUndefined();
 	});
 });

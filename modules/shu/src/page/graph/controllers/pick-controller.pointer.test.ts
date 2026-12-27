@@ -21,10 +21,10 @@ const facing = (): THREE.PerspectiveCamera => {
 };
 
 function attached(camera = facing()) {
-	const visual = { onLanes: false, covers: () => covers, object: { renderOrder: 20 } };
+	const visual = { onLanes: false, covers: () => covers, opacity: 1, object: { renderOrder: 20 } };
 	let covers = true;
 	const node: FGNode = { id: "a", name: "a", type: "Email", x: 10, y: 20, z: 0, __visual: visual as unknown as FGNode["__visual"] };
-	const edge = { source: "a", target: "a", predicate: "cites", __edge: { passedAt: () => 1 } as unknown as FGLink["__edge"] };
+	const edge = { source: "a", target: "a", predicate: "cites", __edge: { opacity: 1, passedAt: () => 1 } as unknown as FGLink["__edge"] };
 	const nodeMap = new Map([[node.id, node]]);
 	const canvas = document.createElement("canvas");
 	canvas.getBoundingClientRect = () => RECT as DOMRect;
@@ -36,12 +36,12 @@ function attached(camera = facing()) {
 		canvas: () => canvas,
 		sceneEl: () => undefined,
 		nodeMap: () => nodeMap,
-		currentLinks: () => [edge],
+		drawnLinks: () => [edge],
 		linkMap: () => new Map(),
 	});
 	let hoveredNode: FGNode | undefined;
-	let moves = 0;
-	const edges: Array<string | undefined> = [];
+	const picks: Array<string | undefined> = [];
+	const frames: Array<() => void> = [];
 	const pick = new PickController({
 		world,
 		three: () => three,
@@ -57,11 +57,12 @@ function attached(camera = facing()) {
 		},
 		tweening: () => false,
 		clicked: () => undefined,
-		hovered: (n) => {
-			hoveredNode = n;
-			moves++;
+		hovered: ({ node, edge }) => {
+			hoveredNode = node;
+			picks.push(node?.id ?? edge?.predicate);
 		},
-		edgeHovered: (l) => void edges.push(l?.predicate),
+		nextFrame: (read) => (frames.push(read), () => void frames.splice(frames.indexOf(read), 1)),
+		groundAlong: () => undefined,
 		left: () => {
 			hoveredNode = undefined;
 		},
@@ -75,9 +76,11 @@ function attached(camera = facing()) {
 		node,
 		canvas,
 		press,
-		edges,
+		picks,
+		frame: () => {
+			for (const read of [...frames]) read();
+		},
 		getHovered: () => hoveredNode,
-		moves: () => moves,
 		uncover: () => {
 			covers = false;
 		},
@@ -106,15 +109,28 @@ describe("a pointer moving over the canvas without a press", () => {
 		expect(pick.drag.dragging).toBe(false);
 	});
 
-	it("states each move, since a mark drawn over a node ends where the node goes on", () => {
-		const { canvas, moves } = attached();
-		for (const clientX of [5, 6, 7]) canvas.dispatchEvent(new PointerEvent("pointermove", { clientX, clientY: 5 }));
-		expect(moves()).toBe(3);
+	it("is read once for each frame however often it moves, and once again where it stays on the node, since a mark drawn over a node ends where the node goes on", () => {
+		const { canvas, picks, frame, press } = attached();
+		const move = () => canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: 5, clientY: 5 }));
+		for (let i = 0; i < 3; i++) move();
+		expect(picks).toEqual([]);
+		frame();
+		frame();
+		expect(picks).toEqual(["a"]);
+		move();
+		frame();
+		expect(picks).toEqual(["a", "a"]);
+		move();
+		press({});
+		expect(picks, "a press reads the move that waits").toHaveLength(3);
+		frame();
+		expect(picks).toHaveLength(3);
 	});
 
 	it("tracks the hovered node under the pointer", () => {
-		const { node, canvas, getHovered } = attached();
+		const { node, canvas, getHovered, frame } = attached();
 		canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: 5, clientY: 5 }));
+		frame();
 		expect(getHovered()).toBe(node);
 		canvas.dispatchEvent(new PointerEvent("pointerleave"));
 		expect(getHovered()).toBeUndefined();
@@ -122,15 +138,19 @@ describe("a pointer moving over the canvas without a press", () => {
 });
 
 describe("a pointer that leaves a node for an edge", () => {
-	it("states the edge once while it stays on it, and none as it leaves the canvas", () => {
-		const { canvas, edges, uncover } = attached();
-		const move = (clientX: number) => canvas.dispatchEvent(new PointerEvent("pointermove", { clientX, clientY: 5 }));
-		move(5);
-		expect(edges, "the node covers the edge").toEqual([]);
+	it("is on the edge, and a move that waits as it leaves the canvas isn't read", () => {
+		const { canvas, picks, uncover, frame } = attached();
+		const move = () => canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: 5, clientY: 5 }));
+		move();
+		frame();
 		uncover();
-		for (const x of [6, 7]) move(x);
+		move();
+		frame();
+		expect(picks, "the node covers the edge").toEqual(["a", "cites"]);
+		move();
 		canvas.dispatchEvent(new PointerEvent("pointerleave"));
-		expect(edges).toEqual(["cites", undefined]);
+		frame();
+		expect(picks).toHaveLength(2);
 	});
 });
 

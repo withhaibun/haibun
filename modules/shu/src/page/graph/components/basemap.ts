@@ -21,7 +21,7 @@ const BORDER_OPACITY = 0.7;
 const WATER_OPACITY = 0.18;
 const GROUND_OPACITY = 0.92;
 /** How far each part lies above the surface, or beneath it, as a share of the globe's radius: far enough apart that neither draws through the other. */
-const LIFT = { ground: -0.008, water: -0.004, graticule: 0.0005, lines: 0.001 } as const;
+export const LIFT = { ground: -0.008, water: -0.004, graticule: 0.0005, lines: 0.001 } as const;
 /** The width and height of the picture of the water, about a sixth of a degree to a pixel. */
 const [WATER_WIDTH, WATER_HEIGHT] = [2048, 1024];
 /** The parts of a sheet around the world, 5° each, and from pole to pole, 1° each, since a projection stretches the latitudes unevenly within a part and the picture evenly. */

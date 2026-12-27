@@ -61,9 +61,9 @@ export class EdgeVisual extends InstancedVisual implements TEdgeVisual {
 		this.looksNew = true;
 	}
 
-	/** Returns how far along `ray` it passes the edge's line, or undefined where it doesn't, or the edge is dark. */
+	/** Returns how far along `ray` it passes the edge's line, or undefined where it doesn't. */
 	passedAt(ray: TReachingRay): number | undefined {
-		return this.#look.light > 0 ? this.#curve?.passedAt(ray, this.width) : undefined;
+		return this.#curve?.passedAt(ray, this.width);
 	}
 
 	/** Edges are drawn behind the marks in one colour or another, whichever is nearer, so their depth states no order. */

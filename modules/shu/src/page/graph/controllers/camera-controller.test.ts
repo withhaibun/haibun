@@ -71,7 +71,7 @@ describe("the reader's controls", () => {
 			canvas: () => canvas,
 			sceneEl: () => undefined,
 			nodeMap: () => new Map<string, FGNode>(),
-			currentLinks: () => [] as FGLink[],
+			drawnLinks: () => [] as FGLink[],
 			linkMap: () => new Map<string, FGLink>(),
 		});
 		const ctl = new CameraController({
@@ -127,7 +127,7 @@ describe("a fit", () => {
 			canvas: () => canvas,
 			sceneEl: () => undefined,
 			nodeMap: () => new Map([[node.id, node]]),
-			currentLinks: () => [],
+			drawnLinks: () => [],
 			linkMap: () => new Map(),
 		});
 		const nothing = () => undefined;
