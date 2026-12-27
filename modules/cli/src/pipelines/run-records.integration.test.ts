@@ -106,6 +106,25 @@ describe("the trace the store keeps of a config's feature", () => {
 		).toEqual([A]);
 	});
 
+	it("is one of a file that holds several features: what each read and wrote, and passed where each did", async () => {
+		const { dir, config } = aCheckout(["features/a.feature", "features/b.feature"]);
+		const v = await verifiedIn(dir, config);
+		const run = (used: TEndedTrace["used"], generated: TEndedTrace["generated"], status: TFeatureRun["status"] = STATUS.completed): TFeatureRun => ({
+			path: A,
+			status,
+			steps: 2,
+			trace: { ...traceOf(v, A), used: { [OUTSIDE_STORE]: {}, ...used }, generated },
+		});
+		const first = run({ Note: { [B]: "b1" } }, { Memo: "m1" });
+		await recordRun(v, config, STATUS.completed, [first, run({ Note: { [B]: "b1", [A]: "own" }, Folder: {} }, { Memo: "m2", Page: "p1" })], 1000);
+		const [file, ...more] = (await recordedIn(v))?.features ?? [];
+		expect(more).toEqual([]);
+		expect(file?.trace).toMatchObject({ passed: true, used: { [OUTSIDE_STORE]: {}, Note: { [B]: "b1" }, Folder: {} }, generated: { Memo: "m2", Page: "p1" } });
+		expect(file?.steps).toBe(4);
+		await recordRun(v, config, STATUS.failed, [first, run({}, {}, STATUS.failed)], 2000);
+		expect((await recordedIn(v))?.features.map(({ trace, status }) => [trace.passed, status])).toEqual([[false, RECORDED_STATUS.failed]]);
+	});
+
 	it("holds the record of the line a feature failed at, part of the record that holds the line, and none of a line that completed", async () => {
 		const { dir, config } = aCheckout(["features/a.feature"]);
 		const v = await verifiedIn(dir, config);

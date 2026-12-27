@@ -70,6 +70,29 @@ const TRACED_LEVEL_PAGE = 100;
 /** Returns what a trace's JSON text states of what features wrote, or nothing where the record states none. */
 const writtenIn = (text: string | undefined): TWritten => (text === undefined ? {} : WrittenSchema.parse(JSON.parse(text)));
 
+/** Returns two features of one file, `later` having run after `earlier`, as the file's: what either read, apart from what the file wrote itself, and the last each wrote under each key. The file passed where both did. */
+function ofOneFile(earlier: TRecordedFeature, later: TRecordedFeature): TRecordedFeature {
+	const { path } = earlier.trace;
+	const used = { ...earlier.trace.used };
+	for (const [key, written] of Object.entries(later.trace.used)) {
+		const { [path]: own, ...others } = written;
+		if (own === undefined || Object.keys(others).length > 0) used[key] = { ...used[key], ...others };
+	}
+	return {
+		trace: {
+			...later.trace,
+			passed: earlier.trace.passed && later.trace.passed,
+			sources: { ...earlier.trace.sources, ...later.trace.sources },
+			used,
+			generated: { ...earlier.trace.generated, ...later.trace.generated },
+			untested: earlier.trace.untested ?? later.trace.untested,
+		},
+		status: earlier.status === RECORDED_STATUS.completed ? later.status : earlier.status,
+		steps: earlier.steps + later.steps,
+		tookMs: earlier.tookMs + later.tookMs,
+	};
+}
+
 /** The refusal of a store read the store didn't remove, which names the feature's level record and the store's reason. */
 export const storeReadKeptRefusal = (level: string, why: string): string => `a store read of the superseded feature record ${level} wasn't removed: ${why}`;
 
@@ -170,7 +193,12 @@ export class RecordedEvidence {
 		const found = new Map<string, TRecordedFeature>();
 		const missing = () => wanted.some((path) => !found.has(path));
 		const take = async (actuality: z.infer<typeof ActualityLevelSchema>) => {
-			for (const feature of await this.tracedFeaturesOf(actuality[SEQ_PATH_FIELD.actuality])) if (!found.has(feature.trace.path)) found.set(feature.trace.path, feature);
+			const files = new Map<string, TRecordedFeature>();
+			for (const feature of await this.tracedFeaturesOf(actuality[SEQ_PATH_FIELD.actuality])) {
+				const earlier = files.get(feature.trace.path);
+				files.set(feature.trace.path, earlier === undefined ? feature : ofOneFile(earlier, feature));
+			}
+			for (const [path, file] of files) if (!found.has(path)) found.set(path, file);
 		};
 		await take(latest);
 		if (found.size === 0) return undefined;
