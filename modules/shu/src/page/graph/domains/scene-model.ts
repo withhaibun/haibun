@@ -6,6 +6,7 @@ import { ISO_BORDERS, type TBorderChoice } from "./borders.js";
 import { EQUIRECTANGULAR, type TMapProjection } from "./projections.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TUnresolved } from "../../derivations/task-states.js";
 import type { TStatesOf } from "../derivations/gantt-model.js";
 import type { GroupKeyMode } from "../derivations/grouping.js";
@@ -66,9 +67,7 @@ export interface GraphSceneConfig {
 }
 
 /** One vertex the host must persist for a gantt-bar reschedule: the vertex to rewrite and its new start and end. */
-export interface RescheduleUpdate {
-	label: string;
-	id: string;
+export interface RescheduleUpdate extends TRecordName {
 	data: Record<string, string>;
 }
 
@@ -87,6 +86,8 @@ export interface GraphSceneChangedDetail {
 	counts: { nodes: number; references: number; edges: number; relTypes: number; asGroups: number; omitted: TCounted; pruned: number };
 	latestStep: TLatestStep;
 	axisLegend: TAxisLegend | null;
+	/** One task of each type the active view places tasks of that a reader reschedules, so a host offers the write of each type. */
+	reschedulable: readonly TRecordName[];
 	/** The user's drag-pins (id → [x,y]) so the host can persist them across reloads. */
 	pins: Record<string, [number, number]>;
 }

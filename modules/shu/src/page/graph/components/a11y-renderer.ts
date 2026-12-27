@@ -21,8 +21,10 @@ import { setAccessible } from "../../components/accessible-attributes.js";
 import { onPointed } from "../../components/pointed.js";
 import { linkEndId, type FGNode } from "../domains/graph-types.js";
 import { DRAWN_IN_MONOCHROME, READ_STATE } from "../domains/views.js";
-import { render } from "lit";
+import { html, render } from "lit";
 import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, TASK_STATE_MARKS, type TEventMarkerStyle } from "../../derivations/status-mark.js";
+import type { OfferedStep } from "../../controllers/pane-access-controller.js";
+import { lockTpl } from "../../components/held.js";
 import { referenceTpl } from "../../components/reference-statement.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
@@ -69,6 +71,8 @@ export type TA11yRendererDeps = {
 	onFocus(id: string | undefined): void;
 	/** Whether the view places node `n` as a task a reader reschedules, as the gantt view does each bar. */
 	reschedulable(n: FGNode): boolean;
+	/** The write a reschedule of task `n` calls, as the graph's host offers it, whose lock its controls draw; undefined where its type states none. */
+	rescheduleOffer(n: FGNode): OfferedStep | undefined;
 	/** Move task `n`'s start and end by `deltaMs`: the same reschedule a pointer's drag of its bar makes. */
 	onReschedule(n: FGNode, deltaMs: number): void;
 	/** Optional accessible text summary appended for spatial views (`VIEW.map`, `VIEW.globe`). */
@@ -136,8 +140,9 @@ const RESCHEDULE_CONTROLS = [
 /** The class of the group that holds a task's reschedule controls, and of the control that opens a reference's type. */
 const CONTROLS_CLASS = "reading-controls";
 
-/** The controls that move task `n`'s start and end, each a press at a time. Each one's label states its effect, and its accessible name adds the task it moves. */
-function rescheduleControls(doc: Document, n: FGNode, name: string, onReschedule: TA11yRendererDeps["onReschedule"]): HTMLSpanElement {
+/** The controls that move task `n`'s start and end, each a press at a time. Each one's label states its effect, and its accessible name adds the task it moves. A control
+ *  draws the lock where the page may not call the write, `offered`, and its title and name state the action the page lacks. */
+function rescheduleControls(doc: Document, n: FGNode, name: string, offered: OfferedStep | undefined, onReschedule: TA11yRendererDeps["onReschedule"]): HTMLSpanElement {
 	const group = doc.createElement("span");
 	group.className = CONTROLS_CLASS;
 	for (const { concern, sign, words } of RESCHEDULE_CONTROLS) {
@@ -145,8 +150,10 @@ function rescheduleControls(doc: Document, n: FGNode, name: string, onReschedule
 		control.type = HTML_BUTTON;
 		control.setAttribute(CONCERN_ATTRIBUTE.concern, concern);
 		control.setAttribute(CONCERN_ATTRIBUTE.key, n.id);
-		control.setAttribute(SHU_ATTR.ARIA_LABEL, `move ${name} ${words}`);
-		control.textContent = words;
+		const moves = `move ${name} ${words}`;
+		control.setAttribute(SHU_ATTR.ARIA_LABEL, offered?.titled(moves) ?? moves);
+		if (offered?.lacks !== undefined) control.title = offered.titled(words);
+		render(html`${lockTpl(offered)}${words}`, control);
 		control.addEventListener(CLICK_EVENT, () => onReschedule(n, sign * RESCHEDULE_STEP_MS));
 		group.append(control);
 	}
@@ -372,7 +379,7 @@ export class A11yRenderer implements TGraphRenderer {
 			if (who) li.insertBefore(doc.createTextNode(`${who}: `), entry);
 			if (n.id === focusedId) refocus = entry;
 			if (this.deps.reschedulable(n)) {
-				const controls = rescheduleControls(doc, n, this.deps.labelOf(n), (task, deltaMs) => this.deps.onReschedule(task, deltaMs));
+				const controls = rescheduleControls(doc, n, this.deps.labelOf(n), this.deps.rescheduleOffer(n), (task, deltaMs) => this.deps.onReschedule(task, deltaMs));
 				li.append(controls);
 				if (focusedReschedule?.key === n.id) refocus = controls.querySelector<HTMLElement>(concernSelector(focusedReschedule)) ?? refocus;
 			}

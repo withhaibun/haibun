@@ -27,6 +27,7 @@ import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { REDUCED_MOTION_QUERY } from "../../components/styles.js";
+import type { OfferedStep } from "../../controllers/pane-access-controller.js";
 import { SITE_KEY, type GraphModel } from "../../../domains/graph-model.js";
 import { omittedOf } from "../../../derivations/graph-model.js";
 import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd, type TVisibleGraphLd } from "../derivations/summary.js";
@@ -179,6 +180,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	readonly #parts = new SceneController(() => this.#motion.matches);
 	/** The graph as an accessible document, which states what the picture shows of each node. */
 	#reading?: A11yRenderer;
+	/** The write a reschedule of each type's tasks calls, by the type, as the host offers it (`setRescheduleOffers`). */
+	#rescheduleOffers: ReadonlyMap<string, OfferedStep | undefined> = new Map();
 	/** Single lazy host managing whichever spatial overlay surface (`map` or `globe`) the active mode uses. */
 	readonly #spatial: SpatialSurfaceHost = new SpatialSurfaceHost(
 		defaultSurfaceLoaders({ light: this.#parts.light, three: () => aframeThree(), parent: () => this.enclosureParent(), laidOut: () => this.markDirty(WAKE_LABEL) }),
@@ -916,6 +919,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
 			onFocus: (id) => this.setHoveredNode(id ?? null),
 			reschedulable: (n) => this.mode.dropOf(n) !== undefined,
+			rescheduleOffer: ({ type }) => this.#rescheduleOffers.get(type),
 			onReschedule: (n, deltaMs) => this.rescheduleTask(n, deltaMs),
 			spatialSummary: () => this.#spatial.summary,
 		});
@@ -1307,6 +1311,18 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.gate.redrawBreath();
 	}
 
+	/** Takes the write a reschedule of each type's tasks calls, as the host offers it, and draws the reading again where the lock of one changed. */
+	setRescheduleOffers(offers: ReadonlyMap<string, OfferedStep | undefined>): void {
+		const before = this.#rescheduleOffers;
+		this.#rescheduleOffers = offers;
+		if ([...offers].some(([type, offered]) => offered?.lacks !== before.get(type)?.lacks)) this.#drawReading();
+	}
+
+	/** Draws the reading of the nodes and edges the scene holds now. */
+	#drawReading(): void {
+		this.#reading?.draw({ nodes: [...this.nodeMap.values()], links: this.currentLinks });
+	}
+
 	/** States what the picture shows of the nodes in both media: the reading's marks. */
 	private markShown(): void {
 		this.#reading?.mark();
@@ -1462,6 +1478,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			counts: { nodes: this.nodeMap.size - references, references, edges: links.length, relTypes, asGroups: this.pipeline.asGroups.size, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
 			axisLegend: this.mode.axisLegend(),
+			reschedulable: [...new Map([...this.nodeMap.values()].filter((n) => this.mode.dropOf(n) !== undefined).map(({ type, id }) => [type, id]))].map(([label, id]) => ({
+				label,
+				id,
+			})),
 			pins: this.getUserPins(),
 		};
 		this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.SCENE_CHANGED, { detail, bubbles: true, composed: true }));
@@ -1644,7 +1664,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		}
 		if (this.config.follow && subject && subject !== previous) this.cameraCtl.follow(subject); // a NEW active node centres; re-asserting the same one leaves the camera where the reader put it
 		if (turned !== undefined) {
-			this.#reading?.draw({ nodes: [...this.nodeMap.values()], links: this.currentLinks });
+			this.#drawReading();
 			if (turned.rotation !== undefined) this.relayout();
 		}
 		this.reassertFocus();
@@ -1819,7 +1839,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Draws the map or the globe again over the places its records hold, and states it again in the reading. */
 	#redrawSpatial(): void {
-		if (this.#refreshSpatial() !== undefined) this.#reading?.draw({ nodes: [...this.nodeMap.values()], links: this.currentLinks });
+		if (this.#refreshSpatial() !== undefined) this.#drawReading();
 	}
 
 	#ensureSpatial(): void {

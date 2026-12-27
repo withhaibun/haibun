@@ -9,18 +9,25 @@ import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { Access, annotationListOf } from "@haibun/core/lib/domains/resources.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
-import { declaringSteps, setupShuTest, stepsShown } from "./setup.js";
-import { GRAPH_READ_STEPS, catalogOf, domainsOf } from "./catalog-fixture.js";
+import { declaringSteps, setupShuTest, stepNames, stepsShown } from "./setup.js";
+import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
+import { GRAPH_READ_STEPS, catalogOf, domainsOf, type TCatalogSpec } from "./catalog-fixture.js";
 import { getAvailableSteps } from "../page/controllers/registry-controller.js";
-import { DISPATCHED_KEY, EMBEDDED_SCOPE, POLYMORPHIC_ROUTE } from "./polymorphic-routes.js";
+import { DISPATCHED_KEY, EMBEDDED_SCOPE, LOCKED_TASK, POLYMORPHIC_ROUTE } from "./polymorphic-routes.js";
 import { persistingUnder, provideGraphScope } from "../page/graph/controllers/graph-scope.js";
 import { mountColumnHost } from "./polymorphic-column-host.js";
 import { installShuTokens } from "../page/components/styles.js";
 
 installShuTokens();
 
-/** The types the test's quads name (`quadsNamed`), each titled by its name. */
-const SPEC = { types: ["Email"], rels: { Email: { name: "name" } } };
+/** The step that writes a record of `LOCKED_TASK`, which the page may not call. */
+const EDITS_TASK = { ...stepNames("ErrandStepper", "editErrand"), pattern: "edit errand {id}", callable: false };
+/** The types the test's quads name (`quadsNamed`), each titled by its name, and a type whose records offer their edit. */
+const SPEC: TCatalogSpec = {
+	types: ["Email", LOCKED_TASK],
+	rels: { Email: { name: "name" } },
+	links: { [LOCKED_TASK]: { [RECORD_REL.edit]: { method: EDITS_TASK.method, param: "id", summary: "Edit the errand" } } },
+};
 /** A page whose markup holds a column host shows a record's column beside its graph, so a test reads the steps the record's
  *  column offers; the calls that column makes of the site are served below, and its steps are declared with the graph's. */
 const columnHost = document.getElementById("column");
@@ -48,7 +55,7 @@ const COLUMN_ANSWERS: Record<string, (params: Record<string, unknown>) => unknow
 	[LIMITED_TO_METHOD]: () => ({ edges: [], ...counted(0) }),
 	"ResourcesStepper-annotations": () => annotationListOf([]),
 };
-const heldSteps = columnHost === null ? GRAPH_READ_STEPS : [...GRAPH_READ_STEPS, ANNOTATIONS_STEP];
+const heldSteps = [...GRAPH_READ_STEPS, EDITS_TASK, ...(columnHost === null ? [] : [ANNOTATIONS_STEP])];
 const shown = stepsShown(heldSteps, domainsOf(SPEC), catalogOf(SPEC));
 const declared = declaringSteps(() => shown);
 const dispatched: string[] = [];

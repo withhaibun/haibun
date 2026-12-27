@@ -18,6 +18,8 @@ import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { REFERENCE_CAUSE_FIELD } from "../../derivations/reference.js";
 import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { OfferedStep } from "../../controllers/pane-access-controller.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const nodes: FGNode[] = [
@@ -49,6 +51,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 		onEdgeActivate,
 		onFocus,
 		reschedulable: () => false,
+		rescheduleOffer: () => undefined,
 		onReschedule,
 		...over,
 	};
@@ -82,6 +85,23 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 			["c2", -RESCHEDULE_STEP_MS],
 		]);
 		expect(onActivate, "a reschedule doesn't open the task").not.toHaveBeenCalled();
+	});
+
+	it("draws the lock on the controls that move a task whose write the page may not call, and states the action it lacks", () => {
+		const locked = new OfferedStep("TaskStepper-editTask", true, ActionSchema.parse("Task:write"), () => undefined);
+		const { renderer, region } = harness({ reschedulable: () => true, rescheduleOffer: ({ type }) => (type === "Note" ? locked : undefined) });
+		renderer.draw({ nodes, links });
+		const drawn = (id: string) =>
+			(["graph-task-earlier", "graph-task-later"] as const).map((control) => {
+				const button = region.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS[control](id)));
+				return { locked: button?.querySelector(".lock-mark") !== null, title: button?.title, name: button?.getAttribute("aria-label") };
+			});
+		const said = (task: string, words: string) => ({ locked: true, title: locked.titled(words), name: locked.titled(`move ${task} ${words}`) });
+		expect(drawn("c1")).toEqual([said("a note", "a day earlier"), said("a note", "a day later")]);
+		expect(
+			drawn("p1").map((control) => control.locked),
+			"a task whose write the page may call has none",
+		).toEqual([false, false]);
 	});
 
 	it("keeps a reader's focus on a reschedule control across the draw the reschedule leads to", () => {

@@ -45,6 +45,7 @@ vi.mock("./scene.js", async () => {
 			"setCellCounts",
 			"setModel",
 			"setPreview",
+			"setRescheduleOffers",
 			"setSearch",
 			"setSelectedSubject",
 			"setTimeCursorValue",

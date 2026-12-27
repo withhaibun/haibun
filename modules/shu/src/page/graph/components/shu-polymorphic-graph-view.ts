@@ -499,8 +499,10 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	/** The steps the view's controls call. */
 	readonly #offered = new OfferedSteps(this, () => this.pane);
-	/** The methods that write the records the last drag of a bar rescheduled. */
-	#rescheduling: readonly string[] = [];
+	/** One task of each type the graph lets a reader reschedule, as the scene last stated them. */
+	#reschedulable: GraphSceneChangedDetail["reschedulable"] = [];
+	/** The write each of those types' reschedule calls, by the type, as the last render offered it, which the scene's controls draw the lock of. */
+	#rescheduleOffers: ReadonlyMap<string, OfferedStep | undefined> = new Map();
 
 	/** The settings report the reader's intent; the host does the saving and the returning, as it does for every option. */
 	private onSaveScene = (name: string): void => void this.saveSceneAs(name);
@@ -638,7 +640,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	}
 
 	override render(): TemplateResult {
-		this.#rescheduleOffered();
+		this.#rescheduleOffers = new Map(this.#reschedulable.map((task) => [task.label, this.#rescheduleOffered([task])]));
 		// A host's own graph doesn't have axioms the store states: only the main graph reads them.
 		const axioms = this.usesExternalData ? undefined : this.#offered.named(AXIOMS_FORMAT.step);
 		const open = this.state.openSettings;
@@ -787,6 +789,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The ∇ group shows the filter: the element stays mounted (its live chip feed and persistence run regardless) and
 	 *  gates its own visibility on `data-show-controls`, so opening the group is setting that one attribute. */
 	protected updated(): void {
+		this.scene?.setRescheduleOffers(this.#rescheduleOffers);
 		const f = this.filterEl;
 		if (!f) return;
 		if (this.state.openSettings === "filters" || this.showControls) f.setAttribute("data-show-controls", "");
@@ -876,6 +879,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.offersBorders = d.offersBorders;
 		this.offersProjection = d.offersProjection;
 		this.counts = d.counts;
+		this.#reschedulable = d.reschedulable;
 		// U-DECISION: the graph states its records' access once, on the status line above both of its media, the canvas and the
 		// guide, as the index states it above its records; a record's own level stays in its pane's Details.
 		const hidden = new Set(this.cgState.hiddenGraphs);
@@ -1079,9 +1083,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		return refusal === undefined ? nothing : refusalTpl(refusal);
 	}
 
-	/** The writes the last drag of a bar asked for, as the view offers them; undefined where no dragged record's type states one. */
-	#rescheduleOffered(): OfferedStep | undefined {
-		const [write, ...others] = this.#rescheduling;
+	/** The writes a reschedule of `tasks` calls, as the view offers them; undefined where no task's type states one. */
+	#rescheduleOffered(tasks: GraphSceneChangedDetail["reschedulable"]): OfferedStep | undefined {
+		const [write, ...others] = new Set(tasks.flatMap(({ label, id }) => catalog().type(label)?.callOf(id, RECORD_REL.edit)?.method ?? []));
 		return write === undefined ? undefined : this.#offered.named(write, ...others);
 	}
 
@@ -1092,11 +1096,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	// U-DECISION: a reschedule resolves its write through the dragged record's declared `edit` link, which the record's read states
 	// where the reader holds the write, rather than naming an application's step. A record without the link is refused by name.
 	private async applyReschedule(updates: RescheduleUpdate[]): Promise<void> {
-		this.#rescheduling = [...new Set(updates.flatMap(({ label, id }) => catalog().type(label)?.callOf(id, RECORD_REL.edit)?.method ?? []))];
-		this.requestUpdate();
 		let written: ReturnType<typeof reschedule> | undefined;
 		const write = (): void => void (written = reschedule(updates));
-		const offered = this.#rescheduleOffered();
+		const offered = this.#rescheduleOffered(updates);
 		if (offered === undefined) write();
 		else offered.press(write);
 		const outcome = await written;
