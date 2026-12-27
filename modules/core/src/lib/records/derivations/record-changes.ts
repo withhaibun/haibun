@@ -38,7 +38,7 @@ import { ownerAttribution, type TWritingCall } from "./recall.js";
 import { HELD_OTHERWISE_ISSUE, heldOtherwiseRefusal, revisionOf, UNEDITED_FIELDS, UPDATED, WRITTEN_ONCE_ISSUE, writtenOnceRefusal } from "./record-edits.js";
 import { changedFieldsIn, changedKeys, statesOnlyId, UNDECLARED_ID_FIELD, type TEdgeName, type THeldContent, type TPart } from "./unit-parts.js";
 import { levelBreachRefused } from "./level-bounds.js";
-import { readsHeld, unreadLevelRefused, unreadOwnerRefused } from "./write-levels.js";
+import { answeredByHeld, readsHeld, unreadLevelRefused, unreadOwnerRefused } from "./write-levels.js";
 
 const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 const TIME = LinkRelations.GENERATED_AT_TIME.rel;
@@ -118,6 +118,8 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 		private readonly removed?: TRecordName,
 	) {
 		for (const part of stated) this.add(part);
+		const isContent = (owned: TRecordName) => this.changeOf.get(curieOf(owned))?.written.part.contentOf !== undefined;
+		this.refuseUnread((part) => answeredByHeld(part, reads.declarationOf(part.label), isContent));
 		// The owners of a record that the writer doesn't read are asked whether or not the write changes it, so the answer is the same.
 		const changed = this.changes.filter(({ written: { part }, held, read, changed: keys }) => held !== undefined && (!read || keys.length > 0) && !this.placed.has(curieOf(part)));
 		this.unread = copiesRecords() ? [] : [...changed.map(({ written }) => written.part), ...this.adoptions(), ...(removed === undefined ? [] : [removed])];
@@ -231,22 +233,16 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 		return up;
 	}
 
-	/** Refuses a write into a held record that the writer doesn't read, where the answer needs a comparison with what the record holds, whether or not the values match: the write names the record
-	 *  by its fields, the record or one it is part of is written once, the type checks its fields together, or the write states some of a set of properties that no two records share. */
-	private refuseUnreadComparison(): void {
-		for (const {
-			written: { part },
-			held,
-			read,
-		} of this.changes) {
-			if (held === undefined || read) continue;
-			const { unique = [], checkedTogether } = this.reads.declarationOf(part.label) ?? {};
-			const states = (field: string) => part.fields[field] !== undefined;
-			const above = [...this.upFrom(part)].map((curie) => this.changeOf.get(curie));
-			const once = above.some((change) => change?.held !== undefined && this.reads.declarationOf(change.written.part.label)?.writtenOnce === true);
-			const together = !statesOnlyId(part) && (checkedTogether === true || unique.some((set) => set.some(states) && !set.every(states)));
-			if (part.givenBy !== undefined || once || together) throw unreadLevelRefused(part);
-		}
+	/** Refuses a write into a held record that the writer doesn't read, where `needsHeld` states that the answer needs what the record holds, whether or not the values match. */
+	private refuseUnread(needsHeld: (part: TPart) => boolean): void {
+		const unread = this.changes.find(({ written: { part }, held, read }) => held !== undefined && !read && needsHeld(part));
+		if (unread !== undefined) throw unreadLevelRefused(unread.written.part);
+	}
+
+	/** Whether the record a part is of, or one it is part of, is held and written once. */
+	private isWrittenOnce(part: TPart): boolean {
+		const above = [...this.upFrom(part)].map((curie) => this.changeOf.get(curie));
+		return above.some((change) => change?.held !== undefined && this.reads.declarationOf(change.written.part.label)?.writtenOnce === true);
 	}
 
 	/** Refuses a write that names a held record by fields that the record doesn't state, which is another record under the id those fields give. */
@@ -289,7 +285,7 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 	/** Returns the parts as the store writes them: each stated part and each owner a change reaches, stamped and linked, and then the Revisions the write leaves. `activity` returns the
 	 *  record name of the activity in progress. */
 	written(activity: () => string): T[] {
-		this.refuseUnreadComparison();
+		this.refuseUnread((part) => this.isWrittenOnce(part));
 		this.refuseHeldOtherwise();
 		this.refuseWrittenOnce();
 		const keeping = new Set(

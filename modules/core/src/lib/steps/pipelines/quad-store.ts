@@ -86,7 +86,7 @@ import {
 	type TWrittenRecord,
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
-import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
+import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, answeredRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
 import { EDGE_TARGET, edgesStating, withTheirParts } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, recordNode, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
 import { copiesRecords, runEngineCopy } from "../../records/domains/engine-writes.js";
@@ -539,7 +539,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			parts,
 			this.movedWith(unit.parts).map((part) => ({ part, held: true })),
 		);
-		return writtenRecordOf(unit.record, unit.parts, this.versions.of(unit.record, this.holds(unit.record)), this.levelRule().bound);
+		return answeredRecord(writtenRecordOf(unit.record, unit.parts, this.versions.of(unit.record, this.holds(unit.record))), unit.record.label, this.levelRule().bound);
 	}
 
 	/** Makes the changes that `parts` state in this store's own layer, and those of `moved`, which take no link to their writer, with the removal of the record `removed`, where it is stated,

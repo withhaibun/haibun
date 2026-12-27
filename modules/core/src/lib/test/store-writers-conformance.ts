@@ -37,7 +37,7 @@ import { WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
 import { OWNERS_BOUND, SECOND_OWNER_ISSUE } from "../records/derivations/record-changes.js";
 import { WRITTEN_ONCE_ISSUE } from "../records/derivations/record-edits.js";
 import { ENGINE_WRITE_ISSUE, runImporting, runEngineCopy, runEngineWrite, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
-import { NODE_KEY, referenceTo, WRITE_VERB, type TMergeNode, type TNode, type TRecordName } from "../records/domains/unit.js";
+import { keptLevel, NODE_KEY, referenceTo, WRITE_VERB, type TMergeNode, type TNode, type TRecordName } from "../records/domains/unit.js";
 import { writeEarlAssertions } from "../records/pipelines/earl-assertions.js";
 import { readUpTo } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
@@ -48,7 +48,7 @@ import { aTurn, personCall } from "./lib.js";
 
 const AT = "2026-12-25T08:00:00.000Z";
 /** The relations of a letter: every letter it answers, the one letter it opens with, and the letter it encloses, which a field names. A folder's relation to the letters and folders it owns. */
-const [ANSWERS, OPENS_WITH, ENCLOSES, HOLDS] = ["answers", "opensWith", "encloses", "holds"];
+const [ANSWERS, OPENS_WITH, ENCLOSES, HOLDS, NEAR] = ["answers", "opensWith", "encloses", "holds", "near"];
 const [MADE_BY, QUOTES] = [LinkRelations.ATTRIBUTED_TO.rel, LinkRelations.HAS_SOURCE.rel];
 /** The audience a letter is addressed to, where it is addressed to one. */
 const CLUB = "the-club";
@@ -126,7 +126,12 @@ const pantryOf = (
 const pantry = [
 	pantryOf(RECIPE, ["title", "book", "servings"], { identity: [{ key: ["title", "book"] }] }),
 	pantryOf(JAR, ["shelf", "place", "holds"], { unique: [["shelf", "place"]] }),
-	pantryOf(TIMER, ["ends", "lasts"], {}, ({ ends, lasts }) => ends === undefined || lasts === undefined),
+	pantryOf(
+		TIMER,
+		["ends", "lasts"],
+		{ edges: { [NEAR]: { rel: LinkRelations.CONTEXT.rel, range: LETTER, reference: true } } },
+		({ ends, lasts }) => ends === undefined || lasts === undefined,
+	),
 	pantryOf(LABELLED, ["title"], { edges: { [MADE_BY]: { rel: MADE_BY, range: PRINCIPAL_LABEL, reference: true, maker: MAKER.writer } } }),
 	pantryOf(QUOTED, [SOURCE_DIGEST], { edges: { [QUOTES]: { rel: QUOTES, range: BODY_LABEL, reference: true } } }),
 ];
@@ -511,6 +516,8 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 					held(JAR, { id: "j", shelf: "top", place: "1" }),
 					held(TIMER, { id: "t", ends: "noon" }),
 					held(TIMER, { id: "u" }),
+					held(FOLDER, { id: "one", [HOLDS]: [letter(LETTER, "a", CLOSED)] }),
+					held(FOLDER, { id: "two" }),
 					held(LABELLED, { id: "l", title: "salt", [MADE_BY]: referenceTo(PRINCIPAL_LABEL, OTHER_DID) }),
 				);
 				const renamed = held(RECIPE, { title: "Baklava", book: "Sweets", servings: "12" });
@@ -537,6 +544,9 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				}
 				for (const timer of ["t", "u"])
 					for (const answer of await answersTo(store, stating(TIMER, timer, { ...CLOSED, lasts: "an hour" }))) expect(answer, timer).toMatchObject(unheld(TIMER));
+				for (const owner of ["one", "two"])
+					for (const answer of await answersTo(store, stating(FOLDER, owner, { ...CLOSED, [HOLDS]: [stating(LETTER, "a", CLOSED)] })))
+						expect(answer, `a letter that ${owner} states`).toMatchObject(unheld(FOLDER));
 				const labelled = await answersTo(store, stating(LABELLED, "l", { ...CLOSED, [MADE_BY]: referenceTo(PRINCIPAL_LABEL, MAKER_DID) }));
 				for (const answer of labelled) expect(answer, "a record whose maker the write states").toMatchObject(unheld(LABELLED));
 				expect(JSON.stringify(labelled), "names no maker").not.toContain(OTHER_DID);
@@ -552,12 +562,20 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				await done?.();
 			});
 
-			it("is written at the held level where its answer states nothing of what the record holds, and states no version", async () => {
-				const store = await written(letter(LETTER, "a", CLOSED));
+			it("is written at the held level where its answer states nothing of what the record holds, and states no level and no version", async () => {
+				const store = await written(letter(LETTER, "a", CLOSED), letter(KEPT, "k", CLOSED), held(TIMER, { id: "t", ends: "noon" }));
 				const titled = (title: string) => answerOf(() => store.writeMany([{ verb: WRITE_VERB.merge, node: stating(LETTER, "a", { ...CLOSED, title }) }]));
-				const answer = { written: [{ id: "a", accessLevel: Access.private, version: null }] };
+				const answer = { written: [{ id: "a", accessLevel: null, version: null }] };
 				expect([await titled("a"), await titled("another")]).toEqual([answer, answer]);
 				expect((await store.query({ subject: "a", predicate: "title", namedGraph: LETTER })).map(({ object }) => object)).toEqual(["another"]);
+				await inTestStep("1", () => store.create(letter(LETTER, "b", { accessLevel: Access.opened })));
+				const keeping = (id: string) =>
+					answerOf(() => store.writeMany([{ verb: WRITE_VERB.merge, node: stating(LETTER, id, { accessLevel: keptLevel(Access.public), title: "kept" }) }]));
+				for (const id of ["a", "b"]) expect(await keeping(id), "a merge that keeps the held level").toEqual({ written: [{ ...answer.written[0], id }] });
+				expect(await answerOf(() => store.merge(stating(TIMER, "t", { ...CLOSED, [NEAR]: referenceTo(LETTER, "a") }))), "a link alone, where fields are checked together").toEqual({
+					written: "t",
+				});
+				expect(await answerOf(() => store.merge(stating(KEPT, "k", { ...CLOSED, content: "another text" }))), "a text the record's own content gives").toEqual({ written: "k" });
 				await done?.();
 			});
 		});

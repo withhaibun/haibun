@@ -13,8 +13,9 @@ import { LinkRelations } from "../../domains/resources.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
-import { curieOf, WRITE_VERB, type TReadVersion, type TRecordName, type TWrittenRecord } from "../domains/unit.js";
-import type { TKeptLevelOf, TPart, TStatedPart, TStatedUnit, TUnitParts } from "./unit-parts.js";
+import { curieOf, WRITE_VERB, type TReadVersion, type TRecordName, type TStoredRecord, type TWrittenRecord } from "../domains/unit.js";
+import type { TPartDeclaration } from "./edge-declarations.js";
+import { statesOnlyId, type TKeptLevelOf, type TPart, type TStatedPart, type TStatedUnit, type TUnitParts } from "./unit-parts.js";
 
 const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 
@@ -59,7 +60,7 @@ export const unreadOwnerRefused = (name: TRecordName): CausedRefusal =>
 // C-DECISION: a writer that doesn't read a record may write into it at the level it is held at, as a caller limited to public records writes
 // a private one, and never changes its level: a change of level is what could open the record to its writer.
 // It writes into one only where the answer states nothing of what the record holds: a write whose answer needs a comparison with the record is refused before it, whether or not the values match
-// (`RecordChanges`, `misattributionRefusal`), a step's contract covers every field the write states, and the answer leaves out the version. That a caller who states every naming field of a
+// (`answeredByHeld`, `RecordChanges`, `misattributionRefusal`), a step's contract covers every field the write states, and the answer leaves out the version and the level (`answeredRecord`). That a caller who states every naming field of a
 // record learns that it is held is accepted, since the fields give its id.
 export function leveledUnit(unit: TStatedUnit, { declared, bound }: TLevelRule, heldLevelOf: (name: TRecordName) => AccessLevel | undefined): TUnitParts {
 	const keptLevelOf = ({ of, unheld }: TKeptLevelOf): AccessLevel => {
@@ -95,10 +96,22 @@ export const writesHeldRecord = ({ verb, record, parts }: TStatedUnit): boolean 
 /** The refusal of a unit whose parts don't hold the record it writes. */
 export const unitWithoutRecordRefusal = (record: TRecordName): string => `the parts of the unit that writes ${curieOf(record)} don't include the record itself`;
 /** Returns the record a unit wrote, with the level of its part among `parts` and the `version` its store holds it at once the unit is
- *  written, or null, as for an absent record, where the writer `bound` states doesn't read it. Throws where the parts don't hold the record. */
-export function writtenRecordOf(record: TRecordName, parts: readonly TPart[], version: TReadVersion, bound: TWriteBound): TWrittenRecord {
+ *  written. Throws where the parts don't hold the record. */
+export function writtenRecordOf(record: TRecordName, parts: readonly TPart[], version: TReadVersion): TStoredRecord {
 	const written = parts.find((part) => part.label === record.label && part.id === record.id);
 	if (written === undefined) throw new Error(unitWithoutRecordRefusal(record));
-	const accessLevel = written.fields[LEVEL];
-	return { id: record.id, accessLevel, version: readsHeld(bound, record.label, accessLevel) ? version : null };
+	return { id: record.id, accessLevel: written.fields[LEVEL], version };
+}
+
+/** Returns what the writer `bound` states is told of the record of the type `label` its unit wrote: neither the level nor the version where it doesn't read the record. */
+export const answeredRecord = (written: TStoredRecord, label: string, bound: TWriteBound): TWrittenRecord =>
+	readsHeld(bound, label, written.accessLevel) ? written : { id: written.id, accessLevel: null, version: null };
+
+/** Whether the answer of a write of `part` needs what its store holds of the part's record, by what the part states: it names the record by its fields, it states a record that its record owns, other
+ *  than the Bodies its content fields give (`isContent`), or it states a field where the type checks its fields together, or some of a set of properties that no two records share. */
+export function answeredByHeld(part: TPart, declaration: TPartDeclaration | undefined, isContent: (owned: TRecordName) => boolean): boolean {
+	const { unique = [], checkedTogether } = declaration ?? {};
+	const states = (field: string) => part.fields[field] !== undefined;
+	const together = !statesOnlyId(part) && (checkedTogether === true || unique.some((set) => set.some(states) && !set.every(states)));
+	return part.givenBy !== undefined || together || part.edges.some((edge) => edge.owns === true && !isContent(edge));
 }
