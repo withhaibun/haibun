@@ -98,7 +98,8 @@ export function defaultSurfaceLoaders(deps: TSpatialSurfaceDeps): Readonly<Recor
 export class SpatialSurfaceHost {
 	#activeKind: TSpatialSurfaceKind | undefined;
 	#surfaces: Partial<Record<TSpatialSurfaceKind, ISpatialSurface>> = {};
-	#loading: Partial<Record<TSpatialSurfaceKind, Promise<void>>> = {};
+	/** The load of each surface's code that was asked for. One that ended without a surface isn't asked for again, since the page holds its refusal until a reload. */
+	#loads: Partial<Record<TSpatialSurfaceKind, "under way" | "ended">> = {};
 	#frame: TSpatialSurfaceFrame | undefined;
 	#ground: TGround | undefined;
 
@@ -114,7 +115,7 @@ export class SpatialSurfaceHost {
 
 	/** Whether an active spatial surface's lazy chunk is still loading. */
 	get awaiting(): boolean {
-		return this.#activeKind !== undefined && this.#surfaces[this.#activeKind] === undefined;
+		return this.#activeKind !== undefined && this.#loads[this.#activeKind] === "under way";
 	}
 
 	/** Latest placement/legend/summary frame produced by the active surface. */
@@ -127,8 +128,9 @@ export class SpatialSurfaceHost {
 		return this.#frame?.summary;
 	}
 
-	/** Activates `kind`, or no surface when it's `undefined`. The marks of the surface before go out. The basemap stays for the next surface, and goes out where there is none. */
-	activate(kind: TSpatialSurfaceKind | undefined, onLoaded: () => void): void {
+	/** Activates `kind`, or no surface when it's `undefined`. The marks of the surface before go out. The basemap stays for the next surface, and goes out where there is none.
+	 *  `onEnded` runs once the load of the active surface's code has ended. Where it failed, the scene has no surface to draw and lays its records out without one. */
+	activate(kind: TSpatialSurfaceKind | undefined, onEnded: () => void): void {
 		const prev = this.#activeKind;
 		if (prev !== undefined && prev !== kind) {
 			this.#surfaces[prev]?.leave();
@@ -137,15 +139,22 @@ export class SpatialSurfaceHost {
 		}
 		this.#activeKind = kind;
 		if (kind === undefined) return;
-		if (this.#surfaces[kind] !== undefined || this.#loading[kind] !== undefined) return;
-		this.#loading[kind] = this.loaders[kind]()
-			.then(({ surface, ground }) => {
-				this.#surfaces[kind] = surface;
-				this.#ground = ground;
-				if (this.#activeKind === kind) onLoaded();
-			}, this.onError)
-			.finally(() => {
-				delete this.#loading[kind];
+		if (this.#loads[kind] !== undefined) return;
+		this.#loads[kind] = "under way";
+		void this.loaders[kind]()
+			.then(
+				({ surface, ground }) => {
+					this.#surfaces[kind] = surface;
+					this.#ground = ground;
+				},
+				(cause: unknown) => {
+					this.onError(cause);
+					if (this.#activeKind === kind) this.#ground?.leave();
+				},
+			)
+			.then(() => {
+				this.#loads[kind] = "ended";
+				if (this.#activeKind === kind) onEnded();
 			});
 	}
 
@@ -190,8 +199,9 @@ export class SpatialSurfaceHost {
 		return this.#ground?.turning;
 	}
 
-	/** Clears all loaded surfaces, the basemap and frame state. */
+	/** Clears all loaded surfaces, the basemap and frame state, and leaves no surface active. */
 	clear(): void {
+		this.#activeKind = undefined;
 		for (const surface of Object.values(this.#surfaces)) surface.clear();
 		this.#ground?.clear();
 		this.#frame = undefined;

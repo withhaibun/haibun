@@ -103,4 +103,34 @@ describe("SpatialSurfaceHost", () => {
 		expect(onLoaded).not.toHaveBeenCalled();
 		expect(host.awaiting).toBe(false);
 	});
+
+	it("ends the wait for a surface whose code doesn't load, lets the basemap go out, and asks for the code once", async () => {
+		const [ground, onError, onEnded] = [fakeGround(), vi.fn<(cause: unknown) => void>(), vi.fn<() => void>()];
+		const globe = vi.fn<() => Promise<TLoaded>>(() => Promise.reject(new Error("not served")));
+		const host = new SpatialSurfaceHost({ map: () => Promise.resolve({ surface: makeFakeSurface("map"), ground }), globe }, onError);
+		host.activate("map", vi.fn<() => void>());
+		await vi.waitFor(() => expect(host.awaiting).toBe(false));
+		host.activate("globe", onEnded);
+		expect(host.awaiting).toBe(true);
+		await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(onEnded, "the scene lays its records out without the surface").toHaveBeenCalledTimes(1));
+		expect(host.awaiting).toBe(false);
+		expect(ground.leave).toHaveBeenCalledTimes(1);
+		host.activate("globe", onEnded);
+		expect([globe.mock.calls.length, host.awaiting]).toEqual([1, false]);
+	});
+
+	it("doesn't draw a surface that arrives after the scene's end", async () => {
+		let resolveMap!: (loaded: TLoaded) => void;
+		const loading = new Promise<TLoaded>((resolve) => {
+			resolveMap = resolve;
+		});
+		const host = new SpatialSurfaceHost({ map: () => loading, globe: () => loading });
+		const onLoaded = vi.fn<() => void>();
+		host.activate("map", onLoaded);
+		host.clear();
+		resolveMap({ surface: makeFakeSurface("map"), ground: fakeGround() });
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(onLoaded).not.toHaveBeenCalled();
+	});
 });
