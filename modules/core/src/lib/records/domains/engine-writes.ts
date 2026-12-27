@@ -24,6 +24,7 @@ import type { TSignsAs, TWrittenByEngine } from "../../domains/domain-topology.j
 import { isServedHereOrUnknown } from "../../domains/capability-context.js";
 import { actingParty, type TPartySource, type TPartyWorld } from "../../domains/acting-party.js";
 import { fieldRefusal, REMEDY } from "../../domains/refusal-terms.js";
+import { sourceFieldsOf, type TRecordIdentity } from "../../domains/record-identity.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
 import { curieOf, NODE_KEY, referencedName, type TRecordName, type TRemoval } from "./unit.js";
@@ -103,14 +104,21 @@ export const ENGINE_WRITE_ISSUE = "written-by-engine";
 export const STEPS_WRITE_ISSUE = "written-by-its-steps";
 
 /** What a type's declaration states of who alone writes its records, or one of their properties or edges, and of the step that removes a record. */
-type TEngineWritten = { readonly writtenByEngine?: TWrittenByEngine; readonly engineFields?: Readonly<Record<string, TWrittenByEngine>>; readonly removedBy?: string };
+type TEngineWritten = {
+	readonly writtenByEngine?: TWrittenByEngine;
+	readonly engineFields?: Readonly<Record<string, TWrittenByEngine>>;
+	readonly removedBy?: string;
+	readonly identity?: TRecordIdentity;
+};
 
 // C-DECISION: a mark of a type and a mark of a property or an edge are one rule over two scopes, so one function decides both, and the store states what the write changes.
 /** Throws for a write or a removal of the `label` record `id` outside the paths that write it, where its type's declaration states `writtenByEngine`, or states it of one of the properties and
  *  edges `changed` names, which the write changes or the removal removes. Where the declaration names the steps that write it, the refusal names each and the remedy calls the first. The remedy
+ *  A field that states only the source of a record's name goes with the record, since whoever writes the name again states its source by the same rule. The remedy
  *  otherwise opens the type's records, which a reader reads. Where the write removes the record whole (`removes`) and the type declares a step that removes one, the refusal names that step. */
 export function refuseEngineWrite(declaration: TEngineWritten | undefined, label: string, id: string | undefined, changed: readonly string[], removes = false): void {
-	const field = declaration?.writtenByEngine === undefined ? changed.find((each) => declaration?.engineFields?.[each] !== undefined) : undefined;
+	const kept = removes ? sourceFieldsOf(declaration?.identity ?? []) : [];
+	const field = declaration?.writtenByEngine === undefined ? changed.find((each) => declaration?.engineFields?.[each] !== undefined && !kept.includes(each)) : undefined;
 	const writers = field === undefined ? declaration?.writtenByEngine : declaration?.engineFields?.[field];
 	if (writers === undefined || writesHere(label, id)) return;
 	const record = `a ${label}${id === undefined ? "" : ` "${id}"`}`;
@@ -176,6 +184,26 @@ export const levelBeyondRefusal = (label: string, id: string, field: string, lev
  *  another store of this instance holds keeps its level. A document states what its writer chose, so its records are judged as any other write's are. */
 export function refuseLevelBeyond(label: string, id: string, { field, level }: { readonly field: string; readonly level: AccessLevel }): void {
 	if (!copiesRecords()) throw refusalError(fieldRefusal(field, LEVEL_BEYOND_ISSUE), levelBeyondRefusal(label, id, field, level));
+}
+
+/** Why a write that moves a record whose id states its level is refused. */
+export const LEVEL_IDENTIFIES_ISSUE = "level-identifies";
+/** The refusal of a write that moves the `label` record `id`, whose id states the level it is held at, to `level`. */
+export const levelMovedRefusal = (label: string, id: string, level: AccessLevel): CausedRefusal =>
+	refusalError(
+		fieldRefusal(LinkRelations.ACCESS_LEVEL.rel, LEVEL_IDENTIFIES_ISSUE),
+		`the level of a ${label} is a part of what identifies it, so "${id}" isn't moved to ${level}. Write a ${label} at ${level}, which is another record`,
+	);
+
+/** Why a create is refused that states an id which the store derives from fields the record doesn't state. */
+export const UNDERIVED_ID_ISSUE = "underived-id";
+/** Throws where a write creates the `label` record `id`, a content address that nothing in the record gives, outside the engine's path and a copy of a record that another store of this instance holds. */
+export function refuseUnderivedId(label: string, id: string): void {
+	if (writesHere(label, id)) return;
+	throw refusalError(
+		fieldRefusal(NODE_KEY.id, UNDERIVED_ID_ISSUE),
+		`"${id}" is an id that a store derives from what a ${label} states, and this record doesn't state what gives it. Leave the id out, and the store makes one`,
+	);
 }
 
 /** Why a write or a removal that states what wrote a record is refused. */

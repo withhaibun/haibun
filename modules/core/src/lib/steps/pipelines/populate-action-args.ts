@@ -40,6 +40,7 @@ import { FILE_USE_NAMES, FILE_USES, hostFilesOf } from "../domains/host-files.js
 import { fieldRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
 import { carriedRefusal, parseRefused, refusalError } from "../../transport/domains/rpc-wire.js";
 import { BindingValues } from "./binding-values.js";
+import { atPresentNames } from "./named-records.js";
 import { lineOfAction } from "../derivations/predicate-registry.js";
 import { dataTerm, literalTerm, statesText } from "../derivations/named-vars.js";
 import { joinedLine } from "../derivations/statement-ast.js";
@@ -128,7 +129,8 @@ export class StepArguments {
 	/**
 	 * A step's arguments, or the refusal of the first parameter that doesn't read. A statement parameter receives the steps its statement
 	 * parsed to where it arrived. A parameter whose domain is a union, or `variable-value`, receives the resolved TStepValue: its value, its
-	 * domain and its secret flag, since the step selects its behaviour by that domain. Every other parameter receives the coerced value.
+	 * domain and its secret flag, since the step selects its behaviour by that domain. Every other parameter receives the coerced value, and an id
+	 * that a record had before an update named it anew is the id the record has now.
 	 */
 	async read(): Promise<TArgumentsRead> {
 		const read = await this.params();
@@ -137,7 +139,7 @@ export class StepArguments {
 		if ("refused" in judged) return judged;
 		const argument = ({ name, takes, read: value }: TParam): unknown =>
 			STATEMENT_STEPS_DOMAINS.includes(takes) ? parsedStatement(this.featureStep, name) : domainParts(takes).length > 1 || STEP_VALUE_DOMAINS.includes(takes) ? value : value.value;
-		return { args: Object.fromEntries(judged.params.map((param) => [param.name, argument(param)])) };
+		return { args: await atPresentNames(this.world, this.featureStep.action.step, Object.fromEntries(judged.params.map((param) => [param.name, argument(param)]))) };
 	}
 
 	/** Each parameter, with a path of the host as the path to open, where a step that requires what this one does of the host's files may open it. */

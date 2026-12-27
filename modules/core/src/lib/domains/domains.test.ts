@@ -18,6 +18,7 @@ import {
 	emptyDescriptionRefusal,
 	hostOnlyRequiredRefusal,
 	openAuthorityRefusal,
+	openSourceRefusal,
 	punnedKeysRefusal,
 	redeclaredDomainRefusal,
 	sourceMaxBytesRefusal,
@@ -199,6 +200,29 @@ describe("a persisted type's keys", () => {
 			expect(() => toRegisteredDomain(permit({ rel, writtenByEngine: true }), resolveOrigin), rel).not.toThrow();
 			expect(() => toRegisteredDomain(permit(rel, true), resolveOrigin), rel).not.toThrow();
 		}
+	});
+});
+
+describe("the source of an outside name", () => {
+	it("is a field that the engine alone writes, so a type whose identity names one that any caller could write is refused", () => {
+		const parcel = (office: TPropertyDef, writtenByEngine?: true) =>
+			declareDomain({
+				selectors: ["parcel"],
+				schema: PersistedVertexSchema.extend({ id: z.string(), number: z.string().optional(), office: z.string().optional() }),
+				description: "A parcel.",
+				topology: {
+					persistedAs: "Parcel",
+					identity: [{ named: "number", by: ["office"] }, { made: true }],
+					accessLevel: Access.private,
+					writtenByEngine,
+					id: "id",
+					properties: { id: LinkRelations.IDENTIFIER.rel, number: LinkRelations.TAG.rel, office },
+				},
+			});
+		const { rel } = LinkRelations.TAG;
+		expect(() => toRegisteredDomain(parcel(rel), resolveOrigin)).toThrow(openSourceRefusal("Parcel", ["office"]));
+		expect(() => toRegisteredDomain(parcel({ rel, writtenByEngine: true }), resolveOrigin)).not.toThrow();
+		expect(() => toRegisteredDomain(parcel(rel, true), resolveOrigin)).not.toThrow();
 	});
 });
 

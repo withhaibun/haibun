@@ -727,10 +727,15 @@ export function accessBound(): TAccessBound {
 	return { ceiling: readingAt(), held: call?.held, ...confinementOf(call?.readScope) };
 }
 
-/** Whether the call in progress reads every record of the store, so that a record it doesn't read isn't held. A caller that doesn't hold a read action reads none. */
-export function callReadsEveryRecord(): boolean {
+/** Whether the call in progress reads records. A caller that doesn't hold a read action reads none, and a read it makes is refused. */
+export function callReadsRecords(): boolean {
 	const scope = inCall()?.readScope;
-	return !(scope !== undefined && "refusal" in scope) && readsEveryRecord(readableBy(accessBound(), AccessQuery.all));
+	return !(scope !== undefined && "refusal" in scope);
+}
+
+/** Whether the call in progress reads every record of the store, so that a record it doesn't read isn't held. */
+export function callReadsEveryRecord(): boolean {
+	return callReadsRecords() && readsEveryRecord(readableBy(accessBound(), AccessQuery.all));
 }
 
 /** Returns the model's turn the call in progress runs in, opened here or on the instance that sent the call, and undefined outside a

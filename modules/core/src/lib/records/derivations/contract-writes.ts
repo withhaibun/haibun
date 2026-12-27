@@ -9,10 +9,13 @@
  */
 import { Access, AccessLevelSchema, readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
 import { LinkRelations } from "../../domains/link-relations.js";
+import { NAMED_INFORMATION_SHA256 } from "../../domains/content-address.js";
+import { derivingForms, readsLevel, type TRecordIdentity } from "../../domains/record-identity.js";
 import type { TStepWrites } from "../../steps/domains/contract.js";
 import { signersNamed, type TSignerNamed } from "../domains/engine-writes.js";
-import type { TRecordName } from "../domains/unit.js";
+import { referenceTo, type TRecordName } from "../domains/unit.js";
 import type { TPartDeclaration } from "./edge-declarations.js";
+import { identifiedBy } from "./record-id.js";
 import { statesOnlyId, type THeldContent, type TPart } from "./unit-parts.js";
 
 /** A part's changes, as the store holding it computes them: its record, each field and relation that changes what it holds, whether its record's type records what actuality did, and what each
@@ -23,6 +26,10 @@ export type TPartChanges = TRecordName & {
 	readonly signers?: readonly TSignerNamed[];
 	/** The level a write has the record read at that its type's `boundsLevel` property doesn't reach. */
 	readonly beyond?: { readonly field: string; readonly level: AccessLevel };
+	/** The level that a write moves a held record to where the record's id states the level it is held at (`readsLevel`). */
+	readonly moved?: AccessLevel;
+	/** Set where a first write states a content address as the id of a record and none of the fields it is made from (`takesDerivedId`). */
+	readonly underived?: true;
 };
 
 /** The fields a record's first write states that a contract doesn't list. */
@@ -38,6 +45,14 @@ function levelBeyondBound(part: Pick<TPart, "fields" | "contentOf">, bound: stri
 	const widens = held === undefined || part.fields[bound] !== undefined || readMoreWidely(level, held.level);
 	return widens && readMoreWidely(level, reached.success ? reached.data : Access.private) ? { field: bound, level } : undefined;
 }
+
+/** Whether a record a write creates, of a type that takes a stated id where the record states no form's fields, has an id that the store derives from fields the record doesn't state. It would hold
+ *  that id against the record that states them. */
+const takesDerivedId = ({ label, id, fields, edges }: Pick<TPart, "label" | "id" | "fields" | "edges">, identity: TRecordIdentity): boolean =>
+	id.startsWith(NAMED_INFORMATION_SHA256) &&
+	derivingForms(identity).length > 0 &&
+	identity.some((form) => "made" in form) &&
+	identifiedBy(label, identity, { ...fields, ...Object.fromEntries(edges.map((edge) => [edge.rel, referenceTo(edge.label, edge.id)])) }) === undefined;
 
 /** Returns the changes of a part as a step's contract reads them, from the fields and relations `changed` names: a Body that holds
  *  a record's content changes the record's content fields `contentOf` names, where it changes at all, and another part changes its
@@ -58,10 +73,15 @@ export function contractChangesOf(
 	const own =
 		part.contentOf === undefined ? { label: part.label, id: part.id, changed: stated } : { ...part.contentOf, changed: stated.length === 0 ? [] : part.contentOf.changed };
 	const declaration = declarationOf(own.label);
-	if (declaration?.observesActuality === true) return { ...own, changed: [], observesActuality: true };
+	const level = part.fields[LinkRelations.ACCESS_LEVEL.rel];
+	const moved = held !== undefined && held.level !== level && part.contentOf === undefined && declaration !== undefined && readsLevel(declaration.identity) ? { moved: level } : {};
+	if (declaration?.observesActuality === true) return { ...own, ...moved, changed: [], observesActuality: true };
+	const creates = firstWrite && part.contentOf === undefined && !statesOnlyId(part) && declaration !== undefined;
 	const beyond = levelBeyondBound(part, declaration?.levelBound, held);
 	return {
 		...own,
+		...moved,
+		...(creates && takesDerivedId(part, declaration.identity) ? { underived: true as const } : {}),
 		...(beyond === undefined ? {} : { beyond }),
 		changed: own.changed.filter((field) => declaration?.edges[field]?.observesActuality !== true),
 		signers: signersNamed(declaration?.signerFields, (field) =>

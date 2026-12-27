@@ -19,7 +19,9 @@ export type TStoredDeclaration = Pick<TDomainDefinition, "topology" | "schema">;
 export type TRecordUpdate = {
 	readonly outcome: string;
 	readonly from: TStoredDeclaration;
-	readonly next: (record: TNode) => TNode;
+	readonly next: (record: TNode, beside: readonly TNode[]) => TNode;
+	/** The edge whose records `next` reads beside each record, as the store holds them, where what a record becomes depends on them. */
+	readonly beside?: string;
 	readonly named?: (record: TNode, owner: TRecordName | undefined) => string;
 };
 
@@ -74,9 +76,16 @@ export type TRewritten = {
 	readonly leaves?: { readonly owners: readonly TRecordName[]; readonly by: TRecordName };
 };
 
-/** What an update makes of the records it reads. `readsOwners` states whether it reads the records that own each, and `of` returns what a record becomes, or undefined where this update made it
+/** The records that the edges an update reads reach from a record, by the edge. */
+export type TBeside = Readonly<Record<string, readonly TNode[]>>;
+
+/** What an update makes of the records it reads. `readsOwners` states whether it reads the records that own each, `beside` lists the edges whose records it reads beside each, and `of` returns what a record becomes, or undefined where this update made it
  *  so already: a record that takes another id can come after the place it was read at. */
-export type TRewrite = { readonly readsOwners: boolean; readonly of: (record: TNode, owners: readonly TRecordName[]) => TRewritten | undefined };
+export type TRewrite = {
+	readonly readsOwners: boolean;
+	readonly beside: readonly string[];
+	readonly of: (record: TNode, owners: readonly TRecordName[], beside: TBeside) => TRewritten | undefined;
+};
 
 /** How a refusal ends that leaves the store as it was. */
 const UNCHANGED = "Nothing in the store was changed.";

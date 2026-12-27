@@ -112,8 +112,8 @@ export const updateContext = (updates: readonly TRecordUpdate[], info: (said: st
 export const killedAt = (n: number): readonly TRecordUpdate[] =>
 	UPDATES.map((update) => ({
 		...update,
-		next: (each) => {
+		next: (each, beside) => {
 			if (each.id === parcel(n).id) process.kill(process.pid, "SIGKILL");
-			return update.next(each);
+			return update.next(each, beside);
 		},
 	}));

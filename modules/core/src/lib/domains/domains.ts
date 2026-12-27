@@ -19,7 +19,7 @@ import {
 } from "./resources.js";
 import { locatedAtOf, type TLinkedType, type TLinkVocabulary, type TLocator } from "../mdld/domains/typed-links.js";
 import { enforcedRelationsOf } from "./link-relations.js";
-import { hostOnlyFieldsOf, locatingField, openAuthorityFieldsOf, propertyIriOf, relOfProperty, statesGenerated } from "./domain-topology.js";
+import { hostOnlyFieldsOf, locatingField, openAuthorityFieldsOf, openSourceFieldsOf, propertyIriOf, relOfProperty, statesGenerated } from "./domain-topology.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
@@ -625,6 +625,9 @@ export const hostOnlyRequiredRefusal = (persistedAs: string, fields: readonly st
 export const enforcedIriRefusal = (persistedAs: string, properties: readonly { field: string; stated: readonly string[] }[]): string =>
 	`${persistedAs} declares ${properties.map(({ field, stated }) => `${field} with the IRI of the relation ${stated.join(" or ")}`).join(", ")}. Declare each property by that relation`;
 
+/** The refusal of a type whose identity names the source of an outside name by `fields`, which any caller could write. */
+export const openSourceRefusal = (persistedAs: string, fields: readonly string[]): string =>
+	`a ${persistedAs} record is identified by a name and its source, and any caller could write the source in ${fields.join(", ")}. Mark each field writtenByEngine, so that a name is held to the source this instance established`;
 /** The refusal of a type that states who may do what in a field any caller could write, which says how to mark it. */
 export const openAuthorityRefusal = (persistedAs: string, fields: readonly string[]): string =>
 	`${persistedAs} states authority in ${fields.join(", ")}, which any caller could write. Mark each field writtenByEngine, or the type where its whole record is trusted, or use a relation that doesn't state authority`;
@@ -669,6 +672,8 @@ export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TReso
 		if (misnamed.length > 0) throw new Error(enforcedIriRefusal(topology.persistedAs, misnamed));
 		const open = openAuthorityFieldsOf(topology);
 		if (open.length > 0) throw new Error(openAuthorityRefusal(topology.persistedAs, open));
+		const sources = openSourceFieldsOf(topology);
+		if (sources.length > 0) throw new Error(openSourceRefusal(topology.persistedAs, sources));
 		const shape = unwrapToShape(definition.schema);
 		const needed = hostOnlyFieldsOf(topology.properties).filter((field) => shape?.[field]?.safeParse(undefined).success === false);
 		if (needed.length > 0) throw new Error(hostOnlyRequiredRefusal(topology.persistedAs, needed));

@@ -45,6 +45,48 @@
 		}
 	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {
+		"5e2677ceb9ac169e": {
+			"actuality": {
+				"text": "modules/shu/tests/federate-peer",
+				"status": "passed",
+				"tookMs": 200,
+				"digest": {
+					"sources": "24ee815dde9fc2c31ccd0389227bb5a5e9afa23ed885d5d54376788ff2519117"
+				}
+			},
+			"features": {
+				"/features/serve.feature": {
+					"text": "/features/serve",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "9815a29eb52edb48784d69ae907ac4f207679d2d"
+					},
+					"steps": 4
+				}
+			}
+		},
+		"9bcbf136ad378cd9": {
+			"actuality": {
+				"text": "modules/shu/tests/federate-peer",
+				"status": "passed",
+				"tookMs": 200,
+				"digest": {
+					"sources": "24ee815dde9fc2c31ccd0389227bb5a5e9afa23ed885d5d54376788ff2519117"
+				}
+			},
+			"features": {
+				"/features/serve.feature": {
+					"text": "/features/serve",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "9815a29eb52edb48784d69ae907ac4f207679d2d"
+					},
+					"steps": 4
+				}
+			}
+		},
 		"9e9d3c9535f0d157": {
 			"actuality": {
 				"text": "modules/shu/tests/federate-peer",

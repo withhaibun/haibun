@@ -4,7 +4,7 @@
  */
 import { contentAddress } from "../../domains/content-address.js";
 import { identitySaid, ITSELF, type TIdentityForm, type TNamedForm, type TRecordIdentity } from "../../domains/record-identity.js";
-import { curieOf, isReference, NODE_KEY, recordOfCurie, referenceTo, type TNode, type TRecordName, type TReference } from "../domains/unit.js";
+import { isReference, NODE_KEY, recordOfCurie, referenceTo, type TNode, type TRecordName, type TReference } from "../domains/unit.js";
 
 type TFields = Readonly<Record<string, unknown>>;
 
@@ -39,7 +39,7 @@ function idByForm(label: string, form: TIdentityForm, node: TFields): string | u
 	if (!("key" in form) || !form.key.every((field) => states(node, field))) return undefined;
 	return contentAddress(
 		label,
-		form.key.map((field) => statedValueOf(node[field])),
+		[...form.key, ...(form.apart ?? [])].map((field) => (states(node, field) ? statedValueOf(node[field]) : null)),
 	);
 }
 
@@ -60,27 +60,26 @@ export function derivedId(label: string, identity: TRecordIdentity, node: TField
 	return id;
 }
 
-/** Returns the id that `record` takes once the record `name`, which its identity reads, is named `id`, or undefined where its fields don't give the id it has, as those of a record whose own
- *  update hasn't named it don't. `linked` holds the references of each of its edges: a writer can state a record that identifies another as a reference or as its id alone. */
+/** Returns the id that `record` takes once each record its identity reads has the name that `renamed` holds by its earlier typed CURIE, or undefined where its fields don't give the id it has, as those of
+ *  a record whose own update hasn't named it don't. `linked` holds the references of each of its edges: a writer can state a record that identifies another as a reference or as its id alone. */
 export function idOnceRenamed(
 	record: TNode,
 	linked: Readonly<Record<string, readonly TReference[]>>,
 	held: string,
 	identity: TRecordIdentity,
-	name: TRecordName,
-	id: string,
+	renamed: ReadonlyMap<string, TRecordName>,
 ): string | undefined {
 	const label = String(record[NODE_KEY.type]);
-	const earlier = curieOf(name);
-	const statedBy = (state: (reference: TReference) => unknown, target: string): TFields => ({
-		...record,
-		...Object.fromEntries(
-			Object.entries(linked).map(([field, references]) => [field, references.map((each) => state(each[NODE_KEY.id] === earlier ? referenceTo(name.label, target) : each))]),
-		),
-	});
+	const statedBy = (state: (reference: TReference) => unknown, names: ReadonlyMap<string, TRecordName>): TFields => {
+		const named = (each: TReference): TReference => {
+			const name = names.get(each[NODE_KEY.id]);
+			return name === undefined ? each : referenceTo(name.label, name.id);
+		};
+		return { ...record, ...Object.fromEntries(Object.entries(linked).map(([field, references]) => [field, references.map((each) => state(named(each)))])) };
+	};
 	const forms = [(each: TReference): unknown => each, (each: TReference): unknown => recordOfCurie(each[NODE_KEY.id])?.id];
-	const given = forms.find((state) => identifiedBy(label, identity, statedBy(state, name.id)) === held);
-	return given === undefined ? undefined : identifiedBy(label, identity, statedBy(given, id));
+	const given = forms.find((state) => identifiedBy(label, identity, statedBy(state, new Map())) === held);
+	return given === undefined ? undefined : identifiedBy(label, identity, statedBy(given, renamed));
 }
 
 /**

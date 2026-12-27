@@ -45,14 +45,15 @@ const RESHAPED_BY = LinkRelations.WAS_RESHAPED_BY.rel;
  */
 // C-DECISION: an update isn't a writer. It states what a record's writers stated in the terms the type declares now, so a read of who wrote the record, which a vote or a model's
 // authorship depends on, finds the writers it found before the update.
-function rewriteBy({ label, id: idField, rewrite, named }: TTypeUpdate, activity: string): TRewrite {
+function rewriteBy({ label, id: idField, rewrite, beside, named }: TTypeUpdate, activity: string): TRewrite {
 	const by = { label: SEQ_PATH_LABEL, id: activity };
 	const linked = (node: TNode): TNode => (label === SEQ_PATH_LABEL ? node : { ...node, [RESHAPED_BY]: [...[node[RESHAPED_BY] ?? []].flat(), referenceTo(by.label, by.id)] });
 	return {
 		readsOwners: named !== undefined,
-		of: (record, owners) => {
+		beside,
+		of: (record, owners, reached) => {
 			if (referencedIds(record[RESHAPED_BY]).includes(activity)) return undefined;
-			const [node, name]: [TNode, TRecordName] = [linked(rewrite(record)), { label, id: String(record[idField]) }];
+			const [node, name]: [TNode, TRecordName] = [linked(rewrite(record, reached)), { label, id: String(record[idField]) }];
 			if (owners.length > 1) return { node: { ...node, [LinkRelations.ACCESS_LEVEL.rel]: Access.private }, record: name, id: name.id, leaves: { owners, by } };
 			return { node, record: name, id: named === undefined ? name.id : named(node, owners[0]) };
 		},

@@ -15,7 +15,7 @@ import { DataFactory } from "n3";
 import { RECORD_PREFIX, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { CHECK_READ, CHECK_RECORDS, CLAIM_CHECK_IRIS, type TRelation, type TStatement, type TStatementVerdict } from "@haibun/core/lib/steps/domains/contract.js";
 import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import { judgedByRecord } from "@haibun/core/lib/steps/pipelines/judged-records.js";
+import { namesStoredRecord } from "@haibun/core/lib/steps/pipelines/named-records.js";
 import { statementSentence } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import {
 	callFacts,
@@ -70,7 +70,7 @@ export function contractChecks(relations: readonly TRelation[], reasoner: TReaso
 			if (holds) return { verdict: VERDICT.refuted, decidedBy: `${DERIVE} ${text}` };
 			const readBy = reads.get(statement.relation.name);
 			if (readBy === undefined) throw new Error(`a contract's statement uses the relation ${statement.relation.name}, which no stepper declares`);
-			const unheld = statedRecords(call, statement).find((name) => judgedByRecord(world.domains, name) && !heldRecords.has(curieOf(name)));
+			const unheld = statedRecords(call, statement).find((name) => namesStoredRecord(world.domains, name) && !heldRecords.has(curieOf(name)));
 			if (unheld !== undefined) return { verdict: VERDICT.unknown, decidedBy: `${DONT_DERIVE} ${text}, and ${unheldSaid(unheld)}`, unheld };
 			const open = [...readBy].filter((predicate) => !held.has(predicate));
 			return open.length === 0

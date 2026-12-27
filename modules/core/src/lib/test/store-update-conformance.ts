@@ -7,7 +7,13 @@ import { generateKeyPairSync, sign, verify } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { SEQ_PATH_FIELD } from "../actuality/domains/seq-path.js";
-import { RECORDED_STATUS } from "../domains/protocol.js";
+import { OK, Origin, RECORDED_STATUS } from "../domains/protocol.js";
+import { deriveNamingDomains, mapDefinitionsToDomains, refDomainKey } from "../domains/domains.js";
+import { readerAt, runInCall } from "../domains/capability-context.js";
+import type { TWorld } from "../actuality/domains/world.js";
+import { resolveOrigin } from "../adapters/source-files.js";
+import { StepArguments } from "../steps/pipelines/populate-action-args.js";
+import { TEST_STEP } from "./test-step.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 import { itemAt } from "../domains/item-at.js";
 import { bodyDomainDefinition } from "../domains/resource-domains.js";
@@ -25,7 +31,7 @@ import {
 	UPDATE_PAGE,
 	type TRecordUpdate,
 } from "../records/domains/record-updates.js";
-import { runCarrying, runEngineCopy } from "../records/domains/engine-writes.js";
+import { runCarrying, runEngineCopy, runEngineWrite } from "../records/domains/engine-writes.js";
 import { referencedIds, referenceTo, type TNode } from "../records/domains/unit.js";
 import { updateEndedSaid, type TUpdateContext } from "../records/pipelines/store-update.js";
 import { readUpTo, recordOf, renamedOf } from "../records/pipelines/record-reads.js";
@@ -110,9 +116,9 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 				? update
 				: {
 						...update,
-						next: (each) => {
+						next: (each, beside) => {
 							if (Number.isNaN(Number(each.weight))) throw new Error("its weight isn't a number");
-							return update.next(each);
+							return update.next(each, beside);
 						},
 					},
 		);
@@ -242,9 +248,9 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 			await expect(over(opens, [DECLARED], UPDATES.slice(1), async () => undefined)).rejects.toThrow(noUpdateRefusal([PARCEL]));
 			const unchanged = await over(opens, [EARLIER], [], (store) => recordsOf(store, PARCEL));
 			expect(unchanged.map(({ weight }) => weight).sort()).toEqual(["0", "1", "2"]);
-			const renames = UPDATES.map((update) => ({ ...update, next: (each: TNode) => ({ ...update.next(each), id: "another" }) }));
+			const renames = UPDATES.map((update) => ({ ...update, next: (each: TNode, beside: readonly TNode[]) => ({ ...update.next(each, beside), id: "another" }) }));
 			await expect(over(opens, [DECLARED], renames, async () => undefined)).rejects.toThrow(otherRecordRefusal("id", "parcel-0000", "another"));
-			const unlinks = UPDATES.map((update) => ({ ...update, next: (each: TNode) => ({ ...update.next(each), [HAS_BODY]: undefined }) }));
+			const unlinks = UPDATES.map((update) => ({ ...update, next: (each: TNode, beside: readonly TNode[]) => ({ ...update.next(each, beside), [HAS_BODY]: undefined }) }));
 			await expect(over(opens, [DECLARED], unlinks, async () => undefined)).rejects.toThrow(unlinkedOwnedRefusal(HAS_BODY));
 		});
 
@@ -407,13 +413,14 @@ export function describePartNames(name: string, kept: () => Promise<Pick<TKeptFo
 /** Runs the cases of an update that names each record by what its type now declares identifies it, against the stores `kept` returns. */
 export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForUpdate, "opens">>): void {
 	const [LETTER, CLIPPING, REPLY] = ["Letter", "Clipping", LinkRelations.IN_REPLY_TO.rel];
+	const LETTER_REF = refDomainKey(LETTER.toLowerCase());
 	const LETTER_IDENTITY: TRecordIdentity = [{ named: "number", by: ["office"] }];
 	const CLIPPING_IDENTITY: TRecordIdentity = [{ key: [ABOUT] }];
 	const texts = { number: z.string().optional(), office: z.string().optional() };
 	const letter = (identity: TRecordIdentity): TDomainDefinition =>
 		typeOf(LETTER, texts, {
 			identity,
-			properties: { number: LinkRelations.TAG.rel, office: LinkRelations.TAG.rel },
+			properties: { number: LinkRelations.TAG.rel, office: { rel: LinkRelations.TAG.rel, writtenByEngine: true } },
 			edges: { [REPLY]: { rel: REPLY, range: LETTER, reference: true } },
 		});
 	const clipping = (identity: TRecordIdentity): TDomainDefinition =>
@@ -449,7 +456,7 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 		const { opens } = await kept();
 		const quiet = () => undefined;
 		const before = await opens([...WRITER_DEFINITIONS, ...earlier], updateContext([], quiet));
-		for (const node of nodes) await before.store.create(node);
+		for (const node of nodes) await runEngineWrite(() => before.store.create(node));
 		await before.close();
 		const { store, close } = await opens([...WRITER_DEFINITIONS, ...declared], updateContext(applied, quiet));
 		await within(store).finally(close);
@@ -466,11 +473,36 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 				expect((await readUpTo(store, { label: LETTER, accessLevel: AccessQuery.all }, PAGE_ROWS)).map(({ id }) => id).sort()).toEqual([ofA, ofB].sort());
 			}));
 
+		it("are each what a step takes where its call states the id they had, for a caller that reads the record, and a caller that doesn't is given the id it stated", () =>
+			renamed([written("a", "north", Access.public), written("b", "north", Access.private)], async (store) => {
+				const domains = deriveNamingDomains(mapDefinitionsToDomains([...WRITER_DEFINITIONS, ...declared], resolveOrigin), resolveOrigin);
+				const step = { gwta: `read letter {letter: ${LETTER_REF}}`, description: TEST_STEP, action: () => Promise.resolve(OK) };
+				const taken = async (id: string) => {
+					const stepValuesMap = { letter: { term: id, value: { id }, domain: LETTER_REF, origin: Origin.quoted } };
+					const call = { in: "read letter", seqPath: [0], statements: new Map(), action: { stepperName: "Letters", actionName: "readLetter", step, stepValuesMap } };
+					return await new StepArguments({ domains, shared: { getStore: () => store } } as unknown as TWorld, call).read();
+				};
+				const [ofA, ofB] = [letterId("north", "a"), letterId("north", "b")];
+				for (const [stated, takes] of [
+					["a", ofA],
+					["b", ofB],
+					[ofA, ofA],
+					["c", "c"],
+				] as const)
+					expect(await taken(stated)).toEqual({ args: { letter: { id: takes } } });
+				for (const [stated, takes] of [
+					["a", ofA],
+					["b", "b"],
+					["c", "c"],
+				] as const)
+					expect(await runInCall(readerAt(Access.public), () => taken(stated))).toEqual({ args: { letter: { id: takes } } });
+			}));
+
 		it("keep each link between them, whichever of two linked records is named first, and a link to a letter the store doesn't hold states the id it will have", () =>
 			renamed([written("a", "north", Access.private, "b"), written("b", "north", Access.private, "a"), written("c", "north", Access.private, "absent")], async (store) => {
 				const answers = async (id: string) => referencedIds((await recordOf(store, LETTER, letterId("north", id), AccessQuery.all))?.[REPLY]);
 				expect([await answers("a"), await answers("b"), await answers("c")]).toEqual([[letterId("north", "b")], [letterId("north", "a")], [letterId("north", "absent")]]);
-				await store.create({ ...written(letterId("north", "absent"), "north", Access.private), number: "absent" });
+				await runEngineWrite(() => store.create({ ...written(letterId("north", "absent"), "north", Access.private), number: "absent" }));
 				const read = await store.readRecords(
 					GraphQuerySchema.parse({ label: LETTER, references: { label: LETTER, id: letterId("north", "absent") }, bound: pageBound(PAGE_ROWS), accessLevel: AccessQuery.all }),
 				);

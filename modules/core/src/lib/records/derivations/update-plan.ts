@@ -19,6 +19,7 @@ import {
 	unstatedShapesRefusal,
 	type THeldShape,
 	type TRecordUpdate,
+	type TBeside,
 	type TStoredDeclaration,
 } from "../domains/record-updates.js";
 import { curieOf, NODE_KEY, recordKey, referencedIds, referencedName, referencedNames, type TNode, type TRecordName } from "../domains/unit.js";
@@ -32,7 +33,8 @@ export type TTypeUpdate = {
 	readonly from: string;
 	readonly to: string;
 	readonly outcome: string;
-	readonly rewrite: (record: TNode) => TNode;
+	readonly rewrite: (record: TNode, beside: TBeside) => TNode;
+	readonly beside: readonly string[];
 	readonly named: TRecordUpdate["named"];
 };
 
@@ -95,9 +97,9 @@ export function assertFits({ topology, schema }: TStoredDeclaration, record: TNo
 }
 
 /** Returns what `update` makes of a record, in the shape `to` declares. Refuses one that names another record than the one it read, or that doesn't keep the activities and the audience the record states, its signed document and each record it owns. */
-function updated({ from, next, id, label }: TReadingUpdate, to: TStoredDeclaration, record: TNode): TNode {
+function updated({ from, next, beside, id, label }: TReadingUpdate, to: TStoredDeclaration, record: TNode, reached: TBeside): TNode {
 	assertFits(from, record);
-	const returned = next(record);
+	const returned = next(record, beside === undefined ? [] : (reached[beside] ?? []));
 	const kept = [
 		[NODE_KEY.type, record[NODE_KEY.type], returned[NODE_KEY.type]],
 		[id, record[id], returned[id]],
@@ -155,9 +157,10 @@ export class UpdatePlan {
 		const chain = ofType.slice(first);
 		const renamed = chain.find(({ id }) => id !== declared.id);
 		if (renamed !== undefined) throw new Error(otherIdFieldRefusal(label, renamed.id, declared.id));
-		const rewrite = (record: TNode) => chain.reduce((each, update, at) => updated(update, chain[at + 1]?.from ?? declared, each), record);
+		const rewrite = (record: TNode, reached: TBeside) => chain.reduce((each, update, at) => updated(update, chain[at + 1]?.from ?? declared, each, reached), record);
+		const beside = chain.flatMap((update) => update.beside ?? []);
 		const naming = chain.flatMap(({ named }) => (named === undefined ? [] : [named]));
 		const named = (record: TNode, owner: TRecordName | undefined) => String(naming.reduce((each, name) => ({ ...each, [declared.id]: name(each, owner) }), record)[declared.id]);
-		return { label, id: declared.id, from, to, outcome: chain.map(({ outcome }) => outcome).join(", then "), rewrite, named: naming.length === 0 ? undefined : named };
+		return { label, id: declared.id, from, to, outcome: chain.map(({ outcome }) => outcome).join(", then "), rewrite, beside, named: naming.length === 0 ? undefined : named };
 	}
 }

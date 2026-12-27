@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { callerAt, RUN_AUTHORITY } from "../domains/capability-context.js";
 import { engineFieldsOf, recordWriterOf, topologyEdges } from "../domains/domain-topology.js";
+import { sourceFieldsOf } from "../domains/record-identity.js";
 import { AccessQuery, edgeRanges, isPersisted, type TRegisteredDomain } from "../domains/resources.js";
 import { PROVENANCE_RELS } from "../domains/link-relations.js";
 import { ENGINE_WRITE_ISSUE, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
@@ -29,7 +30,8 @@ type TMark = {
 	id: string;
 	accessLevel: unknown;
 	keys?: Readonly<Record<"held" | "unheld", Readonly<Record<string, unknown>>>>;
-	field?: { name: string; held: unknown; other: unknown; names?: boolean };
+	/** `source` states that the field is the source of the record's name, which goes with a removed record. */
+	field?: { name: string; held: unknown; other: unknown; names?: boolean; source?: boolean };
 };
 
 /** The writes of the port that change what a declaration marks, each by its method. A record of a type that derives its id from its keys is named by the keys it holds. A field that its id is
@@ -45,14 +47,15 @@ const writesOf = (store: IQuadStore, { label, id, accessLevel, keys, field }: TM
 		}) as TNode;
 	const changed = node(id, field?.held === undefined || keyed ? field?.other : null);
 	const held = { label, id };
-	return {
+	const writes = {
 		create: () => store.create(node(UNHELD, field?.other)),
 		update: async () => store.update(changed, keyed ? null : await store.versionOf(held)),
 		merge: () => store.merge(changed),
-		remove: () => store.remove(held),
 		writeMany: () => store.writeMany([{ verb: WRITE_VERB.merge, node: changed }]),
-		removeMany: () => store.removeMany([held]),
-	} satisfies Record<keyof TWritePort, () => Promise<unknown>>;
+	};
+	const removals = { remove: () => store.remove(held), removeMany: () => store.removeMany([held]) };
+	const every = { ...writes, ...removals } satisfies Record<keyof TWritePort, () => Promise<unknown>>;
+	return field?.source === true ? writes : every;
 };
 
 /** Writes a record of every type of `domains` to `store`, and returns each mark their declarations state, by name, with the writes of the port that `store` doesn't refuse for it. */
@@ -77,7 +80,7 @@ async function unrefusedByMark(store: IQuadStore, domains: TDomains, given: TEve
 		for (const name of Object.keys(engineFieldsOf(topology) ?? {})) {
 			const other = unheldOf(name);
 			const names = keys.keys !== undefined && derivedId(label, topology.identity, { ...keys.keys.held, [name]: other }) !== id;
-			marks.push({ ...mark, field: { name, held: record?.[name], other, names } });
+			marks.push({ ...mark, field: { name, held: record?.[name], other, names, source: sourceFieldsOf(topology.identity).includes(name) } });
 		}
 	}
 	const unrefused: Record<string, string[]> = {};

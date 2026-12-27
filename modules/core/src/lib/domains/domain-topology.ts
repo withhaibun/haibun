@@ -8,7 +8,7 @@ import { HAIBUN_PREFIX, RESOURCE_LABEL } from "./resource-identity.js";
 import { HAS_BODY_EDGE, OWNED_BODY } from "./record-labels.js";
 import { isHostOnly, LinkRelations, REL_CONTEXT, statesAuthority, type TRel } from "./link-relations.js";
 import type { THolding } from "./holding.js";
-import { selfNamedFields, type TRecordIdentity } from "./record-identity.js";
+import { selfNamedFields, sourceFieldsOf, type TRecordIdentity } from "./record-identity.js";
 import type { TIncomingTally, TIndexView, TOfferedCall } from "./index-view.js";
 import type { TRegisteredDomain } from "./domain-definition.js";
 
@@ -119,6 +119,13 @@ export function openAuthorityFieldsOf(topology: Pick<THypermediaTopology, "prope
 	const signers = Object.entries(signerFieldsOf(topology) ?? {}).flatMap(([field, mark]) => (mark === true ? [field] : []));
 	const stating = Object.entries(topology.properties).flatMap(([field, def]) => (statesAuthority(relOfProperty(def)) ? [field] : []));
 	return [...new Set([...stating, ...signers])].filter((field) => marked?.[field] === undefined);
+}
+
+/** Returns the fields and edges by which a type's identity names the source of an outside name, and which any caller could write. */
+export function openSourceFieldsOf(topology: Pick<THypermediaTopology, "identity" | "properties" | "edges" | "writtenByEngine" | "observesActuality">): string[] {
+	if (recordWriterOf(topology) !== undefined) return [];
+	const marked = engineFieldsOf(topology);
+	return sourceFieldsOf(topology.identity).filter((field) => marked?.[field] === undefined);
 }
 
 /** The refusal of a claim whose key is empty, or names a field or edge the type doesn't declare, which says what the key lists. */
