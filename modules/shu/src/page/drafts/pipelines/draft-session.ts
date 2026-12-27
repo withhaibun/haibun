@@ -90,6 +90,8 @@ export class DraftSession {
 	#calls: Promise<unknown> = Promise.resolve();
 	#cancelNext: (() => void) | undefined;
 	#ended = false;
+	/** Whether the document holds the words that ended sessions left, so a person types after them. */
+	#opened = false;
 	/** Why the session writes nothing: another person writes at the page than the one that typed in it. Undefined where the same person does. */
 	#stopped: TPageRefusal | undefined;
 
@@ -104,13 +106,12 @@ export class DraftSession {
 		return this.#next(async () => {
 			const read = await this.#readAgain();
 			// The words are their writer's own, so a page that writes as another person by now leaves them where they are.
-			if ((await this.#compareWriters()) !== undefined) return;
-			const { words: left, othersWait } = await this.ports.kept.takeLeft();
+			const { words: left, othersWait } = (await this.#compareWriters()) === undefined ? await this.ports.kept.takeLeft() : { words: [], othersWait: false };
+			for (const words of left) this.#carry(words);
+			this.#opened = true;
 			this.#show({ othersWait });
 			if (left.length === 0) return;
-			for (const words of left) this.#carry(words);
 			await this.#keep();
-			this.#show({});
 			if (read) await this.#send(SENT_CHANGES);
 		});
 	}
@@ -422,7 +423,7 @@ export class DraftSession {
 		const [texts, clashing] = [this.#followed?.read.texts, this.#followed?.state.clashing];
 		this.view.set({
 			...this.view.get(),
-			held: this.#shared !== undefined && this.#stopped === undefined,
+			held: this.#opened && this.#shared !== undefined && this.#stopped === undefined,
 			writers: [...new Set(updates.flatMap(({ change, writer }) => (change === undefined ? [] : (writer ?? []))))],
 			unsent: !this.#unsent.none,
 			unsaved: texts !== undefined && wordsOf(doc) !== lineFeeds(itemAt(texts, texts.length - 1).content),

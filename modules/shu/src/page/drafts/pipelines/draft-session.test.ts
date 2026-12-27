@@ -255,6 +255,16 @@ describe("a page's session of a draft", () => {
 		expect(await reopened(instance, text, kept), "her next session of the text").toBe("hers Text");
 	});
 
+	it("lets a person type only once the words left on the device are in the text", async () => {
+		const { instance, text } = await noteOf("Text");
+		const page = new Page(instance, text, ADA, new KeptInMemory());
+		const states: { read: boolean; held: boolean }[] = [];
+		page.session.view.subscribe(() => states.push({ read: page.text === "Text", held: page.view.held }));
+		await page.session.open();
+		expect(states[0], "the page has read the text, and hasn't taken the words").toEqual({ read: true, held: false });
+		expect(page.view.held).toBe(true);
+	});
+
 	/** Ada's page of `text`, whose first send of an update reaches the instance and whose reply is lost. */
 	const losingAReply = (instance: DraftInstance, text: TDraftedText, kept: KeptInMemory) => {
 		const calls = instance.callsOf(ADA);
