@@ -10,6 +10,7 @@ import { bodyDomainDefinition } from "../domains/resource-domains.js";
 import { Access, EDGE, HAS_BODY_EDGE, LinkRelations, OWNED_BODY, PersistedVertexSchema, type TDomainDefinition, type THypermediaTopology } from "../domains/resources.js";
 import { SIGNED_BODY_KIND } from "../domains/domain-topology.js";
 import { declareDomain } from "../domains/declared-at.js";
+import { filesIn } from "../records/adapters/update-files.js";
 import type { TRecordUpdate } from "../records/domains/record-updates.js";
 import { referenceTo, type TNode } from "../records/domains/unit.js";
 import type { TUpdateContext } from "../records/pipelines/store-update.js";
@@ -97,9 +98,10 @@ export const parcel = (n: number, weight = String(n)): TNode => ({
 export const withSuiteTypes = (types: readonly TDomainDefinition[]): TDomainDefinition[] => [...WRITER_DEFINITIONS, bodyDomainDefinition, depot, ...types];
 
 let activities = 0;
-/** What the updates of the suite read of the instance that runs them, which logs through `info`. */
-export const updateContext = (updates: readonly TRecordUpdate[], info: (said: string) => void): Omit<TUpdateContext, "definitions"> => ({
+/** What the updates of the suite read of the instance that runs them, which logs through `info` and keeps `files`, or none. */
+export const updateContext = (updates: readonly TRecordUpdate[], info: (said: string) => void, files = filesIn(undefined)): Omit<TUpdateContext, "definitions"> => ({
 	updates: () => Promise.resolve(updates),
+	files,
 	started: (description) => {
 		const work = { description, seqPath: [0, -1, ++activities] };
 		return backgroundRecord(TEST_ACTUALITY, work, testStepRecord("0"), { accessLevel: Access.private, performedBy: "did:key:updater" }, AT);
@@ -112,8 +114,8 @@ export const updateContext = (updates: readonly TRecordUpdate[], info: (said: st
 export const killedAt = (n: number): readonly TRecordUpdate[] =>
 	UPDATES.map((update) => ({
 		...update,
-		next: (each, beside) => {
+		next: (each, beside, move) => {
 			if (each.id === parcel(n).id) process.kill(process.pid, "SIGKILL");
-			return update.next(each, beside);
+			return update.next(each, beside, move);
 		},
 	}));

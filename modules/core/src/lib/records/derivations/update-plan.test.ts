@@ -37,7 +37,7 @@ describe("the update a store needs", () => {
 	const step = (at: number) => referenceTo(SEQ_PATH_LABEL, `1-1.${at}`);
 	const read: TNode = { ...parcel(4), wasGeneratedBy: step(1), wasRevisedBy: step(2), readBy: step(3), wasReshapedBy: [step(4), step(5)] };
 	const rewritten = (next: (parcel: TNode) => TNode): TNode =>
-		itemAt(new UpdatePlan([to], [{ outcome: "a parcel may state a note", from, next }]).updatesOf([held(from)]), 0).rewrite(read, {});
+		itemAt(new UpdatePlan([to], [{ outcome: "a parcel may state a note", from, next }]).updatesOf([held(from)]), 0).rewrite(read, {}, () => false);
 
 	it("keeps what a record states of the activities that wrote it, under the names its new shape gives them", () => {
 		const renamed = ({ readBy: stated, ...parcel }: TNode): TNode => ({ ...parcel, statedBy: stated }) as TNode;
@@ -53,7 +53,7 @@ describe("the update a store needs", () => {
 	it("keeps to whom a record is posted, since that decides who reads it", () => {
 		const posted = referenceTo(PRINCIPAL_LABEL, "did:example:group");
 		const rewrittenPost = (next: (parcel: TNode) => TNode): TNode =>
-			itemAt(new UpdatePlan([to], [{ outcome: "a parcel may state a note", from, next }]).updatesOf([held(from)]), 0).rewrite({ ...parcel(5), postedTo: posted }, {});
+			itemAt(new UpdatePlan([to], [{ outcome: "a parcel may state a note", from, next }]).updatesOf([held(from)]), 0).rewrite({ ...parcel(5), postedTo: posted }, {}, () => false);
 		const renamed = ({ postedTo, ...parcel }: TNode): TNode => ({ ...parcel, audience: postedTo }) as TNode;
 		expect(rewrittenPost(renamed)).toMatchObject({ audience: posted });
 		expect(() => rewrittenPost(({ postedTo: _, ...parcel }) => parcel as TNode)).toThrow(otherRecordRefusal(AUDIENCE.rel, posted["@id"], undefined));

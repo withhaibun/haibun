@@ -2,9 +2,9 @@ import { derivedId, derivedIdMismatchRefusal, identityMissingRefusal, identityMi
 import { identitySaid, ITSELF, MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { referenceTo, WRITE_VERB } from "../domains/unit.js";
+import { keptLevel, referenceTo, WRITE_VERB, type TKeptLevel } from "../domains/unit.js";
 import { EDGE_TARGET, edgeDeclarationsOf, type TPartDeclaration } from "./edge-declarations.js";
-import { Access, LinkRelations, RESOURCE_LABEL, SEQ_PATH_LABEL, type TRecordIdentity } from "../../domains/resources.js";
+import { Access, LinkRelations, RESOURCE_LABEL, SEQ_PATH_LABEL, type AccessLevel, type TRecordIdentity } from "../../domains/resources.js";
 import {
 	changedFields,
 	copiedUnit,
@@ -206,6 +206,22 @@ describe("the parts of a unit", () => {
 			);
 		},
 	);
+
+	it("writes a record that states no level for where it isn't held at its owner's, where a merge that keeps the owner's level embeds it", () => {
+		const embedding = (accessLevel: AccessLevel | TKeptLevel, ofBody: AccessLevel | TKeptLevel) =>
+			unitParts(
+				WRITE_VERB.merge,
+				{ accessLevel, "@type": MESSAGE, id: "m4", hasBody: { "@type": BODY, id: "b1", content: "the text", accessLevel: ofBody } },
+				undefined,
+				declarationOf,
+				undefined,
+			).parts.map(({ fields }) => fields.accessLevel);
+		const kept = { ...keptLevel(), of: { label: MESSAGE, id: "m4" } };
+		expect(embedding(keptLevel(), keptLevel())).toEqual([kept, kept]);
+		expect(embedding(keptLevel(), keptLevel(Access.private)), "a level for where it isn't held").toEqual([{ ...keptLevel(Access.private), of: { label: BODY, id: "b1" } }, kept]);
+		expect(embedding(keptLevel(), Access.private), "a level the embedded record states").toEqual([Access.private, kept]);
+		expect(embedding(Access.private, keptLevel()), "an owner that states its level").toEqual([{ ...kept, of: { label: BODY, id: "b1" } }, Access.private]);
+	});
 
 	it("refuses a record embedded under an edge that doesn't reach its type, and writes one whose type the edge reaches or whose edge reaches any type", () => {
 		const embedding = (hasBody: Record<string, unknown>) =>

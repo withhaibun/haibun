@@ -736,7 +736,10 @@ after years as after a day, and each thing it holds has a bound.
   it owns, and each record whose own id reads a link to it. It is refused where another record has the name. The engine
   states the earlier name as the record's `hbn:wasRenamedFrom`, which no caller writes and no import states, so an earlier
   address opens the record for a caller that reads the record, and answers as an absent one to any other. A record that several others own is left to none of them, since the store
-  can't state whose text it holds: it stays private, and the update's activity names it and each of its owners. No update
+  can't state whose text it holds: it stays private, and the update's activity names it and each of its owners. A file
+  that a record names moves within the directory of the kept files alone. It has both names until each record of the type is
+  updated, so no record names a file that isn't there, and the update's place states the names to remove, which the next
+  start removes where a process stopped before. No update
   removes a record: a revocation is read from a held record, so a removed one would make what it revoked valid again. Each
   page of records is one transaction with the update's place, so a process that stops partway
   continues from its last page as it next starts. A store that can't be updated is refused before anything in it changes:

@@ -12,15 +12,26 @@ import { RECORDED_STATUS } from "../../domains/protocol.js";
 import { endRecord, type TStepRecord } from "../../actuality/derivations/step-records.js";
 import type { IEventLogger } from "../../steps/ports.js";
 import { itemAt } from "../../domains/item-at.js";
-import { otherUpdateRefusal, type THeldShape, type TRecordUpdate, type TRewrite, type TSharedPart, type TStoredDeclaration, type TUpdateRun } from "../domains/record-updates.js";
+import {
+	otherUpdateRefusal,
+	type THeldShape,
+	type TMovedFiles,
+	type TMoveFile,
+	type TRecordUpdate,
+	type TRewrite,
+	type TSharedPart,
+	type TStoredDeclaration,
+	type TUpdateRun,
+} from "../domains/record-updates.js";
 import { UpdatePlan, type TTypeUpdate } from "../derivations/update-plan.js";
 import type { IUpdatedStore } from "../ports.js";
 
 /** What an update reads of the instance that runs it: the types whose records it compares, the updates its modules state, which are loaded only where a store needs one, the
- *  record of an activity as it starts, the time, and the log. */
+ *  files that the records name, the record of an activity as it starts, the time, and the log. */
 export type TUpdateContext = {
 	readonly definitions: readonly TStoredDeclaration[];
 	readonly updates: () => Promise<readonly TRecordUpdate[]>;
+	readonly files: TMovedFiles;
 	readonly started: (description: string) => TStepRecord;
 	readonly now: () => string;
 	readonly logger: Pick<IEventLogger, "info">;
@@ -38,14 +49,14 @@ const RESHAPED_BY = LinkRelations.WAS_RESHAPED_BY.rel;
 
 /**
  * Returns what an update makes of each record it reads: the record as its type now states it, under the id the type now names it by, with a link to the activity `activity` beside each earlier
- * update of it. An activity's own record states who performed it, so it doesn't take the link.
+ * update of it. A file that the record names is moved in `files`. An activity's own record states who performed it, so it doesn't take the link.
  *
  * A part has one owner. A store that held one as a part of several, since each wrote it under one id, holds the text of whichever wrote last, so an update that names it leaves it to none of
  * them, at the most restricted level: given to each, it would state one record's text in another, for the readers of that one.
  */
 // C-DECISION: an update isn't a writer. It states what a record's writers stated in the terms the type declares now, so a read of who wrote the record, which a vote or a model's
 // authorship depends on, finds the writers it found before the update.
-function rewriteBy({ label, id: idField, rewrite, beside, named }: TTypeUpdate, activity: string): TRewrite {
+function rewriteBy({ label, id: idField, rewrite, beside, named }: TTypeUpdate, files: TMovedFiles, activity: string): TRewrite {
 	const by = { label: SEQ_PATH_LABEL, id: activity };
 	const linked = (node: TNode): TNode =>
 		node[NODE_KEY.type] === SEQ_PATH_LABEL ? node : { ...node, [RESHAPED_BY]: [...[node[RESHAPED_BY] ?? []].flat(), referenceTo(by.label, by.id)] };
@@ -54,10 +65,16 @@ function rewriteBy({ label, id: idField, rewrite, beside, named }: TTypeUpdate, 
 		beside,
 		of: (record, owners, reached) => {
 			if (referencedIds(record[RESHAPED_BY]).includes(activity)) return undefined;
-			const [node, name]: [TNode, TRecordName] = [linked(rewrite(record, reached)), { label, id: String(record[idField]) }];
-			if (owners.length > 1) return { node: { ...node, [LinkRelations.ACCESS_LEVEL.rel]: Access.private }, record: name, id: name.id, leaves: { owners, by } };
+			const moved: string[] = [];
+			const move: TMoveFile = (from, to, digest) => {
+				const placed = files.place(from, to, digest);
+				moved.push(...(placed ?? []));
+				return placed !== undefined;
+			};
+			const [node, name]: [TNode, TRecordName] = [linked(rewrite(record, reached, move)), { label, id: String(record[idField]) }];
+			if (owners.length > 1) return { node: { ...node, [LinkRelations.ACCESS_LEVEL.rel]: Access.private }, record: name, id: name.id, moved, leaves: { owners, by } };
 			const id = named === undefined || node[NODE_KEY.type] !== label ? name.id : named(node, owners[0]);
-			return node === record && id === name.id ? undefined : { node, record: name, id };
+			return node === record && id === name.id ? undefined : { node, record: name, id, moved };
 		},
 	};
 }
@@ -90,16 +107,17 @@ export class StoreUpdate {
 	}
 
 	private started({ label, from, to, outcome }: TTypeUpdate): TUpdateRun {
-		return { label, from, to, activity: this.context.started(outcome), updated: 0, shared: [], after: null, ended: false };
+		return { label, from, to, activity: this.context.started(outcome), updated: 0, shared: [], after: null, moved: [], ended: false };
 	}
 
-	/** Rewrites the records of one type page by page, and returns its update as the last page left it. */
+	/** Rewrites the records of one type page by page, removes the files that no record of it states then, and returns its update as the last page left it. */
 	private async rewritten(update: TTypeUpdate, begun: TUpdateRun): Promise<TUpdateRun> {
 		const { label, outcome } = update;
 		this.context.logger.info(`[store-update] ${begun.after === null ? "started" : "continues"} an update of the store's ${label} records: ${outcome}`);
-		const rewrite = rewriteBy(update, String(begun.activity[SEQ_PATH_FIELD.id]));
+		const rewrite = rewriteBy(update, this.context.files, String(begun.activity[SEQ_PATH_FIELD.id]));
 		let run = begun;
 		while (!run.ended) run = await this.store.page(run, rewrite);
+		this.context.files.remove(run.moved);
 		return run;
 	}
 

@@ -65,10 +65,12 @@ function levelOf(node: Readonly<Record<string, unknown>>, label: string, id: str
 	return stated.data;
 }
 
-/** Returns the level a node's part states: the level the node states, or, where a merge keeps a held level, the record whose level it keeps. */
-function partLevelOf(node: Readonly<Record<string, unknown>>, label: string, id: string, verb: TWriteVerb): AccessLevel | TKeptLevelOf {
+/** Returns the level a node's part states: the level the node states, or, where a merge keeps a held level, the record whose level it keeps. A record that states no level for
+ *  where it isn't held, and that its owner embeds in a merge that keeps the owner's level, is at that level, `ofOwner`. */
+function partLevelOf(node: Readonly<Record<string, unknown>>, label: string, id: string, verb: TWriteVerb, ofOwner?: AccessLevel | TKeptLevelOf): AccessLevel | TKeptLevelOf {
 	const kept = verb === WRITE_VERB.merge ? KeptLevelSchema.safeParse(node[LEVEL]) : undefined;
-	return kept?.success === true ? { ...kept.data, of: { label, id } } : levelOf(node, label, id);
+	if (kept?.success !== true) return levelOf(node, label, id);
+	return typeof ofOwner === "object" && kept.data.unheld === undefined ? ofOwner : { ...kept.data, of: { label, id } };
 }
 
 /** Returns a node a caller holds as data, such as a step's products or a node of a document, as a write states it. Throws
@@ -100,7 +102,7 @@ export type TPart = TRecordName & {
 	readonly contentOf?: TPartChanges;
 };
 
-/** The level of a part a merge keeps: the level the store holds the record `of` at, which a Body derived from that record takes as well. */
+/** The level of a part a merge keeps: the level the store holds the record `of` at, which a Body derived from that record, and a record it embeds that keeps its level, take as well. */
 export type TKeptLevelOf = TKeptLevel & { readonly of: TRecordName };
 /** A part as its node states it, before its store reads the level a merge keeps (`leveledUnit`). */
 export type TStatedPart = Omit<TPart, "fields"> & { readonly fields: Readonly<Record<string, unknown>> & { readonly accessLevel: AccessLevel | TKeptLevelOf } };
@@ -340,6 +342,7 @@ function partsOf(
 	declarationOf: (label: string) => TPartDeclaration | undefined,
 	verb: TWriteVerb,
 	provenance: TStatesProvenance,
+	ofOwner?: AccessLevel | TKeptLevelOf,
 ): { part: TStatedPart; owned: TStatedPart[] } {
 	const declaration = declarationOf(label);
 	const normalizedNode = normalizeGeoFields(node, declaration?.rels);
@@ -350,7 +353,7 @@ function partsOf(
 	const part = {
 		label,
 		id,
-		fields: { [LEVEL]: partLevelOf(normalizedNode, label, id, verb) } as Record<string, unknown> & TStatedPart["fields"],
+		fields: { [LEVEL]: partLevelOf(normalizedNode, label, id, verb, ofOwner) } as Record<string, unknown> & TStatedPart["fields"],
 		edges: [] as TUnitEdge[],
 		...(typeof iri === "string" ? { iri } : {}),
 	};
@@ -400,7 +403,7 @@ function partsOf(
 			if (toLabel === undefined) throw new Error(`${label}'s edge ${key} can point to several types, so each record embedded under it must give its type in "${NODE_KEY.type}"`);
 			if (!declared.owns) throw new Error(unownedEmbeddingRefusal(toLabel, label, key));
 			if (!reaches(declared, toLabel)) throw refusalError(fieldRefusal(key, EDGE_RANGE_ISSUE), embeddedTypeRefusal(label, key, ranges, toLabel));
-			const embedded = partsOf(target, toLabel, declarationOf, verb, provenance);
+			const embedded = partsOf(target, toLabel, declarationOf, verb, provenance, part.fields[LEVEL]);
 			owned.push(...embedded.owned, embedded.part);
 			addEdge(part, { rel: key, label: toLabel, id: embedded.part.id, ...edgeWriteOf({ reference: false, functional, owns: true }) });
 		}

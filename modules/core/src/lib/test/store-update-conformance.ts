@@ -49,6 +49,7 @@ import {
 	unlinkedOwnedRefusal,
 	UPDATE_PAGE,
 	type TRecordUpdate,
+	type TMovedFiles,
 } from "../records/domains/record-updates.js";
 import { runImporting, runEngineCopy, runEngineWrite } from "../records/domains/engine-writes.js";
 import { referencedIds, referencedNames, referenceTo, type TNode } from "../records/domains/unit.js";
@@ -106,11 +107,12 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 			types: TDomainDefinition[],
 			updates: readonly TRecordUpdate[],
 			within: (store: IQuadStore, logged: string[]) => Promise<T>,
+			files?: TMovedFiles,
 		): Promise<T> => {
 			const logged: string[] = [];
 			const opened = await opens(
 				withSuiteTypes(types),
-				updateContext(updates, (said) => void logged.push(said)),
+				updateContext(updates, (said) => void logged.push(said), files),
 			);
 			closing.add(opened);
 			const done = await within(opened.store, logged);
@@ -135,9 +137,9 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 				? update
 				: {
 						...update,
-						next: (each, beside) => {
+						next: (each, beside, move) => {
 							if (Number.isNaN(Number(each.weight))) throw new Error("its weight isn't a number");
-							return update.next(each, beside);
+							return update.next(each, beside, move);
 						},
 					},
 		);
@@ -262,14 +264,38 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 			for (const read of await Promise.all([1, 2].map(() => over(opens, [DECLARED], UPDATES, massesAndActivities)))) expect(read).toEqual({ masses: [], said: [said] });
 		});
 
+		it("removes the files its records named only once each record is updated, also where a process stopped before it removed them", async () => {
+			const { opens } = await holding(PARCELS);
+			const [stopped, moves] = ["the process stopped", { placed: 0, removed: [] as string[][] }];
+			const files = (remove: TMovedFiles["remove"]): TMovedFiles => ({ place: (from) => (moves.placed++, [from]), remove });
+			const moving = UPDATES.map(
+				(update): TRecordUpdate => ({
+					...update,
+					next: (each, beside, move) => {
+						move(String(each.id), "", "");
+						return update.next(each, beside, move);
+					},
+				}),
+			);
+			const stops = files(() => {
+				throw new Error(stopped);
+			});
+			await expect(over(opens, [DECLARED], moving, async () => undefined, stops)).rejects.toThrow(stopped);
+			const reached = moves.placed;
+			expect(reached, "no page is read again").toBe(PARCELS * UPDATES.length);
+			const removes = files((paths) => void moves.removed.push([...paths].sort()));
+			const parcels = await over(opens, [DECLARED], moving, (store) => recordsOf(store, PARCEL), removes);
+			expect(moves).toEqual({ placed: reached, removed: [parcels.map(({ id }) => String(id)).sort()] });
+		});
+
 		it("is refused as it is where no update leads from the shape it holds, and an update that changes a record's id, or leaves out a record it owns, is refused", async () => {
 			const { opens } = await holding(3);
 			await expect(over(opens, [DECLARED], UPDATES.slice(1), async () => undefined)).rejects.toThrow(noUpdateRefusal([PARCEL]));
 			const unchanged = await over(opens, [EARLIER], [], (store) => recordsOf(store, PARCEL));
 			expect(unchanged.map(({ weight }) => weight).sort()).toEqual(["0", "1", "2"]);
-			const renames = UPDATES.map((update) => ({ ...update, next: (each: TNode, beside: readonly TNode[]) => ({ ...update.next(each, beside), id: "another" }) }));
+			const renames = UPDATES.map((update) => ({ ...update, next: (...read: Parameters<TRecordUpdate["next"]>) => ({ ...update.next(...read), id: "another" }) }));
 			await expect(over(opens, [DECLARED], renames, async () => undefined)).rejects.toThrow(otherRecordRefusal("id", "parcel-0000", "another"));
-			const unlinks = UPDATES.map((update) => ({ ...update, next: (each: TNode, beside: readonly TNode[]) => ({ ...update.next(each, beside), [HAS_BODY]: undefined }) }));
+			const unlinks = UPDATES.map((update) => ({ ...update, next: (...read: Parameters<TRecordUpdate["next"]>) => ({ ...update.next(...read), [HAS_BODY]: undefined }) }));
 			await expect(over(opens, [DECLARED], unlinks, async () => undefined)).rejects.toThrow(unlinkedOwnedRefusal(HAS_BODY));
 		});
 

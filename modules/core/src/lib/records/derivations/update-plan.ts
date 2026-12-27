@@ -20,6 +20,7 @@ import {
 	type THeldShape,
 	type TRecordUpdate,
 	type TBeside,
+	type TMoveFile,
 	type TStoredDeclaration,
 } from "../domains/record-updates.js";
 import { curieOf, NODE_KEY, recordKey, referencedIds, referencedName, referencedNames, type TNode, type TRecordName } from "../domains/unit.js";
@@ -33,7 +34,7 @@ export type TTypeUpdate = {
 	readonly from: string;
 	readonly to: string;
 	readonly outcome: string;
-	readonly rewrite: (record: TNode, beside: TBeside) => TNode;
+	readonly rewrite: (record: TNode, beside: TBeside, move: TMoveFile) => TNode;
 	readonly beside: readonly string[];
 	readonly named: TRecordUpdate["named"];
 };
@@ -97,9 +98,15 @@ export function assertFits({ topology, schema }: TStoredDeclaration, record: TNo
 }
 
 /** Returns what `update` makes of a record, in the shape `to` declares. Refuses one that names another record than the one it read, or that doesn't keep the activities and the audience the record states, its signed document and each record it owns. */
-function updated({ from, next, beside, id, label, retypes }: TReadingUpdate, declaredAs: (returned: TNode) => TStoredDeclaration, record: TNode, reached: TBeside): TNode {
+function updated(
+	{ from, next, beside, id, label, retypes }: TReadingUpdate,
+	declaredAs: (returned: TNode) => TStoredDeclaration,
+	record: TNode,
+	reached: TBeside,
+	move: TMoveFile,
+): TNode {
 	assertFits(from, record);
-	const returned = next(record, beside === undefined ? [] : (reached[beside] ?? []));
+	const returned = next(record, beside === undefined ? [] : (reached[beside] ?? []), move);
 	const retyped = retypes !== undefined && returned[NODE_KEY.type] === retypes;
 	const to = declaredAs(returned);
 	const kept = [
@@ -166,10 +173,10 @@ export class UpdatePlan {
 		const chain = ofType.slice(first);
 		const renamed = chain.find(({ id }) => id !== declared.id);
 		if (renamed !== undefined) throw new Error(otherIdFieldRefusal(label, renamed.id, declared.id));
-		const rewrite = (record: TNode, reached: TBeside) =>
+		const rewrite = (record: TNode, reached: TBeside, move: TMoveFile) =>
 			chain.reduce(
 				(each, update, at) =>
-					each[NODE_KEY.type] === label ? updated(update, (returned) => this.#typeOf(returned, label) ?? chain[at + 1]?.from ?? declared, each, reached) : each,
+					each[NODE_KEY.type] === label ? updated(update, (returned) => this.#typeOf(returned, label) ?? chain[at + 1]?.from ?? declared, each, reached, move) : each,
 				record,
 			);
 		const beside = chain.flatMap((update) => update.beside ?? []);
