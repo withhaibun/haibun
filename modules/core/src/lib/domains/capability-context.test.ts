@@ -5,6 +5,7 @@
  * under the same authority. The same mechanism would carry the capability into work that a step starts and leaves
  * running. Work that ticks on its own therefore runs under a capability it sets instead of the step's.
  */
+import { PROVE_KEY, REMEDY } from "../transport/domains/rpc-wire.js";
 import { readFileSync } from "node:fs";
 import { recordChange, stepWrites } from "../steps/domains/contract.js";
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -551,7 +552,7 @@ describe("actuality acting as itself", () => {
 		for (const call of [undefined, own, nestedOf(own), startedCall(own, [readAction(Access.public)])]) {
 			const within = <T>(read: () => T) => runInCall(call ?? own, () => runAnothersText([readAction(Access.public)], async () => read()));
 			expect(await within(() => [isOwnWork(inCall()), isOwnWork(nestedOf(inCall()))])).toEqual([false, false]);
-			await expect(within(requestInCall)).rejects.toThrow(ANOTHERS_REQUEST_REFUSAL);
+			await expect(within(requestInCall)).rejects.toMatchObject({ refusal: { error: ANOTHERS_REQUEST_REFUSAL, remedy: { do: REMEDY.call, step: "AuthorityStepper-signingAs" } } });
 		}
 		expect(runInCall({ ...own, anothersText: true, signer: "did:b" }, requestInCall), "a statement around it that names a key").toEqual({ signer: "did:b" });
 		expect(runInCall({ ...callerAt({ held: ["*"], principal: "did:a" }), anothersText: true }, requestInCall), "under the caller's own delegation").toEqual({ delegator: "did:a" });
@@ -565,7 +566,10 @@ describe("actuality acting as itself", () => {
 		expect(runInCall({ held: [readAction(Access.private)], callerKind: CALLER_KIND.instance }, requestInCall), "a statement of its own that holds less").toEqual({
 			signer: undefined,
 		});
-		expect(() => runInCall(callerAt({ held: ["*"], principal: undefined }), requestInCall), "a caller that didn't prove a key").toThrow(UNSIGNED_OUTSIDE_CALL_REFUSAL);
+		const unsigned = () => runInCall(callerAt({ held: ["*"], principal: undefined }), requestInCall);
+		expect(unsigned, "a caller that didn't prove a key").toThrow(
+			expect.objectContaining({ refusal: expect.objectContaining({ error: UNSIGNED_OUTSIDE_CALL_REFUSAL, remedy: PROVE_KEY }) }),
+		);
 	});
 });
 

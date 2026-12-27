@@ -12,8 +12,8 @@ import { inTestStep, TEST_LEVELS, WRITER_DEFINITIONS } from "../test/declared-ty
 import { OUTBOX, OUTBOX_DEFINITION, OutboxRecord } from "../test/engine-fields-conformance.js";
 import { FAKE_UNDELEGATED, stubVerifier } from "../test/fake-authority.js";
 import { CausedRefusal, PROVE_KEY, requestRemedy } from "../transport/domains/rpc-wire.js";
-import { actingParty, creatorInCall, stepAction, type TPartySource, type TPartyStated } from "./acting-party.js";
-import { ActionSchema, EVERY_ACTION } from "./actions.js";
+import { actingParty, creatorInCall, runSigningAs, stepAction, type TPartySource, type TPartyStated } from "./acting-party.js";
+import { ActionSchema, AUTHORITY_CAPABILITIES, EVERY_ACTION } from "./actions.js";
 import type { TPartyAction } from "./authority-types.js";
 import {
 	attributedCall,
@@ -252,6 +252,21 @@ describe("the party a call acts as", () => {
 		expect(await running(byFeature, { did: INSTANCE, action: ISSUE }), "a feature, as this instance's own identity").toMatchObject(refused);
 		expect(await running(callerAt({ held: [ISSUE], principal: WREN })), "the party itself").toMatchObject(refused);
 		expect(await running(callerAt({ held: [ISSUE], principal: DELEGATE })), "a key that the party delegated the action to").toBeUndefined();
+		const granted = itself(() => runInvoked({ grant: "urn:grant", actions: [ActionSchema.parse(ISSUE)], confirmed: true }, () => inCall() as TCallContext));
+		expect(await runInCall(granted, () => refusedOf(actingParty(world, { did: INSTANCE, action: ISSUE }))), "a granted request's own call").toBeUndefined();
+		expect(await running(granted, { did: INSTANCE, action: ISSUE }), "a granted request, whose quorum approved the call and not the text").toMatchObject(refused);
+	});
+
+	it("is the one that a `signing as` around another's text names, for the requests that the text sends and for nothing else", async () => {
+		const world = worldWhere(new Set(), INSTANCE);
+		const request = { did: WREN, action: AUTHORITY_CAPABILITIES.signRequest };
+		const within = (asks: TPartyAction, call: (call: TCallContext | undefined) => TCallContext = (inner) => inner as TCallContext) =>
+			itself(() => runSigningAs(world, request, () => runAnothersText([ISSUE], () => runInCall(call(inCall()), () => refusedOf(actingParty(world, asks))))));
+		const refused = { refused: { cause: REFUSAL_CAUSE.unheld } };
+		expect(await within(request)).toBeUndefined();
+		expect(await within(asked), "another action").toMatchObject(refused);
+		expect(await within({ ...request, did: INSTANCE }), "another party").toMatchObject(refused);
+		expect(await within(request, (call) => attributedCall(call, MODEL)), "a model's turn that the text opens").toMatchObject(refused);
 	});
 
 	it("refuses a party that doesn't exist in the words that refuse one whose key is held", async () => {

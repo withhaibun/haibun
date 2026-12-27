@@ -33,13 +33,14 @@ import {
 	type TRequirements,
 } from "./actions.js";
 import type { TTypeLevels } from "./domain-topology.js";
-import type { TRequirableQualifier } from "./qualifiers.js";
+import { QUALIFIER, type TRequirableQualifier } from "./qualifiers.js";
+import { stepMethodName } from "../steps/domains/step-method.js";
 import type { TAsOf } from "./value-schemas.js";
 import { RestsOnChainSchema, RestsOnSchema, SignedRequestSchema, type TActingFor, type TRestsOn, type TSignedRequest } from "./authority-types.js";
 import { isRefusal } from "./util.js";
 import { VERDICT, type THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
-import { refusalError, CausedRefusal, RefusedCall, REMEDY, requestRemedy, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY, requestRemedy, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import { ACTOR_BY_CALLER } from "./index-view.js";
 import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
@@ -393,6 +394,9 @@ export const UNSIGNED_OUTSIDE_CALL_REFUSAL =
 export const ANOTHERS_REQUEST_REFUSAL =
 	"a saved line's request to another host isn't signed as this instance, since whoever saved the line wrote it. Run the saved waypoint within `signing as` the party whose key signs the request, or state the line in the feature";
 
+/** The remedy of a request that no `signing as` surrounds: the step that names who signs it. */
+const SIGNING_AS = { do: REMEDY.call, step: stepMethodName(QUALIFIER.signingAs.stepper, QUALIFIER.signingAs.step) } as const;
+
 /** The act of the call in progress, for a request that it sends: the agent's whose turn it is, the key that a statement named, whose party the call was found to act as (`runSigningAs`), the caller from
  *  outside whose call it is, or this instance's own, a statement that holds fewer actions among it, whose steps each require their action here first. Throws for a caller from outside that didn't prove a key, since it can't have delegated to a key of this instance. */
 export function requestInCall(): TRequestFor {
@@ -401,10 +405,10 @@ export function requestInCall(): TRequestFor {
 	if (agent !== undefined) return { agent, signer: call?.signer };
 	if (call?.signer !== undefined) return { signer: call.signer };
 	if (call?.outside !== true) {
-		if (isAnothersText(call)) throw new RefusedCall({ error: ANOTHERS_REQUEST_REFUSAL, verdict: VERDICT.unknown });
+		if (isAnothersText(call)) throw new RefusedCall({ error: ANOTHERS_REQUEST_REFUSAL, remedy: SIGNING_AS, verdict: VERDICT.unknown });
 		return { signer: undefined };
 	}
-	if (call.principal === undefined) throw new RefusedCall({ error: UNSIGNED_OUTSIDE_CALL_REFUSAL, verdict: VERDICT.unknown });
+	if (call.principal === undefined) throw new RefusedCall({ error: UNSIGNED_OUTSIDE_CALL_REFUSAL, remedy: PROVE_KEY, verdict: VERDICT.unknown });
 	return { delegator: call.principal };
 }
 

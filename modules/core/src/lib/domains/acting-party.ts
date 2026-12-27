@@ -11,6 +11,7 @@
  * - A nested step (`nestedOf`) is its caller's, and acts as the parties that its caller does.
  * - A model's turn (`runAttributedTo`) is its agent's, and acts as no party that didn't delegate to that agent, whoever asked it.
  * - Work resumed in an earlier call (`resumingCall`) is that call's, whose delegation must hold still.
+ * - Another's text that this instance runs, such as a saved line, acts as a party only under a delegation of the action. Its requests to other hosts are signed as the party that a `signing as` around the text names.
  * - A granted change request's call (`runInvoked`) is this instance's own identity's for the actions it was granted, and otherwise its caller's. It isn't this instance's own work.
  * - Work left for later (`startedCall`), such as a ticker's tick, is its starter's, with all that limits the starter: a caller's under the delegation the caller proved, an agent's as the agent's turn
  *   is, and this instance's own otherwise, whatever actions it needs.
@@ -22,7 +23,7 @@
 import type * as z from "zod";
 import type { TWorld } from "../actuality/domains/world.js";
 import { CausedRefusal, PROVE_KEY, requestRemedy } from "../transport/domains/rpc-wire.js";
-import { capabilityAllows } from "./actions.js";
+import { AUTHORITY_CAPABILITIES, capabilityAllows } from "./actions.js";
 import type { TDelegatedBy, TPartyAction } from "./authority-types.js";
 import { attributedAgentOf, callInForce, inCall, isAnothersText, isOwnWork, isServedHere, runInCall, runReadingAsTheInstance, type TCallContext } from "./capability-context.js";
 import { signerFieldsOf } from "./domain-topology.js";
@@ -49,6 +50,10 @@ const personOf = ({ restsOn }: TCallContext): string | undefined => (restsOn !==
 // C-DECISION: a feature's author names the party in a statement. In a ticker, a hook or a route the DID comes from data that a caller may have written, so work outside a statement is this
 // instance's own identity alone, and takes another party from a record.
 const isStatement = (call: TCallContext | undefined): boolean => isOwnWork(call) && call?.step !== undefined && call.startedHolding === undefined;
+
+/** Whether `call` signs a request of another's text, not a model's, that this instance runs within a `signing as` that names `did`. */
+const isSignedAround = (call: TCallContext | undefined, { did, action }: TPartyAction): boolean =>
+	call?.outside !== true && call?.anothersText === true && attributedAgentOf(call) === undefined && call.signer === did && action === AUTHORITY_CAPABILITIES.signRequest;
 
 /** The keys that a party delegates to for `call` to act as it. A feature's statement acts as this instance's own identity, and this instance's other work names none. A call attributed to an agent acts under a delegation that names the agent alone, since the agent's
  *  text names the party. Any other acts under one to the key it proved, the person that key's delegation rests on, or the component whose delegation it is. */
@@ -93,15 +98,17 @@ async function actsAs(world: TPartyWorld, call: TCallContext | undefined, { did,
 	const rests = restsOn && { ...restsOn, capabilities: [...restsOn.capabilities, ...(delegation === undefined ? [] : [delegation.id])] };
 	if (rests !== undefined && (await heldAuthority(runtime, `acting as ${did}`).lapsed(rests)) !== undefined) return undefined;
 	// C-DECISION: the quorum approved the exact call of a granted change request, so that call acts as this instance's own identity for the actions it was granted, whoever carries it out. A turn that it
-	// opens states no grant (`attributedCall`).
-	const isInstance = () => did === activeSitePrincipal({ runtime });
-	if (call?.invokedBy?.actions.some((granted) => granted === action) && isInstance()) return true;
+	// opens states no grant (`attributedCall`), and the saved lines that it runs act as the instance under none, since their writer stated them.
+	const signedAround = isSignedAround(call, { did, action });
+	const isInstance = did === activeSitePrincipal({ runtime });
+	const isGranted = call?.anothersText !== true && call?.invokedBy?.actions.some((granted) => granted === action) === true;
+	if (isInstance && (signedAround || isGranted)) return true;
 	// The call acts as itself where the text is its own. Another's text, a model's or a saved line's, acts as a party only under a delegation of the action.
-	if (!isAnothersText(call) && (call?.principal === did || (isOwnWork(call) && isInstance()))) return true;
+	if (!isAnothersText(call) && (call?.principal === did || (isOwnWork(call) && isInstance))) return true;
 	if (action !== undefined && call !== undefined && isDelegated(call) && holdsOver(world, call, did, action)) return true;
-	const stated = isStatement(call);
+	const stated = signedAround || isStatement(call);
 	if (action === undefined && !stated) return undefined;
-	const delegated = await getAuthority(runtime)?.delegatedBy({ did, action }, delegatesOf(world, call));
+	const delegated = await getAuthority(runtime)?.delegatedBy({ did, action }, signedAround ? [activeSitePrincipal({ runtime })] : delegatesOf(world, call));
 	// Without a verifier no caller proves a key, so each party is the feature's own.
 	return delegated === true || (stated && (delegated === undefined || delegated.unrooted === true)) ? true : delegated;
 }
