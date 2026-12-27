@@ -3,6 +3,7 @@
  * that allow one action, and the principal that controls a grant. Each relation's rules read a grant's fields by the IRIs its type
  * declares, as a check states the facts of the records it reads.
  */
+import { MADE_HERE } from "../domains/record-identity.js";
 import * as z from "zod";
 import { Access, AccessLevelSchema, GeneratedAtTimeTextSchema, LinkRelations, PROPERTY_HOLDS } from "../domains/resources.js";
 import { declaredFieldIri } from "../domains/hypermedia.js";
@@ -23,6 +24,7 @@ export const GRANT = {
 	schema: GrantSchema,
 	topology: {
 		persistedAs: "TestGrant",
+		identity: MADE_HERE,
 		writtenByEngine: true as const,
 		accessLevel: Access.private,
 		id: "id",

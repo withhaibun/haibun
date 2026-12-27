@@ -6,6 +6,7 @@
  * about, who it involves or its context. It leaves out every other rel, including the identifier, a record's times, its
  * seqPath, its access level, its media type and `tag`.
  */
+import { MADE_HERE } from "./record-identity.js";
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { Access, LinkRelations, type THypermediaTopology } from "./resources.js";
@@ -14,6 +15,7 @@ import { searchableFields, queryableFields, schemaNotObjectRefusal } from "./hyp
 const PersonSchema = z.object({ letter: z.string(), name: z.string().optional(), generatedAtTime: z.date() });
 const personTopology: THypermediaTopology = {
 	persistedAs: "Person",
+	identity: MADE_HERE,
 	accessLevel: Access.private,
 	id: "letter",
 	properties: { letter: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
@@ -32,6 +34,7 @@ describe("the fields a text search reads", () => {
 		const schema = z.object({ messageId: z.string(), folder: z.string(), unread: z.boolean() });
 		const topology: THypermediaTopology = {
 			persistedAs: "Message",
+			identity: MADE_HERE,
 			accessLevel: Access.private,
 			id: "messageId",
 			properties: { messageId: LinkRelations.IDENTIFIER.rel, folder: LinkRelations.CONTEXT.rel, unread: LinkRelations.TAG.rel },
@@ -43,7 +46,7 @@ describe("the fields a text search reads", () => {
 
 	it("is refused where a type's schema isn't an object, rather than reading as a type without fields", () => {
 		const schema = z.union([z.object({ a: z.string() }), z.object({ b: z.string() })]);
-		const topology: THypermediaTopology = { persistedAs: "Either", accessLevel: Access.private, id: "a", properties: { a: LinkRelations.IDENTIFIER.rel } };
+		const topology: THypermediaTopology = { persistedAs: "Either", identity: MADE_HERE, accessLevel: Access.private, id: "a", properties: { a: LinkRelations.IDENTIFIER.rel } };
 		expect(() => queryableFields({ schema, topology })).toThrow(schemaNotObjectRefusal("union"));
 	});
 
@@ -51,6 +54,7 @@ describe("the fields a text search reads", () => {
 		const schema = z.object({ title: z.string(), seqPath: z.string(), accessLevel: z.string(), startedAtTime: z.string(), mediaType: z.string() });
 		const topology: THypermediaTopology = {
 			persistedAs: "Note",
+			identity: MADE_HERE,
 			accessLevel: Access.private,
 			id: "title",
 			properties: {
@@ -73,6 +77,7 @@ describe("the fields a text search reads", () => {
 		const schema = z.object({ subject: z.string(), unread: z.boolean(), size: z.number(), state: z.string() });
 		const topology: THypermediaTopology = {
 			persistedAs: "Message",
+			identity: MADE_HERE,
 			accessLevel: Access.private,
 			id: "subject",
 			properties: { subject: LinkRelations.NAME.rel, unread: LinkRelations.TAG.rel, size: LinkRelations.TAG.rel, state: LinkRelations.TAG.rel },
@@ -84,6 +89,7 @@ describe("the fields a text search reads", () => {
 		const schema = z.object({ messageId: z.string(), from: z.string(), to: z.array(z.string()), folder: z.string() });
 		const topology: THypermediaTopology = {
 			persistedAs: "Message",
+			identity: MADE_HERE,
 			accessLevel: Access.private,
 			id: "messageId",
 			properties: { messageId: LinkRelations.IDENTIFIER.rel, from: LinkRelations.ATTRIBUTED_TO.rel, to: LinkRelations.ADDRESSED_TO.rel, folder: LinkRelations.CONTEXT.rel },
@@ -96,13 +102,16 @@ describe("the fields a text search reads", () => {
 		const named = { owner: WAS_ATTRIBUTED_TO.rel, liker: AS_ACTOR.rel, holder: TO_ACTOR.rel, controller: CONTROLLER.rel };
 		const properties = { id: IDENTIFIER.rel, ...named, ran: PERFORMED_BY.rel };
 		const schema = z.object(Object.fromEntries(Object.keys(properties).map((field) => [field, z.string()])));
-		expect(searchableFields({ schema, topology: { persistedAs: "Involving", accessLevel: Access.private, id: "id", properties } })).toEqual(Object.keys(named).sort());
+		expect(searchableFields({ schema, topology: { persistedAs: "Involving", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties } })).toEqual(
+			Object.keys(named).sort(),
+		);
 	});
 
 	it("reads the name of a concept and the address a capability permits its actions at, which title their records", () => {
 		const schema = z.object({ id: z.string(), prefLabel: z.string(), invocationTarget: z.string() });
 		const topology: THypermediaTopology = {
 			persistedAs: "Titled",
+			identity: MADE_HERE,
 			accessLevel: Access.private,
 			id: "id",
 			properties: { id: LinkRelations.IDENTIFIER.rel, prefLabel: LinkRelations.PREF_LABEL.rel, invocationTarget: LinkRelations.INVOCATION_TARGET.rel },
@@ -114,6 +123,7 @@ describe("the fields a text search reads", () => {
 		const schema = z.object({ id: z.string(), body: z.string() });
 		const topology: THypermediaTopology = {
 			persistedAs: "Note",
+			identity: MADE_HERE,
 			accessLevel: Access.private,
 			id: "id",
 			properties: { id: LinkRelations.IDENTIFIER.rel, body: { rel: LinkRelations.CONTENT.rel, mediaType: "text/plain" } },

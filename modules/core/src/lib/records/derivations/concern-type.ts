@@ -72,7 +72,7 @@ export class ConcernType {
 		this.fields = { ...this.properties, ...Object.fromEntries(Object.entries(declared.edges).map(([edge, { rel }]) => [edge, rel])) };
 		this.titledBy = titledByOf(declared);
 		this.ownedEdges = ownedEdgesOf(declared.edges);
-		this.locatingField = locatingField(declared.keys, (field) => this.properties[field]);
+		this.locatingField = locatingField(declared.identity, (field) => this.properties[field]);
 	}
 
 	get label(): string {
@@ -173,7 +173,7 @@ export class ConcernType {
 		const contents = Object.entries(this.declared.properties).flatMap(([field, { mediaType, kind }]) =>
 			mediaType === undefined ? [] : [{ field, mediaType, ...(kind === undefined ? {} : { kind }) }],
 		);
-		const forms = [...formsByKind(this.label, contents)].find(([kind, declared]) => bodyIdOf(id, kind, declared) === reading.body)?.[1];
+		const forms = [...formsByKind(this.label, contents)].find(([kind]) => bodyIdOf({ label: this.label, id }, kind) === reading.body)?.[1];
 		return forms?.find(({ mediaType }) => mediaType === reading.media)?.field;
 	}
 }

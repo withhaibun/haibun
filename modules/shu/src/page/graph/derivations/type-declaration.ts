@@ -1,12 +1,10 @@
 /**
- * What a type's declaration states, as the type pane's first view lists it: the field that carries the id, the keys,
+ * What a type's declaration states, as the type pane's first view lists it: the field that carries the id, what identifies a record,
  * the levels at which its records are declared, each property with its relation, and each edge with the types it points at. It reads
  * the concern the catalog holds and states nothing of one type.
  */
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
-
-/** Returns the keys in words: the fields of each key joined by "and", and the keys joined by ", or". */
-const keysNamed = (keys: THypermediaConcern["keys"]): string => keys.map((key) => ("inverseFunctional" in key ? [key.inverseFunctional] : key.address).join(" and ")).join(", or ");
+import { identitySaid } from "@haibun/core/lib/domains/record-identity.js";
 
 /** A property or an edge of a type: its field, its vocabulary term and its classifying relation. */
 type TDeclaredField = { field: string; term: string; rel: string };
@@ -18,18 +16,18 @@ export type TDeclaredEdge = TDeclaredField & { targets: string[]; open: boolean 
 export type TTypeDeclaration = {
 	label: string;
 	idField: string;
-	/** The keys the type declares in words, or undefined where its records state their ids. */
-	keys: string | undefined;
+	/** What identifies a record of the type, in words. */
+	identity: string;
 	accessLevels: string[];
 	properties: TDeclaredField[];
 	edges: TDeclaredEdge[];
 };
 
 /** Returns the declaration `concern` states, with its properties and edges in the order the declaration lists them. */
-export const typeDeclarationOf = ({ label, idField, keys, accessLevels, properties, edges }: THypermediaConcern): TTypeDeclaration => ({
+export const typeDeclarationOf = ({ label, idField, identity, accessLevels, properties, edges }: THypermediaConcern): TTypeDeclaration => ({
 	label,
 	idField,
-	keys: keys.length === 0 ? undefined : keysNamed(keys),
+	identity: identitySaid(identity),
 	accessLevels,
 	properties: Object.entries(properties).map(([field, { term, rel }]) => ({ field, term, rel })),
 	edges: Object.entries(edges).map(([field, { term, rel, targets, open }]) => ({ field, term, rel, targets, open })),

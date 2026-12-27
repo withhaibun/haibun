@@ -1,4 +1,5 @@
 /** The browser's domains: the ways a step locates an element, what reading a page and a response returns, the HTTP and network records the page's observer keeps, and the options a step takes. */
+import { MADE_HERE, namedByItself } from "@haibun/core/lib/domains/record-identity.js";
 import { AS_APPLICATION, AS_SERVICE, FOAF_DOCUMENT, HTTP_REQUEST, NAMESPACE, PROV_ENTITY, SCHEMA_WEB_PAGE } from "@haibun/core/lib/domains/vocabularies.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { RecordSchema, RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
@@ -647,6 +648,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		description: "An HTTP request observed on the network: one record of a client, the site, or an external host exchanging a message.",
 		topology: {
 			persistedAs: HTTP_REQUEST_LABEL,
+			identity: MADE_HERE,
 			displayLabel: "url",
 			accessLevel: Access.private,
 			instrumentation: true,
@@ -678,6 +680,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		description: "The requesting party: the browser (user agent) that calls the site's routes and external resources.",
 		topology: {
 			persistedAs: HTTP_CLIENT_LABEL,
+			identity: namedByItself("id"),
 			accessLevel: Access.private,
 			instrumentation: true,
 			observesActuality: true,
@@ -694,6 +697,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		description: "A host seen on the network, with how many requests reached it (the http-trace hosts aggregate).",
 		topology: {
 			persistedAs: HTTP_HOST_LABEL,
+			identity: namedByItself("id"),
 			accessLevel: Access.private,
 			instrumentation: true,
 			observesActuality: true,
@@ -716,7 +720,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 			type: SCHEMA_WEB_PAGE,
 			subClassOf: [FOAF_DOCUMENT, PROV_ENTITY],
 			id: "id",
-			keys: [{ address: ["page", "navigation", "generatedAtTime"] }],
+			identity: [{ key: ["page", "navigation", "generatedAtTime"] }],
 			properties: { id: LinkRelations.IDENTIFIER.rel, page: LinkRelations.TAG.rel, navigation: LinkRelations.TAG.rel, name: LinkRelations.NAME.rel },
 			displayLabel: "name",
 		},

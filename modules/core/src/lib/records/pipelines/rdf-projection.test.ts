@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { Store } from "n3";
@@ -27,6 +28,7 @@ const domains = mapDefinitionsToDomains(
 			description: "A person",
 			topology: {
 				persistedAs: PERSON,
+				identity: MADE_HERE,
 				accessLevel: Access.private,
 				id: "id",
 				type: "prov:Agent",
@@ -54,6 +56,7 @@ const domains = mapDefinitionsToDomains(
 			description: "A ticket",
 			topology: {
 				persistedAs: TICKET,
+				identity: MADE_HERE,
 				accessLevel: Access.private,
 				id: "id",
 				type: "prov:Entity",

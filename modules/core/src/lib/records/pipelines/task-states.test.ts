@@ -2,6 +2,7 @@
  * The read of task states over a store: each state from the records, edges, assertions and invalidations the store holds, a fixed
  * count of store reads whatever the count of records, the refusal of a set past the bound, and the records that conform to a waypoint.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import { runEngineWrite } from "../domains/engine-writes.js";
 import * as z from "zod";
@@ -59,6 +60,7 @@ const DOMAINS = [
 		description: "A task.",
 		topology: {
 			persistedAs: TASK,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: [Access.private, Access.public],
 			properties: { id: LinkRelations.IDENTIFIER.rel, actionStatus: LinkRelations.ACTION_STATUS.rel },
@@ -74,7 +76,7 @@ const DOMAINS = [
 		selectors: ["document"],
 		schema: Identified,
 		description: "A document, whose id is its path from the top of its repository.",
-		topology: { persistedAs: DOCUMENT, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs: DOCUMENT, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
 	}),
 	declareDomain({
 		selectors: ["remark"],
@@ -82,6 +84,7 @@ const DOMAINS = [
 		description: "A remark that conforms to a waypoint and doesn't state an actionStatus.",
 		topology: {
 			persistedAs: NOTE,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: [Access.private, Access.public],
 			properties: { id: LinkRelations.IDENTIFIER.rel },
@@ -94,6 +97,7 @@ const DOMAINS = [
 		description: "An activity that names the task it carries out as its plan, open until it states when it ended.",
 		topology: {
 			persistedAs: ACTIVITY,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: [Access.private, Access.public],
 			properties: { id: LinkRelations.IDENTIFIER.rel, endedAtTime: LinkRelations.ENDED_AT_TIME.rel },
@@ -106,6 +110,7 @@ const DOMAINS = [
 		description: "A row of a plan, a requirement whose verdict its parts state.",
 		topology: {
 			persistedAs: ROW,
+			identity: MADE_HERE,
 			id: "id",
 			subClassOf: EARL_TEST_REQUIREMENT,
 			accessLevel: [Access.private, Access.public],

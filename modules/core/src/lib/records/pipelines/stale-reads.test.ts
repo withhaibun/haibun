@@ -2,6 +2,7 @@
  * The read of the staleness of the records a view shows: each record's latest invalidation that states it stale to the reader, where the
  * reader's level reads that invalidation, in the same count of store reads for one record and for a page of records.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import { runEngineWrite } from "../domains/engine-writes.js";
 import * as z from "zod";
@@ -29,7 +30,7 @@ const PAGE_DOMAIN = declareDomain({
 	selectors: ["page"],
 	schema: PersistedVertexSchema.extend({ id: z.string() }),
 	description: "A page.",
-	topology: { persistedAs: PAGE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: "identifier" } },
+	topology: { persistedAs: PAGE, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: "identifier" } },
 });
 const DOMAINS: TDomainDefinition[] = [PAGE_DOMAIN, ...INVALIDATION_DOMAINS];
 

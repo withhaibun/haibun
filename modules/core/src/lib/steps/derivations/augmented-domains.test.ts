@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { ANNOTATABLE, Access, LinkRelations, isPersisted, type TDomainDefinition, type TIncomingTally } from "../../domains/resources.js";
@@ -22,6 +23,7 @@ const POSTS = declareDomain({
 	schema: z.object({ id: z.string() }),
 	topology: {
 		persistedAs: POST,
+		identity: MADE_HERE,
 		accessLevel: Access.private,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel },

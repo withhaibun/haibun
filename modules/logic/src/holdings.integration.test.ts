@@ -2,6 +2,7 @@
  * What a caller holds and what it reaches from there: the six categories, each record and count within what the caller reads and within its window of time, what isn't settled with the
  * verdict it is held at, and a closure of steps from each category that calls none of them.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { AStepper, declareSteps, type IHasCycles, type TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -56,6 +57,7 @@ const held = (selector: keyof typeof LABEL, holding: THolding, ending: THypermed
 		description: selector,
 		topology: {
 			persistedAs: LABEL[selector],
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: [Access.private, Access.public],
 			holding,

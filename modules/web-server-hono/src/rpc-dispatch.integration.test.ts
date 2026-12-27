@@ -1,3 +1,4 @@
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { isDeepStrictEqual } from "node:util";
 import { describe, it, expect, vi } from "vitest";
 import {
@@ -752,7 +753,7 @@ class NoticeStepper extends AStepper {
 					selectors: ["test-notice"],
 					schema: PersistedVertexSchema.extend({ id: z.string() }),
 					description: "A notice anyone may read",
-					topology: { persistedAs: NOTICE_LABEL, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: NOTICE_LABEL, identity: MADE_HERE, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 			],
 		}),
@@ -837,7 +838,7 @@ const keptDomain = (label: string) =>
 		selectors: [label.toLowerCase()],
 		schema: PersistedVertexSchema.extend({ id: z.string() }),
 		description: "A private record this instance holds",
-		topology: { persistedAs: label, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs: label, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
 	});
 
 /** Private records of two types, a step that counts those of one of them, and a component on another instance that calls it. */

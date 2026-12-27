@@ -1,4 +1,5 @@
 /** Tests that a type's declaration states the form of each field, and that one which doesn't is refused where the type is registered. */
+import { MADE_HERE } from "./record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { resolveOrigin } from "../adapters/source-files.js";
@@ -28,7 +29,7 @@ const parcel = (shape: z.ZodRawShape, { properties, ...stated }: Partial<THyperm
 		selectors: ["parcel"],
 		schema: PersistedVertexSchema.extend({ id: z.string(), ...shape }),
 		description: "A parcel.",
-		topology: { persistedAs: LABEL, accessLevel: Access.private, id: "id", properties: { id: ID, ...properties }, ...stated },
+		topology: { persistedAs: LABEL, identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: ID, ...properties }, ...stated },
 	});
 
 /** Registers the type, as an instance does. */
@@ -41,7 +42,7 @@ describe("the form of each field a type declares", () => {
 		const { topology, schema } = parcel(
 			{ sender: text, courier: text, kind: z.enum(["schema:Parcel", "schema:Letter"]), label: text, sourcePath: text, weight: text, route: text },
 			{
-				keys: [{ address: ["label"] }],
+				identity: [{ key: ["label"] }],
 				properties: {
 					sender: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address },
 					courier: { rel: LinkRelations.PERFORMED_BY.rel, holds: PROPERTY_HOLDS.unlinkedId },
@@ -76,7 +77,7 @@ describe("the form of each field a type declares", () => {
 
 	it("is refused as an identifier where it is neither the type's id, a field of its keys nor a name by a term of its own", () => {
 		expect(() => registered({ code: text }, { properties: { code: ID } })).toThrow(strayIdentifierRefusal(LABEL, ["code"]));
-		expect(() => registered({ code: text }, { properties: { code: ID }, keys: [{ address: ["code"] }] })).not.toThrow();
+		expect(() => registered({ code: text }, { properties: { code: ID }, identity: [{ key: ["code"] }] })).not.toThrow();
 		expect(() => registered({ code: text }, { properties: { code: { rel: ID, iri: hbnTerm("parcelCode") } } })).not.toThrow();
 	});
 

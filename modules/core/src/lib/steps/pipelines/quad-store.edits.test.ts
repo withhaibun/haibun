@@ -3,6 +3,7 @@
  * without them, it holds each record as it was served, and doesn't stamp it. A type that keeps its revisions or names its records from a
  * text is refused where its schema doesn't hold the fields they write.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import {
@@ -68,7 +69,7 @@ describe("a type that keeps its revisions or names its records from a text", () 
 		declareDomain({
 			...draftDefinition,
 			schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), ...fields }),
-			topology: { persistedAs: DRAFT, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel }, ...topology },
+			topology: { persistedAs: DRAFT, identity: MADE_HERE, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel }, ...topology },
 		});
 
 	it("is refused where its schema doesn't hold the field an edit is stamped on, or the fields a name is read from and written to", () => {

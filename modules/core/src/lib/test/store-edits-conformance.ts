@@ -6,6 +6,7 @@
  * removed record's revisions and drafts are removed with it. Each version a write leaves names the activity that wrote it, whose record
  * states who performed it.
  */
+import { MADE_HERE } from "../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import {
@@ -76,6 +77,7 @@ export const draftDefinition: TDomainDefinition = declareDomain({
 	description: "A draft whose earlier states are kept",
 	topology: {
 		persistedAs: DRAFT,
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: ACCESS_BROADEST_FIRST,
 		properties: { id: LinkRelations.IDENTIFIER.rel, title: LinkRelations.NAME.rel, updated: LinkRelations.UPDATED.rel },

@@ -7,6 +7,7 @@
  * the triple that determined it. Dispatch writes the products of a call whose contract holds, and doesn't write the products of a refused call. A products write
  * that `create` names is refused where the store holds the record, whatever fields it states.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -75,6 +76,7 @@ class Delegating extends AStepper implements IHasCycles {
 					description: "A delegation from a grant",
 					topology: {
 						persistedAs: DELEGATION_LABEL,
+						identity: MADE_HERE,
 						writtenByEngine: ["Delegating-delegate"],
 						accessLevel: Access.private,
 						id: "id",

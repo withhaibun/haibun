@@ -312,6 +312,13 @@ export async function recordOf(store: TRecordReader, label: string, id: string, 
 	return (await store.readRecords(namedRead(label, id, accessLevel, false))).vertices[0];
 }
 
+/** Returns the name that the record `name` had an earlier id for has now, where the call reads the record at `accessLevel`, and undefined for any other name. */
+export async function renamedOf(store: TRecordReader, { label, id }: TRecordName, accessLevel: AccessQueryLevel): Promise<TRecordName | undefined> {
+	const via = [LinkRelations.WAS_RENAMED_FROM.rel];
+	const [record] = (await store.readRecords(GraphQuerySchema.parse({ label, references: { label, id, via }, bound: pageBound(1), skipCount: true, accessLevel }))).vertices;
+	return record === undefined ? undefined : { label, id: readIdOf(record) };
+}
+
 /** Reads the record `id` names through `type`, throwing `missing` when the store doesn't hold it. */
 export async function requireRecord<S extends z.ZodType>(
 	store: { readRecord(type: TRecordType<NoInfer<S>>, id: string, accessLevel: AccessQueryLevel): Promise<z.output<NoInfer<S>> | undefined> },

@@ -7,6 +7,7 @@
  * step that made it, so what a step found is read the same way as what a step produced. Each type records a check actuality made,
  * so actuality writes an assertion while any step is in progress, and a step's contract doesn't list it.
  */
+import { MADE_HERE, namedByItself } from "./record-identity.js";
 import {
 	DCTERMS_DESCRIPTION,
 	EARL_ASSERTED_BY,
@@ -299,6 +300,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		description: "A tool or person that tests something and reports the results, such as an accessibility checker at a version.",
 		topology: {
 			persistedAs: EARL_LABEL.assertor,
+			identity: namedByItself("id"),
 			observesActuality: true,
 			type: EARL_ASSERTOR,
 			subClassOf: PROV_AGENT,
@@ -317,6 +319,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		description: "What was tested, such as a web page by its address.",
 		topology: {
 			persistedAs: EARL_LABEL.testSubject,
+			identity: namedByItself("id"),
 			observesActuality: true,
 			accessLevel: ACCESS_BROADEST_FIRST,
 			type: EARL_TEST_SUBJECT,
@@ -340,6 +343,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		description: "A test a subject is checked against, such as an accessibility rule, with the criteria it checks and where its guidance can be found.",
 		topology: {
 			persistedAs: EARL_LABEL.testCase,
+			identity: namedByItself("id"),
 			observesActuality: true,
 			type: EARL_TEST_CASE,
 			subClassOf: EARL_TEST_CRITERION,
@@ -366,6 +370,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		description: "Where in a subject a test result applies, as a W3C Pointer.",
 		topology: {
 			persistedAs: EARL_LABEL.pointer,
+			identity: MADE_HERE,
 			plumbing: true,
 			observesActuality: true,
 			accessLevel: ACCESS_BROADEST_FIRST,
@@ -382,6 +387,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		description: "The result of a test: its outcome, where in the subject it applies, and what the assertor reports about it.",
 		topology: {
 			persistedAs: EARL_LABEL.testResult,
+			identity: MADE_HERE,
 			plumbing: true,
 			observesActuality: true,
 			accessLevel: ACCESS_BROADEST_FIRST,
@@ -406,6 +412,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		description: "A statement that an assertor tested a subject against a test case, with the result, made by a step.",
 		topology: {
 			persistedAs: EARL_LABEL.assertion,
+			identity: MADE_HERE,
 			observesActuality: true,
 			accessLevel: EARL_ASSERTION_LEVELS.levels,
 			type: EARL_ASSERTION,
@@ -448,7 +455,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			id: "id",
 			// X-DECISION: a set is keyed by its maker and its name, so its id is derived and a create needn't state one.
 			// One maker's set of one name is one record, so a person who states the set again revises it.
-			keys: [{ address: [ASSERTION_SET_EDGE.attributedTo, "name"] }],
+			identity: [{ key: [ASSERTION_SET_EDGE.attributedTo, "name"] }],
 			accessLevel: ACCESS_BROADEST_FIRST,
 			properties: {
 				id: LinkRelations.IDENTIFIER.rel,

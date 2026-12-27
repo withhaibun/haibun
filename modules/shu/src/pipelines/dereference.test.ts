@@ -2,6 +2,7 @@
  * The read of one record with what it offers its reader, over a store a test holds. The record's JSON-LD document is read by the jsonld
  * processor through the context the instance serves, so the test holds the document to what that processor reads and not to its keys.
  */
+import { ITSELF, MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
@@ -50,7 +51,7 @@ const typed = (persistedAs: string, { properties = NAMED, ...topology }: Partial
 		selectors: [`test-${persistedAs.toLowerCase()}`],
 		schema: z.looseObject({ ...textFieldsOf(properties), id: z.string() }),
 		description: `A ${persistedAs} a test reads`,
-		topology: { persistedAs, id: "id", accessLevel: Access.private, properties, ...topology },
+		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties, ...topology },
 	});
 const DELIVER = "deliver";
 const DEFINITIONS = [
@@ -61,8 +62,8 @@ const DEFINITIONS = [
 		links: { [DELIVER]: { method: stepMethodName("Post", "deliver"), params: ["name", "inbox"], template: "deliver {name} to {inbox}", summary: "Send this item" } },
 	} as unknown as Partial<THypermediaTopology>),
 	typed(PASSING, { heldBy: HELD_BY.inMemoryStore }),
-	typed(PERSON, { keys: [{ inverseFunctional: "mailbox" }], properties: { id: LinkRelations.IDENTIFIER.rel, mailbox: LinkRelations.NAME.rel } }),
-	typed(DIGESTED, { keys: [{ address: ["name"] }] }),
+	typed(PERSON, { identity: [{ named: "mailbox", by: ITSELF }], properties: { id: LinkRelations.IDENTIFIER.rel, mailbox: LinkRelations.NAME.rel } }),
+	typed(DIGESTED, { identity: [{ key: ["name"] }] }),
 	typed(FOLDER, { edges: { [HOLDS]: { rel: HOLDS, range: [LETTER, PERSON, DIGESTED], reference: true } } }),
 ];
 const domains = mapDefinitionsToDomains(DEFINITIONS, resolveOrigin);

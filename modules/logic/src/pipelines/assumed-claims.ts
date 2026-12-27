@@ -11,7 +11,7 @@ import { DataFactory } from "n3";
 import type { Quad } from "@rdfjs/types";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { declaredFieldIri } from "@haibun/core/lib/domains/hypermedia.js";
-import { EVIDENCE_EDGE, isPersisted, type THypermediaTopology } from "@haibun/core/lib/domains/resources.js";
+import { EVIDENCE_EDGE, isPersisted, selfNamedFields, type THypermediaTopology } from "@haibun/core/lib/domains/resources.js";
 import { OWL, RDF } from "@haibun/core/lib/domains/vocabularies.js";
 import { registeredVocabularies } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { ClaimProductsSchema, type TAssumedClaim } from "@haibun/core/lib/records/domains/claim.js";
@@ -109,13 +109,11 @@ async function consistency(scope: TClaimScope, label: string, written: readonly 
 const fieldsWithIris = (topology: THypermediaTopology, iris: ReadonlySet<string>): string[] =>
 	[...Object.keys(topology.properties), ...Object.keys(topology.edges === undefined ? {} : topology.edges)].filter((field) => iris.has(declaredFieldIri(topology, field)));
 
-/** Returns the IRIs of the inverse functional properties: each field a type's key names as one its records don't share, and each
+/** Returns the IRIs of the inverse functional properties: each field, apart from an id, whose value alone names a record, and each
  *  property a registered vocabulary states inverse functional. */
 function inverseFunctionalIris(scope: TClaimScope): Set<string> {
 	const keyed = Object.values(scope.domains).flatMap(({ topology }) =>
-		isPersisted(topology)
-			? (topology.keys === undefined ? [] : topology.keys).flatMap((key) => ("inverseFunctional" in key ? [declaredFieldIri(topology, key.inverseFunctional)] : []))
-			: [],
+		isPersisted(topology) ? selfNamedFields(topology.identity).flatMap((field) => (field === topology.id ? [] : [declaredFieldIri(topology, field)])) : [],
 	);
 	return new Set([...keyed, ...registeredVocabularies().flatMap(({ inverseFunctional }) => inverseFunctional)]);
 }

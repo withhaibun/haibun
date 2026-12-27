@@ -2,6 +2,7 @@
  * A planned feature (a run given --once) whose prose requires a task that isn't completed stops untested at that line, with each such task
  * as its cause, the field a service that doesn't respond states as well. A feature a person runs directly runs on demand.
  */
+import { MADE_HERE } from "../lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { getTestWorldWithOptions, testWithWorld } from "../lib/test/lib.js";
@@ -31,6 +32,7 @@ class Tasks extends AStepper implements IHasCycles {
 					description: "A task.",
 					topology: {
 						persistedAs: TASK,
+						identity: MADE_HERE,
 						id: "id",
 						accessLevel: [Access.private, Access.public],
 						properties: {

@@ -1,4 +1,5 @@
 /** A record takes the words a source states only where it isn't read more widely than the source, and its edges whatever its level. */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
@@ -18,6 +19,7 @@ const guests = declareDomain({
 	description: "A person a letter names",
 	topology: {
 		persistedAs: GUEST,
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: ACCESS_BROADEST_FIRST,
 		properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },

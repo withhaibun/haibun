@@ -1,5 +1,6 @@
 /** The claim scope the claim tests check: three declared types under PROV-O's classes, a Person's email FOAF's mailbox, and a Step
  *  and the Note it generated recorded, the Note's edge to the Step stated as a reference. The conformance test replays the sessions of these checks through translated clauses. */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, GeneratedAtTimeSchema, UNSERVED_RECORDS, LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -27,6 +28,7 @@ const typeOf = (persistedAs: string, subClassOf: string, edges: Record<string, {
 		description: persistedAs,
 		topology: {
 			persistedAs,
+			identity: MADE_HERE,
 			subClassOf,
 			id: "id",
 			accessLevel: Access.private,

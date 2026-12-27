@@ -576,7 +576,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** Returns the records of this store's own layer that own the record `owned`. */
-	private ownersOf(owned: TRecordName): TOwner<THeldPart>[] {
+	protected ownersOf(owned: TRecordName): TOwner<THeldPart>[] {
 		// The edges that reach a record of a type no type owns, such as a Principal's, can be many.
 		const owning = edgesStating("owns", owned.label, this.declarations?.().types ?? [], (label) => this.partDeclaration(label)?.edges);
 		return (owning.length === 0 ? [] : [...this.quads.edgesTo(owned)]).flatMap(({ namedGraph: label, subject: id, predicate: rel, accessLevel }) => {

@@ -2,6 +2,7 @@
  * Declares a variable: a named value a feature sets, held in core's in-memory store. The variable's record links each step
  * that set it through `hbn:wasStatedBy`. A secret's record holds the obscured value.
  */
+import { namedByItself } from "../../domains/record-identity.js";
 import { PROV_ENTITY } from "../../domains/vocabularies.js";
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, EDGE, HELD_BY, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
@@ -43,6 +44,7 @@ export const variableDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A named value a feature set, with its domain and origin. It links each step that set it.",
 	topology: {
 		persistedAs: SHARED_GRAPH,
+		identity: namedByItself(VARIABLE_FIELD.name),
 		type: PROV_ENTITY,
 		id: VARIABLE_FIELD.name,
 		heldBy: HELD_BY.inMemoryStore,

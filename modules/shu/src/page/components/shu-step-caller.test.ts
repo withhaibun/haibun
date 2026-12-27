@@ -480,7 +480,7 @@ describe("shu-step-caller", () => {
 		expect(sent).toEqual([]);
 		const errors = [...(caller.shadowRoot?.querySelectorAll(concernSelector({ concern: SHU_CONCERNS["field-error"] })) ?? [])];
 		expect(errors.map((error) => [error.getAttribute(CONCERN_ATTRIBUTE.key), error.textContent])).toEqual(
-			["id", "rating"].map((field) => [`create-typed-0-data-${field}`, FIELD_REQUIRED]),
+			["rating"].map((field) => [`create-typed-0-data-${field}`, FIELD_REQUIRED]),
 		);
 	});
 

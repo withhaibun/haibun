@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import * as z from "zod";
 import {
 	ACCESS_BROADEST_FIRST,
@@ -79,6 +80,7 @@ export const storeAccessDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A recent read or write observed by the store, held in an in-memory ring buffer.",
 	topology: {
 		persistedAs: STORE_ACCESS_LABEL,
+		identity: MADE_HERE,
 		displayLabel: STORE_ACCESS_FIELD.accessed,
 		type: PROV_ACTIVITY,
 		id: STORE_ACCESS_FIELD.id,

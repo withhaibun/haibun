@@ -3,6 +3,7 @@
  * written within the window, by the time each was generated or by the time it is about, and those its callers accessed or read within it, where the store
  * records its accesses. A window compares instants, so its ends are stated in any offset.
  */
+import { MADE_HERE } from "../domains/record-identity.js";
 import { afterEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { Access, ACCESS_BROADEST_FIRST, AccessQuery, LinkRelations, PersistedVertexSchema, type TRegisteredDomain } from "../domains/resources.js";
@@ -38,6 +39,7 @@ export const WINDOW_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsT
 			description: "A visit, which starts at a time of its own",
 			topology: {
 				persistedAs: VISIT,
+				identity: MADE_HERE,
 				id: "id",
 				accessLevel: ACCESS_BROADEST_FIRST,
 				defaultSort: STARTED_ON,

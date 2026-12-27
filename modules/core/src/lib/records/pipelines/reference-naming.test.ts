@@ -3,6 +3,7 @@
  * named it names, whether the store holds that document, and whether the feature that read the link still runs. A plan is read as a document
  * is, so the references and the Readings are the ones a reading writes.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
@@ -43,6 +44,7 @@ const DOMAINS = [
 		description: "A task a plan's row declares.",
 		topology: {
 			persistedAs: TASK,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: [Access.private, Access.public],
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, actionStatus: LinkRelations.ACTION_STATUS.rel },
@@ -56,7 +58,7 @@ const DOMAINS = [
 		selectors: ["document"],
 		schema: Identified.extend({ text: z.string(), generatedAtTime: z.string() }),
 		description: "A document, whose id is its path.",
-		topology: { persistedAs: DOCUMENT, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs: DOCUMENT, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
 	}),
 	readingDomainDefinition,
 	seqPathDomainDefinition,

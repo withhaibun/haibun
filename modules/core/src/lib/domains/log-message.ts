@@ -9,6 +9,7 @@
  * The topology declares the level with the context rel. A view offers each context field as a filter beside the type, so a
  * reader doesn't write a condition for the level.
  */
+import { MADE_HERE } from "./record-identity.js";
 import * as z from "zod";
 import { HAIBUN_LOG_LEVELS } from "./protocol.js";
 import { ACTUALITY_FIELD, RECORDED_AT_TIME_FIELD } from "../actuality/domains/seq-path.js";
@@ -55,6 +56,7 @@ export const logMessageDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A message that actuality logged while a step ran. It holds the message text, its level and the time it was generated. It references the step that logged it.",
 	topology: {
 		persistedAs: LOG_MESSAGE_LABEL,
+		identity: MADE_HERE,
 		accessLevel: Access.private,
 		subClassOf: PROV_ENTITY,
 		id: LOG_MESSAGE_FIELD.id,

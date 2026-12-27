@@ -3,6 +3,7 @@
 // A report is the page with the actuality it reports held inside it: actuality in the client cache, the site's declarations
 // beside it, and the one bundle that defines the page and the views that were open. It doesn't carry the responses a live page happened to
 // receive, since every read a view makes is served from what the page holds.
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { BUILT_IN_SCENE, FACT_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { describe, it, expect, beforeAll } from "vitest";
 import type { Page } from "playwright";
@@ -168,6 +169,7 @@ const scheduledTaskDomain: TDomainDefinition = declareDomain({
 	}),
 	topology: {
 		persistedAs: SCHEDULED_TASK_LABEL,
+		identity: MADE_HERE,
 		edges: { isPartOf: { rel: LinkRelations.PART_OF.rel, range: SCHEDULED_TASK_LABEL } },
 		id: "id",
 		displayLabel: "name",
@@ -192,6 +194,7 @@ const meetingDomains: TDomainDefinition[] = [
 		schema: PersistedVertexSchema.extend({ id: z.string().min(1), name: z.string(), startDate: CalendarTimeSchema, endDate: CalendarTimeSchema, generatedAtTime: z.string() }),
 		topology: {
 			persistedAs: MEETING.label,
+			identity: MADE_HERE,
 			edges: { eventSchedule: { rel: LinkRelations.EVENT_SCHEDULE.rel, range: MEETING.schedule } },
 			id: "id",
 			displayLabel: "name",
@@ -215,6 +218,7 @@ const meetingDomains: TDomainDefinition[] = [
 		}),
 		topology: {
 			persistedAs: MEETING.schedule,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: Access.private,
 			properties: {

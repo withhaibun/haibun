@@ -4,15 +4,15 @@
  * page as it next starts. A store that can't be updated is refused before anything in it changes. A record an update changed links the activity that changed
  * it (`hbn:wasReshapedBy`) and keeps the links to its writers. The activity's record states the outcome, the type, the number of records updated, and when the update started and ended.
  */
-import { NODE_KEY, referenceTo } from "../domains/unit.js";
+import { NODE_KEY, referencedIds, referenceTo, type TNode, type TRecordName } from "../domains/unit.js";
 import { storedShapes } from "../domains/stored-shapes.js";
-import { LinkRelations, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { Access, LinkRelations, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { SEQ_PATH_FIELD } from "../../actuality/domains/seq-path.js";
 import { RECORDED_STATUS } from "../../domains/protocol.js";
 import { endRecord, type TStepRecord } from "../../actuality/derivations/step-records.js";
 import type { IEventLogger } from "../../steps/ports.js";
 import { itemAt } from "../../domains/item-at.js";
-import { otherUpdateRefusal, type THeldShape, type TRecordUpdate, type TRewrite, type TStoredDeclaration, type TUpdateRun } from "../domains/record-updates.js";
+import { otherUpdateRefusal, type THeldShape, type TRecordUpdate, type TRewrite, type TSharedPart, type TStoredDeclaration, type TUpdateRun } from "../domains/record-updates.js";
 import { UpdatePlan, type TTypeUpdate } from "../derivations/update-plan.js";
 import type { IUpdatedStore } from "../ports.js";
 
@@ -26,21 +26,38 @@ export type TUpdateContext = {
 	readonly logger: Pick<IEventLogger, "info">;
 };
 
+/** What the record of an update's activity states of a record that several others owned. */
+export const sharedPartSaid = ({ part, owners }: TSharedPart): string =>
+	`${part} was a part of ${owners.join(" and ")}, and what it states is of one of them. The store doesn't state which, so it is a part of neither now and is held at ${Access.private}. Import each of them again from its source, or state the text again in the record it belongs to`;
+
 /** What the record of an update's activity and the log state of an update that ended. */
-export const updateEndedSaid = (outcome: string, { label, updated }: Pick<TUpdateRun, "label" | "updated">): string => `${outcome}: ${updated} ${label} records updated`;
+export const updateEndedSaid = (outcome: string, { label, updated, shared }: Pick<TUpdateRun, "label" | "updated" | "shared">): string =>
+	[`${outcome}: ${updated} ${label} records updated`, ...shared.map(sharedPartSaid)].join(". ");
 
 const RESHAPED_BY = LinkRelations.WAS_RESHAPED_BY.rel;
 
-/** Returns a rewrite whose records link the activity `activity` beside each earlier update of theirs. An activity's own record states who performed it, so it doesn't take the link. */
+/**
+ * Returns what an update makes of each record it reads: the record as its type now states it, under the id the type now names it by, with a link to the activity `activity` beside each earlier
+ * update of it. An activity's own record states who performed it, so it doesn't take the link.
+ *
+ * A part has one owner. A store that held one as a part of several, since each wrote it under one id, holds the text of whichever wrote last, so an update that names it leaves it to none of
+ * them, at the most restricted level: given to each, it would state one record's text in another, for the readers of that one.
+ */
 // C-DECISION: an update isn't a writer. It states what a record's writers stated in the terms the type declares now, so a read of who wrote the record, which a vote or a model's
 // authorship depends on, finds the writers it found before the update.
-const reshapedBy = (rewrite: TRewrite, activity: string): TRewrite => {
-	const link = referenceTo(SEQ_PATH_LABEL, activity);
-	return (record) => {
-		const next = rewrite(record);
-		return next[NODE_KEY.type] === SEQ_PATH_LABEL ? next : { ...next, [RESHAPED_BY]: [...[next[RESHAPED_BY] ?? []].flat(), link] };
+function rewriteBy({ label, id: idField, rewrite, named }: TTypeUpdate, activity: string): TRewrite {
+	const by = { label: SEQ_PATH_LABEL, id: activity };
+	const linked = (node: TNode): TNode => (label === SEQ_PATH_LABEL ? node : { ...node, [RESHAPED_BY]: [...[node[RESHAPED_BY] ?? []].flat(), referenceTo(by.label, by.id)] });
+	return {
+		readsOwners: named !== undefined,
+		of: (record, owners) => {
+			if (referencedIds(record[RESHAPED_BY]).includes(activity)) return undefined;
+			const [node, name]: [TNode, TRecordName] = [linked(rewrite(record)), { label, id: String(record[idField]) }];
+			if (owners.length > 1) return { node: { ...node, [LinkRelations.ACCESS_LEVEL.rel]: Access.private }, record: name, id: name.id, leaves: { owners, by } };
+			return { node, record: name, id: named === undefined ? name.id : named(node, owners[0]) };
+		},
 	};
-};
+}
 
 export class StoreUpdate {
 	constructor(
@@ -70,15 +87,16 @@ export class StoreUpdate {
 	}
 
 	private started({ label, from, to, outcome }: TTypeUpdate): TUpdateRun {
-		return { label, from, to, activity: this.context.started(outcome), updated: 0, after: null, ended: false };
+		return { label, from, to, activity: this.context.started(outcome), updated: 0, shared: [], after: null, ended: false };
 	}
 
 	/** Rewrites the records of one type page by page, and returns its update as the last page left it. */
-	private async rewritten({ label, outcome, rewrite }: TTypeUpdate, begun: TUpdateRun): Promise<TUpdateRun> {
+	private async rewritten(update: TTypeUpdate, begun: TUpdateRun): Promise<TUpdateRun> {
+		const { label, outcome } = update;
 		this.context.logger.info(`[store-update] ${begun.after === null ? "started" : "continues"} an update of the store's ${label} records: ${outcome}`);
-		const reshaped = reshapedBy(rewrite, String(begun.activity[SEQ_PATH_FIELD.id]));
+		const rewrite = rewriteBy(update, String(begun.activity[SEQ_PATH_FIELD.id]));
 		let run = begun;
-		while (!run.ended) run = await this.store.page(run, reshaped);
+		while (!run.ended) run = await this.store.page(run, rewrite);
 		return run;
 	}
 

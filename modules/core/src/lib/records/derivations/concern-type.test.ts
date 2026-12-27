@@ -6,6 +6,7 @@ import { RECORDED_STATUS } from "../../domains/protocol.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { buildConcernCatalog } from "../../domains/hypermedia.js";
+import { namedByItself } from "../../domains/record-identity.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { Access, LinkRelations, RESOURCE_LABEL, type TDomainDefinition, type THypermediaTopology } from "../../domains/resources.js";
 import { seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
@@ -30,6 +31,7 @@ const typed = (label: string, { properties = {}, edges = {}, ...rest }: Partial<
 		),
 		topology: {
 			persistedAs: label,
+			identity: namedByItself("key"),
 			accessLevel: Access.private,
 			id: "key",
 			properties: { key: LinkRelations.IDENTIFIER.rel, ...properties },

@@ -3,6 +3,7 @@
  * product whose domain the step declares. The fact links the step that produced it through `prov:wasGeneratedBy`, and it is
  * instrumentation, so a store's retention removes it with the steps' records of its time.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { HOLDING } from "../../domains/holding.js";
 import { PROV_ENTITY } from "../../domains/vocabularies.js";
 import { ACTUALITY_FIELD } from "../../actuality/domains/seq-path.js";
@@ -37,6 +38,7 @@ export const factDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A product of a step, by its domain. It links the step that produced it.",
 	topology: {
 		persistedAs: FACT_LABEL,
+		identity: MADE_HERE,
 		holding: { category: HOLDING.fact },
 		type: PROV_ENTITY,
 		id: FACT_FIELD.id,

@@ -5,6 +5,7 @@
  * loopback addresses, the origins a server is reached at and the hosts it serves, and the headers of a request that
  * presents authority.
  */
+import { namedByItself } from "@haibun/core/lib/domains/record-identity.js";
 import * as z from "zod";
 import type { Context } from "hono";
 import { Access, ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_HOST_LABEL, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
@@ -238,6 +239,7 @@ export const endpointDomainDefinition: TDomainDefinition = declareDomain({
 	description: "An HTTP route registered on the web server",
 	topology: {
 		persistedAs: ENDPOINT_LABEL,
+		identity: namedByItself("url"),
 		accessLevel: Access.private,
 		type: AS_SERVICE,
 		instrumentation: true,

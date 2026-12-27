@@ -34,6 +34,7 @@ import {
 	REL_CONTEXT,
 	type TRegisteredDomain,
 	edgeRelOf,
+	selfNamedFields,
 } from "../../domains/resources.js";
 import { classFieldOf } from "../../domains/context-terms.js";
 import { relOf } from "../../domains/hypermedia.js";
@@ -212,8 +213,8 @@ export function ontologyToQuads(domains: Record<string, TRegisteredDomain>): TCl
 				return rel === undefined ? [] : [{ field: edge, rel, iri: fieldIri(topology, edge, rel, def.iri), ranges: edgeRanges(def) }];
 			}),
 		];
-		// A field a key names as one its records don't share is inverse functional, on the property that holds its term.
-		const keyed = new Set((topology.keys === undefined ? [] : topology.keys).flatMap((key) => ("inverseFunctional" in key ? [key.inverseFunctional] : [])));
+		// A field, apart from the id, whose value alone names a record is inverse functional, on the property that holds its term.
+		const keyed = new Set(selfNamedFields(topology.identity).filter((field) => field !== topology.id));
 		for (const { field, rel, iri } of fields.filter(({ field }) => keyed.has(field)))
 			quads.push(quadOf(iri === REL_CONTEXT[rel] ? rel : fieldPropertyId(persistedAs, field), ONTOLOGY_FIELD.inverseFunctional, true, PROPERTY_LABEL));
 		// A field named for its rel carries the rel's own term, so the rel's property is the field's.

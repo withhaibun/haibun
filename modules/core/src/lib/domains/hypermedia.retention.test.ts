@@ -1,6 +1,7 @@
 /**
  * The retention a type declares: the days a store keeps its ended records by their status.
  */
+import { MADE_HERE } from "./record-identity.js";
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { buildResourceRels, undeclaredResourceTypeRefusal } from "./hypermedia.js";
@@ -20,6 +21,7 @@ const retained = (status: z.ZodType, retention: Record<string, number>): TDomain
 		description: "A delivery that a store keeps by its status",
 		topology: {
 			persistedAs: "Delivery",
+			identity: MADE_HERE,
 			accessLevel: Access.private,
 			id: "id",
 			properties: {

@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import { readAction, undeclaredLevelRefusal, writeAction, type TWriteBound } from "../../domains/actions.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
@@ -33,8 +34,16 @@ const LEVEL_REFUSAL = expect.objectContaining({ refused: expect.objectContaining
 
 /** A Note holds its text in a Body, and a Folder owns the Notes it embeds. */
 const DECLARATIONS: Record<string, TPartDeclaration> = {
-	[NOTE]: { id: "id", fields: new Set(["id", "says"]), lists: new Set(), required: new Set(), edges: {}, contents: [{ field: "says", mediaType: MEDIA_TYPE.plain }] },
-	[FOLDER]: { id: "id", fields: new Set(["id"]), lists: new Set(), required: new Set(), edges: edgeDeclarationsOf({ holds: { range: NOTE, owns: true } }) },
+	[NOTE]: {
+		id: "id",
+		identity: MADE_HERE,
+		fields: new Set(["id", "says"]),
+		lists: new Set(),
+		required: new Set(),
+		edges: {},
+		contents: [{ field: "says", mediaType: MEDIA_TYPE.plain }],
+	},
+	[FOLDER]: { id: "id", identity: MADE_HERE, fields: new Set(["id"]), lists: new Set(), required: new Set(), edges: edgeDeclarationsOf({ holds: { range: NOTE, owns: true } }) },
 };
 const statedUnitOf = (node: TMergeNode) =>
 	withBodies(

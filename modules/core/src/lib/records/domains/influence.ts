@@ -10,7 +10,7 @@ import { declareDomain } from "../../domains/declared-at.js";
 import { PROPERTY_HOLDS } from "../../domains/domain-topology.js";
 import { ACCESS_BROADEST_FIRST, INFLUENCE_LABEL, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
 import { PROV_AGENT_OF, PROV_INFLUENCE } from "../../domains/vocabularies.js";
-import type { TRecordKey } from "../../domains/domain-topology.js";
+import type { TRecordIdentity } from "../../domains/record-identity.js";
 
 export const INFLUENCE_FIELD = { id: "id", agent: "agent", accessLevel: LinkRelations.ACCESS_LEVEL.rel, generatedAtTime: "generatedAtTime" } as const;
 
@@ -24,7 +24,7 @@ export const InfluenceSchema = PersistedVertexSchema.extend({
 export type TInfluence = z.infer<typeof InfluenceSchema>;
 
 /** The keys an influence's id is derived from: what it states, so each store derives one id for one model and level. */
-export const INFLUENCE_KEYS: readonly TRecordKey[] = [{ address: [INFLUENCE_FIELD.agent, INFLUENCE_FIELD.accessLevel] }, { address: [INFLUENCE_FIELD.accessLevel] }];
+export const INFLUENCE_IDENTITY: TRecordIdentity = [{ key: [INFLUENCE_FIELD.agent, INFLUENCE_FIELD.accessLevel] }, { key: [INFLUENCE_FIELD.accessLevel] }];
 
 export const influenceDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: ["influence"],
@@ -35,7 +35,7 @@ export const influenceDomainDefinition: TDomainDefinition = declareDomain({
 		accessLevel: ACCESS_BROADEST_FIRST,
 		type: PROV_INFLUENCE,
 		id: INFLUENCE_FIELD.id,
-		keys: INFLUENCE_KEYS,
+		identity: INFLUENCE_IDENTITY,
 		displayLabel: INFLUENCE_FIELD.agent,
 		plumbing: true,
 		observesActuality: true,

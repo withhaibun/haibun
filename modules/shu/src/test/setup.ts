@@ -16,6 +16,7 @@
  * what was missed.
  */
 
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT } from "@haibun/core/lib/domains/earl.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
@@ -283,6 +284,7 @@ export function persistedTypeDefinition(
 		description,
 		topology: {
 			persistedAs: label,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: Access.private,
 			properties: { id: LinkRelations.IDENTIFIER.rel, ...properties },

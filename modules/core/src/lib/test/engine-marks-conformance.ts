@@ -8,7 +8,7 @@ import { engineFieldsOf, recordWriterOf, topologyEdges } from "../domains/domain
 import { AccessQuery, edgeRanges, isPersisted, type TRegisteredDomain } from "../domains/resources.js";
 import { PROVENANCE_RELS } from "../domains/link-relations.js";
 import { ENGINE_WRITE_ISSUE, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
-import { derivedId } from "../records/derivations/unit-parts.js";
+import { derivedId } from "../records/derivations/record-id.js";
 import { NODE_KEY, referenceTo, WRITE_VERB, type TNode, type TWritePort } from "../records/domains/unit.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
@@ -76,7 +76,7 @@ async function unrefusedByMark(store: IQuadStore, domains: TDomains, given: TEve
 		if (recordWriterOf(topology) !== undefined) marks.push(mark);
 		for (const name of Object.keys(engineFieldsOf(topology) ?? {})) {
 			const other = unheldOf(name);
-			const names = keys.keys !== undefined && derivedId(label, topology.keys, { ...keys.keys.held, [name]: other }) !== id;
+			const names = keys.keys !== undefined && derivedId(label, topology.identity, { ...keys.keys.held, [name]: other }) !== id;
 			marks.push({ ...mark, field: { name, held: record?.[name], other, names } });
 		}
 	}

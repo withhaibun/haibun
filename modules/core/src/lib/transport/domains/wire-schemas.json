@@ -3948,26 +3948,103 @@
 						"idField": {
 							"type": "string"
 						},
-						"keys": {
+						"identity": {
+							"readOnly": true,
 							"type": "array",
+							"prefixItems": [
+								{
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"key": {
+													"readOnly": true,
+													"minItems": 1,
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												}
+											},
+											"required": [
+												"key"
+											],
+											"additionalProperties": false
+										},
+										{
+											"type": "object",
+											"properties": {
+												"made": {
+													"type": "boolean",
+													"const": true
+												}
+											},
+											"required": [
+												"made"
+											],
+											"additionalProperties": false
+										},
+										{
+											"type": "object",
+											"properties": {
+												"named": {
+													"type": "string"
+												},
+												"by": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "itself"
+														},
+														{
+															"readOnly": true,
+															"minItems": 1,
+															"type": "array",
+															"items": {
+																"type": "string"
+															}
+														}
+													]
+												},
+												"apart": {
+													"readOnly": true,
+													"minItems": 1,
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												}
+											},
+											"required": [
+												"named",
+												"by"
+											],
+											"additionalProperties": false
+										},
+										{
+											"type": "object",
+											"properties": {
+												"part": {
+													"type": "boolean",
+													"const": true
+												}
+											},
+											"required": [
+												"part"
+											],
+											"additionalProperties": false
+										}
+									]
+								}
+							],
 							"items": {
 								"anyOf": [
 									{
 										"type": "object",
 										"properties": {
-											"inverseFunctional": {
-												"type": "string"
-											}
-										},
-										"required": [
-											"inverseFunctional"
-										],
-										"additionalProperties": false
-									},
-									{
-										"type": "object",
-										"properties": {
-											"address": {
+											"key": {
+												"readOnly": true,
+												"minItems": 1,
 												"type": "array",
 												"items": {
 													"type": "string"
@@ -3975,12 +4052,76 @@
 											}
 										},
 										"required": [
-											"address"
+											"key"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"made": {
+												"type": "boolean",
+												"const": true
+											}
+										},
+										"required": [
+											"made"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"named": {
+												"type": "string"
+											},
+											"by": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "itself"
+													},
+													{
+														"readOnly": true,
+														"minItems": 1,
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													}
+												]
+											},
+											"apart": {
+												"readOnly": true,
+												"minItems": 1,
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											}
+										},
+										"required": [
+											"named",
+											"by"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"part": {
+												"type": "boolean",
+												"const": true
+											}
+										},
+										"required": [
+											"part"
 										],
 										"additionalProperties": false
 									}
 								]
-							}
+							},
+							"minItems": 1
 						},
 						"asType": {
 							"type": "string"
@@ -4082,6 +4223,7 @@
 											"wasRevisedBy",
 											"wasInfluencedBy",
 											"wasReshapedBy",
+											"wasRenamedFrom",
 											"qualifiedInfluence",
 											"wasStatedBy",
 											"wasDerivedFrom",
@@ -4281,6 +4423,7 @@
 											"wasRevisedBy",
 											"wasInfluencedBy",
 											"wasReshapedBy",
+											"wasRenamedFrom",
 											"qualifiedInfluence",
 											"wasStatedBy",
 											"wasDerivedFrom",
@@ -4850,7 +4993,7 @@
 						"domainKey",
 						"label",
 						"idField",
-						"keys",
+						"identity",
 						"subClassOf",
 						"jsonSchema",
 						"properties",

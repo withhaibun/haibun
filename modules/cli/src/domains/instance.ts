@@ -3,6 +3,7 @@
  * proves. The record's id is the instance's origin, which a standing actuality states as `ranOn`, so the actuality and the instance
  * it ran on are joined by that value.
  */
+import { namedByItself } from "@haibun/core/lib/domains/record-identity.js";
 import * as z from "zod";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, PRINCIPAL_LABEL, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -38,6 +39,7 @@ export const instanceRecordDomainDefinition: TDomainDefinition = declareDomain({
 	description: "An instance a supervisor launched: the origin it serves at, its host id, its site principal and the directory it was launched from",
 	topology: {
 		persistedAs: INSTANCE_LABEL,
+		identity: namedByItself("origin"),
 		displayLabel: "origin",
 		type: AS_SERVICE,
 		accessLevel: INSTANCE_LEVEL,

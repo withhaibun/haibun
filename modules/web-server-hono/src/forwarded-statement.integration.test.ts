@@ -4,6 +4,7 @@
  * this process, each with its own world and store: the host serves RPC under a stand-in authority, and the launcher reaches it through a
  * remote proxy that signs as one holder.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { AUTHORITY_CAPABILITIES, READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -87,7 +88,13 @@ const postingDomain = declareDomain({
 	selectors: ["test-posting"],
 	schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string() }),
 	description: "A record every reader reads",
-	topology: { persistedAs: POSTING, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } },
+	topology: {
+		persistedAs: POSTING,
+		identity: MADE_HERE,
+		id: "id",
+		accessLevel: Access.public,
+		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
+	},
 });
 
 /** The value each `probe reads` received, as the host that ran it read it. */

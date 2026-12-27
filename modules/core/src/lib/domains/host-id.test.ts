@@ -12,6 +12,7 @@ import {
 	assignedSiteNumber,
 	assignedSitePrincipal,
 	hasDefaultSitePrincipal,
+	heldPrincipalIssue,
 	namedSiteIssue,
 	unassignedPrincipalIssue,
 	HAIBUN_SITE_KEY_ENV,
@@ -100,7 +101,7 @@ describe("activeSitePrincipal / adoptSitePrincipal", () => {
 
 	it("an adopted principal (peer-assigned at federation) overrides the default for actuality", () => {
 		const world = worldWith();
-		adoptSitePrincipal(world, "did:site:0.1", {});
+		adoptSitePrincipal(world, "did:site:0.1", false, {});
 		expect(activeSitePrincipal(world, {})).toBe("did:site:0.1");
 		expect(hasDefaultSitePrincipal(world, {})).toBe(false);
 	});
@@ -122,16 +123,22 @@ describe("activeSitePrincipal / adoptSitePrincipal", () => {
 		"did:site:0:1",
 	])("adopts only a name that a site carrying its default principal assigns, and not %s", (stated) => {
 		const world = worldWith();
-		expect(() => adoptSitePrincipal(world, stated, {})).toThrow(refusedAs(unassignedPrincipalIssue(stated, "did:site:0")));
+		expect(() => adoptSitePrincipal(world, stated, false, {})).toThrow(refusedAs(unassignedPrincipalIssue(stated, "did:site:0")));
 		expect(activeSitePrincipal(world, {})).toBe("did:site:0");
 	});
 
 	it("takes no name where its operator named it, or a peer did", () => {
 		const env = { [HAIBUN_SITE_KEY_ENV]: "remote" };
-		expect(() => adoptSitePrincipal(worldWith(), "did:site:remote.1", env)).toThrow(refusedAs(namedSiteIssue("did:site:remote")));
+		expect(() => adoptSitePrincipal(worldWith(), "did:site:remote.1", false, env)).toThrow(refusedAs(namedSiteIssue("did:site:remote")));
 		const named = worldWith();
-		adoptSitePrincipal(named, "did:site:0.1", {});
-		expect(() => adoptSitePrincipal(named, "did:site:0.1.1", {})).toThrow(refusedAs(namedSiteIssue("did:site:0.1")));
+		adoptSitePrincipal(named, "did:site:0.1", false, {});
+		expect(() => adoptSitePrincipal(named, "did:site:0.1.1", false, {})).toThrow(refusedAs(namedSiteIssue("did:site:0.1")));
+	});
+
+	it("adopts no name that its store holds a Principal of", () => {
+		const world = worldWith();
+		expect(() => adoptSitePrincipal(world, "did:site:0.1", true, {})).toThrow(refusedAs(heldPrincipalIssue("did:site:0.1")));
+		expect(activeSitePrincipal(world, {})).toBe("did:site:0");
 	});
 
 	it.each([

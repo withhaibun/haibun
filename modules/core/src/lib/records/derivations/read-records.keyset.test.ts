@@ -1,4 +1,5 @@
 /** A read of one type in pages after an id, as the in-memory store reads it: in the order of the ids, ascending, each record once. */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { Access, LinkRelations, PersistedVertexSchema, AccessQuery } from "../../domains/resources.js";
@@ -14,7 +15,7 @@ const ITEM_DOMAIN = declareDomain({
 	selectors: ["item"],
 	schema: ItemSchema,
 	description: "An item a test reads in pages.",
-	topology: { persistedAs: ITEM, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel } },
+	topology: { persistedAs: ITEM, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel } },
 });
 /** Ids whose punctuation orders them apart from their letters. */
 const IDS = ["p/f1#follows/1", "p/f10#follows/1", "p/f2#follows/1", "p/f1/x", "p/f1-y", "p.f1"];

@@ -2,6 +2,7 @@
  * The N3 terms of records: each record is named by its record IRI as the served context expands it, under whatever namespace
  * the context binds to the records' prefix.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -23,7 +24,7 @@ const typeOf = (persistedAs: string) =>
 		selectors: [persistedAs],
 		schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
 		description: persistedAs,
-		topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
 	});
 const RECORDS = recordsAt("https://records.example");
 const ID = "work/INBOX é";
@@ -57,6 +58,7 @@ describe("an edge to Resource", () => {
 			description: "Mailbox",
 			topology: {
 				persistedAs: "Mailbox",
+				identity: MADE_HERE,
 				id: "id",
 				accessLevel: Access.private,
 				properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },

@@ -211,6 +211,8 @@ describeRepositoryRules({
 			// Who wrote a record is read whatever the caller reads, and the caller is given the activity alone where it asks for it.
 			"modules/core/src/lib/records/pipelines/writing-activities.ts",
 			"modules/core/src/lib/records/root.ts",
+			// Whether the store holds a Principal of the name a peer assigns this instance is read whatever the caller reads, and the caller is given a refusal that states the name it was assigned.
+			"modules/shu/src/pipelines/graph-source.ts",
 		],
 		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],
 		runUnrecorded: ["modules/shu/src/pipelines/monitor-report.ts"],

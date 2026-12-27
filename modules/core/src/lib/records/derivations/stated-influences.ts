@@ -1,12 +1,12 @@
 /** The influences that a write links, each by the id its record has: that of each model whose turn the write comes from, and the one of each record of a document. */
 import { Access, INFLUENCE_LABEL, type AccessLevel } from "../../domains/resources.js";
 import type { TTurn } from "../../domains/turn.js";
-import { INFLUENCE_KEYS } from "../domains/influence.js";
-import { derivedId } from "./unit-parts.js";
+import { INFLUENCE_IDENTITY } from "../domains/influence.js";
+import { derivedId } from "./record-id.js";
 
 /** The influence of an agent whose turns read up to a level, by the id its record has. */
 export type TStatedInfluence = { readonly id: string; readonly accessLevel: AccessLevel; readonly agent?: string };
-const influenceOf = (stated: Omit<TStatedInfluence, "id">): TStatedInfluence => ({ id: derivedId(INFLUENCE_LABEL, INFLUENCE_KEYS, stated), ...stated });
+const influenceOf = (stated: Omit<TStatedInfluence, "id">): TStatedInfluence => ({ id: derivedId(INFLUENCE_LABEL, INFLUENCE_IDENTITY, stated), ...stated });
 
 /** Returns the influence of each model whose turn `turn` is, or none outside a turn. */
 export const influencesOf = (turn: TTurn | undefined): readonly TStatedInfluence[] =>

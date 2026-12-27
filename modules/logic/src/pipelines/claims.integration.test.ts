@@ -5,6 +5,7 @@
  * datatype restriction is evaluated by the same rules: a member proves it by a value of its property, and a supposed member states
  * the value without its facets.
  */
+import { ITSELF } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { VERDICT, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
@@ -36,7 +37,7 @@ const keyedType = (persistedAs: string) =>
 			persistedAs,
 			id: "id",
 			accessLevel: Access.private,
-			keys: [{ inverseFunctional: "holderDid" }],
+			identity: [{ named: "holderDid", by: ITSELF }],
 			properties: { id: LinkRelations.IDENTIFIER.rel, holderDid: { rel: LinkRelations.IDENTIFIER.rel, iri: DID_IRI } },
 		},
 	});

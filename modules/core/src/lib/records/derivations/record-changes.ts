@@ -160,7 +160,7 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 	/** Returns the edge and the fields of `owner` that hold the record `owned`: its edge `rel`, and for a Body each content field whose text the Body holds. */
 	private fieldsHolding(owner: TPart, rel: string, owned: TRecordName): string[] {
 		const kinds = owned.label === BODY_LABEL ? [...formsByKind(owner.label, this.reads.declarationOf(owner.label)?.contents ?? [])] : [];
-		return [rel, ...kinds.flatMap(([kind, forms]) => (bodyIdOf(owner.id, kind, forms) === owned.id ? forms.map(({ field }) => field) : []))];
+		return [rel, ...kinds.flatMap(([kind, forms]) => (bodyIdOf(owner, kind) === owned.id ? forms.map(({ field }) => field) : []))];
 	}
 
 	/** Returns the held record `owner`, whose fields or edges `changed` a write of what it owns changes, as a write of it by the caller states its maker, and refuses the write where the caller

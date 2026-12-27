@@ -2,6 +2,7 @@
  * What a start-up writes in a record that an interrupted actuality left without an end. An instrumentation type that states
  * an end states the fields the start-up writes: its status, the step that ended it and its actuality.
  */
+import { MADE_HERE } from "./record-identity.js";
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { buildResourceRels, statusUncountedRefusal } from "./hypermedia.js";
@@ -29,6 +30,7 @@ const ended = (label: string, instrumentation: boolean, extra: Record<string, TP
 		description: `A type that states an end, ${label}`,
 		topology: {
 			persistedAs: label,
+			identity: MADE_HERE,
 			accessLevel: Access.private,
 			id: "id",
 			instrumentation,

@@ -7,6 +7,7 @@ import { isRecord, parsedRecord } from "../../domains/json-text.js";
 import { edgeRelOf, LinkRelations, PROVENANCE_RELS } from "../../domains/link-relations.js";
 import { HAS_BODY_EDGE, isPersisted } from "../../domains/resources.js";
 import { withRecordProperties } from "../../domains/domains.js";
+import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 import { storedShapes, type TStoredShapes } from "../domains/stored-shapes.js";
 import {
 	noUpdateRefusal,
@@ -18,14 +19,22 @@ import {
 	unstatedShapesRefusal,
 	type THeldShape,
 	type TRecordUpdate,
-	type TRewrite,
 	type TStoredDeclaration,
 } from "../domains/record-updates.js";
-import { curieOf, NODE_KEY, recordKey, referencedIds, referencedName, referencedNames, type TNode } from "../domains/unit.js";
+import { curieOf, NODE_KEY, recordKey, referencedIds, referencedName, referencedNames, type TNode, type TRecordName } from "../domains/unit.js";
 import { bodyIdOf, storedFieldsOf } from "./bodies.js";
 
-/** The update of a type's records: the shapes it leads from and to, what holds once it ends, and what each record becomes. */
-export type TTypeUpdate = { readonly label: string; readonly from: string; readonly to: string; readonly outcome: string; readonly rewrite: TRewrite };
+/** The update of a type's records: the shapes it leads from and to, the field that names them, what holds once it ends, what each record becomes, and the id each takes where the type names
+ *  its records in another way. */
+export type TTypeUpdate = {
+	readonly label: string;
+	readonly id: string;
+	readonly from: string;
+	readonly to: string;
+	readonly outcome: string;
+	readonly rewrite: (record: TNode) => TNode;
+	readonly named: TRecordUpdate["named"];
+};
 
 /** An update with the label of its type, the digest of the shape it reads, and the field that names its records. */
 type TReadingUpdate = TRecordUpdate & { readonly label: string; readonly reads: string; readonly id: string };
@@ -44,7 +53,7 @@ function signedDocumentOf({ topology }: TStoredDeclaration, id: string, record: 
 	if (!isPersisted(topology)) return undefined;
 	const signed = contentFieldsOf(topology.properties).filter(({ kind }) => kind === SIGNED_BODY_KIND);
 	if (signed.length === 0) return undefined;
-	const body = bodyIdOf(id, SIGNED_BODY_KIND, signed);
+	const body = bodyIdOf({ label: topology.persistedAs, id }, SIGNED_BODY_KIND);
 	const linked = [record[HAS_BODY_EDGE]].flat();
 	const written = [
 		...signed.map(({ field }) => record[field]),
@@ -72,10 +81,16 @@ function namesLinked({ topology }: TStoredDeclaration, record: TNode, rel: strin
 	return names.length === 0 ? undefined : names.join(", ");
 }
 
-/** Refuses a held record that doesn't fit the shape a declaration states. Its edges aren't fields of its schema, so they aren't compared. */
+/** Refuses a held record that doesn't fit the shape a declaration states. An edge that the schema has a field for is compared as the ids it reaches, and no other edge is compared. */
 export function assertFits({ topology, schema }: TStoredDeclaration, record: TNode): void {
 	if (!isPersisted(topology)) return;
-	const fields = Object.entries(record).filter(([field, value]) => value !== undefined && field !== NODE_KEY.type && field !== NODE_KEY.id && referencedNames(value).length === 0);
+	const shape = unwrapToShape(schema);
+	const stated = Object.entries(record).filter(([field, value]) => value !== undefined && field !== NODE_KEY.type && field !== NODE_KEY.id);
+	const fields = stated.flatMap(([field, value]): [string, unknown][] => {
+		const [ids, declared] = [referencedIds(value), shape?.[field]];
+		if (ids.length === 0) return [[field, value]];
+		return declared === undefined ? [] : [[field, zodTypeLabel(unwrap(declared).inner) === "array" ? ids : ids[0]]];
+	});
 	parsedRecord(storedFieldsOf(schema, contentFieldsOf(topology.properties), topology.persistedAs), topology.persistedAs, Object.fromEntries(fields), false);
 }
 
@@ -122,7 +137,12 @@ export class UpdatePlan {
 		const updates = reshaped.map(({ label, digest, run }) => ({ label, update: this.#updateOf(label, run === undefined ? digest : run.from) }));
 		const missing = updates.flatMap(({ label, update }) => (update === undefined ? [label] : []));
 		if (missing.length > 0) throw new Error(noUpdateRefusal(missing));
-		return updates.flatMap(({ update }) => (update === undefined ? [] : [update]));
+		const place = ({ label }: TTypeUpdate) => this.#updates.findIndex((update) => update.label === label);
+		// A record is named before the update of a type whose records own it or link it, which compares the names that they state and can make its own ids of them. Of the types that take new
+		// ids, a module states the update of a linked type first.
+		return updates
+			.flatMap(({ update }) => (update === undefined ? [] : [update]))
+			.sort((a, b) => Number(b.named !== undefined) - Number(a.named !== undefined) || place(a) - place(b));
 	}
 
 	/** Returns the update of the type `label` from the shape `from`, or undefined where no update leads from it. */
@@ -136,6 +156,8 @@ export class UpdatePlan {
 		const renamed = chain.find(({ id }) => id !== declared.id);
 		if (renamed !== undefined) throw new Error(otherIdFieldRefusal(label, renamed.id, declared.id));
 		const rewrite = (record: TNode) => chain.reduce((each, update, at) => updated(update, chain[at + 1]?.from ?? declared, each), record);
-		return { label, from, to, outcome: chain.map(({ outcome }) => outcome).join(", then "), rewrite };
+		const naming = chain.flatMap(({ named }) => (named === undefined ? [] : [named]));
+		const named = (record: TNode, owner: TRecordName | undefined) => String(naming.reduce((each, name) => ({ ...each, [declared.id]: name(each, owner) }), record)[declared.id]);
+		return { label, id: declared.id, from, to, outcome: chain.map(({ outcome }) => outcome).join(", then "), rewrite, named: naming.length === 0 ? undefined : named };
 	}
 }

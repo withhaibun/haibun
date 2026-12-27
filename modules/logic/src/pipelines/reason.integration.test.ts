@@ -2,6 +2,7 @@
  * Reasoning over the store: a rule closes over a type that declares its graph complete, refuses to close over an open one,
  * reads an open fact through the read built-in, and sessions that start together run one after the other.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -28,6 +29,7 @@ const typeOf = (persistedAs: string, complete: boolean) =>
 		description: persistedAs,
 		topology: {
 			persistedAs,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: Access.private,
 			...(complete ? { complete } : {}),

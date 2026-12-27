@@ -24,7 +24,7 @@ import { ShownNameSchema } from "../../../domains/schemas.js";
 import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
 import { DECLARATION_SAID, SHU_TAG, STEP_DOMAINS_SAID } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
-import { html, nothing, type TemplateResult } from "lit";
+import { html, type TemplateResult } from "lit";
 import { SHOW_CONTROLS_FIELD, type TLinkedData } from "../../components/shu-element.js";
 import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
@@ -145,14 +145,14 @@ const BROWSER_CSS = `
 /** The markup of a type's declaration. */
 const declarationTpl = ({
 	idField,
-	keys,
+	identity,
 	accessLevels,
 	properties,
 	edges,
 }: TTypeDeclaration): TemplateResult => html`<div class="declaration-view" data-concern=${SHU_CONCERNS["class-browser-declaration"]}>
 	<dl>
 		<dt>id</dt><dd>${idField}</dd>
-		${keys === undefined ? nothing : html`<dt>keys</dt><dd>${keys}</dd>`}
+		<dt>identified by</dt><dd>${identity}</dd>
 		<dt>access levels</dt><dd>${accessLevels.join(", ")}</dd>
 	</dl>
 	<h3>Properties (${properties.length})</h3>

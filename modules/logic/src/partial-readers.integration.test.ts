@@ -2,6 +2,7 @@
  * What a caller that doesn't read every record can prove of the records it reads. A record it can't read could make a statement that none makes true hold, and one that each
  * record holds fail, so for it such a statement is unknown, in the same words whether or not there is such a record. A statement that a record it reads decides has its verdict.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
@@ -37,7 +38,7 @@ class MarkStepper extends AStepper implements IHasCycles {
 					selectors: ["mark"],
 					schema: MarkSchema,
 					description: "A mark.",
-					topology: { persistedAs: MARK, id: "id", accessLevel: [Access.private, Access.public], properties: { id: "identifier" } },
+					topology: { persistedAs: MARK, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: "identifier" } },
 				}),
 				declareDomain({ selectors: [MARK_LIST], schema: MarkListSchema, list: listOf(MarkListSchema, "marks"), description: "Marks." }),
 			],

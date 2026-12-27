@@ -4,7 +4,7 @@
  * restricted of the level the store held the part at and the level the write gives it, so an edit that opens a record doesn't open its earlier text. `RecordChanges` applies them to
  * every write, so each path that edits a record, a step's, a page's call's and an inbound activity's, is stamped, kept and refused alike.
  */
-import { contentAddress } from "../../domains/content-address.js";
+import { idFromRecord } from "./record-id.js";
 import { LinkRelations, moreRestricted, REVISION_LABEL } from "../../domains/resources.js";
 import type { TRecordName } from "../domains/unit.js";
 import { EDGE_TARGET } from "./edge-declarations.js";
@@ -20,7 +20,7 @@ export const UNEDITED_FIELDS: ReadonlySet<string> = new Set([UPDATED, LinkRelati
 /** The id of the Revision of a part's earlier fields, `held` until the edit at the time `at`: the content address of the part's name, the
  *  time and the canonical fields, so the id doesn't depend on the fields' order, and a part whose fields return to an earlier state has a
  *  Revision of each. */
-export const revisionIdOf = (part: TRecordName, held: Readonly<Record<string, unknown>>, at: string): string => contentAddress(REVISION_LABEL, [part.label, part.id, at, held]);
+export const revisionIdOf = (part: TRecordName, held: Readonly<Record<string, unknown>>, at: string): string => idFromRecord(REVISION_LABEL, part, at, held);
 
 /** The Revision of a part's earlier fields, read no more widely than they were, nor than the part is once it is written. */
 export const revisionOf = ({ label, id, fields }: TPart, held: Pick<THeldContent, "fields" | "level">, at: string): TPart => ({

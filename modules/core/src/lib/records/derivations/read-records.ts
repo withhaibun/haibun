@@ -66,6 +66,7 @@ import {
 	hostOnlyFieldsOf,
 	edgeRanges,
 	LinkRelations,
+	PROVENANCE_RELS,
 	isPersisted,
 	sortFieldOf,
 	topologyEdges,
@@ -74,7 +75,7 @@ import {
 	type TOfferedCall,
 	waypointInputOf,
 	isWaypointOffer,
-	type TRecordKey,
+	type TRecordIdentity,
 	type TRegisteredDomain,
 	declaredEdgeRel,
 } from "../../domains/resources.js";
@@ -131,8 +132,8 @@ export type TReadDeclaration = {
 	concern: TCardConcern;
 	/** Each text field the type indexes by its digest, with the field that holds the digest. */
 	digests?: Readonly<Record<string, string>>;
-	/** The keys a record's id is derived from, where the type declares them. */
-	keys?: readonly TRecordKey[];
+	/** What identifies a record of the type. */
+	identity: TRecordIdentity;
 	/** The fields and edges that state the claim a record of the type makes, where the type declares one. */
 	claim?: { readonly key: readonly string[] };
 	/** The content fields the type declares, where it declares one. */
@@ -246,7 +247,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 	const declarationOf = (label: string): TReadDeclaration | undefined => {
 		const domain = persistedDomainOf(domains, label);
 		if (!domain) return undefined;
-		const { id, heldBy, digests, keys, claim, links, observesActuality, keepsRevisions, writtenOnce, nameFrom, standardContexts = [] } = domain.topology;
+		const { id, heldBy, digests, identity, claim, links, observesActuality, keepsRevisions, writtenOnce, nameFrom, standardContexts = [] } = domain.topology;
 		const writer = recordWriterOf(domain.topology);
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
@@ -283,7 +284,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			rels,
 			...(unique.length > 0 ? { unique } : {}),
 			...(digests === undefined ? {} : { digests }),
-			...(keys === undefined ? {} : { keys }),
+			identity,
 			...(claim === undefined ? {} : { claim }),
 			...(contents.length === 0 ? {} : { contents }),
 			...(hostOnly.length === 0 ? {} : { hostOnly }),
@@ -303,7 +304,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 	};
 	const declarations: TReadDeclarations = {
 		types: unique(persisted.map(({ topology }) => topology.persistedAs)),
-		relations: unique(persisted.flatMap(({ topology }) => (topology.edges === undefined ? [] : Object.keys(topology.edges)))),
+		relations: unique([...PROVENANCE_RELS, ...persisted.flatMap(({ topology }) => (topology.edges === undefined ? [] : Object.keys(topology.edges)))]),
 		idOf: ({ label, id }) => recordIri(label, id),
 		of(label) {
 			if (!derived.has(label)) derived.set(label, declarationOf(label));
@@ -337,6 +338,7 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 		const rels = withUniversalLabel(Object.fromEntries(Object.entries(concern.properties).map(([field, prop]) => [field, prop.rel])));
 		return {
 			id: concern.idField,
+			identity: concern.identity,
 			surface: { label, properties, references, rels: classified },
 			defaultSort: concern.defaultOrder.field,
 			created: createdIn(rels),
@@ -350,7 +352,7 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 	};
 	return {
 		types: unique(concerns.map(({ label }) => label)),
-		relations: unique(concerns.flatMap(({ edges }) => Object.keys(edges))),
+		relations: unique([...PROVENANCE_RELS, ...concerns.flatMap(({ edges }) => Object.keys(edges))]),
 		idOf: servedIdOf,
 		of(label) {
 			if (!derived.has(label)) derived.set(label, declarationOf(label));

@@ -9,6 +9,7 @@
  * passage still resolves, and reads the statements made with a predicate.
  */
 import { MODIFIER_USE, withModifiers } from "../lib/domains/modifiers.js";
+import { PART_UPDATES } from "../lib/records/domains/queue-updates.js";
 import { callLevelOf } from "../lib/domains/capability-context.js";
 import { NOTE_LEVELS } from "../lib/domains/note-domain.js";
 import { RDF_STATEMENT } from "../lib/domains/vocabularies.js";
@@ -170,7 +171,7 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 	afterStep: () => stepper.requiredGate(),
 	getConcerns: () => ({
 		phrases: RESOURCES_PHRASES,
-		updates: NOTE_UPDATES,
+		updates: [...NOTE_UPDATES, ...PART_UPDATES],
 		domains: [
 			bodyDomainDefinition,
 			revisionDomainDefinition,

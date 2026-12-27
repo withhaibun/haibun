@@ -4,6 +4,7 @@
  * by one whose proof states a private read. The formats the instance's read declares beside JSON-LD are the deployment's own, so what is
  * read here is JSON-LD, its plain JSON and HTML.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod";
 import Haibun, { SOURCES_LEVEL } from "@haibun/core/steps/haibun-stepper.js";
@@ -83,6 +84,7 @@ const letter = (persistedAs: string, content: { method: string; param: string } 
 		description: `A ${persistedAs} a test serves`,
 		topology: {
 			persistedAs,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: [Access.private, Access.public],
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, summary: LinkRelations.TAG.rel, site: LinkRelations.URL.rel },

@@ -57,7 +57,7 @@ const DECLARED = Object.fromEntries([
 const READ_AT = "2026-07-01T00:00:00.000Z";
 const REPORT_BODY = "A report shall be signed. It holds a clause, and then a later clause.";
 /** The Body that holds the text of the report `id`. */
-const reportBody = (id: string): string => bodyIdOf(id, DEFAULT_BODY_KIND, [REPORT_TEXT]);
+const reportBody = (id: string): string => bodyIdOf({ label: REPORT, id }, DEFAULT_BODY_KIND);
 const vocab: TLinkVocabulary = {
 	relRange: (rel) => Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range,
 	isType: (name) => TYPES.has(name),
@@ -169,10 +169,10 @@ describe("a note's own links", () => {
 });
 
 describe("a Note's Body", () => {
-	it("is named by the rule that names a record's Body from its declaration", async () => {
+	it("is named from the Note's type and id", async () => {
 		const store = storeDeclaring(DECLARED, TEST_LEVELS);
 		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", at: READ_AT, accessLevel: Access.private }, "A *note*.");
-		const bodyId = `body-${noteId}-${DEFAULT_BODY_KIND}-text-markdown`;
+		const bodyId = bodyIdOf({ label: NOTE_LABEL, id: noteId }, DEFAULT_BODY_KIND);
 		expect(await edgesOf(store, noteId, LinkRelations.HAS_BODY.rel)).toEqual([bodyId]);
 		expect(await recordOf(store, BODY_LABEL, bodyId, AccessQuery.all)).toMatchObject({ content: "A *note*.", mediaType: MEDIA_TYPE.markdown });
 	});

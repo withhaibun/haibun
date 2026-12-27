@@ -2,6 +2,7 @@
  * The dependency relations come from the declarations, an invalidation's children state their levels and refuse past their bounds, and a
  * write makes due only the standing queries whose level reads it.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { moreRestricted } from "../../domains/access-levels.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -54,7 +55,7 @@ const PAGE_DOMAIN = declareDomain({
 	selectors: ["page"],
 	schema: PersistedVertexSchema.extend({ id: z.string() }),
 	description: "A page a summary is derived from.",
-	topology: { persistedAs: PAGE, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel } },
+	topology: { persistedAs: PAGE, identity: MADE_HERE, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel } },
 });
 const SUMMARY_DOMAIN = declareDomain({
 	selectors: ["summary"],
@@ -62,6 +63,7 @@ const SUMMARY_DOMAIN = declareDomain({
 	description: "A summary derived from a page, through an edge whose key isn't its relation's.",
 	topology: {
 		persistedAs: SUMMARY,
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: [Access.private, Access.public],
 		properties: { id: LinkRelations.IDENTIFIER.rel },

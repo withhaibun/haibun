@@ -1,3 +1,4 @@
+import { MADE_HERE } from "./record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { resolveOrigin } from "../adapters/source-files.js";
@@ -30,6 +31,7 @@ const [PERMIT, KEY, CLASSES] = ["Permit", "permit", "https://classes.example/ns#
 const topologyOf = (declared: { iri: string; vocab?: string }) =>
 	({
 		persistedAs: PERMIT,
+		identity: MADE_HERE,
 		type: "prov:Entity",
 		accessLevel: Access.private,
 		id: "id",

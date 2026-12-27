@@ -3,6 +3,7 @@
  * the processed served context, so a text field's value that has an IRI's form is a literal, a value of a field whose values are
  * IRIs or a vocabulary's terms is a named node, and a term a standard context defines states the standard's IRI and kind.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -51,6 +52,7 @@ const kindsDomain = declareDomain({
 	description: "A record with a field of each kind of term",
 	topology: {
 		persistedAs: KINDS,
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: Access.private,
 		standardContexts: [STANDARD_CONTEXT],

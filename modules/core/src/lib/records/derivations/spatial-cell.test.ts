@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { enforcedRelationsOf } from "../../domains/link-relations.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -62,6 +63,7 @@ describe("spatial-cell", () => {
 					description: "A record declaring mapped property coordinates and a renamed location edge",
 					topology: {
 						persistedAs: "EventVenue",
+						identity: MADE_HERE,
 						id: "id",
 						accessLevel: ACCESS_BROADEST_FIRST,
 						properties: {
@@ -134,6 +136,7 @@ describe("spatial-cell", () => {
 							description: "A record whose coordinate is declared as a plain value",
 							topology: {
 								persistedAs: "HiddenPlace",
+								identity: MADE_HERE,
 								id: "id",
 								accessLevel: ACCESS_BROADEST_FIRST,
 								properties: { id: LinkRelations.IDENTIFIER.rel, north, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
@@ -176,6 +179,7 @@ describe("spatial-cell", () => {
 			description: "Declares only latitude",
 			topology: {
 				persistedAs: "HalfLat",
+				identity: MADE_HERE,
 				id: "id",
 				accessLevel: ACCESS_BROADEST_FIRST,
 				properties: { id: LinkRelations.IDENTIFIER.rel, lat: LinkRelations.LATITUDE.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
@@ -188,6 +192,7 @@ describe("spatial-cell", () => {
 			description: "Declares only longitude",
 			topology: {
 				persistedAs: "HalfLon",
+				identity: MADE_HERE,
 				id: "id",
 				accessLevel: ACCESS_BROADEST_FIRST,
 				properties: { id: LinkRelations.IDENTIFIER.rel, lon: LinkRelations.LONGITUDE.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },

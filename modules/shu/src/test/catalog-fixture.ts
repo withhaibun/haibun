@@ -2,6 +2,7 @@
  * A catalog a test declares: a compact spec of types, their fields by relation, their edges and their declarations, built
  * into the concern catalog a site returns, and declared as the page's step registry, as a read of actuality's steps holds it.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { DEFAULT_SORT_ORDER, edgeReach, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TOfferedCall } from "@haibun/core/lib/domains/index-view.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
@@ -64,7 +65,7 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			domainKey: label,
 			label,
 			idField: spec.idFields?.[label] ?? "id",
-			keys: [],
+			identity: MADE_HERE,
 			asType: spec.classIris?.[label],
 			subClassOf: spec.subClassOf?.[label] ?? [],
 			jsonSchema: {},

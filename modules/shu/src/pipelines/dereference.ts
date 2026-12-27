@@ -3,6 +3,7 @@
  * the call that reads the record at the other end of each edge. haibun's read and a deployment's read of its own store both make it, so a
  * record states the same links, the same refusal and the same JSON-LD document whichever serves it.
  */
+import { derivingForms, selfNamedFields } from "@haibun/core/lib/domains/record-identity.js";
 import {
 	AccessQuery,
 	HELD_BY,
@@ -27,7 +28,7 @@ import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/indi
 import type { Representations } from "@haibun/core/lib/records/domains/representations.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { withReadStates } from "@haibun/core/lib/records/pipelines/read-states.js";
-import { recordWithEdges, type TRecordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { recordWithEdges, renamedOf, type TRecordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { readReferenceNaming } from "@haibun/core/lib/records/pipelines/reference-naming.js";
 import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import { MODIFIER } from "@haibun/core/lib/domains/modifiers.js";
@@ -65,9 +66,9 @@ const collectionLinkBy = (method: string, label: string): TCallLink => ({ method
 
 /** Returns what a link that names a record of a type by its id states of the record: its id, and each field the type declares its id the value of, as a
  *  person's mailbox is. Undefined where the id may be a digest of other fields, which the link doesn't state. */
-function statedByLink({ id: idField, keys = [] }: Pick<THypermediaTopology, "id" | "keys">, id: string): Record<string, string> | undefined {
-	const fields = keys.flatMap((key) => ("inverseFunctional" in key ? [key.inverseFunctional] : []));
-	return fields.length < keys.length ? undefined : Object.fromEntries([idField, ...fields].map((field) => [field, id]));
+function statedByLink({ id: idField, identity }: Pick<THypermediaTopology, "id" | "identity">, id: string): Record<string, string> | undefined {
+	const fields = selfNamedFields(identity);
+	return fields.length < derivingForms(identity).length ? undefined : Object.fromEntries([idField, ...fields].map((field) => [field, id]));
 }
 
 /** Returns the refusal of a read of a record the store doesn't hold: an id that is a record's `@id` names the short id, and another id
@@ -95,12 +96,16 @@ async function unread(ports: TTaskStatesPorts, { label, id }: TRecordName, creat
 export const unreadResult = (refusal: TCausedRefusal): TActionResult => (refusal.refused.cause === REFUSAL_CAUSE.unheld ? refutedResult : refusedResult)(refusal);
 
 /** Reads the named record with its edges at each level its call reads, and returns it with what it offers its reader, the terms of its
- *  context under `haibunNs`, or the refusal of a record the read didn't find. */
+ *  context under `haibunNs`, or the refusal of a record the read didn't find. An id
+ *  that the record had before an update named it anew reads the record. */
 export async function dereference(ports: TTaskStatesPorts, record: TRecordName, calls: TRecordCalls, haibunNs: string): Promise<TDereferenced | TCausedRefusal> {
 	const { store, domains } = ports;
 	const { label, id } = record;
 	const held = await recordWithEdges(store, label, id, AccessQuery.all);
-	if (held === undefined) return await unread(ports, record, calls.create);
+	if (held === undefined) {
+		const renamed = await renamedOf(store, record, AccessQuery.all);
+		return renamed === undefined ? await unread(ports, record, calls.create) : await dereference(ports, renamed, calls, haibunNs);
+	}
 	const read = await withReadStates(ports, record, held);
 	const projected = read.vertex;
 	const topology = persistedDomainOf(domains, label)?.topology;

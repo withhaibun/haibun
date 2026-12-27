@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { ACTION_BEGIN, callFailed } from "../domains/rpc-wire.js";
 import { hostHandshake } from "../../test/rpc-answer.js";
 import { describe, expect, it } from "vitest";
@@ -40,6 +41,7 @@ const WIDGET = {
 	...openWorld(z.object({ id: z.string(), generatedAtTime: GeneratedAtTimeTextSchema, name: z.string(), colour: z.string().optional() }), ["name"]),
 	topology: {
 		persistedAs: "Widget",
+		identity: MADE_HERE,
 		accessLevel: Access.private,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel, colour: LinkRelations.TAG.rel },

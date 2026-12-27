@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
@@ -17,6 +18,7 @@ const retainedDefinition = declareDomain({
 	description: "A delivery that a store keeps by its status",
 	topology: {
 		persistedAs: "Delivery",
+		identity: MADE_HERE,
 		accessLevel: Access.private,
 		id: "id",
 		properties: {

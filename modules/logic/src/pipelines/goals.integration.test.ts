@@ -3,6 +3,7 @@
  * and states the gap of a goal that a step the caller may call doesn't return or that its own proof takes again, which leaves it
  * unknown. The step graph's lint reads the same signatures.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -47,7 +48,7 @@ const thing = (selector: string) =>
 		selectors: [selector],
 		schema: z.unknown(),
 		description: selector,
-		topology: { persistedAs: selector, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs: selector, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
 	});
 
 /** A composite that steps don't return: its required field ranges over orders, and its optional note is its caller's. */

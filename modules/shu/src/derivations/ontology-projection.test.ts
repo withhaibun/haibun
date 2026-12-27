@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { ORIGIN_IN } from "@haibun/core/lib/domains/declared-at.js";
 import { pruneOntologyToUse, withOntologySchema, scopeSchemaToType, isSchemaType, propertyVocabulary, isHaibunTerm } from "./ontology-projection.js";
 import { categoryOf, ontologyToQuads, typesDeclaringRel } from "@haibun/core/lib/records/derivations/ontology.js";
@@ -84,6 +85,7 @@ describe("ontologyToQuads: the schema rendered as a graph", () => {
 		const domains = {
 			w: {
 				topology: {
+					identity: MADE_HERE,
 					persistedAs: "Widget",
 					id: "id",
 					properties: { id: LinkRelations.IDENTIFIER.rel },
@@ -227,7 +229,7 @@ describe("propertyVocabulary: a property's provenance from its IRI", () => {
 
 const catDomain = (persistedAs: string, subClassOf?: string): TRegisteredDomain =>
 	({
-		topology: { persistedAs, type: `ex:${persistedAs}`, ...(subClassOf ? { subClassOf } : {}), id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs, identity: MADE_HERE, type: `ex:${persistedAs}`, ...(subClassOf ? { subClassOf } : {}), id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 		schema: { parse: (v: unknown) => v },
 		origin: ORIGIN,
 	}) as unknown as TRegisteredDomain;

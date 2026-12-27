@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
 import { Access, AccessQuery, ACTOR_BY_CALLER, LinkRelations, PersistedVertexSchema, type THypermediaTopology } from "../../domains/resources.js";
@@ -63,6 +64,7 @@ describe("the card of a record core's store holds", () => {
 			schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), ...(named ? { name: z.string() } : {}) }),
 			topology: {
 				persistedAs,
+				identity: MADE_HERE,
 				accessLevel: Access.public,
 				id: "id",
 				properties: { id: IDENTIFIER.rel, generatedAtTime: GENERATED_AT_TIME.rel, ...(named ? { name: NAME.rel } : {}) },

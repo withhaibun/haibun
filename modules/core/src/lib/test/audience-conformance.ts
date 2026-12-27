@@ -12,6 +12,7 @@
  * And it specifies that no read of the store states that the store holds a record its caller doesn't read. Each read of the store's port has an
  * entry in one of two tables, `READS_AT` and `READS`, so the suite doesn't compile where the port gains a read that neither states.
  */
+import { MADE_HERE } from "../domains/record-identity.js";
 import { isDeepStrictEqual } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -35,6 +36,7 @@ import {
 	type AccessQueryLevel,
 } from "../domains/resources.js";
 import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
+import { bodyIdOf, DEFAULT_BODY_KIND } from "../records/derivations/bodies.js";
 import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, readAction, widenedInAudience } from "../domains/actions.js";
@@ -73,6 +75,7 @@ const ledgerDefinition: TDomainDefinition = declareDomain({
 	description: "A record kept outside every audience",
 	topology: {
 		persistedAs: LEDGER,
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: ACCESS_BROADEST_FIRST,
 		properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
@@ -89,6 +92,7 @@ const markDefinition: TDomainDefinition = declareDomain({
 	description: "A record that states who made it",
 	topology: {
 		persistedAs: MARK,
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: ACCESS_BROADEST_FIRST,
 		properties: { id: LinkRelations.IDENTIFIER.rel },
@@ -344,13 +348,10 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 		it("refuses a Note posted in another audience, and an owning edge to a Body outside its audience", async () => {
 			const { store, ids } = await held();
 			await expect(callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.private, OTHER, {})))).rejects.toThrow(writeOnlyToAudience(CIRCLE));
-			const [elsewhere] = (await callingAs(undefined, () => readUpTo(store, { accessLevel: AccessQuery.all, label: BODY_LABEL }, MAX_PAGE_ROWS))).filter((body) =>
-				String(body.id).includes(ids.inOther),
-			);
-			if (elsewhere === undefined) throw new Error("the store holds the Body of the Note in another group");
+			const elsewhere = bodyIdOf({ label: NOTE_LABEL, id: ids.inOther }, DEFAULT_BODY_KIND);
 			await expect(
-				callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.private, CIRCLE, { [HAS_BODY_EDGE]: referenceTo(BODY_LABEL, String(elsewhere.id)) }))),
-			).rejects.toThrow(outsideAudience(BODY_LABEL, String(elsewhere.id), CIRCLE));
+				callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.private, CIRCLE, { [HAS_BODY_EDGE]: referenceTo(BODY_LABEL, elsewhere) }))),
+			).rejects.toThrow(outsideAudience(BODY_LABEL, elsewhere, CIRCLE));
 			expect(await privateBodies(store, CIRCLE), "the private Bodies the audience reads after the refusals").toHaveLength(1);
 		});
 

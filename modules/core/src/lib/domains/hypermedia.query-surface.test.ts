@@ -6,6 +6,7 @@
  * field doesn't return a match for that field. It doesn't state that it skipped the field. querySurface computes the
  * primitive that reaches each property from the type's declaration.
  */
+import { MADE_HERE } from "./record-identity.js";
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { Access, LinkRelations, type THypermediaTopology } from "./resources.js";
@@ -15,6 +16,7 @@ import { undeclaredEdgeRefusal } from "./query-surface.js";
 const MessageSchema = z.object({ messageId: z.string(), subject: z.string(), folder: z.string(), unread: z.boolean(), generatedAtTime: z.date() });
 const topology: THypermediaTopology = {
 	persistedAs: "Message",
+	identity: MADE_HERE,
 	accessLevel: Access.private,
 	id: "messageId",
 	properties: {

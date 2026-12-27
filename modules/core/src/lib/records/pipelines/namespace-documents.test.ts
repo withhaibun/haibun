@@ -1,5 +1,6 @@
 /** The documents of the haibun namespace: what each states is what a processor of the served context reads, each term a document names has one, and
  *  what is held for the names an instance is reached at is bounded. */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { Quad } from "@rdfjs/types";
@@ -26,6 +27,7 @@ const AUTHORED = "What a person wrote of a type of their own";
 const schema = PersistedVertexSchema.extend({ id: z.string(), subject: z.string(), generatedAtTime: z.string() });
 const topologyOf = (persistedAs: string) => ({
 	persistedAs,
+	identity: MADE_HERE,
 	type: "as:Note",
 	id: "id",
 	accessLevel: Access.private,

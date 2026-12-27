@@ -1,3 +1,4 @@
+import { MADE_HERE } from "./record-identity.js";
 import { beforeAll, describe, it, expect } from "vitest";
 import { failWithDefaults, getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS, warmSteppers } from "../test/lib.js";
 import { LogicStepper } from "../test/logic-stepper.js";
@@ -135,6 +136,7 @@ describe("a persisted type's level property", () => {
 				description: "A note.",
 				topology: {
 					persistedAs: "Note",
+					identity: MADE_HERE,
 					accessLevel: Access.private,
 					id: "id",
 					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...properties },
@@ -156,6 +158,7 @@ describe("a persisted type's keys", () => {
 			description: "A note.",
 			topology: {
 				persistedAs: "Note",
+				identity: MADE_HERE,
 				accessLevel: Access.private,
 				id: "id",
 				properties: { id: LinkRelations.IDENTIFIER.rel, author: LinkRelations.ATTRIBUTED_TO.rel },
@@ -171,7 +174,13 @@ describe("a persisted type's keys", () => {
 				selectors: ["space"],
 				schema: PersistedVertexSchema.extend({ id: z.string(), directory }),
 				description: "A space.",
-				topology: { persistedAs: "Space", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, directory: LinkRelations.HOST_PATH.rel } },
+				topology: {
+					persistedAs: "Space",
+					identity: MADE_HERE,
+					accessLevel: Access.private,
+					id: "id",
+					properties: { id: LinkRelations.IDENTIFIER.rel, directory: LinkRelations.HOST_PATH.rel },
+				},
 			});
 		expect(() => toRegisteredDomain(placed(z.string()), resolveOrigin)).toThrow(hostOnlyRequiredRefusal("Space", ["directory"]));
 		expect(() => toRegisteredDomain(placed(z.string().optional()), resolveOrigin)).not.toThrow();
@@ -183,7 +192,7 @@ describe("a persisted type's keys", () => {
 				selectors: ["permit"],
 				schema: PersistedVertexSchema.extend({ id: z.string(), allows: z.string() }),
 				description: "A permit.",
-				topology: { persistedAs: "Permit", accessLevel: Access.private, writtenByEngine, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, allows } },
+				topology: { persistedAs: "Permit", identity: MADE_HERE, accessLevel: Access.private, writtenByEngine, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, allows } },
 			});
 		for (const { rel } of [LinkRelations.ALLOWED_ACTION, LinkRelations.REVOKED]) {
 			expect(() => toRegisteredDomain(permit(rel), resolveOrigin), rel).toThrow(openAuthorityRefusal("Permit", ["allows"]));
@@ -199,7 +208,7 @@ describe("a persisted type's outside identities", () => {
 			selectors: ["memo"],
 			schema,
 			description: "A memo.",
-			topology: { persistedAs: "Memo", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, ...properties } },
+			topology: { persistedAs: "Memo", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, ...properties } },
 		});
 	const SAME_AS = { sameAs: LinkRelations.SAME_AS.rel };
 
@@ -251,7 +260,7 @@ describe("a reference to a record of a type", () => {
 					selectors: [RECIPE],
 					schema: z.object({ id: z.string() }),
 					description: "a recipe",
-					topology: { persistedAs: "Recipe", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Recipe", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 			],
 		]);
@@ -269,7 +278,7 @@ describe("a reference to a record of a type", () => {
 					selectors: [TICKET],
 					schema: z.object({ id: z.string().regex(/^ticket-/, "isn't a ticket id, which starts with ticket-") }),
 					description: "a ticket",
-					topology: { persistedAs: "Ticket", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Ticket", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 			],
 		]);
@@ -291,7 +300,7 @@ describe("the read declarations of a world's domains", () => {
 					selectors: ["memo"],
 					schema: z.object({ id: z.string() }),
 					description: "a memo",
-					topology: { persistedAs: "Memo", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Memo", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 			],
 		]);

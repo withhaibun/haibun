@@ -1,4 +1,5 @@
 /** A component's calls: what each holds and reads under the delegation the instance recorded to the component, and the declarations the instance refuses. */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { AStepper, declareSteps, type IHasCycles, type IStepperCycles } from "../domains/stepper.js";
@@ -43,7 +44,7 @@ class ComponentStepper extends AStepper implements IHasCycles {
 				declareDomain({
 					selectors: ["notice"],
 					schema: z.object({ id: z.string() }),
-					topology: { persistedAs: NOTICE, id: "id", properties: {}, accessLevel: Access.public },
+					topology: { persistedAs: NOTICE, identity: MADE_HERE, id: "id", properties: {}, accessLevel: Access.public },
 					description: "A notice a component posts",
 				}),
 			],
@@ -169,13 +170,20 @@ class ReaderStepper extends AStepper implements IHasCycles {
 				declareDomain({
 					selectors: ["bulletin"],
 					schema: z.object({ id: z.string() }),
-					topology: { persistedAs: BULLETIN, id: "id", properties: {}, accessLevel: Access.private },
+					topology: { persistedAs: BULLETIN, identity: MADE_HERE, id: "id", properties: {}, accessLevel: Access.private },
 					description: "A bulletin a component reads",
 				}),
 				declareDomain({
 					selectors: ["correction"],
 					schema: z.object({ id: z.string(), corrects: z.string() }),
-					topology: { persistedAs: CORRECTION, id: "id", properties: {}, edges: { corrects: { rel: LinkRelations.TARGET.rel, range: BULLETIN } }, accessLevel: Access.public },
+					topology: {
+						persistedAs: CORRECTION,
+						identity: MADE_HERE,
+						id: "id",
+						properties: {},
+						edges: { corrects: { rel: LinkRelations.TARGET.rel, range: BULLETIN } },
+						accessLevel: Access.public,
+					},
 					description: "A correction of a bulletin",
 				}),
 			],

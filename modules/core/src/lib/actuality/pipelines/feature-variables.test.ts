@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { writeStepRecord } from "../../test/actuality-records.js";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import * as z from "zod";
@@ -524,7 +525,7 @@ describe("FeatureVariables", () => {
 						selectors: [NOTE],
 						schema: z.object({ id: z.string() }),
 						description: "a note",
-						topology: { persistedAs: "Note", accessLevel: Access.private, id: "id", properties: {} },
+						topology: { persistedAs: "Note", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: {} },
 					}),
 				],
 			]);
@@ -595,7 +596,7 @@ describe("FeatureVariables", () => {
 						selectors: ["persisted-note"],
 						schema: z.object({ id: z.string(), kind: z.string().optional() }),
 						description: "a persisted note",
-						topology: { persistedAs: "PersistedNote", accessLevel: Access.public, id: "id", properties: { kind: LinkRelations.NAME.rel } },
+						topology: { persistedAs: "PersistedNote", identity: MADE_HERE, accessLevel: Access.public, id: "id", properties: { kind: LinkRelations.NAME.rel } },
 					}),
 				],
 			]);
@@ -627,7 +628,7 @@ describe("FeatureVariables", () => {
 						selectors: ["paged-note"],
 						schema: z.object({ id: z.string() }),
 						description: "a note past the first page",
-						topology: { persistedAs: PAGED, accessLevel: Access.public, id: "id", properties: {} },
+						topology: { persistedAs: PAGED, identity: MADE_HERE, accessLevel: Access.public, id: "id", properties: {} },
 					}),
 				],
 			]);

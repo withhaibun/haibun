@@ -3,6 +3,7 @@
  * uses, each it defines and each it establishes, which WayfareStepper reads from the feature's resolved steps and writes into the
  * instance's store, and which the Unification view and the chain lint read back.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import * as z from "zod";
 import { WAYPOINT_TERMS } from "../../domains/vocabularies.js";
 import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
@@ -39,6 +40,7 @@ export const featureWaypointsDomainDefinition: TDomainDefinition = declareDomain
 	description: "A feature's relations to its waypoints: the test case of each waypoint it uses, defines and establishes.",
 	topology: {
 		persistedAs: FEATURE_WAYPOINTS_LABEL,
+		identity: MADE_HERE,
 		accessLevel: FEATURE_WAYPOINTS_LEVEL,
 		type: WAYPOINT_TERMS.FeatureWaypoints,
 		id: "id",

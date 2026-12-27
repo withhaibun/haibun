@@ -17,6 +17,7 @@ import {
 	type THypermediaTopology,
 	type TPropertyDef,
 } from "./domain-topology.js";
+import { fieldsOfForm, identitySaid, ITSELF, type TRecordIdentity } from "./record-identity.js";
 import { getRelRange, isHostOnly, LinkRelations, REL_RANGE, servedUnder } from "./link-relations.js";
 import type { TRegisteredDomain } from "./domain-definition.js";
 import { unwrap, unwrapToShape } from "./zod-unwrap.js";
@@ -64,15 +65,21 @@ const heldIn = (def: TPropertyDef): (typeof PROPERTY_HOLDS)[keyof typeof PROPERT
 /** Whether an identifier property names its record by a term of its own, such as an actor's `as:preferredUsername`. */
 const isNamedIdentifier = (def: TPropertyDef): boolean => typeof def === "object" && "iri" in def && def.iri !== undefined;
 
-/** The fields a type's keys read, with its id field. */
-const identifying = ({ id, keys }: THypermediaTopology): ReadonlySet<string> =>
-	new Set([id, ...(keys ?? []).flatMap((key) => ("inverseFunctional" in key ? [key.inverseFunctional] : key.address))]);
+/** The fields that identify a type's records, with its id field. */
+const identifying = ({ id, identity }: THypermediaTopology): ReadonlySet<string> => new Set([id, ...identity.flatMap(fieldsOfForm)]);
+
+/** Returns the form of a type's id. An id made from another record, or from a source and a name, says so, since a reader finds the record by making that id again: a store whose records are named in
+ *  another way has another shape. */
+function idFormOf(identity: TRecordIdentity): string {
+	const found = identity.filter((form) => "part" in form || ("named" in form && form.by !== ITSELF));
+	return found.length === 0 ? FIELD_FORM.id : `${FIELD_FORM.id}: ${identitySaid(found)}`;
+}
 
 /** Returns the form of the property `field`, declared as `def`, or undefined where its relation reaches a resource and the declaration doesn't state
  *  which form its values take. */
 function propertyFormOf({ topology, schema }: TDeclared, field: string, def: TPropertyDef): string | undefined {
 	const [rel, stated] = [relOfProperty(def), unwrapToShape(schema)?.[field]];
-	if (field === topology.id) return FIELD_FORM.id;
+	if (field === topology.id) return idFormOf(topology.identity);
 	if (isHostOnly(rel)) return FIELD_FORM.hostOnly;
 	if (servedUnder(rel) !== undefined) return FIELD_FORM.source;
 	if (contentFieldsOf({ [field]: def }).length > 0) return FIELD_FORM.content;
@@ -103,9 +110,9 @@ export function fieldFormsOf(declared: TDeclared): Record<string, string> {
 export const undecidedFormRefusal = (persistedAs: string, fields: readonly string[]): string =>
 	`the type ${persistedAs} declares ${fields.join(", ")} by a relation that reaches a resource, and doesn't state what each value is. Declare a link to a record as an edge, an address outside the store with holds: "${PROPERTY_HOLDS.address}", an id that has no record, or a record of a type you can't name, with holds: "${PROPERTY_HOLDS.unlinkedId}", a file by sourcePath, and a vocabulary's term with its vocab or by listing the terms in the schema. A type declared by an @context states a link to a record with its range, and an address with "@type": "@id". A type declared in a feature's words states an address with "with ${fields[0]} as address". Neither can state an id without a record, so give such a field a relation that holds text, such as ${LinkRelations.NAME.rel}`;
 
-/** The refusal of properties declared as identifiers that identify nothing: neither the type's id, a field of its keys, nor a name by a term of its own. */
+/** The refusal of properties declared as identifiers that identify nothing: neither the type's id, a field that identifies its records, nor a name by a term of its own. */
 export const strayIdentifierRefusal = (persistedAs: string, fields: readonly string[]): string =>
-	`the type ${persistedAs} declares ${fields.join(", ")} as an identifier, and each is neither its id nor a field of its keys. Declare a link to a record as an edge, a value that queries filter by with the relation ${LinkRelations.CONTEXT.rel}, and a name with the vocabulary's term for it`;
+	`the type ${persistedAs} declares ${fields.join(", ")} as an identifier, and each is neither its id nor a field that identifies its records. Declare a link to a record as an edge, a value that queries filter by with the relation ${LinkRelations.CONTEXT.rel}, and a name with the vocabulary's term for it`;
 
 /** The refusal of fields whose schema takes URLs alone under a relation whose values are text. */
 export const unlinkedUrlRefusal = (persistedAs: string, fields: readonly string[]): string =>

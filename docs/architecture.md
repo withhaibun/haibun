@@ -721,13 +721,24 @@ after years as after a day, and each thing it holds has a bound.
   store counts each removed day by, which are the fields a density groups and filters by, so a rail still marks a day
   whose records are removed. A count is added to and isn't computed again, and it keeps the names its records had: an
   update of a type leaves the counts as they are.
+- **Each type declares what identifies its records.** `identity` is required, and states one or more of four forms, which a
+  store tries in order: `key`, the fields that together identify a record; `made`, an id this instance makes; `named`, a
+  name from outside with the source that states it, and what sets two records of one name apart; and `part`, a part of
+  another record, whose type its id states too. `modules/core/src/lib/records/derivations/record-id.ts` makes every id from them, and no step or
+  import writes an id's text. An id doesn't state a level, a store, a host path or a port. `modules/core/src/lib/test/identity-conformance.ts`
+  runs over every type of a registry and a store: two sources that give one name write two records, in either order.
 - **Records are updated to the shapes their types declare.** Code reads the declared shape alone. A store states the digest
   of the shape of each type's records (`storedShapes`), and `StoreUpdate` compares them as the store opens, before anything
   else reads it. Records of an earlier shape are rewritten through the updates that lead from it (`TRecordUpdate`), which a
-  module states in its `updates` folder and its stepper names in `concerns.updates`. An update keeps each record's type, id
+  module states in its `updates` folder and its stepper names in `concerns.updates`. An update keeps each record's type
   and level, the activities that wrote it, its link to each record it owns, and the document a key signed, which no update
-  can sign again. No update removes a record: a revocation is read from a held record, so a removed one would make what it
-  revoked valid again. Each page of records is one transaction with the update's place, so a process that stops partway
+  can sign again. An update that states a record's id again (`named`) renames it with each link to it, each record that
+  it owns, and each record whose own id reads a link to it. It is refused where another record has the name. The engine
+  states the earlier name as the record's `hbn:wasRenamedFrom`, which no caller writes and no import states, so an earlier
+  address opens the record for a caller that reads the record, and answers as an absent one to any other. A record that several others own is left to none of them, since the store
+  can't state whose text it holds: it stays private, and the update's activity names it and each of its owners. No update
+  removes a record: a revocation is read from a held record, so a removed one would make what it revoked valid again. Each
+  page of records is one transaction with the update's place, so a process that stops partway
   continues from its last page as it next starts. A store that can't be updated is refused before anything in it changes:
   it doesn't state its shapes, or no update leads from one. The record of the update's activity states what was done, how
   many records it updated, its start and its end. An updated record links the activity of each update it passed through

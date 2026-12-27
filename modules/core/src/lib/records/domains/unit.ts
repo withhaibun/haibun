@@ -9,6 +9,7 @@
 import * as z from "zod";
 import { RefusalError, type TCausedRefusal } from "../../domains/refusal-terms.js";
 import { AccessLevelSchema, type AccessLevel } from "../../domains/access-levels.js";
+import { isRecord } from "../../domains/json-text.js";
 
 /** The JSON-LD keywords a node states: the type of its record, and the id of a record a reference names. */
 export const NODE_KEY = { type: "@type", id: "@id" } as const;
@@ -67,6 +68,8 @@ export function recordOfCurie(curie: unknown): TRecordName | undefined {
 
 /** A reference to a record, as an edge of a node holds it: a node that states only its target's typed CURIE. */
 export type TReference = { readonly [NODE_KEY.id]: string };
+/** Returns whether a value is a reference: an object of an `@id` and nothing else. */
+export const isReference = (value: unknown): value is TReference => isRecord(value) && Object.keys(value).length === 1 && typeof value[NODE_KEY.id] === "string";
 
 /** Returns the reference to the `label` record `id`. */
 export const referenceTo = (label: string, id: string): TReference => ({ [NODE_KEY.id]: curieOf({ label, id }) });

@@ -1,4 +1,5 @@
 /** A read of a threaded type in thread order, as the in-memory store reads it: the order the graph store's statement reads. */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { Access, LinkRelations, PersistedVertexSchema, AccessQuery } from "../../domains/resources.js";
@@ -17,6 +18,7 @@ const POST_DOMAIN = declareDomain({
 	description: "A post a test reads in thread order.",
 	topology: {
 		persistedAs: POST,
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: Access.private,
 		defaultSort: "published",
@@ -28,7 +30,7 @@ const ITEM_DOMAIN = declareDomain({
 	selectors: ["item"],
 	schema: PersistedVertexSchema.extend({ id: z.string() }),
 	description: "An item that doesn't thread its records.",
-	topology: { persistedAs: ITEM, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+	topology: { persistedAs: ITEM, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
 });
 /** Each post, when it was published, and the post to which it replies. c1 and c2 reply to each other, a closed cycle. */
 const POSTS: ReadonlyArray<{ id: string; published: number; inReplyTo?: string }> = [

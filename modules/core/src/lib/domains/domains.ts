@@ -808,7 +808,8 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 }
 
 /** Returns the field whose path or web address alone names a record of a type, where the type declares one (`locatingField`). */
-const locatedByOf = ({ keys, properties }: THypermediaTopology): string | undefined => locatingField(keys, (field) => [properties[field] ?? []].flat().map(relOfProperty).at(0));
+const locatedByOf = ({ identity, properties }: THypermediaTopology): string | undefined =>
+	locatingField(identity, (field) => [properties[field] ?? []].flat().map(relOfProperty).at(0));
 
 /** Returns a persisted type as the link grammar reads it: its levels, its id field, and the field or edge each term maps to, by the
  *  term's rel or its IRI. A field the type's properties name maps first, then an edge by its key, its rel or its IRI. */

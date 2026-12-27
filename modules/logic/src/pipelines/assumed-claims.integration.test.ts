@@ -3,6 +3,7 @@
  * subclass of two classes a standard states disjoint is refuted with the axioms, and a record that shares a mailbox with another
  * is that record, with the mailbox in the proof. Dispatch records each claim as an EARL assertion the step made.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -39,7 +40,14 @@ const hybridType = declareDomain({
 	selectors: ["hybrid"],
 	schema: z.object({ id: z.string(), generatedAtTime: GeneratedAtTimeSchema }),
 	description: HYBRID,
-	topology: { persistedAs: HYBRID, subClassOf: [PROV_ACTIVITY, PROV_ENTITY], id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+	topology: {
+		persistedAs: HYBRID,
+		identity: MADE_HERE,
+		subClassOf: [PROV_ACTIVITY, PROV_ENTITY],
+		id: "id",
+		accessLevel: Access.private,
+		properties: { id: LinkRelations.IDENTIFIER.rel },
+	},
 });
 
 /** A type with a mailbox: a Member is a feature's data, and an Observation records what actuality did. */
@@ -50,6 +58,7 @@ const mailboxType = (persistedAs: string, observesActuality?: true) =>
 		description: persistedAs,
 		topology: {
 			persistedAs,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: Access.private,
 			// The mailbox is a column the store compares, so the records that share one are read by its value.
@@ -253,6 +262,7 @@ const WIDGET = {
 	...openWorld(z.object({ id: z.string(), generatedAtTime: GeneratedAtTimeTextSchema, name: z.string(), colour: z.string().optional() }), ["name"]),
 	topology: {
 		persistedAs: "Widget",
+		identity: MADE_HERE,
 		accessLevel: Access.private,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel, colour: LinkRelations.TAG.rel },

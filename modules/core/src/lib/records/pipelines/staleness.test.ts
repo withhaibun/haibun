@@ -4,6 +4,7 @@
  * reads the invalidation that flags a record over the same store. A flagged step cell whose statement is a read is dispatched again and
  * written again, within a bound of dispatches in one tick, and a cell that doesn't hold a statement, as a model's turn, stays flagged.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it, vi } from "vitest";
 import { runEngineWrite } from "../domains/engine-writes.js";
 import * as z from "zod";
@@ -85,7 +86,7 @@ const DOMAINS = [
 		selectors: ["page"],
 		schema: Identified,
 		description: "A page.",
-		topology: { persistedAs: PAGE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: "identifier" } },
+		topology: { persistedAs: PAGE, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: "identifier" } },
 	}),
 	declareDomain({
 		selectors: ["summary"],
@@ -93,6 +94,7 @@ const DOMAINS = [
 		description: "A summary derived from a page.",
 		topology: {
 			persistedAs: SUMMARY,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: [Access.private, Access.public],
 			properties: { id: "identifier" },
@@ -105,6 +107,7 @@ const DOMAINS = [
 		description: "A digest that used a summary, and that a summary of it used in turn.",
 		topology: {
 			persistedAs: DIGEST,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: [Access.private, Access.public],
 			properties: { id: "identifier" },

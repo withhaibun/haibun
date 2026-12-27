@@ -3,6 +3,7 @@
  * whose arguments don't match its relation's arity, a parameter the pattern doesn't name, a field that the declared types don't hold, a
  * change of a relation that statements don't name, and a relation whose sentences don't parse back to their statements' terms.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -35,6 +36,7 @@ const GRANT = declareDomain({
 	description: "A grant a holder acts under",
 	topology: {
 		persistedAs: "Grant",
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: Access.private,
 		properties: { id: LinkRelations.IDENTIFIER.rel },

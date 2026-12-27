@@ -1,3 +1,4 @@
+import { ITSELF } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { catalogOf } from "../../../test/catalog-fixture.js";
@@ -22,8 +23,8 @@ describe("a type's declaration as the type pane lists it", () => {
 		expect(email.edges).toEqual([{ field: "sender", term: "sender", rel: "attributedTo", targets: ["Person"], open: false }]);
 	});
 
-	it("states no keys for a type whose records state their ids, and the fields of each key otherwise", () => {
-		expect(email.keys).toBeUndefined();
-		expect(typeDeclarationOf({ ...personConcern, keys: [{ inverseFunctional: "email" }, { address: ["a", "b"] }] }).keys).toBe("email, or a and b");
+	it("states what identifies a record of the type, in words", () => {
+		expect(email.identity).toBe("an id this instance makes");
+		expect(typeDeclarationOf({ ...personConcern, identity: [{ named: "email", by: ITSELF }, { key: ["a", "b"] }] }).identity).toBe("email, or a and b");
 	});
 });

@@ -1,6 +1,6 @@
 /**
  * A delegation an instance doesn't sign, since the page's key controls its parent, is signed by the page with its key (a delegate remedy):
- * the page signs the remedy's delegation as a child of the remedy's parent, stating the id its record's keys derive, and refuses a parent
+ * the page signs the remedy's delegation as a child of the remedy's parent, stating the id its record's identity gives, and refuses a parent
  * another key controls, naming both keys, without signing.
  */
 import "fake-indexeddb/auto";
@@ -41,7 +41,7 @@ const recordingSigner = () => {
 afterEach(() => forgetPageAuthority());
 
 describe("a delegate remedy's delegation", () => {
-	it("is signed by the page's key as a child of the remedy's parent, stating the id its record's keys derive", async () => {
+	it("is signed by the page's key as a child of the remedy's parent, stating the id its record's identity gives", async () => {
 		const { controller } = await openPageAuthority(() => Promise.resolve({ delegations: [] }), []);
 		const { signer, signed } = recordingSigner();
 		const document = await new PageDelegation(authorityScope(), signer).signRemedied(remedyFor(controller));

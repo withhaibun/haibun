@@ -11,6 +11,7 @@
  */
 
 import * as z from "zod";
+import { IdentityFormSchema, namedByItself } from "./record-identity.js";
 import { ConcernTargetSchema, type TConcernTargetDeclaration } from "./domain-definition.js";
 import { RDFS_CLASS, hbnTerm, RDF_PROPERTY, RDF_TYPE_TERM, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
 import {
@@ -379,17 +380,13 @@ const EdgeConcernSchema = z.object({
 });
 export type TEdgeConcern = z.infer<typeof EdgeConcernSchema>;
 
-/** A key of a type, as its topology declares it: the field whose value alone names the record, or the fields whose values together
- *  derive its address. A create that states a key's fields writes the record under the id the key derives. */
-const RecordKeySchema = z.union([z.object({ inverseFunctional: z.string() }).strict(), z.object({ address: z.array(z.string()) }).strict()]);
-
 /** Complete hypermedia description of a persisted type. */
 const HypermediaConcernSchema = z.object({
 	domainKey: z.string(),
 	label: z.string(),
 	idField: z.string(),
-	/** The keys the type declares (`topology.keys`), none where the record's id is stated. A create that doesn't state the id states a key's fields. */
-	keys: z.array(RecordKeySchema),
+	/** What identifies a record of the type, as its topology declares it. A create that states the fields of a form writes the record under the id they give. */
+	identity: z.tuple([IdentityFormSchema], IdentityFormSchema).readonly(),
 	/** ActivityStreams @type  e.g. "as:Note" */
 	asType: z.string().optional(),
 	/** The classes this type states it is a kind of (`topology.subClassOf`), by which a client finds the type of a contract. */
@@ -568,7 +565,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			domainKey,
 			label,
 			idField: topology.id,
-			keys: topology.keys === undefined ? [] : [...topology.keys],
+			identity: topology.identity,
 			...(topology.type ? { asType: topology.type } : {}),
 			subClassOf: topology.subClassOf === undefined ? [] : [topology.subClassOf].flat(),
 			...(classes === undefined ? {} : { classes }),
@@ -719,6 +716,7 @@ export function hypermediaDomainFromContext(domainName: string, doc: THypermedia
 	);
 	const topology: THypermediaTopology = {
 		persistedAs: domainName,
+		identity: namedByItself(idField),
 		id: idField,
 		accessLevel: doc["@accessLevel"],
 		properties,

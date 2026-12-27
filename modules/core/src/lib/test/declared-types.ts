@@ -2,6 +2,7 @@
  * Read declarations for a test store's own types. A store of quads reads a type's records only where it holds the type's
  * declaration, so a test that writes records of a type it names declares that type here.
  */
+import { MADE_HERE } from "../domains/record-identity.js";
 import * as z from "zod";
 import { querySurface, REACHED_BY, type TCardConcern } from "../domains/hypermedia.js";
 import { QuadStore, newStoreChain } from "../steps/pipelines/quad-store.js";
@@ -17,7 +18,7 @@ import {
 	type TDomainDefinition,
 	type THeldBy,
 	type TOfferedCall,
-	type TRecordKey,
+	type TRecordIdentity,
 	type THypermediaTopology,
 } from "../domains/resources.js";
 import type { TServedWrite } from "../domains/store-protocol.js";
@@ -59,8 +60,8 @@ export type TDeclaredType = {
 	unique?: readonly (readonly string[])[];
 	/** The edges a write reads, where they own, reference or reach one record; else each relation is an edge to a held record. */
 	edges?: Readonly<Record<string, TEdgeDeclaration>>;
-	/** The keys a record's id is derived from, where the type declares them. */
-	keys?: readonly TRecordKey[];
+	/** What identifies a record of the type, its stated id where the test doesn't say. */
+	identity?: TRecordIdentity;
 	/** The content fields the type declares, where it declares one. */
 	contents?: readonly TContentField[];
 	/** Set where the type's records record what actuality did. */
@@ -113,7 +114,7 @@ export function declaredTypes(types: Record<string, TDeclaredType>): TReadDeclar
 				...declared,
 				...(type.schema === undefined ? {} : { schema: type.schema }),
 				...(type.unique === undefined ? {} : { unique: type.unique }),
-				...(type.keys === undefined ? {} : { keys: type.keys }),
+				identity: type.identity ?? MADE_HERE,
 				...(type.contents === undefined ? {} : { contents: type.contents }),
 				...(type.observesActuality === undefined ? {} : { observesActuality: type.observesActuality }),
 				...(type.links === undefined ? {} : { links: type.links }),
@@ -136,7 +137,7 @@ export function declaredTypeOf({ schema, topology }: TDomainDefinition): [string
 			rels,
 			schema,
 			edges: edgeDeclarationsOf(topology.edges),
-			...(topology.keys === undefined ? {} : { keys: topology.keys }),
+			identity: topology.identity,
 			...(contents.length === 0 ? {} : { contents }),
 		},
 	];

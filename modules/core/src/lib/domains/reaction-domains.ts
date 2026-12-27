@@ -8,6 +8,7 @@
  * A reaction made here is named by its object, its actor and what it states beside them, such as an EmojiReact's emoji, so an actor
  * reacts to a record once in each way, and a library waypoint writes it without naming an id.
  */
+import { ITSELF } from "./record-identity.js";
 import * as z from "zod";
 import { AS_ACTIVITY, AS_LIKE, LITEPUB_EMOJI_REACT, NAMESPACE } from "./vocabularies.js";
 import { declareDomain } from "./declared-at.js";
@@ -55,7 +56,7 @@ const reactionDomain = (label: string, noun: TCommonNoun, type: string, schema: 
 			id: "id",
 			accessLevel: ACCESS_BROADEST_FIRST,
 			properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, sameAs: LinkRelations.SAME_AS.rel, ...properties },
-			keys: [{ inverseFunctional: LinkRelations.SAME_AS.rel }, { address: [REACTION_EDGE.object, REACTION_EDGE.actor, ...Object.keys(properties)] }],
+			identity: [{ named: LinkRelations.SAME_AS.rel, by: ITSELF }, { key: [REACTION_EDGE.object, REACTION_EDGE.actor, ...Object.keys(properties)] }],
 			edges: {
 				// The actor: a principal, or another server's actor, whose record the store may not hold, and who alone removes the reaction.
 				[REACTION_EDGE.actor]: { rel: LinkRelations.AS_ACTOR.rel, range: RESOURCE_LABEL, reference: true, functional: true, recallBy: true },

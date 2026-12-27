@@ -5,6 +5,7 @@
  * a server registered from the served concern catalog and doesn't import these definitions, so they are kept in a
  * module of their own that page bundles don't include.
  */
+import { MADE_HERE, PART_OF_RECORD, namedByItself } from "./record-identity.js";
 import * as z from "zod";
 import { HOLDING } from "./holding.js";
 import {
@@ -79,6 +80,7 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 		"A person or service that acts in this system: the author of records, notes and decisions. Each is identified by a DID. A DID is a decentralized identifier: a stable web address of its own (written did:…) that anyone can look up to find the keys with which it signs. A central directory doesn't assign these identities. A published identity is public, and a key that only a private record names is private.",
 	topology: {
 		persistedAs: PRINCIPAL_LABEL,
+		identity: namedByItself("id"),
 		holding: { category: HOLDING.identity, by: "id" },
 		type: SEC_CONTROLLER,
 		// A Principal is the responsible agent every persisted node is attributed to (prov:wasAttributedTo, range
@@ -114,6 +116,7 @@ export const bodyDomainDefinition: TDomainDefinition = declareDomain({
 	description: "The full content of another record, such as a message's text or a document's data. It is stored beside the record, so large content loads only when opened.",
 	topology: {
 		persistedAs: BODY_LABEL,
+		identity: PART_OF_RECORD,
 		plumbing: true,
 		// A Body is held at the level of the record that owns it, which can be any level.
 		accessLevel: ACCESS_BROADEST_FIRST,
@@ -148,6 +151,7 @@ export const textQuoteSelectorDomainDefinition: TDomainDefinition = declareDomai
 	description: "The quoted text that anchors an annotation at one place inside a document, with optional surrounding text that disambiguates the match.",
 	topology: {
 		persistedAs: TEXT_QUOTE_SELECTOR_LABEL,
+		identity: MADE_HERE,
 		plumbing: true,
 		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Note's.
 		accessLevel: ACCESS_BROADEST_FIRST,
@@ -172,6 +176,7 @@ export const fragmentSelectorDomainDefinition: TDomainDefinition = declareDomain
 	description: "The fragment of a document's or media's address that locates a part of it: a PDF's page, a span of audio or video, a region of an image.",
 	topology: {
 		persistedAs: FRAGMENT_SELECTOR_LABEL,
+		identity: MADE_HERE,
 		plumbing: true,
 		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Note's.
 		accessLevel: ACCESS_BROADEST_FIRST,
@@ -193,6 +198,7 @@ export const specificResourceDomainDefinition: TDomainDefinition = declareDomain
 	description: "A place inside a document: the document and the selection that locates the place. A note can point at one passage instead of the whole document.",
 	topology: {
 		persistedAs: SPECIFIC_RESOURCE_LABEL,
+		identity: MADE_HERE,
 		// An anchor and its selector are held at the level of the annotation that writes them, which can be any level, as a Note's.
 		accessLevel: ACCESS_BROADEST_FIRST,
 		type: OA_SPECIFIC_RESOURCE,
@@ -217,6 +223,7 @@ export const readingDomainDefinition: TDomainDefinition = declareDomain({
 	description: "One reading of a text that turned its links into facts. It records the text that was read and the step that read it, so every fact can be traced to its source.",
 	topology: {
 		persistedAs: READING_LABEL,
+		identity: MADE_HERE,
 		displayLabel: LinkRelations.USED.rel,
 		accessLevel: Access.private,
 		instrumentation: true,
@@ -236,6 +243,7 @@ export const revisionDomainDefinition: TDomainDefinition = declareDomain({
 	description: "An earlier state of a record that was edited, stored where the record's type stores its revisions. It links to the record it is an earlier state of.",
 	topology: {
 		persistedAs: REVISION_LABEL,
+		identity: MADE_HERE,
 		displayLabel: LinkRelations.REVISION_OF.rel,
 		// A Revision is written at the level its part was read at, or at the part's new level where fewer readers read it.
 		accessLevel: ACCESS_BROADEST_FIRST,
@@ -265,6 +273,7 @@ export const sceneDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A named way of looking at the graph: which kinds are shown, how they are laid out, and when. It is saved so a reader can reopen it and link it.",
 	topology: {
 		persistedAs: SCENE_LABEL,
+		identity: MADE_HERE,
 		accessLevel: Access.private,
 		id: "id",
 		// Its id is its name.

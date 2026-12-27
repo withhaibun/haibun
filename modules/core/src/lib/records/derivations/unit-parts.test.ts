@@ -1,23 +1,19 @@
+import { derivedId, derivedIdMismatchRefusal, identityMissingRefusal, identityMissingWriteRefusal } from "./record-id.js";
+import { identitySaid, ITSELF, MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { referenceTo, WRITE_VERB } from "../domains/unit.js";
 import { EDGE_TARGET, edgeDeclarationsOf, type TPartDeclaration } from "./edge-declarations.js";
-import { Access, LinkRelations, RESOURCE_LABEL, SEQ_PATH_LABEL, type TRecordKey } from "../../domains/resources.js";
+import { Access, LinkRelations, RESOURCE_LABEL, SEQ_PATH_LABEL, type TRecordIdentity } from "../../domains/resources.js";
 import {
 	changedFields,
 	copiedUnit,
-	derivedId,
-	derivedIdMismatchRefusal,
 	edgeFieldOf,
 	edgeNamedAsTextRefusal,
 	edgesAsNode,
 	embeddedTypeRefusal,
-	keyFieldsMissingRefusal,
-	keyFieldsMissingWriteRefusal,
-	keysNamed,
 	literalsWithRecordsRefusal,
 	namedByFieldRefusal,
-	noKeysRefusal,
 	partDeclarationOf,
 	referenceNotTypedRefusal,
 	undeclaredEdgeRefusal,
@@ -41,6 +37,7 @@ const FOLDER = "Folder";
 const declarations: Record<string, TPartDeclaration> = {
 	[MESSAGE]: partDeclarationOf({
 		id: "id",
+		identity: MADE_HERE,
 		schema: z.object({ id: z.string(), subject: z.string(), from: z.string().optional(), to: z.array(z.string()).optional() }),
 		edges: edgeDeclarationsOf({
 			from: { range: PERSON },
@@ -51,7 +48,7 @@ const declarations: Record<string, TPartDeclaration> = {
 			thread: { range: MESSAGE, reference: true, functional: true },
 		}),
 	}),
-	[BODY]: partDeclarationOf({ id: "id", schema: z.object({ id: z.string(), content: z.string() }), edges: {} }),
+	[BODY]: partDeclarationOf({ id: "id", identity: MADE_HERE, schema: z.object({ id: z.string(), content: z.string() }), edges: {} }),
 };
 const declarationOf = (label: string) => declarations[label];
 
@@ -221,7 +218,7 @@ describe("the parts of a unit", () => {
 			);
 		expect(() => embedding({ "@type": FOLDER, id: "inbox" })).toThrow(embeddedTypeRefusal(MESSAGE, "hasBody", [BODY], FOLDER));
 		expect(embedding({ "@type": BODY, id: "b1", content: "the text" }).parts.map(({ label }) => label)).toEqual([BODY, MESSAGE]);
-		const open = partDeclarationOf({ id: "id", schema: undefined, edges: edgeDeclarationsOf({ holds: { range: RESOURCE_LABEL, owns: true } }) });
+		const open = partDeclarationOf({ id: "id", identity: MADE_HERE, schema: undefined, edges: edgeDeclarationsOf({ holds: { range: RESOURCE_LABEL, owns: true } }) });
 		const held = unitParts(
 			WRITE_VERB.merge,
 			{ accessLevel: Access.private, "@type": "Shelf", id: "s1", holds: { "@type": FOLDER, id: "inbox", accessLevel: Access.private } },
@@ -265,6 +262,7 @@ describe("a text a type indexes by its digest", () => {
 	it("is written with its digest, and a part that doesn't state the text doesn't state a digest", () => {
 		const declared = partDeclarationOf({
 			id: "id",
+			identity: MADE_HERE,
 			schema: z.object({ id: z.string(), line: z.string(), other: z.number().optional() }),
 			edges: {},
 			digests: { line: "lineDigest" },
@@ -279,14 +277,14 @@ describe("a text a type indexes by its digest", () => {
 	});
 });
 
-describe("a record of a type that declares a key", () => {
-	const keyed = (...keys: TRecordKey[]) =>
-		partDeclarationOf({ id: "id", keys, schema: z.object({ id: z.string(), email: z.string(), name: z.string(), updated: z.string().optional() }), edges: {} });
-	const byMailbox = keyed({ inverseFunctional: "email" });
-	const byContent = keyed({ address: ["name", "email"] });
-	const byMailboxOrName = keyed({ inverseFunctional: "email" }, { address: ["name"] });
+describe("a record that its fields identify", () => {
+	const keyed = (...identity: TRecordIdentity) =>
+		partDeclarationOf({ id: "id", identity, schema: z.object({ id: z.string(), email: z.string(), name: z.string(), updated: z.string().optional() }), edges: {} });
+	const byMailbox = keyed({ named: "email", by: ITSELF });
+	const byContent = keyed({ key: ["name", "email"] });
+	const byMailboxOrName = keyed({ named: "email", by: ITSELF }, { key: ["name"] });
 
-	it("is identified by the value of its inverse functional field, or the content address of its key's values", () => {
+	it("is identified by the value of its field that is its own source, or the content address of its key's values", () => {
 		expect(unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, email: "a@example.com", name: "A" }, undefined, () => byMailbox, undefined).record.id).toBe(
 			"a@example.com",
 		);
@@ -300,10 +298,10 @@ describe("a record of a type that declares a key", () => {
 		).toBe("a@example.com");
 	});
 
-	it("is identified by the one record its inverse functional edge names, stated as a reference or as a list of it", () => {
+	it("is identified by the one record its edge that is its own source names, stated as a reference or as a list of it", () => {
 		const byMailboxEdge = partDeclarationOf({
 			id: "id",
-			keys: [{ inverseFunctional: "mailbox" }],
+			identity: [{ named: "mailbox", by: ITSELF }],
 			schema: z.object({ id: z.string() }),
 			edges: edgeDeclarationsOf({ mailbox: { range: MESSAGE, reference: true } }),
 		});
@@ -315,7 +313,7 @@ describe("a record of a type that declares a key", () => {
 		const edited = { accessLevel: Access.private, "@type": PERSON, id: "held", email: "a@example.com", name: "B", updated: "2026-12-25T08:00:00.000Z" };
 		const by = (verb: typeof WRITE_VERB.create | typeof WRITE_VERB.merge, type: TPartDeclaration) => unitParts(verb, edited, undefined, () => type, undefined).record.id;
 		expect(by(WRITE_VERB.create, { ...byContent, keepsRevisions: true })).toBe("held");
-		const refusal = derivedIdMismatchRefusal(PERSON, keysNamed([{ address: ["name", "email"] }]), contentAddress(PERSON, ["B", "a@example.com"]), "held");
+		const refusal = derivedIdMismatchRefusal(PERSON, identitySaid([{ key: ["name", "email"] }]), contentAddress(PERSON, ["B", "a@example.com"]), "held");
 		expect(() => by(WRITE_VERB.merge, { ...byContent, keepsRevisions: true })).toThrow(refusal);
 		expect(() => by(WRITE_VERB.create, byContent), "a type whose records aren't edited").toThrow(refusal);
 	});
@@ -332,7 +330,7 @@ describe("a record of a type that declares a key", () => {
 	it("is identified within the record its key's edge names, by that record's type and id", () => {
 		const bySource = partDeclarationOf({
 			id: "id",
-			keys: [{ address: ["wasDerivedFrom", "name"] }],
+			identity: [{ key: ["wasDerivedFrom", "name"] }],
 			schema: z.object({ id: z.string(), name: z.string() }),
 			edges: edgeDeclarationsOf({ wasDerivedFrom: { range: [MESSAGE, BODY], reference: true } }),
 		});
@@ -347,7 +345,7 @@ describe("a record of a type that declares a key", () => {
 	});
 
 	it("is identified by the step in progress where its key reads the step that generated it, as the store's provenance states it", () => {
-		const byStep = partDeclarationOf({ id: "id", keys: [{ address: ["wasGeneratedBy", "name"] }], schema: z.object({ id: z.string(), name: z.string() }), edges: {} });
+		const byStep = partDeclarationOf({ id: "id", identity: [{ key: ["wasGeneratedBy", "name"] }], schema: z.object({ id: z.string(), name: z.string() }), edges: {} });
 		const written = (step: string | undefined) =>
 			unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, name: "A" }, undefined, () => byStep, step === undefined ? undefined : provenanceBy(() => step))
 				.record.id;
@@ -364,7 +362,7 @@ describe("a record of a type that declares a key", () => {
 		expect(runEngineCopy(stated).record.id, "a copy of a record that states its step is identified by that step").toBe(written("feature.0.1"));
 		expect(refusalOf(stated), "a caller doesn't choose the step its record is identified by").toEqual(fieldRefusal("wasGeneratedBy", WRITER_STATED_ISSUE));
 		expect(() => written(undefined), "in a store that states no provenance").toThrow(
-			keyFieldsMissingWriteRefusal(PERSON, keysNamed([{ address: ["wasGeneratedBy", "name"] }]), "create"),
+			identityMissingWriteRefusal(PERSON, identitySaid([{ key: ["wasGeneratedBy", "name"] }]), "create"),
 		);
 		const updated = unitParts(
 			WRITE_VERB.update,
@@ -381,15 +379,15 @@ describe("a record of a type that declares a key", () => {
 			unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, id: "peer", email: "a@example.com", name: "A" }, undefined, () => byMailbox, undefined),
 		).toThrow(derivedIdMismatchRefusal(PERSON, "email", "a@example.com", "peer"));
 		expect(() => unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, id: "peer", name: "A" }, undefined, () => byMailbox, undefined)).toThrow(
-			keyFieldsMissingWriteRefusal(PERSON, "email", "create"),
+			identityMissingWriteRefusal(PERSON, "email", "create"),
 		);
 		expect(() => unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": PERSON, "@id": "peer", name: "A" }, undefined, () => byMailbox, undefined)).toThrow(
-			keyFieldsMissingWriteRefusal(PERSON, "email", "merge"),
+			identityMissingWriteRefusal(PERSON, "email", "merge"),
 		);
 	});
 
 	it("is identified by the same content address where a key's field states a time as a Date or as its ISO text", () => {
-		const byTime = partDeclarationOf({ id: "id", keys: [{ address: ["name", "at"] }], schema: z.object({ id: z.string(), name: z.string(), at: z.coerce.date() }), edges: {} });
+		const byTime = partDeclarationOf({ id: "id", identity: [{ key: ["name", "at"] }], schema: z.object({ id: z.string(), name: z.string(), at: z.coerce.date() }), edges: {} });
 		const at = new Date("2026-11-13T12:00:00.000Z");
 		const written = (stated: unknown) =>
 			unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, name: "A", at: stated }, undefined, () => byTime, undefined).record.id;
@@ -397,10 +395,9 @@ describe("a record of a type that declares a key", () => {
 		expect(written(new Date(at.getTime() + 1)), "a record of another time is another record").not.toBe(written(at));
 	});
 
-	it("is named before its write by the id its keys derive, and a writer that doesn't state a key's fields is refused", () => {
-		expect(derivedId(PERSON, [{ address: ["name"] }], { name: "A" })).toBe(contentAddress(PERSON, ["A"]));
-		expect(() => derivedId(PERSON, [{ address: ["name"] }], { email: "a@example.com" })).toThrow(keyFieldsMissingRefusal(PERSON, "name"));
-		expect(() => derivedId(PERSON, undefined, { name: "A" })).toThrow(noKeysRefusal(PERSON));
+	it("is named before its write by the id its identity gives, and a writer that doesn't state a key's fields is refused", () => {
+		expect(derivedId(PERSON, [{ key: ["name"] }], { name: "A" })).toBe(contentAddress(PERSON, ["A"]));
+		expect(() => derivedId(PERSON, [{ key: ["name"] }], { email: "a@example.com" })).toThrow(identityMissingRefusal(PERSON, "name"));
 	});
 
 	it("names a held record by its id in an update, or in a write of its edges alone", () => {
@@ -443,6 +440,7 @@ describe("edges as a node states them", () => {
 describe("a literal under a declared field of an open-range edge", () => {
 	const open = partDeclarationOf({
 		id: "id",
+		identity: MADE_HERE,
 		schema: z.object({ id: z.string(), audience: z.string().optional(), addressedTo: z.array(z.string()).optional() }),
 		edges: edgeDeclarationsOf({ audience: { range: RESOURCE_LABEL, reference: true }, addressedTo: { range: RESOURCE_LABEL, reference: true } }),
 	});
@@ -459,7 +457,12 @@ describe("a literal under a declared field of an open-range edge", () => {
 	});
 
 	it("is still the id of a record where the edge's range is one type", () => {
-		const closed = partDeclarationOf({ id: "id", schema: z.object({ id: z.string(), from: z.string().optional() }), edges: edgeDeclarationsOf({ from: { range: PERSON } }) });
+		const closed = partDeclarationOf({
+			id: "id",
+			identity: MADE_HERE,
+			schema: z.object({ id: z.string(), from: z.string().optional() }),
+			edges: edgeDeclarationsOf({ from: { range: PERSON } }),
+		});
 		expect(unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": "Open", id: "o1", from: "p1" }, undefined, () => closed, undefined).parts[0]?.edges).toEqual([
 			expect.objectContaining({ label: PERSON, id: "p1" }),
 		]);

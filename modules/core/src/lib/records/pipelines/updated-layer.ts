@@ -1,11 +1,26 @@
 /** Updates the records of a layer of quads that is kept from one process to the next, such as a SQLite file, to the shapes this version declares, before anything else reads it. */
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { marksReference } from "../../steps/pipelines/own-layer-store.js";
-import { statedLevel, type TRegisteredDomain } from "../../domains/resources.js";
+import { LinkRelations, type TRegisteredDomain } from "../../domains/resources.js";
 import { runEngineCopy, runEngineWrite } from "../domains/engine-writes.js";
-import { afterPage, endedElsewhere, heldElsewhere, RecordNotUpdated, UPDATE_PAGE, type THeldShape, type TRewrite, type TUpdateRun } from "../domains/record-updates.js";
-import type { TNode } from "../domains/unit.js";
-import { nodeOf, recordNode } from "../derivations/unit-parts.js";
+import {
+	afterPage,
+	endedElsewhere,
+	heldElsewhere,
+	RecordNotUpdated,
+	takenNameRefusal,
+	UPDATE_PAGE,
+	type THeldShape,
+	type TRewrite,
+	type TRewritten,
+	type TUpdateRun,
+} from "../domains/record-updates.js";
+import { curieOf, type TNode, type TRecordName } from "../domains/unit.js";
+import type { TQuad } from "../../steps/domains/quad-types.js";
+import { formsByKind, partIdOf } from "../derivations/bodies.js";
+import { edgesReaching, identifiesBy } from "../derivations/edge-declarations.js";
+import { idOnceRenamed } from "../derivations/record-id.js";
+import { edgesAsNode, heldNodeOf } from "../derivations/unit-parts.js";
 import { readDeclarationsOf, recordsOfQuads, type TReadDeclarations } from "../derivations/read-records.js";
 import type { IUpdatedLayer, IUpdatedStore } from "../ports.js";
 import { StoreUpdate, type TUpdateContext } from "./store-update.js";
@@ -43,7 +58,7 @@ class UpdatedQuadStore extends QuadStore implements IUpdatedStore {
 			const next = afterPage(
 				run,
 				ids,
-				runEngineCopy(() => ids.filter((id) => this.rewritten(label, id, rewrite)).length),
+				runEngineCopy(() => ids.flatMap((id) => this.rewritten({ label, id }, rewrite))),
 			);
 			this.layer.holdUpdate(next);
 			return next;
@@ -61,19 +76,91 @@ class UpdatedQuadStore extends QuadStore implements IUpdatedStore {
 		return Promise.resolve();
 	}
 
-	/** Rewrites one record in place, and returns whether it did: a subject that isn't a held record, such as a reference, is left as it is. */
-	private rewritten(label: string, id: string, rewrite: TRewrite): boolean {
+	/** Rewrites one record, and returns what it became, or nothing where it is left as it is: a subject that isn't a held record, such as a reference, or a record this update made so already. */
+	private rewritten(name: TRecordName, rewrite: TRewrite): TRewritten[] {
+		const { label, id } = name;
 		const quads = [...this.quads.ofSubject(label, id)];
-		const [held] = this.holds({ label, id }) ? recordsOfQuads(quads.filter((quad) => !marksReference(quad))) : [];
-		if (held === undefined) return false;
+		const held = this.recordHeld(name);
+		if (held === undefined) return [];
 		try {
-			const next = rewrite(nodeOf(label, { ...recordNode(held.fields, held.edges), accessLevel: statedLevel(held.level) }));
+			const owners = rewrite.readsOwners
+				? new Map(this.ownersOf(name).map(({ owner: { part } }) => [curieOf(part), { label: part.label, id: part.id }]))
+				: new Map<string, TRecordName>();
+			const next = rewrite.of(heldNodeOf(label, held.fields, held.edges, held.level), [...owners.values()]);
+			if (next === undefined) return [];
 			this.removeQuads(quads);
-			this.applyOwnWhole(this.rewrittenUnitOf(next), new Map());
-			return true;
+			this.applyOwnWhole(this.rewrittenUnitOf(next.node), new Map());
+			if (next.leaves !== undefined) for (const owner of next.leaves.owners) this.leave(owner, name, next.leaves.by);
+			if (next.id !== id) this.rename(name, next.id);
+			return [next];
 		} catch (cause) {
-			throw new RecordNotUpdated({ label, id }, cause);
+			throw new RecordNotUpdated(name, cause);
 		}
+	}
+
+	private recordHeld(name: TRecordName) {
+		return this.holds(name) ? recordsOfQuads([...this.quads.ofSubject(name.label, name.id)].filter((quad) => !marksReference(quad)))[0] : undefined;
+	}
+
+	/** Returns the records that the record `name` identifies, by what their types declare, each with the id it takes once that record is named `id`. */
+	private identifiedByRenamed(name: TRecordName, id: string): [TRecordName, string][] {
+		const identifying = edgesReaching(name.label, this.declarations?.().types ?? [], (label) => this.partDeclaration(label), identifiesBy);
+		if (identifying.length === 0) return [];
+		const reaching = [...this.quads.edgesTo(name)].filter(({ namedGraph, predicate }) => identifying.some(({ label, rel }) => label === namedGraph && rel === predicate));
+		return [...new Map(reaching.map((quad) => [quad.subject, { label: quad.namedGraph, id: quad.subject }])).values()].flatMap((other): [TRecordName, string][] => {
+			const [held, identity] = [this.recordHeld(other), this.partDeclaration(other.label)?.identity];
+			const next =
+				held === undefined || identity === undefined
+					? undefined
+					: idOnceRenamed(heldNodeOf(other.label, held.fields, held.edges, held.level), edgesAsNode(held.edges), other.id, identity, name, id);
+			return next === undefined || next === other.id ? [] : [[other, next]];
+		});
+	}
+
+	/** Removes the edges by which `owner` owns `part`, and links the activity `by`, which did so. */
+	private leave(owner: TRecordName, part: TRecordName, by: TRecordName): void {
+		const held = [...this.quads.ofSubject(owner.label, owner.id)];
+		const edges = this.partDeclaration(owner.label)?.edges;
+		this.removeQuads(held.filter(({ predicate, objectType, object }) => edges?.[predicate]?.owns === true && objectType === part.label && object === part.id));
+		const [first] = held;
+		if (first !== undefined && owner.label !== by.label) this.quads.add({ ...first, predicate: LinkRelations.WAS_RESHAPED_BY.rel, object: by.id, objectType: by.label });
+	}
+
+	/** Names a held record `id`, in the record itself, in each edge that reaches it, and in the id of each record that is made from the record's: its parts, and those it
+	 *  identifies. The record states the id it had. A reference
+	 *  that has the id, which a record that names this one can state first, becomes the record. */
+	private rename(name: TRecordName, id: string): void {
+		const { label } = name;
+		if (this.holds({ label, id })) throw new Error(takenNameRefusal(label, id));
+		this.removeQuads([...this.quads.ofSubject(label, id)].filter(marksReference));
+		const [idField, held, identified] = [this.idField(label), [...this.quads.ofSubject(label, name.id)], this.identifiedByRenamed(name, id)];
+		const reaching = [...this.quads.edgesTo(name)];
+		// A field of a type's schema can hold the ids that an edge of the same name reaches, beside the edge.
+		const fields = new Set(
+			reaching.flatMap(({ namedGraph, subject, predicate }) =>
+				[...this.quads.ofSubject(namedGraph, subject)].filter((quad) => quad.predicate === predicate && quad.objectType === undefined),
+			),
+		);
+		const renamed = (value: unknown) => (value === name.id ? id : value);
+		const objectOf = (quad: TQuad) => {
+			const names =
+				quad.objectType === label || fields.has(quad) || (quad.objectType === undefined && quad.predicate === idField && quad.namedGraph === label && quad.subject === name.id);
+			return !names ? quad.object : Array.isArray(quad.object) ? quad.object.map(renamed) : renamed(quad.object);
+		};
+		const naming = new Set([...held, ...reaching, ...fields]);
+		this.removeQuads([...naming]);
+		for (const quad of naming) this.quads.add({ ...quad, subject: quad.namedGraph === label && quad.subject === name.id ? id : quad.subject, object: objectOf(quad) });
+		const [first] = held;
+		if (first !== undefined) this.quads.add({ ...first, subject: id, predicate: LinkRelations.WAS_RENAMED_FROM.rel, object: name.id, objectType: label });
+		const declared = this.partDeclaration(label);
+		const kinds = [...formsByKind(label, declared?.contents ?? []).keys()];
+		for (const { predicate, object, objectType } of held) {
+			if (objectType === undefined || declared?.edges[predicate]?.owns !== true) continue;
+			const part = { label: objectType, id: String(object) };
+			const partId = partIdOf(part, name, id, kinds);
+			if (partId !== part.id) this.rename(part, partId);
+		}
+		for (const [other, next] of identified) this.rename(other, next);
 	}
 }
 

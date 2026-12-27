@@ -2,6 +2,7 @@
  * A step's contract declares its products in one of three forms, and the accessor returns the form it states: the domain, the
  * domain of each field, or the statement parameter whose products the step returns.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import {
@@ -58,7 +59,7 @@ describe("contract.products", () => {
 
 	it("returns the level each stored type of written products declares and each type its changes name, and an empty list where it doesn't write records", () => {
 		/** A stored type's topology, which declares its level. */
-		const stored = (persistedAs: string, accessLevel: AccessLevel) => ({ topology: { persistedAs, id: "id", properties: {}, accessLevel } });
+		const stored = (persistedAs: string, accessLevel: AccessLevel) => ({ topology: { persistedAs, identity: MADE_HERE, id: "id", properties: {}, accessLevel } });
 		const domains = { cart: stored("Cart", Access.public), order: stored("Order", Access.private), receipt: {}, audit: stored("Audit", Access.opened) };
 		const written = (products: TStepContract["products"]): TStepContract => ({ products, written: WRITE_VERB.merge });
 		expect(writeLevels({ contract: written("cart") }, domains)).toEqual([Access.public]);

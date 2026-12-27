@@ -83,13 +83,16 @@ describe("the Bodies a type declares", () => {
 });
 
 describe("a Body's id", () => {
-	it("names its record, its kind and the media type its kind's declaration prefers, whatever forms one write holds", () => {
-		const forms = [
-			{ field: "body", mediaType: MEDIA_TYPE.plain },
-			{ field: "bodyMarkdown", mediaType: MEDIA_TYPE.markdown },
+	it("names its record by type and id, and its kind, so no two records share one", () => {
+		const owners = [
+			{ label: "File", id: "a" },
+			{ label: "Email", id: "a" },
+			{ label: "File", id: "a-default" },
+			{ label: "File-a", id: "default" },
 		];
-		expect(bodyIdOf("m-1", DEFAULT_BODY_KIND, forms)).toBe("body-m-1-default-text-markdown");
-		expect(bodyIdOf("t-1", "result", [{ field: "result", mediaType: MEDIA_TYPE.json }])).toBe("body-t-1-result-application-json");
+		const ids = owners.flatMap((owner) => [DEFAULT_BODY_KIND, "result", "default-result"].map((kind) => bodyIdOf(owner, kind)));
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(bodyIdOf({ label: "File", id: "a" }, "result"), "the id is drawn from the record's name alone").toBe(ids[1]);
 	});
 });
 

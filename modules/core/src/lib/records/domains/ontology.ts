@@ -3,6 +3,7 @@
  * Property record describes a link relation, or a term that a type's standard context declares. Core derives
  * both from the declarations, so each type states `heldBy: declarations`.
  */
+import { namedByItself } from "../../domains/record-identity.js";
 import { DECLARED_IN, RDFS_CLASS, RDF_PROPERTY } from "../../domains/vocabularies.js";
 import * as z from "zod";
 import {
@@ -84,6 +85,7 @@ export const classDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A type the declarations state, or a class a type names as its superclass. It links its superclasses and the records of the type it names.",
 	topology: {
 		persistedAs: CLASS_LABEL,
+		identity: namedByItself(ONTOLOGY_FIELD.name),
 		type: RDFS_CLASS,
 		id: ONTOLOGY_FIELD.name,
 		heldBy: HELD_BY.declarations,
@@ -117,6 +119,7 @@ export const propertyDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A link relation, a type's field, or a standard vocabulary's term. It links its superproperties and the classes it connects.",
 	topology: {
 		persistedAs: PROPERTY_LABEL,
+		identity: namedByItself(ONTOLOGY_FIELD.name),
 		type: RDF_PROPERTY,
 		id: ONTOLOGY_FIELD.name,
 		heldBy: HELD_BY.declarations,

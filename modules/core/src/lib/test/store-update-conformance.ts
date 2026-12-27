@@ -8,18 +8,36 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { SEQ_PATH_FIELD } from "../actuality/domains/seq-path.js";
 import { RECORDED_STATUS } from "../domains/protocol.js";
-import { Access, AccessQuery, BODY_LABEL, LinkRelations, SEQ_PATH_LABEL, type TDomainDefinition } from "../domains/resources.js";
-import { noUpdateRefusal, otherDocumentRefusal, otherRecordRefusal, otherUpdateRefusal, unlinkedOwnedRefusal, type TRecordUpdate } from "../records/domains/record-updates.js";
-import { runCarrying } from "../records/domains/engine-writes.js";
+import { MEDIA_TYPE } from "../domains/media-types.js";
+import { itemAt } from "../domains/item-at.js";
+import { bodyDomainDefinition } from "../domains/resource-domains.js";
+import ResourcesStepper from "../../steps/resources-stepper.js";
+import { declaredUpdates } from "../steps/domains/stepper.js";
+import { updatesIn } from "../records/adapters/update-files.js";
+import { bodyIdOf, DEFAULT_BODY_KIND } from "../records/derivations/bodies.js";
+import { Access, AccessQuery, BODY_LABEL, LinkRelations, OWNED_BODY, SEQ_PATH_LABEL, type AccessLevel, type TDomainDefinition } from "../domains/resources.js";
+import {
+	noUpdateRefusal,
+	otherDocumentRefusal,
+	otherRecordRefusal,
+	otherUpdateRefusal,
+	unlinkedOwnedRefusal,
+	UPDATE_PAGE,
+	type TRecordUpdate,
+} from "../records/domains/record-updates.js";
+import { runCarrying, runEngineCopy } from "../records/domains/engine-writes.js";
 import { referencedIds, referenceTo, type TNode } from "../records/domains/unit.js";
 import { updateEndedSaid, type TUpdateContext } from "../records/pipelines/store-update.js";
-import { readUpTo } from "../records/pipelines/record-reads.js";
+import { readUpTo, recordOf, renamedOf } from "../records/pipelines/record-reads.js";
+import { derivedId } from "../records/derivations/record-id.js";
+import { MADE_HERE, type TRecordIdentity } from "../domains/record-identity.js";
 import type { IQuadStore } from "../steps/ports.js";
-import { PAGE_ROWS, pageBound } from "../steps/domains/quad-types.js";
-import { inTestStep, testStepRecord, writersOf } from "./declared-types.js";
+import { GraphQuerySchema, PAGE_ROWS, pageBound } from "../steps/domains/quad-types.js";
+import { inTestStep, testStepRecord, WRITER_DEFINITIONS, writersOf } from "./declared-types.js";
 import {
 	ABOUT,
 	AT,
+	content,
 	DECLARED,
 	DEPOT,
 	EARLIER,
@@ -31,11 +49,15 @@ import {
 	PARCELS,
 	PERMIT,
 	permitOf,
+	typeOf,
 	updateContext,
 	UPDATED_AT,
 	UPDATES,
 	withSuiteTypes,
 } from "./updated-parcels.js";
+
+/** What an update of the suite that stops partway says. */
+const INTERRUPTED = "the update stopped here";
 
 /** A store opened under declarations and updates, which `opened` closes as a process that ends does. */
 export type TOpenedForUpdate = { readonly store: IQuadStore; close(): Promise<void> };
@@ -97,7 +119,7 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 
 		it("rewrites each record of an earlier shape through the updates that lead from it, keeps its id, level, links and content, and links the activity that states what was done", async () => {
 			const { opens } = await holding(PARCELS);
-			const said = updateEndedSaid(OUTCOME, { label: PARCEL, updated: PARCELS });
+			const said = updateEndedSaid(OUTCOME, { label: PARCEL, updated: PARCELS, shared: [] });
 			await over(opens, [DECLARED], UPDATES, async (store, logged) => {
 				const parcels = await recordsOf(store, PARCEL);
 				expect(parcels).toHaveLength(PARCELS);
@@ -187,7 +209,7 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 				expect(parcels.find(({ id }) => id === odd)).toMatchObject({ mass: 20 });
 				const [activity, ...others] = (await recordsOf(store, SEQ_PATH_LABEL)).filter((each) => SEQ_PATH_FIELD.endedAtTime in each);
 				expect(others, "the start that continued an update adds no activity").toEqual([]);
-				expect(activity?.[SEQ_PATH_FIELD.stepText], "each record is counted once").toBe(updateEndedSaid(OUTCOME, { label: PARCEL, updated: PARCELS }));
+				expect(activity?.[SEQ_PATH_FIELD.stepText], "each record is counted once").toBe(updateEndedSaid(OUTCOME, { label: PARCEL, updated: PARCELS, shared: [] }));
 			});
 		});
 
@@ -198,13 +220,13 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 				expect(logged[0], "a page was committed before the kill").toContain("continues an update");
 				const parcels = await recordsOf(store, PARCEL);
 				expect(parcels.map(({ mass }) => mass)).toEqual(parcels.map(({ id }) => Number(String(id).slice(-4)) / 2));
-				expect(logged.at(-1)).toContain(updateEndedSaid(OUTCOME, { label: PARCEL, updated: PARCELS }));
+				expect(logged.at(-1)).toContain(updateEndedSaid(OUTCOME, { label: PARCEL, updated: PARCELS, shared: [] }));
 			});
 		});
 
 		it.runIf(shared)("updates each record once where two processes open it at once", async () => {
 			const { opens } = await holding(PARCELS);
-			const said = updateEndedSaid(OUTCOME, { label: PARCEL, updated: PARCELS });
+			const said = updateEndedSaid(OUTCOME, { label: PARCEL, updated: PARCELS, shared: [] });
 			const massesAndActivities = async (store: IQuadStore) => {
 				const activities = (await recordsOf(store, SEQ_PATH_LABEL)).filter((each) => SEQ_PATH_FIELD.endedAtTime in each);
 				return {
@@ -252,5 +274,216 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 			const { stated: read, signature } = JSON.parse(String(updated.document));
 			expect(verify(null, Buffer.from(read), publicKey, Buffer.from(signature, "base64")), "the signature holds of the document").toBe(true);
 		});
+	});
+}
+
+/** A type whose records hold a text each, of the update's suite. */
+const titled = (label: string): TDomainDefinition => typeOf(label, { content: z.string().optional() }, { properties: { content }, edges: { [HAS_BODY]: OWNED_BODY } });
+const [MEMO, SCAN, REMARK] = ["Memo", "Scan", "Remark"];
+/** A remark on a text, which links the Body that holds it. */
+const remark = typeOf(REMARK, {}, { edges: { [ABOUT]: { rel: ABOUT, range: BODY_LABEL } } });
+
+/** Runs the cases of the update that names each Body by the type and the id of the record it is a part of, against the stores `kept` returns. */
+export function describePartNames(name: string, kept: () => Promise<Pick<TKeptForUpdate, "opens">>): void {
+	describe(`${name}: the update of the ids of the parts of its records`, () => {
+		const [memo, scan] = [titled(MEMO), titled(SCAN)];
+		const types = (body: TDomainDefinition): TDomainDefinition[] => [...WRITER_DEFINITIONS, body, memo, scan, remark];
+		/** The Body as a store held it whose parts' ids stated the id of their owner alone. */
+		const earlierBody = async (): Promise<[TDomainDefinition, readonly TRecordUpdate[]]> => {
+			const updates = await updatesIn(declaredUpdates(new ResourcesStepper()));
+			return [{ ...bodyDomainDefinition, ...itemAt(updates, 0).from }, updates];
+		};
+		const earlierId = (id: string) => `body-${id}-default-text-markdown`;
+		const text = (label: string, id: string) => `the words of the ${label} ${id}`;
+		const at = { generatedAtTime: AT, accessLevel: Access.private };
+		/** A record of `label` as such a store held it. */
+		const held = (label: string, id: string): TNode => ({
+			"@type": label,
+			id,
+			...at,
+			[HAS_BODY]: { "@type": BODY_LABEL, id: earlierId(id), content: text(label, id), mediaType: MEDIA_TYPE.markdown, ...at },
+		});
+		const bodiesOf = async (store: IQuadStore, label: string, id: string) =>
+			Promise.all(
+				(await store.query({ subject: id, predicate: HAS_BODY, namedGraph: label })).map(async ({ object }) => [object, await store.get(String(object), "content", BODY_LABEL)]),
+			);
+		/** Runs `within` over a store that holds `nodes` as the earlier one wrote them, in the order they are stated, once each of `updating` opened it. */
+		const updated = async <T>(nodes: readonly TNode[], within: (store: IQuadStore) => Promise<T>, interrupted: readonly TRecordUpdate[] = []): Promise<T> => {
+			const { opens } = await kept();
+			const [earlier, updates] = await earlierBody();
+			const before = await opens(
+				types(earlier),
+				updateContext([], () => undefined),
+			);
+			// An earlier store took a second owner of a part, which a store refuses now.
+			await runEngineCopy(async () => {
+				for (const node of nodes) await before.store.create(node);
+			});
+			await before.close();
+			const declared = types(bodyDomainDefinition);
+			if (interrupted.length > 0)
+				await expect(
+					opens(
+						declared,
+						updateContext(interrupted, () => undefined),
+					),
+				).rejects.toThrow(INTERRUPTED);
+			const { store, close } = await opens(
+				declared,
+				updateContext(updates, () => undefined),
+			);
+			try {
+				return await within(store);
+			} finally {
+				await close();
+			}
+		};
+		const activityOf = async (store: IQuadStore) => {
+			const activities = await readUpTo(store, { label: SEQ_PATH_LABEL, accessLevel: AccessQuery.all }, PAGE_ROWS);
+			return String(itemAt(activities, 0)[SEQ_PATH_FIELD.stepText]);
+		};
+		const outcome = async () => itemAt((await earlierBody())[1], 0).outcome;
+
+		it("names each Body by the type and the id of its owner, and keeps its text and each link to it", async () => {
+			const on: TNode = { "@type": REMARK, id: "r", ...at, [ABOUT]: referenceTo(BODY_LABEL, earlierId("a")) };
+			await updated([held(MEMO, "a"), held(SCAN, "b"), on], async (store) => {
+				const [ofMemo, ofScan] = [bodyIdOf({ label: MEMO, id: "a" }, DEFAULT_BODY_KIND), bodyIdOf({ label: SCAN, id: "b" }, DEFAULT_BODY_KIND)];
+				expect([await bodiesOf(store, MEMO, "a"), await bodiesOf(store, SCAN, "b")]).toEqual([[[ofMemo, text(MEMO, "a")]], [[ofScan, text(SCAN, "b")]]]);
+				expect((await store.query({ subject: "r", predicate: ABOUT, namedGraph: REMARK })).map(({ object }) => object)).toEqual([ofMemo]);
+				expect(await store.query({ subject: earlierId("a"), namedGraph: BODY_LABEL })).toEqual([]);
+				expect(await activityOf(store)).toBe(updateEndedSaid(await outcome(), { label: BODY_LABEL, updated: 2, shared: [] }));
+				await store.merge({ "@type": MEMO, id: "a", content: "other words", accessLevel: Access.private });
+				expect(await bodiesOf(store, MEMO, "a"), "a later write finds the Body").toEqual([[ofMemo, "other words"]]);
+			});
+		});
+
+		it("continues from the page it committed, and names and counts each Body once", async () => {
+			const memos = Array.from({ length: UPDATE_PAGE + 20 }, (_, n) => `m${String(n).padStart(3, "0")}`);
+			const [, updates] = await earlierBody();
+			const last = String(memos.at(-1));
+			const interrupted = updates.map(
+				(update): TRecordUpdate => ({
+					...update,
+					named: (body, owner) => {
+						if (owner?.id === last) throw new Error(INTERRUPTED);
+						return update.named === undefined ? String(body.id) : update.named(body, owner);
+					},
+				}),
+			);
+			await updated(
+				memos.map((id) => held(MEMO, id)),
+				async (store) => {
+					for (const id of [String(memos[0]), last]) expect(await bodiesOf(store, MEMO, id)).toEqual([[bodyIdOf({ label: MEMO, id }, DEFAULT_BODY_KIND), text(MEMO, id)]]);
+					expect(await activityOf(store)).toBe(updateEndedSaid(await outcome(), { label: BODY_LABEL, updated: memos.length, shared: [] }));
+				},
+				interrupted,
+			);
+		});
+
+		it.each([
+			[MEMO, SCAN],
+			[SCAN, MEMO],
+		])("leaves a Body that a %s and a %s of one id shared to neither, so opening either to more readers doesn't open the text of the other", async (first, second) => {
+			await updated([held(first, "same"), held(second, "same")], async (store) => {
+				expect([await bodiesOf(store, first, "same"), await bodiesOf(store, second, "same")]).toEqual([[], []]);
+				const part = `${BODY_LABEL}:${earlierId("same")}`;
+				const said = await activityOf(store);
+				for (const each of [part, `${MEMO}:same`, `${SCAN}:same`]) expect(said).toContain(each);
+				for (const label of [first, second]) {
+					await store.merge({ "@type": label, id: "same", accessLevel: Access.public });
+					expect(await readUpTo(store, { label: BODY_LABEL, accessLevel: AccessQuery.public }, PAGE_ROWS), `the ${label} is opened`).toEqual([]);
+				}
+				expect(await store.get(earlierId("same"), "content", BODY_LABEL), "its text is kept").toBe(text(second, "same"));
+				await store.merge({ "@type": second, id: "same", content: text(second, "same"), generatedAtTime: AT, accessLevel: Access.public });
+				expect([await bodiesOf(store, first, "same"), await bodiesOf(store, second, "same")], "the text is stated again").toEqual([
+					[],
+					[[bodyIdOf({ label: second, id: "same" }, DEFAULT_BODY_KIND), text(second, "same")]],
+				]);
+			});
+		});
+	});
+}
+
+/** Runs the cases of an update that names each record by what its type now declares identifies it, against the stores `kept` returns. */
+export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForUpdate, "opens">>): void {
+	const [LETTER, CLIPPING, REPLY] = ["Letter", "Clipping", LinkRelations.IN_REPLY_TO.rel];
+	const LETTER_IDENTITY: TRecordIdentity = [{ named: "number", by: ["office"] }];
+	const CLIPPING_IDENTITY: TRecordIdentity = [{ key: [ABOUT] }];
+	const texts = { number: z.string().optional(), office: z.string().optional() };
+	const letter = (identity: TRecordIdentity): TDomainDefinition =>
+		typeOf(LETTER, texts, {
+			identity,
+			properties: { number: LinkRelations.TAG.rel, office: LinkRelations.TAG.rel },
+			edges: { [REPLY]: { rel: REPLY, range: LETTER, reference: true } },
+		});
+	const clipping = (identity: TRecordIdentity): TDomainDefinition =>
+		typeOf(CLIPPING, { [ABOUT]: z.string() }, { identity, edges: { [ABOUT]: { rel: ABOUT, range: LETTER, reference: true } } });
+	const [earlier, declared] = [
+		[letter(MADE_HERE), clipping(CLIPPING_IDENTITY)],
+		[letter(LETTER_IDENTITY), clipping(CLIPPING_IDENTITY)],
+	];
+	const letterId = (office: string, number: string) => derivedId(LETTER, LETTER_IDENTITY, { office, number });
+	const clippingId = (of: string) => derivedId(CLIPPING, CLIPPING_IDENTITY, { [ABOUT]: of });
+	const updates: readonly TRecordUpdate[] = [
+		{
+			outcome: "A letter's id states its office and its number",
+			from: itemAt(earlier, 0),
+			next: (held) => {
+				const answers = referencedIds(held[REPLY]).map((to) => referenceTo(LETTER, to.startsWith("ni:") ? to : letterId(String(held.office), to)));
+				return { ...held, number: String(held.id), ...(answers.length === 0 ? {} : { [REPLY]: answers }) };
+			},
+			named: (held) => derivedId(LETTER, LETTER_IDENTITY, held),
+		},
+	];
+	const at = { generatedAtTime: AT };
+	const written = (id: string, office: string, accessLevel: AccessLevel, answers?: string): TNode => ({
+		"@type": LETTER,
+		id,
+		office,
+		...at,
+		accessLevel,
+		...(answers === undefined ? {} : { [REPLY]: referenceTo(LETTER, answers) }),
+	});
+	/** Runs `within` over a store that held `nodes` under the ids they state, once the update named them. */
+	const renamed = async (nodes: readonly TNode[], within: (store: IQuadStore) => Promise<void>): Promise<void> => {
+		const { opens } = await kept();
+		const quiet = () => undefined;
+		const before = await opens([...WRITER_DEFINITIONS, ...earlier], updateContext([], quiet));
+		for (const node of nodes) await before.store.create(node);
+		await before.close();
+		const { store, close } = await opens([...WRITER_DEFINITIONS, ...declared], updateContext(updates, quiet));
+		await within(store).finally(close);
+	};
+
+	describe(`${name}: the records an update names anew`, () => {
+		it("are each reached by the id they had, where the reader reads the record, and by no other", () =>
+			renamed([written("a", "north", Access.public), written("b", "north", Access.private)], async (store) => {
+				const [ofA, ofB] = [letterId("north", "a"), letterId("north", "b")];
+				expect(await renamedOf(store, { label: LETTER, id: "a" }, AccessQuery.public)).toEqual({ label: LETTER, id: ofA });
+				expect(await renamedOf(store, { label: LETTER, id: "b" }, AccessQuery.all)).toEqual({ label: LETTER, id: ofB });
+				expect(await renamedOf(store, { label: LETTER, id: "b" }, AccessQuery.public), "a record the reader doesn't read").toBeUndefined();
+				expect(await renamedOf(store, { label: LETTER, id: "c" }, AccessQuery.all), "an id no record had").toBeUndefined();
+				expect((await readUpTo(store, { label: LETTER, accessLevel: AccessQuery.all }, PAGE_ROWS)).map(({ id }) => id).sort()).toEqual([ofA, ofB].sort());
+			}));
+
+		it("keep each link between them, whichever of two linked records is named first, and a link to a letter the store doesn't hold states the id it will have", () =>
+			renamed([written("a", "north", Access.private, "b"), written("b", "north", Access.private, "a"), written("c", "north", Access.private, "absent")], async (store) => {
+				const answers = async (id: string) => referencedIds((await recordOf(store, LETTER, letterId("north", id), AccessQuery.all))?.[REPLY]);
+				expect([await answers("a"), await answers("b"), await answers("c")]).toEqual([[letterId("north", "b")], [letterId("north", "a")], [letterId("north", "absent")]]);
+				await store.create({ ...written(letterId("north", "absent"), "north", Access.private), number: "absent" });
+				const read = await store.readRecords(
+					GraphQuerySchema.parse({ label: LETTER, references: { label: LETTER, id: letterId("north", "absent") }, bound: pageBound(PAGE_ROWS), accessLevel: AccessQuery.all }),
+				);
+				expect(
+					read.vertices.map(({ id }) => id),
+					"the letter imported later is the one the link names",
+				).toEqual([letterId("north", "c")]);
+			}));
+
+		it("name a record that is identified by one of them by its new id, and state it in a field that holds the id", () =>
+			renamed([written("a", "north", Access.private), { "@type": CLIPPING, ...at, accessLevel: Access.private, [ABOUT]: "a" }], async (store) => {
+				const held = await readUpTo(store, { label: CLIPPING, accessLevel: AccessQuery.all }, PAGE_ROWS);
+				expect(held.map(({ id, [ABOUT]: about }) => [id, about])).toEqual([[clippingId(letterId("north", "a")), letterId("north", "a")]]);
+			}));
 	});
 }

@@ -1,4 +1,5 @@
 /** A store without transactions writes and removes a batch one unit after another, and reports each unit it refuses in its place. */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { storeOfDomains } from "../../test/declared-types.js";
@@ -13,7 +14,7 @@ const itemDomain = declareDomain({
 	selectors: ["item"],
 	schema: PersistedVertexSchema.extend({ id: z.string(), count: z.number() }),
 	description: "An item a test writes in batches.",
-	topology: { persistedAs: ITEM, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel, count: LinkRelations.VALUE.rel } },
+	topology: { persistedAs: ITEM, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel, count: LinkRelations.VALUE.rel } },
 });
 const item = (id: string) => ({ "@type": ITEM, id, count: 1, accessLevel: Access.private });
 

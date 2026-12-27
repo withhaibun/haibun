@@ -1,6 +1,6 @@
 /**
  * Moves a unit's content fields into the Bodies its records own. A record's content fields of one kind are the forms of one Body,
- * named by `bodyIdOf` from the record's id, and the record owns it through `hasBody`. A store writes the Bodies before the records
+ * named by `bodyIdOf` from the record's type and id, and the record owns it through `hasBody`. A store writes the Bodies before the records
  * that own them. The core quad store and the graph store call it on each unit they write. Both stores then hold a record's content
  * in the same Bodies.
  */
@@ -34,7 +34,7 @@ function withBodiesOf(part: TStatedPart, declaration: TPartDeclaration | undefin
 			...(generated === undefined ? {} : { [LinkRelations.GENERATED_AT_TIME.rel]: generated }),
 		};
 		const contentOf = { label: part.label, id: part.id, changed: stated.map(({ field }) => field) };
-		return [{ label: BODY_LABEL, id: bodyIdOf(part.id, kind, declared), fields: body, edges: [], contentOf }];
+		return [{ label: BODY_LABEL, id: bodyIdOf(part, kind), fields: body, edges: [], contentOf }];
 	});
 	if (bodies.length === 0) return [part];
 	const edges = bodies.map(({ id }) => ({ rel: HAS_BODY_EDGE, label: BODY_LABEL, id, ...edgeWriteOf({ reference: false, functional: false, owns: true }) }));

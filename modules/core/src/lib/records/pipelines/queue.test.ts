@@ -2,6 +2,7 @@
  * A queue's tick attempts each due record once an attempt holds it, writes each outcome on its record, and leaves a record another
  * process holds to that process.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { Access, LinkRelations, PersistedVertexSchema, AccessQuery } from "../../domains/resources.js";
@@ -28,6 +29,7 @@ const JOB_DOMAIN = declareDomain({
 	description: "A job a test's queue attempts.",
 	topology: {
 		persistedAs: JOB,
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: Access.private,
 		properties: { ...QUEUED_PROPERTIES, host: "name" },

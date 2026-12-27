@@ -4,6 +4,7 @@
  * quorum and the attesters it counts, its port and its host id; the record, which the supervisor's store holds at `private`, adds its directory, its status and when
  * its web server last served a request from outside.
  */
+import { namedByItself } from "@haibun/core/lib/domains/record-identity.js";
 import * as z from "zod";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, PRINCIPAL_LABEL, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -106,6 +107,7 @@ export const PEER_SPACE_RECORD_DOMAIN = declareDomain({
 		"A space a supervisor provisioned: its owners, origins, quorum and the attesters it counts, port and host id, the directory it runs in, its status, and when it last served a request",
 	topology: {
 		persistedAs: PEER_SPACE_LABEL,
+		identity: namedByItself("name"),
 		displayLabel: "name",
 		// A space is an ActivityStreams Service: an instance that serves its owners at its origins.
 		type: AS_SERVICE,

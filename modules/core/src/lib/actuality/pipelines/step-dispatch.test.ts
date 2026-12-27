@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import * as z from "zod";
@@ -1091,7 +1092,7 @@ describe("step-dispatch", () => {
 				selectors: ["held-notice"],
 				schema: PersistedVertexSchema.extend({ id: z.string() }),
 				description: "A notice a caller writes",
-				topology: { persistedAs: NOTICE_LABEL, id: "id", accessLevel: Access.opened, properties: { id: LinkRelations.IDENTIFIER.rel } },
+				topology: { persistedAs: NOTICE_LABEL, identity: MADE_HERE, id: "id", accessLevel: Access.opened, properties: { id: LinkRelations.IDENTIFIER.rel } },
 			});
 			class Held extends AStepper {
 				description = "A step that reads at the caller's ceiling, a step that reads records, a step that writes a record, and a read step at private.";

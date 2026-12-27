@@ -3,6 +3,7 @@
  * fields or of one of its edges, an edge's removal included, whichever write makes it. The store links the activity that made the latest change, and each model that took part in
  * it. A record that another owns is part of its owner's content, so a change of it alone is a change of each owner, and needs what a write of the owner needs.
  */
+import { MADE_HERE } from "../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { callerAt, runAsInstance, runInCall, type TBoundaryCaller } from "../domains/capability-context.js";
@@ -68,6 +69,7 @@ const letterOf = (
 		}),
 		topology: {
 			persistedAs,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: ACCESS_BROADEST_FIRST,
 			properties: {
@@ -91,6 +93,7 @@ const folderDefinition: TDomainDefinition = declareDomain({
 	schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string() }),
 	topology: {
 		persistedAs: FOLDER,
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: ACCESS_BROADEST_FIRST,
 		properties: { id: LinkRelations.IDENTIFIER.rel },

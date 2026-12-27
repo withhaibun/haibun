@@ -6,18 +6,29 @@
 import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/access-levels.js";
 import type { TDomainDefinition } from "../../domains/domain-definition.js";
-import type { TNode, TRecordName } from "./unit.js";
+import { curieOf, type TNode, type TRecordName } from "./unit.js";
 
 /** What an update reads of a type's declaration: its schema and its topology. */
 export type TStoredDeclaration = Pick<TDomainDefinition, "topology" | "schema">;
 
 /** An update of a type's records from the shape `from` declares to the shape the type's next update states as its `from`, or to the shape the type
  *  declares now where no update follows. `outcome` states what holds once it ends, as the record of its activity does. `next` returns what a record becomes: the
- *  node of the same record, with a reference to each record its edges reach. A field it leaves out or states as undefined is no longer held. */
-export type TRecordUpdate = { readonly outcome: string; readonly from: TStoredDeclaration; readonly next: (record: TNode) => TNode };
+ *  node of the same record, with a reference to each record its edges reach. A field it leaves out or states as undefined is no longer held.
+ *  `named` returns the id a record takes where the type names its records in another way than `from` did, from what the record states and the record that owns it, or undefined where none does.
+ *  The store then moves every link to the record, and each part that is named from it. */
+export type TRecordUpdate = {
+	readonly outcome: string;
+	readonly from: TStoredDeclaration;
+	readonly next: (record: TNode) => TNode;
+	readonly named?: (record: TNode, owner: TRecordName | undefined) => string;
+};
+
+/** A record that a store held as a part of several others, by its typed CURIE, with those that owned it. */
+const SharedPartSchema = z.strictObject({ part: z.string(), owners: z.array(z.string()).readonly() }).readonly();
+export type TSharedPart = z.infer<typeof SharedPartSchema>;
 
 /** The update of one type's records that a store has begun and not ended: the shapes it leads from and to, the record of its activity as it started, the
- *  count of the records it updated, the place in the store's order of the last record it reached, or null before the first, and whether it reached every record. */
+ *  count of the records it updated, the records that it left to none of their owners, the place in the store's order of the last record it reached, or null before the first, and whether it reached every record. */
 export const UpdateRunSchema = z
 	.strictObject({
 		label: z.string(),
@@ -25,6 +36,7 @@ export const UpdateRunSchema = z
 		to: z.string(),
 		activity: z.looseObject({ accessLevel: AccessLevelSchema }),
 		updated: z.number().int(),
+		shared: z.array(SharedPartSchema).readonly(),
 		after: z.string().nullable(),
 		ended: z.boolean(),
 	})
@@ -38,10 +50,11 @@ export type THeldShape = { readonly label: string; readonly digest: string | und
 /** The most records a page of an update reads, whose transaction holds each of them until it ends. */
 export const UPDATE_PAGE = 100;
 
-/** Returns the update `run` as the page that read the rows at `places` and updated `updated` records of them leaves it: a page of fewer rows than it may read is the last. */
-export function afterPage(run: TUpdateRun, places: readonly string[], updated: number): TUpdateRun {
+/** Returns the update `run` as the page that read the rows at `places` and made `rewritten` of the records there leaves it: a page of fewer rows than it may read is the last. */
+export function afterPage(run: TUpdateRun, places: readonly string[], rewritten: readonly TRewritten[]): TUpdateRun {
 	const last = places.at(-1);
-	return { ...run, updated: run.updated + updated, after: last === undefined ? run.after : last, ended: places.length < UPDATE_PAGE };
+	const shared = rewritten.flatMap(({ record, leaves }) => (leaves === undefined ? [] : [{ part: curieOf(record), owners: leaves.owners.map(curieOf) }]));
+	return { ...run, updated: run.updated + rewritten.length, shared: [...run.shared, ...shared], after: last === undefined ? run.after : last, ended: places.length < UPDATE_PAGE };
 }
 
 /** Returns an update that another process ended, as this process reads it. */
@@ -52,8 +65,18 @@ export const endedElsewhere = (run: TUpdateRun): TUpdateRun => ({ ...run, ended:
 export const heldElsewhere = (run: TUpdateRun, { digest, run: held }: Pick<THeldShape, "digest" | "run">): TUpdateRun | undefined =>
 	held ?? (digest === run.from ? undefined : endedElsewhere(run));
 
-/** Returns what a held record becomes. */
-export type TRewrite = (record: TNode) => TNode;
+/** What a held record becomes: the node of the record under the id it has, the id it takes, and, where the store held it as a part of several records, those that no longer own it and the
+ *  activity that each of them links. */
+export type TRewritten = {
+	readonly node: TNode;
+	readonly record: TRecordName;
+	readonly id: string;
+	readonly leaves?: { readonly owners: readonly TRecordName[]; readonly by: TRecordName };
+};
+
+/** What an update makes of the records it reads. `readsOwners` states whether it reads the records that own each, and `of` returns what a record becomes, or undefined where this update made it
+ *  so already: a record that takes another id can come after the place it was read at. */
+export type TRewrite = { readonly readsOwners: boolean; readonly of: (record: TNode, owners: readonly TRecordName[]) => TRewritten | undefined };
 
 /** How a refusal ends that leaves the store as it was. */
 const UNCHANGED = "Nothing in the store was changed.";
@@ -73,6 +96,9 @@ export const otherUpdateRefusal = (labels: readonly string[]): string =>
 /** The refusal of an update that returns another record than the one it read, or its record at another level or with other writers. */
 export const otherRecordRefusal = (field: string, read: unknown, returned: unknown): string =>
 	`the update changes ${field} from ${JSON.stringify(read)} to ${JSON.stringify(returned)}. An update keeps the type, the id, the level and the audience of each record, and what it states of the activities that wrote it`;
+
+/** The refusal of an update that gives a record the id `id`, which another record of the type `label` has. */
+export const takenNameRefusal = (label: string, id: string): string => `the update names it ${id}, and the store holds another ${label} of that id`;
 
 /** The refusal of an update of a type `label` that doesn't keep the document a key signed. No update can sign it again, and an update that dropped it would leave what the record states without its evidence. */
 export const otherDocumentRefusal = (label: string): string =>

@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { clearKeyDocuments, registerContext } from "../../domains/jsonld-loader.js";
@@ -33,6 +34,7 @@ const domains = mapDefinitionsToDomains(
 			description: "A record with a field of each datatype",
 			topology: {
 				persistedAs: TYPED,
+				identity: MADE_HERE,
 				accessLevel: Access.private,
 				id: "id",
 				standardContexts: [STANDARD_CONTEXT],

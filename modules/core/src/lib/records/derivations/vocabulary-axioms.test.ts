@@ -3,6 +3,7 @@
  * a vocabulary defines names the vocabulary's published file, and two of the ontology's classes the vocabulary states disjoint
  * are linked as disjoint.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
@@ -21,7 +22,7 @@ const typeOf = (persistedAs: string, standard: { type: string } | { subClassOf: 
 		selectors: [persistedAs.toLowerCase()],
 		schema: z.object({ id: z.string() }),
 		description: persistedAs,
-		topology: { persistedAs, ...standard, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs, identity: MADE_HERE, ...standard, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
 	});
 const entry = vocabularyEntry("prov");
 /** An activity of ActivityStreams, which states `as:Activity` as its superclass and which a type names as its own class. */

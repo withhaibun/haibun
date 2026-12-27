@@ -1,4 +1,5 @@
 /** A type whose records state a bounded actionStatus, which a test reads by a class expression, and the records of it a test writes. */
+import { MADE_HERE } from "../domains/record-identity.js";
 import * as z from "zod";
 import { declareDomain } from "../domains/declared-at.js";
 import { Access, LinkRelations, PersistedVertexSchema } from "../domains/resources.js";
@@ -13,6 +14,7 @@ export const TASK_DOMAINS = [
 		description: "A task.",
 		topology: {
 			persistedAs: TASK,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: [Access.private, Access.public],
 			properties: { id: LinkRelations.IDENTIFIER.rel, [TASK_STATUS]: LinkRelations.ACTION_STATUS.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },

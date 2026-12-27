@@ -11,6 +11,7 @@
  * stores for its status (RECORDED_STATUS). This file declares the schema, the domain
  * selectors and the domain definition that steppers register.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { ActionSchema } from "../../domains/actions.js";
 import { itemAt } from "../../domains/item-at.js";
 import * as z from "zod";
@@ -452,6 +453,7 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 	ui: { component: "shu-step-detail", inspects: "One step of actuality: its line, its verdict, its proof and the records it wrote" },
 	topology: {
 		persistedAs: SEQ_PATH_LABEL,
+		identity: MADE_HERE,
 		// Each call is the writer of its own record of place: it opens the feature, scenario and step at the ceiling of the
 		// read it states, and the actuality at the level the instance holds, so the levels here are the levels a call can
 		// state for one of these records.

@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../domains/record-identity.js";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -266,7 +267,7 @@ class StoringStepper extends AStepper {
 					selectors: ["note"],
 					schema: z.object({ id: z.string() }),
 					description: "A stored note",
-					topology: { persistedAs: "Note", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Note", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 				declareDomain({ selectors: ["draft"], schema: z.object({ id: z.string() }), description: "A note that isn't stored" }),
 			],
@@ -292,6 +293,7 @@ class NamedWritersStepper extends AStepper {
 					description: "A stored grant",
 					topology: {
 						persistedAs: "Grant",
+						identity: MADE_HERE,
 						writtenByEngine: ["NamedWritersStepper-make", "NamedWritersStepper-describe", "NamedWritersStepper-renamed"],
 						accessLevel: Access.private,
 						id: "id",
@@ -340,6 +342,7 @@ class ContractingStepper extends AStepper {
 					description: "A record of what actuality did",
 					topology: {
 						persistedAs: "Event",
+						identity: MADE_HERE,
 						accessLevel: Access.private,
 						observesActuality: true,
 						id: "id",
@@ -351,7 +354,7 @@ class ContractingStepper extends AStepper {
 					selectors: ["note"],
 					schema: z.object({ id: z.string() }),
 					description: "A stored note",
-					topology: { persistedAs: "Note", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Note", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 			],
 		}),
@@ -674,7 +677,7 @@ const QUEUE_DOMAIN = declareDomain({
 	selectors: ["queue"],
 	schema: z.object({ id: z.string() }),
 	description: "A stored queue",
-	topology: { persistedAs: "Queue", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+	topology: { persistedAs: "Queue", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 });
 
 /** A stepper whose concerns persist two domains, one of which states its common noun, hold a domain it doesn't persist, and state
@@ -689,7 +692,7 @@ class LexiconStepper extends AStepper {
 					schema: z.object({ id: z.string() }),
 					description: "A stored ticket",
 					noun: { singular: "ticket", plural: "tickets" },
-					topology: { persistedAs: "Ticket", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Ticket", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 				QUEUE_DOMAIN,
 				declareDomain({ selectors: ["label"], schema: z.string(), description: "A written label" }),

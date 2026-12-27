@@ -135,6 +135,7 @@ import {
 	SCHEMA_START_TIME,
 	GEOSPARQL_AS_WKT,
 	TASK_TERMS,
+	WAS_RENAMED_FROM,
 	WAS_RESHAPED_BY,
 	WAS_REVISED_BY,
 	WAS_STATED_BY,
@@ -304,6 +305,8 @@ export const LinkRelations = {
 	WAS_INFLUENCED_BY: { rel: PARENT_REL.wasInfluencedBy, uri: PROV_WAS_INFLUENCED_BY, range: REL_RANGE.iri, abstract: true },
 	// Each update that rewrote a held record into another shape. It isn't a writer of the record.
 	WAS_RESHAPED_BY: { rel: "wasReshapedBy", uri: WAS_RESHAPED_BY, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.wasInfluencedBy },
+	// Each id the record had before an update named it as its type does now.
+	WAS_RENAMED_FROM: { rel: "wasRenamedFrom", uri: WAS_RENAMED_FROM, range: REL_RANGE.iri },
 	// What a model's turn has on a record it wrote. The store states it of each record that a turn writes, and it stays as other writers change the record.
 	QUALIFIED_INFLUENCE: { rel: "qualifiedInfluence", uri: PROV_QUALIFIED_INFLUENCE, range: REL_RANGE.iri },
 	// The activity whose outcome a record states, as its writer names it: a reading of a text, or a step. The store states what wrote the record.
@@ -606,6 +609,7 @@ export const EdgePredicates = {
 	wasGeneratedBy: { rel: LinkRelations.WAS_GENERATED_BY.rel },
 	wasRevisedBy: { rel: LinkRelations.WAS_REVISED_BY.rel },
 	wasReshapedBy: { rel: LinkRelations.WAS_RESHAPED_BY.rel },
+	wasRenamedFrom: { rel: LinkRelations.WAS_RENAMED_FROM.rel },
 	qualifiedInfluence: { rel: LinkRelations.QUALIFIED_INFLUENCE.rel },
 	wasStatedBy: { rel: LinkRelations.WAS_STATED_BY.rel },
 	wasDerivedFrom: { rel: LinkRelations.WAS_DERIVED_FROM.rel },
@@ -693,8 +697,9 @@ function concreteSubRelsOf(target: string): ReadonlySet<string> {
  *  an activity, whose record states who performed it. A read of who wrote a record follows the first two (`writingActivities`). */
 export const WRITING_ACTIVITY_RELS: ReadonlySet<string> = new Set([LinkRelations.WAS_GENERATED_BY.rel, LinkRelations.WAS_REVISED_BY.rel, LinkRelations.WAS_RESHAPED_BY.rel]);
 
-/** The relations through which a store states what wrote a record, which no caller states or removes: the activities that wrote it, and the models that took part in it. */
-export const PROVENANCE_RELS: ReadonlySet<string> = new Set([...WRITING_ACTIVITY_RELS, LinkRelations.QUALIFIED_INFLUENCE.rel]);
+/** The relations through which a store states what wrote a record, which no caller states or removes: the activities that wrote it, the models that took part in it, and the ids it had before
+ *  an update named it anew. */
+export const PROVENANCE_RELS: ReadonlySet<string> = new Set([...WRITING_ACTIVITY_RELS, LinkRelations.QUALIFIED_INFLUENCE.rel, LinkRelations.WAS_RENAMED_FROM.rel]);
 
 /**
  * Returns the ontology-derived role-attribution predicate set. It holds every core rel that is transitively

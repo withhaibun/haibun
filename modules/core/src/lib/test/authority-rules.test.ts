@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { Access } from "../domains/access-levels.js";
@@ -32,6 +33,7 @@ const keeping = (
 		description: `A ${label} the test declares.`,
 		topology: {
 			persistedAs: label,
+			identity: MADE_HERE,
 			accessLevel: Access.private,
 			type: `test:${label}`,
 			id: "id",

@@ -324,7 +324,7 @@
 			"digest"
 		],
 		"forms": {
-			"id": "id",
+			"id": "id: the record it is a part of",
 			"content": "text",
 			"mediaType": "text",
 			"representations": "text",

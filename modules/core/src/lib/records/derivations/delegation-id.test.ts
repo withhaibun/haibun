@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CAPABILITY_KEYS, CAPABILITY_LABEL, EVERY_ACTION, newProofNonce } from "../../domains/actions.js";
+import { CAPABILITY_IDENTITY, CAPABILITY_LABEL, EVERY_ACTION, newProofNonce } from "../../domains/actions.js";
 import { delegationIdOf } from "./delegation-id.js";
-import { keyedId } from "./unit-parts.js";
+import { identifiedBy } from "./record-id.js";
 
 const DELEGATION = {
 	parentCapability: "urn:zcap:root:https%3A%2F%2Fsite.test",
@@ -13,11 +13,13 @@ const DELEGATOR = "did:key:z6MkPage";
 const NONCE = "bm9uY2Utb2YtYS1wcm9vZg";
 
 describe("a delegation's id", () => {
-	it("is the id its record's keys derive from the record a store holds of it, which states the key that signed it and its proof's nonce", () => {
+	it("is the id its record's identity gives from the record a store holds of it, which states the key that signed it and its proof's nonce", () => {
 		const record = { ...DELEGATION, delegator: DELEGATOR, nonce: NONCE, allowedAction: ["Read:private"] };
-		expect(delegationIdOf({ ...DELEGATION, allowedAction: ["Read:private"] }, ["Read:private"], DELEGATOR, NONCE)).toBe(keyedId(CAPABILITY_LABEL, CAPABILITY_KEYS, record));
+		expect(delegationIdOf({ ...DELEGATION, allowedAction: ["Read:private"] }, ["Read:private"], DELEGATOR, NONCE)).toBe(
+			identifiedBy(CAPABILITY_LABEL, CAPABILITY_IDENTITY, record),
+		);
 		expect(delegationIdOf(DELEGATION, [EVERY_ACTION], DELEGATOR, NONCE), "a document that leaves out allowedAction is keyed by the actions its signer states").toBe(
-			keyedId(CAPABILITY_LABEL, CAPABILITY_KEYS, { ...record, allowedAction: [EVERY_ACTION] }),
+			identifiedBy(CAPABILITY_LABEL, CAPABILITY_IDENTITY, { ...record, allowedAction: [EVERY_ACTION] }),
 		);
 	});
 
@@ -27,7 +29,7 @@ describe("a delegation's id", () => {
 	});
 
 	it("is the id a root states, which ZCAP-LD derives from its target", () => {
-		expect(keyedId(CAPABILITY_LABEL, CAPABILITY_KEYS, { id: DELEGATION.parentCapability, controller: DELEGATOR, invocationTarget: DELEGATION.invocationTarget })).toBe(
+		expect(identifiedBy(CAPABILITY_LABEL, CAPABILITY_IDENTITY, { id: DELEGATION.parentCapability, controller: DELEGATOR, invocationTarget: DELEGATION.invocationTarget })).toBe(
 			DELEGATION.parentCapability,
 		);
 	});

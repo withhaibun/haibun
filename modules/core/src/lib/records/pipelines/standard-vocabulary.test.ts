@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import * as z from "zod";
 import { registerContext, clearKeyDocuments } from "../../domains/jsonld-loader.js";
@@ -25,6 +26,7 @@ const widget = (standardContexts?: string[]) =>
 				description: "A widget",
 				topology: {
 					persistedAs: WIDGET,
+					identity: MADE_HERE,
 					accessLevel: Access.private,
 					id: "id",
 					properties: { id: LinkRelations.IDENTIFIER.rel, size: LinkRelations.TAG.rel },

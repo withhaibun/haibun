@@ -2,6 +2,7 @@
  * A requirement's derivation, read through its step: a row of a plan, a requirement by its class, conforms to a waypoint's test case, and
  * the step derives its verdict from the test case's latest assertion, refusing a row that conforms to no test.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -42,6 +43,7 @@ class PlanStepper extends AStepper {
 					description: "A row of a plan, a requirement whose verdict its tests state.",
 					topology: {
 						persistedAs: ROW,
+						identity: MADE_HERE,
 						id: "id",
 						subClassOf: EARL_TEST_REQUIREMENT,
 						accessLevel: Access.private,

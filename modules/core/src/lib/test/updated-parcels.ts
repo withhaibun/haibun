@@ -2,6 +2,7 @@
  * The records the suite of a store's updates writes: parcels, whose shape changed twice, and the depot they link to. A process that a test kills imports these too, so
  * this module doesn't load the test runner.
  */
+import { MADE_HERE } from "../domains/record-identity.js";
 import * as z from "zod";
 import { backgroundRecord } from "../actuality/derivations/step-records.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
@@ -22,17 +23,26 @@ export const UPDATED_AT = "2026-02-02T00:00:00.000Z";
 /** More records than any store rewrites in one page. */
 export const PARCELS = 250;
 
-const typeOf = (label: string, fields: z.ZodRawShape, topology: Partial<THypermediaTopology>): TDomainDefinition =>
+/** Returns the declaration of a type of the updates' suites. */
+export const typeOf = (label: string, fields: z.ZodRawShape, topology: Partial<THypermediaTopology>): TDomainDefinition =>
 	declareDomain({
 		selectors: [label.toLowerCase()],
 		noun: { singular: label.toLowerCase(), plural: `${label.toLowerCase()}s` },
 		schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), ...fields }).strict(),
 		description: `A ${label.toLowerCase()} of the updates' suite`,
-		topology: { persistedAs: label, id: "id", accessLevel: [Access.private, Access.public], ...topology, properties: { id: LinkRelations.IDENTIFIER.rel, ...topology.properties } },
+		topology: {
+			persistedAs: label,
+			identity: MADE_HERE,
+			id: "id",
+			accessLevel: [Access.private, Access.public],
+			...topology,
+			properties: { id: LinkRelations.IDENTIFIER.rel, ...topology.properties },
+		},
 	});
 
 const edges = { [HAS_BODY]: OWNED_BODY, [ABOUT]: { rel: ABOUT, range: DEPOT } };
-const content = { rel: "content", mediaType: MEDIA_TYPE.markdown } as const;
+/** A field whose text a Body holds. */
+export const content = { rel: "content", mediaType: MEDIA_TYPE.markdown } as const;
 const depot = typeOf(DEPOT, {}, {});
 /** A parcel whose weight in pounds is text, which reads sort by. */
 export const EARLIER = typeOf(
@@ -52,7 +62,7 @@ export const MIDDLE = typeOf(PARCEL, { weight: z.number(), content: z.string().o
 export const DECLARED = typeOf(
 	PARCEL,
 	{ mass: z.number(), content: z.string().optional() },
-	{ properties: { mass: LinkRelations.NAME.rel, content }, edges, sortColumns: { mass: "NUMERIC" }, keys: [{ address: ["mass"] }] },
+	{ properties: { mass: LinkRelations.NAME.rel, content }, edges, sortColumns: { mass: "NUMERIC" }, identity: [{ key: ["mass"] }] },
 );
 
 const [NUMBERED, IN_KILOGRAMS] = ["A parcel states its weight as a number", "A parcel states its mass in kilograms"];

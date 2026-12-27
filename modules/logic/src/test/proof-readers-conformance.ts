@@ -2,6 +2,7 @@
  * The specification of who reads what the records of a proof state beside their lines: the values a statement binds and the parts its verdict is judged by. It holds of each store that
  * keeps the records, as JSON and as the proof's N3.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
@@ -59,6 +60,7 @@ const CARD = {
 	...CARD_FIELDS,
 	topology: {
 		persistedAs: CARD_LABEL,
+		identity: MADE_HERE,
 		accessLevel: Access.private,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel },

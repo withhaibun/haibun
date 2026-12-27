@@ -10,6 +10,7 @@
  * An authoritative store requires the identity field a type declares, and a page holds what it read under its `@id`. Each
  * store tests its own identity rule in its own suite.
  */
+import { MADE_HERE } from "../domains/record-identity.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import * as z from "zod";
 import {
@@ -156,6 +157,7 @@ const domainOf = (persistedAs: string, schema: z.ZodType, edges: Record<string, 
 			description: `${persistedAs} of the quad store specification`,
 			topology: {
 				persistedAs,
+				identity: MADE_HERE,
 				// The suite writes each type's records at more than one level, to read a level apart from another.
 				accessLevel: ACCESS_BROADEST_FIRST,
 				id: "id",
@@ -206,6 +208,7 @@ export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
 				description: "Post of the quad store specification",
 				topology: {
 					persistedAs: POST,
+					identity: MADE_HERE,
 					accessLevel: ACCESS_BROADEST_FIRST,
 					id: "id",
 					properties: NAMED_PROPERTIES,
@@ -224,6 +227,7 @@ export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
 				description: "Mark of the quad store specification",
 				topology: {
 					persistedAs: MARK,
+					identity: MADE_HERE,
 					accessLevel: ACCESS_BROADEST_FIRST,
 					id: "id",
 					properties: { ...NAMED_PROPERTIES, invalidatedAtTime: LinkRelations.INVALIDATED_AT_TIME.rel },
@@ -236,6 +240,7 @@ export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
 				description: "Verdict of the quad store specification",
 				topology: {
 					persistedAs: VERDICT,
+					identity: MADE_HERE,
 					accessLevel: ACCESS_BROADEST_FIRST,
 					id: "id",
 					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, accessLevel: LinkRelations.ACCESS_LEVEL.rel },

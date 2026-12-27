@@ -3,6 +3,7 @@
  * refuses a write or a removal before the store reads what it holds, and the trace and the ring of its reads. `OwnLayerStore` extends it over quads, and a
  * store over a query engine extends it over its engine. Each writes a unit in its own way, one by one or a batch at once.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import type { TStoreObserver } from "../../actuality/domains/feature-trace.js";
 import { AccessLevelSchema } from "../../domains/access-levels.js";
 import { LinkRelations } from "../../domains/link-relations.js";
@@ -97,7 +98,7 @@ export abstract class RecordStore {
 	protected rewrittenUnitOf(node: TNode): TStatedUnit {
 		const label = node[NODE_KEY.type];
 		const declared = this.partDeclaration(label);
-		const unkeyed = declared === undefined ? undefined : { ...declared, keys: undefined };
+		const unkeyed = declared === undefined ? undefined : { ...declared, identity: MADE_HERE };
 		return this.unitDeclaredBy({ verb: WRITE_VERB.create, node }, (each) => (each === label ? unkeyed : this.partDeclaration(each)));
 	}
 

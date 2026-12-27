@@ -42,7 +42,11 @@ const ANY_VALUE: TInputProperty = {};
 /** Returns the property that takes the data of a record of `concern`: each field its schema states, and each relation a caller may state beside them. The
  *  step that writes the record states the time it was generated, so the form doesn't ask for the field that holds it. `given` names the fields the data it
  *  starts with states, each of which it takes, as JSON where it asks for none by that name, such as an embedded record, so the call sends all it was given. */
-function recordDataProperty({ label, idField, keys, jsonSchema, properties, edges }: THypermediaConcern, declared: readonly string[], given: readonly string[]): TInputProperty {
+function recordDataProperty(
+	{ label, idField, identity, jsonSchema, properties, edges }: THypermediaConcern,
+	declared: readonly string[],
+	given: readonly string[],
+): TInputProperty {
 	const schema = jsonSchema as TInputProperty;
 	const generated = Object.entries(properties).flatMap(([field, { rel }]) => (rel === LinkRelations.GENERATED_AT_TIME.rel ? [field] : []));
 	const stated = Object.entries(schema.properties ?? {}).filter(([field]) => given.includes(field) || !generated.includes(field));
@@ -54,9 +58,13 @@ function recordDataProperty({ label, idField, keys, jsonSchema, properties, edge
 	const links = Object.entries(edges)
 		.filter(([relation, { owns, instanceStates }]) => schema.properties?.[relation] === undefined && owns !== true && instanceStates !== true)
 		.map(([relation, edge]): [string, TInputProperty] => [relation, linkProperty(label, relation, edge, declared)]);
-	// The catalog states what a record holds, so a field its schema fills by default is one a caller may leave out, and a type that declares keys derives a
-	// record's id from them.
-	const optional = [...generated, ...stated.flatMap(([field, prop]) => ("default" in prop ? [field] : [])), ...(keys.length > 0 ? [idField] : [])];
+	// The catalog states what a record holds, so a field its schema fills by default is one a caller may leave out, and a store makes a record's
+	// id from its type's identity unless the id is itself the name.
+	const optional = [
+		...generated,
+		...stated.flatMap(([field, prop]) => ("default" in prop ? [field] : [])),
+		...(identity.every((form) => "named" in form && form.named === idField) ? [] : [idField]),
+	];
 	const asked = Object.fromEntries([...fields, ...links]);
 	const others = Object.fromEntries(given.filter((field) => asked[field] === undefined).map((field) => [field, ANY_VALUE]));
 	return { ...schema, properties: { ...asked, ...others }, required: (schema.required ?? []).filter((field) => !optional.includes(field)) };

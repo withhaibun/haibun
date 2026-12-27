@@ -1,5 +1,6 @@
 // The graph a page reads, over the store this instance holds: the values a filter offers for a type, one individual with the
 // edges its quads name, and the axioms of what a graph view shows.
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS, textFieldsOf } from "@haibun/core/lib/test/declared-types.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -126,6 +127,7 @@ describe("the values a filter offers", () => {
 					description: "An email message.",
 					topology: {
 						persistedAs: "Email",
+						identity: MADE_HERE,
 						accessLevel: Access.private,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, account: LinkRelations.CONTEXT.rel, folder: LinkRelations.CONTEXT.rel, accessLevel: LinkRelations.ACCESS_LEVEL.rel },
@@ -155,7 +157,7 @@ describe("the values a filter offers", () => {
 					selectors: [`test-${persistedAs.toLowerCase()}`],
 					schema: z.looseObject({ ...textFieldsOf(properties), id: z.string() }),
 					description: `A ${persistedAs} a test reads`,
-					topology: { persistedAs, id: "id", accessLevel: Access.private, properties, edges },
+					topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties, edges },
 				}),
 				resolveOrigin,
 			);
@@ -186,7 +188,7 @@ describe("one individual with its edges, from the store this instance holds", ()
 			selectors: [`test-${persistedAs.toLowerCase()}`],
 			schema: z.looseObject({ id: z.string(), address: z.string().optional() }),
 			description: `A ${persistedAs} a test reads`,
-			topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel }, edges },
+			topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel }, edges },
 		});
 	const held = async (): Promise<GraphSourceStepper> => {
 		const stepper = new GraphSourceStepper();
@@ -331,6 +333,7 @@ describe("the axioms of what a graph view shows", () => {
 		description: "An email a test reads",
 		topology: {
 			persistedAs: EMAIL,
+			identity: MADE_HERE,
 			id: "id",
 			accessLevel: Access.private,
 			properties: { id: LinkRelations.IDENTIFIER.rel, subject: LinkRelations.NAME.rel },

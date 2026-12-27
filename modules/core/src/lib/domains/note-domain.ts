@@ -86,7 +86,7 @@ export const NOTE_EDGE = { assuming: "assuming" } as const;
 export const NOTE_AUTHOR_FIELD = "author";
 
 /** The Note's topology. It uses existing LinkRelations for every property and doesn't introduce rels. A Note's `body` field
- *  is its Body's text, and its keys derive its id. */
+ *  is its Body's text, and its identity gives its id. */
 /** The column type of a text field that a read sorts and compares. */
 export const TEXT_COLUMN = "TEXT";
 
@@ -108,7 +108,7 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 	id: "id",
 	// A note that carries a record, as a measure carries its observation, is the one note that carries it. Another note is
 	// the one its author wrote with its text in the step that wrote it.
-	keys: [{ address: [LinkRelations.ATTACHMENT.rel] }, { address: [LinkRelations.WAS_GENERATED_BY.rel, NOTE_AUTHOR_FIELD, NOTE_TEXT_FIELD] }],
+	identity: [{ key: [LinkRelations.ATTACHMENT.rel] }, { key: [LinkRelations.WAS_GENERATED_BY.rel, NOTE_AUTHOR_FIELD, NOTE_TEXT_FIELD] }],
 	properties: {
 		id: LinkRelations.IDENTIFIER.rel,
 		name: LinkRelations.NAME.rel,

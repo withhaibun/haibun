@@ -1,3 +1,4 @@
+import { MADE_HERE } from "../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { Access } from "../domains/access-levels.js";
@@ -14,7 +15,15 @@ const declaring = (label: string, { properties = {}, ...topology }: Partial<THyp
 		selectors: [`test-${label}`],
 		schema: PersistedVertexSchema.extend({ id: z.string(), stated: z.string() }),
 		description: `A ${label} the test declares.`,
-		topology: { persistedAs: label, accessLevel: Access.private, type: `test:${label}`, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, ...properties }, ...topology },
+		topology: {
+			persistedAs: label,
+			identity: MADE_HERE,
+			accessLevel: Access.private,
+			type: `test:${label}`,
+			id: "id",
+			properties: { id: LinkRelations.IDENTIFIER.rel, ...properties },
+			...topology,
+		},
 	});
 const content = (mediaType: string, kind?: string) => ({ stated: { rel: LinkRelations.CONTENT.rel, mediaType, ...(kind === undefined ? {} : { kind }) } });
 

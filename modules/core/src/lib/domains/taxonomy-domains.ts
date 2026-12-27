@@ -3,6 +3,7 @@
  * motivated by `oa:tagging`) tags a record, or a passage of one, with a concept. A tagging never changes the record it tags, so a tag
  * is authored, filtered and recalled on its own, and it isn't read more widely than the record it tags.
  */
+import { namedByItself } from "./record-identity.js";
 import * as z from "zod";
 import { OA_ANNOTATION, OA_TAGGING, PROV_ENTITY, SKOS_CONCEPT } from "./vocabularies.js";
 import { declareDomain } from "./declared-at.js";
@@ -30,6 +31,7 @@ export const conceptDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A tag's concept: a preferred label that names it, a broader concept it narrows, and a concept of another scheme it matches.",
 	topology: {
 		persistedAs: CONCEPT_LABEL,
+		identity: namedByItself("id"),
 		type: SKOS_CONCEPT,
 		id: "id",
 		accessLevel: ACCESS_BROADEST_FIRST,
@@ -65,7 +67,7 @@ export const taggingDomainDefinition: TDomainDefinition = declareDomain({
 		id: "id",
 		accessLevel: ACCESS_BROADEST_FIRST,
 		// One tagging for each tagger, record and concept.
-		keys: [{ address: [LinkRelations.TARGET.rel, LinkRelations.HAS_BODY.rel, LinkRelations.ATTRIBUTED_TO.rel] }],
+		identity: [{ key: [LinkRelations.TARGET.rel, LinkRelations.HAS_BODY.rel, LinkRelations.ATTRIBUTED_TO.rel] }],
 		// The claim a tagging states is its record and concept, whoever tagged it, so a correction of one tagger's tagging names every tagging of them.
 		claim: { key: [LinkRelations.TARGET.rel, LinkRelations.HAS_BODY.rel] },
 		properties: {

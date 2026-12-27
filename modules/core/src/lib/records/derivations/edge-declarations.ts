@@ -1,7 +1,8 @@
 /** Declares what a write reads of a type's declaration. A store derives a unit's parts from it. */
 import type { TClassField } from "../../domains/context-terms.js";
-import { RESOURCE_LABEL, type TContentField, type TRecordKey } from "../../domains/resources.js";
+import { RESOURCE_LABEL, type TContentField, type TRecordIdentity } from "../../domains/resources.js";
 import { RECORD_REL } from "../../domains/call-links.js";
+import { fieldsOfForm } from "../../domains/record-identity.js";
 import type { THypermediaTopology, TSignsAs, TWrittenByEngine } from "../../domains/domain-topology.js";
 import { isWaypointOffer } from "../../domains/index-view.js";
 
@@ -65,6 +66,25 @@ export const edgesStating = (
 		return edges === undefined ? [] : Object.entries(edges).flatMap(([rel, declared]) => (declared[states] && reaches(declared, target) ? [{ label, rel }] : []));
 	});
 
+/** What of a type's declaration the edges that reach a record are found by. */
+export type TReadEdges = Pick<TPartDeclaration, "edges" | "identity" | "fields">;
+/** Whether the identity of a type reads its edge `rel`, so the record that the edge reaches identifies one that holds it. */
+export const identifiesBy = ({ identity }: TReadEdges, rel: string): boolean => identity.some((form) => fieldsOfForm(form).includes(rel));
+/** Whether a field of a type's schema holds the ids that its edge `rel` reaches, beside the edge. */
+export const statesAsField = ({ fields }: TReadEdges, rel: string): boolean => fields?.has(rel) === true;
+
+/** Returns the edges that reach a record of the type `target` and of which `holds` holds, as `edgesStating` returns those of one mark. */
+export const edgesReaching = (
+	target: string,
+	labels: readonly string[],
+	declarationOf: (label: string) => TReadEdges | undefined,
+	holds: (declared: TReadEdges, rel: string) => boolean,
+): { readonly label: string; readonly rel: string }[] =>
+	labels.flatMap((label) => {
+		const declared = declarationOf(label);
+		return declared === undefined ? [] : Object.entries(declared.edges).flatMap(([rel, edge]) => (reaches(edge, target) && holds(declared, rel) ? [{ label, rel }] : []));
+	});
+
 /** Returns the types `labels` and each type whose records are parts of theirs, through any number of types, by the edges that `edgesOf` returns. */
 export function withTheirParts(labels: readonly string[], edgesOf: (label: string) => Readonly<Record<string, TEdgeDeclaration>> | undefined): ReadonlySet<string> {
 	const held = new Set(labels);
@@ -82,8 +102,8 @@ export type TPartDeclaration = {
 	readonly edges: Readonly<Record<string, TEdgeDeclaration>>;
 	/** Each text field whose digest a write states, with the field that holds it. */
 	readonly digests?: Readonly<Record<string, string>>;
-	/** The keys a record's id is derived from, where the type declares them. */
-	readonly keys?: readonly TRecordKey[];
+	/** What identifies a record of the type. */
+	readonly identity: TRecordIdentity;
 	/** The content fields the type declares, which a store writes as the forms of the Bodies a record owns. */
 	readonly contents?: readonly TContentField[];
 	/** Set where the type's records record what actuality did, which a step's contract doesn't list. */

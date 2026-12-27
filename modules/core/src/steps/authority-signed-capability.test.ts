@@ -5,6 +5,7 @@
  * The stub verifier doesn't return a principal, so the statement runs as the capability's controller, and authored writes
  * name the controller as author.
  */
+import { MADE_HERE } from "../lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { getDefaultWorld, testWithWorld } from "../lib/test/lib.js";
@@ -36,7 +37,7 @@ const testNodeDomain = declareDomain({
 	selectors: ["test-node"],
 	schema: z.object({ id: z.string() }),
 	description: "Minimal persisted type for signed-capability attribution tests",
-	topology: { persistedAs: TEST_NODE_LABEL, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+	topology: { persistedAs: TEST_NODE_LABEL, identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 });
 
 class TestNodeStepper extends AStepper implements IHasCycles {

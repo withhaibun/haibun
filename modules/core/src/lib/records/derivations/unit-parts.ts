@@ -17,6 +17,7 @@ import { EDGE_TARGET, edgeWriteOf, reaches, type TEdgeDeclaration, type TEdgeWri
 import type { TPartChanges } from "./contract-writes.js";
 import {
 	NODE_KEY,
+	isReference,
 	recordOfCurie,
 	referenceTo,
 	statedVersion,
@@ -31,7 +32,9 @@ import {
 	type TReference,
 	type TWriteVerb,
 } from "../domains/unit.js";
-import { contentAddress } from "../../domains/content-address.js";
+import { derivingForms, fieldsOfForm, identitySaid, ITSELF, type TRecordIdentity } from "../../domains/record-identity.js";
+import { derivedIdMismatchRefusal, identifiedBy, identityMissingWriteRefusal, madeId } from "./record-id.js";
+import { isRecord } from "../../domains/json-text.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
@@ -39,7 +42,7 @@ import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { textDigestOf } from "../../domains/body-digest.js";
 import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
 import { normalizeGeoFields, validateCoordinates } from "./spatial-cell.js";
-import { AccessLevelSchema, LinkRelations, SEQ_PATH_LABEL, textName, type AccessLevel, type TRecordKey } from "../../domains/resources.js";
+import { AccessLevelSchema, LinkRelations, SEQ_PATH_LABEL, textName, type AccessLevel } from "../../domains/resources.js";
 import { ACCESS_BROADEST_FIRST, statedLevel } from "../../domains/access-levels.js";
 
 /** The field that names a record, which a type that names its records from a text states from it. */
@@ -165,51 +168,9 @@ export function asGenerated(node: Readonly<Record<string, unknown>>, label: stri
 	return generating === undefined || node[rel] !== undefined ? node : { ...node, [rel]: referenceTo(SEQ_PATH_LABEL, generating) };
 }
 
-/** Returns the fields a key reads. */
-export const keyFieldsOf = (key: TRecordKey): readonly string[] => ("inverseFunctional" in key ? [key.inverseFunctional] : key.address);
-
-/** Returns the keys a refusal names: each key's fields, the keys apart. */
-export const keysNamed = (keys: readonly TRecordKey[]): string => keys.map((key) => keyFieldsOf(key).join(" and ")).join(", or ");
-
-/** Returns a value of a key's field as its content address reads it: a reference as the typed CURIE it states, which names the
- *  record's type and its id, a list of one value as that value, as a read states an edge's one target in a list, and a list of
- *  values each so. */
-const keyValueOf = (value: unknown): unknown =>
-	Array.isArray(value) ? (value.length === 1 ? keyValueOf(value[0]) : value.map(keyValueOf)) : isReference(value) ? value[NODE_KEY.id] : value;
-
-/** Returns the id a `label` record's keys derive from a node, through the first key whose fields the node states: the value of its
- *  inverse functional field, or the content address of the values of its fields. Returns undefined where the node doesn't state
- *  every field of any key. */
-export function keyedId(label: string, keys: readonly TRecordKey[], node: Readonly<Record<string, unknown>>): string | undefined {
-	const key = keys.find((declared) => keyFieldsOf(declared).every((field) => node[field] !== undefined && node[field] !== null));
-	if (key === undefined) return undefined;
-	if ("address" in key)
-		return contentAddress(
-			label,
-			key.address.map((field) => keyValueOf(node[field])),
-		);
-	const listed = node[key.inverseFunctional];
-	const stated = Array.isArray(listed) && listed.length === 1 ? listed[0] : listed;
-	const value = isReference(stated) ? recordOfCurie(stated[NODE_KEY.id])?.id : stated;
-	if (typeof value !== "string" || value.trim() === "")
-		throw new Error(`a ${label} record's id comes from its ${key.inverseFunctional} field, which must be non-empty text, and this record has ${JSON.stringify(value)}`);
-	return value;
-}
-
 /** The refusal of a record whose id no field or @id the type reads states, naming the field the type reads it from. */
 export const idSourceMissingRefusal = (label: string, idField: string): string =>
 	`a ${label} record's id comes from its "${idField}" field or its "${NODE_KEY.id}", and this record has neither`;
-/** The refusal of a type that declares no keys, so its record's id can't be derived from its fields. */
-export const noKeysRefusal = (label: string): string => `the type ${label} declares no keys, so a ${label} record's id can't be derived from its fields. Declare the type's keys.`;
-/** The refusal of a record whose keys derive its id from a node that doesn't state every field of the key, naming the key. */
-export const keyFieldsMissingRefusal = (label: string, keyNames: string): string =>
-	`a ${label} record's id is derived from its key ${keyNames}, and this record doesn't have every field of the key. Set the key's fields.`;
-/** The refusal of a write whose keys derive its id from a node that doesn't state every field of the key, naming the write's verb. */
-export const keyFieldsMissingWriteRefusal = (label: string, keyNames: string, verb: string): string =>
-	`a ${label} record's id is derived from its key ${keyNames}, and this ${verb} doesn't include every field of the key. Include the key's fields, and the store derives the id.`;
-/** The refusal of a stated id that the keys of its type don't derive from the record's fields. */
-export const derivedIdMismatchRefusal = (label: string, keyNames: string, derived: string, stated: string): string =>
-	`a ${label} record's id is derived from its key ${keyNames}, which gives ${derived}, but this record gives the id ${stated}. Leave the id out.`;
 /** Why a write that states a target of a type its edge doesn't reach is refused. */
 export const EDGE_RANGE_ISSUE = "edge-range";
 /** The refusal of a record embedded under an edge that doesn't reach its type. */
@@ -237,15 +198,6 @@ export const unownedEmbeddingRefusal = (toLabel: string, label: string, key: str
 export const literalsWithRecordsRefusal = (label: string, key: string, count: number): string =>
 	`${label}'s edge ${key} was given ${count === 1 ? "a plain value" : `${count} plain values`} as well as records, and the type's schema has no field ${key} that accepts them. The schema must declare ${key} as a list, or as a single value when there is only one.`;
 
-/** Returns the id a `label` record's keys derive from a node, as `keyedId` does, for a writer that names the record before it writes
- *  it. Throws where the type doesn't declare keys, or the node doesn't state every field of any key. */
-export function derivedId(label: string, keys: readonly TRecordKey[] | undefined, node: Readonly<Record<string, unknown>>): string {
-	if (keys === undefined) throw new Error(noKeysRefusal(label));
-	const id = keyedId(label, keys, node);
-	if (id === undefined) throw new Error(keyFieldsMissingRefusal(label, keysNamed(keys)));
-	return id;
-}
-
 /** Why a write of a record whose id has no address is refused. */
 export const UNADDRESSED_ID_ISSUE = "unaddressed-id";
 /** The refusal of a record whose id has no address, which a store would hold and no reader could open. */
@@ -255,30 +207,38 @@ const unaddressedIdRefusal = (label: string, idField: string, id: string): Cause
 		`a ${label} record can't have the id ${JSON.stringify(id)}, because a URL parser removes a path segment of dots and the record would have no address. Give it another id`,
 	);
 
+/** The identity of a type that the reader of a node doesn't hold the declaration of: its node states its id. */
+const UNDECLARED_IDENTITY: TRecordIdentity = [{ named: UNDECLARED_ID_FIELD, by: ITSELF }];
+
 /**
- * Returns the id of a node's record. A type that declares keys identifies a record by the id its keys derive: a node that states
- * a key's fields is written under that id, and a node that states another id is refused. A node that doesn't state a key's fields
- * names a record by its id, as an update, a write of edges alone and a reference at its level do; a write of an edge the type doesn't declare
- * is refused for that edge. A create that copies a record that was edited keeps the id it states. A type without keys identifies a record
- * by the id the node states. Throws where the node doesn't state the id its type reads.
+ * Returns the id of a node's record, as its type's identity makes it (`identifiedBy`). A node that states the fields of a form is written under the id they give, and one that states another id is
+ * refused. A node that doesn't state them names a record by its id, as an update, a write of edges alone and a reference at its level do; a write of an edge the type doesn't declare is refused
+ * for that edge. A create that copies a record that was edited keeps the id it states. A type whose ids this instance makes takes the id its engine states, and a create that states none is
+ * given a new one. The id of a part is made from its owner (`idFromRecord`), so its node states it. Throws where nothing the node states identifies the record.
  */
 function idOf(node: Readonly<Record<string, unknown>>, label: string, declaration: TPartDeclaration | undefined, verb: TWriteVerb, provenance: TStatesProvenance): string {
 	const idField = declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id;
+	const identity = declaration === undefined ? UNDECLARED_IDENTITY : declaration.identity;
 	const stated = statedIdOf(node, label, idField);
-	const keys = declaration?.keys;
-	// C-DECISION: an edit changes the fields a key reads and leaves the record's id, so a create that writes an edited record as another store holds it, as an import does, keeps
-	// the id it states. Any other create that states the time of an edit is written under the id its keys derive, since a caller who chose the id could take the one that another
-	// writer's record derives before that record is written. A merge writes over the record the store holds, so it can't state one.
+	// C-DECISION: an edit changes the fields that identify a record and leaves the record's id, so a create that writes an edited record as another store holds it, as an import does, keeps
+	// the id it states. Any other create that states the time of an edit is written under the id its fields give, since a caller who chose the id could take the one that another
+	// writer's record has before that record is written. A merge writes over the record the store holds, so it can't state one.
 	const copied = verb === WRITE_VERB.create && provenance?.keepsRecords() !== false;
 	if (copied && declaration?.keepsRevisions === true && node[LinkRelations.UPDATED.rel] !== undefined && stated !== undefined) return stated;
-	const derived = keys === undefined ? stated : keyedId(label, keys, verb === WRITE_VERB.update ? node : asGenerated(node, label, provenance?.activity));
-	if (keys !== undefined && derived !== undefined && stated !== undefined && stated !== derived)
+	const forms = derivingForms(identity);
+	const derived = identifiedBy(label, identity, {
+		...(verb === WRITE_VERB.update ? node : asGenerated(node, label, provenance?.activity)),
+		...(stated === undefined ? {} : { [idField]: stated }),
+	});
+	if (derived !== undefined && stated !== undefined && stated !== derived)
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.mismatch, field: idField, expected: derived, stated },
 			{ do: REMEDY.edit, field: idField },
-			derivedIdMismatchRefusal(label, keysNamed(keys), derived, stated),
+			derivedIdMismatchRefusal(label, identitySaid(forms), derived, stated),
 		);
 	if (derived !== undefined) return derived;
+	if (forms.length < identity.length && stated !== undefined) return stated;
+	if (verb === WRITE_VERB.create && identity.some((form) => "made" in form)) return madeId();
 	const namesHeld =
 		verb === WRITE_VERB.update ||
 		Object.entries(node).every(
@@ -290,8 +250,10 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 				edgeOf(declaration, field, value) !== undefined ||
 				[value].flat().every(isReference),
 		);
-	if (keys !== undefined && stated !== undefined && namesHeld) return stated;
-	throw new Error(keys === undefined ? idSourceMissingRefusal(label, idField) : keyFieldsMissingWriteRefusal(label, keysNamed(keys), verb));
+	if (stated !== undefined && namesHeld) return stated;
+	throw new Error(
+		forms.every((form) => fieldsOfForm(form).join() === idField) ? idSourceMissingRefusal(label, idField) : identityMissingWriteRefusal(label, identitySaid(forms), verb),
+	);
 }
 
 /** Returns the edge the type itself declares under `key`. A key such as `constructor`, which every object inherits, names none. */
@@ -303,13 +265,6 @@ const ownEdge = (declaration: TPartDeclaration | undefined, key: string): TEdgeD
 function edgeOf(declaration: TPartDeclaration | undefined, key: string, value: unknown): TEdgeDeclaration | undefined {
 	return ownEdge(declaration, key) ?? (isVocabularyEdge(key) && [value].flat().every(isReference) ? VOCABULARY_EDGE : undefined);
 }
-
-/** Returns whether a value is a JSON object. */
-const isObject = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** Returns whether a value is a reference: an object that states only an `@id`. A key the type doesn't declare is a vocabulary edge
- *  where each of its values is a reference, and a field otherwise. */
-const isReference = (value: unknown): value is TReference => isObject(value) && Object.keys(value).length === 1 && typeof value[NODE_KEY.id] === "string";
 
 /** Returns the record a reference under `label`'s edge `rel` names. Throws where its `@id` isn't a typed CURIE of a type the edge
  *  reaches. */
@@ -399,10 +354,10 @@ function partsOf(
 		const targets = [value].flat();
 		const declared = edgeOf(declaration, key, value);
 		if (declared?.composed === true && value !== null) throw composedEdgeRefusal(label, key);
-		const records = targets.filter(isObject);
+		const records = targets.filter(isRecord);
 		if (declared !== undefined && targets.length === 0 && declaration?.lists.has(key) !== true) continue;
 		const fieldEdge = edgeFieldOf(declaration, key);
-		const named = fieldEdge === undefined ? [] : targets.filter((target) => target !== null && !isObject(target));
+		const named = fieldEdge === undefined ? [] : targets.filter((target) => target !== null && !isRecord(target));
 		if (fieldEdge !== undefined)
 			for (const id of named) addEdge(part, { rel: key, ...namedByField(label, key, fieldEdge, id), ...edgeWriteOf({ ...fieldEdge, functional: true }) });
 		if (fieldEdge !== undefined && named.length === 0 && records.length === 0) removes.push(key);
@@ -418,7 +373,7 @@ function partsOf(
 			part.fields[key] = value;
 			continue;
 		}
-		const literals = targets.filter((target) => !isObject(target));
+		const literals = targets.filter((target) => !isRecord(target));
 		if (literals.length > 0) part.fields[key] = literalsOf(label, key, literals, declaration);
 		for (const target of records) {
 			if (isReference(target)) {
@@ -556,7 +511,7 @@ export const edgesAsNode = (edges: ReadonlyArray<Pick<TUnitEdge, "rel" | "label"
 export function recordNode(fields: Readonly<Record<string, unknown>>, edges: ReadonlyArray<Pick<TUnitEdge, "rel" | "label" | "id">>): Record<string, unknown> {
 	const linked = Object.entries(edgesAsNode(edges)).map(([rel, targets]) => {
 		const held = fields[rel] === undefined || fields[rel] === null ? [] : [fields[rel]].flat();
-		const named = new Set(held.flatMap((value) => (isObject(value) ? [String(namedId(value[NODE_KEY.id]))] : [String(value)])));
+		const named = new Set(held.flatMap((value) => (isRecord(value) ? [String(namedId(value[NODE_KEY.id]))] : [String(value)])));
 		const unnamed = targets.filter((target) => !named.has(String(recordOfCurie(target[NODE_KEY.id])?.id)));
 		return [rel, unnamed.length === 0 ? fields[rel] : [...held, ...unnamed]];
 	});
@@ -583,7 +538,7 @@ const schemaFields = new WeakMap<z.ZodType, Pick<TPartDeclaration, "fields" | "l
  *  its edges. */
 export function partDeclarationOf({
 	id,
-	keys,
+	identity,
 	schema,
 	edges,
 	digests,
@@ -604,7 +559,7 @@ export function partDeclarationOf({
 }: Pick<
 	TReadDeclaration,
 	| "id"
-	| "keys"
+	| "identity"
 	| "schema"
 	| "edges"
 	| "digests"
@@ -625,7 +580,7 @@ export function partDeclarationOf({
 >): TPartDeclaration {
 	const digested = {
 		...(digests === undefined ? {} : { digests }),
-		...(keys === undefined ? {} : { keys }),
+		identity,
 		...(contents === undefined ? {} : { contents }),
 		...(observesActuality === undefined ? {} : { observesActuality }),
 		...(writtenByEngine === undefined ? {} : { writtenByEngine }),
@@ -655,3 +610,11 @@ export function partDeclarationOf({
 	}
 	return { id, ...held, edges, ...digested };
 }
+
+/** Returns the node of a held `label` record from its own fields, its edges and its level, as an update reads it. */
+export const heldNodeOf = (
+	label: string,
+	fields: Readonly<Record<string, unknown>>,
+	edges: Parameters<typeof recordNode>[1],
+	level: unknown = fields[LinkRelations.ACCESS_LEVEL.rel],
+): TNode => nodeOf(label, { ...recordNode(fields, edges), accessLevel: statedLevel(level) });

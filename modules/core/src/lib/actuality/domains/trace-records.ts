@@ -4,6 +4,7 @@
  * feature whose write the read returned. Beside them, the lines a config's backgrounds expand to, which a check of the config's sources reads
  * in place of loading the backgrounds again.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition, type TTypeLevels } from "../../domains/resources.js";
 import { BACKGROUND_LINES_LABEL, SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "../../domains/record-labels.js";
@@ -67,6 +68,7 @@ export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 		description: "The lines a config's backgrounds expand to under its options, by their digest, with the digest of the sources they were loaded from.",
 		topology: {
 			persistedAs: BACKGROUND_LINES_LABEL,
+			identity: [{ key: [BACKGROUND_LINES_FIELD.config, BACKGROUND_LINES_FIELD.options] }],
 			accessLevel: BACKGROUND_LINES_LEVELS.levels,
 			type: TRACE_TERMS.BackgroundLines,
 			subClassOf: PROV_ENTITY,
@@ -93,6 +95,7 @@ export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 		description: "A source at a digest, which each feature that read the source at that digest used.",
 		topology: {
 			persistedAs: SOURCE_VERSION_LABEL,
+			identity: [{ key: [SOURCE_VERSION_FIELD.source, SOURCE_VERSION_FIELD.digest] }],
 			accessLevel: SOURCE_VERSION_LEVELS.levels,
 			type: TRACE_TERMS.SourceVersion,
 			subClassOf: PROV_ENTITY,
@@ -116,6 +119,7 @@ export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 		description: "A feature's read of a store key, with the feature whose write the read returned.",
 		topology: {
 			persistedAs: STORE_READ_LABEL,
+			identity: MADE_HERE,
 			accessLevel: STORE_READ_LEVELS.levels,
 			type: PROV_USAGE,
 			id: STORE_READ_FIELD.id,

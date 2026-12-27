@@ -2,6 +2,7 @@
  * An anchor quotes its Body as the Body reads where the digest it states is the Body's, and a record that targets anchors does where
  * each of its anchors does: a contract reads an edit made after an approval, and a claim one made after an extraction.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -48,6 +49,7 @@ const FINDING = declareDomain({
 	description: "A finding that cites the passages of its values",
 	topology: {
 		persistedAs: "Finding",
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: Access.private,
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },

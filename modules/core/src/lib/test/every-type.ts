@@ -14,8 +14,8 @@ import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
 import { itemAt } from "../domains/item-at.js";
 import { runEngineWrite, runWritingAs, signersNamed } from "../records/domains/engine-writes.js";
 import { edgeDeclarationsOf, type TEdgeDeclaration } from "../records/derivations/edge-declarations.js";
-import { keyFieldsOf } from "../records/derivations/unit-parts.js";
-import { NODE_KEY, referenceTo, type TNode } from "../records/domains/unit.js";
+import { derivingForms, fieldsOfForm } from "../domains/record-identity.js";
+import { NODE_KEY, referencedIds, referenceTo, type TNode } from "../records/domains/unit.js";
 import { zodTypeLabel } from "../domains/zod-unwrap.js";
 
 /** The time each record states where a field is a time. */
@@ -142,11 +142,11 @@ type TMade = {
 	listing: Readonly<Record<string, boolean>>;
 };
 
-/** The fields and edges a type's keys read. */
-export const keyedFieldsOf = ({ keys = [] }: THypermediaTopology): ReadonlySet<string> => new Set(keys.flatMap(keyFieldsOf));
+/** The fields and edges that identify a type's records. */
+export const keyedFieldsOf = ({ identity }: THypermediaTopology): ReadonlySet<string> => new Set(identity.flatMap(fieldsOfForm));
 
-/** Whether a store derives the id of a type's record from its keys, so a write leaves the id out. A type that lists its id as a key states it. */
-export const derivesId = (topology: THypermediaTopology): boolean => topology.keys !== undefined && !keyedFieldsOf(topology).has(topology.id);
+/** Whether a store makes the id of a type's record from its fields, so a write leaves the id out. A record that is named by its id states it. */
+export const derivesId = (topology: THypermediaTopology): boolean => derivingForms(topology.identity).length > 0 && !keyedFieldsOf(topology).has(topology.id);
 
 /** Returns what a record of a type states apart from its edges. */
 function madeOf({ topology, schema }: { topology: THypermediaTopology; schema: z.ZodType }, stated: Readonly<Record<string, unknown>>): TMade {

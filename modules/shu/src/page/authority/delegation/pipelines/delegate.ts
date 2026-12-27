@@ -2,7 +2,7 @@
  * Signs a delegation the page gives from one it holds, which states what a turn the page sends may do. zcap-LD narrows a
  * delegation by the exact actions its parent lists, so for each requested action the page delegates the action of its own
  * delegation that allows it, and a delegation it gives expires at or before its parent's expiry. It states that a software agent holds it,
- * since only a verified passkey assertion states a person, and restates each caveat of its parent. Its id is the one its record's keys derive.
+ * since only a verified passkey assertion states a person, and restates each caveat of its parent. Its id is the one its record's identity gives.
  * The page also signs a delegation an instance doesn't sign, since the page's key controls its parent (a delegate remedy).
  */
 import { delegatedActions, documentActions, isWidening, narrowing, newProofNonce, type TDelegation } from "@haibun/core/lib/domains/actions.js";
@@ -85,7 +85,7 @@ export class PageDelegation {
 		return key;
 	}
 
-	/** Returns `delegation`, which allows `allowedAction`, signed by `key` as a child of `parent`, stating the id its record's keys derive from
+	/** Returns `delegation`, which allows `allowedAction`, signed by `key` as a child of `parent`, stating the id its record's identity gives from
 	 *  its terms, its signer and the nonce its proof states. */
 	private async signedBy(key: TSigningKey, parent: TDelegation, delegation: TDelegated, allowedAction: readonly string[]): Promise<Record<string, unknown>> {
 		const nonce = newProofNonce();

@@ -1,3 +1,4 @@
+import { namedByItself } from "../domains/record-identity.js";
 import { ActionSchema, NamedActionSchema } from "../domains/actions.js";
 import { notRegisteredStepRefusal } from "../steps/pipelines/step-registry.js";
 import { REFUSAL_CAUSE } from "../domains/refusal-terms.js";
@@ -176,6 +177,7 @@ const domainRecordDefinition: TDomainDefinition = declareDomain({
 	description: "A registered domain: its key, what it holds, its values where it is a set, the component that draws it where it is a view, and the type it is persisted as.",
 	topology: {
 		persistedAs: DOMAIN_LABEL,
+		identity: namedByItself(DOMAIN_FIELD.name),
 		type: RDFS_DATATYPE,
 		id: DOMAIN_FIELD.name,
 		heldBy: HELD_BY.declarations,

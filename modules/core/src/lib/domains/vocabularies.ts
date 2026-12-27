@@ -177,7 +177,7 @@ export const EARL = /* @__PURE__ */ termsIn("earl", ["Assertion", "TestResult", 
 export const DCTERMS = /* @__PURE__ */ termsIn("dcterms", ["conformsTo"]);
 export const SCHEMA = /* @__PURE__ */ termsIn("schema", ["contentUrl", "isPartOf", "domainIncludes", "replacee"]);
 /** The terms of iCalendar that schema.org doesn't name: an event's revision number (RFC 5545 §3.8.7.4). */
-export const ICAL = /* @__PURE__ */ termsIn("ical", ["sequence"]);
+export const ICAL = /* @__PURE__ */ termsIn("ical", ["uid", "recurrenceId", "sequence"]);
 
 /** The namespace of the predicate a statement's functor names: the registry's predicate of the step or the waypoint that proves it. */
 export const PREDICATE_NAMESPACE = "urn:haibun:predicate:";
@@ -459,6 +459,9 @@ export const WAS_REVISED_BY = hbnTerm("wasRevisedBy");
 /** Each activity that rewrote a record into the shape its type declares now. The record states what its writers stated, in other terms, so the activity influenced it (`prov:wasInfluencedBy`)
  *  and neither generated nor revised it: a read of who wrote a record doesn't follow this relation. */
 export const WAS_RESHAPED_BY = hbnTerm("wasReshapedBy");
+/** Each id that a record had in this store before an update named it as its type does now. Only the update states it, on the record itself, so whoever reads the record reads its earlier ids and
+ *  an earlier id reads as an absent one to anyone else. */
+export const WAS_RENAMED_FROM = hbnTerm("wasRenamedFrom");
 /** The activity whose outcome a record states, which the record's writer names: the reading of the text a declared record or an anchor is of, the step whose verdict an assertion
  *  is of, and each step that set a variable. A store states `prov:wasGeneratedBy` itself, of the activity that writes, which can be another one, so haibun names this relation apart. */
 export const WAS_STATED_BY = hbnTerm("wasStatedBy");
@@ -499,6 +502,8 @@ export const RDFS_LABEL = "rdfs:label" as const;
 export const RDFS_SUB_CLASS_OF = "rdfs:subClassOf" as const;
 export const RDFS_SUB_PROPERTY_OF = "rdfs:subPropertyOf" as const;
 export const SCHEMA_ABOUT = "schema:about" as const;
+/** The address a page states as its canonical one, the link relation `canonical` (RFC 6596). */
+export const XHV_CANONICAL = "xhv:canonical" as const;
 export const SCHEMA_ACTION = "schema:Action" as const;
 export const SCHEMA_ACTION_STATUS = "schema:actionStatus" as const;
 export const SCHEMA_ACTIVE_ACTION_STATUS = "schema:ActiveActionStatus" as const;

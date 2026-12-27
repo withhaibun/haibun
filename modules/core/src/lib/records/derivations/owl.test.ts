@@ -2,6 +2,7 @@
  * The ontology as OWL 2: the classes that declare a property are its domain as one union, a class's declared `@type` IRI
  * is its superclass where several classes declare it, and a CURIE's prefix comes from the served context.
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
@@ -27,6 +28,7 @@ const typeOf = (persistedAs: string, extra: { subClassOf?: string }) =>
 		description: persistedAs,
 		topology: {
 			persistedAs,
+			identity: MADE_HERE,
 			type: PROV_ENTITY,
 			id: "id",
 			accessLevel: Access.private,

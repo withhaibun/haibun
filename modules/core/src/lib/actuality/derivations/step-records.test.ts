@@ -1,4 +1,5 @@
 /** A step as its events, its records and its result state it, where a value's domain states what a record holds in the value's place. */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { AStepper, declareSteps, READING, type TFeatureStep, type TStepperStep } from "../../steps/domains/stepper.js";
@@ -85,6 +86,7 @@ describe("the level of what a step returned", () => {
 		description: "A letter",
 		topology: {
 			persistedAs: LETTER,
+			identity: MADE_HERE,
 			id: "id",
 			noun: { one: "letter", many: "letters" },
 			accessLevel: [Access.private, Access.public],

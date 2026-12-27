@@ -2,6 +2,7 @@
  * Discovery reads the concern catalog built once for each set of registered domains, and builds it again once a domain is
  * registered (PF35, CP7R3).
  */
+import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { getDefaultWorld } from "../../test/lib.js";
@@ -28,6 +29,7 @@ describe("the concern catalog discovery reads", () => {
 					description: "A gadget a test declares",
 					topology: {
 						persistedAs: "Gadget",
+						identity: MADE_HERE,
 						id: "id",
 						accessLevel: Access.private,
 						properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
@@ -38,7 +40,7 @@ describe("the concern catalog discovery reads", () => {
 		const rebuilt = concernCatalogOf(world);
 		expect(rebuilt).not.toBe(catalog);
 		expect(Object.keys(rebuilt.persisted)).toContain("Gadget");
-		expect(rebuilt.persisted.Gadget?.keys, "a type without keys states none").toEqual([]);
+		expect(rebuilt.persisted.Gadget?.identity, "a type states what identifies its records").toEqual(MADE_HERE);
 		const products = { steps: [], steppers: [], domains: {}, concerns: rebuilt, predicates: [], total: 0, saturated: false };
 		const read = (text: string) => listedProducts(products, STEP_DEFINITIONS_LIST, [{ listing: matchingItems(text) }], false);
 		expect(read("gadget"), "a caller that names a type reads its concern").toMatchObject({ products: { concerns: { persisted: { Gadget: expect.anything() } } } });

@@ -2,6 +2,7 @@
  * The members a class expression entails: the records of each type a named class subsumes through its declared IRI, the records
  * an existential over a property reaches, and the refusal of a property the ontology doesn't hold.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -38,6 +39,7 @@ const typeOf = (persistedAs: string, type: string) =>
 		description: persistedAs,
 		topology: {
 			persistedAs,
+			identity: MADE_HERE,
 			type,
 			id: "id",
 			accessLevel: Access.private,
@@ -231,7 +233,7 @@ describe("the classes a class expression names", () => {
 			selectors: ["recipe"],
 			schema: z.object({ id: z.string() }),
 			description: "Recipe",
-			topology: { persistedAs: "Recipe", subClassOf: PROV_PLAN, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+			topology: { persistedAs: "Recipe", identity: MADE_HERE, subClassOf: PROV_PLAN, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
 		});
 		const planned = mapDefinitionsToDomains([recipe], resolveOrigin);
 		expect(expressionCompletions("prov:Ent", planned)).toEqual([PROV_ENTITY]);

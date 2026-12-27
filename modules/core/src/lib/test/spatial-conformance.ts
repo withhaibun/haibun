@@ -2,6 +2,7 @@
  * Reusable conformance tests for spatial cell keys, multi-prefix box filters, cell-prefix density counts, and privacy of
  * private places (direct and via edges). Every store backend runs this same specification.
  */
+import { MADE_HERE } from "../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { Access, ACCESS_BROADEST_FIRST, AccessQuery, LinkRelations, PersistedVertexSchema, type TRegisteredDomain } from "../domains/resources.js";
@@ -38,6 +39,7 @@ export const SPATIAL_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitions
 			description: "A place with WGS84 latitude and longitude coordinates",
 			topology: {
 				persistedAs: PLACE,
+				identity: MADE_HERE,
 				id: "id",
 				accessLevel: ACCESS_BROADEST_FIRST,
 				properties: {
@@ -56,6 +58,7 @@ export const SPATIAL_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitions
 			description: "A note linked to a place via contentLocation",
 			topology: {
 				persistedAs: NOTE,
+				identity: MADE_HERE,
 				id: "id",
 				accessLevel: ACCESS_BROADEST_FIRST,
 				properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },

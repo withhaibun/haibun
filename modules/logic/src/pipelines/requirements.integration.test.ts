@@ -3,6 +3,7 @@
  * the verdict of each requirement as Belnap's conjunction of its parts, the criteria among the requirements, and the proof of one
  * requirement's verdict.
  */
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -38,6 +39,7 @@ const requirementType = (persistedAs: string, subClassOf: string | undefined) =>
 		description: `A ${persistedAs.toLowerCase()} of a plan.`,
 		topology: {
 			persistedAs,
+			identity: MADE_HERE,
 			id: "id",
 			...(subClassOf === undefined ? {} : { subClassOf }),
 			accessLevel: [Access.private, Access.public],
@@ -56,6 +58,7 @@ const TASK_TYPE = declareDomain({
 	description: "A task of a plan, which isn't a requirement.",
 	topology: {
 		persistedAs: TASK,
+		identity: MADE_HERE,
 		id: "id",
 		accessLevel: [Access.private, Access.public],
 		properties: { id: LinkRelations.IDENTIFIER.rel, actionStatus: LinkRelations.ACTION_STATUS.rel },
@@ -70,7 +73,7 @@ const DEFINITIONS = [
 		selectors: ["document"],
 		schema: Identified,
 		description: "A document, whose id is its path.",
-		topology: { persistedAs: DOCUMENT, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs: DOCUMENT, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
 	}),
 	...earlDomainDefinitions,
 	...INVALIDATION_DOMAINS,

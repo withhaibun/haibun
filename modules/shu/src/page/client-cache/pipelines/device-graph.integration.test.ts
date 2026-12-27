@@ -2,6 +2,7 @@
 // The client IQuadStore serves every read over what this page caches, its query surface included: without a server, a
 // view is offered what the reader holds rather than an empty result. The conformance specification of both stores
 // covers the quad primitives; these are the reads the site otherwise serves.
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { hydrate, serveThePage } from "../../../test/setup.js";
 import { hydrateFromDom } from "../../controllers/hydration-controller.js";
 import "fake-indexeddb/auto";
@@ -137,7 +138,7 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 					domainKey: "place",
 					label: "Place",
 					idField: "id",
-					keys: [],
+					identity: MADE_HERE,
 					subClassOf: [],
 					jsonSchema: {},
 					properties: {
@@ -387,7 +388,7 @@ describe("the catalog declarations used offline", () => {
 					domainKey: "task",
 					label: "Task",
 					idField: "id",
-					keys: [],
+					identity: MADE_HERE,
 					subClassOf: [],
 					jsonSchema: {},
 					properties: {

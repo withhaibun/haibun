@@ -1,3 +1,4 @@
+import { MADE_HERE } from "./record-identity.js";
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { cardReadsOf, cardSlotsOf, invokeOf, primaryFieldsOf } from "./hypermedia.js";
@@ -195,6 +196,7 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 	it("rejects a declared labeling property that the type doesn't carry, since the record would display without a title and without an error", () => {
 		const topology: THypermediaTopology = {
 			persistedAs: "Thing",
+			identity: MADE_HERE,
 			accessLevel: Access.private,
 			id: "id",
 			properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
@@ -211,6 +213,7 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 		const heldBy = (by: string) => {
 			const topology: THypermediaTopology = {
 				persistedAs: "Thing",
+				identity: MADE_HERE,
 				accessLevel: Access.private,
 				id: "id",
 				holding: { category: HOLDING.credential, by },
@@ -258,6 +261,7 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 	});
 	const topology: THypermediaTopology = {
 		persistedAs: "Letter",
+		identity: MADE_HERE,
 		accessLevel: Access.private,
 		id: "messageId",
 		properties: { subject: LinkRelations.NAME.rel, folder: LinkRelations.CONTEXT.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
@@ -267,6 +271,7 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 	it("includes the field that states when what a record records happened, which places it in a window of time", () => {
 		const started = {
 			persistedAs: "Visit",
+			identity: MADE_HERE,
 			accessLevel: Access.public,
 			id: "id",
 			properties: { id: LinkRelations.IDENTIFIER.rel, began: LinkRelations.STARTED_AT_TIME.rel },
@@ -284,7 +289,14 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 	});
 
 	it("derives the fields of a `declare type` prose declaration from its sortColumns and the time each record was generated when it doesn't have a schema shape", () => {
-		const proseTopology: THypermediaTopology = { persistedAs: "Recipe", accessLevel: Access.private, id: "name", properties: {}, sortColumns: { servings: "DOUBLE PRECISION" } };
+		const proseTopology: THypermediaTopology = {
+			persistedAs: "Recipe",
+			identity: MADE_HERE,
+			accessLevel: Access.private,
+			id: "name",
+			properties: {},
+			sortColumns: { servings: "DOUBLE PRECISION" },
+		};
 		expect(queryableFields({ schema: undefined, topology: proseTopology })).toEqual(["generatedAtTime", "servings"]);
 	});
 });
@@ -297,6 +309,7 @@ describe("validTimeField: the catalog names the field that places a type's indiv
 			description: persistedAs,
 			topology: {
 				persistedAs,
+				identity: MADE_HERE,
 				accessLevel: Access.private,
 				id: "id",
 				properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...timed },
@@ -332,6 +345,7 @@ describe("validTimeField: the catalog names the field that places a type's indiv
 				description: "Dated",
 				topology: {
 					persistedAs: "Dated",
+					identity: MADE_HERE,
 					accessLevel: Access.private,
 					id: "id",
 					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
@@ -372,6 +386,7 @@ describe("the sort contract: the catalog states the fields a read orders a type 
 			description: "Message",
 			topology: {
 				persistedAs: "Message",
+				identity: MADE_HERE,
 				accessLevel: Access.private,
 				id: "id",
 				properties: {
@@ -400,7 +415,13 @@ describe("the access contract: the catalog states the levels at which a type dec
 			selectors: ["memo"],
 			schema: z.object({ id: z.string(), generatedAtTime: z.coerce.date() }),
 			description: "Memo",
-			topology: { persistedAs: "Memo", accessLevel, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } },
+			topology: {
+				persistedAs: "Memo",
+				identity: MADE_HERE,
+				accessLevel,
+				id: "id",
+				properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
+			},
 		});
 	it("states a type's one level, and each level of a type that declares several", () => {
 		expect(buildConcernCatalog(mapDefinitionsToDomains([typed(Access.public)], resolveOrigin), []).persisted.Memo?.accessLevels).toEqual([Access.public]);
@@ -424,6 +445,7 @@ describe("buildConcernCatalog vocabulary binding", () => {
 					schema: z.object({ ...textFieldsOf(topology.properties), id: z.string(), generatedAtTime: z.string() }),
 					topology: {
 						persistedAs: "Thing",
+						identity: MADE_HERE,
 						accessLevel: Access.private,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
@@ -491,6 +513,7 @@ describe("buildConcernCatalog field declarations", () => {
 					schema: z.object({ id: z.string(), [field]: z.string(), generatedAtTime: z.string() }),
 					topology: {
 						persistedAs: "Thing",
+						identity: MADE_HERE,
 						accessLevel: Access.private,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...properties },
@@ -545,6 +568,7 @@ describe("buildConcernCatalog field declarations", () => {
 describe("a text a type indexes by its digest", () => {
 	const topology: THypermediaTopology = {
 		persistedAs: "Step",
+		identity: MADE_HERE,
 		accessLevel: Access.private,
 		id: "id",
 		properties: {},
@@ -581,6 +605,7 @@ describe("a type's index declaration", () => {
 					schema: z.object({ id: z.string(), generatedAtTime: z.string(), name: z.string(), inReplyTo: z.string(), mentions: z.string() }),
 					topology: {
 						persistedAs: POST,
+						identity: MADE_HERE,
 						accessLevel: Access.private,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel },
@@ -661,6 +686,7 @@ describe("a type's tallies", () => {
 						schema: z.object({ ...own, inReplyTo: z.string() }),
 						topology: {
 							persistedAs: POST,
+							identity: MADE_HERE,
 							accessLevel: Access.private,
 							id: "id",
 							properties: ids,
@@ -675,6 +701,7 @@ describe("a type's tallies", () => {
 						schema: z.object({ ...own, object: z.string(), actor: z.string() }),
 						topology: {
 							persistedAs: LIKE,
+							identity: MADE_HERE,
 							accessLevel: Access.private,
 							id: "id",
 							properties: ids,

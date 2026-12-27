@@ -5,6 +5,7 @@
  * location and kind, and doesn't hold its content. An artifact is usually already a file, so its record references that
  * file. The record references the step that produced it, so actuality's artifacts are read the same way as its steps.
  */
+import { MADE_HERE } from "./record-identity.js";
 import * as z from "zod";
 import { ArtifactTypeSchema, HAIBUN_LOG_LEVELS } from "./protocol.js";
 import { ACTUALITY_FIELD, RECORDED_AT_TIME_FIELD } from "../actuality/domains/seq-path.js";
@@ -95,6 +96,7 @@ export const runArtifactDomainDefinition: TDomainDefinition = declareDomain({
 		"Something a step of actuality produced beside its outcome, such as an image, a recording, a page or a trace. The record states where the artifact is and what kind it is. It references the step that produced it.",
 	topology: {
 		persistedAs: RUN_ARTIFACT_LABEL,
+		identity: MADE_HERE,
 		displayLabel: RUN_ARTIFACT_FIELD.path,
 		accessLevel: Access.private,
 		subClassOf: PROV_ENTITY,

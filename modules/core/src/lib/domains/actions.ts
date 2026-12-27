@@ -4,6 +4,7 @@
  * delegation for signing a call. Each applies the same rules, so one of them can't allow an action another refuses. The
  * module doesn't import a node module, because a page imports it too.
  */
+import { ITSELF } from "./record-identity.js";
 import * as z from "zod";
 import { base64url } from "./base64.js";
 import { isReadable, readableBy, type TReadBound } from "./readable.js";
@@ -567,9 +568,9 @@ export const CAPABILITY_LABEL = "Capability";
  *  before signing, since ZCAP-LD lets a delegation's signer state any absolute URI. The signature covers the nonce, and each
  *  signing states another, so two signings of the same terms are two delegations, each revoked apart. A root is identified by
  *  the id it states, which ZCAP-LD derives from its target (`urn:zcap:root:`). */
-export const CAPABILITY_KEYS = [
-	{ address: ["parentCapability", "delegator", "controller", "invocationTarget", "allowedAction", "expires", "nonce"] },
-	{ inverseFunctional: "id" },
+export const CAPABILITY_IDENTITY = [
+	{ key: ["parentCapability", "delegator", "controller", "invocationTarget", "allowedAction", "expires", "nonce"] },
+	{ named: "id", by: ITSELF },
 ] as const;
 
 /** The octets of a delegation proof's nonce. */

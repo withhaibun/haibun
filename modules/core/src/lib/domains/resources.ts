@@ -29,6 +29,7 @@ export * from "./readable.js";
 export * from "./record-labels.js";
 export * from "./link-relations.js";
 export * from "./domain-topology.js";
+export * from "./record-identity.js";
 export * from "./index-view.js";
 export * from "./domain-definition.js";
 export * from "./note-domain.js";

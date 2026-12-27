@@ -3,13 +3,14 @@
  * Body's text is the form `BODY_PREFERENCE` orders first among those a write holds, and its other forms are its
  * representations.
  */
-import { referencedName } from "../domains/unit.js";
+import { referencedName, type TRecordName } from "../domains/unit.js";
 import { canonicalJson, contentHash } from "../../domains/content-address.js";
+import { idFromRecord } from "./record-id.js";
 import * as z from "zod";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { BODY_LABEL, HAS_BODY_EDGE, contentFieldsOf, type TContentField, type TPropertyDef, type TRepresentation } from "../../domains/resources.js";
 import { unwrapToObject } from "../../domains/zod-unwrap.js";
-import { BODY_ID_PREFIX, BodyTextSchema, LinkedBodySchema, type TBodyText, type TLinkedBody } from "../domains/body.js";
+import { BodyTextSchema, LinkedBodySchema, type TBodyText, type TLinkedBody } from "../domains/body.js";
 
 /**
  * The order of preference among the forms of one text. Markdown comes first because it carries the structure without the
@@ -48,21 +49,16 @@ export function preferredMediaType(mediaTypes: readonly string[], of: string): s
 	return preferred;
 }
 
-/**
- * Returns the end of the id of a record's Body of `kind`, after the record's id. It names the kind and the media type of
- * the form `preferredMediaType` chooses among the forms the kind declares, so a Body's id doesn't change with the forms one
- * write holds.
- */
-export function bodyIdSuffix(kind: string, declared: readonly TBodyForm[]): string {
-	const named = preferredMediaType(
-		declared.map(({ mediaType }) => mediaType),
-		`the Body "${kind}"`,
-	);
-	return `-${kind}-${named.replace(/[^a-z0-9]+/gi, "-")}`;
-}
+/** Returns the id of the Body that holds the content of `kind` of the record `owner`. A record has one Body of each kind, so the id doesn't change with the forms that a write holds or a type
+ *  declares. */
+export const bodyIdOf = (owner: TRecordName, kind: string): string => idFromRecord(BODY_LABEL, owner, kind);
 
-/** Returns the id of the Body that holds the record `parentId`'s content of `kind`. */
-export const bodyIdOf = (parentId: string, kind: string, declared: readonly TBodyForm[]): string => `${BODY_ID_PREFIX}${parentId}${bodyIdSuffix(kind, declared)}`;
+/** Returns the id that `part`, a record the record `owner` owns, has once `owner` is named `id`: the one made from that name where its id was made from the earlier one, as a Body of one of
+ *  `kinds` or as the one record of its type that `owner` owns, and otherwise the id it has. */
+export function partIdOf(part: TRecordName, owner: TRecordName, id: string, kinds: readonly string[]): string {
+	const apart = [[], ...kinds.map((kind) => [kind])].find((each) => idFromRecord(part.label, owner, ...each) === part.id);
+	return apart === undefined ? part.id : idFromRecord(part.label, { label: owner.label, id }, ...apart);
+}
 
 /**
  * Returns each Body a type's properties declare, by its kind, with the content field of each of its forms. Throws where a
