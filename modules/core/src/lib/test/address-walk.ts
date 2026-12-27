@@ -1,6 +1,6 @@
 /**
- * A walk of the addresses an instance serves, over its own HTTP. It reads each type's class and shape, one record of each type in every format its
- * response names, and each address of the instance that those responses link, once. A link that opens nothing is a finding, so a type or a format
+ * A walk of the addresses an instance serves, over its own HTTP. It reads each type's class and shape, one record of each type, and one that replies to
+ * another where its records do, in every format its response names, and each address of the instance that those responses link, once. A link that opens nothing is a finding, so a type or a format
  * added later is walked without a change to a test.
  */
 import { Parser, type Quad } from "n3";
@@ -17,11 +17,20 @@ export type TAddressResponse = { status: number; links: string | null; text: str
  *  undefined where its store doesn't state that, as it doesn't of a record's file. */
 export type TWalkPorts = { get: (address: string, accept: string) => Promise<TAddressResponse>; holds: (address: string) => Promise<boolean | undefined> };
 
-/** The instance a walk reads: the origin it is reached at, the namespace of its terms and of its records, and each type with the address of one record it
- *  holds, or undefined where it holds none. `unserved` is the path below which an address names an authority and no document. */
-export type TWalked = { origin: string; terms: string; records: string; unserved: string; types: ReadonlyMap<string, string | undefined> };
+/** A type a walk reads: the addresses of the records to read, asked at the type's turn, none where the store holds none, and whether the store drops a record of the type by itself, as its access ring does. */
+export type TWalkedType = { readonly records: () => Promise<readonly string[]>; readonly dropped: boolean };
 
-/** What a walk found: how many types it read, how many linked addresses it followed, how many of those name a record the instance doesn't hold, how many
+/** The instance a walk reads: the origin it is reached at, the namespace of its terms and of its records, and its types by label. A path that `authorities` matches names
+ *  an authority and no document. */
+export type TWalked = { origin: string; terms: string; records: string; authorities: RegExp; types: ReadonlyMap<string, TWalkedType> };
+
+/** Returns the records of a type that a walk reads, of those `held`, in their order: the first that replies to another by one of the edges `replies`, as a delegation does to its parent, and the first that doesn't. */
+export const walkedOf = (held: readonly Record<string, unknown>[], replies: readonly string[]): Record<string, unknown>[] => {
+	const isReply = (record: Record<string, unknown>): boolean => replies.some((edge) => record[edge] !== undefined);
+	return [held.find(isReply), held.find((record) => !isReply(record))].filter((record) => record !== undefined);
+};
+
+/** What a walk found: how many types it read, how many linked addresses it followed, how many of those name a record the instance doesn't hold or dropped, how many
  *  lead outside the instance or name an authority alone, how many the limit left unread, and each address that doesn't lead where it says. */
 export type TWalk = { types: number; followed: number; unheld: number; outside: number; left: number; findings: string[] };
 
@@ -81,40 +90,42 @@ async function statementsOf(text: string, format: string, address: string, get: 
 }
 
 /** Walks the addresses of an instance, following at most `limit` of the addresses its types and records link. */
-export async function walkAddresses({ get, holds }: TWalkPorts, { origin, terms, records, unserved, types }: TWalked, limit: number): Promise<TWalk> {
+export async function walkAddresses({ get, holds }: TWalkPorts, { origin, terms, records, authorities, types }: TWalked, limit: number): Promise<TWalk> {
 	const findings: string[] = [];
 	/** Each address found, by what linked it first. */
 	const linked = new Map<string, string>();
 	const read = new Set<string>();
 	const outside = new Set<string>();
+	let unheld = 0;
 	const found = (link: string, from: string): void => {
 		if (!URL.canParse(link) || !OUTSIDE_SCHEME.test(link) || !isResourceAddress(link)) {
 			findings.push(malformedLinkFinding(link, from));
 			return;
 		}
 		const address = withoutFragment(link);
-		if (new URL(link).origin !== new URL(origin).origin || address.startsWith(new URL(unserved, origin).href)) outside.add(address);
+		if (new URL(link).origin !== new URL(origin).origin || authorities.test(new URL(link).pathname)) outside.add(address);
 		else if (!linked.has(address)) linked.set(address, from);
 	};
 	const statedIn = (quads: readonly Quad[], from: string): void => {
 		for (const { subject, predicate, object } of quads) for (const term of [subject, predicate, object]) if (term.termType === NAMED_NODE) found(term.value, from);
 	};
-	/** GETs an address that must be served, and returns its response, or undefined where it isn't. */
-	const served = async (address: string, accept: string, from: string): Promise<TAddressResponse | undefined> => {
+	/** GETs an address that must be served, and returns its response, or undefined where it isn't. A record that isn't found is no finding where the store `dropped` it. */
+	const served = async (address: string, accept: string, from: string, dropped = false): Promise<TAddressResponse | undefined> => {
 		const response = await get(address, accept);
 		read.add(withoutFragment(address));
 		if (response.status === 200) return response;
-		findings.push(addressFinding(`${address} as ${accept}`, from, response.status));
+		if (dropped && response.status === 404) unheld++;
+		else findings.push(addressFinding(`${address} as ${accept}`, from, response.status));
 		return undefined;
 	};
-	const readRecord = async (label: string, address: string): Promise<void> => {
-		const first = await served(address, MEDIA_TYPE.jsonld, label);
+	const readRecord = async (label: string, address: string, dropped: boolean): Promise<void> => {
+		const first = await served(address, MEDIA_TYPE.jsonld, label, dropped);
 		if (first === undefined) return;
 		const links = [...(first.links ?? "").matchAll(LINK)].map(([, href = "", rel, type]) => ({ href, rel, type }));
 		for (const { href } of links) found(href, address);
 		const others = links.flatMap(({ rel, type }) => (rel === "alternate" && type !== undefined ? [type] : []));
 		await readEach([MEDIA_TYPE.jsonld, ...others], async (format) => {
-			const response = format === MEDIA_TYPE.jsonld ? first : await served(address, format, label);
+			const response = format === MEDIA_TYPE.jsonld ? first : await served(address, format, label, dropped);
 			if (response === undefined) return;
 			let quads: Quad[] | undefined;
 			try {
@@ -130,16 +141,16 @@ export async function walkAddresses({ get, holds }: TWalkPorts, { origin, terms,
 			for (const href of hrefs ?? []) found(href, address);
 		});
 	};
-	await readEach([...types], async ([label, address]) => {
+	await readEach([...types], async ([label, { records: recordsNow, dropped }]) => {
 		for (const term of [`${terms}${label}`, `${terms}${label}${SHAPE_SUFFIX}`]) {
 			const document = await served(term, MEDIA_TYPE.turtle, label);
 			if (document !== undefined) statedIn(new Parser({ baseIRI: term }).parse(document.text), term);
 		}
-		if (address === undefined) findings.push(typeWithoutRecordFinding(label));
-		else await readRecord(label, address);
+		const addresses = await recordsNow();
+		if (addresses.length === 0) findings.push(typeWithoutRecordFinding(label));
+		for (const address of addresses) await readRecord(label, address, dropped);
 	});
 	const unread = [...linked].filter(([address]) => !read.has(address));
-	let unheld = 0;
 	await readEach(unread.slice(0, limit), async ([address, from]) => {
 		const { status } = await get(address, "*/*");
 		const held = address.startsWith(records) ? await holds(address) : true;
