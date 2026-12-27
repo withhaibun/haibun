@@ -1,10 +1,11 @@
 /**
- * The visible model of the graph scene, built once for each repaint. The layered and sequence modes cache their layout on the
- * array reference of the sequence nodes and expect a fresh array only per repaint, so the model and its sequence nodes are held until
- * the repaint that invalidates them.
+ * The visible model of the graph scene, built once for each repaint. What is derived from it is held for it (`derivedOnce`): its sequence
+ * nodes, for which the layered and sequence modes hold their layout in turn, and what its records state together.
  */
 import type { GraphModel } from "../../../domains/graph-model.js";
 import { visibleGraph, type TSceneData } from "../derivations/scene-data.js";
+import { derivedOnce } from "../derivations/derived-once.js";
+import type { TDrawnSummary } from "../derivations/effort-forecast.js";
 import { intervalNodesOf, type TIntervalNode } from "../derivations/interval-model.js";
 
 /** What the visible model reads of the scene, each read at the call. */
@@ -13,19 +14,21 @@ export type TVisibleModelDeps = {
 	data: () => TSceneData;
 	/** The recorded time of each node. */
 	times: () => ReadonlyMap<string, { ms: number }>;
+	/** What the records of a model state together. */
+	summarise: (model: GraphModel) => TDrawnSummary;
 };
 
 export class VisibleModel {
 	#model?: GraphModel;
-	#intervalNodes?: TIntervalNode[];
+	readonly #intervalNodesOf = derivedOnce((model: GraphModel) => intervalNodesOf(model.nodes, this.deps.times()));
+	readonly #summaryOf = derivedOnce((model: GraphModel) => this.deps.summarise(model));
 	#pruned = 0;
 
 	constructor(private readonly deps: TVisibleModelDeps) {}
 
-	/** Drops what the last repaint built, so the next read builds the model and its sequence nodes once. */
+	/** Drops what the last repaint built, so the next read builds the model once. */
 	invalidate(): void {
 		this.#model = undefined;
-		this.#intervalNodes = undefined;
 	}
 
 	/** The model of the nodes and edges the scene shows. */
@@ -44,8 +47,11 @@ export class VisibleModel {
 
 	/** The model's nodes as the input of the sequence mapper: the id, the type, the role its properties derive and the recorded time. */
 	get intervalNodes(): TIntervalNode[] {
-		if (this.#intervalNodes) return this.#intervalNodes;
-		this.#intervalNodes = intervalNodesOf(this.model.nodes, this.deps.times());
-		return this.#intervalNodes;
+		return this.#intervalNodesOf(this.model);
+	}
+
+	/** What the model's records state together. */
+	get summary(): TDrawnSummary {
+		return this.#summaryOf(this.model);
 	}
 }

@@ -658,32 +658,19 @@ export function declaredEdgeRel(label: string, field: string, edge: { rel?: TRel
 	return rel;
 }
 
-/** Returns a rel's declared parents (rdfs:subPropertyOf). A rel may declare more than one upper concept as its parent.
- *  `subPropertyOf` accepts a single rel or an array, and both forms normalise to a list. Returns an empty list when the rel doesn't declare a parent. */
-function superPropertiesOf(rel: string): string[] {
-	const sp = (RELATION_BY_REL.get(rel) as { subPropertyOf?: string | string[] } | undefined)?.subPropertyOf;
-	return sp === undefined ? [] : Array.isArray(sp) ? sp : [sp];
-}
+/** Each declared rel with every rel above it, itself included, reached through `subPropertyOf`. A rel can be a sub-property of several upper concepts, such as a start-date
+ *  rel that is both a temporal instant and a gantt start. The set a walk grows ends it on a cycle of declarations. */
+const RELS_ABOVE: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+	[...RELATION_BY_REL.keys()].map((rel) => {
+		const above = new Set([rel]);
+		for (const current of above)
+			for (const parent of [(RELATION_BY_REL.get(current) as { subPropertyOf?: string | string[] } | undefined)?.subPropertyOf ?? []].flat()) above.add(parent);
+		return [rel, above];
+	}),
+);
 
-/**
- * An RDFS-style ancestry check. Returns true if `rel` is `ancestorRel` or reaches it transitively through
- * `subPropertyOf` links. `subPropertyOf` is many-valued: a rel can be a sub-property of several upper concepts, such as
- * a start-date rel that is both a temporal instant and a gantt start. This walks the parent DAG and not a single chain.
- * It applies to any rel hierarchy, not only reply semantics. The `seen` set ends the walk on a self-referential or
- * cyclic `subPropertyOf` graph.
- */
-export function isSubPropertyOf(rel: string, ancestorRel: string): boolean {
-	const seen = new Set<string>();
-	const stack: string[] = [rel];
-	while (stack.length > 0) {
-		const current = stack.pop();
-		if (current === undefined || seen.has(current)) continue;
-		if (current === ancestorRel) return true;
-		seen.add(current);
-		stack.push(...superPropertiesOf(current));
-	}
-	return false;
-}
+/** An RDFS-style ancestry check: whether `rel` is `ancestorRel` or reaches it transitively through `subPropertyOf`. It applies to any rel hierarchy, not only reply semantics. */
+export const isSubPropertyOf = (rel: string, ancestorRel: string): boolean => rel === ancestorRel || RELS_ABOVE.get(rel)?.has(ancestorRel) === true;
 
 /**
  * Returns whether an edge type (predicate name or rel) is a reply-type link. It walks the `subPropertyOf` chain to

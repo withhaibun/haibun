@@ -19,12 +19,12 @@ const LOG_WARN = "warn";
 export class GroupTitlesController {
 	/** The time of each record read, by its typed CURIE, so a record is read once until a later quad of it is stated. */
 	readonly #asked = new Map<string, number>();
-	readonly #titles = new Map<string, string>();
+	#titles: ReadonlyMap<string, string> = new Map();
 
 	/** `onRead` runs once a read brought titles the view doesn't hold, so the view draws them. */
 	constructor(private readonly onRead: () => void) {}
 
-	/** The title of each record read, by its id. */
+	/** The title of each record read, by its id, as another map once a read changes one. */
 	get titles(): ReadonlyMap<string, string> {
 		return this.#titles;
 	}
@@ -48,14 +48,13 @@ export class GroupTitlesController {
 			reportToRun(LOG_WARN, SOURCE, `the titles of the ${label} records that the graph's groups are named after could not be read: ${read.refusal.error}`);
 			return;
 		}
-		let changed = false;
+		const titles = new Map(this.#titles);
 		for (const vertex of read.value.vertices) {
 			const id = recordOf(vertex).id;
-			const title = recordOf(vertex).titled(linkedTitleOf((vertex[EDGES_FIELD] ?? []) as TIndividualWithEdges["edges"]));
-			if (this.#titles.get(id) === title) continue;
-			this.#titles.set(id, title);
-			changed = true;
+			titles.set(id, recordOf(vertex).titled(linkedTitleOf((vertex[EDGES_FIELD] ?? []) as TIndividualWithEdges["edges"])));
 		}
-		if (changed) this.onRead();
+		if ([...titles].every(([id, title]) => this.#titles.get(id) === title)) return;
+		this.#titles = titles;
+		this.onRead();
 	}
 }

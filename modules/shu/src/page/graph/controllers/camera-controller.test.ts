@@ -100,7 +100,7 @@ describe("the reader's controls", () => {
 			activeId: () => null,
 			follows: () => false,
 			reducedMotion: () => true,
-			project: () => null,
+			projection: () => () => null,
 			guide: () => null,
 			draw: vi.fn(),
 			markDirty: vi.fn(),
@@ -130,7 +130,7 @@ describe("the reader's controls", () => {
 
 describe("a fit", () => {
 	/** Returns a controller that fitted one node at the centre, before a view's `backdrop`, and its camera. The scene draws each node where `project` states. */
-	const fitted = (backdrop: readonly XYZ[], project: ConstructorParameters<typeof CameraController>[0]["project"] = () => null, guide: HTMLElement | null = null) => {
+	const fitted = (backdrop: readonly XYZ[], projection: ConstructorParameters<typeof CameraController>[0]["projection"] = () => () => null, guide: HTMLElement | null = null) => {
 		const [scene, canvas, camera] = [document.createElement("div"), document.createElement("canvas"), new PerspectiveCamera(60, 1, 0.1, 10_000)];
 		scene.innerHTML = "<div camera></div>";
 		const node: FGNode & XYZ = { id: "a", name: "a", type: "Place", x: 0, y: 0, z: 0 };
@@ -158,7 +158,7 @@ describe("a fit", () => {
 			activeId: () => null,
 			follows: () => false,
 			reducedMotion: () => true,
-			project,
+			projection,
 			guide: () => guide,
 			draw: nothing,
 			markDirty: nothing,
@@ -190,7 +190,7 @@ describe("a fit", () => {
 		const guide = document.createElement("div");
 		guide.setAttribute("data-shown", "");
 		const drawn = (x: number, inFront: boolean) => {
-			const { controller } = fitted([], () => ({ x, y: 0, inFront }), guide);
+			const { controller } = fitted([], () => () => ({ x, y: 0, inFront }), guide);
 			return [controller.pixelOf("a")?.x, controller.shows("a")];
 		};
 		expect([drawn(0, true), drawn(10, true), drawn(0, false)]).toEqual([
@@ -201,7 +201,7 @@ describe("a fit", () => {
 	});
 
 	it("doesn't count a node behind the camera as shown, though its place projects onto the canvas", () => {
-		const shown = (inFront: boolean): boolean => fitted([], () => ({ x: 0, y: 0, inFront })).controller.shows("a");
+		const shown = (inFront: boolean): boolean => fitted([], () => () => ({ x: 0, y: 0, inFront })).controller.shows("a");
 		expect([shown(true), shown(false)]).toEqual([true, false]);
 	});
 });

@@ -13,6 +13,7 @@ import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { makeTroikaText } from "./troika-label.js";
 import { laneFace, MARK_LAYER } from "./node-shapes.js";
 import { colorForType } from "../derivations/type-colors.js";
+import { derivedOnce } from "../derivations/derived-once.js";
 import {
 	groupKeyOf,
 	groupTitles,
@@ -117,7 +118,17 @@ export class EnclosureController {
 	/** Whether the enclosures drawn now are faces. */
 	private drawnFlat = false;
 
+	readonly #titlesOf = derivedOnce(
+		(nodes: ReadonlyMap<string, FGNode>, axis: GroupKeyMode, read: ReadonlyMap<string, string>): ReadonlyMap<string, string> =>
+			groupTitles(nodes.values(), axis, (edge) => catalog().roleNoun(edge), read),
+	);
+
 	constructor(private deps: EnclosureDeps) {}
+
+	/** The title of each group the picture draws, by the group's key, and none where it doesn't draw groups. */
+	get titles(): ReadonlyMap<string, string> {
+		return this.deps.grouped() ? this.#titlesOf(this.deps.nodeMap(), this.deps.groupBy(), this.deps.groupNames()) : new Map();
+	}
 
 	/** Live views for inspect()/the cohesion force/the focus subsystem: the controller owns the maps, callers only read. */
 	get anchors(): Map<string, GroupAnchor> {
@@ -252,7 +263,7 @@ export class EnclosureController {
 			if (arr) arr.push(n);
 			else byKey.set(groupKeyOf(n, groupBy), [n]);
 		}
-		const titles = groupTitles(this.deps.nodeMap().values(), groupBy, (edge) => catalog().roleNoun(edge), this.deps.groupNames());
+		const { titles } = this;
 		for (const [key, members] of byKey) {
 			const b = groupBounds(members.filter(isPlaced), ENCLOSURE_PAD, this.deps.extentOf);
 			if (!b) continue;

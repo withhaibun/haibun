@@ -2,7 +2,7 @@ import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js
 import { DEFAULT_FLAT_MAP } from "../derivations/spatial-projection.js";
 import { mapBackdrop } from "./map-surface.js";
 import { ganttScale } from "../derivations/gantt-layout.js";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { LayoutTween } from "../machines/layout-tween.js";
 import { sceneModes, DEFAULT_LINK_WIDTH, type TSceneReads, type TStructureReads } from "./scene-mode.js";
 import { applyQuaternion, DEFAULT_GLOBE_RADIUS, latLonToSphere } from "../derivations/globe-projection.js";
@@ -160,6 +160,22 @@ describe("the axis legend names what the axes mean, and only a calendar's do", (
 			attribution: "Natural Earth",
 		});
 		expect(modes()[VIEW.map].axisLegend()).toBeNull();
+	});
+
+	it("looks the drawn records up once for all the figures of a legend, and again once the drawn records change", () => {
+		const [first, changed] = [[...rows], [...rows]];
+		const [looked, again] = [first, changed].map((records) => vi.spyOn(records, "map"));
+		let records = first;
+		const cells = Array.from({ length: 12 }, (_, i) => ({ cell: `cell-${i}`, label: `area ${i}`, count: 1, recordIds: ["a"] }));
+		const map = modes({
+			drawnSummary: () => ({ records, effort: { ms: 0, records: [] } }),
+			spatialPlacement: () => ({ backdrop: [], places: new Map([["a", { x: 1, y: 2 }]]), legend: { cells, omittedCells: 0, attribution: "Natural Earth" } }),
+		})[VIEW.map];
+		map.axisLegend();
+		map.axisLegend();
+		records = changed;
+		map.axisLegend();
+		expect([looked, again].map((spy) => spy?.mock.calls.length)).toEqual([1, 1]);
 	});
 
 	it("returns placed coordinates, depth, and legend from GlobeMode when spatialPlacement is supplied", () => {

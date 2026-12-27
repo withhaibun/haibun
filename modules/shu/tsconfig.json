@@ -13,7 +13,7 @@
 		"rootDir": "src",
 		"experimentalDecorators": false,
 		"importHelpers": false,
-		"lib": ["ES2022", "DOM", "DOM.Iterable"]
+		"lib": ["ES2022", "ES2024.Collection", "DOM", "DOM.Iterable"]
 	},
 	"include": ["src"]
 }

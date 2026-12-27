@@ -59,6 +59,9 @@ export const showsOnCanvas = (box: TPxBox, canvas: TCanvasRect): boolean => boxe
 /** Whether a drawn box stands whole on the canvas. */
 export const boxWithin = ({ x, y }: TPxBox, { left, top, width, height }: TCanvasRect): boolean => x[0] >= left && x[1] <= left + width && y[0] >= top && y[1] <= top + height;
 
+/** Where a node is drawn: its pixel, and whether it is in front of the camera. */
+export type TDrawnAt = TClientPoint & { inFront: boolean };
+
 /** The screen a camera draws the world on: its right and up in world space, where a world point draws in client pixels, the world length of
  *  one client pixel at a world point, which is null where the camera can't measure it, and the canvas it draws on. */
 export type TScreen = { right: TXyz; up: TXyz; drawsAt: (at: TXyz) => TClientPoint; worldPerPxAt: (at: TXyz) => number | null; canvas: TCanvasRect };

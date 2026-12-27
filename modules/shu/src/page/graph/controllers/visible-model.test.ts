@@ -30,10 +30,21 @@ const data = (prune: boolean): TSceneData => ({
 	timeCursor: null,
 });
 
+const summarise = vi.fn(() => ({ records: [], effort: { ms: 0, records: [] } }));
+
 describe("the visible model of a repaint", () => {
+	it("states what its records state together once within a repaint, however often it is read", () => {
+		const visible = new VisibleModel({ data: () => data(false), times: () => new Map(), summarise });
+		expect(visible.summary).toBe(visible.summary);
+		expect(summarise).toHaveBeenCalledExactlyOnceWith(visible.model);
+		visible.invalidate();
+		void visible.summary;
+		expect(summarise).toHaveBeenCalledTimes(2);
+	});
+
 	it("is built once until the next repaint invalidates it, with the nodes prune took out", () => {
 		const read = vi.fn(() => data(true));
-		const visible = new VisibleModel({ data: read, times: () => new Map([["email-1", { ms: 5 }]]) });
+		const visible = new VisibleModel({ data: read, times: () => new Map([["email-1", { ms: 5 }]]), summarise });
 		const first = visible.model;
 		expect(visible.model, "the same model within a repaint").toBe(first);
 		expect(read).toHaveBeenCalledTimes(1);
@@ -44,7 +55,7 @@ describe("the visible model of a repaint", () => {
 	});
 
 	it("projects the model's nodes with their recorded time, as one array within a repaint", () => {
-		const visible = new VisibleModel({ data: () => data(false), times: () => new Map([["email-1", { ms: 5 }]]) });
+		const visible = new VisibleModel({ data: () => data(false), times: () => new Map([["email-1", { ms: 5 }]]), summarise });
 		const nodes = visible.intervalNodes;
 		expect(visible.intervalNodes).toBe(nodes);
 		expect(nodes.find((n) => n.id === "email-1")?.__t).toBe(5);

@@ -42,7 +42,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { doPageAgain, type TPageRefusal } from "../../domains/refusal.js";
 import { FULL_BURN, glowColorAt, RESTING_INTENSITY } from "../derivations/highlight.js";
 import { PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
-import { type GroupKeyMode, groupKeyOf, groupRecords, groupTitles } from "../derivations/grouping.js";
+import { type GroupKeyMode, groupKeyOf, groupRecords } from "../derivations/grouping.js";
 import { GroupTitlesController } from "../controllers/group-titles-controller.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
@@ -325,10 +325,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private groupingActive(): boolean {
 		return this.effective.grouped;
 	}
-	/** The title of each group the picture draws, by the group's key, and none where it doesn't draw groups. */
-	private drawnGroups(): ReadonlyMap<string, string> {
-		return this.drawsGroups() ? groupTitles(this.nodeMap.values(), this.groupBy, (edge) => catalog().roleNoun(edge), this.#groupTitles.titles) : new Map();
-	}
 	/** The titles of the records the groups name that the view doesn't draw, which a read brings in and a layout then draws. */
 	readonly #groupTitles = new GroupTitlesController(() => this.relayout());
 	/** Reads the titles of the records the groups name, where the reader groups the graph. */
@@ -360,17 +356,17 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// camera machine owns the arithmetic of every move; both read the render world and the layout through call-time accessors.
 	private cameraCtl: CameraController = new CameraController({
 		world: this.ctx,
-		frames: (id) => this.mode.frames(id),
 		fitMove: () => this.mode.fitMove,
 		reframeMode: () => this.mode.reframe,
 		laneExtent: () => this.pipeline.intervals?.extent ?? null,
 		drawnCorners: (n, axes) => this.mode.cornersOf(n, axes),
+		frames: (id) => this.mode.frames(id),
 		backdropCorners: () => this.mode.backdropCorners(),
 		layoutRests: () => this.#parts.engine.mode === "frozen" && !this.#viewChange.arranging,
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,
 		reducedMotion: this.#parts.reducedMotion,
-		project: (id) => this.pick.project(id),
+		projection: () => this.pick.projection(),
 		guide: () => this.querySelector<HTMLElement>("#polymorphic-a11y"),
 		draw: () => this.draw(),
 		markDirty: (cause, grace) => this.markDirty(cause, grace),
@@ -476,11 +472,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	});
 	/** One mode for each layout, each of which decides all that differs by layout. All read the scene's current interval model and visible records. */
 	private readonly modes = sceneModes(
-		{
-			intervals: () => this.pipeline.intervals,
-			drawnSummary: () => drawnSummaryOf(this.visibleModel().nodes, this.pipeline.renderableQuads(), (predicate, graph) => catalog().relationOf(predicate, graph), Date.now()),
-			spatialPlacement: () => this.#spatial.frame,
-		},
+		{ intervals: () => this.pipeline.intervals, drawnSummary: () => this.visible.summary, spatialPlacement: () => this.#spatial.frame },
 		{
 			nodes: () => this.visible.intervalNodes,
 			edges: () => this.visibleModel().edges,
@@ -515,8 +507,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private currentLinks: FGLink[] = [];
 	/** The links the picture draws as lines, which one that a group's box draws isn't. */
 	private drawnLinks: FGLink[] = [];
-	/** The visible model and its sequence nodes, built once for each repaint. */
-	private visible = new VisibleModel({ data: () => this.sceneData(), times: () => this.pipeline.extractTimes() });
+	/** The visible model and what is derived from it, built once for each repaint. */
+	private visible = new VisibleModel({
+		data: () => this.sceneData(),
+		times: () => this.pipeline.extractTimes(),
+		summarise: ({ nodes }) => drawnSummaryOf(nodes, this.pipeline.renderableQuads(), (predicate, graph) => catalog().relationOf(predicate, graph), Date.now()),
+	});
 	// Picking and dragging: which node a press, a click or a projection names, and a node's drag, whose machine holds the
 	// pin geometry. After release the dragged node's pin persists until the next layout change re-solves and releases it.
 	private selectedSubject: string | null = null; // sticky: the current column-view node (via the shared selection system)
@@ -985,14 +981,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				active: this.activeSubject,
 				tierOf: this.focusCtl.tierOf(),
 				pinned: (id) => this.userPins.has(id),
-				shows: (id) => this.cameraCtl.shows(id),
-				drawnHeightPx: (id) => this.drawnHeightPx(id),
+				shows: this.cameraCtl.picture(),
+				drawnHeightPx: this.drawnHeightsPx(),
 				offscreen: this.#offscreenShown(),
 			}),
 			found: () => this.#search?.ids ?? [],
 			// The groups the picture draws a box around or heads its lanes with, and the one each node is in.
-			groups: () => [...this.drawnGroups().values()],
-			groupOf: (n) => this.drawnGroups().get(groupKeyOf(n, this.groupBy)),
+			groups: () => [...this.enclosureCtl.titles.values()],
+			groupOf: (n) => this.enclosureCtl.titles.get(groupKeyOf(n, this.groupBy)),
 			monochrome: () => this.effective.monochrome,
 			leadsNowhere: (n) => nowhereSaid(n, this.model.quads) !== undefined,
 			onActivate: (id) => this.openNode(id),
@@ -1133,13 +1129,15 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		l.__curve = l.__edge?.place(this.mode.routeOf(l, start, end, (at) => this.endNode(at)));
 	}
 
-	/** Returns the height in px the picture draws node `id` at, from its mark's extent, its focus scale and the camera's scale at it, or null
-	 *  where the node isn't placed or the camera can't measure it. */
-	private drawnHeightPx(id: string): number | null {
-		const n = this.nodeMap.get(id);
-		if (n === undefined || !isPlaced(n)) return null;
-		const worldPerPx = this.cameraCtl.camera.worldPerPxAt(n);
-		return worldPerPx === null ? null : (2 * markHalfExtent(this.mode.markOf(n), n).ry * drawnK(n)) / worldPerPx;
+	/** Returns the height in px the picture draws a node at, by its id, as the camera stands now: from the node's mark's extent, its focus scale
+	 *  and the camera's scale at it, or null where the node isn't placed or the camera can't measure it. */
+	private drawnHeightsPx(): (id: string) => number | null {
+		const worldPerPxAt = this.cameraCtl.camera.worldPerPx();
+		return (id) => {
+			const n = this.nodeMap.get(id);
+			const worldPerPx = n === undefined || !isPlaced(n) ? null : worldPerPxAt(n);
+			return n === undefined || worldPerPx === null ? null : (2 * markHalfExtent(this.mode.markOf(n), n).ry * drawnK(n)) / worldPerPx;
+		};
 	}
 
 	/** Returns the node an edge's end `end` names: the node the library holds the edge to, which until the library applies a feed is the

@@ -107,12 +107,13 @@ function boxes(flat: boolean) {
 		() => true,
 	);
 	const root = new Part();
+	const names = new Map<string, string>();
 	const nodes = new Map<string, FGNode>(["a", "b"].map((id, i) => [id, { id, type: "Task", name: id, x: 0, y: i * 10, z: 0 } as FGNode]));
 	const ctl = new EnclosureController({
 		three: () => three,
 		nodeMap: () => nodes,
 		groupBy: () => "type",
-		groupNames: () => new Map(),
+		groupNames: () => names,
 		grouped: () => true,
 		edgeLabelColor: () => "#555555",
 		background: () => "#ffffff",
@@ -142,6 +143,12 @@ function drawn(flat: boolean) {
 }
 
 describe("a group's box", () => {
+	it("is titled as the picture's reading titles its group, from titles derived once for the nodes it draws", () => {
+		const { ctl } = boxes(false);
+		expect([...ctl.titles]).toEqual([["Task", "Task"]]);
+		expect(ctl.titles).toBe(ctl.titles);
+	});
+
 	it("in a lane view, is the one face the camera looks at, outlined once, without side faces", () => {
 		const { box, edges } = drawn(true);
 		expect(box.geometry).toMatchObject({ kind: "plane", turnedY: Math.PI / 2 });

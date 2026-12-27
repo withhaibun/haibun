@@ -11,7 +11,7 @@ import { SHU_ATTR } from "../../../domains/elements.js";
 import { FRAME, type FrameMove, type ReframeMode } from "../domains/views.js";
 import { isPlaced, type FGLink, type FGNode, type TCameraPose, type XYZ } from "../domains/graph-types.js";
 import { PolymorphicCamera, clearStripOffset, coveredTogether, type GanttExtent, type TRect, type TScreenAxes } from "../machines/camera.js";
-import type { TClientPoint } from "../derivations/project.js";
+import type { TClientPoint, TDrawnAt } from "../derivations/project.js";
 import type { TFramingCause, TWakeCause } from "../../../domains/graph-blips.js";
 import type { TSceneCamera } from "../ports.js";
 import type { RenderContext } from "../components/render-context.js";
@@ -50,8 +50,8 @@ type TCameraControllerDeps = {
 	activeId: () => string | null;
 	follows: () => boolean;
 	reducedMotion: () => boolean;
-	/** The pixel a node is drawn at and whether it is in front of the camera, or null before the scene can project it. */
-	project: (id: string) => (TClientPoint & { inFront: boolean }) | null;
+	/** Returns what states where a node is drawn as the camera stands now, or null before the scene can project it. */
+	projection: () => (id: string) => TDrawnAt | null;
 	/** The scene's reading guide, which covers the canvas while it shows. */
 	guide: () => HTMLElement | null;
 	/** Draws the scene now, as its drawing buffer takes a size. */
@@ -356,16 +356,16 @@ export class CameraController {
 	/** Returns what states whether the picture shows a node: it draws in front of the camera, inside the canvas and outside each thing that covers it, as
 	 *  the page is laid out now. A node the scene can't project yet counts as shown, so the camera doesn't move. */
 	picture(): (id: string) => boolean {
-		const [canvas, covers] = [this.deps.world.canvas?.getBoundingClientRect(), this.covers()];
+		const [canvas, covers, project] = [this.deps.world.canvas?.getBoundingClientRect(), this.covers(), this.deps.projection()];
 		return (id) => {
-			const at = this.deps.project(id);
+			const at = project(id);
 			return !at || !canvas || (at.inFront && within(at, canvas) && !covers.some((cover) => within(at, cover)));
 		};
 	}
 
 	/** Returns the pixel the canvas draws a node at, also where something covers it, or null where the node is outside the canvas or isn't placed. */
 	pixelOf(id: string): TClientPoint | null {
-		const [at, canvas] = [this.deps.project(id), this.deps.world.canvas?.getBoundingClientRect()];
+		const [at, canvas] = [this.deps.projection()(id), this.deps.world.canvas?.getBoundingClientRect()];
 		return at !== null && canvas !== undefined && at.inFront && within(at, canvas) ? at : null;
 	}
 

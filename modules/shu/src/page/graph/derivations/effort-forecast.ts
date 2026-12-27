@@ -31,8 +31,10 @@ export function drawnSummaryOf(
 	now: number,
 ): TDrawnSummary {
 	const drawn = new Map([...records].filter((record) => !record.isCluster && !isReference(record)).map(({ id, type }) => [id, { label: type, id }]));
-	const statements = new Map<string, TQuad[]>();
-	for (const quad of quads) if (drawn.has(quad.subject)) statements.set(quad.subject, [...(statements.get(quad.subject) ?? []), quad]);
+	const statements = Map.groupBy(
+		quads.filter((quad) => drawn.has(quad.subject)),
+		(quad) => quad.subject,
+	);
 	const rows = new Map(
 		[...statements].map(([subject, held]): [string, TRow] => {
 			const { status, effortMs, agent, starts, ends } = workFieldsOf(held.map((quad) => [relOf(quad.predicate, quad.namedGraph), quad.object] as const));

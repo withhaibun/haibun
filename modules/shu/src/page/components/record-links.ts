@@ -18,7 +18,7 @@ const queryHref = (persistedAs: string, records: readonly TRecordName[]): string
 /** Returns `text` as a link to the records it is read from, or, where they are of more than one type, `text` followed by a link to each
  *  type's records, since a query selects the records of one type. Returns the text alone where no record gives it. */
 export function recordsLinkTpl(text: string, records: readonly TRecordName[], concern: TPageConcern): TemplateResult | string {
-	const byType = records.reduce((held, record) => held.set(record.label, [...(held.get(record.label) ?? []), record]), new Map<string, TRecordName[]>());
+	const byType = Map.groupBy(records, ({ label }) => label);
 	const [only, ...others] = byType;
 	if (only === undefined) return text;
 	if (others.length === 0) return linkTpl(queryHref(...only), text, { concern });

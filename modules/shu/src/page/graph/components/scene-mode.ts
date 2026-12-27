@@ -6,6 +6,7 @@
  * The lane views, gantt, calendar and sequence, draw a timeline, a calendar and lifelines. Each reads the interval model the data pipeline
  * placed as it fed the scene, so what a lane view draws, how it is dragged and what it frames agree.
  */
+import { derivedOnce } from "../derivations/derived-once.js";
 import { layeredPositions, type LayeredDirection, LAYERED_MIN_FLOW_SPAN, LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
 import { GRAPH_LINK_CURVATURE } from "../derivations/offscreen-layout.js";
 import { freeRoute, laneRoute, rowRoute } from "../derivations/edge-route.js";
@@ -76,10 +77,10 @@ class ForceMode implements ISceneMode {
 	backdropCorners(): readonly XYZ[] {
 		return [];
 	}
-	placeOf(_id: string): TModePlace | undefined {
 	frames(_id: string): boolean {
 		return true;
 	}
+	placeOf(_id: string): TModePlace | undefined {
 		return undefined;
 	}
 	depthOf(_id: string, recorded: number): number {
@@ -114,9 +115,10 @@ class ForceMode implements ISceneMode {
 	axisLegend(): TAxisLegend | null {
 		return null;
 	}
+	readonly #byId = derivedOnce((records: readonly TRecordName[]) => new Map(records.map((record) => [record.id, record])));
 	/** The records `ids` names among those the view draws. */
 	protected recordsOf(ids: readonly string[]): TRecordName[] {
-		const drawn = new Map(this.reads.drawnSummary().records.map((record) => [record.id, record]));
+		const drawn = this.#byId(this.reads.drawnSummary().records);
 		return ids.flatMap((id) => drawn.get(id) ?? []);
 	}
 }
@@ -142,43 +144,29 @@ class LayeredMode extends StructuralMode {
 	) {
 		super(reads, structure);
 	}
-	private cacheRef?: ReadonlyArray<TIntervalNode>;
-	private cached?: Map<string, { x: number; y: number }>;
-	private positions(): Map<string, { x: number; y: number }> {
-		const nodes = this.structure.nodes();
-		if (this.cacheRef !== nodes || !this.cached) {
-			this.cacheRef = nodes;
-			const { direction } = this;
-			const named = nodes.map((n) => ({ id: n.id, label: truncateLabel(n.displayLabel ?? n.id) }));
-			const raw = layeredPositions(named, this.structure.edges(), direction);
-			// Stretch the rank axis up to LAYERED_MIN_FLOW_SPAN so the hierarchy clears the time-depth, but only upward: a DAG already taller
-			// than that keeps its natural spacing, and a wide left-right flow isn't blown up.
-			const flowOf = (p: { x: number; y: number }): number => (direction === "TB" ? p.y : p.x);
-			const flows = [...raw.values()].map(flowOf);
-			const extent = flows.length ? Math.max(...flows) - Math.min(...flows) : 0;
-			const scale = extent > 0 ? Math.max(1, LAYERED_MIN_FLOW_SPAN / extent) : 1;
-			const scaled = new Map<string, { x: number; y: number }>();
-			for (const [id, p] of raw) scaled.set(id, direction === "TB" ? { x: p.x, y: p.y * scale } : { x: p.x * scale, y: p.y });
-			this.cached = scaled;
-		}
-		return this.cached;
-	}
+	private readonly positions = derivedOnce((nodes: ReadonlyArray<TIntervalNode>): Map<string, { x: number; y: number }> => {
+		const named = nodes.map((n) => ({ id: n.id, label: truncateLabel(n.displayLabel ?? n.id) }));
+		const raw = layeredPositions(named, this.structure.edges(), this.direction);
+		// Stretch the rank axis up to LAYERED_MIN_FLOW_SPAN so the hierarchy clears the time-depth, but only upward: a DAG already taller
+		// than that keeps its natural spacing, and a wide left-right flow isn't blown up.
+		const flowOf = (p: { x: number; y: number }): number => (this.direction === "TB" ? p.y : p.x);
+		const flows = [...raw.values()].map(flowOf);
+		const extent = flows.length ? Math.max(...flows) - Math.min(...flows) : 0;
+		const scale = extent > 0 ? Math.max(1, LAYERED_MIN_FLOW_SPAN / extent) : 1;
+		return new Map([...raw].map(([id, p]) => [id, this.direction === "TB" ? { x: p.x, y: p.y * scale } : { x: p.x * scale, y: p.y }]));
+	});
 	override placeOf(id: string): TModePlace | undefined {
-		return this.positions().get(id);
+		return this.positions(this.structure.nodes()).get(id);
 	}
 }
 
 /** spine: a trunk with its branches, which keeps every option of the reader's for depth, group and colour. */
 export class SpineMode extends StructuralMode {
-	private cacheRef?: ReadonlyArray<TIntervalNode>;
-	private cached?: TSpineModel;
+	private readonly layout = derivedOnce((nodes: ReadonlyArray<TIntervalNode>) =>
+		spineLayout(nodes, this.structure.edges(), this.structure.spineRelations?.() ?? DEFAULT_SPINE_RELATIONS),
+	);
 	spineModel(): TSpineModel {
-		const nodes = this.structure.nodes();
-		if (this.cacheRef !== nodes || !this.cached) {
-			this.cacheRef = nodes;
-			this.cached = spineLayout(nodes, this.structure.edges(), this.structure.spineRelations?.() ?? DEFAULT_SPINE_RELATIONS);
-		}
-		return this.cached;
+		return this.layout(this.structure.nodes());
 	}
 	override placeOf(id: string): TModePlace | undefined {
 		return this.spineModel().positions.get(id);
@@ -289,9 +277,6 @@ class LifelinesMode extends LaneMode {
 		return rowRoute(start, end);
 	}
 }
-	override frames(id: string): boolean {
-		return this.reads.spatialPlacement?.()?.places.get(id)?.unplaced !== true;
-	}
 
 /** map: a flat geographic projection on z = 0, placing every record by its declared position or at the unplaced station. */
 class MapMode extends ForceMode {
@@ -303,6 +288,9 @@ class MapMode extends ForceMode {
 	override readonly reframe = REFRAME.front;
 	override backdropCorners(): readonly XYZ[] {
 		return this.reads.spatialPlacement?.()?.backdrop ?? [];
+	}
+	override frames(id: string): boolean {
+		return this.reads.spatialPlacement?.()?.places.get(id)?.unplaced !== true;
 	}
 	override placeOf(id: string): TModePlace | undefined {
 		const place = this.reads.spatialPlacement?.()?.places.get(id);

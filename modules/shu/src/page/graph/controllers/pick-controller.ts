@@ -9,7 +9,7 @@ import { NodeDrag, type NodeDragDeps } from "../machines/node-drag.js";
 import { DRAG_THRESHOLD_PX } from "../../../domains/elements.js";
 import { drawnOver, rankOf, type TDrawnRank } from "../derivations/draw-order.js";
 import type { TReachingRay } from "../derivations/edge-curve.js";
-import { cameraBasis, clientToNdc, ndcToClient, type TClientPoint } from "../derivations/project.js";
+import { cameraBasis, clientToNdc, ndcToClient, type TClientPoint, type TDrawnAt } from "../derivations/project.js";
 import { drawnK, isPlaced, type FGLink, type FGNode, type TLitMark } from "../domains/graph-types.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
 import type { RenderContext } from "../components/render-context.js";
@@ -146,14 +146,23 @@ export class PickController {
 
 	/** The pixel a node is drawn at, through the camera with its matrix current, as the pick's ray is, and whether it is in front of the camera. Null before the scene
 	 *  holds a camera and a canvas, or for an id the graph lacks. */
-	project(id: string): (TClientPoint & { inFront: boolean }) | null {
+	project(id: string): TDrawnAt | null {
+		return this.projection()(id);
+	}
+
+	/** Returns `project` for the camera as it stands now, which reads the camera and the page once for however many nodes it is asked. */
+	projection(): (id: string) => TDrawnAt | null {
 		const T = this.deps.three();
 		const { camera, canvas, nodeMap } = this.deps.world;
-		const n = nodeMap.get(id);
-		if (!T || !camera || !canvas || n === undefined || !isPlaced(n)) return null;
+		if (!T || !camera || !canvas) return () => null;
 		camera.updateMatrixWorld?.(true);
-		const ndc = new T.Vector3(n.x, n.y, n.z).project(camera);
-		return { ...ndcToClient(ndc, canvas.getBoundingClientRect()), inFront: Math.abs(ndc.z) < 1 };
+		const rect = canvas.getBoundingClientRect();
+		return (id) => {
+			const n = nodeMap.get(id);
+			if (n === undefined || !isPlaced(n)) return null;
+			const ndc = new T.Vector3(n.x, n.y, n.z).project(camera);
+			return { ...ndcToClient(ndc, rect), inFront: Math.abs(ndc.z) < 1 };
+		};
 	}
 
 	/**

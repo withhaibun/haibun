@@ -3,7 +3,7 @@
  * last, and an edge by its line where the pointer is on no node.
  */
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ndcToClient, sphereAlong } from "../derivations/project.js";
 import { EdgeCurve } from "../derivations/edge-curve.js";
 import { freeRoute } from "../derivations/edge-route.js";
@@ -36,7 +36,8 @@ function picks(nodes: FGNode[], { from = [0, 0, 300] as [number, number, number]
 	const camera = new THREE.PerspectiveCamera(50, RECT.width / RECT.height, 0.1, 10_000);
 	camera.position.set(...from);
 	camera.lookAt(0, 0, 0);
-	const canvas = { getBoundingClientRect: () => RECT } as unknown as HTMLCanvasElement;
+	const boxRead = vi.fn(() => RECT);
+	const canvas = { getBoundingClientRect: boxRead } as unknown as HTMLCanvasElement;
 	const world = new RenderContext<FGNode, FGLink>({
 		camera: () => camera as unknown as TSceneCamera,
 		controls: () => undefined,
@@ -55,14 +56,26 @@ function picks(nodes: FGNode[], { from = [0, 0, 300] as [number, number, number]
 		groundAlong: (origin: XYZ, along: XYZ) => globe && sphereAlong(globe, origin, along),
 	} as unknown as ConstructorParameters<typeof PickController>[0]);
 	/** What is picked at the pixel the camera draws `at`, `beside` pixels to its right. */
-	return ({ x, y, z }: XYZ, beside = 0) => {
+	const picked = ({ x, y, z }: XYZ, beside = 0) => {
 		camera.updateMatrixWorld(true);
 		const px = ndcToClient(new THREE.Vector3(x, y, z).project(camera), RECT);
 		const { node, edge } = pick.pickAt({ clientX: px.x + beside, clientY: px.y } as MouseEvent);
 		return node?.id ?? edge?.predicate;
 	};
+	return Object.assign(picked, { pick, boxRead });
 }
 const at = (x: number, y: number, z = 0): XYZ => ({ x, y, z });
+
+describe("where the nodes are drawn", () => {
+	it("is read of the camera and the page once for however many nodes are asked for, since the page lays itself out for each read after a write", () => {
+		const { pick, boxRead } = picks([node("a", 0, 0), node("b", 40, 20)]);
+		const drawnAt = pick.projection();
+		expect(["a", "b", "absent"].map((id) => drawnAt(id))).toEqual([pick.project("a"), pick.project("b"), null]);
+		boxRead.mockClear();
+		for (const id of ["a", "b"]) drawnAt(id);
+		expect(boxRead).not.toHaveBeenCalled();
+	});
+});
 
 describe("a pointer on a node", () => {
 	it("picks the node whose mark is drawn there, and none beside it", () => {
