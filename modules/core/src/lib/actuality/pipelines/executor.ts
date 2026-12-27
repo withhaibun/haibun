@@ -138,6 +138,8 @@ export class Executor {
 		let featureNum = 0;
 		// What each feature of this actuality wrote under each store key, which each feature's trace states beside a read of the key.
 		const writers: TWriters = new Map();
+		// The steppers whose start cycles acted in this actuality, whose sources each feature from there on reads.
+		const starters = new Set<string>();
 
 		for (let feature = schedule.next(); feature !== undefined; feature = schedule.next()) {
 			featureNum++;
@@ -146,7 +148,7 @@ export class Executor {
 			// The feature's trace starts before its variables are carried and its steppers' start cycles run, so what those write is the
 			// feature's own, and its store and each scenario's store record in it what they read and write.
 			// U-DECISION: a write of a start cycle, such as a delegation a stepper renews as each feature starts, is the starting feature's.
-			const effects = new FeatureEffects(newWorld, feature.path, writers);
+			const effects = new FeatureEffects(newWorld, feature.path, writers, starters);
 			newWorld.runtime.featureEffects = effects;
 			// The feature's variables are written by a store of the feature's world, so each names the step that set it within
 			// this feature of the actuality.
@@ -158,9 +160,10 @@ export class Executor {
 			const featureExecutor = new FeatureExecutor(steppers, stepRegistry, newWorld, effects);
 
 			await setStepperWorldsAndDomains(steppers, newWorld);
-			await doStepperCycle(steppers, "startFeature", { resolvedFeature: feature, index: featureNum });
+			await doStepperCycle(steppers, "startFeature", { resolvedFeature: feature, index: featureNum }, effects.starting);
 			stepRegistry.refresh(steppers, newWorld);
-			await doStepperCycle(steppers, "featureStarted", { resolvedFeature: feature, index: featureNum });
+			await doStepperCycle(steppers, "featureStarted", { resolvedFeature: feature, index: featureNum }, effects.starting);
+			effects.started();
 			world.eventLogger.info(`feature ${featureNum}/${schedule.planned.length}: ${feature.path}${feature.name && feature.name !== featureName ? ` [${feature.name}]` : ""}`);
 
 			const featureResult = schedule.judged(feature, await featureExecutor.doFeature(feature));

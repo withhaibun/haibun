@@ -7,7 +7,11 @@
  * digest of its content apart from the actuality (`RunContent`), so a later plan reads whether each still writes the same. A store that opens empty with each feature hands nothing on, so what a feature reads and writes of its
  * types is left out. What a step does outside the store that outlives the feature,
  * as `outlivesFeature` derives from its contract, no trace holds, so each run of a feature that does so counts as leaving other content there.
+ *
+ * What an instance does as a feature starts is no act of that feature: each actuality starts itself, whichever feature runs first. So what a start cycle does outside the store isn't stated as the feature's,
+ * and every feature from there on reads the sources of the stepper whose start cycle read, wrote or ran a step, so a change of it makes each of them stale.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { featureImportsKey, isBundleOutputKey, isFeatureImportsKey } from "../../domains/digest.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import type { TWorld } from "../domains/world.js";
@@ -34,17 +38,37 @@ export class FeatureEffects implements TFeatureEffects {
 	readonly #served: Readonly<Record<string, readonly string[]>>;
 	readonly #instrumentation: ReadonlySet<string>;
 
-	/** The trace of the feature at `path` in `world`, whose actuality's `writers` hold what each feature wrote under each key. */
+	/** The stepper whose start cycle is in progress. */
+	readonly #starting = new AsyncLocalStorage<string>();
+	#started = false;
+
+	/** The trace of the feature at `path` in `world`, whose actuality's `writers` hold what each feature wrote under each key, and `starters` the steppers whose start cycles acted. */
 	constructor(
 		private readonly world: TWorld,
 		private readonly path: string,
 		private readonly writers: TWriters,
+		private readonly starters: Set<string> = new Set(),
 	) {
 		this.#served = world.runtime.servedBundles === undefined ? {} : world.runtime.servedBundles;
 		this.#instrumentation = new Set(getPersistedDomains(world.domains).flatMap(({ topology }) => (topology.instrumentation === true ? [topology.persistedAs] : [])));
 		// Every feature reads what earlier features left outside the store.
 		this.read(OUTSIDE_STORE);
 		this.#content = new RunContent(actualityFeatureOf(world.tag), world.clock.now(), (label) => this.#instrumentation.has(label));
+	}
+
+	/** Runs a cycle of the stepper `stepperName` that starts the feature. */
+	starting = <T>(stepperName: string, cycle: () => T): T => this.#starting.run(stepperName, cycle);
+
+	/** Ends the start: each act from here on is the feature's, also one of a process that a start cycle left. */
+	started(): void {
+		this.#started = true;
+	}
+
+	/** Whether a start cycle acts now, whose stepper's sources each feature then reads. */
+	#byStart(): boolean {
+		const starter = this.#started ? undefined : this.#starting.getStore();
+		if (starter !== undefined) this.starters.add(starter);
+		return starter !== undefined;
 	}
 
 	/** Whether no feature reads another's records of the type `key` names: the type records the actuality, or its store opened empty for this feature, as it does for each. */
@@ -55,7 +79,9 @@ export class FeatureEffects implements TFeatureEffects {
 	/** A read of `key`, which a trace states once, with what each other feature before its first read had written under it. A read after the feature's own write is stated too, since a type or a
 	 *  record that several features write holds what each of them wrote. What the feature wrote itself is left out. */
 	read(key: string): void {
-		if (this.#endsWithFeature(key) || this.#used.has(key)) return;
+		if (this.#endsWithFeature(key)) return;
+		this.#byStart();
+		if (this.#used.has(key)) return;
 		const read = this.writers.has(key) ? key : labelOf(key);
 		if (!this.#used.has(read)) this.#used.set(read, Object.fromEntries([...(this.writers.get(read) ?? [])].filter(([writer]) => writer !== this.path)));
 	}
@@ -64,6 +90,7 @@ export class FeatureEffects implements TFeatureEffects {
 	 *  type reads. Under each key the feature's digest is of each write it made there, in order. A write of every record of a type ends what a read of one of them by its id states, so that read states the type. */
 	wrote(write: TObservedWrite): void {
 		const parts = write.parts.filter(({ label }) => !this.#endsWithFeature(label));
+		if (parts.length > 0) this.#byStart();
 		for (const [at, stated] of this.#content.textsOf({ ...write, parts }, this.world.clock.now()).entries()) {
 			const part = parts[at];
 			if (part === undefined) continue;
@@ -92,8 +119,9 @@ export class FeatureEffects implements TFeatureEffects {
 	/** A step of the stepper `stepperName` that the feature ran, which reads its sources, and whose effects `outlives` the feature outside
 	 *  the store. */
 	ran(stepperName: string, outlives: boolean): void {
-		this.#reached.add(stepperName);
-		if (outlives) this.#outlived = true;
+		const byStart = this.#byStart();
+		(byStart ? this.starters : this.#reached).add(stepperName);
+		if (outlives && !byStart) this.#outlived = true;
 	}
 
 	/** A file a page of the feature loaded, by its name, which may name the output of a browser bundle. */
@@ -113,7 +141,7 @@ export class FeatureEffects implements TFeatureEffects {
 		return last ?? actualityFeatureOf(this.world.tag);
 	}
 
-	/** The trace: each source of `digest` the feature read, and its store reads and writes, with which run of it left something outside the store. The feature read each digest that names neither one of `stepperNames`, a feature's imports nor a bundle output, each that names a stepper whose steps it ran, the imports of its own file, and each bundle output a file its pages loaded names. */
+	/** The trace: each source of `digest` the feature read, and its store reads and writes, with which run of it left something outside the store. The feature read each digest that names neither one of `stepperNames`, a feature's imports nor a bundle output, each that names a stepper whose steps it ran or whose start cycle acted, the imports of its own file, and each bundle output a file its pages loaded names. */
 	trace(stepperNames: readonly string[], digest: Readonly<Record<string, string>>): TStoreTrace {
 		const named = new Set(stepperNames);
 		const own = featureImportsKey(this.path);
@@ -121,7 +149,7 @@ export class FeatureEffects implements TFeatureEffects {
 		const reads = (key: string): boolean => {
 			if (isFeatureImportsKey(key)) return key === own;
 			if (isBundleOutputKey(key)) return this.#unseen || outputs.has(key);
-			return !named.has(key) || this.#reached.has(key);
+			return !named.has(key) || this.#reached.has(key) || this.starters.has(key);
 		};
 		const sources = Object.fromEntries(Object.entries(digest).filter(([key]) => reads(key)));
 		const used = Object.fromEntries(this.#used);
