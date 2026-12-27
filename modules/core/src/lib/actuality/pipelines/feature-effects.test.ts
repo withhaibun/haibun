@@ -9,7 +9,7 @@ import { storeDeclaring } from "../../test/declared-types.js";
 import TestSteps from "../../test/TestSteps.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import Haibun from "../../../steps/haibun-stepper.js";
-import { CAUSE, OUTSIDE_STORE, STORE_WIDE, type TCause, type TObservedWrite } from "../domains/feature-trace.js";
+import { CAUSE, OUTSIDE_STORE, STORE_WIDE, type TCause, type TFeatureTrace, type TObservedWrite } from "../domains/feature-trace.js";
 import { curieOf, WRITE_VERB } from "../../records/domains/unit.js";
 import { Access } from "../../domains/access-levels.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
@@ -17,6 +17,10 @@ import { BODY_LABEL } from "../../domains/record-labels.js";
 import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
 import { OK } from "../../domains/protocol.js";
 import { bundleOutputKey, featureImportsKey } from "../../domains/digest.js";
+import { featuresToRun } from "../derivations/feature-currency.js";
+import { StepCalls } from "../../steps/pipelines/call-step.js";
+import { runSteppers } from "../../actuality/domains/world.js";
+import { stepMethodName } from "../../steps/domains/step-method.js";
 import { FeatureEffects } from "./feature-effects.js";
 import { FeatureVariables } from "./feature-variables.js";
 
@@ -27,6 +31,20 @@ const BY_FIRST = { "/first": DIGEST };
 /** What every feature reads outside the store, where no earlier one left anything there. */
 const NOTHING_OUTSIDE = { [OUTSIDE_STORE]: {} };
 const aWrite = (label: string, id: string): TObservedWrite => ({ verb: WRITE_VERB.create, parts: [{ label, id, edges: [] }] });
+
+/** What the instance does as a feature starts. */
+let starting: (starter: Starter, index: number) => Promise<unknown> = () => Promise.resolve();
+class Starter extends AStepper implements IHasCycles {
+	description = "Acts as a feature starts.";
+	cycles: IStepperCycles = {
+		featureStarted: async ({ index }) => {
+			await starting(this, index);
+		},
+	};
+	steps = declareSteps({ sends: { exact: "send as it starts", description: "Sends a note.", contract: { actionType: OUTSIDE_ACTION.send }, action: () => OK } });
+	send = () => StepCalls.of(this.getWorld(), runSteppers(this.getWorld())).typed(stepMethodName(this, "sends"), {});
+	reads = () => this.getWorld().shared.getStore().query({ namedGraph: LABEL });
+}
 
 beforeAll(warmPipeline);
 
@@ -189,6 +207,46 @@ describe("a feature's trace", () => {
 		expect(await traced("pause the feature", [Outside]), "a ControlAction ends with the feature").toBe(false);
 		expect(await traced("check the service", [Outside]), "a CheckAction changes nothing").toBe(false);
 		expect(await traced("send a note", [Outside]), "a SendAction outlives the feature").toBe(true);
+	});
+
+	describe("where an instance's start acts", () => {
+		/** Runs three features of an instance that `acts` as each starts, the first two of which state nothing of their own, and returns their traces. */
+		const traced = async (acts: (sender: Starter, index: number) => Promise<unknown>, line = "passes") => {
+			starting = acts;
+			const world = getTestWorldWithOptions();
+			world.runtime.digest = { config: "c1", Starter: "s1", TestSteps: "t1" };
+			const features = ["/features/a", "/features/b", "/features/c"].map((path, at) => ({ path, content: at === 2 ? line : "passes" }));
+			const { featureResults } = await testWithWorld(world, features, [TestSteps, Starter]);
+			return featureResults.map(({ path, trace }): TFeatureTrace => {
+				if (trace === undefined) throw new Error(`${path} has no trace`);
+				return { path, passed: true, source: "f1", sources: trace.sources, used: trace.used, generated: trace.generated };
+			});
+		};
+		const sends = (starter: Starter) => starter.send();
+		const outside = (traces: readonly TFeatureTrace[]) => traces.map(({ generated }) => OUTSIDE_STORE in generated);
+		/** The features that run again once `changed` holds another digest. */
+		const stale = (traces: readonly TFeatureTrace[], changed: string) => {
+			const listed = traces.map(({ path }) => path);
+			const fingerprints = { config: "c1", Starter: "s1", TestSteps: "t1", [changed]: "changed" };
+			return featuresToRun(listed, traces, { sources: Object.fromEntries(listed.map((path) => [path, "f1"])), fingerprints }, 0).map(({ path }) => path);
+		};
+		const ALL = ["/features/a", "/features/b", "/features/c"];
+
+		it("states no act of the start as the feature's that runs first, and states the same act of a feature's line", async () => {
+			expect(outside(await traced(sends))).toEqual([false, false, false]);
+			expect(outside(await traced(sends, "send as it starts")), "the line of the last").toEqual([false, false, true]);
+		});
+
+		it("makes each feature stale where the start's source, the config or an option changed, also where the start acted for the first alone", async () => {
+			const acting = {
+				"a step as each feature starts": sends,
+				"a step as the first starts": (starter: Starter, index: number) => (index === 1 ? starter.send() : Promise.resolve()),
+				"a read alone, since the store kept what an earlier start wrote": (starter: Starter) => starter.reads(),
+			};
+			for (const [said, acts] of Object.entries(acting))
+				for (const changed of ["Starter", "config"]) expect(stale(await traced(acts), changed), `${said}: ${changed}`).toEqual(ALL);
+			expect(stale(await traced(() => Promise.resolve()), "Starter"), "a start that acts on nothing").toEqual([]);
+		});
 	});
 
 	it("states another content of what it left outside the store at each run, and the same where it runs only to provide what the store lost", () => {

@@ -12,12 +12,21 @@ type TCycleResult<K extends keyof IStepperCycles> = Awaited<ReturnType<NonNullab
 /** The arguments of a call of a cycle method: an empty list for a method that doesn't take an argument. */
 const argumentsOf = <K extends keyof IStepperCycles>(args: StepperMethodArgs[K]): unknown[] => (args === undefined ? [] : [args]);
 
-/** Runs `method` of each stepper that implements it, one after another, and returns each result in that order. */
-export const doStepperCycle = async <K extends keyof IStepperCycles>(steppers: AStepper[], method: K, args: StepperMethodArgs[K]): Promise<TCycleResult<K>[]> => {
+/** Runs a stepper's cycle method, by the stepper's name. */
+export type TCycleRunner = <T>(stepperName: string, cycle: () => T) => T;
+
+/** Runs `method` of each stepper that implements it, one after another and each through `by`, and returns each result in that order. */
+export const doStepperCycle = async <K extends keyof IStepperCycles>(
+	steppers: AStepper[],
+	method: K,
+	args: StepperMethodArgs[K],
+	by: TCycleRunner = (_, cycle) => cycle(),
+): Promise<TCycleResult<K>[]> => {
 	const results: TCycleResult<K>[] = [];
 	for (const cycling of cycleOrder(steppers, method)) {
 		const cycle = cycling.cycles[method] as (...a: unknown[]) => Promise<TCycleResult<K>>;
-		results.push(await runAsWork(`${constructorName(cycling)}.${method}`, () => cycle.apply(cycling, argumentsOf<K>(args))));
+		const name = constructorName(cycling);
+		results.push(await runAsWork(`${name}.${method}`, () => by(name, () => cycle.apply(cycling, argumentsOf<K>(args)))));
 	}
 	return results;
 };
