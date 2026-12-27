@@ -4,8 +4,8 @@
  * `report` used the `Summary` that `digest` wrote, and `lone` read the source `clock` alone.
  */
 import { describe, expect, it } from "vitest";
-import { featuresToRun, readsOutputOf } from "./feature-currency.js";
-import { CAUSE, CauseSchema, OUTSIDE_STORE, RERUN, type TFeatureTrace, type TPresent } from "../domains/feature-trace.js";
+import { featureOrder, featuresToRun, lackedBy, readsOutputOf } from "./feature-currency.js";
+import { CAUSE, CauseSchema, OUTSIDE_STORE, placedSaid, RERUN, type TFeatureTrace, type TPresent } from "../domains/feature-trace.js";
 
 const AGE = 1000;
 /** The features that run again with each one's cause kind as `why` and the address a cause states as `of`. */
@@ -193,6 +193,70 @@ describe("the features that run again", () => {
 			{ path: "ping", why: RERUN.source },
 			{ path: "pong", why: RERUN.informed, of: "ping" },
 		]);
+	});
+});
+
+describe("the order of the features", () => {
+	const placed = (listed: readonly string[], traces: readonly TFeatureTrace[] = TRACES) => featureOrder(listed, traces);
+	const orderOf = (...of: Parameters<typeof placed>) => placed(...of).map(({ path }) => path);
+
+	it("places each feature after those whose writes it reads, with the keys it reads, and the rest where they are listed", () => {
+		const listed = ["report", "lone", "digest", "index", "search"];
+		expect(placed(listed)).toEqual([
+			{ path: "lone", after: {}, among: [] },
+			{ path: "index", after: {}, among: [] },
+			{ path: "digest", after: { index: ["Email"] }, among: [] },
+			{ path: "report", after: { digest: ["Summary"] }, among: [] },
+			{ path: "search", after: { index: ["Email"] }, among: [] },
+		]);
+		expect(orderOf(LISTED)).toEqual(LISTED);
+	});
+
+	it("is the same from any order of the traces, with the same listed order", () => {
+		const orders = TRACES.map((_, at) => orderOf(LISTED, [...TRACES.slice(at), ...TRACES.slice(0, at)]));
+		for (const order of orders) expect(order).toEqual(LISTED);
+	});
+
+	it("keeps features that read each other's writes together, in their listed order, before what reads them", () => {
+		const both = [
+			{ ...trace("ping", {}, { Pong: "pong" }, ["Ping"]) },
+			trace("pong", {}, { Ping: "ping" }, ["Pong"]),
+			trace("reader", {}, { Pong: "pong" }),
+			trace("lone", {}, {}),
+		];
+		expect(placed(["reader", "pong", "lone", "ping"], both)).toEqual([
+			{ path: "pong", after: { ping: ["Ping"] }, among: ["ping"] },
+			{ path: "ping", after: { pong: ["Pong"] }, among: ["pong"] },
+			{ path: "reader", after: { pong: ["Pong"] }, among: [] },
+			{ path: "lone", after: {}, among: [] },
+		]);
+	});
+
+	it("keeps the listed place of a feature without a trace", () => {
+		expect(orderOf(["new", ...LISTED])).toEqual(["new", ...LISTED]);
+	});
+
+	it("says why each stands where it does", () => {
+		const said = (path: string, after: Record<string, string[]>, among: string[] = []) => placedSaid({ path, after, among });
+		expect(said("lone", {})).toBe("where it is listed");
+		expect(said("reader", { one: ["Note"], two: ["Note", "Email"] })).toBe("after one (Note), two (Note, Email), whose writes it reads");
+		expect(said("ping", { pong: ["Pong"] }, ["pong"])).toBe("with pong, since each reads what another wrote");
+	});
+});
+
+describe("what a feature read before a feature that writes it ran", () => {
+	const lacking = (used: TFeatureTrace["used"], ran: string[] = []) =>
+		lackedBy(
+			LISTED,
+			TRACES,
+			ran.map((path) => ({ path, generated: writing(["Email"]) })),
+			{ path: "report", used },
+		);
+
+	it("is of each feature listed before it that has yet to run and writes a key it read", () => {
+		expect(lacking({ Email: {} })).toEqual(["index"]);
+		expect(lacking({ Email: { index: CONTENT } }, ["index"]), "it ran first").toEqual([]);
+		expect(lacking({ Clock: {} }), "no feature writes the key").toEqual([]);
 	});
 });
 

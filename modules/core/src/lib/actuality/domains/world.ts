@@ -3,7 +3,7 @@ import type { TDeclaredSources } from "../../steps/domains/step-discovery.js";
 import type { TActualityId } from "../../transport/domains/rpc-wire.js";
 import type { TTag } from "../../domains/ttag.js";
 import type { FeatureVariables } from "../pipelines/feature-variables.js";
-import type { TCause, TFeatureEffects, TFeatureTrace, TRan, TRerun } from "./feature-trace.js";
+import type { TCause, TFeatureEffects, TFeatureTrace, TRan, TRerun, TTried } from "./feature-trace.js";
 import type { Prompter } from "../../prompts/pipelines/prompter.js";
 import type { IEventLogger } from "../../steps/ports.js";
 import type { TStepResult, TFeatureSteps } from "../../domains/protocol.js";
@@ -64,7 +64,7 @@ export type TRuntime = {
 	featureSources?: Readonly<Record<string, string>>;
 	/** Returns the features a run given --once executes, in order, each with why, once the features `ran` have run again, where its caller plans them from the
 	 *  features' last traces (`featuresToRun`). Actuality executes every feature as listed where it is unset. */
-	featuresToRun?: (ran: readonly TRan[]) => readonly TRerun[];
+	featuresToRun?: (ran: readonly TRan[], tried: readonly TTried[]) => readonly TRerun[];
 	/** Each feature's trace from the actuality the plan read, so a feature whose trace shows it doesn't read a failed feature's output still runs. */
 	featureTraces?: readonly TFeatureTrace[];
 	/** Why each feature the process collected runs or doesn't, by its path, which the actuality's record and the unification state. */

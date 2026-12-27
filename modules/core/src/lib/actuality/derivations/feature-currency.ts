@@ -13,9 +13,12 @@
  * again, and the actuality asks again after each feature. What a feature that runs for the first time writes is known then too, which adds each reader of it. A feature with a trace yet to be recorded, or one that failed partway, may read the output of
  * each feature listed before it.
  *
+ * What a changed feature reads is known once it ran. Where it read what an earlier listed feature writes that hasn't run, that feature runs, and the changed one again after it, and only its last result is its
+ * verdict (`lackedBy`). Each such writer runs once, so this ends.
+ *
  * The store of an actuality starts empty, so a current feature that wrote what a feature that runs again reads runs again to provide it.
  */
-import { CAUSE, type TEndedTrace, type TFeatureTrace, type TPresent, type TRan, type TRerun } from "../domains/feature-trace.js";
+import { CAUSE, type TEndedTrace, type TFeatureTrace, type TPlaced, type TPresent, type TRan, type TRerun, type TTried } from "../domains/feature-trace.js";
 
 /** A digest that may be absent, as a cause states it: null where it is. */
 const heldOrNull = (digest: string | undefined): string | null => (digest === undefined ? null : digest);
@@ -25,30 +28,76 @@ const heldOrNull = (digest: string | undefined): string | null => (digest === un
 export const readsOutputOf = (generator: TEndedTrace | undefined, path: string, reader: TFeatureTrace | undefined): boolean =>
 	generator === undefined || reader?.passed !== true || Object.entries(reader.used).some(([key, written]) => path in written || key in generator.generated);
 
-/** The features of `listed` that run again, a generator before a feature that used its output and otherwise as listed, each with why.
- *  `age` is the instant the actuality that left `traces` was recorded. `ran` holds the features that already ran again: each feature that read
- *  what one of them wrote runs only where that differs now, and one that has yet to run may write other content, so its readers run. A trace of a feature that isn't listed is left out, so what that
- *  feature generated is an input to its readers. */
-export function featuresToRun(listed: readonly string[], traces: readonly TFeatureTrace[], present: TPresent, age: number, ran: readonly TRan[] = []): TRerun[] {
-	const traceOf = (path: string) => traces.find((one) => one.path === path && listed.includes(path));
-	const ranAgain = new Map(ran.map((one) => [one.path, one]));
-	const generatedBy = (path: string) => (ranAgain.get(path) ?? traceOf(path))?.generated ?? {};
-	const before = (one: string, other: string) => listed.indexOf(one) < listed.indexOf(other);
+/** What each of `listed` reads of what the others write, from their last traces. `ran` holds the features that already ran again, which wrote what they state there. A trace of a feature
+ *  that isn't listed is left out, so what that feature generated is an input to its readers. */
+class FeatureReads {
+	readonly #traces: ReadonlyMap<string, TFeatureTrace>;
+	readonly #ran: ReadonlyMap<string, TRan>;
+	readonly #place: ReadonlyMap<string, number>;
+
+	constructor(
+		readonly listed: readonly string[],
+		traces: readonly TFeatureTrace[],
+		ran: readonly TRan[] = [],
+		tried: readonly TTried[] = [],
+	) {
+		this.#place = new Map(listed.map((path, at) => [path, at]));
+		const last = new Map(traces.filter(({ path }) => this.#place.has(path)).map((one) => [one.path, one]));
+		for (const { path, used } of tried) last.set(path, { sources: {}, generated: {}, ...last.get(path), path, passed: true, used });
+		this.#traces = last;
+		this.#ran = new Map(ran.map((one) => [one.path, one]));
+	}
+
+	traceOf = (path: string): TFeatureTrace | undefined => this.#traces.get(path);
+	ranAgain = (path: string): boolean => this.#ran.has(path);
+	#generatedBy = (path: string): Readonly<Record<string, string>> => (this.#ran.get(path) ?? this.traceOf(path))?.generated ?? {};
+	#before = (one: string, other: string): boolean => Number(this.#place.get(one)) < Number(this.#place.get(other));
+
 	/** The keys through which `reader` reads what `generator` writes: each key it read after the generator wrote it, and each it read that the generator writes and is listed before it. A
 	 *  reader without a trace of a run that passed may read every key that a generator listed before it writes. */
-	const readOf = (generator: string, reader: string): readonly string[] => {
+	readOf = (generator: string, reader: string): readonly string[] => {
 		if (generator === reader) return [];
-		const [generated, trace] = [generatedBy(generator), traceOf(reader)];
-		if (trace?.passed !== true) return before(generator, reader) ? Object.keys(generated) : [];
-		return Object.entries(trace.used).flatMap(([key, written]) => (generator in written || (key in generated && before(generator, reader)) ? [key] : []));
+		const [generated, trace] = [this.#generatedBy(generator), this.traceOf(reader)];
+		if (trace?.passed !== true) return this.#before(generator, reader) ? Object.keys(generated) : [];
+		return Object.entries(trace.used).flatMap(([key, written]) => (generator in written || (key in generated && this.#before(generator, reader)) ? [key] : []));
 	};
-	const informs = (generator: string, reader: string) => readOf(generator, reader).length > 0;
-	const differsFor = (generator: string, reader: string) => readOf(generator, reader).some((key) => traceOf(reader)?.used[key]?.[generator] !== generatedBy(generator)[key]);
+	informs = (generator: string, reader: string): boolean => this.readOf(generator, reader).length > 0;
+	differsFor = (generator: string, reader: string): boolean =>
+		this.readOf(generator, reader).some((key) => this.traceOf(reader)?.used[key]?.[generator] !== this.#generatedBy(generator)[key]);
+	/** Each feature listed before `reader` that hasn't run again and writes under a key `reader` read as it ran: the read returned nothing of what that feature writes. */
+	lackedBy = ({ path, used }: Pick<TFeatureTrace, "path" | "used">): string[] =>
+		this.listed.filter((writer) => this.#before(writer, path) && !this.ranAgain(writer) && Object.keys(used).some((key) => key in this.#generatedBy(writer)));
+	order = (): TPlaced[] => orderByReads(this.listed, this.readOf);
+}
+
+/** The order of the features `listed` that what each read and wrote as it left `traces` gives, with why each stands where it does (`orderByReads`). */
+export const featureOrder = (listed: readonly string[], traces: readonly TFeatureTrace[]): TPlaced[] => new FeatureReads(listed, traces).order();
+
+/** The features whose writes the feature `ended` read before any of them ran again, where `ran` holds those that did: what it read then isn't what the actuality gives it, so its result isn't a verdict. */
+export const lackedBy = (listed: readonly string[], traces: readonly TFeatureTrace[], ran: readonly TRan[], ended: Pick<TFeatureTrace, "path" | "used">): string[] =>
+	new FeatureReads(listed, traces, ran).lackedBy(ended);
+
+/** The features of `listed` that run again, in the order `orderByReads` gives, each with why.
+ *  `age` is the instant the actuality that left `traces` was recorded. `ran` holds the features that already ran again: each feature that read
+ *  what one of them wrote runs only where that differs now, and one that has yet to run may write other content, so its readers run. `tried`
+ *  holds each that ran before a feature whose writes it reads, which runs again after that one, by what it read as it ran. */
+export function featuresToRun(
+	listed: readonly string[],
+	traces: readonly TFeatureTrace[],
+	present: TPresent,
+	age: number,
+	ran: readonly TRan[] = [],
+	tried: readonly TTried[] = [],
+): TRerun[] {
+	const reads = new FeatureReads(listed, traces, ran, tried);
+	const { traceOf, ranAgain, informs, differsFor } = reads;
 
 	const reruns = new Map<string, TRerun>();
-	for (const path of listed.filter((each) => !ranAgain.has(each))) {
+	for (const path of listed.filter((each) => !ranAgain(each))) {
 		const trace = traceOf(path);
-		if (trace === undefined) reruns.set(path, { path, cause: { kind: CAUSE.untraced, age } });
+		const lacked = tried.find((one) => one.path === path);
+		if (lacked !== undefined) reruns.set(path, { path, cause: { kind: CAUSE.informed, of: lacked.lacked, age } });
+		else if (trace === undefined) reruns.set(path, { path, cause: { kind: CAUSE.untraced, age } });
 		else if (trace.untested !== undefined) reruns.set(path, { path, cause: { kind: CAUSE.untested, ...trace.untested, age } });
 		else if (!trace.passed) reruns.set(path, { path, cause: { kind: CAUSE.failed, age } });
 		else if (present.sources[path] !== trace.source)
@@ -66,7 +115,7 @@ export function featuresToRun(listed: readonly string[], traces: readonly TFeatu
 	const grow = (next: () => TRerun[]) => {
 		for (let found = next(); found.length > 0; found = next()) for (const rerun of found) reruns.set(rerun.path, rerun);
 	};
-	const waiting = () => listed.filter((path) => !reruns.has(path) && !ranAgain.has(path));
+	const waiting = () => listed.filter((path) => !reruns.has(path) && !ranAgain(path));
 	grow(() =>
 		waiting().flatMap((path): TRerun[] => {
 			const by = listed.find((other) => (reruns.has(other) ? informs(other, path) : differsFor(other, path)));
@@ -80,20 +129,37 @@ export function featuresToRun(listed: readonly string[], traces: readonly TFeatu
 		}),
 	);
 
-	return orderFeatures(
-		listed.filter((path) => reruns.has(path)),
-		informs,
-	).flatMap((path) => {
+	return reads.order().flatMap(({ path }) => {
 		const rerun = reruns.get(path);
 		return rerun === undefined ? [] : [rerun];
 	});
 }
 
-/** `paths` in order: each after every other path that `informs` it, and otherwise as listed. Paths that inform each other keep their
- *  listed order after the paths the relation orders. */
-export function orderFeatures(paths: readonly string[], informs: (generator: string, reader: string) => boolean): string[] {
-	const placed = new Set<string>();
-	const ready = () => paths.find((path) => !placed.has(path) && paths.every((other) => other === path || placed.has(other) || !informs(other, path)));
-	for (let found = ready(); found !== undefined; found = ready()) placed.add(found);
-	return [...placed, ...paths.filter((path) => !placed.has(path))];
+/** `paths` in the order that their reads give, each with why it stands where it does: one follows every other whose writes reach it, through `readOf` or a chain of such reads, and otherwise keeps
+ *  its listed place. Those that read each other's writes in a cycle stand together, in their listed order, where the first of them may stand. The order depends on the reads and the listed order alone. */
+export function orderByReads(paths: readonly string[], readOf: (writer: string, reader: string) => readonly string[]): TPlaced[] {
+	const read = new Map(
+		paths.map((reader) => [reader, new Map(paths.flatMap((writer) => (writer === reader || readOf(writer, reader).length === 0 ? [] : [[writer, readOf(writer, reader)]])))]),
+	);
+	const reaching = new Map(
+		paths.map((path) => {
+			const found = new Set<string>();
+			const reached = (at: string) => {
+				for (const writer of read.get(at)?.keys() ?? []) found.add(writer);
+			};
+			reached(path);
+			// A set's iteration reaches what is added to it as it goes, so each writer adds its own.
+			found.forEach(reached);
+			return [path, found];
+		}),
+	);
+	const reaches = (writer: string, reader: string) => reaching.get(reader)?.has(writer) === true;
+	const placed: TPlaced[] = [];
+	for (let left = paths; left.length > 0; ) {
+		const [first] = left.filter((path) => left.every((other) => !reaches(other, path) || reaches(path, other)));
+		const together = left.filter((path) => path === first || (first !== undefined && reaches(path, first) && reaches(first, path)));
+		for (const path of together) placed.push({ path, after: Object.fromEntries(read.get(path) ?? []), among: together.filter((other) => other !== path) });
+		left = left.filter((path) => !together.includes(path));
+	}
+	return placed;
 }
