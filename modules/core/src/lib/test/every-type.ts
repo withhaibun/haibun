@@ -203,7 +203,8 @@ export function asItsSigners<T>(topology: THypermediaTopology, node: Record<stri
 	const call = callInForce();
 	const named = Object.keys(signerFieldsOf(topology) ?? {}).flatMap((field) => referencedIds(node[field]));
 	return named.reduce(
-		(within, did) => () => runInCall({ ...call, principal: did, restsOn: undefined }, () => runWritingAs({} as TPartyWorld, { did }, () => runInCall(call, within))),
+		(within, did) => () =>
+			runInCall({ ...call, principal: did, restsOn: undefined }, () => runWritingAs({ runtime: { keys: {} } } as unknown as TPartyWorld, { did }, () => runInCall(call, within))),
 		write,
 	)();
 }
