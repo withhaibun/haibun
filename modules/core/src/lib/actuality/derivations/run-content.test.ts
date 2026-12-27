@@ -21,11 +21,13 @@ function run(started: number, name: string, writes: (started: number, name: stri
 /** Whether two runs state the same, where each states `writes` of its own start and name, and `others` in place of them in the second run. */
 const same = (writes: Parameters<typeof run>[2], others = writes) => JSON.stringify(run(FIRST, "111-1", writes)) === JSON.stringify(run(SECOND, "222-4", others));
 
+const edge = (rel: string, label: string, id: string) => ({ rel, label, id });
+
 describe("what the writes of a feature state apart from the actuality", () => {
 	it("is the same for an instant of the actuality, to the second too, its feature's name, and the step that wrote the record", () => {
 		expect(same((started) => [create(note("n1", { generatedAtTime: at(started + 10), said: `at ${at(started).replace(".500", "").replace(".250", "")}` }))])).toBe(true);
 		expect(same((_, name) => [create(note("n1", { wrote: `${name}.0.1` }))])).toBe(true);
-		expect(same((_, name) => [create(note("n1", {}, { edges: [{ rel: "wasGeneratedBy", label: STEP, id: `${name}.0.1` } as { label: string }] }))])).toBe(true);
+		expect(same((_, name) => [create(note("n1", {}, { edges: [edge("wasGeneratedBy", STEP, `${name}.0.1`)] }))])).toBe(true);
 	});
 
 	it("differs for an instant outside the actuality, and for any other field, edge or write", () => {
@@ -33,8 +35,11 @@ describe("what the writes of a feature state apart from the actuality", () => {
 		expect(same(starts("2027-01-01"), starts("2027-01-02"))).toBe(false);
 		const says = (text: string) => () => [create(note("n1", { text }))];
 		expect(same(says("a"), says("b"))).toBe(false);
-		const links = (id: string) => () => [create(note("n1", {}, { edges: [{ rel: "about", label: NOTE, id } as { label: string }] }))];
+		const links = (id: string) => () => [create(note("n1", {}, { edges: [edge("about", NOTE, id)] }))];
 		expect(same(links("n2"), links("n3"))).toBe(false);
+		const cites = (step: string) => (_: number, name: string) => [create(note("n1", {}, { edges: [edge("about", STEP, `${name}.${step}`)] }))];
+		expect(same(cites("0.1")), "a link to a step of the feature").toBe(true);
+		expect(same(cites("0.1"), cites("0.2")), "a link to another step of the feature").toBe(false);
 		expect(
 			same(says("a"), () => [create(note("n1", { text: "a" })), create(note("n1", { text: "a" }))]),
 			"a second write of the same",
