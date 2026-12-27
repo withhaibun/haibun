@@ -26,6 +26,9 @@ export type TKeptWordsUses = { readonly database: TDeviceDatabase; readonly lock
 /** The report of words the device didn't keep. */
 export const NOT_KEPT = "the words typed since the last update weren't kept on this device, so they are lost if this page closes before the instance holds them";
 
+/** The report of kept words the device couldn't give to this session. */
+export const NOT_TAKEN = "the words kept on this device weren't read, so they stay on it and the text opens without them";
+
 export class KeptWords implements TKeptWordsPort {
 	readonly #session = `text-draft/${newName()}`;
 	#release: () => void = () => undefined;
@@ -58,7 +61,17 @@ export class KeptWords implements TKeptWordsPort {
 	// C-DECISION: a session takes the words kept at its draft's level or at a wider one. A text that is restricted takes its drafts with it, so the words typed on one join it at the
 	// narrower level, and words typed at a narrower level aren't sent where more readers read them.
 	// C-DECISION: a session takes the words of its own writer alone, since the instance records an update as written by whoever's delegation sends it.
+	// C-DECISION: a session whose device can't give it the words opens without them, so a person can still write. The words stay for a later session.
 	async takeLeft(): Promise<TLeftWords> {
+		try {
+			return await this.#take();
+		} catch (err) {
+			this.uses.report.failure(NOT_TAKEN, err);
+			return { words: [], othersWait: false };
+		}
+	}
+
+	async #take(): Promise<TLeftWords> {
 		const [writer] = await Promise.all([this.writer, this.#open]);
 		const { body, accessLevel } = this.text;
 		// Two sessions that open at the same time don't take the same words.

@@ -3,8 +3,9 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { deviceDatabase, done, type TDatabaseLayout } from "../../client-cache/adapters/device-store.js";
+import type { TDeviceDatabase } from "../../client-cache/ports.js";
 import type { TKeptWords } from "../ports.js";
-import { KEPT_DATABASE, KEPT_LAYOUT, KeptWords } from "./kept-words.js";
+import { KEPT_DATABASE, KEPT_LAYOUT, KeptWords, NOT_TAKEN } from "./kept-words.js";
 
 const report = { warn: (message: string) => expect.unreachable(message), failure: (message: string, err: unknown) => expect.unreachable(`${message}: ${String(err)}`) };
 const database = deviceDatabase(KEPT_DATABASE, { opened: new Map(), report }, KEPT_LAYOUT);
@@ -62,6 +63,22 @@ describe("the words a page keeps on the device", () => {
 		ben.end();
 		expect(await sessionOf("shared device").takeLeft(), "the words stay for the person that typed them").toEqual({ words: [wordsOf(1)], othersWait: true });
 		expect(await sessionOf("shared device", Access.private, BEN).takeLeft(), "the session that took the others is open").toEqual({ words: [wordsOf(2)], othersWait: false });
+	});
+
+	it("stay for a later session where the device can't move them, which the page reports, and the session opens without them", async () => {
+		const closed = sessionOf("full");
+		await closed.takeLeft();
+		await closed.keep(wordsOf(1));
+		closed.end();
+		const full = new DOMException("the device is full", "QuotaExceededError");
+		const failed: unknown[] = [];
+		const filled: TDeviceDatabase = { ...database, within: (mode, stores, fn) => (mode === "readwrite" ? Promise.reject(full) : database.within(mode, stores, fn)) };
+		const uses = { database: filled, locks: navigator.locks, report: { ...report, failure: (message: string, err: unknown) => void failed.push([message, err]) } };
+		const next = new KeptWords(uses, { body: "full", accessLevel: Access.private }, Promise.resolve(ADA));
+		expect(await next.takeLeft()).toEqual({ words: [], othersWait: false });
+		expect(failed).toEqual([[NOT_TAKEN, full]]);
+		next.end();
+		expect((await sessionOf("full").takeLeft()).words).toEqual([wordsOf(1)]);
 	});
 
 	it("keeps nothing once the instance holds the words", async () => {
