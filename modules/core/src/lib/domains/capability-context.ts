@@ -48,6 +48,7 @@ import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
 import { isReadable, readableBy, readsEveryRecord, type TReaderLimit } from "./readable.js";
 import { AccessQuery } from "./access-levels.js";
 import { callTurnOf, CallTurnSchema, confirmingAll, ConfirmingSchema, turnOfAll, type TCallTurn, type TTurn } from "./turn.js";
+import { isWebAddress } from "./web-address.js";
 import { outsideReceiver, refuseTurnAbove, turnRefusal } from "../conversation/domains/egress-ceiling.js";
 import { connectionOf } from "./egress.js";
 import { CAVEATED_ACTION, HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
@@ -1031,6 +1032,10 @@ export function servedOrigins(): readonly string[] {
 
 /** Whether `address` is at an origin that the instance that runs the step in flight serves, such as the address of an ActivityPub actor it hosts. */
 export const isServedHere = (address: string): boolean => URL.canParse(address) && servedOrigins().includes(new URL(address).origin);
+
+/** Whether the instance that runs the step in flight could serve `address`: at an origin that it serves, or at any where it doesn't state its origins, as a process that writes to the instance's
+ *  store without serving it doesn't. */
+export const isServedHereOrUnknown = (address: string): boolean => isServedHere(address) || (inCall()?.step !== undefined && servedOrigins().length === 0 && isWebAddress(address));
 
 /** Whether a model's turn that opened at `turn` reads above what a receiver outside the instance's records receives. */
 export const isAboveOutside = (turn: TReaderLimit): boolean => turnRefusal(outsideReceiver("another host"), turn) !== undefined;

@@ -34,11 +34,13 @@ import { activeSitePrincipal } from "./host-id.js";
 import { PRINCIPAL_LABEL } from "./record-labels.js";
 import { causeSaid } from "./refusal.js";
 import { REFUSAL_CAUSE } from "./refusal-terms.js";
-import { Access } from "./resources.js";
+import { Access, AccessQuery } from "./resources.js";
 import { AUTHORITY_KEY } from "./session-authority.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { runWritingAs, runWritingOf, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
 import { readDeclarationsOf } from "../records/derivations/read-records.js";
+import { referenceTo, WRITE_VERB } from "../records/domains/unit.js";
+import { writeProducts } from "../steps/pipelines/product-writes.js";
 import { newStoreChain } from "../steps/pipelines/own-layer-store.js";
 import { QuadStore } from "../steps/pipelines/quad-store.js";
 
@@ -347,6 +349,28 @@ describe("the party that a record states, for a signature made after the step th
 		expect(await runInCall(REQUEST_CALL, () => actingParty(world, stated))).toBe(WREN);
 		expect(await inTick(world, () => actingParty(world, stated))).toBe(WREN);
 		expect(await inTick(world, () => refusedOf(actingParty(world, asked)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+	});
+
+	it("is each that a step's products name, which dispatch writes, in a field, an edge or a field that may name anyone", async () => {
+		const world = worldWhere(new Set());
+		const HOSTED = "https://site.example/actors/group";
+		const step = { contract: { products: "test-outbox", written: WRITE_VERB.create } };
+		const products = (id: string, named: Record<string, unknown>) => ({
+			id,
+			sender: WREN,
+			replyTo: WREN,
+			generatedAtTime: "2026-12-25T00:00:00.000Z",
+			accessLevel: Access.private,
+			...named,
+		});
+		const written = (id: string, named: Record<string, unknown>) =>
+			itself(() =>
+				runInCall(inStep(inCall(), { seqPath: "1", reportsAt: undefined, servedAt: ["https://site.example"] }), () =>
+					writeProducts(world, step, "Mailer-queue", products(id, named)),
+				),
+			);
+		await written("message-3", { operator: [WREN, referenceTo(PRINCIPAL_LABEL, WREN)], replyTo: HOSTED });
+		expect(await itself(() => world.shared.getStore().readRecord(OutboxRecord, "message-3", AccessQuery.all))).toMatchObject({ sender: WREN, operator: WREN, replyTo: HOSTED });
 	});
 
 	it("isn't read from a record the store doesn't hold, whatever a caller states of it, nor from a field any caller writes", async () => {

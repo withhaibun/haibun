@@ -9,7 +9,7 @@ import type { TWorld } from "../../actuality/domains/world.js";
 import { stepAction } from "../../domains/acting-party.js";
 import { signerFieldsOf } from "../../domains/domain-topology.js";
 import { normalizeDomainKey } from "../../domains/domains.js";
-import { runWritingAs, runWritingOf } from "../../records/domains/engine-writes.js";
+import { runWritingAs, runWritingOf, signersNamed } from "../../records/domains/engine-writes.js";
 import { NODE_KEY } from "../../records/domains/unit.js";
 import { leveledNode } from "../../records/derivations/unit-parts.js";
 import { contractProducts, type TStepContract } from "../domains/contract.js";
@@ -25,6 +25,6 @@ export async function writeProducts(world: TWorld, step: { readonly contract?: T
 		throw new Error(`${name} declares contract.written, and its products aren't one stored type: declare its products as a domain whose topology states persistedAs`);
 	const { persistedAs } = topology;
 	const write = () => runWritingOf(persistedAs, async () => void (await world.shared.getStore()[verb](leveledNode({ ...products, [NODE_KEY.type]: persistedAs }))));
-	const named = Object.entries(signerFieldsOf(topology) ?? {}).flatMap(([field, mark]) => (mark === true && typeof products[field] === "string" ? [products[field]] : []));
-	await named.reduce((within, did) => () => runWritingAs(world, { did, action: stepAction() }, within), write)();
+	const named = new Set(signersNamed(signerFieldsOf(topology), (field) => products[field]).map(({ did }) => did));
+	await [...named].reduce((within, did) => () => runWritingAs(world, { did, action: stepAction() }, within), write)();
 }

@@ -230,7 +230,8 @@ export function describeEngineFields(
 			const store = await make();
 			const world = { runtime: { keys: {} }, domains: ENGINE_FIELDS_DOMAINS, shared: { getStore: () => store } } as unknown as TPartyWorld;
 			const [SITE, HOSTED] = ["https://site.example", "https://site.example/actors/group"];
-			const inStatement = <T>(within: () => Promise<T>) => runAsInstance(() => runInCall(inStep(inCall(), { seqPath: "1", reportsAt: undefined, servedAt: [SITE] }), within));
+			const inStatement = <T>(within: () => Promise<T>, servedAt: readonly string[] = [SITE]) =>
+				runAsInstance(() => runInCall(inStep(inCall(), { seqPath: "1", reportsAt: undefined, servedAt }), within));
 			const write = (id: string, replyTo: string) => store.create({ "@type": OUTBOX, "@id": id, id, replyTo, generatedAtTime: AT, accessLevel: Access.private, sender: AGENT.id });
 			const written = (id: string, replyTo: string) => runWritingAs(world, { did: AGENT.id }, () => runWritingOf(OUTBOX, () => write(id, replyTo)));
 			expect(await inStatement(() => written("hosted", HOSTED).then(() => "written", carriedRefusal))).toMatchObject({ refused: { field: "replyTo", issue: SIGNER_STATED_ISSUE } });
@@ -238,6 +239,11 @@ export function describeEngineFields(
 			await inStatement(() => written("elsewhere", "https://elsewhere.example/actors/group"));
 			await inStatement(() => runWritingAs(world, { did: HOSTED }, () => written("hosted", HOSTED)));
 			expect(await recordOf(store, OUTBOX, "hosted", AccessQuery.all)).toMatchObject({ replyTo: HOSTED });
+			// A process that doesn't state where the instance is served can't tell an address of the instance from another's, and a DID isn't an address.
+			expect(await inStatement(() => written("unjudged", HOSTED).then(() => "written", carriedRefusal), [])).toMatchObject({
+				refused: { field: "replyTo", issue: SIGNER_STATED_ISSUE },
+			});
+			await inStatement(() => written("by-key", PERSON.id), []);
 			await done?.();
 		});
 	});

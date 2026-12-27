@@ -21,12 +21,12 @@ import type { AccessLevel } from "../../domains/access-levels.js";
 import { INFLUENCE_LABEL, SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { LinkRelations, PROVENANCE_RELS } from "../../domains/link-relations.js";
 import type { TSignsAs, TWrittenByEngine } from "../../domains/domain-topology.js";
-import { isServedHere } from "../../domains/capability-context.js";
+import { isServedHereOrUnknown } from "../../domains/capability-context.js";
 import { actingParty, type TPartySource, type TPartyWorld } from "../../domains/acting-party.js";
 import { fieldRefusal, REMEDY } from "../../domains/refusal-terms.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
-import { curieOf, NODE_KEY, type TRecordName, type TRemoval } from "./unit.js";
+import { curieOf, NODE_KEY, referencedName, type TRecordName, type TRemoval } from "./unit.js";
 
 /** The records of another instance's activities and influences that a write carries here: the typed CURIE of each, with whether this store held it when the write was allowed, and whether the
  *  records the write carries keep what their own store states generated them, as the records of a document do. */
@@ -145,17 +145,26 @@ export const LEVEL_BEYOND_ISSUE = "level-beyond-bound";
 /** Why a write that names a party to sign as is refused unless the call acts as that party. */
 export const SIGNER_STATED_ISSUE = "signer-stated";
 
-/** The party that a changed field names, with the field's mark. */
-export type TSignerNamed = { readonly field: string; readonly mark: TSignsAs; readonly did: unknown };
+/** The party that a field names, which a later signature is made as. */
+export type TSignerNamed = { readonly field: string; readonly did: string };
+
+/** Returns each party that the fields `marked` marks `signsAs` name, among the values `valuesOf` returns of each: a text, or a reference to the party's record. A field that may name anyone
+ *  names one where this instance could serve the address. */
+export const signersNamed = (marked: Readonly<Record<string, TSignsAs>> | undefined, valuesOf: (field: string) => unknown): TSignerNamed[] =>
+	Object.entries(marked ?? {}).flatMap(([field, mark]) =>
+		[valuesOf(field)]
+			.flat()
+			.flatMap((value) => (value === undefined || value === null ? [] : [{ field, did: referencedName(value)?.id ?? String(value) }]))
+			.filter(({ did }) => mark === true || isServedHereOrUnknown(did)),
+	);
 
 /** Throws where a write changes `field` of the `label` record `id`, which names the party a later signature is made as, to `did`, and the write in progress isn't one that a call acting as `did`
  *  makes (`runWritingAs`) or a copy of a record another store of this instance holds. */
-export function refuseUnprovedSigner(label: string, id: string, { field, mark, did }: TSignerNamed): void {
-	if (mark !== true && !isServedHere(String(did))) return;
+export function refuseUnprovedSigner(label: string, id: string, { field, did }: TSignerNamed): void {
 	if (copiesRecords() || partiesWritten.getStore()?.some((party) => party === did)) return;
 	throw refusalError(
 		fieldRefusal(field, SIGNER_STATED_ISSUE),
-		`the ${field} of a ${label} "${id}" names the party that a later signature is made as, and this write states ${String(did)} without acting as it. Act as that party in the call that writes the record`,
+		`the ${field} of a ${label} "${id}" names the party that a later signature is made as, and this write states ${did} without acting as it. Act as that party in the call that writes the record`,
 	);
 }
 

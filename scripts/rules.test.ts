@@ -108,6 +108,7 @@ describeRepositoryRules({
 			"modules/core/src/lib/pipelines/http-observations.ts",
 			"modules/core/src/lib/pipelines/served-writes.ts",
 			"modules/core/src/lib/pipelines/urakata.ts",
+			"modules/core/src/lib/records/derivations/contract-writes.ts",
 			"modules/core/src/lib/records/derivations/provenance.ts",
 			"modules/core/src/lib/records/derivations/record-changes.ts",
 			"modules/core/src/lib/records/pipelines/earl-assertions.ts",
