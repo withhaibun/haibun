@@ -59,7 +59,7 @@ export function segmentPositions(lines: GeoPermissibleObjects): number[] {
 	return positions;
 }
 
-/** Returns the graticule of 10° with the frame of the whole world. */
+/** Returns the graticule of 10°, which has the meridian of 180°W, with the frame of the whole world on its other sides. */
 export const graticuleLines = (): GeoPermissibleObjects => ({
 	type: "MultiLineString",
 	coordinates: [
@@ -69,7 +69,6 @@ export const graticuleLines = (): GeoPermissibleObjects => ({
 			[180, -90],
 			[180, 90],
 			[-180, 90],
-			[-180, -90],
 		],
 	],
 });

@@ -1,19 +1,21 @@
+import type { GeoPermissibleObjects } from "d3-geo";
 import { Mesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { stubUndrawnCanvas } from "../../../test/undrawn-canvas.js";
 import { worldParts } from "./world-parts.test-fake.js";
 import { applyQuaternion, latLonToSphere, quaternionFacingLatLon } from "../derivations/globe-projection.js";
 import { flatMapOf } from "../derivations/spatial-projection.js";
-import { flatSurface, globeSurface, segmentPositions, type TWorldSurface } from "../derivations/world-surface.js";
+import { bordersOf } from "../derivations/world-lines.js";
+import { flatSurface, globeSurface, graticuleLines, segmentPositions, type TWorldSurface } from "../derivations/world-surface.js";
 import { ISO_BORDERS } from "../domains/borders.js";
 import { EFFECT_MS } from "../domains/effects.js";
 import { IDENTITY_QUAT, type XYZ } from "../domains/graph-types.js";
-import { EQUIRECTANGULAR, MERCATOR } from "../domains/projections.js";
+import { EQUIRECTANGULAR, MAP_PROJECTIONS, MERCATOR } from "../domains/projections.js";
 import { INITIAL_PALETTE } from "./scene-theme.js";
 
 stubUndrawnCanvas();
 
-/** A corner of the 5° parts that the ground is drawn in. */
+/** A corner of the parts that the ground is drawn in, each 5° of longitude by 1° of latitude. */
 const [LATITUDE, LONGITUDE] = [45, -75];
 const FLAT = flatSurface(flatMapOf(EQUIRECTANGULAR));
 /** A globe that faces the corner's far side, so the map unrolls through a turn. */
@@ -28,7 +30,7 @@ function drawnWorld(eases = false) {
 	const ground = (): Mesh => parts.named("shu-basemap-ground").children[0] as Mesh;
 	/** Where the ground draws the corner now. */
 	const corner = (): XYZ => {
-		const at = ((90 - LATITUDE) / 5) * 73 + (LONGITUDE + 180) / 5;
+		const at = (90 - LATITUDE) * 73 + (LONGITUDE + 180) / 5;
 		parts.root.updateMatrixWorld(true);
 		return new Vector3().fromBufferAttribute(ground().geometry.getAttribute("position"), at).applyMatrix4(ground().matrixWorld);
 	};
@@ -105,6 +107,51 @@ describe("the basemap that a map and a globe share", () => {
 		time.now += EFFECT_MS.light;
 		light.update();
 		expect(root.children).toEqual([]);
+	});
+
+	it("draws the picture of the water within a pixel of the coast in each projection", () => {
+		const PIXEL_DEGREES = 180 / 1024;
+		for (const projection of MAP_PROJECTIONS) {
+			const { drawOn, ground } = drawnWorld();
+			const surface = flatSurface(flatMapOf(projection));
+			drawOn(surface);
+			type TRead = { count: number; getX(at: number): number; getY(at: number): number };
+			const [position, uv] = ["position", "uv"].map((name) => ground().geometry.getAttribute(name)) as [TRead, TRead];
+			// The rows of the sheet along 180°W, from north to south, as the latitude that the picture has there and the height at which it is drawn.
+			const rows = Array.from({ length: position.count }, (_, at) => at)
+				.filter((at) => uv.getX(at) === 0)
+				.map((at) => ({ latitude: uv.getY(at) * 180 - 90, y: position.getY(at) }));
+			const heightOf = (latitude: number): number => surface.place(0, latitude, 0).y;
+			for (const [at, south] of rows.entries()) {
+				const north = rows[at - 1];
+				if (north === undefined || Math.max(Math.abs(north.latitude), Math.abs(south.latitude)) > 85) continue;
+				const middle = (north.latitude + south.latitude) / 2;
+				const strays = Math.abs((north.y + south.y) / 2 - heightOf(middle)) / (heightOf(middle + 0.05) - heightOf(middle - 0.05)) / 10;
+				expect(strays, `${projection} at ${middle}°`).toBeLessThan(PIXEL_DEGREES);
+			}
+		}
+	});
+
+	it("draws borders that are chosen with another surface along the same way as the coast", () => {
+		const { basemap, drawOn, named, parent, root, three } = drawnWorld();
+		drawOn(FLAT);
+		basemap.draw(three(), parent(), { palette: { ...INITIAL_PALETTE, sceneText: "#123456" }, borders: ISO_BORDERS, surface: TURNED });
+		basemap.move(0.5);
+		const [longitude, latitude] = segmentPositions(bordersOf(ISO_BORDERS) as GeoPermissibleObjects) as [number, number];
+		root.updateMatrixWorld(true);
+		const border = named("shu-basemap-borders").children[0] as Mesh;
+		const at = new Vector3().fromBufferAttribute(border.geometry.getAttribute("position"), 0).applyMatrix4(border.matrixWorld);
+		const on = ({ place, rotation }: TWorldSurface): XYZ => applyQuaternion(rotation, place(longitude, latitude, 0.001));
+		expect(near(at)).toEqual(near(middle(on(FLAT), on(TURNED))));
+	});
+
+	it("draws the 180th meridian once at each side of the graticule's frame", () => {
+		const positions = segmentPositions(graticuleLines());
+		const crossings = (longitude: number): number =>
+			Array.from({ length: positions.length / 4 }, (_, at) => positions.slice(at * 4, at * 4 + 4)).filter(
+				([west = 0, from = 0, east = 0, to = 0]) => west === longitude && east === longitude && Math.min(from, to) < 42.1 && Math.max(from, to) > 42.1,
+			).length;
+		expect([crossings(-180), crossings(180), crossings(-170)]).toEqual([1, 1, 1]);
 	});
 
 	it("draws a border along a parallel on that parallel, on a globe too", () => {

@@ -24,8 +24,8 @@ const GROUND_OPACITY = 0.92;
 const LIFT = { ground: -0.008, water: -0.004, graticule: 0.0005, lines: 0.001 } as const;
 /** The width and height of the picture of the water, about a sixth of a degree to a pixel. */
 const [WATER_WIDTH, WATER_HEIGHT] = [2048, 1024];
-/** The parts of a sheet around the world and from pole to pole, 5° each. */
-const SHEET_PARTS = [72, 36] as const;
+/** The parts of a sheet around the world, 5° each, and from pole to pole, 1° each, since a projection stretches the latitudes unevenly within a part and the picture evenly. */
+const SHEET_PARTS = [72, 180] as const;
 
 type TPositions = { readonly array: Float32Array; needsUpdate: boolean };
 type TPlacedObject = Obj3D & { frustumCulled: boolean; readonly geometry: { readonly attributes: { readonly position: TPositions } } };
@@ -152,10 +152,8 @@ export class Basemap {
 
 	/** Draws the basemap on `surface`. One already drawn on another stays where it is, and `move` takes it there. */
 	draw(three: WaterThree, parent: Obj3D, { palette, borders, surface }: TBasemapDraw): void {
-		if (this.#surface !== undefined) this.#aim(surface);
+		const drawnOn = this.#surface ?? surface;
 		const body = (this.#body ??= Object.assign(new three.Group(), { name: "shu-basemap" }) as TTurned);
-		this.#surface = surface;
-		this.#turn();
 		const lines = (positions: readonly number[], lift: number, color: string, opacity: number): WorldSheet =>
 			new WorldSheet(
 				lineSegments(
@@ -166,11 +164,11 @@ export class Basemap {
 				) as TPlacedObject,
 				positions,
 				lift,
-				surface,
+				drawnOn,
 			);
 		this.#ground.show(three, body, [palette.background, palette.water, palette.edgeLine, palette.sceneText].join("|"), () => [
-			this.#sheet(three, { color: palette.background, opacity: GROUND_OPACITY, depthWrite: true }, LIFT.ground, surface),
-			this.#sheet(three, { map: waterTexture(three), color: palette.water, opacity: WATER_OPACITY, depthWrite: false }, LIFT.water, surface),
+			this.#sheet(three, { color: palette.background, opacity: GROUND_OPACITY, depthWrite: true }, LIFT.ground, drawnOn),
+			this.#sheet(three, { map: waterTexture(three), color: palette.water, opacity: WATER_OPACITY, depthWrite: false }, LIFT.water, drawnOn),
 			lines(segmentPositions(graticuleLines()), LIFT.graticule, palette.edgeLine, GRATICULE_OPACITY),
 			lines(segmentPositions(coastline()), LIFT.lines, palette.sceneText, COAST_OPACITY),
 		]);
@@ -178,6 +176,9 @@ export class Basemap {
 			const drawn = bordersOf(borders);
 			return drawn === undefined ? [] : [lines(segmentPositions(drawn), LIFT.lines, palette.sceneText, BORDER_OPACITY)];
 		});
+		if (this.#surface !== undefined) this.#aim(surface); // with what this draw built, which starts where the rest is drawn
+		this.#surface = surface;
+		this.#turn();
 		this.#marks.show(parent, body);
 	}
 
