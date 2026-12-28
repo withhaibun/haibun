@@ -8,6 +8,8 @@ import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js
 import { beforeAll, expect, test } from "vitest";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
+import { SETTINGS_GROUP } from "../../../domains/elements.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import type { TCameraPose } from "../domains/graph-types.js";
 import type { TGraphPresenter } from "../../ports.js";
 import { mountPolymorphicPage, type TMountedPage, type TPlace, type TQuadFed } from "../../../test/polymorphic-page.js";
@@ -135,6 +137,33 @@ const canvasBox = async (): Promise<{ x: number; y: number; w: number; h: number
 		const at = canvas.getBoundingClientRect();
 		return { x: at.x, y: at.y, w: at.width, h: at.height };
 	}, VIEW);
+
+test("places each filter disclosure beside its chips, with shown/total on the line below its name", { timeout: 30_000 }, async () => {
+	await host((embedded, quads) => embedded.setQuads(quads), ALL);
+	await mounted.draws(RECORDS.length);
+	const filter = mounted.page.locator(`${VIEW} shu-graph-filter`);
+	const settings = mounted.page.locator(`${VIEW} ${concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: SETTINGS_GROUP.filters })}`);
+	await settings.click();
+	const properties = filter.locator("details").filter({ hasText: "properties" });
+	await properties.locator("summary").click();
+	for (const name of ["classes", "properties"]) {
+		const section = filter.locator("details").filter({ hasText: name });
+		const boxes = await section.evaluate((details) => {
+			const name = details.querySelector("summary > span:first-child");
+			const count = details.querySelector("summary .filter-count");
+			const chips = details.querySelector("shu-chip-group");
+			if (!name || !count || !chips) throw new Error("the disclosure has no name, count, or chips to measure");
+			const label = name.getBoundingClientRect();
+			const tally = count.getBoundingClientRect();
+			const row = chips.getBoundingClientRect();
+			return { nameTop: label.top, nameBottom: label.bottom, nameRight: label.right, countTop: tally.top, rowTop: row.top, rowLeft: row.left };
+		});
+		expect(Math.abs(boxes.nameTop - boxes.rowTop), `${name}'s name and chips begin on the same row`).toBeLessThan(5);
+		expect(boxes.rowLeft, `${name}'s chips stand beside its name`).toBeGreaterThanOrEqual(boxes.nameRight);
+		expect(boxes.countTop, `${name}'s count is on the next line`).toBeGreaterThanOrEqual(boxes.nameBottom);
+	}
+	await settings.click();
+});
 
 test("narrows the graph and lays the records left out again and frames them, and keeps them put with hold on", { timeout: 180_000 }, async () => {
 	// Depth from each record's date, through the view's own option, so no later patch of the view's options changes it.

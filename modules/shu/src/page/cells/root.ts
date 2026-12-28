@@ -32,6 +32,7 @@ declare global {
 		returnedPlaces: TPlaces;
 		pageContext: TPageContext | null;
 		pageDrawer: TPageDrawer | null;
+		columnActionsPane: string | null;
 		dockedPane: TDockedPane | null;
 		pageTrail: string;
 		pageStatus: string;
@@ -65,6 +66,9 @@ export const pageContext = new SharedCell("pageContext", null);
 
 /** The content of the one top-layer drawer, shared by its opening controls. */
 export const pageDrawer = new SharedCell("pageDrawer", null);
+
+/** The key of the pane whose column actions are open. */
+export const columnActionsPane = new SharedCell("columnActionsPane", null);
 
 /** The pane docked along the bottom of the page, or null while the dock is empty. */
 export const dockedPane = new SharedCell("dockedPane", null);

@@ -10,7 +10,7 @@
  * failed or stopped. One turn of this page is in flight at a time, whatever conversation is open.
  */
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
-import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
+import type { TActionRequest, TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import { type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { TURN_STATUS, type TChatStatus } from "@haibun/core/lib/conversation/domains/turn-status.js";
@@ -22,8 +22,8 @@ import type { TRecord } from "../../domains/current-subject.js";
 
 /** What the page holds of a turn that its records don't. `progress` holds its latest status line, and its spinner shows that line. `context` holds the
  *  lines it sent, `delegated` the actions the page delegated to it, and `refused` each call it was refused, once by its step and its arguments. */
-type TTurnStated = { progress: string; context: string[]; delegated: TAction[]; refused: TRefusedCall[] };
-export const NOTHING_STATED: TTurnStated = { progress: "", context: [], delegated: [], refused: [] };
+type TTurnStated = { progress: string; context: string[]; delegated: TAction[]; refused: TRefusedCall[]; requested: Array<TActionRequest & { denied?: true }> };
+export const NOTHING_STATED: TTurnStated = { progress: "", context: [], delegated: [], refused: [], requested: [] };
 
 /** A turn as the store reads it back or as this page sends it, with what it emitted while it ran, and the assertion set it reads
  *  under, which is null where it reads none. Its question's record names it. A turn this page sends has a null `askId` until actuality records its question. The store's read states the
@@ -56,6 +56,8 @@ export type TConversationEvent =
 	| { type: "called"; calls: TCalled[] }
 	| { type: "recorded"; record: TRecord }
 	| { type: "refused"; call: TRefusedCall }
+	| { type: "requested"; request: TActionRequest }
+	| { type: "deny-request"; request: TActionRequest }
 	| { type: "stop"; reason: string }
 	| { type: "ended" }
 	| { type: "erred"; message: string };
@@ -69,13 +71,14 @@ export const REQUEST_EVENTS = [
 	"called",
 	"recorded",
 	"refused",
+	"requested",
 	"stop",
 	"ended",
 	"erred",
 ] as const satisfies readonly TConversationEventType[];
 export type TRequestEvent = Extract<TConversationEvent, { type: (typeof REQUEST_EVENTS)[number] }>;
 /** Every event: the conversation's own events and its turn's request events. */
-export const CONVERSATION_EVENTS = ["open", "read", "failed", "close", "ask", ...REQUEST_EVENTS] as const satisfies readonly TConversationEventType[];
+export const CONVERSATION_EVENTS = ["open", "read", "failed", "close", "ask", "deny-request", ...REQUEST_EVENTS] as const satisfies readonly TConversationEventType[];
 
 /** The refusal of a question sent while a turn is in flight. */
 export const TURN_IN_FLIGHT = "a turn is running; wait for its response or stop it";

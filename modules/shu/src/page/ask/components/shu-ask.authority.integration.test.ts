@@ -13,11 +13,11 @@ import { ASSUMING_PARAM, RPC_METHOD, RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_AT
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
-import { CLOSED_CONVERSATION, conversationState } from "../controllers/conversation-controller.js";
+import { CLOSED_CONVERSATION, conversationState, turnAllowance, withdrawFromTurns } from "../controllers/conversation-controller.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import type { TAskedTurn } from "../domains/conversation.js";
-import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { pageDrawer } from "../../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../../domains/settings.js";
@@ -47,6 +47,7 @@ const ENDED_TURN: TAskedTurn = {
 	stoppedBy: "",
 	delegated: [HELD],
 	refused: [{ step: STEP, action: LACKED, args: { label: "Note" } }],
+	requested: [],
 };
 
 /** The assertion set the branch of a turn runs under, which the turn's question names among its records. */
@@ -110,6 +111,55 @@ describe("a refused call", () => {
 		pageDrawer.set(null);
 		[...behind.querySelectorAll("button")].find((button) => button.textContent === "this key")?.click();
 		expect(pageDrawer.get(), "this key opens the page's authority").toBe(PAGE_DRAWER.ACCESS);
+	});
+});
+
+describe("an action request", () => {
+	it("shows the reason and lets the reader allow a held action without running a call", async () => {
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [], requested: [{ action: LACKED, reason: "to create the note" }] } });
+		const el = await anAsk(false);
+		const line = within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
+		expect(line.textContent).toContain("to create the note");
+		expect(line.querySelector(`${SHU_TAG.REF}[kind="action"]`)?.textContent).toBe(LACKED);
+		expect(line.querySelector(targetSelector(SHU_TARGETS["turn-run"]))).toBeNull();
+		within<HTMLButtonElement>(line, targetSelector(SHU_TARGETS["turn-allow"])).click();
+		await vi.waitFor(() => expect(turnAllowance.get()).toContain(LACKED));
+		await el.updateComplete;
+		expect(line.textContent).toContain("Allowed for later turns.");
+		expect(line.querySelector(targetSelector(SHU_TARGETS["turn-deny"]))).toBeNull();
+		await withdrawFromTurns(LACKED);
+	});
+
+	it("explains why the page cannot allow a request for every action", async () => {
+		pageHoldsWhere(() => false);
+		conversationState.set({
+			...CLOSED_CONVERSATION,
+			asked: { ...ENDED_TURN, refused: [], requested: [{ action: ActionSchema.parse(EVERY_ACTION), reason: "to create the note" }] },
+		});
+		const el = await anAsk(false);
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-allow"]))).toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-deny"]))).not.toBeNull();
+		expect(el.shadowRoot?.textContent).toContain("This requests every action.");
+		expect(el.shadowRoot?.textContent).toContain(`This key cannot delegate ${EVERY_ACTION}. Ask an authority to delegate it to this key.`);
+	});
+
+	it("shows the scope of every action even when the page can delegate it", async () => {
+		pageHoldsWhere(() => true);
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [], requested: [{ action: ActionSchema.parse(EVERY_ACTION), reason: "to act" }] } });
+		const el = await anAsk(false);
+		expect(el.shadowRoot?.textContent).toContain("This requests every action.");
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-allow"]))).not.toBeNull();
+	});
+
+	it("records a denial in the turn without allowing the action", async () => {
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [], requested: [{ action: LACKED, reason: "to create the note" }] } });
+		const el = await anAsk(false);
+		const line = within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
+		within<HTMLButtonElement>(line, targetSelector(SHU_TARGETS["turn-deny"])).click();
+		await el.updateComplete;
+		expect(line.textContent).toContain("Denied.");
+		expect(turnAllowance.get()).not.toContain(LACKED);
+		expect(line.querySelector(targetSelector(SHU_TARGETS["turn-allow"]))).toBeNull();
 	});
 });
 

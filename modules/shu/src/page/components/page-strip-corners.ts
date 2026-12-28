@@ -25,7 +25,7 @@ import { LEVEL_ALONE } from "../controllers/selection-controller.js";
 import { requestPane, showsPane } from "../controllers/pane-controller.js";
 import { SHU_EVENT, SHU_TAP_ACTIONS, type TTapAction } from "../../domains/elements.js";
 import { getPageTapAction, TAP_ACTION_EVENT, TAP_ACTION_RUNS, type TCopyResult } from "../controllers/tap-action-controller.js";
-import { pageDrawer } from "../controllers/page-cell-controller.js";
+import { columnActionsPane, pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js";
 import { applyTapTarget, findTapTarget, ShuElement, type TColumnAction } from "./shu-element.js";
 import { STEP_ASKS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -138,12 +138,11 @@ function timeStated(offset: TTimeOffset): { label: string; name: string; title: 
 	return { label, name: `${label}: the page shows ${said}`, title: `The page shows ${said}. A press opens the log and the window's controls.` };
 }
 
-/** What the corners read from the page strip: the pane a popover opens above, and the active pane. */
+/** What the corners read from the page strip: where a popover opens and the pane a key names. */
 type TPageStripCornersDeps = {
 	/** The top edge a popover opens above: the strip's, or an open docked pane's above it, whose input line it keeps clear. */
 	anchorTop: () => number;
-	/** The active pane, whose state names each tap action. */
-	activePane: () => ShuColumnPane | null;
+	pane: (key: string) => ShuColumnPane | null;
 };
 
 export class PageStripCorners implements ReactiveController {
@@ -168,6 +167,7 @@ export class PageStripCorners implements ReactiveController {
 	#timeOffset: TTimeOffset = LIVE_OFFSET;
 	#unsubTapAction?: () => void;
 	#unsubDrawer?: () => void;
+	#unsubColumn?: () => void;
 	#unsubRegistry?: () => void;
 	#trigger: HTMLElement | null = null;
 	/** The last pointer press on the page, and where along its control a menu opened by it stands while it is open. */
@@ -192,6 +192,7 @@ export class PageStripCorners implements ReactiveController {
 		if (this.#open === CORNER.VIEW_SETTINGS && this.#viewDrawer === null) this.#open = null;
 		this.#unsubTapAction = getPageTapAction().state.subscribe(() => this.#host.requestUpdate());
 		this.#unsubDrawer = pageDrawer.subscribe(() => {
+			if (this.#open !== CORNER.COLUMN_ACTIONS) columnActionsPane.set(null);
 			if (this.#viewDrawer !== null && this.#open !== CORNER.VIEW_SETTINGS) {
 				const drawer = this.#viewDrawer;
 				this.#viewDrawer = null;
@@ -200,6 +201,7 @@ export class PageStripCorners implements ReactiveController {
 			if (this.#open === null) this.#hidePopover();
 			this.#host.requestUpdate();
 		});
+		this.#unsubColumn = columnActionsPane.subscribe(() => this.#host.requestUpdate());
 		document.addEventListener("pointerdown", this.#onDocumentPress, true);
 		document.addEventListener("keydown", this.#onDocumentKey);
 		document.addEventListener(SHU_EVENT.STATE_CHANGE, this.#onColumnState);
@@ -211,8 +213,10 @@ export class PageStripCorners implements ReactiveController {
 	}
 
 	hostDisconnected(): void {
+		if (this.#open === CORNER.COLUMN_ACTIONS) pageDrawer.set(null);
 		this.#unsubTapAction?.();
 		this.#unsubDrawer?.();
+		this.#unsubColumn?.();
 		this.#unsubRegistry?.();
 		this.#viewDrawer?.close();
 		this.#viewDrawer = null;
@@ -232,12 +236,12 @@ export class PageStripCorners implements ReactiveController {
 		// A remedy opens the authority panel from elsewhere in the page, so the panel shows above its own indicator.
 		if (this.#open === CORNER.ACCESS && this.#trigger === null && this.#host.isConnected) return this.#show(this.#accessIndicator());
 		if (this.#open !== CORNER.COLUMN_ACTIONS) return;
-		const pane = this.#deps.activePane();
+		const pane = this.#columnPane();
 		if (pane === null) return this.close();
 		void pane.updateComplete.then(() => {
-			if (!this.#host.isConnected || this.#open !== CORNER.COLUMN_ACTIONS || this.#deps.activePane() !== pane) return;
+			if (!this.#host.isConnected || this.#open !== CORNER.COLUMN_ACTIONS || this.#columnPane() !== pane) return;
 			const control = columnActionsControl(pane);
-			if (control === null) throw new Error("the active pane has no control that opens its column actions, so the column actions can't be shown");
+			if (control === null) throw new Error("the pane has no control that opens its column actions, so the column actions can't be shown");
 			this.#show(control);
 		});
 	}
@@ -410,19 +414,24 @@ export class PageStripCorners implements ReactiveController {
 		</span>`;
 	}
 
-	/** Column actions apply to the active pane: its tap actions in one row, then the steps its view offers on what it shows, each
+	/** Column actions apply to the pane that opened them: its tap actions in one row, then the steps its view offers on what it shows, each
 	 *  group (acts, reads) a list under them. Global tap actions remain selected until a target is pressed. */
 	#tapActionsTemplate(column: boolean): TemplateResult {
 		const { primed } = getPageTapAction().state.get();
-		const active = this.#deps.activePane();
-		const offered = column && active ? active.columnActions() : [];
+		const pane = column ? this.#columnPane() : null;
+		const offered = pane ? pane.columnActions() : [];
+		const groups = [];
+		for (const { asks, legend } of COLUMN_ACTION_GROUPS) {
+			const actions = offered.filter((a) => a.asks === asks);
+			groups.push(this.#columnActionsGroup(pane, legend, actions));
+		}
 		return html`<div class="tap-actions-menu"><span class="tap-actions-toolbar" ${roleOf("toolbar", column ? SHU_SYMBOLS.columnActions.label : SHU_SYMBOLS.tapActions.label)} data-tap-toolbar>
 			${TAP_ACTION_BUTTONS.map(({ action, symbol, concern }) => {
 				const columnTarget = column ? this.#columnTarget(action) : null;
 				if (column && columnTarget === null) return nothing;
 				const applied = columnTarget?.target instanceof ShuElement && columnTarget.target.isTapActionApplied(action);
 				const named = applied ? `Undo ${symbol.label}` : symbol.label;
-				if (column) return iconToggle({ concern, symbol, title: actionTitle(named, action, false), name: named, on: applied, press: () => this.#applyColumnAction(action) });
+				if (column) return iconToggle({ concern, symbol, title: actionTitle(named, action, false), name: named, on: applied, press: () => this.#applyColumnAction(pane, action) });
 				return html`<button class="pane-icon tap-action-btn" ${labelledAs(named)} title=${actionTitle(named, action, true)} ${controlState(ARIA_PARTS.pressed, primed === action)} data-concern=${concern.concern}
 					@click=${(e: Event) => {
 						e.stopPropagation();
@@ -430,36 +439,41 @@ export class PageStripCorners implements ReactiveController {
 						this.close();
 					}}>${symbol.glyph}</button>`;
 			})}
-		</span>${COLUMN_ACTION_GROUPS.map(({ asks, legend }) =>
-			this.#columnActionsGroup(
-				legend,
-				offered.filter((a) => a.asks === asks),
-			),
-		)}</div>`;
+		</span>${groups}</div>`;
 	}
 
-	/** One group of the steps the active column offers, as native buttons under its legend; a press closes the drawer first. */
-	#columnActionsGroup(legend: string, actions: TColumnAction[]): TemplateResult | typeof nothing {
-		if (actions.length === 0) return nothing;
+	/** One group of the steps the column offers, as native buttons under its legend; a press closes the drawer first. */
+	#columnActionsGroup(pane: ShuColumnPane | null, legend: string, actions: TColumnAction[]): TemplateResult | typeof nothing {
+		if (pane === null || actions.length === 0) return nothing;
 		return html`<fieldset><legend>${legend}</legend>${actions.map(
 			(a) =>
-				html`<button type="button" data-concern=${a.concern.concern} data-concern-key=${a.concern.key ?? nothing} @click=${() => this.close()} ${stepControl(a.offered, { title: a.title }, a.act)}>${a.label}</button>`,
+				html`<button type="button" data-concern=${a.concern.concern} data-concern-key=${a.concern.key ?? nothing} @click=${(e: Event) => {
+					if (this.#columnPane() !== pane) e.stopImmediatePropagation();
+					this.close();
+				}} ${stepControl(a.offered, { title: a.title }, a.act)}>${a.label}</button>`,
 		)}</fieldset>`;
 	}
 
-	/** What the active pane applies `action` to, by the path a press on the pane's title takes: its view, else the pane itself, or null where neither
+	#columnPane(): ShuColumnPane | null {
+		const key = columnActionsPane.get();
+		const pane = key === null ? null : this.#deps.pane(key);
+		return pane?.isConnected && pane.showsViewControls ? pane : null;
+	}
+
+	/** What the selected pane applies `action` to, by the path a press on the pane's title takes: its view, else the pane itself, or null where neither
 	 *  supports the action, which the drawer then leaves out. */
 	#columnTarget(action: TTapAction): { path: EventTarget[]; target: HTMLElement } | null {
-		const pane = this.#deps.activePane();
+		const pane = this.#columnPane();
 		if (pane === null) return null;
 		const path = [pane];
 		const target = findTapTarget(path, action);
 		return target === null ? null : { path, target };
 	}
 
-	#applyColumnAction(action: TTapAction): void {
+	#applyColumnAction(pane: ShuColumnPane | null, action: TTapAction): void {
+		if (pane === null || this.#columnPane() !== pane) return this.close();
 		const current = this.#columnTarget(action);
-		if (current === null) throw new Error(`the active column no longer offers the action ${action}. Choose one of the actions it offers now.`);
+		if (current === null) throw new Error(`the column no longer offers the action ${action}. Choose one of the actions it offers now.`);
 		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
 		// Closed before applying, so an action that opens its own drawer, as settings does, keeps it open.
 		this.close();
@@ -515,13 +529,13 @@ export class PageStripCorners implements ReactiveController {
 	#onDocumentPress = (e: Event): void => {
 		const path = e.composedPath();
 		if (e instanceof MouseEvent) this.#lastPress = { x: e.clientX, path };
-		const pane = this.#open === CORNER.COLUMN_ACTIONS ? this.#deps.activePane() : null;
+		const pane = this.#open === CORNER.COLUMN_ACTIONS ? this.#columnPane() : null;
 		const control = pane === null ? this.#trigger : columnActionsControl(pane);
 		if (this.#open && CORNER_DISMISS[this.#open] === CLICK_AWAY && !path.includes(this.#host) && (control === null || !path.includes(control))) this.close();
 	};
 
 	#onColumnState = (e: Event): void => {
-		if (this.#open === CORNER.COLUMN_ACTIONS && e.target instanceof Node && this.#deps.activePane()?.contains(e.target)) this.#host.requestUpdate();
+		if (this.#open === CORNER.COLUMN_ACTIONS && e.target instanceof Node && this.#columnPane()?.contains(e.target)) this.#host.requestUpdate();
 	};
 
 	/** Escape closes an open picker, as a press away does. */

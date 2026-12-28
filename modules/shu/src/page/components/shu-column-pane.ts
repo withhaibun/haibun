@@ -41,7 +41,7 @@ import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, labelledAs, setAccessible } from "./accessible-attributes.js";
 import { SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure, WRAPPED_COLUMNS_QUERY } from "./styles.js";
 import { requestPaneFrom } from "../controllers/pane-controller.js";
-import { pageDrawer, returnedPlaces } from "../controllers/page-cell-controller.js";
+import { columnActionsPane, pageDrawer, returnedPlaces } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { startPointerDrag } from "./pointer-drag.js";
 import { PaneDock } from "./pane-dock.js";
@@ -49,7 +49,7 @@ import type { ShuScrollbar } from "./shu-scrollbar.js";
 import { catalog, hasCatalog } from "../controllers/catalog-controller.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { domainRef, originLink, paneTitleTpl, sourceRef, typeRef } from "./shu-ref.js";
-import { paneTypeOf } from "../derivations/pane-kinds.js";
+import { paneKeyOf, paneTypeOf } from "../derivations/pane-kinds.js";
 import type { TPanePlace, TScrolledPart } from "../domains/entry-places.js";
 import { queryComposed } from "../domains/element-shapes.js";
 import { provideColumnPane } from "../controllers/column-pane-context.js";
@@ -427,6 +427,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		this.autoListen(this, "focus", this.onPaneFocus);
 		this.autoListen(this, "click", this.onPaneClick);
 		this.watchSignal(pageDrawer, () => this.requestUpdate());
+		this.watchSignal(columnActionsPane, () => this.requestUpdate());
 		for (const change of [SHU_EVENT.STATE_CHANGE, SHU_EVENT.CONTEXT_CHANGE]) this.autoListen(this, change, (e) => e.target === this.columnView && this.requestUpdate());
 		// One affordance per column offers the ask and annotate at a passage a reader selects in it, whichever of the column's views
 		// holds the text: what each acts on is the record the passage is of, so a column shows the offers by showing a record rather
@@ -899,12 +900,19 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		return html`
 			<div class=${CLASS.HEADER} data-concern=${columnType !== "query" ? SHU_CONCERNS["browser-column"] : nothing}>
 				${
-					this.state.active
+					this.showsViewControls
 						? html`<span class="column-actions" data-tap-toolbar>${iconToggle({
 								concern: pageConcern("pane-actions"),
 								symbol: SHU_SYMBOLS.columnActions,
-								expanded: pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS,
-								press: () => pageDrawer.set(pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS ? null : PAGE_DRAWER.COLUMN_ACTIONS),
+								expanded: pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS && columnActionsPane.get() === paneKeyOf(this),
+								press: () => {
+									const key = paneKeyOf(this);
+									if (pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS && columnActionsPane.get() === key) pageDrawer.set(null);
+									else {
+										columnActionsPane.set(key);
+										pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
+									}
+								},
 							})}</span>`
 						: nothing
 				}
@@ -912,7 +920,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 					title=${stateTitle} @click=${this.onTitlePress}>${paneTitleTpl(label, columnType)}</button>
 				${type === undefined || type === label ? nothing : typeRef(type)}
 				${this.#lacksTpl()}
-				${this.state.active ? this.renderTapUndoButtons() : nothing}
+				${this.showsViewControls ? this.renderTapUndoButtons() : nothing}
 			</div>
 			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}${this.recordStepsTpl(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}
 			<div class=${CLASS.RESIZE} @pointerdown=${this.onResizeDown}></div>

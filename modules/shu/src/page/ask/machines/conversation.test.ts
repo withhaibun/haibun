@@ -75,6 +75,8 @@ const EVENT: Record<TConversationEventType, TConversationEvent> = {
 	called: { type: "called", calls: [CALL] },
 	recorded: { type: "recorded", record: QUESTION },
 	refused: { type: "refused", call: REFUSED },
+	requested: { type: "requested", request: { action: REFUSED.action, reason: "to act" } },
+	"deny-request": { type: "deny-request", request: { action: REFUSED.action, reason: "to act" } },
 	stop: { type: "stop", reason: "you stopped it" },
 	ended: { type: "ended" },
 	erred: { type: "erred", message: "connection reset" },
@@ -239,6 +241,7 @@ describe("each move of the page's turn", () => {
 			stoppedBy: "",
 			delegated: DELEGATED,
 			refused: [],
+			requested: [],
 		});
 	});
 
@@ -277,6 +280,12 @@ describe("each move of the page's turn", () => {
 		const refused = run(EVENT.open, EVENT.read, EVENT.ask, EVENT.started, EVENT.refused, EVENT.refused, { type: "refused", call: otherArgs });
 		expect(refused.asked?.refused, "a reader runs each call with its own arguments").toEqual([REFUSED, otherArgs]);
 		expect(transition(TURN_AT.asking, EVENT.refused)).toBe(TURN_AT.asking);
+	});
+
+	it("keeps each action request of a running turn once and ignores requests outside a running turn", () => {
+		const requested = run(EVENT.open, EVENT.read, EVENT.ask, EVENT.started, EVENT.requested, EVENT.requested);
+		expect(requested.asked?.requested).toEqual([{ action: REFUSED.action, reason: "to act" }]);
+		expect(transition(TURN_AT.asking, EVENT.requested)).toBe(TURN_AT.asking);
 	});
 
 	it("`stop` keeps the turn in flight with the first reason, and `erred` then ends it as stopped with that reason before the error", () => {

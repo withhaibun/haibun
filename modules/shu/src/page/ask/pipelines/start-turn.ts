@@ -72,10 +72,11 @@ class ChunkEvents {
 
 	raise = (chunk: TStreamChunk): void => {
 		const dispatch = this.scope.conversation.dispatch.bind(this.scope.conversation);
-		if (chunk.recorded || chunk.status || chunk.refused) this.raiseStated();
+		if (chunk.recorded || chunk.status || chunk.refused || chunk.requested) this.raiseStated();
 		if (chunk.recorded) dispatch({ type: "recorded", record: recordOf(chunk.recorded) });
 		if (chunk.status) dispatch({ type: "status", line: chunk.status });
 		if (chunk.refused) dispatch({ type: "refused", call: chunk.refused });
+		if (chunk.requested) dispatch({ type: "requested", request: chunk.requested });
 		if (chunk.text) this.#text += chunk.text;
 		if (chunk.context) this.#context.push(chunk.context);
 		if (chunk.called) this.#calls.push(chunk.called);

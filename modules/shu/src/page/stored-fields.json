@@ -247,13 +247,21 @@
 				"additionalProperties": {
 					"type": "string"
 				}
+			},
+			"classesOpen": {
+				"type": "boolean"
+			},
+			"propertiesOpen": {
+				"type": "boolean"
 			}
 		},
 		"required": [
 			"overrides",
 			"predicateOverrides",
 			"perTypeLimit",
-			"queries"
+			"queries",
+			"classesOpen",
+			"propertiesOpen"
 		]
 	},
 	"shu-graph-source": {

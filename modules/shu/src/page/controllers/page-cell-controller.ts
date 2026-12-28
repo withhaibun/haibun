@@ -1,5 +1,6 @@
 export {
 	activePane,
+	columnActionsPane,
 	dockedPane,
 	embeddedPageView,
 	pageContext,

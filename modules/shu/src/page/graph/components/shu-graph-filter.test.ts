@@ -6,7 +6,7 @@ import { mounted } from "../../../test/setup.js";
 import { ANY, type ShuChoices } from "../../components/shu-choices.js";
 import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./shu-graph-filter.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import type { ShuGraphFilter } from "./shu-graph-filter.js";
@@ -23,6 +23,7 @@ import { FILTER_TERM, type TTerm } from "../../../domains/filter-terms.js";
 import { COUNT_CEILING, statedTotal } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { storedFieldsKey } from "../../adapters/stored-preferences.js";
 
 const cluster = (type: string): TCluster => ({ type, totalCount: 2, sampledCount: 2, omittedCount: 0, sampledSubjects: [`${type}-1`, `${type}-2`], displayLabels: {} });
 /** A sub-search's options, each labelled by its own text, as a property's are. */
@@ -74,6 +75,32 @@ describe("shu-graph-filter host modes", () => {
 	beforeEach(() => {
 		// The filter draws after the page reads actuality's steps.
 		declareSpec({ types: [] });
+		pagePreferences().forget(SHU_TAG.GRAPH_FILTER, MAIN_GRAPH_SCOPE);
+	});
+
+	it("opens classes and closes properties by default, then remembers both disclosures across a reload", async () => {
+		const el = await mount(false);
+		const sections = (): HTMLDetailsElement[] => Array.from(el.shadowRoot?.querySelectorAll<HTMLDetailsElement>("details.shu-disclosure") ?? []);
+		const [classes, properties] = sections();
+		expect([classes?.querySelector("summary")?.textContent.trim(), properties?.querySelector("summary")?.textContent.trim()]).toEqual([
+			"classes shown/total",
+			"properties shown/total",
+		]);
+		expect([classes?.querySelector(".filter-count")?.textContent, properties?.querySelector(".filter-count")?.textContent]).toEqual(["shown/total", "shown/total"]);
+		expect([classes?.open, properties?.open]).toEqual([true, false]);
+		if (!classes || !properties) throw new Error("the filter doesn't render its class and property disclosures");
+		classes.querySelector("summary")?.click();
+		await vi.waitFor(() => expect(el.state.classesOpen).toBe(false));
+		properties.querySelector("summary")?.click();
+		await vi.waitFor(() => expect(el.state.propertiesOpen).toBe(true));
+		await drawn(el);
+		pagePreferences().flush();
+		const stored = JSON.parse(localStorage.getItem(storedFieldsKey(SHU_TAG.GRAPH_FILTER)) ?? "{}");
+		expect(stored[MAIN_GRAPH_SCOPE]).toMatchObject({ classesOpen: false, propertiesOpen: true });
+		el.remove();
+		const restored = await mount(false);
+		const reopened = Array.from(restored.shadowRoot?.querySelectorAll<HTMLDetailsElement>("details.shu-disclosure") ?? []);
+		expect(reopened.map((section) => section.open)).toEqual([false, true]);
 	});
 
 	it("the legend groups the data types apart from the properties, with the instance-data controls", async () => {

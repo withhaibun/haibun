@@ -21,9 +21,10 @@ import { OfferedStep } from "../controllers/pane-access-controller.js";
 import { heldOf, HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
 import { holdingsSaid } from "../derivations/holding-said.js";
 import { pageHolding } from "../controllers/authority-controller.test-fake.js";
-import { pageDrawer } from "../controllers/page-cell-controller.js";
+import { activePane, pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
+import { ShuActionsBar } from "./shu-actions-bar.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { pageClipboard } from "../browser/root.js";
 import { ViewDrawerController } from "../controllers/view-drawer-controller.js";
@@ -34,8 +35,9 @@ import { SHU_SYMBOLS } from "../../domains/symbols.js";
 /** The corner used beside the view, which only its own control closes; every other corner is a picker. */
 const PANEL = "playback";
 
-type TCornersPage = { host: ControllerHostFake; corners: PageStripCorners; popover: HTMLElement & { shown: boolean }; active: { pane: ShuColumnPane | null } };
+type TCornersPage = { host: ControllerHostFake; corners: PageStripCorners; popover: HTMLElement & { shown: boolean } };
 const connected: PageStripCorners[] = [];
+let paneNumber = 0;
 
 beforeEach(() => {
 	newPage();
@@ -52,7 +54,6 @@ afterEach(() => {
 
 function aCornersPage(): TCornersPage {
 	pageHolding();
-	const active: TCornersPage["active"] = { pane: null };
 	const host = aControllerHost();
 	const popover = Object.assign(document.createElement("div"), { className: "corner-popover", shown: false });
 	host.append(popover);
@@ -63,10 +64,25 @@ function aCornersPage(): TCornersPage {
 		popover.shown = false;
 	});
 	popover.matches = ((selector: string) => selector === ":popover-open" && popover.shown) as typeof popover.matches;
-	const corners = new PageStripCorners(host, { anchorTop: () => host.getBoundingClientRect().top, activePane: () => active.pane });
+	const corners = new PageStripCorners(host, {
+		anchorTop: () => host.getBoundingClientRect().top,
+		pane: (key) => Array.from(document.querySelectorAll<ShuColumnPane>(SHU_TAG.COLUMN_PANE)).find((pane) => pane.dataset.columnKey === key) ?? null,
+	});
 	corners.hostConnected();
 	connected.push(corners);
-	return { host, corners, popover, active };
+	return { host, corners, popover };
+}
+
+function aPane(): ShuColumnPane {
+	const pane = new ShuColumnPane();
+	pane.dataset.columnKey = `pane-${paneNumber++}`;
+	return document.body.appendChild(pane);
+}
+
+function openColumnActions(pane: ShuColumnPane): void {
+	const trigger = pane.renderRoot.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["pane-actions"]));
+	if (trigger === null) throw new Error("the pane has no column actions control");
+	trigger.click();
 }
 
 /** Render the strip's corner controls and status into the host, as the strip composes them. */
@@ -178,11 +194,10 @@ describe("the page strip's corners", () => {
 
 	it("applies column actions directly to the active pane and keeps the shared drawer current", async () => {
 		const page = aCornersPage();
-		const first = document.body.appendChild(new ShuColumnPane());
+		const first = aPane();
 		first.setActive(true);
-		const second = document.body.appendChild(new ShuColumnPane());
+		const second = aPane();
 		await Promise.all([first.updateComplete, second.updateComplete]);
-		page.active.pane = first;
 		first.renderRoot.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["pane-actions"]))?.click();
 		page.corners.hostUpdated();
 		await first.updateComplete;
@@ -197,20 +212,19 @@ describe("the page strip's corners", () => {
 		expect(second.state.pinned).toBe(false);
 		expect(getPageTapAction().state.get().primed).toBeNull();
 		expect(page.corners.openCorner).toBeNull();
-		pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
+		openColumnActions(first);
 		render(page.corners.popoverTemplate(), drawer);
 		expect(pin()?.getAttribute("aria-label")).toBe("Undo Pin");
 		expect(pin()?.getAttribute("aria-pressed")).toBe("true");
 		pin()?.click();
 		expect(first.state.pinned).toBe(false);
-		pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
+		openColumnActions(first);
 		second.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
 		expect(page.corners.openCorner, "a press elsewhere closes the menu, a press on a pane included").toBeNull();
-		pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
 		first.setActive(false);
 		second.setActive(true);
 		await Promise.all([first.updateComplete, second.updateComplete]);
-		page.active.pane = second;
+		openColumnActions(second);
 		page.corners.hostUpdated();
 		await second.updateComplete;
 		render(page.corners.popoverTemplate(), drawer);
@@ -228,9 +242,62 @@ describe("the page strip's corners", () => {
 		expect(page.popover.matches(":popover-open")).toBe(false);
 	});
 
+	it("targets the actions bar without changing the active pane, and switches and dismisses its drawer", async () => {
+		const page = aCornersPage();
+		const record = aPane();
+		const bar = aPane();
+		bar.appendChild(new ShuActionsBar());
+		record.setActive(true);
+		activePane.set(record.dataset.columnKey ?? null);
+		const barAct = vi.fn();
+		const offer = (name: string, act: () => void = () => undefined) => ({
+			concern: pageConcern("record-step", name),
+			label: name,
+			title: name,
+			asks: "act" as const,
+			offered: new OfferedStep(name, true, undefined, () => undefined),
+			act,
+		});
+		vi.spyOn(record, "columnActions").mockReturnValue([offer("record-action")]);
+		vi.spyOn(bar, "columnActions").mockReturnValue([offer("bar-action", barAct)]);
+		await Promise.all([record.updateComplete, bar.updateComplete]);
+		const trigger = (pane: ShuColumnPane) => pane.renderRoot.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["pane-actions"]));
+		openColumnActions(record);
+		await Promise.all([record.updateComplete, bar.updateComplete]);
+		expect([trigger(record)?.getAttribute("aria-expanded"), trigger(bar)?.getAttribute("aria-expanded")]).toEqual(["true", "false"]);
+		const drawer = document.createElement("div");
+		render(page.corners.popoverTemplate(), drawer);
+		openColumnActions(bar);
+		drawer.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["tap-action-pin"]))?.click();
+		expect([record.state.pinned, bar.state.pinned, page.corners.openCorner]).toEqual([false, false, null]);
+		openColumnActions(bar);
+		page.corners.hostUpdated();
+		await Promise.all([record.updateComplete, bar.updateComplete]);
+		expect([trigger(record)?.getAttribute("aria-expanded"), trigger(bar)?.getAttribute("aria-expanded")]).toEqual(["false", "true"]);
+		render(page.corners.popoverTemplate(), drawer);
+		expect(drawer.querySelector(targetSelector(SHU_TARGETS["record-step"]("bar-action")))).not.toBeNull();
+		expect(drawer.querySelector(targetSelector(SHU_TARGETS["record-step"]("record-action")))).toBeNull();
+		drawer.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["tap-action-pin"]))?.click();
+		expect([bar.state.pinned, record.state.pinned, record.state.active, bar.state.active, activePane.get()]).toEqual([true, false, true, false, record.dataset.columnKey]);
+		openColumnActions(bar);
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		await bar.updateComplete;
+		expect([page.corners.openCorner, trigger(bar)?.getAttribute("aria-expanded")]).toEqual([null, "false"]);
+		openColumnActions(bar);
+		render(page.corners.popoverTemplate(), drawer);
+		bar.remove();
+		drawer.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["record-step"]("bar-action")))?.click();
+		expect(barAct).not.toHaveBeenCalled();
+		expect(page.corners.openCorner).toBeNull();
+		openColumnActions(record);
+		record.setActive(false);
+		page.corners.hostUpdated();
+		expect(page.corners.openCorner).toBeNull();
+	});
+
 	it("lists the steps the active column's view offers as acts and reads, and closes before a press runs one", async () => {
 		const page = aCornersPage();
-		const pane = document.body.appendChild(new ShuColumnPane());
+		const pane = aPane();
 		const view = pane.appendChild(new ShuEntityColumn());
 		const pressed: string[] = [];
 		const offer = (name: string, asks: "act" | "read", lacks?: TAction) => ({
@@ -244,8 +311,7 @@ describe("the page strip's corners", () => {
 		vi.spyOn(view, "columnActions").mockReturnValue([offer("reply", "act"), offer("audit", "read", ActionSchema.parse("Permits:audit"))]);
 		pane.setActive(true);
 		await pane.updateComplete;
-		page.active.pane = pane;
-		pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
+		openColumnActions(pane);
 		const drawer = document.createElement("div");
 		render(page.corners.popoverTemplate(), drawer);
 		const groups = Array.from(drawer.querySelectorAll("fieldset"), (f) => [
@@ -272,10 +338,9 @@ describe("the page strip's corners", () => {
 
 	it("opens column actions just below the control a pointer pressed at the point pressed, left of it or above the control where the menu doesn't fit", async () => {
 		const page = aCornersPage();
-		const pane = document.body.appendChild(new ShuColumnPane());
+		const pane = aPane();
 		pane.setActive(true);
 		await pane.updateComplete;
-		page.active.pane = pane;
 		const trigger = control(pane.renderRoot as unknown as HTMLElement, SHU_TARGETS["pane-actions"]);
 		Object.defineProperty(page.popover, "getBoundingClientRect", { configurable: true, value: () => ({ width: 200, height: 120, top: 0, bottom: 120, left: 0, right: 200 }) });
 		const { innerWidth: w, innerHeight: h } = window;
@@ -341,10 +406,9 @@ describe("the page strip's corners", () => {
 			},
 		);
 		const page = aCornersPage();
-		const pane = document.body.appendChild(new ShuColumnPane());
+		const pane = aPane();
 		pane.setActive(true);
 		await pane.updateComplete;
-		page.active.pane = pane;
 		const trigger = pane.renderRoot.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["pane-actions"]));
 		if (!trigger) throw new Error("the active pane doesn't render its title bar actions control");
 		Object.defineProperty(page.popover, "getBoundingClientRect", { configurable: true, value: () => ({ width: 200, height: 120, top: 0, bottom: 120, left: 0, right: 200 }) });
@@ -375,14 +439,13 @@ describe("the page strip's corners", () => {
 
 	it("delegates column settings to its view and copies the view instead of the container", async () => {
 		const page = aCornersPage();
-		const pane = document.body.appendChild(new ShuColumnPane());
+		const pane = aPane();
 		const view = pane.appendChild(new ShuEntityColumn());
 		view.setAttribute(SHU_ATTR.DATA_COPY, "subject");
 		const text = vi.spyOn(view, "copyOf").mockReturnValue("active column text");
 		pane.setActive(true);
 		await Promise.all([pane.updateComplete, view.updateComplete]);
-		page.active.pane = pane;
-		pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
+		openColumnActions(pane);
 		const drawer = document.createElement("div");
 		render(page.corners.popoverTemplate(), drawer);
 		drawer.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["tap-action-settings"]))?.click();
@@ -393,7 +456,7 @@ describe("the page strip's corners", () => {
 		expect(undoSettings).not.toBeNull();
 		undoSettings?.click();
 		expect(view.isTapActionApplied("settings")).toBe(false);
-		pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
+		openColumnActions(pane);
 		const update = vi.spyOn(page.host, "requestUpdate");
 		pane.applyTapAction("pin");
 		expect(update).toHaveBeenCalled();
@@ -434,11 +497,11 @@ describe("the page strip's corners", () => {
 			[new RecordView(), { copy: "view", graph: "view", inspect: "pane", settings: null }],
 			[new ShuEntityColumn(), { copy: "view", graph: null, inspect: "pane", settings: "view" }],
 		] as const) {
-			const pane = document.body.appendChild(new ShuColumnPane());
+			const pane = aPane();
 			pane.append(view);
+			pane.setActive(true);
 			await Promise.all([pane.updateComplete, view.updateComplete]);
-			page.active.pane = pane;
-			pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
+			openColumnActions(pane);
 			const drawer = document.createElement("div");
 			render(page.corners.popoverTemplate(), drawer);
 			const reached = (action: TTapAction) => ({ [view.localName]: "view", [pane.localName]: "pane" })[findTapTarget([pane], action)?.localName ?? ""] ?? null;
@@ -446,6 +509,7 @@ describe("the page strip's corners", () => {
 			expect(actions.filter((action) => drawer.querySelector(targetSelector(SHU_TARGETS[`tap-action-${action}`])) !== null)).toEqual(
 				actions.filter((action) => offered[action] !== null),
 			);
+			page.corners.close();
 		}
 	});
 

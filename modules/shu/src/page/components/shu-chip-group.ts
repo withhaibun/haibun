@@ -44,6 +44,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 		onOpen: { attribute: false },
 		renderPanel: { attribute: false },
 		countShows: { attribute: false },
+		hideName: { attribute: false },
 	};
 
 	/** The row's name, shown in the name column ("classes", "properties"), empty for a row whose content names itself, or undefined for a
@@ -55,6 +56,8 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 	declare chips: TChip[] | undefined;
 	/** Which count each chip states. */
 	declare countShows: TChipCount;
+	/** The host names the group outside the row, such as in a disclosure's summary. */
+	declare hideName: boolean;
 	/** Reports a chip ticked or unticked. The host defines what visibility means. */
 	declare onToggle: (id: string, checked: boolean) => void;
 	/** Reports a chip hovered or its box focused (id), or the hover or the focus ending (null), so a reader on the keyboard previews
@@ -104,6 +107,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 		this.chips = undefined;
 		this.open = null;
 		this.countShows = CHIP_COUNT.total;
+		this.hideName = false;
 		this.onToggle = () => {
 			throw new Error("<shu-chip-group> has no handler to report a toggled chip to. Set its onToggle property.");
 		};
@@ -126,7 +130,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 
 	/** A host that labels its chips itself takes no name column; a row whose chips state a word reserves the state slot for all of them. */
 	protected override willUpdate(): void {
-		this.toggleAttribute("data-unnamed", this.name === undefined);
+		this.toggleAttribute("data-unnamed", this.name === undefined || this.hideName);
 		const chips = this.chips ?? [];
 		this.toggleAttribute(
 			"data-stated",
@@ -141,7 +145,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 		const panelId = open === undefined ? "" : panelIdOf(this.name ?? "", open.id);
 		const head = this.chips === undefined ? undefined : CHIP_COUNT_HEAD[this.countShows];
 		const name = html`<span class="name" title=${this.description ?? nothing} ${descriptionOf(this.description)}>${this.name}${head === undefined ? nothing : ` \u00B7 ${head}`}</span>`;
-		return html`${this.name === undefined ? nothing : name}
+		return html`${this.name === undefined || this.hideName ? nothing : name}
 			<div class=${this.chips === undefined ? `content ${FIELD_ROW_CLASS}` : "content"}>
 				${this.chips !== undefined && this.chips.length === 0 ? html`<span class="empty">none</span>` : nothing}
 				${chips.map((c) => renderChip(c, { open: c.id === open?.id, panelId, shows: this.countShows }, this.events))}

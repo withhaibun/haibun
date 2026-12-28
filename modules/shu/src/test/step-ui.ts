@@ -231,10 +231,10 @@ export function createStepUI(wp: WebPlaywright) {
 	 *  header is on the page, whether the bar is open is settled, and a check of it doesn't race the address. */
 	const actionsPaneAttached: TKirejiStep[] = [`in ${PANES.ACTIONS}, wait for ${T["browser-column"]}`];
 
-	/** Ensure the actions bar is open: its pane's header or tap action opens a pane standing at its strip, and a click
+	/** Ensure the actions bar is open: its pane's title opens a pane standing at its strip, and a click
 	 *  on an open pane leaves the pane as it stands. Uses MODE_SELECT (always present when the bar is open, regardless of Ask
 	 *  availability) so this works without an LLM provider. */
-	const expandActionsBar: TKirejiStep[] = [...actionsPaneAttached, `in ${PANES.ACTIONS}, click ${T["browser-column"]}`, waitFor({ target: T["mode-select"] })];
+	const expandActionsBar: TKirejiStep[] = [...actionsPaneAttached, `in ${PANES.ACTIONS}, click ${T["pane-label"]}`, waitFor({ target: T["mode-select"] })];
 
 	/** Close the actions bar: the minimize tap action, primed at the toolbar and applied by a press on the bar's own
 	 *  output area. The press lands while the page swallows it (the tap-action capture), so the messages under it stay

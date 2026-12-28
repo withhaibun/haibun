@@ -44,7 +44,7 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 	}
 
 	/** The corner controls and their popover. They hold the settings, the access level and authority, the time offset and playback, and the status. */
-	#corners = new PageStripCorners(this, { anchorTop: () => this.#anchorTop(), activePane: () => this.#paneElement(activePane.get() ?? undefined) });
+	#corners = new PageStripCorners(this, { anchorTop: () => this.#anchorTop(), pane: (key) => this.#paneElement(key) });
 	#trail = new SignalController(this, pageTrail, () => this.#updateBreadcrumb());
 	#panes = new SignalController(this, stripPanes, () => this.#updateBreadcrumb());
 	#activePane = new SignalController(this, activePane, () => this.#updateBreadcrumb());
@@ -96,7 +96,8 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 	/** The element of the pane `key`, where it is shown. */
 	#paneElement(key: string | undefined): ShuColumnPane | null {
 		if (key === undefined) return null;
-		return (Array.from(document.querySelectorAll(SHU_TAG.COLUMN_PANE)).find((pane) => (pane as HTMLElement).dataset.columnKey === key) as ShuColumnPane | undefined) ?? null;
+		const panes = document.querySelectorAll<ShuColumnPane>(SHU_TAG.COLUMN_PANE);
+		return Array.from(panes).find((pane) => (pane.dataset.columnKey ?? pane.getAttribute(SHU_ATTR.COLUMN_TYPE)) === key) ?? null;
 	}
 
 	/** A popover opens above the strip, or above an open docked pane, so it doesn't cover the pane's input line. */

@@ -26,6 +26,7 @@ import { paneKeyOf } from "../derivations/pane-kinds.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { declareCatalog } from "../../test/catalog-fixture.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
+import { ShuActionsBar } from "./shu-actions-bar.js";
 
 /** A view that states whether it shows its own controls, which a view reads of itself. */
 class ShuControlledView extends ShuEntityColumn {
@@ -368,6 +369,26 @@ describe("shu-column-pane tap actions", () => {
 		await nextFrame(pane);
 		expect(pane.state.active).toBe(false);
 		expect(view.showsControls).toBe(true);
+	});
+
+	it("shows and undoes the actions bar pane's applied states without activating it", async () => {
+		declareCatalog({ persisted: {}, references: {}, targets: {} });
+		pane.appendChild(new ShuActionsBar());
+		await nextFrame(pane);
+		expect(pane.state.active).toBe(false);
+		expect(pane.renderRoot.querySelector(targetSelector(SHU_TARGETS["pane-actions"]))).not.toBeNull();
+		for (const action of ["inspect", "pin", "maximize"] as const) {
+			pane.applyTapAction(action);
+			await nextFrame(pane);
+			expect(pane.isTapActionApplied(action)).toBe(true);
+			const undo = pane.renderRoot.querySelector<HTMLButtonElement>(`.pane-header button[data-tap-undo='${action}']`);
+			expect(undo, `undo ${action}`).not.toBeNull();
+			undo?.click();
+			await nextFrame(pane);
+			expect(pane.isTapActionApplied(action)).toBe(false);
+			expect(pane.renderRoot.querySelector(`.pane-header button[data-tap-undo='${action}']`)).toBeNull();
+			expect(pane.state.active).toBe(false);
+		}
 	});
 
 	it("uses the virtual rail and the same edge for vertical scrolling and horizontal resizing", async () => {

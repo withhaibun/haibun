@@ -22,7 +22,7 @@ import { ariaOnControl } from "../../../domains/aria.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { consumeGraphScope, heldGraphScope } from "../controllers/graph-scope.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles, FIELD_ROW_CLASS, SHU_ACCENT_CONTROL_CSS } from "../../components/styles.js";
+import { shuBaseStyles, FIELD_ROW_CLASS, SHU_ACCENT_CONTROL_CSS, disclosure } from "../../components/styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 
@@ -60,6 +60,7 @@ import { pageWindowStated } from "../../controllers/page-window-controller.js";
 import { itemAt } from "@haibun/core/lib/util/item-at.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { CHIP_COUNT_HEAD } from "../../../domains/chip-states.js";
 
 /** The filter's sub-search controls of `type`: keyed by the type, a hyphen and the field, since one group's panel holds several types', and
  *  named by the field alone, since the panel that holds them is headed by the type. */
@@ -84,6 +85,8 @@ const StateSchema = z.object({
 	// Persisted, kept in a saved scene and written by a link that opens the graph on the records of a field's value.
 	queries: z.record(z.string(), z.string()),
 	showControls: z.boolean(),
+	classesOpen: z.boolean(),
+	propertiesOpen: z.boolean(),
 	// Transient UI for the 1️⃣ tool: while it waits, the next chip press, a type or a property, shows ONLY that one instead of
 	// toggling it. One press's state, not a durable choice, so it is kept off persistFields.
 	soloWaiting: z.boolean().describe("Solo: press this, then a type or property chip, to show only that one").meta(ariaOnControl("pressed")),
@@ -99,6 +102,8 @@ const FILTER_INITIAL_STATE: z.input<typeof StateSchema> = {
 	perTypeLimit: DEFAULT_PER_TYPE_LIMIT,
 	queries: {},
 	showControls: false,
+	classesOpen: true,
+	propertiesOpen: false,
 	soloWaiting: false,
 	searchWords: "",
 	searchCount: 0,
@@ -134,6 +139,9 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			:host(:not([data-show-controls])) { display: none; }
 			:host([data-show-controls]) { display: grid; row-gap: var(--shu-space-2); }
 			shu-chip-group + shu-chip-group { padding-top: var(--shu-space-2); border-top: var(--shu-border-w) solid var(--shu-border); }
+			.shu-disclosure { display: flow-root; margin: 0; }
+			.shu-disclosure[open] > summary { float: left; width: min(var(--shu-chip-name-width, 12em), 40%); }
+			.filter-count { display: block; font-weight: normal; }
 			/* What the row's declaration puts at the right end travels in the chip row's trailing slot; the wrapper carries the slot alone, so the control itself is laid out in the row. */
 			[slot="trailing"] { display: contents; }
 			button { min-height: var(--shu-control-target); }
@@ -149,7 +157,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	/** The hidden/limit choice persists across reloads (ShuElement.persistFields). The main graph's key is shared by every
 	 *  embedded filter of the main graph; a host whose choices stay independent (a class browser scoped to the schema) provides
 	 *  its own graph scope, giving its filter its own store. */
-	static persistFields = ["overrides", "predicateOverrides", "perTypeLimit", "queries"] as const;
+	static persistFields = ["overrides", "predicateOverrides", "perTypeLimit", "queries", "classesOpen", "propertiesOpen"] as const;
 	/** The graph scope the host above it provides. */
 	readonly #scope = consumeGraphScope(this);
 
@@ -484,10 +492,15 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		const rendered: Record<TFilterRow, (name: TRowName) => TemplateResult | typeof nothing> = {
 			[FILTER_ROW.tools]: (name) => this.controlRow(name, FILTER_ROW.tools, control),
 			[FILTER_ROW.types]: (name) =>
-				this.chipRow(
+				this.filterDisclosure(
 					name,
-					offered.chips.map((c) => ({ ...typeChip(c, c.sampledCount), ...this.controlsOf(offered.drawn.filter((type) => type === c.type)) })),
-					{ onToggle: this.onChipToggle, onPreview: this.onChipPreview, renderPanel },
+					this.chipRow(
+						name,
+						offered.chips.map((c) => ({ ...typeChip(c, c.sampledCount), ...this.controlsOf(offered.drawn.filter((type) => type === c.type)) })),
+						{ onToggle: this.onChipToggle, onPreview: this.onChipPreview, renderPanel, hideName: true },
+					),
+					this.state.classesOpen,
+					(classesOpen) => this.setState({ classesOpen }),
 				),
 			[FILTER_ROW.groups]: (name) =>
 				hiddenGroups.length === 0
@@ -506,23 +519,41 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 							),
 							{ onToggle: this.onGroupToggle(hiddenGroups), renderPanel },
 						),
-			[FILTER_ROW.properties]: (name) => this.chipRow(name, predicateChips, { onToggle: this.onPredicateToggle }),
+			[FILTER_ROW.properties]: (name) =>
+				this.filterDisclosure(name, this.chipRow(name, predicateChips, { onToggle: this.onPredicateToggle, hideName: true }), this.state.propertiesOpen, (propertiesOpen) =>
+					this.setState({ propertiesOpen }),
+				),
 			[FILTER_ROW.settings]: (name) => this.controlRow(name, FILTER_ROW.settings, control),
 		};
 		return this.rows(FILTER_ROWS.map((declared) => rendered[declared.row]({ label: declared.label, about: aboutRow(declared) })));
+	}
+
+	private filterDisclosure(name: TRowName, row: TemplateResult, open: boolean, onToggle: (open: boolean) => void): TemplateResult {
+		return disclosure(
+			html`<span title=${name.about} ${descriptionOf(name.about)}>${name.label}</span> <span class="filter-count">${CHIP_COUNT_HEAD[FILTER_CHIPS.countShows]}</span>`,
+			row,
+			open,
+			{ onToggle },
+		);
 	}
 
 	/** A row of chips, through the one chip row every row of the filter takes, with the filter's chip options and the open chip. */
 	private chipRow(
 		name: TRowName,
 		chips: TChip[],
-		on: { onToggle: (id: string, checked: boolean) => void; onPreview?: (id: string | null) => void; renderPanel?: (chip: TChip) => TemplateResult | typeof nothing },
+		on: {
+			onToggle: (id: string, checked: boolean) => void;
+			onPreview?: (id: string | null) => void;
+			renderPanel?: (chip: TChip) => TemplateResult | typeof nothing;
+			hideName?: boolean;
+		},
 	): TemplateResult {
 		return html`<shu-chip-group
 			name=${name.label}
 			.description=${name.about}
 			.chips=${chips}
 			.countShows=${FILTER_CHIPS.countShows}
+			.hideName=${on.hideName ?? false}
 			.onToggle=${on.onToggle}
 			.onPreview=${on.onPreview}
 			.renderPanel=${on.renderPanel}

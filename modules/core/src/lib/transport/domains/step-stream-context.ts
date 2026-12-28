@@ -27,6 +27,9 @@ import type { TAction } from "../../domains/actions.js";
  *  call under its own key or allow the action. */
 export type TRefusedCall = { step: TStepMethod; action: TAction; args: Record<string, unknown> };
 
+/** An action a turn requests from the person who sent its question, and the reason it gives. */
+export type TActionRequest = { action: TAction; reason: string };
+
 /** One streamed step chunk. It holds any of the step's progress status, a line of what the step sends on its caller's
  *  behalf, a call the step made, a text fragment, an individual the step recorded, a call the step was refused, a message
  *  in the call's protocol for the caller to act on, and a terminal error. The transport serializes this shape to NDJSON
@@ -38,6 +41,7 @@ export type TStreamChunk = {
 	text?: string;
 	recorded?: TIndividualAddress;
 	refused?: TRefusedCall;
+	requested?: TActionRequest;
 	message?: unknown;
 	error?: string;
 };

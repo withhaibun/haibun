@@ -1,2 +1,2 @@
 /** The page's cells, as a view reads and writes them, and follows them through a `SignalController`. */
-export { activePane, dockedPane, embeddedPageView, pageContext, pageDrawer, pageStatus, pageTrail, returnedPlaces, stripPanes, timeCursor } from "../root.js";
+export { activePane, columnActionsPane, dockedPane, embeddedPageView, pageContext, pageDrawer, pageStatus, pageTrail, returnedPlaces, stripPanes, timeCursor } from "../root.js";

@@ -9,6 +9,7 @@
  * the conversation activates the actions bar's scope with each note it records.
  */
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import type { TLink } from "../../domains/links.js";
 import { fileDataParts } from "@haibun/core/lib/domains/media-object.js";
 import { DENOTES } from "@haibun/core/lib/domains/references.js";
@@ -276,6 +277,18 @@ async function answerTheSessionRead(failure?: string): Promise<void> {
 	oldest(failure);
 	await nextTask();
 }
+
+describe("an action request in a streamed turn", () => {
+	it("shows the requested action and reason in the ask", async () => {
+		const request = { action: ActionSchema.parse("Example:act"), reason: "to complete the task" };
+		stated.push({ requested: request });
+		const { pane } = await aPage();
+		await submit(pane, "complete the task");
+		await vi.waitFor(() => expect(conversationState.get().asked?.requested).toEqual([request]));
+		stream.finish?.();
+		await vi.waitFor(() => expect(pane.shadowRoot?.querySelector(".turn-authority")?.textContent).toContain(request.reason));
+	});
+});
 
 describe("a question refused", () => {
 	it("while a turn is in flight, shows it beside the input, keeps the question, and offers Stop rather than Send", async () => {

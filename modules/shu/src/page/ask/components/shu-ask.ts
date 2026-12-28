@@ -20,6 +20,7 @@ import type { ShuActivityHistory } from "../../components/shu-activity-history.j
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import * as z from "zod";
 import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
+import { EVERY_ACTION, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { nothing, html, css, unsafeCSS, type TemplateResult } from "lit";
 import { customElementsHtml, safeHTML } from "../../derivations/safe-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
@@ -319,7 +320,14 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		this,
 		conversationState,
 		(conversation, before) => this.onConversationMove(conversation, before),
-		(conversation) => [conversation.status, conversation.session, conversation.asked?.status, conversation.asked?.refused.length, conversation.asked?.calls],
+		(conversation) => [
+			conversation.status,
+			conversation.session,
+			conversation.asked?.status,
+			conversation.asked?.refused.length,
+			conversation.asked?.requested,
+			conversation.asked?.calls,
+		],
 	);
 
 	/** The input's placeholder, which names the embedded page's view where the page embeds one. */
@@ -582,19 +590,34 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	// and the control that shows this key behind "Run or allow"; the key is linked through the remedy controller's openAuthority.
 	/** Each call the last turn was refused, as one line, with the controls that run it and allow its action behind a disclosure. */
 	private refusedCallsTemplate(asked: TAskedTurn | null): TemplateResult | typeof nothing {
-		if (asked === null || asked.refused.length === 0) return nothing;
+		if (asked === null || (asked.refused.length === 0 && asked.requested.length === 0)) return nothing;
 		const ended = !inFlight(asked.status);
-		const allowed = turnAllowance.get();
 		return html`<ul class="turn-authority">
+			${asked.requested.map(
+				(request) => html`<li data-concern=${SHU_CONCERNS["turn-request"]}>
+				The turn requested ${actionRef(request.action)} because ${request.reason}.
+				${request.action === EVERY_ACTION ? html`This requests every action.` : nothing}
+				${
+					request.denied
+						? html`Denied.`
+						: turnAllowance.get().includes(request.action)
+							? html`Allowed for later turns.`
+							: disclosure(
+									"Allow or deny",
+									html`${this.allowActionTemplate(request.action, ended)}${ended ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-deny"]} @click=${() => dispatchConversationEvent({ type: "deny-request", request })}>Deny</button>` : nothing}${this.thisKeyTemplate()}`,
+									false,
+								)
+				}
+			</li>`,
+			)}
 			${asked.refused.map((call) => {
 				const { step, action, args } = call;
 				const key = asked.askId === null ? undefined : runKey(asked.askId, call);
 				const ran = key === undefined ? undefined : this.#ran.get(key);
 				const runs = ended && key !== undefined && mayRun(ran) ? this.#offered.named(step) : undefined;
-				const allows = ended && pageMay(action) && !allowed.includes(action);
 				const controls = html`<code>${JSON.stringify(args)}</code>
 					${runs === undefined || key === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run it with this key</button>`}
-					${allows ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${this.onAllow}>Allow ${action} for these turns</button>` : nothing}
+					${this.allowActionTemplate(action, ended)}
 					${this.thisKeyTemplate()}`;
 				return html`<li>
 					${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.
@@ -603,6 +626,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				</li>`;
 			})}
 		</ul>`;
+	}
+
+	private allowActionTemplate(action: TAction, ended: boolean): TemplateResult | typeof nothing {
+		if (!ended || turnAllowance.get().includes(action)) return nothing;
+		if (!pageMay(action)) return html`This key cannot delegate ${action}. Ask an authority to delegate it to this key.`;
+		return html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${this.onAllow}>Allow ${action} for these turns</button>`;
 	}
 
 	/** How a call the reader ran ended: the record of its step, which the next question carries; that it was proved under the assertion

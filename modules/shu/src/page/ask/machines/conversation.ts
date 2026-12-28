@@ -84,6 +84,10 @@ function movedAsked(asked: TAskedTurn, event: TRequestEvent): TAskedTurn {
 		case "refused":
 			// A reader runs a refused call with its own arguments, so the turn lists each refused call once, by its step and its arguments.
 			return running && !asked.refused.some((refused) => sameCall(refused, event.call)) ? { ...asked, refused: [...asked.refused, event.call] } : asked;
+		case "requested":
+			return running && !asked.requested.some((request) => request.action === event.request.action && request.reason === event.request.reason)
+				? { ...asked, requested: [...asked.requested, event.request] }
+				: asked;
 		case "stop":
 			return asked.stoppedBy ? asked : { ...asked, stoppedBy: event.reason };
 		case "ended":
@@ -115,11 +119,11 @@ export function transition(conversation: TConversationState, event: TConversatio
 			const assuming = new Map<string, TIndividualAddress | null>();
 			const turns = event.turns.map((turn) => {
 				// The response records the context lines its turn sent, so a turn whose response isn't written yet keeps the lines the page held.
-				const { context: sent, delegated, refused } = held.get(turn.askId) ?? NOTHING_STATED;
+				const { context: sent, delegated, refused, requested } = held.get(turn.askId) ?? NOTHING_STATED;
 				const context = turn.context.length === 0 ? sent : turn.context;
 				const reads = assumingOf(turn.bundle, assuming.get(turn.inReplyTo ?? "") ?? null);
 				assuming.set(turn.askId, reads);
-				return { ...turn, progress: "", context, delegated, refused, assuming: reads };
+				return { ...turn, progress: "", context, delegated, refused, requested, assuming: reads };
 			});
 			const read = { ...conversation, status: "open" as const, turns };
 			// The store's copy of the page's turn is newer once the turn has ended. Until then the page's copy is newer.
@@ -129,6 +133,13 @@ export function transition(conversation: TConversationState, event: TConversatio
 			return conversation.status === "opening" && conversation.session === event.session ? { ...CLOSED_CONVERSATION, asked } : conversation;
 		case "close":
 			return conversation.status === "closed" ? conversation : { ...CLOSED_CONVERSATION, asked };
+		case "deny-request": {
+			if (!asked || inFlight(asked.status)) return conversation;
+			const requested = asked.requested.map((request) =>
+				request.action === event.request.action && request.reason === event.request.reason ? { ...request, denied: true as const } : request,
+			);
+			return withAsked({ ...conversation, asked: { ...asked, requested } });
+		}
 		case "ask": {
 			if (askRefusal(conversation)) return conversation;
 			const { prompt, patterns, inReplyTo } = event;
