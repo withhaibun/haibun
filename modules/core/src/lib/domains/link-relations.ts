@@ -84,6 +84,8 @@ import {
 	SCHEMA_DOMAIN_INCLUDES,
 	SCHEMA_DURATION,
 	SCHEMA_ERROR,
+	SCHEMA_AUDIO,
+	SCHEMA_IMAGE,
 	SCHEMA_IS_PART_OF,
 	SCHEMA_IS_RELATED_TO,
 	SCHEMA_MENTIONS,
@@ -531,6 +533,10 @@ export const LinkRelations = {
 	// A revision's record: the earlier state of a record, which an edit of a type that keeps its revisions writes.
 	REVISION_OF: { rel: "revisionOf", uri: DCTERMS_IS_VERSION_OF, range: REL_RANGE.iri },
 	IS_RELATED_TO: { rel: "isRelatedTo", uri: SCHEMA_IS_RELATED_TO, range: REL_RANGE.iri },
+	/** The record that depicts this one, by default what a type states as `displayImage` beside its `displayLabel`. */
+	IMAGE: { rel: "image", uri: SCHEMA_IMAGE, range: REL_RANGE.iri },
+	/** The record that sounds this one, such as a cat's miaow. */
+	AUDIO: { rel: "audio", uri: SCHEMA_AUDIO, range: REL_RANGE.iri },
 } as const;
 
 /** Every declared relation, keyed by its rel. It is built once because every projected property of every record looks

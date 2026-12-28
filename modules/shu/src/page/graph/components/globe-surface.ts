@@ -170,7 +170,20 @@ export function createGlobeSurface(deps: TSurfaceParts): ISpatialSurface {
 			const placement = resolveGlobePlacement(input.nodes, input.edges, input.catalog, { anchorId: selectedId, cells: input.cells });
 			const { radius, rotation, shapes, arcSegments, density, places } = placement;
 			return {
-				draw: () => overlay.draw({ palette, borders, radius, rotation, shapes, selectedId, arcSegments, density, unplacedCount: unplacedIdsOf(places).length, xrPresenting }),
+				draw: () =>
+					overlay.draw({
+						palette,
+						borders,
+						radius,
+						rotation,
+						shapes,
+						selectedId,
+						arcSegments,
+						density,
+						unplacedCount: unplacedIdsOf(places).length,
+						xrPresenting,
+						pictures: input.pictures,
+					}),
 				backdrop: globeBackdrop(radius),
 				places,
 				legend: mapLegendOf(density, borders),

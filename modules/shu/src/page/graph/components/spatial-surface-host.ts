@@ -9,6 +9,7 @@ import type { TBorderChoice } from "../domains/borders.js";
 import type { TMapProjection } from "../domains/projections.js";
 import type { LabelVisual, TQuat4, XYZ } from "../domains/graph-types.js";
 import type { TCellCount, TSpatialSurfaceKind } from "../domains/scene-mode.js";
+import type { TPictureInput } from "./picture-planes.js";
 import { sphereAlong } from "../derivations/project.js";
 import type { TSpatialCatalog, TSpatialEdgeInput, TSpatialNodeInput } from "../derivations/spatial-placement.js";
 import type { Basemap } from "./basemap.js";
@@ -29,6 +30,8 @@ export type TSpatialSurfaceDrawInput = {
 	readonly selectedId: string | null;
 	/** The store's count of each cell. Without it, a surface counts the records the page has loaded. */
 	readonly cells?: readonly TCellCount[];
+	/** The pictures of placed records the scene has read through their Files' content links. */
+	readonly pictures?: readonly TPictureInput[];
 	readonly xrPresenting: boolean;
 };
 

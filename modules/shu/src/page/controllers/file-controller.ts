@@ -40,3 +40,10 @@ export async function loadFile(call: TFileCall): Promise<string | undefined> {
 	const blob = fileDataBlob(file);
 	return isImageFormat(blob.type) ? URL.createObjectURL(blob) : undefined;
 }
+
+/** Reads the bytes a record's declared file call provides, and returns the audio as a blob, where they are audio. Throws the read's failure. */
+export async function loadAudio(call: TFileCall): Promise<Blob | undefined> {
+	const { file } = await followCall(reads(call.method, call.params), call.summary, SentFileSchema);
+	const blob = fileDataBlob(file);
+	return blob.type.startsWith("audio/") ? blob : undefined;
+}

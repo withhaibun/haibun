@@ -4375,7 +4375,9 @@
 											"requires",
 											"replaces",
 											"revisionOf",
-											"isRelatedTo"
+											"isRelatedTo",
+											"image",
+											"audio"
 										]
 									},
 									"mediaType": {
@@ -4583,7 +4585,9 @@
 											"requires",
 											"replaces",
 											"revisionOf",
-											"isRelatedTo"
+											"isRelatedTo",
+											"image",
+											"audio"
 										]
 									},
 									"targets": {

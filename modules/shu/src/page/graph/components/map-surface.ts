@@ -38,7 +38,7 @@ export function createMapSurface(deps: TSurfaceParts): ISpatialSurface {
 			const { map, shapes, places, stationBounds } = placement;
 			const { palette, borders, selectedId } = input;
 			return {
-				draw: () => overlay.draw({ palette, borders, map, shapes, selectedId, stationBounds, unplacedCount: unplacedIdsOf(places).length }),
+				draw: () => overlay.draw({ palette, borders, map, shapes, selectedId, stationBounds, unplacedCount: unplacedIdsOf(places).length, pictures: input.pictures }),
 				backdrop: mapBackdrop(map),
 				places,
 				legend: mapLegendOf(placement.density, borders),

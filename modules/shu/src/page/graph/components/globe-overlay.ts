@@ -9,7 +9,7 @@
 import { IDENTITY_QUAT, type DrawnLabel, type TQuat4 } from "../domains/graph-types.js";
 import type { TBorderChoice } from "../domains/borders.js";
 import { READ_STATE } from "../domains/views.js";
-import { collectGlobeGeoJsonSegments, DEFAULT_GLOBE_RADIUS, globeCellColumnTransform } from "../derivations/globe-projection.js";
+import { applyQuaternion, collectGlobeGeoJsonSegments, DEFAULT_GLOBE_RADIUS, globeCellColumnTransform, latLonToSphere } from "../derivations/globe-projection.js";
 import { globeSurface } from "../derivations/world-surface.js";
 import { attributionOf } from "../derivations/world-lines.js";
 import type { TSpatialDensityBucket, TSpatialShape } from "../derivations/spatial-placement.js";
@@ -20,10 +20,15 @@ import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, type Obj3D } from
 import { InstancedMarks, type TInstancedMark, type TInstancedMarksThree } from "./instanced-marks.js";
 import type { TScenePalette } from "./scene-theme.js";
 import { makeTroikaText } from "./troika-label.js";
+import { makePicturePlane, type PictureThree, type TPictureInput } from "./picture-planes.js";
+
+/** How far a picture plane stands above the sphere, so the ground never covers it. */
+const PICTURE_LIFT = 2;
 
 /** Structural slice of the scene's `super-three` used by `GlobeOverlay` (no direct `three` import). */
 export type GlobeThree = WaterThree &
-	TInstancedMarksThree & { CylinderGeometry: new (radiusTop: number, radiusBottom: number, height: number, radialSegments?: number) => unknown };
+	TInstancedMarksThree &
+	PictureThree & { CylinderGeometry: new (radiusTop: number, radiusBottom: number, height: number, radialSegments?: number) => unknown };
 
 /** Options for drawing the globe overlay. */
 export type TGlobeOverlayDraw = {
@@ -40,6 +45,8 @@ export type TGlobeOverlayDraw = {
 	readonly unplacedCount?: number;
 	/** Whether the active renderer is currently presenting WebXR (`renderer.xr.isPresenting`). */
 	readonly xrPresenting?: boolean;
+	/** Pictures of placed records, drawn as planes on the sphere beside their labels. */
+	readonly pictures?: readonly TPictureInput[];
 };
 
 type TGlobeOverlayDeps = { basemap: Basemap; light: TMarkLight; three: () => GlobeThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void };
@@ -155,6 +162,18 @@ export class GlobeOverlay {
 		attribution.object.position.set(0, -radius - 10, 0);
 		labelsGroup.add(attribution.object);
 		labels.push(attribution);
+
+		for (const picture of options.pictures ?? []) {
+			const plane = makePicturePlane(
+				T,
+				picture,
+				radius * 0.3,
+				applyQuaternion(rotation, latLonToSphere(picture.latitude, picture.longitude, radius + PICTURE_LIFT)),
+				ENCLOSURE_LABEL_RENDER_ORDER,
+			);
+			labelsGroup.add(plane.object);
+			labels.push(plane);
+		}
 
 		const unplacedCount = options.unplacedCount ?? 0;
 		if (unplacedCount > 0) {

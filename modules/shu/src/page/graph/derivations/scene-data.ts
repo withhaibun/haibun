@@ -80,6 +80,16 @@ export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, 
 		const hiddenPred = new Set(hiddenPredicates);
 		built = { ...built, edges: built.edges.filter((e) => !hiddenPred.has(e.predicate)) };
 	}
+	// A record depicts itself by an `image` edge to the record that holds its picture, so a presenter reads the depiction
+	// from the node's properties beside its own literals. The first such edge wins, as a repeated literal would.
+	{
+		const byId = new Map(built.nodes.map((node) => [node.id, node]));
+		for (const edge of built.edges) {
+			if (edge.predicate !== LinkRelations.IMAGE.rel && edge.predicate !== LinkRelations.AUDIO.rel) continue;
+			const source = byId.get(edge.from);
+			if (source !== undefined && source.properties[edge.predicate] === undefined) source.properties[edge.predicate] = edge.to;
+		}
+	}
 	let pruned = 0;
 	if (prune) {
 		const linked = new Set<string>();

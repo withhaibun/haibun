@@ -540,6 +540,8 @@ export const SCHEMA_EVENT_SCHEDULED = "schema:EventScheduled" as const;
 export const SCHEMA_EVENT_STATUS = "schema:eventStatus" as const;
 export const SCHEMA_EXCEPT_DATE = "schema:exceptDate" as const;
 export const SCHEMA_FAILED_ACTION_STATUS = "schema:FailedActionStatus" as const;
+export const SCHEMA_AUDIO = "schema:audio" as const;
+export const SCHEMA_IMAGE = "schema:image" as const;
 export const SCHEMA_INSTRUMENT = "schema:instrument" as const;
 export const SCHEMA_IS_PART_OF = "schema:isPartOf" as const;
 /** The inverse of schema:isPartOf: the things that are part of a thing. */

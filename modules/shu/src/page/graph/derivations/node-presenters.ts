@@ -100,11 +100,25 @@ const colourOf = (n: SceneNode): string => {
 	return eventMarkerStyle({ kind: "lifecycle", type: "step", status, id: n.id, level }).color;
 };
 
+/** What depicts a node as a picture: the record its `image` edge names, or the node itself where it is a File of an image
+ *  media type, which depicts itself. The mark's `image` names the File's id; the surface that draws it reads its bytes
+ *  through that File's own content link. */
+export const depictionOf = (n: Pick<SceneNode, "properties">): string | undefined => {
+	const depicted = n.properties?.[LinkRelations.IMAGE.rel];
+	if (typeof depicted === "string" && depicted.length > 0) return depicted;
+	const mediaType = n.properties?.[LinkRelations.MEDIA_TYPE.rel];
+	return typeof mediaType === "string" && mediaType.startsWith("image/") ? "self" : undefined;
+};
+
 /** The fallback presenter for any unregistered @type: capability-driven. A node placed as a calendar task renders as a
  *  duration box on its time span; otherwise a label chip in the free (force) layout, coloured by its outcome or type. */
 export const CAPABILITY_PRESENTER: NodePresenter = {
 	present(n, ctx) {
 		const color = colourOf(n);
+		const depiction = depictionOf(n);
+		if (depiction !== undefined && !n.isCluster) {
+			return assertNodeMark({ id: n.id, type: n.type, kind: "image", label: labelOf(n), color, isCluster: n.isCluster, image: depiction === "self" ? n.id : depiction });
+		}
 		if (ctx.zExtent !== undefined && !n.isCluster) {
 			return assertNodeMark({ id: n.id, type: n.type, kind: "box", label: labelOf(n), color, isCluster: n.isCluster, ...ctx });
 		}

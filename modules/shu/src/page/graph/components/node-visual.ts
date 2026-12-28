@@ -357,7 +357,8 @@ export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: NodeThree
 	const { palette, highlightColor, showLabel, headerLabel, flat, labels } = look;
 	if (mark.kind === "box") return new BarVisual(mark, three, { palette, highlightColor, showLabel, headerLabel, labels });
 	const lozenge = mark.kind === "lozenge";
-	if (!lozenge && mark.kind !== "chip" && mark.kind !== "square") throw new Error(unimplementedMarkRefusal(mark.kind));
+	// An image mark keeps its label chip beside the picture plane a spatial surface draws for it.
+	if (!lozenge && mark.kind !== "chip" && mark.kind !== "square" && mark.kind !== "image") throw new Error(unimplementedMarkRefusal(mark.kind));
 	return new ChipVisual(lozenge ? mark.label : chipLabel, three, {
 		fontSize: chipTextHeight(mark),
 		renderOrder: NODE_RENDER_ORDER,

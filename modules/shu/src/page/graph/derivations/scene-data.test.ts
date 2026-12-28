@@ -100,6 +100,36 @@ describe("a record the store doesn't hold, which a held task requires", () => {
 	});
 });
 
+describe("what depicts a record", () => {
+	it("carries an image edge onto the source node's properties, first edge wins", () => {
+		const depicted = visibleGraphModel({
+			quads: [quad("catsalot", "image", "cat.jpg", "Place", "File"), quad("catsalot", "image", "other.jpg", "Place", "File"), quad("cat.jpg", "mediaType", "image/jpeg", "File")],
+			clusters: [],
+			hiddenGraphs: [],
+			hiddenPredicates: [],
+			prune: false,
+			roleRels: [],
+			groupRels: [],
+			references: [],
+		});
+		expect(depicted.nodes.find((n) => n.id === "catsalot")?.properties[LinkRelations.IMAGE.rel]).toBe("cat.jpg");
+	});
+
+	it("does not depict through a hidden image predicate", () => {
+		const hidden = visibleGraphModel({
+			quads: [quad("catsalot", "image", "cat.jpg", "Place", "File")],
+			clusters: [],
+			hiddenGraphs: [],
+			hiddenPredicates: ["image"],
+			prune: false,
+			roleRels: [],
+			groupRels: [],
+			references: [],
+		});
+		expect(hidden.nodes.find((n) => n.id === "catsalot")?.properties[LinkRelations.IMAGE.rel]).toBeUndefined();
+	});
+});
+
 describe("the hash a repaint compares before it builds a model (PF31)", () => {
 	const data = (over: Partial<TSceneData> = {}): TSceneData => ({
 		quads,

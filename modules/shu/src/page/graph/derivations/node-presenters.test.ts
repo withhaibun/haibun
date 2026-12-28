@@ -51,6 +51,21 @@ describe("node presenters (per-@type, capability-driven default)", () => {
 		expect(m).toMatchObject({ label: "Alice", color: colorForType("Person") });
 	});
 
+	it("presents a File of an image media type as a picture of itself", () => {
+		const m = CAPABILITY_PRESENTER.present({ id: "cat.jpg", name: "cat.jpg", type: "File", properties: { [LinkRelations.MEDIA_TYPE.rel]: "image/jpeg" } }, {});
+		expect(m).toMatchObject({ kind: "image", image: "cat.jpg", label: "cat.jpg" });
+	});
+
+	it("presents a record as a picture of the File its image edge names", () => {
+		const m = CAPABILITY_PRESENTER.present({ id: "catsalot", name: "Catsalot", type: "Place", properties: { [LinkRelations.IMAGE.rel]: "cat.jpg" } }, {});
+		expect(m).toMatchObject({ kind: "image", image: "cat.jpg", label: "Catsalot" });
+	});
+
+	it("keeps a File of a non-image media type as a chip", () => {
+		const m = CAPABILITY_PRESENTER.present({ id: "notes.txt", name: "notes.txt", type: "File", properties: { [LinkRelations.MEDIA_TYPE.rel]: "text/plain" } }, {});
+		expect(m).toMatchObject({ kind: "chip", label: "notes.txt" });
+	});
+
 	it("marks a record the store doesn't hold with the warning colour and the reference symbol, a free chip even where tasks are placed", () => {
 		const m = CAPABILITY_PRESENTER.present({ id: "heat-oven", name: "heat-oven", type: "Action", properties: { [REFERENCE_MARK]: true } }, {});
 		expect(m).toMatchObject({ kind: "chip", label: `${REFERENCE_MARK_STYLE.symbol.glyph} heat-oven`, color: REFERENCE_MARK_STYLE.color });

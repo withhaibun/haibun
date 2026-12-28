@@ -7,7 +7,14 @@
 import type { DrawnLabel } from "../domains/graph-types.js";
 import type { TBorderChoice } from "../domains/borders.js";
 import { READ_STATE } from "../domains/views.js";
-import { buildFlatMapProjection, collectGeoJsonPolygons, collectGeoJsonSegments, type TFlatMap, type TProjectedPolygon } from "../derivations/spatial-projection.js";
+import {
+	buildFlatMapProjection,
+	collectGeoJsonPolygons,
+	collectGeoJsonSegments,
+	projectFlatMap,
+	type TFlatMap,
+	type TProjectedPolygon,
+} from "../derivations/spatial-projection.js";
 import { flatSurface } from "../derivations/world-surface.js";
 import { attributionOf } from "../derivations/world-lines.js";
 import type { TSpatialShape, TStationBounds } from "../derivations/spatial-placement.js";
@@ -17,6 +24,7 @@ import { FadingMarks, type TMarkLight } from "./fading-marks.js";
 import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, type Obj3D } from "./enclosure.js";
 import type { TScenePalette } from "./scene-theme.js";
 import { makeTroikaText } from "./troika-label.js";
+import { makePicturePlane, type PictureThree, type TPictureInput } from "./picture-planes.js";
 
 /** Optional polygon fill constructors present on `super-three` at runtime. */
 type TPath2D = { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; closePath?(): void };
@@ -24,7 +32,7 @@ type TShape2D = TPath2D & { holes?: TPath2D[] };
 type TShapeThree = { Path?: new () => TPath2D; Shape?: new () => TShape2D; ShapeGeometry?: new (shapes: readonly unknown[]) => unknown };
 
 /** Structural slice of the scene's `super-three` used by `MapOverlay`. */
-export type MapThree = WaterThree & TShapeThree;
+export type MapThree = WaterThree & TShapeThree & PictureThree;
 
 /** Options for drawing the flat map overlay. */
 export type TMapOverlayDraw = {
@@ -35,6 +43,8 @@ export type TMapOverlayDraw = {
 	readonly selectedId?: string | null;
 	readonly stationBounds?: TStationBounds;
 	readonly unplacedCount?: number;
+	/** Pictures of placed records, drawn as planes on the map beside their labels. */
+	readonly pictures?: readonly TPictureInput[];
 };
 
 type TMapOverlayDeps = { basemap: Basemap; light: TMarkLight; three: () => MapThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void };
@@ -118,6 +128,14 @@ export class MapOverlay {
 					if (fill !== undefined) group.add(fill);
 				}
 			}
+		}
+
+		for (const picture of options.pictures ?? []) {
+			const at = projectFlatMap(picture.latitude, picture.longitude, map);
+			if (at === undefined) continue;
+			const plane = makePicturePlane(T, picture, map.width * 0.04, { ...at, z: 1 }, ENCLOSURE_LABEL_RENDER_ORDER);
+			group.add(plane.object);
+			labels.push(plane);
 		}
 
 		const attribution = makeTroikaText(attributionOf(borders), {
