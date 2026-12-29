@@ -322,7 +322,7 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 		seeds: [[{ relation: LinkRelations.ALLOWED_ACTION }], [{ relation: LinkRelations.INVOCATION_TARGET }]],
 		reach: { out: (_edge, rel) => rel !== undefined && AUTHORITY_REACH.some((reached) => isSubPropertyOf(rel, reached)) },
 		state: (types) => ({
-			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, prune: true },
+			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, prune: true, grouped: true, groupBy: "role" },
 			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), perTypeLimit: SCENE_PER_TYPE_LIMIT },
 		}),
 	},
