@@ -10,7 +10,7 @@ const PAD_Y = 0.32;
 export const AVATAR_PAD_X = 0.3;
 const AVATAR_GAP = 0.22;
 /** The chip's edge, in fontSize units, drawn beyond the background on every side. */
-const BORDER_WIDTH = 0.045;
+const BORDER_WIDTH = 0.09;
 /** A hair of background beyond the node's point on the top-left, so a pick AT the exact anchor point is inside the chip. Imperceptible; the text still starts on the point. */
 const PICK_MARGIN = 0.12;
 /** A lozenge's height and the padding either side of its name, in fontSize units, and how far each of its pointed ends reaches, in its heights. */

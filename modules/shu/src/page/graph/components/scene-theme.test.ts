@@ -71,9 +71,10 @@ describe("a highlight's recolouring", () => {
 });
 
 describe("the palette in colour", () => {
-	it("draws each mark in its type's colour", () => {
+	it("draws each mark with a neutral theme interior, its type's colour on the border and badge, and group stroke in the type's colour", () => {
 		const palette = paletteOf(tokenOf("light"), 13, false);
-		expect([palette.surfaceOf(TYPE_COLOR), palette.strokeOf(TYPE_COLOR)]).toEqual([TYPE_COLOR, TYPE_COLOR]);
+		expect([palette.surfaceOf(TYPE_COLOR), palette.borderOf(TYPE_COLOR), palette.strokeOf(TYPE_COLOR)]).toEqual([palette.background, TYPE_COLOR, TYPE_COLOR]);
+		expect(palette.badgeOf(TYPE_COLOR).surface).toBe(TYPE_COLOR);
 	});
 });
 
@@ -82,16 +83,19 @@ describe.each(THEMES.flatMap((theme) => [false, true].map((monochrome) => ({ the
 	({ theme, monochrome }) => {
 		const palette = paletteOf(tokenOf(theme), 13, monochrome);
 
-		it.each(TYPE_PALETTE)("keep label text at 4.5:1 on the mark's own fill in the type colour %s (WCAG 1.4.3)", (typeColor) => {
+		it.each(TYPE_PALETTE)("keep label and badge text at 4.5:1 on their fills in the type colour %s (WCAG 1.4.3)", (typeColor) => {
 			const { text, fill } = markColors(palette, typeColor);
 			expect(contrastRatio(text, fill), `${text} on ${fill}`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+			const badge = palette.badgeOf(typeColor);
+			expect(contrastRatio(badge.text, badge.surface), `${badge.text} on ${badge.surface}`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
 		});
 	},
 );
 
 describe("a mark's label", () => {
-	it("is written in the swatch text colour on the mark's own fill, with no plate between them", () => {
+	it("is written in the theme's foreground on the theme's background, with the type colour on its border and badge", () => {
 		const palette = paletteOf(tokenOf("dark"), 13, false);
-		expect(markColors(palette, TYPE_COLOR)).toEqual({ fill: TYPE_COLOR, text: palette.chipText, outline: palette.nodeBorder });
+		expect(markColors(palette, TYPE_COLOR)).toEqual({ fill: palette.background, text: palette.sceneText, outline: TYPE_COLOR });
+		expect(palette.badgeOf(TYPE_COLOR).surface).toBe(TYPE_COLOR);
 	});
 });

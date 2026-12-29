@@ -99,7 +99,16 @@ export type TOffscreenObjectsDeps = {
 	decorates: () => boolean;
 	/** Whether the reader takes motion: without it the marks are there and gone at once. */
 	moves: () => boolean;
-	colors: () => { text: string; highlight: string; highlighted: TMarkColors | undefined; accent: string; badge: { surface: string; text: string } };
+	colors: () => {
+		text: string;
+		surface: string;
+		highlight: string;
+		highlighted: TMarkColors | undefined;
+		accent: string;
+		badge: { surface: string; text: string };
+		borderOf: (typeColor: string) => string;
+		badgeOf: (typeColor: string) => { surface: string; text: string };
+	};
 	markFor: (node: FGNode) => NodeMark;
 	chipLabelOf: (node: FGNode, mark: NodeMark) => string;
 	/** The scene's labels, which hold those of the chips and of the spokes. */
@@ -221,13 +230,13 @@ export class OffscreenObjects {
 			return [x1, y2, z, x2, y2, z, x2, y2, z, x2, y1, z, x2, y1, z, x1, y1, z, x1, y1, z, x1, y2, z];
 		};
 		/** Draws a chip that reads `text`, `scale` world units to one of its own, with its middle at `at`. */
-		const chip = (text: string, color: string, avatar: string, at: XYZ, scale: number) => {
+		const chip = (text: string, outline: string, badge: { surface: string; text: string }, avatar: string, at: XYZ, scale: number) => {
 			const [w, h] = [offscreenChipWidth(text), OFFSCREEN_CHIP_HEIGHT];
 			const visual = new ChipVisual(text, T, {
 				fontSize: CHIP_TEXT_HEIGHT,
 				renderOrder: OFFSCREEN_RENDER_ORDER + 1,
-				colors: { fill: color, text: colors.text, outline: colors.accent },
-				badge: colors.badge,
+				colors: { fill: colors.surface, text: colors.text, outline },
+				badge,
 				highlightColor: colors.highlight,
 				highlighted: colors.highlighted,
 				avatar,
@@ -245,7 +254,14 @@ export class OffscreenObjects {
 		};
 		const marks = placed.map((p): TMark => {
 			const mark = this.deps.markFor(p.node);
-			const drawn = chip(this.deps.chipLabelOf(p.node, mark), mark.color, `${VIRTUAL_BADGE}${typeAvatar(mark.type)}`, p.pos, unit * p.scale);
+			const drawn = chip(
+				this.deps.chipLabelOf(p.node, mark),
+				colors.borderOf(mark.color),
+				colors.badgeOf(mark.color),
+				`${VIRTUAL_BADGE}${typeAvatar(mark.type)}`,
+				p.pos,
+				unit * p.scale,
+			);
 			if (p.spoke === undefined) return { placed: p, ...drawn };
 			const predicate = this.deps.labels.label(p.spoke.predicate, {
 				parent: group,
@@ -263,10 +279,10 @@ export class OffscreenObjects {
 		const runs = [...placed.flatMap(({ spoke }) => (spoke ? [spoke.points] : [])), ...(record?.label === undefined ? [] : drawnLinks(from, objects, view))];
 		// A spoke is drawn behind the marks, as an edge is, so it doesn't cross a bar's text.
 		if (runs.length > 0) group.add?.(lines(runs.flatMap(runOf), spokes, NODE_RENDER_ORDER - 1));
-		const recordChip = record?.label === undefined ? undefined : chip(record.label, colors.accent, VIRTUAL_BADGE, from, 1).visual;
+		const recordChip = record?.label === undefined ? undefined : chip(record.label, colors.accent, colors.badge, VIRTUAL_BADGE, from, 1).visual;
 		const rise = OFFSCREEN_CHIP_HEIGHT * COUNT_RISE * unit;
 		const above = { x: from.x + basis.up.x * rise, y: from.y + basis.up.y * rise, z: from.z + basis.up.z * rise };
-		const counted = more > 0 ? [chip(`+${more}`, colors.accent, VIRTUAL_BADGE, above, unit).visual] : [];
+		const counted = more > 0 ? [chip(`+${more}`, colors.accent, colors.badge, VIRTUAL_BADGE, above, unit).visual] : [];
 		const chips = [...marks.map(({ visual }) => visual), ...counted, ...(recordChip ? [recordChip] : [])];
 		this.#active = { content, view, group, marks, recordChip, chips, owned, spokes };
 		parent.add?.(group);

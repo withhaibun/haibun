@@ -39,7 +39,7 @@ describe("a chip", () => {
 	it("draws its edge, then its body, then its badge, under its texts, and all in the order the focus gives the chip", () => {
 		const chip = visualOf(chipMark());
 		const [edge, body, badge] = partsOf(chip);
-		expect([edge?.color, body?.color, badge?.color]).toEqual([COLORS.outline, COLORS.fill, PALETTE.badge.surface]);
+		expect([edge?.color, body?.color, badge?.color]).toEqual([COLORS.outline, COLORS.fill, PALETTE.badgeOf("colour:Task").surface]);
 		chip.object.renderOrder = 22;
 		expect(chip.changes(FRONT)).toBe("batches");
 		expect(partsOf(chip).map(({ order }) => order)).toEqual([21, 21, 21].map((within) => ({ group: 22, within })));

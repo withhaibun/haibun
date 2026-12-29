@@ -199,10 +199,11 @@ const CHIP_OUTLINE = "1%";
 /** How much of a faint lozenge is drawn: a property the data doesn't use reads as present and unused. */
 const FAINT_FILL = 0.35;
 /** The width of a lozenge's outline, in its heights. */
-const LOZENGE_LINE = 0.022;
+const LOZENGE_LINE = 0.05;
 
-/** A chip: a solid type-coloured body behind an avatar badge and an SDF text label, the node's exact point at the chip's TOP-LEFT corner (content flows right + down, so the
- *  point stays eyeball-able against the axes). The chip is drawn around what its text measures. */
+/** A chip: a neutral theme-coloured interior behind an SDF text label, framed by a type-coloured border and leading avatar badge.
+ *  The node's exact point sits at the chip's top-left corner (content flows right + down, so the point stays eyeball-able against
+ *  the axes). The chip is drawn around what its text measures. */
 export class ChipVisual extends MarkVisual {
 	protected readonly faces: readonly TQuad[];
 	/** The chip's body and its outer edge, as they are drawn. */
@@ -233,7 +234,8 @@ export class ChipVisual extends MarkVisual {
 		[this.faces, this.body, this.#border] = [[body], body, border];
 		const [share, layer] = [lozenge?.faint ? FAINT_FILL : 1, CHIP_LAYER.shape];
 		const edge = this.part(border, { color: colors.outline, layer, share, cap, ...(lozenge && { line: LOZENGE_LINE }) });
-		const fill = this.part(body, { color: colors.fill, layer, share, cap });
+		// Compact markers without labels keep their type colour on the body so types stay distinguishable when labels are hidden.
+		const fill = this.part(body, { color: d.showLabel ? colors.fill : colors.outline, layer, share, cap });
 		this.#parts = { fill, edge };
 		// A chip's edge is one part behind its body, which draws over its middle, leaving the hairline; a lozenge's is a line on it.
 		this.shapes = lozenge ? [fill, edge] : [edge, fill, ...(badge === undefined ? [] : [this.part(badge, { color: badged.surface, layer })])];
@@ -363,7 +365,7 @@ export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: NodeThree
 		fontSize: chipTextHeight(mark),
 		renderOrder: NODE_RENDER_ORDER,
 		colors: markColors(palette, mark.color),
-		badge: palette.badge,
+		badge: palette.badgeOf(mark.color),
 		highlightColor,
 		highlighted: palette.highlighted,
 		showLabel,

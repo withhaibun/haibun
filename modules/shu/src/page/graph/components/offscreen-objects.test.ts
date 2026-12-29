@@ -152,7 +152,16 @@ function marksOver(parent = makePart(), { moves = true } = {}) {
 		aim: () => AIM,
 		covers: () => [],
 		worldPerPxAt: () => zoom.perPx,
-		colors: () => ({ text: "#000", accent: "#00f", highlight: "#fc0", highlighted: undefined, badge: { surface: "#fff", text: "#000" } }),
+		colors: () => ({
+			text: "#000",
+			surface: "#fff",
+			accent: "#00f",
+			highlight: "#fc0",
+			highlighted: undefined,
+			badge: { surface: "#fff", text: "#000" },
+			borderOf: (c) => c,
+			badgeOf: (c) => ({ surface: c, text: "#000" }),
+		}),
 		markFor: (n) => ({ color: "#eee", type: n.type, kind: "chip", id: n.id, label: n.name }),
 		chipLabelOf: (n) => n.name,
 		labels: new SceneLabels(

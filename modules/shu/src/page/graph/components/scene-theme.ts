@@ -23,6 +23,10 @@ export type TScenePalette = {
 	water: string;
 	/** The fill of a mark, a chip, a bar or a lozenge, given its type's colour. */
 	surfaceOf: (typeColor: string) => string;
+	/** The border/outline colour of a mark, given its type's colour. */
+	borderOf: (typeColor: string) => string;
+	/** The surface and text colours of a mark's type badge, given its type's colour. */
+	badgeOf: (typeColor: string) => { surface: string; text: string };
 	/** The colour of a type's area, a group's box, given its type's colour. */
 	strokeOf: (typeColor: string) => string;
 	/** The colours a highlighted mark (the active one, a newcomer, a search's found one) is drawn in where every mark has the same colours,
@@ -49,7 +53,9 @@ export const INITIAL_PALETTE: TScenePalette = {
 	compass: { fg: "#e0e0e0", accent: "#4ac080", dim: "#666" },
 	background: "#ffffff",
 	water: "#2848a8",
-	surfaceOf: typeColored,
+	surfaceOf: () => "#ffffff",
+	borderOf: typeColored,
+	badgeOf: (typeColor) => ({ surface: typeColor, text: NODE_TEXT_COLOR }),
 	strokeOf: typeColored,
 	highlighted: undefined,
 };
@@ -76,24 +82,28 @@ function themeLengthPx(token: string): number {
 /** A theme colour token's value, or `fallback` where the theme doesn't state it. */
 export type TThemeToken = (token: string, fallback: string) => string;
 
-/** Returns the palette a theme's tokens state, in colour or in monochrome. In colour, text on a chip is dark on the light type
- *  colour in either theme, and a glow burns through the warm ramp of its surface: `--shu-invert` is the theme's own dark signal (1
- *  in dark). In monochrome, a mark is the scene's background with the theme's foreground for its border and text, a group's area is
- *  the strong border colour, and a glow breathes from the faded foreground to the foreground, so the light and dark themes swap
- *  both and a type is distinguished by its badge's text and its group, not by hue (WCAG 1.4.1). */
+/** Returns the palette a theme's tokens state, in colour or in monochrome. Both modes draw a mark's interior in the theme's own
+ *  background with the theme's foreground for text (black on white in light mode, white on black in dark mode) so labels read clearly.
+ *  In colour, the node's type colour moves to its border and its type badge (with dark `--shu-fg-on-swatch` text); `--shu-invert` is
+ *  the theme's own dark signal (1 in dark). In monochrome, the border is the theme's foreground, the badge uses the page's elevated
+ *  surface, a group's area is the strong border colour, and a glow breathes from the faded foreground to the foreground, so a type is
+ *  distinguished by its badge's text and its group, not by hue (WCAG 1.4.1). */
 export const paletteOf = (token: TThemeToken, focusTextPx: number, monochrome: boolean): TScenePalette => {
 	const foreground = token("--shu-fg", INITIAL_PALETTE.sceneText);
 	const faded = token("--shu-fg-faded", INITIAL_PALETTE.edgeLine);
 	const border = token("--shu-border-strong", INITIAL_PALETTE.nodeBorder);
 	const background = token("--shu-bg", INITIAL_PALETTE.background);
+	const swatchText = token("--shu-fg-on-swatch", NODE_TEXT_COLOR);
+	const badgeSurface = token("--shu-bg-elevated", INITIAL_PALETTE.badge.surface);
+	const neutralBadge = { surface: badgeSurface, text: foreground };
 	return {
 		edgeLabel: token("--shu-fg-muted", INITIAL_PALETTE.edgeLabel),
 		edgeLine: faded,
-		chipText: monochrome ? foreground : token("--shu-fg-on-swatch", INITIAL_PALETTE.chipText),
+		chipText: foreground,
 		sceneText: foreground,
 		nodeBorder: monochrome ? foreground : border,
-		// A type badge is a surface of the page beside the chip, with the page's own text on it, so the pair contrasts in either theme.
-		badge: { surface: token("--shu-bg-elevated", INITIAL_PALETTE.badge.surface), text: foreground },
+		// Neutral badge surface and text for virtual chips (search node, count chip) that don't belong to a record type.
+		badge: neutralBadge,
 		glowRamp: monochrome ? [faded, foreground] : token("--shu-invert", "0") === "1" ? GLOW_RAMP.dark : GLOW_RAMP.light,
 		focusEdge: foreground,
 		disjointEdge: token("--shu-error", INITIAL_PALETTE.disjointEdge),
@@ -102,7 +112,9 @@ export const paletteOf = (token: TThemeToken, focusTextPx: number, monochrome: b
 		compass: { fg: foreground, accent: token("--shu-accent", INITIAL_PALETTE.compass.accent), dim: faded },
 		background,
 		water: monochrome ? faded : token("--shu-info", INITIAL_PALETTE.water),
-		surfaceOf: monochrome ? () => background : typeColored,
+		surfaceOf: () => background,
+		borderOf: monochrome ? () => foreground : typeColored,
+		badgeOf: monochrome ? () => neutralBadge : (typeColor) => ({ surface: typeColor, text: swatchText }),
 		strokeOf: monochrome ? () => border : typeColored,
 		// U-DECISION: in monochrome a highlighted mark is drawn inverted, the foreground its fill and the background its text, the way a
 		// selected row reads without hue (WCAG 1.4.1); its glow still breathes behind it.
@@ -116,9 +128,14 @@ export const scenePalette = (monochrome: boolean): TScenePalette => paletteOf(th
 /** The colours a mark is drawn in: its fill, its label's text, and its outline. */
 export type TMarkColors = { fill: string; text: string; outline: string };
 
-/** Returns the colours `palette` draws a mark in, given its type's colour. Every mark writes its label on its own fill, in the theme's
- *  text colour for a swatch. A bar's label that runs past a short bar is outlined in the fill's colour, so it reads against the scene. */
-export const markColors = (palette: TScenePalette, typeColor: string): TMarkColors => ({ fill: palette.surfaceOf(typeColor), text: palette.chipText, outline: palette.nodeBorder });
+/** Returns the colours `palette` draws a mark in, given its type's colour: the neutral theme interior for label contrast and the
+ *  type's colour (or foreground in monochrome) for the border. A bar's label that runs past a short bar is outlined in the fill's
+ *  colour, so it reads against the scene. */
+export const markColors = (palette: TScenePalette, typeColor: string): TMarkColors => ({
+	fill: palette.surfaceOf(typeColor),
+	text: palette.chipText,
+	outline: palette.borderOf(typeColor),
+});
 
 /** Returns the call that draws a mark in `highlighted` while it is highlighted and in `base` otherwise, recolouring only as that changes; a
  *  call that changes nothing where the palette states no highlighted colours. Every kind of mark highlights through it. */

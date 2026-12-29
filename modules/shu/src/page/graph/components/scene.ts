@@ -605,10 +605,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		moves: () => !this.#parts.reducedMotion(),
 		colors: () => ({
 			text: this.palette.chipText,
+			surface: this.palette.background,
 			accent: this.palette.compass.accent,
 			highlight: this.activeHighlightColor,
 			highlighted: this.palette.highlighted,
 			badge: this.palette.badge,
+			borderOf: this.palette.borderOf,
+			badgeOf: this.palette.badgeOf,
 		}),
 		markFor: (n) => this.mode.markOf(n),
 		chipLabelOf: (n, m) => this.chipLabelOf(n, m),
