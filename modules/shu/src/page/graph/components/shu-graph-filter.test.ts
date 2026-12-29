@@ -227,35 +227,36 @@ describe("the legend of hidden groups and of a subject", () => {
 		pagePreferences().write(SHU_TAG.GRAPH_FILTER, MAIN_GRAPH_SCOPE, () => ({ overrides: {} }));
 	});
 
-	it("shows each hidden group as one labelled chip, and its types aren't type chips", async () => {
+	it("shows each hidden group as its own disclosure row with its class chips, and its types aren't in classes", async () => {
 		const el = await mount(false, GROUPED);
-		expect(chipsOf(el, FILTER_TERM.groups.label)).toEqual(["Instrumentation", "Configuration"]);
+		expect(chipsOf(el, "Instrumentation")).toEqual(["SeqPath"]);
+		expect(chipsOf(el, "Configuration")).toEqual(["Binding", "Capability"]);
 		expect(chipsOf(el, FILTER_TERM.types.label).sort()).toEqual(["Email", "Person"]);
-		expect(boxOf(el, FILTER_TERM.groups.label, "Configuration")?.checked, "a group is hidden until a reader shows it").toBe(false);
+		expect(boxOf(el, "Configuration", "Capability")?.checked, "a group's class is hidden until a reader shows it").toBe(false);
 	});
 
-	it("reports the group's types as shown when a reader ticks its chip, and as hidden when the reader unticks it", async () => {
+	it("reports a group's class as shown when a reader ticks its chip, and as hidden when unticked", async () => {
 		const el = await mount(false, GROUPED);
 		const changes: Array<Record<string, boolean>> = [];
 		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => changes.push((e as CustomEvent).detail.overrides));
-		boxOf(el, FILTER_TERM.groups.label, "Configuration")?.click();
+		boxOf(el, "Configuration", "Capability")?.click();
 		await drawn(el);
-		expect(changes.at(-1)).toEqual({ Binding: true, Capability: true });
-		expect(boxOf(el, FILTER_TERM.groups.label, "Configuration")?.checked).toBe(true);
-		boxOf(el, FILTER_TERM.groups.label, "Configuration")?.click();
+		expect(changes.at(-1)).toEqual({ Capability: true });
+		expect(boxOf(el, "Configuration", "Capability")?.checked).toBe(true);
+		boxOf(el, "Configuration", "Capability")?.click();
 		await drawn(el);
-		expect(changes.at(-1)).toEqual({ Binding: false, Capability: false });
+		expect(changes.at(-1)).toEqual({ Capability: false });
 	});
 
-	it("shows the types of a group alone when the solo tool is pressed before the group's chip", async () => {
+	it("shows a group's class alone when the solo tool is pressed before its chip", async () => {
 		const el = await mount(false, GROUPED);
 		const changes: Array<Record<string, boolean>> = [];
 		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => changes.push((e as CustomEvent).detail.overrides));
 		el.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["graph-filter-solo"]))?.click();
 		await drawn(el);
-		boxOf(el, FILTER_TERM.groups.label, "Configuration")?.click();
+		boxOf(el, "Configuration", "Capability")?.click();
 		await drawn(el);
-		expect(changes.at(-1)).toMatchObject({ Email: false, Person: false, SeqPath: false, Binding: true, Capability: true });
+		expect(changes.at(-1)).toMatchObject({ Email: false, Person: false, SeqPath: false, Binding: false, Capability: true });
 	});
 
 	it("scopes the type chips to the subject an index states, and shows the subject even where its group is hidden", async () => {
@@ -264,7 +265,7 @@ describe("the legend of hidden groups and of a subject", () => {
 		expect(boxOf(scoped, FILTER_TERM.types.label, "Email")?.checked, "a type that isn't the subject is hidden").toBe(false);
 		document.body.innerHTML = "";
 		const inGroup = await mount(false, GROUPED, "SeqPath");
-		expect(boxOf(inGroup, FILTER_TERM.groups.label, "Instrumentation")?.checked, "the group of the subject shows").toBe(true);
+		expect(boxOf(inGroup, "Instrumentation", "SeqPath")?.checked, "the subject's class shows").toBe(true);
 	});
 });
 
@@ -355,21 +356,22 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		expect(caretOf(el, "Note"), "a query that selects no record keeps its sub-searches, so a reader can change it").toBeDefined();
 	});
 
-	it("takes a group's types out of the controls when the group's chip is unticked, and states whose type each field of its panel is", async () => {
+	it("takes a group's type out of the controls when its chip is unticked, and states whose type each field of its panel is", async () => {
+		const INSTRUMENTATION_ROW: TTerm = { label: "Instrumentation", iri: FILTER_TERM.groups.iri };
 		const el = await mount(false, CLUSTERS_OF_THREE);
-		expect(caretOf(el, "Instrumentation", FILTER_TERM.groups), "a hidden group's types offer none").toBeUndefined();
-		chipOf(el, FILTER_TERM.groups, "Instrumentation").box?.click();
+		expect(caretOf(el, "SeqPath", INSTRUMENTATION_ROW), "a hidden group's type offers none").toBeUndefined();
+		chipOf(el, INSTRUMENTATION_ROW, "SeqPath").box?.click();
 		await settle(el);
-		await press(el, FILTER_TERM.groups, "Instrumentation");
+		await press(el, INSTRUMENTATION_ROW, "SeqPath");
 		expect(queriesOf(el)).toEqual([`SeqPath-${FIELD}`]);
 		expect(
 			inChips(el, "[role='group']").map((g) => g.getAttribute("aria-label")),
 			"the panel's fields stand in a group named by their type",
 		).toEqual(["SeqPath"]);
-		chipOf(el, FILTER_TERM.groups, "Instrumentation").box?.click();
+		chipOf(el, INSTRUMENTATION_ROW, "SeqPath").box?.click();
 		await settle(el);
 		expect(queriesOf(el)).toEqual([]);
-		expect(caretOf(el, "Instrumentation", FILTER_TERM.groups)).toBeUndefined();
+		expect(caretOf(el, "SeqPath", INSTRUMENTATION_ROW)).toBeUndefined();
 	});
 
 	it("names each control by its standard term, with the term's IRI as its description, and the empty option of a sub-search reads any", async () => {
@@ -380,10 +382,11 @@ describe("the controls the filter offers for the types the graph draws, each nam
 			((): never => {
 				throw new Error(`the filter renders no ${selector}`);
 			})();
-		const chipGroup = (term: TTerm): Element => named(`shu-chip-group[name="${term.label}"]`);
+		const chipGroup = (label: string): Element => named(`shu-chip-group[name="${label}"]`);
 		// A row's name shows what the row holds on hover and focus, with a link to the term's IRI.
-		const aboutOf = (term: TTerm): string => (chipGroup(term) as Element & { description: string }).description;
-		for (const term of [FILTER_TERM.groups, FILTER_TERM.types, FILTER_TERM.properties]) expect(aboutOf(term), term.label).toContain(term.iri);
+		const aboutOf = (label: string): string => (chipGroup(label) as Element & { description: string }).description;
+		for (const term of [FILTER_TERM.types, FILTER_TERM.properties]) expect(aboutOf(term.label), term.label).toContain(term.iri);
+		expect(aboutOf("Instrumentation")).toBeTruthy();
 		const field = (term: TTerm): Element => named(`shu-field[label="${term.label}"]`);
 		expect(field(FILTER_TERM.perTypeLimit).getAttribute("term")).toBe(FILTER_TERM.perTypeLimit.iri);
 		const solo = named(`[data-concern="${SHU_CONCERNS["graph-filter-solo"]}"]`);

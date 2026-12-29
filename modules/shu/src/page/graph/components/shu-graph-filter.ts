@@ -31,7 +31,7 @@ import { limitStops, raisedLimit } from "../derivations/limit-stops.js";
 import { colorForType } from "../derivations/type-colors.js";
 import { readStoredFields } from "../../controllers/setting-controller.js";
 import { catalog, hasUsableSelectValues, setSelectValues } from "../../controllers/catalog-controller.js";
-import { projectFilterClusters, offeredTypes, type TGroupChip, subjectScopedOverrides, derivePredicates, explicitlyHidden } from "../derivations/graph-filter.js";
+import { projectFilterClusters, offeredTypes, subjectScopedOverrides, derivePredicates, explicitlyHidden } from "../derivations/graph-filter.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { FILTER_TERM, predicateTerm } from "../../../domains/filter-terms.js";
@@ -87,6 +87,7 @@ const StateSchema = z.object({
 	showControls: z.boolean(),
 	classesOpen: z.boolean(),
 	propertiesOpen: z.boolean(),
+	groupsOpen: z.record(z.string(), z.boolean()),
 	// Transient UI for the 1️⃣ tool: while it waits, the next chip press, a type or a property, shows ONLY that one instead of
 	// toggling it. One press's state, not a durable choice, so it is kept off persistFields.
 	soloWaiting: z.boolean().describe("Solo: press this, then a type or property chip, to show only that one").meta(ariaOnControl("pressed")),
@@ -104,6 +105,7 @@ const FILTER_INITIAL_STATE: z.input<typeof StateSchema> = {
 	showControls: false,
 	classesOpen: true,
 	propertiesOpen: false,
+	groupsOpen: {},
 	soloWaiting: false,
 	searchWords: "",
 	searchCount: 0,
@@ -157,7 +159,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	/** The hidden/limit choice persists across reloads (ShuElement.persistFields). The main graph's key is shared by every
 	 *  embedded filter of the main graph; a host whose choices stay independent (a class browser scoped to the schema) provides
 	 *  its own graph scope, giving its filter its own store. */
-	static persistFields = ["overrides", "predicateOverrides", "perTypeLimit", "queries", "classesOpen", "propertiesOpen"] as const;
+	static persistFields = ["overrides", "predicateOverrides", "perTypeLimit", "queries", "classesOpen", "propertiesOpen", "groupsOpen"] as const;
 	/** The graph scope the host above it provides. */
 	readonly #scope = consumeGraphScope(this);
 
@@ -456,11 +458,8 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		const schemaShown = schemaClusters.length > 0 && schemaClusters.every((c) => !hiddenTypes.has(c.type));
 		const hiddenPreds = new Set(this.report.hiddenPredicates);
 		const hiddenGroups = offered.groups;
-		// Every chip's panel holds the sub-searches of the types it stands for: a type chip its own type, a group chip the drawn types it holds.
-		const typesOf = new Map<string, readonly string[]>([
-			...offered.chips.map((c): [string, readonly string[]] => [c.type, [c.type]]),
-			...hiddenGroups.map(({ group, types: held }): [string, readonly string[]] => [group, held.filter((type) => offered.drawn.includes(type))]),
-		]);
+		// Every chip's panel holds the sub-searches of its own type.
+		const typesOf = new Map<string, readonly string[]>(clusters.filter((c) => !isSchemaType(c.type)).map((c) => [c.type, [c.type]]));
 		const renderPanel = (chip: TChip): TemplateResult | typeof nothing => this.panelOf(typesOf.get(chip.id) ?? []);
 		const predicateChips = derivePredicates(visibleQuads).map((p): TChip => {
 			const { label, iri } = predicateTerm(p.predicate, (predicate) => catalog().predicateIri(predicate));
@@ -502,23 +501,23 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 					this.state.classesOpen,
 					(classesOpen) => this.setState({ classesOpen }),
 				),
-			[FILTER_ROW.groups]: (name) =>
+			[FILTER_ROW.groups]: () =>
 				hiddenGroups.length === 0
 					? nothing
-					: this.chipRow(
-							name,
-							hiddenGroups.map(
-								({ group, label, types: held, shown }): TChip => ({
-									id: group,
-									label,
-									checked: shown,
-									count: counted(held.length),
-									description: `${TYPE_GROUP_ABOUT[group]} It holds ${held.join(", ")}.`,
-									...this.controlsOf(held.filter((type) => offered.drawn.includes(type))),
-								}),
-							),
-							{ onToggle: this.onGroupToggle(hiddenGroups), renderPanel },
-						),
+					: html`${hiddenGroups.map(({ group, label, types: held }) => {
+							const rowName: TRowName = { label, about: `${TYPE_GROUP_ABOUT[group]} shown/total: how many records of each class the graph shows, out of those it loaded.` };
+							const groupClusters = clusters.filter((c) => held.includes(c.type));
+							return this.filterDisclosure(
+								rowName,
+								this.chipRow(
+									rowName,
+									groupClusters.map((c) => ({ ...typeChip(c, c.sampledCount), ...this.controlsOf(offered.drawn.filter((type) => type === c.type)) })),
+									{ onToggle: this.onChipToggle, onPreview: this.onChipPreview, renderPanel, hideName: true },
+								),
+								this.state.groupsOpen[group] ?? false,
+								(open) => this.setState({ groupsOpen: { ...this.state.groupsOpen, [group]: open } }),
+							);
+						})}`,
 			[FILTER_ROW.properties]: (name) =>
 				this.filterDisclosure(name, this.chipRow(name, predicateChips, { onToggle: this.onPredicateToggle, hideName: true }), this.state.propertiesOpen, (propertiesOpen) =>
 					this.setState({ propertiesOpen }),
@@ -590,16 +589,6 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		}
 		this.setTypeVisibility([type], checked);
 	};
-
-	/** A group chip: it shows or hides the types the group holds, and the solo tool shows those types alone, as it does a type. */
-	private onGroupToggle =
-		(groups: readonly TGroupChip[]) =>
-		(group: string, checked: boolean): void => {
-			const types = groups.find((held) => held.group === group)?.types ?? [];
-			if (!this.state.soloWaiting) return this.setTypeVisibility(types, checked);
-			this.endSoloWait();
-			this.setVisibleTypes(types);
-		};
 
 	private onChipPreview = (type: string | null): void => this.previewType(type);
 
