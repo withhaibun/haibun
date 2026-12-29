@@ -46,6 +46,13 @@ export const HOST_FACTS = [
 	"/etc/os-release",
 	"/.dockerenv",
 	"/run/.containerenv",
+	// A native addon's platform detection reads the executable's own path and the dynamic linker, and the
+	// `prebuilds` directory beside the executable (the Node image's install layout).
+	"/proc/self/exe",
+	"/usr/bin/ldd",
+	"/usr/local/bin",
+	// The repository-root walk stats `/.git` at the filesystem root where no checkout holds one, as in an image.
+	"/.git",
 ];
 
 /** What a run's grants come from: its config's directory, the paths its config clears and writes outside that directory, by their
