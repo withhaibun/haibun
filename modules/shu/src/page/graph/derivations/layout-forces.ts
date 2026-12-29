@@ -9,7 +9,7 @@ export const GROUPED_CHARGE = -45;
 // group cohesion) would otherwise repel each other off-frame forever. Weak enough not to distort connected structure,
 // strong enough to keep the whole graph within a fixed camera, so the view never has to chase it by zooming.
 export const CONTAIN_STRENGTH = 0.05;
-export const GROUPED_LINK_STRENGTH = 0.02; // while grouped, links are context lines, not springs, cohesion owns positions
+export const GROUPED_LINK_STRENGTH = 0.08; // while grouped, links orient connected nodes within and across groups while cohesion holds groups together
 // Link rest length: long enough to clear both endpoints' labels (their collide half-widths) plus a small gap, so the
 // spring's target matches the collision instead of opposing it, connected nodes settle close and edges read short.
 // Unset, d3-force-3d defaults to a fixed 30, shorter than wide labels, so charge/collision win and edges stretch long.

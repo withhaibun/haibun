@@ -42,6 +42,12 @@ describe("offscreenHitAt", () => {
 		expect(offscreenHitAt(pointer, center, targets)).toEqual(hit);
 	});
 
+	it("reads a drawn chip over a zoomed-in center box as the chip, not the center", () => {
+		const zoomed = { x: 500, y: 400, width: 900, height: 400 };
+		expect(offscreenHitAt({ x: 900, y: 400 }, zoomed, targets)).toEqual({ kind: "chip", objectId: "right-1" });
+		expect(offscreenHitAt({ x: 500, y: 400 }, zoomed, targets)).toEqual({ kind: "center" });
+	});
+
 	it("reads the chip alone where the space around it doesn't count, and no record where none is stated", () => {
 		const beside = { x: 100 + 40 + 5, y: 400 };
 		expect(offscreenHitAt(beside, undefined, targets)).toEqual({ kind: "chip", objectId: "left-1" });

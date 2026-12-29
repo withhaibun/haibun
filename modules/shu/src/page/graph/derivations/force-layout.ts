@@ -5,7 +5,7 @@
 import { groupKeyOf, type GroupKeyMode, type GroupAnchor, COHESION_STRENGTH } from "./grouping.js";
 import { CHARGE, GROUPED_CHARGE, CONTAIN_STRENGTH, GROUPED_LINK_STRENGTH, PINNED_STRENGTH, collideRadius, LINK_DISTANCE_PAD } from "./layout-forces.js";
 import { type FGNode, type FGLink, linkEndId, type XYZ } from "../domains/graph-types.js";
-import type { TLayoutInput, TPlaces } from "../domains/layout.js";
+import type { TForceLayoutInput, TPlaces } from "../domains/layout.js";
 import { LANE_PLANE_X } from "../domains/views.js";
 
 /** Where the layout gently draws a node outside a lane and outside an anchored group, so the layout stays bounded. */
@@ -23,7 +23,7 @@ export const linkEndMissingRefusal = (id: string, predicate: string): string => 
 
 /** Returns what the layout places `nodes` and `links` by. It joins each link to the nodes it names, which every reader of the links finds its ends by, since the graph library's own
  *  forces are removed. */
-export function layoutInput(nodes: readonly FGNode[], links: readonly FGLink[], { grouped, groupBy, anchors, lanePlacement }: ForceContext, damped: boolean): TLayoutInput {
+export function layoutInput(nodes: readonly FGNode[], links: readonly FGLink[], { grouped, groupBy, anchors, lanePlacement }: ForceContext, damped: boolean): TForceLayoutInput {
 	const [indexes, given] = [new Map(nodes.map((n, i) => [n.id, i])), nodes.map((n) => ({ n, lane: lanePlacement(n.id) }))];
 	// A calendar's place is computed from its records, so no force but the pull to that place moves a mark: a mark on a lane (a placement on
 	// the time axis) doesn't repel or collide, and a link with an end on a lane has no spring.
@@ -41,6 +41,7 @@ export function layoutInput(nodes: readonly FGNode[], links: readonly FGLink[], 
 		return { source, target };
 	});
 	return {
+		kind: "force",
 		damped,
 		at: numbers(({ n }) => [n.x ?? Number.NaN, n.y ?? Number.NaN]),
 		held: numbers(({ n }) => [n.fx ?? Number.NaN, n.fy ?? Number.NaN]),

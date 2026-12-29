@@ -12,7 +12,10 @@ import { sceneModes } from "../page/graph/components/scene-mode.js";
 import { visibleGraphModel } from "../page/graph/derivations/scene-data.js";
 import { intervalNodesOf, type TIntervalNode } from "../page/graph/derivations/interval-model.js";
 import { layoutInput, placeAt } from "../page/graph/derivations/force-layout.js";
+import { placeByElk } from "../page/graph/derivations/elk-layout.js";
 import { placeByForce } from "../page/graph/derivations/polymorphic-layout.js";
+import { chipTextHeight, labelHalfWidth } from "../page/graph/derivations/layout-forces.js";
+import { linkKey } from "../page/graph/derivations/model-hash.js";
 import { ENCLOSURE_PAD, GROUP_GAP, groupBounds, groupKeyOf, shelfPack, type GroupAnchor, type GroupBox, type GroupKeyMode } from "../page/graph/derivations/grouping.js";
 import { groupCellSize } from "../page/graph/derivations/group-grid.js";
 import { drawnSummaryOf } from "../page/graph/derivations/effort-forecast.js";
@@ -232,7 +235,7 @@ export class SceneLayout {
 	}
 
 	/** The scene's data path: a feed's newcomers are placed while the nodes already placed hold still, damped after the first feed. */
-	feed(quads: TQuad[]): TDrawn {
+	async feed(quads: TQuad[]): Promise<TDrawn> {
 		this.#quads = quads;
 		this.#clusters = clustersOf(quads);
 		this.#invalidate();
@@ -247,7 +250,7 @@ export class SceneLayout {
 			n.fx = n.x;
 			n.fy = n.y;
 		}
-		this.#place(nodes, links, !firstFeed);
+		await this.#place(nodes, links, !firstFeed);
 		// The engine's stop releases the pins the feed held, as the scene's own stop does.
 		for (const n of held) {
 			n.fx = undefined;
@@ -257,7 +260,7 @@ export class SceneLayout {
 	}
 
 	/** The scene's layout path: a change of the options places every node again, and each rests at its target. */
-	relayout(change: Partial<TLayoutOptions>): TDrawn {
+	async relayout(change: Partial<TLayoutOptions>): Promise<TDrawn> {
 		this.options = { ...this.options, ...change };
 		this.pipeline.parkedPositions.clear();
 		this.pipeline.linkMap.clear();
@@ -270,7 +273,7 @@ export class SceneLayout {
 		const { nodes, links } = this.pipeline.toGraphData(true);
 		this.#lastModelHash = this.pipeline.hashCurrentModel(nodes, links);
 		this.#links = links;
-		this.#place(nodes, links, false);
+		await this.#place(nodes, links, false);
 		for (const n of nodes) {
 			const kept = this.userPins.has(n.id);
 			n.fx = kept ? n.x : undefined;
@@ -305,8 +308,34 @@ export class SceneLayout {
 		return { ...this.options, ...this.mode.forces };
 	}
 
-	#place(nodes: FGNode[], links: FGLink[], damped: boolean): void {
+	async #place(nodes: FGNode[], links: FGLink[], damped: boolean): Promise<void> {
 		const grouped = this.#effective().grouped;
+		const elkSpec = this.mode.elkLayout;
+		if (elkSpec !== undefined) {
+			const result = await placeByElk({
+				kind: "elk",
+				algorithm: elkSpec.algorithm,
+				...(elkSpec.direction !== undefined ? { direction: elkSpec.direction } : {}),
+				nodes: nodes.map((n) => ({
+					id: n.id,
+					w: 2 * labelHalfWidth(n.name, n.isCluster),
+					h: 2 * chipTextHeight(n),
+					...(grouped && elkSpec.compound ? { group: groupKeyOf(n, this.options.groupBy) } : {}),
+				})),
+				edges: links
+					.filter((l) => this.pipeline.drawsLink(l))
+					.map((l) => ({
+						id: linkKey({ source: linkEndId(l.source), target: linkEndId(l.target), predicate: l.predicate }),
+						source: linkEndId(l.source),
+						target: linkEndId(l.target),
+					})),
+			});
+			const places = new Map(nodes.map((n, i) => [n.id, { x: result.places[2 * i] ?? 0, y: result.places[2 * i + 1] ?? 0 }]));
+			this.mode.setSolvedLayout(places, result.edgeRoutes);
+			placeAt(nodes, result.places);
+			return;
+		}
+		this.mode.setSolvedLayout(new Map());
 		const context = { grouped, groupBy: this.options.groupBy, anchors: this.#anchors, lanePlacement: (id: string) => this.mode.placeOf(id) };
 		placeAt(nodes, placeByForce(layoutInput(nodes, links, context, damped)));
 	}

@@ -117,4 +117,42 @@ describe("NodeDrag", () => {
 		expect(drag.pendingId, "the press isn't taken as a drag").toBeNull();
 		expect(calls.controls, "the camera's controls stay on").toBe(true);
 	});
+
+	it("drags associated nodes rigidly together, leaves unrelated nodes still, and persists pins for every moved node", () => {
+		const dropped: string[] = [];
+		const movedDeltas: Array<{ ids: string[]; dx: number; dy: number }> = [];
+		const { nodes, drag } = setup({
+			associated: () => [itemAt(nodes, 0), itemAt(nodes, 1)],
+			dropDataPin: (id) => {
+				dropped.push(id);
+			},
+			onDragMoved: (ids, dx, dy) => {
+				movedDeltas.push({ ids: [...ids].sort(), dx, dy });
+			},
+		});
+		drag.down(evt(0, 0));
+		drag.move(evt(20, 30)); // X moves +20,+30 → Y moves +20,+30; Z stays at (-3,8)
+		expect([itemAt(nodes, 0).fx, itemAt(nodes, 0).fy]).toEqual([30, 50]);
+		expect([itemAt(nodes, 1).fx, itemAt(nodes, 1).fy]).toEqual([25, 35]);
+		expect([itemAt(nodes, 2).fx, itemAt(nodes, 2).fy]).toEqual([-3, 8]);
+		expect(movedDeltas.at(-1)).toEqual({ ids: ["X", "Y"], dx: 20, dy: 30 });
+		drag.up();
+		expect([itemAt(nodes, 0).fx, itemAt(nodes, 1).fx, itemAt(nodes, 2).fx]).toEqual([30, 25, undefined]);
+		expect(dropped.sort()).toEqual(["X", "Y"]);
+	});
+
+	it("moves only the picked node when associated returns only that node (e.g. Shift-drag)", () => {
+		const dropped: string[] = [];
+		const { nodes, drag } = setup({
+			associated: (n, e) => (e.shiftKey ? [n] : nodes),
+			dropDataPin: (id) => {
+				dropped.push(id);
+			},
+		});
+		drag.down(evt(0, 0));
+		drag.move({ clientX: 20, clientY: 30, shiftKey: true } as PointerEvent);
+		expect([itemAt(nodes, 0).fx, itemAt(nodes, 1).fx, itemAt(nodes, 2).fx]).toEqual([30, 5, -3]);
+		drag.up();
+		expect(dropped).toEqual(["X"]);
+	});
 });

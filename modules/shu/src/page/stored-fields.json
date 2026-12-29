@@ -253,6 +253,15 @@
 			},
 			"propertiesOpen": {
 				"type": "boolean"
+			},
+			"groupsOpen": {
+				"type": "object",
+				"propertyNames": {
+					"type": "string"
+				},
+				"additionalProperties": {
+					"type": "boolean"
+				}
 			}
 		},
 		"required": [
@@ -261,7 +270,8 @@
 			"perTypeLimit",
 			"queries",
 			"classesOpen",
-			"propertiesOpen"
+			"propertiesOpen",
+			"groupsOpen"
 		]
 	},
 	"shu-graph-source": {
@@ -357,6 +367,10 @@
 					"force",
 					"td",
 					"lr",
+					"stress",
+					"radial",
+					"tree",
+					"box",
 					"gantt",
 					"calendar",
 					"sequence",

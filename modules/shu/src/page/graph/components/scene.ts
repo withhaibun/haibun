@@ -109,8 +109,11 @@ import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { GRAPH_EXPANSION_BLIP, GRAPH_FRAMING_BLIP, GRAPH_MORPH_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, drawnK, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { type ForceContext, layoutInput, placeAt, standAt } from "../derivations/force-layout.js";
-import { markHalfExtent } from "./node-shapes.js";
+import { connectedComponentOf } from "../derivations/connected-component.js";
+import { chipTextHeight, labelHalfWidth } from "../derivations/layout-forces.js";
 import { scaledExtent } from "../derivations/grouping.js";
+import type { TElkLayoutInput } from "../domains/layout.js";
+import { markHalfExtent } from "./node-shapes.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
 import { EnclosureController, type EnclosureThree, ENCLOSURE_FILL_OPACITY, ENCLOSURE_EDGE_OPACITY, type Obj3D } from "./enclosure.js";
 import { EVERY_FRAME, type NodeMark } from "../domains/graph-scene.js";
@@ -683,6 +686,17 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			commit: (n) => this.commitDrop(n),
 			selectedId: () => this.activeSubject,
 			dropDataPin: this.pointer.dropped,
+			associated: (node, e) => {
+				if (e.shiftKey) return [node];
+				const ids = connectedComponentOf(
+					node.id,
+					this.drawnLinks.map((l) => ({ source: linkEndId(l.source), target: linkEndId(l.target) })),
+				);
+				return [...ids].flatMap((id) => this.nodeMap.get(id) ?? []);
+			},
+			onDragMoved: (movedIds, dx, dy) => {
+				this.mode.translateSolvedRoutes(movedIds, dx, dy);
+			},
 		},
 		tweening: () => this.#parts.tween.running,
 		clicked: this.pointer.clicked,
@@ -879,7 +893,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const prevMode = this.modes[prev.viewType];
 		const viewChanged = mode !== prevMode;
 		if (viewChanged) {
-			this.#viewChange.choose(mode.reframe !== prevMode.reframe || mode.surface !== prevMode.surface ? mode.reframe : null);
+			this.userPins.clear();
+			this.#viewChange.choose(mode.reframe !== prevMode.reframe || mode.surface !== prevMode.surface ? mode.reframe : mode.fitMove);
 			this.#leavesView = true;
 			// A view built on ACTORS needs its actors: a hidden actor type leaves the exchange without a participant, so
 			// choosing the view reveals them, exactly as it settles the layout options it cannot honour.
@@ -1224,16 +1239,48 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.dispatchEvent(new CustomEvent<TGraphEdgeChosen>(GRAPH_SCENE_EVENT.EDGE_CHOSEN, { detail, bubbles: true, composed: true }));
 	}
 
-	/** Places the nodes in the scene's own layout, by the group anchors and the lane targets as they are now. z is assigned from data in
+	/** Places the nodes in the scene's own layout (ELK for structured views under ELK_MAX_NODES, d3-force-3d otherwise). z is assigned from data in
 	 *  toGraphData: the time axis in gantt, the recorded-time depth otherwise. */
 	private async placeNodes(nodes: FGNode[], links: FGLink[], damped: boolean, stands?: ReadonlyMap<string, XYZ>): Promise<() => void> {
-		const context: ForceContext = { grouped: this.groupingActive(), groupBy: this.groupBy, anchors: this.enclosureCtl.anchors, lanePlacement: (id) => this.mode.placeOf(id) };
-		const placing = this.#parts.layout.place(layoutInput(nodes, links, context, damped));
+		const activeMode = this.mode;
+		const elkSpec = activeMode.elkLayout;
+		const ELK_MAX_NODES = 1_500;
+		const useElk = elkSpec !== undefined && nodes.length <= ELK_MAX_NODES;
+		const grouped = this.groupingActive();
+		const context: ForceContext = { grouped, groupBy: this.groupBy, anchors: this.enclosureCtl.anchors, lanePlacement: (id) => activeMode.placeOf(id) };
+		const input = useElk
+			? ({
+					kind: "elk",
+					algorithm: elkSpec.algorithm,
+					...(elkSpec.direction !== undefined ? { direction: elkSpec.direction } : {}),
+					nodes: nodes.map((n) => ({
+						id: n.id,
+						w: 2 * labelHalfWidth(n.name, n.isCluster),
+						h: 2 * chipTextHeight(n),
+						...(grouped && elkSpec.compound ? { group: groupKeyOf(n, this.groupBy) } : {}),
+					})),
+					edges: links
+						.filter((l) => this.pipeline.drawsLink(l))
+						.map((l) => ({
+							id: linkKey({ source: linkEndId(l.source), target: linkEndId(l.target), predicate: l.predicate }),
+							source: linkEndId(l.source),
+							target: linkEndId(l.target),
+						})),
+					...(this.activeSubject !== null ? { rootId: this.activeSubject } : {}),
+				} satisfies TElkLayoutInput)
+			: layoutInput(nodes, links, context, damped);
+		const placing = this.#parts.layout.place(input);
 		const arranged = stands && standAt(nodes, stands);
-		const places = await placing;
+		const result = await placing;
 		return () => {
 			arranged?.();
-			placeAt(nodes, places);
+			if (useElk) {
+				const places = new Map(nodes.map((n, i) => [n.id, { x: result.places[2 * i] ?? 0, y: result.places[2 * i + 1] ?? 0 }]));
+				activeMode.setSolvedLayout(places, result.edgeRoutes);
+			} else {
+				activeMode.setSolvedLayout(new Map());
+			}
+			placeAt(nodes, result.places);
 		};
 	}
 
@@ -1490,7 +1537,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#parts.frame.add(
 			"enclosure-track",
 			() => {
-				if (this.drawsGroups() && this.#parts.engine.mode !== "frozen" && !this.pick.drag.dragging) this.enclosureCtl.updateEnclosureGeometry();
+				if (this.drawsGroups() && this.#parts.engine.mode !== "frozen") this.enclosureCtl.updateEnclosureGeometry();
 			},
 			8,
 		);

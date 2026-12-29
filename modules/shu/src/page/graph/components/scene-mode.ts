@@ -7,14 +7,14 @@
  * placed as it fed the scene, so what a lane view draws, how it is dragged and what it frames agree.
  */
 import { derivedOnce } from "../derivations/derived-once.js";
-import { layeredPositions, type LayeredDirection, LAYERED_MIN_FLOW_SPAN, LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
+import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
+import type { TEdgeBend } from "../domains/layout.js";
 import { GRAPH_LINK_CURVATURE } from "../derivations/offscreen-layout.js";
 import { freeRoute, laneRoute, rowRoute } from "../derivations/edge-route.js";
 import { ganttBarSpan } from "../derivations/gantt-layout.js";
 import { centredExtent, lanePlaneExtent } from "../derivations/grouping.js";
 import { linkKey } from "../derivations/model-hash.js";
 import { DEFAULT_SPINE_RELATIONS, spineLayout, spineLinkCurvature, spineLinkWidth, type TSpineModel, type TSpineRelations } from "../derivations/spine-layout.js";
-import { truncateLabel } from "../derivations/layout-forces.js";
 import { calendarOf, lifelinesOf, timelineOf, type TIntervalEdge, type TIntervalInput, type TIntervalModel, type TIntervalNode } from "../derivations/interval-model.js";
 import type { TDrawnSummary } from "../derivations/effort-forecast.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -23,7 +23,7 @@ import { presentationForType } from "../derivations/type-presentation.js";
 import type { NodeMark } from "../domains/graph-scene.js";
 import type { PresentContext } from "../derivations/node-presenters.js";
 import type { TScreenAxes } from "../machines/camera.js";
-import type { ISceneMode } from "../ports.js";
+import type { ISceneMode, TModeElkSpec } from "../ports.js";
 import type { TAxisLegend, TBarDrop, TModePlace, TSpatialSurfaceKind, TViewForces } from "../domains/scene-mode.js";
 import { VIEW, type ViewType, REFRAME, type ReframeMode, FRAME, type FrameMove, LANE_PLANE_X } from "../domains/views.js";
 import { markHalfExtent } from "./node-shapes.js";
@@ -63,6 +63,7 @@ class ForceMode implements ISceneMode {
 	readonly offersGrouping: boolean = true;
 	readonly surface: TSpatialSurfaceKind | undefined = undefined;
 	readonly offersProjection: boolean = false;
+	readonly elkLayout?: TModeElkSpec = undefined;
 	readonly forces: TViewForces = {};
 	readonly reframe: ReframeMode = REFRAME.front;
 	/** How much of the depth of the recorded time the mode draws. */
@@ -82,6 +83,12 @@ class ForceMode implements ISceneMode {
 	}
 	placeOf(_id: string): TModePlace | undefined {
 		return undefined;
+	}
+	setSolvedLayout(_places: ReadonlyMap<string, { x: number; y: number }>, _edgeRoutes?: Record<string, TEdgeBend[]>): void {
+		// Non-ELK modes do not store worker-solved node positions or routes.
+	}
+	translateSolvedRoutes(_movedIds: ReadonlySet<string>, _dx: number, _dy: number): void {
+		// Non-ELK modes route edges directly from live node positions.
 	}
 	depthOf(_id: string, recorded: number): number {
 		return recorded * this.depthShare;
@@ -134,29 +141,73 @@ abstract class StructuralMode extends ForceMode {
 	}
 }
 
-/** td and lr: a layered (Sugiyama) flow, whose ranks advance down y or along x. `layeredPositions` gives each visible node the {x, y} the
- *  force holds it at, computed again only where the visible nodes change. Grouping by type or role doesn't depend on the ranks, so it stays. */
-class LayeredMode extends StructuralMode {
+/** Interpolate z along a 2D polyline from `start.z` to `end.z` by cumulative arc length. */
+function liftPolyline(points: readonly TEdgeBend[], startZ: number, endZ: number): XYZ[] {
+	const lengths = [0];
+	for (let i = 1; i < points.length; i++) {
+		const [a, b] = [points[i - 1] as TEdgeBend, points[i] as TEdgeBend];
+		lengths.push((lengths[i - 1] ?? 0) + Math.hypot(b.x - a.x, b.y - a.y));
+	}
+	const total = lengths.at(-1) ?? 0;
+	return points.map((p, i) => ({ x: p.x, y: p.y, z: total === 0 ? startZ : startZ + ((endZ - startZ) * (lengths[i] ?? 0)) / total }));
+}
+
+/** Tolerance in world units for trusting a cached ELK edge route against live node centres (covers node box half-size). */
+const ROUTE_ENDPOINT_MARGIN = 120;
+
+/** An ELK-backed structural mode (top-down, left-right, stress, radial, tree, box). Positions and orthogonal/polyline
+ *  edge routes arrive asynchronously from the layout worker via `setSolvedLayout`. */
+export class ElkMode extends StructuralMode {
+	#places = new Map<string, { x: number; y: number }>();
+	#routes = new Map<string, { source: string; target: string; points: TEdgeBend[] }>();
+
 	constructor(
-		private readonly direction: LayeredDirection,
+		override readonly elkLayout: TModeElkSpec,
 		reads: TSceneReads,
 		structure: TStructureReads,
 	) {
 		super(reads, structure);
 	}
-	private readonly positions = derivedOnce((nodes: ReadonlyArray<TIntervalNode>): Map<string, { x: number; y: number }> => {
-		const named = nodes.map((n) => ({ id: n.id, label: truncateLabel(n.displayLabel ?? n.id) }));
-		const raw = layeredPositions(named, this.structure.edges(), this.direction);
-		// Stretch the rank axis up to LAYERED_MIN_FLOW_SPAN so the hierarchy clears the time-depth, but only upward: a DAG already taller
-		// than that keeps its natural spacing, and a wide left-right flow isn't blown up.
-		const flowOf = (p: { x: number; y: number }): number => (this.direction === "TB" ? p.y : p.x);
-		const flows = [...raw.values()].map(flowOf);
-		const extent = flows.length ? Math.max(...flows) - Math.min(...flows) : 0;
-		const scale = extent > 0 ? Math.max(1, LAYERED_MIN_FLOW_SPAN / extent) : 1;
-		return new Map([...raw].map(([id, p]) => [id, this.direction === "TB" ? { x: p.x, y: p.y * scale } : { x: p.x * scale, y: p.y }]));
-	});
+
 	override placeOf(id: string): TModePlace | undefined {
-		return this.positions(this.structure.nodes()).get(id);
+		return this.#places.get(id);
+	}
+
+	override setSolvedLayout(places: ReadonlyMap<string, { x: number; y: number }>, edgeRoutes?: Record<string, TEdgeBend[]>): void {
+		this.#places = new Map(places);
+		this.#routes = new Map();
+		if (edgeRoutes === undefined) return;
+		for (const edge of this.structure.edges()) {
+			const key = linkKey({ source: edge.from, target: edge.to, predicate: edge.predicate });
+			const points = edgeRoutes[key];
+			if (points !== undefined && points.length >= 2) this.#routes.set(key, { source: edge.from, target: edge.to, points });
+		}
+	}
+
+	override translateSolvedRoutes(movedIds: ReadonlySet<string>, dx: number, dy: number): void {
+		if (dx === 0 && dy === 0) return;
+		for (const [key, entry] of this.#routes) {
+			const srcMoved = movedIds.has(entry.source);
+			const dstMoved = movedIds.has(entry.target);
+			if (srcMoved && dstMoved) entry.points = entry.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+			else if (srcMoved || dstMoved) this.#routes.delete(key);
+		}
+	}
+
+	override routeOf(link: FGLink, start: XYZ, end: XYZ, nodeOf: (end: string | FGNode) => FGNode): TEdgeRoute {
+		const key = linkKey({ source: linkEndId(link.source), target: linkEndId(link.target), predicate: link.predicate });
+		const entry = this.#routes.get(key);
+		if (entry !== undefined && entry.points.length >= 2) {
+			const first = entry.points[0] as TEdgeBend;
+			const last = entry.points.at(-1) as TEdgeBend;
+			const closeStart = Math.hypot(first.x - start.x, first.y - start.y) <= ROUTE_ENDPOINT_MARGIN;
+			const closeEnd = Math.hypot(last.x - end.x, last.y - end.y) <= ROUTE_ENDPOINT_MARGIN;
+			if (closeStart && closeEnd) {
+				const lifted = liftPolyline(entry.points, start.z, end.z);
+				return { start: lifted[0] as XYZ, end: lifted.at(-1) as XYZ, shape: { kind: "elbow", corners: lifted.slice(1, -1) }, arrowAt: 1 };
+			}
+		}
+		return super.routeOf(link, start, end, nodeOf);
 	}
 }
 
@@ -339,8 +390,12 @@ class GlobeMode extends MapMode {
  *  reads the scene's current interval model and visible records. */
 export const sceneModes = (reads: TSceneReads, structure: TStructureReads): Readonly<Record<ViewType, ISceneMode>> => ({
 	[VIEW.force]: new ForceMode(reads),
-	[VIEW.td]: new LayeredMode("TB", reads, structure),
-	[VIEW.lr]: new LayeredMode("LR", reads, structure),
+	[VIEW.td]: new ElkMode({ algorithm: "layered", direction: "DOWN", compound: true }, reads, structure),
+	[VIEW.lr]: new ElkMode({ algorithm: "layered", direction: "RIGHT", compound: true }, reads, structure),
+	[VIEW.stress]: new ElkMode({ algorithm: "stress", compound: false }, reads, structure),
+	[VIEW.radial]: new ElkMode({ algorithm: "radial", compound: false }, reads, structure),
+	[VIEW.tree]: new ElkMode({ algorithm: "mrtree", direction: "DOWN", compound: true }, reads, structure),
+	[VIEW.box]: new ElkMode({ algorithm: "box", compound: true }, reads, structure),
 	[VIEW.gantt]: new TimelineMode(reads),
 	[VIEW.calendar]: new CalendarMode(reads),
 	[VIEW.sequence]: new LifelinesMode(reads),

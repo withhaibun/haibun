@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { placeByElk } from "./elk-layout.js";
+import type { TElkAlgorithm, TElkLayoutInput } from "../domains/layout.js";
+
+const NODES = [
+	{ id: "a", w: 40, h: 16 },
+	{ id: "b", w: 40, h: 16 },
+	{ id: "c", w: 40, h: 16 },
+	{ id: "d", w: 40, h: 16 },
+];
+const EDGES = [
+	{ id: "a->b", source: "a", target: "b" },
+	{ id: "a->c", source: "a", target: "c" },
+	{ id: "b->d", source: "b", target: "d" },
+	{ id: "c->d", source: "c", target: "d" },
+];
+
+const posOf = (input: TElkLayoutInput, places: Float64Array): Map<string, { x: number; y: number }> =>
+	new Map(input.nodes.map((n, i) => [n.id, { x: places[2 * i] ?? Number.NaN, y: places[2 * i + 1] ?? Number.NaN }]));
+
+describe("placeByElk", () => {
+	it("returns an empty array for an empty graph", async () => {
+		const res = await placeByElk({ kind: "elk", algorithm: "layered", direction: "DOWN", nodes: [], edges: [] });
+		expect(res.places.length).toBe(0);
+	});
+
+	it("orders directed layered flows along DOWN (+y) and RIGHT (+x) and returns routed edge polylines", async () => {
+		const downInput: TElkLayoutInput = { kind: "elk", algorithm: "layered", direction: "DOWN", nodes: NODES, edges: EDGES };
+		const down = await placeByElk(downInput);
+		const dp = posOf(downInput, down.places);
+		expect(dp.get("a")?.y).toBeLessThan(dp.get("b")?.y ?? Number.NEGATIVE_INFINITY);
+		expect(dp.get("b")?.y).toBeLessThan(dp.get("d")?.y ?? Number.NEGATIVE_INFINITY);
+		expect((down.edgeRoutes?.["a->b"] ?? []).length).toBeGreaterThanOrEqual(2);
+
+		const rightInput: TElkLayoutInput = { kind: "elk", algorithm: "layered", direction: "RIGHT", nodes: NODES, edges: EDGES };
+		const right = await placeByElk(rightInput);
+		const rp = posOf(rightInput, right.places);
+		expect(rp.get("a")?.x).toBeLessThan(rp.get("b")?.x ?? Number.NEGATIVE_INFINITY);
+		expect(rp.get("b")?.x).toBeLessThan(rp.get("d")?.x ?? Number.NEGATIVE_INFINITY);
+		expect((right.edgeRoutes?.["a->b"] ?? []).length).toBeGreaterThanOrEqual(2);
+	});
+
+	it("wraps grouped nodes into non-overlapping compound containers while routing cross-group edges", async () => {
+		const input: TElkLayoutInput = {
+			kind: "elk",
+			algorithm: "layered",
+			direction: "RIGHT",
+			nodes: [
+				{ id: "p1", w: 40, h: 16, group: "g1" },
+				{ id: "p2", w: 40, h: 16, group: "g1" },
+				{ id: "q1", w: 40, h: 16, group: "g2" },
+				{ id: "q2", w: 40, h: 16, group: "g2" },
+			],
+			edges: [
+				{ id: "p1->p2", source: "p1", target: "p2" },
+				{ id: "p2->q1", source: "p2", target: "q1" },
+				{ id: "q1->q2", source: "q1", target: "q2" },
+			],
+		};
+		const res = await placeByElk(input);
+		const p = posOf(input, res.places);
+		const g1xs = [p.get("p1")?.x ?? 0, p.get("p2")?.x ?? 0];
+		const g2xs = [p.get("q1")?.x ?? 0, p.get("q2")?.x ?? 0];
+		expect(Math.max(...g1xs)).toBeLessThan(Math.min(...g2xs));
+		expect((res.edgeRoutes?.["p2->q1"] ?? []).length).toBeGreaterThanOrEqual(2);
+	});
+
+	it.each<TElkAlgorithm>(["stress", "radial", "mrtree", "box"])("places all nodes with finite coordinates and spread for %s", async (algorithm) => {
+		const input: TElkLayoutInput = { kind: "elk", algorithm, direction: algorithm === "mrtree" ? "DOWN" : undefined, nodes: NODES, edges: EDGES, rootId: "a" };
+		const res = await placeByElk(input);
+		expect(res.places.length).toBe(2 * NODES.length);
+		const pts = [...posOf(input, res.places).values()];
+		for (const pt of pts) {
+			expect(Number.isFinite(pt.x)).toBe(true);
+			expect(Number.isFinite(pt.y)).toBe(true);
+		}
+		const spanX = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
+		const spanY = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
+		expect(Math.max(spanX, spanY)).toBeGreaterThan(10);
+	});
+});

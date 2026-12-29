@@ -9,7 +9,7 @@ import type { Vec3 } from "./components/enclosure.js";
 import type { TIntervalInput, TIntervalModel } from "./derivations/interval-model.js";
 import type { NodeMark } from "./domains/graph-scene.js";
 import type { FGLink, FGNode, TEdgeRoute, TExtent, XYZ } from "./domains/graph-types.js";
-import type { TLayoutInput, TPlaces } from "./domains/layout.js";
+import type { TEdgeBend, TElkAlgorithm, TElkDirection, TLayoutInput, TLayoutResult } from "./domains/layout.js";
 import type { TAxisLegend, TBarDrop, TModePlace, TSpatialSurfaceKind, TViewForces } from "./domains/scene-mode.js";
 import type { FrameMove, ReframeMode } from "./domains/views.js";
 import type { TScreenAxes } from "./machines/camera.js";
@@ -26,9 +26,12 @@ export type TGraphRenderer = {
 	rebuildNodes(): void;
 };
 
-/** Where the nodes go: returns the x and y of each node of `input`, which hands its arrays over. */
+/** What a layout mode declares when it runs through ELK in the layout worker. */
+export type TModeElkSpec = { readonly algorithm: TElkAlgorithm; readonly direction?: TElkDirection; readonly compound: boolean };
+
+/** Where the nodes go: returns the x and y of each node of `input`, plus optional routed edge polylines. */
 export interface IGraphLayout {
-	place(input: TLayoutInput): Promise<TPlaces>;
+	place(input: TLayoutInput): Promise<TLayoutResult>;
 	/** Ends a placement that is computed now, whose result is never returned. */
 	dispose(): void;
 }
@@ -66,6 +69,12 @@ export interface ISceneMode {
 	backdropCorners(): readonly XYZ[];
 	/** Whether a fit takes in node `id`. The map and the globe leave out a record without a place on them, which stands beside the world and which their reading links to. */
 	frames(id: string): boolean;
+	/** ELK algorithm specification when this mode solves positions and edge routes via ELK; undefined otherwise. */
+	readonly elkLayout?: TModeElkSpec;
+	/** Store node positions and optional routed edge polylines produced by an async worker solve. */
+	setSolvedLayout(places: ReadonlyMap<string, { x: number; y: number }>, edgeRoutes?: Record<string, TEdgeBend[]>): void;
+	/** Translate cached edge routes whose endpoints both moved by `(dx, dy)`; drop routes where only one endpoint moved so they fall back to curved links. */
+	translateSolvedRoutes(movedIds: ReadonlySet<string>, dx: number, dy: number): void;
 	/** Returns the place the mode gives node `id`, which the force holds it at, and undefined where the force places it. */
 	placeOf(id: string): TModePlace | undefined;
 	/** Returns the z of node `id`, whose depth by the reader's basis is `recorded`. */

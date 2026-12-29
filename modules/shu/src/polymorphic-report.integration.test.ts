@@ -347,11 +347,11 @@ describe("a report carries actuality and the site's declarations, and doesn't ca
 	});
 
 	// A report is the file a reader opens: the page's bundles, the record of actuality it reports held, and what its views showed.
-	// The bounds are the measurement of 2026-12-11 with 15% and 13% headroom: the report of two proofing tasks opened on the graph
-	// view is 2,080,698 bytes of file, of which the hydration element it carries is 886,882 and the rest is built code, which
-	// moves with any change to the page, and is why the file's headroom is wider than a read's. Neither states a shared document:
-	// each vocabulary rides once inside the bundle, and the suite above counts the bundles it embeds.
-	const REPORT_BOUND = { bytes: 2_400_000, repeats: 0 };
+	// The file bound reflects the 2026-12-29 measurement of ~2,921,031 bytes with the ELK layout worker inlined into
+	// `shu-report-graph-bundle.js` (~15% headroom; bundle splitting is deferred). The carried actuality bound is unchanged at
+	// 1,000,000 bytes. Neither states a shared document: each vocabulary rides once inside the bundle, and the suite above counts
+	// the bundles it embeds.
+	const REPORT_BOUND = { bytes: 3_400_000, repeats: 0 };
 	const REPORT_ACTUALITY_BOUND = { bytes: 1_000_000, repeats: 0 };
 
 	it("states its bytes and the shared documents its carried actuality repeats, within its bound", async () => {

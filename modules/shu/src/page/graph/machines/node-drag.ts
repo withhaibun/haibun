@@ -1,20 +1,20 @@
 // The node-drag state machine, lifted out of the polymorphic view component so its geometry + pin behaviour is unit-tested with
-// stubs, without a GPU, a raycaster or a rendered scene. The flake it replaces was ENTIRELY in picking a pixel out of an
-// occluded WebGL scene, never in this logic, which is pure number-shuffling once a node is picked. The component owns the
-// DOM events + the THREE projection; this owns the state transitions: a press that stays put is a click; one that crosses
-// the threshold pins the whole layout and drags a node; release leaves that node pinned while freeing the rest.
+// stubs, without a GPU, a raycaster or a rendered scene. A press that stays put is a click; one that crosses the threshold pins
+// the layout and drags the picked node together with its associated nodes (e.g. its connected component) rigidly; release leaves
+// every moved node pinned while freeing the rest.
 import { isPlaced, type XYZ } from "../domains/graph-types.js";
 import type { FGNode } from "../domains/graph-types.js";
 import { DRAG_THRESHOLD_PX } from "../../../domains/elements.js";
 
 /** The interfaces the drag needs from its host: the pick + projection (THREE-backed in the component, stubbed in tests), the
- *  node set, the engine hold/freeze, the camera-controls toggle, and the gantt reschedule hooks. A `plane` is opaque here:
- *  the component derives the camera-facing plane through the node; this only holds it and passes it back to `planeHit`. */
+ *  node set, the engine hold/freeze, the camera-controls toggle, optional associated-node resolver, and the gantt reschedule hooks. */
 export type NodeDragDeps = {
 	pick: (e: PointerEvent) => FGNode | undefined; // press-time pick against the resting footprint
 	makePlane: (node: FGNode) => unknown; // the camera-facing plane through the node, fixed at press time
 	planeHit: (e: PointerEvent, plane: unknown) => XYZ | null; // where the pointer ray crosses that plane
 	nodes: () => Iterable<FGNode>;
+	associated?: (node: FGNode, e: PointerEvent) => Iterable<FGNode>; // extra nodes dragged rigidly alongside the picked node
+	onDragMoved?: (movedIds: ReadonlySet<string>, dx: number, dy: number) => void; // called on each move delta for route/enclosure sync
 	hold: () => void; // engine: apply the pins each tick, keep links tracking
 	freeze: () => void; // engine: rest
 	setControlsEnabled: (on: boolean) => void; // camera controls off during a press so it never pans
@@ -23,15 +23,17 @@ export type NodeDragDeps = {
 	clearGhost: () => void;
 	commit: (node: FGNode) => void; // gantt: rewrite the dragged bar's scheduled time
 	selectedId: () => string | null; // the selected node stays pinned while selected
-	dropDataPin: (id: string) => void; // the dragged node becomes a PERSISTENT pin, out of the transient data-feed set
+	dropDataPin: (id: string) => void; // each dragged node becomes a PERSISTENT pin, out of the transient data-feed set
 };
+
+type TMember = { node: FGNode; dx: number; dy: number };
 
 export class NodeDrag {
 	private pendingState?: { node: FGNode; plane: unknown; off: XYZ; downX: number; downY: number };
-	private activeState?: { node: FGNode; plane: unknown; off: XYZ };
+	private activeState?: { node: FGNode; plane: unknown; off: XYZ; members: TMember[]; memberIds: Set<string>; lastPos: { x: number; y: number } };
 	constructor(private readonly d: NodeDragDeps) {}
 
-	/** The press crossed the threshold: the layout is held and a node follows the pointer. */
+	/** The press crossed the threshold: the layout is held and a node (with its associated set) follows the pointer. */
 	get dragging(): boolean {
 		return !!this.activeState;
 	}
@@ -63,13 +65,25 @@ export class NodeDrag {
 		if (!this.activeState) {
 			const p = this.pendingState;
 			if (!p || Math.hypot(e.clientX - p.downX, e.clientY - p.downY) <= DRAG_THRESHOLD_PX) return; // still a potential click
-			// Threshold crossed → promote to a real drag: NOW pin every node and hold the engine so the other nodes don't move.
+			const root = p.node;
+			const rootX = root.x ?? 0;
+			const rootY = root.y ?? 0;
+			const memberIds = new Set<string>([root.id]);
+			const members: TMember[] = [{ node: root, dx: 0, dy: 0 }];
+			if (!this.d.dragReschedules() && this.d.associated !== undefined) {
+				for (const other of this.d.associated(root, e)) {
+					if (memberIds.has(other.id) || !isPlaced(other)) continue;
+					memberIds.add(other.id);
+					members.push({ node: other, dx: other.x - rootX, dy: other.y - rootY });
+				}
+			}
+			// Threshold crossed → promote to a real drag: NOW pin every node and hold the engine so non-dragged nodes don't move.
 			for (const n of this.d.nodes()) {
 				n.fx = n.x;
 				n.fy = n.y;
 			}
 			this.d.hold();
-			this.activeState = { node: p.node, plane: p.plane, off: p.off };
+			this.activeState = { node: root, plane: p.plane, off: p.off, members, memberIds, lastPos: { x: rootX, y: rootY } };
 			this.pendingState = undefined;
 		}
 		const hit = this.d.planeHit(e, this.activeState.plane);
@@ -79,8 +93,16 @@ export class NodeDrag {
 			n.z = hit.z + this.activeState.off.z; // gantt: z IS time, set z directly so the bar follows live (the 2D simulation leaves z alone)
 			this.d.updateGhost(n);
 		} else {
-			n.fx = hit.x + this.activeState.off.x;
-			n.fy = hit.y + this.activeState.off.y; // z stays put: it is the recorded-time depth, not a position the user moves
+			const nx = hit.x + this.activeState.off.x;
+			const ny = hit.y + this.activeState.off.y; // z stays put: it is the recorded-time depth, not a position the user moves
+			const stepDx = nx - this.activeState.lastPos.x;
+			const stepDy = ny - this.activeState.lastPos.y;
+			this.activeState.lastPos = { x: nx, y: ny };
+			for (const m of this.activeState.members) {
+				m.node.fx = nx + m.dx;
+				m.node.fy = ny + m.dy;
+			}
+			this.d.onDragMoved?.(this.activeState.memberIds, stepDx, stepDy);
 		}
 	}
 
@@ -92,13 +114,14 @@ export class NodeDrag {
 			return;
 		}
 		if (!this.activeState) return;
-		const dragged = this.activeState.node;
+		const { node: dragged, members } = this.activeState;
+		const kept = new Set(members.map((m) => m.node));
 		for (const n of this.d.nodes()) {
-			if (n === dragged || n.id === this.d.selectedId()) continue; // the dragged pin persists; the selected node stays pinned while selected
+			if (kept.has(n) || n.id === this.d.selectedId()) continue; // moved pins persist; the selected node stays pinned while selected
 			n.fx = undefined;
 			n.fy = undefined;
 		}
-		this.d.dropDataPin(dragged.id); // the dragged node is now a persistent pin: the next engine-stop release can't clobber it
+		for (const m of members) this.d.dropDataPin(m.node.id); // every moved node is now a persistent pin
 		this.d.freeze();
 		this.d.setControlsEnabled(true);
 		this.activeState = undefined;

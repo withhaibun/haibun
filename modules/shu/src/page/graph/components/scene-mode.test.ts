@@ -4,7 +4,7 @@ import { mapBackdrop } from "./map-surface.js";
 import { ganttScale } from "../derivations/gantt-layout.js";
 import { describe, it, expect, vi } from "vitest";
 import { LayoutTween } from "../machines/layout-tween.js";
-import { sceneModes, DEFAULT_LINK_WIDTH, type TSceneReads, type TStructureReads } from "./scene-mode.js";
+import { ElkMode, sceneModes, DEFAULT_LINK_WIDTH, type TSceneReads, type TStructureReads } from "./scene-mode.js";
 import { applyQuaternion, DEFAULT_GLOBE_RADIUS, latLonToSphere } from "../derivations/globe-projection.js";
 import { globeBackdrop, resolveGlobePlacement } from "./globe-surface.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -37,7 +37,7 @@ const model = (over: Partial<TIntervalModel> = {}): TIntervalModel => ({
 	...over,
 });
 
-const FREE: ViewType[] = [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine];
+const FREE: ViewType[] = [VIEW.force, VIEW.td, VIEW.lr, VIEW.stress, VIEW.radial, VIEW.tree, VIEW.box, VIEW.spine];
 const LANES: ViewType[] = [VIEW.gantt, VIEW.calendar, VIEW.sequence];
 const RECORD_PLACED: ViewType[] = [...LANES, VIEW.map, VIEW.globe];
 
@@ -231,7 +231,40 @@ describe("the depth and the edges of a free view", () => {
 
 	it("draws a part of the recorded depth in the views that read a structure, and all of it in the force view", () => {
 		expect(all[VIEW.force].depthOf("s0", 100)).toBe(100);
-		for (const v of [VIEW.td, VIEW.lr, VIEW.spine]) expect(all[v].depthOf("s0", 100)).toBe(100 * LAYERED_Z_FACTOR);
+		for (const v of [VIEW.td, VIEW.lr, VIEW.stress, VIEW.radial, VIEW.tree, VIEW.box, VIEW.spine]) expect(all[v].depthOf("s0", 100)).toBe(100 * LAYERED_Z_FACTOR);
+	});
+
+	it("returns ELK elbow routes from solved layout and translates or invalidates them on drag", () => {
+		const elkMode = all[VIEW.lr] as ElkMode;
+		const edge = { source: "s0", target: "s1", predicate: "next" };
+		const lrModes = sceneModes(
+			{ intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }) },
+			{ nodes: () => [], edges: () => [{ from: "s0", to: "s1", predicate: "next" }] },
+		);
+		const mode = lrModes[VIEW.lr] as ElkMode;
+		mode.setSolvedLayout(
+			new Map([
+				["s0", { x: 0, y: 0 }],
+				["s1", { x: 100, y: 0 }],
+			]),
+			{
+				"s0\0next\0s1": [
+					{ x: 0, y: 0 },
+					{ x: 50, y: 0 },
+					{ x: 50, y: 20 },
+					{ x: 100, y: 20 },
+				],
+			},
+		);
+		expect(elkMode).toBeInstanceOf(ElkMode);
+		const route = mode.routeOf(edge, { x: 0, y: 0, z: 0 }, { x: 100, y: 20, z: 10 }, nowhere);
+		expect(route.shape.kind).toBe("elbow");
+		mode.translateSolvedRoutes(new Set(["s0", "s1"]), 10, 5);
+		const moved = mode.routeOf(edge, { x: 10, y: 5, z: 0 }, { x: 110, y: 25, z: 10 }, nowhere);
+		expect(moved.start).toEqual({ x: 10, y: 5, z: 0 });
+		mode.translateSolvedRoutes(new Set(["s0"]), 10, 0);
+		const detached = mode.routeOf(edge, { x: 20, y: 5, z: 0 }, { x: 110, y: 25, z: 10 }, nowhere);
+		expect(detached.shape.kind).not.toBe("elbow");
 	});
 
 	it("draws every edge alike, and in the spine a trunk wider and straighter than a branch, and a branch than a cross link", () => {

@@ -331,7 +331,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(workingSetOf("Email"), "a type that declares no status has no working set").toBeUndefined();
 	});
 
-	it("draws what the tasks gantt scene opens on: each task on its own row under the heading of the task it is part of, and an undated record in the section of its group", () => {
+	it("draws what the tasks gantt scene opens on: each task on its own row under the heading of the task it is part of, and an undated record in the section of its group", async () => {
 		const partOf = "isPartOf";
 		declareSpec({
 			...ganttSite,
@@ -356,7 +356,12 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		];
 		const layout = new SceneLayout({ ...FORCE_LAYOUT, ...view, containerRels: catalog().containerEdges });
 		const bake = "Bake the rye bread";
-		layout.feed([...task(bake, "06"), ...task("Mill the rye flour", "07", bake), ...task("Mix the rye dough", "09", bake), quad("A note", LinkRelations.CONTENT.rel, "text")]);
+		await layout.feed([
+			...task(bake, "06"),
+			...task("Mill the rye flour", "07", bake),
+			...task("Mix the rye dough", "09", bake),
+			quad("A note", LinkRelations.CONTENT.rel, "text"),
+		]);
 		const sections = layout.ruler?.sections ?? [];
 		expect(sections.map(({ title }) => title)).toContain(bake);
 		const rowOf = new Map(layout.nodes.map((n) => [n.id, n.y]));
