@@ -318,7 +318,7 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 	// delegation, and provenance edges, left-to-right from root to holder, pruned to linked records.
 	[BUILT_IN_SCENE.authority]: {
 		viewType: VIEW.lr,
-		among: () => true,
+		among: (label) => catalog().type(label)?.declared.instrumentation !== true,
 		seeds: [[{ relation: LinkRelations.ALLOWED_ACTION }], [{ relation: LinkRelations.INVOCATION_TARGET }]],
 		reach: { out: (_edge, rel) => rel !== undefined && AUTHORITY_REACH.some((reached) => isSubPropertyOf(rel, reached)) },
 		state: (types) => ({

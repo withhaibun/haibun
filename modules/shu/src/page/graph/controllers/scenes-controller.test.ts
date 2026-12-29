@@ -433,7 +433,8 @@ describe("the proof scene every deployment whose records conform to tests has", 
 
 describe("the authority scene every deployment with authority or assertion records has", () => {
 	const authoritySite = {
-		types: ["Grant", "Assertion", "Principal", "Credential", "Passkey", "Email", "Note"],
+		types: ["Grant", "Assertion", "Principal", "Credential", "Passkey", "SeqPath", "Email", "Note"],
+		instrumentationTypes: ["SeqPath"],
 		configurationTypes: ["Grant"],
 		rels: {
 			Grant: {
@@ -445,6 +446,7 @@ describe("the authority scene every deployment with authority or assertion recor
 				parentGrant: LinkRelations.IN_REPLY_TO.rel,
 			},
 			Assertion: { allowedAction: LinkRelations.ALLOWED_ACTION.rel, credential: LinkRelations.USED.rel, controller: LinkRelations.ATTRIBUTED_TO.rel },
+			SeqPath: { allowedAction: LinkRelations.ALLOWED_ACTION.rel },
 			Email: { subject: "name" },
 			Note: { content: "content" },
 		},
@@ -468,7 +470,7 @@ describe("the authority scene every deployment with authority or assertion recor
 		expect(scene).toBeDefined();
 		expect(scene?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]).toEqual({ viewType: "lr", nodeLabels: true, edgeLabels: true, prune: true, grouped: true, groupBy: "role" });
 		expect(scene?.state[SHU_TAG.GRAPH_FILTER]).toEqual({
-			overrides: { Assertion: true, Credential: true, Email: false, Grant: true, Note: false, Passkey: true, Principal: true },
+			overrides: { Assertion: true, Credential: true, Email: false, Grant: true, Note: false, Passkey: true, Principal: true, SeqPath: false },
 			perTypeLimit: SCENE_PER_TYPE_LIMIT,
 		});
 	});
