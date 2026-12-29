@@ -78,6 +78,15 @@ describe("compactChipGeometry", () => {
 		expect(g.border.w).toBeGreaterThan(g.body.w);
 		expect(glowOf(g.body).h).toBe(glowOf(g.body).w);
 	});
+
+	it("stays centred and keeps square height while widening for multi-letter initials", () => {
+		const narrow = compactChipGeometry(FONT, 4);
+		const wide = compactChipGeometry(FONT, 20);
+		expect(narrow.body).toMatchObject({ x: 0, y: 0, w: narrow.body.h });
+		expect(wide.body).toMatchObject({ x: 0, y: 0, h: narrow.body.h });
+		expect(wide.body.w).toBeGreaterThan(narrow.body.w);
+		expect(wide.body.w).toBeGreaterThan(20);
+	});
 });
 
 describe("lozengeGeometry", () => {

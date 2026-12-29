@@ -91,4 +91,15 @@ describe("placeByElk", () => {
 		const radial = await placeByElk({ kind: "elk", algorithm: "radial", nodes: NODES, edges: EDGES, rootId: "a", radialCompaction: "RADIAL_COMPACTION" });
 		expect(radial.places.length).toBe(2 * NODES.length);
 	});
+
+	it.each<TElkAlgorithm>(["radial", "mrtree"])("places cyclic and diamond graphs without throwing on %s", async (algorithm) => {
+		const cyclicEdges = [...EDGES, { id: "d->a", source: "d", target: "a" }, { id: "b->c", source: "b", target: "c" }];
+		const input: TElkLayoutInput = { kind: "elk", algorithm, direction: algorithm === "mrtree" ? "DOWN" : undefined, nodes: NODES, edges: cyclicEdges, rootId: "a" };
+		const res = await placeByElk(input);
+		expect(res.places.length).toBe(2 * NODES.length);
+		for (const pt of posOf(input, res.places).values()) {
+			expect(Number.isFinite(pt.x)).toBe(true);
+			expect(Number.isFinite(pt.y)).toBe(true);
+		}
+	});
 });

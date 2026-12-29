@@ -62,8 +62,22 @@ export type TElkLayoutInput = {
 /** Floor for the rank-axis span so shallow directed flows clear compressed time depth. */
 export const LAYERED_MIN_FLOW_SPAN = 120;
 
+/** Thrown when an in-flight layout request is cancelled because a newer request replaced it or the worker was disposed. */
+export class SupersededLayoutError extends Error {
+	constructor() {
+		super("layout superseded by a newer request");
+		this.name = "SupersededLayoutError";
+	}
+}
+
+/** Whether `cause` is a cancelled layout superseded by a newer request. */
+export const isSupersededLayout = (cause: unknown): boolean => cause instanceof SupersededLayoutError;
+
 /** Any layout placement request handled by the layout worker. */
 export type TLayoutInput = TForceLayoutInput | TElkLayoutInput;
+
+/** Message posted back by the layout worker. */
+export type TLayoutWorkerResponse = { ok: true; result: TLayoutResult } | { ok: false; error: string };
 
 /** The x and y of each node, by its index. */
 export type TPlaces = TNumbers;

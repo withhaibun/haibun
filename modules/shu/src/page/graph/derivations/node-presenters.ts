@@ -82,10 +82,42 @@ const recordMarkOf = (n: SceneNode): TEventMarkerStyle | undefined => {
 	return taskStateMark(taskStatesOf(n))?.style ?? (status === undefined ? undefined : ACTION_STATUS_MARKS[status]);
 };
 
-/** A node's label: its name, after the symbol of its record's mark where it has one. */
+/** Formats raw identifiers and identity metadata into compact, readable chip text without altering ordinary record titles. */
+export function readableNodeName(n: SceneNode): string {
+	let text = n.name;
+	if (text.startsWith("did:key:") && text.length > 24 && !text.includes(" ")) {
+		text = `${text.slice(0, 16)}…${text.slice(-6)}`;
+	} else if (text.startsWith("urn:zcap:root:")) {
+		const raw = text.slice("urn:zcap:root:".length);
+		let decoded = raw;
+		try {
+			decoded = decodeURIComponent(raw);
+		} catch {
+			// Keep the raw suffix when percent-encoding is malformed.
+		}
+		text = `root · ${decoded.replace(/^https?:\/\//, "")}`;
+	}
+	const email = n.properties?.email;
+	if (typeof email === "string" && email.includes("@") && !text.includes(email)) {
+		text = `${text} <${email}>`;
+	}
+	const kind = n.properties?.kind;
+	if (n.name.startsWith("did:") && typeof kind === "string" && kind.length > 0) {
+		const shortKind = kind.includes(":") ? kind.slice(kind.indexOf(":") + 1) : kind;
+		if (shortKind.length > 0 && !text.includes(shortKind)) text = `${text} · ${shortKind}`;
+	}
+	const revoked = n.properties?.[LinkRelations.REVOKED.rel];
+	if (revoked !== undefined && revoked !== null && revoked !== false && revoked !== "") {
+		text = `${text} [revoked]`;
+	}
+	return text;
+}
+
+/** A node's label: its readable name, after the symbol of its record's mark where it has one. */
 export const labelOf = (n: SceneNode): string => {
 	const mark = recordMarkOf(n);
-	return mark === undefined ? n.name : `${mark.symbol.glyph} ${n.name}`;
+	const name = readableNodeName(n);
+	return mark === undefined ? name : `${mark.symbol.glyph} ${name}`;
 };
 
 /** A node's colour: its record's mark colour, else of the outcome its record states as a step's status, else its type's colour. The

@@ -6,7 +6,7 @@
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { type TCatalogSpec, declareSpec } from "../../../test/catalog-fixture.js";
 import { beforeEach, describe, it, expect } from "vitest";
-import { EARL_TEST_CRITERION } from "@haibun/core/lib/domains/vocabularies.js";
+import { EARL_TEST_CRITERION, PROV_AGENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { catalog } from "../../controllers/catalog-controller.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
@@ -438,9 +438,10 @@ describe("the proof scene every deployment whose records conform to tests has", 
 
 describe("the authority scene every deployment with authority or assertion records has", () => {
 	const authoritySite = {
-		types: ["Grant", "Assertion", "Principal", "Credential", "Passkey", "SeqPath", "Email", "Note"],
+		types: ["Grant", "Assertion", "Principal", "Credential", "Passkey", "DIDDocument", "Person", "Actor", "Anchor", "Proof", "SeqPath", "Email", "Note"],
 		instrumentationTypes: ["SeqPath"],
 		configurationTypes: ["Grant"],
+		subClassOf: { Person: [PROV_AGENT] },
 		rels: {
 			Grant: {
 				allowedAction: LinkRelations.ALLOWED_ACTION.rel,
@@ -451,6 +452,11 @@ describe("the authority scene every deployment with authority or assertion recor
 				parentGrant: LinkRelations.IN_REPLY_TO.rel,
 			},
 			Assertion: { allowedAction: LinkRelations.ALLOWED_ACTION.rel, credential: LinkRelations.USED.rel, controller: LinkRelations.ATTRIBUTED_TO.rel },
+			DIDDocument: { controller: LinkRelations.CONTROLLER.rel },
+			Person: { name: LinkRelations.NAME.rel, email: LinkRelations.IDENTIFIER.rel },
+			Actor: { verifiedDid: LinkRelations.SAME_AS.rel },
+			Anchor: { accredits: LinkRelations.TO_ACTOR.rel },
+			Proof: { wasAttributedTo: LinkRelations.WAS_ATTRIBUTED_TO.rel },
 			SeqPath: { allowedAction: LinkRelations.ALLOWED_ACTION.rel },
 			Email: { subject: "name" },
 			Note: { content: "content" },
@@ -458,15 +464,19 @@ describe("the authority scene every deployment with authority or assertion recor
 		edgeRanges: {
 			Grant: { controller: ["Principal"], delegator: ["Principal"], grantedBy: ["Credential"], parentGrant: ["Grant"] },
 			Assertion: { credential: ["Passkey"], controller: ["Principal"] },
+			DIDDocument: { controller: ["Principal"] },
+			Actor: { verifiedDid: ["Principal"] },
+			Anchor: { accredits: ["Principal"] },
+			Proof: { wasAttributedTo: ["Principal"] },
 		},
 		queryable: {},
 		validTimeFields: {},
 		ui: {},
 	} as unknown as TCatalogSpec;
 
-	it("selects configuration authority types, assertion types, and their one-hop holders, issuers, and credentials while excluding unrelated types", () => {
+	it("selects configuration authority types, assertion types, linked principals/credentials/documents/actors/anchors, and agent subclasses while excluding proofs, instrumentation, and unrelated types", () => {
 		declareSpec(authoritySite);
-		expect(typesOf(BUILT_IN_SCENE.authority)).toEqual(["Assertion", "Credential", "Grant", "Passkey", "Principal"]);
+		expect(typesOf(BUILT_IN_SCENE.authority)).toEqual(["Actor", "Anchor", "Assertion", "Credential", "DIDDocument", "Grant", "Passkey", "Person", "Principal"]);
 	});
 
 	it("offers the scene left-to-right with labels and pruning enabled and the scene per-type limit", () => {
@@ -486,7 +496,21 @@ describe("the authority scene every deployment with authority or assertion recor
 			dragScope: "component",
 		});
 		expect(scene?.state[SHU_TAG.GRAPH_FILTER]).toEqual({
-			overrides: { Assertion: true, Credential: true, Email: false, Grant: true, Note: false, Passkey: true, Principal: true, SeqPath: false },
+			overrides: {
+				Actor: true,
+				Anchor: true,
+				Assertion: true,
+				Credential: true,
+				DIDDocument: true,
+				Email: false,
+				Grant: true,
+				Note: false,
+				Passkey: true,
+				Person: true,
+				Principal: true,
+				Proof: false,
+				SeqPath: false,
+			},
 			perTypeLimit: SCENE_PER_TYPE_LIMIT,
 		});
 	});

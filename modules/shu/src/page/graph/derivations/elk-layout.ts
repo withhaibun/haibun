@@ -5,7 +5,7 @@
  * Pure JS with no WASM or Node worker import, so it runs identically in the layout worker, single-file reports, and Node tests.
  */
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js";
-import { LAYERED_MIN_FLOW_SPAN, type TEdgeBend, type TElkAlgorithm, type TElkLayoutInput, type TElkNodeInput, type TLayoutResult } from "../domains/layout.js";
+import { LAYERED_MIN_FLOW_SPAN, type TEdgeBend, type TElkAlgorithm, type TElkEdgeInput, type TElkLayoutInput, type TElkNodeInput, type TLayoutResult } from "../domains/layout.js";
 
 const elk = new ELK();
 
@@ -55,6 +55,45 @@ function rootOptionsFor(input: TElkLayoutInput, compound: boolean): Record<strin
 
 const toElkLeaf = (n: TElkNodeInput): ElkNode => ({ id: n.id, width: Math.max(n.w, 1), height: Math.max(n.h, 1) });
 
+/** Extract a BFS spanning forest over `edges`, starting from `rootId` when present, so tree/radial ELK algorithms never throw on cycles or diamonds. */
+export function spanningForestEdges(nodes: readonly TElkNodeInput[], edges: readonly TElkEdgeInput[], rootId?: string): TElkEdgeInput[] {
+	const adj = new Map<string, Array<{ neighbor: string; id: string }>>();
+	for (const e of edges) {
+		let src = adj.get(e.source);
+		if (src === undefined) {
+			src = [];
+			adj.set(e.source, src);
+		}
+		src.push({ neighbor: e.target, id: e.id });
+		let dst = adj.get(e.target);
+		if (dst === undefined) {
+			dst = [];
+			adj.set(e.target, dst);
+		}
+		dst.push({ neighbor: e.source, id: e.id });
+	}
+	const visited = new Set<string>();
+	const forest: TElkEdgeInput[] = [];
+	const order: string[] = [];
+	if (rootId !== undefined && nodes.some((n) => n.id === rootId)) order.push(rootId);
+	for (const n of nodes) if (n.id !== rootId) order.push(n.id);
+	for (const start of order) {
+		if (visited.has(start)) continue;
+		visited.add(start);
+		const queue = [start];
+		for (let q = 0; q < queue.length; q++) {
+			const u = queue[q] as string;
+			for (const { neighbor, id } of adj.get(u) ?? []) {
+				if (visited.has(neighbor)) continue;
+				visited.add(neighbor);
+				forest.push({ id, source: u, target: neighbor });
+				queue.push(neighbor);
+			}
+		}
+	}
+	return forest;
+}
+
 /** Build the ELK input graph, wrapping members into compound parent nodes when grouping is active on a hierarchy-aware algorithm. */
 function buildElkGraph(input: TElkLayoutInput): ElkNode {
 	const compound = !FLAT_ALGORITHMS.has(input.algorithm) && input.nodes.some((n) => n.group !== undefined);
@@ -63,7 +102,8 @@ function buildElkGraph(input: TElkLayoutInput): ElkNode {
 	for (const n of input.nodes) if (n.group !== undefined) groupOf.set(n.id, n.group);
 
 	// Filter out dangling edges and self-loops; self-loops fall back to the scene's loop curve.
-	const validEdges = input.edges.filter((e) => e.source !== e.target && nodeIds.has(e.source) && nodeIds.has(e.target));
+	const rawEdges = input.edges.filter((e) => e.source !== e.target && nodeIds.has(e.source) && nodeIds.has(e.target));
+	const validEdges = input.algorithm === "radial" || input.algorithm === "mrtree" ? spanningForestEdges(input.nodes, rawEdges, input.rootId) : rawEdges;
 
 	if (!compound) {
 		const ordered = input.nodes.slice();

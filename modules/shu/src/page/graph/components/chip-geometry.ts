@@ -45,10 +45,11 @@ export function chipGeometry(textBounds: readonly [number, number, number, numbe
 	return { body, border: grown(body, fontSize * BORDER_WIDTH), ...(leadX > 0 && { badge: { x: -margin + badgeW / 2, y, w: badgeW, h } }), cap: 0 };
 }
 
-/** Returns the quads of a compact chip without its label text or badge: a square marker centred on the node's point. */
-export function compactChipGeometry(fontSize: number): TChipGeometry {
-	const side = fontSize * COMPACT_SIZE;
-	const body = { x: 0, y: 0, w: side, h: side };
+/** Returns the quads of a compact chip without its label text: centred on the node's point, widened beyond a square only when multi-letter initials need room. */
+export function compactChipGeometry(fontSize: number, initialsWidth?: number): TChipGeometry {
+	const h = fontSize * COMPACT_SIZE;
+	const w = initialsWidth === undefined ? h : Math.max(h, initialsWidth + fontSize * AVATAR_PAD_X * 2);
+	const body = { x: 0, y: 0, w, h };
 	return { body, border: grown(body, fontSize * BORDER_WIDTH), cap: 0 };
 }
 

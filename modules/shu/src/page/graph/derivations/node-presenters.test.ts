@@ -6,7 +6,7 @@ import { ACTION_STATUS_MARKS, MARK_COLOUR, REFERENCE_MARK_STYLE, TASK_STATE_MARK
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { colorForType } from "./type-colors.js";
-import { presenterForType, CAPABILITY_PRESENTER, estimatedEffortOf } from "./node-presenters.js";
+import { presenterForType, CAPABILITY_PRESENTER, estimatedEffortOf, readableNodeName } from "./node-presenters.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 describe("node presenters (per-@type, capability-driven default)", () => {
@@ -111,6 +111,28 @@ describe("node presenters (per-@type, capability-driven default)", () => {
 		expect(presenterForType("Person")).toBe(CAPABILITY_PRESENTER);
 		expect(presenterForType(CLASS_LABEL).present({ id: "Person", name: "Person", type: CLASS_LABEL }, {}).kind).toBe("square");
 		expect(presenterForType(PROPERTY_LABEL).present({ id: "maker", name: "maker", type: PROPERTY_LABEL }, {}).kind).toBe("lozenge");
+	});
+});
+
+describe("readableNodeName", () => {
+	it("shortens long did:key identifiers and appends their short agent kind", () => {
+		const name = "did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH";
+		expect(readableNodeName({ id: name, name, type: "Principal", properties: { kind: "prov:SoftwareAgent" } })).toBe("did:key:z6MkpTHR…sdvktH · SoftwareAgent");
+		expect(readableNodeName({ id: name, name, type: "Principal", properties: { kind: "prov:Person" } })).toBe("did:key:z6MkpTHR…sdvktH · Person");
+	});
+
+	it("decodes root capability URNs without scheme prefixes", () => {
+		const id = "urn:zcap:root:https%3A%2F%2Fexample.org%2Fstore";
+		expect(readableNodeName({ id, name: id, type: "Grant" })).toBe("root · example.org/store");
+	});
+
+	it("appends email on named records and marks revoked records", () => {
+		expect(readableNodeName({ id: "alice@example.org", name: "Alice", type: "Person", properties: { email: "alice@example.org" } })).toBe("Alice <alice@example.org>");
+		expect(readableNodeName({ id: "g1", name: "read", type: "Grant", properties: { [LinkRelations.REVOKED.rel]: "2026-01-01T00:00:00Z" } })).toBe("read [revoked]");
+	});
+
+	it("leaves ordinary labels unchanged", () => {
+		expect(readableNodeName({ id: "n1", name: "Design notes", type: "Note", properties: { kind: "draft" } })).toBe("Design notes");
 	});
 });
 

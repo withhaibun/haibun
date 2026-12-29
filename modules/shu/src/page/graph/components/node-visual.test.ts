@@ -60,10 +60,30 @@ describe("a chip", () => {
 		expect(long[0]).toBeGreaterThan(short[0]);
 	});
 
-	it("without labels is a compact marker centred on its point", () => {
+	it("without labels keeps its centred type initials badge, and drops labels for a lozenge", () => {
 		const chip = visualOf(chipMark(), { showLabel: false });
-		expect([labelsOf(chip).length, partsOf(chip).length]).toEqual([0, 2]);
+		const [edge, fill] = partsOf(chip);
+		const [initials] = labelsOf(chip);
+		expect([labelsOf(chip).length, partsOf(chip).length]).toEqual([1, 2]);
 		expect(partsOf(chip).every(({ offset }) => offset.x === 0 && offset.y === 0)).toBe(true);
+		expect([edge?.color, fill?.color]).toEqual([COLORS.outline, PALETTE.badgeOf("colour:Task").surface]);
+		expect([initials?.text, initials?.at, initials?.look.anchor, initials?.color]).toEqual([
+			"T",
+			{ x: 0, y: 0, z: 0 },
+			{ x: "center", y: "middle" },
+			PALETTE.badgeOf("colour:Task").text,
+		]);
+		const highlighted = visualOf(chipMark(), { showLabel: false, palette: { ...PALETTE, highlighted: HIGHLIGHTED } });
+		highlighted.setHighlighted(true, FULL_BURN);
+		expect([partsOf(highlighted)[1]?.color, partsOf(highlighted)[2]?.color, labelsOf(highlighted)[0]?.color]).toEqual([HIGHLIGHTED.outline, HIGHLIGHTED.fill, HIGHLIGHTED.text]);
+		highlighted.setHighlighted(false, FULL_BURN);
+		expect([partsOf(highlighted)[0]?.color, partsOf(highlighted)[1]?.color, labelsOf(highlighted)[0]?.color]).toEqual([
+			COLORS.outline,
+			PALETTE.badgeOf("colour:Task").surface,
+			PALETTE.badgeOf("colour:Task").text,
+		]);
+		const lozenge = visualOf(chipMark({ kind: "lozenge" }), { showLabel: false });
+		expect(labelsOf(lozenge).length).toBe(0);
 	});
 
 	it("takes its place, its size and the camera's turn from its object, so what moves the object moves its parts", () => {

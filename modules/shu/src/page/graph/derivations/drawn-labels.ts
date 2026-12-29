@@ -30,7 +30,7 @@ export function labelsToDraw<T>(candidates: readonly TLabelCandidate<T>[], canva
 	const clear = shown.filter(({ need, box, covers }) => {
 		const middle = centreOf(box);
 		const covered = need === LABEL_NEED.none && over.some({ x: [middle.x, middle.x], y: [middle.y, middle.y] }, (other) => boxHolds(other, middle));
-		if (covers) over.place(box, box);
+		if (covers && !covered) over.place(box, box);
 		return !covered;
 	});
 	const room = Math.floor((canvas.width * canvas.height) / PX_PER_LABEL);

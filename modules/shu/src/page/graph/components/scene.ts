@@ -124,6 +124,9 @@ import { drawCompass } from "./compass.js";
 import { INITIAL_PALETTE, scenePalette, type TScenePalette } from "./scene-theme.js";
 import { nodeOpens, nowhereSaid } from "../derivations/node-pane.js";
 
+/** Above this edge count, layout tweens draw straight segments per frame and snap to configured routes on settle. */
+const FAST_TWEEN_EDGE_THRESHOLD = 400;
+
 /** Empty state schema: the scene doesn't hold persisted state: all inputs are pushed via setModel/setConfig. */
 const SceneStateSchema = z.object({});
 
@@ -1207,7 +1210,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Draws the edge `l` between its marks, whose centres are `start` and `end`, along the route the mode gives it, which the library's particles follow. */
 	private placeEdge(l: FGLink, start: XYZ, end: XYZ): void {
-		l.__curve = l.__edge?.place(this.mode.routeOf(l, start, end, (at) => this.endNode(at)));
+		const route =
+			this.#parts.tween.running && this.drawnLinks.length > FAST_TWEEN_EDGE_THRESHOLD
+				? ({ start, end, shape: { kind: "line" }, arrowAt: 0.68 } as const)
+				: this.mode.routeOf(l, start, end, (at) => this.endNode(at));
+		l.__curve = l.__edge?.place(route);
 	}
 
 	/** Returns the height in px the picture draws a node at, by its id, as the camera stands now: from the node's mark's extent, its focus scale
@@ -1273,14 +1280,15 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.dispatchEvent(new CustomEvent<TGraphEdgeChosen>(GRAPH_SCENE_EVENT.EDGE_CHOSEN, { detail, bubbles: true, composed: true }));
 	}
 
-	/** Places the nodes in the scene's own layout (ELK for structured views under ELK_MAX_NODES, d3-force-3d otherwise). z is assigned from data in
+	/** Places the nodes in the scene's own layout (ELK for structured views within each mode's caps, d3-force-3d otherwise). z is assigned from data in
 	 *  toGraphData: the time axis in gantt, the recorded-time depth otherwise. */
 	private async placeNodes(nodes: FGNode[], links: FGLink[], damped: boolean, stands?: ReadonlyMap<string, XYZ>): Promise<() => void> {
 		const activeMode = this.mode;
 		const elkSpec = activeMode.elkLayout;
-		const ELK_MAX_NODES = 1_500;
-		const useElk = elkSpec !== undefined && nodes.length <= ELK_MAX_NODES;
+		const drawnEdges = links.filter((l) => this.pipeline.drawsLink(l));
+		const useElk = elkSpec !== undefined && nodes.length <= elkSpec.maxNodes && drawnEdges.length <= elkSpec.maxEdges;
 		const grouped = this.groupingActive();
+		const useCompound = grouped && elkSpec !== undefined && elkSpec.compound && nodes.length <= (elkSpec.maxGroupedNodes ?? elkSpec.maxNodes);
 		const spacing = SPACING_SCALE[this.config.spacing];
 		const direction = activeMode.offersTreeDirection ? this.config.treeDirection : elkSpec?.direction;
 		const edgeRouting = this.config.edgeStyle === EDGE_STYLE.curve ? "SPLINES" : this.config.edgeStyle === EDGE_STYLE.straight ? "POLYLINE" : undefined;
@@ -1298,15 +1306,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 						id: n.id,
 						w: 2 * labelHalfWidth(n.name, n.isCluster),
 						h: 2 * chipTextHeight(n),
-						...(grouped && elkSpec.compound ? { group: groupKeyOf(n, this.groupBy) } : {}),
+						...(useCompound ? { group: groupKeyOf(n, this.groupBy) } : {}),
 					})),
-					edges: links
-						.filter((l) => this.pipeline.drawsLink(l))
-						.map((l) => ({
-							id: linkKey({ source: linkEndId(l.source), target: linkEndId(l.target), predicate: l.predicate }),
-							source: linkEndId(l.source),
-							target: linkEndId(l.target),
-						})),
+					edges: drawnEdges.map((l) => ({
+						id: linkKey({ source: linkEndId(l.source), target: linkEndId(l.target), predicate: l.predicate }),
+						source: linkEndId(l.source),
+						target: linkEndId(l.target),
+					})),
 					...(this.activeSubject !== null ? { rootId: this.activeSubject } : {}),
 				} satisfies TElkLayoutInput)
 			: layoutInput(nodes, links, context, damped);
@@ -2060,6 +2066,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#refreshSpatial();
 		this.#viewChange.rests();
 		if (this.#viewChange.arranging) return; // the view that rests is about to be left
+		if (this.drawnLinks.length > FAST_TWEEN_EDGE_THRESHOLD) {
+			for (const l of this.drawnLinks) {
+				const s = this.endNode(l.source);
+				const t = this.endNode(l.target);
+				if (isPlaced(s) && isPlaced(t)) this.placeEdge(l, s, t);
+			}
+			this.markDirty("data");
+		}
 		this.cameraCtl.settled();
 		this.updateLaneAxis();
 		if (this.#search !== undefined) this.showSearchNode(); // the found nodes moved: the node and its links follow where they stop

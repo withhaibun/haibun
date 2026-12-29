@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { RepaintController, type TFailedWork, type TRepaintDeps } from "./repaint-controller.js";
 import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
+import { SupersededLayoutError } from "../domains/layout.js";
 
 const node = (id: string) => ({ id }) as FGNode;
 
@@ -356,5 +357,17 @@ describe("RepaintController", () => {
 			"the same model, placed",
 		).toEqual(["place:false", "place:true"]);
 		expect([ctl.unplaced, ctl.welcomes]).toEqual([false, true]);
+	});
+
+	it("ignores a superseded layout rejection without resetting hashes or emitting a refusal", async () => {
+		const failed: TFailedWork[] = [];
+		const { ctl, log } = repaintOf({
+			place: () => Promise.reject(new SupersededLayoutError()),
+			laidOut: (work) => void (work === undefined ? log.push("laid out") : failed.push(work)),
+		});
+		ctl.repaint();
+		await placed();
+		expect(failed).toEqual([]);
+		expect(log).not.toContain("draw");
 	});
 });

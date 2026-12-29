@@ -66,7 +66,7 @@ async function markBoxes(of: "offscreenObjects" | "searchOverlay" = "offscreenOb
 	);
 }
 /** How far a chip's edge is drawn beyond its body, which is what is placed within the picture. */
-const HAIRLINE_PX = 1;
+const HAIRLINE_PX = 2;
 /** The pairs of `boxes` that overlap. */
 const overlaps = (boxes: readonly TPixelBox[]): TPixelBox[][] =>
 	boxes.flatMap((a, i) => boxes.slice(i + 1).flatMap((b) => (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom ? [[a, b]] : [])));

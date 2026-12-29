@@ -18,7 +18,7 @@ import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { typeRecords } from "../../controllers/read-controller.js";
 import { getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
 import { CREATES_A_RECORD } from "../../domains/entity.js";
-import { EARL_TEST_CRITERION, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
+import { EARL_TEST_CRITERION, NAMESPACE, PROV_AGENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
@@ -179,8 +179,15 @@ type TLinkRelation = Pick<(typeof LinkRelations)[keyof typeof LinkRelations], "r
 type TSceneTerm = { relation: TLinkRelation; toSelf?: true; toRecord?: true } | { vocabulary: keyof typeof NAMESPACE };
 
 /** The records a scene reaches from the types it selects, one hop: along each edge out of a selected type that `out` admits by its name
- *  or the relation it states, and along each edge into one beneath a relation of `into`; and each type that is a kind of the class `kindOf`. */
-type TSceneReach = { out?: (edge: string, rel: string | undefined) => boolean; into?: readonly TLinkRelation[]; kindOf?: string };
+ *  or the relation it states, and along each edge into one beneath a relation of `into` (or into `seeds ∪ reachedOut` when `intoReached` is set);
+ *  and each type that is a kind of the class `kindOf`. When `filter` is set, reached types must satisfy it. */
+type TSceneReach = {
+	out?: (edge: string, rel: string | undefined) => boolean;
+	into?: readonly TLinkRelation[];
+	intoReached?: true;
+	kindOf?: string;
+	filter?: (label: string) => boolean;
+};
 
 /**
  * A built-in scene as one selection rule over the catalog: the types among `among` that state every term of one of `seeds`, or, where
@@ -201,7 +208,7 @@ const SPINE = { follows: LinkRelations.PRECEDED_BY, partOf: LinkRelations.PART_O
 const TASK = { start: LinkRelations.START_TIME, end: LinkRelations.END_TIME, status: LinkRelations.ACTION_STATUS, after: LinkRelations.INTERVAL_AFTER } as const;
 /** The relations the proof scene reaches along from a record: the targets it conforms to, the records it waits for, and those it is part of. */
 const PROOF_REACH = [LinkRelations.CONFORMS_TO.rel, TASK.after.rel, LinkRelations.PART_OF.rel];
-/** The relations the authority scene reaches along from a record: its holder, issuer, parent, derivation, context, credential used, and delegation. */
+/** The relations the authority scene reaches along from a record: its holder, issuer, parent, derivation, context, credential used, delegation, and equivalence. */
 const AUTHORITY_REACH = [
 	LinkRelations.TO_ACTOR.rel,
 	LinkRelations.CONTROLLER.rel,
@@ -212,7 +219,12 @@ const AUTHORITY_REACH = [
 	LinkRelations.CONTEXT.rel,
 	LinkRelations.USED.rel,
 	LinkRelations.ACTED_ON_BEHALF_OF.rel,
+	LinkRelations.SAME_AS.rel,
 ];
+/** The relations pointing into authority seeds or their reached principals/credentials (documents, actors, anchors, delegates). */
+const AUTHORITY_INTO: readonly TLinkRelation[] = [LinkRelations.CONTROLLER, LinkRelations.SAME_AS, LinkRelations.TO_ACTOR, LinkRelations.ACTED_ON_BEHALF_OF];
+/** Whether a type is not instrumentation, so the authority view stays focused on readable records. */
+const nonHiddenAuthority = (label: string): boolean => catalog().type(label)?.declared.instrumentation !== true;
 
 /** Every relation a type's fields and edges declare, by field. */
 const relsOf = (label: string): Array<[string, string]> => Object.entries(catalog().type(label)?.fields ?? {});
@@ -239,19 +251,25 @@ export function sceneTypes(rule: TSceneRule): string[] {
 	const seeds = stated.length > 0 || rule.fallback === undefined ? stated : stating(among, rule.fallback);
 	const seedSet = new Set(seeds);
 	const out = rule.reach.out;
-	const reachedOut = out === undefined ? [] : seeds.flatMap((seed) => edgeEntriesOf(seed).flatMap(([edge, { rel, targets }]) => (out(edge, rel) ? targets : [])));
+	const filter = rule.reach.filter;
+	const reachedOutRaw = out === undefined ? [] : seeds.flatMap((seed) => edgeEntriesOf(seed).flatMap(([edge, { rel, targets }]) => (out(edge, rel) ? targets : [])));
+	const reachedOut = filter === undefined ? reachedOutRaw : reachedOutRaw.filter(filter);
+	const intoTargets = rule.reach.intoReached ? new Set([...seeds, ...reachedOut]) : seedSet;
 	const into = rule.reach.into ?? [];
 	const reachedIn =
 		into.length === 0
 			? []
-			: declared.filter((label) =>
-					catalog()
-						.requireType(label)
-						.typesAlong(into.map(({ rel }) => rel))
-						.some((type) => seedSet.has(type)),
+			: declared.filter(
+					(label) =>
+						(filter === undefined || filter(label)) &&
+						catalog()
+							.requireType(label)
+							.typesAlong(into.map(({ rel }) => rel))
+							.some((type) => intoTargets.has(type)),
 				);
 	const { kindOf } = rule.reach;
-	const kinds = seeds.length === 0 || kindOf === undefined ? [] : catalog().typesOfClass(kindOf);
+	const kindsRaw = seeds.length === 0 || kindOf === undefined ? [] : catalog().typesOfClass(kindOf);
+	const kinds = filter === undefined ? kindsRaw : kindsRaw.filter(filter);
 	const known = new Set(declared);
 	return [...new Set([...seeds, ...reachedOut, ...reachedIn, ...kinds])].filter((label) => label !== RESOURCE_LABEL && known.has(label)).sort();
 }
@@ -315,15 +333,22 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: setsOf(types, provedSetOf), perTypeLimit: SCENE_PER_TYPE_LIMIT },
 		}),
 	},
-	// An authority record declares what actions it permits or what target it invokes; the scene reaches one hop along authority,
-	// delegation, and provenance edges, laid out flat left-to-right from root to holder with orthogonal edges, spacious spacing
-	// for edge labels, connected-component dragging, and pruning to linked records. Left ungrouped so each principal sits beside
-	// the capabilities it holds or delegates instead of splitting into an unattributed group box.
+	// An authority record declares what actions it permits or what target it invokes; the scene reaches along authority,
+	// delegation, provenance, and equivalence edges, plus non-instrumentation records pointing into those principals (such as DID
+	// documents, actors, and anchors) and agent subclasses. Laid out flat left-to-right from root to holder with orthogonal
+	// edges, spacious spacing for edge labels, connected-component dragging, and pruning to linked records. Left ungrouped
+	// so each principal sits beside the grants it holds or delegates instead of splitting into an unattributed group box.
 	[BUILT_IN_SCENE.authority]: {
 		viewType: VIEW.lr,
-		among: (label) => catalog().type(label)?.declared.instrumentation !== true,
+		among: nonHiddenAuthority,
 		seeds: [[{ relation: LinkRelations.ALLOWED_ACTION }], [{ relation: LinkRelations.INVOCATION_TARGET }]],
-		reach: { out: (_edge, rel) => rel !== undefined && AUTHORITY_REACH.some((reached) => isSubPropertyOf(rel, reached)) },
+		reach: {
+			out: (_edge, rel) => rel !== undefined && AUTHORITY_REACH.some((reached) => isSubPropertyOf(rel, reached)),
+			into: AUTHORITY_INTO,
+			intoReached: true,
+			kindOf: PROV_AGENT,
+			filter: nonHiddenAuthority,
+		},
 		state: (types) => ({
 			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: {
 				nodeLabels: true,

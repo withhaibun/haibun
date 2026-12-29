@@ -209,6 +209,7 @@ export class ChipVisual extends MarkVisual {
 	/** The chip's body and its outer edge, as they are drawn. */
 	readonly body: TQuad;
 	readonly #border: TQuad;
+	readonly #initials: SceneLabel | undefined;
 	readonly #text: SceneLabel | undefined;
 	readonly #parts: { fill: TPart; edge: TPart };
 
@@ -220,29 +221,35 @@ export class ChipVisual extends MarkVisual {
 		super(new three.Group(), false, { glow: d.highlightColor, colors: d.colors, highlighted: d.highlighted });
 		this.object.renderOrder = d.renderOrder;
 		const { fontSize, lozenge, colors, badge: badged } = d;
+		const compactBadged = !d.showLabel && lozenge === undefined && d.avatar !== undefined;
 		let geometry: ReturnType<typeof chipGeometry>;
 		if (d.showLabel) {
 			// The badge sets itself apart by its surface alone, a plain block beside the type-coloured body, so the initials keep
 			// the label's own dark colour and don't need a second colour per type.
-			const initials = d.avatar ? this.#write(d.avatar, badged.text, CHIP_LAYER.initials, fontSize * AVATAR_PAD_X).bounds : undefined;
+			this.#initials = d.avatar ? this.#write(d.avatar, badged.text, CHIP_LAYER.initials, fontSize * AVATAR_PAD_X) : undefined;
+			const initials = this.#initials?.bounds;
 			const leadX = initials === undefined ? 0 : avatarLeadX(initials[2] - initials[0], fontSize);
 			this.#text = this.#write(label, lozenge?.faint ? lozenge.text : colors.text, CHIP_LAYER.text, leadX);
 			const { bounds } = this.#text;
 			geometry = lozenge === undefined ? chipGeometry(bounds, leadX, fontSize) : lozengeGeometry(bounds[2] - bounds[0], fontSize);
+		} else if (lozenge === undefined && d.avatar !== undefined) {
+			this.#initials = this.#write(d.avatar, badged.text, CHIP_LAYER.initials, 0, { x: "center", y: "middle" });
+			const iw = this.#initials.bounds[2] - this.#initials.bounds[0];
+			geometry = compactChipGeometry(fontSize, iw);
 		} else geometry = lozenge === undefined ? compactChipGeometry(fontSize) : lozengeGeometry(undefined, fontSize);
 		const { body, border, badge, cap } = geometry;
 		[this.faces, this.body, this.#border] = [[body], body, border];
 		const [share, layer] = [lozenge?.faint ? FAINT_FILL : 1, CHIP_LAYER.shape];
 		const edge = this.part(border, { color: colors.outline, layer, share, cap, ...(lozenge && { line: LOZENGE_LINE }) });
-		// Compact markers without labels keep their type colour on the body so types stay distinguishable when labels are hidden.
-		const fill = this.part(body, { color: d.showLabel ? colors.fill : colors.outline, layer, share, cap });
+		// Unlabelled chips with type initials render as a centred badge; unbadged compact markers keep the outline colour on the body.
+		const fill = this.part(body, { color: d.showLabel ? colors.fill : compactBadged ? badged.surface : colors.outline, layer, share, cap });
 		this.#parts = { fill, edge };
 		// A chip's edge is one part behind its body, which draws over its middle, leaving the hairline; a lozenge's is a line on it.
 		this.shapes = lozenge ? [fill, edge] : [edge, fill, ...(badge === undefined ? [] : [this.part(badge, { color: badged.surface, layer })])];
 	}
 
-	#write(text: string, color: string, layer: number, x: number): SceneLabel {
-		const { fontSize, anchor, renderOrder, labels } = this.d;
+	#write(text: string, color: string, layer: number, x: number, anchor: TTextAnchor = this.d.anchor): SceneLabel {
+		const { fontSize, renderOrder, labels } = this.d;
 		const label = labels.label(text, {
 			parent: this.object,
 			at: { x, y: 0, z: 0 },
@@ -261,7 +268,15 @@ export class ChipVisual extends MarkVisual {
 		return { group: groupOf(this.onLanes, order), within: this.d.renderOrder + layer };
 	}
 
-	protected override paint({ fill, outline, text }: TMarkColors): void {
+	protected override paint(colors: TMarkColors): void {
+		const { fill, outline, text } = colors;
+		if (!this.d.showLabel && this.d.lozenge === undefined && this.#initials !== undefined) {
+			const resting = colors === this.d.colors;
+			this.#parts.fill.mark.color = resting ? this.d.badge.surface : fill;
+			this.#parts.edge.mark.color = outline;
+			this.#initials.color = resting ? this.d.badge.text : text;
+			return;
+		}
 		[this.#parts.fill.mark.color, this.#parts.edge.mark.color] = [fill, outline];
 		if (this.#text !== undefined && !this.d.lozenge?.faint) this.#text.color = text;
 	}

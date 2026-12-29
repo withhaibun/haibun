@@ -209,8 +209,12 @@ export class ElkMode extends StructuralMode {
 		for (const [key, entry] of this.#routes) {
 			const srcMoved = movedIds.has(entry.source);
 			const dstMoved = movedIds.has(entry.target);
-			if (srcMoved && dstMoved) entry.points = entry.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
-			else if (srcMoved || dstMoved) this.#routes.delete(key);
+			if (srcMoved && dstMoved) {
+				for (const p of entry.points) {
+					p.x += dx;
+					p.y += dy;
+				}
+			} else if (srcMoved || dstMoved) this.#routes.delete(key);
 		}
 	}
 
@@ -417,12 +421,12 @@ class GlobeMode extends MapMode {
  *  reads the scene's current interval model and visible records. */
 export const sceneModes = (reads: TSceneReads, structure: TStructureReads): Readonly<Record<ViewType, ISceneMode>> => ({
 	[VIEW.force]: new ForceMode(reads),
-	[VIEW.td]: new ElkMode({ algorithm: "layered", direction: "DOWN", compound: true }, reads, structure),
-	[VIEW.lr]: new ElkMode({ algorithm: "layered", direction: "RIGHT", compound: true }, reads, structure),
-	[VIEW.stress]: new ElkMode({ algorithm: "stress", compound: false }, reads, structure),
-	[VIEW.radial]: new ElkMode({ algorithm: "radial", compound: false }, reads, structure),
-	[VIEW.tree]: new ElkMode({ algorithm: "mrtree", direction: "DOWN", compound: true }, reads, structure),
-	[VIEW.box]: new ElkMode({ algorithm: "box", compound: true }, reads, structure),
+	[VIEW.td]: new ElkMode({ algorithm: "layered", direction: "DOWN", compound: true, maxNodes: 800, maxEdges: 2_000, maxGroupedNodes: 350 }, reads, structure),
+	[VIEW.lr]: new ElkMode({ algorithm: "layered", direction: "RIGHT", compound: true, maxNodes: 800, maxEdges: 2_000, maxGroupedNodes: 350 }, reads, structure),
+	[VIEW.stress]: new ElkMode({ algorithm: "stress", compound: false, maxNodes: 150, maxEdges: 400 }, reads, structure),
+	[VIEW.radial]: new ElkMode({ algorithm: "radial", compound: false, maxNodes: 500, maxEdges: 1_500 }, reads, structure),
+	[VIEW.tree]: new ElkMode({ algorithm: "mrtree", direction: "DOWN", compound: true, maxNodes: 1_000, maxEdges: 2_500, maxGroupedNodes: 400 }, reads, structure),
+	[VIEW.box]: new ElkMode({ algorithm: "box", compound: true, maxNodes: 1_500, maxEdges: 4_000, maxGroupedNodes: 600 }, reads, structure),
 	[VIEW.gantt]: new TimelineMode(reads),
 	[VIEW.calendar]: new CalendarMode(reads),
 	[VIEW.sequence]: new LifelinesMode(reads),

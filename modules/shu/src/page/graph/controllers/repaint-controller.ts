@@ -7,6 +7,7 @@
  */
 import type { TClock } from "../../ports.js";
 import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
+import { isSupersededLayout } from "../domains/layout.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
 
 /** How long a data change waits for the next, so a stream of them collapses into one repaint. */
@@ -252,6 +253,7 @@ export class RepaintController {
 		try {
 			settle = await this.deps.place(nodes, links, damped, stands);
 		} catch (cause) {
+			if (isSupersededLayout(cause)) return undefined;
 			[this.#inputHash, this.#modelHash] = [undefined, undefined];
 			this.deps.laidOut({ cause, again });
 			return undefined;

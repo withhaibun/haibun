@@ -257,6 +257,9 @@ describe("the depth and the edges of a free view", () => {
 			},
 		);
 		expect(elkMode).toBeInstanceOf(ElkMode);
+		expect(all[VIEW.stress].elkLayout?.maxNodes).toBeLessThanOrEqual(150);
+		expect(all[VIEW.td].elkLayout?.maxGroupedNodes).toBeLessThan(all[VIEW.td].elkLayout?.maxNodes ?? 0);
+		expect(all[VIEW.lr].elkLayout?.maxGroupedNodes).toBeLessThan(all[VIEW.lr].elkLayout?.maxNodes ?? 0);
 		const route = mode.routeOf(edge, { x: 0, y: 0, z: 0 }, { x: 100, y: 20, z: 10 }, nowhere);
 		expect(route.shape.kind).toBe("elbow");
 		mode.translateSolvedRoutes(new Set(["s0", "s1"]), 10, 5);

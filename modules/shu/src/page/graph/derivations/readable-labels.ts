@@ -85,8 +85,15 @@ export function labelsToEnlarge(labels: readonly TDrawnLabel[], canvas: TCanvasR
 		readable.place(box, box);
 		enlarged.add(id);
 	};
-	for (const group of new Set(small.map((label) => label.group).filter((group) => !named.has(group)))) {
-		const fitting = small.filter((label) => label.group === group && fits(label));
+	const smallByGroup = new Map<string, TPlacedLabel[]>();
+	for (const label of small) {
+		if (named.has(label.group)) continue;
+		const list = smallByGroup.get(label.group);
+		if (list !== undefined) list.push(label);
+		else smallByGroup.set(label.group, [label]);
+	}
+	for (const groupMembers of smallByGroup.values()) {
+		const fitting = groupMembers.filter(fits);
 		const chosen = fitting.find((label) => hidesNone.has(label)) ?? fitting[0];
 		if (chosen !== undefined) enlarge(chosen);
 	}

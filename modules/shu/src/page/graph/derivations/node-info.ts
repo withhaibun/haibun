@@ -19,11 +19,20 @@ export function zFactorOf(n: FGNode, zBasis: string): { display: string; chip: s
 }
 
 /** The essentials of the node under the pointer: its label, its type and what its depth encodes, or the vocabulary that declares a schema term, which is timeless;
- *  then its description, on the lines below, where its record states one. */
+ *  then its full DID/URN identifier, email, revocation state, and description, on the lines below, where its record states them. */
 export function hoverText(n: FGNode, zBasis: string): string {
 	const essentials = isSchemaType(n.type) ? schemaHoverText(n) : `${n.name} · ${n.type} · ${zFactorOf(n, zBasis).display}`;
+	const lines = [essentials];
+	if (!isSchemaType(n.type)) {
+		if (n.id !== n.name && (n.id.startsWith("did:") || n.id.startsWith("urn:"))) lines.push(n.id);
+		const email = n.properties?.email;
+		if (typeof email === "string" && email.length > 0 && !essentials.includes(email)) lines.push(email);
+		const revoked = n.properties?.[LinkRelations.REVOKED.rel];
+		if (revoked !== undefined && revoked !== null && revoked !== false && revoked !== "") lines.push(`revoked: ${String(revoked)}`);
+	}
 	const description = n.properties?.[LinkRelations.DESCRIPTION.rel];
-	return typeof description === "string" ? `${essentials}\n${description}` : essentials;
+	if (typeof description === "string") lines.push(description);
+	return lines.join("\n");
 }
 
 /** An edge as a hover states it: its ends, named by `nameOf` where the graph holds the end, and its predicate. */

@@ -27,7 +27,14 @@ export type TGraphRenderer = {
 };
 
 /** What a layout mode declares when it runs through ELK in the layout worker. */
-export type TModeElkSpec = { readonly algorithm: TElkAlgorithm; readonly direction?: TElkDirection; readonly compound: boolean };
+export type TModeElkSpec = {
+	readonly algorithm: TElkAlgorithm;
+	readonly direction?: TElkDirection;
+	readonly compound: boolean;
+	readonly maxNodes: number;
+	readonly maxEdges: number;
+	readonly maxGroupedNodes?: number;
+};
 
 /** Where the nodes go: returns the x and y of each node of `input`, plus optional routed edge polylines. */
 export interface IGraphLayout {
