@@ -14,6 +14,9 @@ export const SEARCH_DEBOUNCE_MS = 300;
  *  isn't a Lit host holds the cancel and calls it as it leaves the page. */
 export const delay = (ms: number, fn: () => void): (() => void) => pageClock().after(ms, fn);
 
+/** The instant now, by the page's clock. */
+export const instantNow = (): string => new Date(pageClock().now()).toISOString();
+
 /** Returns the instant `value` in the words of the reader's zone, as it stands to now. */
 export const instantSaid = (value: string | number): string => formatInstant(new Date(value).toISOString(), new Date(pageClock().now()), readerZone());
 

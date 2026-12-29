@@ -11,8 +11,8 @@ import { A_CATALOG, CHAT_STEP, CHAT_STEPPER, captureViewDrawer, chatDispatch, op
 import { DrivenStream, setupShuTest, type TShuTestHandle, nextTask } from "../../../test/setup.js";
 // The selector must be a real combobox, so define that one element rather than the whole registry.
 import "../../components/shu-combobox.js";
-import { NO_QUESTION_YET, NO_REQUEST_YET, QUESTIONS_GO_TO, ShuAsk } from "./shu-ask.js";
-import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
+import { NO_QUESTION_YET, NO_REQUEST_YET, ShuAsk } from "./shu-ask.js";
+import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { askDraft, CLOSED_CONVERSATION, contextLimit, conversationState, dispatchConversationEvent } from "../controllers/conversation-controller.js";
 import { ASK_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
@@ -220,20 +220,6 @@ describe("the agent questions go to", () => {
 		expect(shown(SHU_TARGETS["agent-context"])?.textContent).toContain("Its last request took 9,346 of 32,768 tokens, and its response 120");
 		const meter = drawer.root.querySelector("meter");
 		expect([meter?.value, meter?.max]).toEqual([9_346, 32_768]);
-	});
-
-	it("shows the agent that wrote a response where the reader opens it there, and closes where they press it again", async () => {
-		const pane = await alone();
-		responded("openai:another", 700);
-		const press = async () => {
-			pane.dispatchEvent(new CustomEvent(SHU_EVENT.AGENT_SHOWN, { detail: { agent: "openai:another" } }));
-			await pane.updateComplete;
-		};
-		await press();
-		expect(shown(SHU_TARGETS["agent-shown"])?.textContent).toContain(`${QUESTIONS_GO_TO} ${MODEL}.`);
-		expect(shown(SHU_TARGETS["agent-context"])?.textContent).toContain("700 of 32,768 tokens");
-		await press();
-		expect(drawer.root.childElementCount).toBe(0);
 	});
 
 	it("limits the tokens a question may use to the reader's entry, for the questions and their preview, and to the model's window where it is emptied", async () => {

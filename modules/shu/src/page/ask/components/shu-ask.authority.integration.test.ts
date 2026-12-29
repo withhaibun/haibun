@@ -9,15 +9,16 @@ import { A_CATALOG, CHAT_STEP, captureViewDrawer, chatDispatch } from "./chat-pa
 import { openReportingPage, pageHoldsWhere, setupShuTest, type TDispatch, type TShuTestHandle, mounted, nextTask } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuAsk } from "./shu-ask.js";
+import type { ShuPermissionChange } from "../../components/shu-permission-change.js";
 import { ASSUMING_PARAM, RPC_METHOD, RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
-import { CLOSED_CONVERSATION, conversationState, turnAllowance, withdrawFromTurns } from "../controllers/conversation-controller.js";
+import { CLOSED_CONVERSATION, conversationState, turnAllowance, turnDecisions, withdrawFromTurns } from "../controllers/conversation-controller.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import type { TAskedTurn } from "../domains/conversation.js";
-import { ActionSchema, EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, EVERY_ACTION, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { pageDrawer } from "../../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../../domains/settings.js";
@@ -86,6 +87,8 @@ async function anAsk(settings: boolean): Promise<ShuAsk> {
 	// The pane reads the steps, its catalog and its sessions as it opens, and draws as each read ends.
 	await nextTask();
 	await el.updateComplete;
+	// Each permission change is its own element, which draws after the pane does.
+	await Promise.all([...(el.shadowRoot?.querySelectorAll<ShuPermissionChange>(SHU_TAG.PERMISSION_CHANGE) ?? [])].map((change) => change.updateComplete));
 	return el;
 }
 
@@ -114,28 +117,32 @@ describe("a refused call", () => {
 	});
 });
 
-describe("an action request", () => {
+/** A turn's request for the step `STEP`, which requires `action`. */
+const requestFor = (action: TAction, reason = "to create the note") => ({ step: STEP, actions: [action], reason });
+
+describe("a step request", () => {
 	it("shows the reason and lets the reader allow a held action without running a call", async () => {
-		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [], requested: [{ action: LACKED, reason: "to create the note" }] } });
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [], requested: [requestFor(LACKED)] } });
 		const el = await anAsk(false);
 		const line = within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
 		expect(line.textContent).toContain("to create the note");
+		expect(line.querySelector(`${SHU_TAG.REF}[kind="step"]`)?.textContent).toBe(STEP);
 		expect(line.querySelector(`${SHU_TAG.REF}[kind="action"]`)?.textContent).toBe(LACKED);
 		expect(line.querySelector(targetSelector(SHU_TARGETS["turn-run"]))).toBeNull();
+		expect(line.querySelector(SHU_TAG.PERMISSION), "what an action allows is read once the reader looks").toBeNull();
+		within<HTMLDetailsElement>(line, "details").open = true;
+		await vi.waitFor(() => expect(line.querySelector(SHU_TAG.PERMISSION)?.getAttribute("action")).toBe(LACKED));
 		within<HTMLButtonElement>(line, targetSelector(SHU_TARGETS["turn-allow"])).click();
 		await vi.waitFor(() => expect(turnAllowance.get()).toContain(LACKED));
 		await el.updateComplete;
-		expect(line.textContent).toContain("Allowed for later turns.");
-		expect(line.querySelector(targetSelector(SHU_TARGETS["turn-deny"]))).toBeNull();
+		await vi.waitFor(() => expect(el.shadowRoot?.querySelector(".turn-authority li"), "the response states the decision, so the request isn't listed again").toBeNull());
+		expect(turnDecisions.get().at(-1)).toMatchObject({ change: "allow", actions: [LACKED], request: { step: STEP, reason: "to create the note" } });
 		await withdrawFromTurns(LACKED);
 	});
 
 	it("explains why the page cannot allow a request for every action", async () => {
 		pageHoldsWhere(() => false);
-		conversationState.set({
-			...CLOSED_CONVERSATION,
-			asked: { ...ENDED_TURN, refused: [], requested: [{ action: ActionSchema.parse(EVERY_ACTION), reason: "to create the note" }] },
-		});
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [], requested: [requestFor(ActionSchema.parse(EVERY_ACTION))] } });
 		const el = await anAsk(false);
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-allow"]))).toBeNull();
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-deny"]))).not.toBeNull();
@@ -145,21 +152,21 @@ describe("an action request", () => {
 
 	it("shows the scope of every action even when the page can delegate it", async () => {
 		pageHoldsWhere(() => true);
-		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [], requested: [{ action: ActionSchema.parse(EVERY_ACTION), reason: "to act" }] } });
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [], requested: [requestFor(ActionSchema.parse(EVERY_ACTION), "to act")] } });
 		const el = await anAsk(false);
 		expect(el.shadowRoot?.textContent).toContain("This requests every action.");
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-allow"]))).not.toBeNull();
 	});
 
 	it("records a denial in the turn without allowing the action", async () => {
-		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [], requested: [{ action: LACKED, reason: "to create the note" }] } });
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [], requested: [requestFor(LACKED)] } });
 		const el = await anAsk(false);
 		const line = within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
 		within<HTMLButtonElement>(line, targetSelector(SHU_TARGETS["turn-deny"])).click();
 		await el.updateComplete;
-		expect(line.textContent).toContain("Denied.");
+		await vi.waitFor(() => expect(turnDecisions.get().at(-1)).toMatchObject({ change: "deny", actions: [LACKED] }));
+		await vi.waitFor(() => expect(el.shadowRoot?.querySelector(".turn-authority li")).toBeNull());
 		expect(turnAllowance.get()).not.toContain(LACKED);
-		expect(line.querySelector(targetSelector(SHU_TARGETS["turn-allow"]))).toBeNull();
 	});
 });
 

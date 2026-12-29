@@ -11,13 +11,14 @@ import type { TConversationEvent, TConversationState } from "./domains/conversat
 import { CARRIES_NOTHING, type TQuestionCarries } from "./domains/question-draft.js";
 import { CLOSED_CONVERSATION, transition } from "./machines/conversation.js";
 import type { TAllowanceScope, THeldTurnHolder, TKept } from "./ports.js";
+import type { TPermissionDecision, TTurnDelegation } from "../../domains/schemas.js";
 
 const ALLOWANCE_KEY = "__SHU_TURN_ALLOWANCE__";
 const HELD_TURN_KEY = "__SHU_HELD_TURN__";
 
 declare global {
 	interface TShuPageValues {
-		[ALLOWANCE_KEY]: { read?: Promise<void> };
+		[ALLOWANCE_KEY]: TAllowanceScope["reading"];
 		[HELD_TURN_KEY]: THeldTurnHolder;
 	}
 	interface TShuPageCells {
@@ -27,6 +28,8 @@ declare global {
 		askCarries: TQuestionCarries;
 		sessionsRead: Readonly<Record<string, number>>;
 		turnAllowance: readonly TAction[];
+		turnDecisions: readonly TPermissionDecision[];
+		turnDelegations: readonly TTurnDelegation[];
 	}
 }
 
@@ -48,6 +51,10 @@ export const sessionsRead = new SharedCell("sessionsRead", {});
 
 /** The actions this page allows its turns, once read from its store. */
 export const turnAllowance = new SharedCell("turnAllowance", []);
+/** The reader's decisions on turns' authority, once read from the page's store. */
+export const turnDecisions = new SharedCell("turnDecisions", []);
+/** The delegations the page's turns carried, once read from the page's store. */
+export const turnDelegations = new SharedCell("turnDelegations", []);
 
 /** What the page keeps beside its key. */
 const kept = (): TKept => {
@@ -59,4 +66,10 @@ const kept = (): TKept => {
 export const heldTurn = (): THeldTurnHolder => pagePinned(HELD_TURN_KEY, () => ({}));
 
 /** What the page allows its turns, kept in its store and held in a cell, read once per page. */
-export const allowanceScope = (): TAllowanceScope => ({ kept: kept(), allowed: turnAllowance, reading: pagePinned(ALLOWANCE_KEY, () => ({})) });
+export const allowanceScope = (): TAllowanceScope => ({
+	kept: kept(),
+	allowed: turnAllowance,
+	decisions: turnDecisions,
+	delegations: turnDelegations,
+	reading: pagePinned(ALLOWANCE_KEY, () => ({ decisions: {}, delegations: {} })),
+});

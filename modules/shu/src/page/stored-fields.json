@@ -61,20 +61,18 @@
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
 		"type": "object",
 		"properties": {
-			"contextOpen": {
-				"type": "boolean"
-			},
-			"callsOpen": {
-				"type": "boolean"
-			},
-			"authorityOpen": {
-				"type": "boolean"
+			"openPart": {
+				"type": "string",
+				"enum": [
+					"context",
+					"calls",
+					"authority",
+					""
+				]
 			}
 		},
 		"required": [
-			"contextOpen",
-			"callsOpen",
-			"authorityOpen"
+			"openPart"
 		]
 	},
 	"shu-class-browser": {

@@ -27,8 +27,8 @@ import type { TAction } from "../../domains/actions.js";
  *  call under its own key or allow the action. */
 export type TRefusedCall = { step: TStepMethod; action: TAction; args: Record<string, unknown> };
 
-/** An action a turn requests from the person who sent its question, and the reason it gives. */
-export type TActionRequest = { action: TAction; reason: string };
+/** A step a turn requests to call from the person who sent its question: each action a call of it requires, and the reason it gives. */
+export type TStepRequest = { step: TStepMethod; actions: TAction[]; reason: string };
 
 /** One streamed step chunk. It holds any of the step's progress status, a line of what the step sends on its caller's
  *  behalf, a call the step made, a text fragment, an individual the step recorded, a call the step was refused, a message
@@ -41,7 +41,7 @@ export type TStreamChunk = {
 	text?: string;
 	recorded?: TIndividualAddress;
 	refused?: TRefusedCall;
-	requested?: TActionRequest;
+	requested?: TStepRequest;
 	message?: unknown;
 	error?: string;
 };

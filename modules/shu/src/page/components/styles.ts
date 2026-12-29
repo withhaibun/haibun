@@ -217,14 +217,14 @@ export const SHU_DISCLOSURE_CSS = `
 `;
 
 /** A section a reader opens and closes: its name, the count of what it holds, a tally of their states, such as `3 proved, 1 unknown`, and
- *  the latest of what it holds in a few words, which its line cuts where it lacks the room. */
+ *  the latest of what it holds in a few words, which its line cuts where it lacks the room. Sections of one `group` open one at a time. */
 export const disclosure = (
 	name: string | TemplateResult,
 	inner: TemplateResult,
 	open: boolean,
-	options?: { count?: number; tally?: string; latest?: string; onToggle?: (open: boolean) => void; concern?: TPageConcern },
+	options?: { count?: number; tally?: string; latest?: string; onToggle?: (open: boolean) => void; concern?: TPageConcern; group?: string },
 ): TemplateResult =>
-	html`<details class="shu-disclosure" ?open=${open} data-concern=${options?.concern?.concern ?? nothing} data-concern-key=${options?.concern?.key ?? nothing} @toggle=${(
+	html`<details class="shu-disclosure" name=${options?.group ?? nothing} ?open=${open} data-concern=${options?.concern?.concern ?? nothing} data-concern-key=${options?.concern?.key ?? nothing} @toggle=${(
 		event: Event,
 	) => {
 		const next = (event.currentTarget as HTMLDetailsElement).open;

@@ -115,6 +115,7 @@ export async function startTurn(scope: TTurnScope, { prompt, envelope, target, r
 	const stated = TurnEnvelopeSchema.parse({ ...envelope, ...questionReadingAt(readLevel), ...(delegation ? { delegation } : {}) });
 	const question = JSON.stringify(stated);
 	const delegated = delegation ? delegatedActions(delegation) : [];
+	const sentAtTime = new Date(scope.clock.now()).toISOString();
 	scope.conversation.dispatch({ type: "ask", prompt, patterns: stated.patterns, session: stated.session, inReplyTo: stated.inReplyTo, delegated });
 	const abort = new AbortController();
 	const unsubscribe = scope.conversation.state.subscribe(({ asked: turn }) => {
@@ -140,6 +141,16 @@ export async function startTurn(scope: TTurnScope, { prompt, envelope, target, r
 	}
 	const ended = scope.conversation.state.get().asked;
 	if (!ended) throw new Error("the turn this page started was cleared while it ran, so its result is lost. Send the question again.");
+	// A turn that didn't fail was verified, so the instance recorded its delegation.
+	if (delegation && ended.askId !== null && ended.status !== STATUS.failed)
+		await scope.keepDelegation({
+			turn: ended.askId,
+			capability: String(delegation.id),
+			controller: String(delegation.controller),
+			actions: delegated,
+			expires: String(delegation.expires),
+			sentAtTime,
+		});
 	// A failed turn can be one the instance refused for the key the page holds, which it no longer holds once it restarts, so
 	// the next question opens another key.
 	if (ended.status === STATUS.failed) scope.held.turn = undefined;

@@ -278,9 +278,9 @@ async function answerTheSessionRead(failure?: string): Promise<void> {
 	await nextTask();
 }
 
-describe("an action request in a streamed turn", () => {
-	it("shows the requested action and reason in the ask", async () => {
-		const request = { action: ActionSchema.parse("Example:act"), reason: "to complete the task" };
+describe("a step request in a streamed turn", () => {
+	it("shows the requested step and reason in the ask", async () => {
+		const request = { step: stepMethodName("Example", "act"), actions: [ActionSchema.parse("Example:act")], reason: "to complete the task" };
 		stated.push({ requested: request });
 		const { pane } = await aPage();
 		await submit(pane, "complete the task");

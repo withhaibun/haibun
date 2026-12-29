@@ -7,6 +7,7 @@
  * and a group's among them.
  */
 import { CONVERSATION_DOMAIN, CONVERSATION_LINK, CONVERSATION_MODEL_CLASS } from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import { DOMAIN_FILE_DATA } from "@haibun/core/lib/domains/media-object.js";
 import type { ConcernCatalogModel } from "@haibun/core/lib/records/derivations/concern-type.js";
 import type { TOfferedCall } from "@haibun/core/lib/domains/resources.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
@@ -36,9 +37,15 @@ function onHostOf(ask: TStepDefinition, step: TStepDefinition): boolean {
 	return hostOfMethodName(step.method) === hostOfMethodName(ask.method);
 }
 
-/** Returns the step that keeps a file a person adds, among those `ofHost` names, or undefined where the page holds none. */
-export const fileStepOf = (list: TStepList, ofHost: (step: TStepDefinition) => boolean): TStepDefinition | undefined =>
-	onePage(stepsJoining(list, CONVERSATION_DOMAIN.FILE).returning.filter(ofHost), `return ${CONVERSATION_DOMAIN.FILE}`);
+/** Returns the step that keeps a file a person adds: the one among those `ofHost` names that takes a file's data and returns its record, or
+ *  undefined where the page holds none. A step that keeps a file from elsewhere, such as a captured response, doesn't take its data. */
+export const fileStepOf = (list: TStepList, ofHost: (step: TStepDefinition) => boolean): TStepDefinition | undefined => {
+	const takingData = stepsJoining(list, DOMAIN_FILE_DATA).taking;
+	return onePage(
+		stepsJoining(list, CONVERSATION_DOMAIN.FILE).returning.filter((step) => ofHost(step) && takingData.includes(step)),
+		`keep a file's data as ${CONVERSATION_DOMAIN.FILE}`,
+	);
+};
 
 /** Returns the conversation of `targetType`, whose `converse` link is `link`, or undefined where the page doesn't hold the step it
  *  names or may not call it. Throws where the step doesn't take a question and return a response. */

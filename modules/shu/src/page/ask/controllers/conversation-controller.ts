@@ -24,7 +24,8 @@ import * as Turn from "../pipelines/start-turn.js";
 import * as Allowance from "../pipelines/turn-allowance.js";
 
 export { contextLimit, conversationTarget } from "../../root.js";
-export { askCarries, askDraft, sessionsRead, turnAllowance } from "../root.js";
+export { askCarries, askDraft, sessionsRead, turnAllowance, turnDecisions, turnDelegations } from "../root.js";
+import type { TPermissionDecision, TTurnDelegation } from "../../../domains/schemas.js";
 export { STOPPED_BY_THE_READER, inFlight, turnEnded, type TAskedTurn, type TConversationState } from "../domains/conversation.js";
 export { CLOSED_CONVERSATION, askRefusal } from "../machines/conversation.js";
 export { transcript } from "../derivations/transcript.js";
@@ -66,6 +67,7 @@ const turnScope = (): TTurnScope => ({
 	origin: pageOrigin,
 	clock: pageClock(),
 	held: heldTurn(),
+	keepDelegation: (delegation) => Allowance.keepDelegation(allowanceScope(), delegation),
 });
 
 /** The conversation's state, which a view reads as a signal. */
@@ -97,6 +99,15 @@ export const startTurn = (request: Turn.TTurnRequest): Promise<TAskedTurn> => Tu
 
 /** What this page allows its turns, read from its store once per page. */
 export const readTurnAllowance = (): Promise<readonly string[]> => Allowance.readTurnAllowance(allowanceScope());
+
+/** The reader's decisions on turns' authority, read from the page's store once per page. */
+export const readTurnDecisions = (): Promise<readonly TPermissionDecision[]> => Allowance.readTurnDecisions(allowanceScope());
+
+/** Keeps a reader's decision on a turn's authority, which the turn's response states. */
+export const keepDecision = (decision: TPermissionDecision): Promise<void> => Allowance.keepDecision(allowanceScope(), decision);
+
+/** The delegations the page's turns carried, read from the page's store once per page. */
+export const readTurnDelegations = (): Promise<readonly TTurnDelegation[]> => Allowance.readTurnDelegations(allowanceScope());
 
 /** Allows `action` for the turns this page sends. */
 export const allowForTurns = (action: string): Promise<void> => Allowance.allowForTurns(allowanceScope(), action);

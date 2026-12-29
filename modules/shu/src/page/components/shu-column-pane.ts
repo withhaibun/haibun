@@ -901,7 +901,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			<div class=${CLASS.HEADER} data-concern=${columnType !== "query" ? SHU_CONCERNS["browser-column"] : nothing}>
 				${
 					this.showsViewControls
-						? html`<span class="column-actions" data-tap-toolbar>${iconToggle({
+						? html`<span class="column-actions" data-tap-toolbar data-concern=${this.state.active ? SHU_CONCERNS["active-pane-controls"] : nothing}>${iconToggle({
 								concern: pageConcern("pane-actions"),
 								symbol: SHU_SYMBOLS.columnActions,
 								expanded: pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS && columnActionsPane.get() === paneKeyOf(this),

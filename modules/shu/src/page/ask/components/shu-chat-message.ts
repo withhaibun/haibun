@@ -5,9 +5,9 @@
  */
 import { labelledAs } from "../../components/accessible-attributes.js";
 import { refusalTpl } from "../../components/load-renders.js";
-import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../../domains/concern-targets.js";
 import { css, html, unsafeCSS, type TemplateResult } from "lit";
-import { disclosure, SHU_METADATA_CSS, SHU_NARROW_CONTAINER } from "../../components/styles.js";
+import { disclosure, SHU_METADATA_CSS } from "../../components/styles.js";
 import { property } from "lit/decorators.js";
 import { guard } from "lit/directives/guard.js";
 import * as z from "zod";
@@ -28,21 +28,22 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { CalledSchema, type TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
-import { BundleSchema, ChatMessageViewSchema, type TAgentShown, type TBundle, type TQuestionFork } from "../../../domains/schemas.js";
+import { BundleSchema, ChatMessageViewSchema, DecisionEvidenceSchema, type TBundle, type TDecisionEvidence, type TQuestionFork, type TTurnPart } from "../../../domains/schemas.js";
+import "../../components/shu-permission-decision.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { safeHTML } from "../../derivations/safe-html.js";
 import type { TCopied } from "../../ports.js";
 import { jsonTpl } from "../../components/json-disclosure.js";
 import { readerZone } from "../../derivations/time-format.js";
-import { callSaid, callSymbol, lastRequest, promptSaid } from "../derivations/turn-calls.js";
+import { callSaid, callSymbol, promptSaid } from "../derivations/turn-calls.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 
 /** Styles for a light-DOM chat message, exported for the shadow scope that hosts the activity history: the message
  *  renders in light DOM, so the scope that contains it declares the rules. */
 // The message the reader is on: the same mark a page gives the current item of any list.
-// The records the question carries, each a link to its record or type.
-// What the turn was made of, each closed until a reader opens it: the context it sent, the calls it made and its authority. Where the message
-// is wide enough their lines stand side by side as tabs, and what an open one holds takes the whole width below them.
+// The records the question carries and the turn it replies to stand on one line, each a link.
+// What the turn was made of, the context it sent, the calls it made and its authority, stand as tabs on one line that holds its place: at
+// most one is open, and what it holds takes the whole width below them.
 /** The label of the control that opens another branch from a turn, which states how many other branches continue from it. */
 export const otherBranchesSaid = (count: number): string => (count === 1 ? "another branch continues from here" : `${count} other branches continue from here`);
 
@@ -50,18 +51,22 @@ export const chatMessageStyles = css`
 	shu-chat-message { display: block; }
 	shu-chat-message .msg { cursor: pointer; }
 	shu-chat-message[aria-current="true"] .msg { outline: 1px solid var(--shu-accent); outline-offset: 2px; border-radius: var(--shu-radius); }
-	shu-chat-message .msg { display: grid; grid-template-columns: var(--shu-space-6) 1fr; }
+	shu-chat-message .msg { display: grid; grid-template-columns: var(--shu-control-target) minmax(0, 1fr); column-gap: var(--shu-space-2); padding-inline: var(--shu-space-2); }
 	shu-chat-message .msg-label {
 		${unsafeCSS(SHU_METADATA_CSS)}
-		display: flex; flex-direction: column; align-items: center; gap: var(--shu-space-1);
-		padding-top: var(--shu-space-2); user-select: text;
+		display: flex; flex-direction: column; align-items: center; gap: var(--shu-space-2);
+		padding-block: var(--shu-space-3); user-select: text;
 	}
-	shu-chat-message[data-role="user"] { background: var(--shu-bg-elevated); }
+	shu-chat-message .msg-label button { width: 100%; padding-inline: 0; }
+	shu-chat-message[data-role="user"] { background: var(--shu-bg-elevated); border-top: var(--shu-border-w) solid var(--shu-border); }
 	shu-chat-message[data-role="llm"] { background: var(--shu-bg-soft); }
-	shu-chat-message .msg-content { container-type: inline-size; min-width: 0; padding: var(--shu-space-2) var(--shu-space-3); }
-	shu-chat-message .chat-prompt { font-weight: 600; padding: var(--shu-space-1) 0; white-space: pre-wrap; }
-	shu-chat-message .chat-carries { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); ${unsafeCSS(SHU_METADATA_CSS)} }
+	shu-chat-message .msg-content { display: flex; flex-direction: column; gap: var(--shu-space-2); min-width: 0; padding-block: var(--shu-space-3); }
+	shu-chat-message .chat-prompt { font-weight: 600; white-space: pre-wrap; }
+	shu-chat-message .chat-meta { display: flex; flex-wrap: wrap; gap: var(--shu-space-1) var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} }
+	shu-chat-message .chat-meta > span { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
 	shu-chat-message .chat-text { font-size: inherit; overflow-wrap: break-word; word-break: break-word; }
+	shu-chat-message .chat-text > :first-child { margin-top: 0; }
+	shu-chat-message .chat-text > :last-child { margin-bottom: 0; }
 	shu-chat-message .chat-text p { margin: var(--shu-space-2) 0; }
 	shu-chat-message .chat-text ul, shu-chat-message .chat-text ol { margin: var(--shu-space-2) 0; padding-left: var(--shu-space-6); }
 	shu-chat-message .chat-text code, shu-chat-message .chat-text pre {
@@ -69,15 +74,19 @@ export const chatMessageStyles = css`
 		border-radius: var(--shu-radius); font-size: inherit;
 	}
 	shu-chat-message .chat-text pre { padding: var(--shu-space-2) var(--shu-space-3); overflow-x: auto; }
-	shu-chat-message .chat-stopped { color: var(--shu-fg-muted); font-size: inherit; white-space: pre-wrap; padding: var(--shu-space-2) 0; }
-	shu-chat-message .shu-disclosure ol { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; padding-inline-start: var(--shu-space-4); }
-	shu-chat-message .turn-parts { margin-block: var(--shu-space-2); }
-	@container not ${unsafeCSS(SHU_NARROW_CONTAINER)} {
-		shu-chat-message .turn-parts { display: grid; grid-template-columns: repeat(var(--turn-parts), minmax(0, 1fr)); column-gap: var(--shu-space-3); }
-		shu-chat-message .turn-parts > .shu-disclosure { display: contents; }
-		shu-chat-message .turn-parts > .shu-disclosure > summary { grid-row: 1; }
-		shu-chat-message .turn-parts > .shu-disclosure::details-content { grid-column: 1 / -1; min-width: 0; }
-	}
+	shu-chat-message .chat-stopped { color: var(--shu-fg-muted); font-size: inherit; white-space: pre-wrap; }
+	shu-chat-message .shu-disclosure ol { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-2) 0 0; padding-inline-start: var(--shu-space-5); }
+	shu-chat-message .turn-parts { display: grid; grid-template-columns: repeat(var(--turn-parts), minmax(0, 1fr)); column-gap: var(--shu-space-3); }
+	shu-chat-message .turn-parts > .shu-disclosure { display: contents; }
+	shu-chat-message .turn-parts > .shu-disclosure > summary { grid-row: 1; border-bottom: calc(2 * var(--shu-border-w)) solid var(--shu-border); }
+	shu-chat-message .turn-parts > .shu-disclosure[open] > summary { border-bottom-color: var(--shu-accent); color: var(--shu-fg); }
+	shu-chat-message .turn-parts > .shu-disclosure::details-content { grid-row: 2; grid-column: 1 / -1; min-width: 0; }
+	/* A closed tab's content box would otherwise stretch over the open one and take its presses. */
+	shu-chat-message .turn-parts > .shu-disclosure:not([open])::details-content { display: none; }
+	shu-chat-message .turn-decisions { ${unsafeCSS(SHU_METADATA_CSS)} list-style: none; margin: 0; padding: 0; border-top: var(--shu-border-w) solid var(--shu-border); }
+	shu-chat-message .turn-decisions > li { padding-top: var(--shu-space-2); }
+	shu-chat-message .turn-decisions p, shu-chat-message .turn-decisions ul { margin: 0; }
+	shu-chat-message .turn-decisions ul { padding-inline-start: var(--shu-space-5); }
 	shu-chat-message .shu-disclosure li { white-space: pre-wrap; overflow-wrap: anywhere; }
 `;
 
@@ -97,6 +106,8 @@ export const ChatMessageSchema = z.object({
 	delegated: z.array(ActionSchema),
 	/** The calls the turn was refused, each with the action it lacked. */
 	refused: z.array(z.object({ step: StepMethodSchema, action: ActionSchema })),
+	/** The reader's decisions on the turn's authority, in the order made. */
+	decisions: z.array(DecisionEvidenceSchema),
 	spinnerVisible: z.boolean(),
 	spinnerSpinning: z.boolean(),
 	/** Why the turn failed or stopped; unset for a turn that hasn't failed. */
@@ -144,7 +155,7 @@ function activateRecord(label: string, id: string, turn: string, bundle: TBundle
 }
 
 export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
-	static override persistFields = ["contextOpen", "callsOpen", "authorityOpen"];
+	static override persistFields = ["openPart"];
 
 	protected override get persistKey(): string | null {
 		return this.message?.turn === undefined ? null : JSON.stringify([this.message.recordType, this.message.id]);
@@ -181,7 +192,19 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 	}
 
 	constructor() {
-		super(ChatMessageViewSchema, { contextOpen: false, callsOpen: false, authorityOpen: false });
+		super(ChatMessageViewSchema, { openPart: "" });
+	}
+
+	/** One part of the response as a tab: opening it closes the one open before. */
+	private turnPart(part: Exclude<TTurnPart, "">, name: string, inner: TemplateResult, options: { count: number; latest: string; concern: TPageConcern }): TemplateResult {
+		return disclosure(name, inner, this.state.openPart === part, {
+			...options,
+			group: `turn-part:${this.shown.id}`,
+			onToggle: (open) => {
+				if (open) this.setState({ openPart: part });
+				else if (this.state.openPart === part) this.setState({ openPart: "" });
+			},
+		});
 	}
 
 	/** Light DOM: parent column selectors must reach this element's children. */
@@ -208,12 +231,6 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 			const detail: TQuestionFork = { prompt: m.text, patterns: m.bundle.patterns, inReplyTo: m.inReplyTo, send };
 			this.dispatchEvent(new CustomEvent(SHU_EVENT.QUESTION_FORK, { detail, bubbles: true, composed: true }));
 		};
-
-	/** Opens the agent that wrote this response, in the ask that holds the history. */
-	private onAgent = (): void => {
-		const detail: TAgentShown = { agent: lastRequest(this.shown.calls)?.performer.id };
-		this.dispatchEvent(new CustomEvent(SHU_EVENT.AGENT_SHOWN, { detail, bubbles: true, composed: true }));
-	};
 
 	/** Activate the note this message was recorded as, with the bundle that its turn carried, in the actions bar's
 	 *  scope. The graph follows that note, and the next question replies to its turn. A message without a recorded
@@ -262,25 +279,19 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		const sent = m.context.at(-1);
 		if (sent !== undefined)
 			parts.push(
-				disclosure(
+				this.turnPart(
+					"context",
 					"Context",
 					html`<ol>${guard([m.context.join("\n"), renderer], () => m.context.map((line) => html`<li>${renderer === undefined ? line : safeHTML(renderer.renderRefProse(line, refContext))}</li>`))}</ol>`,
-					this.state.contextOpen,
-					{
-						count: m.context.length,
-						latest: renderer === undefined ? sent : renderer.proseText(sent, refContext),
-						onToggle: (contextOpen) => this.setState({ contextOpen }),
-						concern: pageConcern("chat-context"),
-					},
+					{ count: m.context.length, latest: renderer === undefined ? sent : renderer.proseText(sent, refContext), concern: pageConcern("chat-context") },
 				),
 			);
 		const called = m.calls.at(-1);
 		if (called !== undefined)
 			parts.push(
-				disclosure("Calls", html`<ol>${m.calls.map((call) => this.callTemplate(call))}</ol>`, this.state.callsOpen, {
+				this.turnPart("calls", "Calls", html`<ol>${m.calls.map((call) => this.callTemplate(call))}</ol>`, {
 					count: m.calls.length,
 					latest: callSaid(called, readerZone().locale),
-					onToggle: (callsOpen) => this.setState({ callsOpen }),
 					concern: pageConcern("chat-calls"),
 				}),
 			);
@@ -289,14 +300,29 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		const latest = refused === undefined ? delegated && `delegated ${delegated}` : `refused ${refused.step}`;
 		if (latest !== undefined)
 			parts.push(
-				disclosure(
+				this.turnPart(
+					"authority",
 					AUTHORITY_LABEL,
 					html`<ol>${m.delegated.map((action) => html`<li>delegated ${actionRef(action)}</li>`)}${m.refused.map(({ step, action }) => html`<li>refused ${stepRef(step)}, which requires ${actionRef(action)}</li>`)}</ol>`,
-					this.state.authorityOpen,
-					{ count: m.delegated.length + m.refused.length, latest, onToggle: (authorityOpen) => this.setState({ authorityOpen }), concern: pageConcern("turn-held") },
+					{ count: m.delegated.length + m.refused.length, latest, concern: pageConcern("turn-held") },
 				),
 			);
 		return parts.length === 0 ? "" : html`<div class="turn-parts" style=${`--turn-parts: ${parts.length}`}>${parts}</div>`;
+	}
+
+	/** A reader's decision on the turn's authority, with the evidence of it. */
+	private decisionTemplate(decision: TDecisionEvidence): TemplateResult {
+		return html`<li data-concern=${SHU_CONCERNS["turn-decision"]}><shu-permission-decision .evidence=${decision}></shu-permission-decision></li>`;
+	}
+
+	/** What a question carries and the turn it replies to. */
+	private metaTemplate(): TemplateResult | string {
+		const m = this.shown;
+		if (m.role !== "user" || (m.bundle.patterns.length === 0 && m.inReplyTo === undefined)) return "";
+		return html`<div class="chat-meta">
+			${m.bundle.patterns.length > 0 ? html`<span data-concern=${SHU_CONCERNS["chat-carries"]}>about ${m.bundle.patterns.map(patternRef)}</span>` : ""}
+			${m.inReplyTo === undefined ? "" : html`<span data-concern=${SHU_CONCERNS["chat-replies-to"]}>${relationRef(LinkRelations.IN_REPLY_TO.rel)} ${recordRef({ persistedAs: m.recordType, id: m.inReplyTo })}</span>`}
+		</div>`;
 	}
 
 	render(): TemplateResult {
@@ -315,12 +341,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		return html`
 			<div class="msg" tabindex="0" @click=${this.onSelect} @keydown=${this.onKeydown}>
 				<span class="msg-label">
-					${
-						m.role === "user"
-							? html`<span class="role" title=${SHU_SYMBOLS.reader.title}>${this.recordLink(SHU_SYMBOLS.reader.glyph)}</span>`
-							: html`<button type="button" class="role" title=${SHU_SYMBOLS.agent.title} ${labelledAs(SHU_SYMBOLS.agent.label)} data-concern=${SHU_CONCERNS["chat-agent"]} @click=${this.onAgent}>${SHU_SYMBOLS.agent.glyph}</button>
-									${m.recordId ? this.recordLink(SHU_SYMBOLS.open.glyph) : ""}`
-					}
+					<span class="role" title=${m.role === "user" ? SHU_SYMBOLS.reader.title : "The response"}>${this.recordLink(m.role === "user" ? SHU_SYMBOLS.reader.glyph : SHU_SYMBOLS.agent.glyph)}</span>
 					${
 						m.role === "user" && m.recordId && m.text
 							? // U-DECISION: the label column holds glyphs alone, so the immediate fork states that it sends in its accessible name and its title.
@@ -331,21 +352,13 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 				</span>
 				<div class="msg-content">
 					${m.role === "user" ? html`<div class="chat-prompt">${m.text}</div>` : ""}
-					${
-						m.role === "user" && m.bundle.patterns.length > 0
-							? html`<div class="chat-carries" data-concern=${SHU_CONCERNS["chat-carries"]}>about ${m.bundle.patterns.map(patternRef)}</div>`
-							: ""
-					}
-					${
-						m.role === "user" && m.inReplyTo !== undefined
-							? html`<div class="chat-carries" data-concern=${SHU_CONCERNS["chat-replies-to"]}>${relationRef(LinkRelations.IN_REPLY_TO.rel)} ${recordRef({ persistedAs: m.recordType, id: m.inReplyTo })}</div>`
-							: ""
-					}
-					${m.role === "llm" ? html`<shu-spinner .status=${renderer === undefined ? m.spinnerStatus : renderer.proseText(m.spinnerStatus, refContext)} .visible=${m.spinnerVisible} .spinning=${m.spinnerSpinning}></shu-spinner>` : ""}
+					${this.metaTemplate()}
+					${m.role === "llm" && m.spinnerVisible ? html`<shu-spinner .status=${renderer === undefined ? m.spinnerStatus : renderer.proseText(m.spinnerStatus, refContext)} .visible=${true} .spinning=${m.spinnerSpinning}></shu-spinner>` : ""}
 					${this.partsTemplate()}
 					${m.role === "llm" && m.text ? html`<div class="chat-text" data-concern=${SHU_CONCERNS["chat-text"]}>${renderer === undefined ? m.text : safeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
 					${m.error === undefined ? "" : m.status === STATUS.stopped ? html`<div class="chat-stopped">${m.error}</div>` : refusalTpl({ error: m.error })}
 					${m.unverified !== undefined && m.unverified.length > 0 ? html`<div class="chat-unverified">${UNVERIFIED_TURN}: ${m.unverified.join(", ")}</div>` : ""}
+					${m.decisions.length > 0 ? html`<ul class="turn-decisions">${m.decisions.map((decision) => this.decisionTemplate(decision))}</ul>` : ""}
 					${
 						m.otherBranch
 							? html`<button class="other-branch" data-concern=${SHU_CONCERNS["chat-other-branch"]} @click=${this.onOtherBranch}>

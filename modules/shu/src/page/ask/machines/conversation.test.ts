@@ -9,7 +9,7 @@
  * `onTurn` to the newest leaf below `onTurn`. It offers the newest other branch at each turn where other branches leave.
  */
 import type { TCalled } from "@haibun/core/lib/domains/called.js";
-import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
+import type { TRefusedCall, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
 import { describe, expect, it } from "vitest";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { TTurnStatus } from "../../../domains/schemas.js";
@@ -53,6 +53,7 @@ const readBack = (turn: string, inReplyTo?: string): TSessionTurn => aReadBack(t
 /** The actions the page delegates to its turn, and a refused call whose action the delegation doesn't hold. */
 const DELEGATED = [ActionSchema.parse("Read:private"), ActionSchema.parse("Example:ask")];
 const REFUSED: TRefusedCall = { step: stepMethodName("Example", "act"), action: ActionSchema.parse("Example:act"), args: { target: "a" } };
+const REQUEST: TStepRequest = { step: REFUSED.step, actions: [REFUSED.action], reason: "to act" };
 /** A call the page's turn made and the record that call wrote. */
 const CALL: TCalled = {
 	name: stepMethodName("Example", "read"),
@@ -75,8 +76,8 @@ const EVENT: Record<TConversationEventType, TConversationEvent> = {
 	called: { type: "called", calls: [CALL] },
 	recorded: { type: "recorded", record: QUESTION },
 	refused: { type: "refused", call: REFUSED },
-	requested: { type: "requested", request: { action: REFUSED.action, reason: "to act" } },
-	"deny-request": { type: "deny-request", request: { action: REFUSED.action, reason: "to act" } },
+	requested: { type: "requested", request: REQUEST },
+	"deny-request": { type: "deny-request", request: REQUEST },
 	stop: { type: "stop", reason: "you stopped it" },
 	ended: { type: "ended" },
 	erred: { type: "erred", message: "connection reset" },
@@ -282,9 +283,9 @@ describe("each move of the page's turn", () => {
 		expect(transition(TURN_AT.asking, EVENT.refused)).toBe(TURN_AT.asking);
 	});
 
-	it("keeps each action request of a running turn once and ignores requests outside a running turn", () => {
+	it("keeps each step request of a running turn once and ignores requests outside a running turn", () => {
 		const requested = run(EVENT.open, EVENT.read, EVENT.ask, EVENT.started, EVENT.requested, EVENT.requested);
-		expect(requested.asked?.requested).toEqual([{ action: REFUSED.action, reason: "to act" }]);
+		expect(requested.asked?.requested).toEqual([REQUEST]);
 		expect(transition(TURN_AT.asking, EVENT.requested)).toBe(TURN_AT.asking);
 	});
 
@@ -455,6 +456,35 @@ describe("the transcript", () => {
 		const firstShown = entries.find((entry) => entry.shown && entry.message.role === "user")?.message;
 		expect(firstShown?.otherBranch, "and the shown first question offers the other first question's branch").toMatchObject({ turn: SESSION, count: 1 });
 		expect(shownTurns(transcript(again, SESSION, LEVEL)), "setting `onTurn` to the other first question shows its branch").toEqual([SESSION]);
+	});
+
+	it("states each decision with the delegations that carried its action, and the agents that acted under them", () => {
+		const action = ActionSchema.parse("Example:act");
+		const at = (minute: number) => `2026-01-01T00:0${minute}:00.000Z`;
+		const straight = run(EVENT.open, {
+			type: "read",
+			session: SESSION,
+			turns: [readBack(FIRST), { ...readBack("0.1.2", FIRST), calls: [{ ...CALL, request: { method: "POST", path: "/v1/messages", shape: "{}" } }] }],
+		});
+		const delegation = (turn: string, capability: string, sent: number) => ({
+			turn,
+			capability,
+			controller: "did:key:zTurn",
+			actions: [action],
+			expires: at(9),
+			sentAtTime: at(sent),
+		});
+		const decision = { turn: SESSION, actions: [action], decidedAtTime: at(2) };
+		const decisions = [
+			{ ...decision, change: "allow" as const },
+			{ ...decision, change: "withdraw" as const },
+			{ ...decision, change: "deny" as const },
+		];
+		const entries = transcript(straight, question("0.1.2"), LEVEL, decisions, [delegation(SESSION, "urn:before", 1), delegation(question("0.1.2"), "urn:after", 3)]);
+		const [allow, withdraw, deny] = answerIn(entries, SESSION)?.decisions ?? [];
+		expect(allow?.delegations).toEqual([{ capability: "urn:after", signedAtTime: at(3), expires: at(9), agents: [CALL.performer] }]);
+		expect(withdraw?.delegations.map((stated) => stated.capability)).toEqual(["urn:before"]);
+		expect(deny?.delegations).toEqual([]);
 	});
 
 	it("shows every turn of a conversation that never branched and doesn't offer another branch, and doesn't show an entry for a conversation without turns", () => {

@@ -9,6 +9,9 @@ import { EarlOutcomeSchema } from "@haibun/core/lib/domains/earl.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { ContextQuerySchema } from "@haibun/core/lib/conversation/domains/context-patterns.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { CalledSchema } from "@haibun/core/lib/domains/called.js";
 import { CLIENT_CACHE_SECTION } from "./elements.js";
 import { aria } from "./aria.js";
 
@@ -150,7 +153,41 @@ export const BreadcrumbSchema = z.object({ queryLabel: z.string(), columns: z.ar
 /** The permissions view's open sections. */
 export const PermissionsSchema = z.object({ opened: z.array(z.enum(HOLDINGS_IN_ORDER)).describe("The categories of what the page holds that a reader opened") });
 
-export const ChatMessageViewSchema = z.object({ contextOpen: z.boolean(), callsOpen: z.boolean(), authorityOpen: z.boolean() });
+/** The changes a reader makes to what a turn's page allows its later turns. */
+export const PERMISSION_CHANGE = { allow: "allow", deny: "deny", withdraw: "withdraw" } as const;
+
+/** A reader's decision on a turn's authority, as it was made: the turn it was made on, the actions and the step the turn requested. */
+export const PermissionDecisionSchema = z.object({
+	turn: z.string(),
+	change: z.enum(PERMISSION_CHANGE),
+	actions: z.array(ActionSchema).min(1),
+	request: z.object({ step: StepMethodSchema, reason: z.string() }).optional(),
+	decidedAtTime: z.iso.datetime(),
+});
+export type TPermissionDecision = z.infer<typeof PermissionDecisionSchema>;
+
+/** A signed delegation the page sent with a turn: the id of its `Capability` record, the turn's key it delegates to, what it states
+ *  and when it expires. */
+export const TurnDelegationSchema = z.object({
+	turn: z.string(),
+	capability: z.string(),
+	controller: z.string(),
+	actions: z.array(ActionSchema),
+	expires: z.iso.datetime(),
+	sentAtTime: z.iso.datetime(),
+});
+export type TTurnDelegation = z.infer<typeof TurnDelegationSchema>;
+
+/** A decision with the evidence of it: the delegations that state its actions, and for each the turns that carried it and the agents
+ *  that acted in them. For an allow, those sent after it. For a withdrawal, those sent before it that hadn't expired. */
+export const DecisionEvidenceSchema = PermissionDecisionSchema.extend({
+	delegations: z.array(z.object({ capability: z.string(), signedAtTime: z.iso.datetime(), expires: z.iso.datetime(), agents: z.array(CalledSchema.shape.performer) })),
+});
+export type TDecisionEvidence = z.infer<typeof DecisionEvidenceSchema>;
+
+/** The part of a response a reader has open: the context it sent, the calls it made, its authority, or none. One is open at a time. */
+export const ChatMessageViewSchema = z.object({ openPart: z.enum(["context", "calls", "authority", ""]) });
+export type TTurnPart = z.infer<typeof ChatMessageViewSchema>["openPart"];
 export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(CLIENT_CACHE_SECTION)) });
 export const UnificationViewSchema = z.object({
 	opened: z.array(z.string()).describe("The sections and the groups a reader opened, each by its key"),
@@ -211,9 +248,6 @@ export const BundleSchema = z.object({ patterns: ContextQuerySchema, accessLevel
  *  is sent as it was or put in the input to edit. Either way it replies where the question did, as a branch there. */
 export const QuestionForkSchema = z.object({ prompt: z.string().min(1), patterns: ContextQuerySchema, inReplyTo: z.string().optional(), send: z.boolean() });
 export type TQuestionFork = z.infer<typeof QuestionForkSchema>;
-/** The agent a response's control opens: the id of the agent its turn's requests name, unset where the turn recorded no request. */
-export const AgentShownSchema = z.object({ agent: z.string().min(1).optional() }).strict();
-export type TAgentShown = z.infer<typeof AgentShownSchema>;
 /** The assertion a badge's state rests on, as a held correction's badge states it: its record's id, its outcome and the level it is
  *  held at. A hypothesis states the other outcome of it, at that level. */
 export const BadgeAssertionSchema = z.object({ assertion: z.string().min(1), outcome: EarlOutcomeSchema, accessLevel: AccessLevelSchema }).strict();

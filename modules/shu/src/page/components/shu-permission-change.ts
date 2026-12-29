@@ -1,0 +1,92 @@
+/**
+ * <shu-permission-change>: the one inline control that changes what later turns are allowed. Each action states whether it is
+ * allowed, or offers to allow it where this page may delegate it, and behind its disclosure what allowing it permits, through
+ * <shu-permission>. A change is raised as a SHU_EVENT.PERMISSION_CHANGE, which the host applies. It renders into its host's
+ * DOM, so the host's styles apply.
+ */
+import { html, nothing, type TemplateResult } from "lit";
+import { property } from "lit/decorators.js";
+import * as z from "zod";
+import { EVERY_ACTION, type TAction } from "@haibun/core/lib/domains/actions.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { PERMISSION_CHANGE } from "../../domains/schemas.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { defineElement } from "../controllers/element-controller.js";
+import { pageMay } from "../controllers/authority-controller.js";
+import { openAuthority } from "../controllers/remedy-controller.js";
+import { ShuElement, type TLinkedData } from "./shu-element.js";
+import { disclosure } from "./styles.js";
+import "./shu-permission.js";
+
+export type TPermissionChange = { change: "allow" | "withdraw"; action: TAction } | { change: "deny" };
+
+export class ShuPermissionChange extends ShuElement<z.ZodObject> {
+	summarizeForContext(): TLinkedData | null {
+		return null;
+	}
+
+	/** The actions the change is about. */
+	@property({ attribute: false }) accessor actions: readonly TAction[] = [];
+	/** What the page allows its later turns. */
+	@property({ attribute: false }) accessor allowance: readonly TAction[] = [];
+	/** What the turn was already delegated. */
+	@property({ attribute: false }) accessor delegated: readonly TAction[] = [];
+	/** The disclosure's summary. */
+	@property({ attribute: false }) accessor label = "";
+	/** A control the disclosure states before the change, such as running a refused call. */
+	@property({ attribute: false }) accessor lead: TemplateResult | typeof nothing = nothing;
+	/** Whether the turn has ended, before which its authority doesn't change. */
+	@property({ attribute: false }) accessor ended = true;
+	@property({ attribute: false }) accessor deniable = false;
+	@property({ attribute: false }) accessor denied = false;
+	/** Whether the host already states that the actions are allowed, as a list of what is allowed does. */
+	@property({ attribute: false }) accessor listed = false;
+
+	#open = false;
+
+	constructor() {
+		super(z.object({}), {});
+	}
+
+	protected override createRenderRoot(): HTMLElement {
+		return this;
+	}
+
+	private raise(change: TPermissionChange): void {
+		this.dispatchEvent(new CustomEvent<TPermissionChange>(SHU_EVENT.PERMISSION_CHANGE, { detail: change, bubbles: true, composed: true }));
+	}
+
+	render(): TemplateResult {
+		const every = this.actions.includes(EVERY_ACTION as TAction) ? html`This requests every action.` : nothing;
+		if (this.denied) return html`${every} Denied.`;
+		const held = [...this.allowance, ...this.delegated];
+		const all = this.actions.every((action) => held.includes(action));
+		return html`${every} ${all && !this.listed ? html`Allowed for later turns.` : nothing}
+			${disclosure(this.label, this.changeTemplate(held, all), this.#open, {
+				onToggle: (open) => {
+					this.#open = open;
+					this.requestUpdate();
+				},
+			})}`;
+	}
+
+	private changeTemplate(held: readonly TAction[], all: boolean): TemplateResult {
+		return html`${this.lead}
+			${this.actions.map((action) => this.actionTemplate(action, held))}
+			${this.deniable && this.ended && !all ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-deny"]} @click=${() => this.raise({ change: PERMISSION_CHANGE.deny })}>Deny</button>` : nothing}
+			${this.#open ? this.actions.map((action) => html`<shu-permission action=${action}></shu-permission>`) : nothing}
+			<p>${this.lead === nothing ? "Allowing an action uses" : "Running a call and allowing an action both use"} <button type="button" @click=${openAuthority}>this key</button>. An action is allowed for the turns this page sends, until withdrawn under Authority in the question settings.</p>`;
+	}
+
+	private actionTemplate(action: TAction, held: readonly TAction[]): TemplateResult | typeof nothing {
+		if (held.includes(action)) {
+			if (!this.allowance.includes(action)) return nothing;
+			return html`<button type="button" value=${action} @click=${() => this.raise({ change: PERMISSION_CHANGE.withdraw, action })}>Withdraw ${action}</button>`;
+		}
+		if (!this.ended) return nothing;
+		if (!pageMay(action)) return html`<p>This key cannot delegate ${action}. Ask an authority to delegate it to this key.</p>`;
+		return html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${() => this.raise({ change: PERMISSION_CHANGE.allow, action })}>Allow ${action} for these turns</button>`;
+	}
+}
+
+defineElement(SHU_TAG.PERMISSION_CHANGE, ShuPermissionChange);

@@ -197,11 +197,11 @@ export const SHU_EVENT = {
 	PANE_DISMISS_NEWEST: "pane-dismiss-newest",
 	/** A view read what titles the pane it is in, such as a record's title (a `{ label }` detail). */
 	PANE_RELABEL: "pane-relabel",
+	/** A reader allows, denies or withdraws an action a turn may use (a `TPermissionChange` detail). */
+	PERMISSION_CHANGE: "permission-change",
 	STEP_CHOOSE: "step-choose",
 	/** A reader forks the conversation at a question from the history, asking it again as it was or edited (a `TQuestionFork` detail). */
 	QUESTION_FORK: "question-fork",
-	/** A reader opens the agent that responded in a turn, from its response (a `TAgentShown` detail). */
-	AGENT_SHOWN: "agent-shown",
 	/** A badge's Discuss control opens the ask about the badge's record, its derivation and the assertion its state rests on (a `TDiscussion` detail). */
 	DISCUSS: "discuss",
 	/** A stale question cell's control sends its question again to the model its turn named (a `TQuestionAgain` detail). */
@@ -325,6 +325,9 @@ export const SHU_TAG = {
 	STEP_DEFINITION: "shu-step-definition",
 	PATH_COLUMN: "shu-path-column",
 	ACTION_COLUMN: "shu-action-column",
+	PERMISSION: "shu-permission",
+	PERMISSION_CHANGE: "shu-permission-change",
+	PERMISSION_DECISION: "shu-permission-decision",
 	SOURCE_COLUMN: "shu-source-column",
 	INDEX_SUMMARY: "shu-index-summary",
 	PLAYBACK: "shu-playback",

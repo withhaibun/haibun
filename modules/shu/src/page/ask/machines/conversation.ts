@@ -15,7 +15,7 @@ import {
 	type TRequestEvent,
 	type TTurn,
 } from "../domains/conversation.js";
-import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
+import type { TRefusedCall, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
 import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -38,6 +38,7 @@ export function asksIn(conversation: TConversationState): boolean {
 
 /** Whether two refused calls are one call: the same step with the same arguments. */
 const sameCall = (a: TRefusedCall, b: TRefusedCall): boolean => a.step === b.step && JSON.stringify(a.args) === JSON.stringify(b.args);
+const sameRequest = (a: TStepRequest, b: TStepRequest): boolean => a.step === b.step && a.reason === b.reason;
 
 /** `calls` with each of `reported`: a call reported again, as when it ends, takes the place of its earlier report, by its record. */
 function withCalls(calls: readonly TCalled[], reported: readonly TCalled[]): TCalled[] {
@@ -85,9 +86,7 @@ function movedAsked(asked: TAskedTurn, event: TRequestEvent): TAskedTurn {
 			// A reader runs a refused call with its own arguments, so the turn lists each refused call once, by its step and its arguments.
 			return running && !asked.refused.some((refused) => sameCall(refused, event.call)) ? { ...asked, refused: [...asked.refused, event.call] } : asked;
 		case "requested":
-			return running && !asked.requested.some((request) => request.action === event.request.action && request.reason === event.request.reason)
-				? { ...asked, requested: [...asked.requested, event.request] }
-				: asked;
+			return running && !asked.requested.some((request) => sameRequest(request, event.request)) ? { ...asked, requested: [...asked.requested, event.request] } : asked;
 		case "stop":
 			return asked.stoppedBy ? asked : { ...asked, stoppedBy: event.reason };
 		case "ended":
@@ -135,9 +134,7 @@ export function transition(conversation: TConversationState, event: TConversatio
 			return conversation.status === "closed" ? conversation : { ...CLOSED_CONVERSATION, asked };
 		case "deny-request": {
 			if (!asked || inFlight(asked.status)) return conversation;
-			const requested = asked.requested.map((request) =>
-				request.action === event.request.action && request.reason === event.request.reason ? { ...request, denied: true as const } : request,
-			);
+			const requested = asked.requested.map((request) => (sameRequest(request, event.request) ? { ...request, denied: true as const } : request));
 			return withAsked({ ...conversation, asked: { ...asked, requested } });
 		}
 		case "ask": {

@@ -21,6 +21,7 @@ import {
 	FILE_PARAM,
 	SESSION_PARAM,
 } from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import { DOMAIN_FILE_DATA } from "@haibun/core/lib/domains/media-object.js";
 import { type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { persistedTypeDefinition, stepsShown, type TDispatch } from "../../../test/setup.js";
 import type { TStatedContract } from "@haibun/core/lib/contract.js";
@@ -80,7 +81,7 @@ export const CHAT_DECLARED: Record<string, { paramDomains: Record<string, string
 		paramDomains: { [ASK_PARAM.model]: MODEL_DOMAIN, [ASK_PARAM.prompt]: "text", [ASK_PARAM.question]: CONVERSATION_DOMAIN.QUESTION },
 		contract: { read: false, products: CONVERSATION_DOMAIN.RESPONSE },
 	},
-	[CHAT_STEP.keepFile]: { paramDomains: { [FILE_PARAM.file]: "text", [FILE_PARAM.name]: "text" }, contract: { read: false, products: CONVERSATION_DOMAIN.FILE } },
+	[CHAT_STEP.keepFile]: { paramDomains: { [FILE_PARAM.file]: DOMAIN_FILE_DATA, [FILE_PARAM.name]: "text" }, contract: { read: false, products: CONVERSATION_DOMAIN.FILE } },
 	[CHAT_STEP.sessions]: { paramDomains: {}, contract: { read: false, products: CONVERSATION_DOMAIN.SESSIONS } },
 	[CHAT_STEP.session]: { paramDomains: { [SESSION_PARAM]: "text" }, contract: { read: false, products: CONVERSATION_DOMAIN.SESSION } },
 	[CHAT_STEP.catalog]: { paramDomains: {} },
@@ -95,7 +96,7 @@ export const MODEL_TYPE_DEFINITION = persistedTypeDefinition(MODEL_TYPE, { subCl
 /** The catalog of a run that declares only its model type. */
 export const MODELS_ONLY = buildConcernCatalog(mapDefinitionsToDomains([MODEL_TYPE_DEFINITION], resolveOrigin), []);
 /** The domains the steps name, as a read of the steps lists them. */
-export const CHAT_DOMAINS = Object.fromEntries([...Object.values(CONVERSATION_DOMAIN), MODEL_DOMAIN, "text"].map((key) => [key, { description: key }]));
+export const CHAT_DOMAINS = Object.fromEntries([...Object.values(CONVERSATION_DOMAIN), DOMAIN_FILE_DATA, MODEL_DOMAIN, "text"].map((key) => [key, { description: key }]));
 
 /** What a run that offers the step that sends a turn adds to the steps another fixture lists: the conversation's steps, their domains and the model type. */
 export const ASKING = {

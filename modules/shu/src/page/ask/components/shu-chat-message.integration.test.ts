@@ -1,6 +1,6 @@
 /**
- * What a response was made of, laid out by a real browser: its context, its calls and its authority stand side by side as tabs where the message
- * is wide enough, an open one takes the whole width below them, and they stand one below another where it is narrow.
+ * What a response was made of, laid out by a real browser: its context, its calls and its authority stand side by side as tabs on one line,
+ * at most one is open, and what it holds takes the whole width below them.
  */
 import { fileURLToPath } from "node:url";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -27,6 +27,7 @@ const RESPONSE = {
 	calls: [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: NOTE_LABEL, id: "call-1" }, performer: { persistedAs: NOTE_LABEL, id: "agent" } }],
 	delegated: ["Read:private"],
 	refused: [],
+	decisions: [],
 	spinnerStatus: "",
 	spinnerVisible: false,
 	spinnerSpinning: false,
@@ -80,18 +81,22 @@ test("stand side by side on one line where the message is wide, each cut to its 
 	for (const [at, { left }] of lines.entries()) if (at > 0) expect(left, "beside the one before it").toBeGreaterThanOrEqual(lines[at - 1]?.right ?? 0);
 });
 
-test("hold what an open one shows across the whole width, below every tab", async () => {
+test("hold what the open one shows across the whole width, below every tab, and open one at a time", async () => {
 	const [context, , authority] = await linesAt(1000);
+	await opened.page.click(`${PARTS[0]} > summary`);
 	await opened.page.click(`${PARTS[1]} > summary`);
+	const openParts = await opened.page.evaluate((parts) => parts.map((part) => document.querySelector<HTMLDetailsElement>(part)?.open), PARTS);
 	const list = await opened.page.locator(`${PARTS[1]} ol`).boundingBox();
+	const lines = await linesAt(1000);
 	await opened.page.click(`${PARTS[1]} > summary`);
 	if (list === null || context === undefined || authority === undefined) throw new Error("the open calls aren't drawn");
+	expect(openParts).toEqual([false, true, false]);
+	expect(lines[0]?.top, "the tabs hold their place").toBe(context.top);
 	expect(list.y).toBeGreaterThanOrEqual(context.top + context.height);
 	expect(list.width, "wider than its own tab").toBeGreaterThan((authority.right - context.left) * 0.9);
 });
 
-test("stand one below another where the message is narrow", async () => {
+test("stay side by side on one line where the message is narrow", async () => {
 	const lines = await linesAt(360);
-	expect(new Set(lines.map(({ left }) => left)).size).toBe(1);
-	expect(new Set(lines.map(({ top }) => top)).size).toBe(3);
+	expect(new Set(lines.map(({ top }) => top)).size).toBe(1);
 });

@@ -4,7 +4,15 @@
  * one the reader chose.
  */
 import { describe, expect, it } from "vitest";
-import { ASK_PARAM, CONVERSATION_DOMAIN, CONVERSATION_LINK, CONVERSATION_MODEL_CLASS, SESSION_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import {
+	ASK_PARAM,
+	CONVERSATION_DOMAIN,
+	CONVERSATION_LINK,
+	CONVERSATION_MODEL_CLASS,
+	FILE_PARAM,
+	SESSION_PARAM,
+} from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import { DOMAIN_FILE_DATA } from "@haibun/core/lib/domains/media-object.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { hostScopedMethodName, stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -71,10 +79,19 @@ describe("the conversations a page offers", () => {
 			stepperName: "FileStepper",
 			stepName: "keep",
 			pattern: "keep a question's file",
+			paramDomains: { [FILE_PARAM.file]: DOMAIN_FILE_DATA },
+			contract: { read: false, products: CONVERSATION_DOMAIN.FILE },
+		};
+		const keepsResponse = {
+			method: stepMethodName("FileStepper", "keepFrom"),
+			stepperName: "FileStepper",
+			stepName: "keepFrom",
+			pattern: "keep the file from a response",
+			paramDomains: { source: "text" },
 			contract: { read: false, products: CONVERSATION_DOMAIN.FILE },
 		};
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")], resolveOrigin), []);
-		const list = listHeld(stepsShown([...["ModelStepper", "GroupStepper"].flatMap(conversationSteps), keepsFile], CHAT_DOMAINS, catalog));
+		const list = listHeld(stepsShown([...["ModelStepper", "GroupStepper"].flatMap(conversationSteps), keepsFile, keepsResponse], CHAT_DOMAINS, catalog));
 		expect(conversationsOf(list, new ConcernCatalogModel(catalog)).map(({ steps }) => steps.file?.method)).toEqual([keepsFile.method, keepsFile.method]);
 	});
 

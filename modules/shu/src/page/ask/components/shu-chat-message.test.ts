@@ -44,6 +44,7 @@ const SETTLED = {
 	calls: [],
 	delegated: [],
 	refused: [],
+	decisions: [],
 	spinnerStatus: "",
 	spinnerVisible: false,
 	spinnerSpinning: false,
@@ -106,14 +107,6 @@ describe("a request a turn sent its model", () => {
 		el.message = ChatMessageSchema.parse({ ...SETTLED, id: "m1", role: "llm", status: "running", calls: [aRequest(true)] });
 		await el.updateComplete;
 		expect(latest()).toBe(`${SYMBOLS.passed.glyph} POST /v1/chat/completions · 9,346 of 32,768 tokens`);
-	});
-
-	it("names the agent that the response's agent symbol opens", async () => {
-		const el = await rendered({ id: "m1", role: "llm", status: "completed", calls: [aRequest(true)] });
-		const opened: unknown[] = [];
-		el.addEventListener(SHU_EVENT.AGENT_SHOWN, (e) => opened.push((e as CustomEvent).detail));
-		el.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["chat-agent"]))?.click();
-		expect(opened).toEqual([{ agent: MODEL.id }]);
 	});
 });
 
@@ -281,6 +274,18 @@ describe("the records a message names", () => {
 		const el = await rendered({ id: "q1", role: "user", text: "what is this", recordId: "ask-1" });
 		const label = el.querySelector(targetSelector(SHU_TARGETS["chat-record"]));
 		expect([label?.getAttribute("href"), label?.getAttribute("aria-label")]).toEqual([paneHref({ paneType: "entity", persistedAs: NOTE_LABEL, id: "ask-1" }), "question: ask-1"]);
+	});
+
+	it("opens the response from its agent icon by the same pane link as a question", async () => {
+		const el = await rendered({ id: "a1", role: "llm", text: "an answer", turn: "question-1", recordId: "response-1", calls: [aRequest(true)] });
+		const link = el.querySelector<HTMLAnchorElement>(`.role ${targetSelector(SHU_TARGETS["chat-record"])}`);
+		expect([link?.textContent, link?.getAttribute("href")]).toEqual([SHU_SYMBOLS.agent.glyph, paneHref({ paneType: "entity", persistedAs: NOTE_LABEL, id: "response-1" })]);
+		expect(link?.parentElement?.title).toBe("The response");
+		const opened = followPaneRequests();
+		link?.click();
+		expect(opened.requested).toEqual([{ paneType: "entity", persistedAs: NOTE_LABEL, id: "response-1" }]);
+		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)).toBeNull();
+		opened.stop();
 	});
 
 	it("names the links of two messages that hold one text apart, by the record each opens", async () => {

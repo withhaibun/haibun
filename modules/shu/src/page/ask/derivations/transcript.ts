@@ -5,7 +5,7 @@
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { NOTE_LABEL, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TChatMessage } from "../components/shu-chat-message.js";
-import type { TBundle } from "../../../domains/schemas.js";
+import { PERMISSION_CHANGE, type TBundle, type TDecisionEvidence, type TPermissionDecision, type TTurnDelegation } from "../../../domains/schemas.js";
 import { PENDING_TURN, SENDING, inFlight, type TConversationState, type TTurn } from "../domains/conversation.js";
 
 /** A turn as the transcript shows it, with the bundle its messages carry. Its key is its question's record id, or
@@ -65,13 +65,37 @@ function branch(
  *  the reader's place. A turn that `awaitsTime` is sent, and its record hasn't been read yet, which states the time. */
 type TTranscriptEntry = { message: TChatMessage; shown: boolean; askedAt: number | undefined; awaitsTime: boolean };
 
+/** `decision` with the delegations that state its actions, when each was first sent, and the agents that acted under it. An allow is stated by those
+ *  sent after it, a withdrawal by those sent before it that hadn't expired then, and a denial by none. */
+function evidenceOf(decision: TPermissionDecision, delegations: readonly TTurnDelegation[], turns: readonly TTurn[]): TDecisionEvidence {
+	const { change, actions, decidedAtTime } = decision;
+	const states = ({ sentAtTime, expires, actions: stated }: TTurnDelegation): boolean =>
+		change !== PERMISSION_CHANGE.deny &&
+		actions.every((action) => stated.includes(action)) &&
+		(change === PERMISSION_CHANGE.allow ? sentAtTime >= decidedAtTime : sentAtTime < decidedAtTime && expires > decidedAtTime);
+	const byCapability = new Map<string, TDecisionEvidence["delegations"][number]>();
+	for (const { turn, capability, expires, sentAtTime } of delegations.filter(states)) {
+		const held = byCapability.get(capability) ?? { capability, signedAtTime: sentAtTime, expires, agents: [] };
+		for (const { request, performer } of turns.find((candidate) => candidate.askId === turn)?.calls ?? [])
+			if (request !== undefined && !held.agents.some((agent) => agent.id === performer.id)) held.agents.push(performer);
+		byCapability.set(capability, held);
+	}
+	return { ...decision, delegations: [...byCapability.values()] };
+}
+
 /**
  * Returns the transcript's messages in order: each turn's question and response, keyed by the turn. Every turn's
  * messages are listed, so a view keeps each message where it first appeared. Turns off the branch that contains
  * `onTurn` aren't shown. The response where another branch leaves carries that branch. The first question shown
  * carries the branch that another first question of the session starts.
  */
-export function transcript(conversation: TConversationState, onTurn: string | undefined, accessLevel: AccessQueryLevel): TTranscriptEntry[] {
+export function transcript(
+	conversation: TConversationState,
+	onTurn: string | undefined,
+	accessLevel: AccessQueryLevel,
+	decisions: readonly TPermissionDecision[] = [],
+	delegations: readonly TTurnDelegation[] = [],
+): TTranscriptEntry[] {
 	const turns = conversation.turns.map((turn) => ({ ...turn, key: turn.askId === null ? PENDING_TURN : turn.askId, bundle: { patterns: turn.bundle, accessLevel } }));
 	const { onPath, first, others } = branch(turns, onTurn);
 	const otherFirst = others.get(START);
@@ -99,6 +123,7 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 					calls: [],
 					delegated: [],
 					refused: [],
+					decisions: [],
 					spinnerStatus: "",
 					spinnerVisible: false,
 					// The first question shown carries the branch that another first question starts.
@@ -120,6 +145,7 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 					calls,
 					delegated,
 					refused,
+					decisions: askId === null ? [] : decisions.filter((decision) => decision.turn === askId).map((decision) => evidenceOf(decision, delegations, conversation.turns)),
 					// The spinner states that the turn is sending until the turn reports its progress.
 					spinnerStatus: progress === "" ? SENDING : progress,
 					spinnerVisible: running,

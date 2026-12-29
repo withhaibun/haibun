@@ -121,7 +121,7 @@ export const columnAction = (action: string, pane: string): TKirejiStep[] => [`i
 
 /** Opens the active column's Column actions, which its title bar alone holds, for a column the feature doesn't name, as a record's
  *  column opened from a list is. */
-export const activeColumnActions = (): TKirejiStep[] => [`click ${T["pane-actions"]}`];
+export const activeColumnActions = (): TKirejiStep[] => [`in ${T["active-pane-controls"]}, click ${T["pane-actions"]}`];
 
 /** Reverses the tap action `action` the active `pane` holds, by its title bar's Undo. */
 export const undoColumnAction = (action: TTapAction, pane: string): TKirejiStep[] => [`in ${pane}, click ${T["tap-undo"](action)}`];
@@ -296,22 +296,18 @@ export function createStepUI(wp: WebPlaywright) {
 		waitFor({ target: T["context-limit"] }),
 	];
 
-	/** Enter a prompt into the Ask area's chat-input whole, as one input, and submit. Keep curly braces out of the prompt when the
-	 *  reply feeds `matches`: its `{var}` interpolation breaks on a model echoing braces back. */
-	function askExchange(prompt: string): TKirejiStep[] {
-		return [
-			setValue({ what: `"${prompt}"`, field: T["chat-input"] }),
-			click({ target: T["chat-submit"] }),
-			waitFor({ target: T["chat-output"] }),
-			// Text arriving is the turn's response. The session selector is always rendered, so its presence doesn't
-			// indicate a turn; a feature that requires a finished turn asserts on actuality's own exchange record.
-			waitFor({ target: T["chat-text"] }),
-		];
-	}
+	/** Waits until the question sent has its reply: the ask pane isn't busy sending it, and the last message the transcript shows is
+	 *  a completed response. It doesn't count replies, so a feature's questions can be reordered, added or removed. The busy state is
+	 *  read again and again, since a turn can act on the reader's page, which a single wait on the page would hold until it ended. */
+	const askReplied: TKirejiStep[] = [
+		settles(`not that ${readAtOnce.present(typedTerm(DOMAIN_PAGE_LOCATOR, `${SHU_TAG.ASK}[${SHU_ATTR.ARIA_BUSY}]`))}`),
+		waitFor({ target: typedTerm(DOMAIN_PAGE_LOCATOR, `${lastChatMessage(`${SHU_TAG.CHAT_MESSAGE}:not([hidden])`)}:is(${CHAT_MESSAGE_MATCH.COMPLETED_REPLY})`) }),
+	];
 
-	/** Wait until the transcript holds at least `count` completed responses. */
-	function askAnswered(count: number): TKirejiStep[] {
-		return [waitFor({ target: typedTerm(DOMAIN_PAGE_LOCATOR, nthChatMessage(CHAT_MESSAGE_MATCH.COMPLETED_REPLY, count)) })];
+	/** Enter a prompt into the Ask area's chat-input whole, as one input, submit it, and wait for its reply. Keep curly braces out of
+	 *  the prompt when the reply feeds `matches`: its `{var}` interpolation breaks on a model echoing braces back. */
+	function askExchange(prompt: string): TKirejiStep[] {
+		return [setValue({ what: `"${prompt}"`, field: T["chat-input"] }), click({ target: T["chat-submit"] }), ...askReplied];
 	}
 
 	/** Wait until the transcript shows exactly `count` turns, the branch the conversation is on: the question that is
@@ -493,7 +489,7 @@ export function createStepUI(wp: WebPlaywright) {
 		expandActionsBar,
 		collapseActionsBar,
 		askExchange,
-		askAnswered,
+		askReplied,
 		askShowsTurns,
 		askStates,
 		selectQueryFirstRow,

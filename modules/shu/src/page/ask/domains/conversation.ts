@@ -10,7 +10,7 @@
  * failed or stopped. One turn of this page is in flight at a time, whatever conversation is open.
  */
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
-import type { TActionRequest, TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
+import type { TStepRequest, TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import { type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { TURN_STATUS, type TChatStatus } from "@haibun/core/lib/conversation/domains/turn-status.js";
@@ -22,7 +22,7 @@ import type { TRecord } from "../../domains/current-subject.js";
 
 /** What the page holds of a turn that its records don't. `progress` holds its latest status line, and its spinner shows that line. `context` holds the
  *  lines it sent, `delegated` the actions the page delegated to it, and `refused` each call it was refused, once by its step and its arguments. */
-type TTurnStated = { progress: string; context: string[]; delegated: TAction[]; refused: TRefusedCall[]; requested: Array<TActionRequest & { denied?: true }> };
+type TTurnStated = { progress: string; context: string[]; delegated: TAction[]; refused: TRefusedCall[]; requested: Array<TStepRequest & { denied?: true }> };
 export const NOTHING_STATED: TTurnStated = { progress: "", context: [], delegated: [], refused: [], requested: [] };
 
 /** A turn as the store reads it back or as this page sends it, with what it emitted while it ran, and the assertion set it reads
@@ -56,8 +56,8 @@ export type TConversationEvent =
 	| { type: "called"; calls: TCalled[] }
 	| { type: "recorded"; record: TRecord }
 	| { type: "refused"; call: TRefusedCall }
-	| { type: "requested"; request: TActionRequest }
-	| { type: "deny-request"; request: TActionRequest }
+	| { type: "requested"; request: TStepRequest }
+	| { type: "deny-request"; request: TStepRequest }
 	| { type: "stop"; reason: string }
 	| { type: "ended" }
 	| { type: "erred"; message: string };

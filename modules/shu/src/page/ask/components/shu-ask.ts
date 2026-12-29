@@ -19,11 +19,13 @@ import { TurnEnvelopeSchema } from "@haibun/core/lib/conversation/domains/conver
 import type { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import * as z from "zod";
-import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
-import { EVERY_ACTION, type TAction } from "@haibun/core/lib/domains/actions.js";
+import type { TRefusedCall, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
 import { nothing, html, css, unsafeCSS, type TemplateResult } from "lit";
+import { PERMISSION_CHANGE } from "../../../domains/schemas.js";
+import type { TPermissionChange } from "../../components/shu-permission-change.js";
+import "../../components/shu-permission-change.js";
 import { customElementsHtml, safeHTML } from "../../derivations/safe-html.js";
-import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
+import { ariaFlag, SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { actsInReplyTo } from "../../domains/links.js";
 import { FileDropController } from "../../controllers/file-drop-controller.js";
@@ -36,11 +38,12 @@ import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
 import { pageRefusal, refusalOf } from "../../derivations/refusal.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps } from "../../controllers/registry-controller.js";
+import { instantNow } from "../../controllers/clock-controller.js";
 import { OfferedSteps } from "../../controllers/pane-access-controller.js";
 import { CREATES_A_RECORD } from "../../domains/entity.js";
 import { stepControl } from "../../components/step-control.js";
 import { catalog, getActionBarAskExtensionTags, getActionBarChatExtensionTags } from "../../controllers/catalog-controller.js";
-import { AgentShownSchema, type TAgentShown, type TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
+import { type TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
 import { ConversationModelSchema, ConversationProviderSchema, type TConversationModel, type TConversationProvider } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -59,6 +62,9 @@ import {
 	readTurnAllowance,
 	turnAllowance,
 	withdrawFromTurns,
+	keepDecision,
+	readTurnDecisions,
+	turnDecisions,
 } from "../controllers/conversation-controller.js";
 import { BRANCHES_FROM, CARRIES_NOTHING, type TAddedFile, type TQuestionCarries } from "../domains/question-draft.js";
 import {
@@ -79,9 +85,8 @@ import {
 	type TAskedTurn,
 	type TConversationState,
 } from "../controllers/conversation-controller.js";
-import { pageMay } from "../../controllers/authority-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import { RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
+import { RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { openAuthority } from "../../controllers/remedy-controller.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -177,9 +182,6 @@ const TOOL_CALLS_LABEL = fieldLabel(ChatSchema.shape.toolLimit);
 const CONTEXT_LIMIT_LABEL = fieldLabel(ChatSchema.shape.contextLimit);
 /** What the agent states of its context before it responded in the conversation. */
 export const NO_REQUEST_YET = "It hasn't responded in this conversation yet, so its use isn't known.";
-/** What the agent states of a response another agent wrote. */
-export const QUESTIONS_GO_TO = "Questions now go to";
-
 /** Size a text input to the lines it holds. */
 function fitToText(input: HTMLTextAreaElement): void {
 	input.style.height = "auto";
@@ -241,6 +243,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		.ask-files img { max-height: 4rem; }
 		:host([data-drop]) { outline: var(--shu-border-w) dashed var(--shu-accent); outline-offset: calc(-1 * var(--shu-border-w)); }
 		.turn-authority { list-style: none; }
+		.turn-authority > li, .turn-authority shu-permission-change { display: flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-2); }
+		.turn-authority > li { padding: var(--shu-space-2) 0; }
+		.turn-authority > li + li { border-top: var(--shu-border-w) solid var(--shu-border); }
+		.turn-authority p, .turn-authority shu-permission ul, .authority p { margin: 0; }
+		.turn-authority shu-permission ul { max-height: 10rem; overflow: auto; }
 		.forking { ${unsafeCSS(SHU_METADATA_CSS)} }
 		.send-btn, .stop-btn {
 			padding: var(--shu-space-1) var(--shu-space-4); border: var(--shu-border-w) solid transparent;
@@ -264,21 +271,15 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		content: () => this.settingsTemplate(this.#conversation.state),
 	});
 
-	/** The agent, in the shared drawer: the model questions go to, or the agent whose response the reader opened it from. */
+	/** The agent questions go to, in the shared drawer. */
 	readonly #agent = new ViewDrawerController(this, {
 		concern: pageConcern("agent-settings"),
 		title: SHU_SYMBOLS.agent.title,
 		symbol: SHU_SYMBOLS.agent,
 		shown: () => this.state.showAgent,
-		setShown: (showAgent) => {
-			this.#responded = undefined;
-			this.setState({ showAgent });
-		},
+		setShown: (showAgent) => this.setState({ showAgent }),
 		content: () => this.agentTemplate(this.#conversation.state),
 	});
-	/** The agent whose response the reader opened the drawer from, unset where it shows the model questions go to. */
-	#responded: string | undefined = undefined;
-
 	/** The targets the reader may choose, of each conversation target type. A question asked while it reads waits on that read
 	 *  rather than making another, and a read that fails is left for the next question to make again. */
 	readonly #catalog = new LoadController<TAskCatalog>(
@@ -346,7 +347,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	protected override onConnected(): void {
 		void this.#catalog.run();
 		void this.#sessions.run();
-		this.autoListen(this, SHU_EVENT.AGENT_SHOWN, (e) => this.showAgentOf(AgentShownSchema.parse((e as CustomEvent).detail)));
 		// What each question may use is stated to the views that preview one.
 		contextLimit.set(this.state.contextLimit ?? null);
 		// A turn that any page sends changes what a session holds, so the list is read again on actuality's reports rather
@@ -355,6 +355,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		// What this page has read of a session sets what the list shows each gained, so opening one states the list again.
 		this.watchSignal(sessionsRead);
 		this.watchSignal(turnAllowance);
+		this.watchSignal(turnDecisions);
+		readTurnDecisions().catch((err: unknown) => reportToRun("error", "shu-ask", `the decisions on this page's turns were not read: ${errorDetail(err)}`));
 		this.watchSignal(askCarries);
 		this.watchSignal(embeddedPageView);
 		readTurnAllowance().catch((err: unknown) => reportToRun("error", "shu-ask", `what this page allows its turns was not read: ${errorDetail(err)}`));
@@ -455,6 +457,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	render(): TemplateResult {
 		const conversation = this.#conversation.state;
 		const running = inFlight(conversation.asked?.status);
+		this.#statesBusy();
 		const refusal = this.#refusal;
 		// The input line's own extensions, and the ask pane's: this pane owns the line in its mode, so it renders both.
 		const uiExtensionTags = [...getActionBarChatExtensionTags(), ...getActionBarAskExtensionTags()];
@@ -588,26 +591,24 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	// U-DECISION: a refused call stays up front as one line naming its step and the action it lacked, with its arguments, Run, Allow
 	// and the control that shows this key behind "Run or allow"; the key is linked through the remedy controller's openAuthority.
-	/** Each call the last turn was refused, as one line, with the controls that run it and allow its action behind a disclosure. */
+	/** Each step the last turn requested, and each call it was refused, as one line, with the control that changes what later turns are allowed.
+	 *  A request the reader answered isn't listed again, since the response states the decision. */
 	private refusedCallsTemplate(asked: TAskedTurn | null): TemplateResult | typeof nothing {
-		if (asked === null || (asked.refused.length === 0 && asked.requested.length === 0)) return nothing;
+		if (asked === null) return nothing;
+		const decisions = turnDecisions.get().filter((decision) => decision.turn === asked.askId);
+		const allowed = turnAllowance.get();
+		const requested = asked.requested.filter(
+			(request) =>
+				!(decisions.some((decision) => decision.request?.step === request.step) && (request.denied === true || request.actions.every((action) => allowed.includes(action)))),
+		);
+		if (asked.refused.length === 0 && requested.length === 0) return nothing;
 		const ended = !inFlight(asked.status);
 		return html`<ul class="turn-authority">
-			${asked.requested.map(
+			${requested.map(
 				(request) => html`<li data-concern=${SHU_CONCERNS["turn-request"]}>
-				The turn requested ${actionRef(request.action)} because ${request.reason}.
-				${request.action === EVERY_ACTION ? html`This requests every action.` : nothing}
-				${
-					request.denied
-						? html`Denied.`
-						: turnAllowance.get().includes(request.action)
-							? html`Allowed for later turns.`
-							: disclosure(
-									"Allow or deny",
-									html`${this.allowActionTemplate(request.action, ended)}${ended ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-deny"]} @click=${() => dispatchConversationEvent({ type: "deny-request", request })}>Deny</button>` : nothing}${this.thisKeyTemplate()}`,
-									false,
-								)
-				}
+				<p>The turn requested ${stepRef(request.step)}, which requires ${joined(request.actions.map((action) => actionRef(action)))}, because ${request.reason}.</p>
+				<shu-permission-change .label=${"Allow or deny"} .actions=${request.actions} .allowance=${turnAllowance.get()} .delegated=${asked.delegated} .ended=${ended} .deniable=${true} .denied=${request.denied === true}
+					@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, asked.askId, request)}></shu-permission-change>
 			</li>`,
 			)}
 			${asked.refused.map((call) => {
@@ -615,23 +616,16 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				const key = asked.askId === null ? undefined : runKey(asked.askId, call);
 				const ran = key === undefined ? undefined : this.#ran.get(key);
 				const runs = ended && key !== undefined && mayRun(ran) ? this.#offered.named(step) : undefined;
-				const controls = html`<code>${JSON.stringify(args)}</code>
-					${runs === undefined || key === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run it with this key</button>`}
-					${this.allowActionTemplate(action, ended)}
-					${this.thisKeyTemplate()}`;
+				const run = html`<code>${JSON.stringify(args)}</code>
+					${runs === undefined || key === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run it with this key</button>`}`;
 				return html`<li>
-					${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.
+					<p>${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.</p>
 					${this.ranTemplate(ran)}
-					${disclosure(RUN_OR_ALLOW_LABEL, controls, false)}
+					<shu-permission-change .label=${RUN_OR_ALLOW_LABEL} .actions=${[action]} .allowance=${allowed} .listed=${decisions.some((decision) => decision.actions.includes(action))} .ended=${ended} .lead=${run}
+						@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, asked.askId)}></shu-permission-change>
 				</li>`;
 			})}
 		</ul>`;
-	}
-
-	private allowActionTemplate(action: TAction, ended: boolean): TemplateResult | typeof nothing {
-		if (!ended || turnAllowance.get().includes(action)) return nothing;
-		if (!pageMay(action)) return html`This key cannot delegate ${action}. Ask an authority to delegate it to this key.`;
-		return html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${this.onAllow}>Allow ${action} for these turns</button>`;
 	}
 
 	/** How a call the reader ran ended: the record of its step, which the next question carries; that it was proved under the assertion
@@ -642,11 +636,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if ("assuming" in ran)
 			return html`<span data-concern=${SHU_CONCERNS["turn-proved-assuming"]}>Proved under the assumption ${recordRef(ran.assuming)}. No step was recorded.</span>`;
 		return refusalTpl(ran.refusal, { target: SHU_CONCERNS["turn-run-refusal"] });
-	}
-
-	/** The words that name the key these turns and a run act with, linked to the page's key. */
-	private thisKeyTemplate(): TemplateResult {
-		return html`<span>Running a call and allowing an action both use <button type="button" @click=${openAuthority}>this key</button>.</span>`;
 	}
 
 	/**
@@ -661,7 +650,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					allowed.length > 0
 						? html`<p>These turns are also allowed:</p>
 							<ul>
-								${allowed.map((action) => html`<li>${actionRef(action)} <button type="button" value=${action} @click=${this.onWithdraw}>Withdraw</button></li>`)}
+								${allowed.map(
+									(action) => html`<li>${actionRef(action)}
+										<shu-permission-change .label=${"What it allows"} .actions=${[action]} .allowance=${allowed} .listed=${true}
+											@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, this.#conversation.state.turns.at(-1)?.askId ?? null)}></shu-permission-change></li>`,
+								)}
 							</ul>`
 						: html`<p>These turns can use the actions that <button type="button" @click=${openAuthority}>this key</button> delegates to them.</p>`
 				}
@@ -669,8 +662,20 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		</shu-field>`;
 	}
 
-	/** Allow the action for the page's later turns. The refused turn stays as it ended; the reader runs its call, or asks again. */
-	private onAllow = (e: Event): void => void this.showingRefusal(() => allowForTurns((e.currentTarget as HTMLButtonElement).value));
+	/** Apply a change of what later turns are allowed, and keep the decision on `turn`, whose response states it with its evidence.
+	 *  Allowing doesn't run the refused turn again; the reader runs its call, or asks again. */
+	private onPermissionChange(change: TPermissionChange, turn: string | null, request?: TStepRequest): void {
+		void this.showingRefusal(async () => {
+			if (change.change === PERMISSION_CHANGE.deny) {
+				if (request === undefined) return;
+				dispatchConversationEvent({ type: "deny-request", request });
+			} else await (change.change === PERMISSION_CHANGE.allow ? allowForTurns : withdrawFromTurns)(change.action);
+			if (turn === null) return;
+			const actions = change.change === PERMISSION_CHANGE.deny ? (request?.actions ?? []) : [change.action];
+			const stated = request === undefined ? {} : { request: { step: request.step, reason: request.reason } };
+			await keepDecision({ turn, change: change.change, actions, ...stated, decidedAtTime: instantNow() });
+		});
+	}
 
 	/** Run a call the turn was refused, with the arguments of the model's call, under the page's own key, as a reply to the turn's
 	 *  question, so the step's record replies to that question. The next question names the step's record, so the model reads what
@@ -704,12 +709,29 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const proved = await followLink(assumingLink(assuming, call.step, call.args), "ask: prove a refused call under the assertion set of its branch", z.unknown());
 		return proved.ok ? { assuming } : { refusal: proved.refusal };
 	}
-	private onWithdraw = (e: Event): void => void this.showingRefusal(() => withdrawFromTurns((e.currentTarget as HTMLButtonElement).value));
-
 	/** Shows the refusal `err` states beside the input, in place of an earlier one. */
 	#refuse(err: unknown): void {
 		this.#refusal = refusalOf(err);
 		this.requestUpdate();
+	}
+
+	/** The questions being sent, each from the press that sends it until its turn ends. */
+	#sending = 0;
+
+	/** The pane is busy from the press that sends a question, which is before its turn starts, until the turn ends. */
+	#statesBusy(): void {
+		ariaFlag(this, SHU_ATTR.ARIA_BUSY, this.#sending > 0 || inFlight(this.#conversation.state.asked?.status));
+	}
+
+	private async whileSending(sending: () => Promise<void>): Promise<void> {
+		this.#sending += 1;
+		this.#statesBusy();
+		try {
+			await sending();
+		} finally {
+			this.#sending -= 1;
+			this.#statesBusy();
+		}
 	}
 
 	/** Do what the reader asked for here, and show why it failed where a question's refusal is shown. */
@@ -730,14 +752,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			</shu-field>
 			${this.authorityTemplate()}
 		`;
-	}
-
-	/** Opens the agent of the response `agent` names, or closes the drawer where it already shows that agent. */
-	private showAgentOf({ agent }: TAgentShown): void {
-		const closes = this.state.showAgent && this.#responded === agent;
-		this.#responded = closes ? undefined : agent;
-		this.setState({ showAgent: !closes });
-		this.requestUpdate();
 	}
 
 	/** The agent: which model questions go to, what the shown agent can do and how much of its window its last request took, and the limits
@@ -766,8 +780,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** The agent the drawer shows, linked to its record: what it can do, the tokens its window holds, and what its last request in the
 	 *  conversation took of the most it may use. */
 	private shownAgentTemplate(conversation: TConversationState): TemplateResult | typeof nothing {
-		const next = this.state.model;
-		const id = this.#responded ?? next;
+		const id = this.state.model;
 		if (id === undefined) return nothing;
 		const model = this.#models.find((offered) => offered.id === id);
 		const last = lastCounted(conversation, id);
@@ -778,7 +791,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const stated = [...does, ...holds].join(", ");
 		return html`<div class="agent-shown" data-concern=${SHU_CONCERNS["agent-shown"]}>
 				${persistedAs === undefined ? id : recordRef({ persistedAs, id })}${stated === "" ? "" : `: ${stated}`}.
-				${id === next || next === undefined ? "" : `${QUESTIONS_GO_TO} ${next}.`}
 			</div>
 			${this.contextUsedTemplate(last)}`;
 	}
@@ -797,7 +809,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	private onModelChange = (e: CustomEvent<{ value: string }>): void => {
 		const model = e.detail.value;
-		this.#responded = undefined;
 		if (model === this.state.model) return this.requestUpdate();
 		this.setState({ model });
 		this.#settleModel();
@@ -857,7 +868,9 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 * The question carries the active record's bundle, and replies to the actions bar's turn where the scope holds one:
 	 * the latest response, or the message the reader selected, where the conversation branches.
 	 */
-	private submitChat = async (): Promise<void> => {
+	private submitChat = (): Promise<void> => this.whileSending(() => this.sendDraft());
+
+	private async sendDraft(): Promise<void> {
 		const chatInput = this.inputElement;
 		const prompt = chatInput?.value;
 		if (!chatInput || !prompt) return;
@@ -892,7 +905,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			returnToDraft();
 			this.#refuse(err);
 		}
-	};
+	}
 	/** Send `prompt` about the records `patterns` name, replying to the turn `inReplyTo` names, in the open conversation, to the
 	 *  model `target`, with the limits the reader set. The view data is the active pane's, whether
 	 *  it is a column of the workspace or the bar through which the reader acts. */
@@ -983,10 +996,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 */
 	async fork({ prompt, patterns, inReplyTo, send }: TQuestionFork): Promise<void> {
 		if (send) {
-			void this.showingRefusal(async () => {
-				await this.#catalog.settled();
-				await this.askWith(prompt, patterns, inReplyTo, this.offeredModel());
-			});
+			void this.whileSending(() =>
+				this.showingRefusal(async () => {
+					await this.#catalog.settled();
+					await this.askWith(prompt, patterns, inReplyTo, this.offeredModel());
+				}),
+			);
 			return;
 		}
 		this.#branch({ from: BRANCHES_FROM.question, patterns, inReplyTo });
@@ -999,7 +1014,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  reply to the turn it replied to, with the records it carried. The conversation opens on the session where it isn't open, and the next question goes to
 	 *  the settled model again. */
 	async askAgain({ session, question, targetType, target }: TQuestionAgain): Promise<void> {
-		await this.showingRefusal(async () => {
+		const again = async (): Promise<void> => {
 			chooseConversation({ persistedAs: targetType, id: target });
 			if (this.#conversation.state.session !== session) await openConversation(session, "update");
 			const turn = this.#conversation.state.turns.find(({ askId }) => askId === question);
@@ -1009,7 +1024,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				throw new PageRefused(pageRefusal({ refused, remedy: individualRemedy({ persistedAs: NOTE_LABEL, id: session }) }));
 			}
 			await this.askWith(turn.prompt, turn.bundle, turn.inReplyTo, target);
-		});
+		};
+		await this.whileSending(() => this.showingRefusal(again));
 		this.#settleModel();
 	}
 
