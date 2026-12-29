@@ -3,6 +3,20 @@
  * reschedule it requests and the control-bar inputs it emits, with the values each starts from.
  */
 import { ISO_BORDERS, type TBorderChoice } from "./borders.js";
+import {
+	DRAG_SCOPE,
+	EDGE_STYLE,
+	LAYERED_PLACEMENT,
+	LAYOUT_SPACING,
+	RADIAL_COMPACTION,
+	TREE_DIRECTION,
+	type TDragScope,
+	type TEdgeStyle,
+	type TLayeredPlacement,
+	type TLayoutSpacing,
+	type TRadialCompaction,
+	type TTreeDirection,
+} from "./layout-options.js";
 import { EQUIRECTANGULAR, type TMapProjection } from "./projections.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -55,6 +69,18 @@ export interface GraphSceneConfig {
 	borders: TBorderChoice;
 	/** The projection a flat map is drawn in. */
 	projection: TMapProjection;
+	/** Edge routing style across non-lane views. */
+	edgeStyle: TEdgeStyle;
+	/** Relative spacing density for force and ELK layouts. */
+	spacing: TLayoutSpacing;
+	/** Which associated nodes move together when dragging a node. */
+	dragScope: TDragScope;
+	/** Node alignment strategy for ELK layered views (`td`, `lr`). */
+	layeredPlacement: TLayeredPlacement;
+	/** Flow direction for the ELK tree view. */
+	treeDirection: TTreeDirection;
+	/** Ring compaction strategy for the ELK radial view. */
+	radialCompaction: TRadialCompaction;
 	/** Keep the active (selected) node centred and readable: every selection change and every settle re-frames its
 	 *  local context (the node + its 1-hop neighbours), keeping the user's orbit. */
 	follow: boolean;
@@ -82,6 +108,18 @@ export interface GraphSceneChangedDetail {
 	offersBorders: boolean;
 	/** Whether the active view draws a flat map, so a host offers its projection. */
 	offersProjection: boolean;
+	/** Whether the active view honours edge style choices. */
+	offersEdgeStyle: boolean;
+	/** Whether the active view honours layout spacing choices. */
+	offersSpacing: boolean;
+	/** Whether the active view honours drag-scope choices. */
+	offersDragScope: boolean;
+	/** Whether the active view honours layered node placement choices. */
+	offersLayeredPlacement: boolean;
+	/** Whether the active view honours tree flow direction choices. */
+	offersTreeDirection: boolean;
+	/** Whether the active view honours radial ring compaction choices. */
+	offersRadialCompaction: boolean;
 	paintOptions: Array<{ id: string; label: string }>;
 	counts: { nodes: number; references: number; edges: number; relTypes: number; asGroups: number; omitted: TCounted; pruned: number };
 	latestStep: TLatestStep;
@@ -117,6 +155,12 @@ export const DEFAULT_CONFIG: GraphSceneConfig = {
 	monochrome: false,
 	borders: ISO_BORDERS,
 	projection: EQUIRECTANGULAR,
+	edgeStyle: EDGE_STYLE.auto,
+	spacing: LAYOUT_SPACING.normal,
+	dragScope: DRAG_SCOPE.component,
+	layeredPlacement: LAYERED_PLACEMENT.balanced,
+	treeDirection: TREE_DIRECTION.DOWN,
+	radialCompaction: RADIAL_COMPACTION.wedge,
 	follow: false,
 	prune: false,
 	readAsDocument: false,

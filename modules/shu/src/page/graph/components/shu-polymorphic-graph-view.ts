@@ -4,6 +4,20 @@ import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
 import { BORDER_CHOICES, ISO_BORDERS } from "../domains/borders.js";
+import {
+	DRAG_SCOPE,
+	DRAG_SCOPES,
+	EDGE_STYLE,
+	EDGE_STYLES,
+	LAYERED_PLACEMENT,
+	LAYERED_PLACEMENTS,
+	LAYOUT_SPACING,
+	LAYOUT_SPACINGS,
+	RADIAL_COMPACTION,
+	RADIAL_COMPACTIONS,
+	TREE_DIRECTION,
+	TREE_DIRECTIONS,
+} from "../domains/layout-options.js";
 import { EQUIRECTANGULAR, MAP_PROJECTIONS } from "../domains/projections.js";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import { RECORD_REL, type TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
@@ -158,6 +172,18 @@ const PolymorphicStateSchema = z.object({
 	borders: z.enum(BORDER_CHOICES),
 	/** The projection a flat map is drawn in. */
 	projection: z.enum(MAP_PROJECTIONS),
+	/** Edge routing style across non-lane views. */
+	edgeStyle: z.enum(EDGE_STYLES),
+	/** Relative spacing density for force and ELK layouts. */
+	spacing: z.enum(LAYOUT_SPACINGS),
+	/** Which associated nodes move together when dragging a node. */
+	dragScope: z.enum(DRAG_SCOPES),
+	/** Node alignment strategy for ELK layered views (`td`, `lr`). */
+	layeredPlacement: z.enum(LAYERED_PLACEMENTS),
+	/** Flow direction for the ELK tree view. */
+	treeDirection: z.enum(TREE_DIRECTIONS),
+	/** Ring compaction strategy for the ELK radial view. */
+	radialCompaction: z.enum(RADIAL_COMPACTIONS),
 	/** Positions the user pinned by dragging, id → [x,y]. Persisted so a dragged layout survives a reload (a page-wide layout choice). */
 	pins: z.record(z.string(), z.tuple([z.number(), z.number()])),
 	/** Keep the active (selected) node centred and readable through selection changes and re-layouts. */
@@ -192,6 +218,12 @@ const POLYMORPHIC_INITIAL_STATE: z.input<typeof PolymorphicStateSchema> = {
 	monochrome: false,
 	borders: ISO_BORDERS,
 	projection: EQUIRECTANGULAR,
+	edgeStyle: EDGE_STYLE.auto,
+	spacing: LAYOUT_SPACING.normal,
+	dragScope: DRAG_SCOPE.component,
+	layeredPlacement: LAYERED_PLACEMENT.balanced,
+	treeDirection: TREE_DIRECTION.DOWN,
+	radialCompaction: RADIAL_COMPACTION.wedge,
 	pins: {},
 	follow: false,
 	prune: false,
@@ -229,6 +261,12 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		"monochrome",
 		"borders",
 		"projection",
+		"edgeStyle",
+		"spacing",
+		"dragScope",
+		"layeredPlacement",
+		"treeDirection",
+		"radialCompaction",
 		"pins",
 		"follow",
 		"prune",
@@ -245,6 +283,12 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private offersGrouping = true;
 	private offersBorders = false;
 	private offersProjection = false;
+	private offersEdgeStyle = true;
+	private offersSpacing = true;
+	private offersDragScope = true;
+	private offersLayeredPlacement = false;
+	private offersTreeDirection = false;
+	private offersRadialCompaction = false;
 	/** What the graph shows, as the scene last counted it, which the status line states. */
 	private counts: GraphSceneChangedDetail["counts"] | null = null;
 	/** What this browser gives the scene to draw with, read once as the view is made: where it hands no WebGL2 adapter, nothing of the
@@ -775,6 +819,12 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				.offersGrouping=${this.offersGrouping}
 				.offersBorders=${this.offersBorders}
 				.offersProjection=${this.offersProjection}
+				.offersEdgeStyle=${this.offersEdgeStyle}
+				.offersSpacing=${this.offersSpacing}
+				.offersDragScope=${this.offersDragScope}
+				.offersLayeredPlacement=${this.offersLayeredPlacement}
+				.offersTreeDirection=${this.offersTreeDirection}
+				.offersRadialCompaction=${this.offersRadialCompaction}
 				.saved=${this.#scenes.page}
 				.activeScene=${this.activeScene}
 				.onChange=${this.onSettingsChange}
@@ -887,6 +937,12 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.offersGrouping = d.offersGrouping;
 		this.offersBorders = d.offersBorders;
 		this.offersProjection = d.offersProjection;
+		this.offersEdgeStyle = d.offersEdgeStyle;
+		this.offersSpacing = d.offersSpacing;
+		this.offersDragScope = d.offersDragScope;
+		this.offersLayeredPlacement = d.offersLayeredPlacement;
+		this.offersTreeDirection = d.offersTreeDirection;
+		this.offersRadialCompaction = d.offersRadialCompaction;
 		this.counts = d.counts;
 		this.#reschedulable = d.reschedulable;
 		// U-DECISION: the graph states its records' access once, on the status line above both of its media, the canvas and the
@@ -943,6 +999,12 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			monochrome: s.monochrome,
 			borders: s.borders,
 			projection: s.projection,
+			edgeStyle: s.edgeStyle,
+			spacing: s.spacing,
+			dragScope: s.dragScope,
+			layeredPlacement: s.layeredPlacement,
+			treeDirection: s.treeDirection,
+			radialCompaction: s.radialCompaction,
 			follow: s.follow,
 			prune: s.prune,
 			readAsDocument: s.readAsDocument,

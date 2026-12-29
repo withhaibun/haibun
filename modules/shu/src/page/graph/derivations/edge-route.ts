@@ -61,6 +61,26 @@ export const rowRoute = (start: XYZ, end: XYZ): TEdgeRoute => ({ start, end: { .
 /** Returns the route of an edge in a free view: from centre to centre, bent by `curvature`. */
 export const freeRoute = (start: XYZ, end: XYZ, curvature: number): TEdgeRoute => ({ start, end, shape: edgeShape(start, end, curvature), arrowAt: FREE_ARROW_AT });
 
+/** Returns an orthogonal elbow route between `start` and `end`, stepping along the primary axis to the midpoint before turning.
+ *  Falls back to a curved self-loop when endpoints coincide, or a straight line when already axis-aligned. */
+export function orthogonalElbow(start: XYZ, end: XYZ, preferVertical = false): TEdgeRoute {
+	const [dx, dy, dz] = [end.x - start.x, end.y - start.y, end.z - start.z];
+	if (dx === 0 && dy === 0 && dz === 0) return freeRoute(start, end, 0.25);
+	if (Math.abs(dx) < 1 || Math.abs(dy) < 1) return { start, end, shape: { kind: "line" }, arrowAt: FREE_ARROW_AT };
+	const midZ = (start.z + end.z) / 2;
+	const vertical = preferVertical ? Math.abs(dy) > 1 : Math.abs(dy) > Math.abs(dx);
+	const corners: XYZ[] = vertical
+		? [
+				{ x: start.x, y: (start.y + end.y) / 2, z: midZ },
+				{ x: end.x, y: (start.y + end.y) / 2, z: midZ },
+			]
+		: [
+				{ x: (start.x + end.x) / 2, y: start.y, z: midZ },
+				{ x: (start.x + end.x) / 2, y: end.y, z: midZ },
+			];
+	return { start, end, shape: { kind: "elbow", corners }, arrowAt: FREE_ARROW_AT };
+}
+
 /** Returns how an edge from `start` to `end` bends by `curvature`. A bend's control point stands off the line's midpoint by
  *  `curvature` times the line's length, at a right angle to the line in the x/y plane, or in the y/z plane for a line along z.
  *  An edge whose ends are one point is drawn as a loop. */

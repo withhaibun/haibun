@@ -158,6 +158,40 @@ test("an edge isn't picked where the globe is drawn over it", { timeout: 90_000 
 	expect(read.picked).toBe(false);
 });
 
+test("draws edges and places edge labels across force and all ELK views, and updates edge routes immediately when edgeStyle changes", { timeout: 90_000 }, async () => {
+	await mounted.feed(QUADS);
+	await mounted.scene((scene) => scene.setConfig({ edgeLabels: true, nodeLabels: true, edgeStyle: "auto" }));
+	await mounted.atRest();
+	for (const viewType of [VIEW.force, VIEW.td, VIEW.lr, VIEW.stress, VIEW.radial, VIEW.tree, VIEW.box]) {
+		await mounted.scene((scene, view) => scene.setConfig({ viewType: view }), viewType);
+		await mounted.atRest();
+		const drawn = await mounted.page.evaluate(() => {
+			type TL = { __edge?: { parts: unknown[] }; __curve?: { getLength(): number }; __label?: { opacity: number } };
+			const { scene } = document.querySelector("shu-polymorphic-graph-view") as unknown as { scene: { drawnLinks: TL[] } };
+			return scene.drawnLinks.map((l) => ({ parts: l.__edge?.parts.length ?? 0, len: l.__curve?.getLength() ?? 0, labelOpacity: l.__label?.opacity ?? 0 }));
+		});
+		expect(drawn.length, viewType).toBe(LINKED.length);
+		for (const item of drawn) {
+			expect(item.parts, `${viewType} edge parts`).toBeGreaterThanOrEqual(2);
+			expect(item.len, `${viewType} curve length`).toBeGreaterThan(0);
+			expect(item.labelOpacity, `${viewType} label opacity`).toBeGreaterThan(0);
+		}
+	}
+	await mounted.scene((scene, view) => scene.setConfig({ viewType: view, edgeStyle: "elbow" }), VIEW.lr);
+	await mounted.atRest();
+	const partCounts = async () =>
+		mounted.page.evaluate(() => {
+			type TL = { __edge?: { parts: unknown[] } };
+			const { scene } = document.querySelector("shu-polymorphic-graph-view") as unknown as { scene: { drawnLinks: TL[] } };
+			return scene.drawnLinks.map((l) => l.__edge?.parts.length ?? 0);
+		});
+	const elbow = await partCounts();
+	await mounted.scene((scene) => scene.setConfig({ edgeStyle: "straight" }));
+	const straight = await partCounts();
+	expect(elbow.every((n) => n >= 2)).toBe(true);
+	expect(straight.every((n) => n === 2)).toBe(true);
+});
+
 test("a headset's laser states the edge it is on, and opens it with its trigger", { timeout: 60_000 }, async () => {
 	await mounted.feed([...quadsNamed(["a", "b"]), { ...(QUADS.at(-1) as TQuadFed), subject: "a", object: "b" }]); // names so short that the middle of their edge lies clear of both
 	await mounted.scene((scene) => scene.fitGraph());

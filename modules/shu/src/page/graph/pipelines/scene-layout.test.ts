@@ -315,7 +315,7 @@ describe("the layered views of the mailbox", () => {
 		it(`reads the ${viewType} view as a ranked flow: each rank past the one before along the flow, spanning more than the depth time adds`, async () => {
 			const layout = await laidOut({}, { withPeople: false });
 			await layout.relayout({ viewType });
-			const along = (p: { x: number; y: number }): number => (viewType === VIEW.td ? p.y : p.x);
+			const along = (p: { x: number; y: number }): number => (viewType === VIEW.td ? -p.y : p.x);
 			const ranks = new Map<number, number[]>();
 			for (const n of layout.nodes) {
 				const target = layout.mode.placeOf(n.id);

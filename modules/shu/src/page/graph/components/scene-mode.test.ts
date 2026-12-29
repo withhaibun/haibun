@@ -267,6 +267,32 @@ describe("the depth and the edges of a free view", () => {
 		expect(detached.shape.kind).not.toBe("elbow");
 	});
 
+	it("honours edgeStyle overrides on force and ELK modes and hides the option on lane modes", () => {
+		let style: "auto" | "elbow" | "curve" | "straight" = "auto";
+		const reads = { intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }), edgeStyle: () => style };
+		const byView = sceneModes(reads, { nodes: () => [], edges: () => [{ from: "s0", to: "s1", predicate: "next" }] });
+		expect(byView[VIEW.force].offersEdgeStyle).toBe(true);
+		expect(byView[VIEW.lr].offersEdgeStyle).toBe(true);
+		expect(byView[VIEW.gantt].offersEdgeStyle).toBe(false);
+		const edge: FGLink = { source: "s0", target: "s1", predicate: "next" };
+		const nowhere = () => {
+			throw new Error("no end lookup");
+		};
+		const start = { x: 0, y: 0, z: 0 };
+		const end = { x: 100, y: 60, z: 0 };
+		style = "elbow";
+		expect(byView[VIEW.force].routeOf(edge, start, end, nowhere).shape.kind).toBe("elbow");
+		expect(byView[VIEW.lr].routeOf(edge, start, end, nowhere).shape.kind).toBe("elbow");
+		style = "straight";
+		expect(byView[VIEW.force].routeOf(edge, start, end, nowhere).shape.kind).toBe("line");
+		expect(byView[VIEW.lr].routeOf(edge, start, end, nowhere).shape.kind).toBe("line");
+		style = "curve";
+		expect(byView[VIEW.force].routeOf(edge, start, end, nowhere).shape.kind).toBe("bend");
+		expect(byView[VIEW.lr].routeOf(edge, start, end, nowhere).shape.kind).toBe("bend");
+		style = "elbow";
+		expect(byView[VIEW.force].routeOf(edge, start, start, nowhere).shape.kind).toBe("loop");
+	});
+
 	it("draws every edge alike, and in the spine a trunk wider and straighter than a branch, and a branch than a cross link", () => {
 		for (const v of VIEW_TYPES.filter((view) => view !== VIEW.spine))
 			expect(new Set([trunk, branch, cross].map((link) => all[v].linkWidth(link)))).toEqual(new Set([DEFAULT_LINK_WIDTH]));

@@ -49,7 +49,18 @@ export type TElkLayoutInput = {
 	edges: TElkEdgeInput[];
 	/** Preferred root node for radial/tree placement when present. */
 	rootId?: string;
+	/** Multiplicative spacing scale applied to node, layer, and component gaps. */
+	spacing?: number;
+	/** ELK layered node placement strategy override. */
+	nodePlacement?: "BRANDES_KOEPF" | "NETWORK_SIMPLEX" | "LINEAR_SEGMENTS";
+	/** ELK radial ring compaction strategy override. */
+	radialCompaction?: "WEDGE_COMPACTION" | "RADIAL_COMPACTION" | "NONE";
+	/** ELK edge routing style override. */
+	edgeRouting?: "ORTHOGONAL" | "POLYLINE" | "SPLINES";
 };
+
+/** Floor for the rank-axis span so shallow directed flows clear compressed time depth. */
+export const LAYERED_MIN_FLOW_SPAN = 120;
 
 /** Any layout placement request handled by the layout worker. */
 export type TLayoutInput = TForceLayoutInput | TElkLayoutInput;

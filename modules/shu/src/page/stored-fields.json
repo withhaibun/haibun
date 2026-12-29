@@ -423,6 +423,56 @@
 					"mercator"
 				]
 			},
+			"edgeStyle": {
+				"type": "string",
+				"enum": [
+					"auto",
+					"elbow",
+					"curve",
+					"straight"
+				]
+			},
+			"spacing": {
+				"type": "string",
+				"enum": [
+					"compact",
+					"normal",
+					"spacious"
+				]
+			},
+			"dragScope": {
+				"type": "string",
+				"enum": [
+					"component",
+					"one",
+					"hops1",
+					"hops2",
+					"group"
+				]
+			},
+			"layeredPlacement": {
+				"type": "string",
+				"enum": [
+					"balanced",
+					"compact",
+					"linear"
+				]
+			},
+			"treeDirection": {
+				"type": "string",
+				"enum": [
+					"DOWN",
+					"RIGHT"
+				]
+			},
+			"radialCompaction": {
+				"type": "string",
+				"enum": [
+					"wedge",
+					"radial",
+					"none"
+				]
+			},
 			"pins": {
 				"type": "object",
 				"propertyNames": {
@@ -474,6 +524,12 @@
 			"monochrome",
 			"borders",
 			"projection",
+			"edgeStyle",
+			"spacing",
+			"dragScope",
+			"layeredPlacement",
+			"treeDirection",
+			"radialCompaction",
 			"pins",
 			"follow",
 			"prune",

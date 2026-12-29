@@ -112,6 +112,7 @@ import { type ForceContext, layoutInput, placeAt, standAt } from "../derivations
 import { connectedComponentOf } from "../derivations/connected-component.js";
 import { chipTextHeight, labelHalfWidth } from "../derivations/layout-forces.js";
 import { scaledExtent } from "../derivations/grouping.js";
+import { DRAG_SCOPE, EDGE_STYLE, ELK_NODE_PLACEMENT, ELK_RADIAL_COMPACTION, SPACING_SCALE } from "../domains/layout-options.js";
 import type { TElkLayoutInput } from "../domains/layout.js";
 import { markHalfExtent } from "./node-shapes.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
@@ -507,7 +508,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	});
 	/** One mode for each layout, each of which decides all that differs by layout. All read the scene's current interval model and visible records. */
 	private readonly modes = sceneModes(
-		{ intervals: () => this.pipeline.intervals, drawnSummary: () => this.visible.summary, spatialPlacement: () => this.#spatial.frame },
+		{ intervals: () => this.pipeline.intervals, drawnSummary: () => this.visible.summary, spatialPlacement: () => this.#spatial.frame, edgeStyle: () => this.config.edgeStyle },
 		{
 			nodes: () => this.visible.intervalNodes,
 			edges: () => this.visibleModel().edges,
@@ -687,10 +688,17 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			selectedId: () => this.activeSubject,
 			dropDataPin: this.pointer.dropped,
 			associated: (node, e) => {
-				if (e.shiftKey) return [node];
+				const scope = e.shiftKey ? (this.config.dragScope === DRAG_SCOPE.one ? DRAG_SCOPE.component : DRAG_SCOPE.one) : this.config.dragScope;
+				if (scope === DRAG_SCOPE.one) return [node];
+				if (scope === DRAG_SCOPE.group) {
+					const key = groupKeyOf(node, this.groupBy);
+					return [...this.nodeMap.values()].filter((other) => groupKeyOf(other, this.groupBy) === key);
+				}
+				const maxHops = scope === DRAG_SCOPE.hops1 ? 1 : scope === DRAG_SCOPE.hops2 ? 2 : Number.POSITIVE_INFINITY;
 				const ids = connectedComponentOf(
 					node.id,
 					this.drawnLinks.map((l) => ({ source: linkEndId(l.source), target: linkEndId(l.target) })),
+					maxHops,
 				);
 				return [...ids].flatMap((id) => this.nodeMap.get(id) ?? []);
 			},
@@ -919,17 +927,40 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const labelAsZChanged = (patch.labelAsZ !== undefined && patch.labelAsZ !== prev.labelAsZ) || (viewChanged && prevLabelAsZ !== this.labelAsZ);
 		const nodeLabelsChanged = patch.nodeLabels !== undefined && patch.nodeLabels !== prev.nodeLabels;
 		const edgeLabelsChanged = patch.edgeLabels !== undefined && patch.edgeLabels !== prev.edgeLabels;
+		const edgeStyleChanged = patch.edgeStyle !== undefined && patch.edgeStyle !== prev.edgeStyle;
 		if (nodeLabelsChanged || labelAsZChanged) this.nodeRebuildPending = true; // the chip text/geometry changes → re-run the shape factory for every node
 		if (edgeLabelsChanged) {
 			this.focusCtl.applyFocus();
 			this.markDirty(WAKE_LABEL);
+		}
+		if (edgeStyleChanged) {
+			for (const l of this.drawnLinks) {
+				const s = this.endNode(l.source);
+				const t = this.endNode(l.target);
+				if (isPlaced(s) && isPlaced(t)) this.placeEdge(l, s, t);
+			}
+			this.markDirty("data");
 		}
 		// Tear the boxes down at once when grouping turns off or its axis changes; the next geometry pass draws the new set.
 		if ((patch.grouped !== undefined && !this.drawsGroups()) || patch.groupBy !== undefined) this.enclosureCtl.clearEnclosures();
 		const flattenChanged = patch.flatten !== undefined && patch.flatten !== prev.flatten;
 		const groupedChanged = patch.grouped !== undefined && patch.grouped !== prev.grouped;
 		const groupByChanged = patch.groupBy !== undefined && patch.groupBy !== prev.groupBy;
-		const layoutChanged = viewChanged || projectionChanged || flattenChanged || groupedChanged || groupByChanged || zBasisChanged;
+		const spacingChanged = patch.spacing !== undefined && patch.spacing !== prev.spacing;
+		const layeredPlacementChanged = patch.layeredPlacement !== undefined && patch.layeredPlacement !== prev.layeredPlacement;
+		const treeDirectionChanged = patch.treeDirection !== undefined && patch.treeDirection !== prev.treeDirection;
+		const radialCompactionChanged = patch.radialCompaction !== undefined && patch.radialCompaction !== prev.radialCompaction;
+		const layoutChanged =
+			viewChanged ||
+			projectionChanged ||
+			flattenChanged ||
+			groupedChanged ||
+			groupByChanged ||
+			zBasisChanged ||
+			spacingChanged ||
+			layeredPlacementChanged ||
+			treeDirectionChanged ||
+			radialCompactionChanged;
 		const pruneChanged = patch.prune !== undefined && patch.prune !== prev.prune;
 		// A map that is still loading has no place for a record yet, and lays the records out as it arrives.
 		if (layoutChanged && !this.#spatial.awaiting) this.relayout();
@@ -1247,12 +1278,19 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const ELK_MAX_NODES = 1_500;
 		const useElk = elkSpec !== undefined && nodes.length <= ELK_MAX_NODES;
 		const grouped = this.groupingActive();
-		const context: ForceContext = { grouped, groupBy: this.groupBy, anchors: this.enclosureCtl.anchors, lanePlacement: (id) => activeMode.placeOf(id) };
+		const spacing = SPACING_SCALE[this.config.spacing];
+		const direction = activeMode.offersTreeDirection ? this.config.treeDirection : elkSpec?.direction;
+		const edgeRouting = this.config.edgeStyle === EDGE_STYLE.curve ? "SPLINES" : this.config.edgeStyle === EDGE_STYLE.straight ? "POLYLINE" : undefined;
+		const context: ForceContext = { grouped, groupBy: this.groupBy, anchors: this.enclosureCtl.anchors, lanePlacement: (id) => activeMode.placeOf(id), spacing };
 		const input = useElk
 			? ({
 					kind: "elk",
 					algorithm: elkSpec.algorithm,
-					...(elkSpec.direction !== undefined ? { direction: elkSpec.direction } : {}),
+					...(direction !== undefined ? { direction } : {}),
+					spacing,
+					nodePlacement: ELK_NODE_PLACEMENT[this.config.layeredPlacement],
+					radialCompaction: ELK_RADIAL_COMPACTION[this.config.radialCompaction],
+					...(edgeRouting !== undefined ? { edgeRouting } : {}),
 					nodes: nodes.map((n) => ({
 						id: n.id,
 						w: 2 * labelHalfWidth(n.name, n.isCluster),
@@ -1645,6 +1683,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			offersGrouping: this.mode.offersGrouping,
 			offersBorders: this.mode.surface !== undefined,
 			offersProjection: this.mode.offersProjection,
+			offersEdgeStyle: this.mode.offersEdgeStyle,
+			offersSpacing: !this.mode.placesByRecord,
+			offersDragScope: !this.mode.placesByRecord,
+			offersLayeredPlacement: this.mode.offersLayeredPlacement,
+			offersTreeDirection: this.mode.offersTreeDirection,
+			offersRadialCompaction: this.mode.offersRadialCompaction,
 			paintOptions: availablePaints(this.model.visibleQuads, (predicate, graph) => catalog().relationOf(predicate, graph), this.model.taskStates),
 			counts: { nodes: this.nodeMap.size - references, references, edges: links.length, relTypes, asGroups: this.pipeline.asGroups.size, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
@@ -1713,7 +1757,17 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** The inputs the visible model and its placement read, which a repaint hashes before it builds the model. */
 	private sceneData(): TSceneData {
 		const { visibleQuads, clusters, hiddenGraphs, hiddenPredicates, site, timeCursor, references } = this.model;
-		const options = { flatten: this.flatten, grouped: this.groupingActive(), groupBy: this.groupBy, zBasis: this.config.zBasis, labelAsZ: this.labelAsZ };
+		const options = {
+			flatten: this.flatten,
+			grouped: this.groupingActive(),
+			groupBy: this.groupBy,
+			zBasis: this.config.zBasis,
+			labelAsZ: this.labelAsZ,
+			spacing: this.config.spacing,
+			layeredPlacement: this.config.layeredPlacement,
+			treeDirection: this.config.treeDirection,
+			radialCompaction: this.config.radialCompaction,
+		};
 		return {
 			quads: visibleQuads,
 			clusters,

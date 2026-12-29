@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { html, render } from "lit";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { BORDER_CHOICES, ISO_BORDERS, NO_BORDERS } from "../domains/borders.js";
+import { DRAG_SCOPE, EDGE_STYLE, LAYERED_PLACEMENT, LAYOUT_SPACING, RADIAL_COMPACTION, TREE_DIRECTION } from "../domains/layout-options.js";
 import { EQUAL_EARTH, EQUIRECTANGULAR, MAP_PROJECTIONS } from "../domains/projections.js";
 import { VIEW, VIEW_TYPES } from "../domains/views.js";
 import { SETTINGS_GROUP_NAMES, viewActions } from "./view-head.js";
@@ -31,6 +32,12 @@ const OPTIONS: GraphSceneConfig = {
 	monochrome: false,
 	borders: ISO_BORDERS,
 	projection: EQUIRECTANGULAR,
+	edgeStyle: EDGE_STYLE.auto,
+	spacing: LAYOUT_SPACING.normal,
+	dragScope: DRAG_SCOPE.component,
+	layeredPlacement: LAYERED_PLACEMENT.balanced,
+	treeDirection: TREE_DIRECTION.DOWN,
+	radialCompaction: RADIAL_COMPACTION.wedge,
 	follow: false,
 	prune: false,
 	readAsDocument: false,
@@ -45,6 +52,9 @@ const LAYOUT = [
 	SHU_TARGETS["polymorphic-label-z"],
 	SHU_TARGETS["polymorphic-node-labels"],
 	SHU_TARGETS["polymorphic-edge-labels"],
+	SHU_TARGETS["polymorphic-edge-style"],
+	SHU_TARGETS["polymorphic-spacing"],
+	SHU_TARGETS["polymorphic-drag-scope"],
 	SHU_TARGETS["polymorphic-monochrome"],
 ];
 const SCENES = [SHU_TARGETS["polymorphic-scene-picker"], SHU_TARGETS["polymorphic-scene-name"], SHU_TARGETS["polymorphic-scene-save"]];
@@ -57,6 +67,12 @@ type TSettings = HTMLElement & {
 	offersGrouping: boolean;
 	offersBorders: boolean;
 	offersProjection: boolean;
+	offersEdgeStyle: boolean;
+	offersSpacing: boolean;
+	offersDragScope: boolean;
+	offersLayeredPlacement: boolean;
+	offersTreeDirection: boolean;
+	offersRadialCompaction: boolean;
 	groupByAxes: string[];
 	onChange: () => void;
 	onApplyScene: () => void;
@@ -163,6 +179,48 @@ describe("the graph view's settings groups", () => {
 		edgeBox.checked = false;
 		edgeBox.dispatchEvent(new Event("change"));
 		expect(changes).toEqual([{ nodeLabels: false }, { edgeLabels: false }]);
+	});
+
+	it("shows per-type layout controls only for their views and hides global edge/spacing/drag options when unsupported", async () => {
+		const el = await settings("layout");
+		const changes: Array<Partial<GraphSceneConfig>> = [];
+		(el as unknown as { onChange: (c: Partial<GraphSceneConfig>) => void }).onChange = (c) => changes.push(c);
+		const placement = SHU_TARGETS["polymorphic-layered-placement"];
+		const treeDir = SHU_TARGETS["polymorphic-tree-direction"];
+		const radial = SHU_TARGETS["polymorphic-radial-compaction"];
+		expect(shown(el, [placement, treeDir, radial])).toEqual([]);
+
+		el.offersLayeredPlacement = true;
+		await el.updateComplete;
+		expect(shown(el, [placement, treeDir, radial])).toEqual([placement]);
+
+		el.offersLayeredPlacement = false;
+		el.offersTreeDirection = true;
+		await el.updateComplete;
+		expect(shown(el, [placement, treeDir, radial])).toEqual([treeDir]);
+
+		el.offersTreeDirection = false;
+		el.offersRadialCompaction = true;
+		await el.updateComplete;
+		expect(shown(el, [placement, treeDir, radial])).toEqual([radial]);
+
+		el.offersEdgeStyle = false;
+		el.offersSpacing = false;
+		el.offersDragScope = false;
+		await el.updateComplete;
+		expect(shown(el, [SHU_TARGETS["polymorphic-edge-style"], SHU_TARGETS["polymorphic-spacing"], SHU_TARGETS["polymorphic-drag-scope"]])).toEqual([]);
+
+		el.offersEdgeStyle = true;
+		el.offersSpacing = true;
+		el.offersDragScope = true;
+		await el.updateComplete;
+		const edgeSel = el.querySelector(targetSelector(SHU_TARGETS["polymorphic-edge-style"])) as HTMLSelectElement;
+		edgeSel.value = EDGE_STYLE.elbow;
+		edgeSel.dispatchEvent(new Event("change"));
+		const dragSel = el.querySelector(targetSelector(SHU_TARGETS["polymorphic-drag-scope"])) as HTMLSelectElement;
+		dragSel.value = DRAG_SCOPE.hops1;
+		dragSel.dispatchEvent(new Event("change"));
+		expect(changes).toEqual([{ edgeStyle: EDGE_STYLE.elbow }, { dragScope: DRAG_SCOPE.hops1 }]);
 	});
 });
 

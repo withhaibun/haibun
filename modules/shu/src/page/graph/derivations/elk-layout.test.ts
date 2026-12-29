@@ -28,8 +28,9 @@ describe("placeByElk", () => {
 		const downInput: TElkLayoutInput = { kind: "elk", algorithm: "layered", direction: "DOWN", nodes: NODES, edges: EDGES };
 		const down = await placeByElk(downInput);
 		const dp = posOf(downInput, down.places);
-		expect(dp.get("a")?.y).toBeLessThan(dp.get("b")?.y ?? Number.NEGATIVE_INFINITY);
-		expect(dp.get("b")?.y).toBeLessThan(dp.get("d")?.y ?? Number.NEGATIVE_INFINITY);
+		// Three.js +y points up, so DOWN flows from higher y to lower y.
+		expect(dp.get("a")?.y).toBeGreaterThan(dp.get("b")?.y ?? Number.POSITIVE_INFINITY);
+		expect(dp.get("b")?.y).toBeGreaterThan(dp.get("d")?.y ?? Number.POSITIVE_INFINITY);
 		expect((down.edgeRoutes?.["a->b"] ?? []).length).toBeGreaterThanOrEqual(2);
 
 		const rightInput: TElkLayoutInput = { kind: "elk", algorithm: "layered", direction: "RIGHT", nodes: NODES, edges: EDGES };
@@ -77,5 +78,17 @@ describe("placeByElk", () => {
 		const spanX = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
 		const spanY = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
 		expect(Math.max(spanX, spanY)).toBeGreaterThan(10);
+	});
+
+	it("scales layout spread with spacing and accepts layered placement and radial compaction overrides", async () => {
+		const compact = await placeByElk({ kind: "elk", algorithm: "layered", direction: "RIGHT", nodes: NODES, edges: EDGES, spacing: 0.65, nodePlacement: "NETWORK_SIMPLEX" });
+		const spacious = await placeByElk({ kind: "elk", algorithm: "layered", direction: "RIGHT", nodes: NODES, edges: EDGES, spacing: 1.5, nodePlacement: "LINEAR_SEGMENTS" });
+		const span = (places: Float64Array): number => {
+			const xs = NODES.map((_, i) => places[2 * i] ?? 0);
+			return Math.max(...xs) - Math.min(...xs);
+		};
+		expect(span(spacious.places)).toBeGreaterThan(span(compact.places));
+		const radial = await placeByElk({ kind: "elk", algorithm: "radial", nodes: NODES, edges: EDGES, rootId: "a", radialCompaction: "RADIAL_COMPACTION" });
+		expect(radial.places.length).toBe(2 * NODES.length);
 	});
 });

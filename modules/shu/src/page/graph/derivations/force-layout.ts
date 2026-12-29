@@ -16,6 +16,7 @@ export type ForceContext = {
 	groupBy: GroupKeyMode;
 	anchors: Map<string, GroupAnchor>; // each group's pack anchor, by group key
 	lanePlacement: (id: string) => { x?: number; y: number; z?: number } | undefined; // gantt/sequence lane {y,z} or the td/lr layered {x,y}; the free force returns undefined
+	spacing?: number; // multiplicative scale for charge, collision radius, and link rest length
 };
 
 /** The refusal of a link that names a node the graph doesn't hold. */
@@ -23,12 +24,17 @@ export const linkEndMissingRefusal = (id: string, predicate: string): string => 
 
 /** Returns what the layout places `nodes` and `links` by. It joins each link to the nodes it names, which every reader of the links finds its ends by, since the graph library's own
  *  forces are removed. */
-export function layoutInput(nodes: readonly FGNode[], links: readonly FGLink[], { grouped, groupBy, anchors, lanePlacement }: ForceContext, damped: boolean): TForceLayoutInput {
+export function layoutInput(
+	nodes: readonly FGNode[],
+	links: readonly FGLink[],
+	{ grouped, groupBy, anchors, lanePlacement, spacing = 1 }: ForceContext,
+	damped: boolean,
+): TForceLayoutInput {
 	const [indexes, given] = [new Map(nodes.map((n, i) => [n.id, i])), nodes.map((n) => ({ n, lane: lanePlacement(n.id) }))];
 	// A calendar's place is computed from its records, so no force but the pull to that place moves a mark: a mark on a lane (a placement on
 	// the time axis) doesn't repel or collide, and a link with an end on a lane has no spring.
 	const onLane = given.map(({ lane }) => lane?.z !== undefined);
-	const radius = Float64Array.from(nodes, collideRadius);
+	const radius = Float64Array.from(nodes, (n) => collideRadius(n) * spacing);
 	const numbers = (of: (item: (typeof given)[number], i: number) => number[]) => Float64Array.from(given.flatMap(of));
 	const joined = links.map((l) => {
 		const [source, target] = [l.source, l.target].map((end) => {
@@ -54,12 +60,12 @@ export function layoutInput(nodes: readonly FGNode[], links: readonly FGLink[], 
 		}),
 		// Grouped: softer repulsion, so each group settles into a compact disc the ring layout's footprint estimate matches: full-strength charge inflates the discs about 3 times and the
 		// enclosure boxes overlap.
-		charge: numbers((_, i) => [onLane[i] ? 0 : grouped ? GROUPED_CHARGE : CHARGE]),
+		charge: numbers((_, i) => [onLane[i] ? 0 : (grouped ? GROUPED_CHARGE : CHARGE) * spacing]),
 		radius: numbers((_, i) => [onLane[i] ? 0 : (radius[i] ?? 0)]),
 		ends: Uint32Array.from(joined.flatMap(({ source, target }) => [source.at, target.at])),
 		// Rest length sized to clear both endpoints' labels (collide half-widths) plus a pad, so the spring's target matches collision instead of opposing it: connected nodes settle close
 		// and edges read short, not stretched.
-		length: Float64Array.from(joined, ({ source, target }) => source.room + target.room + LINK_DISTANCE_PAD),
+		length: Float64Array.from(joined, ({ source, target }) => source.room + target.room + LINK_DISTANCE_PAD * spacing),
 		// Grouping wins over the wiring: links across groups would otherwise drag whole groups through each other, so while grouped the springs are nearly off and cohesion owns the layout.
 		spring: Float64Array.from(joined, ({ source, target }) => (source.laid || target.laid ? 0 : grouped ? GROUPED_LINK_STRENGTH : Number.NaN)),
 	};

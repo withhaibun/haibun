@@ -473,7 +473,18 @@ describe("the authority scene every deployment with authority or assertion recor
 		declareSpec(authoritySite);
 		const scene = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.authority);
 		expect(scene).toBeDefined();
-		expect(scene?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]).toEqual({ viewType: "lr", nodeLabels: true, edgeLabels: true, prune: true, grouped: true, groupBy: "role" });
+		expect(scene?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]).toEqual({
+			viewType: "lr",
+			nodeLabels: true,
+			edgeLabels: true,
+			prune: true,
+			grouped: false,
+			flatten: true,
+			edgeStyle: "elbow",
+			spacing: "spacious",
+			layeredPlacement: "balanced",
+			dragScope: "component",
+		});
 		expect(scene?.state[SHU_TAG.GRAPH_FILTER]).toEqual({
 			overrides: { Assertion: true, Credential: true, Email: false, Grant: true, Note: false, Passkey: true, Principal: true, SeqPath: false },
 			perTypeLimit: SCENE_PER_TYPE_LIMIT,

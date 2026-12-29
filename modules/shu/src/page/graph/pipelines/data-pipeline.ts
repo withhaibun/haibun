@@ -343,9 +343,16 @@ export class DataPipeline {
 			.map((ed) => {
 				const k = linkKey({ source: ed.from, target: ed.to, predicate: ed.predicate });
 				const reused = prevLinkMap.get(k);
-				const l = reused === undefined ? { source: ed.from, target: ed.to, predicate: ed.predicate } : reused;
+				const src = source(ed.from);
+				const dst = source(ed.to);
+				// Resolve endpoints to live FGNode objects here because the library's own link force is removed,
+				// so ELK (and any mode that skips force-layout's layoutInput) would otherwise leave string ids that
+				// three-forcegraph skips in linkPositionUpdate.
+				const l = reused === undefined ? { source: src, target: dst, predicate: ed.predicate } : reused;
+				l.source = src;
+				l.target = dst;
 				nextLinkMap.set(k, l);
-				const asGroup = edgeAxis !== undefined && drawnAsGroup(ed, source(ed.from), edgeAxis, this.deps.relationOf);
+				const asGroup = edgeAxis !== undefined && drawnAsGroup(ed, src, edgeAxis, this.deps.relationOf);
 				if (asGroup) this.asGroups.add(l);
 				else if (welcomes && reused === undefined) freshLinks.push(l);
 				return l;

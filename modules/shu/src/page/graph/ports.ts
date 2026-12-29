@@ -57,6 +57,14 @@ export interface ISceneMode {
 	readonly surface: TSpatialSurfaceKind | undefined;
 	/** Whether the mode draws the world flat, in the projection that the reader chooses. */
 	readonly offersProjection: boolean;
+	/** Whether the mode honours global edge-routing choices (auto/elbow/curve/straight). */
+	readonly offersEdgeStyle: boolean;
+	/** Whether the mode honours layered node placement choices. */
+	readonly offersLayeredPlacement: boolean;
+	/** Whether the mode honours tree flow direction choices. */
+	readonly offersTreeDirection: boolean;
+	/** Whether the mode honours radial ring compaction choices. */
+	readonly offersRadialCompaction: boolean;
 	/** The layout options the mode settles over the reader's, stated once so every reader of the options agrees. */
 	readonly forces: TViewForces;
 	/** The camera's aim as the reader enters the view. */

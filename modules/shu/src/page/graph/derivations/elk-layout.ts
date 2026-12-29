@@ -5,44 +5,48 @@
  * Pure JS with no WASM or Node worker import, so it runs identically in the layout worker, single-file reports, and Node tests.
  */
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js";
-import type { TEdgeBend, TElkAlgorithm, TElkLayoutInput, TElkNodeInput, TLayoutResult } from "../domains/layout.js";
-import { LAYERED_MIN_FLOW_SPAN } from "./layered-solver.js";
+import { LAYERED_MIN_FLOW_SPAN, type TEdgeBend, type TElkAlgorithm, type TElkLayoutInput, type TElkNodeInput, type TLayoutResult } from "../domains/layout.js";
 
 const elk = new ELK();
 
 const GROUP_PREFIX = "__group__:";
-const GROUP_PADDING = "[top=28,left=16,bottom=16,right=16]";
-const NODE_SPACING = "24";
-const LAYER_SPACING = "56";
-const COMPONENT_SPACING = "48";
-const STRESS_EDGE_LENGTH = "120";
-const RADIAL_RADIUS = "120";
+const GROUP_PADDING_BASE = { top: 28, left: 16, bottom: 16, right: 16 } as const;
+const NODE_SPACING = 24;
+const LAYER_SPACING = 56;
+const COMPONENT_SPACING = 48;
+const STRESS_EDGE_LENGTH = 120;
+const RADIAL_RADIUS = 120;
+
+const scaled = (value: number, scale: number): string => String(Math.max(1, Math.round(value * scale)));
+const groupPaddingFor = (scale: number): string =>
+	`[top=${scaled(GROUP_PADDING_BASE.top, scale)},left=${scaled(GROUP_PADDING_BASE.left, scale)},bottom=${scaled(GROUP_PADDING_BASE.bottom, scale)},right=${scaled(GROUP_PADDING_BASE.right, scale)}]`;
 
 /** Algorithms whose ELK implementations expect flat graphs rather than compound containers. */
 const FLAT_ALGORITHMS: ReadonlySet<TElkAlgorithm> = new Set(["stress", "radial"]);
 
 function rootOptionsFor(input: TElkLayoutInput, compound: boolean): Record<string, string> {
+	const scale = input.spacing ?? 1;
 	const options: Record<string, string> = {
 		"elk.algorithm": input.algorithm,
-		"elk.spacing.nodeNode": NODE_SPACING,
+		"elk.spacing.nodeNode": scaled(NODE_SPACING, scale),
 		"elk.separateConnectedComponents": "true",
-		"elk.spacing.componentComponent": COMPONENT_SPACING,
+		"elk.spacing.componentComponent": scaled(COMPONENT_SPACING, scale),
 	};
 	if (input.direction !== undefined) options["elk.direction"] = input.direction;
 	if (compound) options["elk.hierarchyHandling"] = "INCLUDE_CHILDREN";
 	if (input.algorithm === "layered") {
-		options["elk.layered.spacing.nodeNodeBetweenLayers"] = LAYER_SPACING;
+		options["elk.layered.spacing.nodeNodeBetweenLayers"] = scaled(LAYER_SPACING, scale);
 		options["elk.layered.crossingMinimization.strategy"] = "LAYER_SWEEP";
-		options["elk.layered.nodePlacement.strategy"] = "BRANDES_KOEPF";
-		options["elk.edgeRouting"] = "ORTHOGONAL";
+		options["elk.layered.nodePlacement.strategy"] = input.nodePlacement ?? "BRANDES_KOEPF";
+		options["elk.edgeRouting"] = input.edgeRouting ?? "ORTHOGONAL";
 	} else if (input.algorithm === "stress") {
-		options["elk.stress.desiredEdgeLength"] = STRESS_EDGE_LENGTH;
+		options["elk.stress.desiredEdgeLength"] = scaled(STRESS_EDGE_LENGTH, scale);
 	} else if (input.algorithm === "radial") {
-		options["elk.radial.radius"] = RADIAL_RADIUS;
-		options["elk.radial.compactionStrategy"] = "WEDGE_COMPACTION";
+		options["elk.radial.radius"] = scaled(RADIAL_RADIUS, scale);
+		options["elk.radial.compactionStrategy"] = input.radialCompaction ?? "WEDGE_COMPACTION";
 	} else if (input.algorithm === "mrtree") {
 		options["elk.mrtree.edgeRoutingMode"] = "MIDDLE_TO_MIDDLE";
-		options["elk.edgeRouting"] = "POLYLINE";
+		options["elk.edgeRouting"] = input.edgeRouting ?? "POLYLINE";
 	} else {
 		options["elk.packing.strategy"] = "EXPANSION";
 	}
@@ -108,11 +112,12 @@ function buildElkGraph(input: TElkLayoutInput): ElkNode {
 			for (const m of members) children.push(toElkLeaf(m));
 			continue;
 		}
+		const scale = input.spacing ?? 1;
 		children.push({
 			id: `${GROUP_PREFIX}${key}`,
 			layoutOptions: {
-				"elk.padding": GROUP_PADDING,
-				"elk.spacing.nodeNode": NODE_SPACING,
+				"elk.padding": groupPaddingFor(scale),
+				"elk.spacing.nodeNode": scaled(NODE_SPACING, scale),
 				"elk.algorithm": input.algorithm,
 				...(input.direction !== undefined ? { "elk.direction": input.direction } : {}),
 			},
@@ -176,15 +181,16 @@ export async function placeByElk(input: TElkLayoutInput): Promise<TLayoutResult>
 		}
 	}
 
+	// Flip y from ELK's downward screen axis into Three.js's upward axis so DOWN flows top-to-bottom.
 	const places = new Float64Array(2 * input.nodes.length);
 	for (let i = 0; i < input.nodes.length; i++) {
 		const n = input.nodes[i];
 		const p = n === undefined ? undefined : centers.get(n.id);
 		places[2 * i] = p === undefined ? 0 : (p.x - cx) * scaleX;
-		places[2 * i + 1] = p === undefined ? 0 : (p.y - cy) * scaleY;
+		places[2 * i + 1] = p === undefined ? 0 : (cy - p.y) * scaleY;
 	}
 	for (const [id, points] of Object.entries(edgeRoutes)) {
-		edgeRoutes[id] = points.map((p) => ({ x: (p.x - cx) * scaleX, y: (p.y - cy) * scaleY }));
+		edgeRoutes[id] = points.map((p) => ({ x: (p.x - cx) * scaleX, y: (cy - p.y) * scaleY }));
 	}
 	return { places, edgeRoutes };
 }

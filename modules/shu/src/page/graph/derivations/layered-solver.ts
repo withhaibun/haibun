@@ -20,10 +20,7 @@ export type LayeredDirection = "TB" | "LR";
  *  force view widened (TIME_DEPTH_MAX 320→700) to separate dates, but td/lr compresses it to a shallow time cue (~77 world units). */
 export const LAYERED_Z_FACTOR = 0.11;
 
-/** A small floor for the rank-axis span so even a shallow DAG's ranks clear the compressed time-depth (TIME_DEPTH_MAX ×
- *  LAYERED_Z_FACTOR ≈ 77). The flow is stretched UP to this span only when naturally shorter: a taller DAG keeps its
- *  natural (short-edged) spacing, and a wide left-right flow is never blown up. */
-export const LAYERED_MIN_FLOW_SPAN = 120;
+export { LAYERED_MIN_FLOW_SPAN } from "../domains/layout.js";
 
 /** The footprint of a chip and the gaps between chips, in world units: each chip as wide as its label and as tall as its text. */
 export const CHIP_METRICS: LayeredMetrics = {

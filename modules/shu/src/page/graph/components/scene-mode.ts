@@ -10,7 +10,8 @@ import { derivedOnce } from "../derivations/derived-once.js";
 import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
 import type { TEdgeBend } from "../domains/layout.js";
 import { GRAPH_LINK_CURVATURE } from "../derivations/offscreen-layout.js";
-import { freeRoute, laneRoute, rowRoute } from "../derivations/edge-route.js";
+import { EDGE_STYLE, type TEdgeStyle } from "../domains/layout-options.js";
+import { freeRoute, laneRoute, orthogonalElbow, rowRoute } from "../derivations/edge-route.js";
 import { ganttBarSpan } from "../derivations/gantt-layout.js";
 import { centredExtent, lanePlaneExtent } from "../derivations/grouping.js";
 import { linkKey } from "../derivations/model-hash.js";
@@ -45,7 +46,12 @@ export type TMapModeRead = {
 
 /** What the modes read, at call time: the interval model the pipeline placed for the active lane view, what the records the view draws
  *  state together, and the active spatial surface placement when a spatial view is open. */
-export type TSceneReads = { intervals: () => TIntervalModel | undefined; drawnSummary: () => TDrawnSummary; spatialPlacement?: () => TMapModeRead | undefined };
+export type TSceneReads = {
+	intervals: () => TIntervalModel | undefined;
+	drawnSummary: () => TDrawnSummary;
+	spatialPlacement?: () => TMapModeRead | undefined;
+	edgeStyle?: () => TEdgeStyle;
+};
 
 /** What a structural layout reads, at call time: the visible records with their times, the edges between them, and the relations the spine
  *  reads as its trunk and branches. */
@@ -63,6 +69,10 @@ class ForceMode implements ISceneMode {
 	readonly offersGrouping: boolean = true;
 	readonly surface: TSpatialSurfaceKind | undefined = undefined;
 	readonly offersProjection: boolean = false;
+	readonly offersEdgeStyle: boolean = true;
+	readonly offersLayeredPlacement: boolean = false;
+	readonly offersTreeDirection: boolean = false;
+	readonly offersRadialCompaction: boolean = false;
 	readonly elkLayout?: TModeElkSpec = undefined;
 	readonly forces: TViewForces = {};
 	readonly reframe: ReframeMode = REFRAME.front;
@@ -114,6 +124,10 @@ class ForceMode implements ISceneMode {
 		return GRAPH_LINK_CURVATURE;
 	}
 	routeOf(link: FGLink, start: XYZ, end: XYZ, _nodeOf: (end: string | FGNode) => FGNode): TEdgeRoute {
+		if (start.x === end.x && start.y === end.y && start.z === end.z) return freeRoute(start, end, this.linkCurvature(link));
+		const style = this.reads.edgeStyle?.() ?? EDGE_STYLE.auto;
+		if (style === EDGE_STYLE.straight) return freeRoute(start, end, 0);
+		if (style === EDGE_STYLE.elbow) return orthogonalElbow(start, end);
 		return freeRoute(start, end, this.linkCurvature(link));
 	}
 	dropOf(_node: FGNode): TBarDrop | undefined {
@@ -160,6 +174,9 @@ const ROUTE_ENDPOINT_MARGIN = 120;
 export class ElkMode extends StructuralMode {
 	#places = new Map<string, { x: number; y: number }>();
 	#routes = new Map<string, { source: string; target: string; points: TEdgeBend[] }>();
+	override readonly offersLayeredPlacement: boolean;
+	override readonly offersTreeDirection: boolean;
+	override readonly offersRadialCompaction: boolean;
 
 	constructor(
 		override readonly elkLayout: TModeElkSpec,
@@ -167,6 +184,9 @@ export class ElkMode extends StructuralMode {
 		structure: TStructureReads,
 	) {
 		super(reads, structure);
+		this.offersLayeredPlacement = elkLayout.algorithm === "layered";
+		this.offersTreeDirection = elkLayout.algorithm === "mrtree";
+		this.offersRadialCompaction = elkLayout.algorithm === "radial";
 	}
 
 	override placeOf(id: string): TModePlace | undefined {
@@ -195,6 +215,10 @@ export class ElkMode extends StructuralMode {
 	}
 
 	override routeOf(link: FGLink, start: XYZ, end: XYZ, nodeOf: (end: string | FGNode) => FGNode): TEdgeRoute {
+		if (start.x === end.x && start.y === end.y && start.z === end.z) return freeRoute(start, end, this.linkCurvature(link));
+		const style = this.reads.edgeStyle?.() ?? EDGE_STYLE.auto;
+		if (style === EDGE_STYLE.straight) return freeRoute(start, end, 0);
+		if (style === EDGE_STYLE.curve) return freeRoute(start, end, this.linkCurvature(link));
 		const key = linkKey({ source: linkEndId(link.source), target: linkEndId(link.target), predicate: link.predicate });
 		const entry = this.#routes.get(key);
 		if (entry !== undefined && entry.points.length >= 2) {
@@ -203,10 +227,12 @@ export class ElkMode extends StructuralMode {
 			const closeStart = Math.hypot(first.x - start.x, first.y - start.y) <= ROUTE_ENDPOINT_MARGIN;
 			const closeEnd = Math.hypot(last.x - end.x, last.y - end.y) <= ROUTE_ENDPOINT_MARGIN;
 			if (closeStart && closeEnd) {
+				if (style === EDGE_STYLE.elbow && entry.points.length === 2) return orthogonalElbow(start, end, this.elkLayout.direction === "DOWN");
 				const lifted = liftPolyline(entry.points, start.z, end.z);
 				return { start: lifted[0] as XYZ, end: lifted.at(-1) as XYZ, shape: { kind: "elbow", corners: lifted.slice(1, -1) }, arrowAt: 1 };
 			}
 		}
+		if (style === EDGE_STYLE.elbow) return orthogonalElbow(start, end, this.elkLayout.direction === "DOWN");
 		return super.routeOf(link, start, end, nodeOf);
 	}
 }
@@ -240,6 +266,7 @@ abstract class LaneMode extends ForceMode {
 	override readonly placesByRecord = true;
 	override readonly onLanes = true;
 	override readonly offersGrouping: boolean = false;
+	override readonly offersEdgeStyle: boolean = false;
 	override readonly forces: TViewForces = { grouped: false, flatten: false, labelAsZ: false };
 	abstract override model(input: TIntervalInput): TIntervalModel;
 	override placeOf(id: string): TModePlace | undefined {

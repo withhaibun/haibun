@@ -24,6 +24,7 @@ import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.
 import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW, type ViewType } from "../domains/views.js";
+import { DRAG_SCOPE, EDGE_STYLE, LAYERED_PLACEMENT, LAYOUT_SPACING } from "../domains/layout-options.js";
 import { anyOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import { typesOfGroups } from "../derivations/graph-filter.js";
 import { UNFINISHED_STATUSES } from "@haibun/core/lib/domains/action-status.js";
@@ -315,14 +316,26 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 		}),
 	},
 	// An authority record declares what actions it permits or what target it invokes; the scene reaches one hop along authority,
-	// delegation, and provenance edges, left-to-right from root to holder, pruned to linked records.
+	// delegation, and provenance edges, laid out flat left-to-right from root to holder with orthogonal edges, spacious spacing
+	// for edge labels, connected-component dragging, and pruning to linked records. Left ungrouped so each principal sits beside
+	// the capabilities it holds or delegates instead of splitting into an unattributed group box.
 	[BUILT_IN_SCENE.authority]: {
 		viewType: VIEW.lr,
 		among: (label) => catalog().type(label)?.declared.instrumentation !== true,
 		seeds: [[{ relation: LinkRelations.ALLOWED_ACTION }], [{ relation: LinkRelations.INVOCATION_TARGET }]],
 		reach: { out: (_edge, rel) => rel !== undefined && AUTHORITY_REACH.some((reached) => isSubPropertyOf(rel, reached)) },
 		state: (types) => ({
-			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, prune: true, grouped: true, groupBy: "role" },
+			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: {
+				nodeLabels: true,
+				edgeLabels: true,
+				prune: true,
+				grouped: false,
+				flatten: true,
+				edgeStyle: EDGE_STYLE.elbow,
+				spacing: LAYOUT_SPACING.spacious,
+				layeredPlacement: LAYERED_PLACEMENT.balanced,
+				dragScope: DRAG_SCOPE.component,
+			},
 			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), perTypeLimit: SCENE_PER_TYPE_LIMIT },
 		}),
 	},
