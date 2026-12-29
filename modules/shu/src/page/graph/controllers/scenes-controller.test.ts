@@ -430,3 +430,65 @@ describe("the proof scene every deployment whose records conform to tests has", 
 		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label }) => label) : []).toEqual(["dcterms:conformsTo"]);
 	});
 });
+
+describe("the authority scene every deployment with authority or assertion records has", () => {
+	const authoritySite = {
+		types: ["Grant", "Assertion", "Principal", "Credential", "Passkey", "Email", "Note"],
+		configurationTypes: ["Grant"],
+		rels: {
+			Grant: {
+				allowedAction: LinkRelations.ALLOWED_ACTION.rel,
+				invocationTarget: LinkRelations.INVOCATION_TARGET.rel,
+				controller: LinkRelations.TO_ACTOR.rel,
+				delegator: LinkRelations.ATTRIBUTED_TO.rel,
+				grantedBy: LinkRelations.CONTEXT.rel,
+				parentGrant: LinkRelations.IN_REPLY_TO.rel,
+			},
+			Assertion: { allowedAction: LinkRelations.ALLOWED_ACTION.rel, credential: LinkRelations.USED.rel, controller: LinkRelations.ATTRIBUTED_TO.rel },
+			Email: { subject: "name" },
+			Note: { content: "content" },
+		},
+		edgeRanges: {
+			Grant: { controller: ["Principal"], delegator: ["Principal"], grantedBy: ["Credential"], parentGrant: ["Grant"] },
+			Assertion: { credential: ["Passkey"], controller: ["Principal"] },
+		},
+		queryable: {},
+		validTimeFields: {},
+		ui: {},
+	} as unknown as TCatalogSpec;
+
+	it("selects configuration authority types, assertion types, and their one-hop holders, issuers, and credentials while excluding unrelated types", () => {
+		declareSpec(authoritySite);
+		expect(typesOf(BUILT_IN_SCENE.authority)).toEqual(["Assertion", "Credential", "Grant", "Passkey", "Principal"]);
+	});
+
+	it("offers the scene left-to-right with labels and pruning enabled and the scene per-type limit", () => {
+		declareSpec(authoritySite);
+		const scene = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.authority);
+		expect(scene).toBeDefined();
+		expect(scene?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]).toEqual({ viewType: "lr", nodeLabels: true, edgeLabels: true, prune: true });
+		expect(scene?.state[SHU_TAG.GRAPH_FILTER]).toEqual({
+			overrides: { Assertion: true, Credential: true, Email: false, Grant: true, Note: false, Passkey: true, Principal: true },
+			perTypeLimit: SCENE_PER_TYPE_LIMIT,
+		});
+	});
+
+	it("isn't offered where no type declares allowedAction or invocationTarget, and a request for it links both terms", () => {
+		declareSpec({
+			...authoritySite,
+			types: ["Email", "Note"],
+			configurationTypes: [],
+			rels: { Email: { subject: "name" }, Note: { content: "content" } },
+			edgeRanges: {},
+		} as unknown as TCatalogSpec);
+		expect(builtInScenes().map((scene) => scene.id)).not.toContain(BUILT_IN_SCENE.authority);
+		const refusal = sceneUnoffered(BUILT_IN_SCENE.authority);
+		expect(refusal.error).toBe(
+			`the ${BUILT_IN_SCENE.authority} scene shows the types that declare a relation beneath ${LinkRelations.ALLOWED_ACTION.uri}, or a relation beneath ${LinkRelations.INVOCATION_TARGET.uri}, and none of the types this page loaded declares any of these`,
+		);
+		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label }) => label) : []).toEqual([
+			LinkRelations.ALLOWED_ACTION.uri,
+			LinkRelations.INVOCATION_TARGET.uri,
+		]);
+	});
+});

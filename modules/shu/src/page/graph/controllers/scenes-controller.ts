@@ -200,6 +200,18 @@ const SPINE = { follows: LinkRelations.PRECEDED_BY, partOf: LinkRelations.PART_O
 const TASK = { start: LinkRelations.START_TIME, end: LinkRelations.END_TIME, status: LinkRelations.ACTION_STATUS, after: LinkRelations.INTERVAL_AFTER } as const;
 /** The relations the proof scene reaches along from a record: the targets it conforms to, the records it waits for, and those it is part of. */
 const PROOF_REACH = [LinkRelations.CONFORMS_TO.rel, TASK.after.rel, LinkRelations.PART_OF.rel];
+/** The relations the authority scene reaches along from a record: its holder, issuer, parent, derivation, context, credential used, and delegation. */
+const AUTHORITY_REACH = [
+	LinkRelations.TO_ACTOR.rel,
+	LinkRelations.CONTROLLER.rel,
+	LinkRelations.ATTRIBUTED_TO.rel,
+	LinkRelations.WAS_ATTRIBUTED_TO.rel,
+	LinkRelations.IN_REPLY_TO.rel,
+	LinkRelations.WAS_DERIVED_FROM.rel,
+	LinkRelations.CONTEXT.rel,
+	LinkRelations.USED.rel,
+	LinkRelations.ACTED_ON_BEHALF_OF.rel,
+];
 
 /** Every relation a type's fields and edges declare, by field. */
 const relsOf = (label: string): Array<[string, string]> => Object.entries(catalog().type(label)?.fields ?? {});
@@ -300,6 +312,18 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 		state: (types) => ({
 			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, prune: true },
 			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: setsOf(types, provedSetOf), perTypeLimit: SCENE_PER_TYPE_LIMIT },
+		}),
+	},
+	// An authority record declares what actions it permits or what target it invokes; the scene reaches one hop along authority,
+	// delegation, and provenance edges, left-to-right from root to holder, pruned to linked records.
+	[BUILT_IN_SCENE.authority]: {
+		viewType: VIEW.lr,
+		among: () => true,
+		seeds: [[{ relation: LinkRelations.ALLOWED_ACTION }], [{ relation: LinkRelations.INVOCATION_TARGET }]],
+		reach: { out: (_edge, rel) => rel !== undefined && AUTHORITY_REACH.some((reached) => isSubPropertyOf(rel, reached)) },
+		state: (types) => ({
+			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, prune: true },
+			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), perTypeLimit: SCENE_PER_TYPE_LIMIT },
 		}),
 	},
 };

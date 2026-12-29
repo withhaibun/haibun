@@ -5,9 +5,9 @@
  */
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { arriveAt, clearStoredFields, mounted, nextTask, refusalsIn, pageLacksStep, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
-import { declareRegistry } from "../../test/catalog-fixture.js";
+import { declareRegistry, declareSpec, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import { heldOf, HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
-import { FORWARD_SAID, HOLDINGS_READ, NO_DELEGATION, NOTHING_HELD, ShuPermissions } from "./shu-permissions.js";
+import { AUTHORITY_SAID, FORWARD_SAID, HOLDINGS_READ, NO_DELEGATION, NOTHING_HELD, ShuPermissions } from "./shu-permissions.js";
 import type { THoldingCounts } from "../derivations/holding-said.js";
 import type { TAuthority } from "../controllers/authority-controller.js";
 import { pageAuthorityFails, pageHolding } from "../controllers/authority-controller.test-fake.js";
@@ -18,7 +18,8 @@ import type { THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { Access, AccessQueryLevelSchema, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQueryLevelSchema, LinkRelations, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { levelsChosen } from "../derivations/access.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -175,6 +176,23 @@ describe("what a reader may do here", () => {
 		const el = await panel({ controller: PAGE, holds: [], grantedBy: {} }, holdingsShown({}));
 		expect(el.shadowRoot?.textContent).toContain(NO_DELEGATION);
 		expect(refTexts(el, REF_DENOTES.type), "and leads to the principals, who delegate").toContain(PRINCIPAL_LABEL);
+	});
+
+	it("links to the authority scene when the catalog offers it, so a reader sees how permissions are granted and accessed", async () => {
+		const el = await panel();
+		declareSpec({
+			types: ["Grant"],
+			rels: { Grant: { allowedAction: LinkRelations.ALLOWED_ACTION.rel, invocationTarget: LinkRelations.INVOCATION_TARGET.rel } },
+			edgeRanges: {},
+			queryable: {},
+			validTimeFields: {},
+			ui: {},
+		} as unknown as TCatalogSpec);
+		el.requestUpdate();
+		await el.updateComplete;
+		const links = Array.from(el.shadowRoot?.querySelectorAll<HTMLAnchorElement>(targetSelector(SHU_TARGETS["permissions-authority"])) ?? []);
+		expect(links.map((link) => link.textContent.trim())).toEqual([AUTHORITY_SAID]);
+		expect(statedBy(new URL(links[0]?.href ?? "", window.location.href).hash).patch).toMatchObject({ scene: BUILT_IN_SCENE.authority });
 	});
 });
 

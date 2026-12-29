@@ -21,7 +21,10 @@ import { AuthorityController, type TAuthority } from "../controllers/authority-c
 import { HOLDING } from "@haibun/core/lib/domains/holding.js";
 import type { THeldCategory, THeldDomain, THeldRecord } from "@haibun/core/lib/domains/holdings.js";
 import { AccessQueryLevelSchema, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { hashWithColumns } from "../derivations/address.js";
+import { graphRoute } from "../derivations/graph-shown.js";
+import { builtInScenes } from "../graph/controllers/scenes-controller.js";
 import { countSaid, type THoldingCounts } from "../derivations/holding-said.js";
 import { HoldingsController } from "../controllers/holdings-controller.js";
 import { persistedTypeOf } from "../controllers/registry-controller.js";
@@ -48,6 +51,8 @@ export const HOLDINGS_READ = "holdings-read";
 export const NOTHING_HELD = "Nothing that this page may read.";
 /** The text of the link to the forward direction of the Unification view. */
 export const FORWARD_SAID = "What steps lead to from here";
+/** The text of the link to the authority scene. */
+export const AUTHORITY_SAID = "Authority and how to access permissions";
 
 /** What the panel states where nothing was delegated to the page's key. */
 export const NO_DELEGATION = "This page's key doesn't hold a delegation.";
@@ -169,7 +174,12 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 				html`Reading what this page holds`,
 				({ categories }) => html`
 					${categories.map((category) => this.categoryTpl(held, category))}
-					<p>${linkTpl(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }), FORWARD_SAID, { concern: pageConcern("permissions-forward"), title: "Opens the Unification view's forward direction, which starts from what this page holds" })}</p>`,
+					<p>${linkTpl(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }), FORWARD_SAID, { concern: pageConcern("permissions-forward"), title: "Opens the Unification view's forward direction, which starts from what this page holds" })}</p>
+					${
+						builtInScenes().some(({ id }) => id === BUILT_IN_SCENE.authority)
+							? html`<p>${linkTpl(hashWithColumns([SHU_TAG.POLYMORPHIC_GRAPH_VIEW], graphRoute({ scene: BUILT_IN_SCENE.authority })), AUTHORITY_SAID, { concern: pageConcern("permissions-authority"), title: "Opens the Authority scene, showing capabilities, their holders, and how permissions are accessed" })}</p>`
+							: nothing
+					}`,
 				{ failed: (refusal) => html`${this.groupTpl(HOLDING.authority, `${holds.length}`, this.actionsTpl(held, holds))}${refusalTpl(refusal)}` },
 			)}
 		`;

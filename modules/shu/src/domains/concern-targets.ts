@@ -60,6 +60,7 @@ export const {
 	"read-level": plain("The control that selects the records the page shows by the access level they are stored at"),
 	"permissions-holding": keyed("One category of what the page holds, in the permissions panel, by its category"),
 	"permissions-forward": plain("The permissions panel's link to the Unification view's forward direction, which starts from what the page holds"),
+	"permissions-authority": plain("The permissions panel's link to the authority scene, showing how permissions are granted, held, and accessed"),
 	"permissions-awaiting": plain("The permissions panel's row that states how many requests await a decision, which opens its subject"),
 	"permissions-held": plain("An action this reader caches, which opens the record that granted it"),
 	"page-key-did": plain("The did:key of the page's own key, alone, which a reader copies"),
