@@ -58,6 +58,10 @@ const CONTENT_SCHEMES: ReadonlySet<string> = new Set(["data:", "blob:"]);
 /** Whether an address holds its own content, as a `data:` address does, so that a read of it doesn't open a connection. */
 export const holdsItsContent = (address: string | URL): boolean => CONTENT_SCHEMES.has(new URL(address).protocol);
 
+/** The limits that a request to another host states: how long the request and the read of its response take together, and the most bytes read of the
+ *  response's body. Both are numbers, so a record holds them. */
+export type TRequestLimits = { readonly withinMs: number; readonly mostBytes: number };
+
 /** The destination of an address outside this deployment, which a step's argument states or a stored record holds. */
 export const partyAt = (address: string | URL): TDestination => ({ kind: DESTINATION_KIND.party, ...connectionOf(address) });
 /** The destination of an address the deployment's option `option` names. */

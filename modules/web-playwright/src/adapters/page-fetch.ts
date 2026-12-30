@@ -2,8 +2,7 @@
 import { JsonResponseSchema, type TCapturedResponse, type TJsonResponse } from "../domains/web-playwright.js";
 import type { TPageFetch } from "../ports.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { statedFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
-import { limitedBody } from "@haibun/core/lib/adapters/limited-body.js";
+import { limitedRequest, statedFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
 import { admitApart, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
 import { isSafeMethod } from "@haibun/core/lib/domains/http-method.js";
@@ -50,18 +49,14 @@ export const fetchInPage: TPageFetch = async (request) => {
 		admitApart(route);
 	}
 	try {
-		const response = await fetchStated(endpoint, {
-			method: method.toUpperCase(),
-			headers: requestHeaders,
-			...(postData === undefined ? {} : { body: postData }),
-			signal: AbortSignal.timeout(PAGE_FETCH_TIMEOUT_MS),
-		});
+		const sent = { method: method.toUpperCase(), headers: requestHeaders, ...(postData === undefined ? {} : { body: postData }) };
+		const response = await limitedRequest(fetchStated, endpoint, sent, { withinMs: PAGE_FETCH_TIMEOUT_MS, mostBytes: PAGE_FETCH_BODY_BYTES });
 		const responseHeaders = Object.fromEntries(response.headers.entries());
 		const rawContentType = response.headers.get("content-type");
 		const contentType = rawContentType === null ? "" : rawContentType;
 		const firstPart = contentType.split(";")[0];
 		const mediaType = firstPart === undefined ? "" : firstPart.trim().toLowerCase();
-		const read = await limitedBody(response, PAGE_FETCH_BODY_BYTES);
+		const read = response.body;
 		if (read === undefined) throw new Error(responseBodyTooLarge(PAGE_FETCH_BODY_BYTES));
 		if (!isTextMediaType(mediaType)) {
 			const bytes = Buffer.from(read);

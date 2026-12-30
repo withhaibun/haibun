@@ -6,7 +6,7 @@ import { CAVEATED_ACTION } from "../../domains/caveats.js";
 import { destinationText, endpointAt } from "../../domains/egress.js";
 import { LOOPBACK_INTERFACE } from "../../domains/local-origin.js";
 import { caveatRefusal, ELSEWHERE, ELSEWHERE_AT, ELSEWHERE_URL, inPrivateTurn, LOOPBACK_CAVEAT, turnRefusalFrom, underCaveat } from "../../test/lib.js";
-import { endpointFetch, statedFetch } from "./endpoint-fetch.js";
+import { endpointFetch, limitedRequest, statedFetch } from "./endpoint-fetch.js";
 
 /** The option a test's endpoint names. */
 const OPTION = "a test's endpoint";
@@ -73,5 +73,35 @@ describe("the fetch of an address a step states", () => {
 		await expect(fetching(another.origin), "another port of this machine is another receiver").rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
 		await expect(fetching(`${own.origin}/away`)).rejects.toBeInstanceOf(EgressRefused);
 		expect(another.received.count).toBe(0);
+	});
+});
+
+describe("a request that states its limits", () => {
+	const LIMITS = { withinMs: 30_000, mostBytes: 8 };
+	const requested = (origin: string, limits = LIMITS) => limitedRequest(endpointFetch(origin, OPTION), `${origin}/path`, { method: "POST", body: "sent" }, limits);
+
+	it("returns what the response states and its body, where the body holds at most the bytes stated", async () => {
+		const { origin } = await serving((request, response) => response.writeHead(201, { "x-method": request.method }).end("reached!"));
+		const { status, ok, headers, body } = await requested(origin);
+		expect([status, ok, headers.get("x-method"), new TextDecoder().decode(body)]).toEqual([201, true, "POST", "reached!"]);
+	});
+
+	it("doesn't read whole a body of more bytes: one whose length is stated, and one that arrives piece by piece without an end", async () => {
+		const stated = await serving((_request, response) => response.end("more than eight"));
+		expect((await requested(stated.origin)).body).toBeUndefined();
+		const closed = Promise.withResolvers<void>();
+		const endless = await serving((_request, response) => {
+			// Each piece is written after the last one left, in a turn of its own, so the close of the connection is read between two pieces.
+			const piece = () => void (response.destroyed || response.write("piece", () => setImmediate(piece)));
+			response.on("close", closed.resolve);
+			piece();
+		});
+		expect((await requested(endless.origin)).body).toBeUndefined();
+		await closed.promise;
+	});
+
+	it("ends at its time limit where the response's body doesn't end", async () => {
+		const { origin } = await serving((_request, response) => void response.write("begun"));
+		await expect(requested(origin, { withinMs: 50, mostBytes: 1024 })).rejects.toMatchObject({ name: "TimeoutError" });
 	});
 });
