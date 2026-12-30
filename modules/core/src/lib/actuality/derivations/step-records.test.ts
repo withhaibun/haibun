@@ -3,7 +3,7 @@ import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { AStepper, declareSteps, READING, type TFeatureStep, type TStepperStep } from "../../steps/domains/stepper.js";
-import { OK } from "../../domains/protocol.js";
+import { OK, VERDICT } from "../../domains/protocol.js";
 import { DOMAIN_CLAUSE, mapDefinitionsToDomains } from "../../domains/domains.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
@@ -15,10 +15,10 @@ import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { Resolver } from "../pipelines/resolver.js";
 import { OBSCURED_VALUE } from "../../steps/domains/secrets.js";
-import { ActionSchema, isReturned, readAction } from "../../domains/actions.js";
+import { ActionSchema, isReturned, readAction, returnedTo, widening, withheldAt } from "../../domains/actions.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { SEQ_PATH_FIELD } from "../domains/seq-path.js";
-import { asRecorded, resultText, returnedValues, startRecord } from "./step-records.js";
+import { asRecorded, resultText, returnedResult, returnedValues, startRecord } from "./step-records.js";
 
 /** A domain whose value a record leaves the part after `#` out of, as an invite's link is recorded without its token. */
 const DOMAIN_TICKET = "ticket";
@@ -139,5 +139,29 @@ describe("what a value that a step returned states of who reads it", () => {
 		expect(isReturned(read, Access.opened, [DOOR_ACTION])).toBe(true);
 		expect(isReturned(read, Access.opened, [readAction(Access.opened)])).toBe(false);
 		expect(isReturned(read, Access.private, [])).toBe(true);
+	});
+
+	it("is withheld by a verdict that states the action its caller lacks and the request of it, as the gate's refusal of that action does", () => {
+		const read = { level: Access.private, heldBy: ActionSchema.parse(DOOR_ACTION) };
+		expect(returnedTo({ level: Access.opened }, Access.opened, [])).toEqual({ asked: readAction(Access.opened), holds: true });
+		expect(returnedTo({ level: Access.private }, Access.opened, [DOOR_ACTION])).toEqual(withheldAt(Access.private));
+		expect(withheldAt(Access.private)).toEqual({ asked: readAction(Access.private), holds: false, ...widening(readAction(Access.private)) });
+		expect(returnedTo(read, Access.opened, [DOOR_ACTION])).toEqual({ asked: DOOR_ACTION, holds: true });
+		expect(returnedTo(read, Access.opened, [readAction(Access.opened)])).toEqual({ asked: DOOR_ACTION, holds: false, ...widening(DOOR_ACTION) });
+	});
+
+	it("leaves a result that passed and quotes a value its call doesn't read with that verdict and without the value, and a result its call reads whole", () => {
+		const passed = { ok: true as const, products: { said: "a value" }, name: "a step", in: "a line", seqPath: [1] };
+		expect(returnedResult(passed)).toBe(passed);
+		expect(returnedResult({ ...passed, unread: Access.private })).toEqual({
+			ok: true,
+			verdict: VERDICT.proved,
+			name: "a step",
+			in: "a line",
+			seqPath: [1],
+			unread: Access.private,
+			withheld: withheldAt(Access.private),
+		});
+		expect(returnedResult({ ...passed, ok: false, errorMessage: passed.name, unread: Access.private })).not.toHaveProperty("withheld");
 	});
 });

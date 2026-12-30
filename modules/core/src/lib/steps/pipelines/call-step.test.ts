@@ -17,6 +17,7 @@ import { buildFeatureStepForTransport, NO_INPUT, StepCalls } from "./call-step.j
 import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
 import { relationChange } from "../domains/contract.js";
 import { unreadSaid } from "../../actuality/derivations/step-records.js";
+import { proveStep, stepperContext } from "../../actuality/pipelines/step-dispatch.js";
 import type { TActionResult, TStepResult } from "../../domains/protocol.js";
 import { DOMAIN_NUMBER } from "../../domains/domains.js";
 import { invalidInputLead, requiredParameterSaid } from "../derivations/tool-validation.js";
@@ -94,7 +95,10 @@ class MovingStepper extends AStepper {
 				const world = this.getWorld();
 				const returnedOf = (step: string) => {
 					const tool = runRegistry(world).named(stepMethodName(MovingStepper.name, step));
-					return this.calls().returned(tool, buildFeatureStepForTransport(tool, NO_INPUT, allocateSyntheticSeqPath(world)));
+					return this.calls().returned(
+						() => proveStep(stepperContext(world, runSteppers(world)), buildFeatureStepForTransport(tool, NO_INPUT, allocateSyntheticSeqPath(world))),
+						tool,
+					);
 				};
 				returned = { told: await returnedOf("tell"), overheard: await returnedOf("overhear") };
 				return actionOK();

@@ -5,11 +5,12 @@
  * and runs as whoever proved themselves at the boundary, holding only what the request presented.
  */
 import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
-import { verdictOf, type TStepResult, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
+import { verdictOf, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
+import type { TReturnedResult } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { ACTION_BEGIN, callFailed, callRefused, carriedRefusal, refusalCarried, type TRpcRefusal, type TRpcRequest, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
-import { validatedFeatureStep } from "@haibun/core/lib/call-step.js";
+import { StepCalls, validatedFeatureStep } from "@haibun/core/lib/call-step.js";
 import { InvalidInput } from "@haibun/core/lib/tool-validation.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import type { StepTool } from "@haibun/core/lib/step-registry.js";
@@ -83,7 +84,7 @@ type TCalledStep = TBuiltStep | { refused: TRpcRefusal; gated?: TFeatureStep };
  * records; its refusal reads the same whether or not the input validates. A caller that didn't prove a key receives the same
  * refusal for any method.
  */
-export function calledStep({ registry, world, steppers }: DispatchContext, call: TStepCall, caller: TCaller): TCalledStep {
+function calledStep({ registry, world, steppers }: DispatchContext, call: TStepCall, caller: TCaller): TCalledStep {
 	const { method, params, asks, under } = call;
 	const tool = registry.get(method);
 	const lacked = tool && mayRun(verifiedCallerAt(caller), tool.descriptor);
@@ -107,7 +108,7 @@ function gatedOf(build: () => TFeatureStep): { gated?: TFeatureStep } {
 
 /** Records a call its gate refused through dispatch, whose gate writes the step's record with the refusal and the action the
  *  caller lacked, and returns the refusal with the id of that record. A refusal without a gated step is returned as it is. */
-export async function recordedRefusal(within: DispatchContext, caller: TCaller, { refused, gated }: { refused: TRpcRefusal; gated?: TFeatureStep }): Promise<TRpcRefusal> {
+async function recordedRefusal(within: DispatchContext, caller: TCaller, { refused, gated }: { refused: TRpcRefusal; gated?: TFeatureStep }): Promise<TRpcRefusal> {
 	if (gated === undefined) return refused;
 	try {
 		await dispatchCall(within, caller, gated, {});
@@ -128,19 +129,14 @@ const refusalStating = (
 ): TRpcRefusal =>
 	refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy, step, statement, verdict) : callFailed(method, failure, remedy, step, statement, verdict);
 
-/** The failure of a step whose result says it didn't succeed. */
-type TFailedStep = Extract<TStepResult, { ok: false }>;
-
-/** The refusal of a call whose step returned that it didn't succeed. A call that leaves its step's record names it, from which a reader reads why it was refused. */
-export const resultRefusal = ({ world }: DispatchContext, { tool, featureStep }: TBuiltStep, result: TFailedStep, asks?: TStepCall["asks"]): TRpcRefusal =>
-	refusalStating(
-		tool.descriptor.method,
-		result,
-		result.errorMessage,
-		recordsCall(tool.descriptor, asks) ? stepRecordOf(world.tag, featureStep.seqPath) : undefined,
-		result.contract?.statement,
-		verdictOf(result),
-	);
+/** The refusal of a call whose step returned that it didn't succeed, or that passed and whose values its caller isn't returned (`withheld`), which states the read the caller lacks as the gate's
+ *  refusal of that read does. Undefined for a call that is returned its products. A call that leaves its step's record names it, from which a reader reads why it was refused. */
+function resultRefusal({ world }: DispatchContext, { tool, featureStep }: TBuiltStep, result: TReturnedResult, asks?: TStepCall["asks"]): TRpcRefusal | undefined {
+	const { method } = tool.descriptor;
+	const step = recordsCall(tool.descriptor, asks) ? stepRecordOf(world.tag, featureStep.seqPath) : undefined;
+	if (!result.ok) return refusalStating(method, result, result.errorMessage, step, result.contract?.statement, verdictOf(result));
+	return result.withheld === undefined ? undefined : callRefused(method, result.withheld.refused, result.withheld.remedy, step, undefined, verdictOf(result));
+}
 
 /** How the failure of a call opens whose step threw before it returned a result. */
 export const NOT_RUN = "the call's step didn't run";
@@ -150,11 +146,43 @@ export const thrownRefusal = (method: string, err: unknown, said: string): TRpcR
 	refusalStating(method, err instanceof InvalidInput ? err.refusal : carriedRefusal(err), `${said}: ${errorDetail(err)}`);
 
 /** Runs a call's step as whoever proved themselves at the boundary, holding only what the request presented, so what the step
- *  records names the reader who called it rather than the process that carried it out, at the levels the call's envelope states. The server was started inside a step of actuality, and a caller doesn't hold what that step held. */
-export function dispatchCall(within: DispatchContext, caller: TCaller, featureStep: TFeatureStep, levels: TEnvelopeLevels, asks?: TStepCall["asks"]): Promise<TStepResult> {
+ *  records names the reader who called it rather than the process that carried it out, at the levels the call's envelope states. The server was started inside a step of actuality, and a caller doesn't hold what that step held.
+ *  Returns what the caller is returned of the step's result (`StepCalls.returned`), which is the result `answeredAs` reads where it names the call's tool. */
+function dispatchCall(
+	within: DispatchContext,
+	caller: TCaller,
+	featureStep: TFeatureStep,
+	levels: TEnvelopeLevels,
+	asks?: TStepCall["asks"],
+	answeredAs?: StepTool,
+): Promise<TReturnedResult> {
 	// A call that requests a read leaves no record, as the envelope states, a ViewAction's included: a view reads its step again to follow
 	// actuality, and a record of each such read would announce a step's end to the view that read it.
 	return runInCall(asks === "read" ? { ...verifiedCallerAt(caller), unrecorded: true } : verifiedCallerAt(caller), () =>
-		runAtLevels(levels, () => proveClaimed(within, featureStep)),
+		new StepCalls(within).returned(() => runAtLevels(levels, () => proveClaimed(within, featureStep)), answeredAs),
 	);
+}
+
+/** A call as a transport serves it: the call, whether its step is logged as a nested call, and whether its caller reads what the step changed (`StepCalls.answered`). */
+export type TServedCall = TStepCall & { isSubStep?: boolean; answered?: boolean };
+/** A call that left dispatch: the step it ran, and the products its caller is returned. */
+export type TReturnedCall = TBuiltStep & { products: Record<string, unknown> | undefined };
+
+/**
+ * Runs `call` as `caller` at the levels its envelope states, and returns the step it ran with the products the caller is returned, or the refusal of the call. This is the one way a transport's
+ * call leaves dispatch: its gate's refusal is recorded (`recordedRefusal`), its result passes the decision that bounds what a caller is returned, and a step that failed or whose values are withheld
+ * is a refusal (`resultRefusal`). Throws where the call's input doesn't validate or its step throws.
+ */
+export async function returnedCall(
+	within: DispatchContext,
+	caller: TCaller,
+	{ isSubStep, answered, ...call }: TServedCall,
+	levels: TEnvelopeLevels,
+): Promise<TReturnedCall | { refused: TRpcRefusal }> {
+	const called = calledStep(within, call, caller);
+	if ("refused" in called) return { refused: await recordedRefusal(within, caller, called) };
+	if (isSubStep !== undefined) called.featureStep.isSubStep = isSubStep;
+	const result = await dispatchCall(within, caller, called.featureStep, levels, call.asks, answered === true ? called.tool : undefined);
+	const refused = resultRefusal(within, called, result, call.asks);
+	return refused === undefined ? { ...called, products: result.products } : { refused };
 }

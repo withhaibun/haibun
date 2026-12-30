@@ -64,8 +64,10 @@ export async function callAsReader({ getWorld }: TAddressRoutes, method: string,
 	const unreached = (refused: TRefusalCause | undefined): boolean =>
 		refused !== undefined && (UNREACHED.includes(refused.cause) || (refused.cause === REFUSAL_CAUSE.invalid && refused.field === named));
 	try {
-		const { result } = await StepCalls.of(getWorld(), runSteppers(getWorld())).stated(method, input);
-		if (result.ok) return result.products;
+		const calls = StepCalls.of(getWorld(), runSteppers(getWorld()));
+		const result = await calls.returned(async () => (await calls.stated(method, input)).result);
+		// A read that passed and whose values the reader isn't returned reaches nothing for the reader, as a refused read does.
+		if (result.ok) return result.withheld === undefined ? result.products : undefined;
 		if (unreached(result.refused)) return undefined;
 		throw new Error(`${method}: ${result.errorMessage}`);
 	} catch (caught) {

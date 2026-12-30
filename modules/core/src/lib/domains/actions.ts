@@ -111,12 +111,27 @@ export function returnedBy(step: TStepReads): TReturned {
 	return { level: Access.private, ...(isRead(step) && step.capability !== undefined ? { heldBy: ActionSchema.parse(step.capability) } : {}) };
 }
 
-/** Whether a caller that reads at `reads` and holds `held` is returned the value: one at a level the caller reads, or one that a read returned whose action the caller holds. This is the one place
- *  that decides it, for every way a call's result reaches its caller. */
+/** The verdict of an access decision: the action that was asked for, whether the caller holds it, and, where it doesn't, the premise the caller lacks and its remedy, as the gate refuses a caller
+ *  that lacks an action (`widening`). */
+export type TAccessVerdict = { readonly asked: TAction } & ({ readonly holds: true } | ({ readonly holds: false } & TWidening));
+/** The verdict that a caller isn't returned a value. */
+export type TWithheld = Extract<TAccessVerdict, { holds: false }>;
+
+/** The verdict that a caller isn't returned a value at `level`, which states the read of that level as the action the caller lacks. */
+export const withheldAt = (level: AccessLevel): TWithheld => ({ asked: readAction(level), holds: false, ...widening(readAction(level)) });
+
+/** The verdict of whether a caller that reads at `reads` and holds `held` is returned the value: one at a level the caller reads, or one that a read returned whose action the caller holds. This is
+ *  the one place that decides it, for every way a call's result reaches its caller. A value that the caller isn't returned states the action whose holders read it as the one the caller lacks. */
 // X-DECISION: the levels alone are compared, as a step's record compares them (`StepLevels.quotes`). An audience or the types of a delegation confine what a store returns (`readableBy`), and the gate refuses
 // a caller confined so the read of what the instance itself holds above public.
-export const isReturned = ({ level, heldBy }: TReturned, reads: AccessLevel, held: string | readonly string[] | undefined): boolean =>
-	moreRestricted(level, reads) === reads || (heldBy !== undefined && allowsAction(held, heldBy));
+export function returnedTo({ level, heldBy }: TReturned, reads: AccessLevel, held: string | readonly string[] | undefined): TAccessVerdict {
+	if (moreRestricted(level, reads) === reads) return { asked: readAction(level), holds: true };
+	if (heldBy === undefined) return withheldAt(level);
+	return allowsAction(held, heldBy) ? { asked: heldBy, holds: true } : { asked: heldBy, holds: false, ...widening(heldBy) };
+}
+
+/** Whether a caller that reads at `reads` and holds `held` is returned the value, as `returnedTo` decides it. */
+export const isReturned = (returned: TReturned, reads: AccessLevel, held: string | readonly string[] | undefined): boolean => returnedTo(returned, reads, held).holds;
 
 /** A step as `isRead` reads it: its contract as the step declares it, as its descriptor carries it or as a page's fixture states
  *  it, and the process grants it declares. */

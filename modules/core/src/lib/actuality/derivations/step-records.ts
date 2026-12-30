@@ -32,7 +32,7 @@ import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatReco
 import type { TActuality, TActualityMove } from "../machines/actuality.js";
 import type { TStepFailure } from "../domains/step-failure.js";
 import { actsAsItself, isNested, type TCallContext } from "../../domains/capability-context.js";
-import { actionsOf, capabilityAllows, returnedBy, type TReturned } from "../../domains/actions.js";
+import { actionsOf, capabilityAllows, returnedBy, withheldAt, type TReturned, type TWithheld } from "../../domains/actions.js";
 import { referenceTo, type TLeveledFields } from "../../records/domains/unit.js";
 import { tracedFields, type TTracedFeature } from "./trace-records.js";
 import { obscuredData, obscuredText } from "../../steps/derivations/obscured.js";
@@ -220,12 +220,26 @@ export function recordedResult(result: TActionResult, quotes: AccessLevel | unde
 /** What a caller is told of a call that passed and whose result quotes a value at `level`, which the call doesn't read. */
 export const unreadSaid = (level: AccessLevel): string => `the call returned a value at ${level}, which the call doesn't read`;
 
-/** What the caller of a step is returned of its result where the caller is outside the proof, as a model or another program is: the whole of it, or, where it quotes a value that the step's call doesn't
- *  read (`unread`), what the step's record states of it, with that level. */
+/** What a caller outside the proof, as a model, a caller over RPC or MCP, or the reader of an address is, is returned of a step's result. Only `returnedResult` makes one, so a result reaches such a
+ *  caller through that decision alone. `withheld` is the verdict of a call that passed and whose products the call doesn't read. */
+export type TReturnedResult = TStepResult & { withheld?: TWithheld } & z.BRAND<"ReturnedToCaller">;
+
+/** What the caller of a step is returned of its result where the caller is outside the proof: the whole of it, or, where it quotes a value that the step's call doesn't read (`unread`), what the
+ *  step's record states of it, with that level and, where the step passed with products, the verdict that withholds them (`withheldAt`). */
 // X-DECISION: a failure whose reason quotes such a value is returned without the cause of its refusal too, since the cause states a field and an issue of the step that read the value.
-export function returnedResult(result: TStepResult): TStepResult {
+// X-DECISION: a call that passed and whose value is withheld stays a call that passed, and states the read its caller lacks as the gate's refusal of that read does, so a transport refuses the
+// answer with the request of that read as its remedy and a turn states the level to its model. The step took effect, which its record states.
+export function returnedResult(result: TStepResult): TReturnedResult {
 	const { unread, name, in: line, seqPath } = result;
-	return unread === undefined ? result : { ...recordedResult(result, unread), name, in: line, seqPath, unread };
+	if (unread === undefined) return result as TReturnedResult;
+	return {
+		...recordedResult(result, unread),
+		name,
+		in: line,
+		seqPath,
+		unread,
+		...(result.ok && result.products !== undefined ? { withheld: withheldAt(unread) } : {}),
+	} as TReturnedResult;
 }
 
 /** A reference to the record of the part of `whole` whose path ends at `segment`. */

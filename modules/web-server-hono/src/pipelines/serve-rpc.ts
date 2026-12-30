@@ -34,7 +34,7 @@ import { REQUEST_CALL, verifiedCallerAt, runAtLevels, runInCall } from "@haibun/
 import type { IWebServer, TCapabilityVerifier } from "../ports.js";
 import type { IStepTransport, ITransport } from "../domains/transport.js";
 import { notARead } from "../domains/web-server.js";
-import { boundaryCaller, calledStep, dispatchCall, NOT_RUN, recordedRefusal, resultRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
+import { boundaryCaller, NOT_RUN, returnedCall, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import { servedOutcomes } from "../machines/served-outcomes.js";
 
 /** What serving `/rpc` reads: actuality's world and steppers, the server and its transport, and the verifier of each
@@ -95,19 +95,17 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 			// one action, its step's, so the statement is checked against what the caller's chain holds.
 			if (msg.ofFeature === true && !mayCall(caller.held, { capability: OF_FEATURE_ACTION })) return refusal(method, OF_FEATURE_ACTION, caller);
 			try {
-				const called = calledStep(within, { method, params, asks: msg.asks, under: msg.under }, caller);
-				if ("refused" in called) return await recordedRefusal(within, caller, called);
-				const { tool, featureStep } = called;
 				// A call that runs a feature's step, as `on host` does, is logged as that feature's step. Every other call, such as a
 				// page's polling of getClusteredQuads, is logged at trace so it doesn't bury actuality's own steps in the timeline.
-				featureStep.isSubStep = msg.ofFeature !== true;
 				// What a step reads is bounded by the read its caller holds, in dispatch, and by the level the call requested,
 				// which can only be narrower.
 				const baseIri = requestBaseIri(request?.headers, webserver.origins);
-				const hr = await runWithRequestContext({ baseIri }, () => dispatchCall(within, caller, featureStep, msg, msg.asks));
-				if (!hr.ok) return resultRefusal(within, called, hr, msg.asks);
+				const call = { method, params, asks: msg.asks, under: msg.under, isSubStep: msg.ofFeature !== true };
+				const returned = await runWithRequestContext({ baseIri }, () => returnedCall(within, caller, call, msg));
+				if ("refused" in returned) return returned.refused;
+				const { tool, featureStep } = returned;
 				// A step that isn't a read states the path and the id of its record, from which a reader reads why it holds and names what it did.
-				const answered = hr.products === undefined ? ANSWERED_WITHOUT_PRODUCTS : hr.products;
+				const answered = returned.products === undefined ? ANSWERED_WITHOUT_PRODUCTS : returned.products;
 				if (!recordsCall(tool.descriptor, msg.asks)) return answered;
 				const record = { persistedAs: SEQ_PATH_LABEL, id: stepRecordOf(world.tag, featureStep.seqPath) };
 				return { ...answered, [TRACE_SEQ_PATH]: featureStep.seqPath, [TRACE_RECORD]: record };

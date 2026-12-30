@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { AStepper, READING } from "@haibun/core/lib/astepper.js";
-import { OK } from "@haibun/core/lib/domains/protocol.js";
-import { ActionSchema, derivedUndeclaredLevelRefusal, EVERY_ACTION, NamedActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
+import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
+import { ActionSchema, derivedUndeclaredLevelRefusal, EVERY_ACTION, NamedActionSchema, readAction, withheldAt } from "@haibun/core/lib/domains/actions.js";
 import { aTurn, getDefaultWorld, warmPipeline } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { StepRegistry } from "@haibun/core/lib/step-registry.js";
@@ -14,7 +16,7 @@ import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/
 import { callLevelOf, callWriteLevel, requestCallIn, runInCall, type TEnvelopeLevels } from "@haibun/core/lib/domains/capability-context.js";
 import type { TCallTurn, TTurn } from "@haibun/core/lib/domains/turn.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
-import { boundaryCaller, calledStep, dispatchCall, NOT_RUN, recordedRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
+import { boundaryCaller, NOT_RUN, returnedCall, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { lacksActionCallRefused, PROVE_KEY, RefusedCall, type TRpcRequest } from "@haibun/core/lib/rpc-wire.js";
 import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
@@ -41,6 +43,13 @@ class RelayStepper extends AStepper {
 			context: () => Promise.resolve(<T>(run: () => Promise<T>) => run()),
 		},
 		guarded: { description: TEST_STEP, gwta: "guarded", capability: GUARDED, action: () => Promise.resolve(OK) },
+		returnsUnstated: {
+			description: TEST_STEP,
+			gwta: "return a value of no stated level",
+			capability: RELAY,
+			contract: { products: { said: DOMAIN_TEXT }, actionType: OUTSIDE_ACTION.control },
+			action: () => actionOKWithProducts(UNSTATED),
+		},
 		notesItsWriteLevel: { description: TEST_STEP, gwta: "note the write level", capability: RELAY, action: () => (WRITTEN_AT.push(callWriteLevel()), Promise.resolve(OK)) },
 		notesItsDerivedLevel: {
 			description: TEST_STEP,
@@ -50,6 +59,9 @@ class RelayStepper extends AStepper {
 		},
 	});
 }
+
+/** What a step that acts returns without a stated level, so its value is one at private. */
+const UNSTATED = { said: "a value nobody stated a level for" };
 
 /** The levels of a type that declares more than one. */
 const PUBLISHED = { type: "Published", levels: [Access.opened, Access.public] };
@@ -95,48 +107,47 @@ async function relayed(presented: string[], held: string[], restsOn?: TRestsOn, 
 	await stepper.setWorld(world, steppers);
 	const within = { registry: new StepRegistry(steppers, world), world, steppers };
 	const caller = callerOf(presented, held, restsOn, undefined, confirming);
-	const called = calledStep(within, { method: "RelayStepper-relay", params: { what: "guarded" }, asks: undefined, under: undefined }, caller);
-	if ("refused" in called) return { result: { refused: called.refused.error } };
-	const { seqPath } = called.featureStep;
+	const result = await returnedCall(within, caller, { method: "RelayStepper-relay", params: { what: "guarded" }, asks: undefined, under: undefined }, {});
+	if ("refused" in result) return { result };
+	const { seqPath } = result.featureStep;
 	const fieldOf = (under: number[], field: string) =>
 		world.shared.getStore().get(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: [...seqPath, ...under] }), field, SEQ_PATH_LABEL);
-	return { result: await dispatchCall(within, caller, called.featureStep, {}), fieldOf };
+	return { result, fieldOf };
 }
+
+/** A call that was refused, with what its refusal says. */
+const refusedSaying = (said: string) => ({ refused: { error: expect.stringContaining(said) } });
 
 beforeAll(warmPipeline);
 
 describe("a call's nested steps", () => {
 	it("invoke from what the caller holds, so a statement's node runs under the held action that allows it", async () => {
-		expect((await relayed([RELAY], ["*"])).result).toMatchObject({ ok: true });
+		expect((await relayed([RELAY], ["*"])).result).not.toHaveProperty("refused");
 	});
 
 	it("are refused where the caller holds only the action it presented, and the refusal names the action it lacks", async () => {
-		const { result } = await relayed([RELAY], [RELAY]);
-		expect(result).toMatchObject({ ok: false });
-		expect("errorMessage" in result && result.errorMessage).toContain(`RelayStepper-guarded: ${lacksActionSaid(GUARDED)}`);
+		expect((await relayed([RELAY], [RELAY])).result).toMatchObject({ refused: { refused: { cause: REFUSAL_CAUSE.lacksAction, action: GUARDED } } });
 	});
 
 	it("aren't reached where the action the call presented doesn't allow the step the call names", async () => {
-		expect((await relayed([GUARDED], ["*"])).result).toMatchObject({ refused: expect.stringContaining(`RelayStepper-relay: ${lacksActionSaid(RELAY)}`) });
+		expect((await relayed([GUARDED], ["*"])).result).toMatchObject(refusedSaying(`RelayStepper-relay: ${lacksActionSaid(RELAY)}`));
 	});
 
 	it("are held to the actions that the call's envelope states a person confirms", async () => {
 		const confirming = [NamedActionSchema.parse(GUARDED)];
-		expect((await relayed([RELAY], ["*"], undefined, confirming)).result).toMatchObject({ ok: false });
+		expect((await relayed([RELAY], ["*"], undefined, confirming)).result).toHaveProperty("refused");
 	});
 
 	it("are held to the actions that a person confirms where the turn of the page that sends the request states them", async () => {
 		const confirming = [NamedActionSchema.parse(GUARDED)];
 		const paged = (turn: TTurn) => runInCall(requestCallIn(turn), () => relayed([RELAY], ["*"]));
-		expect((await paged({ ...aTurn(Access.public), confirming })).result).toMatchObject({ ok: false });
-		expect((await paged(aTurn(Access.public))).result).toMatchObject({ ok: true });
+		expect((await paged({ ...aTurn(Access.public), confirming })).result).toHaveProperty("refused");
+		expect((await paged(aTurn(Access.public))).result).not.toHaveProperty("refused");
 	});
 
 	it("are refused once the chain the call rests on was revoked, as its revocation records state at the nested step", async () => {
-		expect((await relayed([RELAY], ["*"], chainOf("urn:cap:held"))).result, "a chain that holds").toMatchObject({ ok: true });
-		const { result } = await relayed([RELAY], ["*"], chainOf(REVOKED));
-		expect(result).toMatchObject({ ok: false });
-		expect("errorMessage" in result && result.errorMessage).toContain(`RelayStepper-guarded: ${revokedReason(REVOKED)}`);
+		expect((await relayed([RELAY], ["*"], chainOf("urn:cap:held"))).result, "a chain that holds").not.toHaveProperty("refused");
+		expect((await relayed([RELAY], ["*"], chainOf(REVOKED))).result).toMatchObject(refusedSaying(`RelayStepper-guarded: ${revokedReason(REVOKED)}`));
 	});
 
 	it("state the held action that allowed them, the principal and the delegation, and not a capabilityAction, which the call's own step states", async () => {
@@ -159,9 +170,9 @@ describe("the key a refused call's caller requests an action from", () => {
 		await stepper.setWorld(world, steppers);
 		const within = { registry: new StepRegistry(steppers, world), world, steppers };
 		const caller = callerOf([GUARDED], [GUARDED], chainOf("urn:cap:held"));
-		const called = calledStep(within, { method: "RelayStepper-relay", params: { what: "guarded" }, asks: undefined, under: undefined }, caller);
-		if (!("refused" in called)) throw new Error("the call wasn't refused");
-		const refused = await recordedRefusal(within, caller, called);
+		const returned = await returnedCall(within, caller, { method: "RelayStepper-relay", params: { what: "guarded" }, asks: undefined, under: undefined }, {});
+		if (!("refused" in returned)) throw new Error("the call wasn't refused");
+		const { refused } = returned;
 		expect(refused).toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action: RELAY }, delegator: ROOT_KEY, step: expect.any(String) });
 		const written = await world.shared.getStore().query({ subject: String(refused.step), namedGraph: SEQ_PATH_LABEL });
 		expect(
@@ -179,6 +190,28 @@ describe("the key a refused call's caller requests an action from", () => {
 	});
 });
 
+describe("what a call is returned as it leaves dispatch", () => {
+	const returnedTo = async (held: string[], answered: boolean) => {
+		const world = getDefaultWorld();
+		world.runtime.backgrounds = [];
+		const stepper = new RelayStepper();
+		await stepper.setWorld(world, [stepper]);
+		const within = { registry: new StepRegistry([stepper], world), world, steppers: [stepper] };
+		return await returnedCall(within, callerOf([RELAY], held), { method: "RelayStepper-returnsUnstated", params: {}, asks: undefined, under: undefined, answered }, {});
+	};
+
+	it.each([false, true])(
+		"is the step's products for a caller that reads their level, and the refusal of the read it lacks for one that doesn't, where it reads what the step changed: %s",
+		async (answered) => {
+			expect(await returnedTo([RELAY, readAction(Access.private)], answered)).toMatchObject({ products: UNSTATED });
+			const narrower = await returnedTo([RELAY, readAction(Access.opened)], answered);
+			const { refused, remedy } = withheldAt(Access.private);
+			expect(narrower).toMatchObject({ refused: { refused, remedy, verdict: VERDICT.proved } });
+			expect(JSON.stringify(narrower)).not.toContain(UNSTATED.said);
+		},
+	);
+});
+
 describe("a call that doesn't prove a key", () => {
 	it("is refused alike for a registered step and an unregistered method, without a record of either", async () => {
 		const world = getDefaultWorld();
@@ -187,9 +220,9 @@ describe("a call that doesn't prove a key", () => {
 		const within = { registry: new StepRegistry([stepper], world), world, steppers: [stepper] };
 		const unproven = boundaryCaller({ delegateOf: () => undefined }, { allowedAction: [], held: [], principal: undefined, restsOn: undefined });
 		if ("refused" in unproven) throw new Error(unproven.refused);
-		const refusedOf = (method: string) => calledStep(within, { method, params: {}, asks: undefined, under: undefined }, unproven);
-		const registered = refusedOf("RelayStepper-guarded");
-		const unregistered = refusedOf("RelayStepper-absent");
+		const refusedOf = (method: string) => returnedCall(within, unproven, { method, params: {}, asks: undefined, under: undefined }, {});
+		const registered = await refusedOf("RelayStepper-guarded");
+		const unregistered = await refusedOf("RelayStepper-absent");
 		const proofLacked = { refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY };
 		expect(registered).toMatchObject({ refused: proofLacked });
 		expect(unregistered).toMatchObject({ refused: proofLacked });
@@ -206,10 +239,8 @@ describe("a call's write level", () => {
 		const within = { registry: new StepRegistry([stepper], world), world, steppers: [stepper] };
 		WRITTEN_AT.length = 0;
 		for (const levels of envelopes) {
-			const called = calledStep(within, { method: `RelayStepper-${method}`, params: {}, asks: undefined, under: undefined }, caller);
-			if ("refused" in called) throw new Error(called.refused.error);
-			const result = await dispatchCall(within, caller, called.featureStep, levels);
-			if (!result.ok) throw new Error(result.errorMessage);
+			const returned = await returnedCall(within, caller, { method: `RelayStepper-${method}`, params: {}, asks: undefined, under: undefined }, levels);
+			if ("refused" in returned) throw new Error(returned.refused.error);
 		}
 		return [...WRITTEN_AT];
 	};

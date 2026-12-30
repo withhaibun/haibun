@@ -19,8 +19,8 @@ import { validateToolInput } from "../derivations/tool-validation.js";
 import { actionNotOK, errorDetail } from "../../domains/util.js";
 import { DOMAIN_STATEMENT, registeredDomain, takesOneStatement } from "../../domains/domains.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
-import { proveClaimed, proveStep, stepperContext, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
-import { returnedResult } from "../../actuality/derivations/step-records.js";
+import { proveClaimed, stepperContext, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
+import { returnedResult, type TReturnedResult } from "../../actuality/derivations/step-records.js";
 import { refuseMisread, Resolver } from "../../actuality/pipelines/resolver.js";
 import { refuseUnqualified } from "../derivations/qualifier-refusal.js";
 import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
@@ -161,10 +161,12 @@ export class StepCalls {
 		return { ...result, products: read.products, ...(unread.length === 0 ? {} : { unread: unread.reduce(moreRestricted) }) };
 	}
 
-	/** Returns what the caller of `tool` is returned of its step `featureStep` where the caller is outside the proof, as a model is: the step's result as `answered` reads it, without the values that
-	 *  the call doesn't read (`returnedResult`). */
-	async returned(tool: StepTool, featureStep: TFeatureStep): Promise<TStepResult> {
-		return returnedResult(await this.answered(tool, await proveStep(this.ctx, featureStep)));
+	/** Returns what a caller outside the proof is returned of the call that `prove` makes: its result without the values that the call doesn't read (`returnedResult`). A model, a caller over RPC or
+	 *  MCP and the reader of an address are such callers, and each is returned its call here, so one decision bounds what leaves dispatch. Where `answeredAs` names the call's tool, the result is the
+	 *  one `answered` reads for it. */
+	async returned(prove: () => Promise<TStepResult>, answeredAs?: StepTool): Promise<TReturnedResult> {
+		const result = await prove();
+		return returnedResult(answeredAs === undefined ? result : await this.answered(answeredAs, result));
 	}
 
 	/** Proves the feature step `stepOf` builds for the tool of `method`, at a seqPath this host allocates. */

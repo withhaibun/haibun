@@ -20,14 +20,13 @@ import {
 import type { TWorld } from "@haibun/core/lib/world.js";
 import type { AStepper } from "@haibun/core/lib/astepper.js";
 import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
-import { StepCalls } from "@haibun/core/lib/call-step.js";
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { statesObject, stepsInstructions, toolDefinition } from "@haibun/core/lib/step-discovery.js";
 import { verifiedCallerAt, runInCall, shownTo } from "@haibun/core/lib/domains/capability-context.js";
 import { ACTUALITY_HEADER, actualityRefusal, delegatorSaid, rpcRefusalSaid, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { admitsOrigin, PRESENTED_REQUEST_HEADERS } from "../domains/web-server.js";
 import type { Context, IWebServer, TCapabilityVerifier } from "../ports.js";
-import { boundaryCaller, calledStep, dispatchCall, NOT_RUN, recordedRefusal, resultRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
+import { boundaryCaller, NOT_RUN, returnedCall, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import type { DispatchContext } from "@haibun/core/lib/step-dispatch.js";
 import { refuseInvocation } from "./capability-verifier.js";
 
@@ -68,13 +67,11 @@ const failedTool = (refusal: TRpcRefusal, text = refusalRead(refusal)): CallTool
 async function callTool(parts: TMcpParts, name: string, args: Record<string, unknown>, caller: TCaller): Promise<CallToolResult> {
 	const within: DispatchContext = { registry: parts.registry(), world: parts.world, steppers: parts.steppers };
 	try {
-		const called = calledStep(within, { method: name, params: args, asks: undefined, under: undefined }, caller);
-		if ("refused" in called) return failedTool(await recordedRefusal(within, caller, called));
-		const result = await runInCall(verifiedCallerAt(caller), async () => new StepCalls(within).answered(called.tool, await dispatchCall(within, caller, called.featureStep, {})));
-		if (!result.ok) return failedTool(resultRefusal(within, called, result));
-		const products = result.products === undefined ? {} : result.products;
+		const returned = await returnedCall(within, caller, { method: name, params: args, asks: undefined, under: undefined, answered: true }, {});
+		if ("refused" in returned) return failedTool(returned.refused);
+		const products = returned.products === undefined ? {} : returned.products;
 		// A tool whose output schema states an object returns its products as structured content too, as MCP's specification of an output schema states.
-		const structured = statesObject(called.tool.descriptor.outputSchema) ? { structuredContent: products } : {};
+		const structured = statesObject(returned.tool.descriptor.outputSchema) ? { structuredContent: products } : {};
 		return { content: [{ type: "text", text: JSON.stringify(products, null, 2) }], ...structured };
 	} catch (err: unknown) {
 		// The text states every value of the input its step doesn't accept, and the refusal names the first.
