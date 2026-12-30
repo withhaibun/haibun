@@ -361,7 +361,7 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 		matching: this.listCombinator(
 			`matching {text: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_CLAUSE}}`,
-			"Keeps the items of the statement's list that hold the text in one of their values, compared without regard to case, and counts them.",
+			"Keeps the items of the statement's list that hold every word of the text, each in one of their values, compared without regard to case, and counts them. A word added to the text narrows the items.",
 			{ transformsList: ({ text }) => matchingItems(text) },
 		),
 		counting: this.listCombinator(

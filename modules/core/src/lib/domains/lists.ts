@@ -85,11 +85,12 @@ function containsText(texts: Array<string | undefined>, text: string): boolean {
 const valueTexts = (item: TListItem): string[] =>
 	Object.entries(item).flatMap(([key, value]) => (key.startsWith("_") || (typeof value !== "string" && typeof value !== "number") ? [] : [String(value)]));
 
-/** The items that hold the text in one of their values, compared without regard to case. */
+/** The items that hold every word of the text, each in one of their values, compared without regard to case: a word added to the text narrows the items. */
 export const matchingItems =
 	(text: string): TListing =>
 	(list) => {
-		const items = list.items.filter((item) => containsText(valueTexts(item), text));
+		const words = text.split(/\s+/).filter((word) => word !== "");
+		const items = list.items.filter((item) => words.every((word) => containsText(valueTexts(item), word)));
 		return { ...narrowedTo(list, items), matched: [...(list.matched ?? []), text] };
 	};
 

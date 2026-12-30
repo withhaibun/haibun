@@ -55,6 +55,11 @@ describe("the list combinators", () => {
 		const matched = matchingItems("y")(records);
 		expect("refused" in matched ? matched : { total: matched.total, saturated: matched.saturated }, "a floor stays a floor").toEqual({ total: 1, saturated: true });
 	});
+	it("match an item that holds every word of the text, each in any of its values, so a word added to the text narrows the items", () => {
+		expect(names(matchingItems("dancer 10")(records)), "the words are held by two values").toEqual(["Bea"]);
+		expect(names(matchingItems("10 Bea")(records)), "in any order").toEqual(["Bea"]);
+		expect(names(matchingItems("dancer Cy")(records)), "an item that lacks a word isn't kept").toEqual([]);
+	});
 
 	it("count a list without its items, and limit it to its first items or skip them with the count of the whole", () => {
 		expect(countingItems(records)).toEqual({ ...records, items: [] });

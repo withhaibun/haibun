@@ -569,7 +569,7 @@ where it doesn't state its own page or order, and a filter only before the listi
 response. A caller over a transport states a combinator's statement as a call, `{ method, params }`, which reads as that
 step's line.
 
-- `matching {text}, {statement}` keeps the items that hold the text in one of their values, without regard to case
+- `matching {text}, {statement}` keeps the items that hold every word of the text, each in one of their values, without regard to case, so a word added to the text narrows the items
 - `counting {statement}` returns the count without the items
 - `limited to {count}, {statement}` keeps the first items, with the count of the whole list
 - `ordered by {field}, {statement}` orders the items by a field they hold, as a graph read orders them

@@ -323,7 +323,7 @@ export const prettifyGwta = (gwta: string): string =>
 export const MATCHING_DEFINITIONS_CALL = `${MATCHING_METHOD} with a text and the statement "${SHOW_STEP_DEFINITIONS_LINE}"`;
 
 /** The text by which the matching combinator keeps steps, and how a caller states it. */
-const MATCHING_TEXT = `${MATCHING_METHOD} keeps the steps and the waypoints that hold its text as one phrase, so pass one name or phrase one holds, such as its method, a verb of its pattern or a word of its description, and a shorter one where a lookup doesn't find one.`;
+const MATCHING_TEXT = `${MATCHING_METHOD} keeps the steps and the waypoints that hold every word of its text, so pass a word one holds, such as its method, a verb of its pattern or a word of its description; a word added narrows the lookup, and fewer words widen one that finds nothing.`;
 
 /** A stepper as the instructions list it: its name, how many of its steps the caller holds, and what it does. */
 export const stepperLine = (stepper: string, steps: number, description: string): string => `- ${stepper} (${steps} steps): ${description}`;
@@ -345,6 +345,6 @@ export function stepsInstructions(steppers: TStepperSummary[]): string {
  *  definition links its call, which the caller then makes. A text that matches more than `mostLinked` steps returns their summaries
  *  without their calls, so the caller narrows it. They list each stepper of the steps the caller holds. */
 export function definitionsInstructions(steppers: TStepperSummary[], mostLinked: number): string {
-	const ask = `Call ${MATCHING_DEFINITIONS_CALL} to read the definitions of the steps and the waypoints a request needs; each definition links its call, which you then make. A text that matches more than ${mostLinked} steps returns their summaries without their calls: pass a narrower text. ${MATCHING_TEXT} ${WAYPOINTS_AMONG_STEPS}`;
+	const ask = `Call ${MATCHING_DEFINITIONS_CALL} to read the definitions of the steps and the waypoints a request needs; each definition links its call, which you then make. A text that matches more than ${mostLinked} steps returns each one's method, pattern and the first sentence of its description without its call: pass the method of the one you choose as the text. ${MATCHING_TEXT} ${WAYPOINTS_AMONG_STEPS}`;
 	return withSteppers(ask, steppers);
 }
