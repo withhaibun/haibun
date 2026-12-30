@@ -86,7 +86,7 @@ import {
 	type TConversationState,
 } from "../controllers/conversation-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import { RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import { ALLOWED_SINCE_REFUSAL, allowOrDenyLabel, runOrAllowLabel, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { openAuthority } from "../../controllers/remedy-controller.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -589,7 +589,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	};
 
 	// U-DECISION: a refused call stays up front as one line naming its step and the action it lacked, with its arguments, Run, Allow
-	// and the control that shows this key behind "Run or allow"; the key is linked through the remedy controller's openAuthority.
+	// and the control that shows this key behind its disclosure; the key is linked through the remedy controller's openAuthority.
 	/** Each step the last turn requested, and each call it was refused, as one line, with the control that changes what later turns are allowed.
 	 *  A request the reader answered isn't listed again, since the response states the decision. */
 	private refusedCallsTemplate(asked: TAskedTurn | null): TemplateResult | typeof nothing {
@@ -606,7 +606,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			${requested.map(
 				(request) => html`<li data-concern=${SHU_CONCERNS["turn-request"]}>
 				<p>The turn requested ${stepRef(request.step)}, which requires ${joined(request.actions.map((action) => actionRef(action)))}, because ${request.reason}.</p>
-				<shu-permission-change .label=${"Allow or deny"} .actions=${request.actions} .allowance=${turnAllowance.get()} .delegated=${asked.delegated} .ended=${ended} .deniable=${true} .denied=${request.denied === true}
+				<shu-permission-change .label=${allowOrDenyLabel(request.step)} .concern=${pageConcern("turn-review")} .actions=${request.actions} .allowance=${turnAllowance.get()} .delegated=${asked.delegated} .ended=${ended} .deniable=${true} .denied=${request.denied === true}
 					@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, asked.askId, request)}></shu-permission-change>
 			</li>`,
 			)}
@@ -615,12 +615,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				const key = asked.askId === null ? undefined : runKey(asked.askId, call);
 				const ran = key === undefined ? undefined : this.#ran.get(key);
 				const runs = ended && key !== undefined && mayRun(ran) ? this.#offered.named(step) : undefined;
-				const run = html`<code>${JSON.stringify(args)}</code>
-					${runs === undefined || key === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run it with this key</button>`}`;
+				const run = html`${Object.keys(args).length === 0 ? nothing : html`<p>Its arguments: <code>${JSON.stringify(args)}</code></p>`}
+					${runs === undefined || key === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run ${step} once</button>`}`;
 				return html`<li>
-					<p>${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.</p>
+					<p>${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.${allowed.includes(action) ? ` ${ALLOWED_SINCE_REFUSAL}` : nothing}</p>
 					${this.ranTemplate(ran)}
-					<shu-permission-change .label=${RUN_OR_ALLOW_LABEL} .actions=${[action]} .allowance=${allowed} .listed=${decisions.some((decision) => decision.actions.includes(action))} .ended=${ended} .lead=${run}
+					<shu-permission-change .label=${runOrAllowLabel(step, action, allowed.includes(action))} .concern=${pageConcern("turn-review")} .actions=${[action]} .allowance=${allowed} .listed=${decisions.some((decision) => decision.actions.includes(action))} .ended=${ended} .lead=${run}
 						@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, asked.askId)}></shu-permission-change>
 				</li>`;
 			})}

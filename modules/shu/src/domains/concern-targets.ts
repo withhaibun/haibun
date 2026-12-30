@@ -109,6 +109,7 @@ export const {
 	"turn-run-refusal": plain("Why a call a reader ran beside a refused call was refused"),
 	"turn-ran": plain("The record of the step a reader ran beside a refused call, which the next question carries"),
 	"turn-request": plain("A step a turn requested, the actions it requires and the reason it gave"),
+	"turn-review": plain("The disclosure that holds the controls of a step a turn requested, or of a call it was refused"),
 	"turn-deny": plain("The control that denies a turn's request for a step"),
 	"turn-decision": plain("A reader's decision on a turn's authority, on the turn's response, with its evidence"),
 	"turn-delegation": plain("A signed delegation that carries a decision's action, with the agents that acted under it"),

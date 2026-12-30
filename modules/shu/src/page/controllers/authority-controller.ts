@@ -17,6 +17,9 @@ import type { TPageAuthority } from "../authority/pipelines/page-authority.js";
 /** Whether the page holds what `action` requires. */
 export const pageMay = (action: string): boolean => pageAuthorityPort().may(action);
 
+/** The did:key of the key this page signs with, or undefined until the page read what it holds. */
+export const pageKey = (): string | undefined => pageAuthorityPort().held()?.controller;
+
 /** Returns each action the page holds. */
 export const pageHolds = (): TAction[] => pageAuthorityPort().holds();
 

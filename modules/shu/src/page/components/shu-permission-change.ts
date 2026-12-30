@@ -8,12 +8,15 @@ import { html, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import * as z from "zod";
 import { EVERY_ACTION, type TAction } from "@haibun/core/lib/domains/actions.js";
-import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { PERMISSION_CHANGE } from "../../domains/schemas.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { pageMay } from "../controllers/authority-controller.js";
+import { principalAddress } from "@haibun/core/lib/domains/resources.js";
+import { pageKey, pageMay } from "../controllers/authority-controller.js";
+import { stepCountAllowedBy } from "../controllers/registry-controller.js";
 import { openAuthority } from "../controllers/remedy-controller.js";
+import { recordRef } from "./shu-ref.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { disclosure } from "./styles.js";
 import "./shu-permission.js";
@@ -31,6 +34,8 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 	@property({ attribute: false }) accessor allowance: readonly TAction[] = [];
 	/** What the turn was already delegated. */
 	@property({ attribute: false }) accessor delegated: readonly TAction[] = [];
+	/** The test target of the disclosure, which a host that lists a turn's requests states. */
+	@property({ attribute: false }) accessor concern: TPageConcern | undefined;
 	/** The disclosure's summary. */
 	@property({ attribute: false }) accessor label = "";
 	/** A control the disclosure states before the change, such as running a refused call. */
@@ -65,6 +70,7 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 		const all = this.actions.every((action) => held.includes(action));
 		return html`${every} ${all && !this.listed ? html`Allowed for later turns.` : nothing}
 			${disclosure(this.label, this.changeTemplate(held, all), this.#open, {
+				concern: this.concern,
 				onToggle: (open) => {
 					this.#open = open;
 					this.requestUpdate();
@@ -78,7 +84,7 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 			${this.undelegableTemplate(held)}
 			${this.deniable && this.ended && !all ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-deny"]} @click=${() => this.raise({ change: PERMISSION_CHANGE.deny })}>Deny</button>` : nothing}
 			${this.actions.map((action) => this.allowsTemplate(action))}
-			<p>${this.lead === nothing ? "Allowing an action uses" : "Running a call and allowing an action both use"} <button type="button" @click=${openAuthority}>this key</button>. An action is allowed for the turns this page sends, until withdrawn under Authority in the question settings.</p>`;
+			<p>${this.lead === nothing ? "An allowance is" : "A run and an allowance are each"} signed by ${signerTpl()}. An allowance lasts for the turns this page sends, until withdrawn under Authority in the question settings.</p>`;
 	}
 
 	private actionTemplate(action: TAction, held: readonly TAction[]): TemplateResult | typeof nothing {
@@ -87,7 +93,7 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 			return html`<button type="button" value=${action} @click=${() => this.raise({ change: PERMISSION_CHANGE.withdraw, action })}>Withdraw ${action}</button>`;
 		}
 		if (!this.ended || !pageMay(action)) return nothing;
-		return html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${() => this.raise({ change: PERMISSION_CHANGE.allow, action })}>Allow ${action} for these turns</button>`;
+		return html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${() => this.raise({ change: PERMISSION_CHANGE.allow, action })}>Allow ${action} for later turns</button>${breadthTpl(action)}`;
 	}
 
 	/** One sentence naming every requested action this page's key may not delegate. The host's line links each action. */
@@ -108,6 +114,19 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 			},
 		});
 	}
+}
+
+/** The key that signs: this page's key as the record of its principal, named by the end of its did:key, with the control that opens what it holds. */
+function signerTpl(): TemplateResult {
+	const key = pageKey();
+	const named = key === undefined ? html`this page's key` : recordRef(principalAddress(key), `this page's key …${key.slice(-6)}`);
+	return html`${named} (<button type="button" @click=${openAuthority}>what it holds</button>)`;
+}
+
+/** How many steps an action allows where it allows more than one, so a reader sees that an allowance is wider than the step asked for. */
+function breadthTpl(action: TAction): TemplateResult | typeof nothing {
+	const count = stepCountAllowedBy(action);
+	return count === undefined || count < 2 ? nothing : html`<p>An allowance is of an action, and this action allows ${count} steps, listed below.</p>`;
 }
 
 defineElement(SHU_TAG.PERMISSION_CHANGE, ShuPermissionChange);

@@ -10,7 +10,7 @@ import { openReportingPage, pageHoldsWhere, setupShuTest, type TDispatch, type T
 import "../../components/shu-combobox.js";
 import { ShuAsk } from "./shu-ask.js";
 import type { ShuPermissionChange } from "../../components/shu-permission-change.js";
-import { ASSUMING_PARAM, RPC_METHOD, RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import { ALLOWED_SINCE_REFUSAL, ASSUMING_PARAM, RPC_METHOD, runOrAllowLabel, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
@@ -99,7 +99,7 @@ const within = <E extends Element>(root: ParentNode | null | undefined, selector
 };
 
 describe("a refused call", () => {
-	it("is one line naming its step and the action it lacked, with Run, Allow and this key behind its disclosure", async () => {
+	it("is one line naming its step and the action it lacked, with Run, Allow and the key that signs behind its disclosure", async () => {
 		conversationState.set({ ...CLOSED_CONVERSATION, asked: ENDED_TURN });
 		const el = await anAsk(false);
 		const line = within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
@@ -107,13 +107,25 @@ describe("a refused call", () => {
 		expect(line.querySelector(`${SHU_TAG.REF}[kind="action"]`)?.textContent).toBe(LACKED);
 		const behind = within<HTMLDetailsElement>(line, "details");
 		expect(behind.open, "Run and Allow are behind the disclosure").toBe(false);
-		expect(within(behind, "summary").textContent.trim()).toBe(RUN_OR_ALLOW_LABEL);
+		expect(within(behind, "summary").textContent.trim(), "the summary names the step it runs and the action it allows").toBe(runOrAllowLabel(STEP, LACKED));
+		expect(behind.matches(targetSelector(SHU_TARGETS["turn-review"])), "a feature opens the disclosure by its target").toBe(true);
 		expect(within(behind, targetSelector(SHU_TARGETS["turn-run"])).getAttribute("aria-label")).toBe(runRefusedLabel(STEP));
-		expect(within(behind, targetSelector(SHU_TARGETS["turn-allow"])).textContent).toBe(`Allow ${LACKED} for these turns`);
-		expect(el.shadowRoot?.textContent, "the page's key is named as this key").not.toContain("this page's");
+		expect(within(behind, targetSelector(SHU_TARGETS["turn-allow"])).textContent).toBe(`Allow ${LACKED} for later turns`);
+		expect(behind.textContent, "the key that signs is named as this page's key, among the keys the authority panel lists").toContain("signed by this page's key");
 		pageDrawer.set(null);
-		[...behind.querySelectorAll("button")].find((button) => button.textContent === "this key")?.click();
-		expect(pageDrawer.get(), "this key opens the page's authority").toBe(PAGE_DRAWER.ACCESS);
+		[...behind.querySelectorAll("button")].find((button) => button.textContent === "what it holds")?.click();
+		expect(pageDrawer.get(), "what it holds opens the page's authority").toBe(PAGE_DRAWER.ACCESS);
+	});
+
+	it("states that its action is allowed for later turns once the reader allows it, and that the call wasn't run", async () => {
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: ENDED_TURN });
+		const el = await anAsk(false);
+		const line = within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
+		expect(line.textContent).not.toContain(ALLOWED_SINCE_REFUSAL);
+		within<HTMLButtonElement>(line, targetSelector(SHU_TARGETS["turn-allow"])).click();
+		await vi.waitFor(() => expect(within<HTMLLIElement>(el.shadowRoot, ".turn-authority li").textContent).toContain(ALLOWED_SINCE_REFUSAL));
+		expect(within(within<HTMLLIElement>(el.shadowRoot, ".turn-authority li"), "summary").textContent.trim()).toBe(runOrAllowLabel(STEP, LACKED, true));
+		await withdrawFromTurns(LACKED);
 	});
 });
 
