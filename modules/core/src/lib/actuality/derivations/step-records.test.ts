@@ -18,7 +18,7 @@ import { OBSCURED_VALUE } from "../../steps/domains/secrets.js";
 import { ActionSchema, isReturned, readAction } from "../../domains/actions.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { SEQ_PATH_FIELD } from "../domains/seq-path.js";
-import { asRecorded, returnedValues, startRecord } from "./step-records.js";
+import { asRecorded, resultText, returnedValues, startRecord } from "./step-records.js";
 
 /** A domain whose value a record leaves the part after `#` out of, as an invite's link is recorded without its token. */
 const DOMAIN_TICKET = "ticket";
@@ -97,7 +97,7 @@ describe("what a value that a step returned states of who reads it", () => {
 		},
 	});
 	const known = mapDefinitionsToDomains([ticket, letter], resolveOrigin);
-	const returning = (products: TStepContract["products"], requires: Pick<TStepperStep, "capability" | "readsAt"> = {}): TStepperStep => ({
+	const returning = (products: TStepContract["products"], requires: Pick<TStepperStep, "capability" | "readsAt" | "readsWhatIsSent"> = {}): TStepperStep => ({
 		description: TEST_STEP,
 		gwta: "return it",
 		contract: { products },
@@ -119,6 +119,16 @@ describe("what a value that a step returned states of who reads it", () => {
 
 	it("is private and held by the step's action for a value of a read that states an action of its own in place of a level", () => {
 		expect(returnedValues(returning(DOMAIN_TICKET, { capability: DOOR_ACTION }), {}, known)).toEqual([{ level: Access.private, heldBy: DOOR_ACTION }]);
+	});
+
+	it("is none for a value the step made from what its caller sent, and a returned record's own level still", () => {
+		expect(returnedValues(returning(DOMAIN_TICKET, { readsWhatIsSent: true }), {}, known)).toEqual([]);
+		expect(returnedValues(returning(LETTER, { readsWhatIsSent: true }), { id: "a", accessLevel: Access.private }, known)).toEqual([{ level: Access.private }]);
+	});
+
+	it("states a file's data in a result's text by its media type and size", () => {
+		expect(resultText({ name: "a.txt", file: "data:text/plain;base64,YQ==" })).toBe(JSON.stringify({ name: "a.txt", file: "a text/plain file of 1 bytes" }));
+		expect(resultText({ text: "as written" })).toBe("as written");
 	});
 
 	it("is each field's own, and none for the products of a statement", () => {

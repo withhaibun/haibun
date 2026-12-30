@@ -26,6 +26,7 @@ import { contractProducts } from "../../steps/domains/contract.js";
 import { recordLevel } from "../../steps/domains/quad-types.js";
 import { isPersisted, LinkRelations, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
+import { recordedFileData } from "../../domains/media-object.js";
 import type { TWorld } from "../domains/world.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName, levelPath, parseRecordName, parseSeqPath, type TRecordName } from "../domains/seq-path.js";
 import type { TActuality, TActualityMove } from "../machines/actuality.js";
@@ -69,8 +70,9 @@ export type TRecordedAs = { accessLevel: AccessLevel; performedBy: string };
 /** The call a step's record states: what every record of actuality states of it, the ask that holds the call, and the agent that made the call, where its caller names them. */
 export type TStepCall = TRecordedAs & { askedIn?: string; attributedTo?: string };
 
-/** Returns the text of a step's products: their `text` where they hold one, else their JSON. */
-export const resultText = (products: Record<string, unknown>): string => (typeof products.text === "string" ? products.text : JSON.stringify(products));
+/** Returns the text of a step's products: their `text` where they hold one, else their JSON, in which a file's data is stated by its media type and size and never by its bytes. */
+export const resultText = (products: Record<string, unknown>): string =>
+	typeof products.text === "string" ? products.text : JSON.stringify(products, (_field, value: unknown) => (typeof value === "string" ? recordedFileData(value) : value));
 
 /** Returns the arguments a call carried by a transport sent, as JSON. A feature line states its arguments in its text, so its
  *  record doesn't repeat them. */
@@ -196,13 +198,16 @@ export type TStepEnded = {
 export const quotedReason = (level: AccessLevel): string => `the reason quotes a value read at ${level}, so the record of the step beneath it that read the value states it`;
 
 /** What each value that a step returned states of who reads it: for each value its contract names, the level that a record of a persisted type states, and otherwise what the step states of its
- *  reads (`returnedBy`). Empty for the products of a statement, whose own step states them. */
+ *  reads (`returnedBy`). Empty for the products of a statement, whose own step states them. A value that a step made from what its caller sent (`readsWhatIsSent`) states none: it is at the level of
+ *  the step's arguments, which the step's level holds from its start. */
+// X-DECISION: such a value adds no level, and isn't given the call's level here, since a step's record is at the call's level and holds the level of each value its arguments name (`StepLevels.begin`).
 export function returnedValues(step: TStepperStep, products: Readonly<Record<string, unknown>>, domains: TWorld["domains"]): TReturned[] {
 	const { domain, fields } = contractProducts(step);
 	const values = domain !== undefined ? [{ key: domain, value: products as unknown }] : Object.entries({ ...fields }).map(([field, key]) => ({ key, value: products[field] }));
-	return values.map(({ key, value }) => {
+	return values.flatMap(({ key, value }) => {
 		const level = isPersisted(domains[normalizeDomainKey(key)]?.topology) ? recordLevel(z.record(z.string(), z.unknown()).parse(value)) : undefined;
-		return level === undefined ? returnedBy(step) : { level };
+		if (level !== undefined) return [{ level }];
+		return step.readsWhatIsSent === true ? [] : [returnedBy(step)];
 	});
 }
 

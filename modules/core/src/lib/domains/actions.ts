@@ -100,6 +100,9 @@ const levelRead = ({ readsAt, readsRecordsAt }: Pick<TStepReads, "readsAt" | "re
 export const levelRequired = ({ capability, ...step }: Pick<TStepReads, "capability" | "readsAt" | "readsRecordsAt">): AccessLevel | undefined =>
 	levelRead(step) ?? (capability === undefined ? undefined : readLevelOf(capability));
 
+/** Whether a step states who reads what it returns: by the level of the read it requires, or as a value made from what its caller sent. */
+export const statesItsReaders = (step: TStepReads): boolean => levelRequired(step) !== undefined || step.readsWhatIsSent === true;
+
 /** What a value that a step returned states of who reads it: its level, and `heldBy`, the action whose holders read it at any level, where a read returned what only they read. */
 export type TReturned = { readonly level: AccessLevel; readonly heldBy?: TAction };
 
@@ -130,12 +133,14 @@ type TReadStated = { contract?: TStepContract | TContractSentences | TStatedCont
  *    confined to an audience or to types may call the step, and receives the records it reads.
  *  - `readsAt`: the level of what the instance holds itself and the step reads, such as a source file, a process's health or the browser that is attached. It has
  *    a level and no audience, so above public the gate refuses the step to a caller confined to an audience or to types.
+ *  - `readsWhatIsSent`: the step makes what it returns from the values its caller sent and from nothing the instance holds, as a synthesis makes audio from the text it is
+ *    given. What it returns states no level of its own: it is at the level of what was sent, which the step's record holds with its arguments.
  *  A gate refuses the step to a caller that doesn't read at each level it states. A read states one of the two, or both. In their place, a read that reads
  *  nothing itself, such as a combinator, states `READS_NOTHING_ITSELF` as its `capability`, and a read of what only the holders of an action of its own
  *  read, such as the host's files, states that action. */
 // U-DECISION: a step states every action it requires, so the gate refuses a caller that lacks one before the step runs, and a listing states it. A
 // step checks an action itself only where an argument of the call determines whether it is required, such as a page's address that opens a file.
-export type TStepReads = TReadStated & { capability?: string; readsAt?: AccessLevel; readsRecordsAt?: AccessLevel; alsoRequires?: readonly TAction[] };
+export type TStepReads = TReadStated & { capability?: string; readsAt?: AccessLevel; readsRecordsAt?: AccessLevel; readsWhatIsSent?: true; alsoRequires?: readonly TAction[] };
 
 /** The grant of a step that starts a process, which acts outside the store. */
 const STARTS_A_PROCESS: TProcessGrant = "child-process";
