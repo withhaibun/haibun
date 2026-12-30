@@ -6,12 +6,9 @@
 		"useIgnoreFile": true
 	},
 	"formatter": {
-		"enabled": true,
-		"indentStyle": "tab",
 		"lineWidth": 180
 	},
 	"linter": {
-		"enabled": true,
 		"rules": {
 			"preset": "none",
 			"complexity": {
@@ -81,12 +78,10 @@
 				"noWith": "error",
 				"useGetterReturn": "error"
 			}
-		},
-		"includes": ["**"]
+		}
 	},
 	"javascript": {
 		"formatter": {
-			"quoteStyle": "double",
 			"expand": "never"
 		}
 	},
@@ -109,7 +104,6 @@
 		}
 	],
 	"assist": {
-		"enabled": true,
 		"actions": {
 			"source": {
 				"organizeImports": "off"

@@ -77,6 +77,7 @@ export const GrantsFileSchema = z
 		]),
 	);
 import { unnamedExportsIn } from "./export-rules.js";
+import { toolSettingFindings, trackedToolConfigs, type TSettingReasons, type TToolConfigs } from "./tool-settings.js";
 import { parsedSource, parsedSources, resolvedSource, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages, type TSources } from "./repository-files.js";
 import {
 	addressReads,
@@ -128,6 +129,8 @@ export type TRepositoryRules = {
 	repository: string;
 	/** The rules test, which an update of a baseline runs. */
 	testFile: string;
+	/** The configs of the repository's tools that aren't JSON, such as its Vitest config, each by its path, and the reason of each setting a tool's config states. */
+	toolSettings: { configs: TToolConfigs; reasons: TSettingReasons };
 	/** The source files that mount HTTP routes or touch the web server's app. */
 	routeMounters: readonly string[];
 	/** The roots of the views, and the files of the components every link and option of a page is written through, where the repository renders a page. */
@@ -740,6 +743,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(described(servedTestModules(repository, servedConfigs)), "load the test module in a test group's config").toEqual([]);
 			});
 		}
+
+		it("gives the reason of each setting that a config of its tools states, in the list toolSettings holds", () => {
+			const found = toolSettingFindings({ ...trackedToolConfigs(repository), ...rules.toolSettings.configs }, rules.toolSettings.reasons);
+			expect(described(found), "remove a setting the tool applies by default, or state in toolSettings.reasons the fault the setting prevents").toEqual([]);
+		});
 
 		it("states a resolving $schema on every haibun JSON file", () => {
 			expect(described(jsonSchemaFindings(repository)), "add the file's $schema pointing to its generated schema in node_modules/@haibun").toEqual([]);

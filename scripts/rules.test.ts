@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { join, relative } from "node:path";
 import { describePart, describeRepositoryRules } from "@haibun/core/lib/test/repository-rules.js";
+import { COMPILER_REASONS, OXLINT_REASONS } from "@haibun/core/lib/test/tool-settings.js";
+import vitestConfig from "../vite.config.ts";
 import { privateKeysMadeIn } from "@haibun/core/lib/test/package-surfaces.js";
 import { sourceDirectoryOf, typescriptFiles, workspacePackages } from "@haibun/core/lib/test/repository-files.js";
 import { fileSystem } from "@haibun/cli/adapters/processes.js";
@@ -32,8 +34,77 @@ const features = modules.flatMap((name) =>
 		.map((entry) => `${MODULES}/${name}/${entry}`),
 );
 
+/** What each project's own tsconfig states. */
+const PROJECT_REASONS = {
+	extends: "each project holds the options of modules/tsconfig.settings.json",
+	"compilerOptions.outDir": "a build is written beside its sources, in a directory git ignores",
+	"compilerOptions.rootDir": "a build's paths start at the directory of its sources",
+	include: "a project compiles its own sources",
+};
+/** The projects `tsc -b` builds before a project that reads their declarations. */
+const REFERENCES = "the projects `tsc -b` builds before this one, which scripts/module-tsconfig.integration.test.ts holds to a module's imports";
+
+/** What a config that only names other projects states. */
+const REFERENCES_REASONS = { files: "the config builds its references and holds no file itself", references: "the projects `tsc -b` builds" };
+
 describeRepositoryRules({
 	repository: REPOSITORY,
+	toolSettings: {
+		configs: { "vite.config.ts": vitestConfig },
+		reasons: {
+			"modules/tsconfig.settings.json": { ...COMPILER_REASONS, exclude: "a module's build holds no test, and a build isn't read as a source" },
+			"modules/*/tsconfig.json": {
+				...PROJECT_REASONS,
+				references: REFERENCES,
+				"compilerOptions.lib":
+					"shu's page reads the browser's interfaces and no syntax later than its bundle's target, and the browser's steppers read the interfaces of the page they run code in",
+				"compilerOptions.jsx": "the terminal monitor's views are JSX",
+				"compilerOptions.rewriteRelativeImportExtensions": "tooling's sources import each other by `.ts`, since Node runs its scripts from source, and its build imports by `.js`",
+			},
+			"e2e-tests/tsconfig.json": { ...PROJECT_REASONS, references: REFERENCES, "compilerOptions.resolveJsonModule": "a test server's code imports a JSON file" },
+			"vscode-extension/tsconfig.json": { ...PROJECT_REASONS, "compilerOptions.types": "the extension reads the editor's interfaces" },
+			"tsconfig.json": REFERENCES_REASONS,
+			"modules/tsconfig.json": { ...REFERENCES_REASONS, watchOptions: COMPILER_REASONS["watchOptions.excludeDirectories"] },
+			"tsconfig.tests.json": {
+				extends: PROJECT_REASONS.extends,
+				references: "a test reads the declarations of each module's build",
+				"compilerOptions.noEmit": "tests, features and scripts are checked and not built, since Vitest and Node run them from source",
+				"compilerOptions.customConditions": "a test reads the source of a workspace module, as workspacePreset has Vitest resolve it",
+				"compilerOptions.allowImportingTsExtensions": "a script that Node runs from source imports by `.ts`",
+				"compilerOptions.rootDir": "the project holds files of every module",
+				"compilerOptions.lib": "a page's test reads the browser's interfaces",
+				"compilerOptions.jsx": "the terminal monitor's tests are JSX",
+				include: "every TypeScript file outside a module's build, which scripts/module-tsconfig.integration.test.ts holds to the tracked files",
+				exclude: "what a build or a run writes isn't checked",
+			},
+			".oxlintrc.json": OXLINT_REASONS,
+			"biome.json": {
+				extends: "the settings every repository built on haibun shares",
+				"files.includes": "a generated file isn't formatted: a schema, a snapshot of the rules, a record of a run, and a built page",
+			},
+			"modules/tooling/biome.base.json": {
+				vcs: "a file git ignores isn't read",
+				"formatter.lineWidth": "a statement stays on one line up to 180 characters (AGENTS.md)",
+				"javascript.formatter.expand": "a short object or list stays on one line, and isn't spread over one line for each member",
+				overrides: "a feature's lines and a package's lists stay one to a line, as written",
+				"linter.rules": "the rules are named one by one, so an upgrade of Biome adds no rule the code wasn't held to; oxlint reads the rules that need types",
+				"assist.actions.source.organizeImports": "imports keep the order they are written in, which groups them by what they are for",
+			},
+			"vite.config.ts": {
+				plugins: "Vite's transformer leaves the standard decorators of shu's elements for Node, which refuses them, so esbuild lowers them first",
+				"resolve.conditions": "a test reads the source of each workspace module it imports, as edited, and not its build",
+				"ssr.resolve.conditions": "a test in Node resolves a package as Node does, after the source of a workspace module",
+				"test.environmentOptions": "a test under jsdom runs the frame callbacks the text annotator draws its highlights in",
+				"test.projects.*.extends": "each project holds the settings above",
+				"test.projects.*.test.name": "`npm test` and `npm run test:integration` name what they run",
+				"test.projects.*.test.include": "a project runs the unit tests, the integration tests (`*.integration.test.ts`), or one part of the rule suite",
+				"test.projects.unit.test.exclude": "the unit tests are the tests that are neither integration tests nor the rule suite",
+				"test.projects.*.test.setupFiles":
+					"jsdom lacks the layout interfaces shu's components call, and a unit test proves through EYE in its own thread, without starting worker threads",
+				"test.projects.rules-*.test.provide": "each project runs one part of the rule suite, so the parts run beside each other",
+			},
+		},
+	},
 	testFile: "scripts/rules.test.ts",
 	baselines: import.meta.dirname,
 	codeRoots: [...sources, ...beside, "scripts", `${MODULES}/*/scripts/*`],

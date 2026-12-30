@@ -55,22 +55,6 @@ describe("each module's build", () => {
 	});
 });
 
-/** The wireit scripts of the root manifest: each module's unit tests run as `test:<module>`. */
-const testScripts: Record<string, { dependencies?: string[] }> = JSON.parse(readFileSync(join(REPOSITORY, "package.json"), "utf8")).wireit;
-
-describe("each module's test script", () => {
-	it("depends on the test scripts of the modules its code and tests import, so a change reruns each module it reaches", () => {
-		for (const { module } of tsconfigs) {
-			const script = testScripts[`test:${module}`];
-			expect(script, `the root manifest runs ${module}'s tests as test:${module}`).toBeDefined();
-			const expected = importedModules(module, true)
-				.filter((name) => testScripts[`test:${name}`] !== undefined)
-				.map((name) => `test:${name}`);
-			expect(script?.dependencies ?? [], `test:${module}'s dependencies`).toEqual(expected);
-		}
-	});
-});
-
 /** Each project `npm run compile` builds, with the files each holds: the root manifest's references, walked as `tsc -b` walks them. */
 const compiledProjects = (): { project: string; files: string[] }[] => {
 	const seen = new Map<string, { project: string; files: string[] }>();

@@ -20,10 +20,12 @@ While modules change, `npm run build:watch` rebuilds them and shu's bundles.
 
 `npm test` runs every module's unit tests and the repository's rule suite from the root, and `npm run test:integration` runs the
 integration tests, each a file named `*.integration.test.ts` that uses a network, a browser, a child process, a database, a git
-repository or a directory tree, or runs for more than about a second. A unit test fails where it runs longer than `UNIT_TEST_TIMEOUT_MS`.
-`npm run test:watch` runs every test on each change. The root's `vite.config.ts` is the one Vitest configuration: it spreads
-`@haibun/tooling/vitest-preset.js` and states the `unit`, `page` and `integration` projects, and a project for each part of the rule suite
-(`rules-code`, `rules-steps`, `rules-prose` and `rules-groups`), which run `scripts/rules.test.ts` beside each other, each in its own worker. `--project "rules-*"` names them all. From the root, `npx vitest run modules/core`
+repository or a directory tree, or runs for more than about a second.
+`npm run test:watch` runs the tests a saved file reaches. The root's `vite.config.ts` is the one Vitest configuration: it spreads
+`@haibun/tooling/vitest-preset.js` and states the `unit` and `integration` projects, and a project for each part of the rule suite
+(`rules-code`, `rules-steps`, `rules-prose` and `rules-groups`), which run `scripts/rules.test.ts` beside each other, each in its own worker. `--project "rules-*"` names them all.
+Each other setting is Vitest's default: a file runs in a process of its own, a test may take five seconds, and a worker runs for each processor.
+`scripts/rules.test.ts` lists each setting that a tool's config states with its reason (`toolSettings`), and refuses a setting without one. From the root, `npx vitest run modules/core`
 runs one module's tests under it, and `npx vitest related --run <files>` the tests of every project that import the files changed. A module's own `test` script runs Vitest from the
 module's directory, without the root's projects and environment, so a test that reads them runs from the root.
 
