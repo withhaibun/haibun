@@ -99,7 +99,7 @@
 			]
 		},
 		"test:rules": {
-			"command": "vitest run --project rules --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/rules.xml",
+			"command": "vitest run --project 'rules-*' --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/rules.xml",
 			"files": ["**", "!.git/**", "!**/.wireit/**", "!**/node_modules/**", "!**/build/**", "!**/build-local/**", "!**/capture/**", "!**/*.tsbuildinfo"],
 			"output": ["build-local/test-results/rules.xml"]
 		},

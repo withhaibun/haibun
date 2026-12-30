@@ -1,8 +1,8 @@
 /** This repository held to the rules every repository built on haibun holds itself to, which core's rule suite states. */
 import { readdirSync, readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { join, relative } from "node:path";
-import { describeRepositoryRules } from "@haibun/core/lib/test/repository-rules.js";
+import { describePart, describeRepositoryRules } from "@haibun/core/lib/test/repository-rules.js";
 import { privateKeysMadeIn } from "@haibun/core/lib/test/package-surfaces.js";
 import { sourceDirectoryOf, typescriptFiles, workspacePackages } from "@haibun/core/lib/test/repository-files.js";
 import { fileSystem } from "@haibun/cli/adapters/processes.js";
@@ -310,7 +310,7 @@ describeRepositoryRules({
 });
 
 /** A setting of the editor's extension that its code doesn't read has no effect, and one its code reads without declaring it isn't offered to the reader. */
-describe("the settings of the editor's extension", () => {
+describePart("groups", "the settings of the editor's extension", () => {
 	const EXTENSION = join(REPOSITORY, "vscode-extension");
 	const READ = /\.get<[^>]+>\("([^"]+)"\)/g;
 	it("are those its code reads", () => {
@@ -322,7 +322,7 @@ describe("the settings of the editor's extension", () => {
 });
 
 /** Hover text is the browser's own, from an element's `title`: a box the page draws on hover covers the controls under it. */
-describe("the page draws no hover text of its own", () => {
+describePart("groups", "the page draws no hover text of its own", () => {
 	const DRAWN = /roleOf\("tooltip"\)|role="tooltip"|:hover[^{}]*\{[^}]*\bdisplay:\s*(block|flex|grid|inline)/;
 	it("holds no tooltip element and no style that shows a box on hover", () => {
 		const files = sources.flatMap((source) =>
@@ -335,7 +335,7 @@ describe("the page draws no hover text of its own", () => {
 });
 
 /** Each layout of the graph is a mode, which states what the layout decides, so a layout is added as a mode and nothing else tests which one is drawn. */
-describe("the graph asks its mode what a layout decides", () => {
+describePart("groups", "the graph asks its mode what a layout decides", () => {
 	const TESTED = /[!=]==\s*VIEW\.|\bVIEW\.\w+\s*[!=]==|\bcase VIEW\.|\bviewType\s*[!=]==(?!\s*undefined\b)|\[[^\]]*\bVIEW\.[^\]]*\]\.includes/;
 	it("compares no layout with another in shu's sources", () => {
 		const files = typescriptFiles(REPOSITORY, [`${MODULES}/shu/src`]).filter((file) => !file.endsWith(".test.ts"));
@@ -344,7 +344,7 @@ describe("the graph asks its mode what a layout decides", () => {
 });
 
 /** Every kind of entry of the unification has one row and one column, so the derivation of the entries alone reads a kind. */
-describe("the unification's view and column draw an entry by its shape", () => {
+describePart("groups", "the unification's view and column draw an entry by its shape", () => {
 	const VIEWS = ["shu-unification.ts", "shu-path-column.ts"].map((file) => `${MODULES}/shu/src/page/components/${file}`);
 	const TESTED =
 		/\b(TEST_CASE_KIND|CRITERION_CLASS|CRITERION_FACETS|facetOf|UNIFICATION_SECTION)\b|\b(section|kind|facet)\s*[!=]==(?!\s*"(fact|composite)")|\b(case|===|!==)\s*"goal"/;
@@ -358,7 +358,7 @@ describe("the unification's view and column draw an entry by its shape", () => {
 
 /** An editor and a reader take a doc comment as the comment of what follows it, so one that another doc comment follows documents no declaration. */
 // C-DECISION: the rule holds shu's sources. The other modules hold such comments still, and each joins the rule with the change that places its own.
-describe("the doc comments of shu", () => {
+describePart("groups", "the doc comments of shu", () => {
 	const HEADER = /^(?:\s|\/\/[^\n]*\n)*\/\*\*[\s\S]*?\*\//;
 	const FOLLOWED = /\/\*\*(?:(?!\*\/)[\s\S])*\*\/(?=\s*\/\*\*)/g;
 	it("each stand above the declaration they document, apart from a file's own", () => {

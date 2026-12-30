@@ -68,9 +68,19 @@ export function workspacePackages(repository: string, modules: string): TPackage
 	);
 }
 
+const PARSED = new Map<string, { text: string; source: ts.SourceFile }>();
+/** A text parsed as the file at `path`. A file is parsed once, however many checks read it, while it holds the same text. */
+export function parsedText(path: string, text: string): ts.SourceFile {
+	const held = PARSED.get(path);
+	if (held?.text === text) return held.source;
+	const source = ts.parseSource(path, text);
+	PARSED.set(path, { text, source });
+	return source;
+}
+
 /** A source file of the repository parsed, by its path from the repository root. */
 export function parsedSource(repository: string, path: string): ts.SourceFile {
-	return ts.parseSource(path, readFileSync(join(repository, path), "utf-8"));
+	return parsedText(path, readFileSync(join(repository, path), "utf-8"));
 }
 
 /** Source files parsed once, each by its path from the repository root. Each code check reads the same parse. */

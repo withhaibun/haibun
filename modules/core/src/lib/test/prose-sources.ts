@@ -9,7 +9,7 @@ import { waypointDeclared } from "../steps/pipelines/statement-asts.js";
 import { basename, extname } from "node:path";
 import * as ts from "../adapters/typescript-source.js";
 import { PROSE_FEATURE_HEADING, WAYFARE_HEADING_LINE } from "../domains/feature-headings.js";
-import { nodesOf } from "./repository-files.js";
+import { nodesOf, parsedText } from "./repository-files.js";
 
 export type TProseKind = "comment" | "string" | "markdown";
 export type TLine = { line: number; text: string };
@@ -160,7 +160,7 @@ export function proseBlocks(path: string, text: string): TProseBlock[] {
 	if (extension === SHELL_EXTENSION) return shellBlocks(text);
 	if (basename(path) === CONFIGURATION_FILE) return configurationBlocks(path, text);
 	if (!SCRIPT_FILES.has(extension)) throw new Error(`${path} isn't a file whose prose the rules read: a script, Markdown, a feature, a shell script or ${CONFIGURATION_FILE}`);
-	const source = ts.parseSource(path, text);
+	const source = parsedText(path, text);
 	const read = readSource(source, path);
 	return [...commentBlocks(source, read.comments), ...stringBlocks(source, read)];
 }
@@ -213,7 +213,7 @@ function shellBlocks(text: string): TProseBlock[] {
 
 /** The `description` strings of a test group's configuration. */
 function configurationBlocks(path: string, text: string): TProseBlock[] {
-	const source = ts.parseSource(path, text);
+	const source = parsedText(path, text);
 	const blocks: TProseBlock[] = [];
 	for (const node of nodesOf(source)) {
 		if (ts.isPropertyAssignment(node) && propertyName(node.name) === DESCRIPTION_PROPERTY && ts.isStringLiteral(node.initializer)) {

@@ -11,7 +11,7 @@ import { dirname, join, posix } from "node:path";
 import * as ts from "../adapters/typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { trackedFiles } from "./group-rules.js";
-import { lineOf } from "./repository-files.js";
+import { lineOf, parsedSource, parsedText } from "./repository-files.js";
 
 export const EMITS_FAILED_COMPILE = "writes declarations from a compile that failed, since it lacks noEmitOnError";
 export const DECLARES_ANY = "declares an exported schema with a field of type any";
@@ -65,7 +65,7 @@ export function anyDeclarations(repository: string, roots: readonly string[], al
 	return roots.flatMap((root) =>
 		declarationsUnder(repository, root).flatMap((file) => {
 			const text = readFileSync(join(repository, file), "utf-8");
-			const source = ts.parseSource(file, text);
+			const source = parsedText(file, text);
 			return source.statements.flatMap((statement): TFound[] => {
 				if (!ts.isVariableStatement(statement) || !statement.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)) return [];
 				return statement.declarationList.declarations.flatMap((declaration) => {
@@ -91,7 +91,7 @@ export function unreadDeclarationModules(repository: string, roots: readonly str
 	const resolve = ts.nodeModuleResolver();
 	return roots.flatMap((root) =>
 		declarationsUnder(repository, root).flatMap((file) => {
-			const source = ts.parseSource(file, readFileSync(join(repository, file), "utf-8"));
+			const source = parsedSource(repository, file);
 			const directory = dirname(join(repository, file));
 			return [...source.imports, ...source.moduleAugmentations].filter(ts.isStringLiteralLike).flatMap((named): TFound[] => {
 				if (isBuiltin(named.text) || named.text in untyped) return [];

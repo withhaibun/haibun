@@ -1,3 +1,4 @@
+import { ruleProjects } from "@haibun/core/lib/test/rule-parts.js";
 import { defineConfig, INTEGRATION_WORKERS, type THaibunConfig, UNIT_TEST_TIMEOUT_MS, workspacePreset } from "@haibun/tooling/vitest-preset.js";
 
 // `*.integration.test.ts` is the convention for a test that uses a network, a browser, a child process, a database, a git repository or
@@ -5,8 +6,7 @@ import { defineConfig, INTEGRATION_WORKERS, type THaibunConfig, UNIT_TEST_TIMEOU
 // browser test run beside every other file contends for the machine and times out without a fault in the code. A new such test needs
 // only that name.
 const INTEGRATION_TESTS = ["modules/**/*.integration.test.{ts,tsx}", "scripts/**/*.integration.test.ts"];
-// U-DECISION: the rule suite runs in its own project, with the default timeout, since docs/ashaibun.md has `npm test` run every rule.
-/** The repository's rule suite, which reads every file of the repository. `npm test` runs it beside the unit tests. */
+/** The repository's rule suite, which reads every file of the repository. `npm test` runs its parts beside the unit tests, each part in a project of its own. */
 const RULES_TESTS = "scripts/rules.test.ts";
 /** The setup that runs the worker pool's tasks in a unit test's thread, so a test proves through EYE without starting worker threads. */
 const IN_THREAD_WORKERS = "modules/core/src/lib/test/in-thread-workers.ts";
@@ -57,7 +57,7 @@ const config: THaibunConfig = {
 					sequence: { groupOrder: 1 },
 				},
 			},
-			{ extends: true, test: { name: "rules", include: [RULES_TESTS], sequence: { groupOrder: 1 } } },
+			...ruleProjects(RULES_TESTS).map((project) => ({ ...project, test: { ...project.test, sequence: { groupOrder: 1 } } })),
 		],
 	},
 };

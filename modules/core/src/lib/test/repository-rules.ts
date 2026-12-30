@@ -10,7 +10,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import * as z from "zod";
 import { configCredentials } from "./config-credentials.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, inject, it } from "vitest";
+import { RULE_PART, type TRulePart } from "./rule-parts.js";
 import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../adapters/schema-href.js";
 import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTierFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
@@ -221,6 +222,14 @@ export function scopedProseRoots(repository: string, roots: readonly string[], s
 	return scoped === undefined ? roots : scopedRoots(repository, roots, scoped).filter((file) => isProseFile(basename(file)));
 }
 
+/** Whether the project that runs this file runs `part` of the rule suite: the part it provides, or every part where it provides none. */
+const runsPart = (part: TRulePart): boolean => [undefined, part].includes(inject(RULE_PART));
+
+/** Registers a group of rules as the tests of `part` of the rule suite, where the project that runs this file runs that part. */
+export function describePart(part: TRulePart, title: string, rules: () => void, timeout?: number): void {
+	if (runsPart(part)) describe(title, rules, timeout);
+}
+
 /** Registers the rules of a repository as tests. */
 export function describeRepositoryRules(rules: TRepositoryRules): void {
 	const { repository, testFile } = rules;
@@ -228,7 +237,8 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 	const baseline = (name: string): string => join(rules.baselines, `${name}.baseline.json`);
 	const allFiles = sourceFiles(repository, rules.codeRoots);
 	const files = scoped === undefined ? allFiles : allFiles.filter((file) => scoped.has(file));
-	const sources = parsedSources(repository, files);
+	/** The sources parsed, for the parts whose rules read them. */
+	const sources = runsPart("code") || runsPart("steps") ? parsedSources(repository, files) : new Map<string, never>();
 	let tests: TSources | undefined;
 	/** The test sources of the code roots, in scope, parsed once for the rules that read them. */
 	const inScopedTests = (file: string): boolean => TEST_MODULE.test(file) && (scoped === undefined || scoped.has(file));
@@ -243,7 +253,8 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 	};
 	const touchesStepSurface = scoped === undefined || [...scoped].some((file) => file.includes("stepper") || file.includes(".feature") || file.includes("waypoints"));
 
-	describe(
+	describePart(
+		"code",
 		"the code of this repository",
 		() => {
 			it("reads every code root", () => {
@@ -479,7 +490,8 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 		REPOSITORY_SCAN_MS,
 	);
 
-	describe(
+	describePart(
+		"steps",
 		"the steps of this repository",
 		() => {
 			it("are each exercised, are counted, don't page their own lists, declare their lists, take no access level in a slot of their own, state each modifier's condition by its own group, and read as lines of the flat grammar, apart from what steps.baseline.json records", async () => {
@@ -666,7 +678,8 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 		REPOSITORY_SCAN_MS,
 	);
 
-	describe(
+	describePart(
+		"prose",
 		"the prose of this repository",
 		() => {
 			it("breaks each rule at most as often as its baseline records", async () => {
@@ -683,7 +696,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 		REPOSITORY_SCAN_MS,
 	);
 
-	describe("the groups, scripts and first-read documents of this repository", () => {
+	describePart("groups", "the groups, scripts and first-read documents of this repository", () => {
 		it("leaves every option of haibun out of a script, so the config the script's command reads holds it (TX9)", () => {
 			expect(described(optionAssignments(repository)), "move each option to the options or moduleOptions of the config the script's command reads").toEqual([]);
 		});

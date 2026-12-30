@@ -36,7 +36,7 @@ fi
 if [ -n "$staged" ] && [ -z "$non_docs" ]; then
 	# shellcheck disable=SC2086
 	npx biome check --no-errors-on-unmatched --files-ignore-unknown=true $staged
-	npx vitest run --project rules scripts/rules.test.ts
+	npx vitest run scripts/rules.test.ts
 elif [ -n "$everything" ]; then
 	unset RULE_FILES
 	npm run lint
@@ -46,7 +46,7 @@ else
 	npx biome check --no-errors-on-unmatched --files-ignore-unknown=true $staged
 	npm run compile
 	# shellcheck disable=SC2086
-	npx vitest related --run --passWithNoTests --project unit --project rules $non_docs scripts/rules.test.ts
+	npx vitest related --run --passWithNoTests --project unit --project "rules-*" $non_docs scripts/rules.test.ts
 fi
 
 # Each staged test and each bundle test the staged files reach runs in whichever project includes it, beside the unit and rules projects above.

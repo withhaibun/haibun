@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { gitEnv } from "../adapters/listed-files.js";
-import { importsOf, parsedSource, resolvedSource, sourceFiles, workspacePackages } from "./repository-files.js";
+import { importsOf, parsedSource, parsedText, resolvedSource, sourceFiles, workspacePackages } from "./repository-files.js";
 
 const made: string[] = [];
 afterEach(() => {
@@ -97,5 +97,16 @@ describe("a repository's source files", () => {
 			["./re-values.js", false, 5],
 			["./later.js", false, 6],
 		]);
+	});
+
+	it("are each parsed once while they hold the same text, and again once their text changes", () => {
+		const repository = aRepository({ "src/a.ts": "export const a = 1;\n" });
+		const first = parsedSource(repository, "src/a.ts");
+		expect(parsedSource(repository, "src/a.ts")).toBe(first);
+		expect(parsedText("src/a.ts", "export const a = 1;\n")).toBe(first);
+		writeFileSync(join(repository, "src/a.ts"), "export const b = 2;\n");
+		const changed = parsedSource(repository, "src/a.ts");
+		expect(changed).not.toBe(first);
+		expect(changed.text).toBe("export const b = 2;\n");
 	});
 });

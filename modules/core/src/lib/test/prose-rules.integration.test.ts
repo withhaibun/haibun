@@ -415,6 +415,17 @@ describe("proseViolations", () => {
 		]);
 	});
 
+	it("reads each file once under several roots, where one root is under another and a file is given by itself", () => {
+		const root = repository({ "docs/a.md": DASH_SAMPLE, "docs/more/b.md": DASH_SAMPLE, "src/c.ts": "//Ours", "notes.md": DASH_SAMPLE });
+		const files = proseViolations([join(root, "src"), join(root, "docs"), join(root, "docs/more"), join(root, "notes.md"), join(root, "docs/a.md")], {});
+		expect(files.map(({ path, violations }) => [path, rulesOf(violations)])).toEqual([
+			["docs/a.md", [EM_DASH]],
+			["docs/more/b.md", [EM_DASH]],
+			["notes.md", [EM_DASH]],
+			["src/c.ts", [FIRST_PERSON]],
+		]);
+	});
+
 	it("removes an allowed violation, and throws for an entry that doesn't match one", () => {
 		const root = repository({ "docs/a.md": DASH_SAMPLE });
 		const allowance = (text: string): TAllowance => ({ ...NO_ALLOWANCE, entries: [{ file: "docs/a.md", rule: EM_DASH, text, reason: "The sample shows an allowed dash." }] });

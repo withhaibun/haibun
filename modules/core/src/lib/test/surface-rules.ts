@@ -8,7 +8,7 @@ import { levelsWithin, withinAccess } from "../domains/access-levels.js";
 import { CALL_PRIMITIVES, type TCallPrimitive } from "../domains/capability-context.js";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, relative } from "node:path";
 import * as ts from "../adapters/typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { filesUnder } from "./prose-rules.js";
@@ -113,8 +113,7 @@ function wordFindings(
 	words: readonly TWordFinding[],
 	read: (file: string, text: string) => string,
 ): TFound[] {
-	const files = roots.flatMap((root) => filesUnder(repository, join(repository, root))).map((file) => relative(repository, file).split(sep).join("/"));
-	return [...new Set(files)]
+	return filesUnder(repository, roots)
 		.filter((file) => !exclude.some((pattern) => pattern.test(file)))
 		.flatMap((file) =>
 			read(file, readFileSync(join(repository, file), "utf8"))
@@ -130,6 +129,10 @@ export const UNHELD_ON_BRANCH = "links a file on GitHub that its branch doesn't 
 const GITHUB_FILE = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(?:blob|tree)\/([^/]+)\/([^#?]+)/;
 /** A remote's address on GitHub, over HTTPS or SSH, and the repository it names. */
 const GITHUB_REMOTE = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/;
+/** The slashes that end a link's path to a directory, which a branch's listing names without them. */
+const TRAILING_SLASHES = /\/+$/;
+/** The most bytes of a branch's listing that are read. */
+const LISTING_BYTES = 64 * 1024 * 1024;
 /** A Markdown link's target: `[text](target)`, with an optional fragment after `#`. */
 const MARKDOWN_LINK = /\]\(([^)\s]+)\)/g;
 /** A target that isn't a path in the repository: a URL with a scheme, or a fragment of the document itself. */
@@ -161,12 +164,20 @@ function githubFileHeld(repository: string): (target: string) => boolean | undef
 			if (name !== undefined && !remotes.has(name)) remotes.set(name, { cwd, remote });
 		}
 	}
-	const git = (cwd: string, args: string[]) => spawnSync("git", args, { cwd, env: gitEnv() }).status === 0;
+	const trees = new Map<string, ReadonlySet<string> | undefined>();
+	/** Each path a remote branch holds, a directory among them, listed once however many links name the branch, or undefined where the checkout hasn't fetched the branch. */
+	const treeOf = (cwd: string, ref: string): ReadonlySet<string> | undefined => {
+		const key = `${cwd}\0${ref}`;
+		if (!trees.has(key)) {
+			const listed = spawnSync("git", ["ls-tree", "-r", "-t", "-z", "--name-only", ref], { cwd, env: gitEnv(), encoding: "utf8", maxBuffer: LISTING_BYTES });
+			trees.set(key, listed.status === 0 ? new Set(listed.stdout.split("\0")) : undefined);
+		}
+		return trees.get(key);
+	};
 	return (target) => {
 		const [, name = "", branch = "", path = ""] = GITHUB_FILE.exec(target) ?? [];
 		const held = remotes.get(name.toLowerCase());
-		if (held === undefined || !git(held.cwd, ["rev-parse", "-q", "--verify", `refs/remotes/${held.remote}/${branch}`])) return undefined;
-		return git(held.cwd, ["cat-file", "-e", `${held.remote}/${branch}:${decodedPath(path)}`]);
+		return held === undefined ? undefined : treeOf(held.cwd, `refs/remotes/${held.remote}/${branch}`)?.has(decodedPath(path).replace(TRAILING_SLASHES, ""));
 	};
 }
 
@@ -178,8 +189,7 @@ function githubFileHeld(repository: string): (target: string) => boolean | undef
 export function unresolvedLinkFindings(repository: string, roots: readonly string[], exclude: readonly RegExp[]): TFound[] {
 	const held = realpathSync(repository);
 	let onGithub: ReturnType<typeof githubFileHeld> | undefined;
-	const files = roots.flatMap((root) => filesUnder(repository, join(repository, root))).map((file) => relative(repository, file).split(sep).join("/"));
-	return [...new Set(files)]
+	return filesUnder(repository, roots)
 		.filter((file) => file.endsWith(".md") && !exclude.some((pattern) => pattern.test(file)))
 		.flatMap((file) => {
 			// Quoted code keeps its line breaks, so a finding's line is the document's.

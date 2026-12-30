@@ -31,7 +31,7 @@ import { namedInterpolation } from "../steps/derivations/named-vars.js";
 import { constructorName } from "../domains/constructor-name.js";
 import type { TFound } from "./baseline.js";
 import { EXIT_FUNCTIONS } from "./package-surfaces.js";
-import { nodesOf, sourceFiles, TEST_MODULE } from "./repository-files.js";
+import { nodesOf, parsedText, sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { LOOSENESS, loosenessOf, JOINING_WORDS } from "../steps/domains/connectives.js";
 import { productDomains } from "../steps/domains/contract.js";
 import { actionsRequired, isRead, stepRequirements } from "../domains/actions.js";
@@ -247,7 +247,7 @@ function statedIn(files: readonly TFileText[]): TStated {
 					.filter(Boolean),
 				calls: [],
 			};
-		return statedInKireji(ts.parseSource(file, text));
+		return statedInKireji(parsedText(file, text));
 	});
 	return { lines: stated.flatMap((s) => s.lines), calls: stated.flatMap((s) => s.calls) };
 }

@@ -346,12 +346,10 @@ function repositoryOf(dir: string): string {
 	}
 }
 
-/** The prose files under `dir` of the repository at `repository`, each by its absolute path, as the repository's listing holds them.
+/** The prose files under `roots` of the repository at `repository`, each by its path from the repository's root, as one listing of the repository holds them.
  *  A symbolic link isn't read, since its target is another path's file. */
-export function filesUnder(repository: string, dir: string): string[] {
-	return listedFiles(repository, [relative(repository, dir)])
-		.map((file) => join(repository, file))
-		.filter((file) => isProseFile(basename(file)) && lstatSync(file).isFile());
+export function filesUnder(repository: string, roots: readonly string[]): string[] {
+	return listedFiles(repository, roots).filter((file) => isProseFile(basename(file)) && lstatSync(join(repository, file)).isFile());
 }
 
 /**
@@ -363,14 +361,18 @@ export function proseViolations(roots: readonly string[], options: { exclude?: r
 	const exclude = options.exclude ?? [];
 	const allowance = options.allowance ?? NO_ALLOWANCE;
 	const files = new Map<string, { repository: string; path: string }>();
+	const directories = new Map<string, string[]>();
+	const hold = (repository: string, path: string): void => {
+		if (!exclude.some((pattern) => path.search(pattern) !== -1)) files.set(join(repository, path), { repository, path });
+	};
 	for (const root of roots.map((given) => resolve(given))) {
 		const isDirectory = statSync(root).isDirectory();
 		const repository = repositoryOf(isDirectory ? root : dirname(root));
-		for (const file of isDirectory ? filesUnder(repository, root) : [root]) {
-			const path = relative(repository, file).split(sep).join("/");
-			if (!exclude.some((pattern) => path.search(pattern) !== -1)) files.set(file, { repository, path });
-		}
+		const path = relative(repository, root).split(sep).join("/");
+		if (isDirectory) directories.set(repository, [...(directories.get(repository) ?? []), path]);
+		else hold(repository, path);
 	}
+	for (const [repository, under] of directories) for (const path of filesUnder(repository, under)) hold(repository, path);
 	const used = new Set<TAllowed>();
 	const read = new Set<string>();
 	const reports = [...files.entries()]

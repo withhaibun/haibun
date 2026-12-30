@@ -169,7 +169,7 @@ describe("the rules over a repository's text", () => {
 		rmSync(outside, { recursive: true });
 	});
 
-	it("finds a link to a file on GitHub that its branch doesn't hold, read from a checkout beside the repository, and leaves a branch no checkout fetched", () => {
+	it("finds a link to a file or a directory on GitHub that its branch doesn't hold, read from a checkout beside the repository, and leaves a branch no checkout fetched", () => {
 		const parent = mkdtempSync(join(tmpdir(), "haibun-checkouts-"));
 		const linking = join(parent, "linking");
 		const linked = join(parent, "linked");
@@ -179,15 +179,17 @@ describe("the rules over a repository's text", () => {
 			mkdirSync(join(dir, "docs"), { recursive: true });
 			git(dir, "init", "-q");
 		}
-		writeFileSync(join(linked, "held.md"), "");
-		git(linked, "add", "held.md");
+		mkdirSync(join(linked, "kept"));
+		for (const file of ["held.md", "kept/held.md"]) writeFileSync(join(linked, file), "");
+		git(linked, "add", "held.md", "kept/held.md");
 		git(linked, "commit", "-q", "-m", "held");
 		git(linked, "remote", "add", "origin", "git@github.com:acme/linked.git");
 		git(linked, "update-ref", "refs/remotes/origin/main", "HEAD");
 		const at = (branch: string, path: string) => `[${path}](https://github.com/acme/linked/blob/${branch}/${path})`;
-		const links = [at("main", "held.md"), at("main", "gone.md"), at("unfetched", "gone.md"), "[x](https://github.com/acme/other/blob/main/x.md)"];
-		writeFileSync(join(linking, "docs", "a.md"), links.join("\n"));
-		expect(unresolvedLinkFindings(linking, ["docs"], []).map(({ line, finding }) => `${line} ${finding}`)).toEqual([`2 ${UNHELD_ON_BRANCH}`]);
+		const directory = (path: string) => `[${path}](https://github.com/acme/linked/tree/main/${path})`;
+		const links = [at("main", "held.md"), at("main", "gone.md"), at("unfetched", "gone.md"), "[x](https://github.com/acme/other/blob/main/x.md)", at("main", "kept/held.md")];
+		writeFileSync(join(linking, "docs", "a.md"), [...links, directory("kept"), directory("kept/"), directory("gone/")].join("\n"));
+		expect(unresolvedLinkFindings(linking, ["docs"], []).map(({ line, finding }) => `${line} ${finding}`)).toEqual([`2 ${UNHELD_ON_BRANCH}`, `8 ${UNHELD_ON_BRANCH}`]);
 		rmSync(parent, { recursive: true });
 	});
 
