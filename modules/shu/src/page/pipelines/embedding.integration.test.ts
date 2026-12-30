@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ZCAP_ROOT_PREFIX } from "@haibun/core/lib/domains/actions.js";
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { EMBED_MESSAGE, EMBEDDED_PAGE_TYPE, type TOpenColumn } from "../../domains/embedding.js";
@@ -32,7 +33,7 @@ const PAGE = {
 const delegationTo = (controller: string, id = "urn:uuid:to-the-frame") => ({
 	id,
 	controller,
-	parentCapability: "urn:uuid:the-embedders",
+	parentCapability: `${ZCAP_ROOT_PREFIX}page`,
 	invocationTarget: "http://localhost:8123",
 	allowedAction: ["Read:private"],
 	expires: "2099-01-01T00:00:00.000Z",

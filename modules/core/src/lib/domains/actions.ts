@@ -57,9 +57,21 @@ export const NamedActionSchema = ActionSchema.refine(
 	(action) => !action.endsWith("*") && !action.startsWith(READ_PREFIX),
 	"name one action: not every action, not a prefix that a trailing * ends, and not a read",
 );
+/** Whether `action` names one action or one read: not every action and not a prefix that a trailing `*` ends. */
+export const namesOne = (action: string): boolean => NamedActionSchema.safeParse(action).success || readLevelOf(action) !== undefined;
 /** The actions a capability allows: one action at least, since an empty list doesn't state every action or none. */
 export const AllowedActionsSchema = z.array(ActionSchema).min(1);
 export type TAction = z.infer<typeof ActionSchema>;
+
+/** The zcap property by which a capability states a caveat, a condition on its use beyond its actions, target and expiry. */
+export const ZCAP_CAVEAT = "caveat";
+/** The type of the caveat that states the actions a holder may take under a capability. */
+export const ACTION_CAVEAT = "ActionCaveat";
+/** A caveat of the actions a holder may take under a capability: one or more, each in the form every action has. ZCAP-LD compares a
+ *  delegation's `allowedAction` with its parent's by the exact text of each action, so a delegation lists actions its parent lists, and
+ *  this caveat states the actions it holds of them. */
+export const ActionCaveatSchema = z.object({ type: z.literal(ACTION_CAVEAT), action: AllowedActionsSchema });
+export type TActionCaveat = z.infer<typeof ActionCaveatSchema>;
 
 /** A read action at an access level, distinct from non-read actions at the type level so read gates pass through `mayReadAt` and check audience confinement. */
 export type TReadAction = TAction & z.BRAND<"ReadAction">;
@@ -271,10 +283,10 @@ export function mayCall(held: string | string[] | undefined, step: TRequirements
 }
 
 /** Internal allowance matcher shared by `capabilityAllows`, `lackedActions`, `readCeilingOf`, and `mayReadAt`. */
-function allowsAction(delegated: string | string[] | undefined, required: string): boolean {
+function allowsAction(delegated: string | readonly string[] | undefined, required: string): boolean {
 	if (!delegated) return false;
 	const asked = readLevelOf(required);
-	return (Array.isArray(delegated) ? delegated : [delegated]).some((entry) => {
+	return [delegated].flat().some((entry) => {
 		if (entry === "*" || entry === required) return true;
 		if (entry.endsWith("*")) return required.startsWith(entry.slice(0, -1));
 		const held = readLevelOf(entry);
@@ -476,7 +488,7 @@ export type TExceeding = { kind: keyof typeof EXCEEDS; value: string };
 /** The witness of a candidate that exceeds its bound, as a refusal names it. */
 export const witnessOf = (exceeding: readonly TExceeding[]): string => exceeding.map(({ kind, value }) => `${kind} ${value}`).join(", ");
 
-/** Returns the permission a delegation grants: the actions it allows, and its target and expiry where it states them. */
+/** Returns the permission a delegation grants: the actions it holds, and its target and expiry where it states them. */
 export function permissionOf(delegation: TDelegation): TPermission {
 	const { invocationTarget: target, expires } = delegation;
 	return { actions: delegatedActions(delegation), ...(typeof target === "string" ? { target } : {}), ...(typeof expires === "string" ? { expires } : {}) };
@@ -531,43 +543,122 @@ export function delegatorsOf(delegation: TDelegation): TDelegator[] {
 	if (key === undefined || typeof parentCapability !== "string") return [];
 	if (parentCapability.startsWith(ZCAP_ROOT_PREFIX)) return [{ key, allowedAction: [ActionSchema.parse(EVERY_ACTION)] }];
 	const parent = carriedParentOf(delegation);
-	return parent === undefined ? [] : [{ key, allowedAction: delegatedActions(parent) }, ...delegatorsOf(parent)];
+	return parent === undefined ? [] : [{ key, allowedAction: listedActions(parent) }, ...delegatorsOf(parent)];
 }
 
 /** Returns the key nearest the holder among `delegators` that may delegate `action`, or undefined where none may. */
 export const delegatorAllowing = (delegators: readonly TDelegator[], action: string): string | undefined =>
 	delegators.find(({ allowedAction }) => allowsAction(allowedAction, action))?.key;
 
-/** The refusal of a delegation's `allowedAction` that states no action, or that a reader can't resolve, with the issue of its read. The
- *  holder reads again what its key holds. */
-const unstatedActions = (issue: string, detail: string): RefusalError =>
-	new RefusalError({ cause: REFUSAL_CAUSE.invalid, field: LinkRelations.ALLOWED_ACTION.rel, issue }, RELOAD.authority, detail);
+/** The refusal of a field of a delegation that states its actions, `allowedAction` or `caveat`, which a reader can't resolve, with the issue
+ *  of its read. The holder reads again what its key holds. */
+const unreadActions = (field: string, issue: string, detail: string): RefusalError => new RefusalError({ cause: REFUSAL_CAUSE.invalid, field, issue }, RELOAD.authority, detail);
+
+/** The issue of a caveat that names an action its capability's listed actions don't allow, and of a chain that holds no action. */
+export const ACTIONS_ISSUE = { widens: "caveat_widens", holdsNothing: "holds_nothing" } as const;
+
+/** The refusal of the capability `id`, one of whose caveats names `action`, which no action it lists allows. */
+export const caveatWidensRefusal = (id: unknown, action: string): string =>
+	`capability ${String(id)} has an ${ACTION_CAVEAT} that names ${action}, which no action the capability lists allows, and a caveat only narrows`;
+
+/** The refusal of the capability `id`, whose chain holds no action. */
+const holdsNothingRefusal = (id: unknown): string => `capability ${String(id)} holds no action: the actions it lists and the caveats of its chain allow none in common`;
+
+/** Whether a document is a root capability, or is delegated from one. */
+const isUnderRoot = ({ id, parentCapability: parent }: TDelegation): boolean =>
+	(typeof id === "string" && id.startsWith(ZCAP_ROOT_PREFIX)) || (typeof parent === "string" && parent.startsWith(ZCAP_ROOT_PREFIX));
 
 /**
- * Returns the actions a delegation's zcap-LD document allows. A document that lists actions allows those, and one that lists none
- * (`[]`) is refused. A document without `allowedAction` allows what its parent allows, as zcap-LD reads it (`documentActions`): every
- * action where its parent is the root, or a root itself, and otherwise the actions of the parent document it carries, so a delegation
- * without the field never allows more than its parent. A document whose parent isn't the root and that doesn't carry its parent is
- * refused, since its actions can't be read from it.
+ * Returns the listed actions of a delegation's zcap-LD document: its `allowedAction`, or what it inherits where it states none. These
+ * are what zcap-LD compares by their exact text and what identifies a record. No decision reads them: `delegatedActions` returns
+ * what a delegation holds. A document that lists none (`[]`) is refused. A document without `allowedAction` lists what its parent
+ * lists, as zcap-LD reads it (`documentActions`): every action where its parent is the root, or a root itself, and otherwise the
+ * actions of the parent document it carries. A document whose parent isn't the root and that doesn't carry its parent is refused.
  */
-export function delegatedActions(delegation: TDelegation): TAction[] {
+export function listedActions(delegation: TDelegation): TAction[] {
 	const listed = delegation.allowedAction;
 	if (listed !== undefined) {
 		const parsed = AllowedActionsSchema.safeParse(Array.isArray(listed) ? listed : [listed]);
 		if (parsed.success) return parsed.data;
-		const issue = itemAt(parsed.error.issues, 0).code;
-		throw unstatedActions(
-			issue,
-			`capability ${String(delegation.id)} has ${LinkRelations.ALLOWED_ACTION.rel} ${JSON.stringify(listed)}, which isn't a list of one or more actions`,
+		const { rel } = LinkRelations.ALLOWED_ACTION;
+		throw unreadActions(
+			rel,
+			itemAt(parsed.error.issues, 0).code,
+			`capability ${String(delegation.id)} has ${rel} ${JSON.stringify(listed)}, which isn't a list of one or more actions`,
 		);
 	}
-	const { id, parentCapability: parent } = delegation;
-	if ((typeof id === "string" && id.startsWith(ZCAP_ROOT_PREFIX)) || (typeof parent === "string" && parent.startsWith(ZCAP_ROOT_PREFIX))) return [ActionSchema.parse(EVERY_ACTION)];
+	return isUnderRoot(delegation) ? [ActionSchema.parse(EVERY_ACTION)] : listedActions(carriedElse(delegation));
+}
+
+/** Returns the parent document a delegation that isn't delegated from a root carries. A document that doesn't carry it is refused, since
+ *  what its chain allows can't be read from it. */
+function carriedElse(delegation: TDelegation): TDelegation {
 	const carried = carriedParentOf(delegation);
-	if (carried !== undefined) return delegatedActions(carried);
-	throw unstatedActions(
+	if (carried !== undefined) return carried;
+	const { rel } = LinkRelations.ALLOWED_ACTION;
+	throw unreadActions(
+		rel,
 		"invalid_type",
-		`capability ${String(id)} has no ${LinkRelations.ALLOWED_ACTION.rel}, and its parent ${String(parent)} is neither the root nor included in its proof, so the actions it allows can't be determined`,
+		`capability ${String(delegation.id)} is delegated from ${String(delegation.parentCapability)}, which is neither the root nor included in its proof, so the actions its chain allows can't be determined`,
+	);
+}
+
+/** Returns each `ActionCaveat` a delegation's document states. One that isn't a list of one or more actions is refused. */
+export function actionCaveatsOf(delegation: TDelegation): TActionCaveat[] {
+	// A document's list can hold any value, a null among them, so each entry is read as unknown.
+	const stated: unknown[] = [delegation[ZCAP_CAVEAT] ?? []].flat();
+	const ofActions = stated.filter((caveat) => typeof caveat === "object" && caveat !== null && "type" in caveat && caveat.type === ACTION_CAVEAT);
+	return ofActions.map((caveat) => {
+		const parsed = ActionCaveatSchema.safeParse(caveat);
+		if (parsed.success) return parsed.data;
+		throw unreadActions(
+			ZCAP_CAVEAT,
+			itemAt(parsed.error.issues, 0).code,
+			`capability ${String(delegation.id)} has an ${ACTION_CAVEAT} ${JSON.stringify(caveat)}, which doesn't name one or more actions`,
+		);
+	});
+}
+
+/** Returns the actions `actions` and `bound` both allow: each of `actions` that `bound` allows, and each of `bound` that one of `actions`
+ *  allows. */
+// X-DECISION: two actions neither of which allows the other have nothing in common here, also where a third action would be allowed by
+// both (a prefix that begins two read levels, and one read level). The result is then narrower than the exact one, and never wider.
+export const actionsWithin = <A extends string>(actions: readonly A[], bound: readonly A[]): A[] => [
+	...new Set(actions.flatMap((action) => (allowsAction(bound, action) ? [action] : bound.filter((held) => allowsAction(action, held))))),
+];
+
+/** The refusal of an invocation of `invoked`, which allows no action its capability's chain holds. */
+export const invokedUnheldRefusal = (invoked: string): string => `the request invokes ${invoked}, and the capability it presents holds no action that ${invoked} allows`;
+
+/** Returns the first action a caveat of `caveats` names that no action of `listed` allows, or undefined where each is allowed. */
+const beyondListed = (listed: readonly string[], caveats: readonly TActionCaveat[]): string | undefined =>
+	caveats.flatMap(({ action }) => action).find((named) => !allowsAction(listed, named));
+
+/** Returns what `listed` holds within each of `caveats`. */
+const withinCaveats = <A extends string>(listed: readonly A[], caveats: readonly { action: readonly A[] }[]): A[] =>
+	caveats.reduce((held, { action }) => actionsWithin(held, action), [...listed]);
+
+/** Returns the documents of the chain that ends at `delegation`, the one delegated from the root first, as each carries its parent. */
+const carriedChain = (delegation: TDelegation): TDelegation[] => (isUnderRoot(delegation) ? [delegation] : [...carriedChain(carriedElse(delegation)), delegation]);
+
+/**
+ * Returns the held actions of a delegation: the actions it lists, bounded by each `ActionCaveat` of its chain. Every decision and every
+ * view reads these, and they are the whole answer: no caller bounds them again. The chain is the one the document carries, read whole
+ * also where the document lists its own actions, so a document whose parent isn't the root and that doesn't carry it is refused. A
+ * caveat that names an action its capability's listed actions don't allow would widen, and a chain that holds no action allows
+ * nothing, so each is refused.
+ */
+export function delegatedActions(delegation: TDelegation): TAction[] {
+	return carriedChain(delegation).reduce<TAction[]>(
+		(held, link) => {
+			const [listed, caveats] = [listedActions(link), actionCaveatsOf(link)];
+			const widens = beyondListed(listed, caveats);
+			if (widens !== undefined) throw unreadActions(ZCAP_CAVEAT, ACTIONS_ISSUE.widens, caveatWidensRefusal(link.id, widens));
+			const within = actionsWithin(withinCaveats(listed, caveats), held);
+			if (within.length === 0) throw unreadActions(ZCAP_CAVEAT, ACTIONS_ISSUE.holdsNothing, holdsNothingRefusal(link.id));
+			return within;
+		},
+		[ActionSchema.parse(EVERY_ACTION)],
 	);
 }
 
@@ -590,38 +681,55 @@ const PROOF_NONCE_OCTETS = 16;
 /** Returns a nonce for a delegation's proof options (Data Integrity 1.0 §2.1), random for each signing. */
 export const newProofNonce = (): string => base64url(crypto.getRandomValues(new Uint8Array(PROOF_NONCE_OCTETS)));
 
-/** Returns the `allowedAction` field of the zcap-LD document of a delegation of `actions`: the actions it lists, or no field where
- *  `actions` includes `EVERY_ACTION`, since zcap-LD narrows a delegation by the exact actions its parent lists and reads a listed `*`
- *  as an action's name. */
+/** The actions a delegation's document states: the actions it lists, `EVERY_ACTION` among them where its parent doesn't restrict an
+ *  action, and the caveat that bounds them, where what it holds is less than it lists. A signer builds a document from both. */
+export type TStatedActions = { allowedAction: string[]; actionCaveat: TActionCaveat[] };
+
+/** The caveats of a delegation whose listed actions are what it holds. */
+export const LISTED_ALONE: TActionCaveat[] = [];
+
+/** Returns the actions a delegation's document states, each `ActionCaveat` with the actions it lists or inherits. */
+export const statedActions = (delegation: TDelegation): TStatedActions => ({ allowedAction: listedActions(delegation), actionCaveat: actionCaveatsOf(delegation) });
+
+/** Returns the fields of the zcap-LD document of a delegation that state its actions: `allowedAction`, or no such field where the
+ *  listed actions include `EVERY_ACTION`, since zcap-LD narrows a delegation by the exact actions its parent lists and reads a listed
+ *  `*` as an action's name; and `caveat`, which holds `caveats`, the other caveats the delegation states, and each `ActionCaveat`. The
+ *  two fields are built together, so no signer writes the listed actions without the caveat that bounds them. */
 // X-DECISION: a zcap-LD document states every action by leaving out `allowedAction`, as the specification and @digitalbazaar/zcap read
 // it, so the owner's delegation of every action is written and verified without the field. Every type and record in this repository,
 // and in an application built on it, states the actions; only the signed document leaves the field out, here and where
-// `delegatedActions` reads a document.
-export const documentActions = (actions: readonly string[]): { allowedAction?: string[] } => (actions.includes(EVERY_ACTION) ? {} : { allowedAction: [...actions] });
+// `listedActions` reads a document.
+export const documentActions = <C extends object>(
+	{ allowedAction, actionCaveat }: TStatedActions,
+	caveats: readonly C[],
+): { allowedAction?: string[]; caveat: (C | TActionCaveat)[] } => ({
+	...(allowedAction.includes(EVERY_ACTION) ? {} : { allowedAction: [...allowedAction] }),
+	[ZCAP_CAVEAT]: [...caveats, ...actionCaveat],
+});
 
 /** Whether `delegation` states an expiry later than `now`. */
 export const isUnexpired = ({ expires }: TDelegation, now: number): boolean => typeof expires === "string" && Date.parse(expires) > now;
 
 /**
  * Returns the action a holder invokes under `delegation` for a call that requires `required` at `target`. The delegation
- * allows the call where it lists an action that allows `required` or doesn't list an action, `target` is at or under its
- * `invocationTarget`, and its expiry is later than `now`. A delegation that lists actions is matched on those actions, so
- * the action used is one it names and can differ from `required`. Returns undefined where the delegation doesn't
- * allow the call.
+ * allows the call where its held actions allow `required`, `target` is at or under its `invocationTarget`, and its expiry is later
+ * than `now`. zcap-LD matches an invocation on the actions a delegation lists, so the action used is one it lists and can differ
+ * from `required`, and `required` itself under a delegation that doesn't restrict an action. Returns undefined where the delegation
+ * doesn't allow the call.
  */
 export function actionUnder(delegation: TDelegation, required: string, target: string, now: number): string | undefined {
 	const over = typeof delegation.invocationTarget === "string" ? delegation.invocationTarget : undefined;
 	if (!over || !(target === over || target.startsWith(over.endsWith("/") ? over : `${over}/`)) || !isUnexpired(delegation, now)) return undefined;
-	const allowed = delegatedActions(delegation);
+	if (!allowsAction(delegatedActions(delegation), required)) return undefined;
+	const listed = listedActions(delegation);
 	// A document that states every action by leaving out the field applies to `required`; a listed action is the one the invocation names.
-	if (delegation.allowedAction === undefined && allowed.includes(ActionSchema.parse(EVERY_ACTION))) return required;
-	return allowed.find((action) => capabilityAllows(action, required));
+	if (delegation.allowedAction === undefined && listed.includes(ActionSchema.parse(EVERY_ACTION))) return required;
+	return listed.find((action) => allowsAction(action, required));
 }
 
-/** What a holder delegates to another key. `parent` is the held delegation it narrows, `allowedAction` lists the new
- *  delegation's actions, `EVERY_ACTION` among them where the parent doesn't restrict an action, and `expires` states when the new
- *  delegation ends. The document a signer writes lists them through `allowedActionFor`. */
-export type TNarrowing = { parent: TDelegation; allowedAction: string[]; expires: string };
+/** What a holder delegates to another key. `parent` is the held delegation it narrows, the stated actions are what the new delegation's
+ *  document lists and the caveat that bounds them, and `expires` states when the new delegation ends. */
+export type TNarrowing = TStatedActions & { parent: TDelegation; expires: string };
 
 /** The refusal of a delegation that would allow `action`, which no delegation its signer holds allows with the rest: the action as
  *  the cause, and its request from a key that delegates it as the remedy. A delegation narrows its parent and never widens it. */
@@ -631,17 +739,31 @@ export const widening = (action: string): TWidening => ({ refused: { cause: REFU
 /** Returns whether `result` is the refusal of a delegation that would widen its parent. */
 export const isWidening = <T extends object>(result: T | TWidening): result is TWidening => "refused" in result && "remedy" in result;
 
-/** Returns the first of `actions` that a delegation's parent, which allows `parent`, doesn't list, as zcap-LD compares them, or undefined
- *  where the parent allows each. A parent that lists `EVERY_ACTION` allows each. */
-export const widenedAction = (actions: readonly string[], parent: readonly string[]): string | undefined =>
-	parent.includes(EVERY_ACTION) ? undefined : actions.find((action) => !parent.includes(action));
+/** Returns the first of `actions` that `listed` doesn't list, as zcap-LD compares a delegation's actions with its parent's by their exact
+ *  text, or undefined where it lists each. A list that includes `EVERY_ACTION` restricts no action. */
+export const unlistedAction = (actions: readonly string[], listed: readonly string[]): string | undefined =>
+	listed.includes(EVERY_ACTION) ? undefined : actions.find((action) => !listed.includes(action));
+
+/** Returns the first action that a delegation stating `stated` would give beyond `parent`, or undefined where it narrows the parent:
+ *  an action it lists that the parent doesn't list, as zcap-LD compares them, where the parent restricts an action; an action a caveat
+ *  names that no action it lists allows; or an action it would hold that the parent's held actions don't allow. A holder so delegates
+ *  a listed action onward only with the caveat that bounds it. */
+export function widenedAction({ allowedAction, actionCaveat }: TStatedActions, parent: TDelegation): string | undefined {
+	const held = delegatedActions(parent);
+	return (
+		unlistedAction(allowedAction, listedActions(parent)) ??
+		beyondListed(allowedAction, actionCaveat) ??
+		withinCaveats(allowedAction, actionCaveat).find((action) => !allowsAction(held, action))
+	);
+}
 
 /**
- * Returns how a holder narrows what it holds for another key. It selects the first held delegation that allows every
+ * Returns how a holder narrows what it holds for another key. It selects the first held delegation whose held actions allow every
  * action in `to.wanted` at the target at the time `to.now`. The new delegation lists the parent's action that allows each requested action,
- * since zcap-LD narrows a delegation by the exact actions its parent lists. The new delegation ends at `to.expires`, or at
- * the parent's expiry where that is earlier. Where every held delegation lacks one of the actions, returns the refusal of the first
- * requested action that no held delegation allows, or else of the first one the first held delegation lacks.
+ * since zcap-LD narrows a delegation by the exact actions its parent lists, and states an `ActionCaveat` of the requested actions where
+ * one of them isn't itself an action it lists, so it holds the requested actions and nothing else its parent lists. The new delegation
+ * ends at `to.expires`, or at the parent's expiry where that is earlier. Where every held delegation lacks one of the actions, returns
+ * the refusal of the first requested action that no held delegation allows, or else of the first one the first held delegation lacks.
  */
 export function narrowing(held: TDelegation[], to: { wanted: string[]; expires: string; target: string; now: number }): TNarrowing | TWidening {
 	const under = (parent: TDelegation) => to.wanted.map((action) => actionUnder(parent, action, to.target, to.now));
@@ -650,7 +772,11 @@ export function narrowing(held: TDelegation[], to: { wanted: string[]; expires: 
 		if (listed.some((action) => action === undefined)) continue;
 		const parentEnds = typeof parent.expires === "string" ? parent.expires : undefined;
 		const expires = parentEnds && Date.parse(parentEnds) < Date.parse(to.expires) ? parentEnds : to.expires;
-		return { parent, allowedAction: [...new Set(listed as string[])], expires };
+		const allowedAction = [...new Set(listed as string[])];
+		const actionCaveat = to.wanted.every((action) => allowedAction.includes(action))
+			? LISTED_ALONE
+			: [ActionCaveatSchema.parse({ type: ACTION_CAVEAT, action: [...new Set(to.wanted)] })];
+		return { parent, allowedAction, actionCaveat, expires };
 	}
 	const unheld = to.wanted.find((action) => held.every((parent) => actionUnder(parent, action, to.target, to.now) === undefined));
 	if (unheld !== undefined) return widening(unheld);

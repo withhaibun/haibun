@@ -389,18 +389,20 @@ export const HBN_PREFIX = "hbn:" as const;
 export const hbnTerm = <L extends string>(local: L): `${typeof HBN_PREFIX}${L}` => `${HBN_PREFIX}${local}`;
 
 /** The caveats a ZCAP-LD capability states (review C2): ZCAP-LD names the `caveat` property and leaves its types to each system, so
- *  haibun names its four and the terms each states: the hosts or origins a bind or a connection names, the range of its ports, the
- *  executables a process start runs, and the kind of agent that holds the capability, as PROV names it. */
+ *  haibun names its own and the terms each states: the hosts or origins a bind or a connection names, the range of its ports, the
+ *  executables a process start runs, the kind of agent that holds the capability, as PROV names it, and the actions its holder may take. */
 export const CAVEAT_TERMS = {
 	HostCaveat: "hbn:HostCaveat",
 	PortRangeCaveat: "hbn:PortRangeCaveat",
 	ExecutableCaveat: "hbn:ExecutableCaveat",
 	HolderCaveat: "hbn:HolderCaveat",
+	ActionCaveat: "hbn:ActionCaveat",
 	host: "hbn:caveatHost",
 	from: "hbn:caveatPortFrom",
 	to: "hbn:caveatPortTo",
 	executable: "hbn:caveatExecutable",
 	holder: "hbn:caveatHolder",
+	action: "hbn:caveatAction",
 	/** The record of the verified WebAuthn assertion that proves a holder is a person: a sub-property of `prov:wasDerivedFrom`, since no
 	 *  standard term states the proof of an agent's kind. */
 	provenBy: "hbn:provenBy",

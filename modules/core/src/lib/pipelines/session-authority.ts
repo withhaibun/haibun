@@ -27,7 +27,7 @@ import type {
 	TVerdict,
 } from "../domains/authority-types.js";
 import { COMPONENTS_PATH, componentTargetPath, isUnderComponents } from "../domains/authority-types.js";
-import { AllowedActionsSchema, audienceFields, typesRead } from "../domains/actions.js";
+import { actionsWithin, AllowedActionsSchema, audienceFields, invokedUnheldRefusal, typesRead, widening } from "../domains/actions.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { RELOAD } from "../transport/domains/rpc-wire.js";
 import { errorDetail } from "../domains/util.js";
@@ -39,12 +39,17 @@ import { LONGEST_TIMER_MS } from "../domains/timers.js";
 const ALLOWED_ACTION = LinkRelations.ALLOWED_ACTION.rel;
 
 /** Returns the refusal of an `ok` verdict that doesn't list the actions its chain allows, as a verifier outside the type's check can
- *  return, or the verdict. The authority doesn't read an absent list as no action or as every action; the presenter reads again what
- *  its key holds. */
+ *  return, or of one whose invoked action its chain's held actions don't allow, or the verdict. The authority doesn't read an absent list
+ *  as no action or as every action; the presenter reads again what its key holds. A verifier's library compares an invoked action with the
+ *  actions a capability lists, and the held actions can be fewer, so the invoked action is checked against them here for every verifier,
+ *  and its request is refused as a call that lacks the action is. */
 function statingActions(verdict: TVerdict): TVerdict {
 	if (!verdict.ok) return verdict;
 	const listed = AllowedActionsSchema.safeParse(verdict.allowedAction);
-	if (listed.success) return verdict;
+	if (listed.success) {
+		const unheld = verdict.invoked !== undefined && actionsWithin([verdict.invoked], verdict.allowedAction).length === 0;
+		return unheld && verdict.invoked !== undefined ? { ok: false, error: invokedUnheldRefusal(verdict.invoked), ...widening(verdict.invoked) } : verdict;
+	}
 	const issue = itemAt(listed.error.issues, 0).code;
 	return {
 		ok: false,

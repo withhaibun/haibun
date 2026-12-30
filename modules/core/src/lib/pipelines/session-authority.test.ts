@@ -11,7 +11,7 @@ import {
 import { readingAt, requestInCall, runAuthorizedWith, runAsInstance, runInCall, runReadingAt } from "../domains/capability-context.js";
 import { activeSitePrincipal } from "../domains/host-id.js";
 import { runSigningAs } from "../domains/acting-party.js";
-import { EVERY_ACTION, readAction } from "../domains/actions.js";
+import { EVERY_ACTION, invokedUnheldRefusal, readAction, widening } from "../domains/actions.js";
 import { AUTHORITY_CAPABILITIES } from "../domains/actions.js";
 import { Access, LinkRelations } from "../domains/resources.js";
 import { REFUSAL_CAUSE, RELOAD } from "../domains/refusal-terms.js";
@@ -54,6 +54,17 @@ describe("SessionAuthority", () => {
 			const refusal = (issue: string) => ({ ok: false, refused: { cause: REFUSAL_CAUSE.invalid, field: LinkRelations.ALLOWED_ACTION.rel, issue }, remedy: RELOAD.authority });
 			expect(await verdictOf(undefined), "a verdict without the field").toMatchObject(refusal("invalid_type"));
 			expect(await verdictOf([]), "a verdict that lists no action").toMatchObject(refusal("too_small"));
+		});
+
+		it("refuses a verdict whose invoked action its chain's held actions don't allow, as a call that lacks the action, whatever its verifier compared", async () => {
+			const verdictOf = async (allowedAction: string[], invoked: string) => {
+				const authority = new SessionAuthority(actualityClock());
+				authority.registerVerifier(stubVerifier({ verify: () => Promise.resolve({ ok: true, allowedAction, invoked }) }));
+				return await authority.verifyEvidence(evidence);
+			};
+			expect(await verdictOf(["Pool:enter"], "Pool:leave")).toEqual({ ok: false, error: invokedUnheldRefusal("Pool:leave"), ...widening("Pool:leave") });
+			expect(await verdictOf(["Pool:enter"], "Pool:*"), "an invoked action that allows a held one stands, and its request is allowed the held one").toMatchObject({ ok: true });
+			expect(await verdictOf([EVERY_ACTION], "Pool:leave")).toMatchObject({ ok: true });
 		});
 
 		it("refuses an audience scope under the components' targets, in any letter case, since every audience is outside them", () => {

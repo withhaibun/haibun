@@ -12,13 +12,24 @@ import {
 	ZCAP_ROOT_PREFIX,
 	ActionSchema,
 	capabilityAllows,
+	ACTION_CAVEAT,
+	ACTIONS_ISSUE,
+	actionsWithin,
 	delegatedActions,
+	isWidening,
+	LISTED_ALONE,
+	listedActions,
+	statedActions,
+	widenedAction,
+	ZCAP_CAVEAT,
 	delegatorAllowing,
 	delegatorsOf,
 	lackedAction,
 	mayCall,
 	mayReadAt,
 	narrowing,
+	type TDelegation,
+	type TStatedActions,
 	readAction,
 	readCeilingOf,
 	READS_NOTHING_ITSELF,
@@ -244,7 +255,12 @@ describe("the broadest level a caller reads", () => {
 });
 
 describe("the action a delegation lets its holder invoke for a call", () => {
-	const delegation = { invocationTarget: "https://pool.example", allowedAction: ["Pool:*", "Read:private"], expires: "2099-01-01T00:00:00Z" };
+	const delegation = {
+		parentCapability: `${ZCAP_ROOT_PREFIX}pool`,
+		invocationTarget: "https://pool.example",
+		allowedAction: ["Pool:*", "Read:private"],
+		expires: "2099-01-01T00:00:00Z",
+	};
 
 	it("is an action it lists that allows the call's required action, since a delegation is matched on the actions it names", () => {
 		expect(actionUnder(delegation, "Pool:enter", "https://pool.example/rpc/Pool-enter", NOW)).toBe("Pool:*");
@@ -261,9 +277,9 @@ describe("the action a delegation lets its holder invoke for a call", () => {
 
 describe("what a delegation lists", () => {
 	it("omits allowedAction for every action, and a delegation without allowedAction allows every action", () => {
-		expect(documentActions(["*"]), "zcap-LD reads a listed * as an action's name").toEqual({});
-		expect(documentActions(["Pool:enter"])).toEqual({ allowedAction: ["Pool:enter"] });
-		expect(delegatedActions({ allowedAction: ["Pool:enter"] })).toEqual(["Pool:enter"]);
+		expect(documentActions({ allowedAction: ["*"], actionCaveat: LISTED_ALONE }, []), "zcap-LD reads a listed * as an action's name").toEqual({ [ZCAP_CAVEAT]: [] });
+		expect(documentActions({ allowedAction: ["Pool:enter"], actionCaveat: LISTED_ALONE }, [])).toEqual({ allowedAction: ["Pool:enter"], [ZCAP_CAVEAT]: [] });
+		expect(listedActions({ allowedAction: ["Pool:enter"] })).toEqual(["Pool:enter"]);
 	});
 
 	describe("a received document without allowedAction", () => {
@@ -352,19 +368,89 @@ describe("what a holder delegates to another key", () => {
 	const target = "https://pool.example";
 	const [POOL, ENTER_POOL] = ["Pool:*", "Pool:enter"];
 	const [VISITOR_ENDS, LIFEGUARD_ENDS, ASKED_EARLIER, ASKED_LATER] = ["2099-01-01T00:00:00Z", "2099-06-01T00:00:00Z", "2098-01-01T00:00:00Z", "2100-01-01T00:00:00Z"];
-	const lifeguard = { id: "urn:cap:lifeguard", invocationTarget: target, allowedAction: [POOL, readAction(Access.private)], expires: LIFEGUARD_ENDS };
-	const visitor = { id: "urn:cap:visitor", invocationTarget: target, allowedAction: [readAction(Access.public)], expires: VISITOR_ENDS };
+	const ROOT = `${ZCAP_ROOT_PREFIX}${encodeURIComponent(target)}`;
+	const lifeguard = { id: "urn:cap:lifeguard", parentCapability: ROOT, invocationTarget: target, allowedAction: [POOL, readAction(Access.private)], expires: LIFEGUARD_ENDS };
+	/** A delegation from `parent` that states `stated`, carrying its parent as zcap-LD embeds it. */
+	const under = (parent: TDelegation, stated: TStatedActions, id = "urn:cap:child") => ({
+		id,
+		parentCapability: String(parent.id),
+		invocationTarget: target,
+		expires: VISITOR_ENDS,
+		...documentActions(stated, []),
+		proof: { proofPurpose: DELEGATION_PURPOSE, capabilityChain: [ROOT, parent] },
+	});
+	const caveated = (action: string[]): TStatedActions["actionCaveat"] => [{ type: ACTION_CAVEAT, action: action.map((named) => ActionSchema.parse(named)) }];
+	const visitor = { id: "urn:cap:visitor", parentCapability: ROOT, invocationTarget: target, allowedAction: [readAction(Access.public)], expires: VISITOR_ENDS };
 
-	it("narrows the first delegation that allows every requested action, lists the parent's actions, and ends at the parent's expiry where that is earlier", () => {
-		expect(narrowing([visitor, lifeguard], { wanted: [ENTER_POOL, readAction(Access.public)], expires: ASKED_LATER, target, now: NOW })).toEqual({
-			parent: lifeguard,
-			allowedAction: lifeguard.allowedAction,
-			expires: LIFEGUARD_ENDS,
-		});
+	it("narrows the first delegation that allows every requested action, and the delegation holds the requested actions and nothing else its parent lists", () => {
+		const narrowed = narrowing([visitor, lifeguard], { wanted: [ENTER_POOL, readAction(Access.public)], expires: ASKED_LATER, target, now: NOW });
+		if (isWidening(narrowed)) throw new Error("the narrowing was refused");
+		expect(narrowed).toMatchObject({ parent: lifeguard, allowedAction: lifeguard.allowedAction, expires: LIFEGUARD_ENDS });
+		expect(narrowed.actionCaveat, "with a caveat of the requested actions, since the parent lists other actions that allow them").toEqual([
+			{ type: ACTION_CAVEAT, action: [ENTER_POOL, readAction(Access.public)] },
+		]);
+		expect(delegatedActions(under(lifeguard, narrowed))).toEqual([ENTER_POOL, readAction(Access.public)]);
 		expect(
 			narrowing([visitor], { wanted: [readAction(Access.public)], expires: ASKED_EARLIER, target, now: NOW }),
 			"and at the requested expiry where that is earlier",
 		).toMatchObject({ expires: ASKED_EARLIER });
+	});
+
+	it("lists the requested actions themselves, without a caveat, under a parent that restricts nothing, and holds an area's action it requested", () => {
+		const owner = { id: "urn:cap:owner", parentCapability: ROOT, invocationTarget: target, expires: LIFEGUARD_ENDS };
+		const narrowed = narrowing([owner], { wanted: [ENTER_POOL, readAction(Access.public)], expires: ASKED_EARLIER, target, now: NOW });
+		expect(narrowed).toMatchObject({ allowedAction: [ENTER_POOL, readAction(Access.public)], actionCaveat: LISTED_ALONE });
+		const whole = narrowing([lifeguard], { wanted: [POOL], expires: ASKED_EARLIER, target, now: NOW });
+		expect(whole, "and an action the parent lists is delegated whole without a caveat").toMatchObject({ allowedAction: [POOL], actionCaveat: LISTED_ALONE });
+	});
+
+	it("bounds what a delegation holds by each caveat of its chain, the narrower of two where one is within the other", () => {
+		const guard = under(lifeguard, { allowedAction: [POOL], actionCaveat: caveated([ENTER_POOL, "Pool:leave"]) }, "urn:cap:guard");
+		expect(delegatedActions(guard)).toEqual([ENTER_POOL, "Pool:leave"]);
+		expect(listedActions(guard), "and it lists what zcap-LD compares").toEqual([POOL]);
+		const inner = under(guard, { allowedAction: [POOL], actionCaveat: caveated([ENTER_POOL]) });
+		expect(delegatedActions(inner), "an inner caveat that is narrower bounds it").toEqual([ENTER_POOL]);
+		const wider = under(guard, { allowedAction: [POOL], actionCaveat: caveated([POOL]) });
+		expect(delegatedActions(wider), "and an inner caveat that is wider holds what the outer one allows").toEqual([ENTER_POOL, "Pool:leave"]);
+		const uncaveated = under(guard, { allowedAction: [POOL], actionCaveat: LISTED_ALONE });
+		expect(delegatedActions(uncaveated), "as a delegation that lists its own actions and states no caveat does").toEqual([ENTER_POOL, "Pool:leave"]);
+		expect(
+			delegatedActions(under(lifeguard, { allowedAction: [readAction(Access.private)], actionCaveat: caveated([readAction(Access.public)]) })),
+			"a read is bounded to a narrower level",
+		).toEqual([readAction(Access.public)]);
+		expect(actionUnder(inner, "Pool:leave", target, NOW), "so a holder invokes nothing for an action outside the caveat").toBeUndefined();
+		expect(actionUnder(inner, ENTER_POOL, target, NOW), "and invokes the action it lists for one within it").toBe(POOL);
+	});
+
+	it("refuses a caveat that names an action its capability doesn't list, a chain that holds no action, and a caveat that isn't a list of actions", () => {
+		const issueOf = (stated: TStatedActions, parent: TDelegation = lifeguard) => refusalOf(() => delegatedActions(under(parent, stated))).refused;
+		expect(issueOf({ allowedAction: [ENTER_POOL], actionCaveat: caveated([POOL]) })).toEqual({ cause: REFUSAL_CAUSE.invalid, field: ZCAP_CAVEAT, issue: ACTIONS_ISSUE.widens });
+		const guard = under(lifeguard, { allowedAction: [POOL], actionCaveat: caveated([ENTER_POOL]) }, "urn:cap:guard");
+		expect(issueOf({ allowedAction: [POOL], actionCaveat: caveated(["Pool:leave"]) }, guard)).toEqual({
+			cause: REFUSAL_CAUSE.invalid,
+			field: ZCAP_CAVEAT,
+			issue: ACTIONS_ISSUE.holdsNothing,
+		});
+		expect(refusalOf(() => delegatedActions({ ...guard, [ZCAP_CAVEAT]: [{ type: ACTION_CAVEAT, action: [] }] })).refused).toMatchObject({ field: ZCAP_CAVEAT, issue: "too_small" });
+		expect(refusalOf(() => delegatedActions({ ...guard, proof: undefined })).refused, "and a delegation that lists its actions and doesn't carry its parent").toMatchObject({
+			issue: "invalid_type",
+		});
+	});
+
+	it("names the action a delegation would give beyond its parent: one the parent doesn't list, one its caveat widens, or one the parent doesn't hold", () => {
+		const guard = under(lifeguard, { allowedAction: [POOL], actionCaveat: caveated([ENTER_POOL]) }, "urn:cap:guard");
+		expect(widenedAction({ allowedAction: [ENTER_POOL], actionCaveat: LISTED_ALONE }, guard), "zcap-LD compares the listed actions by their text").toBe(ENTER_POOL);
+		expect(widenedAction({ allowedAction: [POOL], actionCaveat: LISTED_ALONE }, guard), "a listed action isn't delegated onward without the caveat that bounds it").toBe(POOL);
+		expect(widenedAction({ allowedAction: [POOL], actionCaveat: caveated(["Pool:leave"]) }, guard)).toBe("Pool:leave");
+		expect(widenedAction({ allowedAction: [POOL], actionCaveat: caveated(["Gym:enter"]) }, guard), "a caveat names only what the delegation lists").toBe("Gym:enter");
+		expect(widenedAction({ allowedAction: [POOL], actionCaveat: caveated([ENTER_POOL]) }, guard)).toBeUndefined();
+		expect(widenedAction(statedActions(guard), lifeguard), "and a document's stated actions are read from it").toBeUndefined();
+	});
+
+	it("holds in common only what both of two lists of actions allow", () => {
+		expect(actionsWithin([EVERY_ACTION], [ENTER_POOL, readAction(Access.public)])).toEqual([ENTER_POOL, readAction(Access.public)]);
+		expect(actionsWithin([POOL, readAction(Access.private)], [ENTER_POOL, "Gym:enter", readAction(Access.opened)])).toEqual([ENTER_POOL, readAction(Access.opened)]);
+		expect(actionsWithin([ENTER_POOL], ["Pool:leave"])).toEqual([]);
 	});
 
 	it("refuses a delegation that would widen its parent, naming the action and its request as the remedy", () => {
@@ -375,7 +461,7 @@ describe("what a holder delegates to another key", () => {
 		expect(narrowing([], { wanted: [ENTER_POOL], expires: VISITOR_ENDS, target, now: NOW }), "and where the holder holds no delegation").toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.lacksAction, action: ENTER_POOL },
 		});
-		const swimmer = { id: "urn:cap:swimmer", invocationTarget: target, allowedAction: [ENTER_POOL], expires: VISITOR_ENDS };
+		const swimmer = { id: "urn:cap:swimmer", parentCapability: ROOT, invocationTarget: target, allowedAction: [ENTER_POOL], expires: VISITOR_ENDS };
 		expect(
 			narrowing([visitor, swimmer], { wanted: [readAction(Access.public), ENTER_POOL], expires: VISITOR_ENDS, target, now: NOW }),
 			"and where each action is held by another delegation, the first one the first delegation lacks",

@@ -4,7 +4,7 @@ import "fake-indexeddb/auto";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
+import { ZCAP_ROOT_PREFIX, ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { lacksActionCallRefused, RefusedCall, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
@@ -84,7 +84,13 @@ afterEach(() => {
 describe("the access of a pane that shows a record", () => {
 	const delegate = (...actions: string[]) => {
 		delegated = () => ({
-			delegations: actions.map((action) => ({ id: `urn:uuid:${action}`, invocationTarget: window.location.origin, allowedAction: [action], expires: "2099-01-01T00:00:00Z" })),
+			delegations: actions.map((action) => ({
+				id: `urn:uuid:${action}`,
+				parentCapability: `${ZCAP_ROOT_PREFIX}page`,
+				invocationTarget: window.location.origin,
+				allowedAction: [action],
+				expires: "2099-01-01T00:00:00Z",
+			})),
 		});
 	};
 	/** The methods the page called, and what the deployment returns of the page's delegations, or the failure of their read. */

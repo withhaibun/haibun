@@ -3,6 +3,7 @@ import { requestRemedy } from "../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "./refusal.js";
 import { admitOpening, callerAt, confinedCall, openingOutsideCaveatRefusal, runInCall } from "./capability-context.js";
 import {
+	CAVEAT_CLASS_OF,
 	CAVEAT_TYPE,
 	CAVEATED_ACTION,
 	CaveatsSchema,
@@ -10,6 +11,7 @@ import {
 	exercises,
 	HOLDER_KIND,
 	holderCaveat,
+	openingCaveatsOf,
 	provenByOf,
 	refusingCaveat,
 	type TCaveat,
@@ -150,6 +152,17 @@ describe("the kind of agent that holds a chain", () => {
 
 	it("reads a holder's caveat under every action, and refuses a person without the proof of an assertion", () => {
 		expect(exercises(["read"], CAVEAT_TYPE.holder)).toBe(true);
+		expect(exercises(["read"], CAVEAT_TYPE.action), "as a caveat of the actions a holder may take does").toBe(true);
+		const stated = {
+			caveat: [
+				{ type: CAVEAT_TYPE.action, action: ["read"] },
+				{ type: CAVEAT_TYPE.host, host: ["a.example"] },
+			],
+		};
+		expect(openingCaveatsOf(stated), "and it isn't a caveat of what a step opens, so a delegation doesn't restate it as one").toEqual([
+			{ type: CAVEAT_TYPE.host, host: ["a.example"] },
+		]);
+		expect(Object.keys(CAVEAT_CLASS_OF).sort(), "each type of caveat states its class").toEqual(Object.values(CAVEAT_TYPE).sort());
 		expect(CaveatsSchema.parse([PERSON])).toEqual([PERSON]);
 		expect(CaveatsSchema.safeParse({ type: CAVEAT_TYPE.holder, holder: HOLDER_KIND.person }).success, "a person stated without a proof").toBe(false);
 		expect(CaveatsSchema.safeParse({ type: CAVEAT_TYPE.holder, holder: "prov:Organization" }).success).toBe(false);

@@ -7,7 +7,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
-import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
+import { ZCAP_ROOT_PREFIX, ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { ShuActionColumn } from "./shu-action-column.js";
 import "./shu-ref-element.js";
@@ -87,7 +87,7 @@ describe("an action's view", () => {
 
 	it("links the delegation of an action this page holds", async () => {
 		await openReportingPage(async () => ({
-			delegations: [{ id: DELEGATION.id, allowedAction: [DELEGATE, readAction(Access.public)], expires: EXPIRES }],
+			delegations: [{ id: DELEGATION.id, parentCapability: `${ZCAP_ROOT_PREFIX}page`, allowedAction: [DELEGATE, readAction(Access.public)], expires: EXPIRES }],
 			records: { [DELEGATION.id]: { persistedAs: DELEGATION.persistedAs, accessLevel: Access.public } },
 		}));
 		const view = await opened(DELEGATE);
@@ -99,7 +99,7 @@ describe("an action's view", () => {
 		const view = await opened(DELEGATE);
 		const said = () => view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["action-column-holds"]))?.textContent;
 		expect(said()).toContain("doesn't hold");
-		await openReportingPage(async () => ({ delegations: [{ id: DELEGATION.id, allowedAction: [DELEGATE], expires: EXPIRES }] }));
+		await openReportingPage(async () => ({ delegations: [{ id: DELEGATION.id, parentCapability: `${ZCAP_ROOT_PREFIX}page`, allowedAction: [DELEGATE], expires: EXPIRES }] }));
 		await vi.waitFor(() => expect(said()).toContain("key holds"));
 	});
 });

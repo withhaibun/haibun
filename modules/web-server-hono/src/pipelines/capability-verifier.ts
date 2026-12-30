@@ -8,7 +8,7 @@ import type { MiddlewareHandler } from "hono";
 import { authorityRefusal, REFUSED_INVOCATION, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { sentByAnotherSite } from "@haibun/core/lib/request-context.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
-import { audienceFields, capabilityAllows, mayReadAt, readAction } from "@haibun/core/lib/domains/actions.js";
+import { actionsWithin, audienceFields, capabilityAllows, mayReadAt, readAction } from "@haibun/core/lib/domains/actions.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { getAuthority } from "@haibun/core/lib/domains/session-authority.js";
@@ -138,7 +138,10 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 	const signedRequest = { method, url, headers: signedHeadersOf(headers), ...(body === undefined ? {} : { body }) };
 	return {
 		signedRequest,
-		allowedAction: [...allowedWithoutDelegation, verdict.invoked],
+		// X-DECISION: zcap-LD has a holder invoke an action its capability lists, by its exact text, and the capability's held actions can be
+		// fewer: a request that invokes `Area:*` under a capability that holds one action of the area is allowed that action alone. The
+		// authority refused the request where the invoked action allows no held action (`statingActions`).
+		allowedAction: [...allowedWithoutDelegation, ...actionsWithin([verdict.invoked], verdict.allowedAction)],
 		held: [...allowedWithoutDelegation, ...verdict.allowedAction],
 		principal: verdict.principal,
 		restsOn: verdict.restsOn,

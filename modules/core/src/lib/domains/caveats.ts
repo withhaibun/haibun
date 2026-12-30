@@ -1,7 +1,8 @@
 /**
  * The caveats of a ZCAP-LD capability (review C2): what a step that binds, starts a process or connects out may open under a
- * capability, and the kind of agent that holds it. A caveat only narrows: a chain without one isn't attenuated, and each caveat in a
- * chain applies. A caveat of a type outside these four, or of a kind its capability's actions can't exercise, refuses the chain.
+ * capability, the kind of agent that holds it, and the actions its holder may take. A caveat only narrows: a chain without one isn't
+ * attenuated, and each caveat in a chain applies. A caveat of a type outside these, or of a kind its capability's actions can't exercise,
+ * refuses the chain. Each type states its class once (`CAVEAT_CLASS_OF`), which every reader of a caveat's kind reads.
  *
  * A call is a person's own only where every delegation of its chain states that its holder is a person, with the record of the verified
  * WebAuthn assertion that proves it (`provenBy`), and each such record verifies now for the key the delegation names. Only pairing a page
@@ -9,12 +10,28 @@
  * or a forwarding signer's, states that its holder is a software agent, and nothing beneath it states a person again.
  */
 import * as z from "zod";
+import { ACTION_CAVEAT, ActionCaveatSchema, ZCAP_CAVEAT } from "./actions.js";
 import { connectedHost, connectionOf } from "./egress.js";
 import { HAIBUN_NS, HAIBUN_PREFIX } from "./resource-identity.js";
 import { CAVEAT_TERMS, NAMESPACE, PROV_PERSON, PROV_SOFTWARE_AGENT } from "./vocabularies.js";
 
-export const CAVEAT_TYPE = { host: "HostCaveat", portRange: "PortRangeCaveat", executable: "ExecutableCaveat", holder: "HolderCaveat" } as const;
+export const CAVEAT_TYPE = { host: "HostCaveat", portRange: "PortRangeCaveat", executable: "ExecutableCaveat", holder: "HolderCaveat", action: ACTION_CAVEAT } as const;
 export type TCaveatType = (typeof CAVEAT_TYPE)[keyof typeof CAVEAT_TYPE];
+
+/** The classes of caveat: one that narrows what a step opens, which only the actions that open it exercise and which a delegation restates
+ *  from its parent; one that states the kind of agent that holds a capability; and one that states the actions a holder may take. The last
+ *  two bear on every action. */
+export const CAVEAT_CLASS = { opening: "opening", holder: "holder", action: "action" } as const;
+export type TCaveatClass = (typeof CAVEAT_CLASS)[keyof typeof CAVEAT_CLASS];
+
+/** The class of each type of caveat. */
+export const CAVEAT_CLASS_OF: Readonly<Record<TCaveatType, TCaveatClass>> = {
+	[CAVEAT_TYPE.host]: CAVEAT_CLASS.opening,
+	[CAVEAT_TYPE.portRange]: CAVEAT_CLASS.opening,
+	[CAVEAT_TYPE.executable]: CAVEAT_CLASS.opening,
+	[CAVEAT_TYPE.holder]: CAVEAT_CLASS.holder,
+	[CAVEAT_TYPE.action]: CAVEAT_CLASS.action,
+};
 
 /** The most a port is, which a port range's ends stay within. */
 const MOST_PORT = 65_535;
@@ -50,18 +67,15 @@ export type THolderStatement = typeof HOLDER_KIND.agent | TVerifiedUserPresence;
 export const holderCaveat = (holder: THolderStatement): THolderCaveat =>
 	holder === HOLDER_KIND.agent ? { type: CAVEAT_TYPE.holder, holder } : { type: CAVEAT_TYPE.holder, holder: HOLDER_KIND.person, provenBy: holder.provenBy };
 
-/** A caveat that narrows what a step opens: each but the holder's, which a call states as its caveats. */
+/** A caveat that narrows what a step opens, which a call states as its caveats. */
 export const OpeningCaveatSchema = z.discriminatedUnion("type", [HostCaveatSchema, PortRangeCaveatSchema, ExecutableCaveatSchema]);
 export type TOpeningCaveat = z.infer<typeof OpeningCaveatSchema>;
-export const CaveatSchema = z.discriminatedUnion("type", [HostCaveatSchema, PortRangeCaveatSchema, ExecutableCaveatSchema, HolderCaveatSchema]);
+export const CaveatSchema = z.discriminatedUnion("type", [HostCaveatSchema, PortRangeCaveatSchema, ExecutableCaveatSchema, HolderCaveatSchema, ActionCaveatSchema]);
 export type TCaveat = z.infer<typeof CaveatSchema>;
-/** Whether `caveat` narrows what a step opens, rather than stating its holder. */
-export const isOpeningCaveat = (caveat: TCaveat): caveat is TOpeningCaveat => caveat.type !== CAVEAT_TYPE.holder;
+/** Whether `caveat` narrows what a step opens, as its type's class states. */
+export const isOpeningCaveat = (caveat: TCaveat): caveat is TOpeningCaveat => CAVEAT_CLASS_OF[caveat.type] === CAVEAT_CLASS.opening;
 /** A capability's `caveat`: one caveat or a list of them, as JSON-LD states a property's values. */
 export const CaveatsSchema = z.union([CaveatSchema, z.array(CaveatSchema)]).transform((stated) => (Array.isArray(stated) ? stated : [stated]));
-
-/** The zcap property by which a capability states a caveat, a condition on its use beyond its actions, target and expiry. */
-export const ZCAP_CAVEAT = "caveat";
 
 /** The caveats of `capability` that narrow what a step opens, which a delegation from it restates, kept or narrowed: a child that leaves one
  *  out or widens it is refused when it is recorded. A capability that states no caveat, or one this module doesn't read, restates none. */
@@ -91,9 +105,11 @@ export const CAVEAT_KINDS_OF: Readonly<Record<TCaveatedAction, readonly TCaveatT
 };
 
 /** Whether a capability that allows `actions` can exercise a caveat of `type`: one of its actions is caveated by that kind. A
- *  capability that doesn't state its actions allows each, and a holder's caveat bears on every action. */
+ *  capability that doesn't state its actions allows each, and a caveat of a class other than an opening's bears on every action. */
 export const exercises = (actions: readonly string[] | undefined, type: TCaveatType): boolean =>
-	actions === undefined || type === CAVEAT_TYPE.holder || Object.entries(CAVEAT_KINDS_OF).some(([action, kinds]) => actions.includes(action) && kinds.includes(type));
+	actions === undefined ||
+	CAVEAT_CLASS_OF[type] !== CAVEAT_CLASS.opening ||
+	Object.entries(CAVEAT_KINDS_OF).some(([action, kinds]) => actions.includes(action) && kinds.includes(type));
 
 /** The URL of the JSON-LD context that maps the caveats' types and terms, which a signed capability states beside the ZCAP-LD context.
  *  A term a context doesn't map isn't signed, so without it a caveat couldn't be checked against its signature. */
@@ -113,6 +129,7 @@ export const CAVEAT_CONTEXT = {
 			"@id": CAVEAT_TERMS.HolderCaveat,
 			"@context": { "@protected": true, holder: { "@id": CAVEAT_TERMS.holder, "@type": "@id" }, provenBy: { "@id": CAVEAT_TERMS.provenBy, "@type": "@id" } },
 		},
+		[CAVEAT_TYPE.action]: { "@id": CAVEAT_TERMS.ActionCaveat, "@context": { "@protected": true, action: { "@id": CAVEAT_TERMS.action, "@container": "@set" } } },
 	},
 };
 

@@ -8,7 +8,7 @@ import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
+import { ZCAP_ROOT_PREFIX, READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
 import { artifactUrl, shownArtifact, shownOrReported } from "./artifact-controller.js";
 import { carryAnActuality, openReportingPage, reportingTo, setupShuTest, type TReportedToRun, type TShuTestHandle } from "../../test/setup.js";
 
@@ -18,7 +18,13 @@ const VIEW = "a view";
 /** Actuality's response to a read it allows. */
 const readable = () => new Response(new TextEncoder().encode("png"), { status: 200 });
 /** Actuality's delegation of READS_THE_RUNS_ARTIFACTS to the page's key. */
-const readingTheActuality = () => ({ id: "urn:uuid:reader", invocationTarget: location.origin, allowedAction: [READS_THE_RUNS_ARTIFACTS], expires: "2099-01-01T00:00:00Z" });
+const readingTheActuality = () => ({
+	id: "urn:uuid:reader",
+	parentCapability: `${ZCAP_ROOT_PREFIX}page`,
+	invocationTarget: location.origin,
+	allowedAction: [READS_THE_RUNS_ARTIFACTS],
+	expires: "2099-01-01T00:00:00Z",
+});
 
 describe("where a view shows an artifact of actuality", () => {
 	const fetched: Array<{ url: string; headers: Record<string, string> }> = [];

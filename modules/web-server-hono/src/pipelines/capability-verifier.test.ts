@@ -21,7 +21,7 @@ import {
 	STORE_CLOSING_REFUSAL,
 } from "./capability-verifier.js";
 import { StoreClosingError } from "@haibun/core/lib/domains/store-closing.js";
-import { readAction } from "@haibun/core/lib/domains/actions.js";
+import { readAction, widening } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { DELEGATIONS_READ_ACTION } from "@haibun/core/lib/domains/authority-types.js";
 import { REFUSED_INVOCATION, RELOAD, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
@@ -83,6 +83,18 @@ describe("what a request carries to a boundary", () => {
 		expect(carried.allowedAction, "the action the request invoked, and not another its delegation allows").toEqual([ACTION]);
 		expect(carried.held, "what the delegation the request proved allows, which bounds the call").toEqual([ACTION, "note.deny"]);
 		expect(carried.principal, "and who proved it, which is who acted").toBe(READER);
+	});
+
+	it("grants a request that invokes an action which allows others only the actions its chain holds of it, and refuses one whose chain holds none", async () => {
+		const carriedUnder = async (held: string[]) => {
+			const authority = new SessionAuthority(actualityClock());
+			authority.registerVerifier(stubVerifier({ verify: () => Promise.resolve({ ok: true, principal: READER, allowedAction: held, invoked: "note.*" }) }));
+			return await grantedCapabilityForRequest(signedRequest("note.*"), runtimeWith(authority), NOBODY);
+		};
+		expect((await carriedUnder([ACTION, "pool.enter"])).allowedAction, "zcap-LD has a holder invoke an action its capability lists, which can allow more than it holds").toEqual([
+			ACTION,
+		]);
+		expect(await carriedUnder(["pool.enter"])).toMatchObject({ allowedAction: [], cause: widening("note.*") });
 	});
 
 	it("stores of the signed request only the headers its signature covers, so a proxy's Authorization or a cookie isn't kept", async () => {

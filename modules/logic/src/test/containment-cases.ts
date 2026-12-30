@@ -20,7 +20,12 @@ export const GRAMMAR: [string[], string][] = [
 
 export const LATER = "2027-06-01T00:00:00.000Z";
 export const NOW = Date.parse("2027-01-01T00:00:00.000Z");
-const delegation = (more: Partial<TDelegation>): TDelegation => ({ invocationTarget: "https://a.example/lists", expires: LATER, ...more });
+const delegation = (more: Partial<TDelegation>): TDelegation => ({
+	parentCapability: `${ZCAP_ROOT_PREFIX}a`,
+	invocationTarget: "https://a.example/lists",
+	expires: LATER,
+	...more,
+});
 /** Delegations, the action and target each case requires at NOW, on which `actionUnder` and the containment rules return the same verdict. */
 export const UNDER: [TDelegation, string, string][] = [
 	[delegation({ allowedAction: ["Graph:read"] }), "Graph:read", "https://a.example/lists"],

@@ -34,8 +34,9 @@ import { SHU_APPS_METHOD } from "../../../domains/shu-apps.js";
 holdInvocationSigner(httpInvocationSigner);
 
 const SITE = "http://localhost:8123";
-const delegatedAll = { id: "urn:uuid:owner", invocationTarget: SITE, allowedAction: ["*"], expires: "2099-01-01T00:00:00Z" };
-const delegatedReading = { id: "urn:uuid:reader", invocationTarget: SITE, allowedAction: ["Read:private"], expires: "2099-01-01T00:00:00Z" };
+const ROOT = `${ZCAP_ROOT_PREFIX}${encodeURIComponent(SITE)}`;
+const delegatedAll = { id: "urn:uuid:owner", parentCapability: ROOT, invocationTarget: SITE, allowedAction: ["*"], expires: "2099-01-01T00:00:00Z" };
+const delegatedReading = { id: "urn:uuid:reader", parentCapability: ROOT, invocationTarget: SITE, allowedAction: ["Read:private"], expires: "2099-01-01T00:00:00Z" };
 
 /** Where the deployment records each delegation. */
 const records = { [delegatedReading.id]: { persistedAs: "Capability", accessLevel: "private" as const } };

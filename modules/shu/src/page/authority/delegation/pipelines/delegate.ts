@@ -1,15 +1,16 @@
 /**
  * Signs a delegation the page gives from one it holds, which states what a turn the page sends may do. zcap-LD narrows a
  * delegation by the exact actions its parent lists, so for each requested action the page delegates the action of its own
- * delegation that allows it, and a delegation it gives expires at or before its parent's expiry. It states that a software agent holds it,
+ * delegation that allows it, with a caveat of the requested actions where it holds less than it lists (`narrowing`), and a delegation it
+ * gives expires at or before its parent's expiry. It states that a software agent holds it,
  * since only a verified passkey assertion states a person, and restates each caveat of its parent. Its id is the one its record's identity gives.
  * The page also signs a delegation an instance doesn't sign, since the page's key controls its parent (a delegate remedy).
  */
-import { delegatedActions, documentActions, isWidening, narrowing, newProofNonce, type TDelegation } from "@haibun/core/lib/domains/actions.js";
+import { documentActions, isWidening, listedActions, narrowing, newProofNonce, type TDelegation } from "@haibun/core/lib/domains/actions.js";
 import { refusalError, CausedRefusal, type TDelegate, type TSign } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
 import { delegationIdOf, type TDelegated } from "@haibun/core/lib/records/derivations/delegation-id.js";
-import { HOLDER_KIND, holderCaveat, openingCaveatsOf, ZCAP_CAVEAT } from "@haibun/core/lib/domains/caveats.js";
+import { HOLDER_KIND, holderCaveat, openingCaveatsOf } from "@haibun/core/lib/domains/caveats.js";
 import { pageAuthority, pageAuthorityReady, pageSigner, type TAuthorityScope } from "../../pipelines/page-authority.js";
 import type { TSigningKey } from "../../ports.js";
 import type { TDelegationSigner } from "../ports.js";
@@ -39,16 +40,15 @@ export class PageDelegation {
 		// clock (`pageClock`, which reads a window), so the time a delegation is read at is the runtime's own `Date.now()`.
 		const narrowed = narrowing(authority.delegations, { ...to, now: Date.now() });
 		if (isWidening(narrowed)) throw refusalError(narrowed);
-		const { parent, allowedAction, expires } = narrowed;
+		const { parent, expires } = narrowed;
 		const delegation = {
 			controller: to.controller,
 			parentCapability: String(parent.id),
 			invocationTarget: String(parent.invocationTarget),
-			...documentActions(allowedAction),
 			expires,
-			[ZCAP_CAVEAT]: [...openingCaveatsOf(parent), holderCaveat(HOLDER_KIND.agent)],
+			...documentActions(narrowed, [...openingCaveatsOf(parent), holderCaveat(HOLDER_KIND.agent)]),
 		};
-		return await this.signedBy(key, parent, delegation, allowedAction);
+		return await this.signedBy(key, parent, delegation, narrowed.allowedAction);
 	}
 
 	/** Signs the delegation a delegate remedy states as a child of its parent with the page's key, as zcap-LD has a capability's controller sign
@@ -62,7 +62,7 @@ export class PageDelegation {
 				{ do: REMEDY.edit, field: CONTROLLER_FIELD },
 			);
 		const child = { ...delegation, parentCapability: parent.id };
-		return await this.signedBy(key, parent, child, delegatedActions(child));
+		return await this.signedBy(key, parent, child, listedActions(child));
 	}
 
 	/** Signs the credential a sign remedy states as an assertion of its issuer with the page's key, its proof stating the remedy's nonce. Refuses an issuer
@@ -85,7 +85,7 @@ export class PageDelegation {
 		return key;
 	}
 
-	/** Returns `delegation`, which allows `allowedAction`, signed by `key` as a child of `parent`, stating the id its record's identity gives from
+	/** Returns `delegation`, which lists `allowedAction`, signed by `key` as a child of `parent`, stating the id its record's identity gives from
 	 *  its terms, its signer and the nonce its proof states. */
 	private async signedBy(key: TSigningKey, parent: TDelegation, delegation: TDelegated, allowedAction: readonly string[]): Promise<Record<string, unknown>> {
 		const nonce = newProofNonce();

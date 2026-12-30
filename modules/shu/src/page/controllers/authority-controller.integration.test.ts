@@ -4,7 +4,7 @@
  */
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
-import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
+import { ZCAP_ROOT_PREFIX, ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
@@ -46,7 +46,17 @@ describe("what the page lacks to call a step", () => {
 		};
 		const { controller } = await openPageAuthority(undefined, []);
 		expect(await readings()).toEqual({ lacks: action, called: false, listed: false });
-		holdGiven({ id: "urn:uuid:given", controller, invocationTarget: window.location.origin, allowedAction: [action], expires: "2099-01-01T00:00:00Z" }, undefined);
+		holdGiven(
+			{
+				id: "urn:uuid:given",
+				controller,
+				parentCapability: `${ZCAP_ROOT_PREFIX}page`,
+				invocationTarget: window.location.origin,
+				allowedAction: [action],
+				expires: "2099-01-01T00:00:00Z",
+			},
+			undefined,
+		);
 		expect(await readings()).toEqual({ lacks: undefined, called: true, listed: true });
 	});
 });
