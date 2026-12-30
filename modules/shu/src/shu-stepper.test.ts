@@ -167,7 +167,7 @@ describe("the app a deployment serves", () => {
 		expect(embedded.headers["Content-Security-Policy"]).toMatch(new RegExp(`^frame-ancestors 'self' ${EMBEDDER}; script-src `));
 		expect(mayFrame(embedded.headers["Content-Security-Policy"] ?? null, EMBEDDER), "and reads that it may once the deployment names it").toBe(true);
 		expect(embedded.page, "and the page reads the origin to accept messages from").toContain(`"embedderOrigin":"${EMBEDDER}"`);
-		expect(new ShuStepper().options.EMBEDDER_ORIGIN.parse("an origin").parseError).toMatch(/isn't an origin/);
+		expect(new ShuStepper().options.EMBEDDER_ORIGIN.parse("an origin")).toMatchObject({ parseError: expect.stringMatching(/isn't an origin/) });
 		expect(getStepperOptionName(ShuStepper, "EMBEDDER_ORIGIN"), "a page that can't frame shu names the option").toBe(EMBEDDER_ORIGIN_OPTION);
 	});
 
@@ -181,7 +181,7 @@ describe("the app a deployment serves", () => {
 		await served.steps.serveShuApp.action({ path: "/spa" });
 		const serve = routes.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
 		expect(serve({ req: REQUEST, header: () => undefined, html: (body: string) => body })).toContain(`"pairingPage":"${pairingAddress("/passkey")}"`);
-		expect(served.options.PAIRING_PAGE.parse("passkey").parseError, "a path on this site").toMatch(/isn't a path/);
+		expect(served.options.PAIRING_PAGE.parse("passkey"), "a path on this site").toMatchObject({ parseError: expect.stringMatching(/isn't a path/) });
 	});
 
 	it("serves the page's bundle with an ETag, gzipped where the request accepts gzip, a 304 for an unchanged one, and a 404 for a file the build didn't write", async () => {

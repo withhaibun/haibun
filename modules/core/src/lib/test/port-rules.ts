@@ -5,7 +5,7 @@
  * functions that each take the same port.
  */
 import { posix } from "node:path";
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { lineOf, type TSources } from "./repository-files.js";
 
@@ -76,7 +76,9 @@ function namedMembers(name: ts.Node, source: ts.SourceFile, moduleOf: TModuleOf,
 	if (found === undefined || seen.has(found.node)) return [];
 	seen.add(found.node);
 	if (ts.isTypeAliasDeclaration(found.node)) return membersOf(found.node.type, found.source, moduleOf, seen);
-	const inherited = (found.node.heritageClauses ?? []).flatMap((clause) => clause.types.flatMap((each) => namedMembers(each.expression, found.source, moduleOf, seen)));
+	const inherited = (found.node.heritageClauses ?? []).flatMap((clause) =>
+		clause.types.flatMap((each) => namedMembers(ts.isTypeReferenceNode(each) ? each.typeName : each.expression, found.source, moduleOf, seen)),
+	);
 	return [...found.node.members.map((member) => ({ member, source: found.source })), ...inherited];
 }
 
@@ -102,15 +104,15 @@ function membersOf(type: ts.TypeNode, source: ts.SourceFile, moduleOf: TModuleOf
 	if (ts.isTypeLiteralNode(type)) return type.members.map((member) => ({ member, source }));
 	if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) return [];
 	const wrapped = wrappedBy(type);
-	if (wrapped !== undefined) return membersOf(wrapped.type, source, moduleOf, seen).filter(({ member }) => wrapped.keeps(member.name?.getText() ?? ""));
+	if (wrapped !== undefined) return membersOf(wrapped.type, source, moduleOf, seen).filter(({ member }) => wrapped.keeps(ts.getNameOfDeclaration(member)?.getText() ?? ""));
 	return namedMembers(type.typeName, source, moduleOf, seen);
 }
 
 /** Whether a member of an object type is an operation: a method, a call signature, or a property that holds a function. */
 const isOperation = ({ member, source }: TMember, moduleOf: TModuleOf): boolean =>
-	ts.isMethodSignature(member) ||
+	ts.isMethodSignatureDeclaration(member) ||
 	ts.isCallSignatureDeclaration(member) ||
-	(ts.isPropertySignature(member) && member.type !== undefined && isCallable(member.type, source, moduleOf, new Set()));
+	(ts.isPropertySignatureDeclaration(member) && member.type !== undefined && isCallable(member.type, source, moduleOf, new Set()));
 
 /** Whether a declared type holds an operation: it is a function type, or one of its members is an operation. */
 function holdsOperation({ node, source }: TTypeDeclaration, moduleOf: TModuleOf): boolean {

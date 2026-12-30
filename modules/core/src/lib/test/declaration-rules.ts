@@ -7,10 +7,11 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { isBuiltin } from "node:module";
-import { join, posix } from "node:path";
-import ts from "typescript";
+import { dirname, join, posix } from "node:path";
+import * as ts from "./typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { trackedFiles } from "./group-rules.js";
+import { lineOf } from "./repository-files.js";
 
 export const EMITS_FAILED_COMPILE = "writes declarations from a compile that failed, since it lacks noEmitOnError";
 export const DECLARES_ANY = "declares an exported schema with a field of type any";
@@ -25,21 +26,11 @@ const DECLARATION = /\.d\.ts$/;
 /** The name through which a declaration types a zod schema. */
 const ZOD = "z";
 
-/** The options a config states, through each config it extends. Throws where a config doesn't parse. */
-function optionsOf(repository: string, file: string): ts.CompilerOptions {
-	const refused = (diagnostic: ts.Diagnostic): never => {
-		throw new Error(`${file}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`);
-	};
-	const parsed = ts.getParsedCommandLineOfConfigFile(join(repository, file), {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: refused });
-	if (parsed === undefined) throw new Error(`${file} doesn't parse as a TypeScript config`);
-	return parsed.options;
-}
-
 /** Each tracked config that writes declarations for another project to read, a composite config that emits, and lacks `noEmitOnError`. */
 export function failedCompileConfigs(repository: string): TFound[] {
 	return trackedFiles(repository, CONFIG)
 		.filter((file) => {
-			const options = optionsOf(repository, file);
+			const { options } = ts.projectConfigOf(join(repository, file));
 			return options.composite === true && options.noEmit !== true && options.noEmitOnError !== true;
 		})
 		.map((file) => ({ file, finding: EMITS_FAILED_COMPILE }));
@@ -74,14 +65,14 @@ export function anyDeclarations(repository: string, roots: readonly string[], al
 	return roots.flatMap((root) =>
 		declarationsUnder(repository, root).flatMap((file) => {
 			const text = readFileSync(join(repository, file), "utf-8");
-			const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+			const source = ts.parseSource(file, text);
 			return source.statements.flatMap((statement): TFound[] => {
 				if (!ts.isVariableStatement(statement) || !statement.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)) return [];
 				return statement.declarationList.declarations.flatMap((declaration) => {
 					const { type } = declaration;
 					if (type === undefined || !namesZod(type) || !holdsAny(type)) return [];
 					const reason = allowed[file];
-					const line = source.getLineAndCharacterOfPosition(declaration.getStart()).line + 1;
+					const line = lineOf(declaration);
 					if (reason === undefined) return [{ file, finding: `${declaration.name.getText()} ${DECLARES_ANY}`, line }];
 					return commentOf(statement, text).includes(reason) ? [] : [{ file, finding: `${declaration.name.getText()} ${REASON_UNSTATED}`, line }];
 				});
@@ -90,26 +81,23 @@ export function anyDeclarations(repository: string, roots: readonly string[], al
 	);
 }
 
-/** How a project that depends on the packages resolves a module one of their declarations names. */
-const READER_OPTIONS: ts.CompilerOptions = { module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext };
-
 /** The extensions of a module's file that states no types. */
-const UNTYPED: ReadonlySet<string> = new Set([ts.Extension.Js, ts.Extension.Jsx, ts.Extension.Mjs, ts.Extension.Cjs]);
+const UNTYPED: ReadonlySet<string> = new Set([".js", ".jsx", ".mjs", ".cjs"]);
 
 /** Each module a declaration under `roots` names whose types its reader doesn't read, since the module doesn't resolve from the declaration, as
  *  the compiler writes one for an inferred type of a package whose `exports` doesn't state the path, or resolves to a file without types and
  *  isn't one that `untyped` names with its reason. The check of a project that skips its libraries' declarations reports neither. */
 export function unreadDeclarationModules(repository: string, roots: readonly string[], untyped: Readonly<Record<string, string>>): TFound[] {
-	const cache = ts.createModuleResolutionCache(repository, (path) => path, READER_OPTIONS);
+	const resolve = ts.nodeModuleResolver();
 	return roots.flatMap((root) =>
 		declarationsUnder(repository, root).flatMap((file) => {
-			const path = join(repository, file);
-			const text = readFileSync(path, "utf-8");
-			return ts.preProcessFile(text).importedFiles.flatMap(({ fileName, pos }): TFound[] => {
-				if (isBuiltin(fileName) || fileName in untyped) return [];
-				const { resolvedModule } = ts.resolveModuleName(fileName, path, READER_OPTIONS, ts.sys, cache, undefined, ts.ModuleKind.ESNext);
-				if (resolvedModule !== undefined && !UNTYPED.has(resolvedModule.extension)) return [];
-				return [{ file, finding: `${fileName} ${resolvedModule === undefined ? NAMES_UNRESOLVED : NAMES_UNTYPED}`, line: text.slice(0, pos).split("\n").length }];
+			const source = ts.parseSource(file, readFileSync(join(repository, file), "utf-8"));
+			const directory = dirname(join(repository, file));
+			return [...source.imports, ...source.moduleAugmentations].filter(ts.isStringLiteralLike).flatMap((named): TFound[] => {
+				if (isBuiltin(named.text) || named.text in untyped) return [];
+				const resolved = resolve(named.text, directory);
+				if (resolved !== undefined && !UNTYPED.has(resolved.extension)) return [];
+				return [{ file, finding: `${named.text} ${resolved === undefined ? NAMES_UNRESOLVED : NAMES_UNTYPED}`, line: lineOf(named) }];
 			});
 		}),
 	);

@@ -9,7 +9,7 @@ import { CALL_PRIMITIVES, type TCallPrimitive } from "../domains/capability-cont
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { filesUnder } from "./prose-rules.js";
 import { declaredKeys, unfollowedTarget } from "../mdld/derivations/link-resolution.js";
@@ -240,13 +240,7 @@ const ROUTE_MOUNT_METHODS = new Set(["addRoute", "addRouteIfAbsent", "addAll", "
 /** Strips parentheses and type assertions from `expr`. */
 function unwrap(expr: ts.Expression): ts.Expression {
 	let current = expr;
-	while (
-		ts.isParenthesizedExpression(current) ||
-		ts.isAsExpression(current) ||
-		ts.isTypeAssertionExpression(current) ||
-		ts.isSatisfiesExpression(current) ||
-		ts.isNonNullExpression(current)
-	)
+	while (ts.isParenthesizedExpression(current) || ts.isAsExpression(current) || ts.isTypeAssertion(current) || ts.isSatisfiesExpression(current) || ts.isNonNullExpression(current))
 		current = current.expression;
 	return current;
 }
@@ -280,7 +274,7 @@ export function callPrimitiveFindings(sources: TSources, allowed: TCallPrimitive
 	return [...sources].flatMap(([file, source]) => {
 		const found: TFound[] = [];
 		for (const node of nodesOf(source)) {
-			if (ts.isImportDeclaration(node) && isCallContext(node.moduleSpecifier) && node.importClause !== undefined && !node.importClause.isTypeOnly) {
+			if (ts.isImportDeclaration(node) && isCallContext(node.moduleSpecifier) && node.importClause !== undefined && !ts.isTypeOnlyClause(node.importClause)) {
 				const { name, namedBindings } = node.importClause;
 				if (name !== undefined || (namedBindings !== undefined && ts.isNamespaceImport(namedBindings)))
 					found.push({ file, finding: IMPORTS_CALL_CONTEXT_WHOLE, line: lineOf(node) });
@@ -463,7 +457,7 @@ export function processEnvFindings(sources: TSources, allowedReaders: readonly s
 			for (const node of nodesOf(source)) {
 				if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && PROCESS_MODULES.has(node.moduleSpecifier.text)) {
 					const clause = node.importClause;
-					if (clause !== undefined && !clause.isTypeOnly && clause.namedBindings !== undefined) {
+					if (clause !== undefined && !ts.isTypeOnlyClause(clause) && clause.namedBindings !== undefined) {
 						const importsNamespace = ts.isNamespaceImport(clause.namedBindings);
 						const importsEnv = ts.isNamedImports(clause.namedBindings) && clause.namedBindings.elements.some((el) => !el.isTypeOnly && (el.propertyName ?? el.name).text === "env");
 						if (importsNamespace || importsEnv) found.push({ file, finding: READS_PROCESS_ENV, line: lineOf(node) });

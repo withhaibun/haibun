@@ -6,7 +6,7 @@
  * A type import is read as allowed from any file, since a type isn't a value at run time. A member a surface refuses is refused on
  * any value in an importing file, since a parser reads a call's name without the type of its receiver.
  */
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { egress } from "../adapters/egress-gate.js";
 import { endpointFetch, statedFetch } from "../transport/adapters/endpoint-fetch.js";
 import type { TFindings, TFound } from "./baseline.js";
@@ -42,7 +42,7 @@ function surfaceOf(surfaces: TPackageSurfaces, specifier: string): { name: strin
 /** The value imports of a closed package an import declaration states, with its line: each named value, or the namespace. */
 function valueImports(node: ts.ImportDeclaration): { imported: string; line: number }[] {
 	const clause = node.importClause;
-	if (clause === undefined || clause.isTypeOnly) return [];
+	if (clause === undefined || ts.isTypeOnlyClause(clause)) return [];
 	const line = lineOf(node);
 	const bindings = clause.namedBindings;
 	const named = bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements.filter((element) => !element.isTypeOnly) : [];
@@ -130,9 +130,11 @@ function nameTaken(node: ts.Node): string | undefined {
 	if (ts.isElementAccessExpression(node)) return nameOf(node.argumentExpression);
 	if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
 		const name = node.propertyName ?? node.name;
-		return ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name) ? undefined : nameOf(name);
+		return name === undefined || ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name) ? undefined : nameOf(name);
 	}
-	return ts.isImportSpecifier(node) && !node.isTypeOnly && !node.parent.parent.isTypeOnly ? (node.propertyName ?? node.name).text : undefined;
+	return ts.isImportSpecifier(node) && !node.isTypeOnly && !(ts.isImportClause(node.parent.parent) && ts.isTypeOnlyClause(node.parent.parent))
+		? (node.propertyName ?? node.name).text
+		: undefined;
 }
 
 /** Each use in `sources` of a name that `owned` gives to other files. A parser reads a name without the type of its receiver, so an owned name is one that nothing else has. */
@@ -202,23 +204,24 @@ const ioModuleOf = (specifier: string): string | undefined => {
 const isGlobalReference = (node: ts.Identifier): boolean => {
 	const { parent } = node;
 	if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
-	if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isPropertyDeclaration(parent) || ts.isMethodDeclaration(parent)) && parent.name === node)
+	if ((ts.isPropertyAssignment(parent) || ts.isPropertySignatureDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isMethodDeclaration(parent)) && parent.name === node)
 		return false;
-	if ((ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isFunctionDeclaration(parent) || ts.isBindingElement(parent)) && parent.name === node) return false;
+	if ((ts.isVariableDeclaration(parent) || ts.isParameterDeclaration(parent) || ts.isFunctionDeclaration(parent) || ts.isBindingElement(parent)) && parent.name === node)
+		return false;
 	if (ts.isImportSpecifier(parent) || ts.isImportClause(parent) || ts.isExportSpecifier(parent) || ts.isTypeQueryNode(parent) || ts.isQualifiedName(parent)) return false;
 	return !isDeclaredAround(node);
 };
 
 /** Whether a binding declares `name`, by itself or within its pattern. */
 const declares = (binding: ts.BindingName, name: string): boolean =>
-	ts.isIdentifier(binding) ? binding.text === name : binding.elements.some((element) => ts.isBindingElement(element) && declares(element.name, name));
+	ts.isIdentifier(binding) ? binding.text === name : binding.elements.some((element) => ts.isBindingElement(element) && element.name !== undefined && declares(element.name, name));
 
 /** Whether a function's parameter, a variable or an import around `node` declares its name, so it reads that one and not the global. */
 function isDeclaredAround(node: ts.Identifier): boolean {
 	let around: ts.Node = node;
 	while (!ts.isSourceFile(around)) {
 		around = around.parent;
-		if (ts.isFunctionLike(around) && around.parameters.some(({ name }) => declares(name, node.text))) return true;
+		if (ts.isFunctionLike(around) && around.parameters.some((parameter) => ts.isParameterDeclaration(parameter) && declares(parameter.name, node.text))) return true;
 		if ((ts.isForOfStatement(around) || ts.isForInStatement(around) || ts.isForStatement(around)) && around.initializer !== undefined && declaresIn(around.initializer, node.text))
 			return true;
 		if (
@@ -254,7 +257,7 @@ export function ioPrimitiveFindings(sources: TSources): TFound[] {
 			}
 			if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)) {
 				const imported = ioModuleOf(node.moduleSpecifier.text);
-				const typeOnly = ts.isImportDeclaration(node) ? node.importClause?.isTypeOnly === true : node.isTypeOnly;
+				const typeOnly = ts.isImportDeclaration(node) ? node.importClause !== undefined && ts.isTypeOnlyClause(node.importClause) : node.isTypeOnly;
 				if (imported !== undefined && !typeOnly) use(imported, node);
 			}
 		}
@@ -320,7 +323,7 @@ export const STARTS_WITHOUT_ENV = "starts a program without stating its env";
  *  state `env`, in each source. */
 export function unstatedEnvFindings(sources: TSources): TFound[] {
 	const statesEnv = (options: ts.Expression): boolean =>
-		ts.isObjectLiteralExpression(options) && options.properties.some(({ name }) => name !== undefined && ts.isIdentifier(name) && name.text === "env");
+		ts.isObjectLiteralExpression(options) && options.properties.map(ts.getNameOfDeclaration).some((name) => name !== undefined && ts.isIdentifier(name) && name.text === "env");
 	return [...sources.entries()].flatMap(([file, source]) => {
 		const found: TFound[] = [];
 		const starters = new Set<string>();

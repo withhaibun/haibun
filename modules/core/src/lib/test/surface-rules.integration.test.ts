@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { gitEnv } from "../adapters/listed-files.js";
 import {
 	absenceCheckFindings,
@@ -67,7 +67,7 @@ describe("the rules over a repository's text", () => {
 			"src/writes.ts": `import { runUnrecorded, runWritingIn, runDelegatedWrites, readingAsStated } from "${CONTEXT}";`,
 			"src/boundary.ts": `import { callerAt, runInCall } from "${CONTEXT}"; runInCall(callerAt({ held, principal }), run);`,
 		};
-		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.parseSource(file, text)]));
 		const boundary = ["src/boundary.ts"];
 		const allowed: TCallPrimitives = {
 			runInCall: boundary,
@@ -120,7 +120,7 @@ describe("the rules over a repository's text", () => {
 			"src/reads.ts": `const { ${KIND}, agent } = attribution; const manual = call.${KIND} === "direct";`,
 			"src/lib/domains/capability-context.ts": `const ACTUALITY_CALL = { ${KIND}: "instance" };`,
 		};
-		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.parseSource(file, text)]));
 		expect(callerKindFindings(sources).map(({ file }) => file)).toEqual(["src/literal.ts", "src/quoted.ts", "src/shorthand.ts", "src/assigns.ts", "src/assigns.ts"]);
 		expect(new Set(callerKindFindings(sources).map(({ finding }) => finding))).toEqual(new Set([STATES_CALLER_KIND]));
 	});
@@ -134,7 +134,7 @@ describe("the rules over a repository's text", () => {
 			"src/domains/refusal-terms.ts": byHand,
 			"src/reads.test.ts": byHand,
 		};
-		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.parseSource(file, text)]));
 		expect(boundRefusalFindings(sources)).toEqual([{ file: "src/reads.ts", finding: BUILDS_BOUND_REFUSAL, line: 1 }]);
 	});
 
@@ -219,7 +219,7 @@ describe("the rules over a repository's text", () => {
 			"src/new-hono.ts": "const h = new Hono(); const h2 = new mod.Hono();",
 			"src/clean.ts": "const ok = 1;",
 		};
-		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.parseSource(file, text)]));
 		const findings = routeSurfaceFindings(sources, ["src/allowed.ts"]);
 		expect(new Set(findings.map(({ file }) => file))).toEqual(
 			new Set(["src/add-route.ts", "src/add-route-if-absent.ts", "src/add-all.ts", "src/add-rpc.ts", "src/static.ts", "src/use.ts", "src/app-access.ts", "src/new-hono.ts"]),
@@ -235,7 +235,7 @@ describe("the rules over a repository's text", () => {
 			"src/lib/domains/constructor-name.ts": "export const constructorName = (value: object): string => value.constructor.name;",
 			"src/says.ts": 'throw new Error("PageStepper needs a port");',
 		};
-		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.parseSource(file, text)]));
 		expect(stepperNameFindings(sources, new Set(["PageStepper", "OtherStepper"])).map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
 			`src/domains/stepper-names.ts: ${RESTATES_STEPPER}: OtherStepper`,
 			`src/second.ts: ${RESTATES_STEPPER}: PageStepper`,
@@ -251,7 +251,7 @@ describe("the rules over a repository's text", () => {
 			"src/whole.ts": 'import * as resources from "@haibun/core/lib/resources.js"; export const reads = resources.withinAccess(level, limit);',
 			"src/decides.ts": 'import { isReadable, readableBy } from "@haibun/core/lib/resources.js"; export const reads = isReadable(readableBy(bound, level), record, posted);',
 		};
-		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.parseSource(file, text)]));
 		expect(levelComparisonFindings(sources, ["src/listed.ts"]).map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
 			`src/named.ts: ${COMPARES_LEVELS}: levelsWithin`,
 			`src/whole.ts: ${COMPARES_LEVELS}: withinAccess`,
@@ -271,7 +271,7 @@ describe("the rules over a repository's text", () => {
 			"src/mutate-assign.ts": "process.env['X'] = '1'; process.env.X ??= '2';",
 			"src/mutate-reflect.ts": "Object.defineProperty(process.env, 'X', { value: '1' }); Reflect.set(process.env, 'Y', '2'); Reflect.deleteProperty(process.env, 'Z');",
 		};
-		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.parseSource(file, text)]));
 		const findings = processEnvFindings(sources, ["src/entry-read.ts", "src/entry-mutates.ts"]);
 		const byFile = (file: string) => findings.filter((f) => f.file === file).map((f) => f.finding);
 		expect(byFile("src/entry-read.ts")).toEqual([]);

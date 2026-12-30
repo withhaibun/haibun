@@ -26,7 +26,7 @@ repository or a directory tree, or runs for more than about a second. A unit tes
 runs one module's tests under it, and `npx vitest related --run <files>` the tests of every project that import the files changed. A module's own `test` script runs Vitest from the
 module's directory, without the root's projects and environment, so a test that reads them runs from the root.
 
-`npm run lint` runs Biome, `tsc -b` and ESLint. `npm run build` type-checks with the same `tsc -b`, and after a build `tsc -b` reads each
+`npm run lint` runs Biome, `tsc -b` and oxlint, whose type-aware rules `.oxlintrc.json` states. `npm run build` type-checks with the same `tsc -b`, and after a build `tsc -b` reads each
 project's build info and takes about a quarter of a second, as measured on 2026-11-30, so lint and build share one type-check. The root
 `tsconfig.json` references `modules` (whose `tsconfig.json` references each module), `e2e-tests` and `tsconfig.tests.json`, so `tsc -b`
 checks each of them in reference order.

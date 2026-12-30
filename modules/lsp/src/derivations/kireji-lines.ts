@@ -2,8 +2,9 @@
  * The step lines a kireji document writes: each line of a string a variable typed `TKirejiStep` or `TKirejiExport` holds,
  * or a value cast to `TKirejiStep`, holds. A line reads as its run reads it, with each escape of its string as the text the
  * escape states. An empty line and a line that starts with `#` aren't steps.
+ * X-DECISION: the language server parses through the module of core's test tooling, so one module reads TypeScript source.
  */
-import ts from "typescript";
+import * as ts from "@haibun/core/lib/test/typescript-source.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { KIREJI_TYPE_NAMES } from "../domains/lsp.js";
 
@@ -20,7 +21,7 @@ const WRITTEN = /\\(?:u\{[^}]*\}|u.{4}|x.{2}|\r\n|.)|./gs;
 type TStringNode = ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression;
 const isStringNode = (node: ts.Node): node is TStringNode => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node);
 
-const scanner = ts.createScanner(ts.ScriptTarget.Latest, false);
+const scanner = ts.createScanner(false);
 /** The text an escape states, such as a quote for `\"`. */
 function escapedText(written: string): string {
 	scanner.setText(`"${written}"`);
@@ -49,7 +50,7 @@ function valueLines(node: ts.Node, source: ts.SourceFile): TKirejiLine[] {
 
 /** The step lines of a kireji document, in the order it writes them. */
 export function kirejiLines(path: string, text: string): TKirejiLine[] {
-	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+	const source = ts.parseSource(path, text);
 	const found: TKirejiLine[] = [];
 	const visit = (node: ts.Node): void => {
 		// A variable typed `TKirejiStep[]` is an array type rather than a type reference, so its declaration isn't read.

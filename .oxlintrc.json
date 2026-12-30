@@ -1,0 +1,18 @@
+{
+	// The type-aware checks, which read types through TypeScript: a template literal's expression that isn't text, a number, a boolean or absent,
+	// such as a function, whose source the literal would hold; a promise that isn't awaited, returned or handled; and a condition its type settles.
+	// Biome reads everything else, with no type-aware rule, so its editor server doesn't hold the project's types.
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["typescript"],
+	"categories": { "correctness": "off" },
+	"options": { "typeAware": true, "reportUnusedDisableDirectives": "error" },
+	"ignorePatterns": ["**/node_modules/**", "**/build/**", "**/capture/**", "**/*.d.ts", "**/*.js", "**/*.mjs", "**/*.cjs"],
+	"rules": {
+		"typescript/no-floating-promises": "error",
+		"typescript/no-unnecessary-condition": ["error", { "allowConstantLoopConditions": true }],
+		"typescript/restrict-template-expressions": [
+			"error",
+			{ "allowNumber": true, "allowBoolean": true, "allowNullish": true, "allowAny": false, "allowRegExp": false, "allowNever": false, "allowArray": false }
+		]
+	}
+}

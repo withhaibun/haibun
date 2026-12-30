@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fast pre-commit gate: format check, incremental TypeScript compile, related unit tests, and scoped repository rules.
-# ESLint (`projectService: true`), integration tests, and full-repository rule scans stay in `npm run lint`, `npm test`,
+# oxlint, integration tests, and full-repository rule scans stay in `npm run lint`, `npm test`,
 # `npm run test:integration`, batch passes, and CI.
 # A commit that changes only markdown files checks those files with Biome and runs the rules suite scoped via RULE_FILES.
 # A staged package manifest, lockfile, vitest config, or tsconfig runs `npm run lint` and `npm test`.

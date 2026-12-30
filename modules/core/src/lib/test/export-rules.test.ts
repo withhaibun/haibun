@@ -1,10 +1,10 @@
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { describe, expect, it } from "vitest";
 import { UNNAMED_EXPORT, unnamedExportFindings } from "./export-rules.js";
 
 /** The findings of `files`, each file's source by its path, each as its file and what it found. */
 const findingsOf = (files: Record<string, string>): string[] => {
-	const sources = new Map(Object.entries(files).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+	const sources = new Map(Object.entries(files).map(([file, text]) => [file, ts.parseSource(file, text)]));
 	return unnamedExportFindings(sources, Object.keys(files)).map(({ file, finding, line }) => `${file}:${line} ${finding}`);
 };
 

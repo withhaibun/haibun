@@ -8,7 +8,7 @@
  * A module specifier, a literal type and the name of a type that `typeof` returns aren't such literals: the language states
  * each of them.
  */
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { COINED_IRI_ROOTS } from "../domains/vocabularies.js";
 import * as VOCABULARY from "../domains/vocabularies.js";
 import { LinkRelations } from "../domains/link-relations.js";
@@ -126,7 +126,7 @@ export const builtAddressFindings = (outputs: Readonly<Record<string, string>>):
 		new Map(
 			Object.entries(outputs)
 				.filter(([path]) => path.endsWith(".js"))
-				.map(([path, text]) => [path, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)]),
+				.map(([path, text]) => [path, ts.parseSource(path, text)]),
 		),
 	);
 

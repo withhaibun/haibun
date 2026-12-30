@@ -12,7 +12,7 @@
  * whose initializer is a constant expression, or a conditional whose two branches are constant expressions. `null` and `undefined`
  * aren't constant expressions, since each states the absence.
  */
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { constInitializers, lineOf, nodesOf, unwrapped, type TSources } from "./repository-files.js";
 import type { AStepper, IHasOptions } from "../steps/domains/stepper.js";

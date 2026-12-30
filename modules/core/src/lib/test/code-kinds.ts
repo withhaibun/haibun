@@ -6,7 +6,7 @@
  * and its imports aren't read.
  */
 import { posix } from "node:path";
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { importsOf, lineOf, nodesOf, RELATIVE, resolvedSource, type TPackages, type TSources } from "./repository-files.js";
 
@@ -127,7 +127,7 @@ function boundNames(source: ts.SourceFile): Set<string> {
 	const bound = new Set<string>();
 	for (const node of nodesOf(source)) {
 		const declared =
-			ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)
+			ts.isVariableDeclaration(node) || ts.isParameterDeclaration(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)
 				? node.name
 				: ts.isImportSpecifier(node) || ts.isImportClause(node) || ts.isNamespaceImport(node)
 					? node.name
@@ -142,8 +142,8 @@ const NAMED_MEMBER: readonly ((node: ts.Node) => boolean)[] = [
 	ts.isPropertyAssignment,
 	ts.isMethodDeclaration,
 	ts.isPropertyDeclaration,
-	ts.isPropertySignature,
-	ts.isMethodSignature,
+	ts.isPropertySignatureDeclaration,
+	ts.isMethodSignatureDeclaration,
 	ts.isGetAccessorDeclaration,
 	ts.isSetAccessorDeclaration,
 	ts.isEnumMember,
@@ -232,7 +232,7 @@ export function adapterAssertionFindings(sources: TSources): TFound[] {
 		const found: TFound[] = [];
 		for (const node of nodesOf(source)) {
 			// `x as unknown as T` is one assertion: the outer one is counted.
-			const asserted = (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) && !ts.isAsExpression(node.parent);
+			const asserted = (ts.isAsExpression(node) || ts.isTypeAssertion(node)) && !ts.isAsExpression(node.parent);
 			if (asserted && !(ts.isTypeReferenceNode(node.type) && node.type.typeName.getText(source) === "const")) found.push({ file, finding: ASSERTS_A_TYPE, line: lineOf(node) });
 		}
 		return found;
@@ -314,7 +314,12 @@ export function testTierFindings(tests: TSources): TFound[] {
 		!TEST_FILE.test(file) || INTEGRATION_TEST.test(file)
 			? []
 			: source.statements.flatMap((statement): TFound[] => {
-					if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.importClause?.isTypeOnly === true) return [];
+					if (
+						!ts.isImportDeclaration(statement) ||
+						!ts.isStringLiteral(statement.moduleSpecifier) ||
+						(statement.importClause !== undefined && ts.isTypeOnlyClause(statement.importClause))
+					)
+						return [];
 					const { text } = statement.moduleSpecifier;
 					const bindings = statement.importClause?.namedBindings;
 					const names = bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements.filter(({ isTypeOnly }) => !isTypeOnly) : [];

@@ -3,7 +3,7 @@
  * live reads (`page/adapters/live-reads.ts`), so the pages that follow a site don't slow the steps that write to it. The scan reads each function
  * a subscription to the stream is given, and each function of the same file it calls, for a call that reads.
  */
-import ts from "typescript";
+import * as ts from "@haibun/core/lib/test/typescript-source.js";
 import type { TFound } from "@haibun/core/lib/test/baseline.js";
 import { lineOf, nodesOf, parsedSource } from "@haibun/core/lib/test/repository-files.js";
 

@@ -1,9 +1,9 @@
 /** Each module builds with the shared settings, and references the modules its code imports, so `tsc -b` builds them first; each
  *  module's test script depends on the scripts of the modules its code and tests import, so a change reruns each module it reaches;
  *  and every tracked TypeScript file is in one of the projects `npm run compile` builds, so lint reads each file of the repository. */
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import ts from "typescript";
+import * as ts from "@haibun/core/lib/test/typescript-source.js";
 import { describe, expect, it } from "vitest";
 import { trackedFiles } from "@haibun/core/lib/test/group-rules.js";
 
@@ -17,10 +17,15 @@ const BUILT = ["src", "scripts"];
 /** The code a module's build leaves out, as the shared settings exclude it: its tests and test fakes. */
 const UNBUILT = /\.test\.tsx?$|\.test-fake\.ts$/;
 
+/** A config's own value, as its file states it. */
+function configOf(file: string): { extends?: string; exclude?: string[]; references?: { path: string }[] } {
+	return ts.jsonOf(file, readFileSync(join(REPOSITORY, file), "utf8")) as ReturnType<typeof configOf>;
+}
+
 /** Each module's tsconfig, read as TypeScript reads it, which allows comments. */
 const tsconfigs = readdirSync(join(REPOSITORY, MODULES), { withFileTypes: true })
 	.filter((entry) => entry.isDirectory() && readdirSync(join(REPOSITORY, MODULES, entry.name)).includes("tsconfig.json"))
-	.map((entry) => ({ module: entry.name, config: ts.readConfigFile(join(REPOSITORY, MODULES, entry.name, "tsconfig.json"), ts.sys.readFile).config }));
+	.map((entry) => ({ module: entry.name, config: configOf(join(MODULES, entry.name, "tsconfig.json")) }));
 
 /** The other modules a module imports, by their folder: from its built code, or, with `withTests`, from all its code and tests. */
 const importedModules = (module: string, withTests = false): string[] => {
@@ -68,23 +73,16 @@ describe("each module's test script", () => {
 
 /** Each project `npm run compile` builds, with the files each holds: the root manifest's references, walked as `tsc -b` walks them. */
 const compiledProjects = (): { project: string; files: string[] }[] => {
-	const host = {
-		...ts.sys,
-		onUnRecoverableConfigFileDiagnostic: (diagnostic: ts.Diagnostic) => {
-			throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, " "));
-		},
-	};
 	const seen = new Map<string, { project: string; files: string[] }>();
 	const pending = ["tsconfig.json", "tsconfig.tests.json"];
 	while (pending.length > 0) {
 		const config = String(pending.pop());
 		if (seen.has(config)) continue;
-		const parsed = ts.getParsedCommandLineOfConfigFile(join(REPOSITORY, config), {}, host);
-		if (parsed === undefined) continue;
+		const parsed = ts.projectConfigOf(join(REPOSITORY, config));
 		seen.set(config, { project: config, files: parsed.fileNames.map((file) => relative(REPOSITORY, file)) });
 		for (const reference of parsed.projectReferences ?? []) {
 			const target = resolve(dirname(join(REPOSITORY, config)), reference.path);
-			pending.push(relative(REPOSITORY, ts.sys.directoryExists(target) ? join(target, "tsconfig.json") : target));
+			pending.push(relative(REPOSITORY, statSync(target).isDirectory() ? join(target, "tsconfig.json") : target));
 		}
 	}
 	return [...seen.values()];

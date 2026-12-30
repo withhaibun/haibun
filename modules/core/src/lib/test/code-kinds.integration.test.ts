@@ -1,4 +1,4 @@
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -240,8 +240,7 @@ describe("the imports of a module private to an adapter", () => {
 });
 
 describe("a timer wait in a test", () => {
-	const waitsIn = (text: string) =>
-		testTimerWaitFindings(new Map([["src/a.test.ts", ts.createSourceFile("src/a.test.ts", text, ts.ScriptTarget.Latest, true)]])).map(({ line }) => line);
+	const waitsIn = (text: string) => testTimerWaitFindings(new Map([["src/a.test.ts", ts.parseSource("src/a.test.ts", text)]])).map(({ line }) => line);
 
 	it("is a setTimeout with a delay, and not one that yields a turn of the event loop", () => {
 		expect(waitsIn("await new Promise((r) => setTimeout(r, 50));\nawait new Promise((r) => setTimeout(r, 0));\nsetTimeout(done);\n")).toEqual([1]);

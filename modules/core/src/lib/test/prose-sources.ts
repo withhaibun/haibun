@@ -7,7 +7,7 @@
  */
 import { waypointDeclared } from "../steps/pipelines/statement-asts.js";
 import { basename, extname } from "node:path";
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { PROSE_FEATURE_HEADING, WAYFARE_HEADING_LINE } from "../domains/feature-headings.js";
 import { nodesOf } from "./repository-files.js";
 
@@ -22,13 +22,8 @@ const MARKDOWN_EXTENSION = ".md";
 const FEATURE_EXTENSION = ".feature";
 const SHELL_EXTENSION = ".sh";
 const CONFIGURATION_FILE = "config.json";
-const SCRIPT_KINDS = new Map<string, ts.ScriptKind>([
-	[".ts", ts.ScriptKind.TS],
-	[".tsx", ts.ScriptKind.TSX],
-	[".js", ts.ScriptKind.JS],
-	[".mjs", ts.ScriptKind.JS],
-	[".cjs", ts.ScriptKind.JS],
-]);
+/** The extensions of a script, each of which states its syntax to the parse. */
+const SCRIPT_FILES: ReadonlySet<string> = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs"]);
 const FEATURE_SUFFIX = ".feature.ts";
 /** A unit test, or a fake that tests share: a string there is data, but for the positions `proseInTest` names. */
 const TEST_FILE = /\.test(?:-fake)?\.[cm]?[jt]sx?$/;
@@ -147,14 +142,14 @@ type TStringNode = ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.Temp
 /** What one walk of a source reads: its comments in source order, its strings in source order, and the facts that classify a string's position. */
 type TSourceRead = { comments: ts.CommentRange[]; strings: TStringNode[]; facts: TSourceFacts };
 /** A declaration of a function, whose parameters a call names by position. */
-type THelperDeclaration = ts.SignatureDeclarationBase & { body?: ts.Node };
+type THelperDeclaration = ts.SignatureDeclaration & { body?: ts.Node };
 type TLiteralPiece = ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateHead | ts.TemplateMiddle | ts.TemplateTail;
 type TArgument = { call: ts.CallExpression | ts.NewExpression; index: number };
 
 /** True for a file whose prose the rules read. */
 export function isProseFile(path: string): boolean {
 	const extension = extname(path);
-	return SCRIPT_KINDS.has(extension) || [MARKDOWN_EXTENSION, FEATURE_EXTENSION, SHELL_EXTENSION].includes(extension) || basename(path) === CONFIGURATION_FILE;
+	return SCRIPT_FILES.has(extension) || [MARKDOWN_EXTENSION, FEATURE_EXTENSION, SHELL_EXTENSION].includes(extension) || basename(path) === CONFIGURATION_FILE;
 }
 
 /** The blocks of prose a file holds. */
@@ -164,9 +159,8 @@ export function proseBlocks(path: string, text: string): TProseBlock[] {
 	if (extension === FEATURE_EXTENSION) return featureFileBlocks(text);
 	if (extension === SHELL_EXTENSION) return shellBlocks(text);
 	if (basename(path) === CONFIGURATION_FILE) return configurationBlocks(path, text);
-	const scriptKind = SCRIPT_KINDS.get(extension);
-	if (scriptKind === undefined) throw new Error(`${path} isn't a file whose prose the rules read: a script, Markdown, a feature, a shell script or ${CONFIGURATION_FILE}`);
-	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKind);
+	if (!SCRIPT_FILES.has(extension)) throw new Error(`${path} isn't a file whose prose the rules read: a script, Markdown, a feature, a shell script or ${CONFIGURATION_FILE}`);
+	const source = ts.parseSource(path, text);
 	const read = readSource(source, path);
 	return [...commentBlocks(source, read.comments), ...stringBlocks(source, read)];
 }
@@ -219,7 +213,7 @@ function shellBlocks(text: string): TProseBlock[] {
 
 /** The `description` strings of a test group's configuration. */
 function configurationBlocks(path: string, text: string): TProseBlock[] {
-	const source = ts.parseJsonText(path, text);
+	const source = ts.parseSource(path, text);
 	const blocks: TProseBlock[] = [];
 	for (const node of nodesOf(source)) {
 		if (ts.isPropertyAssignment(node) && propertyName(node.name) === DESCRIPTION_PROPERTY && ts.isStringLiteral(node.initializer)) {
@@ -244,7 +238,7 @@ function readSource(source: ts.SourceFile, path: string): TSourceRead {
 	const roots: ts.Node[] = [];
 	const helperDeclarations = new Map<string, THelperDeclaration>();
 	const messageNames = new Map<ts.Node, Set<string>>();
-	const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, text);
+	const scanner = ts.createScanner(true, ts.LanguageVariant.Standard, text);
 	// The walk reads positions in source order, so a position equal to the last one read holds the same comments.
 	let lastRead: number | undefined;
 	const readCommentsAt = (at: number): void => {
@@ -259,7 +253,7 @@ function readSource(source: ts.SourceFile, path: string): TSourceRead {
 			const end = scanner.getTokenEnd();
 			if (end <= to) readCommentsAt(at);
 			at = end;
-			if (token === ts.SyntaxKind.EndOfFileToken) return;
+			if (token === ts.SyntaxKind.EndOfFile) return;
 		}
 	};
 	const visit = (node: ts.Node): void => {
@@ -666,7 +660,11 @@ function kirejiSteps(node: ts.Node): ts.Node[] {
 
 /** The feature text of an object literal that holds a feature's `path` and `content`: its content. */
 function featureContent(node: ts.ObjectLiteralExpression): ts.Node | undefined {
-	const named = (name: string) => node.properties.find((property) => property.name !== undefined && propertyName(property.name) === name);
+	const named = (name: string) =>
+		node.properties.find((property) => {
+			const stated = ts.getNameOfDeclaration(property);
+			return stated !== undefined && propertyName(stated) === name;
+		});
 	const content = named(FEATURE_CONTENT_PROPERTY);
 	if (named(FEATURE_PATH_PROPERTY) === undefined || content === undefined) return undefined;
 	if (ts.isPropertyAssignment(content)) return content.initializer;
@@ -690,7 +688,7 @@ function featureTextFrom(roots: readonly ts.Node[], declared: ReadonlyMap<string
 				collect(initializer);
 			}
 		} else if (ts.isShorthandPropertyAssignment(node)) {
-			if (node.name.text === FEATURE_CONTENT_PROPERTY) collect(node.name);
+			if (propertyName(node.name) === FEATURE_CONTENT_PROPERTY) collect(node.name);
 		} else if (ts.isPropertyAssignment(node)) {
 			if (propertyName(node.name) === FEATURE_CONTENT_PROPERTY) collect(node.initializer);
 		} else if (!isMessageCall(node) && !ts.isThrowStatement(node)) ts.forEachChild(node, collect);

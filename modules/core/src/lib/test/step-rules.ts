@@ -19,7 +19,7 @@ import { STATEMENT_BINDING_PATTERN, VALUE_BINDING_PATTERN } from "../steps/domai
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { itemAt } from "../domains/item-at.js";
 import { builtFileOf } from "../adapters/dependency-state.js";
 import { gitEnv } from "../adapters/listed-files.js";
@@ -221,7 +221,7 @@ function statedInKireji(source: ts.SourceFile): TStated {
 		else if (ts.isTemplateExpression(node)) lines.push(...[node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(SUBSTITUTED).split("\n"));
 		else if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer && ts.isCallExpression(node.initializer)) {
 			if (node.initializer.expression.getText(source) === WITH_ACTION)
-				for (const element of node.name.elements) keys.set(element.name.getText(source), (element.propertyName ?? element.name).getText(source));
+				for (const { name, propertyName } of node.name.elements) if (name !== undefined) keys.set(name.getText(source), (propertyName ?? name).getText(source));
 		} else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
 			const key = keys.get(node.expression.text);
 			if (key !== undefined) calls.push(key);
@@ -247,7 +247,7 @@ function statedIn(files: readonly TFileText[]): TStated {
 					.filter(Boolean),
 				calls: [],
 			};
-		return statedInKireji(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true));
+		return statedInKireji(ts.parseSource(file, text));
 	});
 	return { lines: stated.flatMap((s) => s.lines), calls: stated.flatMap((s) => s.calls) };
 }

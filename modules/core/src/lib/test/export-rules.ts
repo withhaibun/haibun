@@ -3,7 +3,7 @@
  * repositories built on a library read its exports, so a repository reads its own exports and those of each repository it builds on together.
  */
 import { join, relative } from "node:path";
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { listedFiles } from "../adapters/listed-files.js";
 import type { TFound } from "./baseline.js";
 import type { TStepperRoots } from "./built-declarations.js";
@@ -21,7 +21,7 @@ function exportedNames(source: ts.SourceFile): ts.Identifier[] {
 		const modifiers = ts.canHaveModifiers(statement) ? (ts.getModifiers(statement) ?? []).map(({ kind }) => kind) : [];
 		if (!modifiers.includes(ts.SyntaxKind.ExportKeyword) || modifiers.includes(ts.SyntaxKind.DefaultKeyword)) return [];
 		if (ts.isVariableStatement(statement)) return statement.declarationList.declarations.map(({ name }) => name).filter(ts.isIdentifier);
-		const name = ts.getNameOfDeclaration(statement as ts.DeclarationStatement);
+		const name = ts.getNameOfDeclaration(statement as ts.Node as ts.Declaration);
 		return name !== undefined && ts.isIdentifier(name) ? [name] : [];
 	});
 }

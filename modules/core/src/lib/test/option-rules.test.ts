@@ -1,4 +1,4 @@
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps } from "../steps/domains/stepper.js";
 import { stringOrError } from "../domains/util.js";
@@ -18,7 +18,7 @@ const FILE = "source.ts";
 
 /** The lines of a source file at which it states a fallback for a value getStepperOption reads. */
 const fallbackLines = (source: string): (number | undefined)[] =>
-	optionFallbackFindings(new Map([[FILE, ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true)]])).map(({ finding, line }) => {
+	optionFallbackFindings(new Map([[FILE, ts.parseSource(FILE, source)]])).map(({ finding, line }) => {
 		expect(finding).toBe(OPTION_FALLBACK);
 		return line;
 	});

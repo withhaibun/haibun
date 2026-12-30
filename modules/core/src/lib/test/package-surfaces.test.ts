@@ -1,4 +1,4 @@
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { describe, expect, it } from "vitest";
 import {
 	exitFindings,
@@ -42,13 +42,12 @@ const SURFACES: TPackageSurfaces = {
 };
 
 /** The findings of one file of `source` at `path`, each as its finding's text. */
-const findingsOf = (path: string, source: string): string[] =>
-	packageSurfaceFindings(new Map([[path, ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)]]), SURFACES).map(({ finding }) => finding);
+const findingsOf = (path: string, source: string): string[] => packageSurfaceFindings(new Map([[path, ts.parseSource(path, source)]]), SURFACES).map(({ finding }) => finding);
 
 describe("a name that files own", () => {
 	const why = "which makes a private key";
 	const usedIn = (path: string, source: string) =>
-		ownedNameFindings(new Map([[path, ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)]]), privateKeysMadeIn([ADAPTER], why)).map(({ finding }) => finding);
+		ownedNameFindings(new Map([[path, ts.parseSource(path, source)]]), privateKeysMadeIn([ADAPTER], why)).map(({ finding }) => finding);
 
 	it.each([
 		"await crypto.subtle.generateKey(P256, true, []);",
@@ -126,7 +125,7 @@ describe("a file that opens a connection through an exit", () => {
 });
 
 /** The sources of `texts`, by file. */
-const sourcesOf = (texts: Record<string, string>) => new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+const sourcesOf = (texts: Record<string, string>) => new Map(Object.entries(texts).map(([file, text]) => [file, ts.parseSource(file, text)]));
 
 describe("a use of an I/O primitive", () => {
 	/** Each use of an I/O primitive in the files `texts` holds, as `file:line finding`. */
@@ -173,8 +172,7 @@ describe("a use of an I/O primitive", () => {
 });
 
 describe("a program a source starts", () => {
-	const startedIn = (text: string): string[] =>
-		unstatedEnvFindings(new Map([[PIPELINE, ts.createSourceFile(PIPELINE, text, ts.ScriptTarget.Latest, true)]])).map(({ finding, line }) => `${line}: ${finding}`);
+	const startedIn = (text: string): string[] => unstatedEnvFindings(new Map([[PIPELINE, ts.parseSource(PIPELINE, text)]])).map(({ finding, line }) => `${line}: ${finding}`);
 
 	it("is found where the call that starts it doesn't state its env, by the name the file gives the function", () => {
 		const text =
@@ -190,8 +188,7 @@ describe("a program a source starts", () => {
 });
 
 describe("a command a shell reads", () => {
-	const shellIn = (text: string): string[] =>
-		shellCommandFindings(new Map([[PIPELINE, ts.createSourceFile(PIPELINE, text, ts.ScriptTarget.Latest, true)]])).map(({ finding, line }) => `${line}: ${finding}`);
+	const shellIn = (text: string): string[] => shellCommandFindings(new Map([[PIPELINE, ts.parseSource(PIPELINE, text)]])).map(({ finding, line }) => `${line}: ${finding}`);
 
 	it("is found where a file imports exec or execSync, or states shell: true", () => {
 		const text = 'import { exec, execSync as run, spawn } from "node:child_process";\nspawn(command, { shell: true });\n';

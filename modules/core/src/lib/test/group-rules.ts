@@ -7,7 +7,7 @@
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import * as z from "zod";
 import { itemAt } from "../domains/item-at.js";
@@ -103,14 +103,8 @@ export function linksAndParentPaths(repository: string): TFound[] {
 	return [...links, ...configs, ...scripts, ...imports, ...pathsOutOfRepository(repository)];
 }
 
-/** A tracked JSON file's value, read as TypeScript reads a tsconfig, which allows comments. Throws where it doesn't parse. */
-function jsonOf(repository: string, file: string): unknown {
-	const errors: ts.Diagnostic[] = [];
-	const value: unknown = ts.convertToObject(ts.parseJsonText(file, readFileSync(join(repository, file), "utf-8")), errors);
-	const [error] = errors;
-	if (error !== undefined) throw new Error(`${file} doesn't parse as JSON: ${ts.flattenDiagnosticMessageText(error.messageText, " ")}. Correct it.`);
-	return value;
-}
+/** A tracked JSON file's value. */
+const jsonOf = (repository: string, file: string): unknown => ts.jsonOf(file, readFileSync(join(repository, file), "utf-8"));
 
 /** Whether a path from the repository root passes through a symbolic link, which names a place outside the repository. */
 const throughLink = (repository: string, at: string): boolean =>

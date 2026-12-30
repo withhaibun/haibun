@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { listedFiles } from "../adapters/listed-files.js";
 import * as z from "zod";
 
@@ -70,8 +70,7 @@ export function workspacePackages(repository: string, modules: string): TPackage
 
 /** A source file of the repository parsed, by its path from the repository root. */
 export function parsedSource(repository: string, path: string): ts.SourceFile {
-	const kind = path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-	return ts.createSourceFile(path, readFileSync(join(repository, path), "utf-8"), ts.ScriptTarget.Latest, true, kind);
+	return ts.parseSource(path, readFileSync(join(repository, path), "utf-8"));
 }
 
 /** Source files parsed once, each by its path from the repository root. Each code check reads the same parse. */
@@ -162,7 +161,7 @@ export function resolvedSource(repository: string, importer: string, specifier: 
 
 /** The expression an expression stands for, through parentheses, non-null assertions and type assertions. */
 export const unwrapped = (node: ts.Expression): ts.Expression =>
-	ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node) || ts.isTypeAssertionExpression(node)
+	ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node) || ts.isTypeAssertion(node)
 		? unwrapped(node.expression)
 		: node;
 
@@ -177,7 +176,8 @@ export function importsOf(source: ts.SourceFile): TImport[] {
 			const clause = node.importClause;
 			const bindings = clause?.namedBindings;
 			const typeOnly =
-				clause !== undefined && (clause.isTypeOnly || (clause.name === undefined && bindings !== undefined && ts.isNamedImports(bindings) && namedTypeOnly(bindings.elements)));
+				clause !== undefined &&
+				(ts.isTypeOnlyClause(clause) || (clause.name === undefined && bindings !== undefined && ts.isNamedImports(bindings) && namedTypeOnly(bindings.elements)));
 			found.push({ specifier: node.moduleSpecifier.text, typeOnly, line: lineOf(node) });
 		} else if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)) {
 			const clause = node.exportClause;

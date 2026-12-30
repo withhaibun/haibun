@@ -1,4 +1,4 @@
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { describe, expect, it } from "vitest";
 import { HAIBUN_URN, hbnTerm, N3_BUILT_INS, NAMESPACE, WEB_ANNOTATION_CONTEXT } from "../domains/vocabularies.js";
 import {
@@ -25,8 +25,7 @@ import type { TSources } from "./repository-files.js";
 import { SYMBOLS } from "../domains/symbols.js";
 
 /** The sources `files` states, each parsed under its path. */
-const sourcesOf = (files: Record<string, string>): TSources =>
-	new Map(Object.entries(files).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+const sourcesOf = (files: Record<string, string>): TSources => new Map(Object.entries(files).map(([file, text]) => [file, ts.parseSource(file, text)]));
 const found = (files: Record<string, string>) => coinedIriFindings(sourcesOf(files)).map(({ file, finding }) => `${file}: ${finding}`);
 
 describe("the IRIs written under a namespace vocabularies.ts declares", () => {

@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import ts from "typescript";
+import * as ts from "./typescript-source.js";
 import { describe, expect, it } from "vitest";
 import { repeatedPortFindings, takesPortAgain } from "./port-rules.js";
 
@@ -20,7 +20,7 @@ const LEDGER = "Ledger";
 
 /** The findings of `files`, each file's source by its path, each as its file, line, name and what it found. */
 const findingsOf = (files: Record<string, string>): string[] => {
-	const sources = new Map(Object.entries({ "area/ports.ts": PORTS, ...files }).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+	const sources = new Map(Object.entries({ "area/ports.ts": PORTS, ...files }).map(([file, text]) => [file, ts.parseSource(file, text)]));
 	const moduleOf = (importer: string, specifier: string) => sources.get(posix.join(posix.dirname(importer), specifier).replace(/\.js$/, ".ts"));
 	return repeatedPortFindings(sources, moduleOf, [LEDGER]).map(({ file, finding, line, name }) => `${file}:${line} ${name} ${finding}`);
 };

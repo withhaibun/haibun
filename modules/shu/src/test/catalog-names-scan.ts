@@ -5,7 +5,7 @@
  * by one word, such as `id` or `content`, names a property of objects that aren't records too, so the scan doesn't read
  * it. A read of the element's own property or state doesn't read a record's field.
  */
-import ts from "typescript";
+import * as ts from "@haibun/core/lib/test/typescript-source.js";
 import type { TFound } from "@haibun/core/lib/test/baseline.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { lineOf, nodesOf, parsedSource, resolvedSource, type TPackages } from "@haibun/core/lib/test/repository-files.js";
@@ -69,7 +69,12 @@ function exportedStrings(source: ts.SourceFile): Map<string, string> {
 function importedNames(repository: string, file: string, source: ts.SourceFile, { packages, names }: TViewScope): Map<string, string> {
 	const found = new Map<string, string>();
 	for (const statement of source.statements) {
-		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.importClause?.isTypeOnly) continue;
+		if (
+			!ts.isImportDeclaration(statement) ||
+			!ts.isStringLiteral(statement.moduleSpecifier) ||
+			(statement.importClause !== undefined && ts.isTypeOnlyClause(statement.importClause))
+		)
+			continue;
 		const bindings = statement.importClause?.namedBindings;
 		if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
 		const target = resolvedSource(repository, file, statement.moduleSpecifier.text, packages);
@@ -147,7 +152,7 @@ export function catalogNameFindings(repository: string, scope: TViewScope): TFou
 				const key = node.propertyName ?? node.name;
 				const declaration = node.parent.parent;
 				const fromOwn = ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined && isOwn(declaration.initializer);
-				if (ts.isIdentifier(key) && !fromOwn) add(key, named(scope.names, key.text));
+				if (key !== undefined && ts.isIdentifier(key) && !fromOwn) add(key, named(scope.names, key.text));
 			} else if (ts.isIdentifier(node) && !ts.isImportSpecifier(node.parent) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
 				add(node, imported.get(node.text));
 			}
