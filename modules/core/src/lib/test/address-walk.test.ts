@@ -32,12 +32,12 @@ const documents = (changed: Record<string, string> = {}): Record<string, string>
 	...changed,
 });
 
-const walk = (served: Record<string, string>, { limit = 100, record = NOTE, dropped = false }: { limit?: number; record?: string | undefined; dropped?: boolean } = {}) => {
+const walk = (served: Record<string, string>, { limit = 100, dropped = false }: { limit?: number; dropped?: boolean } = {}) => {
 	const get = (address: string, accept: string): Promise<TAddressResponse> => {
 		const text = served[`${address} ${accept}`];
 		return Promise.resolve({ status: text === undefined ? 404 : 200, links: address === NOTE ? ALTERNATES : null, text: text ?? "" });
 	};
-	const records = () => Promise.resolve(record === undefined ? [] : [record]);
+	const records = () => Promise.resolve([NOTE]);
 	return walkAddresses(
 		{ get, holds: (address) => Promise.resolve(address.endsWith("/content") ? undefined : address.startsWith(SECOND)) },
 		{ origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, types: new Map([["Note", { records, dropped }]]) },
