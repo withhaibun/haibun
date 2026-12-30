@@ -9,7 +9,7 @@ import { property } from "lit/decorators.js";
 import { locateQuoteOffsets } from "@haibun/core/lib/domains/quote-anchor.js";
 import { principalAddress, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
-import { SHU_TAG } from "../../../domains/elements.js";
+import { FORK_LABEL, SAVE_LABEL, SHU_TAG } from "../../../domains/elements.js";
 import { TextEditorSchema } from "../../../domains/schemas.js";
 import { liveStatus } from "../../components/accessible-attributes.js";
 import { refusalTpl } from "../../components/load-renders.js";
@@ -21,14 +21,17 @@ import { linkVocabulary, searchLinkTargets } from "../../controllers/read-contro
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { refusedRead } from "../../domains/refusal.js";
 import { DraftController } from "../controllers/draft-controller.js";
+import type { TForksText } from "../pipelines/draft-records.js";
 import { statedLines, type TStatedLine } from "../derivations/text-completions.js";
 import { draftText } from "../derivations/draft-state.js";
 import { DRAFT_SAID, DRAFT_STATUS, NOTHING_UNSAVED, REPLACED_TEXT_LABEL, type TDraftedText, type TDraftView } from "../domains/draft-session.js";
 import { DraftTextView, type TQuotedRange } from "./draft-text-view.js";
 
-/** The name of the control that writes the draft's text to the record, and what a press does. */
-export const SAVE_LABEL = "Save";
+/** What a press of the control that keeps the draft's text does, and the note that states it. */
 const SAVE_TITLE = "Write this text to the record, with the changes of everyone who edited it";
+const FORK_TITLE = "Send this text as a new record that replies where this one did. This record stays as it was sent";
+const SAVE_NOTE = html`A save keeps the text it replaces as a ${typeRef(REPLACED_TEXT_LABEL)}.`;
+const FORK_NOTE = "This record was sent, so it stays as it is. A fork sends your text as a new record.";
 
 /** What the editor states where some changes of the draft aren't shown. */
 export const INCOMPLETE = "A change of this draft was made on one that the page can't read, so some words aren't shown.";
@@ -54,6 +57,8 @@ const readLines = async (): Promise<readonly TStatedLine[]> => statedLines(await
 export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 	/** The text the editor edits. */
 	@property({ attribute: false }) accessor drafted: TDraftedText | undefined;
+	/** Makes a new record of the text, where saving an edit of the record forks it. The control is then named `Fork`. */
+	@property({ attribute: false }) accessor fork: TForksText | undefined;
 	/** The annotations that quote the text. */
 	@property({ attribute: false }) accessor quotes: readonly TAnnotationView[] = [];
 	readonly #draft = new DraftController(this);
@@ -90,7 +95,8 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 		if (drafted === undefined || this.#draft.edits(drafted)) return;
 		this.#takesFocus = this.#editor?.view.focused ?? this.#takesFocus;
 		this.#endEditor();
-		this.#draft.open(drafted);
+		// The session forks by what the view states as it is pressed, since the view learns after the draft opens whether the record was sent.
+		this.#draft.open(drafted, async (text) => await this.fork?.(text));
 	}
 
 	protected override updated(changed: PropertyValues<this>): void {
@@ -135,7 +141,7 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 	async #save(): Promise<void> {
 		this.setState({ saving: true });
 		try {
-			await this.#draft.session?.save();
+			await (this.fork === undefined ? this.#draft.session?.save() : this.#draft.session?.fork());
 		} finally {
 			this.setState({ saving: false });
 		}
@@ -146,9 +152,10 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 		if (session === undefined) return html``;
 		const view = session.view.get();
 		const { refusal, held, unsaved } = view;
+		const forks = this.fork !== undefined;
 		const said = view.status === DRAFT_STATUS.following && !unsaved ? NOTHING_UNSAVED : DRAFT_SAID[view.status];
 		return html`<div class="draft-bar">
-				<button type="button" title=${SAVE_TITLE} data-concern=${SHU_CONCERNS["draft-save"]} ?disabled=${!unsaved || this.state.saving} @click=${() => void this.#save()}>${SAVE_LABEL}</button>
+				<button type="button" title=${forks ? FORK_TITLE : SAVE_TITLE} data-concern=${SHU_CONCERNS["draft-save"]} ?disabled=${!unsaved || this.state.saving} @click=${() => void this.#save()}>${forks ? FORK_LABEL : SAVE_LABEL}</button>
 				<span data-concern=${SHU_CONCERNS["draft-status"]} ${liveStatus("draft")}>${said}</span>
 				${writersTpl(view)}
 			</div>
@@ -162,7 +169,7 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 			}
 			${held ? html`<div class="draft-text" data-concern=${SHU_CONCERNS["draft-text"]}></div>` : nothing}
 			<div class="draft-notes">
-				<p>A save keeps the text it replaces as a ${typeRef(REPLACED_TEXT_LABEL)}.</p>
+				<p>${forks ? FORK_NOTE : SAVE_NOTE}</p>
 				${view.incomplete ? html`<p>${INCOMPLETE}</p>` : nothing}
 				${view.othersWait ? html`<p>${OTHERS_WAIT}</p>` : nothing}
 				${view.unreadable.length > 0 ? html`<p>${unreadableSaid(view.unreadable)}</p>` : nothing}

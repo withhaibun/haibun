@@ -14,7 +14,7 @@ import { idOf } from "../../controllers/record-controller.js";
 import { pageLiveReads } from "../../root.js";
 import { heardOf } from "../derivations/heard-changes.js";
 import { isSameText, type TDraftedText } from "../domains/draft-session.js";
-import { DraftRecords, type TDraftCalls } from "../pipelines/draft-records.js";
+import { DraftRecords, type TDraftCalls, type TForksText } from "../pipelines/draft-records.js";
 import { DraftSession } from "../pipelines/draft-session.js";
 import { draftPorts } from "../root.js";
 
@@ -50,12 +50,12 @@ export class DraftController implements ReactiveController {
 		return this.#text !== undefined && isSameText(this.#text, text);
 	}
 
-	/** Opens the draft of `text`, and ends the session of any other. */
-	open(text: TDraftedText): DraftSession {
+	/** Opens the draft of `text`, and ends the session of any other. `forks` makes the new record where saving an edit of the text's record forks it. */
+	open(text: TDraftedText, forks?: TForksText): DraftSession {
 		this.close();
 		const mediaType = catalog().type(text.record.label)?.mediaOf(text.field);
 		if (mediaType === undefined) throw new Error(notATextRefusal(text));
-		const session = new DraftSession({ records: new DraftRecords(pageCalls(mediaType), text), ...draftPorts(text) });
+		const session = new DraftSession({ records: new DraftRecords(pageCalls(mediaType), text, forks), ...draftPorts(text) });
 		this.#session = session;
 		this.#text = text;
 		const update = () => this.host.requestUpdate();

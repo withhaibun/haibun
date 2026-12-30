@@ -170,6 +170,10 @@ export class ConcernType {
 		const call = this.declared.links[rel];
 		return call === undefined ? undefined : CallLinksSchema.parse(offeredLinksOf({ [rel]: call }, this.label, id, { [this.idField]: id }))[rel];
 	}
+	/** Whether saving an edit of a record of the type that was sent makes a new record that replies where it did, and leaves the record as it was sent. */
+	get forksWhenSent(): boolean {
+		return this.declared.forksWhenSent;
+	}
 	/** Returns the content field that holds `reading` of the record `id`, where the type keeps the texts an edit replaces, so several people may
 	 *  edit it. */
 	editedField(id: string, reading: Pick<TReading, "body" | "media">): string | undefined {

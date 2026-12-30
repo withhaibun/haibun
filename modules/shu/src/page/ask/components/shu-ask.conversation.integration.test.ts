@@ -34,7 +34,7 @@ import type { TDriven as Driven } from "../../../test/driven-ask.js";
 import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle, mounted, refusalsIn, nextTask } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuActivityHistory } from "../../components/shu-activity-history.js";
-import { AS_BRANCH_OF_TURN, FORK_STARTS_BRANCH, ShuAsk, NEW_CONVERSATION, fileNotAddedSaid, removeFileLabel } from "./shu-ask.js";
+import { AS_BRANCH_OF_TURN, ShuAsk, NEW_CONVERSATION, fileNotAddedSaid, removeFileLabel } from "./shu-ask.js";
 import { CONVERSATION_OPENING, TURN_IN_FLIGHT } from "../domains/conversation.js";
 import { CARRIES_NOTHING } from "../domains/question-draft.js";
 import {
@@ -379,24 +379,21 @@ describe("a question not sent", () => {
 	});
 
 	describe("keeps what the question carries with its text", () => {
-		const forkingLine = (pane: Driven) => pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-forking"])) ?? null;
 		const discussingLine = (pane: Driven) => pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-discussing"])) ?? null;
-		/** The earlier question a case edits, which was about `EMAIL` and replied to `RESTORED`. */
-		const EDITED = { prompt: "what is this", patterns: EMAIL.bundle.patterns, inReplyTo: RESTORED, send: false };
 		/** The discussion a case opens, about another record. */
 		const DISCUSSED = { patterns: OTHER.bundle.patterns, inReplyTo: question("0.1.3") };
 
-		it("where an edited question is sent while the conversation opens, so sending it again replies where that question did", async () => {
+		it("where a discussion is sent while the conversation opens, so sending it again replies where the discussion does", async () => {
 			const { pane } = await aPage();
-			await pane.fork(EDITED);
+			await pane.discuss(DISCUSSED);
 			pickSession(pane, RESTORED);
-			await submit(pane, EDITED.prompt);
+			await submit(pane, "why is this refuted");
 			expect(refusalOn(pane)).toBe(CONVERSATION_OPENING);
 			await answerTheSessionRead();
 			await pane.updateComplete;
-			expect(forkingLine(pane), "the line that names the edit stays").not.toBeNull();
-			await submit(pane, EDITED.prompt);
-			expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
+			expect(discussingLine(pane), "the line that names the discussion stays").not.toBeNull();
+			await submit(pane, "why is this refuted");
+			expect(sent.at(-1)).toMatchObject({ inReplyTo: DISCUSSED.inReplyTo, patterns: expect.arrayContaining(DISCUSSED.patterns) });
 		});
 
 		it("where actuality refuses it before recording it, so sending it again names its files, and an image keeps its thumbnail until then", async () => {
@@ -431,28 +428,15 @@ describe("a question not sent", () => {
 			expect(discussingLine(pane)).not.toBeNull();
 		});
 
-		it("where the pane closes and opens again, so an edited question still replies where it did", async () => {
+		it("where the pane closes and opens again, so a discussion still replies where it did", async () => {
 			conversationState.set({ status: "open", session: RESTORED, turns: [], asked: null });
 			const { pane } = await aPage();
-			await pane.fork(EDITED);
+			await pane.discuss(DISCUSSED);
 			pane.remove();
 			const reopened = await aPane();
-			expect(chatInput(reopened).value).toBe(EDITED.prompt);
-			expect(forkingLine(reopened)).not.toBeNull();
-			await submit(reopened, EDITED.prompt);
-			expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
-		});
-
-		it("as one branch, so a discussion opened during an edit replaces it, an edit opened during a discussion replaces that, and the line shown is what is sent", async () => {
-			conversationState.set({ status: "open", session: RESTORED, turns: [], asked: null });
-			const { pane } = await aPage();
-			await pane.fork(EDITED);
-			await pane.discuss(DISCUSSED);
-			expect([forkingLine(pane), discussingLine(pane)].map((line) => line !== null)).toEqual([false, true]);
-			await pane.fork(EDITED);
-			expect([forkingLine(pane), discussingLine(pane)].map((line) => line !== null)).toEqual([true, false]);
-			await submit(pane, EDITED.prompt);
-			expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
+			expect(discussingLine(reopened)).not.toBeNull();
+			await submit(reopened, "why is this refuted");
+			expect(sent.at(-1)).toMatchObject({ inReplyTo: DISCUSSED.inReplyTo, patterns: expect.arrayContaining(DISCUSSED.patterns) });
 		});
 	});
 
@@ -975,23 +959,6 @@ describe("the transcript of a conversation that branches", () => {
 });
 
 describe("a question from the history sent again", () => {
-	/** The bar's turn and a record the page activated, which a question asked again replies past and doesn't carry. */
-	const elsewhere = () => {
-		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: OTHER });
-		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
-		dispatchSubjectEvent({ type: "activate", scope: SCOPE.actionsBar, entry: { record: { id: answer("0.1.4"), label: "Note" }, turn: question("0.1.4"), bundle: OTHER.bundle } });
-		conversationState.set({ status: "open", session: RESTORED, turns: [], asked: null });
-	};
-
-	it("is sent as it was, with the records it was about, replying where it replied", async () => {
-		elsewhere();
-		const { pane } = await aPage();
-		await pane.fork({ prompt: "what is this", patterns: EMAIL.bundle.patterns, inReplyTo: RESTORED, send: true });
-		await nextTask();
-		await nextTask();
-		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
-	});
-
 	it("from a stale question cell, opens its session and is sent to the model its turn named, with the records it was about, replying where it replied", async () => {
 		sessionTurns = [readBack("0.1.1"), readBack("0.1.2", "0.1.1", EMAIL.bundle.patterns)];
 		const { pane } = await aPage();
@@ -1017,27 +984,22 @@ describe("a question from the history sent again", () => {
 		expect(refusalsIn(pane)).toMatchObject([{ refused, remedy: individualRemedy({ persistedAs: NOTE_LABEL, id: question("0.1.1") }) }]);
 	});
 
-	it("is put in the input to edit, and sent with the records it was about, replying where it replied", async () => {
-		elsewhere();
+	it("with the words a reader changed in its pane, is sent as a fork with those words, with the records it was about, replying where it replied", async () => {
+		sessionTurns = [readBack("0.1.1"), readBack("0.1.2", "0.1.1", EMAIL.bundle.patterns)];
 		const { pane } = await aPage();
-		await pane.fork({ prompt: "what is this", patterns: EMAIL.bundle.patterns, inReplyTo: RESTORED, send: false });
-		expect(chatInput(pane).value).toBe("what is this");
-		const forking = inside<HTMLElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-forking"]));
-		expect(forking.parentElement?.classList.contains("input-line"), "it states on one line beside the draft that Send starts a branch").toBe(true);
-		expect(forking.textContent).toContain(FORK_STARTS_BRANCH);
-		expect(pane.shadowRoot?.activeElement, "the draft takes the focus").toBe(chatInput(pane));
-		await submit(pane, "what is this, briefly");
-		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
-	});
-
-	it("put in the input and cancelled, leaves the next question replying to the bar's turn", async () => {
-		elsewhere();
-		const { pane } = await aPage();
-		await pane.fork({ prompt: "what is this", patterns: EMAIL.bundle.patterns, inReplyTo: RESTORED, send: false });
-		inside<HTMLButtonElement>(pane.shadowRoot, `${targetSelector(SHU_TARGETS["chat-forking"])} button`).click();
-		await pane.updateComplete;
-		await submit(pane, "a new question");
-		expect(sent.at(-1)).toMatchObject({ inReplyTo: question("0.1.4"), patterns: OTHER.bundle.patterns });
+		const asked = pane.askAgain({
+			session: question("0.1.1"),
+			question: question("0.1.2"),
+			targetType: MODEL_TYPE,
+			target: "openai:the-turn-model",
+			prompt: "what is this, briefly",
+		});
+		await answerTheSessionRead();
+		await nextTask();
+		expect(sent.at(-1)).toMatchObject({ inReplyTo: question("0.1.1"), patterns: EMAIL.bundle.patterns, target: "openai:the-turn-model" });
+		expect(conversationState.get().asked?.prompt).toBe("what is this, briefly");
+		stream.finish?.();
+		await asked;
 	});
 });
 

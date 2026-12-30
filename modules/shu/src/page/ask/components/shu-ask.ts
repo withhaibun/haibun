@@ -8,7 +8,7 @@
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { fieldLabel } from "../../../domains/aria.js";
-import { controlState, labelledAs, liveStatus, roleOf } from "../../components/accessible-attributes.js";
+import { controlState, labelledAs, liveStatus } from "../../components/accessible-attributes.js";
 import { ARIA_PARTS } from "../../../domains/aria.js";
 import { targetTypes } from "../derivations/ask-steps.js";
 import { assumingLink, otherOutcome } from "../../derivations/assume-otherwise.js";
@@ -42,7 +42,7 @@ import { OfferedSteps } from "../../controllers/pane-access-controller.js";
 import { CREATES_A_RECORD } from "../../domains/entity.js";
 import { stepControl } from "../../components/step-control.js";
 import { catalog, getActionBarAskExtensionTags, getActionBarChatExtensionTags } from "../../controllers/catalog-controller.js";
-import { type TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
+import { type TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain } from "../../../domains/schemas.js";
 import { ConversationModelSchema, ConversationProviderSchema, type TConversationModel, type TConversationProvider } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -66,7 +66,7 @@ import {
 	readTurnDecisions,
 	turnDecisions,
 } from "../controllers/conversation-controller.js";
-import { BRANCHES_FROM, CARRIES_NOTHING, type TAddedFile, type TQuestionCarries } from "../domains/question-draft.js";
+import { CARRIES_NOTHING, type TAddedFile, type TQuestionCarries } from "../domains/question-draft.js";
 import {
 	askCarries,
 	askDraft,
@@ -86,7 +86,7 @@ import {
 	type TConversationState,
 } from "../controllers/conversation-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import { ALLOWED_SINCE_REFUSAL, allowOrDenyLabel, runOrAllowLabel, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import { ALLOWED_SINCE_REFUSAL, ASK_AGAIN_LABEL, ASK_AGAIN_TITLE, allowOrDenyLabel, runOrAllowLabel, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
@@ -125,8 +125,6 @@ export const removeFileLabel = (name: string): string => `Remove ${name}`;
 export const DROP_ON_QUESTION = "add them to the question";
 /** What the pane states of the file `name` above why actuality refused to keep it. */
 export const fileNotAddedSaid = (name: string): string => `${name} wasn't added to the question.`;
-/** The note beside the draft of a question from the history being edited, which a send starts as a new branch. */
-export const FORK_STARTS_BRANCH = "Send starts a new branch from that question.";
 /** The phrase that states a discussion is a branch of its turn, where the question replies to one. */
 export const AS_BRANCH_OF_TURN = "as a branch of its turn";
 /** The session selector's choice that leaves the conversation, so the next question starts a session. */
@@ -468,7 +466,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				<slot name="mode-toggle"></slot>
 				${this.#settings.inPane || !this.columnActive ? nothing : iconToggle(this.#settings.settingsToggle)}
 				${this.columnActive ? iconToggle(this.#agent.settingsToggle) : nothing}
-				${this.forkingTemplate()}${this.discussingTemplate()}
+				${this.discussingTemplate()}
 				<textarea class="chat-input" placeholder=${this.inputPlaceholder()} data-concern=${SHU_CONCERNS["chat-input"]} rows="1" autofocus @input=${this.onChatInput} @keydown=${this.onChatKeydown}></textarea>
 				${linkCompletionTemplate(this.#links)}
 				${this.attachTemplate()}
@@ -495,21 +493,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		return emptyState({ message: NO_QUESTION_YET, next: html`The line below sends one through ${stepRef(method)}.${earlier}`, concern: pageConcern("chat-empty") });
 	}
 
-	// U-DECISION: an edited earlier question states its branch on one line beside the draft, with Cancel, rather than a block above the line.
-	/** The line beside the draft that states a question from the history is being edited, with the control that cancels the edit. */
-	private forkingTemplate(): TemplateResult | typeof nothing {
-		if (askCarries.get().branch?.from !== BRANCHES_FROM.question) return nothing;
-		return html`<span class="forking" ${roleOf("status")} data-concern=${SHU_CONCERNS["chat-forking"]}
-			>Editing an earlier question. ${FORK_STARTS_BRANCH} <button type="button" @click=${this.onCancelBranch}>Cancel</button></span
-		>`;
-	}
-
 	/** The line beside the draft that names the records a badge's Discuss control added to the next question, with the control that
 	 *  removes them. A discussion of a badge whose state rests on an assertion offers "Assume otherwise", which writes the assertion set
 	 *  that states the assertion's other outcome; the line then names the set, which the branch's steps run under. */
 	private discussingTemplate(): TemplateResult | typeof nothing {
 		const discussing = askCarries.get().branch;
-		if (discussing?.from !== BRANCHES_FROM.discussion) return nothing;
+		if (discussing === null) return nothing;
 		const { assertion, assuming, inReplyTo } = discussing;
 		const records = discussing.patterns.flatMap((pattern) => (pattern.kind === DENOTES.individual ? [recordRef({ persistedAs: pattern.persistedAs, id: pattern.id })] : []));
 		const other = assertion === undefined || assuming !== undefined ? undefined : otherOutcome(assertion.outcome);
@@ -540,7 +529,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  the discussion, or shows the refusal of its write. A discussion the reader cancelled or replaced during the write doesn't take it. */
 	private onAssumeOtherwise = async (): Promise<void> => {
 		const discussing = askCarries.get().branch;
-		if (discussing?.from !== BRANCHES_FROM.discussion || discussing.assertion === undefined || this.#assumeWriting) return;
+		if (discussing === null || discussing.assertion === undefined || this.#assumeWriting) return;
 		this.#assumeWriting = true;
 		this.#assumeRefused = null;
 		this.requestUpdate();
@@ -618,12 +607,24 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					${runs === undefined || key === undefined ? nothing : html`<p>Run it yourself now. Its result goes with your next question.</p><button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run ${step} once</button>`}
 					${this.ranTemplate(ran)}`;
 				return html`<li>
-					<p>${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.${allowed.includes(action) ? ` ${ALLOWED_SINCE_REFUSAL}` : nothing}</p>
+					<p>${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.${allowed.includes(action) ? html` ${ALLOWED_SINCE_REFUSAL} ${this.askAgainTemplate(asked)}` : nothing}</p>
 					<shu-permission-change .label=${runOrAllowLabel(step, action, allowed.includes(action))} .concern=${pageConcern("turn-review")} .actions=${[action]} .allowance=${allowed} .listed=${decisions.some((decision) => decision.actions.includes(action))} .ended=${ended} .lead=${run}
 						@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, asked.askId)}></shu-permission-change>
 				</li>`;
 			})}
 		</ul>`;
+	}
+
+	/** The control that sends the question of the ended turn `asked` again, to the model the next question goes to, where the session holds the turn. */
+	private askAgainTemplate(asked: TAskedTurn): TemplateResult | typeof nothing {
+		const conversation = chosenConversation();
+		const { askId, session } = asked;
+		if (inFlight(asked.status) || askId === null || session === null || conversation === undefined) return nothing;
+		const press = (): void => {
+			const target = this.offeredModel();
+			void this.askAgain({ session, question: askId, targetType: this.#catalog.page?.targetTypeOf.get(target) ?? conversation.targetType, target });
+		};
+		return html`<button type="button" data-concern=${SHU_CONCERNS["turn-ask-again"]} ${stepControl(this.#offered.offer(conversation.steps.ask), { title: ASK_AGAIN_TITLE }, press)}>${ASK_AGAIN_LABEL}</button>`;
 	}
 
 	/** How a call the reader ran ended: the record of its step, which the next question carries; that it was proved under the assertion
@@ -991,31 +992,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		await this.submitChat();
 	}
 
-	/**
-	 * Send a question from the history again, replying where it replied, as a branch there: at once as it was, or put in
-	 * the input to edit, sent with the records it was about when the reader sends it. A question sent at once is started,
-	 * as Send starts one, and the turn responds on the stream.
-	 */
-	async fork({ prompt, patterns, inReplyTo, send }: TQuestionFork): Promise<void> {
-		if (send) {
-			void this.whileSending(() =>
-				this.showingRefusal(async () => {
-					await this.#catalog.settled();
-					await this.askWith(prompt, patterns, inReplyTo, this.offeredModel());
-				}),
-			);
-			return;
-		}
-		this.#branch({ from: BRANCHES_FROM.question, patterns, inReplyTo });
-		askDraft.set(prompt);
-		await this.updateComplete;
-		this.focus();
-	}
-
 	/** Sends the question of the turn `question` of `session` again to the model `target` of `targetType`, the model its turn named, as a
-	 *  reply to the turn it replied to, with the records it carried. The conversation opens on the session where it isn't open, and the next question goes to
+	 *  reply to the turn it replied to, with the records it carried, and with the words `prompt` where a reader changed its own. The conversation opens on the session where it isn't open, and the next question goes to
 	 *  the settled model again. */
-	async askAgain({ session, question, targetType, target }: TQuestionAgain): Promise<void> {
+	async askAgain({ session, question, targetType, target, prompt }: TQuestionAgain): Promise<void> {
 		const again = async (): Promise<void> => {
 			chooseConversation({ persistedAs: targetType, id: target });
 			if (this.#conversation.state.session !== session) await openConversation(session, "update");
@@ -1025,7 +1005,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				const refused: TRefusalCause = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: NOTE_LABEL, id: question } };
 				throw new PageRefused(pageRefusal({ refused, remedy: individualRemedy({ persistedAs: NOTE_LABEL, id: session }) }));
 			}
-			await this.askWith(turn.prompt, turn.bundle, turn.inReplyTo, target);
+			await this.askWith(prompt === undefined ? turn.prompt : prompt, turn.bundle, turn.inReplyTo, target);
 		};
 		await this.whileSending(() => this.showingRefusal(again));
 		this.#settleModel();
@@ -1043,7 +1023,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Adds the records `discussion` names to the next question, which replies to its turn where it names one, and moves the focus to the
 	 *  draft. */
 	async discuss(discussion: TDiscussion): Promise<void> {
-		this.#branch({ from: BRANCHES_FROM.discussion, ...discussion });
+		this.#branch(discussion);
 		await this.updateComplete;
 		this.focus();
 	}

@@ -3,14 +3,15 @@
  */
 import { describe, expect, it } from "vitest";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { BRANCHES_FROM, CARRIES_NOTHING, type TDiscussing, type TEditedQuestion, type TQuestionCarries } from "../domains/question-draft.js";
+import { CARRIES_NOTHING, type TDiscussing, type TQuestionCarries } from "../domains/question-draft.js";
 import { putBack, questionStates, takenFrom, withoutRecord } from "./question-draft.js";
 
 const aFile = (name: string) => ({ name, record: anIndividual("KeptFile", name) });
 const aRun = (session: string) => ({ session, pattern: anIndividual("SeqPath", `run-${session}`) });
-const EDITED: TEditedQuestion = { from: BRANCHES_FROM.question, patterns: [anIndividual("Email", "edited")], inReplyTo: "turn-1" };
-const DISCUSSED: TDiscussing = { from: BRANCHES_FROM.discussion, patterns: [anIndividual("Email", "discussed")] };
-const DRAFT: TQuestionCarries = { branch: EDITED, files: [aFile("lease.txt")], runs: [aRun("here"), aRun("elsewhere")] };
+/** A discussion of a badge inside a turn, and one of a badge outside any. */
+const IN_A_TURN: TDiscussing = { patterns: [anIndividual("Email", "edited")], inReplyTo: "turn-1" };
+const DISCUSSED: TDiscussing = { patterns: [anIndividual("Email", "discussed")] };
+const DRAFT: TQuestionCarries = { branch: IN_A_TURN, files: [aFile("lease.txt")], runs: [aRun("here"), aRun("elsewhere")] };
 /** The page's active record and the bar's turn. */
 const ACTIVE: Parameters<typeof questionStates>[1] = {
 	carries: { record: { id: "active", label: "Email" }, bundle: { patterns: [anIndividual("Email", "active")], accessLevel: "private" } },
@@ -22,7 +23,7 @@ describe("a draft without a record the instance doesn't hold", () => {
 		expect(withoutRecord(DRAFT, { label: "Email", id: "edited" }).branch?.patterns).toEqual([]);
 		expect(withoutRecord(DRAFT, { label: "KeptFile", id: "lease.txt" }).files).toEqual([]);
 		expect(withoutRecord(DRAFT, { label: "SeqPath", id: "run-here" }).runs).toEqual([aRun("elsewhere")]);
-		expect(withoutRecord(DRAFT, { label: "Note", id: "turn-1" }).branch).toEqual({ ...EDITED, inReplyTo: undefined });
+		expect(withoutRecord(DRAFT, { label: "Note", id: "turn-1" }).branch).toEqual({ ...IN_A_TURN, inReplyTo: undefined });
 		expect(withoutRecord(DRAFT, undefined), "a refusal that names no record leaves the draft").toBe(DRAFT);
 	});
 });
@@ -46,8 +47,9 @@ describe("a question sent", () => {
 });
 
 describe("the records a question names and the turn it replies to", () => {
-	it("are an edited question's own, with the files and the runs", () => {
-		expect(questionStates(DRAFT, ACTIVE)).toEqual({ patterns: [...EDITED.patterns, aFile("lease.txt").record, ...DRAFT.runs.map(({ pattern }) => pattern)], inReplyTo: "turn-1" });
+	it("are the active record's and a discussion's, with the files and the runs, as a reply to the turn that holds the discussion's badge", () => {
+		const patterns = [...(ACTIVE.carries?.bundle.patterns ?? []), ...IN_A_TURN.patterns, aFile("lease.txt").record, ...DRAFT.runs.map(({ pattern }) => pattern)];
+		expect(questionStates(DRAFT, ACTIVE)).toEqual({ patterns, inReplyTo: "turn-1" });
 	});
 
 	it("are the active record's and a discussion's, which replies to the bar's turn where its badge is outside a turn", () => {

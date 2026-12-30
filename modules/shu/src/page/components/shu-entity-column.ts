@@ -38,7 +38,7 @@ import {
 	type TPart,
 	type TQuoteAnchor,
 } from "@haibun/core/lib/domains/resources.js";
-import { EntityColumnSchema } from "../../domains/schemas.js";
+import { EntityColumnSchema, type TQuestionAgain } from "../../domains/schemas.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { EntityController } from "../controllers/entity-controller.js";
 import { unread, type TEntityResult, type TEntityView, type TAnnotationDraft } from "../domains/entity.js";
@@ -100,7 +100,9 @@ import { remedyCallForm } from "./offered-call.js";
 import { pairingForRefusalTpl } from "./pairing-link.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
 import { waitingTpl } from "./empty-state.js";
-import { recordSteps } from "../controllers/registry-controller.js";
+import { conversations, recordSteps } from "../controllers/registry-controller.js";
+import { questionAgainOf } from "../derivations/cell-again.js";
+import type { TForksText } from "../drafts/pipelines/draft-records.js";
 import { staleCellTpl } from "./shu-cell-again.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
@@ -1113,6 +1115,26 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return field === undefined ? undefined : { record: { label, id }, field, body: quoted.id, accessLevel: statedLevel(this.vertex[LinkRelations.ACCESS_LEVEL.rel]) };
 	}
 
+	/** What makes the fork of the record shown, where its type declares that saving an edit of a sent record forks it and the record was sent to a conversation's target: it sends
+	 *  the text again as the record's question was sent (`QUESTION_AGAIN`), and ends the edit. Undefined where saving changes the record in place. */
+	#forksText(): TForksText | undefined {
+		const { vertex } = this;
+		if (vertex === null || catalog().type(this.state.persistedAs)?.forksWhenSent !== true) return undefined;
+		const again = questionAgainOf(
+			this.address(),
+			vertex,
+			this.addressees(),
+			conversations().map(({ targetType }) => targetType),
+		);
+		if (again === undefined) return undefined;
+		// X-DECISION: the fork is sent by the one way a question is sent again, and the Ask view shows its turn or its refusal with the words.
+		return (prompt) => {
+			document.dispatchEvent(new CustomEvent(SHU_EVENT.QUESTION_AGAIN, { detail: { ...again, prompt } satisfies TQuestionAgain }));
+			this.editedBody = undefined;
+			return Promise.resolve();
+		};
+	}
+
 	/** The body area with the control that edits its text, and the editor in the body's place while the person edits. */
 	#renderEditedBody(contentIframe: TemplateResult | undefined): TemplateResult | typeof nothing {
 		const text = this.#editableText();
@@ -1128,7 +1150,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			this.editedBody = editing ? undefined : text.body;
 		};
 		return html`<div class="content-toolbar">${iconToggle({ label: EDIT_TEXT_LABEL, title: EDIT_TEXT_TITLE, on: editing, concern: pageConcern("edit-text"), offered, press })}</div>
-			${editing ? html`<shu-text-editor .drafted=${text} .quotes=${this.annotationsList}></shu-text-editor>` : this.renderBodyArea(contentIframe)}`;
+			${editing ? html`<shu-text-editor .drafted=${text} .fork=${this.#forksText()} .quotes=${this.annotationsList}></shu-text-editor>` : this.renderBodyArea(contentIframe)}`;
 	}
 
 	/** The body area. A text body (markdown / plain) that carries annotations, with the gutter on (the default when any

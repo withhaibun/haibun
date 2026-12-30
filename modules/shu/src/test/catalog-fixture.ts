@@ -96,6 +96,7 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			declared: false,
 			instrumentation: spec.instrumentationTypes?.includes(label) === true,
 			configuration: spec.configurationTypes?.includes(label) === true,
+			forksWhenSent: false,
 			keepsRevisions: false,
 			ui: spec.ui?.[label],
 			links: spec.links?.[label] ?? {},

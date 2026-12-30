@@ -4723,6 +4723,9 @@
 						"keepsRevisions": {
 							"type": "boolean"
 						},
+						"forksWhenSent": {
+							"type": "boolean"
+						},
 						"holding": {
 							"type": "string",
 							"enum": [
@@ -5059,6 +5062,7 @@
 						"accessLevels",
 						"configuration",
 						"keepsRevisions",
+						"forksWhenSent",
 						"links",
 						"description",
 						"incomingTallies"

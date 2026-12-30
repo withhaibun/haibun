@@ -3,7 +3,7 @@
  */
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { namesRecord, type TEntry, type TRecord } from "../../domains/current-subject.js";
-import { BRANCHES_FROM, CARRIES_NOTHING, type TQuestionCarries } from "../domains/question-draft.js";
+import { CARRIES_NOTHING, type TQuestionCarries } from "../domains/question-draft.js";
 
 /** Returns what a question of `session` takes from the draft, and what stays: the runs of another session, which wait for its next question. */
 export function takenFrom(draft: TQuestionCarries, session: string | null): { taken: TQuestionCarries; stays: TQuestionCarries } {
@@ -41,7 +41,6 @@ export function questionStates(
 	{ carries, repliesTo }: { carries: TEntry | null; repliesTo: TEntry | null },
 ): { patterns: TContextPattern[]; inReplyTo: string | undefined } {
 	const added = [...files.map((file) => file.record), ...runs.map(({ pattern }) => pattern)];
-	if (branch?.from === BRANCHES_FROM.question) return { patterns: [...branch.patterns, ...added], inReplyTo: branch.inReplyTo };
 	const assumed = branch?.assuming === undefined ? [] : [anIndividual(branch.assuming.persistedAs, branch.assuming.id)];
 	return { patterns: [...(carries?.bundle.patterns ?? []), ...(branch?.patterns ?? []), ...assumed, ...added], inReplyTo: branch?.inReplyTo ?? repliesTo?.turn };
 }

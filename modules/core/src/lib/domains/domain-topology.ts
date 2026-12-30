@@ -473,6 +473,11 @@ export type THypermediaTopology = {
 	 */
 	keepsRevisions?: true;
 	/**
+	 * Set where a record of the type that was sent, one that states whom it is addressed to (`as:to`), isn't changed in place: saving an edit of it makes a new
+	 * record that replies where it did, a fork, and the record stays as it was sent. A view names the action of its edit by this, `Save` or `Fork`.
+	 */
+	forksWhenSent?: true;
+	/**
 	 * Set where a record of the type isn't changed once it is written, since what others wrote depends on what it states: a store refuses a write
 	 * that changes a field or an edge of the record, or what it owns (`RecordChanges`). A write leaves the record's time as it was first written, and
 	 * restricts its level and never opens it, so a reader of a wider level writes another record. Absent means a write changes the fields it states.

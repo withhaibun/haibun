@@ -28,13 +28,11 @@ import {
 	DiscussionSchema,
 	PassageQuoteSchema,
 	QuestionAgainSchema,
-	QuestionForkSchema,
 	StepChoiceSchema,
 	type TStepChoice,
 	type TDiscussion,
 	type TPassageQuote,
 	type TQuestionAgain,
-	type TQuestionFork,
 } from "../../domains/schemas.js";
 import { barModeLabel, commandList, readSlashCommand, type TBarMode, type TInputLine, type TSlashCommand } from "../derivations/step-input.js";
 import type { ShuAsk } from "../ask/components/shu-ask.js";
@@ -143,11 +141,6 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		return pane;
 	}
 
-	/** Send a question from the history again, in the ask mode, through the ask pane. */
-	private async forkAtQuestion(forking: TQuestionFork): Promise<void> {
-		await (await this.openedAsk("sending a question again")).fork(forking);
-	}
-
 	/** Open the ask about the records a badge's Discuss control names, which the next question carries. */
 	private async discuss(discussion: TDiscussion): Promise<void> {
 		await (await this.openedAsk("discussing a badge")).discuss(discussion);
@@ -196,7 +189,6 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		// A slash command in any mode's input line is read before the line's own Enter reads it.
 		this.autoListen(this.renderRoot, "keydown", this.onInputLineKeydown as EventListener, { capture: true });
 		// A question in the history is sent again from the bar that holds the history, in any mode.
-		this.autoListen(this, SHU_EVENT.QUESTION_FORK, (e: Event) => void this.forkAtQuestion(QuestionForkSchema.parse((e as CustomEvent).detail)));
 		// A badge's Discuss control is wherever a view places the badge, and the bar is not its ancestor, so the bar listens for it on the document.
 		this.autoListen(document, SHU_EVENT.DISCUSS, (e: Event) => void this.discuss(DiscussionSchema.parse((e as CustomEvent).detail)));
 		// A cell's control is in a record's view, and the bar is not its ancestor, so the bar listens for it on the document.

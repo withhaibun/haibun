@@ -83,6 +83,9 @@ async function reached<T>(call: () => Promise<T>): Promise<TReached<T>> {
 const inWrittenOrder = <T extends { readonly id: string; readonly generatedAtTime: string }>(records: readonly T[]): T[] =>
 	[...records].sort((a, b) => recordTimeMs(a.generatedAtTime) - recordTimeMs(b.generatedAtTime) || (a.id < b.id ? -1 : 1));
 
+/** Makes a new record of the text it is given, which replies where the edited record did. */
+export type TForksText = (text: string) => Promise<void>;
+
 export class DraftRecords implements TDraftRecordsPort {
 	/** The calls the text's record offers the page's key, read once. */
 	#offered: Record<string, TCallLink> | undefined;
@@ -92,6 +95,8 @@ export class DraftRecords implements TDraftRecordsPort {
 	constructor(
 		private readonly calls: TDraftCalls,
 		private readonly text: TDraftedText,
+		/** Makes a new record of a text that replies where the text's record did, where saving an edit of the record forks it. */
+		private readonly forks?: TForksText,
 	) {}
 
 	read(held: ReadonlySet<string>): Promise<TReached<TDraftRead>> {
@@ -124,6 +129,13 @@ export class DraftRecords implements TDraftRecordsPort {
 			const edit = await this.#call(RECORD_REL.edit);
 			const data = { [this.text.field]: text, [LinkRelations.ACCESS_LEVEL.rel]: accessLevel };
 			await this.calls.write({ ...edit, params: { ...edit.params, [CREATE_PARAM.data]: data, [MODIFIER.replacing.slot]: replacing } });
+		});
+	}
+
+	fork(text: string): Promise<TReached<void>> {
+		return reached(async () => {
+			if (this.forks === undefined) throw new PageRefused({ error: `saving an edit of a ${this.text.record.label} changes it in place, so no fork of it is made` });
+			await this.forks(text);
 		});
 	}
 

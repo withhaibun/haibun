@@ -16,7 +16,7 @@ import { stubViews } from "../../../test/pane-strip.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
 import { AUTHORITY_LABEL, ChatMessageSchema, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
-import { SHU_EVENT, SHU_TAG, SHU_VIEW_TITLE } from "../../../domains/elements.js";
+import { SHU_TAG, SHU_VIEW_TITLE } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
 import { LinkRelations, NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
@@ -218,39 +218,11 @@ describe("what a question carries", () => {
 	});
 });
 
-describe("a question's controls", () => {
-	it("sends it again, or puts it in the input, replying where it replied, without selecting it", async () => {
+describe("a question", () => {
+	it("holds no control beside the asker's icon, which states what the message is and links its record, where a reader edits it", async () => {
 		const el = await rendered({ id: "q2", role: "user", text: "what is this", turn: "question-0.1.2", recordId: "question-0.1.2", inReplyTo: "question-0.1.1", bundle: BUNDLE });
-		const raised: unknown[] = [];
-		const hear = (e: Event) => raised.push((e as CustomEvent).detail);
-		document.addEventListener(SHU_EVENT.QUESTION_FORK, hear);
-		for (const control of [SHU_TARGETS["chat-fork"], SHU_TARGETS["chat-edit"]]) (el.querySelector(targetSelector(control)) as HTMLButtonElement).click();
-		document.removeEventListener(SHU_EVENT.QUESTION_FORK, hear);
-		const asked = { prompt: "what is this", patterns: BUNDLE.patterns, inReplyTo: "question-0.1.1" };
-		expect(raised).toEqual([
-			{ ...asked, send: true },
-			{ ...asked, send: false },
-		]);
-		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar), "the question is not selected").toBeNull();
-	});
-
-	it("are icons under the asker's icon, each named for the fork it makes", async () => {
-		const el = await rendered({ id: "q4", role: "user", text: "what is this", turn: "question-0.1.4", recordId: "question-0.1.4", bundle: BUNDLE });
-		const named = [SHU_TARGETS["chat-fork"], SHU_TARGETS["chat-edit"]].map((control) => el.querySelector(`.msg-label ${targetSelector(control)}`)?.getAttribute("aria-label"));
-		expect(named).toEqual([SHU_SYMBOLS.fork.label, SHU_SYMBOLS.editAndFork.label]);
-	});
-
-	it("each state what it is as a tooltip, beside the asker's icon, which states what the message is", async () => {
-		const el = await rendered({ id: "q5", role: "user", text: "what is this", turn: "question-0.1.5", recordId: "question-0.1.5", bundle: BUNDLE });
-		const titled = [SHU_TARGETS["chat-fork"], SHU_TARGETS["chat-edit"]].map((control) => el.querySelector(`.msg-label ${targetSelector(control)}`)?.getAttribute("title"));
-		expect(titled).toEqual([SHU_SYMBOLS.fork.title, SHU_SYMBOLS.editAndFork.title]);
+		expect(el.querySelectorAll(".msg-label button")).toHaveLength(0);
 		expect(el.querySelector(".msg-label .role")?.getAttribute("title")).toBe(SHU_SYMBOLS.reader.title);
-	});
-
-	it("are on a recorded question only", async () => {
-		const answer = await rendered({ id: "a3", role: "llm", text: "an answer", recordId: "response-0.1.2" });
-		const unrecorded = await rendered({ id: "q3", role: "user", text: "not yet recorded" });
-		for (const el of [answer, unrecorded]) expect(el.querySelector(targetSelector(SHU_TARGETS["chat-fork"]))).toBeNull();
 	});
 });
 

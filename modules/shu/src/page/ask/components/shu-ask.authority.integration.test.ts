@@ -5,12 +5,13 @@
  */
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { A_CATALOG, CHAT_STEP, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
+import { A_CATALOG, CHAT_DECLARED, CHAT_STEP, CHAT_STEPPER, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
+import { requiredAction } from "@haibun/core/lib/domains/actions.js";
 import { openReportingPage, pageHoldsWhere, setupShuTest, type TDispatch, type TShuTestHandle, mounted, nextTask } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuAsk } from "./shu-ask.js";
 import type { ShuPermissionChange } from "../../components/shu-permission-change.js";
-import { ALLOWED_SINCE_REFUSAL, ASSUMING_PARAM, RPC_METHOD, runOrAllowLabel, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import { ALLOWED_SINCE_REFUSAL, ASK_AGAIN_LABEL, ASSUMING_PARAM, RPC_METHOD, runOrAllowLabel, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
@@ -125,6 +126,17 @@ describe("a refused call", () => {
 		within<HTMLButtonElement>(line, targetSelector(SHU_TARGETS["turn-allow"])).click();
 		await vi.waitFor(() => expect(within<HTMLLIElement>(el.shadowRoot, ".turn-authority li").textContent).toContain(ALLOWED_SINCE_REFUSAL));
 		expect(within(within<HTMLLIElement>(el.shadowRoot, ".turn-authority li"), "summary").textContent.trim()).toBe(runOrAllowLabel(STEP, LACKED, true));
+		await withdrawFromTurns(LACKED);
+	});
+
+	it("links the control that sends the turn's question again once its action is allowed, where the page may ask, and not before", async () => {
+		await openReportingPage(undefined, [LACKED, requiredAction(CHAT_STEPPER, CHAT_STEP.ask, CHAT_DECLARED[CHAT_STEP.ask] ?? {})]);
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: ENDED_TURN });
+		const el = await anAsk(false);
+		const again = () => el.shadowRoot?.querySelector<HTMLButtonElement>(`.turn-authority li ${targetSelector(SHU_TARGETS["turn-ask-again"])}`) ?? null;
+		expect(again()).toBeNull();
+		within<HTMLButtonElement>(el.shadowRoot, targetSelector(SHU_TARGETS["turn-allow"])).click();
+		await vi.waitFor(() => expect(again()?.textContent).toBe(ASK_AGAIN_LABEL));
 		await withdrawFromTurns(LACKED);
 	});
 });

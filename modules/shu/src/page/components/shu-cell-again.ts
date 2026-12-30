@@ -12,7 +12,7 @@ import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js"
 import { liveStatus } from "./accessible-attributes.js";
 import { recordRef } from "./shu-ref.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { ASK_AGAIN_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { CELL_KIND, cellAgainOf, type TCellAgain } from "../derivations/cell-again.js";
 import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
@@ -33,7 +33,7 @@ import { refusalTpl } from "./load-renders.js";
 // the record's staleness. A question cell sent again isn't written: it stays flagged as the record of what its model was sent, and its
 // new turn is a branch beside it.
 /** What each kind of cell's control states. */
-const CONTROL_SAID = { [CELL_KIND.step]: "Evaluate again", [CELL_KIND.question]: "Ask again" } as const;
+const CONTROL_SAID = { [CELL_KIND.step]: "Evaluate again", [CELL_KIND.question]: ASK_AGAIN_LABEL } as const;
 
 export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 	/** A control isn't a view of data, so it doesn't contribute to a conversation's context. */

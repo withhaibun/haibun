@@ -166,6 +166,8 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 	// C-DECISION: an edited note keeps its earlier texts. A page that joins the edit of a note's text computes each change another write
 	// made of it from those texts, so each page computes the same changes (collab-crdt.md), and a reader reads what an edit replaced.
 	keepsRevisions: true,
+	// X-DECISION: a note that was sent, as a question was to its model, stays as it was sent, since its response answers those words. Saving an edit of it makes a note that replies where it did.
+	forksWhenSent: true,
 	nameFrom: NOTE_TEXT_FIELD,
 };
 

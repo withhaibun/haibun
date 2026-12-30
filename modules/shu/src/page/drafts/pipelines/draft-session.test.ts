@@ -15,7 +15,7 @@ import { manualClock } from "../../../test/setup.js";
 import { DraftInstance, KeptInMemory, namesOf } from "../draft-instance.test-fake.js";
 import { draftText } from "../derivations/draft-state.js";
 import { DRAFT_STATUS, type TDraftedText } from "../domains/draft-session.js";
-import { DraftRecords } from "./draft-records.js";
+import { DraftRecords, type TForksText } from "./draft-records.js";
 import { DraftSession, MOST_CHANGES, otherWriterRefusal, SENT_CHANGES } from "./draft-session.js";
 
 const [ADA, BEN] = ["did:example:ada", "did:example:ben"];
@@ -33,8 +33,15 @@ class Page {
 		kept = new KeptInMemory(),
 		calls = instance.callsOf(principal),
 		writer = () => Promise.resolve(principal),
+		forks?: TForksText,
 	) {
-		this.session = new DraftSession({ records: new DraftRecords(calls, text), kept: kept.session(principal), writer, clock: this.time.clock, newName: namesOf(`page${++pages}`) });
+		this.session = new DraftSession({
+			records: new DraftRecords(calls, text, forks),
+			kept: kept.session(principal),
+			writer,
+			clock: this.time.clock,
+			newName: namesOf(`page${++pages}`),
+		});
 	}
 
 	get text(): string {
@@ -131,6 +138,32 @@ describe("a page's session of a draft", () => {
 		await ada.send("fat ", "black ");
 		await ben.session.again();
 		expect([ada.text, ben.text]).toEqual(["The black fat cat sat down.", "The black fat cat sat down."]);
+	});
+
+	it("forks a text whose record was sent: the new record is made of the draft's words, the record keeps its text, and the draft is removed", async () => {
+		const { instance, text } = await noteOf("The cat sat.");
+		const forked: string[] = [];
+		const ada = new Page(instance, text, ADA, undefined, undefined, undefined, (made) => Promise.resolve(void forked.push(made)));
+		await ada.session.open();
+		await ada.send("black ", "The ");
+		expect(await ada.session.fork()).toBe(true);
+		expect(forked).toEqual(["The black cat sat."]);
+		expect(await instance.textOf(text), "the record stays as it was sent").toBe("The cat sat.");
+		expect([await instance.records(TEXT_DRAFT_LABEL), await instance.records(TEXT_DRAFT_UPDATE_LABEL)]).toEqual([[], []]);
+		expect(ada.text, "the editor shows the record's text again").toBe("The cat sat.");
+		expect(ada.view).toMatchObject({ unsaved: false, unsent: false });
+		await ada.pause();
+		await ada.session.again();
+		expect([await instance.records(TEXT_DRAFT_LABEL), ada.text], "the page sends none of the forked words again").toEqual([[], "The cat sat."]);
+	});
+
+	it("makes no fork of a text whose record is changed in place, and keeps the draft", async () => {
+		const { instance, text } = await noteOf("The cat sat.");
+		const { ada } = await pagesOf(instance, text);
+		await ada.send("black ", "The ");
+		expect(await ada.session.fork()).toBe(false);
+		expect(ada.view.refusal).toBeDefined();
+		expect(await instance.records(TEXT_DRAFT_LABEL)).toHaveLength(1);
 	});
 
 	it("adds the words another page sends between a save's read of the draft and its write of the text, and removes no draft that holds them", async () => {

@@ -441,6 +441,8 @@ const HypermediaConcernSchema = z.object({
 	/** True when the type keeps each text an edit replaces (`topology.keepsRevisions`), so a page offers to edit its text with others: a page that was offline
 	 *  reads from the kept texts what another write changed. */
 	keepsRevisions: z.boolean(),
+	/** True when saving an edit of a record of the type that was sent makes a new record that replies where it did (`topology.forksWhenSent`), so a page names the action `Fork`. */
+	forksWhenSent: z.boolean(),
 	/** The category of what a caller holds by the type's records (`topology.holding`), where the type declares it, so a view of what is held follows the type. */
 	holding: z.enum(HOLDING).optional(),
 	/** UI metadata: slot, component, JS source, etc. */
@@ -608,6 +610,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			instrumentation: topology.instrumentation === true,
 			configuration: topology.configuration === true,
 			keepsRevisions: topology.keepsRevisions === true,
+			forksWhenSent: topology.forksWhenSent === true,
 			...(topology.holding === undefined ? {} : { holding: topology.holding.category }),
 			...(domain.ui ? { ui: domain.ui } : {}),
 			links: topology.links === undefined ? {} : topology.links,

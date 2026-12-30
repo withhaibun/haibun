@@ -43,8 +43,20 @@ export function cellAgainOf(
 		const [set] = referencedNames(vertex[NOTE_EDGE.assuming]);
 		return { kind: CELL_KIND.step, cell: record, statement: fields.statement, ...(set === undefined ? {} : { assuming: { persistedAs: set.label, id: set.id } }) };
 	}
+	const again = questionAgainOf(record, vertex, addressees, targetTypes);
+	return again === undefined ? undefined : { kind: CELL_KIND.question, ...again };
+}
+
+/** What sends the question `record` again, held as `vertex` with the records `addressees` it is addressed to: its session, its turn and the model it was sent to, where it is addressed
+ *  to a record of one of the conversation target types `targetTypes`. A session's first question names the session, and a later one states it as its context. */
+export function questionAgainOf(
+	record: TIndividualAddress,
+	vertex: Readonly<Record<string, unknown>>,
+	addressees: readonly TIndividualAddress[],
+	targetTypes: readonly string[],
+): TQuestionAgain | undefined {
 	const model = addressees.find(({ persistedAs }) => targetTypes.includes(persistedAs));
 	if (model === undefined) return undefined;
-	const session = fields[LinkRelations.CONTEXT.rel];
-	return { kind: CELL_KIND.question, session: session === undefined ? record.id : session, question: record.id, targetType: model.persistedAs, target: model.id };
+	const session = CellFieldsSchema.parse(vertex)[LinkRelations.CONTEXT.rel];
+	return { session: session === undefined ? record.id : session, question: record.id, targetType: model.persistedAs, target: model.id };
 }

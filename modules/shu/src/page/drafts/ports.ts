@@ -42,6 +42,8 @@ export type TDraftRecordsPort = {
 	send(draft: string, update: TSentUpdate): Promise<TReached<void>>;
 	/** Writes `text` as the record's, where the record holds the text whose digest is `replacing`. */
 	save(text: string, replacing: string): Promise<TReached<void>>;
+	/** Makes a new record of `text` that replies where the text's record did, where saving an edit of the record forks it. */
+	fork(text: string): Promise<TReached<void>>;
 	/** Removes the draft `id` names, with its updates. */
 	remove(id: string): Promise<TReached<void>>;
 	/** Returns the digest the record's text has once `text` is saved. */

@@ -18,6 +18,7 @@ import { DRAFT_SAID, NOTHING_UNSAVED, type TDraftedText } from "../domains/draft
 import { DraftInstance, typedElsewhere } from "../draft-instance.test-fake.js";
 import { QUOTED_PASSAGE } from "./draft-text-view.js";
 import { OTHERS_WAIT, ShuTextEditor } from "./shu-text-editor.js";
+import { FORK_LABEL, SAVE_LABEL } from "../../../domains/elements.js";
 
 /** jsdom names Safari's vendor, by which CodeMirror reads a selection through a command that jsdom doesn't have. */
 vi.hoisted(() => Object.defineProperty(navigator, "vendor", { value: "", configurable: true }));
@@ -86,6 +87,7 @@ describe("the editor of a text", () => {
 	it("saves the text where the person presses Save, which it offers only for a text that changed", async () => {
 		const editor = await shown();
 		const save = () => part(editor, SHU_TARGETS["draft-save"]) as HTMLButtonElement;
+		expect(save().textContent).toBe(SAVE_LABEL);
 		await states(editor, NOTHING_UNSAVED);
 		expect(save().disabled).toBe(true);
 		surface(editor).dispatch({ changes: { from: 0, insert: "Look: " } });
@@ -94,6 +96,21 @@ describe("the editor of a text", () => {
 		await states(editor, NOTHING_UNSAVED);
 		expect(await instance.textOf(text)).toBe("Look: The cat sat.");
 		expect(save().disabled).toBe(true);
+	});
+
+	it("names its control Fork for a record that was sent, and a press sends the text as a new record and leaves the record's text", async () => {
+		const forked: string[] = [];
+		const editor = Object.assign(new ShuTextEditor(), { drafted: text, fork: (made: string) => Promise.resolve(void forked.push(made)) });
+		document.body.append(editor);
+		await vi.waitFor(() => expect(part(editor, SHU_TARGETS["draft-text"])).not.toBeNull());
+		const control = () => part(editor, SHU_TARGETS["draft-save"]) as HTMLButtonElement;
+		expect(control().textContent).toBe(FORK_LABEL);
+		surface(editor).dispatch({ changes: { from: 0, insert: "Look: " } });
+		await states(editor, DRAFT_SAID.following);
+		control().click();
+		await vi.waitFor(() => expect(forked).toEqual(["Look: The cat sat."]));
+		await time.idle();
+		expect(await instance.textOf(text)).toBe("The cat sat.");
 	});
 
 	it("keeps the cursor beside its word where another person saves, and the draft starts again from the saved text", async () => {

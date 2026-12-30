@@ -153,7 +153,17 @@ export class DraftSession {
 				const stated = await this.#write((records) => records.send(draft.value, { nonce: this.ports.newName(), sourceDigest: source, digest, saved: unsavedIn(state) }));
 				return stated.ok ? await this.#write((records) => records.save(text, source)) : stated;
 			});
-			return saved && (await this.#removeSaved());
+			return saved && (await this.#removeDrafts("ended"));
+		});
+	}
+
+	/** Makes a new record of the draft's text, where saving an edit of the record forks it, and removes the drafts that hold the text, since the record stays as it was
+	 *  sent. The page first sends what the person typed. Returns whether the new record was made. */
+	fork(): Promise<boolean> {
+		return this.#next(async () => {
+			if (!(await this.#readAgain()) || !(await this.#send(DRAFT_CHANGES))) return false;
+			const forked = await this.#whileCurrent(({ state }) => this.#write((records) => records.fork(wordsOf(state.shown))));
+			return forked && (await this.#removeDrafts("open"));
 		});
 	}
 
@@ -390,11 +400,11 @@ export class DraftSession {
 		return this.ports.kept.keep(this.#shared === undefined ? undefined : this.#unsent.keptOn(this.#shared));
 	}
 
-	/** Reads the text the page saved, and removes the drafts whose words it holds, each with its updates. Where the instance refuses a removal, the text stays saved
-	 *  and the refusal is shown. */
-	async #removeSaved(): Promise<boolean> {
+	/** Reads the text again, and removes the drafts `which` names, each with its updates: those whose words the saved text holds, or those that take updates, whose words a
+	 *  fork holds. Where the instance refuses a removal, the text stays saved and the refusal is shown. */
+	async #removeDrafts(which: "ended" | "open"): Promise<boolean> {
 		if (!(await this.#readAgain())) return true;
-		for (const id of this.#drafts().ended) {
+		for (const id of this.#drafts()[which]) {
 			const removed = await this.#write((records) => records.remove(id));
 			if (!removed.ok) {
 				this.#show({ refusal: removed.refusal });

@@ -128,6 +128,13 @@ export const logicViewLabel = (subject: string): string => `${LOGIC_VIEW.name}: 
 export const runRefusedLabel = (step: string): string => `Run ${step} once with this page's key`;
 /** The summary of a refused call's disclosure, which names the step its control runs and the action its control allows for later turns. */
 export const runOrAllowLabel = (step: string, action: string, allowed = false): string => `Run ${step} once, or ${allowed ? "withdraw" : "allow"} ${action}`;
+/** The name of the control that keeps the text a person edits, by what a press does to its record: `Save` writes the text to the record, and `Fork` makes a new record of it where the
+ *  record was sent. */
+export const SAVE_LABEL = "Save";
+export const FORK_LABEL = "Fork";
+/** The name of the control that sends a question again, and what a press does. */
+export const ASK_AGAIN_LABEL = "Ask again";
+export const ASK_AGAIN_TITLE = "Send this question again. The new turn replies where the question did";
 /** What a refused call's line states once its action is allowed: the allowance is for later turns, and the refused call itself wasn't run. */
 export const ALLOWED_SINCE_REFUSAL = "Allowed for later turns. Nothing ran: send your question again.";
 /** The summary of a requested step's disclosure, which names the step whose actions its controls allow or deny. */
@@ -204,8 +211,6 @@ export const SHU_EVENT = {
 	/** A reader allows, denies or withdraws an action a turn may use (a `TPermissionChange` detail). */
 	PERMISSION_CHANGE: "permission-change",
 	STEP_CHOOSE: "step-choose",
-	/** A reader forks the conversation at a question from the history, asking it again as it was or edited (a `TQuestionFork` detail). */
-	QUESTION_FORK: "question-fork",
 	/** A badge's Discuss control opens the ask about the badge's record, its derivation and the assertion its state rests on (a `TDiscussion` detail). */
 	DISCUSS: "discuss",
 	/** A stale question cell's control sends its question again to the model its turn named (a `TQuestionAgain` detail). */

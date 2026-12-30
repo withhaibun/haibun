@@ -7,7 +7,6 @@ export type TDriven = HTMLElement & {
 	updateComplete: Promise<unknown>;
 	submitChat(): Promise<void>;
 	setState(s: Record<string, unknown>): void;
-	fork(forking: { prompt: string; patterns: unknown[]; inReplyTo?: string; send: boolean }): Promise<void>;
 	discuss(discussion: TDiscussion): Promise<void>;
 	askAgain(again: TQuestionAgain): Promise<void>;
 };

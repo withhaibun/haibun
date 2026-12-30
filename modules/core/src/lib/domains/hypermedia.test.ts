@@ -505,7 +505,7 @@ describe("buildConcernCatalog vocabulary binding", () => {
 describe("buildConcernCatalog field declarations", () => {
 	const ADDRESS = "url";
 	const KEY = "publicKeyMultibase";
-	const domain = (field: string, { properties, edges }: Pick<THypermediaTopology, "properties" | "edges">) =>
+	const domain = (field: string, { properties, edges, forksWhenSent }: Pick<THypermediaTopology, "properties" | "edges" | "forksWhenSent">) =>
 		mapDefinitionsToDomains(
 			[
 				declareDomain({
@@ -519,6 +519,7 @@ describe("buildConcernCatalog field declarations", () => {
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...properties },
 						edges,
+						...(forksWhenSent === undefined ? {} : { forksWhenSent }),
 					},
 				}),
 			],
@@ -541,7 +542,11 @@ describe("buildConcernCatalog field declarations", () => {
 		expect(buildConcernCatalog(domain(PROOF, { properties }), []).persisted.Thing).toMatchObject({
 			properties: { [PROOF]: { mediaType: MEDIA_TYPE.n3, kind: PROOF } },
 			keepsRevisions: false,
+			forksWhenSent: false,
 		});
+		expect(buildConcernCatalog(domain(PROOF, { properties, forksWhenSent: true }), []).persisted.Thing?.forksWhenSent, "a type whose sent records an edit forks states it").toBe(
+			true,
+		);
 	});
 
 	it("rejects a schema field that the topology doesn't name, and names the field and the change", () => {

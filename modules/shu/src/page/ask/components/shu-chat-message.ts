@@ -1,9 +1,3 @@
-/**
- * <shu-chat-message>: one question or one response of the conversation's transcript. Purely prop-driven: the activity
- * history renders the transcript from the conversation and the page's turn, and passes each message one TChatMessage.
- * It renders in light DOM so the host scope's styles reach it.
- */
-import { labelledAs } from "../../components/accessible-attributes.js";
 import { refusalTpl } from "../../components/load-renders.js";
 import { PageRefusalSchema } from "../../domains/refusal.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../../domains/concern-targets.js";
@@ -17,7 +11,7 @@ import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import "../../components/shu-spinner.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE } from "../../domains/current-subject.js";
-import { SHU_ATTR, SHU_EVENT, SHU_TAG, ChatRoleSchema, type TChatRole } from "../../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG, ChatRoleSchema, type TChatRole } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { MarkdownRendererController } from "../../controllers/markdown-renderer-controller.js";
 import { labelOf, paneHref } from "../../derivations/pane-kinds.js";
@@ -31,7 +25,7 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { CalledSchema, type TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
-import { BundleSchema, ChatMessageViewSchema, DecisionEvidenceSchema, type TBundle, type TDecisionEvidence, type TQuestionFork, type TTurnPart } from "../../../domains/schemas.js";
+import { BundleSchema, ChatMessageViewSchema, DecisionEvidenceSchema, type TBundle, type TDecisionEvidence, type TTurnPart } from "../../../domains/schemas.js";
 import "../../components/shu-permission-decision.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { safeHTML } from "../../derivations/safe-html.js";
@@ -151,7 +145,7 @@ const ROLE_SAID: Record<TChatRole, string> = { user: SHU_SYMBOLS.reader.label, l
 const NESTED_CONTROLS = "a, button, shu-ref, summary, input, textarea, select";
 
 // U-DECISION: a message activates from the keyboard as from a press, and a press or a key on a control inside it (a reference, a
-// fork, a disclosure) acts for that control alone, so a nested link doesn't activate the message as well.
+// disclosure) acts for that control alone, so a nested link doesn't activate the message as well.
 /** Whether `e` reached the message through a control inside it, which acts for itself. */
 function activatesNested(e: Event): boolean {
 	const container = e.currentTarget;
@@ -235,17 +229,6 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		if (!other) return;
 		activateRecord(this.shown.recordType, other.recordId, other.turn, other.bundle);
 	};
-
-	/** Fork the conversation at this question. It is sent again, as it was or after editing, as a reply to the turn the
-	 *  original replied to, so it starts another branch. The actions bar that holds the history handles the event. */
-	private fork =
-		(send: boolean) =>
-		(e: Event): void => {
-			e.stopPropagation(); // the click is on the control, not a selection of this message
-			const m = this.shown;
-			const detail: TQuestionFork = { prompt: m.text, patterns: m.bundle.patterns, inReplyTo: m.inReplyTo, send };
-			this.dispatchEvent(new CustomEvent(SHU_EVENT.QUESTION_FORK, { detail, bubbles: true, composed: true }));
-		};
 
 	/** Activate the note this message was recorded as, with the bundle that its turn carried, in the actions bar's
 	 *  scope. The graph follows that note, and the next question replies to its turn. A message without a recorded
@@ -363,13 +346,6 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 			<div class="msg" tabindex="0" @click=${this.onSelect} @keydown=${this.onKeydown}>
 				<span class="msg-label">
 					<span class="role" title=${m.role === "user" ? SHU_SYMBOLS.reader.title : "The response"}>${this.recordLink(m.role === "user" ? SHU_SYMBOLS.reader.glyph : SHU_SYMBOLS.agent.glyph)}</span>
-					${
-						m.role === "user" && m.recordId && m.text
-							? // U-DECISION: the label column holds glyphs alone, so the immediate fork states that it sends in its accessible name and its title.
-								html`<button type="button" title=${SHU_SYMBOLS.fork.title} ${labelledAs(SHU_SYMBOLS.fork.label)} data-concern=${SHU_CONCERNS["chat-fork"]} @click=${this.fork(true)}>${SHU_SYMBOLS.fork.glyph}</button>
-									<button type="button" title=${SHU_SYMBOLS.editAndFork.title} ${labelledAs(SHU_SYMBOLS.editAndFork.label)} data-concern=${SHU_CONCERNS["chat-edit"]} @click=${this.fork(false)}>${SHU_SYMBOLS.editAndFork.glyph}</button>`
-							: ""
-					}
 				</span>
 				<div class="msg-content">
 					${m.role === "user" ? html`<div class="chat-prompt">${m.text}</div>` : ""}
