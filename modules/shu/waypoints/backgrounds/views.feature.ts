@@ -127,7 +127,8 @@ export const views = {
 	graphNodeReads: (view: string, id: string, label: string) => `node ${id} of graph ${targetTerm(view)} reads ${label}`,
 	graphNodeIsLabelled: (view: string, id: string, label: string) => `node ${id} of graph ${targetTerm(view)} is labelled ${label}`,
 	graphShowsGroup: (view: string, title: string) => `graph ${targetTerm(view)} shows group ${title}`,
-	graphGroupsNodes: (view: string) => `graph ${targetTerm(view)} groups its nodes`,
+	/** A graph's reading lists groups. The reading's list of groups is one on the page, so the outcome doesn't name a view. */
+	graphGroupsNodes: "the graph's reading groups its nodes",
 	groupGraphBy: (view: string, axis: string) => `group graph ${targetTerm(view)} by ${axis}`,
 	graphReadsActor: (view: string, name: string) => `graph ${targetTerm(view)} reads actor ${name}`,
 	graphReadsEdge: (view: string, predicate: string) => `graph ${targetTerm(view)} reads an edge ${predicate}`,
@@ -506,12 +507,7 @@ export const backgrounds: TKirejiExport = {
 			readAtOnce.readsText(typedTerm(DOMAIN_PAGE_LOCATOR, LABEL_LOCATOR), '"{label}"'),
 		),
 		...inReading("Read a group's box", [holdsText(T["polymorphic-a11y-groups"], "{title}")], views.graphShowsGroup(VIEW, "{title}")),
-		...inReading(
-			"Read that a graph groups its nodes",
-			[shown(T["polymorphic-a11y-groups"])],
-			views.graphGroupsNodes(VIEW),
-			inViewAtOnce(readAtOnce.shown(T["polymorphic-a11y-groups"], true)),
-		),
+		...inReading("Read that a graph groups its nodes", [shown(T["polymorphic-a11y-groups"])], views.graphGroupsNodes, readAtOnce.shown(T["polymorphic-a11y-groups"], true)),
 		...inReading("Read a lifeline", [holdsText(T["polymorphic-a11y-lanes"], "{name}")], views.graphReadsActor(VIEW, "{name}")),
 		...inReading(
 			"Read an edge",
