@@ -1,6 +1,6 @@
 import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
-import { CALL_OUTCOME, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS, screenshotLabel } from "@haibun/shu/domains/elements.js";
+import { CALL_OUTCOME, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, SHU_VIEW_TITLE, TIME_SYNC_CLASS, screenshotLabel } from "@haibun/shu/domains/elements.js";
 import { SHU_SYMBOLS } from "@haibun/shu/domains/symbols.js";
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { writtenTargetOf } from "@haibun/core/lib/domains/domain-definition.js";
@@ -24,7 +24,8 @@ import {
 } from "@haibun/shu/test/step-ui.js";
 import { CLICK_MODE, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, roleTarget, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
-import { DRAWN_IN_MONOCHROME, READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
+import { DRAWN_IN_MONOCHROME, READ_STATE, VIEW as LAYOUT } from "@haibun/shu/page/graph/domains/views.js";
+import { GRAPH_PARAM } from "@haibun/shu/page/domains/route.js";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
@@ -139,6 +140,7 @@ export const views = {
 	graphForecastsFinish: (view: string, day: string, figures: string) => `graph ${targetTerm(view)} forecasts its finish ${day} from ${figures}`,
 	graphFigureLists: (view: string, figure: string, total: string) => `figure ${figure} of graph ${targetTerm(view)} lists ${total}`,
 	graphFollows: (view: string) => `graph ${targetTerm(view)} follows its active node`,
+	showRecordOnGlobe: (label: string, id: string) => `show ${label} ${id} on the globe`,
 	openGraphSettings: (view: string, group: string) => `open the ${group} settings of graph ${targetTerm(view)}`,
 	closeGraphSettings: (view: string, group: string) => `close the ${group} settings of graph ${targetTerm(view)}`,
 	saveGraphScene: (view: string, name: string) => `save the scene of graph ${targetTerm(view)} as ${name}`,
@@ -555,6 +557,13 @@ export const backgrounds: TKirejiExport = {
 			inViewAtOnce(readAtOnce.stateIs(T["polymorphic-follow"], SHU_ATTR.ARIA_PRESSED, String(true))),
 		),
 		...Object.values(SETTINGS_GROUP).flatMap(settingsGroup),
+
+		"A person, a feature or a model asks for a record on the globe by one line. The line is composed of the step that shows a view at an address, so it returns the link a reply or a saved line states, and the page that follows the link reads the record as its own reader.",
+		...proved(
+			"Show a record on the globe",
+			[`show view "${SHU_VIEW_TITLE.graph}" at "${GRAPH_PARAM.LAYOUT}=${LAYOUT.globe}&${GRAPH_PARAM.FOCUS}={label}:{id}"`],
+			views.showRecordOnGlobe("{label}", "{id}"),
+		),
 
 		"A graph's layout settings choose what groups its nodes, the type, the actor, or any edge a drawn record names another by, and each node's line in the reading states the group the picture draws it in.",
 		...proved("Choose what groups a graph's nodes", inView(VIEW, `select "{axis}" for ${T["polymorphic-group-by"]}`), views.groupGraphBy(VIEW, "{axis}")),

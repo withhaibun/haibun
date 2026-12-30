@@ -284,7 +284,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	#pressEnded(step: TRecordStep, call: StepCallController, outcome: TCallOutcome<unknown>, of: string): void {
 		this.#hold({ outcome: { step, call } }, of);
 		if (!outcome.ok) return;
-		dispatchAffordanceFromResponse(outcome.value);
+		dispatchAffordanceFromResponse(outcome.value, this);
 		if (step.asks === STEP_ASKS.act) return this.#onStepSuccess(step, outcome.value, of);
 		try {
 			this.#openFile(outcome.value);

@@ -33,6 +33,8 @@ declare global {
 		pageContext: TPageContext | null;
 		pageDrawer: TPageDrawer | null;
 		columnActionsPane: string | null;
+		shownLinks: Readonly<Record<string, string>>;
+		liveCallsIn: string | null;
 		dockedPane: TDockedPane | null;
 		pageTrail: string;
 		pageStatus: string;
@@ -66,6 +68,13 @@ export const pageContext = new SharedCell("pageContext", null);
 
 /** The content of the one top-layer drawer, shared by its opening controls. */
 export const pageDrawer = new SharedCell("pageDrawer", null);
+
+/** The address each step's end the page followed returned for a view, by the step's path, which the call that returned it offers as a link. */
+export const shownLinks = new SharedCell("shownLinks", {});
+
+/** The actuality feature that records the calls of the turns this page sends, or null before a turn of the page made a call. A step's path names a
+ *  record within it alone. */
+export const liveCallsIn = new SharedCell("liveCallsIn", null);
 
 /** The key of the pane whose column actions are open. */
 export const columnActionsPane = new SharedCell("columnActionsPane", null);

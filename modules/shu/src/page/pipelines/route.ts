@@ -11,7 +11,7 @@ import { Cell, type ICell } from "@haibun/core/lib/machines/cell.js";
 import { lineOfFragment } from "@haibun/core/lib/domains/source-link.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import type { TNamedByAddress } from "../../domains/hydration.js";
-import { arrivedAt, atLine, patched, routeHash, statedBy, statedByQuery } from "../derivations/address.js";
+import { arrivedAt, atLine, malformedCause, patched, routeHash, statedBy, statedByQuery } from "../derivations/address.js";
 import { paneIdOfEntry } from "../derivations/pane-kinds.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import { COLUMN_PARAM, HISTORY, INITIAL_ROUTE, ROUTE_PARAMS, type THistory, type TRouteParam, type TRoutePatch, type TRouteState } from "../domains/route.js";
@@ -25,10 +25,6 @@ export type TDeclaredNames = { undeclaredIn: (route: TRouteState) => TRouteParam
 /** What the route reads and writes: the browser's address, where the reader was at each entry of its history, the cell that holds the route's state, which
  *  outlasts a page, and the types the site declares. */
 type TRoutePorts = { address: TBrowserAddress; places: Pick<EntryPlaces, "next" | "arrived">; state: ICell<TRouteState>; declared: TDeclaredNames };
-
-/** The cause a page states for an address that states `parameters` with text that isn't a value of theirs. */
-export const malformedCause = (parameters: readonly string[]): string =>
-	`The address states a value that ${parameters.join(", ")} ${parameters.length === 1 ? "doesn't" : "don't"} take, so the page doesn't show it.`;
 
 // C-DECISION: an address with a malformed parameter is refused whole, and the page keeps the route it showed, since a page that showed the rest would show a
 // reader something other than the link they were given, such as records of every access level in place of one. The refusal links the address without

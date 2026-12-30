@@ -2,10 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { affordanceAloneRefusal, parseAffordanceProduct } from "./affordances.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
-import MonitorStepper from "../../monitor-stepper.js";
-import ShuStepper from "../../shu-stepper.js";
-import { contractProducts } from "@haibun/core/lib/contract.js";
-import type { TStepperStep } from "@haibun/core/lib/astepper.js";
+import { DOMAIN_VIEW_LINK } from "../../domains/view-link.js";
 import { SHU_TAG } from "../../domains/elements.js";
 
 describe("parseAffordanceProduct", () => {
@@ -43,27 +40,14 @@ describe("parseAffordanceProduct", () => {
 	});
 });
 
-/**
- * Checks that the listed view-opening `show` steps of MonitorStepper and ShuStepper declare the domain of their products in their contract. A
- * product of a built-in view and of an external view parse through one path. The SPA opens a component view from a step's products only where they parse to an
- * `open-component` action. A new `show` step is checked only after it is added to `cases`.
- */
-describe("show* steps declare the products domain whose ui.component names their view's component", () => {
-	const stepper = new MonitorStepper();
-	const shu = new ShuStepper();
-
-	// The step's action returns plain `{}` products. augmentViewHypermedia adds the hypermedia markers from the domain's
-	// `ui` declaration. It adds `_component` and `_view` only for a domain that declares `ui.component`. These cases
-	// check the products domain of each step definition's contract.
-	const cases: Array<{ name: string; domain: string; steps: Record<string, unknown> }> = [
-		{ name: "showPolymorphicGraphView", domain: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, steps: shu.steps },
-		{ name: "showMonitor", domain: SHU_TAG.MONITOR_COLUMN, steps: stepper.steps },
-		{ name: "showDocument", domain: SHU_TAG.DOCUMENT_COLUMN, steps: stepper.steps },
-	];
-
-	for (const { name, domain, steps } of cases) {
-		it(`${name} declares the products domain "${domain}"`, () => {
-			expect(contractProducts(steps[name] as TStepperStep).domain).toBe(domain);
-		});
-	}
+describe("the address a step returns for a view", () => {
+	it("parses to the link the page follows, by the view it names", () => {
+		const product = {
+			[HYPERMEDIA.TYPE]: DOMAIN_VIEW_LINK,
+			[HYPERMEDIA.SUMMARY]: DOMAIN_VIEW_LINK,
+			[HYPERMEDIA.VIEW]: SHU_TAG.MONITOR_COLUMN,
+			href: `#?col=${SHU_TAG.MONITOR_COLUMN}`,
+		};
+		expect(parseAffordanceProduct(product)).toEqual({ kind: "follow-link", view: SHU_TAG.MONITOR_COLUMN, href: product.href });
+	});
 });

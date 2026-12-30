@@ -15,7 +15,6 @@ import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { stepperContext } from "@haibun/core/lib/step-dispatch.js";
 import { NO_INPUT, StepCalls } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { viewShown } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { runUnrecorded, shownTo } from "@haibun/core/lib/domains/capability-context.js";
 import { SHU_TAG } from "../domains/elements.js";
 import type { THydration } from "../domains/hydration.js";
@@ -96,11 +95,10 @@ export function openedAddressOf(event: THaibunEvent): string | undefined {
 /** A step's action as the report runs it: without arguments, returning the products it read. */
 type TReadStep = () => Promise<unknown> | unknown;
 
-/** What a report is built from: actuality's world, the monitor's view steps by name, what actuality's calls stated of where it opens, the
+/** What a report is built from: actuality's world, what actuality's calls stated of where it opens, the
  *  built bundles (report bundle and label font), and whether the payload is compressed. */
 type TReportScope = {
 	world: TWorld;
-	viewSteps: [string, TReadStep][];
 	opening: ReportOpening;
 	/** The task-state reads through which the report carries the states of its graph's tasks. */
 	taskStates: TTaskStatesPorts;
@@ -125,14 +123,12 @@ async function productsIn(world: TWorld, name: string, read: TReadStep): Promise
 }
 
 /**
- * What the views showed that actuality doesn't record: the view each of the monitor's toggles opened, and the unification
+ * What the views showed that actuality doesn't record: the unification
  * as it stands at the end. An earlier read cached the unification of an empty graph, and the offline panel reads this one.
  */
 async function viewProductsOf(scope: TReportScope): Promise<Record<string, unknown>> {
 	const { world } = scope;
 	const viewProducts: Record<string, unknown> = {};
-	const toggles = await Promise.all(scope.viewSteps.map(async ([name, read]) => [name, await productsIn(world, name, read)] as const));
-	for (const [name, products] of toggles) if (viewShown(products) !== undefined) viewProducts[`MonitorStepper-${name}`] = products;
 	// Each read is called by name, as every caller's read is, in a call that leaves no record, so a view the report reads isn't a
 	// view actuality showed.
 	const steppers = world.runtime.steppers as AStepper[];

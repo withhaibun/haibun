@@ -143,7 +143,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Open the monitor column" }),
 
 		"The monitor column renders actuality's records as a log with one row for each step. It reads the records again after the event stream sends an event. The log's toolbar on the page shows that the column mounted.",
-		"show monitor",
+		'show view "Monitor"',
 		page.waitFor(T["monitor-log-stream"]),
 
 		"The monitor shows a step's screenshot on that step's row. The screenshot doesn't get a row of its own, so a step and its product are read together. The step after the page opened took one.",
@@ -190,7 +190,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Open the graph view and confirm the notes render" }),
 
 		"The graph view draws each individual of a shown type as a node in a scene that a person can rotate. It hides instrumentation types and schema types by default. The notes written above give the view records to draw. The scene on the page shows that the view requested the store's records from the server, read the response and drew the records. The graph view is a separate bundle. The page fetches that bundle from the server, so the scene on the page also shows that the server serves it.",
-		"show polymorphic graph view",
+		'show view "Graph view"',
 		page.waitFor(T["polymorphic-graph-view-root"]),
 		page.waitFor(T["polymorphic-a-scene"]),
 
@@ -321,15 +321,15 @@ export const features: TKirejiExport = {
 		selectionOption({ option: quotedTerm(DECLARATION_SAID), field: T["class-browser-mode"] }),
 		page.waitFor(T["class-browser-declaration"]),
 
-		"The show document step opens the document beside the monitor. Both views read actuality the same way. Each reads at the level it shows. Each view spans all of actuality by index and pages a region in as a person scrolls to it. The views don't request a region twice. The document opens at the live edge with its newest events. The top glyph of its rail represents actuality's first row. Pressing the top glyph loads that region. The feature's own heading then appears on the page.",
-		"show document",
+		"The show view step opens the document beside the monitor. Both views read actuality the same way. Each reads at the level it shows. Each view spans all of actuality by index and pages a region in as a person scrolls to it. The views don't request a region twice. The document opens at the live edge with its newest events. The top glyph of its rail represents actuality's first row. Pressing the top glyph loads that region. The feature's own heading then appears on the page.",
+		'show view "Document"',
 		page.waitFor(T["document-view"]),
 		namedTarget(FEATURE_HEADING, T["doc-heading"](headingAnchor(SELF_TEST))),
 		`in ${PANES.DOCUMENT}, click ${T["scrollbar-pos-top"]}`,
 		page.waitFor(FEATURE_HEADING),
 
 		"A feature reads every cache value from the client cache view. The view lists each run source read so far with its extent and its cached spans. It lists the live stream by level and what the device's store caches. Each value is a target of its own. The document reads actuality at log level, so the view lists the log-level run source. The press on the document's top glyph paged in the start of actuality, so that source's cached spans begin at row 0. Its extent counts the events so far.",
-		"show client cache",
+		'show view "Client cache"',
 		page.waitFor(T["client-cache-view"]),
 		"The cache view starts with a compact status line. The reader opens the server, registry and source sections for the diagnostics below.",
 		...[CLIENT_CACHE_SECTION.server, CLIENT_CACHE_SECTION.registry, CLIENT_CACHE_SECTION.sources].flatMap(openCacheSection),

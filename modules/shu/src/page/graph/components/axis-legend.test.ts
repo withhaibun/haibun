@@ -9,7 +9,7 @@ import { parseClassExpression } from "@haibun/core/lib/records/derivations/class
 import { finishDay } from "@haibun/core/lib/records/domains/plan-forecast.js";
 import { axisLegendTpl } from "./axis-legend.js";
 import type { TAxisLegend, TTimelineLegend } from "../domains/scene-mode.js";
-import { deepLinkOf } from "../../components/ref-navigation.js";
+import { deepLinkOf } from "../../controllers/pane-controller.js";
 
 const HOUR = 3_600_000;
 const action = (id: string) => ({ label: "muskeg-action", id });

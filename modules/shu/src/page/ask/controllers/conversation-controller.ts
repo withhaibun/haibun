@@ -21,6 +21,7 @@ import type { TAskedTurn, TConversationEvent, TConversationState } from "../doma
 import type { TListedSession } from "../derivations/session-label.js";
 import { ConversationSessions } from "../pipelines/sessions.js";
 import * as Turn from "../pipelines/start-turn.js";
+import { noteLiveCall } from "../../controllers/shown-link-controller.js";
 import * as Allowance from "../pipelines/turn-allowance.js";
 
 export { contextLimit, conversationTarget } from "../../root.js";
@@ -67,6 +68,7 @@ const turnScope = (): TTurnScope => ({
 	origin: pageOrigin,
 	clock: pageClock(),
 	held: heldTurn(),
+	called: noteLiveCall,
 	keepDelegation: (delegation) => Allowance.keepDelegation(allowanceScope(), delegation),
 });
 

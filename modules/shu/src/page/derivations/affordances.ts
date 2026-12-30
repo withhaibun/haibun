@@ -7,9 +7,20 @@
  * response (`page/controllers/affordance-dispatch.ts`).
  */
 import * as z from "zod";
-import { HYPERMEDIA, SUBSTEP_LEVEL, type THaibunEvent, type THypermediaProducts, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
+import {
+	HYPERMEDIA,
+	SUBSTEP_LEVEL,
+	TRACE_SEQ_PATH,
+	TracedSchema,
+	type THaibunEvent,
+	type THypermediaProducts,
+	EVENT_KIND,
+	EVENT_TYPE,
+	LIFECYCLE_STAGE,
+} from "@haibun/core/lib/domains/protocol.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TEvent } from "../ports.js";
+import { DOMAIN_VIEW_LINK, ViewLinkSchema } from "../../domains/view-link.js";
 
 /** The key of a `{ products }` envelope's products. */
 const PRODUCTS_KEY = "products";
@@ -24,6 +35,7 @@ const ProductSchema = z.looseObject({
 type TAffordanceProductAction =
 	| { kind: "none" }
 	| { kind: "open-component"; view: string; component: string; label: string; products: Record<string, unknown> }
+	| { kind: "follow-link"; view: string; href: string }
 	| { kind: "present-about"; about: TIndividualAddress; products: Record<string, unknown> };
 
 /** True for a non-null object or array. The parser reads the fields of each one. */
@@ -57,7 +69,7 @@ const findAffordanceRecord = (value: unknown, depth: number): Record<string, unk
 export const affordanceAloneRefusal = (stated: string): string =>
 	`an affordance product states both ${HYPERMEDIA.COMPONENT} and ${HYPERMEDIA.VIEW}, and this one states ${stated} alone`;
 
-/** Parses a product, or a `{ products }` envelope, into its affordance action: `present-about`, `open-component` or `none`.
+/** Parses a product, or a `{ products }` envelope, into its affordance action: `present-about`, `open-component`, `follow-link` or `none`.
  *  Throws on a product that names its component or its pane without the other. */
 export function parseAffordanceProduct(product: unknown): TAffordanceProductAction {
 	const enveloped = asRecord(product)?.[PRODUCTS_KEY];
@@ -65,12 +77,14 @@ export function parseAffordanceProduct(product: unknown): TAffordanceProductActi
 	if (!candidate) return { kind: "none" };
 	const { [HYPERMEDIA.COMPONENT]: component, [HYPERMEDIA.VIEW]: view, [HYPERMEDIA.SUMMARY]: summary, [HYPERMEDIA.ABOUT]: about } = ProductSchema.parse(candidate);
 	if (about !== undefined) return { kind: "present-about", about, products: candidate };
+	// A view's link names its view without a component: the page opens the view by following the link.
+	if (candidate[HYPERMEDIA.TYPE] === DOMAIN_VIEW_LINK && view !== undefined) return { kind: "follow-link", view, href: ViewLinkSchema.parse(candidate).href };
 	if (component === undefined || view === undefined) throw new Error(affordanceAloneRefusal(component === undefined ? HYPERMEDIA.VIEW : HYPERMEDIA.COMPONENT));
 	return { kind: "open-component", view, component, label: summary ?? component, products: candidate };
 }
 
-/** The pane operation of a step end: a component to open. */
-type TPaneOp = { tag: string; label: string; data: Record<string, unknown> };
+/** The pane operation of a step end: a component to open with the step's products, or the address of a view to follow. */
+type TPaneOp = { tag: string; label: string; data: Record<string, unknown> } | { href: string; path: number[] | undefined };
 
 /** Returns the pane operation of each step end in `events` that a reader sees, by pane: the latest operation for each
  *  pane, in the order each pane first appears. The event stream sends only what happens after a page connects, so each
@@ -83,6 +97,7 @@ export function paneOpsFor(events: TEvent[]): Map<string, TPaneOp> {
 		if (e.level === SUBSTEP_LEVEL) continue;
 		const action = parseAffordanceProduct(e.products);
 		if (action.kind === "open-component") ops.set(action.component, { tag: action.component, label: action.label, data: action.products });
+		else if (action.kind === "follow-link") ops.set(action.view, { href: action.href, path: TracedSchema.safeParse(e.products).data?.[TRACE_SEQ_PATH] });
 	}
 	return ops;
 }

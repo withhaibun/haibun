@@ -49,6 +49,15 @@ class ReadsView extends ShuClusteredGraphView<typeof ReadsStateSchema> {
 	reveal(id: string): Promise<void> {
 		return this.fetchIfMissing(id, "Email");
 	}
+	/** The record a case has the view mark, as an address that states one does. */
+	markedId: string | null = null;
+	protected override get marked(): { label: string; id: string } | null {
+		return this.markedId === null ? null : { label: "Email", id: this.markedId };
+	}
+	marks(id: string): void {
+		this.markedId = id;
+		this.showMarked();
+	}
 	override summarizeForContext(): null {
 		return null;
 	}
@@ -107,6 +116,8 @@ describe("a graph view's reads", () => {
 		modelDerived: { verdict: VERDICT.refuted },
 		taskStates: { tasks: [] },
 	};
+	/** What the site states of a record it doesn't return to its reader, whether it holds the record or not. */
+	const UNHELD = "the store holds no Email of that id";
 	/** Declares a site that offers the steps `names` names. */
 	const declares = (...names: string[]): void => declareRegistry(stepsShown(names.map(stepOf), {}, catalogOf({ types: ["Email"], rels: { Email: { folder: "isPartOf" } } })));
 	let handle: TShuTestHandle;
@@ -125,6 +136,7 @@ describe("a graph view's reads", () => {
 		handle = setupShuTest({
 			dispatch: (method, params) => {
 				asked.push({ method, types: params.types, perTypeLimit: params.perTypeLimit, window: (params.selection as { window?: unknown } | undefined)?.window });
+				if (method === stepOf(RECORD_READ).method && params.id !== "a") throw new Error(UNHELD);
 				if (method === stepOf(RECORD_READ).method) return REVEALED;
 				if (method === LIMITED_TO_METHOD) return { edges: [], ...counted(0) };
 				if (refused === method) throw new Error(`${method} is refused`);
@@ -187,6 +199,24 @@ describe("a graph view's reads", () => {
 		refused = undefined;
 		filterChanges();
 		await vi.waitFor(() => expect(refusalsIn(view)).toEqual([]));
+	});
+
+	it("states the site's refusal of the record it marks, in the same words for a record its reader doesn't read and for one the site doesn't hold, and draws neither", async () => {
+		const unread = () => view.querySelector(targetSelector(SHU_TARGETS["graph-marked-unread"]));
+		const stated: unknown[] = [];
+		for (const id of ["a private record", "an absent record"]) {
+			view.marks(id);
+			// The view puts the refusal of the record it marked before away as it marks another.
+			await view.updateComplete;
+			await vi.waitFor(() => expect(unread()).not.toBeNull());
+			expect(refusalsIn(view)).toMatchObject([{ error: expect.stringContaining(UNHELD) }]);
+			stated.push(refusalsIn(view));
+			expect(view.subjects).toEqual(["a", "b"]);
+			expect(view.textContent).not.toContain(id);
+		}
+		expect(stated[0]).toEqual(stated[1]);
+		view.marks("a");
+		await vi.waitFor(() => expect(unread()).toBeNull());
 	});
 
 	it("calls no step the site doesn't offer to read the edges that reach a record it reveals, and states that it doesn't draw them", async () => {

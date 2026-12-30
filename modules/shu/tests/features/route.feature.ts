@@ -18,7 +18,7 @@ import { graphRoute, type TGraphShown } from "@haibun/shu/page/derivations/graph
 import { GRAPH_PARAM } from "@haibun/shu/page/domains/route.js";
 import { VIEW } from "@haibun/shu/page/graph/domains/views.js";
 import { columnEntryOf } from "@haibun/shu/page/derivations/pane-kinds.js";
-import { malformedCause } from "@haibun/shu/page/pipelines/route.js";
+import { malformedCause } from "@haibun/shu/page/derivations/address.js";
 import { activeColumnActions, columnAction, createStepUI, holdsText, pageFollowsActuality, stateIs } from "@haibun/shu/test/step-ui.js";
 import { captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";

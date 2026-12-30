@@ -8,7 +8,7 @@ import { SHOW_SOURCE_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { setupShuTest, type TShuTestHandle } from "../../test/setup.js";
-import { deepLinkOf } from "./ref-navigation.js";
+import { deepLinkOf } from "../controllers/pane-controller.js";
 import * as Reveal from "./reveal.js";
 import { sourceRef } from "./shu-ref.js";
 import { ShuSourceColumn } from "./shu-source-column.js";

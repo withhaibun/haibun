@@ -324,7 +324,7 @@ describe("a report opened from its file", () => {
 describe("a report of a feature's own actuality, opened from its file", () => {
 	it("shows the monitor's rows and the client cache that actuality had open, from the records the report carries", { timeout: 60_000 }, async () => {
 		const path = reportPath("monitor-and-client-cache");
-		const lines = ["show monitor", "show client cache", ...Array.from({ length: 8 }, (_, i) => `given reportedEvent${i} as "r${i}"`), `saves shu to "${path}"`];
+		const lines = ['show view "Monitor"', 'show view "Client cache"', ...Array.from({ length: 8 }, (_, i) => `given reportedEvent${i} as "r${i}"`), `saves shu to "${path}"`];
 		const world = getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, options: reachingFiles({ write: [dirname(path)] }) });
 		const steppers = [Haibun, VariablesStepper, ResourcesStepper, WebServerStepper, ShuStepper, GraphSourceStepper, MonitorStepper, ClientCacheStepper, StorageMem];
 		const { ok, failure } = await testWithWorld(world, lines.join("\n"), steppers);

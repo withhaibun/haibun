@@ -39,7 +39,9 @@ import { pageWindow, pageWindowStated } from "../../controllers/page-window-cont
 import { ClockController } from "../../controllers/clock-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
-import { loadRefusalTpl } from "../../components/load-renders.js";
+import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
+import { refusalOf } from "../../derivations/refusal.js";
+import type { TPageRefusal } from "../../domains/refusal.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import type { TCopied } from "../../ports.js";
 
@@ -260,6 +262,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** Marks the record the graph marks, and reads its neighbourhood where the graph doesn't hold it. */
 	protected showMarked(): void {
 		const record = this.marked;
+		if (this.#markedUnread !== undefined && this.#markedUnread.subject !== record?.id) this.#statesMarkedUnread(undefined);
 		this.#showSubject(record);
 		if (record && !this.usesExternalData) void this.fetchIfMissing(record.id, record.label);
 	}
@@ -519,7 +522,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 
 	/** The refusals of the view's reads, each with its remedy, and what the site doesn't serve, which a host draws where it states how its graph stands. */
 	protected readRefusalsTpl(): TemplateResult {
-		return html`${loadRefusalTpl(this.snapshot)}${this.#incomingUnserved ? html`<span data-concern=${SHU_CONCERNS["graph-unserved"]}>${INCOMING_UNSERVED_SAID}</span>` : nothing}`;
+		const unread = this.#markedUnread === undefined ? nothing : refusalTpl(this.#markedUnread.refusal, { target: SHU_CONCERNS["graph-marked-unread"] });
+		return html`${loadRefusalTpl(this.snapshot)}${unread}${this.#incomingUnserved ? html`<span data-concern=${SHU_CONCERNS["graph-unserved"]}>${INCOMING_UNSERVED_SAID}</span>` : nothing}`;
 	}
 
 	/** Draw `snap` with the edges its task states derive, with the `extra` fields a caller sets beside it. */
@@ -555,6 +559,17 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		this.nextModelChange = reported;
 	}
 
+	// X-DECISION: the view reads the record it marks as its own reader, by the page's signed call, and states the site's refusal as it stands. The site refuses a
+	// record its reader doesn't read as it refuses one it doesn't hold, so the view states the same of both and draws nothing of either. The step that
+	// returned the address read no record, so its caller's authority reads nothing for the page.
+	/** The refusal of the read of the record the view marks, with the record's id, where the read was refused. */
+	#markedUnread: { subject: string; refusal: TPageRefusal } | undefined;
+
+	#statesMarkedUnread(unread: { subject: string; refusal: TPageRefusal } | undefined): void {
+		this.#markedUnread = unread;
+		this.requestUpdate();
+	}
+
 	/** Reveal a selected subject's bounded neighborhood (both directions, pinned), once per view lifetime. */
 	protected async fetchIfMissing(subject: string, label: string): Promise<void> {
 		if (this.fetchedSubjects.has(subject)) return;
@@ -573,6 +588,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		} catch (err) {
 			// Removed from the fetched set, so a later selection of the subject reads its neighborhood again.
 			this.fetchedSubjects.delete(subject);
+			if (this.marked?.id === subject) this.#statesMarkedUnread({ subject, refusal: refusalOf(err) });
 			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `the neighborhood of ${subject} could not be read: ${errorDetail(err)}`);
 		}
 	}

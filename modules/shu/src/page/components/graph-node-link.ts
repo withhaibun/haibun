@@ -2,7 +2,7 @@
 import { openDeclaration } from "../controllers/file-controller.js";
 import { chooseStep } from "../controllers/step-choice.js";
 import type { TGraphNode } from "../domains/graph.js";
-import { deepLinkOf, followDeepLink } from "./ref-navigation.js";
+import { deepLinkOf, followDeepLink } from "../controllers/pane-controller.js";
 
 /** The refusal of a node whose address names no pane of the page. */
 export const nodeLinkRefusal = (id: string, href: string): string => `graph node ${id} links ${href}, which names no pane of the page`;

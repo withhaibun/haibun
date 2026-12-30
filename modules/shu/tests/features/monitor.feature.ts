@@ -55,7 +55,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Start shu with monitor stepper" }),
 		"The monitor stepper buffers actuality's events and serves them via RPC.",
-		"The show monitor step opens a log stream column in the SPA.",
+		"The show view step opens the monitor, a log stream column in the SPA.",
 		serveShuApp({ path: '"/spa"' }),
 		'webserver is listening for "monitor-test"',
 
@@ -98,8 +98,8 @@ export const features: TKirejiExport = {
 		views.showsRowContaining(stepCall(INSTANCE_CHECK, 0), `"${VERDICT.proved}"`),
 
 		scenario({ scenario: "Open monitor column via step" }),
-		"The show monitor step triggers the SPA to open a monitor log stream column.",
-		...passesStepForm("MonitorStepper-showMonitor", {}),
+		"The show view step triggers the SPA to open a monitor log stream column.",
+		...passesStepForm("ShuStepper-showView", { view: '"Monitor"' }),
 		`wait for ${T["monitor-log-stream"]}`,
 		"The docked actions pane stands over the foot of the columns while it is open, so the reader closes it to reach the whole of the monitor's column.",
 		click({ target: T["dock-toggle"] }),
@@ -149,7 +149,7 @@ export const features: TKirejiExport = {
 		"The document reads the same events as prose, showing what a reader can see of a long run rather than all of it, with every earlier event still reachable.",
 		"The reader opens the docked actions pane again to run the document's step.",
 		click({ target: T["dock-toggle"] }),
-		...passesStepForm("MonitorStepper-showDocument", {}),
+		...passesStepForm("ShuStepper-showView", { view: '"Document"' }),
 		"The reader closes the docked actions pane again to read the whole of the document's column.",
 		click({ target: T["dock-toggle"] }),
 

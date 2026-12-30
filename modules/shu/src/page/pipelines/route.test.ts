@@ -12,7 +12,8 @@ import { OPEN_ADDRESS } from "../domains/refusal.js";
 import { HeldHistory } from "../../test/held-history.js";
 import { NO_PLACES, type TPlaces } from "../domains/entry-places.js";
 import { EntryPlaces } from "./entry-places.js";
-import { malformedCause, PageRoute, type TDeclaredNames } from "./route.js";
+import { malformedCause } from "../derivations/address.js";
+import { PageRoute, type TDeclaredNames } from "./route.js";
 
 const SITE = "https://site.example";
 const RECORD = "/spa/records/note/door";

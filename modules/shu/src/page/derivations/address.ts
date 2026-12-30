@@ -44,6 +44,10 @@ export const hashWithColumns = (columns: readonly string[], state?: TRoutePatch)
 /** Returns the parameters of `hash`. A leading `#?` or `#` is optional. */
 const hashParams = (hash: string): URLSearchParams => new URLSearchParams(hash.replace(/^#?\??/, ""));
 
+/** The cause a page states for an address that states `parameters` with text that isn't a value of theirs. */
+export const malformedCause = (parameters: readonly string[]): string =>
+	`The address states a value that ${parameters.join(", ")} ${parameters.length === 1 ? "doesn't" : "don't"} take, so the page doesn't show it.`;
+
 /** What a hash states: the parameters of the route it states, and the names of those whose text isn't a value of theirs. */
 export type TStatedRoute = { patch: TRoutePatch; malformed: string[] };
 

@@ -7,7 +7,11 @@ import { activePane } from "../root.js";
 import { IMPORTED_VIEWS } from "../../test/pane-requests.js";
 import { aStrip, stubViews } from "../../test/pane-strip.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { openStrip, shownPanes, showsPane } from "./pane-controller.js";
+import { openStrip, shownPanes, showsPane, unfollowedLinkRefusal } from "./pane-controller.js";
+import { paneHref } from "../derivations/pane-kinds.js";
+import { SCENE_PARAM } from "../domains/route.js";
+import { route } from "./route-controller.js";
+import { DOMAIN_VIEW_LINK } from "../../domains/view-link.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 
 describe("dispatchAffordanceFromResponse", () => {
@@ -34,20 +38,20 @@ describe("dispatchAffordanceFromResponse", () => {
 			[HYPERMEDIA.SUMMARY]: "Unification",
 			[HYPERMEDIA.VIEW]: "unification",
 		};
-		const action = dispatchAffordanceFromResponse(response);
+		const action = dispatchAffordanceFromResponse(response, document.body);
 		expect(action.kind).toBe("open-component");
 		await flush();
 		expect(showsPane(SHU_TAG.UNIFICATION)).toBe(true);
 	});
 
-	it("opens a monitor pane when products carry shu-monitor-column markers (regression: show monitor from the Unification view)", async () => {
+	it("opens a monitor pane when products carry shu-monitor-column markers (a view's step run from the Unification view)", async () => {
 		const response = {
 			[HYPERMEDIA.TYPE]: SHU_TAG.MONITOR_COLUMN,
 			[HYPERMEDIA.COMPONENT]: SHU_TAG.MONITOR_COLUMN,
 			[HYPERMEDIA.SUMMARY]: "Monitor",
 			[HYPERMEDIA.VIEW]: SHU_TAG.MONITOR_COLUMN,
 		};
-		const action = dispatchAffordanceFromResponse(response);
+		const action = dispatchAffordanceFromResponse(response, document.body);
 		expect(action.kind).toBe("open-component");
 		await flush();
 		expect(showsPane(SHU_TAG.MONITOR_COLUMN)).toBe(true);
@@ -68,15 +72,26 @@ describe("dispatchAffordanceFromResponse", () => {
 			);
 		declareSpec({ types: ["Email"] });
 		const response = { annotations: [], kinds: [], total: 0, [HYPERMEDIA.TYPE]: "annotations", [HYPERMEDIA.ABOUT]: { persistedAs: "Email", id: "e1" } };
-		const action = dispatchAffordanceFromResponse(response);
+		const action = dispatchAffordanceFromResponse(response, document.body);
 		expect(action.kind).toBe("present-about");
 		await flush();
 		expect(document.querySelector<HTMLElement>(SHU_TAG.COLUMN_PANE)?.dataset.columnKey).toBe("e:Email:e1");
 		expect(presented).toEqual([response]);
 	});
 
+	it("follows the address a step returns for a view, which opens the view with what the address states beside it, and refuses an address that names no pane", async () => {
+		const href = paneHref({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "Monitor" }, { [SCENE_PARAM]: "proof" });
+		const response = { href, [HYPERMEDIA.TYPE]: DOMAIN_VIEW_LINK, [HYPERMEDIA.VIEW]: SHU_TAG.MONITOR_COLUMN };
+		expect(dispatchAffordanceFromResponse(response, document.body)).toEqual({ kind: "follow-link", view: SHU_TAG.MONITOR_COLUMN, href });
+		await flush();
+		expect(showsPane(SHU_TAG.MONITOR_COLUMN)).toBe(true);
+		expect(route()[SCENE_PARAM]).toBe("proof");
+		const unnamed = "#section-2";
+		expect(() => dispatchAffordanceFromResponse({ ...response, href: unnamed }, document.body)).toThrow(unfollowedLinkRefusal(unnamed));
+	});
+
 	it("returns kind:none for an empty product (without markers) and doesn't open a pane", async () => {
-		const action = dispatchAffordanceFromResponse({});
+		const action = dispatchAffordanceFromResponse({}, document.body);
 		expect(action.kind).toBe("none");
 		await flush();
 		expect(shownPanes()).toHaveLength(0);

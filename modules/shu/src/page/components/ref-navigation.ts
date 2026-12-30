@@ -8,17 +8,13 @@
  */
 import { currentAs, labelledAs } from "./accessible-attributes.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
-import { statedBy } from "../derivations/address.js";
-import { ACTIVE_PARAM, COLUMN_PARAM, type TRoutePatch } from "../domains/route.js";
-import { DEEP_LINK_PREFIX } from "../../domains/elements.js";
 import { formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
-import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { html, nothing, type TemplateResult } from "lit";
 import type { DirectiveResult } from "lit/directive.js";
 import { elementOf, externalOf, stepPathOf, unresolvedOf, type TNamedRef, type TRef, type TRefTarget } from "../derivations/markdown.js";
-import { paneOfEntry, requestPaneFrom } from "../controllers/pane-controller.js";
+import { deepLinkOf, followDeepLink, requestPaneFrom } from "../controllers/pane-controller.js";
 import { addsToSelection, paneHref, type DesiredPane } from "../derivations/pane-kinds.js";
 import { catalog } from "../controllers/catalog-controller.js";
 import type { TEvidence } from "../domains/claims.js";
@@ -55,24 +51,6 @@ export function desiredPaneFor(ref: TRef): DesiredPane | null {
 	return actualityFeature === undefined
 		? null
 		: { paneType: "entity", persistedAs: catalog().typeShownIn(SHU_TAG.STEP_DETAIL), id: formatRecordName({ actuality: actualityFeature, path }) };
-}
-
-/** What a link in the page addresses: the pane its one column names, and what the route states beside the panes. */
-type TDeepLink = { pane: DesiredPane; route: TRoutePatch };
-
-/** What a link addresses, or null for an href that doesn't name one pane, which the browser follows. A hash that names the
- *  active pane is a layout of the page rather than a link to a view, and one with a malformed parameter is an arrival the page refuses. */
-export function deepLinkOf(href: string): TDeepLink | null {
-	if (!href.startsWith(DEEP_LINK_PREFIX)) return null;
-	const { patch, malformed } = statedBy(href);
-	const { [COLUMN_PARAM]: columns = [], [ACTIVE_PARAM]: active, ...route } = patch;
-	if (malformed.length > 0 || active !== undefined) return null;
-	return columns.length === 1 ? { pane: paneOfEntry(itemAt(columns, 0)), route } : null;
-}
-
-/** Follow a link: open its pane beside the one from which it was followed, with what the route states beside it, in one history entry. */
-export function followDeepLink(from: Element | Event, link: TDeepLink, addToSelection = false): void {
-	requestPaneFrom(from, link.pane, addToSelection, link.route);
 }
 
 /**

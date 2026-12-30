@@ -31,6 +31,8 @@ export {
 	conversationTarget,
 	contextLimit,
 	pageTapAction,
+	shownLinks,
+	liveCallsIn,
 } from "./cells/root.js";
 import type {
 	TAuthority,

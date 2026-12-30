@@ -9,7 +9,6 @@ import { WEB_SERVER_STEPPER } from "@haibun/web-server-hono/domains/web-server.j
 import { CLIENT_LOG_ACTION, RECORD_BLIPS_ACTION, RECORD_BLIPS_READS_AT } from "./page/domains/page-calls.js";
 import * as z from "zod";
 
-import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { AStepper, type IHasCycles, type IHasOptions, StepperKinds, CycleWhen, type TEndFeature, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { recordBlip } from "@haibun/core/lib/pipelines/record-blip.js";
 // The view vocabulary declares itself at import, so an arriving batch finds its names already declared here.
@@ -33,7 +32,7 @@ import { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { saveFeatureArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
-import { CLIENT_RING, SHU_TAG } from "./domains/elements.js";
+import { CLIENT_RING } from "./domains/elements.js";
 import { serveArtifactRoute } from "./pipelines/artifact-route.js";
 import { MONITOR_OPENS_AT, openedAddressOf, reportHtml } from "./pipelines/monitor-report.js";
 import { OPENS_AT, ReportOpening } from "./pipelines/report-opening.js";
@@ -171,7 +170,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
-			phrases: { savesShuTo: "saves shu to", showMonitor: "show monitor", showDocument: "show document", logClient: "log client", recordClientBlips: "record client blips" },
+			phrases: { savesShuTo: "saves shu to", logClient: "log client", recordClientBlips: "record client blips" },
 			domains: [
 				declareDomain({ selectors: [DOMAIN_LOG_EVENT], schema: fromJsonText(LogEventSchema), description: "Client-side log event forwarded from the SPA" }),
 				declareDomain({ selectors: [DOMAIN_CLIENT_BLIPS], schema: fromJsonText(ClientBlipsSchema), description: "A batch of fine-grained occurrences recorded in the SPA" }),
@@ -286,11 +285,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	/** Writes the standalone report of actuality at `fixedPath`, or as an artifact of the feature where a path isn't
 	 *  given, and returns where it was written. */
 	private async writeStandaloneReport({ fixedPath, compressed }: { fixedPath?: string; compressed: boolean }): Promise<string> {
-		const viewSteps = Object.entries(this.steps)
-			.filter(([, { contract }]) => contract.actionType === OUTSIDE_ACTION.view)
-			.map(([name, step]): [string, () => unknown] => [name, step.action as () => unknown]);
 		const world = this.getWorld();
-		const html = await reportHtml({ world, viewSteps, opening: this.opening, taskStates: taskStatesPorts(world), bundles: servedBundles, gzip: reportGzip, compressed });
+		const html = await reportHtml({ world, opening: this.opening, taskStates: taskStatesPorts(world), bundles: servedBundles, gzip: reportGzip, compressed });
 		if (fixedPath !== undefined) reportWriter.write(fixedPath, html);
 		const written = fixedPath ?? (await saveFeatureArtifact(world, this.storage, { artifactType: "html", filename: "shu.html", contents: html, mimetype: MEDIA_TYPE.html }));
 		world.eventLogger.info(`shu standalone report: ${actualURI(world.options, written).href}`);
@@ -313,27 +309,6 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 				if (compressed) this.saved.set(where, resumingCall());
 				return actionOKWithProducts({ path: written });
 			},
-		},
-		// Singleton view openers. Hypermedia markers (`_type` + `_component` + `_view`
-		// + `_summary`) are injected by the dispatcher from each domain's `ui.component`,
-		// so every view-opening step shares the same single mechanism.
-		showMonitor: {
-			capability: READS_NOTHING_ITSELF,
-			gwta: "show monitor",
-			description:
-				"Opens the monitor column of the shu app, which draws actuality's monitor and event log. The dispatcher injects the markers that mount the view from the domain's declaration.",
-			// The view's own domain: the dispatcher mounts it from the declaration, and the step doesn't write a store record.
-			contract: { actionType: OUTSIDE_ACTION.view, products: SHU_TAG.MONITOR_COLUMN },
-			action: () => actionOKWithProducts({}),
-		},
-		showDocument: {
-			capability: READS_NOTHING_ITSELF,
-			gwta: "show document",
-			description:
-				"Opens the document column of the shu app, the document and artifact viewer. The dispatcher injects the markers that mount the view from the domain's declaration.",
-			// The view's own domain: the dispatcher mounts it from the declaration, and the step doesn't write a store record.
-			contract: { actionType: OUTSIDE_ACTION.view, products: SHU_TAG.DOCUMENT_COLUMN },
-			action: () => actionOKWithProducts({}),
 		},
 		logClient: {
 			gwta: `log client {event: ${DOMAIN_LOG_EVENT}}`,

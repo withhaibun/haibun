@@ -35,6 +35,13 @@ import type { TBundleFile } from "./ports.js";
 import { declareSteps, keepsNothing } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
+import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { refusalError } from "@haibun/core/lib/rpc-wire.js";
+import { GRAPH_PARAM, SCENE_PARAM } from "./page/domains/route.js";
+import { PageWindowSchema } from "./page/domains/page-window.js";
+import { viewHref, type TAddressedView } from "./pipelines/view-address.js";
+import { DOMAIN_VIEW_ADDRESS, DOMAIN_VIEW_LINK, DOMAIN_VIEW_TITLE, ViewAddressSchema, ViewLinkSchema, ViewTitleSchema } from "./domains/view-link.js";
 
 /** The domain of where a graph view placed each node. */
 const DOMAIN_GRAPH_LAYOUT = "graph-layout";
@@ -46,6 +53,27 @@ const GraphLayoutSchema = z.object({
 	edges: z.array(z.string()),
 	clusters: z.array(z.object({ type: z.string(), total: z.number(), sampled: z.number() })),
 });
+
+/** The parameters of the page's address that the graph view reads: its scene, its layout, the types and records it draws, the record it marks, and the page's window of time. */
+const GRAPH_VIEW_READS = [SCENE_PARAM, ...Object.values(GRAPH_PARAM), ...Object.keys(PageWindowSchema.shape)];
+
+/** The field of the step that names a view, and the issue of a title no domain declares. */
+const VIEW_FIELD = "view";
+export const VIEW_UNDECLARED = "names a view no domain declares";
+/** States that no domain declares the view `title`, with the views declared. */
+export const viewUndeclaredSaid = (title: string, declared: readonly string[]): string => `No domain declares the view ${title}. The views declared are ${declared.join(", ")}.`;
+
+/** Returns the views `domains` declare, by title: each domain that names a component outside a slot and titles it, with the domain's key and the parameters of
+ *  the address its declaration names. */
+function addressedViews(domains: TWorld["domains"]): Map<string, TAddressedView & { domain: string }> {
+	return new Map(
+		Object.entries(domains).flatMap(([domain, { ui }]) =>
+			typeof ui?.component === "string" && ui.slot === undefined && typeof ui.summary === "string"
+				? [[ui.summary, { title: ui.summary, component: ui.component, reads: ui.address ?? [], domain }] as const]
+				: [],
+		),
+	);
+}
 
 /** What a deployment sets for the pages a ShuStepper serves, from its options. */
 type TOptionSettings = Pick<TDeploymentSettings, "responseTimeoutMs" | "streamReconnectAfterMs" | "embedderOrigin" | "askToolLimit" | "pairingPage">;
@@ -96,7 +124,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			this.appPaths.clear();
 		},
 		getConcerns: () => ({
-			phrases: { serveShuApp: "serve shu app", showShuApps: "show shu apps", showPolymorphicGraphView: "show polymorphic graph view", getGraphLayout: "get graph layout" },
+			phrases: { serveShuApp: "serve shu app", showShuApps: "show shu apps", showView: "show view", getGraphLayout: "get graph layout" },
 			targets: SHU_TARGET_DECLARATIONS,
 			domains: [
 				// shu's views: each domain that declares a component is a view, which its Domain record states and the views
@@ -110,6 +138,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 						js: POLYMORPHIC_VIEW_JS,
 						summary: SHU_VIEW_TITLE.graph,
 						inspects: SHU_VIEW_INSPECTS.graph,
+						address: GRAPH_VIEW_READS,
 						// The site's graph presenter: a view embedding "the graph" finds this through ui.presents rather than
 						// naming a component.
 						presents: "graph",
@@ -149,6 +178,13 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 				}),
 				declareDomain({ selectors: [DOMAIN_SHU_APPS], schema: ShuAppsSchema, list: listOf(ShuAppsSchema, "apps"), description: "Where an instance serves shu" }),
 				declareDomain({ selectors: [DOMAIN_GRAPH_LAYOUT], schema: GraphLayoutSchema, description: "Where a graph view placed each node" }),
+				declareDomain({ selectors: [DOMAIN_VIEW_TITLE], schema: ViewTitleSchema, description: "The title of a view, as its declaration states it" }),
+				declareDomain({
+					selectors: [DOMAIN_VIEW_ADDRESS],
+					schema: ViewAddressSchema,
+					description: "What an address states of a view: its parameters, as a link's query writes them",
+				}),
+				declareDomain({ selectors: [DOMAIN_VIEW_LINK], schema: ViewLinkSchema, description: "The address that opens a view at what a step stated of it" }),
 				declareDomain({
 					selectors: [SHU_TAG.AUTHORING],
 					schema: z.object({}),
@@ -228,15 +264,20 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			contract: { products: DOMAIN_SHU_APPS },
 			action: () => actionOKWithProducts({ apps: [...this.appPaths].map((path) => ({ path })), ...counted(this.appPaths.size) }),
 		},
-		showPolymorphicGraphView: {
+		showView: {
 			capability: READS_NOTHING_ITSELF,
-			gwta: "show polymorphic graph view",
+			gwta: `show view {view: ${DOMAIN_VIEW_TITLE}}( at {address: ${DOMAIN_VIEW_ADDRESS}})?`,
+			descriptionMedia: MEDIA_TYPE.markdown,
 			description:
-				"Opens the polymorphic graph view of the shu app: one graph as a force cloud, a layered flow, a gantt or a sequence. The dispatcher injects the markers that mount the view from the domain's declaration.",
-			// Opened through the same affordance path as every other view: the products domain is the view's own, and the
-			// step-hypermedia projection injects what mounts it from the registered declaration.
-			contract: { actionType: OUTSIDE_ACTION.view, products: SHU_TAG.POLYMORPHIC_GRAPH_VIEW },
-			action: () => actionOKWithProducts({}),
+				"Opens a view of the shu app, by the title its declaration states, at the address where one is given: the parameters of the page's address that the view's declaration names, as a link's query writes them, such as `g-layout=globe&g-focus=Note:n1`. Returns the address as a link, which the page follows as it follows a press on a link, so a step, a link and a saved line open the same view. Refuses a view no domain declares, with the views declared, a parameter the view doesn't read, with those it reads, and a value its parameter doesn't take.",
+			// The product names the view its link opens, so actuality records the view as shown, and the page follows the link.
+			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_VIEW_LINK },
+			action: ({ view, address }) => {
+				const views = addressedViews(this.getWorld().domains);
+				const shown = views.get(view);
+				if (shown === undefined) throw refusalError(fieldRefusal(VIEW_FIELD, VIEW_UNDECLARED), viewUndeclaredSaid(view, [...views.keys()].sort()));
+				return actionOKWithProducts({ href: viewHref(shown, address ?? ""), [HYPERMEDIA.VIEW]: shown.domain });
+			},
 		},
 		getGraphLayout: {
 			gwta: "get graph layout",

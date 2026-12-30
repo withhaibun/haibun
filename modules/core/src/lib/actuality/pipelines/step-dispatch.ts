@@ -440,8 +440,7 @@ function callOf(world: TWorld, admitted: boolean): TStepCall {
  * Writes a fact of a step's retained products under the step's declared products domain or domains. The fact's id is the
  * step's record name, so a step that runs again replaces its fact rather than adding a second one.
  *
- * The products of a view-only domain aren't asserted. The `shu-monitor-column` products of `show monitor` are one example.
- * `isViewOnlyDomain` states why.
+ * The products of a view-only domain aren't asserted. `isViewOnlyDomain` states why.
  */
 async function autoAssertProducts(world: TWorld, stepName: TRecordName, step: TStepperStep, stated: TActionResult["products"]): Promise<void> {
 	await recordingTheCall(() => assertProducts(world, stepName, step, stated));

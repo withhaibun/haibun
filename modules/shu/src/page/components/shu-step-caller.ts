@@ -375,7 +375,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	/** States what the call returned or why it was refused, and reveals the form where it stays on the page. */
 	async #ended(outcome: TCallOutcome<unknown>): Promise<void> {
-		if (outcome.ok) dispatchAffordanceFromResponse(outcome.value);
+		if (outcome.ok) dispatchAffordanceFromResponse(outcome.value, this);
 		// U-DECISION: the event carries the whole refusal, so a view that shows it in place of the form offers the same remedy.
 		const [said, detail] = outcome.ok ? [SHU_EVENT.STEP_SUCCESS, outcome.value] : [SHU_EVENT.STEP_ERROR, outcome.refusal];
 		this.dispatchEvent(new CustomEvent(said, { bubbles: true, composed: true, detail }));

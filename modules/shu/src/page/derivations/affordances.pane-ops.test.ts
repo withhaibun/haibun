@@ -1,4 +1,5 @@
-import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
+import { HYPERMEDIA, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
+import { DOMAIN_VIEW_LINK } from "../../domains/view-link.js";
 import { describe, expect, it } from "vitest";
 import { paneOpsFor } from "./affordances.js";
 import type { TEvent } from "../ports.js";
@@ -29,6 +30,12 @@ describe("the steps that act as view commands", () => {
 
 	it("within one batch, repeats of the same pane collapse to the latest op while distinct panes each keep theirs", () => {
 		expect([...paneOpsFor([openEvent("ev-1", "pane-a"), openEvent("ev-2", "pane-b"), openEvent("ev-3", "pane-a")]).keys()]).toEqual(["pane-a", "pane-b"]);
+	});
+
+	it("a step that returns a view's address yields the address with the path of the step's record, by which the call that returned it offers it", () => {
+		const href = `#?col=${SHU_TAG.MONITOR_COLUMN}`;
+		const products = { href, [HYPERMEDIA.TYPE]: DOMAIN_VIEW_LINK, [HYPERMEDIA.VIEW]: SHU_TAG.MONITOR_COLUMN, [TRACE_SEQ_PATH]: [0, -1, 60] };
+		expect([...paneOpsFor([openEvent("ev-1", SHU_TAG.MONITOR_COLUMN, { products })]).entries()]).toEqual([[SHU_TAG.MONITOR_COLUMN, { href, path: [0, -1, 60] }]]);
 	});
 
 	it("non-step-end events and product-less step-ends don't yield an op", () => {

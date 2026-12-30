@@ -73,7 +73,7 @@ export function stepDetails(step: TStepDefinition): string {
 }
 
 /** The understanding commands, which work on anything a reader is shown. */
-export const UNDERSTANDING_STEPS: readonly string[] = [RPC_METHOD.SHOW_AXIOMS, RPC_METHOD.SHOW_DERIVATION, RPC_METHOD.SHOW_UNIFICATION, RPC_METHOD.SHOW_GRAPH_VIEW];
+export const UNDERSTANDING_STEPS: readonly string[] = [RPC_METHOD.SHOW_AXIOMS, RPC_METHOD.SHOW_DERIVATION, RPC_METHOD.SHOW_UNIFICATION, RPC_METHOD.SHOW_VIEW];
 
 /** The step options: the understanding commands, then the selected type's kaname steps and its other steps, marked, then every
  *  other step the page may call, then each step it may not, locked, with the action it lacks. Each option states its description, and its value is

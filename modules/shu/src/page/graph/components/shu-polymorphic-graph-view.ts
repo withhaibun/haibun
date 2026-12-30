@@ -20,6 +20,7 @@ import { ACTIVE_PARAM, GRAPH_PARAM, ROUTE_PARAMS, SCENE_PARAM, type TRoutePatch,
 import { patched, routeHash } from "../../derivations/address.js";
 import { graphRoute, graphShownBy, NO_GRAPH_HINT, type TGraphShown } from "../../derivations/graph-shown.js";
 import type { TRecord } from "../../domains/current-subject.js";
+import { activeEntry } from "../../derivations/current-subject.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TFilterReport } from "./shu-graph-filter.js";
 import { applyScene, captureScene, checkedScene, readScene, savedScenes, sceneSave, shownState, type TSceneView } from "../controllers/scenes-controller.js";
@@ -364,11 +365,14 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** What the reader is on: the main graph marks its node as the active one. An external host states its own selection
 	 *  instead, and the machine's scopes reach here: when the scope a reader was on ends, the machine returns to the
 	 *  record the page opened, and the graph marks that one again. */
-	#subject = new SubjectController(this, (record) => {
+	#subject = new SubjectController(this, (record, state) => {
 		if (this.usesExternalData) return;
 		// The reader went on to another record, so the address no longer states the one the graph opened on.
+		// X-DECISION: a note of a conversation's turn isn't a record its reader went on to in the panes, so the graph stays on the record its address states
+		// while a turn records its question and its response. A call of the turn that returns an address therefore still shows its record as the turn ends.
 		const focus = this.#focus;
-		if (focus !== undefined && this.#hinted !== NOTHING_HINTED && record !== null && record.id !== focus.id) this.#restates({ [GRAPH_PARAM.FOCUS]: null });
+		const wentOn = record !== null && record.id !== focus?.id && activeEntry(state)?.turn === undefined;
+		if (focus !== undefined && this.#hinted !== NOTHING_HINTED && wentOn) this.#restates({ [GRAPH_PARAM.FOCUS]: null });
 		this.selectNode(this.marked?.id ?? null);
 	});
 
@@ -787,6 +791,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	 *  gates its own visibility on `data-show-controls`, so opening the group is setting that one attribute. */
 	protected updated(): void {
 		this.scene?.setRescheduleOffers(this.#rescheduleOffers);
+		if (!this.usesExternalData) this.setAttribute(SHU_ATTR.FOLLOWS, String(this.state.follow));
 		const f = this.filterEl;
 		if (!f) return;
 		if (this.state.openSettings === "filters" || this.showControls) f.setAttribute("data-show-controls", "");

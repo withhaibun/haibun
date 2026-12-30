@@ -41,8 +41,9 @@ import type { ShuGraphQuery } from "./shu-graph-query.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { addressRefusal, pageOrigin, route, routeCell } from "../controllers/route-controller.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
-import { PANE_ATTACH, dismissNewestPane, dismissPane, relabelPane, openStrip, requestPane, requestPaneFrom } from "../controllers/pane-controller.js";
-import { PaneOpenSchema, type DesiredPane } from "../derivations/pane-kinds.js";
+import { PANE_ATTACH, dismissNewestPane, deepLinkOf, dismissPane, followShownLink, relabelPane, openStrip, requestPane, requestPaneFrom } from "../controllers/pane-controller.js";
+import { PaneOpenSchema, paneIdOf, type DesiredPane } from "../derivations/pane-kinds.js";
+import { holdShownLink } from "../controllers/shown-link-controller.js";
 import { indexMinimizedAtOpening, indexOpensAt } from "../derivations/address.js";
 import "./shu-page-key.js";
 import "./shu-column-strip.js";
@@ -162,6 +163,20 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	#paneElement = (id: string | null) => this.#strip().panes.find((p) => (p.dataset.columnKey ?? p.getAttribute(SHU_ATTR.COLUMN_TYPE)) === id);
 	/** Returns the strip's element for the active pane. */
 	#activePaneElement = (): HTMLElement | undefined => this.#paneElement(activePane.get());
+
+	// X-DECISION: the events the page follows are the steps of other callers: a feature's line, another reader's call, a call of a model's turn. The address
+	// one returns opens a view the page doesn't show, as a step that shows a view always has. A view the page shows is where its reader has it, so the
+	// control that keeps the view with its reader's active record decides: the page follows the address at once where the view states that control on or
+	// holds none, and leaves the view where it states it off. The call that returned the address offers it as a link in both cases. A reader's own call is
+	// followed where its response returns (`dispatchAffordanceFromResponse`), as a press is.
+	/** Holds the address a step of another caller returned for a view, for the call that returned it to offer, and follows it at once as a press on a link
+	 *  does, beside the panes the page shows, unless the page shows the view and the view states that it doesn't follow. */
+	#takeShownLink({ href, path }: { href: string; path: number[] | undefined }): void {
+		if (path !== undefined) holdShownLink(path, href);
+		const link = deepLinkOf(href);
+		const shown = link === null ? undefined : this.#paneElement(paneIdOf(link.pane))?.querySelector(`[${SHU_ATTR.FOLLOWS}]`);
+		if (shown?.getAttribute(SHU_ATTR.FOLLOWS) !== String(false)) followShownLink(this, href);
+	}
 
 	#activeTapElement: HTMLElement | null = null;
 
@@ -284,11 +299,15 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			if (!parsed.success) throw new Error(`[shu] ${SHU_EVENT.PANE_OPEN}: invalid pane request: ${parsed.error.message}`);
 			requestPaneFrom(e, parsed.data.pane, parsed.data.addToSelection, parsed.data.route);
 		}) as EventListener);
-		// A completed step's products with view markers open a pane each, the latest operation per pane in a batch.
+		// A completed step's products with view markers open a pane each, the latest operation per pane in a batch. A step that returns a view's address
+		// opens the view by that link (`#takeShownLink`).
 		this.autoTeardown(
 			subscribeBatchedEvents({
 				onBatch: (events) => {
-					for (const op of paneOpsFor(events).values()) requestPane({ paneType: "component", tag: op.tag, label: op.label, data: op.data });
+					for (const op of paneOpsFor(events).values()) {
+						if (!("href" in op)) requestPane({ paneType: "component", ...op });
+						else this.#takeShownLink(op);
+					}
 				},
 				// A view a step showed while the stream was down is one its reader didn't watch, so its pane doesn't open late.
 				onReconnect: () => undefined,

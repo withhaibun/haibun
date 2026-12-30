@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { render } from "lit";
 import { recordsLinkTpl } from "./record-links.js";
-import { deepLinkOf } from "./ref-navigation.js";
+import { deepLinkOf } from "../controllers/pane-controller.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 
 const action = (id: string) => ({ label: "muskeg-action", id });

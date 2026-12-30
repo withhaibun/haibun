@@ -1,6 +1,6 @@
 import { currentVersion } from "@haibun/core/lib/adapters/current-version.js";
 import { PAGE_ACTUALITY, SERVED_SETTINGS, servedWith } from "./test/setup.js";
-import { HYDRATION_ID, SHU_TAG } from "./domains/elements.js";
+import { HYDRATION_ID, SHU_TAG, SHU_VIEW_TITLE } from "./domains/elements.js";
 import { CONTEXT_DOCUMENT, contextDocumentAddress, haibunNsForHost } from "@haibun/core/lib/domains/resources.js";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import * as z from "zod";
@@ -13,13 +13,39 @@ import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { LinkRelations, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
-import ShuStepper, { MOUNT_PATH_LEADING_SLASH } from "./shu-stepper.js";
+import ShuStepper, { MOUNT_PATH_LEADING_SLASH, VIEW_UNDECLARED, viewUndeclaredSaid } from "./shu-stepper.js";
+import { COLUMN_PARAM, GRAPH_PARAM, INITIAL_ROUTE, SCENE_PARAM, type TRouteParam, type TRoutePatch } from "./page/domains/route.js";
+import { malformedCause, statedBy, statedByQuery } from "./page/derivations/address.js";
+import { paneHref } from "./page/derivations/pane-kinds.js";
+import { unreadSaid, VIEW_ADDRESS_FIELD, VIEW_ADDRESS_ISSUE } from "./pipelines/view-address.js";
+import { ViewLinkSchema } from "./domains/view-link.js";
+import { VIEW } from "./page/graph/domains/views.js";
+import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
 import { buildSpaHtml } from "./derivations/page-html.js";
 import { mayFrame } from "./derivations/content-security-policy.js";
 import { EMBEDDER_ORIGIN_OPTION, PAGE_ASSETS, PAGE_BUNDLE_JS, PAGE_BUNDLE_JS_RELATIVE } from "./domains/serving.js";
 import { gunzipSync } from "node:zlib";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
+
+/** A value an address states for each parameter a view declares, other than the value an address leaves out. */
+const SAMPLES: Partial<Record<TRouteParam, string>> = {
+	[SCENE_PARAM]: "a-scene",
+	[GRAPH_PARAM.LAYOUT]: VIEW.td,
+	[GRAPH_PARAM.TYPES]: "Note",
+	[GRAPH_PARAM.QUERIES]: "Note:published",
+	[GRAPH_PARAM.FOCUS]: "Note:n1",
+	at: "2026-01-01T00:00:00Z",
+	span: "1h",
+	by: Object.values(WINDOW_BY).find((by) => by !== INITIAL_ROUTE.by),
+	basis: Object.values(TIME_BASIS).find((basis) => basis !== INITIAL_ROUTE.basis),
+};
+/** Returns the sample of the parameter `name`. A parameter a view declares without a sample here fails the test that reads it. */
+function sampleOf(name: string): string {
+	const sample = SAMPLES[name as TRouteParam];
+	if (sample === undefined) throw new Error(`a view declares the parameter ${name}, which this test states no value for`);
+	return sample;
+}
 
 /** A page's script nonce, as a test states one. */
 const NONCE = "a-test-nonce";
@@ -257,6 +283,55 @@ describe("what a deployment's shu reads of itself", () => {
 	it("declares the class browser and the views picker as views, which the Domain records list with their components", () => {
 		expect(world.domains[SHU_TAG.CLASS_BROWSER]?.ui?.component).toBe(SHU_TAG.CLASS_BROWSER);
 		expect(world.domains[SHU_TAG.VIEWS_PICKER]?.ui?.component).toBe(SHU_TAG.VIEWS_PICKER);
+	});
+
+	it("opens each view by the address a link to it states, alone and at each parameter of the address its declaration names", async () => {
+		const views = Object.values(world.domains).flatMap(({ ui }) =>
+			typeof ui?.component === "string" && typeof ui.summary === "string" && ui.slot === undefined
+				? [{ component: ui.component, title: ui.summary, address: ui.address ?? [] }]
+				: [],
+		);
+		const read = views.flatMap(({ address }) => address);
+		expect(read, "the graph view declares the parameters it reads").toEqual(expect.arrayContaining([SCENE_PARAM, ...Object.values(GRAPH_PARAM)]));
+		for (const { component, title, address } of views) {
+			const link = (state?: TRoutePatch) => paneHref({ paneType: "component", tag: component, label: title }, state);
+			expect((await stepper.steps.showView.action({ view: title })).products?.href, `${title} alone`).toBe(link());
+			for (const name of address) {
+				const stated = new URLSearchParams({ [name]: sampleOf(name) }).toString();
+				const { href } = ViewLinkSchema.parse((await stepper.steps.showView.action({ view: title, address: stated })).products);
+				expect(href, `${title} at ${name}`).toBe(link(statedByQuery(stated).patch));
+				expect(Object.keys(statedBy(href).patch).sort(), `${title} at ${name} states its pane and that parameter`).toEqual([COLUMN_PARAM, name].sort());
+			}
+		}
+	});
+
+	it("refuses a parameter the view doesn't read, with those it reads, a value its parameter doesn't take, and a view no domain declares", () => {
+		const refusal = (view: string, address?: string): unknown => {
+			try {
+				stepper.steps.showView.action({ view, address });
+			} catch (refused) {
+				return refused;
+			}
+			throw new Error(`show view ${view} at ${address} wasn't refused`);
+		};
+		const monitor = { title: SHU_VIEW_TITLE.monitor, component: SHU_TAG.MONITOR_COLUMN, reads: [] };
+		expect(refusal(SHU_VIEW_TITLE.monitor, `${GRAPH_PARAM.LAYOUT}=${VIEW.td}`)).toMatchObject({
+			refused: { field: VIEW_ADDRESS_FIELD, issue: VIEW_ADDRESS_ISSUE.unread },
+			message: unreadSaid(monitor, [GRAPH_PARAM.LAYOUT]),
+		});
+		expect(refusal(SHU_VIEW_TITLE.graph, `${GRAPH_PARAM.LAYOUT}=sideways`)).toMatchObject({
+			refused: { field: VIEW_ADDRESS_FIELD, issue: VIEW_ADDRESS_ISSUE.malformed },
+			message: malformedCause([GRAPH_PARAM.LAYOUT]),
+		});
+		expect(refusal("Elsewhere")).toMatchObject({
+			refused: { issue: VIEW_UNDECLARED },
+			message: viewUndeclaredSaid(
+				"Elsewhere",
+				Object.values(SHU_VIEW_TITLE)
+					.filter((title) => title !== SHU_VIEW_TITLE.clientCache)
+					.sort(),
+			),
+		});
 	});
 
 	it("states where its graph view placed each node, for the graph the store holds", async () => {

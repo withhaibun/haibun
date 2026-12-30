@@ -33,7 +33,7 @@ export const features: TKirejiExport = {
 		serveShuApp({ path: '"/spa"' }),
 		'webserver is listening for "deleting an actuality this device holds"',
 		gotoPage({ name: `"${host}/spa"` }),
-		"show client cache",
+		'show view "Client cache"',
 		`wait for ${T["client-cache-view"]}`,
 		...cacheSectionOpen(CLIENT_CACHE_SECTION.held),
 		"The device is read after the view opens, so the list is waited for by the control that exists only once an earlier actuality is held.",

@@ -7,7 +7,7 @@ import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel, selectAccessLevel, viewQuery } from "./view-query-controller.js";
 import { addressRefusal, HISTORY, navigate } from "./route-controller.js";
 import { ViewQuerySchema, type TViewQuery } from "../domains/view-query.js";
-import { malformedCause } from "../pipelines/route.js";
+import { malformedCause } from "../derivations/address.js";
 
 const DEFAULTS: TViewQuery = ViewQuerySchema.parse({});
 

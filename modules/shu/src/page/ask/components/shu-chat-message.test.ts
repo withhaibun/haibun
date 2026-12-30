@@ -12,10 +12,11 @@ import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { scopeEntry } from "../../derivations/current-subject.js";
 import { SCOPE } from "../../domains/current-subject.js";
 import { paneHref } from "../../derivations/pane-kinds.js";
+import { stubViews } from "../../../test/pane-strip.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
 import { AUTHORITY_LABEL, ChatMessageSchema, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
-import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG, SHU_VIEW_TITLE } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
 import { LinkRelations, NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
@@ -23,7 +24,7 @@ import { expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { markdownRef } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { followPaneRequests } from "../../../test/pane-requests.js";
-import { pagePreferences } from "../../root.js";
+import { liveCallsIn, pagePreferences, shownLinks } from "../../root.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -295,6 +296,21 @@ describe("the records a message names", () => {
 			return el.querySelector(targetSelector(SHU_TARGETS["chat-record"]))?.getAttribute("aria-label");
 		};
 		expect([await named(digests[0] ?? ""), await named(digests[1] ?? "")]).toEqual([`response: ${NOTE_LABEL} H2WhcBgU`, `response: ${NOTE_LABEL} Fm0PGOin`]);
+	});
+
+	it("offers the address a call's step returned for a view as a link by the view's title, and nothing for a call whose step returned none", async () => {
+		// The second call is of another actuality feature at the same path, as a call of a conversation read back from an earlier run is.
+		const call = { name: CALLED, ok: true, record: { persistedAs: TOOL_CALL, id: "1798612754680-1.0.-1.84" }, performer: MODEL };
+		const el = await rendered({ id: "a1", role: "llm", status: "completed", calls: [call, { ...call, record: { persistedAs: TOOL_CALL, id: "1798600000000-1.0.-1.84" } }] });
+		const offered = () => [...el.querySelectorAll(targetSelector(SHU_TARGETS["chat-call-shows"]))].map((link) => [link.getAttribute("href"), link.textContent]);
+		expect(offered()).toEqual([]);
+		// The page holds the view's element and no declaration of it, so the link's words are the element's name, where a declared view's are its title.
+		stubViews(SHU_TAG.MONITOR_COLUMN);
+		const href = paneHref({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: SHU_VIEW_TITLE.monitor });
+		liveCallsIn.set("1798612754680-1");
+		shownLinks.set({ "0.-1.84": href });
+		await el.updateComplete;
+		expect(offered()).toEqual([[href, SHU_TAG.MONITOR_COLUMN]]);
 	});
 
 	it("links each call to its record, marked as a handed-out call is, and each context line to what it is about, and its spinner shows the words that name a record", async () => {

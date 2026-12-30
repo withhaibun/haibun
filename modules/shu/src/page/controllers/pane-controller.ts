@@ -2,11 +2,12 @@
 import { activePane, pageElements, pagePaneStrip, pagePanes, pagePreferences, pageRegistry, pageViewLoader, panesHeld } from "../root.js";
 import * as Panes from "../pipelines/panes.js";
 import { navigate, routeCell } from "./route-controller.js";
-import { PanesRouteSchema, type TRoutePatch } from "../domains/route.js";
+import { ACTIVE_PARAM, COLUMN_PARAM, PanesRouteSchema, type TRoutePatch } from "../domains/route.js";
 import { heldCatalog, holdsCatalog } from "../pipelines/held-catalog.js";
 import * as Kinds from "../derivations/pane-kinds.js";
-import { hashWithColumns, routeHash } from "../derivations/address.js";
-import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { hashWithColumns, routeHash, statedBy } from "../derivations/address.js";
+import { DEEP_LINK_PREFIX, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { PAGE_ADDRESS_BLIP } from "../../domains/blips.js";
 import { recordClientBlip } from "./blip-controller.js";
 import { pageConcern } from "../../domains/concern-targets.js";
@@ -104,6 +105,35 @@ export const requestPane = (pane: Kinds.DesiredPane): void => Panes.request(scop
 /** Shows a pane as a column after the pane that holds `source`, with what the route states beside the panes, `route`, such as a graph's scene. */
 export const requestPaneFrom = (source: Element | Event, pane: Kinds.DesiredPane, addToSelection: boolean, route?: TRoutePatch): void =>
 	Panes.requestFrom(scope(), source, pane, addToSelection, route);
+
+/** What a link in the page addresses: the pane its one column names, and what the route states beside the panes. */
+type TDeepLink = { pane: Kinds.DesiredPane; route: TRoutePatch };
+
+/** What a link addresses, or null for an href that doesn't name one pane, which the browser follows. A hash that names the
+ *  active pane is a layout of the page rather than a link to a view, and one with a malformed parameter is an arrival the page refuses. */
+export function deepLinkOf(href: string): TDeepLink | null {
+	if (!href.startsWith(DEEP_LINK_PREFIX)) return null;
+	const { patch, malformed } = statedBy(href);
+	const { [COLUMN_PARAM]: columns = [], [ACTIVE_PARAM]: active, ...route } = patch;
+	if (malformed.length > 0 || active !== undefined) return null;
+	return columns.length === 1 ? { pane: paneOfEntry(itemAt(columns, 0)), route } : null;
+}
+
+/** The refusal of an address a step returned for a view that doesn't name one pane. */
+export const unfollowedLinkRefusal = (href: string): string => `a step returned the address ${href} for a view, which doesn't name one pane, so the page doesn't follow it`;
+
+/** Follow a link: open its pane beside the one from which it was followed, with what the route states beside it, in one history entry. */
+export function followDeepLink(from: Element | Event, link: TDeepLink, addToSelection = false): void {
+	requestPaneFrom(from, link.pane, addToSelection, link.route);
+}
+
+/** Follows the address `href` a step returned for a view, as a press on a link to it does, beside the panes the page shows. Throws on an address that
+ *  doesn't name one pane, since the step states one view. */
+export function followShownLink(from: Element | Event, href: string): void {
+	const link = deepLinkOf(href);
+	if (link === null) throw new Error(unfollowedLinkRefusal(href));
+	followDeepLink(from, link, true);
+}
 
 /** Closes a pane. */
 export const dismissPane = (id: string): void => Panes.dismiss(scope(), id);

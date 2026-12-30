@@ -59,6 +59,8 @@ export type TTurnScope = TConversationScope & {
 	origin: () => string;
 	clock: TClock;
 	held: THeldTurnHolder;
+	/** Notes a call of a turn the page sent, by its record's id, as the turn's stream reports it. */
+	called: (recordId: string) => void;
 	/** Keeps the delegation a turn carried, as evidence of what it was permitted. */
 	keepDelegation: (delegation: TTurnDelegation) => Promise<void>;
 };

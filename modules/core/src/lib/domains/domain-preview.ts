@@ -40,6 +40,8 @@ export const DomainUiSchema = z
 		inspects: z.string().min(1).optional(),
 		/** The scene the type's records open in, by its name, such as one of `BUILT_IN_SCENE`. */
 		scene: z.string().min(1).optional(),
+		/** The parameters of the page's address that the view reads, by name. An address a step states for the view states these alone. */
+		address: z.array(z.string().min(1)).optional(),
 	})
 	.catchall(z.unknown())
 	.refine((ui) => !viewUninspected(ui), { message: UNINSPECTED_VIEW_SAID, path: ["inspects"] });

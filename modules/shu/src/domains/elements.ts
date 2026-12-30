@@ -435,6 +435,9 @@ export const SHU_ATTR = {
 	/** On a graph view that shows a scene, chosen by its reader or declared by the index's type: the scene's name, from when the view shows it until
 	 *  a reader changes an option the scene states. */
 	SCENE: "data-scene",
+	/** On a view that holds a control that keeps it with its reader's active record: whether the control is on. The page follows at once the address
+	 *  a step of another caller returned for the view only where it is. */
+	FOLLOWS: "data-follows",
 	/** On a step's form once its call ends: one of `CALL_OUTCOME`. The form states `aria-busy` while the call runs. */
 	CALL_OUTCOME: "data-outcome",
 	/** On the column strip: the key of its active pane (`activePane`), the column in which a reader acts. */
@@ -513,7 +516,7 @@ export const RPC_METHOD = {
 	/** The claims an axiom line evaluates: an individual's membership, and a class's subsumption. */
 	INDIVIDUAL_IS_A: "LogicStepper-individualIsA",
 	EVERY_IS_A: "LogicStepper-everyIsA",
-	SHOW_GRAPH_VIEW: "ShuStepper-showPolymorphicGraphView",
+	SHOW_VIEW: "ShuStepper-showView",
 } as const;
 
 /** The parameters of the `assuming` combinator: the assertion set a call's reads compose, and the statements it proves under the set.

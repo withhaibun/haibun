@@ -6,7 +6,7 @@
 import { labelledAs } from "../../components/accessible-attributes.js";
 import { refusalTpl } from "../../components/load-renders.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../../domains/concern-targets.js";
-import { css, html, unsafeCSS, type TemplateResult } from "lit";
+import { css, html, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { disclosure, SHU_METADATA_CSS } from "../../components/styles.js";
 import { property } from "lit/decorators.js";
 import { guard } from "lit/directives/guard.js";
@@ -19,7 +19,9 @@ import { SCOPE } from "../../domains/current-subject.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, ChatRoleSchema, type TChatRole } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { MarkdownRendererController } from "../../controllers/markdown-renderer-controller.js";
-import { paneHref } from "../../derivations/pane-kinds.js";
+import { labelOf, paneHref } from "../../derivations/pane-kinds.js";
+import { deepLinkOf } from "../../controllers/pane-controller.js";
+import { ShownLinksController } from "../../controllers/shown-link-controller.js";
 import { recordSaid } from "../../derivations/record-said.js";
 import { linkTpl } from "../../components/ref-navigation.js";
 import { actionRef, patternRef, recordRef, relationRef, stepRef } from "../../components/shu-ref.js";
@@ -171,6 +173,8 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 
 	/** The markdown renderer the message renders its text with; the text reads as it is until it loads. */
 	readonly #markdown = new MarkdownRendererController(this);
+	/** The addresses steps returned for views, which a call of the turn offers as a link. */
+	readonly #shownLinks = new ShownLinksController(this);
 
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
 	summarizeForContext(): TLinkedData | null {
@@ -268,13 +272,22 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		});
 	}
 
+	/** The link to the view a call's step returned an address for, by the view's title, or nothing where the step returned none. A press follows it as
+	 *  any link to a pane, whether the page followed the address as the step ended or left its view where its reader had it. */
+	private shownTemplate(recordId: string): TemplateResult | typeof nothing {
+		const href = this.#shownLinks.of(recordId);
+		const pane = href === undefined ? null : deepLinkOf(href)?.pane;
+		return href === undefined || pane == null ? nothing : linkTpl(href, labelOf(pane), { concern: pageConcern("chat-call-shows") });
+	}
+
 	/** One call of the turn: the step it called or the request it sent its model, each linked to its record and to the agent that performed
 	 *  it. A request states the tokens its prompt took and the shape of what it posted. */
 	private callTemplate(call: TCalled): TemplateResult {
 		const { name, record, performer, request } = call;
 		const said = `${callSymbol(call).glyph} ${name}`;
 		const by = recordRef(performer, undefined, pageConcern("chat-call-performer"));
-		if (request === undefined) return html`<li>${stepRef(StepMethodSchema.parse(name), said, pageConcern("chat-call-step", name))} ${recordRef(record, "call record")} ${by}</li>`;
+		if (request === undefined)
+			return html`<li>${stepRef(StepMethodSchema.parse(name), said, pageConcern("chat-call-step", name))} ${recordRef(record, "call record")} ${by} ${this.shownTemplate(record.id)}</li>`;
 		return html`<li data-concern=${SHU_CONCERNS["chat-call-request"]}>${said} ${recordRef(record)} ${by} ${promptSaid(request, readerZone().locale) ?? ""}${jsonTpl(JSON.parse(request.shape), "posted", false)}</li>`;
 	}
 

@@ -80,6 +80,7 @@ class ChunkEvents {
 		if (chunk.text) this.#text += chunk.text;
 		if (chunk.context) this.#context.push(chunk.context);
 		if (chunk.called) this.#calls.push(chunk.called);
+		if (chunk.called) this.scope.called(chunk.called.record.id);
 		if ((chunk.text || chunk.context || chunk.called) && this.#frame === undefined) this.#frame = this.scope.clock.frame(this.flush);
 	};
 
