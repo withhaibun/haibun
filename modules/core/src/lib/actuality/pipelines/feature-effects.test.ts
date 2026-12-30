@@ -16,6 +16,7 @@ import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { BODY_LABEL } from "../../domains/record-labels.js";
 import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
 import { OK } from "../../domains/protocol.js";
+import { outlivedFeature } from "../../domains/capability-context.js";
 import { bundleOutputKey, featureImportsKey } from "../../domains/digest.js";
 import { featuresToRun } from "../derivations/feature-currency.js";
 import { StepCalls } from "../../steps/pipelines/call-step.js";
@@ -195,8 +196,10 @@ describe("a feature's trace", () => {
 				sends: { exact: "send a note", description: "Sends a note.", contract: { actionType: OUTSIDE_ACTION.send }, action: () => OK },
 				checks: { exact: "check the service", description: "Checks a service.", contract: { actionType: OUTSIDE_ACTION.check }, action: () => OK },
 				pauses: { exact: "pause the feature", description: "Pauses the feature.", contract: { actionType: OUTSIDE_ACTION.control }, action: () => OK },
+				keeps: { exact: "keep a note", description: "Keeps a note where none is kept.", action: () => (kept.has("a note") ? OK : (kept.add("a note"), outlivedFeature(), OK)) },
 			});
 		}
+		const kept = new Set<string>();
 		const traced = async (content: string, steppers: CStepper[]) => {
 			const world = getTestWorldWithOptions();
 			world.runtime.digest = {};
@@ -207,6 +210,8 @@ describe("a feature's trace", () => {
 		expect(await traced("pause the feature", [Outside]), "a ControlAction ends with the feature").toBe(false);
 		expect(await traced("check the service", [Outside]), "a CheckAction changes nothing").toBe(false);
 		expect(await traced("send a note", [Outside]), "a SendAction outlives the feature").toBe(true);
+		expect(await traced("keep a note", [Outside]), "an act that its code states where it is done").toBe(true);
+		expect(await traced("keep a note", [Outside]), "the same line where the act is found done").toBe(false);
 	});
 
 	describe("where an instance's start acts", () => {

@@ -6,7 +6,7 @@
  * page whose loads no one observed, such as one a person's browser already held open, reads every bundle output. A store read states what each earlier feature of the actuality had written under the key it read, as the
  * digest of its content apart from the actuality (`RunContent`), so a later plan reads whether each still writes the same. A store that opens empty with each feature hands nothing on, so what a feature reads and writes of its
  * types is left out. What a step does outside the store that outlives the feature,
- * as `outlivesFeature` derives from its contract, no trace holds, so each run of a feature that does so counts as leaving other content there.
+ * as `outlivesFeature` derives from its contract or the code that does it states (`outlivedFeature`), no trace holds, so each run of a feature that does so counts as leaving other content there.
  *
  * What an instance does as a feature starts is no act of that feature: each actuality starts itself, whichever feature runs first. So what a start cycle does outside the store isn't stated as the feature's,
  * and every feature from there on reads the sources of the stepper whose start cycle read, wrote or ran a step, so a change of it makes each of them stale.
@@ -119,9 +119,13 @@ export class FeatureEffects implements TFeatureEffects {
 	/** A step of the stepper `stepperName` that the feature ran, which reads its sources, and whose effects `outlives` the feature outside
 	 *  the store. */
 	ran(stepperName: string, outlives: boolean): void {
-		const byStart = this.#byStart();
-		(byStart ? this.starters : this.#reached).add(stepperName);
-		if (outlives && !byStart) this.#outlived = true;
+		(this.#byStart() ? this.starters : this.#reached).add(stepperName);
+		if (outlives) this.outlived();
+	}
+
+	/** An act outside the store that outlives the feature: the feature's own, unless a start cycle does it. */
+	outlived(): void {
+		if (!this.#byStart()) this.#outlived = true;
 	}
 
 	/** A file a page of the feature loaded, by its name, which may name the output of a browser bundle. */

@@ -306,7 +306,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 		action: tool.descriptor.capability,
 		reportsAt: featureStep.isSubStep ? SUBSTEP_LEVEL : undefined,
 		writes: stepWrites(action.step, method, persistedAsOf),
-		outlives: outlivesFeature(action.step),
+		outlived: () => world.runtime.featureEffects?.outlived(),
 		servedAt: world.runtime.servedAt,
 		argumentsAt: () => begun?.readAt,
 		...attributed,

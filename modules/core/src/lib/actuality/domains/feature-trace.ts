@@ -183,6 +183,7 @@ export type TStoreObserver = { read(key: string): void; wrote(write: TObservedWr
  *  source, where its caller read them. */
 export type TFeatureEffects = TStoreObserver & {
 	ran(stepperName: string, outlives: boolean): void;
+	outlived(): void;
 	loaded(file: string): void;
 	loadedUnseen(): void;
 	trace(stepperNames: readonly string[], digest: Readonly<Record<string, string>> | undefined): TStoreTrace;

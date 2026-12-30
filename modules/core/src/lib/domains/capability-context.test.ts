@@ -48,8 +48,7 @@ import {
 	readLevelWithin,
 	runReadingAt,
 	writesInFlight,
-	assertOutlives,
-	undeclaredOutlivingRefusal,
+	outlivedFeature,
 	writingAsCycle,
 	shownTo,
 	callInvokedBy,
@@ -201,18 +200,15 @@ describe("a cycle that writes as its own act", () => {
 });
 
 describe("an act that outlives its feature", () => {
-	const ACT = "the key it makes";
-	const acting = (outlives: boolean | undefined) => () => runInCall(inStep(inCall(), { seqPath: "0.1", reportsAt: undefined, outlives }), () => assertOutlives(ACT));
-
-	it("is refused in a step that doesn't state one, and runs in a step that does, and outside a step", () => {
-		expect(acting(false)).toThrow(undeclaredOutlivingRefusal(ACT, "0.1"));
-		expect(acting(true)).not.toThrow();
-		expect(() => assertOutlives(ACT)).not.toThrow();
-	});
-
-	it("runs in a cycle beside a step, whose declaration states nothing of the cycle", () => {
-		const cycle = () => writingAsCycle("Cycler", [recordChange("Widget")], () => assertOutlives(ACT));
-		expect(() => runInCall(inStep(inCall(), { seqPath: "0.1", reportsAt: undefined, outlives: false }), cycle)).not.toThrow();
+	it("is stated to the step it is done in, also from a cycle beside the step, and states nothing outside a step", () => {
+		let stated = 0;
+		const outlived = () => void stated++;
+		const inAStep = (within: () => void) => runInCall(inStep(inCall(), { seqPath: "0.1", reportsAt: undefined, outlived }), within);
+		outlivedFeature();
+		expect(stated).toBe(0);
+		inAStep(outlivedFeature);
+		inAStep(() => writingAsCycle("Cycler", [recordChange("Widget")], outlivedFeature));
+		expect(stated).toBe(2);
 	});
 });
 
