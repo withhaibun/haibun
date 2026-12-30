@@ -34,9 +34,11 @@ declare module "./domains.js" {
 /** A file as a call sends it to a page: its name, and its bytes as a data: address that states their media type. */
 export const SentFileSchema = z.object({ name: z.string(), file: FileDataSchema });
 
-/** What a record of a step states for a file's data: its media type and how many bytes it holds. */
+/** What a record of a step states for a file's data: its media type and how many bytes it holds. A term that isn't a file's data, as the name of a variable that holds it, is stated as written. */
 export const recordedFileData = (value: unknown): string => {
-	const { encodingFormat, base64 } = fileDataParts(String(value));
+	const stated = String(value);
+	if (!FILE_DATA.test(stated)) return stated;
+	const { encodingFormat, base64 } = fileDataParts(stated);
 	return `a ${encodingFormat} file of ${Math.floor((base64.length * 3) / 4 - (base64.match(/=+$/)?.[0].length ?? 0))} bytes`;
 };
 
