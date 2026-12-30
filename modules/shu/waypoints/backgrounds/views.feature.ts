@@ -302,12 +302,12 @@ export const backgrounds: TKirejiExport = {
 		wayfareHeading("Move keyboard focus with Tab"),
 		'press "Tab"',
 		`waypoint ${views.focusWithTab(VIEW)} with variable ${typedTerm(DOMAIN_PAGE_LOCATOR, VIEW)}.focused is "true"`,
-		"The actions bar opens from its strip, and its Step mode shows the step input, which lists the steps the page's key may call.",
+		"The actions bar opens from its strip by a press on its title, and its Step mode shows the step input, which lists the steps the page's key may call. The strip's header has no box of its own, so a press on it is taken by its first control, which is the title only where the bar doesn't show its column's actions.",
 		...proved(
 			"Open the step input",
 			[
 				`in ${PANES.ACTIONS}, wait for ${T["browser-column"]}`,
-				`in ${PANES.ACTIONS}, click ${T["browser-column"]}`,
+				`in ${PANES.ACTIONS}, click ${T["pane-label"]}`,
 				`wait for ${T["mode-select"]}`,
 				`select "Step" for ${T["mode-select"]}`,
 				`wait for ${T["step-select"]}`,
