@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import { describe, expect, it } from "vitest";
 import { repeatedPortFindings, takesPortAgain } from "./port-rules.js";
 

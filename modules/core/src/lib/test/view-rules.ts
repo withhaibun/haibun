@@ -2,7 +2,7 @@
  * What a view and its tests write through a shared piece in place of by hand: an element a component renders, a call of the site, a
  * host's bounded height, the text a page shows, and the page a test sets up and mounts a view on.
  */
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { lineOf, nodesOf, type TSources } from "./repository-files.js";
 

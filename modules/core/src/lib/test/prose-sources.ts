@@ -7,7 +7,7 @@
  */
 import { waypointDeclared } from "../steps/pipelines/statement-asts.js";
 import { basename, extname } from "node:path";
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import { PROSE_FEATURE_HEADING, WAYFARE_HEADING_LINE } from "../domains/feature-headings.js";
 import { nodesOf } from "./repository-files.js";
 

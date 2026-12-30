@@ -5,7 +5,7 @@
  * functions that each take the same port.
  */
 import { posix } from "node:path";
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { lineOf, type TSources } from "./repository-files.js";
 

@@ -8,7 +8,7 @@
  * A module specifier, a literal type and the name of a type that `typeof` returns aren't such literals: the language states
  * each of them.
  */
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import { COINED_IRI_ROOTS } from "../domains/vocabularies.js";
 import * as VOCABULARY from "../domains/vocabularies.js";
 import { LinkRelations } from "../domains/link-relations.js";

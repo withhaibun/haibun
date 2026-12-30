@@ -6,7 +6,7 @@
  * and its imports aren't read.
  */
 import { posix } from "node:path";
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { importsOf, lineOf, nodesOf, RELATIVE, resolvedSource, type TPackages, type TSources } from "./repository-files.js";
 

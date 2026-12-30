@@ -26,3 +26,6 @@ export const DIAGNOSTIC_SOURCE = "haibun";
 
 /** The type names that mark a TypeScript document as a kireji feature. */
 export const KIREJI_TYPE_NAMES = ["TKirejiStep", "TKirejiExport"] as const;
+
+/** A step line of a kireji document: its text, and the offsets in the document where the document starts and ends writing it. */
+export type TKirejiLine = { text: string; offset: number; end: number };

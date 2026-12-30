@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import { listedFiles } from "../adapters/listed-files.js";
 import * as z from "zod";
 

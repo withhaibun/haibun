@@ -8,12 +8,14 @@ import { stdioConnection } from "./adapters/connection.js";
 import { systemClock } from "./adapters/clock.js";
 import { diskWorkspaces } from "./adapters/workspaces.js";
 import { instanceLinkTargets } from "./adapters/link-targets.js";
+import { kirejiLines } from "./adapters/kireji-lines.js";
 import type { TLspPorts } from "./ports.js";
 
 export const lspPorts = (world: TWorld, instance: { base: string | undefined; remedy: string }): TLspPorts => ({
 	connection: stdioConnection(),
 	workspaces: diskWorkspaces,
 	clock: systemClock,
+	kirejiLines,
 	searchLinkTargets: instanceLinkTargets(
 		instance.base,
 		instance.remedy,

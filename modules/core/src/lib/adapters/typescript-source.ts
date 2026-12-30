@@ -2,6 +2,8 @@
  * The one reader of TypeScript source and configs: it parses through TypeScript's native compiler, which runs as a child
  * process, and exports the compiler's node kinds, guards and scanner, so each check reads source through this module.
  * A process opens one compiler at its first parse, and the compiler's client closes it as the process exits.
+ * X-DECISION: the module is an adapter, since it starts a process, and the language server reads kireji lines through it from
+ * an adapter of its own: a module actuality runs doesn't import a test module, and a derivation doesn't import an adapter.
  */
 import { API, ModuleKind, ModuleResolutionKind } from "typescript/sync";
 import type { ParsedCommandLine, ResolvedModule } from "typescript/sync";

@@ -19,7 +19,7 @@ import { STATEMENT_BINDING_PATTERN, VALUE_BINDING_PATTERN } from "../steps/domai
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import { itemAt } from "../domains/item-at.js";
 import { builtFileOf } from "../adapters/dependency-state.js";
 import { gitEnv } from "../adapters/listed-files.js";

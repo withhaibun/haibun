@@ -3,7 +3,7 @@
  *  and every tracked TypeScript file is in one of the projects `npm run compile` builds, so lint reads each file of the repository. */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import * as ts from "@haibun/core/lib/test/typescript-source.js";
+import * as ts from "@haibun/core/lib/adapters/typescript-source.js";
 import { describe, expect, it } from "vitest";
 import { trackedFiles } from "@haibun/core/lib/test/group-rules.js";
 

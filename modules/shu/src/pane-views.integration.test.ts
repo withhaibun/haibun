@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
-import * as ts from "@haibun/core/lib/test/typescript-source.js";
+import * as ts from "@haibun/core/lib/adapters/typescript-source.js";
 import { describe, expect, it } from "vitest";
 import { importsOf, lineOf, nodesOf, parsedSource, RELATIVE, sourceFiles, TEST_MODULE } from "@haibun/core/lib/test/repository-files.js";
 import { SHU_TAG } from "./domains/elements.js";

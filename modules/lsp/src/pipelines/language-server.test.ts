@@ -21,6 +21,7 @@ import { runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { OUTSIDE_A_WORKSPACE } from "../domains/lsp.js";
 import type { TLspConnection, TLspHandlers, TLspLog, TWorkspace, TWorkspaces } from "../ports.js";
+import { kirejiLines } from "../adapters/kireji-lines.js";
 import { LanguageServer } from "./language-server.js";
 import { BACKGROUND_NOT_FOUND } from "../derivations/diagnostics.js";
 import { lineMatchesNoStepRefusal } from "@haibun/core/lib/actuality/pipelines/resolver.js";
@@ -87,6 +88,7 @@ function serverOver(
 			workspaces: options.workspaces ?? outsideAWorkspace,
 			clock: { later: (task) => void later.push(task) },
 			searchLinkTargets: options.searchLinkTargets ?? readsNoStore,
+			kirejiLines,
 		},
 		world: options.world ?? getDefaultWorld(),
 		steppers,

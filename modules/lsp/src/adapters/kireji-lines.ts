@@ -2,14 +2,10 @@
  * The step lines a kireji document writes: each line of a string a variable typed `TKirejiStep` or `TKirejiExport` holds,
  * or a value cast to `TKirejiStep`, holds. A line reads as its run reads it, with each escape of its string as the text the
  * escape states. An empty line and a line that starts with `#` aren't steps.
- * X-DECISION: the language server parses through the module of core's test tooling, so one module reads TypeScript source.
  */
-import * as ts from "@haibun/core/lib/test/typescript-source.js";
+import * as ts from "@haibun/core/lib/adapters/typescript-source.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { KIREJI_TYPE_NAMES } from "../domains/lsp.js";
-
-/** A step line of a kireji document: its text, and the offsets in the document where the document starts and ends writing it. */
-type TKirejiLine = { text: string; offset: number; end: number };
+import { KIREJI_TYPE_NAMES, type TKirejiLine } from "../domains/lsp.js";
 
 const [STEP_TYPE, EXPORT_TYPE] = KIREJI_TYPE_NAMES;
 const COMMENT = "#";

@@ -26,7 +26,6 @@ import { fileNameOf, isBackgroundPath, isMarkdown, isTypeScript, namesKirejiType
 import { declaredKeys, documentHref, resolvedLink, type TDocumentAt } from "@haibun/core/lib/mdld/derivations/link-resolution.js";
 import { hoverOf, linkHoverOf, stepAt } from "../derivations/hover.js";
 import { linkAt } from "@haibun/core/lib/mdld/derivations/markdown.js";
-import { kirejiLines } from "../derivations/kireji-lines.js";
 import { classifyDocument } from "../derivations/semantic-tokens.js";
 import type { TLspHandlers, TLspLog, TLspPorts, TWorkspace } from "../ports.js";
 
@@ -246,7 +245,7 @@ export class LanguageServer {
 		const resolver = new Resolver(this.#steppers, []);
 		const placed: TPlacedStep[] = [];
 		const diagnostics: Diagnostic[] = [];
-		for (const line of kirejiLines(path, text)) {
+		for (const line of this.#ports.kirejiLines(path, text)) {
 			const start = document.positionAt(line.offset);
 			try {
 				const step = resolver.parsedStep(line.text, { lineNumber: start.line + 1, path }, [0]);

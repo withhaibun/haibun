@@ -7,7 +7,7 @@
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import * as z from "zod";
 import { itemAt } from "../domains/item-at.js";

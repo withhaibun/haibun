@@ -6,7 +6,7 @@
  * A type import is read as allowed from any file, since a type isn't a value at run time. A member a surface refuses is refused on
  * any value in an importing file, since a parser reads a call's name without the type of its receiver.
  */
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import { egress } from "../adapters/egress-gate.js";
 import { endpointFetch, statedFetch } from "../transport/adapters/endpoint-fetch.js";
 import type { TFindings, TFound } from "./baseline.js";

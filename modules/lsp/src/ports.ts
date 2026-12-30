@@ -3,7 +3,7 @@ import type { CompletionList, CompletionParams, Diagnostic, Hover, HoverParams, 
 import type { TextDocument } from "vscode-languageserver-textdocument";
 import type { TFeature } from "@haibun/core/lib/actuality.js";
 import type { findHaibunWorkspace } from "@haibun/core/lib/adapters/workspace-discovery.js";
-import type { TWorkspaceStatus } from "./domains/lsp.js";
+import type { TKirejiLine, TWorkspaceStatus } from "./domains/lsp.js";
 import type { TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
 
 /** A painted span as the protocol encodes it: its line, where it starts, how long it is, and its type's index in the legend. */
@@ -50,5 +50,8 @@ export type TClock = { later(task: () => void): void };
 /** What the language server logs: the world's logger. */
 export type TLspLog = { debug(message: string): void; warn(message: string): void; error(message: string): void };
 
+/** The step lines a kireji document at `path` writes, in the order it writes them. */
+export type TReadKirejiLines = (path: string, text: string) => TKirejiLine[];
+
 /** The ports the root builds for the language server. `searchLinkTargets` reads the store of the running instance a typed link names a record of. */
-export type TLspPorts = { connection: TLspConnection; workspaces: TWorkspaces; clock: TClock; searchLinkTargets: TSearchLinkTargets };
+export type TLspPorts = { connection: TLspConnection; workspaces: TWorkspaces; clock: TClock; searchLinkTargets: TSearchLinkTargets; kirejiLines: TReadKirejiLines };

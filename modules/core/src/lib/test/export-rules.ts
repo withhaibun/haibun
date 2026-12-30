@@ -3,7 +3,7 @@
  * repositories built on a library read its exports, so a repository reads its own exports and those of each repository it builds on together.
  */
 import { join, relative } from "node:path";
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import { listedFiles } from "../adapters/listed-files.js";
 import type { TFound } from "./baseline.js";
 import type { TStepperRoots } from "./built-declarations.js";

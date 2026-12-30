@@ -8,7 +8,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { dirname, join, posix } from "node:path";
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { trackedFiles } from "./group-rules.js";
 import { lineOf } from "./repository-files.js";

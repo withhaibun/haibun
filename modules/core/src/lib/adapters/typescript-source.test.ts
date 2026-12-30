@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { testTempDir } from "./temp-dir.js";
+import { testTempDir } from "../test/temp-dir.js";
 import * as ts from "./typescript-source.js";
 
 const PATH = "area/a.ts";

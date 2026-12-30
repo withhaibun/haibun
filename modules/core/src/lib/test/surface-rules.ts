@@ -9,7 +9,7 @@ import { CALL_PRIMITIVES, type TCallPrimitive } from "../domains/capability-cont
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { filesUnder } from "./prose-rules.js";
 import { declaredKeys, unfollowedTarget } from "../mdld/derivations/link-resolution.js";

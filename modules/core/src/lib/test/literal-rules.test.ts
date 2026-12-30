@@ -1,4 +1,4 @@
-import * as ts from "./typescript-source.js";
+import * as ts from "../adapters/typescript-source.js";
 import { describe, expect, it } from "vitest";
 import { HAIBUN_URN, hbnTerm, N3_BUILT_INS, NAMESPACE, WEB_ANNOTATION_CONTEXT } from "../domains/vocabularies.js";
 import {

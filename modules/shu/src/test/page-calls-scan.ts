@@ -4,7 +4,7 @@
  * `callStep` in shu's views, and finds each call that names its step by a string the view writes: a literal, or a const of the
  * view that holds one.
  */
-import * as ts from "@haibun/core/lib/test/typescript-source.js";
+import * as ts from "@haibun/core/lib/adapters/typescript-source.js";
 import type { TFound } from "@haibun/core/lib/test/baseline.js";
 import { constInitializers, lineOf, nodesOf, parsedSource } from "@haibun/core/lib/test/repository-files.js";
 
