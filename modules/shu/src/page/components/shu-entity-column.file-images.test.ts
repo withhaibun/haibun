@@ -8,11 +8,12 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { PCM_PARAMETER_MISSING } from "@haibun/core/lib/domains/pcm.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
-import { makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
+import { makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle, stepNames, refusalsIn } from "../../test/setup.js";
 import { catalogOf, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -48,10 +49,13 @@ const FILE_STEP = {
 
 /** The calls of the file stepper the page sent, with their parameters. */
 let fileCalls: Array<Record<string, unknown>> = [];
+/** The data: URL the File stepper returns for the File the Action links. */
+let fileData = "";
 let handle: TShuTestHandle;
 
-/** Opens the Action's column on a page that reads its record, its file's bytes, and the steps above. */
-async function openActionColumn(): Promise<ShuEntityColumn> {
+/** Opens the Action's column on a page that reads its record, its file's bytes, and the steps above, and waits for the two images it shows, or
+ *  for nothing where `waits` is false. */
+async function openActionColumn(waits = true): Promise<ShuEntityColumn> {
 	const inner = makeEntityDispatch({
 		entity: () => ({
 			vertex: ACTION_VERTEX,
@@ -70,7 +74,7 @@ async function openActionColumn(): Promise<ShuEntityColumn> {
 				return stepsShown([{ ...stepNames("GraphStepper", "getIndividualWithEdges"), pattern: "get vertex {label} {id}" }, FILE_STEP], {}, catalogOf(SPEC));
 			if (method === FILE_STEP.method) {
 				fileCalls.push(params as Record<string, unknown>);
-				return { name: "shot.png", file: `data:${MEDIA_TYPE.png};base64,${PNG}` };
+				return { name: "shot.png", file: fileData };
 			}
 			return inner(method, params, link);
 		},
@@ -79,12 +83,13 @@ async function openActionColumn(): Promise<ShuEntityColumn> {
 	URL.createObjectURL = (bytes: Blob) => `blob:${bytes.type}`;
 	const el = document.body.appendChild(new ShuEntityColumn());
 	await el.open("a1", "Action");
+	if (!waits) return el;
 	// Both images the column shows: the description's, and the File its `object` edge names. Each reads its bytes, so a test that
 	// counts the reads the page made waits for them all rather than racing the last one.
 	const body = await shown(el.shadowRoot, targetSelector(SHU_TARGETS["entity-body"]("description")));
-	const described = await shown(body.querySelector(SHU_TAG.MARKDOWN)?.shadowRoot ?? null, `${SHU_TAG.REF}[inline-image]`);
+	const described = await shown(body.querySelector(SHU_TAG.MARKDOWN)?.shadowRoot ?? null, `${SHU_TAG.REF}[inline-file]`);
 	await shown(described.shadowRoot, "img");
-	const attached = await shown(el.shadowRoot, `${SHU_TAG.REF}[inline-image]`);
+	const attached = await shown(el.shadowRoot, `${SHU_TAG.REF}[inline-file]`);
 	await shown(attached.shadowRoot, "img");
 	return el;
 }
@@ -98,10 +103,11 @@ function shown<T extends Element>(root: ShadowRoot | null, wanted: string): Prom
 	});
 }
 
-describe("an Action's column shows the images it links or carries", () => {
+describe("an Action's column shows the images it links or carries, and the audio", () => {
 	beforeEach(() => {
 		endPage();
 		fileCalls = [];
+		fileData = `data:${MEDIA_TYPE.png};base64,${PNG}`;
 	});
 	afterEach(() => handle.teardown());
 
@@ -112,15 +118,33 @@ describe("an Action's column shows the images it links or carries", () => {
 		expect(markdown, "the description shows through the page's one markdown component").not.toBeNull();
 		expect(markdown?.text).toContain("![the shot](#File:docs%2Fshot.png)");
 		expect(markdown?.querySelector(SHU_TAG.REF), "the image is the page's one reference component").toBeNull();
-		await shown(markdown?.shadowRoot ?? null, `${SHU_TAG.REF}[inline-image]`);
+		await shown(markdown?.shadowRoot ?? null, `${SHU_TAG.REF}[inline-file]`);
 	});
 
 	it("shows the image of the File its object edge names, read through the call the File's type declares", async () => {
 		const el = await openActionColumn();
-		const ref = await shown<HTMLElement>(el.shadowRoot, `${SHU_TAG.REF}[inline-image]`);
+		const ref = await shown<HTMLElement>(el.shadowRoot, `${SHU_TAG.REF}[inline-file]`);
 		expect(JSON.parse(ref.getAttribute("linktarget") ?? "null")).toEqual({ persistedAs: "File", id: "docs/shot.png" });
 		const image = await shown(ref.shadowRoot, "img");
 		expect(image.getAttribute("src")).toBe(`blob:${MEDIA_TYPE.png}`);
 		expect(fileCalls).toContainEqual({ file: "docs/shot.png" });
+	});
+
+	it("shows the audio of the File its edge names as a control that doesn't play before a press", async () => {
+		fileData = `data:${MEDIA_TYPE.pcm};rate=24000;channels=1;base64,AAABAA==`;
+		const el = await openActionColumn(false);
+		const ref = await shown<HTMLElement>(el.shadowRoot, `${SHU_TAG.REF}[inline-file]`);
+		const audio = await shown<HTMLAudioElement>(ref.shadowRoot, "audio");
+		expect(audio.controls).toBe(true);
+		expect(audio.autoplay).toBe(false);
+		expect(audio.getAttribute("src")).toBe(`blob:${MEDIA_TYPE.wav}`);
+	});
+
+	it("shows why a PCM File that states no rate isn't played", async () => {
+		fileData = `data:${MEDIA_TYPE.pcm};base64,AAABAA==`;
+		const el = await openActionColumn(false);
+		const ref = await shown<HTMLElement>(el.shadowRoot, `${SHU_TAG.REF}[inline-file]`);
+		await vi.waitFor(() => expect(refusalsIn(ref)).toContainEqual(expect.objectContaining({ refused: expect.objectContaining({ issue: PCM_PARAMETER_MISSING }) })));
+		expect(ref.shadowRoot?.querySelector("audio")).toBeNull();
 	});
 });

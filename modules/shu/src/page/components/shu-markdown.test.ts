@@ -14,8 +14,11 @@ import { markdownTpl } from "./shu-markdown.js";
 import type { ShuRef } from "./shu-ref-element.js";
 import type { TFileCall } from "../controllers/catalog-controller.js";
 import type { ShuMarkdown } from "./shu-markdown.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+URL.createObjectURL = () => FILE_BYTES;
 
 const CONTENT_OF = stepMethodName("FileStepper", "contentOf");
 
@@ -24,9 +27,9 @@ const fileReads = vi.hoisted(() => ({ calls: [] as TFileCall[] }));
 const FILE_BYTES = "blob:haibun.test/shot.png";
 
 vi.mock("../controllers/file-controller.js", () => ({
-	loadFile: vi.fn((call: TFileCall) => {
+	readFile: vi.fn((call: TFileCall) => {
 		fileReads.calls.push(call);
-		return Promise.resolve(FILE_BYTES);
+		return Promise.resolve(new Blob([], { type: MEDIA_TYPE.png }));
 	}),
 }));
 
@@ -88,7 +91,7 @@ describe("a markdown text that names an image", () => {
 		const markdown = await renderMarkdown("A goal ![the shot](#File:docs%2Fshot.png) closes.");
 		const ref = markdown.shadowRoot?.querySelector(SHU_TAG.REF) as ShuRef | null;
 		expect(ref, "the image is the page's one reference component").not.toBeNull();
-		expect(ref?.getAttribute("inline-image")).toBe("true");
+		expect(ref?.getAttribute("inline-file")).toBe("true");
 		expect(JSON.parse(ref?.getAttribute("linktarget") ?? "null")).toEqual({ persistedAs: "File", id: "docs/shot.png" });
 		const image = await vi.waitFor(() => {
 			const shown = ref?.shadowRoot?.querySelector("img");

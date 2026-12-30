@@ -88,11 +88,11 @@ export const refLabel = (ref: TRef): string => (ref.kind === REF_DENOTES.individ
 
 /** Returns a reference's markup. The words are also its child text, so a surface where the element isn't defined shows them; the
  *  defined element's shadow root doesn't have a slot, so they never show twice. */
-export function renderRef(ref: TRef, text?: string, inlineImage?: boolean): TSafeHtml {
+export function renderRef(ref: TRef, text?: string, inlineFile?: boolean): TSafeHtml {
 	const display = text ?? refLabel(ref);
 	const target = JSON.stringify(ref.target);
-	return inlineImage === true
-		? safeMarkup`<shu-ref kind="${ref.kind}" linkTarget="${target}" text="${display}" inline-image="true">${display}</shu-ref>`
+	return inlineFile === true
+		? safeMarkup`<shu-ref kind="${ref.kind}" linkTarget="${target}" text="${display}" inline-file="true">${display}</shu-ref>`
 		: safeMarkup`<shu-ref kind="${ref.kind}" linkTarget="${target}" text="${display}">${display}</shu-ref>`;
 }
 

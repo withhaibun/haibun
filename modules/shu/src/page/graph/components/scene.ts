@@ -90,12 +90,10 @@ import type { TCellCount } from "../domains/scene-mode.js";
 import { defaultSurfaceLoaders, SpatialSurfaceHost, type TSpatialSurfaceFrame } from "./spatial-surface-host.js";
 import type { GlobeThree } from "./globe-overlay.js";
 import type { TSpatialCatalog } from "../derivations/spatial-placement.js";
-import { positionFromFields } from "@haibun/core/lib/records/derivations/spatial-cell.js";
-import { depictionOf } from "../derivations/node-presenters.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { fileCallOf } from "../../controllers/catalog-controller.js";
-import { loadAudio, loadFile } from "../../controllers/file-controller.js";
-import type { TPictureInput } from "./picture-planes.js";
+import { readRecordFile } from "../../controllers/file-controller.js";
+import { decodePicture, releaseTexture, type TPictureInput } from "./picture-planes.js";
+import { PictureStore, READ_PICTURES_AGAIN, onReaderAuthorityChanged } from "../controllers/picture-store.js";
+import { placedDepictions } from "../derivations/placed-depictions.js";
 import { holdsSchema, schemaTypes } from "../../../derivations/ontology-projection.js";
 import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { compositeRenderer, threeRenderer } from "./renderer.js";
@@ -135,26 +133,8 @@ const SceneStateSchema = z.object({});
 
 const LINK_OPACITY = 0.55; // resting edge opacity; focus raises incident edges to full and dims the rest (the focus subsystem reads it via the injected line tiers)
 
-/** Wraps raw s16le mono PCM at 24000 Hz in a WAV container, which a browser's audio element decodes. */
-async function wavOfPcm(pcm: Blob): Promise<Blob> {
-	const bytes = new Uint8Array(await pcm.arrayBuffer());
-	const header = new Uint8Array(44);
-	const view = new DataView(header.buffer);
-	const text = (offset: number, value: string) => [...value].forEach((ch, i) => (header[offset + i] = ch.charCodeAt(0)));
-	text(0, "RIFF");
-	view.setUint32(4, 36 + bytes.length, true);
-	text(8, "WAVEfmt ");
-	view.setUint32(16, 16, true);
-	view.setUint16(20, 1, true);
-	view.setUint16(22, 1, true);
-	view.setUint32(24, 24000, true);
-	view.setUint32(28, 48000, true);
-	view.setUint16(32, 2, true);
-	view.setUint16(34, 16, true);
-	text(36, "data");
-	view.setUint32(40, bytes.length, true);
-	return new Blob([header, bytes], { type: "audio/wav" });
-}
+/** What of the graph's drawing a refusal is of. */
+type TDrawingPart = "layout" | "label font" | "pictures";
 
 // Two debounce tiers, by intent. A data arrival (new/removed nodes streaming in) coalesces into ~half-second clumps:
 // one repaint per window, so a steady trickle arrives as occasional batches that settle against the (pinned) existing
@@ -227,11 +207,16 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	);
 	/** The store's count of each cell, which the view that holds the scene reads. */
 	#cellCounts?: readonly TCellCount[];
-	/** The object URLs of the pictures the scene has read through their Files' content links, by File id. */
-	readonly #pictureSrcs = new Map<string, string>();
-	/** The File ids whose bytes the scene is reading now, so a repaint does not read them twice. */
-	readonly #picturePending = new Set<string>();
-	#player: HTMLAudioElement | undefined;
+	/** The pictures of the placed records, read through their Files' content links. */
+	readonly #pictures = new PictureStore({
+		read: readRecordFile,
+		decode: decodePicture,
+		released: releaseTexture,
+		changed: () => {
+			this.#statesPictures();
+			this.#placeSpatial();
+		},
+	});
 	/** The change of view under way: the record it holds, the framing it ends with and the world that moves with the records. */
 	readonly #viewChange = new ViewChange({
 		world: this.#spatial,
@@ -799,7 +784,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		laidOut: (failed) => this.#states("layout", failed),
 	});
 	/** The refusals that stand of what the graph's drawing needs. */
-	readonly #refusals = new Map<"layout" | "label font", TPageRefusal>();
+	readonly #refusals = new Map<TDrawingPart, TPageRefusal>();
 	/** The ghost tween of a layout change. */
 	private layoutTween = new LayoutTweenDriver({
 		tween: this.#parts.tween,
@@ -1090,6 +1075,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.renderer.rebuildNodes(); // the node factory reaches the library through the renderer, initially and on every shape change
 		this.cameraCtl.fitFrame();
 
+		this.autoTeardown(onReaderAuthorityChanged(() => this.#pictures.forgetRefusals()));
 		this.autoTeardown(() => {
 			drawing.end();
 			frameTime.end();
@@ -1098,6 +1084,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.pointer.clearGrace();
 			for (const marks of this.#offscreenMarks) marks.hideImmediate();
 			this.#spatial.clear();
+			this.#pictures.dispose();
 			this.marks.dispose();
 			this.labels.dispose();
 			this.#parts.layout.dispose();
@@ -1526,6 +1513,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Ends what the picture shows of a record that left the graph: its marks at the edge, and the hover on it with its panel. */
 	#dropGone(): void {
 		for (const marks of this.#offscreenMarks) marks.retain((id) => this.nodeMap.has(id));
+		this.#pictures.retain((id) => this.nodeMap.has(id));
 		if (this.pointer.retain()) this.requestFocusAtRest(); // what the hover dimmed lights again
 	}
 
@@ -1668,8 +1656,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	/** States to the host that `part` of the graph's drawing failed, with the control that lays the graph out again, or that it is as it should be. */
-	#states(part: "layout" | "label font", failed?: TFailedWork): void {
-		if (failed !== undefined) this.#refusals.set(part, { error: errorDetail(failed.cause), remedy: doPageAgain(LAY_OUT_AGAIN, failed.again) });
+	#states(part: TDrawingPart, failed?: TFailedWork, does: string = LAY_OUT_AGAIN): void {
+		if (failed !== undefined) this.#refusals.set(part, { error: errorDetail(failed.cause), remedy: doPageAgain(does, failed.again) });
 		else if (!this.#refusals.delete(part)) return;
 		this.dispatchEvent(new CustomEvent<readonly TPageRefusal[]>(GRAPH_SCENE_EVENT.REFUSED, { detail: [...this.#refusals.values()], bubbles: true, composed: true }));
 	}
@@ -1895,35 +1883,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		}
 		if (this.config.follow && subject && subject !== previous) this.cameraCtl.follow(subject); // a NEW active node centres; re-asserting the same one leaves the camera where the reader put it
 		if (placed !== undefined) this.#drawReading();
-		if (subject !== previous) void this.#playAudio(subject);
 		this.reassertFocus();
 		this.pointer.rest();
-	}
-
-	/** Plays the audio an `audio` edge of the selected node holds, where the node states one. */
-	async #playAudio(subject: string | null): Promise<void> {
-		const node = subject ? this.nodeMap.get(subject) : undefined;
-		if (node === undefined) return;
-		const fileId = node.properties?.[LinkRelations.AUDIO.rel];
-		if (typeof fileId !== "string" || fileId.length === 0) return;
-		const target = Object.values(catalog().type(node.type)?.declared.edges ?? {}).find(({ rel }) => rel === LinkRelations.AUDIO.rel)?.targets[0];
-		const call = target === undefined ? undefined : fileCallOf(target, fileId);
-		if (call === undefined) return;
-		const blob = await loadAudio(call).catch(() => undefined);
-		if (blob === undefined) return;
-		const audio = this.#audioPlayer();
-		audio.src = URL.createObjectURL(blob.type === "audio/pcm" ? await wavOfPcm(blob) : blob);
-		void audio.play().catch(() => undefined);
-	}
-
-	/** The one audio element the scene plays a selected record's audio through. */
-	#audioPlayer(): HTMLAudioElement {
-		let audio = this.#player;
-		if (audio === undefined) {
-			audio = document.createElement("audio");
-			this.#player = audio;
-		}
-		return audio;
 	}
 
 	/** Light what a preview names and dim the rest: a type hovered in the host's filter legend, or nodes the host names.
@@ -2144,15 +2105,16 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Places the records on the map or the globe, which the picture shows once they set out for it. */
 	#placeSpatial(): TSpatialSurfaceFrame | undefined {
+		const model = this.visibleModel();
 		const frame = this.#spatial.place(() => ({
-			...this.visibleModel(),
+			...model,
 			catalog: this.#spatialCatalog(),
 			palette: this.palette,
 			borders: this.config.borders,
 			projection: this.config.projection,
 			selectedId: this.selectedSubject,
 			cells: this.#cellCounts,
-			pictures: this.#picturesOf(this.visibleModel()),
+			pictures: this.#picturesOf(model),
 			xrPresenting: this.fgRenderer?.xr?.isPresenting === true,
 		}));
 		if (frame !== undefined) {
@@ -2162,36 +2124,20 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return frame;
 	}
 
-	/** The pictures of the placed records whose bytes the scene has read, and the reading of each whose bytes it has not. */
+	/** The pictures of the placed records that the store holds, after it is asked for each. */
 	#picturesOf(model: GraphModel): TPictureInput[] {
-		const byId = new Map(model.nodes.map((node) => [node.id, node]));
-		const pictures: TPictureInput[] = [];
-		for (const node of model.nodes) {
-			const depiction = depictionOf(node);
-			if (depiction === undefined) continue;
-			const fileId = depiction === "self" ? node.id : depiction;
-			const file = byId.get(fileId);
-			const src = this.#pictureSrcs.get(fileId);
-			if (src !== undefined) {
-				const position = positionFromFields(node.properties, this.#spatialCatalog().typeMeta(node.type)?.rels);
-				if (position !== undefined) pictures.push({ id: node.id, latitude: position.latitude, longitude: position.longitude, src });
-			} else if (file !== undefined && !this.#picturePending.has(fileId)) {
-				this.#picturePending.add(fileId);
-				void this.#readPicture(file.type, fileId).finally(() => {
-					this.#picturePending.delete(fileId);
-					this.#placeSpatial();
-				});
-			}
-		}
-		return pictures;
+		const placed = placedDepictions(model, this.#spatialCatalog());
+		this.#pictures.keep(placed.map(({ source }) => source));
+		return placed.flatMap(({ id, latitude, longitude, source }) => {
+			const bitmap = this.#pictures.bitmap(source.id);
+			return bitmap === undefined ? [] : [{ id, latitude, longitude, bitmap }];
+		});
 	}
 
-	/** Reads a File's bytes through its own content link, and holds the object URL the surfaces draw. */
-	async #readPicture(label: string, id: string): Promise<void> {
-		const call = fileCallOf(label, id);
-		if (call === undefined) return;
-		const src = await loadFile(call);
-		if (src !== undefined) this.#pictureSrcs.set(id, src);
+	/** States why a picture isn't shown, where one was refused. */
+	#statesPictures(): void {
+		const [first] = this.#pictures.refusals();
+		this.#states("pictures", first && { cause: `${first.id}: ${first.error}`, again: () => this.#pictures.forgetRefusals() }, READ_PICTURES_AGAIN);
 	}
 
 	/** Draw the ruler of a view that places records by their dates, and take it off screen for one that does not, so a

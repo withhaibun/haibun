@@ -33,7 +33,7 @@ import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
  * writes. The display text is also child text, as in the string form, so a surface where the element is undefined
  * shows the text rather than an empty element.
  */
-export const refTpl = (ref: TRef, text?: string | TemplateResult, concern?: TPageConcern, inlineImage?: boolean): TemplateResult => {
+export const refTpl = (ref: TRef, text?: string | TemplateResult, concern?: TPageConcern, inlineFile?: boolean): TemplateResult => {
 	const display = text ?? refLabel(ref);
 	const stated = typeof display === "string" ? display : refLabel(ref);
 	return html`<shu-ref
@@ -42,7 +42,7 @@ export const refTpl = (ref: TRef, text?: string | TemplateResult, concern?: TPag
 		kind=${ref.kind}
 		linkTarget=${JSON.stringify(ref.target)}
 		text=${stated}
-		?inline-image=${inlineImage === true}>${display}</shu-ref>`;
+		?inline-file=${inlineFile === true}>${display}</shu-ref>`;
 };
 
 /** A name, as a surface shows it: its markdown rendered inline where its declaration states that media, and its text otherwise. */
@@ -66,7 +66,7 @@ export const recordRef = (address: TIndividualAddress, text?: string, concern?: 
 export const featureRef = (path: string, concern?: TPageConcern): TemplateResult => recordRef(featureAddress(path), path, concern);
 
 /** A record that carries bytes (`fileCallOf` names the call), as the page shows it: its view's link, and the image its bytes are, read by
- *  the file's own access rules through the one reference component (`renderRef`'s `inlineImage`). */
+ *  the file's own access rules through the one reference component (`renderRef`'s `inlineFile`). */
 export const fileRef = (address: TIndividualAddress, text?: string, concern?: TPageConcern): TemplateResult =>
 	refTpl({ kind: REF_DENOTES.individual, target: address }, text, concern, true);
 

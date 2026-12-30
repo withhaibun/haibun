@@ -77,13 +77,13 @@ describe("renderRefAnswer", () => {
 		const html = renderRefAnswer("![Survey preview](#SiteSurvey:survey-1)", refs);
 		expect(html).toContain('<shu-ref kind="entity"');
 		expect(html).toContain('text="Survey preview"');
-		expect(html).toContain('inline-image="true"');
+		expect(html).toContain('inline-file="true"');
 	});
 
 	it("renders an image of the web a model names as a link, so an answer sends its reader's browser nowhere until they open it", () => {
 		const html = renderRefAnswer("![the plan](https://elsewhere.example/a.png?read=private)", refs);
 		expect(html).not.toContain("<img");
-		expect(html).not.toContain("inline-image");
+		expect(html).not.toContain("inline-file");
 		expect(html).toContain('<shu-ref kind="external" linktarget="{&quot;href&quot;:&quot;https://elsewhere.example/a.png?read=private&quot;}" text="the plan">');
 	});
 

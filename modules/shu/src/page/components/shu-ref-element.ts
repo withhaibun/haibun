@@ -10,13 +10,13 @@
  *   linkTarget: JSON that names the target, by kind: `{ "seqPath": [0,1,2] }`, `{ "persistedAs": "Issuer", "id": "…" }`,
  *               `{ "domain": "…" }`, `{ "method": "…" }`, `{ "action": "…" }`, `{ "href": "…" }` or `{ "href": "…", "reason": "…" }`
  *   text: the words the link shows
- *   inline-image: show the bytes the record carries as an image, which is how a markdown image link and a record's attached file read
+ *   inline-file: show the bytes the record carries, as an image or an audio player by their media type, which is how a markdown image link and a record's attached file read
  *   data-concern, data-concern-key: the page target the reference is, which the host keeps in place of its element's concern
  *
  * A reference to a record that the view's record names and the store holds only as a reference is an absent target (`linkTpl`), still a link.
  *
  * A reference to a record whose type declares a `content` call (a File's record) links the record's view, which saves the file, and
- * where it shows the record's image it reads the bytes by the file's own access rules, showing them or the refusal that kept them.
+ * where it shows the record's file it reads the bytes by the file's own access rules, showing them or the refusal that kept them.
  */
 import { labelledAs } from "./accessible-attributes.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
@@ -29,6 +29,8 @@ import { elementLinkTpl, externalLinkTpl, linkTpl, refHref } from "./ref-navigat
 import { elementOf, externalOf, refIdentifier, refOf, unresolvedOf, type TRef } from "../derivations/markdown.js";
 import { fileCallOf, hasCatalog, type TFileCall } from "../controllers/catalog-controller.js";
 import { loadRefusalTpl } from "./load-renders.js";
+import { MEDIA_TYPE, isAudioFormat, isRasterImage, mediaEssence } from "@haibun/core/lib/domains/media-types.js";
+import { wavOfPcm } from "@haibun/core/lib/domains/pcm.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { readOutcome } from "../controllers/read-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
@@ -40,6 +42,20 @@ import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
 /** The reads of a ref's file, which a page that shows no file ref doesn't load. */
 const fileController = loadedOnFirstUse(() => import("../controllers/file-controller.js"));
 
+/** What a reference shows of a file's bytes, by their media type: a raster image as an image, and audio as a player the reader starts. */
+type TShownMedia = { readonly as: "image" | "audio"; readonly url: string };
+
+// C-DECISION: a reference draws the raster types alone, as the picture store does, so an SVG File a record links shows as its link.
+async function mediaShown(blob: Blob): Promise<TShownMedia | undefined> {
+	if (isRasterImage(blob.type)) return { as: "image", url: URL.createObjectURL(blob) };
+	if (!isAudioFormat(blob.type)) return undefined;
+	const playable = mediaEssence(blob.type) === MEDIA_TYPE.pcm ? new Blob([wavOfPcm(new Uint8Array(await blob.arrayBuffer()), blob.type)], { type: MEDIA_TYPE.wav }) : blob;
+	return { as: "audio", url: URL.createObjectURL(playable) };
+}
+
+const mediaTpl = ({ as, url }: TShownMedia, text: string): TemplateResult =>
+	as === "image" ? html`<img class="ref-inline-image" src=${url} alt=${text} />` : html`<audio class="ref-inline-audio" controls src=${url} title=${text}></audio>`;
+
 export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	/** A reference is part of the view that shows it, so it doesn't contribute to a conversation's context on its own. */
 	summarizeForContext(): TLinkedData | null {
@@ -48,24 +64,25 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 
 	static styles = css`
 		:host { display: inline; }
-		:host([inline-image]) { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-2); margin: var(--shu-space-2) 0; }
+		:host([inline-file]) { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-2); margin: var(--shu-space-2) 0; }
 		.ref-line { display: inline-flex; align-items: center; gap: var(--shu-space-2); }
 		${unsafeCSS(SHU_LINK_CSS)}
 		/* A view whose text a ref is part of states the ref's font through these, which cross the ref's shadow root. */
 		.unresolved { text-decoration: underline dotted; cursor: help; }
 		code { font-family: var(--shu-ref-font, var(--shu-font-family)); font-size: var(--shu-ref-font-size, var(--shu-font-sm)); }
+		.ref-inline-audio { display: block; max-width: min(100%, 45ch); }
 		.ref-inline-image { max-width: min(100%, 45ch); max-height: 20lh; border-radius: var(--shu-radius); border: var(--shu-border-w) solid var(--shu-border); object-fit: contain; }
 	`;
 
 	@property() accessor kind = "";
 	@property({ attribute: "linktarget" }) accessor linkTarget = "";
 	@property() accessor text = "";
-	@property({ type: Boolean, attribute: "inline-image" }) accessor inlineImage = false;
-	/** The read of the image, made where the reference first shows one, since a page holds many references and few of them show an image. */
-	#image: LoadController<string | undefined> | undefined;
-	#loadedImageKey = "";
-	/** The address of the image's bytes, which the page holds until it lets go of them. */
-	#blobUrl: string | undefined = undefined;
+	@property({ type: Boolean, attribute: "inline-file" }) accessor inlineFile = false;
+	/** The read of the file's bytes, made where the reference first shows them, since a page holds many references and few of them show a file. */
+	#media: LoadController<TShownMedia | undefined> | undefined;
+	#loadedMediaKey = "";
+	/** What the reference shows of the bytes, which the page holds until it lets go of them. */
+	#shown: TShownMedia | undefined = undefined;
 
 	/** The record of the view that holds the reference, which states the records it names that the store doesn't hold. */
 	readonly #record = consumeRecord(this);
@@ -85,21 +102,21 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		return identifier === this.text ? undefined : identifier;
 	}
 
-	/** Shows `url` as the image, and lets go of the bytes of the one it replaces. */
-	#showImage(url: string | undefined): void {
-		if (this.#blobUrl !== undefined) URL.revokeObjectURL(this.#blobUrl);
-		this.#blobUrl = url;
+	/** Shows `media`, and lets go of the bytes of what it replaces. */
+	#show(media: TShownMedia | undefined): void {
+		if (this.#shown !== undefined) URL.revokeObjectURL(this.#shown.url);
+		this.#shown = media;
 	}
 
-	/** A reference that returns to the page renders again, which reads the image it let go of. */
+	/** A reference that returns to the page renders again, which reads the file it let go of. */
 	protected override onConnected(): void {
 		this.requestUpdate();
 	}
 
-	/** Lets go of the image. */
+	/** Lets go of the file. */
 	protected override onDisconnected(): void {
-		this.#showImage(undefined);
-		this.#loadedImageKey = "";
+		this.#show(undefined);
+		this.#loadedMediaKey = "";
 	}
 
 	private parsedRef(): TRef | undefined {
@@ -114,28 +131,28 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	protected override updated(): void {
-		const key = `${this.kind}:${this.linkTarget}:${String(this.inlineImage)}`;
-		if (!this.isConnected || !this.inlineImage || key === this.#loadedImageKey || this.#unheld(this.parsedRef())) return;
-		this.#loadedImageKey = key;
-		this.#showImage(undefined);
-		this.#image ??= new LoadController(
+		const key = `${this.kind}:${this.linkTarget}:${String(this.inlineFile)}`;
+		if (!this.isConnected || !this.inlineFile || key === this.#loadedMediaKey || this.#unheld(this.parsedRef())) return;
+		this.#loadedMediaKey = key;
+		this.#show(undefined);
+		this.#media ??= new LoadController(
 			this,
-			(signal) => readOutcome(() => this.#readImage(signal)),
+			(signal) => readOutcome(() => this.#readMedia(signal)),
 			(read) => {
-				if (read.ok) this.#showImage(read.value);
+				if (read.ok) this.#show(read.value);
 			},
 		);
-		void this.#image.run();
+		void this.#media.run();
 	}
 
-	/** Reads the image of the file the reference names, and returns its address, or undefined where it names no image. A stopped read, since the
-	 *  reference left the page or names another record, lets go of the image it returns. */
-	async #readImage(signal: AbortSignal): Promise<string | undefined> {
+	/** Reads the file the reference names, and returns what the page shows of it by its media type, or undefined where it shows neither. A
+	 *  stopped read, since the reference left the page or names another record, lets go of what it returns. */
+	async #readMedia(signal: AbortSignal): Promise<TShownMedia | undefined> {
 		const call = this.#fileCall(this.parsedRef());
 		if (call === undefined) return undefined;
-		const url = await (await fileController()).loadFile(call);
-		if (signal.aborted && url !== undefined) URL.revokeObjectURL(url);
-		return url;
+		const media = await mediaShown(await (await fileController()).readFile(call));
+		if (signal.aborted && media !== undefined) URL.revokeObjectURL(media.url);
+		return media;
 	}
 
 	render(): TemplateResult {
@@ -153,10 +170,10 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 					: unresolved !== undefined
 						? html`<span class="unresolved" title=${unresolved} ${labelledAs(`${this.text}: ${unresolved}`)}>${words}</span>`
 						: linkTpl(ref === undefined ? undefined : refHref(ref), words, { title: this.#title(ref), unheld: this.#unheld(ref) });
-		if (!this.inlineImage || this.#image === undefined) return link;
-		const image = this.#blobUrl === undefined ? nothing : html`<img class="ref-inline-image" src=${this.#blobUrl} alt=${this.text} />`;
-		const refusal = loadRefusalTpl(this.#image);
-		return image !== nothing || refusal !== nothing ? html`${refusal}${image}<span class="ref-line">${link}</span>` : link;
+		if (!this.inlineFile || this.#media === undefined) return link;
+		const file = this.#shown === undefined ? nothing : mediaTpl(this.#shown, this.text);
+		const refusal = loadRefusalTpl(this.#media);
+		return file !== nothing || refusal !== nothing ? html`${refusal}${file}<span class="ref-line">${link}</span>` : link;
 	}
 }
 

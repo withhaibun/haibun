@@ -85,7 +85,7 @@ export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, 
 	{
 		const byId = new Map(built.nodes.map((node) => [node.id, node]));
 		for (const edge of built.edges) {
-			if (edge.predicate !== LinkRelations.IMAGE.rel && edge.predicate !== LinkRelations.AUDIO.rel) continue;
+			if (edge.predicate !== LinkRelations.IMAGE.rel) continue;
 			const source = byId.get(edge.from);
 			if (source !== undefined && source.properties[edge.predicate] === undefined) source.properties[edge.predicate] = edge.to;
 		}

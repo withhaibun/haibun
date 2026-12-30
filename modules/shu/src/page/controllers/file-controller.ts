@@ -1,10 +1,13 @@
 /** Saves a file a view offers, for a view's save control, and opens one a browser shows in a tab of its own, or the
  *  source of a declaration. */
-import { MEDIA_TYPE, isImageFormat } from "@haibun/core/lib/domains/media-types.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { refusalError } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
 import { reads } from "../domains/links.js";
 import { followCall } from "./read-controller.js";
-import type { TFileCall } from "./catalog-controller.js";
+import { fileCallOf, type TFileCall } from "./catalog-controller.js";
 import { isServedSource, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { requestPaneFrom } from "./pane-controller.js";
 import { sourcePane } from "../derivations/pane-kinds.js";
@@ -34,16 +37,18 @@ export function openDeclaration(from: Element | Event, source: TSourceLink): voi
 	window.open(source.href, "_blank", "noopener");
 }
 
-/** Reads the bytes a record's declared file call provides, and returns an object URL where they are an image. Throws the read's failure. */
-export async function loadFile(call: TFileCall): Promise<string | undefined> {
+/** The issue of a record whose type declares no call that reads its bytes. */
+export const NO_CONTENT_CALL = "no-content-call";
+
+/** Reads the bytes a record's declared file call provides. Throws the read's failure. */
+export async function readFile(call: TFileCall): Promise<Blob> {
 	const { file } = await followCall(reads(call.method, call.params), call.summary, SentFileSchema);
-	const blob = fileDataBlob(file);
-	return isImageFormat(blob.type) ? URL.createObjectURL(blob) : undefined;
+	return fileDataBlob(file);
 }
 
-/** Reads the bytes a record's declared file call provides, and returns the audio as a blob, where they are audio. Throws the read's failure. */
-export async function loadAudio(call: TFileCall): Promise<Blob | undefined> {
-	const { file } = await followCall(reads(call.method, call.params), call.summary, SentFileSchema);
-	const blob = fileDataBlob(file);
-	return blob.type.startsWith("audio/") ? blob : undefined;
+/** Reads the bytes the record `label` `id` carries, through the content call its type declares, under the reader's authority. */
+export async function readRecordFile(label: string, id: string): Promise<Blob> {
+	const call = fileCallOf(label, id);
+	if (call === undefined) throw refusalError(fieldRefusal(LinkRelations.CONTENT.rel, NO_CONTENT_CALL), `${label} declares no call that reads its bytes`);
+	return await readFile(call);
 }

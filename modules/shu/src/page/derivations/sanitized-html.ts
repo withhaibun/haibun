@@ -13,7 +13,7 @@ import { markSanitized, type TSafeHtml } from "./safe-html.js";
 const TEXT_MARKUP: Config = {
 	USE_PROFILES: { html: true },
 	ADD_TAGS: [SHU_TAG.REF],
-	ADD_ATTR: ["kind", "linktarget", "text", "inline-image"],
+	ADD_ATTR: ["kind", "linktarget", "text", "inline-file"],
 	// C-DECISION: the link component shows `text` as words and follows no address in it, so words such as "Re: the roof" aren't read as an address.
 	ADD_URI_SAFE_ATTR: ["text"],
 	FORBID_TAGS: ["style", "form"],

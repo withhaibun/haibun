@@ -22,9 +22,12 @@ import { safeHTML } from "../derivations/safe-html.js";
 import { newPage, stepsShown, refusalsIn, stepNames } from "../../test/setup.js";
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import type { TFileCall } from "../controllers/catalog-controller.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+
+URL.createObjectURL = () => FILE_BYTES;
 
 const CONTENT_OF = stepMethodName("FileStepper", "contentOf");
 
@@ -34,9 +37,9 @@ const fileReads = vi.hoisted(() => ({ calls: [] as TFileCall[], refuse: undefine
 const FILE_BYTES = "blob:haibun.test/shot.png";
 
 vi.mock("../controllers/file-controller.js", () => ({
-	loadFile: vi.fn((call: TFileCall) => {
+	readFile: vi.fn((call: TFileCall) => {
 		fileReads.calls.push(call);
-		return fileReads.refuse === undefined ? Promise.resolve(FILE_BYTES) : Promise.reject(fileReads.refuse);
+		return fileReads.refuse === undefined ? Promise.resolve(new Blob([], { type: MEDIA_TYPE.png })) : Promise.reject(fileReads.refuse);
 	}),
 }));
 
