@@ -1,4 +1,4 @@
-import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
+import { OPTION_CATEGORY, storageOption } from "@haibun/core/lib/domains/base-options.js";
 import { create } from "xmlbuilder2";
 import { EOL } from "os";
 import { stripVTControlCharacters } from "node:util";
@@ -50,7 +50,10 @@ export default class OutJUnit extends AStepper implements IHasOptions, IHasCycle
 			}
 		},
 	};
-	options = { OUTPUT_FILE: { base: OPTION_CATEGORY.storage, desc: "output file", default: JUNIT_OUTPUT_FILE, parse: stringOrError, keeps: keepsNothing } };
+	options = {
+		OUTPUT_FILE: { base: OPTION_CATEGORY.storage, desc: "output file", default: JUNIT_OUTPUT_FILE, parse: stringOrError, keeps: keepsNothing },
+		[StepperKinds.STORAGE]: storageOption("the output file"),
+	};
 
 	storage?: AStorage;
 	name = "Haibun-Junit";

@@ -4,7 +4,7 @@
  * The shu frontend receives events via SSE for live updates and fetches history via RPC.
  * At endFeature, writes a standalone HTML file with embedded events, quads, and concerns.
  */
-import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
+import { OPTION_CATEGORY, storageOption } from "@haibun/core/lib/domains/base-options.js";
 import { SHU_STEPPER } from "./domains/stepper-names.js";
 import { WEB_SERVER_STEPPER } from "@haibun/web-server-hono/domains/web-server.js";
 import { CLIENT_LOG_ACTION, RECORD_BLIPS_ACTION, RECORD_BLIPS_READS_AT } from "./page/domains/page-calls.js";
@@ -127,6 +127,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	cyclesWhen = { startFeature: CycleWhen.LAST, endFeature: CycleWhen.LAST - 1 };
 
 	options = {
+		[StepperKinds.STORAGE]: storageOption("the standalone HTML output"),
 		PORT: {
 			base: OPTION_CATEGORY.hosts,
 			desc: `The port the monitor serves the shu views of actuality on, at ${MONITOR_PATH}, apart from any server a feature starts. Unset, the monitor doesn't serve them`,

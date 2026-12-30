@@ -3,7 +3,7 @@
  * requests inside the page, and reaching a browser a person attached through the relay. Each step reads its input and
  * calls a pipeline over the session's page; the cycles start and end a feature's session.
  */
-import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
+import { OPTION_CATEGORY, storageOption } from "@haibun/core/lib/domains/base-options.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { PROCESS_GRANT, AStepper, CycleWhen, READING, StepperKinds, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
@@ -185,6 +185,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			parse: originsParsed(PAGE_ORIGINS, PAGE_ORIGINS_HOLD),
 		},
 		CAPTURE_VIDEO: { base: OPTION_CATEGORY.run, desc: "capture video for every agent", parse: (input: string) => boolOrError(input) },
+		[StepperKinds.STORAGE]: storageOption("the screenshots, the videos and the captured responses"),
 		TIMEOUT: {
 			base: OPTION_CATEGORY.run,
 			desc: "browser timeout for each step, in milliseconds. When unset, Playwright's default applies",

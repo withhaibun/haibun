@@ -199,6 +199,15 @@ export const baseRead = <B extends TBaseOptionName>(option: B, derive: (value: N
 });
 /** The read of the folder `name` under the root folder of state, for an option of a folder the instance keeps: the option's `base`. */
 export const stateFolder = (name: string): TBaseRead => baseRead(STATE_DIRECTORY, (root) => `${root.replace(/\/+$/, "")}/${name}`);
+/** The read of the base option that names the storage stepper, for a stepper's own option of it that isn't set. */
+const storageStepper: TBaseRead = baseRead(StepperKinds.STORAGE, (name) => name);
+/** A stepper's own option of the storage stepper that holds `holds`. Set, it names a storage stepper for that stepper alone. Unset, it reads the base option, and where that
+ *  isn't set either the stepper uses the one storage stepper actuality loads. */
+export const storageOption = (holds: string): TStepperOption => ({
+	base: storageStepper,
+	desc: `The storage stepper that holds ${holds}. Unset, the one the base option ${StepperKinds.STORAGE} names, else the one storage stepper loaded.`,
+	parse: stringOrError,
+});
 /** The host and the port of the service at `address`, as an entry of a hosts option states them. An option whose value is such an address declares this as its `runs`. */
 export const endpointHost = (address: string): readonly string[] => {
 	const { host, port } = connectionOf(address);

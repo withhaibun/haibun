@@ -1,4 +1,4 @@
-import { BaseOptions, OPTION_CATEGORY, baseRead, categoryOf, stateFolder } from "./base-options.js";
+import { BaseOptions, OPTION_CATEGORY, baseRead, categoryOf, stateFolder, storageOption } from "./base-options.js";
 import { describe, it, expect, expectTypeOf, vi } from "vitest";
 
 import * as util from "../domains/util.js";
@@ -104,7 +104,7 @@ describe("findStepperFromOptionOrKind", () => {
 
 	const ConsumerStepper = class ConsumerStepper extends AStepper implements IHasOptions {
 		description = "A stepper whose option names its storage stepper.";
-		options = { [StepperKinds.STORAGE]: { base: OPTION_CATEGORY.run, desc: "Storage stepper to use", parse: (input: string) => util.stringOrError(input) } };
+		options = { [StepperKinds.STORAGE]: storageOption("the test's files") };
 		steps = declareSteps({ test: { description: TEST_STEP, exact: "consumer step", action: async () => await Promise.resolve(OK) } });
 	};
 
@@ -134,6 +134,16 @@ describe("findStepperFromOptionOrKind", () => {
 		const steppers = await getCreateSteppers([], [StorageStepper, AlternativeStorageStepper, TestSteps]);
 		const found = util.findStepperFromOptionOrKind(steppers, new TestSteps(), read({}, { STORAGE: "AlternativeStorageStepper" }), StepperKinds.STORAGE);
 		expect(constructorName(<AStepper>found)).toBe("AlternativeStorageStepper");
+	});
+
+	it("finds the stepper a stepper's own option names where the base option names another, and the base option's where its own isn't set", async () => {
+		const consumer = new ConsumerStepper();
+		const steppers = await getCreateSteppers([], [StorageStepper, AlternativeStorageStepper, ConsumerStepper]);
+		const own = { [util.getStepperOptionName(consumer, StepperKinds.STORAGE)]: "AlternativeStorageStepper" };
+		expect(constructorName(<AStepper>util.findStepperFromOptionOrKind(steppers, consumer, read(own, { STORAGE: "StorageStepper" }), StepperKinds.STORAGE))).toBe(
+			"AlternativeStorageStepper",
+		);
+		expect(constructorName(<AStepper>util.findStepperFromOptionOrKind(steppers, consumer, read({}, { STORAGE: "StorageStepper" }), StepperKinds.STORAGE))).toBe("StorageStepper");
 	});
 
 	it("throws when multiple steppers of kind exist and an option isn't specified", async () => {
