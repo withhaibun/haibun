@@ -12,14 +12,13 @@ import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { ARTIFACT_POLICY } from "@haibun/core/lib/domains/run-artifact.js";
 import { ARTIFACTS_PATH } from "@haibun/core/lib/domains/served-paths.js";
 import { callRefused, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
-import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
-import { NO_ARTIFACT_REFUSAL, readableArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
+import { NO_ARTIFACT_REFUSAL, readArtifact, type TArtifactReads } from "@haibun/domain-storage/pipelines/step-artifact.js";
 import type { Context } from "@haibun/web-server-hono/defs.js";
 import { PRESENTED_REQUEST_HEADERS } from "@haibun/web-server-hono/domains/web-server.js";
 import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
 
 /** What the route serves with. The storage keeps the files. */
-type TArtifactRoutes = Pick<TAddressRoutes, "getWorld" | "webserver"> & { storage: Pick<AStorage, "heldArtifact"> };
+type TArtifactRoutes = Pick<TAddressRoutes, "getWorld" | "webserver"> & Pick<TArtifactReads, "storage">;
 
 /** The header by which a request asks for a part of a file. */
 const RANGE = "Range";
@@ -50,10 +49,9 @@ export const serveArtifactRoute = (routes: TArtifactRoutes): void =>
 		c.header("Vary", PRESENTED_REQUEST_HEADERS.join(", "));
 		return orFailure(routes, c, async () => {
 			const path = new URL(c.req.url).pathname.slice(ARTIFACTS_PATH.length);
-			const artifact = await readableArtifact(routes.getWorld().shared.getStore(), path);
-			const held = artifact === undefined ? undefined : await routes.storage.heldArtifact(path);
-			if (artifact === undefined || held === undefined) return refusalResponse(c, 404, NO_ARTIFACT_REFUSAL);
-			const { size } = held;
+			const artifact = await readArtifact({ store: routes.getWorld().shared.getStore(), storage: routes.storage }, path);
+			if (artifact === undefined) return refusalResponse(c, 404, NO_ARTIFACT_REFUSAL);
+			const { size } = artifact;
 			const range = rangeOf(c, size);
 			c.header("Accept-Ranges", "bytes");
 			if (range === "none") {
@@ -63,9 +61,9 @@ export const serveArtifactRoute = (routes: TArtifactRoutes): void =>
 			// A file opened by its address doesn't run a script on the origin that holds a page's key.
 			c.header(POLICY_HEADER, ARTIFACT_POLICY);
 			c.header("Cache-Control", CACHED.unkept);
-			c.header("Content-Type", artifact.mediaType);
+			c.header("Content-Type", artifact.record.mediaType);
 			c.header("Content-Length", String(range === undefined ? size : range.end - range.start + 1));
 			if (range !== undefined) c.header("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
-			return c.body(streamOf(held.bytes(range)), range === undefined ? 200 : 206);
+			return c.body(streamOf(artifact.bytes(range)), range === undefined ? 200 : 206);
 		});
 	});
