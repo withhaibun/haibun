@@ -22,8 +22,7 @@ import * as z from "zod";
 import type { TRefusedCall, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
 import { nothing, html, css, unsafeCSS, type TemplateResult } from "lit";
 import { PERMISSION_CHANGE } from "../../../domains/schemas.js";
-import type { TPermissionChange } from "../../components/shu-permission-change.js";
-import "../../components/shu-permission-change.js";
+import { signerTpl, type TPermissionChange } from "../../components/shu-permission-change.js";
 import { customElementsHtml, safeHTML } from "../../derivations/safe-html.js";
 import { ariaFlag, SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
@@ -87,7 +86,6 @@ import {
 } from "../controllers/conversation-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
 import { ALLOWED_SINCE_REFUSAL, allowOrDenyLabel, runOrAllowLabel, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
-import { openAuthority } from "../../controllers/remedy-controller.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
@@ -589,7 +587,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	};
 
 	// U-DECISION: a refused call stays up front as one line naming its step and the action it lacked, with its arguments, Run, Allow
-	// and the control that shows this key behind its disclosure; the key is linked through the remedy controller's openAuthority.
+	// and the control that shows this key behind its disclosure; the key is linked as its record (`signerTpl`).
 	/** Each step the last turn requested, and each call it was refused, as one line, with the control that changes what later turns are allowed.
 	 *  A request the reader answered isn't listed again, since the response states the decision. */
 	private refusedCallsTemplate(asked: TAskedTurn | null): TemplateResult | typeof nothing {
@@ -615,7 +613,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				const key = asked.askId === null ? undefined : runKey(asked.askId, call);
 				const ran = key === undefined ? undefined : this.#ran.get(key);
 				const runs = ended && key !== undefined && mayRun(ran) ? this.#offered.named(step) : undefined;
-				const run = html`${Object.keys(args).length === 0 ? nothing : html`<p>Its arguments: <code>${JSON.stringify(args)}</code></p>`}
+				const run = html`<p>${Object.keys(args).length === 0 ? "No arguments." : html`Arguments: <code>${JSON.stringify(args)}</code>`}</p>
 					${runs === undefined || key === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run ${step} once</button>`}`;
 				return html`<li>
 					<p>${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.${allowed.includes(action) ? ` ${ALLOWED_SINCE_REFUSAL}` : nothing}</p>
@@ -634,7 +632,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if ("record" in ran) return html`<span data-concern=${SHU_CONCERNS["turn-ran"]}>Ran as ${recordRef(ran.record)}. The next question includes this record.</span>`;
 		if ("assuming" in ran)
 			return html`<span data-concern=${SHU_CONCERNS["turn-proved-assuming"]}>Proved under the assumption ${recordRef(ran.assuming)}. No step was recorded.</span>`;
-		return refusalTpl(ran.refusal, { target: SHU_CONCERNS["turn-run-refusal"] });
+		return html`<p>You ran this call once. It was refused:</p>${refusalTpl(ran.refusal, { target: SHU_CONCERNS["turn-run-refusal"] })}`;
 	}
 
 	/**
@@ -655,7 +653,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 											@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, this.#conversation.state.turns.at(-1)?.askId ?? null)}></shu-permission-change></li>`,
 								)}
 							</ul>`
-						: html`<p>These turns can use the actions that <button type="button" @click=${openAuthority}>this key</button> delegates to them.</p>`
+						: html`<p>These turns can use the actions that ${signerTpl()} delegates to them.</p>`
 				}
 			</div>
 		</shu-field>`;

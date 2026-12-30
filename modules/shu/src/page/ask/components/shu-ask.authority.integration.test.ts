@@ -111,7 +111,7 @@ describe("a refused call", () => {
 		expect(behind.matches(targetSelector(SHU_TARGETS["turn-review"])), "a feature opens the disclosure by its target").toBe(true);
 		expect(within(behind, targetSelector(SHU_TARGETS["turn-run"])).getAttribute("aria-label")).toBe(runRefusedLabel(STEP));
 		expect(within(behind, targetSelector(SHU_TARGETS["turn-allow"])).textContent).toBe(`Allow ${LACKED} for later turns`);
-		expect(behind.textContent, "the key that signs is named as this page's key, among the keys the authority panel lists").toContain("signed by this page's key");
+		expect(behind.textContent, "the key that signs is named this page's key, as every view names it").toContain("Signed by this page's key");
 		pageDrawer.set(null);
 		[...behind.querySelectorAll("button")].find((button) => button.textContent === "what it holds")?.click();
 		expect(pageDrawer.get(), "what it holds opens the page's authority").toBe(PAGE_DRAWER.ACCESS);
@@ -223,7 +223,7 @@ describe("the turns' authority", () => {
 		const el = await anAsk(true);
 		expect(el.shadowRoot?.querySelector(".turn-authority"), "the turn wasn't refused a call, so the authority isn't up front").toBeNull();
 		const authority = within(drawer.root, `${SHU_TAG.FIELD}[label="${AUTHORITY_LABEL}"]`);
-		expect(authority.textContent).toContain("this key delegates to them");
+		expect(authority.textContent.replace(/\s+/g, " "), "the key is named as every view names it").toMatch(/this page's key.*\(what it holds\) delegates to them/);
 	});
 });
 

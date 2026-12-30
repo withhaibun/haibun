@@ -125,11 +125,11 @@ export const logicViewLabel = (subject: string): string => `${LOGIC_VIEW.name}: 
 
 /** The accessible name of the control that runs a refused call of `step` with the page's key, which names the step, so a reader
  *  with several refused calls tells their controls apart. */
-export const runRefusedLabel = (step: string): string => `Run ${step} once, signed by this page's key`;
+export const runRefusedLabel = (step: string): string => `Run ${step} once with this page's key`;
 /** The summary of a refused call's disclosure, which names the step its control runs and the action its control allows for later turns. */
 export const runOrAllowLabel = (step: string, action: string, allowed = false): string => `Run ${step} once, or ${allowed ? "withdraw" : "allow"} ${action}`;
 /** What a refused call's line states once its action is allowed: the allowance is for later turns, and the refused call itself wasn't run. */
-export const ALLOWED_SINCE_REFUSAL = "It is allowed for later turns now. This call wasn't run: send the question again, or run it once.";
+export const ALLOWED_SINCE_REFUSAL = "Allowed for later turns. This call wasn't run.";
 /** The summary of a requested step's disclosure, which names the step whose actions its controls allow or deny. */
 export const allowOrDenyLabel = (step: string): string => `Allow or deny ${step}`;
 

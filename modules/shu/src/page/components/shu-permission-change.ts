@@ -84,7 +84,7 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 			${this.undelegableTemplate(held)}
 			${this.deniable && this.ended && !all ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-deny"]} @click=${() => this.raise({ change: PERMISSION_CHANGE.deny })}>Deny</button>` : nothing}
 			${this.actions.map((action) => this.allowsTemplate(action))}
-			<p>${this.lead === nothing ? "An allowance is" : "A run and an allowance are each"} signed by ${signerTpl()}. An allowance lasts for the turns this page sends, until withdrawn under Authority in the question settings.</p>`;
+			<p>Signed by ${signerTpl()}. Lasts until withdrawn in the question settings.</p>`;
 	}
 
 	private actionTemplate(action: TAction, held: readonly TAction[]): TemplateResult | typeof nothing {
@@ -116,8 +116,8 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 	}
 }
 
-/** The key that signs: this page's key as the record of its principal, named by the end of its did:key, with the control that opens what it holds. */
-function signerTpl(): TemplateResult {
+/** The key that signs, named as every view names it: this page's key as the record of its principal, named by the end of its did:key, with the control that opens what it holds. */
+export function signerTpl(): TemplateResult {
 	const key = pageKey();
 	const named = key === undefined ? html`this page's key` : recordRef(principalAddress(key), `this page's key …${key.slice(-6)}`);
 	return html`${named} (<button type="button" @click=${openAuthority}>what it holds</button>)`;
@@ -126,7 +126,7 @@ function signerTpl(): TemplateResult {
 /** How many steps an action allows where it allows more than one, so a reader sees that an allowance is wider than the step asked for. */
 function breadthTpl(action: TAction): TemplateResult | typeof nothing {
 	const count = stepCountAllowedBy(action);
-	return count === undefined || count < 2 ? nothing : html`<p>An allowance is of an action, and this action allows ${count} steps, listed below.</p>`;
+	return count === undefined || count < 2 ? nothing : html`<p>This action allows ${count} steps.</p>`;
 }
 
 defineElement(SHU_TAG.PERMISSION_CHANGE, ShuPermissionChange);
