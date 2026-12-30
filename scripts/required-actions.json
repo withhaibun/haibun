@@ -35,6 +35,7 @@
 	"Haibun.atLeast": "Read:public",
 	"Haibun.atStore": "Haibun:atStore",
 	"Haibun.backgrounds": "Haibun:backgrounds",
+	"Haibun.bearing": "Read:public",
 	"Haibun.before": "Read:public",
 	"Haibun.comment": "Read:public",
 	"Haibun.counting": "Read:public",

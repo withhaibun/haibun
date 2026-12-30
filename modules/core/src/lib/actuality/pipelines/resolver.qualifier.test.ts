@@ -67,6 +67,7 @@ describe("a qualifier whose statement has no reader", () => {
 		["at access public, plain step", "atAccess"],
 		["at store notes, plain step", "atStore"],
 		['signing as "did:key:z1", plain step', "signingAs"],
+		['bearing "a-token", plain step', "bearing"],
 		["as of 0.1, at access private, write only", "asOf"],
 		["as of 0.1, as of 0.2, plain step", "asOf"],
 		["at store notes, on host 2, at access private, write the note", "atStore"],
