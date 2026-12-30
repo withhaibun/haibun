@@ -12,7 +12,7 @@ import { runSteppers } from "../../actuality/domains/world.js";
 import { namesPackage } from "../../actuality/domains/actuality.js";
 import { ownCaptures } from "../../domains/capture-locator.js";
 import { confinePath, isBelow, placeOf, type THostPaths } from "../../domains/confine-path.js";
-import { DOTENV, GIT_DIR, READ_DIRECTORIES, WRITE_DIRECTORIES } from "../../domains/protocol.js";
+import { DOTENV, GIT_DIR, READ_DIRECTORIES, STATE_DIRECTORY, WRITE_DIRECTORIES } from "../../domains/protocol.js";
 import { fieldRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
 import { RECORDS_STORE_FILE } from "../../records/domains/suite.js";
 import type { TAction } from "../../domains/actions.js";
@@ -180,7 +180,9 @@ function keptPaths(world: TWorld): string[] {
 		const value = world.moduleOptions[name] ?? unset;
 		return keeps === undefined || value === undefined ? [] : keeps(value);
 	});
-	return [DOTENV, ...ownCaptures(world.options), ...kept];
+	// The root folder of state holds each folder an option derives from it, so no step opens a file below it by a path its caller states.
+	const root = world.options[STATE_DIRECTORY];
+	return [DOTENV, ...ownCaptures(world.options), ...kept, ...(root === undefined ? [] : [root])];
 }
 
 /** The files of the host the steps of `world` may open. What the instance keeps includes the store of its runs' records in each checkout its sources are in. */

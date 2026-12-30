@@ -14,6 +14,7 @@ import {
 	NDJSON,
 	OPERATOR_HOSTS,
 	READ_DIRECTORIES,
+	STATE_DIRECTORY,
 	READS_HOSTS,
 	ShownLogLevelSchema,
 	WRITE_DIRECTORIES,
@@ -156,6 +157,8 @@ export const BaseOptionsSchema = z.strictObject({
 	/** The module options a supervisor's environment passed to this run. */
 	[INHERITED_OPTIONS]: z.array(z.string()).optional(),
 	/** The directories whose files a step may read, and may write, by a path its caller states. Unset, a step opens no such file. */
+	/** The root folder of what the instance keeps. Unset, each option of a folder of state takes its own default. */
+	[STATE_DIRECTORY]: z.string().optional(),
 	[READ_DIRECTORIES]: z.array(z.string()).optional(),
 	[WRITE_DIRECTORIES]: z.array(z.string()).optional(),
 	/** The hosts a run reaches beside those its config names. */

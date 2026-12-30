@@ -145,6 +145,8 @@ export const DOTENV = ".env";
 /** The directory or file git holds a repository's data in; a linked worktree holds a file of that name. */
 export const GIT_DIR = ".git";
 /** The options that state the directories whose files a step may read, and may write, by a path its caller states. */
+/** The base option that states the root folder of what the instance keeps, which each option of a folder of state reads where it isn't set. */
+export const STATE_DIRECTORY = "STATE_DIRECTORY";
 export const READ_DIRECTORIES = "READ_DIRECTORIES";
 export const WRITE_DIRECTORIES = "WRITE_DIRECTORIES";
 /** The option that states the hosts a run reaches beside those its config's `readsHosts` names. */

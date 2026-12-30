@@ -12,7 +12,7 @@ import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
 import { UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import type { TBase, TBaseOptions, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
-import { BASE_PREFIX, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, READ_DIRECTORIES, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, READ_DIRECTORIES, STATE_DIRECTORY, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { causesOf, movedLines, orderOf, planOf, plannedLine } from "./plan-features.js";
 import { CAUSE, type TCause, type TPlaced } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
@@ -151,7 +151,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const launch = await launchedAfterInformants(command, shell, ports, share);
 		if ("status" in launch) return launch.status;
 		const reader = new ConfigReader(ports.fs);
-		let directories: Record<TFileUse, string[]>;
+		let directories: Record<TFileUse, string[]> & { state: string[] };
 		try {
 			directories = statedDirectories(launch.options, runDir, reader, ports.fs, parsed.dryRun);
 		} catch (e) {
@@ -161,7 +161,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const sources = {
 			configDir: runDir,
 			clears: specl.clears === undefined ? [] : specl.clears,
-			writes: reader.locate(specl.writes === undefined ? [] : specl.writes, runDir),
+			writes: [...reader.locate(specl.writes === undefined ? [] : specl.writes, runDir), ...directories.state],
 			directories,
 			hosts,
 			serves,
@@ -386,15 +386,23 @@ function clear(clears: readonly string[], fs: TConfigFiles, rehearsal: boolean):
 	}
 }
 
-/** Returns the directories whose files a config's steps may read and may write, by their paths from the directory it runs in. Node grants a directory only where it is there as the
+/** Returns the directories whose files a config's steps may read and may write, and the root folder of state its process writes, by their paths from the directory it runs in. Node grants a directory only where it is there as the
  *  process starts, so each is there first: one in the config's own directory, or that steps may write, is made, which a rehearsal leaves out, and any other that isn't there throws. */
 // C-DECISION: a command needs nothing prepared, so what a config keeps beside itself is made where a checkout doesn't hold it. A directory elsewhere that steps may only read belongs to
 // something else, so where it isn't there its path is a mistake, and an empty directory in its place would hide that.
-function statedDirectories(options: Partial<TBaseOptions>, runDir: string, reader: ConfigReader, fs: TConfigFiles, rehearsal: boolean): Record<TFileUse, string[]> {
+function statedDirectories(
+	options: Partial<TBaseOptions>,
+	runDir: string,
+	reader: ConfigReader,
+	fs: TConfigFiles,
+	rehearsal: boolean,
+): Record<TFileUse, string[]> & { state: string[] } {
 	const located = (stated: readonly string[] = []): string[] => reader.locate(stated, runDir).map((dir) => path.resolve(runDir, dir));
-	const directories = { read: located(options.READ_DIRECTORIES), write: located(options.WRITE_DIRECTORIES) };
-	const absent = [...new Set([...directories.read, ...directories.write])].filter((dir) => !fs.existsSync(dir));
-	const elsewhere = absent.find((dir) => ![runDir, ...directories.write].some((own) => confinePath(own, dir) !== null));
+	// The root folder of state is the process's to write and no step's, so it is `state` and not in `write`.
+	const root = options[STATE_DIRECTORY];
+	const directories = { read: located(options.READ_DIRECTORIES), write: located(options.WRITE_DIRECTORIES), state: root === undefined ? [] : [path.resolve(runDir, root)] };
+	const absent = [...new Set([...directories.read, ...directories.write, ...directories.state])].filter((dir) => !fs.existsSync(dir));
+	const elsewhere = absent.find((dir) => ![runDir, ...directories.write, ...directories.state].some((own) => confinePath(own, dir) !== null));
 	if (elsewhere !== undefined) throw new Error(absentDirectoryRefusal(elsewhere));
 	if (rehearsal || absent.length === 0) return directories;
 	for (const dir of absent) fs.mkdirSync(dir, { recursive: true });

@@ -14,6 +14,7 @@ import {
 	OPERATOR_HOSTS,
 	READS_HOSTS,
 	SHOWN_LOG_LEVELS,
+	STATE_DIRECTORY,
 	STAY_ALWAYS,
 	STAY_FAILURE,
 	STEP_DELAY,
@@ -147,6 +148,11 @@ export class BaseOptions {
 			desc: "the storage stepper that holds the files of every stepper actuality loads, such as StorageFS. Unset, the one storage stepper it loads",
 			parse: stringOrError,
 		},
+		[STATE_DIRECTORY]: {
+			category: state,
+			desc: "the root folder of what the instance keeps, by its path from the directory it starts in. Each option of a folder of state, such as a store of records or a folder of keys, is a folder under it where that option isn't set. Unset, each such option takes its own default",
+			parse: stringOrError,
+		},
 		[READ_DIRECTORIES]: { category: state, ...directoriesOption("read") },
 		[WRITE_DIRECTORIES]: { category: state, ...directoriesOption("write") },
 		[READS_HOSTS]: {
@@ -171,6 +177,7 @@ export class BaseOptions {
 		},
 		HOST_PROJECT_DIR: {
 			category: state,
+			internal: true,
 			desc: "the project's directory on the host, which a recording's container mounts as its working directory. The address of each file a run reports is under it",
 			parse: stringOrError,
 		},
@@ -190,6 +197,8 @@ export const baseRead = <B extends TBaseOptionName>(option: B, derive: (value: N
 		return value === undefined ? undefined : derive(value);
 	},
 });
+/** The read of the folder `name` under the root folder of state, for an option of a folder the instance keeps: the option's `base`. */
+export const stateFolder = (name: string): TBaseRead => baseRead(STATE_DIRECTORY, (root) => `${root.replace(/\/+$/, "")}/${name}`);
 /** The host and the port of the service at `address`, as an entry of a hosts option states them. An option whose value is such an address declares this as its `runs`. */
 export const endpointHost = (address: string): readonly string[] => {
 	const { host, port } = connectionOf(address);

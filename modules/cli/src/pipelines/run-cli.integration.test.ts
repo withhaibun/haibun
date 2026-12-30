@@ -845,6 +845,23 @@ describe("a run's permissions", () => {
 		expect(absent.errors).toContain(lib.absentDirectoryRefusal(join(dir, "../seeds")));
 	});
 
+	it("makes the root folder of state its options state, and grants its process the write of it, which its steps aren't granted", async () => {
+		const dir = join(testTempDir("permitted-"), "group");
+		mkdirSync(dir);
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], options: { STATE_DIRECTORY: "../state" } }));
+		const started: TGrants[] = [];
+		const run = (_args: readonly string[], grants: TGrants) => (started.push(grants), Promise.resolve(0));
+		const said = vitest.spyOn(console, "info").mockImplementation(() => undefined);
+		await expect(lib.runCli([dir], {}, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run, reportedGrants: () => ({ grants: [] }) } })).resolves.toBe(
+			0,
+		);
+		const notices = said.mock.calls.flat();
+		vitest.restoreAllMocks();
+		expect(existsSync(join(dir, "../state"))).toBe(true);
+		expect(notices).toContain(lib.madeDirectoriesNotice([join(dir, "../state")]));
+		expect(started[0]?.write).toContain(join(dir, "../state"));
+	});
+
 	it("grants a run the temporary directory TMPDIR states, and no other", () => {
 		const scratch = cliPorts().permission.scratch({});
 		expect(scratch[0]).toBe(tmpdir());

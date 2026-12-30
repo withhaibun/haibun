@@ -65,7 +65,7 @@ export default class FilesExist extends AStepper implements IHasOptions {
 
 An instance starts with the few base options alone, and a stepper's option is a finer statement that reads one. A base option is declared once in core's [base-options.ts](../modules/core/src/lib/domains/base-options.ts) with its category, and the categories (`OPTION_CATEGORY`: hosts, state, storage, endpoints, run) are a closed list. Every option of a stepper states its `base`, and an option without one doesn't compile:
 
-- An option whose value a base option states reads it with `baseRead`, as `base: baseRead("HOST_PROJECT_DIR", (folder) => `${folder}/files`)`. `getStepperOption` is the one read of an option: it returns the set value, else the base option's, else the option's `default`.
+- An option whose value a base option states reads it with `baseRead`, as a folder the module keeps does with `base: stateFolder("files")`, which reads the folder `files` under the root folder the base option `STATE_DIRECTORY` states. `getStepperOption` is the one read of an option: it returns the set value, else the base option's, else the option's `default`.
 - An option that no base option states a value for names its category alone, as `FOLDER` does above.
 - What every stepper reads one statement of isn't a stepper's option. The module above declares no option for its storage: `findStepperFromOptionOrKind` returns the stepper the base option `STORAGE` names, else the one storage stepper that is loaded.
 - An option whose value is the address of a service declares `runs: endpointHost`, which states that the operator runs the service's host, so no option of hosts repeats it.

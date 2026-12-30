@@ -124,6 +124,13 @@ describe("a path of the host that a caller states", () => {
 		expect(hostFilesOf(world).judged(["read"], NAME, "capture/report.html"), "a file a step wrote there").toBe("capture/report.html");
 	});
 
+	it("isn't below the root folder of state, which holds each folder an option derives from it", () => {
+		const world = getDefaultWorld();
+		world.options = { ...world.options, READ_DIRECTORIES: ["capture"], WRITE_DIRECTORIES: ["capture"], STATE_DIRECTORY: "capture/state" };
+		const key = resolve("capture/state/keys/instance.jwks");
+		for (const use of FILE_USE_NAMES) expect(hostFilesOf(world).judged([use], NAME, key), use).toEqual(fieldRefusal(NAME, unreachedPathRefusal(use, key)));
+	});
+
 	it("is stated from the directory the process runs in where it is below it", () => {
 		const here = new HostFiles(hostPaths, { read: [resolve()], write: [] }, [], new Set());
 		expect(here.judged(["read"], NAME, resolve("package.json"))).toBe(relative(resolve(), resolve("package.json")));

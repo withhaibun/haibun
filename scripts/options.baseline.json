@@ -1,7 +1,7 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
 	".": {
-		"declares an internal option": 11,
+		"declares an internal option": 12,
 		"declares an option an operator sets": 64
 	}
 }

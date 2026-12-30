@@ -1,4 +1,4 @@
-import { BaseOptions, OPTION_CATEGORY, baseRead, categoryOf } from "./base-options.js";
+import { BaseOptions, OPTION_CATEGORY, baseRead, categoryOf, stateFolder } from "./base-options.js";
 import { describe, it, expect, expectTypeOf, vi } from "vitest";
 
 import * as util from "../domains/util.js";
@@ -37,6 +37,18 @@ describe("an option's base", () => {
 		expect(util.getStepperOption(based, "NAMED", read({}, { KEY: "run" }))).toBe("run-named");
 		expect(util.getStepperOption(based, "NAMED", read())).toBe("unnamed");
 		expect(util.getStepperOption(based, "ALONE", read({}, { KEY: "run" }))).toBe("alone");
+	});
+	it("is a folder under the root folder of state for an option of a folder the instance keeps, and the option's own value where it is set", () => {
+		class Keeping extends AStepper {
+			description = "A stepper that keeps a folder.";
+			options = { KEPT: { base: stateFolder("kept"), desc: "The folder it keeps", parse: (input: string) => util.stringOrError(input) } };
+			steps = declareSteps({});
+		}
+		const keeping = new Keeping();
+		expect(util.getStepperOption(keeping, "KEPT", read({}, { STATE_DIRECTORY: "state/" }))).toBe("state/kept");
+		expect(util.getStepperOption(keeping, "KEPT", read({ [util.getStepperOptionName(keeping, "KEPT")]: "elsewhere" }, { STATE_DIRECTORY: "state" }))).toBe("elsewhere");
+		expect(util.getStepperOption(keeping, "KEPT", read())).toBeUndefined();
+		expect(categoryOf(keeping.options.KEPT)).toBe(OPTION_CATEGORY.state);
 	});
 	it("is required of each option's declaration, as a base option's read or a category", () => {
 		// @ts-expect-error an option that states no base
