@@ -1,8 +1,8 @@
 /**
  * The pictures a scene draws: the decoded bitmap of the File of each placed record, read through the File's content link under the reader's
  * authority, a few at a time. Each File has one status: its picture is being read, held, or refused with its cause. A refused read is made again
- * only once the File's record or the reader's authority changes. A bitmap is released when its record leaves or the scene ends. The store doesn't
- * know how a picture is drawn.
+ * only once the File's record or the reader's authority changes. A bitmap is released when its record leaves or the scene ends. The store holds
+ * bitmaps alone; how a picture is drawn is the scene's.
  */
 import { isRasterImage } from "@haibun/core/lib/domains/media-types.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";

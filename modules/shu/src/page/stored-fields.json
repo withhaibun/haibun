@@ -421,6 +421,29 @@
 					"mercator"
 				]
 			},
+			"layeredPlacement": {
+				"type": "string",
+				"enum": [
+					"balanced",
+					"compact",
+					"linear"
+				]
+			},
+			"treeDirection": {
+				"type": "string",
+				"enum": [
+					"DOWN",
+					"RIGHT"
+				]
+			},
+			"radialCompaction": {
+				"type": "string",
+				"enum": [
+					"wedge",
+					"radial",
+					"none"
+				]
+			},
 			"edgeStyle": {
 				"type": "string",
 				"enum": [
@@ -446,29 +469,6 @@
 					"hops1",
 					"hops2",
 					"group"
-				]
-			},
-			"layeredPlacement": {
-				"type": "string",
-				"enum": [
-					"balanced",
-					"compact",
-					"linear"
-				]
-			},
-			"treeDirection": {
-				"type": "string",
-				"enum": [
-					"DOWN",
-					"RIGHT"
-				]
-			},
-			"radialCompaction": {
-				"type": "string",
-				"enum": [
-					"wedge",
-					"radial",
-					"none"
 				]
 			},
 			"pins": {
@@ -522,12 +522,12 @@
 			"monochrome",
 			"borders",
 			"projection",
-			"edgeStyle",
-			"spacing",
-			"dragScope",
 			"layeredPlacement",
 			"treeDirection",
 			"radialCompaction",
+			"edgeStyle",
+			"spacing",
+			"dragScope",
 			"pins",
 			"follow",
 			"prune",
