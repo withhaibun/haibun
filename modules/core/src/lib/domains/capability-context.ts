@@ -73,7 +73,7 @@ export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
 /** A step in flight: its path, the action it requires, which it acts as another party for (`actingParty`), the level its logs report at, the writes its contract allows, the outermost step of its call, and the
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
  *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any.
- *  `operatorRuns` is the hosts that the deployment states its operator runs (`OPERATOR_HOSTS`), where it states any.
+ *  `operatorRuns` is the hosts that the deployment states its operator runs (`operatorHosts`): those its `OPERATOR_HOSTS` lists and the host of each service address an option is set to.
  *  `argumentsAt` returns the level the step read the values its arguments name at, where they name any.
  *  `turns` is each model's turn the step opened, or a step above it opened before, which what the step writes from then on comes from (`turnTaken`). `ends` is the end of each period
  *  that the step, or a step beneath it, compared with the time of verification and that hadn't ended, as ISO times, of which its record states the earliest. */
@@ -1063,7 +1063,7 @@ export function isTurnHeld(): boolean {
 /** Throws in a model's turn that `isTurnHeld` holds, for what a call of it sends to `receiver`, outside the instance's records. */
 export const refuseTurnOutside = (receiver: string): void => refuseTurnAbove(outsideReceiver(receiver), turnBound());
 
-/** Whether the deployment of the step in flight states that its operator runs the host of `address`, at its port: an entry of its `OPERATOR_HOSTS` holds them, as an entry of a config's
+/** Whether the deployment of the step in flight states that its operator runs the host of `address`, at its port: an entry of its `OPERATOR_HOSTS` or the address an endpoint option is set to holds them, as an entry of a config's
  *  `readsHosts` holds a host. A name and an address are separate entries, so a host stated by one isn't stated by the other. Outside a step, nothing is stated. */
 // X-DECISION: an address doesn't state who runs its host, and neither does a place on this machine or in a config's `readsHosts`, which states the hosts a process reaches. The deployment's one statement does,
 // and each place that determines what a host receives reads it by this function, which takes no parameter for the kind of caller.

@@ -5,7 +5,7 @@ import { fromJsonText } from "./json-text.js";
 import { itemAt } from "./item-at.js";
 import type { TSpecl } from "../actuality/domains/actuality.js";
 import type { TWorld, TRuntime, TModuleOptions, TProtoOptions } from "../actuality/domains/world.js";
-import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, VERDICT, type THypermediaProducts, type TVerdict } from "./protocol.js";
+import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, OPERATOR_HOSTS, VERDICT, type THypermediaProducts, type TVerdict } from "./protocol.js";
 import { IHasOptions, AStepper, CStepper, TFeatureStep, baseReadOf, type TStepperOptions } from "../steps/domains/stepper.js";
 import { TArtifactEvent, type TContractRefusal, type TJsonArtifact, type TStatedRefusal } from "./protocol.js";
 import type { TRemedy } from "../transport/domains/rpc-wire.js";
@@ -220,15 +220,33 @@ export const inheritedOptionNames = (steppers: readonly AStepper[]): string[] =>
  *  required, else possibly absent. */
 export type TOptionRead<D> = D extends { default: string } | { required: true } ? string : string | undefined;
 
-/** The value set for a stepper's option, else the value its base option states for it, else the `default` its declaration states, else undefined. */
-function optionValue(stepper: AStepper, name: string, { options, moduleOptions }: TProtoOptions): string | undefined {
+/** The value a deployment states for a stepper's option: the value set for it, else the value its base option states for it, else undefined. */
+function statedValue(stepper: AStepper, name: string, { options, moduleOptions }: TProtoOptions): string | undefined {
 	const set: string | undefined = moduleOptions[getStepperOptionName(stepper, name)];
 	if (set !== undefined) return set;
 	const declared = (stepper as IHasOptions).options?.[name];
-	if (declared === undefined) return undefined;
-	const ofBase = baseReadOf(declared)?.read(options);
-	return ofBase === undefined ? declared.default : ofBase;
+	return declared === undefined ? undefined : baseReadOf(declared)?.read(options);
 }
+
+/** The value a deployment states for a stepper's option, else the `default` its declaration states, else undefined. */
+function optionValue(stepper: AStepper, name: string, world: TProtoOptions): string | undefined {
+	const stated = statedValue(stepper, name, world);
+	return stated === undefined ? (stepper as IHasOptions).options?.[name]?.default : stated;
+}
+
+/** The hosts a deployment states that its operator runs: those of its OPERATOR_HOSTS, and the host of each service whose address an option of `steppers` is set to (`runs`).
+ *  A default isn't a statement, so an option that isn't set states none. */
+// X-DECISION: an operator who sets the address of a service has stated that the deployment calls it and sends it what its work reads, so the address isn't repeated in OPERATOR_HOSTS
+// (operator, 2026-12-30). The set option states the host at the address's own port, and no other port of that host.
+export const operatorHosts = (steppers: readonly AStepper[], world: TProtoOptions): string[] => [
+	...(world.options[OPERATOR_HOSTS] ?? []),
+	...steppers.flatMap((stepper) =>
+		Object.entries((stepper as IHasOptions).options ?? {}).flatMap(([name, { runs }]) => {
+			const stated = runs === undefined ? undefined : statedValue(stepper, name, world);
+			return runs === undefined || stated === undefined ? [] : runs(stated);
+		}),
+	),
+];
 
 /** The one read of a stepper's option: the value set for the option `name` of `stepper`, else the value its base option states for it, else the `default` the option declares. `world`
  *  is the world, or its base options and module options. The type states the value as present where the option declares a `default` or is required, so a caller doesn't state a fallback

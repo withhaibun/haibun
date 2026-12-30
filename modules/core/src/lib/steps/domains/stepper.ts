@@ -123,6 +123,9 @@ export type TOptionDeclaration = {
 	/** Set where the option names a path, or can name one: returns each path of `value` that the instance keeps for itself, as its keys, its store or a browser's profile, which no
 	 *  step opens by a path its caller states. An option whose path a person supplies for the instance to read returns none (`keepsNothing`). */
 	keeps?: (value: string) => readonly string[];
+	/** Set where the option's value is the address of a service the deployment calls, as a model's or a speech endpoint: returns each host of `value`, with its port, as a
+	 *  hosts option states one (`endpointHost`). The operator who sets the option states that they run that host, so no option of hosts repeats it (`operatorHosts`). */
+	runs?: (value: string) => readonly string[];
 	/** Set where the option's value is a credential or can hold one, as an API key or the address of a database does: returns each text of `value` that is
 	 *  secret. Events, records and the digests a run states of its options state the value with each obscured. */
 	secrets?: (value: string) => readonly string[];

@@ -35,7 +35,8 @@ import { parsedStatement } from "../../steps/pipelines/populate-action-args.js";
 import { AStepper, type IHasCycles, type TFeatureStep, type TStepperStep } from "../../steps/domains/stepper.js";
 import { OK, OPERATOR_HOSTS, RECORDED_STATUS } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
-import { actionOK, actionOKWithProducts, actionNotOK, errorDetail } from "../../domains/util.js";
+import { actionOK, actionOKWithProducts, actionNotOK, errorDetail, getStepperOptionName, stringOrError } from "../../domains/util.js";
+import { OPTION_CATEGORY, endpointHost } from "../../domains/base-options.js";
 import { getDefaultWorld, testWithWorld, callOfTest, warmPipeline, aTurn, TURN_MODEL } from "../../test/lib.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "../../test/test-domains.js";
@@ -755,31 +756,37 @@ describe("step-dispatch", () => {
 			expect(result.products).toMatchObject({ echoed: "" });
 		});
 
-		it("gives a step the hosts that the deployment's OPERATOR_HOSTS states its operator runs, and none where the option is unset", async () => {
-			const [stated, another] = ["http://speech.example:8301/v1", "http://speech.example:8302/v1"];
+		it("gives a step the hosts that the deployment states its operator runs: those of OPERATOR_HOSTS and the host of a service address an option is set to, and none where neither is set", async () => {
+			const [stated, another, called] = ["http://speech.example:8301/v1", "http://speech.example:8302/v1", "http://model.example:9876/v1"];
 			const read: boolean[][] = [];
 			const stepper = new (class Reaches extends AStepper {
-				description = "Reads whether the operator runs two hosts.";
+				description = "Reads whether the operator runs three hosts.";
+				options = { ENDPOINT: { base: OPTION_CATEGORY.endpoints, desc: "The address of a model's service", default: another, runs: endpointHost, parse: stringOrError } };
 				steps = declareSteps({
 					reaches: {
 						capability: READS_NOTHING_ITSELF,
 						description: TEST_STEP,
 						gwta: "reach the hosts",
-						action: async () => (read.push([operatorRuns(stated), operatorRuns(another)]), actionOK()),
+						action: async () => (read.push([stated, another, called].map(operatorRuns)), actionOK()),
 					},
 				});
 			})();
 			const steppers = [stepper];
-			for (const options of [world.options, { ...world.options, [OPERATOR_HOSTS]: ["speech.example:8301"] }]) {
-				const registry = new StepRegistry(steppers, { ...world, options });
+			const deployments = [
+				{},
+				{ options: { ...world.options, [OPERATOR_HOSTS]: ["speech.example:8301"] } },
+				{ moduleOptions: { [getStepperOptionName(stepper, "ENDPOINT")]: called } },
+			];
+			for (const deployment of deployments) {
+				const deployed = { ...world, ...deployment };
+				const registry = new StepRegistry(steppers, deployed);
 				const tool = registry.get(stepMethodName(stepper, "reaches")) as StepTool;
-				await runAuthorizedWith(RUN_AUTHORITY, () =>
-					dispatchStep({ registry, world: { ...world, options }, steppers }, buildFeatureStepForTransport(tool, {}, [0, 8, read.length])),
-				);
+				await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world: deployed, steppers }, buildFeatureStepForTransport(tool, {}, [0, 8, read.length])));
 			}
-			expect(read).toEqual([
-				[false, false],
-				[true, false],
+			expect(read, "a default address isn't a statement, and a set address states its own port alone").toEqual([
+				[false, false, false],
+				[true, false, false],
+				[false, false, true],
 			]);
 			expect(operatorRuns(stated), "outside a step nothing is stated").toBe(false);
 		});

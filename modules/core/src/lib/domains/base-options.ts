@@ -20,6 +20,7 @@ import {
 	WRITE_DIRECTORIES,
 } from "./protocol.js";
 import { READ_HOST_ENTRY, READ_HOST_GRAMMAR } from "./read-hosts.js";
+import { connectionOf } from "./egress.js";
 import type { TBaseRead, TOptionDeclaration, TStepperOption } from "../steps/domains/stepper.js";
 import { isSecretUndeclared } from "../steps/domains/secrets.js";
 import { boolOrError, errorDetail, intOrError, optionOrError, stringOrError } from "./util.js";
@@ -144,7 +145,7 @@ export class BaseOptions {
 		},
 		[OPERATOR_HOSTS]: {
 			category: hosts,
-			desc: "the hosts, separated by commas, that the operator of the deployment runs, such as a speech or a picture service of their own: each as READS_HOSTS states a host, best with its :port. A call of a model's turn sends such a host what the turn reads, private records too. Unset, a host that isn't this instance receives what a public reader does. A host that READS_HOSTS states isn't one of these unless this option states it",
+			desc: "the hosts, separated by commas, that the operator of the deployment runs beside the services whose address an option is set to, such as a picture service of their own: each as READS_HOSTS states a host, best with its :port. A call of a model's turn sends such a host what the turn reads, private records too. Unset, a host that isn't this instance receives what a public reader does. A host that READS_HOSTS states isn't one of these unless this option states it",
 			parse: hostsOrError(OPERATOR_HOSTS),
 		},
 		HOST_ID: {
@@ -178,6 +179,11 @@ export const baseRead = <B extends TBaseOptionName>(option: B, derive: (value: N
 		return value === undefined ? undefined : derive(value);
 	},
 });
+/** The host and the port of the service at `address`, as an entry of a hosts option states them. An option whose value is such an address declares this as its `runs`. */
+export const endpointHost = (address: string): readonly string[] => {
+	const { host, port } = connectionOf(address);
+	return [`${host.includes(":") ? `[${host}]` : host}:${port}`];
+};
 /** The category of a stepper's option: the one it states, or its base option's. */
 export const categoryOf = ({ base }: Pick<TStepperOption, "base">): TOptionCategory => (typeof base === "string" ? base : BaseOptions.options[base.option].category);
 
