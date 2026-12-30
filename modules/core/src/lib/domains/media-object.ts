@@ -19,8 +19,8 @@ export type TImageReference = z.infer<typeof ImageReferenceSchema>;
 
 export const DOMAIN_FILE_DATA = "file-data";
 
-/** A `data:` URL in base64: its media type, which a browser always states, any parameters, and its bytes. */
-const FILE_DATA = new RegExp(`^data:(${MEDIA_TYPE_FORM})(?:;[\\w.+-]+=[^;,]*)*;base64,([A-Za-z0-9+/]*=*)$`);
+/** A `data:` URL in base64: its media type with any parameters, which a browser always states, and its bytes. */
+const FILE_DATA = new RegExp(`^data:(${MEDIA_TYPE_FORM}(?:;[\\w.+-]+=[^;,]*)*);base64,([A-Za-z0-9+/]*=*)$`);
 
 export const FileDataSchema = z.string().regex(FILE_DATA).describe("A file's bytes as a data: URL in base64.");
 

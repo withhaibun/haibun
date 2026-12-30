@@ -40,6 +40,8 @@ export const MEDIA_TYPE = {
 	webmAudio: "audio/webm",
 	mpeg: "audio/mpeg",
 	wav: "audio/wav",
+	/** Raw signed 16 bit samples, little endian, whose sample rate and channel count are the `rate` and `channels` parameters of the type. */
+	pcm: "audio/pcm",
 	webm: "video/webm",
 	mp4: "video/mp4",
 	/** Bytes whose type isn't stated. */
@@ -51,6 +53,15 @@ export const isJsonMedia = (media: string): boolean => media === MEDIA_TYPE.json
 
 /** Whether a media type is an image's. */
 export const isImageFormat = (encodingFormat: string): boolean => encodingFormat.startsWith("image/");
+
+/** A media type without its parameters, as `audio/pcm` of `audio/pcm;rate=24000`. */
+export const mediaEssence = (mediaType: string): string => mediaType.split(";", 1).join("").trim().toLowerCase();
+
+/** Whether a media type is audio's. */
+export const isAudioFormat = (encodingFormat: string): boolean => encodingFormat.startsWith("audio/");
+
+/** Whether a media type is that of an image a browser draws as pixels. */
+export const isRasterImage = (mediaType: string): boolean => RASTER_IMAGE_TYPES.includes(mediaEssence(mediaType));
 
 /** The images a browser draws as pixels: an SVG image is a document that can hold a script, and isn't one of them. */
 export const RASTER_IMAGE_TYPES: readonly string[] = [MEDIA_TYPE.png, MEDIA_TYPE.jpeg, MEDIA_TYPE.gif, MEDIA_TYPE.webp];
