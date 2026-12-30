@@ -13,8 +13,9 @@ import { offeredSteps, type TOffered } from "./unification-fixture.js";
 
 const CONFIG = "suite/tests/config.json";
 const FEATURE = "/features/hang.feature";
+const FEATURE_NAME = "Hang";
 const REQUIREMENT = { persistedAs: "Action", id: "hang" };
-const FEATURE_CASE = { persistedAs: EARL_LABEL.testCase, id: featureTestId({ config: CONFIG, path: FEATURE, name: "/features/hang" }) };
+const FEATURE_CASE = { persistedAs: EARL_LABEL.testCase, id: featureTestId({ config: CONFIG, path: FEATURE, name: FEATURE_NAME }) };
 const ENSURE = stepMethodName("Acts", "ensure");
 
 /** The step that starts a run of a config's features, which is a path to each entry a feature judges. */
@@ -108,7 +109,9 @@ export function everyKind(actuality: string, proved: boolean): TOffered {
 			],
 			suite: {
 				configs: [CONFIG],
-				features: [{ config: CONFIG, path: FEATURE, name: "Hang", outcome: proved ? EARL_OUTCOME.passed : EARL_OUTCOME.failed, at, generatedBy: `${actuality}.1.1`, cause: null }],
+				features: [
+					{ config: CONFIG, path: FEATURE, name: FEATURE_NAME, outcome: proved ? EARL_OUTCOME.passed : EARL_OUTCOME.failed, at, generatedBy: `${actuality}.1.1`, cause: null },
+				],
 				waypoints: [],
 			},
 			goals: [
