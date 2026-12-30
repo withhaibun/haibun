@@ -19,7 +19,7 @@ import { setAccessible } from "./accessible-attributes.js";
 import { ARIA_PART } from "../../domains/aria.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { activePane, pageContext, stripPanes, timeCursor } from "../controllers/page-cell-controller.js";
-import { paneOpsFor } from "../derivations/affordances.js";
+import { paneOpsFor, type TShownLinks } from "../derivations/affordances.js";
 import { BreadcrumbNavSchema } from "../domains/page-state.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
 import { followPaneLink, openRef } from "./ref-navigation.js";
@@ -169,10 +169,10 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	// control that keeps the view with its reader's active record decides: the page follows the address at once where the view states that control on or
 	// holds none, and leaves the view where it states it off. The call that returned the address offers it as a link in both cases. A reader's own call is
 	// followed where its response returns (`dispatchAffordanceFromResponse`), as a press is.
-	/** Holds the address a step of another caller returned for a view, for the call that returned it to offer, and follows it at once as a press on a link
+	/** Holds the address each step of another caller returned for a view, for the call that returned it to offer, and follows the latest at once as a press on a link
 	 *  does, beside the panes the page shows, unless the page shows the view and the view states that it doesn't follow. */
-	#takeShownLink({ href, path }: { href: string; path: number[] | undefined }): void {
-		if (path !== undefined) holdShownLink(path, href);
+	#takeShownLink({ href, offered }: TShownLinks): void {
+		for (const link of offered) holdShownLink(link.path, link.href);
 		const link = deepLinkOf(href);
 		const shown = link === null ? undefined : this.#paneElement(paneIdOf(link.pane))?.querySelector(`[${SHU_ATTR.FOLLOWS}]`);
 		if (shown?.getAttribute(SHU_ATTR.FOLLOWS) !== String(false)) followShownLink(this, href);

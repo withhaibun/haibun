@@ -84,10 +84,13 @@ export function parseAffordanceProduct(product: unknown): TAffordanceProductActi
 }
 
 /** The pane operation of a step end: a component to open with the step's products, or the address of a view to follow. */
-type TPaneOp = { tag: string; label: string; data: Record<string, unknown> } | { href: string; path: number[] | undefined };
+type TPaneOp = { tag: string; label: string; data: Record<string, unknown> } | TShownLinks;
+/** The address a page follows for a view, the latest a batch states of it, and the address each step of the batch returned for the view, by the path of the step's record, which
+ *  the call that returned it offers. */
+export type TShownLinks = { href: string; offered: readonly { path: number[]; href: string }[] };
 
 /** Returns the pane operation of each step end in `events` that a reader sees, by pane: the latest operation for each
- *  pane, in the order each pane first appears. The event stream sends only what happens after a page connects, so each
+ *  pane, in the order each pane first appears. A pane shows one address, so the latest address of a view is the one to follow, and each step's own address stays with it. The event stream sends only what happens after a page connects, so each
  *  event is live, and a view a reader closed opens again only where actuality returns it again. */
 export function paneOpsFor(events: TEvent[]): Map<string, TPaneOp> {
 	const ops = new Map<string, TPaneOp>();
@@ -97,7 +100,14 @@ export function paneOpsFor(events: TEvent[]): Map<string, TPaneOp> {
 		if (e.level === SUBSTEP_LEVEL) continue;
 		const action = parseAffordanceProduct(e.products);
 		if (action.kind === "open-component") ops.set(action.component, { tag: action.component, label: action.label, data: action.products });
-		else if (action.kind === "follow-link") ops.set(action.view, { href: action.href, path: TracedSchema.safeParse(e.products).data?.[TRACE_SEQ_PATH] });
+		else if (action.kind === "follow-link") {
+			const earlier = ops.get(action.view);
+			const path = TracedSchema.safeParse(e.products).data?.[TRACE_SEQ_PATH];
+			ops.set(action.view, {
+				href: action.href,
+				offered: [...(earlier !== undefined && "offered" in earlier ? earlier.offered : []), ...(path === undefined ? [] : [{ path, href: action.href }])],
+			});
+		}
 	}
 	return ops;
 }

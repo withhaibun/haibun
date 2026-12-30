@@ -35,7 +35,24 @@ describe("the steps that act as view commands", () => {
 	it("a step that returns a view's address yields the address with the path of the step's record, by which the call that returned it offers it", () => {
 		const href = `#?col=${SHU_TAG.MONITOR_COLUMN}`;
 		const products = { href, [HYPERMEDIA.TYPE]: DOMAIN_VIEW_LINK, [HYPERMEDIA.VIEW]: SHU_TAG.MONITOR_COLUMN, [TRACE_SEQ_PATH]: [0, -1, 60] };
-		expect([...paneOpsFor([openEvent("ev-1", SHU_TAG.MONITOR_COLUMN, { products })]).entries()]).toEqual([[SHU_TAG.MONITOR_COLUMN, { href, path: [0, -1, 60] }]]);
+		expect([...paneOpsFor([openEvent("ev-1", SHU_TAG.MONITOR_COLUMN, { products })]).entries()]).toEqual([
+			[SHU_TAG.MONITOR_COLUMN, { href, offered: [{ path: [0, -1, 60], href }] }],
+		]);
+	});
+
+	it("two steps of one batch that return addresses of one view yield the latest address to follow, and each step's own address for its call to offer", () => {
+		const linked = (id: string, href: string, path: number[]) =>
+			openEvent(id, SHU_TAG.MONITOR_COLUMN, { products: { href, [HYPERMEDIA.TYPE]: DOMAIN_VIEW_LINK, [HYPERMEDIA.VIEW]: SHU_TAG.MONITOR_COLUMN, [TRACE_SEQ_PATH]: path } });
+		const [first, latest] = [`#?col=${SHU_TAG.MONITOR_COLUMN}&at=1`, `#?col=${SHU_TAG.MONITOR_COLUMN}&at=2`];
+		expect([...paneOpsFor([linked("ev-1", first, [0, -1, 60]), linked("ev-2", latest, [0, -1, 61])]).values()]).toEqual([
+			{
+				href: latest,
+				offered: [
+					{ path: [0, -1, 60], href: first },
+					{ path: [0, -1, 61], href: latest },
+				],
+			},
+		]);
 	});
 
 	it("non-step-end events and product-less step-ends don't yield an op", () => {
