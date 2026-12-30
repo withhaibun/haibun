@@ -15,33 +15,20 @@ export type TUntested = z.infer<typeof UntestedSchema>;
 export const WrittenSchema = z.record(z.string(), z.string());
 export type TWritten = Readonly<z.infer<typeof WrittenSchema>>;
 
-/** What a feature read and wrote when it last ran: whether it passed, the fingerprint of its source, each source it read with the digest
- *  it read (`prov:used` of the code: the dependency roots every feature reads, each stepper whose steps it ran, and the browser bundles
- *  a page it loaded read), each store key it read with what each earlier feature had written under it, each store key it generated with
- *  the digest of what it wrote under it. */
-export type TFeatureTrace = {
-	path: string;
-	passed: boolean;
-	source?: string;
-	sources: Readonly<Record<string, string>>;
-	used: Readonly<Record<string, TWritten>>;
-	generated: Readonly<Record<string, string>>;
-	/** The line a feature stopped at and why, where its actuality left it untested: a service it reads didn't respond. */
-	untested?: TUntested;
-};
+/** What a feature recorded of its sources and its store: each source it read with the digest it read (`prov:used` of the code: the dependency roots every feature reads, each stepper whose steps it
+ *  ran, and the browser bundles a page it loaded read); each store key it read with what each earlier feature had written under it; and each key it wrote with the digest of what it wrote. A store key
+ *  names a record by its typed CURIE, every record of a type by the type's label, the whole store by `STORE_WIDE`, or what outlives a feature outside the store by `OUTSIDE_STORE`. */
+export const StoreTraceSchema = z.object({ sources: z.record(z.string(), z.string()), used: z.record(z.string(), WrittenSchema), generated: WrittenSchema }).strict();
+export type TStoreTrace = Readonly<z.infer<typeof StoreTraceSchema>>;
 
-/** A feature's trace as a handoff carries it between processes. */
-export const FeatureTraceSchema = z
-	.object({
-		path: z.string(),
-		passed: z.boolean(),
-		source: z.string().optional(),
-		sources: z.record(z.string(), z.string()),
-		used: z.record(z.string(), WrittenSchema),
-		generated: z.record(z.string(), z.string()),
-		untested: UntestedSchema.optional(),
-	})
-	.strict();
+/** The trace a feature's end event states: its store trace, with the digest of the feature's own file where its caller read it. */
+export const EndedTraceSchema = StoreTraceSchema.extend({ source: z.string().optional() }).strict();
+export type TEndedTrace = Readonly<z.infer<typeof EndedTraceSchema>>;
+
+/** What a feature read and wrote when it last ran, as a handoff carries it between processes: the trace its end stated, whether it passed, and the line it stopped at and why, where its actuality
+ *  left it untested: a service it reads didn't respond. */
+export const FeatureTraceSchema = EndedTraceSchema.extend({ path: z.string(), passed: z.boolean(), untested: UntestedSchema.optional() }).strict();
+export type TFeatureTrace = Readonly<z.infer<typeof FeatureTraceSchema>>;
 
 /** What holds now: each listed feature's source fingerprint and each source's digest. */
 export type TPresent = { sources: Readonly<Record<string, string>>; fingerprints: Readonly<Record<string, string>> };
@@ -142,17 +129,6 @@ export const STORE_WIDE = "*";
 /** The key of what a feature's steps did outside the store that outlives the feature, such as a file they wrote. No trace holds what a feature reads there, so every feature
  *  reads it, and nothing compares what two runs left there, so it states which run left it. */
 export const OUTSIDE_STORE = "outside the store";
-
-/** What a feature recorded of its sources and its store, its trace's `sources`, `used`, `generated` and `recorded`: each source it read with
- *  its digest; each store key it read with what each earlier feature had written under it; and each key it wrote with the digest of what it
- *  wrote. A store key names a record by its typed CURIE, every record of a
- *  type by the type's label, the whole store by `STORE_WIDE`, or what outlives a feature outside the store by `OUTSIDE_STORE`. */
-export const StoreTraceSchema = z.object({ sources: z.record(z.string(), z.string()), used: z.record(z.string(), WrittenSchema), generated: WrittenSchema }).strict();
-export type TStoreTrace = Pick<TFeatureTrace, "sources" | "used" | "generated">;
-
-/** The trace a feature's end event states: its store trace, with the digest of the feature's own file where its caller read it. */
-export const EndedTraceSchema = StoreTraceSchema.extend({ source: z.string().optional() }).strict();
-export type TEndedTrace = TStoreTrace & { source?: string };
 
 /** Returns the trace a feature's end states from its store trace and its own file's digest, or undefined where it has no store trace. */
 export const endedTrace = (trace: TStoreTrace | undefined, source: string | undefined): TEndedTrace | undefined =>

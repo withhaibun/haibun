@@ -18,22 +18,27 @@
  *
  * The store of an actuality starts empty, so a current feature that wrote what a feature that runs again reads runs again to provide it.
  */
-import { CAUSE, type TEndedTrace, type TFeatureTrace, type TPlaced, type TPresent, type TRan, type TRerun } from "../domains/feature-trace.js";
+import { CAUSE, type TEndedTrace, type TFeatureTrace, type TPlaced, type TPresent, type TRan, type TRerun, type TWritten } from "../domains/feature-trace.js";
 
 /** A digest that may be absent, as a cause states it: null where it is. */
 const heldOrNull = (digest: string | undefined): string | null => (digest === undefined ? null : digest);
 
-/** Whether `reader` may read what `generator` wrote, so a failure of the generator leaves the reader's verdict open: the reader read what it wrote before, or reads a key it wrote. A feature without a
- *  trace of a run that passed may read any of it, and one without a trace may write any of it. */
+/** The keys through which a reader that `used` them reads what the feature at `path` `generated`: each key it read after that feature wrote it, and each it read that the feature writes where that
+ *  feature runs `before` it. A reader without a trace of a run that passed states no `used`, and may read every key that a feature before it writes. */
+const keysRead = (path: string, generated: TWritten, used: readonly (readonly [string, TWritten])[] | undefined, before: boolean): string[] =>
+	used === undefined ? (before ? Object.keys(generated) : []) : used.flatMap(([key, written]) => (path in written || (before && key in generated) ? [key] : []));
+
+/** Whether `reader` may read what `generator` wrote, so a failure of the generator leaves the reader's verdict open (`keysRead`). A feature without a trace of a run that passed may read any of it, and
+ *  one without a trace may write any of it. */
 export const readsOutputOf = (generator: TEndedTrace | undefined, path: string, reader: TFeatureTrace | undefined): boolean =>
-	generator === undefined || reader?.passed !== true || Object.entries(reader.used).some(([key, written]) => path in written || key in generator.generated);
+	generator === undefined || reader?.passed !== true || keysRead(path, generator.generated, Object.entries(reader.used), true).length > 0;
 
 /** What each of `listed` reads of what the others write, from their last traces. `ran` holds the features that already ran again, which wrote what they state there. A trace of a feature
  *  that isn't listed is left out, so what that feature generated is an input to its readers. */
 class FeatureReads {
 	readonly #traces: ReadonlyMap<string, TFeatureTrace>;
-	/** The keys each feature read as it last ran, with what each writer had written under them. */
-	readonly #used: ReadonlyMap<string, readonly (readonly [string, Readonly<Record<string, string>>])[]>;
+	/** The keys each feature read as it last ran and passed, with what each writer had written under them. */
+	readonly #used: ReadonlyMap<string, readonly (readonly [string, TWritten])[]>;
 	readonly #ran: ReadonlyMap<string, TRan>;
 	readonly #place: ReadonlyMap<string, number>;
 
@@ -44,23 +49,18 @@ class FeatureReads {
 	) {
 		this.#place = new Map(listed.map((path, at) => [path, at]));
 		this.#traces = new Map(traces.filter(({ path }) => this.#place.has(path)).map((one) => [one.path, one]));
-		this.#used = new Map([...this.#traces].map(([path, { used }]) => [path, Object.entries(used)]));
+		this.#used = new Map([...this.#traces].flatMap(([path, { passed, used }]) => (passed ? [[path, Object.entries(used)]] : [])));
 		this.#ran = new Map(ran.map((one) => [one.path, one]));
 	}
 
 	traceOf = (path: string): TFeatureTrace | undefined => this.#traces.get(path);
 	ranAgain = (path: string): boolean => this.#ran.has(path);
-	#generatedBy = (path: string): Readonly<Record<string, string>> => (this.#ran.get(path) ?? this.traceOf(path))?.generated ?? {};
+	#generatedBy = (path: string): TWritten => (this.#ran.get(path) ?? this.traceOf(path))?.generated ?? {};
 	#before = (one: string, other: string): boolean => Number(this.#place.get(one)) < Number(this.#place.get(other));
 
-	/** The keys through which `reader` reads what `generator` writes: each key it read after the generator wrote it, and each it read that the generator writes and is listed before it. A
-	 *  reader without a trace of a run that passed may read every key that a generator listed before it writes. */
-	readOf = (generator: string, reader: string): readonly string[] => {
-		if (generator === reader) return [];
-		const [generated, before] = [this.#generatedBy(generator), this.#before(generator, reader)];
-		if (this.traceOf(reader)?.passed !== true) return before ? Object.keys(generated) : [];
-		return (this.#used.get(reader) ?? []).filter(([key, written]) => generator in written || (before && key in generated)).map(([key]) => key);
-	};
+	/** The keys through which `reader` reads what `generator` writes (`keysRead`), where the generator runs before it where it is listed before it. */
+	readOf = (generator: string, reader: string): readonly string[] =>
+		generator === reader ? [] : keysRead(generator, this.#generatedBy(generator), this.#used.get(reader), this.#before(generator, reader));
 	informs = (generator: string, reader: string): boolean => this.readOf(generator, reader).length > 0;
 	differsFor = (generator: string, reader: string): boolean =>
 		this.readOf(generator, reader).some((key) => this.traceOf(reader)?.used[key]?.[generator] !== this.#generatedBy(generator)[key]);
