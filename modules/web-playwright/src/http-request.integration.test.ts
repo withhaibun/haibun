@@ -20,11 +20,6 @@ import { BrowserFactory } from "./adapters/browser-factory.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { VERDICT, verdictOf } from "@haibun/core/lib/domains/protocol.js";
-import { QUALIFIER } from "@haibun/core/lib/domains/qualifiers.js";
-import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
-import Haibun from "@haibun/core/steps/haibun-stepper.js";
-import { AUTHORIZATION_SCHEMES } from "./domains/web-playwright.js";
-import { authorization } from "./pipelines/rest.js";
 
 const PNG_ONE_PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==", "base64");
 const PDF_SAMPLE = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n", "utf-8");
@@ -118,40 +113,6 @@ describe("HTTP requests without a browser", () => {
 				{ options: TEST_BASE_OPTIONS, moduleOptions },
 			);
 			expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
-		} finally {
-			server.close();
-		}
-	});
-
-	it("sends a bearer token with each request of the statement `bearing` wraps and with no request after it, and states the token obscured", { timeout: 20_000 }, async () => {
-		const sent: Array<{ path: string | undefined; authorization: string | undefined }> = [];
-		const server = createServer((request, response) => {
-			sent.push({ path: request.url, authorization: request.headers.authorization });
-			response.setHeader("content-type", "application/json");
-			response.end("{}");
-		});
-		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-		const { port } = server.address() as AddressInfo;
-		const token = "a-token-of-one-service";
-		const lines = [
-			`given first as ${QUALIFIER.bearing.phrase} "${token}", make an HTTP GET to "http://127.0.0.1:${port}/with"`,
-			"variable first.status is 200",
-			`given second as make an HTTP POST to "http://127.0.0.1:${port}/without" with {"name": "Ada"}`,
-		];
-		try {
-			const result = await passWithDefaults(
-				[{ path: "/features/bearing.feature", content: lines.join("\n") }],
-				[WebPlaywright, VariablesStepper, StorageMem, LogicStepper, Haibun],
-				{ options: TEST_BASE_OPTIONS, moduleOptions },
-			);
-			expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
-			expect(sent).toEqual([
-				{ path: "/with", authorization: authorization(AUTHORIZATION_SCHEMES.bearer, token) },
-				{ path: "/without", authorization: undefined },
-			]);
-			const recorded = JSON.stringify(result.featureResults);
-			expect(recorded).toContain(OBSCURED_VALUE);
-			expect(recorded).not.toContain(token);
 		} finally {
 			server.close();
 		}

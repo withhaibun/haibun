@@ -8,7 +8,6 @@ import { AUTHORITY_STEPPER, HAIBUN_STEPPER } from "../steps/domains/stepper-name
 import {
 	DOMAIN_ACCESS_LEVEL,
 	DOMAIN_AS_OF,
-	DOMAIN_REQUEST_BEARER,
 	DOMAIN_CONFIRMED_ACTIONS,
 	DOMAIN_HELD_ACTIONS,
 	DOMAIN_HOST_ID,
@@ -94,15 +93,6 @@ export const QUALIFIER = {
 		domain: DOMAIN_SIGNING_KEY,
 		statement: "statement",
 		provides: "the held key its requests to other hosts are signed with",
-	},
-	bearing: {
-		stepper: HAIBUN_STEPPER,
-		step: "bearing",
-		phrase: "bearing",
-		slot: "token",
-		domain: DOMAIN_REQUEST_BEARER,
-		statement: "statement",
-		provides: "the bearer token each HTTP request its steps make sends",
 	},
 } as const satisfies Record<string, TQualifier>;
 

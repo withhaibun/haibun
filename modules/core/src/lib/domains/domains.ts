@@ -168,8 +168,6 @@ export const DOMAIN_HELD_ACTIONS = "held-actions";
 export const DOMAIN_CONFIRMED_ACTIONS = "confirmed-actions";
 /** A key this process holds, which `signing as` states. */
 export const DOMAIN_SIGNING_KEY = "signing-key";
-/** The bearer token (RFC 6750) each HTTP request of a statement sends, which `bearing` states. */
-export const DOMAIN_REQUEST_BEARER = "request-bearer";
 /** A length of time, given as seconds or milliseconds, such as `2s` or `30 ms`, read as milliseconds. */
 export const DOMAIN_DURATION = "duration";
 /** A comparison of a field's value with a value, which `whose` keeps an item by: matches, is, is more than or is less than, then the value. */
@@ -229,7 +227,6 @@ export interface DomainTypes {
 	[DOMAIN_HELD_ACTIONS]: z.output<typeof actionsSchema>;
 	[DOMAIN_CONFIRMED_ACTIONS]: z.output<typeof NamedActionSchema>[];
 	[DOMAIN_SIGNING_KEY]: TIndividualRef;
-	[DOMAIN_REQUEST_BEARER]: z.output<typeof NameSchema>;
 	[DOMAIN_ACCESS_LEVEL]: AccessLevel;
 	[DOMAIN_WRITE_LEVEL]: AccessLevel;
 	[DOMAIN_VARIABLE_NAME]: z.output<typeof NameSchema>;

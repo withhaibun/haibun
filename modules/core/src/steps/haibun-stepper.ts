@@ -91,7 +91,6 @@ import {
 	runAsOfTime,
 	runAssuming,
 	runAtStore,
-	runBearing,
 	runWritingAt,
 	shownTo,
 	accessBound,
@@ -228,7 +227,6 @@ class Haibun extends AStepper implements IHasCycles {
 				assuming: "assuming",
 				statesOutcome: "states against",
 				atStore: "at store",
-				bearing: QUALIFIER.bearing.phrase,
 				forEach: "for each of",
 				validateStep: "validate step",
 				until: "until within",
@@ -475,15 +473,6 @@ class Haibun extends AStepper implements IHasCycles {
 			contract: { actionType: OUTSIDE_ACTION.send, products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
 			context: ({ store }) => Promise.resolve(<T>(run: () => Promise<T>) => runAtStore(String(store), run)),
-		},
-		bearing: {
-			capability: READS_NOTHING_ITSELF,
-			gwta: qualifierPattern(QUALIFIER.bearing),
-			description:
-				"Proves the statement with each HTTP request its steps make sending the token as a bearer token (RFC 6750), in place of an Authorization header an earlier step set. A request after the statement doesn't send it, so one service's key doesn't reach another service. Events and records state the token obscured.",
-			contract: { products: STATEMENT_PRODUCTS, changes: [] },
-			reading: READING.within,
-			context: ({ token }) => Promise.resolve(<T>(run: () => Promise<T>) => runBearing(String(token), run)),
 		},
 		forEach: {
 			capability: READS_NOTHING_ITSELF,

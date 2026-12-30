@@ -177,8 +177,6 @@ const CallContextSchema = z
 		anothersText: z.literal(true).optional(),
 		/** The controller of the held key each request the call sends to another host is signed with (`runSigningAs`). */
 		signer: z.string().min(1).optional(),
-		/** The bearer token each HTTP request of the statement in progress sends (`runBearing`). Work the call starts for later and a model's turn it opens don't hold it. */
-		bearer: z.string().min(1).optional(),
 		/** The actions with which this instance started the work, as its own and for later (`startedCall`). While the call holds that list, no statement narrowed the work (`isOwnWork`). */
 		startedHolding: ActionsSchema,
 	})
@@ -224,12 +222,6 @@ export function runAtStore<T>(name: string | undefined, within: () => T): T {
 	if (call === undefined) throw new Error(`a step at the store ${name} was started outside a call, so no caller's actions limit it. Run it inside a call`);
 	return runInCall({ ...call, storeName: name }, within);
 }
-
-/** The bearer token that `bearing {token}, {statement}` states for the call in progress, which a step sends with each HTTP request it makes, or undefined where none encloses it. */
-export const callBearer = (): string | undefined => inCall()?.bearer;
-
-/** Runs `within` with each HTTP request its steps make sending `token` as a bearer token (RFC 6750). */
-export const runBearing = <T>(token: string, within: () => T): T => runInCall({ ...callInForce(), bearer: token }, within);
 
 /** Runs `within` with `level` as the level its call writes at, where a combinator or a call's envelope states one; outside that, in the
  *  call in force. A writer whose input doesn't state a record's level states this level (`callLevelOf`), within the type's levels and
@@ -467,7 +459,6 @@ export function startedCall(starter: TCallContext | undefined, held: string[]): 
 		writeLevel: _writeLevel,
 		storeName: _storeName,
 		signer: _signer,
-		bearer: _bearer,
 		signedRequest: _signedRequest,
 		invokedBy: _invokedBy,
 		unrecorded: _unrecorded,
@@ -1008,8 +999,7 @@ export const runConfirming = <T>(actions: readonly TAction[], within: () => T): 
  *  recorded. The turn opens at the level and the audience the call in force reads at. A turn that a call of another turn opens keeps what that turn
  *  opened at, since the model of that turn wrote its prompt, and a call of a turn doesn't read more than its turn. */
 export function runInTurn<T>({ agent, ask }: { agent: string; ask?: string }, within: () => T): T {
-	// X-DECISION: a turn's calls are its model's statements and name their own hosts, so a turn opened inside `bearing` doesn't hold the token that the statement around it states.
-	const { bearer: _bearer, ...call } = callInForce();
+	const call = callInForce();
 	const turn: TCallTurn = { ...(call.turn ?? { ceiling: readCeiling(), ...audienceOf(call.readScope) }), agents: [agent] };
 	call.step?.turns.push(turn);
 	return runInCall({ ...call, ...(ask === undefined ? {} : { ask }), turn }, within);

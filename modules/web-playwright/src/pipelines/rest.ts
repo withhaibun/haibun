@@ -11,7 +11,7 @@ import { trackOutboundRequest } from "@haibun/core/lib/pipelines/http-observatio
 import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { fromJsonText, RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { actionNotOK, actionOKWithProducts, actionUnresponsive, errorDetail } from "@haibun/core/lib/domains/util.js";
-import { callBearer, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
+import { refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { carriedRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { type TActionResult, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
@@ -59,20 +59,15 @@ export async function setExtraHTTPHeaders(session: BrowserSession, headers: Reco
 	}
 }
 
-/** Makes an HTTP request with the extra headers and user agent the session holds and the bearer token the statement around the call states, and records the outbound request. */
+/** Makes an HTTP request with the extra headers and user agent the session holds, and records the outbound request. */
 export async function fetchInPage(
 	{ session, world, fetch }: TRestContext,
 	endpoint: string,
 	method: string,
 	request: { headers?: Record<string, string>; postData?: string },
 ): Promise<TFetchedResponse> {
-	const [agent, bearer] = [session.apiUserAgent, callBearer()];
-	const headers = {
-		...session.extraHTTPHeaders,
-		...(agent === undefined ? {} : { [USER_AGENT]: agent }),
-		...(bearer === undefined ? {} : { [AUTHORIZATION]: authorization(AUTHORIZATION_SCHEMES.bearer, bearer) }),
-		...request.headers,
-	};
+	const agent = session.apiUserAgent;
+	const headers = { ...session.extraHTTPHeaders, ...(agent === undefined ? {} : { [USER_AGENT]: agent }), ...request.headers };
 	const fetched = await fetch({ endpoint, method: method.toUpperCase(), headers, ...(request.postData === undefined ? {} : { postData: request.postData }) });
 	await trackOutboundRequest(world, { url: fetched.captured.url || endpoint, status: fetched.captured.status, method: method.toUpperCase() });
 	return fetched;
