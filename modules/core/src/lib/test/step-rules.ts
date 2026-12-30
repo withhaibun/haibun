@@ -204,7 +204,7 @@ function declaredIn(stepper: AStepper, key: string, pattern: string | undefined)
 }
 
 /** The files of a repository that git tracks or would track, by their paths from the repository root. */
-const repositoryFiles = (repository: string): string[] =>
+export const repositoryFiles = (repository: string): string[] =>
 	execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: repository, encoding: "utf-8", env: gitEnv() }).split("\n").filter(Boolean);
 
 /** What a feature source states: its lines, and each kireji call by the key of the step it calls. */

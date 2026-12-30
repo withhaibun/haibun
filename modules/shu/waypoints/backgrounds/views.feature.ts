@@ -506,7 +506,12 @@ export const backgrounds: TKirejiExport = {
 			readAtOnce.readsText(typedTerm(DOMAIN_PAGE_LOCATOR, LABEL_LOCATOR), '"{label}"'),
 		),
 		...inReading("Read a group's box", [holdsText(T["polymorphic-a11y-groups"], "{title}")], views.graphShowsGroup(VIEW, "{title}")),
-		...inReading("Read that a graph groups its nodes", [shown(T["polymorphic-a11y-groups"])], views.graphGroupsNodes(VIEW), readAtOnce.shown(T["polymorphic-a11y-groups"], true)),
+		...inReading(
+			"Read that a graph groups its nodes",
+			[shown(T["polymorphic-a11y-groups"])],
+			views.graphGroupsNodes(VIEW),
+			inViewAtOnce(readAtOnce.shown(T["polymorphic-a11y-groups"], true)),
+		),
 		...inReading("Read a lifeline", [holdsText(T["polymorphic-a11y-lanes"], "{name}")], views.graphReadsActor(VIEW, "{name}")),
 		...inReading(
 			"Read an edge",

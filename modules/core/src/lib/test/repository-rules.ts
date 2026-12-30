@@ -55,6 +55,8 @@ import { unexpiringTypes } from "./authority-rules.js";
 import { updatesIn } from "../records/adapters/update-files.js";
 import { readStoredTypes, unupdatedTypes } from "./update-rules.js";
 import { untitledTypes } from "./title-rules.js";
+import { libraryWaypointFindings } from "./waypoint-rules.js";
+import { LINT_FINDING, LINT_FINDING_FIX } from "../domains/goal-resolution.js";
 import { builtSteppersOf, declarationsOf, type TStepperRoots } from "./built-declarations.js";
 import { storedTypeSchemas } from "../records/domains/stored-shapes.js";
 import { wireSchemasText } from "./wire-schemas.js";
@@ -611,6 +613,13 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					declaredTickers(stepper).map(({ id, targetCollection }) => ({ stepper: constructorName(stepper), id, targetCollection, starts: false })),
 				);
 				expect(tickerRefusals(tickers, true, domains)).toEqual([]);
+			});
+
+			it("resolve each line of this repository's library waypoints, whose proofs each read a parameter where the waypoint takes one, and don't read only what their own wayfare binds", async () => {
+				if (!touchesStepSurface) return;
+				const own = [...(await steppersUnder(repository, rules.stepperRoots)), ...(await steppersIn(repository, rules.testSteppers))].map(({ stepper }) => stepper);
+				const fix = `state the line as a step declares it; ${LINT_FINDING_FIX[LINT_FINDING.UNREAD_PARAMETERS]}; ${LINT_FINDING_FIX[LINT_FINDING.OWN_WAYFARE_PROOF]}`;
+				expect(described(await libraryWaypointFindings(repository, [...own, ...(await builtSteppersOf(rules.declaredWith))])), fix).toEqual([]);
 			});
 
 			it("list each write beyond a step's products in its contract's changes, have dispatch write each step's stored products, and state what a step does outside the store", async () => {

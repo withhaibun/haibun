@@ -31,6 +31,10 @@ function findingSaid(f: TLintFinding): TemplateResult {
 			return html`a step takes ${domainRef(f.domain)}, but no step returns it`;
 		case LINT_FINDING.IMPURE_PROOF:
 			return html`the proof of ${f.waypoint} runs ${f.line}, which makes a change where a proof should only read${declarationTpl(f.remedy)}`;
+		case LINT_FINDING.UNREAD_PARAMETERS:
+			return html`${f.waypoint} takes ${joined(f.parameters)}, and its proof reads none of them, so it holds for every argument once it holds for one${declarationTpl(f.remedy)}`;
+		case LINT_FINDING.OWN_WAYFARE_PROOF:
+			return html`the proof of ${f.waypoint} reads only ${joined(f.bound)}, which its own wayfare binds, so each actuality runs the wayfare again${declarationTpl(f.remedy)}`;
 		case LINT_FINDING.UNREACHED_WAYPOINT:
 			return html`${featureRef(f.feature)} ensures ${f.line}, a line that doesn't name its waypoint until the feature runs`;
 		case LINT_FINDING.UNESTABLISHED_WAYPOINT:

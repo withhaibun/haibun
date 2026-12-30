@@ -2,6 +2,7 @@
  * The chain lint over an actuality's features and the waypoints they reach: a feature's status is read from its ended level, else from
  * its last trace, else it has no recorded verdict; a waypoint a feature uses without a wayfare or an establishing feature is unestablished;
  * a waypoint a feature states that no feature uses is unused; and each finding opens its declaration where a package holds its file.
+ * A waypoint that takes parameters and whose proof reads none of them is a finding, as is one whose proof reads only variables that its own wayfare binds.
  */
 import { describe, expect, it } from "vitest";
 import { FEATURE_EVIDENCE, LINT_FINDING, type TFeatureEntry } from "../../domains/goal-resolution.js";
@@ -11,7 +12,16 @@ import { OPEN_DECLARATION } from "../../transport/domains/rpc-wire.js";
 import type { TDeclaredLine } from "../../domains/source-link.js";
 import type { TFeatureStep, TWaypointRule } from "../../steps/domains/stepper.js";
 import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
-import { chainFindings, establishersOf, featureEntry, ruleDeclaration, usersOf } from "./chain-lint.js";
+import { chainFindings, establishersOf, featureEntry, proofFindings, ruleDeclaration, usersOf } from "./chain-lint.js";
+import { Resolver } from "../pipelines/resolver.js";
+import { asExpandedFeatures } from "../../test/resolver-features.js";
+import { getDefaultWorld } from "../../test/lib.js";
+import { createSteppers, setStepperWorldsAndDomains } from "../../domains/util.js";
+import { FEATURE_HEADING } from "../../domains/feature-headings.js";
+import Haibun from "../../../steps/haibun-stepper.js";
+import VariablesStepper from "../../../steps/variables-stepper.js";
+import WayfareStepper from "../../../steps/wayfare-stepper.js";
+import { LogicStepper } from "../../test/logic-stepper.js";
 
 const linkOf = ({ path, lineNumber }: TDeclaredLine) => ({ package: "@haibun/example", path, line: lineNumber, href: `https://example.org${path}#L${lineNumber}` });
 const unlinked = () => undefined;
@@ -23,7 +33,8 @@ const CAUSE_SOURCE: TCause = { kind: CAUSE.source, of: "/features/a.feature.ts",
 const AT = { path: "/features/a.feature.ts", name: "A" };
 
 /** A parsed line whose step's contract states `actionType`, or none. */
-const line = (text: string, actionType?: string) => ({ in: text, seqPath: [0, 1], action: { step: { contract: { actionType } } } }) as unknown as TFeatureStep;
+const line = (text: string, actionType?: string) =>
+	({ in: text, seqPath: [0, 1], action: { step: { contract: { actionType } } }, statements: new Map() }) as unknown as TFeatureStep;
 
 /** A waypoint's rule with `outcome`, a wayfare where `wayfare` states its lines, stated at line `lineNumber` of `path`, in `scope` where
  *  a feature states it, proved by `proof`. */
@@ -106,5 +117,73 @@ describe("the chain lint", () => {
 	it("states a null remedy where a package doesn't hold a declaration's file, or a rule doesn't state its line", () => {
 		expect(ruleDeclaration(rule("Idle", [], "/features/b.feature.ts", 8), unlinked)).toBeNull();
 		expect(ruleDeclaration({ ...rule("Saved", ["make it"], "a saved waypoint", 1), source: { path: "a saved waypoint" } }, linkOf)).toBeNull();
+	});
+});
+
+describe("what a waypoint's proof reads", () => {
+	const LIBRARY = "/backgrounds/library.feature";
+	/** The findings of the proofs of the waypoints that `wayfares` state, each a wayfare's lines and then its waypoints, as `[kind, waypoint, names]`. */
+	async function found(...wayfares: string[][]) {
+		const world = getDefaultWorld();
+		world.runtime.backgrounds = [];
+		const steppers = createSteppers([Haibun, VariablesStepper, WayfareStepper, LogicStepper]);
+		await setStepperWorldsAndDomains(steppers, world);
+		const content = wayfares.flatMap((lines, at) => [`${FEATURE_HEADING.wayfare}: Library ${at}`, ...lines]).join("\n");
+		new Resolver(steppers, []).resolveStepsFromFeatures(asExpandedFeatures([{ path: LIBRARY, content }]));
+		const wayfare = steppers.find((stepper) => stepper instanceof WayfareStepper) as WayfareStepper;
+		return proofFindings(wayfare.waypointRules(), linkOf).map((finding) => [finding.kind, finding.waypoint, "parameters" in finding ? finding.parameters : finding.bound]);
+	}
+
+	it("finds a waypoint that takes parameters and whose proof reads none of them, with its parameters", async () => {
+		expect(
+			await found([
+				'given spoken as "yes"',
+				'waypoint Said {text} in {voice} with variable spoken is "yes"',
+				'waypoint Named {text} with variable spoken is "{text}"',
+				"waypoint Bare {text} with variable text exists",
+				'waypoint Within {text} with not that variable spoken is "{text}"',
+				'waypoint Quoted {name} with variable spoken is "name"',
+				"waypoint Through {text} with Named {text}",
+				'waypoint Plain with variable door is "open"',
+				"waypoint Run for {text}",
+			]),
+			"a proof reads a parameter in braces, as a name, inside a statement it holds, or as an argument of an outcome it names; a quoted text isn't a name, and a waypoint without a proof isn't judged",
+		).toEqual([
+			[LINT_FINDING.UNREAD_PARAMETERS, "Said {text} in {voice}", ["text", "voice"]],
+			[LINT_FINDING.UNREAD_PARAMETERS, "Quoted {name}", ["name"]],
+		]);
+	});
+
+	it("finds a waypoint whose proof reads only variables that its own wayfare binds, with those variables", async () => {
+		expect(
+			await found(
+				[
+					'given saved as "yes"',
+					'given heard as "yes"',
+					'waypoint Kept with variable saved is "yes" and variable heard.name exists',
+					'waypoint Kept as {name} with variable saved is "{name}"',
+				],
+				[
+					'given made as "yes"',
+					'waypoint Held with variable door is "open"',
+					"waypoint Shared with variable made exists and variable door exists",
+					"waypoint Other with variable saved exists",
+				],
+			),
+			"a proof that reads a parameter, or a variable its wayfare doesn't bind, can hold before the wayfare has run",
+		).toEqual([[LINT_FINDING.OWN_WAYFARE_PROOF, "Kept", ["saved", "heard"]]]);
+	});
+
+	it("opens the waypoint's declaration", () => {
+		const stated = { ...rule("Said {text}", [], "/waypoints/backgrounds/library.feature.ts", 2), pattern: "Said {text}" };
+		expect(proofFindings([{ ...stated, proof: [] }], linkOf), "a waypoint that doesn't state a proof isn't judged").toEqual([]);
+		expect(proofFindings([stated], linkOf)).toEqual([
+			{
+				kind: LINT_FINDING.UNREAD_PARAMETERS,
+				waypoint: "Said {text}",
+				parameters: ["text"],
+				remedy: { do: OPEN_DECLARATION, source: linkOf({ path: "/waypoints/backgrounds/library.feature.ts", lineNumber: 2 }) },
+			},
+		]);
 	});
 });

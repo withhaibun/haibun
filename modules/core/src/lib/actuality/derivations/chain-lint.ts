@@ -4,11 +4,14 @@
  * relations and each feature's recorded verdict: `unestablished-waypoint`, `unused-waypoint` and `feature-without-evidence`, and their
  * findings carry the remedy that opens the source link of the declaration they name where a package holds its file. A fourth,
  * `unused-step`, reads the steps the features' lines state. The rules `waypoint-cycle` and `impure-proof` refuse the rules as they load
- * (`refuseWaypointCycles`, logic's `impureProofLines`), and the affordances state `impure-proof` as a finding as well.
+ * (`refuseWaypointCycles`, logic's `impureProofLines`), and the affordances state `impure-proof` as a finding as well. Two rules read each
+ * waypoint's own lines: `unread-parameters` and `own-wayfare-proof` (`proofFindings`).
  */
 import { FEATURE_EVIDENCE, LINT_FINDING, type TFeatureEntry, type TLintFinding } from "../../domains/goal-resolution.js";
 import { OPEN_DECLARATION, type TOpenDeclaration } from "../../transport/domains/rpc-wire.js";
-import type { AStepper, TStatedRule, TWaypointRule } from "../../steps/domains/stepper.js";
+import { isUnresolved, type AStepper, type TStatedRule, type TWaypointRule } from "../../steps/domains/stepper.js";
+import { phraseParts } from "../../steps/domains/phrase.js";
+import { namesBound, variablesRead } from "../../steps/derivations/block-names.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
 import type { TSourceLink } from "../../domains/source-link.js";
@@ -67,6 +70,26 @@ export function ruleDeclaration(rule: Pick<TStatedRule, "source">, link: TLinkLi
  *  or a file the file system holds. The environment establishes such a waypoint, so no feature or wayfare needs to. */
 export const readsEnvironment = ({ proof }: Pick<TWaypointRule, "proof">): boolean => proof.some(({ action }) => action.step.contract?.actionType === OUTSIDE_ACTION.check);
 
+/** A finding of what a waypoint's proof reads. */
+type TProofFinding = Extract<TLintFinding, { kind: typeof LINT_FINDING.UNREAD_PARAMETERS | typeof LINT_FINDING.OWN_WAYFARE_PROOF }>;
+
+// X-DECISION: both rules are findings and don't refuse the rules as they load. A proof that reads a variable of its wayfare is also how a waypoint states what a feature
+// did earlier in one actuality, such as a page it opened, which no record of the instance states.
+/** The findings of what the proof of each of `rules` reads, each with the remedy that opens its declaration through `link`. A waypoint that takes parameters and whose proof
+ *  reads none of them is `unread-parameters`: its proof holds for every argument once it holds for one, so a call with other arguments doesn't run its wayfare. A waypoint
+ *  whose proof reads variables, each of which its own wayfare binds, is `own-wayfare-proof`: its proof doesn't hold before the wayfare has run in this actuality, so each
+ *  actuality runs the wayfare again. A waypoint that doesn't state a proof, whose wayfare runs at each call, isn't judged, nor is a proof with a line the steppers don't resolve. */
+export const proofFindings = (rules: readonly TWaypointRule[], link: TLinkLine): TProofFinding[] =>
+	rules.flatMap((rule): TProofFinding[] => {
+		if (rule.after !== undefined || rule.proof.length === 0 || rule.proof.some(isUnresolved)) return [];
+		const read = new Set(rule.proof.flatMap(variablesRead));
+		const parameters = phraseParts(rule.pattern).map(({ name }) => name);
+		const remedy = ruleDeclaration(rule, link);
+		if (parameters.length > 0) return parameters.some((name) => read.has(name)) ? [] : [{ kind: LINT_FINDING.UNREAD_PARAMETERS, waypoint: rule.outcome, parameters, remedy }];
+		const bound = new Set(rule.wayfare.flatMap(namesBound));
+		return read.size > 0 && [...read].every((name) => bound.has(name)) ? [{ kind: LINT_FINDING.OWN_WAYFARE_PROOF, waypoint: rule.outcome, bound: [...read], remedy }] : [];
+	});
+
 // U-DECISION: `unused-waypoint` reads the waypoints a feature states, since a library's waypoints and the saved ones serve features of
 // other configs, so one config that doesn't use one of them states nothing about it. `unestablished-waypoint` stays a finding and doesn't
 // refuse the rules as they load, since a waypoint without a wayfare also checks what a feature's own lines before it made hold.
@@ -85,7 +108,7 @@ export function chainFindings(features: readonly TFeatureEntry[], rules: readonl
 	const unevidenced = features
 		.filter(({ evidence }) => evidence === FEATURE_EVIDENCE.none)
 		.map(({ path, declaration }): TLintFinding => ({ kind: LINT_FINDING.FEATURE_WITHOUT_EVIDENCE, feature: path, remedy: declarationRemedy(declaration) }));
-	return [...unestablished, ...unused, ...unevidenced];
+	return [...unestablished, ...unused, ...proofFindings(rules, link), ...unevidenced];
 }
 
 // C-DECISION: a caller that holds a step's action can call each declared step, so the finding states that no line tests the step, and

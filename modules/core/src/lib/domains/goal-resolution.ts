@@ -280,6 +280,10 @@ export const LINT_FINDING = {
 	UNPRODUCED_DOMAIN: "unproduced-domain",
 	/** A waypoint's proof runs a line that isn't a read, so evaluating the proof would change what it reads. */
 	IMPURE_PROOF: "impure-proof",
+	/** A waypoint takes parameters and its proof reads none of them, so the proof holds for every argument once it holds for one. */
+	UNREAD_PARAMETERS: "unread-parameters",
+	/** A waypoint's proof reads only variables that its own wayfare binds, so the proof doesn't hold before the wayfare has run in this actuality. */
+	OWN_WAYFARE_PROOF: "own-wayfare-proof",
 	/** A feature ensures a statement that isn't a waypoint's outcome, which fails where it runs. */
 	UNREACHED_WAYPOINT: "unreached-waypoint",
 	/** A feature uses a waypoint that doesn't state a wayfare, and no feature of this actuality establishes it. */
@@ -300,6 +304,8 @@ export const LintFindingSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal(LINT_FINDING.UNREACHABLE_DOMAIN), domain: DomainKeySchema }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNPRODUCED_DOMAIN), domain: DomainKeySchema }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.IMPURE_PROOF), waypoint: z.string(), line: z.string(), remedy: OpenDeclarationSchema.nullable() }).strict(),
+	z.object({ kind: z.literal(LINT_FINDING.UNREAD_PARAMETERS), waypoint: z.string(), parameters: z.array(z.string()).min(1), remedy: OpenDeclarationSchema.nullable() }).strict(),
+	z.object({ kind: z.literal(LINT_FINDING.OWN_WAYFARE_PROOF), waypoint: z.string(), bound: z.array(z.string()).min(1), remedy: OpenDeclarationSchema.nullable() }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNREACHED_WAYPOINT), feature: z.string(), line: z.string() }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNESTABLISHED_WAYPOINT), waypoint: z.string(), usedBy: z.array(z.string()), remedy: OpenDeclarationSchema.nullable() }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNUSED_WAYPOINT), waypoint: z.string(), remedy: OpenDeclarationSchema.nullable() }).strict(),
@@ -314,6 +320,8 @@ export const LINT_FINDING_FIX: Record<TLintFinding["kind"], string> = {
 	[LINT_FINDING.UNREACHABLE_DOMAIN]: "declare a step that consumes or produces the domain, or remove it",
 	[LINT_FINDING.UNPRODUCED_DOMAIN]: "declare the step that produces the domain",
 	[LINT_FINDING.IMPURE_PROOF]: "rewrite the proof to read, and move what the line changes into the waypoint's wayfare",
+	[LINT_FINDING.UNREAD_PARAMETERS]: "read a parameter in the proof, so the proof holds for the arguments of its own call alone",
+	[LINT_FINDING.OWN_WAYFARE_PROOF]: "prove the waypoint by what the instance holds, such as a record or a file, which a proof reads before the wayfare has run",
 	[LINT_FINDING.UNREACHED_WAYPOINT]: "state the waypoint's outcome in the line, with its arguments as variables where they vary",
 	[LINT_FINDING.UNESTABLISHED_WAYPOINT]: "state a wayfare that makes the waypoint hold, or a feature that establishes it",
 	[LINT_FINDING.UNUSED_WAYPOINT]: "use the waypoint in a feature, or remove it",
@@ -328,6 +336,8 @@ export const impureProofSaid = (waypoint: string, line: string): string => `${LI
 export function lintFindingLine(finding: TLintFinding): string {
 	if (finding.kind === LINT_FINDING.UNSUPPLIED_STEP) return `${finding.kind} ${finding.stepperName}.${finding.stepName} consumes ${finding.inputDomain}`;
 	if (finding.kind === LINT_FINDING.IMPURE_PROOF) return impureProofSaid(finding.waypoint, finding.line);
+	if (finding.kind === LINT_FINDING.UNREAD_PARAMETERS) return `${finding.kind} ${finding.waypoint} doesn't read ${finding.parameters.join(", ")}`;
+	if (finding.kind === LINT_FINDING.OWN_WAYFARE_PROOF) return `${finding.kind} ${finding.waypoint} reads ${finding.bound.join(", ")}`;
 	if (finding.kind === LINT_FINDING.UNREACHED_WAYPOINT) return `${finding.kind} ${finding.feature} ensures ${finding.line}`;
 	if (finding.kind === LINT_FINDING.UNESTABLISHED_WAYPOINT) return `${finding.kind} ${finding.waypoint} used by ${finding.usedBy.join(", ")}`;
 	if (finding.kind === LINT_FINDING.UNUSED_WAYPOINT) return `${finding.kind} ${finding.waypoint}`;

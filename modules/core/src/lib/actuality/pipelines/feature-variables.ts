@@ -31,10 +31,10 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { OBSCURED_VALUE, isSecretName, soughtTexts, textsOfSecret } from "../../steps/domains/secrets.js";
 import { isWithinQuotes, textOfQuotedTerm } from "../../steps/domains/quoted-term.js";
 import type { TSecrets } from "../../steps/ports.js";
-import { bracedName, namesInBraces, templateParts, unfilledText } from "../../steps/domains/names.js";
+import { bracedName, templateParts, unfilledText } from "../../steps/domains/names.js";
 import { isJsonTemplate } from "../../steps/domains/binding.js";
 import { WRITES_VALUE, type TValueWriter } from "../../steps/domains/value-text.js";
-import { namesComputed, valueTerm } from "../../steps/domains/statement-ast.js";
+import { namesReadIn } from "../../steps/derivations/block-names.js";
 import { obscuredNode, obscuredText } from "../../steps/derivations/obscured.js";
 import {
 	accessBound,
@@ -121,11 +121,8 @@ export const environmentVariableRefusal = (term: string): string => `the environ
 /** The issue of a parameter that names a secret where its caller isn't the instance's own feature. */
 export const SECRET_ISSUE = "a secret's value is given only to a step of a feature this instance runs";
 
-/** The names a parameter's term can read: the term itself, each name in its braces, and each operand of the value term that an unquoted term states. */
-function namesRead({ term, origin }: TStepValue): string[] {
-	const computes = origin === Origin.quoted ? undefined : valueTerm(term);
-	return [term, ...namesInBraces(term), ...(computes === undefined ? [] : namesComputed(computes))];
-}
+/** The names a parameter's term can read: the term itself, whatever its origin, and each name `namesReadIn` reads in it. */
+const namesRead = (value: TStepValue): string[] => [value.term, ...namesReadIn(value)];
 
 /** The refusal of the secret `name` to a caller that isn't the instance's own feature, which corrects the parameter of `featureStep` that reads it. */
 function secretRefusal(name: string, featureStep: TFeatureStep | undefined): Error {
