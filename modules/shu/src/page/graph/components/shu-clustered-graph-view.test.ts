@@ -219,6 +219,13 @@ describe("a graph view's reads", () => {
 		await vi.waitFor(() => expect(unread()).toBeNull());
 	});
 
+	it("states no refusal of a marked record that a record it draws refers to, since the graph draws that reference with its statement", async () => {
+		view.marks("INBOX");
+		await vi.waitFor(() => expect(asked.filter(({ method }) => method === stepOf(RECORD_READ).method)).toHaveLength(1));
+		await view.updateComplete;
+		expect(view.querySelector(targetSelector(SHU_TARGETS["graph-marked-unread"]))).toBeNull();
+	});
+
 	it("calls no step the site doesn't offer to read the edges that reach a record it reveals, and states that it doesn't draw them", async () => {
 		const unserved = () => view.querySelector(targetSelector(SHU_TARGETS["graph-unserved"]));
 		await view.reveal("a");

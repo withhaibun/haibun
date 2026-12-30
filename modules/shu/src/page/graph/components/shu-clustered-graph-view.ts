@@ -522,7 +522,10 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 
 	/** The refusals of the view's reads, each with its remedy, and what the site doesn't serve, which a host draws where it states how its graph stands. */
 	protected readRefusalsTpl(): TemplateResult {
-		const unread = this.#markedUnread === undefined ? nothing : refusalTpl(this.#markedUnread.refusal, { target: SHU_CONCERNS["graph-marked-unread"] });
+		const unread =
+			this.#markedUnread === undefined || this.#states(this.#markedUnread.subject)
+				? nothing
+				: refusalTpl(this.#markedUnread.refusal, { target: SHU_CONCERNS["graph-marked-unread"] });
 		return html`${loadRefusalTpl(this.snapshot)}${unread}${this.#incomingUnserved ? html`<span data-concern=${SHU_CONCERNS["graph-unserved"]}>${INCOMING_UNSERVED_SAID}</span>` : nothing}`;
 	}
 
@@ -561,9 +564,15 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 
 	// X-DECISION: the view reads the record it marks as its own reader, by the page's signed call, and states the site's refusal as it stands. The site refuses a
 	// record its reader doesn't read as it refuses one it doesn't hold, so the view states the same of both and draws nothing of either. The step that
-	// returned the address read no record, so its caller's authority reads nothing for the page.
+	// returned the address read no record, so its caller's authority reads nothing for the page. The view draws the refusal only while it holds no statement
+	// of the record: a record another refers to is drawn as a reference with its own statement, and a record that arrives later is drawn as itself.
 	/** The refusal of the read of the record the view marks, with the record's id, where the read was refused. */
 	#markedUnread: { subject: string; refusal: TPageRefusal } | undefined;
+
+	/** Whether a statement the view holds names the record `id` as its subject or as what it refers to. */
+	#states(id: string): boolean {
+		return this.cgState.quads.some(({ subject, object }) => subject === id || object === id);
+	}
 
 	#statesMarkedUnread(unread: { subject: string; refusal: TPageRefusal } | undefined): void {
 		this.#markedUnread = unread;
