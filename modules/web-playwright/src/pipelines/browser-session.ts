@@ -191,6 +191,15 @@ export class BrowserSession implements TLocating {
 		return await this.withPage((page) => action(container === undefined ? page : container.scope), use);
 	}
 
+	/** Reads the elements that are there now, where a step finds elements, without a wait for one to arrive. */
+	// X-DECISION: as `readTab`, the read doesn't wait for the action that has the page. A reader's read proves a waypoint by such a read
+	// (`proveWaypoint`) while a step that has the page waits for what that reader shows, so a read in the page's turn ends neither.
+	async readNow<TReturn>(read: (scope: TPageScope) => TReturn | Promise<TReturn>): Promise<TReturn> {
+		const container = this.#container.getStore();
+		const page = container === undefined ? await this.page() : container.scope.page();
+		return await this.opening.readShown(page, () => read(container === undefined ? page : container.scope));
+	}
+
 	/** The container the current call chain's finds are scoped to, where it is within one. */
 	get container(): TContainerScope | undefined {
 		return this.#container.getStore();

@@ -33,10 +33,10 @@ export function browserPages(session: BrowserSession, world: TWorld): TBrowserPa
 		}
 	};
 	return {
-		matches: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).count(), PAGE_USE.read),
-		isVisible: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).first().isVisible(), PAGE_USE.read),
+		matches: (mode, target) => session.readNow(async (scope) => await locate(scope, mode, target).count()),
+		isVisible: (mode, target) => session.readNow(async (scope) => await locate(scope, mode, target).first().isVisible()),
 		// A state reads the elements there now, without waiting for one to arrive, so a read of an absent element is false at once.
-		holdsState: (mode, target, state) => session.withScope(async (scope) => await locate(scope, mode, target).evaluateAll(ELEMENT_STATES[state]), PAGE_USE.read),
+		holdsState: (mode, target, state) => session.readNow(async (scope) => await locate(scope, mode, target).evaluateAll(ELEMENT_STATES[state])),
 		textOf: (mode, target) => atFirst(mode, target, readText),
 		// The page's own scripts can read the text the comparison is with, so it is an input and not a read.
 		checkText: (mode, target, operator, expected) => {

@@ -79,6 +79,16 @@ describe("a session's actions on a page", () => {
 		await holding;
 	});
 
+	it("don't hold back a read of the elements a page holds now, which the action that has the page may wait for", async () => {
+		const { session, tab } = sessionOverStandIns();
+		tab(0);
+		const ended = Promise.withResolvers<void>();
+		const holding = session.withPage(() => ended.promise);
+		expect(await session.readNow((scope) => "url" in scope && scope.url())).toBe("about:blank");
+		ended.resolve();
+		await holding;
+	});
+
 	it("refuse a read during which the page became a file of the host", async () => {
 		const { session } = sessionOverStandIns();
 		const becomes = (page: Page) => void Object.assign(page, { url: () => "file:///srv/held.html" });
