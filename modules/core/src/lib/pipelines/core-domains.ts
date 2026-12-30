@@ -57,6 +57,7 @@ import {
 	DOMAIN_STEP_PATH,
 	DOMAIN_AS_OF,
 	DOMAIN_STORE_NAME,
+	DOMAIN_REQUEST_BEARER,
 	DOMAIN_HOST_ID,
 	DOMAIN_CONFIRMED_ACTIONS,
 	DOMAIN_HELD_ACTIONS,
@@ -382,6 +383,11 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	individualRefDomain(DOMAIN_SIGNING_KEY, PRINCIPAL_DOMAIN, z.string().min(1), "The did:key of a key this process holds, which requests to other hosts are signed with."),
+	declareDomain({
+		selectors: [DOMAIN_REQUEST_BEARER],
+		schema: NameSchema,
+		description: "A bearer token (RFC 6750), which each HTTP request of a statement sends in its Authorization header. It grants its holder the access it carries.",
+	}),
 	// A line names a level by its word, as written. A read and a write state a level in domains of their own, since each is the one value
 	// of its qualifier.
 	createEnumDomainDefinition({ name: DOMAIN_ACCESS_LEVEL, values: [...AccessLevelSchema.options], description: "The level a read reaches at most: public, opened or private." }),

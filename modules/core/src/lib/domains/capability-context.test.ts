@@ -39,6 +39,8 @@ import {
 	WITHOUT_READ_REFUSAL,
 	runAnothersText,
 	startedCall,
+	callBearer,
+	runBearing,
 	runAuthorizedWith,
 	RUN_AUTHORITY,
 	runInCall,
@@ -692,5 +694,16 @@ describe("what leaves a call whose statement states a person confirms an action"
 		for (const reached of [CONFIRMED, "Records:*", EVERY_ACTION])
 			expect(() => ruled(() => admitApart("a delegation", [reached])), reached).toThrow(apartRefusal("a delegation", [CONFIRMED]));
 		for (const reached of ["Records:create", readAction(Access.private)]) expect(() => ruled(() => admitApart("a delegation", [reached])), reached).not.toThrow();
+	});
+});
+
+describe("the bearer token a statement states for its HTTP requests", () => {
+	const own: TCallContext = { held: ["*"], callerKind: CALLER_KIND.instance };
+	it("is held by the calls of the statement, and by no call outside it", () => {
+		expect(runInCall(own, () => [runBearing("a-token", callBearer), callBearer()])).toEqual(["a-token", undefined]);
+	});
+	it("isn't held by a model's turn the statement opens, nor by work the statement starts for later", () => {
+		expect(runInCall(own, () => runBearing("a-token", () => runInTurn({ agent: TURN_MODEL }, callBearer)))).toBeUndefined();
+		expect(runInCall(own, () => runBearing("a-token", () => startedCall(inCall(), ["*"]).bearer))).toBeUndefined();
 	});
 });

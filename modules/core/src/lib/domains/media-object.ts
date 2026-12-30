@@ -8,6 +8,8 @@ import { isImageFormat } from "./media-types.js";
 
 /** A media type's form: a type and a subtype. */
 const MEDIA_TYPE_FORM = "[\\w.+-]+\\/[\\w.+-]+";
+/** A media type as a text states it: the type and its parameters. */
+const MEDIA_TYPE_STATED = `${MEDIA_TYPE_FORM}(?:;[\\w.+-]+=[^;,]*)*`;
 
 export const DOMAIN_IMAGE_REFERENCE = "image-reference";
 
@@ -17,10 +19,20 @@ export const ImageReferenceSchema = z.object({
 });
 export type TImageReference = z.infer<typeof ImageReferenceSchema>;
 
+/** A reference to a file's bytes, as schema.org's MediaObject names one: where actuality keeps them, and their media type with any parameters. */
+export const MediaReferenceSchema = z.object({
+	contentUrl: ImageReferenceSchema.shape.contentUrl.describe("Where actuality keeps the bytes."),
+	encodingFormat: z
+		.string()
+		.regex(new RegExp(`^${MEDIA_TYPE_STATED}$`))
+		.describe("The media type of the bytes, with any parameters, such as audio/pcm;rate=24000;channels=1."),
+});
+export type TMediaReference = z.infer<typeof MediaReferenceSchema>;
+
 export const DOMAIN_FILE_DATA = "file-data";
 
 /** A `data:` URL in base64: its media type with any parameters, which a browser always states, and its bytes. */
-const FILE_DATA = new RegExp(`^data:(${MEDIA_TYPE_FORM}(?:;[\\w.+-]+=[^;,]*)*);base64,([A-Za-z0-9+/]*=*)$`);
+const FILE_DATA = new RegExp(`^data:(${MEDIA_TYPE_STATED});base64,([A-Za-z0-9+/]*=*)$`);
 
 export const FileDataSchema = z.string().regex(FILE_DATA).describe("A file's bytes as a data: URL in base64.");
 

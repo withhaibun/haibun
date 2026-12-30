@@ -20,6 +20,7 @@ import {
 	DOMAIN_VARIABLE_VALUE,
 } from "@haibun/core/lib/domains/domains.js";
 import { DOMAIN_IMAGE_REFERENCE } from "@haibun/core/lib/domains/media-object.js";
+import { QUALIFIER } from "@haibun/core/lib/domains/qualifiers.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
@@ -890,10 +891,11 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				},
 			},
 			useAuthorization: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 				gwta: `use Authorization {scheme: ${DOMAIN_AUTHORIZATION_SCHEME}} header with {credentials: ${DOMAIN_AUTHORIZATION_CREDENTIALS}}`,
-				description: "From this step on, sends an Authorization header with the given scheme and credentials on every request the page's context makes.",
+				description: `From this step on, sends an Authorization header with the given scheme and credentials on every request the page's context makes, whatever its host. A token of one service is stated with \`${QUALIFIER.bearing.phrase}\`, which sends it with the requests of one statement alone.`,
 				contract: { changes: [] },
 				action: async ({ scheme, credentials }) => {
 					await setExtraHTTPHeaders(this.session, { [AUTHORIZATION]: authorization(scheme, credentials) });
@@ -921,6 +923,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			acceptEndpointRequest: {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
+				readsQualifiers: ["bearing"],
 				gwta: `accept {accept: ${DOMAIN_MEDIA_TYPE}} using ${HTTP} {method: ${DOMAIN_HTTP_METHOD_WITHOUT_BODY}} to {endpoint: ${DOMAIN_LINK}}( as {name: ${DOMAIN_TEXT}})?`,
 				description:
 					"Makes the HTTP request of the method to the endpoint inside the page, with the Accept header set to the media type named, optionally saving a binary response with the given name, and returns its response as the step's product.",
@@ -933,6 +936,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			restEndpointRequest: {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
+				readsQualifiers: ["bearing"],
 				gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_METHOD}} to {endpoint: ${DOMAIN_LINK}}`,
 				// The step that only reads takes the line of a safe method, and the step with a payload the line that states one.
 				fallback: true,
@@ -944,6 +948,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			readEndpoint: {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
+				readsQualifiers: ["bearing"],
 				gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_SAFE_METHOD}} to {endpoint: ${DOMAIN_LINK}}`,
 				description:
 					"Makes the request of a safe method, GET or HEAD, to the endpoint and returns its response as the step's product. It only reads, so a waypoint's proof can use it. When the endpoint doesn't respond, the step is refused with the cause of the failed fetch.",
@@ -953,6 +958,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			restEndpointRequestWithPayload: {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
+				readsQualifiers: ["bearing"],
 				gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_METHOD_WITH_BODY}} to {endpoint: ${DOMAIN_LINK}} with {payload: ${DOMAIN_JSON}}`,
 				description: "Makes the HTTP request of the method to the endpoint inside the page with the JSON payload and returns its response as the step's product.",
 				contract: { products: DOMAIN_HTTP_RESPONSE, changes: [] },
