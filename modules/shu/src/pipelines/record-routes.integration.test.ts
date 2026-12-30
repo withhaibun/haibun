@@ -305,7 +305,7 @@ describe("a record and a source at their addresses", () => {
 
 		it("writes the file into its page, each line under the id its fragment names, and opens the page at the file", async () => {
 			const page = new DOMParser().parseFromString(await (await readSigned(sourceAt(), as(MEDIA_TYPE.html))).text(), "text/html");
-			expect(page.getElementById(SERVED_RECORD_ID)?.querySelector("#L1")?.textContent).toBe('import * as z from "zod";');
+			expect(page.getElementById(SERVED_RECORD_ID)?.querySelector("#L1")?.textContent).toBe((await (await readSigned(sourceAt(), as(MEDIA_TYPE.plain))).text()).split("\n")[0]);
 			const opening = HydrationSchema.parse(JSON.parse(String(page.getElementById(HYDRATION_ID)?.textContent)));
 			expect(opening.named?.hash).toBe(paneHref({ paneType: "source", ...SOURCE }));
 		});

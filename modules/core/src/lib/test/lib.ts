@@ -1,6 +1,6 @@
 import { proverOf, type TWorld, type TProtoOptions, type TBaseOptions } from "../actuality/domains/world.js";
 import { newActualityId, requestRemedy } from "../transport/domains/rpc-wire.js";
-import { CStepper } from "../steps/domains/stepper.js";
+import type { AStepper, CStepper } from "../steps/domains/stepper.js";
 import { DEFAULT_DEST, LOG_LEVEL_INFO, LOGIC_STEPPER, TExecutorResult } from "../domains/protocol.js";
 import { actualityTag } from "../domains/ttag.js";
 import { DEFAULT_HOST_ID } from "../domains/host-id.js";
@@ -50,6 +50,16 @@ export const reachingFiles = ({ read = [], write = [] }: { read?: string[]; writ
 export const HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS = "HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS";
 
 type TTestFeatures = { path: string; content: string; base?: string }[];
+
+/** The stepper class `Stepper` as a config loads it, under its own name, constructed with `args`: a test gives a stepper a value its constructor takes, such as a limit, in
+ *  place of the constant a run constructs it with. */
+export function constructedWith<A extends unknown[]>(Stepper: new (...args: A) => AStepper, ...args: A): CStepper {
+	// A function that `new` calls returns the object it returns, so the stepper is an instance of `Stepper` itself.
+	const construct = function (): AStepper {
+		return new Stepper(...args);
+	};
+	return Object.defineProperties(construct, { name: { value: Stepper.name }, prototype: { value: Stepper.prototype } }) as unknown as CStepper;
+}
 
 export async function passWithDefaults(
 	featuresIn: TTestFeatures | string,

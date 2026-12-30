@@ -23,7 +23,7 @@ export type TPageBuild = z.infer<typeof PageBuildSchema>;
  */
 export const RESPONSE_TIMEOUT_MS = 20_000;
 
-/** The rounds of tool calls an ask starts with, before the reader chooses, and the most a deployment sets. */
+/** The rounds of tool calls an ask starts with, before the reader chooses, and the most a reader chooses. */
 export const ASK_TOOL_LIMIT = 5;
 export const ASK_TOOL_LIMIT_MOST = 99;
 

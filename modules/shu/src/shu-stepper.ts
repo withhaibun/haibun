@@ -10,7 +10,7 @@ import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
 import * as z from "zod";
 import { AStepper, type IHasOptions } from "@haibun/core/lib/astepper.js";
 import { actionOK, actionNotOK, actionOKWithProducts, errorDetail, getFromRuntime, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
-import { ASK_TOOL_LIMIT, ASK_TOOL_LIMIT_MOST, RESPONSE_TIMEOUT_MS, type TDeploymentSettings, type TServedHydration } from "./domains/hydration.js";
+import { ASK_TOOL_LIMIT, RESPONSE_TIMEOUT_MS, type TDeploymentSettings, type TServedHydration } from "./domains/hydration.js";
 import { counted, getJsonLdContext } from "@haibun/core/lib/domains/hypermedia.js";
 import { Access, CONTEXT_DOCUMENT, haibunNsForHost } from "@haibun/core/lib/domains/resources.js";
 import { requestBaseIri } from "@haibun/core/lib/request-context.js";
@@ -107,7 +107,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 
 	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		await super.setWorld(world, steppers);
-		const count = (option: "STREAM_RECONNECT_AFTER_MS" | "RESPONSE_TIMEOUT_MS" | "ASK_TOOL_LIMIT"): number => Number(getStepperOption(this, option, world));
+		const count = (option: "STREAM_RECONNECT_AFTER_MS" | "RESPONSE_TIMEOUT_MS"): number => Number(getStepperOption(this, option, world));
 		const embedderOrigin = getStepperOption(this, "EMBEDDER_ORIGIN", world);
 		const pairingPath = getStepperOption(this, "PAIRING_PAGE", world);
 		const pageBundles = getStepperOption(this, "PAGE_BUNDLES", world);
@@ -117,7 +117,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		this.settings = {
 			responseTimeoutMs: count("RESPONSE_TIMEOUT_MS"),
 			streamReconnectAfterMs: count("STREAM_RECONNECT_AFTER_MS"),
-			askToolLimit: count("ASK_TOOL_LIMIT"),
+			askToolLimit: ASK_TOOL_LIMIT,
 			...(embedderOrigin === undefined ? {} : { embedderOrigin }),
 			...(pairingPath === undefined ? {} : { pairingPage: pairingAddress(pairingPath) }),
 		};
@@ -206,29 +206,22 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		}),
 	};
 
-	/** What a deployment sets for the app this stepper serves: the timings its page applies. */
+	/** What a deployment sets for the app this stepper serves.
+	 *  X-DECISION: the two timings stay options, declared internal: a group's config states shorter ones for its features, and a config can't construct a stepper. */
 	options = {
 		RESPONSE_TIMEOUT_MS: {
 			base: OPTION_CATEGORY.run,
+			internal: true,
 			desc: "How long a call to this site may take before the page reads it as not responding and reads what the device holds, in milliseconds",
 			default: String(RESPONSE_TIMEOUT_MS),
 			parse: (input: string) => intOrError(input),
 		},
 		STREAM_RECONNECT_AFTER_MS: {
 			base: OPTION_CATEGORY.run,
+			internal: true,
 			desc: "How long after the event stream breaks the page opens it again, in milliseconds",
 			default: String(RECONNECT_DELAY_MS),
 			parse: (input: string) => intOrError(input),
-		},
-		ASK_TOOL_LIMIT: {
-			base: OPTION_CATEGORY.run,
-			desc: `The rounds of tool calls an ask starts with, from 0 to ${ASK_TOOL_LIMIT_MOST}, before the reader chooses`,
-			default: String(ASK_TOOL_LIMIT),
-			parse: (input: string) => {
-				const parsed = intOrError(input);
-				const rounds = parsed.result;
-				return rounds !== undefined && (rounds < 0 || rounds > ASK_TOOL_LIMIT_MOST) ? { parseError: `${input} isn't from 0 to ${ASK_TOOL_LIMIT_MOST}` } : parsed;
-			},
 		},
 		PAIRING_PAGE: {
 			base: OPTION_CATEGORY.hosts,
