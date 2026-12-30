@@ -26,7 +26,7 @@ import { createEnumDomainDefinition, DOMAIN_BINDING_VALUE, DOMAIN_JSON, register
 import { notMembersRefusal, RANDOM_CHARACTERS_REFUSED, unquotedTextRefusal } from "../lib/steps/domains/binding.js";
 import { boundAgainRefusal } from "../lib/steps/derivations/block-names.js";
 import { TEST_BASE } from "../lib/test/resolver-features.js";
-import { namesNothingRefusal, unresolvedArgumentRefusal } from "../lib/steps/pipelines/populate-action-args.js";
+import { environmentVariableUnreadRefusal, namesNothingRefusal, unresolvedArgumentRefusal } from "../lib/steps/pipelines/populate-action-args.js";
 import { readInPlace, sourceValueOverCeilingRefusal } from "../lib/domains/source-properties.js";
 import { readUpTo, recordWithEdges } from "../lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
@@ -42,7 +42,7 @@ import { addStepperConcerns } from "../lib/actuality/pipelines/executor.js";
 import { typeCollectionRemedy } from "../lib/domains/references.js";
 import { UNREAD_ISSUE } from "../lib/steps/derivations/read-statement.js";
 import { stepNotTimeRefusal } from "../lib/actuality/domains/verification-time.js";
-import { runAuthorizedWith } from "../lib/domains/capability-context.js";
+import { callerAt, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
 
 const steppers = [VariablesStepper, Haibun, LogicStepper];
 
@@ -510,6 +510,27 @@ describe("a declaration's refusal", () => {
 		expect(result).toMatchObject({ ok: false, remedy: typeCollectionRemedy("size") });
 		expect(result.errorMessage).toContain(domainRejectsValueLead("size", "count"));
 		expect(result.errorMessage).toContain(VALUE_TAKEN_REMEDY);
+	});
+	it("refuses an environment variable to a call that reads public records alone, and states the level the value is read at", async () => {
+		const world = getTestWorldWithOptions({ options: { ...TEST_BASE_OPTIONS, envVariables: { MAIL_HOST: "mail.example" } }, moduleOptions: {} });
+		const variables = new VariablesStepper();
+		const callers = [variables];
+		await variables.setWorld(world, callers);
+		addStepperConcerns(world, callers);
+		const registry = new StepRegistry(callers, world);
+		const tool = registry.get(`${VariablesStepper.name}-given`);
+		if (!tool) throw new Error("given isn't registered");
+		const call = buildFeatureStepForTransport(tool, { what: "host", value: "MAIL_HOST" }, [0, 1]);
+		call.action.stepValuesMap = { ...call.action.stepValuesMap, value: { term: "MAIL_HOST", domain: DOMAIN_BINDING_VALUE, origin: Origin.env } };
+		const dispatched = () => dispatchStep({ registry, world, steppers: callers }, call);
+		const agent = callerAt({ held: [tool.descriptor.capability, readAction(Access.public)], principal: "did:key:zAgent" });
+		const refused = await runInCall(agent, dispatched);
+		expect(refused.errorMessage).toContain(environmentVariableUnreadRefusal("MAIL_HOST"));
+		expect(refused.errorMessage, "the refusal states the name alone").not.toContain("mail.example");
+		const undeclared = buildFeatureStepForTransport(tool, { what: "port", value: "MAIL_PORT" }, [0, 2]);
+		undeclared.action.stepValuesMap = { ...undeclared.action.stepValuesMap, value: { term: "MAIL_PORT", domain: DOMAIN_BINDING_VALUE, origin: Origin.env } };
+		const unnamed = await runInCall(agent, () => dispatchStep({ registry, world, steppers: callers }, undeclared));
+		expect(unnamed.errorMessage).toContain(namesNothingRefusal("MAIL_PORT"));
 	});
 });
 

@@ -389,7 +389,17 @@ export class FeatureVariables {
 	/** Returns the value of an environment variable actuality declares, read as a private record is: undefined where actuality doesn't declare the
 	 *  name, and for a call that doesn't read such a record: one whose level doesn't reach it, or one confined to an audience or to types. */
 	environmentVariable(name: string): string | undefined {
-		return isReadable(readableBy(accessBound(), AccessQuery.all), { level: Access.private }, () => false) ? this.world.options.envVariables?.[name] : undefined;
+		return this.readsEnvironment() ? this.world.options.envVariables?.[name] : undefined;
+	}
+
+	/** Whether actuality declares the environment variable `name` and the call in progress doesn't read its value. */
+	withholdsEnvironmentVariable(name: string): boolean {
+		return this.world.options.envVariables?.[name] !== undefined && !this.readsEnvironment();
+	}
+
+	/** Whether the call in progress reads an environment variable's value, as it reads a private record of any type. */
+	private readsEnvironment(): boolean {
+		return isReadable(readableBy(accessBound(), AccessQuery.all), { level: Access.private }, () => false);
 	}
 
 	/** Resolve a term a statement names. A statement's terms are its author's, so they are read at the ceiling the statement

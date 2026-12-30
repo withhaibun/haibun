@@ -85,6 +85,10 @@ export function parsedStatement(featureStep: TFeatureStep, name: string): TFeatu
 /** The refusal of a term that names neither a variable nor an environment variable. */
 export const namesNothingRefusal = (term: string): string => `${term} doesn't name a variable or an environment variable`;
 
+/** The refusal of a term that names an environment variable whose value the call in progress doesn't read. */
+export const environmentVariableUnreadRefusal = (term: string): string =>
+	`${term} is an environment variable, whose value is read as a private record is, and this call doesn't read the private records of every type`;
+
 /** The refusal of the argument `inStep` whose term has no value, with the reason it has none, and the quote that passes it as a literal. */
 export const unresolvedArgumentRefusal = (inStep: string, reason: string): string => `${inStep}: ${reason}. Quote it to pass it as a literal.`;
 
@@ -230,6 +234,7 @@ export class StepArguments {
 			const read = binds ? await new BindingValues(this.world, this.featureStep).of(actionVal) : await shared.resolveVariable(actionVal, this.featureStep, { secure: true });
 			if (isRefusal(read)) return { refused: termRefusal(inStep, actionVal.term, read.refused) };
 			if (read.value !== undefined) return read;
+			if (shared.withholdsEnvironmentVariable(actionVal.term)) return { refused: unresolvedArgumentRefusal(inStep, environmentVariableUnreadRefusal(actionVal.term)) };
 			const reason = (await shared.namesAMissingField(actionVal.term)) ? await shared.unsetReason(actionVal.term) : namesNothingRefusal(actionVal.term);
 			return { refused: unresolvedArgumentRefusal(inStep, reason) };
 		} catch (e) {
