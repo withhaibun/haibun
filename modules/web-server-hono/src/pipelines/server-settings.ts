@@ -5,7 +5,7 @@
  * serves RPC.
  */
 import type WebServerStepper from "../web-server-stepper.js";
-import type { TModuleOptions } from "@haibun/core/lib/world.js";
+import type { TProtoOptions } from "@haibun/core/lib/world.js";
 import { getStepperOption } from "@haibun/core/lib/domains/util.js";
 import { actionList, EVERY_ACTION, readCeilingOf } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
@@ -24,16 +24,17 @@ export type TServing = { origins: string[]; pageOrigins: string[]; allowedWithou
 /** Where a server listens, what it serves, and whether it serves RPC. */
 type TServerSettings = { port: number; hostname: string; serving: TServing; rpc: boolean };
 
-/** The settings a web server's stepper states in `moduleOptions`. Throws where its PORT isn't a positive whole number, where
+/** The settings a web server's stepper states in the options of `world`. Throws where its PORT isn't a positive whole number, where
  *  it runs in production without naming its origins, and where it would give a wildcard's actions or a read wider than public to other hosts that don't sign in. */
-export function serverSettings(stepper: WebServerStepper, moduleOptions: TModuleOptions): TServerSettings {
+export function serverSettings(stepper: WebServerStepper, world: TProtoOptions): TServerSettings {
+	const { moduleOptions } = world;
 	const port = statedPort(moduleOptions);
-	const hostname = getStepperOption(stepper, "INTERFACE", moduleOptions);
+	const hostname = getStepperOption(stepper, "INTERFACE", world);
 	const origins = statedOrigins(moduleOptions);
 	if (origins.length === 0 && !isDev()) throw new Error(`${WEB_SERVER_STEPPER}: ${ORIGINS_REQUIRED}`);
-	const allowedWithoutDelegation = actionList(getStepperOption(stepper, "ALLOW_WITHOUT_DELEGATION", moduleOptions));
-	const originalUrlSecret = getStepperOption(stepper, "ORIGINAL_URL_SECRET", moduleOptions);
-	const basicAuth = getStepperOption(stepper, "BASIC_AUTH", moduleOptions);
+	const allowedWithoutDelegation = actionList(getStepperOption(stepper, "ALLOW_WITHOUT_DELEGATION", world));
+	const originalUrlSecret = getStepperOption(stepper, "ORIGINAL_URL_SECRET", world);
+	const basicAuth = getStepperOption(stepper, "BASIC_AUTH", world);
 	const admitted = basicAuth === undefined ? [] : basicAuthUsers(basicAuth);
 	// A wildcard entry allows every action its prefix names, and a read wider than public reads opened or private records. Either,
 	// allowed to every caller of a server that other hosts reach without signing in, gives those actions or records to the network.
@@ -44,6 +45,6 @@ export function serverSettings(stepper: WebServerStepper, moduleOptions: TModule
 		port,
 		hostname,
 		serving: { origins, pageOrigins: statedPageOrigins(moduleOptions), allowedWithoutDelegation, admitted, originalUrlSecret },
-		rpc: getStepperOption(stepper, "RPC", moduleOptions) === "true",
+		rpc: getStepperOption(stepper, "RPC", world) === "true",
 	};
 }

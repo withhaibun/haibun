@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "../lib/domains/base-options.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { callOfTest, DEF_PROTO_OPTIONS, getTestWorldWithOptions, testWithWorld, warmSteppers } from "../lib/test/lib.js";
@@ -261,7 +262,7 @@ describe("a secret a line states literally", () => {
 	it("is obscured in every event and record where an option states it, whose declaration names it", async () => {
 		class ServiceStepper extends AStepper {
 			description = "Signs in to a service with the key its option states.";
-			options = { KEY: { desc: "The API key of the service", parse: (result: string) => ({ result }), secrets: wholeValue } };
+			options = { KEY: { base: OPTION_CATEGORY.endpoints, desc: "The API key of the service", parse: (result: string) => ({ result }), secrets: wholeValue } };
 			steps = declareSteps({
 				refuse: {
 					description: TEST_STEP,

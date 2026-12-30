@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { ANCHOR_RELATIONS } from "./domains/anchor-relations.js";
@@ -98,6 +99,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 
 	options = {
 		VOCABULARIES: {
+			base: OPTION_CATEGORY.run,
 			desc: `The standard vocabularies whose axioms the reasoner uses in addition to the ontology, separated by commas. The vocabulary registry has these: ${VOCABULARY_ENTRIES.map((entry) => entry.prefix).join(", ")}. When unset, the reasoner uses the ontology alone`,
 			parse: (input: string) => {
 				const named = input.split(",").map((prefix) => prefix.trim());
@@ -123,7 +125,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		// A waypoint's proof is read to find whether the waypoint holds, before and apart from its wayfare, so a run whose waypoints
 		// state a proof line that changes what it reads doesn't start.
 		startActuality: () => {
-			const declared = getStepperOption(this, "VOCABULARIES", this.getWorld().moduleOptions);
+			const declared = getStepperOption(this, "VOCABULARIES", this.getWorld());
 			if (declared !== undefined) declareVocabularies(declared.split(",").map((prefix) => vocabularyEntry(prefix.trim()).prefix));
 			const world = this.getWorld();
 			const impure = impureProofLines(this.steppers.filter(providesWaypoints));

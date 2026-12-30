@@ -3,6 +3,7 @@
  * requests inside the page, and reaching a browser a person attached through the relay. Each step reads its input and
  * calls a pipeline over the session's page; the cycles start and end a feature's session.
  */
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { PROCESS_GRANT, AStepper, CycleWhen, READING, StepperKinds, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
@@ -157,27 +158,41 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 
 	cyclesWhen = { startActuality: CycleWhen.FIRST - 1, startFeature: CycleWhen.FIRST - 1 };
 	options = {
-		TWIN: { desc: "copy each element a step locates into a twin page", parse: (input: string) => boolOrError(input) },
+		TWIN: { base: OPTION_CATEGORY.run, desc: "copy each element a step locates into a twin page", parse: (input: string) => boolOrError(input) },
 		// A run that starts another runs its browsers as it runs its own.
-		HEADLESS: { desc: "run browsers without a window (true, false)", default: "true", inherited: true, parse: (input: string) => boolOrError(input) },
+		HEADLESS: { base: OPTION_CATEGORY.run, desc: "run browsers without a window (true, false)", default: "true", inherited: true, parse: (input: string) => boolOrError(input) },
 		CHANNEL: {
+			base: OPTION_CATEGORY.run,
 			desc: "the browser channel to launch, such as chromium for Chromium's full browser without a window. The full browser shows a PDF, and the headless shell downloads it instead",
 			parse: stringOrError,
 		},
-		DEVTOOLS: { desc: "show browser devtools (true or false)", parse: (input: string) => boolOrError(input) },
-		[WebPlaywright.PERSISTENT_DIRECTORY]: { desc: "the directory of a launched browser's profile, kept across runs", parse: stringOrError, keeps: keepsPath, leavesKept: true },
+		DEVTOOLS: { base: OPTION_CATEGORY.run, desc: "show browser devtools (true or false)", parse: (input: string) => boolOrError(input) },
+		[WebPlaywright.PERSISTENT_DIRECTORY]: {
+			base: OPTION_CATEGORY.state,
+			desc: "the directory of a launched browser's profile, kept across runs",
+			parse: stringOrError,
+			keeps: keepsPath,
+			leavesKept: true,
+		},
 		ARGS: {
+			base: OPTION_CATEGORY.run,
 			desc: "the browser's arguments, separated by semicolons",
 			parse: (input: string) => (input.includes(RESOLVER_RULES) ? { parseError: RESOLVER_RULES_REFUSED } : stringOrError(input)),
 		},
 		[PAGE_ORIGINS]: {
+			base: OPTION_CATEGORY.hosts,
 			desc: "each origin on another host that a page of a launched browser may reach, separated by commas, such as https://www.example.org. A launched browser reaches this machine, these, and the origins the web server's ORIGINS and PAGE_ORIGINS state. It is held by their hosts, whatever port a request names",
 			parse: originsParsed(PAGE_ORIGINS, PAGE_ORIGINS_HOLD),
 		},
-		CAPTURE_VIDEO: { desc: "capture video for every agent", parse: (input: string) => boolOrError(input), dependsOn: [StepperKinds.STORAGE] },
-		TIMEOUT: { desc: "browser timeout for each step, in milliseconds. When unset, Playwright's default applies", parse: (input: string) => intOrError(input) },
-		[StepperKinds.STORAGE]: { desc: "Storage for output", parse: stringOrError },
+		CAPTURE_VIDEO: { base: OPTION_CATEGORY.run, desc: "capture video for every agent", parse: (input: string) => boolOrError(input), dependsOn: [StepperKinds.STORAGE] },
+		TIMEOUT: {
+			base: OPTION_CATEGORY.run,
+			desc: "browser timeout for each step, in milliseconds. When unset, Playwright's default applies",
+			parse: (input: string) => intOrError(input),
+		},
+		[StepperKinds.STORAGE]: { base: OPTION_CATEGORY.storage, desc: "Storage for output", parse: stringOrError },
 		[BROWSER_RELAY]: {
+			base: OPTION_CATEGORY.run,
 			desc: "serve the browser relay on each feature's web server (true, false). A person's browser extension attaches their browser through the relay, over `/rpc` as `relay.attach` and `relay.send`, which require `WebPlaywright:attach`, and the feature's steps then control that browser from its first page. Actuality never closes the attached browser's pages or context, and a step that needs the browser is refused while none is attached",
 			parse: (input: string) => boolOrError(input),
 		},
@@ -219,8 +234,8 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		const option = (name: keyof WebPlaywright["options"]) => getStepperOption(this, name, world.moduleOptions);
-		this.#storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
+		const option = (name: keyof WebPlaywright["options"]) => getStepperOption(this, name, world);
+		this.#storage = findStepperFromOptionOrKind(steppers, this, world, StepperKinds.STORAGE);
 		this.headless = option("HEADLESS") === "true";
 		this.twin = option("TWIN") === "true";
 		// The twin page's browser launches as actuality starts, whatever steps the features state.

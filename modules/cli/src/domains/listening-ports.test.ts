@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { describe, expect, it } from "vitest";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -8,9 +9,9 @@ import { declaredPorts, offsetPorts, opensAPort, optionNotAPortRefusal } from ".
 class ListeningStepper extends AStepper {
 	description = "opens ports";
 	options = {
-		PORT: { desc: "its port", port: { unset: 8100 }, parse: (input: string) => intOrError(input) },
-		PEER_PORT: { desc: "a peer's port", port: {}, parse: (input: string) => intOrError(input) },
-		LIMIT: { desc: "not a port", parse: (input: string) => intOrError(input) },
+		PORT: { base: OPTION_CATEGORY.run, desc: "its port", port: { unset: 8100 }, parse: (input: string) => intOrError(input) },
+		PEER_PORT: { base: OPTION_CATEGORY.run, desc: "a peer's port", port: {}, parse: (input: string) => intOrError(input) },
+		LIMIT: { base: OPTION_CATEGORY.run, desc: "not a port", parse: (input: string) => intOrError(input) },
 	};
 	steps = declareSteps({});
 }
@@ -18,7 +19,7 @@ class ListeningStepper extends AStepper {
 /** A stepper that opens no port: an option it reads, and none declared as a port. */
 class SilentStepper extends AStepper {
 	description = "opens no port";
-	options = { LIMIT: { desc: "not a port", parse: (input: string) => intOrError(input) } };
+	options = { LIMIT: { base: OPTION_CATEGORY.run, desc: "not a port", parse: (input: string) => intOrError(input) } };
 	steps = declareSteps({});
 }
 

@@ -1,6 +1,7 @@
 /**
  * RecorderStepper - Captures browser interactions and generates .feature files
  */
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { WEB_PLAYWRIGHT } from "@haibun/web-playwright/domains/actions.js";
 import { AStepper, IHasCycles, IHasOptions, CycleWhen } from "@haibun/core/lib/astepper.js";
 import { OK, TActionResult } from "@haibun/core/lib/domains/protocol.js";
@@ -24,7 +25,7 @@ export const NO_RECORDING = "no recording runs, so none stops: start one with `r
 export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles {
 	description = "Record browser interactions and generate Haibun .feature files";
 
-	options = { [TITLE_OPTION]: { desc: "Title for the recorded feature", default: RECORDED_TITLE, parse: stringOrError } };
+	options = { [TITLE_OPTION]: { base: OPTION_CATEGORY.run, desc: "Title for the recorded feature", default: RECORDED_TITLE, parse: stringOrError } };
 
 	cyclesWhen = { startFeature: CycleWhen.LAST };
 
@@ -52,7 +53,7 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 				contract: { changes: [] },
 				action: async ({ file }): Promise<TActionResult> => {
 					if (this.recording !== undefined) return actionNotOK(RECORDING_RUNS);
-					const title = getStepperOption(this, TITLE_OPTION, this.getWorld().moduleOptions);
+					const title = getStepperOption(this, TITLE_OPTION, this.getWorld());
 					// The page comes first, so a start without one writes no file, and a recording runs only once it captures the page.
 					const recording = await this.browser().readPage(() => startRecording(recordingPorts(this.getWorld().eventLogger), String(file), title));
 					await recording.instrument(this.browser().session);

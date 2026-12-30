@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "../domains/base-options.js";
 import { MADE_HERE } from "../domains/record-identity.js";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -489,11 +490,11 @@ describe("an access level", () => {
 class PathStepper extends AStepper implements IHasOptions {
 	description = "Steps that take a path of the host";
 	options = {
-		KEY_DIRECTORY: { desc: "where the keys are kept", parse: stringOrError, keeps: keepsPath },
-		SEEDS: { desc: "a directory of records", parse: stringOrError, keeps: keepsNothing },
-		CACHE_DIR: { desc: "what is kept between runs", parse: stringOrError },
-		STORE: { desc: "the directory of the store", parse: stringOrError },
-		PORT: { desc: "the port", parse: stringOrError },
+		KEY_DIRECTORY: { base: OPTION_CATEGORY.run, desc: "where the keys are kept", parse: stringOrError, keeps: keepsPath },
+		SEEDS: { base: OPTION_CATEGORY.run, desc: "a directory of records", parse: stringOrError, keeps: keepsNothing },
+		CACHE_DIR: { base: OPTION_CATEGORY.run, desc: "what is kept between runs", parse: stringOrError },
+		STORE: { base: OPTION_CATEGORY.run, desc: "the directory of the store", parse: stringOrError },
+		PORT: { base: OPTION_CATEGORY.run, desc: "the port", parse: stringOrError },
 	};
 	steps = declareSteps({
 		list: { gwta: `list {where: ${DOMAIN_FILE_PATH}}`, ...ACTS, capability: READ_FILES_ACTION },

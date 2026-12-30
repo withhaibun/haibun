@@ -2,6 +2,7 @@
  * ShuStepper: serves the @haibun/shu hypermedia SPA.
  * Any application that loads this stepper gets a UI driven entirely by stepper concerns.
  */
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { SHU_TARGET_DECLARATIONS } from "./domains/concern-targets.js";
 import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -106,10 +107,10 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 
 	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		await super.setWorld(world, steppers);
-		const count = (option: "STREAM_RECONNECT_AFTER_MS" | "RESPONSE_TIMEOUT_MS" | "ASK_TOOL_LIMIT"): number => Number(getStepperOption(this, option, world.moduleOptions));
-		const embedderOrigin = getStepperOption(this, "EMBEDDER_ORIGIN", world.moduleOptions);
-		const pairingPath = getStepperOption(this, "PAIRING_PAGE", world.moduleOptions);
-		const pageBundles = getStepperOption(this, "PAGE_BUNDLES", world.moduleOptions);
+		const count = (option: "STREAM_RECONNECT_AFTER_MS" | "RESPONSE_TIMEOUT_MS" | "ASK_TOOL_LIMIT"): number => Number(getStepperOption(this, option, world));
+		const embedderOrigin = getStepperOption(this, "EMBEDDER_ORIGIN", world);
+		const pairingPath = getStepperOption(this, "PAIRING_PAGE", world);
+		const pageBundles = getStepperOption(this, "PAGE_BUNDLES", world);
 		if (pageBundles !== undefined) this.pageBundles = deploymentBundles(pageBundles);
 		// A served page loads the page's bundle, so a stepper without a built bundle refuses to start.
 		servedBuild(this.pageBundles, servedVersion);
@@ -208,16 +209,19 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 	/** What a deployment sets for the app this stepper serves: the timings its page applies. */
 	options = {
 		RESPONSE_TIMEOUT_MS: {
+			base: OPTION_CATEGORY.run,
 			desc: "How long a call to this site may take before the page reads it as not responding and reads what the device holds, in milliseconds",
 			default: String(RESPONSE_TIMEOUT_MS),
 			parse: (input: string) => intOrError(input),
 		},
 		STREAM_RECONNECT_AFTER_MS: {
+			base: OPTION_CATEGORY.run,
 			desc: "How long after the event stream breaks the page opens it again, in milliseconds",
 			default: String(RECONNECT_DELAY_MS),
 			parse: (input: string) => intOrError(input),
 		},
 		ASK_TOOL_LIMIT: {
+			base: OPTION_CATEGORY.run,
 			desc: `The rounds of tool calls an ask starts with, from 0 to ${ASK_TOOL_LIMIT_MOST}, before the reader chooses`,
 			default: String(ASK_TOOL_LIMIT),
 			parse: (input: string) => {
@@ -227,15 +231,18 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			},
 		},
 		PAIRING_PAGE: {
+			base: OPTION_CATEGORY.hosts,
 			desc: "The path of a page this site serves that pairs a browser's key, such as by a passkey, which a page without access links with the actions it reads by, unless the path states its own as a fragment. Unset, a page without access states only its key, for the reader to give to the instance's owner",
 			parse: (input: string) => (input.startsWith("/") ? { result: input } : { parseError: `${input} isn't a path on this site, such as /passkey` }),
 		},
 		PAGE_BUNDLES: {
+			base: OPTION_CATEGORY.run,
 			desc: "The page's bundle in a deployment's own build, as a module path a package exports, resolved from the working directory, such as @scope/app/assets/page/shu-bundle.js. Its folder serves the page, for a deployment that builds shu's page with its own views in one build, so that they load one copy of core. Unset, the page is shu's own build",
 			parse: (input: string) => ({ result: input }),
 			keeps: keepsNothing,
 		},
 		EMBEDDER_ORIGIN: {
+			base: OPTION_CATEGORY.hosts,
 			desc: "The origin of a page that embeds shu in a frame and posts it the page the reader is on, such as a browser extension's panel (`chrome-extension://<id>`). Unset, only this site frames shu",
 			parse: (input: string) => (ORIGIN.test(input) ? { result: input } : { parseError: `${input} isn't an origin: a scheme and a host, such as chrome-extension://<id>` }),
 		},

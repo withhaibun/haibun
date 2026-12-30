@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "../lib/domains/base-options.js";
 import { AStepper, IHasCycles, StepperKinds, declareSteps } from "../lib/steps/domains/stepper.js";
 import { getStepperOption } from "../lib/domains/util.js";
 import { EVENT_KIND, EVENT_TYPE, EventFormatter, HYPERMEDIA, LIFECYCLE_STAGE, LOG_LEVEL_INFO, LogEvent, type THaibunEvent, type TShownLogLevel } from "../lib/domains/protocol.js";
@@ -25,14 +26,15 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 	steps = declareSteps({});
 
 	options = {
-		CONSOLE_MONITOR_VERBOSE: { desc: "Show all events including step starts", parse: (s: string) => ({ result: s === "true" }) },
-		CONSOLE_MONITOR_LOGS: { desc: "Show log events", default: "true", parse: (s: string) => ({ result: s !== "false" }) },
+		CONSOLE_MONITOR_VERBOSE: { base: OPTION_CATEGORY.run, desc: "Show all events including step starts", parse: (s: string) => ({ result: s === "true" }) },
+		CONSOLE_MONITOR_LOGS: { base: OPTION_CATEGORY.run, desc: "Show log events", default: "true", parse: (s: string) => ({ result: s !== "false" }) },
 		CONSOLE_MONITOR_PRODUCTS: {
+			base: OPTION_CATEGORY.run,
 			desc: "Show the summary a step's products state, on a line after the step's end",
 			default: "false",
 			parse: (s: string) => ({ result: s === "true" }),
 		},
-		CONSOLE_MONITOR_LIFECYCLE: { desc: "Show lifecycle events", default: "true", parse: (s: string) => ({ result: s !== "false" }) },
+		CONSOLE_MONITOR_LIFECYCLE: { base: OPTION_CATEGORY.run, desc: "Show lifecycle events", default: "true", parse: (s: string) => ({ result: s !== "false" }) },
 	};
 
 	private verbose: boolean = false;
@@ -49,12 +51,12 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 
 	cycles = {
 		startActuality: () => {
-			const { options, moduleOptions } = this.getWorld();
-			this.verbose = getStepperOption(this, "CONSOLE_MONITOR_VERBOSE", moduleOptions) === "true";
-			this.showLogEvents = getStepperOption(this, "CONSOLE_MONITOR_LOGS", moduleOptions) === "true";
-			this.showLifecycleEvents = getStepperOption(this, "CONSOLE_MONITOR_LIFECYCLE", moduleOptions) === "true";
-			this.showProducts = getStepperOption(this, "CONSOLE_MONITOR_PRODUCTS", moduleOptions) === "true";
-			this.minLevel = options.LOG_LEVEL;
+			const world = this.getWorld();
+			this.verbose = getStepperOption(this, "CONSOLE_MONITOR_VERBOSE", world) === "true";
+			this.showLogEvents = getStepperOption(this, "CONSOLE_MONITOR_LOGS", world) === "true";
+			this.showLifecycleEvents = getStepperOption(this, "CONSOLE_MONITOR_LIFECYCLE", world) === "true";
+			this.showProducts = getStepperOption(this, "CONSOLE_MONITOR_PRODUCTS", world) === "true";
+			this.minLevel = world.options.LOG_LEVEL;
 			this.lastShown = this.getWorld().clock.now();
 			this.readQuiet();
 		},

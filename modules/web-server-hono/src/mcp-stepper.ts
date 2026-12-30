@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import { AStepper, type IHasCycles, type IHasOptions } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -30,8 +31,8 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 	readonly name = constructorName(this);
 
 	options = {
-		MCP_PATH: { desc: "Path for MCP endpoint", default: MCP_PATH, parse: stringOrError },
-		PORT: { desc: "Port the MCP endpoint listens on. Unset, it shares the web server's port", port: {}, parse: stringOrError },
+		MCP_PATH: { base: OPTION_CATEGORY.hosts, desc: "Path for MCP endpoint", default: MCP_PATH, parse: stringOrError },
+		PORT: { base: OPTION_CATEGORY.hosts, desc: "Port the MCP endpoint listens on. Unset, it shares the web server's port", port: {}, parse: stringOrError },
 	};
 
 	cycles = {
@@ -62,7 +63,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
 		this.steppers = steppers;
-		this.path = getStepperOption(this, "MCP_PATH", world.moduleOptions);
+		this.path = getStepperOption(this, "MCP_PATH", world);
 	}
 
 	/** Actuality's registry, which actuality attaches this transport to before any feature starts. */
@@ -88,11 +89,11 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 
 	/** The port the endpoint listens on: its own PORT, else the web server's port, which the web server's options state. */
 	private port(): number {
-		const { moduleOptions } = this.getWorld();
-		const own = getStepperOption(this, "PORT", moduleOptions);
+		const world = this.getWorld();
+		const own = getStepperOption(this, "PORT", world);
 		// X-DECISION: where neither PORT is set, the endpoint shares the web server's declared default port rather than a port of its
 		// own, so one declared default states the port both serve.
-		return own === undefined ? statedPort(moduleOptions) : Number(own);
+		return own === undefined ? statedPort(world.moduleOptions) : Number(own);
 	}
 
 	private async serve() {

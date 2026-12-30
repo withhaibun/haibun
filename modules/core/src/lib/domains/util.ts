@@ -4,9 +4,9 @@ import * as z from "zod";
 import { fromJsonText } from "./json-text.js";
 import { itemAt } from "./item-at.js";
 import type { TSpecl } from "../actuality/domains/actuality.js";
-import type { TWorld, TRuntime, TModuleOptions } from "../actuality/domains/world.js";
+import type { TWorld, TRuntime, TModuleOptions, TProtoOptions } from "../actuality/domains/world.js";
 import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, VERDICT, type THypermediaProducts, type TVerdict } from "./protocol.js";
-import { IHasOptions, AStepper, CStepper, TFeatureStep, type TStepperOptions } from "../steps/domains/stepper.js";
+import { IHasOptions, AStepper, CStepper, TFeatureStep, baseReadOf, type TStepperOptions } from "../steps/domains/stepper.js";
 import { TArtifactEvent, type TContractRefusal, type TJsonArtifact, type TStatedRefusal } from "./protocol.js";
 import type { TRemedy } from "../transport/domains/rpc-wire.js";
 
@@ -180,17 +180,13 @@ export function getStepperOptionValue(key: string, value: string, csteppers: CSt
 	}
 }
 
-export function verifyRequiredOptions(steppers: CStepper[], options: TModuleOptions) {
-	const requiredMissing: string[] = [];
-	for (const Stepper of steppers) {
+/** Throws where a required option of `steppers` has no value: it isn't set, and its base option states none for it. */
+export function verifyRequiredOptions(steppers: CStepper[], options: TProtoOptions) {
+	const requiredMissing = steppers.flatMap((Stepper) => {
 		const stepper = new Stepper();
-		const ao = stepper as IHasOptions;
-
-		for (const [option, { required, altSource }] of ao.options === undefined ? [] : Object.entries(ao.options)) {
-			const optionName = getStepperOptionName(stepper, option);
-			if (required && !options[optionName] && !(altSource && options[getStepperOptionName(stepper, altSource)])) requiredMissing.push(optionName);
-		}
-	}
+		const declared = (stepper as IHasOptions).options ?? {};
+		return Object.entries(declared).flatMap(([name, { required }]) => (required === true && !optionValue(stepper, name, options) ? [getStepperOptionName(stepper, name)] : []));
+	});
 	if (requiredMissing.length) {
 		throw Error(`the required options ${requiredMissing.join(", ")} aren't set. Set each one in the config or as an environment variable.`);
 	}
@@ -224,39 +220,32 @@ export const inheritedOptionNames = (steppers: readonly AStepper[]): string[] =>
  *  required, else possibly absent. */
 export type TOptionRead<D> = D extends { default: string } | { required: true } ? string : string | undefined;
 
-/** The value set for a stepper's option, else the `default` its declaration states, else undefined. */
-function optionValue(stepper: AStepper, name: string, moduleOptions: TModuleOptions): string | undefined {
+/** The value set for a stepper's option, else the value its base option states for it, else the `default` its declaration states, else undefined. */
+function optionValue(stepper: AStepper, name: string, { options, moduleOptions }: TProtoOptions): string | undefined {
 	const set: string | undefined = moduleOptions[getStepperOptionName(stepper, name)];
-	return set === undefined ? (stepper as IHasOptions).options?.[name]?.default : set;
+	if (set !== undefined) return set;
+	const declared = (stepper as IHasOptions).options?.[name];
+	if (declared === undefined) return undefined;
+	const ofBase = baseReadOf(declared)?.read(options);
+	return ofBase === undefined ? declared.default : ofBase;
 }
 
-/** Returns the value set for the option `name` of `stepper`, else the `default` the option declares. Its type states the value as
- *  present where the option declares a `default` or is required, so a caller doesn't state a fallback of its own. The options are
- *  inferred from the stepper's `options`, which keeps them as declared where the stepper is `this`. */
-export function getStepperOption<O extends TStepperOptions, N extends keyof O & string>(
-	stepper: AStepper & { options: O },
-	name: N,
-	moduleOptions: TModuleOptions,
-): TOptionRead<O[N]> {
-	return optionValue(stepper, name, moduleOptions) as TOptionRead<O[N]>;
+/** The one read of a stepper's option: the value set for the option `name` of `stepper`, else the value its base option states for it, else the `default` the option declares. `world`
+ *  is the world, or its base options and module options. The type states the value as present where the option declares a `default` or is required, so a caller doesn't state a fallback
+ *  of its own. The options are inferred from the stepper's `options`, which keeps them as declared where the stepper is `this`. */
+export function getStepperOption<O extends TStepperOptions, N extends keyof O & string>(stepper: AStepper & { options: O }, name: N, world: TProtoOptions): TOptionRead<O[N]> {
+	return optionValue(stepper, name, world) as TOptionRead<O[N]>;
 }
 
-export function findStepperFromOption<Type>(steppers: AStepper[], stepper: AStepper, moduleOptions: TModuleOptions, ...optionNames: string[]): Type {
-	const val = optionNames.reduce<string | undefined>((v, n) => {
-		const r = optionValue(stepper, n, moduleOptions);
-		return v || r;
-	}, undefined);
-
-	if (!val) {
-		throw Error(stepperOptionNotFoundError(stepper, optionNames, moduleOptions));
-	}
+/** Returns the loaded stepper that the option `name` of `stepper` names, as `getStepperOption` reads it. Throws where the option has no value or names a stepper that isn't loaded. */
+export function findStepperFromOption<Type>(steppers: AStepper[], stepper: AStepper, world: TProtoOptions, name: string): Type {
+	const val = optionValue(stepper, name, world);
+	if (!val) throw Error(stepperOptionNotFoundError(stepper, name, world.moduleOptions));
 	return findStepper(steppers, val);
 }
 
-export function stepperOptionNotFoundError(stepper: AStepper, optionNames: string[], moduleOptions: TModuleOptions): string {
-	return `option ${optionNames.map((o) => getStepperOptionName(stepper, o)).join(" or ")} isn't set in the ${constructorName(
-		stepper,
-	)} options ${JSON.stringify(Object.keys(moduleOptions).filter((k) => k.startsWith(getPre(stepper))))}`;
+export function stepperOptionNotFoundError(stepper: AStepper, name: string, moduleOptions: TModuleOptions): string {
+	return `option ${getStepperOptionName(stepper, name)} isn't set in the ${constructorName(stepper)} options ${JSON.stringify(Object.keys(moduleOptions).filter((k) => k.startsWith(getPre(stepper))))}`;
 }
 
 /** The refusal of a stepper lookup whose options aren't set, where the loaded steppers include no stepper of `kind`. */
@@ -268,39 +257,22 @@ export const multipleKindRefusal = (kind: string, stepperNames: string[], option
 	`Multiple steppers of kind ${kind} found: ${stepperNames.join(", ")}. Please specify which one to use via ${optionName}`;
 
 /**
- * Returns the stepper that the first set option of `optionNames` names.
- * Where the options aren't set, returns the one stepper whose kind equals the first option name.
- * Throws where the options aren't set and the loaded steppers include several steppers of that kind or don't include one.
- * Throws where the set option names a stepper that isn't loaded.
+ * Returns the stepper that the option `kind` of `stepper` names, as `getStepperOption` reads it, and where it has no value, the one loaded stepper of that kind.
+ * Throws where it has no value and the loaded steppers include several steppers of that kind or don't include one, and where it names a stepper that isn't loaded.
  */
-export function findStepperFromOptionOrKind<Type>(steppers: AStepper[], stepper: AStepper, moduleOptions: TModuleOptions, ...optionNames: [string, ...string[]]): Type {
-	const val = optionNames.reduce<string | undefined>((v, n) => {
-		const r = optionValue(stepper, n, moduleOptions);
-		return v || r;
-	}, undefined);
-
-	if (val) {
-		return findStepper(steppers, val);
-	}
-
-	// The options aren't set, so this selects the one stepper whose kind equals the first option name.
-	const kind = optionNames[0];
+export function findStepperFromOptionOrKind<Type>(steppers: AStepper[], stepper: AStepper, world: TProtoOptions, kind: string): Type {
+	const val = optionValue(stepper, kind, world);
+	if (val) return findStepper(steppers, val);
 	const matchingSteppers = steppers.filter((s) => s.kind === kind);
-
-	if (matchingSteppers.length === 0) {
-		throw Error(kindNotLoadedRefusal(stepperOptionNotFoundError(stepper, optionNames, moduleOptions), kind));
-	}
-
-	if (matchingSteppers.length > 1) {
+	if (matchingSteppers.length === 0) throw Error(kindNotLoadedRefusal(stepperOptionNotFoundError(stepper, kind, world.moduleOptions), kind));
+	if (matchingSteppers.length > 1)
 		throw Error(
 			multipleKindRefusal(
 				kind,
 				matchingSteppers.map((s) => constructorName(s)),
-				getStepperOptionName(stepper, optionNames[0]),
+				getStepperOptionName(stepper, kind),
 			),
 		);
-	}
-
 	return matchingSteppers[0] as Type;
 }
 

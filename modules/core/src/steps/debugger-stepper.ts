@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "../lib/domains/base-options.js";
 import { constructorName } from "../lib/domains/constructor-name.js";
 import { AStepper, IHasCycles, IHasOptions, IStepperCycles, TBeforeStep, TAfterStep, TAfterStepResult, TFeatureStep, declareSteps } from "../lib/steps/domains/stepper.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
@@ -50,12 +51,12 @@ export class DebuggerStepper extends AStepper implements IHasCycles, IHasOptions
 	prompting = false;
 	pendingDebugResult: TAfterStepResult | undefined;
 
-	options = { DEBUG_STEPPERS: { desc: "Comma-separated list of steppers to debug", parse: stringOrError } };
+	options = { DEBUG_STEPPERS: { base: OPTION_CATEGORY.run, desc: "Comma-separated list of steppers to debug", parse: stringOrError } };
 
 	setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		this.steppers = steppers;
 		this.world = world;
-		const debugSteppersStart = getStepperOption(this, "DEBUG_STEPPERS", world.moduleOptions);
+		const debugSteppersStart = getStepperOption(this, "DEBUG_STEPPERS", world);
 		if (debugSteppersStart) {
 			for (const stepper of debugSteppersStart.split(",").map((name) => name.trim())) {
 				if (!this.steppers.some((s) => constructorName(s) === stepper)) {

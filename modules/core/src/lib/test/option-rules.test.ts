@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "../domains/base-options.js";
 import * as ts from "../adapters/typescript-source.js";
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps } from "../steps/domains/stepper.js";
@@ -10,9 +11,11 @@ import {
 	INTERNAL_OPTION,
 	OPERATOR_OPTION,
 	OPTION_FALLBACK,
+	OPTION_READ_BY_NAME,
 	optionCount,
 	optionDeclarationFindings,
 	optionFallbackFindings,
+	optionReadsByName,
 	SECRET_REFUSED_IN_CLEAR,
 	SECRETS_UNDECLARED,
 } from "./option-rules.js";
@@ -69,11 +72,16 @@ describe("a stepper option's declaration", () => {
 		description = "Options that state a default in their declarations and their descriptions.";
 		steps = declareSteps({});
 		options = {
-			PORT: { desc: "The port it listens on", default: "8123", parse: stringOrError },
-			REFUSED: { desc: "A number", default: "many", parse: (input: string) => (Number.isInteger(Number(input)) ? { result: input } : { parseError: `${input} isn't a number` }) },
-			RESTATED: { desc: "The path (default: /mcp)", default: "/mcp", parse: stringOrError },
-			UNDECLARED: { desc: "The host (default 127.0.0.1)", parse: stringOrError },
-			ABSENT: { desc: "The origin of an embedding page. Unset, only this site frames the page", parse: stringOrError },
+			PORT: { base: OPTION_CATEGORY.run, desc: "The port it listens on", default: "8123", parse: stringOrError },
+			REFUSED: {
+				base: OPTION_CATEGORY.run,
+				desc: "A number",
+				default: "many",
+				parse: (input: string) => (Number.isInteger(Number(input)) ? { result: input } : { parseError: `${input} isn't a number` }),
+			},
+			RESTATED: { base: OPTION_CATEGORY.run, desc: "The path (default: /mcp)", default: "/mcp", parse: stringOrError },
+			UNDECLARED: { base: OPTION_CATEGORY.run, desc: "The host (default 127.0.0.1)", parse: stringOrError },
+			ABSENT: { base: OPTION_CATEGORY.run, desc: "The origin of an embedding page. Unset, only this site frames the page", parse: stringOrError },
 		};
 	}
 
@@ -87,12 +95,12 @@ describe("a stepper option's declaration", () => {
 			description = "Options that hold a credential.";
 			steps = declareSteps({});
 			options = {
-				APP_PASSWORD: { desc: "What the app signs in with", parse: stringOrError },
-				KEY: { desc: "The API key of the service", parse: stringOrError },
-				STORE: { desc: "The connection string of the database", parse: stringOrError },
-				DECLARED: { desc: "The secret shared with a proxy", parse: stringOrError, secrets: wholeValue },
-				REPEATED: { desc: "The secret shared with a proxy", parse: (input: string) => ({ parseError: `"${input}" isn't one` }), secrets: wholeValue },
-				MAX_TOKENS: { desc: "The most tokens of a response", parse: stringOrError },
+				APP_PASSWORD: { base: OPTION_CATEGORY.run, desc: "What the app signs in with", parse: stringOrError },
+				KEY: { base: OPTION_CATEGORY.run, desc: "The API key of the service", parse: stringOrError },
+				STORE: { base: OPTION_CATEGORY.run, desc: "The connection string of the database", parse: stringOrError },
+				DECLARED: { base: OPTION_CATEGORY.run, desc: "The secret shared with a proxy", parse: stringOrError, secrets: wholeValue },
+				REPEATED: { base: OPTION_CATEGORY.run, desc: "The secret shared with a proxy", parse: (input: string) => ({ parseError: `"${input}" isn't one` }), secrets: wholeValue },
+				MAX_TOKENS: { base: OPTION_CATEGORY.run, desc: "The most tokens of a response", parse: stringOrError },
 			};
 		}
 		const found = optionDeclarationFindings([{ file: FILE, stepper: new Credentials() }]).map(({ finding }) => finding);
@@ -103,9 +111,19 @@ describe("a stepper option's declaration", () => {
 describe("the count of declared options", () => {
 	it("holds each option once, an internal option apart from one an operator sets", () => {
 		const declared = [
-			{ desc: "A port", parse: stringOrError },
-			{ desc: "What a supervisor passed", parse: stringOrError, internal: true },
+			{ base: OPTION_CATEGORY.run, desc: "A port", parse: stringOrError },
+			{ base: OPTION_CATEGORY.run, desc: "What a supervisor passed", parse: stringOrError, internal: true },
 		];
 		expect(optionCount(declared).map(({ finding }) => finding)).toEqual([OPERATOR_OPTION, INTERNAL_OPTION]);
+	});
+});
+
+describe("a read of a module option by its name", () => {
+	const READER = "reader.ts";
+	const sources = (file: string) =>
+		new Map([[file, ts.parseSource(file, "export const port = (world: W) => world.moduleOptions[PORT_OPTION];\nexport const all = (moduleOptions: M) => moduleOptions;")]]);
+	it("is refused outside the files that hold the one read, and a holder that passes the options on isn't a read", () => {
+		expect(optionReadsByName(sources(FILE), [READER])).toEqual([{ file: FILE, finding: OPTION_READ_BY_NAME, line: 1 }]);
+		expect(optionReadsByName(sources(READER), [READER])).toEqual([]);
 	});
 });

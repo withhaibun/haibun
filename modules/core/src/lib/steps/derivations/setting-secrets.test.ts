@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { TStepperOptions } from "../domains/stepper.js";
+import type { TDeclaredOptions } from "../domains/stepper.js";
 import { isSecretUndeclared, OBSCURED_VALUE, wholeValue } from "../domains/secrets.js";
 import { MODULE_OPTION_PREFIX } from "../../domains/protocol.js";
 import { obscuredSetting, settingSecrets } from "./setting-secrets.js";
 
 const parse = (result: string) => ({ result });
 const [KEY, SIGN_IN, STORE] = ["KEY", "SIGN_IN", "STORE"].map((name) => `${MODULE_OPTION_PREFIX}SAMPLE_${name}`) as [string, string, string];
-const OPTIONS: TStepperOptions = {
+const OPTIONS: TDeclaredOptions = {
 	[KEY]: { desc: "a key", parse, secrets: wholeValue },
 	[SIGN_IN]: { desc: "a user and a password", parse, secrets: (value) => ["", "a text of another value", ...value.split(":").slice(1)] },
 	[STORE]: { desc: "a directory", parse },
@@ -20,7 +20,7 @@ describe("the secrets a run's settings hold", () => {
 	});
 
 	it("are by its name those of a setting that no option declares, where a declared setting of such a name states what it holds", () => {
-		const declared: TStepperOptions = { HAIBUN_SITE_KEY: { desc: "the site's name", parse } };
+		const declared: TDeclaredOptions = { HAIBUN_SITE_KEY: { desc: "the site's name", parse } };
 		expect(settingSecrets(declared, { HAIBUN_SITE_KEY: "harbour", ENCRYPTION_KEY: "amber", OPENAI_KEY: "basalt" })).toEqual(["amber", "basalt"]);
 	});
 

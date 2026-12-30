@@ -10,6 +10,7 @@
  * These tests cover RunTail, runEnvironment, a run's recorded outcome, a run to its end, the steps against a held run, and a launch against a child that
  * writes events, which ends where the child stops before it serves. The feature tests fork a real cli.
  */
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { callerAt, CALLER_KIND, RUN_AUTHORITY, runAsInstance, runAuthorizedWith, runBefore, runInCall, runReadingHostFields } from "@haibun/core/lib/domains/capability-context.js";
 import { tmpdir } from "node:os";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
@@ -49,7 +50,7 @@ import {
 } from "./domains/run.js";
 import { withoutLimit } from "@haibun/core/lib/steps/derivations/event-wait.js";
 import { notHaibunHostSaid } from "@haibun/core/lib/adapters/port-occupant.js";
-import { inheritedBaseOptionNames } from "./domains/base-options.js";
+import { inheritedBaseOptionNames } from "@haibun/core/lib/domains/base-options.js";
 import { recordedOutcome } from "./pipelines/run-conditions.js";
 import { launchReadOf, OPTIONS_END, runCommandOf, runStartOf, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
 import { RunRecording } from "./pipelines/run-records.js";
@@ -63,7 +64,7 @@ import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import nodeFS from "node:fs";
 import path from "node:path";
 import { ConfigReader } from "./pipelines/specl.js";
-import { processBaseEnvToOptionsAndErrors } from "./domains/base-options.js";
+import { processBaseEnvToOptionsAndErrors } from "@haibun/core/lib/domains/base-options.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { verificationOf, type TVerification } from "./adapters/actualities.js";
 import { asStated, RECORDED_CALL, recordRun, recordRunIn, type TFeatureRun } from "./test/recorded-runs.js";
@@ -1411,7 +1412,7 @@ describe("provisioning a peer space", () => {
 	it("writes the option a template's stepper declares for the space's quorum", async () => {
 		const { spacesDir, space, provision } = supervising(8464);
 		class QuorumStepper extends InstanceStepper {
-			options = { ...new InstanceStepper().options, QUORUM: { desc: "a quorum", default: "1", parse: (input: string) => ({ result: input }) } };
+			options = { ...new InstanceStepper().options, QUORUM: { base: OPTION_CATEGORY.run, desc: "a quorum", default: "1", parse: (input: string) => ({ result: input }) } };
 		}
 		vi.spyOn(supervisorPorts, "steppers").mockResolvedValue([QuorumStepper]);
 		await provision(ofTwo(space));

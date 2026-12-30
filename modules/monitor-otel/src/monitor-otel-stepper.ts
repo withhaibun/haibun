@@ -8,6 +8,7 @@
  * option states may read, by core's rule of what a reader reads.
  */
 
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { AStepper, IHasCycles, IHasOptions, StepperKinds, IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { isNestedEvent, STATUS, type TBlipEvent, THaibunEvent, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
@@ -62,9 +63,10 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 	protected providers: typeof otelProviders = otelProviders;
 
 	options = {
-		[OTEL_ENDPOINT]: { desc: "OpenTelemetry OTLP endpoint", default: OTLP_ENDPOINT, parse: stringOrError },
-		SERVICE_NAME: { desc: "Service name for traces and logs", default: SERVICE_NAME, parse: stringOrError },
+		[OTEL_ENDPOINT]: { base: OPTION_CATEGORY.endpoints, desc: "OpenTelemetry OTLP endpoint", default: OTLP_ENDPOINT, parse: stringOrError },
+		SERVICE_NAME: { base: OPTION_CATEGORY.endpoints, desc: "Service name for traces and logs", default: SERVICE_NAME, parse: stringOrError },
 		[EXPORTED_LEVEL]: {
+			base: OPTION_CATEGORY.endpoints,
 			desc: `The broadest access level of the events sent to the endpoint: ${Access.private} for every event, which a feature's own events are, ${Access.opened} for opened and public events, or ${Access.public} for public events alone`,
 			required: true,
 			parse: accessLevelOrError,
@@ -75,10 +77,10 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 		if (this.tracerProvider) return;
 
 		const world = this.getWorld();
-		const endpoint = getStepperOption(this, OTEL_ENDPOINT, world.moduleOptions);
-		const serviceName = getStepperOption(this, "SERVICE_NAME", world.moduleOptions);
+		const endpoint = getStepperOption(this, OTEL_ENDPOINT, world);
+		const serviceName = getStepperOption(this, "SERVICE_NAME", world);
 
-		this.initializeOtel(endpoint, serviceName, AccessLevelSchema.parse(getStepperOption(this, EXPORTED_LEVEL, world.moduleOptions)));
+		this.initializeOtel(endpoint, serviceName, AccessLevelSchema.parse(getStepperOption(this, EXPORTED_LEVEL, world)));
 	}
 
 	private initializeOtel(endpoint: string, serviceName: string, ceiling: AccessLevel) {

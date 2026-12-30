@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "../lib/domains/base-options.js";
 import * as z from "zod";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { QUALIFIER, qualifierPattern } from "../lib/domains/qualifiers.js";
@@ -141,6 +142,7 @@ class Haibun extends AStepper implements IHasCycles {
 	steppers: AStepper[] = [];
 	options = {
 		SOURCE_BASES: {
+			base: OPTION_CATEGORY.hosts,
 			desc: 'The base IRI of the repository of each package whose steps a step definition links, by a prefix of the package\'s name, as JSON, such as {"@haibun/": "https://github.com/withhaibun/haibun/blob/main/"}. Unset, a step\'s source link is the address where this instance serves the file',
 			parse: (input: string) => {
 				const parsed = SourceBasesTextSchema.safeParse(input);
@@ -148,6 +150,7 @@ class Haibun extends AStepper implements IHasCycles {
 			},
 		},
 		[SOURCES_LEVEL]: {
+			base: OPTION_CATEGORY.run,
 			desc: `The access level of the source files the instance serves, those its declarations name and the features, modules, documents and rule sets git lists: ${Access.public} where its checkouts are public, so a page without a key opens them`,
 			default: Access.private,
 			parse: accessLevelOrError,
@@ -196,7 +199,7 @@ class Haibun extends AStepper implements IHasCycles {
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
 		this.steppers = steppers;
-		const bases = getStepperOption(this, "SOURCE_BASES", world.moduleOptions);
+		const bases = getStepperOption(this, "SOURCE_BASES", world);
 		world.runtime.declaredSources = declaredSources(steppers, bases === undefined ? {} : SourceBasesTextSchema.parse(String(bases)), world);
 	}
 	cycles: IStepperCycles = {
@@ -348,7 +351,7 @@ class Haibun extends AStepper implements IHasCycles {
 				"Returns the text of a source file this instance links: a feature, module, document or rule set that git lists in a checkout the instance was loaded from. The path is from the top of its repository, and the package is the one that holds the file, as a source link states them. The step refuses any other file, and a caller that doesn't read the level the option SOURCES_LEVEL states of the sources.",
 			contract: { products: DOMAIN_SOURCE_FILE },
 			action: ({ path, package: pkg }) => {
-				const level = AccessLevelSchema.parse(getStepperOption(this, SOURCES_LEVEL, this.getWorld().moduleOptions));
+				const level = AccessLevelSchema.parse(getStepperOption(this, SOURCES_LEVEL, this.getWorld()));
 				if (!isReadable(readableBy(accessBound(), AccessQuery.all), { level }, () => false)) return lacksActionRefused(readAction(level));
 				const source = this.getWorld().runtime.declaredSources?.read({ package: pkg, path });
 				if (source === undefined)

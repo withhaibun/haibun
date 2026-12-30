@@ -5,6 +5,7 @@
  * it ends, and the exchanges every relay holds are the members of `relayed exchanges`, which a quantifier ranges over, so a statement
  * that a value didn't cross reads every exchange that crossed.
  */
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { getStepperOption } from "@haibun/core/lib/domains/util.js";
@@ -22,7 +23,7 @@ export default class RecordingRelayStepper extends AStepper implements IHasCycle
 	description =
 		"Starts recording relays in front of the ports a feature's instances listen on. Each relay records the requests and responses that go through it, so a feature can check them from outside the instances.";
 
-	options = { [RELAYS]: { desc: `The relays a feature starts, as ${RELAYS_FORMAT}`, required: true, parse: parsedRelays } } as const;
+	options = { [RELAYS]: { base: OPTION_CATEGORY.hosts, desc: `The relays a feature starts, as ${RELAYS_FORMAT}`, required: true, parse: parsedRelays } } as const;
 
 	/** The relays the config states. */
 	private stated: TRelayed[] = [];
@@ -31,7 +32,7 @@ export default class RecordingRelayStepper extends AStepper implements IHasCycle
 
 	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		await super.setWorld(world, steppers);
-		const parsed = parsedRelays(getStepperOption(this, RELAYS, world.moduleOptions));
+		const parsed = parsedRelays(getStepperOption(this, RELAYS, world));
 		if ("parseError" in parsed) throw new Error(`${constructorName(this)}: ${parsed.parseError}`);
 		// A relay's `self` port is the web server's own, so it resolves only where the web server's stepper is loaded.
 		const selfPort = steppers.some((stepper) => constructorName(stepper) === WEB_SERVER_STEPPER) ? statedPort(world.moduleOptions) : undefined;

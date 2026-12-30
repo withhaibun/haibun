@@ -20,6 +20,7 @@
  * The environment sets the model, its endpoint and the steps it may call. Source doesn't set them. The endpoint can be a
  * self-hosted model router or a hosted API. The steps, features and defaults here don't name a model.
  */
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { forgetOutcomes } from "./pipelines/group-evidence.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import type { TInputSchema, TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
@@ -282,31 +283,37 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 
 	options = {
 		MAX_RUNS: {
+			base: OPTION_CATEGORY.run,
 			desc: "maximum test runs that one question to a model starts. A call made outside a model's turn isn't counted",
 			default: String(RUNNER_DEFAULTS.maxRuns),
 			parse: (input: string) => intOrError(input),
 		},
 		RUN_FROM: {
+			base: OPTION_CATEGORY.state,
 			desc: "working directory of a test run, where it differs from the base. Set it to the parent of a base whose config names steppers by paths relative to that parent. The base's own command line starts in that parent too",
 			parse: (input: string) => ({ result: input }),
 			keeps: keepsNothing,
 		},
 		RUN_STANDS: {
+			base: OPTION_CATEGORY.run,
 			desc: "keep a test run up after its features finish, with its port still open for askTestRun. RUN_PORT sets a test run's port whether or not it stays up, so RUN_PORT alone moves a test run off a busy port",
 			default: "false",
 			parse: (input: string) => boolOrError(input),
 		},
 		MAX_STANDING: {
+			base: OPTION_CATEGORY.run,
 			default: String(RUNNER_DEFAULTS.maxStanding),
 			desc: `maximum number of test runs standing at once for askTestRun. A standing test run keeps its port until it is stopped, so a session that starts test runs without stopping them is refused at this limit instead of taking more ports`,
 			parse: (input: string) => intOrError(input),
 		},
 		RUN_HOST_ID: {
+			base: OPTION_CATEGORY.run,
 			desc: "host id a standing test run takes. Its steps register here under that host and are called with `on host {id}, <step>`",
 			default: String(RUNNER_DEFAULTS.hostId),
 			parse: (input: string) => intOrError(input),
 		},
 		RUN_PORT: {
+			base: OPTION_CATEGORY.hosts,
 			port: {},
 			desc: "port a test run's own web server binds, so the test run doesn't bind the same default port as another process. Zero binds the ports the test run's features declare. A suite that asserts a default port requires zero",
 			default: String(RUNNER_DEFAULTS.port),
@@ -582,7 +589,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	/** Returns the option's value, which its declaration's `default` states where the environment doesn't. This function throws on an
 	 *  invalid value, so a misconfigured limit doesn't leave the agent unbounded. `zeroMeans` states what zero means where the option takes it. */
 	private cap(option: "MAX_RUNS" | "MAX_STANDING" | "RUN_PORT" | "RUN_HOST_ID", zeroMeans?: string): number {
-		const configured = getStepperOption(this, option, this.getWorld().moduleOptions);
+		const configured = getStepperOption(this, option, this.getWorld());
 		const parsed = Number(configured);
 		const floor = zeroMeans ? 0 : 1;
 		if (!Number.isInteger(parsed) || parsed < floor)
@@ -592,7 +599,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 
 	/** Whether a test run started now stands after its features finish. */
 	private runStands(): boolean {
-		return boolOrError(getStepperOption(this, "RUN_STANDS", this.getWorld().moduleOptions)).result === true;
+		return boolOrError(getStepperOption(this, "RUN_STANDS", this.getWorld())).result === true;
 	}
 
 	/** Writes the agent's Principal once per store, so each finding it writes is attributed to a record. */
@@ -615,7 +622,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		const port = this.cap("RUN_PORT", "the ports the test run's features declare");
 		const stands = this.runStands();
 		if (stands && port === 0) return { ok: false, why: STANDING_NEEDS_PORT, refusal: fieldRefusal("RUN_PORT", STANDING_NEEDS_PORT) };
-		const from = getStepperOption(this, "RUN_FROM", this.getWorld().moduleOptions) ?? where;
+		const from = getStepperOption(this, "RUN_FROM", this.getWorld()) ?? where;
 		// A standing test run takes a host id, and later calls address it by that id. A test run that ends with its features
 		// doesn't take one.
 		const hostId = stands ? this.cap("RUN_HOST_ID") : 0;

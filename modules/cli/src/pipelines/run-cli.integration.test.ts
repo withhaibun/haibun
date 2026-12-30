@@ -6,7 +6,18 @@ import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { vitest, describe, it, expect } from "vitest";
 
-import { CONTINUE_AFTER_ERROR, EVENT_TYPE, MODULE_OPTION_PREFIX, RECORDED_STATUS, STATUS, STAY, STAY_ALWAYS, STAY_FAILURE, STEP_DELAY } from "@haibun/core/lib/domains/protocol.js";
+import {
+	BASE_PREFIX,
+	CONTINUE_AFTER_ERROR,
+	EVENT_TYPE,
+	MODULE_OPTION_PREFIX,
+	RECORDED_STATUS,
+	STATUS,
+	STAY,
+	STAY_ALWAYS,
+	STAY_FAILURE,
+	STEP_DELAY,
+} from "@haibun/core/lib/domains/protocol.js";
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { recordedIn, recordRun } from "../test/recorded-runs.js";
 
@@ -14,7 +25,7 @@ const OTHER_OPTION = `${MODULE_OPTION_PREFIX}TESTSTEPSWITHOPTIONS_OTHER`;
 import { HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS, passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import TestStepsWithOptions from "@haibun/core/lib/test/TestStepsWithOptions.js";
-import { getDefaultOptions } from "@haibun/core/lib/domains/util.js";
+import { getDefaultOptions, getStepperOptionName, stringOrError } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 
 import { MODULE_OPTION_NAME_SHAPE, SpeclSchema, type TSpecl } from "@haibun/core/lib/actuality.js";
@@ -23,7 +34,7 @@ import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibu
 import * as lib from "./run-cli.js";
 import * as command from "./run-command.js";
 import { ConfigReader, extendsItselfRefusal, readsDotenv, repeatedStepperRefusal } from "./specl.js";
-import { notAnOptionRefusal, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
+import { CATEGORY_STATES, OPTION_CATEGORY, baseRead, notAnOptionRefusal, processBaseEnvToOptionsAndErrors } from "@haibun/core/lib/domains/base-options.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { lineMatchesNoStepRefusal } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { cliPorts } from "../root.js";
@@ -49,6 +60,26 @@ describe("envExample", () => {
 		expect(written).toContain("# HAIBUN_STAY=");
 		const uncommented = written.split("\n").filter((line) => line !== "" && !line.startsWith("#"));
 		expect(uncommented, "every line is a comment").toEqual([]);
+	});
+	it("lists the base options by category, each finer option under the base option it reads, and leaves out an internal option", async () => {
+		class Finer extends AStepper {
+			description = "A stepper whose options read a base option, state a category alone, and are internal.";
+			options = {
+				NAMED: { base: baseRead("STAY", (stay) => stay), desc: "what a run names", parse: stringOrError },
+				ALONE: { base: OPTION_CATEGORY.run, desc: "what no base option states", parse: stringOrError },
+				PASSED: { base: OPTION_CATEGORY.run, desc: "what a supervisor passes", internal: true, parse: stringOrError },
+			};
+			steps = declareSteps({});
+		}
+		const written = await lib.envExample({ ...getDefaultOptions(), steppers: [] }, () => Promise.resolve([Finer]));
+		const [named, alone, passed] = ["NAMED", "ALONE", "PASSED"].map((name) => getStepperOptionName(Finer, name));
+		const stay = `${BASE_PREFIX}STAY`;
+		expect(written).toContain(`# ${stay}=\n\n# what a run names\n# ${lib.readsBaseNotice(stay)}\n# ${named}=\n`);
+		expect(written.indexOf(`# --- ${OPTION_CATEGORY.hosts}: ${CATEGORY_STATES.hosts} ---`)).toBeLessThan(
+			written.indexOf(`# --- ${OPTION_CATEGORY.run}: ${CATEGORY_STATES.run} ---`),
+		);
+		expect(written.indexOf(`# ${alone}=`)).toBeGreaterThan(written.indexOf(`# ${named}=`));
+		expect(written).not.toContain(passed);
 	});
 });
 

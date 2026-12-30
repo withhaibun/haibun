@@ -1,7 +1,7 @@
 import { it, expect, describe } from "vitest";
 
-import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
-import { READ_HOST_GRAMMAR } from "@haibun/core/lib/domains/read-hosts.js";
+import { DEFAULT_DEST } from "./protocol.js";
+import { READ_HOST_GRAMMAR } from "./read-hosts.js";
 import { BaseOptions, processBaseEnvToOptionsAndErrors } from "./base-options.js";
 
 const defaultEnv = { DEST: DEFAULT_DEST };

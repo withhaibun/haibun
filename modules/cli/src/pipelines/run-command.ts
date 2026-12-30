@@ -12,7 +12,7 @@ import { BASE_PREFIX, DOTENV, READS_HOSTS, STAY, STAY_ALWAYS } from "@haibun/cor
 import { basesFrom, createSteppers, optionsByName } from "@haibun/core/lib/domains/util.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, parseRunPolicyArgs, parseRunPolicyOption, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { loadAndValidateRunPolicy } from "@haibun/core/run-policy/pipelines/policy-file.js";
-import { baseOptionsByName, processBaseEnvToOptionsAndErrors, statedHosts } from "../domains/base-options.js";
+import { baseOptionsByName, processBaseEnvToOptionsAndErrors, statedHosts } from "@haibun/core/lib/domains/base-options.js";
 import { OPTION_LIST } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";

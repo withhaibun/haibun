@@ -1,4 +1,5 @@
 // Tests that the digests a verification states of a run's settings don't tell one secret from another, wherever the shell, the .env file or the config states it.
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -14,7 +15,14 @@ import { DOTENV } from "@haibun/core/lib/domains/protocol.js";
 class SignsInStepper extends AStepper {
 	description = "Signs in to a service.";
 	steps = declareSteps({});
-	options = { SIGN_IN: { desc: "The user and the password, as user:password", parse: stringOrError, secrets: (value: string) => [value.slice(value.indexOf(":") + 1)] } };
+	options = {
+		SIGN_IN: {
+			base: OPTION_CATEGORY.run,
+			desc: "The user and the password, as user:password",
+			parse: stringOrError,
+			secrets: (value: string) => [value.slice(value.indexOf(":") + 1)],
+		},
+	};
 }
 const SIGN_IN = getStepperOptionName(SignsInStepper, "SIGN_IN");
 

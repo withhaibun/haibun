@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { AStepper, IHasCycles, IHasOptions, StepperKinds, TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { stringOrError, actionNotOK, actionOK, findStepperFromOptionOrKind, actionRefuted } from "@haibun/core/lib/domains/util.js";
@@ -17,15 +18,15 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 		"Checks the current page with axe, records the result of each rule that applies to it as an EARL assertion, and passes when the page's serious and moderate accessibility violations are within the given counts, a critical one counted as serious.";
 	cycles = { getConcerns: () => ({ domains: earlDomainDefinitions, phrases: { checkA11yRuntime: "page is accessible" } }) };
 	options = {
-		[StepperKinds.STORAGE]: { desc: "Storage for results", parse: stringOrError },
-		[StepperKinds.BROWSER]: { desc: "The stepper that holds the page to check", parse: stringOrError },
+		[StepperKinds.STORAGE]: { base: OPTION_CATEGORY.storage, desc: "Storage for results", parse: stringOrError },
+		[StepperKinds.BROWSER]: { base: OPTION_CATEGORY.run, desc: "The stepper that holds the page to check", parse: stringOrError },
 	};
 	browser?: { readPage: TReadsPage };
 	storage?: AStorage;
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		this.browser = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.BROWSER);
-		this.storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
+		this.browser = findStepperFromOptionOrKind(steppers, this, world, StepperKinds.BROWSER);
+		this.storage = findStepperFromOptionOrKind(steppers, this, world, StepperKinds.STORAGE);
 	}
 
 	steps = declareSteps(

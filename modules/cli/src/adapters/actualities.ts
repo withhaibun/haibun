@@ -42,7 +42,7 @@ import { CONFIG_JSON } from "../domains/config-file.js";
 import { sourceReachIn } from "@haibun/core/lib/adapters/source-reach.js";
 import { expandedBackgrounds } from "@haibun/core/lib/actuality/adapters/expanded-backgrounds.js";
 import type { TModuleOptions } from "@haibun/core/lib/world.js";
-import type { TSettingText } from "../domains/base-options.js";
+import type { TSettingText } from "@haibun/core/lib/domains/base-options.js";
 import { workerPool } from "@haibun/core/lib/workers/adapters/piscina-pool.js";
 import { SEQ_PATH_FIELD, StepLineSchema, stepLine } from "@haibun/core/lib/seq-path.js";
 import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";

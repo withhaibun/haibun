@@ -5,7 +5,7 @@
 import { TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { randomUUID } from "node:crypto";
 import { exitCaller, grantsOf, NET_GRANT_NOTE, PERMITTED_OUTPUT, type TGrantSources } from "../domains/permission.js";
-import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
+import { baseReadOf, type TProcessGrant, type TStepperOption } from "@haibun/core/lib/steps/domains/stepper.js";
 import path from "node:path";
 import { holdEnvironment, holdShellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
@@ -24,7 +24,15 @@ import { activeSitePrincipal, HAIBUN_SITE_KEY_ENV, resolveHostId, resolveSitePri
 import { holdModuleOptions, holdPortOffset } from "@haibun/core/lib/held-module-options.js";
 import { listedSteppers } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { getDefaultOptions, optionsByName, verifyRequiredOptions, verifyExtraOptions, errorDetail, createSteppers } from "@haibun/core/lib/domains/util.js";
-import { BaseOptions, baseOptionsByName, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
+import {
+	BaseOptions,
+	CATEGORY_STATES,
+	OPTION_CATEGORY,
+	baseOptionsByName,
+	categoryOf,
+	declaredBaseOptions,
+	processBaseEnvToOptionsAndErrors,
+} from "@haibun/core/lib/domains/base-options.js";
 import { declaredPorts, offsetPorts, opensAPort } from "../domains/listening-ports.js";
 import { actualityTag } from "@haibun/core/lib/domains/ttag.js";
 import { Runner } from "@haibun/core/lib/pipelines/runner.js";
@@ -261,7 +269,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const inherited = unreadInherited(world.options[INHERITED_OPTIONS], specl.moduleOptions, env, moduleOptions);
 		const csteppers = await pr.tryPhase("Steppers", async () => {
 			const s = await ports.steppers([...specl.steppers, ...parsed.withSteppers]);
-			verifyRequiredOptions(s, moduleOptions);
+			verifyRequiredOptions(s, { options, moduleOptions });
 			verifyExtraOptions(moduleOptions, s, inherited);
 			const declared = { ...baseOptionsByName(), ...optionsByName(createSteppers(s)) };
 			for (const settings of [env, options.envVariables ?? {}]) shared.stateSecrets(settingSecrets(declared, settings));
@@ -712,20 +720,36 @@ const RUN_WORDS_HELP: readonly THelpEntry[] = [
 	{ name: FILTER_WORD, does: "regular expressions of feature paths; ^(?!.*name) leaves out each feature whose path contains name" },
 ];
 
-/** The variables that set the options of a run of `specl`, as an env file a deployment copies: each variable with what it holds as
- *  the comment above it, and without a value, since a deployment states each value it sets. */
+/** The variables that set the options of a run of `specl`, as an env file a deployment copies: by category, each base option an operator sets, with the options of the config's
+ *  steppers that read it under it, and then the options of the category that read no base option. Each variable has what it holds as the comment above it, and no value,
+ *  since a deployment states each value it sets. An internal option, which the command line or a supervisor sets, is left out. */
 export async function envExample(specl: TSpecl, loaded: TCliPorts["steppers"]): Promise<string> {
-	const entry = (name: string, desc: string) => [...desc.split("\n").map((line) => `# ${line}`), `# ${name}=`, ""];
-	const stepped = optionsByName(createSteppers(await loaded(specl.steppers)));
-	return [
-		`# The variables that set the options of a run of this config, as \`${CLI} ${OPTION_ENV_EXAMPLE}\` writes them. Uncomment a variable to set it.`,
+	const entry = (name: string, desc: string, base?: string) => [
+		...desc.split("\n").map((line) => `# ${line}`),
+		...(base === undefined ? [] : [`# ${readsBaseNotice(base)}`]),
+		`# ${name}=`,
 		"",
-		"# --- Actuality ---",
-		...Object.entries(BaseOptions.options).flatMap(([name, { desc }]) => entry(`${BASE_PREFIX}${name}`, desc)),
-		"# --- The steppers the config lists ---",
-		...Object.entries(stepped).flatMap(([name, { desc }]) => entry(name, desc)),
-	].join("\n");
+	];
+	const operators = <O extends Pick<TStepperOption, "internal">>(options: Record<string, O>) => Object.entries(options).filter(([, { internal }]) => internal !== true);
+	const stepped = operators(optionsByName(createSteppers(await loaded(specl.steppers))));
+	const categories = Object.values(OPTION_CATEGORY).flatMap((category) => {
+		const ofCategory = stepped.filter(([, option]) => categoryOf(option) === category);
+		const bases = operators(declaredBaseOptions).filter(([, option]) => option.category === category);
+		const lines = [
+			...bases.flatMap(([base, { desc }]) => [
+				...entry(`${BASE_PREFIX}${base}`, desc),
+				...ofCategory.flatMap(([name, option]) => (baseReadOf(option)?.option === base ? entry(name, option.desc, `${BASE_PREFIX}${base}`) : [])),
+			]),
+			...ofCategory.flatMap(([name, option]) => (baseReadOf(option) === undefined ? entry(name, option.desc) : [])),
+		];
+		return lines.length === 0 ? [] : [`# --- ${category}: ${CATEGORY_STATES[category]} ---`, "", ...lines];
+	});
+	return [`# The variables that set the options of a run of this config, as \`${CLI} ${OPTION_ENV_EXAMPLE}\` writes them. Uncomment a variable to set it.`, "", ...categories].join(
+		"\n",
+	);
 }
+/** What an env file states of an option that reads the base option `base` where it isn't set. */
+export const readsBaseNotice = (base: string): string => `Unset, it is read from ${base}.`;
 
 export async function usage(specl: TSpecl, loaded: TCliPorts["steppers"], message?: string) {
 	const a = optionsByName(createSteppers(await loaded(specl.steppers)));

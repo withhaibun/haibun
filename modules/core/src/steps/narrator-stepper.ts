@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "../lib/domains/base-options.js";
 import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 import { resolve } from "path";
 
@@ -54,17 +55,20 @@ class Narrator extends AStepper implements IHasOptions, IHasCycles {
 	speech = hostSpeech(undefined);
 	options = {
 		[SPEECH_DIR_OPTION]: {
+			base: OPTION_CATEGORY.state,
 			desc: "The folder that holds the speech model and its package, as `npx -p @haibun/utils fetch-speech <folder>` fills it. A narration reads both from it and fetches neither",
 			parse: stringOrError,
 			keeps: keepsNothing,
 			required: false,
 		},
 		CAPTURE_START: {
+			base: OPTION_CATEGORY.run,
 			desc: 'The command that starts screen capture, a JSON array of its executable and arguments, such as ["/app/capture-start.sh"]',
 			parse: commandOrError,
 			required: false,
 		},
 		CAPTURE_STOP: {
+			base: OPTION_CATEGORY.run,
 			desc: 'The command that stops screen capture, a JSON array of its executable and arguments, such as ["/app/capture-stop.sh"]',
 			parse: commandOrError,
 			required: false,
@@ -78,9 +82,9 @@ class Narrator extends AStepper implements IHasOptions, IHasCycles {
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		this.speech = hostSpeech(getStepperOption(this, SPEECH_DIR_OPTION, world.moduleOptions));
-		this.captureStart = getStepperOption(this, "CAPTURE_START", world.moduleOptions) as TCommand | undefined;
-		this.captureStop = getStepperOption(this, "CAPTURE_STOP", world.moduleOptions) as TCommand | undefined;
+		this.speech = hostSpeech(getStepperOption(this, SPEECH_DIR_OPTION, world));
+		this.captureStart = getStepperOption(this, "CAPTURE_START", world) as TCommand | undefined;
+		this.captureStop = getStepperOption(this, "CAPTURE_STOP", world) as TCommand | undefined;
 	}
 
 	private async rememberAndSay(key: string, value: string, featureStep: TFeatureStep) {

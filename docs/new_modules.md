@@ -29,6 +29,7 @@ The source file looks like this:
 
 ```typescript
 import { AStepper, declareSteps, type IHasOptions } from '@haibun/core/lib/astepper.js';
+import { OPTION_CATEGORY } from '@haibun/core/lib/domains/base-options.js';
 import { OK } from '@haibun/core/lib/domains/protocol.js';
 import { DOMAIN_FILE_PATH } from '@haibun/core/lib/domains.js';
 import type { TWorld } from '@haibun/core/lib/world.js';
@@ -41,6 +42,7 @@ export default class FilesExist extends AStepper implements IHasOptions {
 	description = 'Checks whether files exist in a storage.';
 	options = {
 		[STORAGE]: {
+			base: OPTION_CATEGORY.storage,
 			required: true,
 			desc: 'Storage for file tests',
 			parse: (input: string) => stringOrError(input),
@@ -49,7 +51,7 @@ export default class FilesExist extends AStepper implements IHasOptions {
 	storage?: AStorage;
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		this.storage = findStepperFromOption(steppers, this, this.getWorld().moduleOptions, STORAGE);
+		this.storage = findStepperFromOption(steppers, this, this.getWorld(), STORAGE);
 	}
 	steps = declareSteps({
 		fileExists: {
@@ -65,6 +67,8 @@ export default class FilesExist extends AStepper implements IHasOptions {
 	});
 }
 ```
+
+Each option states its `base`: what it reads where it isn't set. A base option is one of the few options that start an instance, declared once in core's [base-options.ts](../modules/core/src/lib/domains/base-options.ts) with its category, and the categories (`OPTION_CATEGORY`) are a closed list. An option whose value a base option states reads it with `baseRead`, as `base: baseRead("KEY", (key) => key)`, and an option that no base option states a value for names its category alone, as above. `getStepperOption` is the one read of an option: it returns the set value, else the base option's, else the option's `default`, and `findStepperFromOption` finds the stepper that value names. An option without a `base` doesn't compile. A limit, a time limit or a value only a test changes is a constant of the code and not an option.
 
 A stepper declares its steps through `declareSteps` from core's [stepper.ts](../modules/core/src/lib/steps/domains/stepper.ts). It reads each step's pattern as its literal type and types the arguments the step's action receives from the pattern's placeholders, so `what` above is a string. A placeholder inside an optional group, such as `( as {name})?`, is an optional argument, since a line may leave the group out. A step receives only the arguments its pattern declares, and a call that states another is refused. A repository rule refuses a `steps` property set from an object literal or checked with `satisfies TStepperSteps`.
 

@@ -4,6 +4,7 @@
  * The shu frontend receives events via SSE for live updates and fetches history via RPC.
  * At endFeature, writes a standalone HTML file with embedded events, quads, and concerns.
  */
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { SHU_STEPPER } from "./domains/stepper-names.js";
 import { WEB_SERVER_STEPPER } from "@haibun/web-server-hono/domains/web-server.js";
 import { CLIENT_LOG_ACTION, RECORD_BLIPS_ACTION, RECORD_BLIPS_READS_AT } from "./page/domains/page-calls.js";
@@ -126,8 +127,9 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	cyclesWhen = { startFeature: CycleWhen.LAST, endFeature: CycleWhen.LAST - 1 };
 
 	options = {
-		[StepperKinds.STORAGE]: { desc: "Storage for standalone HTML output", parse: stringOrError },
+		[StepperKinds.STORAGE]: { base: OPTION_CATEGORY.storage, desc: "Storage for standalone HTML output", parse: stringOrError },
 		PORT: {
+			base: OPTION_CATEGORY.hosts,
 			desc: `The port the monitor serves the shu views of actuality on, at ${MONITOR_PATH}, apart from any server a feature starts. Unset, the monitor doesn't serve them`,
 			parse: intOrError,
 			port: {},
@@ -145,9 +147,9 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		await super.setWorld(world, steppers);
 		this.steppers = steppers;
-		this.storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
+		this.storage = findStepperFromOptionOrKind(steppers, this, world, StepperKinds.STORAGE);
 		// The monitor's server serves RPC calls to actuality's steps where the option names its port.
-		this.servesStepCalls = getStepperOption(this, "PORT", world.moduleOptions) !== undefined;
+		this.servesStepCalls = getStepperOption(this, "PORT", world) !== undefined;
 	}
 
 	/** Serve the shu views of actuality on the monitor's own port, on a server of the instance's that lasts the whole of
@@ -181,7 +183,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			],
 		}),
 		startActuality: async () => {
-			const port = getStepperOption(this, "PORT", this.getWorld().moduleOptions);
+			const port = getStepperOption(this, "PORT", this.getWorld());
 			if (port) await this.serveMonitor(Number(port));
 		},
 		startFeature: () => {

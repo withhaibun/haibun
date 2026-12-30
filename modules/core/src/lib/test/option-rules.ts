@@ -24,6 +24,7 @@ export const DEFAULT_REFUSED = "declares a `default` that its own parse refuses"
 export const DEFAULT_RESTATED = "restates its `default` in its description";
 export const DEFAULT_UNDECLARED = "states a default in its description, which its declaration's `default` states";
 export const SECRETS_UNDECLARED = "names a credential and doesn't declare the `secrets` its value holds";
+export const OPTION_READ_BY_NAME = "reads a module option by its name in the environment, which getStepperOption alone reads";
 export const OPERATOR_OPTION = "declares an option an operator sets";
 export const INTERNAL_OPTION = "declares an internal option";
 /** The file a repository's counts of declared options are recorded under: the repository itself. */
@@ -177,3 +178,23 @@ export function optionDeclarationFindings(steppers: readonly { file: string; ste
 /** One finding for each declared option, by whether an operator sets it, so the counts of declared options only fall: a change that adds an option removes one it replaces. */
 export const optionCount = (options: readonly Pick<TStepperOption, "internal" | "desc">[]): TFound[] =>
 	options.map(({ internal }) => ({ file: REPOSITORY_FILE, finding: internal === true ? INTERNAL_OPTION : OPERATOR_OPTION }));
+
+/** The object that holds the module options, by the name every holder gives it. */
+const MODULE_OPTIONS = "moduleOptions";
+/** A test file, whose fixtures state module options by name. */
+const TEST_FILE = /\.test\.ts$|\/test\//;
+const namesModuleOptions = (node: ts.Expression): boolean =>
+	(ts.isIdentifier(node) && node.text === MODULE_OPTIONS) || (ts.isPropertyAccessExpression(node) && node.name.text === MODULE_OPTIONS);
+
+/** Each place outside `readers` and the tests where a source file reads or writes a module option by its name in the environment. The one read, `getStepperOption`, returns an
+ *  option's set value, else its base option's, else its default, so a read beside it would return another value for the same option. */
+export function optionReadsByName(sources: TSources, readers: readonly string[]): TFound[] {
+	const allowed = new Set(readers);
+	return [...sources].flatMap(([file, source]) =>
+		allowed.has(file) || TEST_FILE.test(file)
+			? []
+			: nodesOf(source).flatMap((node) =>
+					ts.isElementAccessExpression(node) && namesModuleOptions(node.expression) ? [{ file, finding: OPTION_READ_BY_NAME, line: lineOf(node) }] : [],
+				),
+	);
+}

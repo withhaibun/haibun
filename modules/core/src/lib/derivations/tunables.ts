@@ -1,6 +1,6 @@
 import type { AStepper } from "../steps/domains/stepper.js";
 import { constructorName } from "../domains/constructor-name.js";
-import type { TStepperOption } from "../steps/domains/stepper.js";
+import type { TOptionDeclaration } from "../steps/domains/stepper.js";
 
 /**
  * A declarative bound on a tunable option. The four kinds state only simple
@@ -23,14 +23,14 @@ type TTunableRateLimit = {
 };
 
 /**
- * One tunable option declaration. It extends TStepperOption (desc, parse and
+ * One tunable option declaration. It extends TOptionDeclaration (desc, parse and
  * the rest) with range bounds, an optional rate limit and an optional
  * capability gate.
  *
  * `requiresCapability` names the capability that a change to the option
  * requires. This module doesn't derive one where it is omitted.
  */
-export type TTunableOption = TStepperOption & { range: TTunableRange; rateLimit?: TTunableRateLimit; requiresCapability?: string };
+export type TTunableOption = TOptionDeclaration & { range: TTunableRange; rateLimit?: TTunableRateLimit; requiresCapability?: string };
 
 /**
  * The discovery contract for tunable options. A caller may propose a change

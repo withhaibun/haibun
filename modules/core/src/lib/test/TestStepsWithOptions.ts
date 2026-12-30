@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "../domains/base-options.js";
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "../steps/domains/stepper.js";
 import { actionOKWithProducts, getStepperOption } from "../domains/util.js";
 import { READS_NOTHING_ITSELF } from "../domains/actions.js";
@@ -15,7 +16,7 @@ export const TestStepsWithOptions = class TestStepsWithOptions extends AStepper 
 			domains: [declareDomain({ selectors: [DOMAIN_TEST_OPTION_RESULT], schema: TestOptionResultSchema, description: "That a step read its stepper's option" })],
 		}),
 	};
-	options = { EXISTS: { desc: "option exists", parse: () => ({ result: 42 }) } };
+	options = { EXISTS: { base: OPTION_CATEGORY.run, desc: "option exists", parse: () => ({ result: 42 }) } };
 	description = "Steps that read a stepper option, for tests of how a run passes options to a stepper.";
 	steps = declareSteps({
 		test: {
@@ -24,7 +25,7 @@ export const TestStepsWithOptions = class TestStepsWithOptions extends AStepper 
 			exact: "have a stepper option",
 			contract: { products: DOMAIN_TEST_OPTION_RESULT },
 			action: () => {
-				const _res = getStepperOption(this, "EXISTS", this.getWorld().moduleOptions);
+				const _res = getStepperOption(this, "EXISTS", this.getWorld());
 				return Promise.resolve(actionOKWithProducts({ summary: "options" }));
 			},
 		},

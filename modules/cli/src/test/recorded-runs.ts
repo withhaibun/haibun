@@ -14,7 +14,7 @@ import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { selectedOf, type TVerification, type verificationOf } from "../adapters/actualities.js";
-import type { TSettingText } from "../domains/base-options.js";
+import type { TSettingText } from "@haibun/core/lib/domains/base-options.js";
 import { evidenceStoreOver, RecordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
 import type { TRecordedEvidence } from "@haibun/core/lib/actuality/domains/recorded-evidence.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";

@@ -31,6 +31,7 @@
  * open among them, spares the space until it ends. While a space is stopped, this process holds its port with a listener that
  * responds 503 with `Retry-After` and starts the space once, however many requests arrive, and closes before the space's instance binds.
  */
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import type { TRunSubject } from "./domains/run-subject.js";
 import { remainingWait } from "@haibun/core/lib/steps/pipelines/event-wait.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
@@ -115,7 +116,7 @@ import {
 	runStateRefusal,
 } from "./domains/run.js";
 import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
-import { inheritedBaseOptionNames } from "./domains/base-options.js";
+import { inheritedBaseOptionNames } from "@haibun/core/lib/domains/base-options.js";
 import { DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -386,11 +387,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 
 	options = {
 		BEGIN_WITHIN_MS: {
+			base: OPTION_CATEGORY.run,
 			desc: "how long, in ms, a launched instance or run has to respond to action.begin as ready. Raise it for a child whose setup features take longer",
 			default: String(BEGIN_WITHIN_MS),
 			parse: (input: string) => intOrError(input),
 		},
 		MAX_RUNNING: {
+			base: OPTION_CATEGORY.run,
 			desc: "the most runs this process may have running at once. Starting another fails and lists the runs still running. The limit bounds the load on the host and the ports in use",
 			default: String(MAX_RUNNING),
 			parse: (input: string) => intAtLeastOrError(input, 1),
@@ -398,11 +401,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// X-DECISION: SPACES_DIR has no default, unlike the design's "spaces": many configs load instance-stepper without urakata-stepper, so the
 		// spaces ticker starts, and a space is provisioned, only where a config states SPACES_DIR.
 		[SPACES_DIR]: {
+			base: OPTION_CATEGORY.state,
 			desc: "the directory, relative to this process's directory, in which `provision the space` creates a directory for each space, named after the space. The config must list it in its writes. When it is set, the spaces ticker stops each idle space, which needs urakata-stepper",
 			parse: stringOrError,
 			keeps: keepsPath,
 		},
 		IDLE_STOP_SECONDS: {
+			base: OPTION_CATEGORY.run,
 			desc: "how long, in seconds, a serving space may go without a request from outside before the spaces ticker stops it. A space that is still serving a request, such as a live stream, isn't idle, however long ago that request began",
 			default: "900",
 			parse: (input: string) => intAtLeastOrError(input, 1),
@@ -412,7 +417,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** How long a child has to respond to action.begin as ready: the BEGIN_WITHIN_MS option. Throws where the option isn't a whole
 	 *  number of ms above 0. */
 	private beginWithinMs(): number {
-		const configured = getStepperOption(this, "BEGIN_WITHIN_MS", this.getWorld().moduleOptions);
+		const configured = getStepperOption(this, "BEGIN_WITHIN_MS", this.getWorld());
 		const parsed = Number(configured);
 		if (!Number.isInteger(parsed) || parsed < 1) throw new Error(`BEGIN_WITHIN_MS is ${String(configured)}. Set it to a whole number of ms above 0`);
 		return parsed;
@@ -421,7 +426,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Returns the refusal of a run where this process holds or is starting MAX_RUNNING runs that haven't ended, or undefined where it starts one. */
 	private runningRefusal(): TCausedRefusal | undefined {
 		const started = [...this.runs.values()].filter(({ ended }) => ended === null).length + this.starting.size + 1;
-		const most = Number(getStepperOption(this, "MAX_RUNNING", this.getWorld().moduleOptions));
+		const most = Number(getStepperOption(this, "MAX_RUNNING", this.getWorld()));
 		return started <= most ? undefined : boundRefusal(EXCEEDED_BOUND.runningRuns, started, most, SHOW_INSTANCES);
 	}
 
@@ -1153,7 +1158,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	 *  this process holds the space and it isn't stopped, the template isn't there or doesn't read, or its steppers can't state the
 	 *  space's quorum. */
 	private async provisioned(request: TPeerSpaceRequest, template: string): Promise<TActionResult> {
-		const spacesDir = getStepperOption(this, SPACES_DIR, this.getWorld().moduleOptions);
+		const spacesDir = getStepperOption(this, SPACES_DIR, this.getWorld());
 		if (spacesDir === undefined) return refusedResult(fieldRefusal(SPACES_DIR, SPACES_DIR_UNSTATED));
 		const feature = this.feature.signal;
 		const held = this.spaces.get(request.name);
@@ -1337,7 +1342,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			id: SPACES_TICKER_ID,
 			description: "Checks the peer spaces: reads when each serving space last served a request, from its handshake, and stops each space that has been idle too long",
 			targetCollection: [PEER_SPACE_LABEL],
-			startsIn: () => getStepperOption(this, SPACES_DIR, this.getWorld().moduleOptions) !== undefined,
+			startsIn: () => getStepperOption(this, SPACES_DIR, this.getWorld()) !== undefined,
 			run: () => ({
 				intervalMs: SPACES_TICK_MS,
 				keepAlive: true,
@@ -1364,7 +1369,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			// A space whose handshake gives no reply states no request in flight, so time alone marks it idle, as before the count.
 			read.set(held.space.name, { lastRequestAt: held.space.lastRequestAt, servingSince: held.servingSince, requestsInFlight: begun?.requestsInFlight ?? 0 });
 		}
-		const idleSeconds = Number(getStepperOption(this, "IDLE_STOP_SECONDS", this.getWorld().moduleOptions));
+		const idleSeconds = Number(getStepperOption(this, "IDLE_STOP_SECONDS", this.getWorld()));
 		const idle = idleSpaces(read, this.getWorld().clock.now(), idleSeconds);
 		for (const name of idle) {
 			const held = this.spaces.get(name);

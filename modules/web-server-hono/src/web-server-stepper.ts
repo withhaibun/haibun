@@ -1,3 +1,4 @@
+import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
@@ -95,25 +96,41 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	cycles: IStepperCycles = cycles(this);
 
 	options = {
-		PORT: { desc: "The port the web server listens on", default: String(DEFAULT_PORT), port: { unset: DEFAULT_PORT }, parse: (port: string) => intOrError(port) },
-		INTERFACE: { desc: "The interface the web server listens on, such as 0.0.0.0 for every interface", default: LOOPBACK_INTERFACE, parse: (input: string) => ({ result: input }) },
+		PORT: {
+			base: OPTION_CATEGORY.hosts,
+			desc: "The port the web server listens on",
+			default: String(DEFAULT_PORT),
+			port: { unset: DEFAULT_PORT },
+			parse: (port: string) => intOrError(port),
+		},
+		INTERFACE: {
+			base: OPTION_CATEGORY.hosts,
+			desc: "The interface the web server listens on, such as 0.0.0.0 for every interface",
+			default: LOOPBACK_INTERFACE,
+			parse: (input: string) => ({ result: input }),
+		},
 		ORIGINS: {
+			base: OPTION_CATEGORY.hosts,
 			desc: "Each address the server is reached at, with its scheme, separated by commas, such as https://example.org. The server only serves requests addressed to one of these hosts, and in development also to a loopback name. A proxy's forwarded host is accepted only when it is one of these hosts, and /mcp allows cross-origin calls only from pages served at one of them. Required in production (NODE_ENV=production)",
 			parse: originsParsed("ORIGINS", ORIGINS_HOLD),
 		},
 		PAGE_ORIGINS: {
+			base: OPTION_CATEGORY.hosts,
 			desc: "The other origins a page of this server may read from, with their schemes, separated by commas, such as https://tiles.example.org for the tiles of a map. A page reads images, fonts, media, frames and data from them, and doesn't run a script from them. When unset, a page reaches only this server",
 			parse: originsParsed("PAGE_ORIGINS", PAGE_ORIGINS_HOLD),
 		},
 		ALLOW_WITHOUT_DELEGATION: {
+			base: OPTION_CATEGORY.run,
 			desc: "Actions every caller may take without a delegation, separated by commas, in addition to what the caller's delegation allows. For example, Read:public makes a site anyone may read. When unset, a caller may take only the actions its proof allows, and a caller that proves no key may call only steps that require no action",
 			parse: (input: string) => (actionList(input).length > 0 ? { result: input } : { parseError: "ALLOW_WITHOUT_DELEGATION: name at least one action, comma-separated" }),
 		},
 		RPC: {
+			base: OPTION_CATEGORY.run,
 			desc: "Whether each feature's server serves RPC calls to actuality's steps from the feature's start: true or false. When true, each file served from a folder is sent with the artifact policy, so a page among those files can't run a script. When unset, the server doesn't serve RPC",
 			parse: (input: string) => boolOrError(input),
 		},
 		BASIC_AUTH: {
+			base: OPTION_CATEGORY.hosts,
 			desc: "Require HTTP basic auth on every route, as a proxy's basic auth does: user:password entries, comma-separated. A request without a valid sign-in is refused with 401 before any other handling. When unset, the server admits every visitor",
 			parse: (input: string) => {
 				try {
@@ -126,6 +143,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			secrets: basicAuthPasswords,
 		},
 		ORIGINAL_URL_SECRET: {
+			base: OPTION_CATEGORY.hosts,
 			desc: "The secret shared with a trusted proxy that changes a request's address. The proxy sends the address its caller actually used, with an HMAC of that address made with this secret, and the server verifies a presented proof against that address instead of the one it received. When unset, a proof is verified against the address the server received",
 			parse: (input: string) => ({ result: input }),
 			secrets: wholeValue,
@@ -141,7 +159,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
 		this.steppers = steppers;
-		const settings = serverSettings(this, world.moduleOptions);
+		const settings = serverSettings(this, world);
 		this.port = settings.port;
 		this.hostname = settings.hostname;
 		this.serving = settings.serving;

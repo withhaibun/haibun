@@ -6,6 +6,7 @@
  * so its verdict, its EARL assertion and the announcement of a change of it state that level alone. A flagged step cell whose statement
  * is a read is dispatched again as a reader at the cell's level, as a step whose record replies to the cell.
  */
+import { OPTION_CATEGORY } from "../domains/base-options.js";
 import { AStepper, declareSteps, type IHasCycles, type IHasOptions } from "../steps/domains/stepper.js";
 import { actionOKWithProducts, getStepperOption, intAtLeastOrError, actionRefuted } from "../domains/util.js";
 import { constructorName } from "../domains/constructor-name.js";
@@ -81,6 +82,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 
 	options = {
 		[TICK_MS_OPTION]: {
+			base: OPTION_CATEGORY.run,
 			desc: "The milliseconds between ticks of the staleness engine. 0 leaves the engine unticked, so a queued invalidation waits for a tick to be started.",
 			default: String(STALENESS_TICK_MS),
 			parse: (input: string) => intAtLeastOrError(input, 0),
@@ -239,7 +241,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 
 	/** The milliseconds between ticks the options state. */
 	private tickMs(): number {
-		return Number(getStepperOption(this, TICK_MS_OPTION, this.getWorld().moduleOptions));
+		return Number(getStepperOption(this, TICK_MS_OPTION, this.getWorld()));
 	}
 
 	/** The ticker that attempts the due invalidations and standing queries, ticking every TICK_MS milliseconds. */

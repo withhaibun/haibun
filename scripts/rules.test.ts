@@ -6,7 +6,7 @@ import { describeRepositoryRules } from "@haibun/core/lib/test/repository-rules.
 import { privateKeysMadeIn } from "@haibun/core/lib/test/package-surfaces.js";
 import { sourceDirectoryOf, typescriptFiles, workspacePackages } from "@haibun/core/lib/test/repository-files.js";
 import { fileSystem } from "@haibun/cli/adapters/processes.js";
-import { BaseOptions } from "@haibun/cli/domains/base-options.js";
+import { BaseOptions } from "@haibun/core/lib/domains/base-options.js";
 import { suiteConfigFiles } from "@haibun/cli/pipelines/suite.js";
 
 const REPOSITORY = join(import.meta.dirname, "..");
@@ -293,6 +293,20 @@ describeRepositoryRules({
 		"modules/shu/src/page/ask/components/context-harvest.ts",
 	],
 	envReaders: ["modules/cli/src/cli.ts", "modules/core/src/lib/actuality/domains/held-module-options.ts", "modules/tooling/src/adapters/bundles.ts"],
+	// The one read and the base options' read of the environment; the command line and the supervisor, which read each declared option of the steppers a run loads; and the web
+	// server's own settings, which a browser's stepper and a relay read to reach the server.
+	optionReaders: [
+		"modules/core/src/lib/domains/util.ts",
+		"modules/core/src/lib/domains/base-options.ts",
+		"modules/core/src/lib/steps/domains/host-files.ts",
+		"modules/cli/src/domains/external-directories.ts",
+		"modules/cli/src/domains/listening-ports.ts",
+		"modules/cli/src/domains/run.ts",
+		"modules/cli/src/pipelines/suite.ts",
+		"modules/cli/src/instance-stepper.ts",
+		"modules/web-server-hono/src/domains/web-server.ts",
+		"modules/web-playwright/src/domains/browser-reach.ts",
+	],
 });
 
 /** A setting of the editor's extension that its code doesn't read has no effect, and one its code reads without declaring it isn't offered to the reader. */

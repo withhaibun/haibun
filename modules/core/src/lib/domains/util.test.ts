@@ -1,52 +1,78 @@
-import { describe, it, expect, vi } from "vitest";
+import { BaseOptions, OPTION_CATEGORY, baseRead, categoryOf } from "./base-options.js";
+import { describe, it, expect, expectTypeOf, vi } from "vitest";
 
 import * as util from "../domains/util.js";
 import { checkModuleIsClass } from "../adapters/module-loader.js";
-import { HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS, getCreateSteppers } from "../test/lib.js";
+import { HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS, getCreateSteppers, getDefaultWorld } from "../test/lib.js";
+import type { TBaseOptions, TProtoOptions } from "../actuality/domains/world.js";
 import TestSteps from "../test/TestSteps.js";
 import TestStepsWithOptions from "../test/TestStepsWithOptions.js";
 import { OK } from "../domains/protocol.js";
-import { IHasOptions, StepperKinds } from "../steps/domains/stepper.js";
+import { IHasOptions, StepperKinds, type TStepperOption } from "../steps/domains/stepper.js";
 import { AStepper } from "../steps/domains/stepper.js";
 import { constructorName } from "../domains/constructor-name.js";
-import { itemAt } from "../domains/item-at.js";
 import { TEST_STEP } from "../test/test-step.js";
 import { declareSteps } from "../steps/domains/stepper.js";
 
-describe("findStepperFromOptions", () => {
-	const TestOptionsStepper = class TestOptionsStepper extends AStepper implements IHasOptions {
-		description = "A stepper with options A and B.";
-		options = { A: { desc: "A exists", parse: (input: string) => util.stringOrError(input) }, B: { desc: "B exists", parse: (input: string) => util.stringOrError(input) } };
-		steps = declareSteps({ test: { description: TEST_STEP, exact: "have a stepper option", action: async () => await Promise.resolve(OK) } });
-	};
+/** The options a read reads: the default base options with `options`, and `moduleOptions`. */
+const read = (moduleOptions: Record<string, string> = {}, options: Partial<TBaseOptions> = {}): TProtoOptions => ({
+	options: { ...getDefaultWorld().options, ...options },
+	moduleOptions,
+});
 
-	it("finds from single option", async () => {
-		const ts = new TestOptionsStepper();
-		const steppers = await getCreateSteppers([], [TestOptionsStepper]);
-		const options = { [util.getStepperOptionName(ts, "A")]: "TestOptionsStepper" };
-		const s = util.findStepperFromOption(steppers, ts, options, "A");
-		expect(s).toBeDefined();
+describe("an option's base", () => {
+	class Based extends AStepper {
+		description = "A stepper whose options each state a base.";
+		options = {
+			NAMED: { base: baseRead("KEY", (key) => `${key}-named`), desc: "What the run's key names", default: "unnamed", parse: (input: string) => util.stringOrError(input) },
+			NEEDED: { base: baseRead("KEY", (key) => key), required: true, desc: "What a run needs", parse: (input: string) => util.stringOrError(input) },
+			ALONE: { base: OPTION_CATEGORY.run, desc: "What no base option states", default: "alone", parse: (input: string) => util.stringOrError(input) },
+		};
+		steps = declareSteps({});
+	}
+	const based = new Based();
+
+	it("is read where the option isn't set: the set value, else the base option's, else the default", () => {
+		expect(util.getStepperOption(based, "NAMED", read({ [util.getStepperOptionName(based, "NAMED")]: "set" }, { KEY: "run" }))).toBe("set");
+		expect(util.getStepperOption(based, "NAMED", read({}, { KEY: "run" }))).toBe("run-named");
+		expect(util.getStepperOption(based, "NAMED", read())).toBe("unnamed");
+		expect(util.getStepperOption(based, "ALONE", read({}, { KEY: "run" }))).toBe("alone");
 	});
-	it("finds from last multiple options", async () => {
-		const ts = new TestOptionsStepper();
-		const steppers = await getCreateSteppers([], [TestOptionsStepper]);
-		const options = { [util.getStepperOptionName(ts, "B")]: "TestOptionsStepper" };
-		const s = await util.findStepperFromOption(steppers, ts, options, "A", "B");
-		expect(s).toBeDefined();
+	it("is required of each option's declaration, as a base option's read or a category", () => {
+		// @ts-expect-error an option that states no base
+		const without: TStepperOption = { desc: "An option without a base", parse: (input: string) => util.stringOrError(input) };
+		// @ts-expect-error a base that names no base option
+		const unnamed: TStepperOption["base"] = baseRead("NOT_A_BASE_OPTION", () => undefined);
+		expect([without.base, typeof unnamed]).toEqual([undefined, "object"]);
+		expectTypeOf<"limits">().not.toExtend<TStepperOption["base"]>();
+		expect(Object.values(BaseOptions.options).map(({ category }) => category in OPTION_CATEGORY)).not.toContain(false);
 	});
-	it("finds from first multiple options", async () => {
-		const ts = new TestOptionsStepper();
-		const steppers = await getCreateSteppers([], [TestSteps, TestOptionsStepper]);
-		const options = { [util.getStepperOptionName(ts, "optionA")]: "TestSteps", [util.getStepperOptionName(ts, "B")]: "TestOptionsStepper" };
-		const s = util.findStepperFromOption(steppers, ts, options, "optionA", "optionB");
-		expect(s).toBeDefined();
-		expect(constructorName(<AStepper>s)).toBe("TestSteps");
+	it("states the category of the option: its own, or its base option's", () => {
+		expect([categoryOf(based.options.NAMED), categoryOf(based.options.ALONE)]).toEqual([OPTION_CATEGORY.run, OPTION_CATEGORY.run]);
 	});
-	it("throws for not found stepper", async () => {
-		const ts = itemAt(util.createSteppers([TestOptionsStepper]), 0);
-		const steppers = await getCreateSteppers([], [TestOptionsStepper]);
-		const options = {};
-		expect(() => util.findStepperFromOption(steppers, ts, options, "S")).toThrow;
+	it("satisfies a required option, which is missing where neither states a value", () => {
+		expect(() => util.verifyRequiredOptions([Based], read({}, { KEY: "run" }))).not.toThrow();
+		expect(() => util.verifyRequiredOptions([Based], read({ [util.getStepperOptionName(based, "NEEDED")]: "set" }))).not.toThrow();
+		expect(() => util.verifyRequiredOptions([Based], read())).toThrow(util.getStepperOptionName(based, "NEEDED"));
+	});
+});
+
+describe("findStepperFromOption", () => {
+	class Naming extends AStepper {
+		description = "A stepper whose option names a stepper.";
+		options = { A: { base: baseRead("KEY", (key) => key), desc: "The stepper it uses", parse: (input: string) => util.stringOrError(input) } };
+		steps = declareSteps({ test: { description: TEST_STEP, exact: "have a stepper option", action: async () => await Promise.resolve(OK) } });
+	}
+	it("finds the stepper the option names, and the one its base names where it isn't set", async () => {
+		const naming = new Naming();
+		const steppers = await getCreateSteppers([], [TestSteps, Naming]);
+		expect(constructorName(util.findStepperFromOption<AStepper>(steppers, naming, read({ [util.getStepperOptionName(naming, "A")]: "Naming" }), "A"))).toBe("Naming");
+		expect(constructorName(util.findStepperFromOption<AStepper>(steppers, naming, read({}, { KEY: "TestSteps" }), "A"))).toBe("TestSteps");
+	});
+	it("throws where the option has no value", async () => {
+		const naming = new Naming();
+		const steppers = await getCreateSteppers([], [Naming]);
+		expect(() => util.findStepperFromOption(steppers, naming, read(), "A")).toThrow(util.stepperOptionNotFoundError(naming, "A", {}));
 	});
 });
 
@@ -65,7 +91,7 @@ describe("findStepperFromOptionOrKind", () => {
 
 	const ConsumerStepper = class ConsumerStepper extends AStepper implements IHasOptions {
 		description = "A stepper whose option names its storage stepper.";
-		options = { [StepperKinds.STORAGE]: { desc: "Storage stepper to use", parse: (input: string) => util.stringOrError(input) } };
+		options = { [StepperKinds.STORAGE]: { base: OPTION_CATEGORY.run, desc: "Storage stepper to use", parse: (input: string) => util.stringOrError(input) } };
 		steps = declareSteps({ test: { description: TEST_STEP, exact: "consumer step", action: async () => await Promise.resolve(OK) } });
 	};
 
@@ -74,7 +100,7 @@ describe("findStepperFromOptionOrKind", () => {
 		const steppers = await getCreateSteppers([], [StorageStepper, ConsumerStepper]);
 		const moduleOptions = {};
 
-		const found = util.findStepperFromOptionOrKind(steppers, consumer, moduleOptions, StepperKinds.STORAGE);
+		const found = util.findStepperFromOptionOrKind(steppers, consumer, read(moduleOptions), StepperKinds.STORAGE);
 
 		expect(found).toBeDefined();
 		expect(constructorName(<AStepper>found)).toBe("StorageStepper");
@@ -85,7 +111,7 @@ describe("findStepperFromOptionOrKind", () => {
 		const steppers = await getCreateSteppers([], [StorageStepper, AlternativeStorageStepper, ConsumerStepper]);
 		const moduleOptions = { [util.getStepperOptionName(consumer, StepperKinds.STORAGE)]: "AlternativeStorageStepper" };
 
-		const found = util.findStepperFromOptionOrKind(steppers, consumer, moduleOptions, StepperKinds.STORAGE);
+		const found = util.findStepperFromOptionOrKind(steppers, consumer, read(moduleOptions), StepperKinds.STORAGE);
 
 		expect(found).toBeDefined();
 		expect(constructorName(<AStepper>found)).toBe("AlternativeStorageStepper");
@@ -96,7 +122,7 @@ describe("findStepperFromOptionOrKind", () => {
 		const steppers = await getCreateSteppers([], [StorageStepper, AlternativeStorageStepper, ConsumerStepper]);
 		const moduleOptions = {};
 
-		expect(() => util.findStepperFromOptionOrKind(steppers, consumer, moduleOptions, StepperKinds.STORAGE)).toThrow(
+		expect(() => util.findStepperFromOptionOrKind(steppers, consumer, read(moduleOptions), StepperKinds.STORAGE)).toThrow(
 			util.multipleKindRefusal(StepperKinds.STORAGE, ["StorageStepper", "AlternativeStorageStepper"], util.getStepperOptionName(consumer, StepperKinds.STORAGE)),
 		);
 	});
@@ -106,32 +132,9 @@ describe("findStepperFromOptionOrKind", () => {
 		const steppers = await getCreateSteppers([], [ConsumerStepper]); // Doesn't include a storage stepper
 		const moduleOptions = {};
 
-		expect(() => util.findStepperFromOptionOrKind(steppers, consumer, moduleOptions, StepperKinds.STORAGE)).toThrow(
-			util.kindNotLoadedRefusal(util.stepperOptionNotFoundError(consumer, [StepperKinds.STORAGE], moduleOptions), StepperKinds.STORAGE),
+		expect(() => util.findStepperFromOptionOrKind(steppers, consumer, read(moduleOptions), StepperKinds.STORAGE)).toThrow(
+			util.kindNotLoadedRefusal(util.stepperOptionNotFoundError(consumer, StepperKinds.STORAGE, moduleOptions), StepperKinds.STORAGE),
 		);
-	});
-});
-
-describe("verifyRequiredOptions", () => {
-	class TestOptionsStepperWithRequired extends AStepper implements IHasOptions {
-		description = "A stepper with a required option and its alternative source.";
-		options = {
-			A: { required: true, altSource: "B", desc: "A is an option", parse: (input: string) => util.stringOrError(input) },
-			B: { desc: "B is an altsource", parse: (input: string) => util.stringOrError(input) },
-		};
-		steps = declareSteps({ test: { description: TEST_STEP, exact: "have a stepper option", action: async () => await Promise.resolve(OK) } });
-	}
-	it("has option", () => {
-		const toswq = new TestOptionsStepperWithRequired();
-		const options = { [util.getStepperOptionName(toswq, "A")]: "TestSteps" };
-		expect(() => util.verifyRequiredOptions([TestOptionsStepperWithRequired], options)).not.toThrow();
-	});
-	it("throws for missing option", () => {
-		expect(() => util.verifyRequiredOptions([TestOptionsStepperWithRequired], {})).toThrow();
-	});
-	it("uses altSource", () => {
-		const options = { [util.getStepperOptionName(new TestOptionsStepperWithRequired(), "B")]: "TestSteps" };
-		expect(() => util.verifyRequiredOptions([TestOptionsStepperWithRequired], options)).not.toThrow();
 	});
 });
 
@@ -159,7 +162,10 @@ describe("getStepperOptions", () => {
 	it("names only the option whose value doesn't parse, and none of the other options' values", () => {
 		class Keyed extends AStepper implements IHasOptions {
 			description = "a stepper with a key";
-			options = { KEY: { desc: "a key", parse: (result: string) => ({ result }) }, PORT: { desc: "a port", parse: () => ({ parseError: "not a port" }) } };
+			options = {
+				KEY: { base: OPTION_CATEGORY.run, desc: "a key", parse: (result: string) => ({ result }) },
+				PORT: { base: OPTION_CATEGORY.run, desc: "a port", parse: () => ({ parseError: "not a port" }) },
+			};
 			steps = declareSteps({});
 		}
 		const optionOf = (name: "KEY" | "PORT") => util.getStepperOptionName(Keyed, name);

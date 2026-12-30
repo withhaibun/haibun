@@ -5,7 +5,8 @@
 import type { TAction } from "../../domains/actions.js";
 import type { TComponentDelegation, TOwnRoot } from "../../domains/authority-types.js";
 import type { FeatureVariables } from "../../actuality/pipelines/feature-variables.js";
-import type { TWorld, TEnvVariables } from "../../actuality/domains/world.js";
+import type { TWorld, TEnvVariables, TBaseOptions } from "../../actuality/domains/world.js";
+import type { TBaseOptionName, TOptionCategory } from "../../domains/base-options.js";
 import type { TOptionValue, TSourceLocation, TStepInput } from "../../actuality/domains/actuality.js";
 import {
 	SCENARIO_START,
@@ -63,6 +64,8 @@ export abstract class AStepper {
 	abstract description: string;
 	world?: TWorld;
 	kind?: TStepperKind;
+	/** The options the stepper declares, each with the base it reads where it isn't set. */
+	options?: TStepperOptions;
 	/** The process grants every run that loads this stepper needs, whatever steps its features state: a grant its cycles, its tickers or
 	 *  its handlers need, or one each of its steps needs. A grant only some of its steps need is declared on those steps. */
 	processGrants: readonly TProcessGrant[] = [];
@@ -99,10 +102,9 @@ export abstract class AStepper {
 
 export type TStepperSteps = { [key: string]: TStepperStep };
 
-/** One stepper option declaration. Every stepper declares its options in this shape. */
-export type TStepperOption = {
+/** What the declaration of an option states, a base option's and a stepper's. */
+export type TOptionDeclaration = {
 	required?: boolean;
-	altSource?: string;
 	default?: string;
 	/**
 	 * Set where a process that starts another passes the option to the child, as a browser's headless mode or a log level a run
@@ -125,8 +127,16 @@ export type TStepperOption = {
 	 *  secret. Events, records and the digests a run states of its options state the value with each obscured. */
 	secrets?: (value: string) => readonly string[];
 	desc: string;
-	parse: (input: string, existing?: TOptionValue) => { parseError?: string; env?: TEnvVariables; result?: TOptionValue };
+	/** Reads the option's value from its text. `existing` is what a base option that gathers values holds so far, as the variables a run passes. */
+	parse(input: string, existing?: TOptionValue): { parseError?: string; env?: TEnvVariables; result?: TOptionValue };
 } & TLeavesKept;
+/** A read of a base option for an option that isn't set: the base option, and the value the option takes from the base options, or undefined where they state none for it. `baseRead` builds one. */
+export type TBaseRead = { option: TBaseOptionName; read: (options: TBaseOptions) => string | undefined };
+/** What an option reads where it isn't set: a base option, or its category alone where no base option states a value for it. */
+export type TOptionBase = TOptionCategory | TBaseRead;
+/** One stepper option declaration. Every stepper declares its options in this shape: each states its `base`, so `getStepperOption` returns the set value, else its base's, else its `default`,
+ *  and an instance starts with the base options alone. */
+export type TStepperOption = TOptionDeclaration & { base: TOptionBase };
 /** Whether a later config reads what the stepper keeps (`keeps`), as a browser's profile that one config signs in and another opens. A run's record then holds the digest of each
  *  such path, so the later config reads it as a source. */
 type TLeavesKept = { leavesKept?: undefined } | { leavesKept: boolean; keeps: (value: string) => readonly string[] };
@@ -138,10 +148,14 @@ export const keepsNothing = (): readonly string[] => [];
 
 /** A stepper's option declarations, by each option's name. */
 export type TStepperOptions = { [name: string]: TStepperOption };
+/** Option declarations by name, a stepper's and the base options together, of what both state. */
+export type TDeclaredOptions = { [name: string]: TOptionDeclaration };
 
 export interface IHasOptions {
 	options?: TStepperOptions;
 }
+/** The base option an option reads where it states one, and undefined where it states its category alone. */
+export const baseReadOf = ({ base }: Pick<TStepperOption, "base">): TBaseRead | undefined => (typeof base === "string" ? undefined : base);
 
 export interface IHasCycles {
 	cycles: IStepperCycles;

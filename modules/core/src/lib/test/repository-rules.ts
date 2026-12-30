@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../adapters/schema-href.js";
 import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTierFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
-import { optionCount, optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
+import { optionCount, optionDeclarationFindings, optionFallbackFindings, optionReadsByName } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs, unreadDeclarationModules } from "./declaration-rules.js";
 import {
 	coinedIriFindings,
@@ -133,6 +133,9 @@ export type TRepositoryRules = {
 	viewComponents?: TViewComponents;
 	/** The source files that read `process.env`. */
 	envReaders: readonly string[];
+	/** The source files that read or write a module option by its name in the environment: the one read, the command line, which builds the options, and each file that reads an
+	 *  option of a stepper it doesn't hold, such as the port another stepper listens on. */
+	optionReaders: readonly string[];
 	/** The source files that import each call primitive, which sets or widens a call's authority: the boundaries of a call. */
 	callPrimitives: TCallPrimitives;
 	/** The source files that compare a level with a limit for a decision other than which records a read returns, which `readableBy` alone makes. */
@@ -362,6 +365,13 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 						.map((file) => relative(repository, join(scope.repository, file))),
 				);
 				expect(described(symbolFindings(parsedSources(repository, tables))), "give the symbol a glyph of its own, a word that names it and what it means").toEqual([]);
+			});
+			it("reads a module option by its name only in the files optionReaders lists", () => {
+				expectListed(rules.optionReaders, "each optionReaders entry");
+				expect(
+					described(optionReadsByName(sources, rules.optionReaders)),
+					"read the option through getStepperOption, which returns its set value, else its base option's, else its default",
+				).toEqual([]);
 			});
 			it("never mutates process.env and reads it only in the files envReaders lists", () => {
 				expectListed(envReaders, "each envReaders entry");
