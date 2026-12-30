@@ -10,6 +10,7 @@
  */
 import { lineRecordId, type TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { ENTRY_KIND } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { describe, expect, it, beforeEach } from "vitest";
 import TestRunnerStepper, {
 	RUNNER_DEFAULTS,
@@ -549,6 +550,7 @@ describe("examining a finished test run", () => {
 			runRegistry(h.stepper.getWorld()).inject([
 				{
 					descriptor: {
+						kind: ENTRY_KIND.step,
 						method: ENDS_WITH,
 						stepperName: "Haibun",
 						stepperDescription: "the test run's own steps",

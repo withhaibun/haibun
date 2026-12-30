@@ -24,6 +24,9 @@ const requirementsOf = (lines: readonly TFeatureStep[]): TRequirements[] =>
 /** Returns each action that `requirements` name, once. An action that only an argument of a call determines, as a file's address does, isn't among them (`argumentActionsHeld`). */
 const actionsIn = (requirements: readonly TRequirements[]): TAction[] => [...new Set(requirements.flatMap(actionsRequired))];
 
+/** Returns each action that `lines`, each statement they nest and each line of the waypoints they apply require, once. */
+export const linesActions = (lines: readonly TFeatureStep[]): TAction[] => actionsIn(requirementsOf(lines));
+
 // C-DECISION: the lines run apart from the statement that saves them, so an action that a person confirms for that statement refuses the save as it refuses the start of a process.
 // C-DECISION: the step of a line declares what every caller of it needs, and a read returns what its caller reads. So the list holds each read of the writer beside what the lines require, and the lines read
 // as widely as their writer did.
@@ -52,7 +55,7 @@ export async function underActionsOf(world: TWorld, allowed: readonly string[]):
  *  saved rule whose lines require an action that its record doesn't list, whose remedy saves the lines again. */
 export async function savedLinesContext(world: TWorld, { outcome, proof, wayfare, savedUnder }: TWaypointRule): Promise<TStepContext | TCausedRefusal> {
 	if (savedUnder === undefined) return (run) => run();
-	const unlisted = actionsIn(requirementsOf([...proof, ...wayfare])).filter((action) => !capabilityAllows([...savedUnder], action));
+	const unlisted = linesActions([...proof, ...wayfare]).filter((action) => !capabilityAllows([...savedUnder], action));
 	if (unlisted.length === 0) return await underActionsOf(world, savedUnder);
 	const issue = `the record of the saved waypoint "${outcome}" doesn't list ${unlisted.join(" and ")}, which its lines require, so they don't run. Save the same lines again to record it`;
 	return { ...fieldRefusal(STATEMENTS_FIELD, issue), remedy: { do: REMEDY.call, step: SAVE_DECLARATION_METHOD } };

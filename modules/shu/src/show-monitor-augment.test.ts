@@ -5,6 +5,7 @@
  * markers the SPA parser recognises as an open-component action. A regression makes
  * the "show monitor" affordance a no-op.
  */
+import { ENTRY_KIND } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { describe, it, expect } from "vitest";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { buildFeatureStepForTransport } from "@haibun/core/lib/call-step.js";
@@ -36,6 +37,7 @@ describe("show monitor markers → parser", () => {
 		const stepDef = { description: TEST_STEP, gwta: "show monitor", contract: { products: SHU_TAG.MONITOR_COLUMN }, action: () => ({ ok: true as const }) };
 		const tool: StepTool = {
 			descriptor: {
+				kind: ENTRY_KIND.step,
 				method: stepMethodName("MonitorStepper", "showMonitor"),
 				stepperName: "MonitorStepper",
 				stepperDescription: "Shows actuality's monitor.",

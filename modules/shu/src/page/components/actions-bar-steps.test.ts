@@ -8,12 +8,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { SHOW_STEP_DEFINITIONS_METHOD, VALIDATE_STEP_METHOD, type TPredicate, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
+import { SHOW_STEP_DEFINITIONS_METHOD, VALIDATE_STEP_METHOD, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { html, render } from "lit";
 import { stepMethodName, stepOfMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { namedStepAction } from "@haibun/core/lib/domains/actions.js";
 import { CHAT_DECLARED, CHAT_DOMAINS, CHAT_STEP, CHAT_STEPPER, MODELS_ONLY } from "../ask/components/chat-pane.test-fake.js";
-import { ActionsBarSteps, FOR_THE_TYPE, LOCKED, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS, waypointOptions } from "./actions-bar-steps.js";
+import { ActionsBarSteps, FOR_THE_TYPE, LOCKED, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS } from "./actions-bar-steps.js";
 import type { TColumnPane } from "../controllers/column-pane-context.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
@@ -28,7 +28,7 @@ import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { DOMAIN_PERSISTED_TYPE } from "@haibun/core/lib/domains/resources.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { StepContractSchema, type TStatedContract } from "@haibun/core/lib/contract.js";
-import { WAYPOINT_ENSURE_METHOD } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { ENTRY_KIND, WAYPOINT_ENSURE_METHOD, waypointMethod } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
 /** The steps actuality offers. */
 const offered: TStepDefinition[] = [];
@@ -44,6 +44,7 @@ const step = (
 	const { stepperName, stepName } = stepOfMethod(method);
 	const { paramDomains = {}, contract, ...rest } = extra;
 	return {
+		kind: ENTRY_KIND.step,
 		method: StepMethodSchema.parse(method),
 		stepperName,
 		stepName,
@@ -345,38 +346,33 @@ describe("a statement typed in step mode", () => {
 	});
 });
 
-describe("a waypoint's outcome in step mode", () => {
-	const ENSURE = step(WAYPOINT_ENSURE_METHOD, "ensure {outcome}", { paramDomains: { outcome: "statement" } });
+describe("a waypoint in step mode", () => {
 	const OUTCOME = "view {view} is scrolled to its end";
-	const RULE: TPredicate = {
-		name: OUTCOME,
-		parts: [{ name: "view", domain: "waypoint-argument", optional: false }],
-		line: OUTCOME,
-		method: stepMethodName("WayfareStepper", "apply"),
-		waypoint: "@haibun/shu",
+	const WAYPOINT = step(waypointMethod(OUTCOME), OUTCOME, {
+		kind: ENTRY_KIND.waypoint,
+		library: "@haibun/shu",
 		description: "Open a view",
-	};
-	const STEP: TPredicate = { name: SHOW.method, parts: [{ name: "name", domain: "string", optional: false }], line: SHOW.pattern, method: SHOW.method };
+		paramDomains: { view: "waypoint-argument" },
+	});
+	const MARK = "Open a view · waypoint · @haibun/shu";
 	let t: TShuTestHandle;
 	beforeEach(() => {
-		offered.splice(0, offered.length, SHOW, ENSURE);
-		t = setupShuTest({ dispatch: declaringSteps(() => ({ ...stepsShown(offered, CHAT_DOMAINS, MODELS_ONLY), predicates: [STEP, RULE] })) });
+		offered.splice(0, offered.length, SHOW, WAYPOINT);
+		t = setupShuTest({ dispatch: declaringSteps(() => stepsShown(offered, CHAT_DOMAINS, MODELS_ONLY)) });
 	});
 	afterEach(() => t.teardown());
 
-	it("offers each waypoint's outcome as a sentence, marked as a waypoint with the library that states it, and not a step's predicate", () => {
-		expect(waypointOptions([STEP, RULE])).toEqual([{ value: OUTCOME, label: OUTCOME, secondary: "Open a view · waypoint · @haibun/shu" }]);
+	it("is an option among the steps by its outcome, marked as a waypoint with the library that states it", () => {
+		expect(stepOptions([SHOW, WAYPOINT], []).map(({ value, label, secondary }) => [value, label, secondary])).toContainEqual([WAYPOINT.method, OUTCOME, MARK]);
 	});
 
-	it("offers the outcomes beside the steps, and opens a pick of one as the statement of the step that ensures it", async () => {
+	it("opens a pick of it as a pick of a step opens, as the call of its own method", async () => {
 		const page = await aStepsPage();
 		render(page.steps.template(html``), page.host);
 		const selector = page.host.querySelector(".step-combo") as HTMLElement & { options: { value: string; secondary?: string }[] };
-		expect(selector.options.map((o) => [o.value, o.secondary])).toContainEqual([OUTCOME, "Open a view · waypoint · @haibun/shu"]);
-		selector.dispatchEvent(new CustomEvent("combo-change", { detail: { value: OUTCOME } }));
-		const caller = itemAt(callers(page.history), 0);
-		expect(caller.getAttribute("method")).toBe(ENSURE.method);
-		expect(caller.getAttribute("params")).toBe(JSON.stringify({ outcome: OUTCOME }));
+		expect(selector.options.map((o) => [o.value, o.secondary])).toContainEqual([WAYPOINT.method, MARK]);
+		selector.dispatchEvent(new CustomEvent("combo-change", { detail: { value: WAYPOINT.method } }));
+		expect(itemAt(callers(page.history), 0).getAttribute("method")).toBe(WAYPOINT.method);
 	});
 });
 
@@ -391,11 +387,16 @@ describe("the type the steps are limited to", () => {
 	/** A step whose pattern names a type, and whose declaration doesn't state that a call concerns its records. */
 	const PRINT = step(permits("print"), "print the permit form");
 	const REVIEWED = "{permit} is reviewed";
-	const OUTCOME: TPredicate = { name: REVIEWED, parts: [{ name: "permit", domain: "permit-ref", optional: false }], waypoint: "@haibun/shu", description: "Review a permit" };
+	const OUTCOME = step(waypointMethod(REVIEWED), REVIEWED, {
+		kind: ENTRY_KIND.waypoint,
+		library: "@haibun/shu",
+		description: "Review a permit",
+		paramDomains: { permit: "permit-ref" },
+	});
 	let t: TShuTestHandle;
 	beforeEach(() => {
-		offered.splice(0, offered.length, RENEW, LATEST, NOTE_ON, PRINT);
-		t = setupShuTest({ dispatch: declaringSteps(() => ({ ...stepsShown(offered, DOMAINS, CATALOG), predicates: [OUTCOME] })) });
+		offered.splice(0, offered.length, RENEW, LATEST, NOTE_ON, PRINT, OUTCOME);
+		t = setupShuTest({ dispatch: declaringSteps(() => stepsShown(offered, DOMAINS, CATALOG)) });
 	});
 	afterEach(() => t.teardown());
 
@@ -423,7 +424,7 @@ describe("the type the steps are limited to", () => {
 			[PERMIT, PERMIT],
 		]);
 		expect(select.getAttribute("aria-label")).toBe(STEP_TYPE_LABEL);
-		expect(offers().map(([value]) => value)).toEqual([RENEW, LATEST, NOTE_ON, PRINT].map(({ method }) => method as string).concat(REVIEWED));
+		expect(offers().map(([value]) => value)).toEqual([RENEW, LATEST, NOTE_ON, PRINT].map(({ method }) => method as string).concat(OUTCOME.method));
 	});
 
 	it("limits the steps and the waypoints to those that take, return or change the type's records, marked, and those that take any type's", async () => {
@@ -437,8 +438,8 @@ describe("the type the steps are limited to", () => {
 		choose(PERMIT);
 		expect(offers()).toEqual([
 			[RENEW.method, FOR_THE_TYPE],
+			[OUTCOME.method, FOR_THE_TYPE],
 			[NOTE_ON.method, undefined],
-			[REVIEWED, undefined],
 		]);
 		choose("");
 		expect(offers()).toHaveLength(5);
@@ -447,7 +448,7 @@ describe("the type the steps are limited to", () => {
 	it("drops a limit to a type no step concerns once the steps are read again", async () => {
 		const { steps, select, offers, choose, draw } = await aLimit();
 		choose(AUDIT);
-		offered.splice(0, offered.length, { ...RENEW, contract: undefined }, PRINT);
+		offered.splice(0, offered.length, { ...RENEW, contract: undefined }, PRINT, OUTCOME);
 		const read = stepsReadAgain();
 		stepsChanged(t, 1);
 		await read;

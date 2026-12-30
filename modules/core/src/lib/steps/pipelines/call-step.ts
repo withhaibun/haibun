@@ -44,6 +44,10 @@ export const buildFeatureStepForTransport = (tool: StepTool, input: Readonly<Rec
  * validate, a statement it states doesn't resolve to one step, a read statement it states isn't a read, or the call's line reads as another statement.
  */
 export function validatedFeatureStep(tool: StepTool, input: Record<string, unknown>, seqPath: TSeqPath, world: TWorld, steppers: AStepper[]): TFeatureStep {
+	if (tool.calls !== undefined) {
+		const stated = tool.calls(input);
+		return validatedFeatureStep(stated.tool, stated.input, seqPath, world, steppers);
+	}
 	const values = validateToolInput(seqPath, tool, input, world.domains);
 	const step = featureStepOfCall(tool, statedLines(tool, input, world.domains), values, seqPath);
 	// The host that runs a remote step parses the statements its call states.
@@ -70,6 +74,7 @@ export function featureStepOfCall(tool: StepTool, stated: Readonly<Record<string
 	// A proxy tool (RemoteStepperProxy) dispatches out of process and doesn't hold a step definition in this process. The
 	// carrier holds the step's pattern and an action that refuses, so the handler runs.
 	const { descriptor } = tool;
+	if (tool.calls !== undefined) throw new Error(`${descriptor.method} is called as another step's call, which validatedFeatureStep states`);
 	const step: TStepperStep =
 		tool.stepDef === undefined
 			? {

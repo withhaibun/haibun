@@ -16,7 +16,7 @@ import { expand } from "@haibun/core/lib/domains/features.js";
 import { errorDetail, getActionable } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { OUTSIDE_A_WORKSPACE, TOKEN_TYPES, type TPlacedStep, type TToken, type TWorkspaceStatus } from "../domains/lsp.js";
-import { completionItems, linkCompletionItem } from "../derivations/completion.js";
+import { completionItemOf, linkCompletionItem } from "../derivations/completion.js";
 import { linkDraft, type TLinkDraft, type TLinkHit } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { TYPE_MORE } from "@haibun/core/lib/domains/link-completion.js";
 import { linkVocabularyFor } from "@haibun/core/lib/domains.js";
@@ -105,8 +105,8 @@ export class LanguageServer {
 				this.#startResolution(pathOf(textDocument.uri));
 				const local = runRegistry(this.#world)
 					.list()
-					.filter((tool) => tool.transport === "local");
-				return Promise.resolve({ isIncomplete: false, items: local.flatMap((tool) => completionItems(tool.descriptor, tool.stepDef)) });
+					.filter((tool) => tool.transport === "local" && tool.stepDef?.rules === undefined);
+				return Promise.resolve({ isIncomplete: false, items: local.map((tool) => completionItemOf(tool.descriptor)) });
 			},
 			hover: ({ textDocument, position }) => {
 				const document = this.#ports.connection.document(textDocument.uri);

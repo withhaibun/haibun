@@ -1,3 +1,4 @@
+import { ENTRY_KIND } from "../domains/waypoint-call.js";
 import { describe, expect, it } from "vitest";
 import { VERDICT } from "../../domains/protocol.js";
 import { UNSERVED_RECORDS } from "../../domains/resources.js";
@@ -71,6 +72,7 @@ class LocalSteps extends AStepper {
 /** A step that another host declares, as its proxy registers it in actuality's registry. */
 const remoteTool = (stepName: string, pattern: string, capability = `RemoteSteps:${stepName}`): StepTool => ({
 	descriptor: {
+		kind: ENTRY_KIND.step,
 		method: hostScopedMethodName(9, `RemoteSteps-${stepName}`),
 		stepperName: "RemoteSteps",
 		stepperDescription: "steps another host declares",
@@ -192,6 +194,7 @@ describe("what a read of actuality's declarations shows", () => {
 			_links: { steps: { method: MATCHING_METHOD, params: { text: "ManySteps-", statement: SHOW_STEPS_LINE } } },
 		});
 		expect(summaries.steps[0], "a summary names the step, states what it does and links its definition").toEqual({
+			kind: ENTRY_KIND.step,
 			method: "ManySteps-readRecord",
 			stepperName: "ManySteps",
 			pattern: "read record {id: record-key}",

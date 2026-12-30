@@ -16,6 +16,7 @@
  * what was missed.
  */
 
+import { ENTRY_KIND } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import type { TDeclaredEdges } from "@haibun/core/lib/domains/domain-topology.js";
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
@@ -334,6 +335,7 @@ export function stepsShown(
 	// A step that doesn't state its input schema takes an empty object, and one that doesn't state its description is described as a test's.
 	const described = steps.map((step) =>
 		StepDescriptorSchema.parse({
+			kind: ENTRY_KIND.step,
 			inputSchema: { type: "object" as const, properties: {}, required: [] },
 			description: TEST_STEP,
 			...step,

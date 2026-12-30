@@ -48,7 +48,7 @@ describe("the predicate registry", () => {
 	it("names a step that declares its predicate by that predicate, proved by the step's method, and each rule a step holds by its outcome", () => {
 		expect(named(PREDICATE.memberOf)).toMatchObject({ method: "Kitchen-among", line: "{dish: meal} is among {menu: domain-key}" });
 		expect(partsOf(RULE.outcome)).toEqual(["m: meal"]);
-		expect(named(RULE.outcome)).toMatchObject({ line: RULE.outcome, method: "Kitchen-cook", waypoint: RULE.library, description: RULE.description });
+		expect(named(RULE.outcome)).toEqual({ name: RULE.outcome, parts: [{ name: "m", domain: "meal", optional: false }], line: RULE.outcome, method: "Kitchen-cook" });
 	});
 
 	it("holds precedes without a line, and a prose step doesn't prove a predicate", () => {

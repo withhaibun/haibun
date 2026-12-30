@@ -2,7 +2,7 @@
  * The predicate registry: each predicate a line names, derived from the steppers' declarations. A step proves the
  * predicate its method names, or the one it declares, such as member_of for a domain's membership; its parts are its pattern's
  * placeholders in order, each with its domain, and its pattern is the line that states it. A step that holds rules proves the
- * predicate of each rule's outcome, named by the outcome as written, with the library that states the rule. precedes(D, A, B) holds where the order of the domain D puts A
+ * predicate of each rule's outcome, named by the outcome as written. precedes(D, A, B) holds where the order of the domain D puts A
  * before B, as `declare ordered set` declares it, and a line doesn't state it.
  *
  * A contract statement's statement (`StatementAst`) is its relation's name, with `¬` before a negation, and each argument by its
@@ -39,10 +39,7 @@ export const predicateOf = (declared: TStepAction): string => (declared.step.pre
 function stepPredicates(declared: TStepAction): TPredicate[] {
 	const { step } = declared;
 	const method = methodOf(declared);
-	if (step.rules !== undefined)
-		return step
-			.rules()
-			.map(({ outcome, pattern, library, description }) => ({ name: outcome, parts: phraseParts(pattern), line: outcome, method, waypoint: library, description }));
+	if (step.rules !== undefined) return step.rules().map(({ outcome, pattern }) => ({ name: outcome, parts: phraseParts(pattern), line: outcome, method }));
 	const line = step.gwta === undefined ? step.exact : step.gwta;
 	return line === undefined ? [] : [{ name: predicateOf(declared), parts: stepParts(step), line, method }];
 }

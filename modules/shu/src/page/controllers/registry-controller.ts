@@ -4,7 +4,7 @@
  * `StepsChangedController`, which reads again each time the page reads them again.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import type { TDomainDiscoveryInfo, TPredicate, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
+import type { TDomainDiscoveryInfo, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION } from "@haibun/core/lib/step-discovery.js";
 import { PAGE_CALL_ACTIONS } from "../domains/page-calls.js";
 import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
@@ -49,9 +49,6 @@ export const availableStepsRead = (): Promise<TCallOutcome<TStepDefinition[]>> =
 
 /** Returns the domains actuality declares, each with its description, or the refusal of their read. */
 export const domainsRead = (): Promise<TCallOutcome<Record<string, TDomainDiscoveryInfo>>> => outcomeOf(async () => (await stepList()).domains);
-
-/** Returns the predicates actuality's steps prove, read where the page doesn't hold them. */
-export const getAvailablePredicates = async (): Promise<TPredicate[]> => (await stepList()).predicates;
 
 /** Returns every step actuality declares, whether or not the page may call it, none before their first read. */
 export const heldDeclaredStepsOf = (): readonly TStepDefinition[] => heldList()?.steps ?? [];

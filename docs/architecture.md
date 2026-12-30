@@ -485,6 +485,15 @@ and `@haibun/shu/waypoints` (views, and the ontology). An application's service 
 them once, in the `haibun-cli` call of its `serve` script, and its other launches run that script or read its bases through
 `haibunCliCalls`.
 
+An instance lists each waypoint in scope among its steps (`modules/core/src/lib/steps/pipelines/waypoint-tools.ts`), so a caller
+finds a waypoint by the read that finds a step and calls it the same way. An entry of `show steps` and of `show step definitions`
+states its `kind`, `step` or `waypoint`. A waypoint's entry states its outcome as its pattern, its outcome's placeholders as its
+parameters, its wayfare's title as its description, the library that states its rule, and the actions a call requires: those of
+`ensure`, and those of each line of its proof and its wayfare. Its method is `Waypoint-` and its outcome's words in camel case
+(`waypointMethod`), such as `Waypoint-greetedWho` for `Greeted {who}`, which is its method over RPC, its tool's name over MCP and
+for a model, and its option in the page's step input, marked `waypoint · <library>`. A call of it with a value for each
+placeholder runs as `ensure` of the outcome with those values, and `matching "Waypoint-", show steps` lists every waypoint.
+
 A config names a library by its package beside its own base, such as `"bases": [".", "@haibun/shu/waypoints"]`, which `haibun-cli <config directory>` reads.
 A step that starts a run or an instance from a directory reads the same bases, and one that names libraries after the directory reads
 those in place of them, such as `start a haibun instance from "service,@example/waypoints" on port 8737 as host 3`. A group's config names a stepper, the config it extends and a

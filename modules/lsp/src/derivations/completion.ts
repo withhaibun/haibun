@@ -1,7 +1,7 @@
-/** A step and a typed link's target as the editor completes them: a step its pattern, or the outcome of each waypoint rule it holds, inserted as a snippet whose placeholders are tab stops. */
+/** A step and a typed link's target as the editor completes them: a step its pattern and a waypoint its outcome, inserted as a snippet whose placeholders are tab stops. */
 import { CompletionItemKind, InsertTextFormat, type CompletionItem, type Position } from "vscode-languageserver/node.js";
 import { completedLink, type TLinkDraft, type TLinkHit } from "@haibun/core/lib/mdld/domains/typed-links.js";
-import { ruleStatedAt, type TStepperStep } from "@haibun/core/lib/astepper.js";
+import { ENTRY_KIND } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { waypointMark, type TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
 import { phraseSnippet } from "@haibun/core/lib/steps/derivations/named-vars.js";
 
@@ -11,14 +11,13 @@ function completionItem(phrase: string, detail: string, documentation: string): 
 }
 
 /**
- * The completion items of a step. A step that holds rules completes as the outcome of each rule, read from the rules the resolver
- * unifies a line with, marked with its description as a waypoint with the library that states it, as the actions bar's step input marks it, and its
- * documentation names where the waypoint is stated. Any other step completes as its pattern, its detail names its stepper and
- * its documentation names the step.
+ * The completion item of an entry of the registry. A waypoint completes as its outcome, marked with its description as a waypoint with
+ * the library that states it, as the actions bar's step input marks it. A step completes as its pattern, and its detail names its
+ * stepper. The documentation names the entry.
  */
-export function completionItems(descriptor: TStepDescriptor, stepDef: TStepperStep | undefined): CompletionItem[] {
-	if (stepDef?.rules === undefined) return [completionItem(descriptor.pattern, `From ${descriptor.stepperName}`, `Internal Name: ${descriptor.stepName}`)];
-	return stepDef.rules().map((rule) => completionItem(rule.outcome, waypointMark(rule.description, rule.library), `Waypoint stated at ${ruleStatedAt(rule)}`));
+export function completionItemOf(descriptor: TStepDescriptor): CompletionItem {
+	const detail = descriptor.kind === ENTRY_KIND.waypoint ? waypointMark(descriptor) : `From ${descriptor.stepperName}`;
+	return completionItem(descriptor.pattern, detail, `Internal Name: ${descriptor.stepName}`);
 }
 
 /** A record a typed link's draft can name, as a completion item: labelled by its title, it replaces the draft, from its `[` to `cursor`,

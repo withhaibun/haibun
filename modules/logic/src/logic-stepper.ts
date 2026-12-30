@@ -19,6 +19,7 @@ import {
 import { actionNotOK, actionOK, actionOKWithProducts, errorDetail, getStepperOption, actionRefuted } from "@haibun/core/lib/domains/util.js";
 import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { SHOW_UNIFICATION_LINE } from "@haibun/core/lib/step-discovery.js";
 import { VOCABULARY_ENTRIES, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import * as z from "zod";
@@ -142,7 +143,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				ensure: "ensure",
 				plan: "plan",
 				advancePlan: "advance plan",
-				showUnification: "show unification",
+				showUnification: SHOW_UNIFICATION_LINE,
 				showHoldings: "show holdings",
 				showDerivation: "show derivation of",
 				recordedDerivation: "derivation of step",
@@ -328,7 +329,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		},
 		showUnification: {
 			descriptionMedia: MEDIA_TYPE.markdown,
-			gwta: `show unification( in window {window: ${DOMAIN_TIME_WINDOW}})?`,
+			gwta: `${SHOW_UNIFICATION_LINE}( in window {window: ${DOMAIN_TIME_WINDOW}})?`,
 			readsRecordsAt: Access.public,
 			readsQualifiers: ["asOf"],
 			description:

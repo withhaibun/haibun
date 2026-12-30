@@ -7,7 +7,7 @@ import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.j
 import { parseSeqPath } from "@haibun/core/lib/seq-path.js";
 import { actionsRequired, mayCall, requestsRead, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TDomainDiscoveryInfo, TPredicate, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
+import type { TDomainDiscoveryInfo, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { contractProducts, productDomains } from "@haibun/core/lib/contract.js";
 import { stepsByName } from "@haibun/core/lib/steps/derivations/step-names.js";
 import type { TStepList } from "../machines/registry.js";
@@ -86,7 +86,6 @@ export const concerningOfStep = (step: TStepDefinition): TConcerning => ({
 	domains: [...Object.values(step.paramDomains), ...productDomains(step)],
 	changes: step.contract?.changes,
 });
-export const concerningOfPredicate = ({ parts }: TPredicate): TConcerning => ({ domains: parts.map(({ domain }) => domain) });
 
 /** The domains whose values name a type or a record of any type. */
 const ANY_TYPE_DOMAINS: readonly string[] = [...TYPE_NAMING_DOMAINS, DOMAIN_INDIVIDUAL_ADDRESS];

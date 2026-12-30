@@ -2,7 +2,8 @@
  * What an editor of a text completes at its cursor (collab-crdt.md): the step a line starts to state, and the record a typed link starts to name.
  */
 import { phraseSnippet } from "@haibun/core/lib/steps/derivations/named-vars.js";
-import { waypointMark, type TPredicate, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
+import { waypointMark, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
+import { ENTRY_KIND } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
 /** A line a step or a waypoint states: its phrase, the snippet that writes it with a stop at each value, and what it does. */
 export type TStatedLine = { readonly phrase: string; readonly snippet: string; readonly detail: string };
@@ -12,12 +13,10 @@ const LEAST_TYPED = 2;
 
 const lineOf = (phrase: string, detail: string): TStatedLine => ({ phrase, snippet: phraseSnippet(phrase), detail });
 
-/** Returns the lines that the steps and the waypoints of actuality state, each once: a step by its pattern and a waypoint by its outcome. */
-export function statedLines(steps: readonly TStepDefinition[], predicates: readonly TPredicate[]): TStatedLine[] {
-	const lines = [
-		...steps.map(({ pattern, stepperName }) => lineOf(pattern, stepperName)),
-		...predicates.flatMap(({ name, waypoint, description }) => (waypoint === undefined || description === undefined ? [] : [lineOf(name, waypointMark(description, waypoint))])),
-	];
+/** Returns the lines that the steps and the waypoints of actuality state, each once: a step by its pattern with its stepper, and a waypoint by its
+ *  outcome, marked as a waypoint. */
+export function statedLines(steps: readonly TStepDefinition[]): TStatedLine[] {
+	const lines = steps.map((step) => lineOf(step.pattern, step.kind === ENTRY_KIND.waypoint ? waypointMark(step) : step.stepperName));
 	return [...new Map(lines.map((line) => [line.phrase, line])).values()];
 }
 

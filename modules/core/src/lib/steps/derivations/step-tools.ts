@@ -10,6 +10,7 @@ import { MODIFIER } from "../../domains/modifiers.js";
 import { isRead, stepRequirements } from "../../domains/actions.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { stepMethodName } from "../domains/step-method.js";
+import { ENTRY_KIND } from "../domains/waypoint-call.js";
 import { requiredNames, stepParts } from "../domains/phrase.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import { DOMAIN_RECORD_ID, registeredDomain, takesOneStatement, TYPE_NAMING_DOMAINS } from "../../domains/domains.js";
@@ -66,6 +67,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 	const outputSchema = resolveOutputSchema(stepperName, stepName, stepDef, world.domains);
 	const phrase = declaredPhrases(stepper)[stepName];
 	const descriptor: TStepDescriptor = {
+		kind: ENTRY_KIND.step,
 		method: stepMethodName(stepperName, stepName),
 		stepperName,
 		stepperDescription: stepper.description,

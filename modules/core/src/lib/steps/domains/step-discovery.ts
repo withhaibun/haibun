@@ -19,6 +19,7 @@ import { RemedySchema } from "../../transport/domains/rpc-wire.js";
 import { contractLines, StepContractSchema } from "./contract.js";
 import type { TStepFormat } from "./stepper.js";
 import { SourceLinkSchema, type TDeclaredLine, type TSourceFile, type TSourceLink, type TSourceName } from "../../domains/source-link.js";
+import { ENTRY_KIND, WAYPOINTS_LISTED_AS } from "./waypoint-call.js";
 import { DomainUiSchema } from "../../domains/domain-preview.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 
@@ -37,6 +38,11 @@ export const MATCHING_METHOD = "Haibun-matching" as TStepMethod;
  *  over a transport reads a window of a list with them, stating the read as a call. */
 export const LIMITED_TO_METHOD = "Haibun-limitedTo" as TStepMethod;
 export const SKIPPING_METHOD = "Haibun-skipping" as TStepMethod;
+
+/** The line of the read of what holds and of what its caller may call next, which the logic stepper declares. */
+export const SHOW_UNIFICATION_LINE = "show unification";
+/** What each first read a transport offers states of the waypoints, and of the read of what holds. */
+export const WAYPOINTS_AMONG_STEPS = `The list holds each waypoint among the steps, with the kind \`${ENTRY_KIND.waypoint}\` and a method that begins with \`${WAYPOINTS_LISTED_AS}-\`: a waypoint is found, read and called as a step is. \`${SHOW_UNIFICATION_LINE}\` returns what holds and what its caller may call next.`;
 
 /** The action the reads of actuality's declarations require: a public read. A caller reads them before it reads any step's
  *  declaration, so a caller names this action without a prior read. */
@@ -73,9 +79,14 @@ export type TInputSchema = z.infer<typeof InputSchemaSchema>;
 
 const StepFormatSchema = z.object({ mediaType: z.string().min(1), of: z.string().min(1).optional() }).strict() satisfies z.ZodType<TStepFormat>;
 
-/** A step as every caller discovers it. A step another host declares is named with that host's prefix. */
+/** A step or a waypoint as every caller discovers it, in one shape, with its kind. One another host declares is named with that host's
+ *  prefix. A waypoint's pattern is its outcome, its parameters are its outcome's placeholders, and its description is its wayfare's title. */
 export const StepDescriptorSchema = z
 	.object({
+		/** Whether the entry is a step or a waypoint, which each reader that treats them apart reads. */
+		kind: z.enum(ENTRY_KIND),
+		/** The library that states a waypoint's rule. */
+		library: OptionalText,
 		method: StepMethodSchema,
 		stepperName: z.string().min(1),
 		stepperDescription: z.string().min(1),
@@ -162,7 +173,7 @@ export type TStepperSummary = z.infer<typeof StepperSummarySchema>;
 const CallableFields = { callable: z.boolean() };
 
 /** A step as a summary states it, with what a call of it requires, linking its definition. */
-const StepSummarySchema = StepDescriptorSchema.pick({ method: true, stepperName: true, pattern: true, description: true }).extend({
+const StepSummarySchema = StepDescriptorSchema.pick({ kind: true, method: true, stepperName: true, pattern: true, description: true }).extend({
 	...RequirementFields,
 	...CallableFields,
 	[HYPERMEDIA.LINKS]: definitionLinksSchema,
@@ -177,9 +188,8 @@ const StepDefinitionSchema = StepDescriptorSchema.extend({
 export type TStepDefinition = z.infer<typeof StepDefinitionSchema>;
 
 /** A predicate of the registry as a definition states it: its name, its parts with their domains and whether a line may leave
- *  each out, and, where a line states it,
- *  the line and the step whose method proves it. A waypoint's outcome names the library that states its rule and its description.
- *  A formula names a predicate by its name, with its parts in order. */
+ *  each out, and, where a line states it, the line and the step whose method proves it. A formula names a predicate by its name, with
+ *  its parts in order. */
 const PredicateSchema = z
 	.object({
 		name: z.string(),
@@ -192,8 +202,8 @@ const PredicateSchema = z
 	.strict();
 export type TPredicate = z.infer<typeof PredicateSchema>;
 
-/** How an offer of a waypoint's outcome marks it: its description, then as a waypoint with the library that states its rule. */
-export const waypointMark = (description: string, library: string): string => `${description} · waypoint · ${library}`;
+/** How an offer of a waypoint marks it: its description, then its kind with the library that states its rule. */
+export const waypointMark = ({ description, kind, library }: Pick<TStepDescriptor, "description" | "kind" | "library">): string => `${description} · ${kind} · ${library}`;
 
 /** What a read of actuality's declarations returns: a counted list of every step actuality declares, as a summary or as a
  *  definition, each with whether its caller may call it. Both key their domains by name. */
@@ -235,7 +245,8 @@ export const stepperStepsLink = (stepper: string) => matchingLink(`${stepper}-`,
 const definitionLink = (text: string) => matchingLink(text, SHOW_STEP_DEFINITIONS_LINE);
 
 /** A step as a summary states it, with whether its caller may call it. */
-export const stepSummary = ({ method, stepperName, pattern, description, ...step }: TStepDescriptor, callable: boolean): TStepSummaries["steps"][number] => ({
+export const stepSummary = ({ kind, method, stepperName, pattern, description, ...step }: TStepDescriptor, callable: boolean): TStepSummaries["steps"][number] => ({
+	kind,
 	method,
 	stepperName,
 	pattern,
@@ -279,13 +290,18 @@ export const readStepSummaries = (products: unknown): TStepSummaries => ShownSte
 /** Parses the products of a read of the step definitions. */
 export const readStepDefinitions = (products: unknown): z.output<typeof StepDefinitionsSchema> => ShownStepDefinitionsSchema.parse(products);
 
-/** A step as a tool: its method as the name, its pattern with its description, its contract's sentences, each action it
- *  requires, the origin of the instance that runs it, the schema of its arguments, and the schema of its products where they
- *  state an object. */
+/** What a tool states of a waypoint beside its description: its kind, its library, and what a call of it does. */
+const waypointSaid = (library: string | undefined): string =>
+	`A ${ENTRY_KIND.waypoint} of ${library}: a call proves its outcome, and runs its wayfare where its proof doesn't hold. Its result states its verdict.`;
+
+/** A step or a waypoint as a tool: its method as the name, its pattern with its description, what a call of a waypoint does, its
+ *  contract's sentences, each action it requires, the origin of the instance that runs it, the schema of its arguments, and the
+ *  schema of its products where they state an object. */
 export function toolDefinition(step: TStepDescriptor): TToolDefinition {
 	const parts = [
 		step.pattern,
 		step.description,
+		step.kind === ENTRY_KIND.waypoint ? waypointSaid(step.library) : undefined,
 		...contractLines(step.contract),
 		`Requires ${actionsRequired(step).join(" and ")}.`,
 		step.remoteOrigin === undefined ? undefined : `Runs at ${step.remoteOrigin}.`,
@@ -307,7 +323,7 @@ export const prettifyGwta = (gwta: string): string =>
 export const MATCHING_DEFINITIONS_CALL = `${MATCHING_METHOD} with a text and the statement "${SHOW_STEP_DEFINITIONS_LINE}"`;
 
 /** The text by which the matching combinator keeps steps, and how a caller states it. */
-const MATCHING_TEXT = `${MATCHING_METHOD} keeps the steps that hold its text as one phrase, so pass one name or phrase a step holds, such as its method or a verb of its pattern, and a shorter one where a lookup doesn't find one.`;
+const MATCHING_TEXT = `${MATCHING_METHOD} keeps the steps and the waypoints that hold its text as one phrase, so pass one name or phrase one holds, such as its method, a verb of its pattern or a word of its description, and a shorter one where a lookup doesn't find one.`;
 
 /** A stepper as the instructions list it: its name, how many of its steps the caller holds, and what it does. */
 export const stepperLine = (stepper: string, steps: number, description: string): string => `- ${stepper} (${steps} steps): ${description}`;
@@ -321,7 +337,7 @@ const withSteppers = (ask: string, steppers: TStepperSummary[]): string =>
  *  holds. The definition of show steps states how to read the declarations. An MCP host sets its instructions before any
  *  caller connects, so they don't list a stepper. */
 export function stepsInstructions(steppers: TStepperSummary[]): string {
-	const ask = `Call ${SHOW_STEPS_METHOD} to list the steps, ${MATCHING_METHOD} with a text and the statement "${SHOW_STEPS_LINE}" to find the step a request needs, and ${SHOW_STEP_DEFINITIONS_METHOD} under ${MATCHING_METHOD} to read its definition. ${MATCHING_TEXT}`;
+	const ask = `Call ${SHOW_STEPS_METHOD} to list the steps and the waypoints, ${MATCHING_METHOD} with a text and the statement "${SHOW_STEPS_LINE}" to find the one a request needs, and ${SHOW_STEP_DEFINITIONS_METHOD} under ${MATCHING_METHOD} to read its definition. ${MATCHING_TEXT} ${WAYPOINTS_AMONG_STEPS}`;
 	return withSteppers(ask, steppers);
 }
 
@@ -329,6 +345,6 @@ export function stepsInstructions(steppers: TStepperSummary[]): string {
  *  definition links its call, which the caller then makes. A text that matches more than `mostLinked` steps returns their summaries
  *  without their calls, so the caller narrows it. They list each stepper of the steps the caller holds. */
 export function definitionsInstructions(steppers: TStepperSummary[], mostLinked: number): string {
-	const ask = `Call ${MATCHING_DEFINITIONS_CALL} to read the definitions of the steps a request needs; each definition links its call, which you then make. A text that matches more than ${mostLinked} steps returns their summaries without their calls: pass a narrower text. ${MATCHING_TEXT}`;
+	const ask = `Call ${MATCHING_DEFINITIONS_CALL} to read the definitions of the steps and the waypoints a request needs; each definition links its call, which you then make. A text that matches more than ${mostLinked} steps returns their summaries without their calls: pass a narrower text. ${MATCHING_TEXT} ${WAYPOINTS_AMONG_STEPS}`;
 	return withSteppers(ask, steppers);
 }

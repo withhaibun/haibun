@@ -47,6 +47,7 @@ import { requestSigner } from "../lib/domains/session-authority.js";
 import { STEP_DEFINITIONS_LIST, STEP_SUMMARIES_LIST, stepDefinitions, stepSummaries } from "../lib/steps/pipelines/discover-steps.js";
 import { runRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { stepMethodName } from "../lib/steps/domains/step-method.js";
+import { WAYPOINTS_AMONG_STEPS } from "../lib/steps/domains/step-discovery.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
 import { UNITS_GIVEN } from "../lib/steps/domains/contract.js";
 import {
@@ -116,8 +117,8 @@ const StoreInUseSchema = z.object({ site: z.string(), types: z.array(z.string())
 const DOMAIN_STEP_VALIDATION = "step-validation";
 const DOMAIN_STORE_IN_USE = "store-in-use";
 /** What the reads of actuality's declarations do, which their definitions state. */
-const SHOW_STEPS_DESCRIPTION = `Lists every step actuality declares: each step's method, pattern and description, the capability it requires, whether its caller may call it and the link to its definition, with every domain and the steppers of the steps. A method names its stepper and a hyphen first. Narrow the list with the matching combinator, as in \`matching "GraphStepper-", ${SHOW_STEPS_LINE}\`, and read the definition of a step you call with ${SHOW_STEP_DEFINITIONS_LINE}.`;
-const SHOW_STEP_DEFINITIONS_DESCRIPTION = `Lists the definition of every step actuality declares: each step's argument and product schemas, whether its caller may call it and the link to its call, with every domain, the concern catalog and the registry's predicates, which a formula names. Read one step's definition with the matching combinator, as in \`matching "Haibun-showSteps", ${SHOW_STEP_DEFINITIONS_LINE}\`; a narrowed read returns only the domains, concerns and predicates its steps name.`;
+const SHOW_STEPS_DESCRIPTION = `Lists every step and every waypoint actuality declares: each one's kind, method, pattern and description, the capability it requires, whether its caller may call it and the link to its definition, with every domain and the steppers of the steps. A method names its stepper and a hyphen first. Narrow the list with the matching combinator, as in \`matching "GraphStepper-", ${SHOW_STEPS_LINE}\`, and read the definition of a step you call with ${SHOW_STEP_DEFINITIONS_LINE}. ${WAYPOINTS_AMONG_STEPS}`;
+const SHOW_STEP_DEFINITIONS_DESCRIPTION = `Lists the definition of every step and every waypoint actuality declares: each one's kind, its argument and product schemas, whether its caller may call it and the link to its call, with every domain, the concern catalog and the registry's predicates, which a formula names. Read one step's definition with the matching combinator, as in \`matching "Haibun-showSteps", ${SHOW_STEP_DEFINITIONS_LINE}\`; a narrowed read returns only the domains, concerns and predicates its steps name. ${WAYPOINTS_AMONG_STEPS}`;
 
 /** How `ends with` ends a feature. */
 /** The refusal of a read of a file the instance doesn't link, whether or not its host holds the file. */

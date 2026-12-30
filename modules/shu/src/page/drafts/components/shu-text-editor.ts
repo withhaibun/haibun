@@ -18,7 +18,7 @@ import { recordRef, typeRef } from "../../components/shu-ref.js";
 import { shuBaseStyles } from "../../components/styles.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { linkVocabulary, searchLinkTargets } from "../../controllers/read-controller.js";
-import { getAvailablePredicates, getAvailableSteps } from "../../controllers/registry-controller.js";
+import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { refusedRead } from "../../domains/refusal.js";
 import { DraftController } from "../controllers/draft-controller.js";
 import { statedLines, type TStatedLine } from "../derivations/text-completions.js";
@@ -49,7 +49,7 @@ const quotedRanges = (annotations: readonly TAnnotationView[], body: string, tex
 	});
 
 /** Reads the lines the page's steps and waypoints state, once for an editor. */
-const readLines = async (): Promise<readonly TStatedLine[]> => statedLines(await getAvailableSteps(), await getAvailablePredicates());
+const readLines = async (): Promise<readonly TStatedLine[]> => statedLines(await getAvailableSteps());
 
 export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 	/** The text the editor edits. */

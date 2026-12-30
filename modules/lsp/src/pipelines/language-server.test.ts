@@ -256,7 +256,7 @@ describe("the language server's documents, processed at once", () => {
 });
 
 describe("the language server's completion", () => {
-	it("completes the waypoint outcomes that the document, its backgrounds and the saved waypoints state, from the rules the resolver reads", async () => {
+	it("completes the waypoint outcomes that the document, its backgrounds and the saved waypoints state, from the registry's entries", async () => {
 		const world = getDefaultWorld();
 		const stepper = new WayfareStepper();
 		const steppers = [stepper, new SampleStepper()];
@@ -269,17 +269,18 @@ describe("the language server's completion", () => {
 		stepper.steps.saveDeclaration.onWritten(
 			await runAsInstance(() => stepper.saveDeclaration(['given knocks as "2"', "waypoint Knocked twice"], { in: ORIGIN_IN.call, seqPath: "0" })),
 		);
-		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint {m:meal} is ready with given meal as m`);
+		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint {m} is ready with given meal as m\nwaypoint {d:meal} is plated`);
 		const { server, registered } = serverOver(steppers, { open: [document], world });
 		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint Table is laid`));
 		await server.processDocument(document);
 		const labels = (await registered[0]?.completion({ textDocument: { uri: document.uri }, position: { line: 0, character: 0 } }))?.items.map(({ label }) => label);
-		expect(labels).toEqual(expect.arrayContaining(["Knocked twice", "Table is laid", "{m:meal} is ready", "given {name} as {value}"]));
+		expect(labels).toEqual(expect.arrayContaining(["Knocked twice", "Table is laid", "{m} is ready", "given {name} as {value}"]));
+		expect(labels, "a waypoint whose outcome names a domain that no stepper registers has no parameters to declare").not.toContain("{d:meal} is plated");
 		expect(labels).not.toContain("apply");
 		const elsewhere = (await registered[0]?.completion({ textDocument: { uri: "file:///tmp/features/other.feature" }, position: { line: 0, character: 0 } }))?.items.map(
 			({ label }) => label,
 		);
-		expect(elsewhere).not.toContain("{m:meal} is ready");
+		expect(elsewhere).not.toContain("{m} is ready");
 	});
 });
 

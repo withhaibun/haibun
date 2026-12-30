@@ -9,18 +9,18 @@
 import { StepValidationSchema } from "@haibun/core/lib/step-discovery.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { ANY_TYPE_LABEL, RPC_METHOD, SHU_TAG, STEP_INPUT_PLACEHOLDER, STEP_TYPE_LABEL, STEP_TYPE_TITLE } from "../../domains/elements.js";
-import { prettifyGwta, VALIDATE_STEP_METHOD, waypointMark, type TPredicate, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
-import { WAYPOINT_ENSURE_METHOD } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { prettifyGwta, VALIDATE_STEP_METHOD, waypointMark, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
+import { ENTRY_KIND } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { actionsRequired } from "@haibun/core/lib/domains/actions.js";
 import { contractLines, contractProducts } from "@haibun/core/lib/contract.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
-import { concernedTypes, offersAsk, getAvailablePredicates, getDeclaredSteps, StepsChangedController } from "../controllers/registry-controller.js";
+import { concernedTypes, offersAsk, getDeclaredSteps, StepsChangedController } from "../controllers/registry-controller.js";
 import { pageLacks } from "../controllers/authority-controller.js";
 import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import type { TColumnPane } from "../controllers/column-pane-context.js";
 import { lockedStepTitle } from "./step-control.js";
-import { concerningOfPredicate, concerningOfStep, type TConcernedTypes } from "../derivations/steps.js";
+import { concerningOfStep, type TConcernedTypes } from "../derivations/steps.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import type { TControllerHost } from "./controller-host.js";
@@ -45,8 +45,9 @@ export const FOR_THE_TYPE = `${SHU_SYMBOLS.forTheType.glyph} `;
 export const LOCKED = `${SYMBOLS.locked.glyph} `;
 
 /** The line under a step option: the domains of its inputs and of its output, `A, B → C`, or fewer parts where it
- *  declares fewer. */
+ *  declares fewer. A waypoint's states its description, as a waypoint with the library that states its rule. */
 export function stepSecondary(step: TStepDefinition): string {
+	if (step.kind === ENTRY_KIND.waypoint) return waypointMark(step);
 	const inputs = Object.values(step.paramDomains).join(", ");
 	const output = contractProducts(step).domain ?? "";
 	if (inputs && output) return `${inputs} ${SYMBOLS.leadsTo.glyph} ${output}`;
@@ -100,13 +101,6 @@ export function stepOptions(declared: readonly TStepDefinition[], forTheType: re
 	];
 }
 
-/** The options of the waypoints actuality holds: each outcome as a sentence, marked with its description as a waypoint with the
- *  library that states its rule. Each option's value is the outcome, which a pick opens as the statement of the step that ensures it. */
-export const waypointOptions = (predicates: readonly TPredicate[]): TComboboxOption[] =>
-	predicates.flatMap(({ name, waypoint, description }) =>
-		waypoint === undefined || description === undefined ? [] : [{ value: name, label: prettifyGwta(name), secondary: waypointMark(description, waypoint) }],
-	);
-
 /** The concern under which the call that resolves a typed statement shows: the selector a reader types it in. */
 const STATEMENT_CONCERN = pageConcern("step-select");
 
@@ -118,8 +112,6 @@ export class ActionsBarSteps {
 	readonly #deps: TActionsBarStepsDeps;
 	/** Every step actuality declares, those the page may not call among them. */
 	#steps: TStepDefinition[] = [];
-	/** The outcomes of the waypoints actuality holds, offered beside the steps. */
-	#outcomes: TComboboxOption[] = [];
 	/** Whether the steps read last declare a step that sends a turn. A mode chosen before the steps are read waits for them. */
 	#asks = false;
 	/** The call that resolves the statement a reader typed to the step it states, which opens that step's caller with the statement's values for the
@@ -160,14 +152,8 @@ export class ActionsBarSteps {
 
 	/** Read the steps actuality declares, and render with them. */
 	async load(): Promise<void> {
-		const predicates = await getAvailablePredicates();
 		this.#steps = await getDeclaredSteps();
-		this.#outcomes = waypointOptions(predicates);
-		const waypoints = predicates.filter(({ name }) => this.#outcomes.some(({ value }) => value === name));
-		this.#concerned = new Map([
-			...this.#steps.map((step) => [step.method, concernedTypes(concerningOfStep(step))] as const),
-			...waypoints.map((waypoint) => [waypoint.name, concernedTypes(concerningOfPredicate(waypoint))] as const),
-		]);
+		this.#concerned = new Map(this.#steps.map((step) => [step.method, concernedTypes(concerningOfStep(step))] as const));
 		// A limit to a type no step concerns any more would leave a choice the select doesn't offer.
 		if (!this.#types().includes(this.#limit)) this.#limit = "";
 		this.#asks = offersAsk();
@@ -256,8 +242,8 @@ export class ActionsBarSteps {
 			${optionTpl("", this.#limit, ANY_TYPE_LABEL)}${types.map((type) => optionTpl(type, this.#limit))}</select>`;
 	}
 
-	/** The selector's options: the steps, those of the type the options are limited to, or else of the selected type, first, then the waypoints'
-	 *  outcomes. They are kept until the steps, the outcomes, the selected type or the limit change. */
+	/** The selector's options: the steps and the waypoints, those of the type the options are limited to, or else of the selected type, first.
+	 *  They are kept until the steps, the selected type or the limit change. */
 	#options(): TComboboxOption[] {
 		const [label, limit] = [this.#deps.selectedLabel(), this.#limit];
 		if (this.#optionsHeld?.label !== label || this.#optionsHeld.limit !== limit) {
@@ -265,7 +251,7 @@ export class ActionsBarSteps {
 			const within = (value: string): boolean => limit === "" || ofType(value, limit) || this.#concerned.get(value)?.any === true;
 			const offered = this.#steps.filter(({ method }) => within(method));
 			const first = offered.filter((step) => ofType(step.method, limit === "" ? label : limit));
-			this.#optionsHeld = { label, limit, options: [...stepOptions(offered, first), ...this.#outcomes.filter(({ value }) => within(value))] };
+			this.#optionsHeld = { label, limit, options: stepOptions(offered, first) };
 		}
 		return this.#optionsHeld.options;
 	}
@@ -287,12 +273,10 @@ export class ActionsBarSteps {
 		this.inputElement?.focus();
 	}
 
-	/** A pick of a step opens its caller, and a pick of a waypoint's outcome the caller of the step that ensures it; text that doesn't
-	 *  name either is a statement, resolved to the step it states. */
+	/** A pick of a step or of a waypoint opens its caller; text that doesn't name either is a statement, resolved to the step it states. */
 	#onComboChange = (e: CustomEvent): void => {
 		const method = e.detail?.value;
 		if (!method) return;
-		if (this.#outcomes.some((outcome) => outcome.value === method)) return this.open(WAYPOINT_ENSURE_METHOD, { args: { outcome: method } });
 		if (!this.#steps.some((step) => step.method === method))
 			return this.#offered.named(VALIDATE_STEP_METHOD).press(() => void this.#statement.call(VALIDATE_STEP_METHOD, { text: method }, STATEMENT_CONCERN));
 		this.#chosen = method;

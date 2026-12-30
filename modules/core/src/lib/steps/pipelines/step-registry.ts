@@ -16,6 +16,7 @@ import { actionRefused, carriedRefusal, refusedResult } from "../../transport/do
 import type { TStepDescriptor } from "../domains/step-discovery.js";
 import { stepDeclaration } from "../derivations/step-tools.js";
 import { ownRootActions } from "../derivations/own-root.js";
+import { WaypointTools } from "./waypoint-tools.js";
 import { validateProducts } from "../derivations/tool-validation.js";
 import { parsedStatement, StepArguments } from "./populate-action-args.js";
 import { CONTRACT_CHECK, contractProducts, namedWrites } from "../domains/contract.js";
@@ -37,6 +38,9 @@ export type StepTool = {
 	transport: "local" | "remote";
 	/** True if the step action is an async function. The step start event carries it, since an async action's running time is observable. */
 	isAsync: boolean;
+	/** The call that a call of the tool is stated as, where another step runs it: a waypoint's tool states the call that ensures its
+	 *  outcome with the call's values. */
+	calls?: (input: Readonly<Record<string, unknown>>) => { tool: StepTool; input: Record<string, unknown> };
 	handler: (featureStep: TFeatureStep, world: TWorld) => Promise<TActionResult>;
 };
 
@@ -44,9 +48,15 @@ export type StepTool = {
 export const notRegisteredStepRefusal = (name: string): string => `"${name}" isn't a step actuality registers; show steps lists the method names actuality registers`;
 
 /** A step registry that refresh() rebuilds in place. Every transport (SSE, MCP) reads its steps from it. Call refresh()
- *  when the steppers change, without a restart. */
+ *  when the steppers change, without a restart. It holds the tool of each waypoint in scope among the tools of the steps, which each
+ *  read brings to the rules in scope now, so a waypoint a feature or a save states is listed and called as a step is. */
 export class StepRegistry {
-	private tools = new Map<string, StepTool>();
+	/** The tool of each step and of each waypoint in scope, by its method. */
+	private tools: ReadonlyMap<string, StepTool> = new Map();
+	/** The tools of the steps alone, and of the waypoints as `tools` holds them. */
+	private steps = new Map<string, StepTool>();
+	private waypoints: ReadonlyMap<string, StepTool> = new Map();
+	private waypointTools: WaypointTools;
 	/** The names of the tools inject() added. refresh() keeps these tools, so a transport (RemoteStepperProxy) registers them
 	 *  once and they stay registered across per-feature rebuilds. */
 	private injectedNames = new Set<string>();
@@ -60,6 +70,7 @@ export class StepRegistry {
 	private changes = 0;
 
 	constructor(steppers: AStepper[], world: TWorld) {
+		this.waypointTools = new WaypointTools(steppers, world);
 		this.refresh(steppers, world);
 	}
 
@@ -67,15 +78,16 @@ export class StepRegistry {
 	refresh(steppers: AStepper[], world: TWorld): void {
 		const next = buildStepRegistry(steppers, world);
 		for (const name of this.injectedNames) {
-			const existing = this.tools.get(name);
+			const existing = this.steps.get(name);
 			if (existing) next.set(name, existing);
 		}
+		this.waypointTools = new WaypointTools(steppers, world);
 		this.replace(next);
 	}
 
 	/** Adds or replaces the steps that a transport dispatches to another process. refresh() keeps these steps. */
 	inject(tools: StepTool[]): void {
-		const next = new Map(this.tools);
+		const next = new Map(this.steps);
 		for (const tool of tools) {
 			next.set(tool.descriptor.method, tool);
 			this.injectedNames.add(tool.descriptor.method);
@@ -83,12 +95,15 @@ export class StepRegistry {
 		this.replace(next);
 	}
 
-	/** Holds the given tools. Calls each change listener when their descriptors differ from the previous descriptors. A
-	 *  replacement with the same descriptors doesn't call the listeners. */
+	/** Holds the given tools of the steps, with the tool of each waypoint in scope. Calls each change listener when their descriptors
+	 *  differ from the previous descriptors. A replacement with the same descriptors doesn't call the listeners. */
 	private replace(next: Map<string, StepTool>): void {
-		this.tools = next;
-		this.ownRoot = ownRootActions([...next.values()].map(({ descriptor }) => descriptor));
-		const described = JSON.stringify(this.descriptors());
+		const waypoints = this.waypointTools.tools(next);
+		if (next === this.steps && waypoints === this.waypoints) return;
+		[this.steps, this.waypoints, this.tools] = [next, waypoints, new Map([...next, ...waypoints])];
+		const descriptors = [...this.tools.values()].map(({ descriptor }) => descriptor);
+		this.ownRoot = ownRootActions(descriptors);
+		const described = JSON.stringify(descriptors);
 		if (described === this.described) return;
 		this.described = described;
 		this.changes += 1;
@@ -104,22 +119,29 @@ export class StepRegistry {
 
 	/** The version of the registry's steps, which changes each time the change listeners are called. */
 	get version(): number {
+		this.current();
 		return this.changes;
 	}
 
-	get(name: string): StepTool | undefined {
-		return this.tools.get(name);
+	/** The tools, with the tool of each waypoint in scope now. */
+	private current(): ReadonlyMap<string, StepTool> {
+		this.replace(this.steps);
+		return this.tools;
 	}
 
-	/** The step `name` names. Throws for a step that actuality doesn't register. */
+	get(name: string): StepTool | undefined {
+		return this.steps.get(name) ?? this.current().get(name);
+	}
+
+	/** The step or the waypoint `name` names. Throws for one that actuality doesn't register. */
 	named(name: string): StepTool {
-		const tool = this.tools.get(name);
+		const tool = this.get(name);
 		if (!tool) throw new Error(notRegisteredStepRefusal(name));
 		return tool;
 	}
 
 	list(): StepTool[] {
-		return Array.from(this.tools.values());
+		return Array.from(this.current().values());
 	}
 
 	descriptors(): TStepDescriptor[] {
@@ -128,6 +150,7 @@ export class StepRegistry {
 
 	/** The actions a key invokes with its own root, before the instance delegates it an action (`ownRootActions`). */
 	ownRootActions(): readonly string[] {
+		this.current();
 		return this.ownRoot;
 	}
 
@@ -138,11 +161,11 @@ export class StepRegistry {
 	}
 
 	get size(): number {
-		return this.tools.size;
+		return this.current().size;
 	}
 
 	has(name: string): boolean {
-		return this.tools.has(name);
+		return this.get(name) !== undefined;
 	}
 }
 

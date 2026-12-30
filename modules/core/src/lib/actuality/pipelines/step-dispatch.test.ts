@@ -1,3 +1,4 @@
+import { ENTRY_KIND } from "../../steps/domains/waypoint-call.js";
 import { MADE_HERE } from "../../domains/record-identity.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
@@ -152,6 +153,7 @@ class ProductStepper extends AStepper {
 /** A tool a transport carries without the step's definition, as a remote host's tool arrives. */
 const carrierTool = (stepperName: string, stepName: string, pattern: string, paramDomains: Record<string, string>): StepTool => ({
 	descriptor: {
+		kind: ENTRY_KIND.step,
 		method: stepMethodName(stepperName, stepName),
 		stepperName,
 		stepperDescription: "a stepper a transport names",
