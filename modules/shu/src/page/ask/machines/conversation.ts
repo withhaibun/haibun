@@ -20,6 +20,8 @@ import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { TURN_STATUS } from "@haibun/core/lib/conversation/domains/turn-status.js";
+import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { unheldRecordOf } from "../../domains/refusal.js";
 
 /** The conversation before a reader opens one, and after the reader closes it: the machine's initial state. */
 export const CLOSED_CONVERSATION: TConversationState = { status: "closed", session: null, turns: [], asked: null };
@@ -63,6 +65,13 @@ function withAsked(conversation: TConversationState): TConversationState {
 	return { ...conversation, turns };
 }
 
+/** Returns the conversation and the page's turn `asked` without the Note `id`, which the instance doesn't hold. A conversation whose session the Note names has
+ *  no session and no turn but the page's, so the next question starts a session. Any other conversation leaves out the turn the Note names. */
+function withoutNote(conversation: TConversationState, asked: TAskedTurn, id: string): TConversationState {
+	if (conversation.session !== id) return { ...conversation, turns: conversation.turns.filter((turn) => turn.askId !== id), asked };
+	return { ...conversation, session: null, turns: [], asked: asked.session === id ? { ...asked, session: null } : asked };
+}
+
 /** Returns the page's turn after a request event. Returns the turn unchanged where the event doesn't move it. */
 function movedAsked(asked: TAskedTurn, event: TRequestEvent): TAskedTurn {
 	if (!inFlight(asked.status)) return asked;
@@ -92,7 +101,9 @@ function movedAsked(asked: TAskedTurn, event: TRequestEvent): TAskedTurn {
 		case "ended":
 			return running ? { ...asked, status: STATUS.completed } : { ...asked, status: STATUS.failed, error: NOT_STARTED };
 		case "erred":
-			return asked.stoppedBy ? { ...asked, status: STATUS.stopped, error: `${asked.stoppedBy}: ${event.message}` } : { ...asked, status: STATUS.failed, error: event.message };
+			return asked.stoppedBy
+				? { ...asked, status: STATUS.stopped, error: `${asked.stoppedBy}: ${event.refusal.error}` }
+				: { ...asked, status: STATUS.failed, error: event.refusal.error, refusal: event.refusal };
 	}
 }
 
@@ -105,7 +116,7 @@ function movedAsked(asked: TAskedTurn, event: TRequestEvent): TAskedTurn {
  * opening. `ask` is refused while a turn is in flight or the conversation is opening. It replaces a turn whose question
  * actuality didn't record. In a closed conversation it opens a conversation without a session. The page's turn moves on
  * its request's events whatever conversation is open. The first record of a first turn names the conversation that turn
- * opened.
+ * opened. A turn refused for a Note the instance doesn't hold leaves the conversation without that Note (`withoutNote`).
  */
 export function transition(conversation: TConversationState, event: TConversationEvent): TConversationState {
 	const { asked } = conversation;
@@ -164,6 +175,8 @@ export function transition(conversation: TConversationState, event: TConversatio
 			if (!asked) return conversation;
 			const moved = movedAsked(asked, event);
 			if (moved === asked) return conversation;
+			const unheld = event.type === "erred" ? unheldRecordOf(event.refusal) : undefined;
+			if (unheld?.label === NOTE_LABEL) return withAsked(withoutNote(conversation, moved, unheld.id));
 			const named = asksIn(conversation) && conversation.session === null && moved.session !== null;
 			return withAsked({ ...conversation, ...(named ? { session: moved.session } : {}), asked: moved });
 		}

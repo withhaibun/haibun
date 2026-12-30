@@ -9,6 +9,8 @@ import { OPEN_REF } from "@haibun/core/lib/domains/references.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { PageConcernSchema } from "../../domains/concern-targets.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { recordOf, type TRecord } from "./current-subject.js";
 
 /** An address of the page a refused query offers in its place: what it opens, the address, and the page target
  *  that names it. */
@@ -128,6 +130,12 @@ export function failedReadOf(err: unknown): TReadAgainCall | undefined {
 		if (call !== undefined) return call;
 	}
 	return undefined;
+}
+
+/** Returns the record `refusal` states that the instance doesn't hold, or undefined for any other refusal. */
+export function unheldRecordOf(refusal: TPageRefusal | undefined): TRecord | undefined {
+	const refused = refusal !== undefined && "refused" in refusal ? refusal.refused : undefined;
+	return refused?.cause === REFUSAL_CAUSE.unheld ? recordOf(refused.ref) : undefined;
 }
 
 /** A refusal thrown to the reader's view, which draws the refusal with its remedy. */

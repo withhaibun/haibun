@@ -32,7 +32,7 @@ import { keepFileBy } from "../../controllers/file-keeping.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { DENOTES, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
-import { noteReadAgain, PageRefused, type TPageRefusal } from "../../domains/refusal.js";
+import { noteReadAgain, PageRefused, unheldRecordOf, type TPageRefusal } from "../../domains/refusal.js";
 import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
 import { pageRefusal, refusalOf } from "../../derivations/refusal.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
@@ -57,6 +57,7 @@ import {
 	questionStates,
 	startTurn,
 	takenFrom,
+	withoutRecord,
 	allowForTurns,
 	readTurnAllowance,
 	turnAllowance,
@@ -896,7 +897,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			askDraft.set("");
 			chatInput.style.height = "auto";
 			const ended = await asking;
-			if (ended.askId === null) return returnToDraft();
+			// A question refused for a record the instance doesn't hold returns to the draft without that record, so sending it again doesn't name it.
+			if (ended.askId === null) {
+				taken = withoutRecord(taken, unheldRecordOf(ended.refusal));
+				return returnToDraft();
+			}
 			releaseImages(taken.files);
 		} catch (err) {
 			returnToDraft();

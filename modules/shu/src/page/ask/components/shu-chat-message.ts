@@ -5,6 +5,7 @@
  */
 import { labelledAs } from "../../components/accessible-attributes.js";
 import { refusalTpl } from "../../components/load-renders.js";
+import { PageRefusalSchema } from "../../domains/refusal.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../../domains/concern-targets.js";
 import { css, html, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { disclosure, SHU_METADATA_CSS } from "../../components/styles.js";
@@ -122,6 +123,8 @@ export const ChatMessageSchema = z.object({
 	spinnerSpinning: z.boolean(),
 	/** Why the turn failed or stopped; unset for a turn that hasn't failed. */
 	error: z.string().optional(),
+	/** The refusal that ended the turn, with its cause and its remedy, where the page holds it. */
+	refusal: PageRefusalSchema.optional(),
 	/** The handles the response states that the context its turn was sent doesn't hold; unset where the turn is verified. */
 	unverified: z.array(z.string()).optional(),
 	/** The id of the note actuality recorded for this message. Selecting the message selects that note. */
@@ -374,7 +377,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 					${m.role === "llm" && m.spinnerVisible ? html`<shu-spinner .status=${renderer === undefined ? m.spinnerStatus : renderer.proseText(m.spinnerStatus, refContext)} .visible=${true} .spinning=${m.spinnerSpinning}></shu-spinner>` : ""}
 					${this.partsTemplate()}
 					${m.role === "llm" && m.text ? html`<div class="chat-text" data-concern=${SHU_CONCERNS["chat-text"]}>${renderer === undefined ? m.text : safeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
-					${m.error === undefined ? "" : m.status === STATUS.stopped ? html`<div class="chat-stopped">${m.error}</div>` : refusalTpl({ error: m.error })}
+					${m.error === undefined ? "" : m.status === STATUS.stopped ? html`<div class="chat-stopped">${m.error}</div>` : refusalTpl(m.refusal ?? { error: m.error })}
 					${m.unverified !== undefined && m.unverified.length > 0 ? html`<div class="chat-unverified">${UNVERIFIED_TURN}: ${m.unverified.join(", ")}</div>` : ""}
 					${m.decisions.length > 0 ? html`<ul class="turn-decisions">${m.decisions.map((decision) => this.decisionTemplate(decision))}</ul>` : ""}
 					${

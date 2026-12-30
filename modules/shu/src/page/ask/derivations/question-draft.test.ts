@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { BRANCHES_FROM, CARRIES_NOTHING, type TDiscussing, type TEditedQuestion, type TQuestionCarries } from "../domains/question-draft.js";
-import { putBack, questionStates, takenFrom } from "./question-draft.js";
+import { putBack, questionStates, takenFrom, withoutRecord } from "./question-draft.js";
 
 const aFile = (name: string) => ({ name, record: anIndividual("KeptFile", name) });
 const aRun = (session: string) => ({ session, pattern: anIndividual("SeqPath", `run-${session}`) });
@@ -16,6 +16,16 @@ const ACTIVE: Parameters<typeof questionStates>[1] = {
 	carries: { record: { id: "active", label: "Email" }, bundle: { patterns: [anIndividual("Email", "active")], accessLevel: "private" } },
 	repliesTo: { record: { id: "said", label: "Note" }, turn: "bar-turn", bundle: { patterns: [], accessLevel: "private" } },
 };
+
+describe("a draft without a record the instance doesn't hold", () => {
+	it("doesn't name the record among its branch's records, its files or its runs, and doesn't reply to the turn the record names", () => {
+		expect(withoutRecord(DRAFT, { label: "Email", id: "edited" }).branch?.patterns).toEqual([]);
+		expect(withoutRecord(DRAFT, { label: "KeptFile", id: "lease.txt" }).files).toEqual([]);
+		expect(withoutRecord(DRAFT, { label: "SeqPath", id: "run-here" }).runs).toEqual([aRun("elsewhere")]);
+		expect(withoutRecord(DRAFT, { label: "Note", id: "turn-1" }).branch).toEqual({ ...EDITED, inReplyTo: undefined });
+		expect(withoutRecord(DRAFT, undefined), "a refusal that names no record leaves the draft").toBe(DRAFT);
+	});
+});
 
 describe("a question sent", () => {
 	it("takes the branch, the files and its session's runs, and leaves another session's runs for that session's next question", () => {

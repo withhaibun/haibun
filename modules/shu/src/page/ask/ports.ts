@@ -8,6 +8,7 @@ import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TClock, TConduit, TLiveReads } from "../ports.js";
 import type { TBatchedEvents } from "../pipelines/batched-events.js";
 import type { TSubjectEvent } from "../machines/current-subject.js";
+import type { TRecord } from "../domains/current-subject.js";
 import type { TConversationEvent, TConversationState } from "./domains/conversation.js";
 import type { TConversation } from "./derivations/ask-steps.js";
 import type { TDelegationTo } from "../authority/delegation/pipelines/delegate.js";
@@ -27,6 +28,8 @@ export type TConversationScope = {
 	batched: (events: TBatchedEvents) => () => void;
 	live: () => TLiveReads;
 	subject: (event: TSubjectEvent) => void;
+	/** Drops a record the instance doesn't hold from every scope. */
+	forget: (record: TRecord) => void;
 	readLevel: () => AccessQueryLevel;
 	address: (session: string | null) => void;
 	report: (message: string) => void;

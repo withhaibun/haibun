@@ -16,6 +16,7 @@ import type { TListedSession } from "../derivations/session-label.js";
 import { SCOPE, recordOf, type TEntry, type TRecord } from "../../domains/current-subject.js";
 import type { TConversationState } from "../domains/conversation.js";
 import { asksIn } from "../machines/conversation.js";
+import { unheldRecordOf } from "../../domains/refusal.js";
 import type { TConversationScope } from "../ports.js";
 import { EVENT_KIND, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
@@ -124,7 +125,8 @@ export class ConversationSessions {
 
 	/** Follows each move so the actions bar's scope holds the conversation's newest record. It activates each note and
 	 *  each call of a step the page's turn records in the open conversation, not the requests to its model, and the newest note of another page's turn once a read
-	 *  returns it. It writes the session to the page's route. A turn's records don't activate a conversation that is still
+	 *  returns it. A turn refused for a record the instance doesn't hold drops that record from every scope, so the next question doesn't name it. It writes the
+	 *  session to the page's route. A turn's records don't activate a conversation that is still
 	 *  opening, since the read that opens it activates its latest turn. Returns a function that stops following. */
 	follow(): () => void {
 		return this.scope.conversation.follow(({ event, before, after }) => {
@@ -140,6 +142,13 @@ export class ConversationSessions {
 			if (event.type === "read" && before.status === "open" && before.session === after.session) {
 				const [was, now] = [this.latestEntry(before), this.latestEntry(after)];
 				if (now && now.turn !== asked?.askId && now.record?.id !== was?.record?.id) this.scope.subject({ type: "activate", scope: SCOPE.actionsBar, entry: now });
+			}
+			const unheld = event.type === "erred" ? unheldRecordOf(event.refusal) : undefined;
+			if (unheld !== undefined) this.scope.forget(unheld);
+			// A removed Note leaves the turns the page still holds, and the next question replies to the newest of them, or to none where none remains.
+			if (unheld?.label === NOTE_LABEL) {
+				const newest = this.latestEntry({ ...after, turns: after.turns.filter((turn) => turn.askId !== null) });
+				this.scope.subject(newest ? { type: "update", scope: SCOPE.actionsBar, entry: newest } : { type: "clear", scope: SCOPE.actionsBar });
 			}
 			if (after.session !== before.session) this.scope.address(after.session);
 		});

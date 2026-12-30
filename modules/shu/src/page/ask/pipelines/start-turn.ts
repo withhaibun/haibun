@@ -9,7 +9,6 @@
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import type { TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import type { TCalled } from "@haibun/core/lib/domains/called.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { delegatedActions, readAction, readCeilingOf } from "@haibun/core/lib/domains/actions.js";
 import { Access, narrowerAccess, ceilingFor } from "@haibun/core/lib/domains/resources.js";
 import { ASK_PARAM, CONVERSATION_DOMAIN } from "@haibun/core/lib/conversation/domains/conversation-names.js";
@@ -18,6 +17,7 @@ import { TURN_STATUS } from "@haibun/core/lib/conversation/domains/turn-status.j
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { acts } from "../../domains/links.js";
 import { recordOf } from "../../domains/current-subject.js";
+import { refusalOf } from "../../derivations/refusal.js";
 import type { TAskedTurn } from "../domains/conversation.js";
 import { askRefusal } from "../machines/conversation.js";
 import { heldTurnDelegation } from "./held-turn.js";
@@ -136,7 +136,7 @@ export async function startTurn(scope: TTurnScope, { prompt, envelope, target, r
 		scope.conversation.dispatch({ type: "ended" });
 	} catch (err) {
 		chunks.flush();
-		scope.conversation.dispatch({ type: "erred", message: errorDetail(err) });
+		scope.conversation.dispatch({ type: "erred", refusal: refusalOf(err) });
 	} finally {
 		unsubscribe();
 	}

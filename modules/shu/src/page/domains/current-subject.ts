@@ -13,6 +13,9 @@ export type TRecord = { id: string; label: string };
 /** The record an individual's address names. */
 export const recordOf = ({ persistedAs, id }: { persistedAs: string; id: string }): TRecord => ({ id, label: persistedAs });
 
+/** Whether `pattern` names the record `record`. */
+export const namesRecord = (pattern: TContextPattern, { id, label }: TRecord): boolean => pattern.kind === DENOTES.individual && pattern.persistedAs === label && pattern.id === id;
+
 /** What a scope has active. An entry without a record is a scope whose reader didn't choose a record, or chose a type. */
 export type TEntry = { record: TRecord | null; turn?: string; bundle: TBundle };
 

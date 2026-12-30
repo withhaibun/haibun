@@ -12,7 +12,9 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { CHAT_STEP, CONVERSE_LINKS, MODELS_ONLY, MODEL_TYPE, answer, chatDispatch, question, readBack as aReadBack } from "../components/chat-pane.test-fake.js";
 import { NOTE_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { INITIAL_SUBJECT } from "../../machines/current-subject.js";
-import { currentSubjectState } from "../../controllers/subject-controller.js";
+import { currentSubjectState, dispatchSubjectEvent } from "../../controllers/subject-controller.js";
+import { pageRefusal } from "../../derivations/refusal.js";
+import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
 import { scopeEntry } from "../../derivations/current-subject.js";
 import { SCOPE } from "../../domains/current-subject.js";
 import { carryAnActuality, persistedTypeDefinition, setupShuTest, type TShuTestHandle, nextTask } from "../../../test/setup.js";
@@ -109,6 +111,31 @@ describe("the page follows actuality's turns in the open conversation", () => {
 		t.emit(reportOf("end"));
 		await vi.waitFor(() => expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.record).toEqual({ id: answer("0.1.2"), label: NOTE_LABEL }));
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.turn, "and the entry names that note's turn").toBe(question("0.1.2"));
+	});
+
+	it("drops a Note the instance doesn't hold from the actions bar's scope where a turn is refused for it, and replies to the newest turn the page still holds", () => {
+		const removed = question("0.1.2");
+		dispatchConversationEvent({ type: "read", session: SESSION, turns: [aReadBack("0.1.1"), aReadBack("0.1.2", SESSION)] });
+		dispatchSubjectEvent({
+			type: "activate",
+			scope: SCOPE.actionsBar,
+			entry: { record: { id: answer("0.1.2"), label: NOTE_LABEL }, turn: removed, bundle: { patterns: [], accessLevel: Access.private } },
+		});
+		const unheld = (id: string) => dispatchConversationEvent({ type: "erred", refusal: pageRefusal(unheldRefusal({ label: NOTE_LABEL, id })) });
+		const ask = (inReplyTo: string) => dispatchConversationEvent({ type: "ask", prompt: "and then", patterns: [], session: SESSION, inReplyTo, delegated: [] });
+		ask(removed);
+		unheld(removed);
+		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.turn, "the next question replies to the turn before the removed one").toBe(SESSION);
+		// The bar's entry names a later turn, which a question without a session can't reply to.
+		dispatchSubjectEvent({
+			type: "activate",
+			scope: SCOPE.actionsBar,
+			entry: { record: { id: answer("0.1.3"), label: NOTE_LABEL }, turn: question("0.1.3"), bundle: { patterns: [], accessLevel: Access.private } },
+		});
+		ask(question("0.1.3"));
+		unheld(SESSION);
+		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar), "a removed session leaves no turn to reply to").toBeNull();
+		expect(conversationState.get().session, "and the next question starts a session").toBeNull();
 	});
 
 	it("`gainedSince` returns the number of turns a session gained since this page last read it, and returns 0 once the reader opens it", async () => {

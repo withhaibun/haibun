@@ -1,13 +1,23 @@
 import type { ReactiveControllerHost } from "lit";
 import type { TSubjectEvent, TSubjectState } from "../machines/current-subject.js";
 import { subjectMachine } from "../root.js";
-import { activeEntry, currentSubject } from "../derivations/current-subject.js";
+import { activeEntry, currentSubject, entryWithout } from "../derivations/current-subject.js";
 import type { TRecord } from "../domains/current-subject.js";
 import { SignalController } from "./signal-controller.js";
 
 /** The current-subject machine's state, which a view follows, and the dispatch of a reader's act on it. */
 export const currentSubjectState = subjectMachine.state;
 export const dispatchSubjectEvent = (event: TSubjectEvent): TSubjectState => subjectMachine.dispatch(event);
+
+/** Drops `record`, which the instance doesn't hold, from every scope, so the next act of the page doesn't name it: a scope whose entry is the record, or a
+ *  turn the record names, is cleared, and another entry's bundle no longer names it. */
+export function dropFromSubject(record: TRecord): void {
+	for (const [scope, { entry }] of Object.entries(currentSubjectState.get().scopes)) {
+		const without = entryWithout(entry, record);
+		if (without === null) dispatchSubjectEvent({ type: "clear", scope });
+		else if (without !== entry) dispatchSubjectEvent({ type: "update", scope, entry: without });
+	}
+}
 
 /**
  * SubjectController: the per-view handle to the active record. A view that dims, highlights or follows the active

@@ -6,7 +6,7 @@
 import { CONVERSATION_PARAM } from "../../../domains/elements.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
-import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
+import { dispatchSubjectEvent, dropFromSubject } from "../../controllers/subject-controller.js";
 import { pageClock, pageLiveReads } from "../../root.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { chosenConversation, getAvailableSteps } from "../../controllers/registry-controller.js";
@@ -31,7 +31,7 @@ export { STOPPED_BY_THE_READER, inFlight, turnEnded, type TAskedTurn, type TConv
 export { CLOSED_CONVERSATION, askRefusal } from "../machines/conversation.js";
 export { transcript } from "../derivations/transcript.js";
 export { nextQuestion } from "../derivations/next-question.js";
-export { putBack, questionStates, takenFrom } from "../derivations/question-draft.js";
+export { putBack, questionStates, takenFrom, withoutRecord } from "../derivations/question-draft.js";
 export { TURN_ALLOWANCE_KEPT_AS } from "../pipelines/turn-allowance.js";
 export type { TTurnRequest } from "../pipelines/start-turn.js";
 
@@ -49,6 +49,7 @@ const conversationScope = (): TConversationScope => ({
 	batched: subscribeBatchedEvents,
 	live: pageLiveReads,
 	subject: dispatchSubjectEvent,
+	forget: dropFromSubject,
 	readLevel: appAccessLevel,
 	address: (session) => navigate({ [CONVERSATION_PARAM]: session }, { history: HISTORY.push }),
 	report: (message) => reportToRun("error", CONVERSATION_SOURCE, message),

@@ -19,10 +19,19 @@ import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TRecord } from "../../domains/current-subject.js";
+import type { TPageRefusal } from "../../domains/refusal.js";
 
 /** What the page holds of a turn that its records don't. `progress` holds its latest status line, and its spinner shows that line. `context` holds the
- *  lines it sent, `delegated` the actions the page delegated to it, and `refused` each call it was refused, once by its step and its arguments. */
-type TTurnStated = { progress: string; context: string[]; delegated: TAction[]; refused: TRefusedCall[]; requested: Array<TStepRequest & { denied?: true }> };
+ *  lines it sent, `delegated` the actions the page delegated to it, and `refused` each call it was refused, once by its step and its arguments. `refusal` holds
+ *  the refusal that ended it, with its cause and its remedy, where its request was refused. */
+type TTurnStated = {
+	progress: string;
+	context: string[];
+	delegated: TAction[];
+	refused: TRefusedCall[];
+	requested: Array<TStepRequest & { denied?: true }>;
+	refusal?: TPageRefusal;
+};
 export const NOTHING_STATED: TTurnStated = { progress: "", context: [], delegated: [], refused: [], requested: [] };
 
 /** A turn as the store reads it back or as this page sends it, with what it emitted while it ran, and the assertion set it reads
@@ -60,7 +69,7 @@ export type TConversationEvent =
 	| { type: "deny-request"; request: TStepRequest }
 	| { type: "stop"; reason: string }
 	| { type: "ended" }
-	| { type: "erred"; message: string };
+	| { type: "erred"; refusal: TPageRefusal };
 export type TConversationEventType = TConversationEvent["type"];
 /** The events a turn's request raises. They move the page's turn whatever conversation is open. */
 export const REQUEST_EVENTS = [

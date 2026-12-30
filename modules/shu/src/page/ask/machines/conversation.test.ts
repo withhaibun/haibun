@@ -34,6 +34,9 @@ import {
 } from "../domains/conversation.js";
 import { CLOSED_CONVERSATION, askRefusal, transition, turnOf } from "./conversation.js";
 import { transcript } from "../derivations/transcript.js";
+import { pageRefusal } from "../../derivations/refusal.js";
+import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { assertTable, pickWith, runSequences, staying as stayingOn } from "@haibun/core/lib/test/machine-table.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -80,7 +83,7 @@ const EVENT: Record<TConversationEventType, TConversationEvent> = {
 	"deny-request": { type: "deny-request", request: REQUEST },
 	stop: { type: "stop", reason: "you stopped it" },
 	ended: { type: "ended" },
-	erred: { type: "erred", message: "connection reset" },
+	erred: { type: "erred", refusal: { error: "connection reset" } },
 };
 
 const after = (conversation: TConversationState, ...events: TConversationEvent[]): TConversationState => events.reduce(transition, conversation);
@@ -304,6 +307,29 @@ describe("each move of the page's turn", () => {
 		expect(TURN_AT.completed.asked).toMatchObject({ status: "completed" });
 		expect(TURN_AT.completed.asked?.error, "a completed turn doesn't state an error").toBeUndefined();
 		expect(on("open", "read", "ask", "ended").asked).toMatchObject({ status: "failed", error: NOT_STARTED });
+	});
+
+	it("`erred` with the refusal of a Note the instance doesn't hold leaves the conversation without that Note, so the next question doesn't name it", () => {
+		const unheld = (id: string): TConversationEvent => ({ type: "erred", refusal: pageRefusal(unheldRefusal({ label: NOTE_LABEL, id })) });
+		const asking = on("open", "read", "ask", "started");
+		const sessionRemoved = transition(asking, unheld(SESSION));
+		expect(sessionRemoved, "a removed first question leaves a conversation without a session, which the next question starts").toMatchObject({ status: "open", session: null });
+		expect(sessionRemoved.turns, "and the transcript holds the refused turn alone, with its refusal").toMatchObject([
+			{ askId: null, status: "failed", refusal: { refused: { cause: REFUSAL_CAUSE.unheld } } },
+		]);
+		expect(sessionRemoved.asked?.session).toBeNull();
+		const second = question("0.1.2");
+		const two = after(
+			on("open"),
+			{ type: "read", session: SESSION, turns: [readBack(FIRST), readBack("0.1.2", FIRST)] },
+			{ type: "ask", prompt: "and then", patterns: [], session: SESSION, inReplyTo: second, delegated: DELEGATED },
+			EVENT.started,
+		);
+		const turnRemoved = transition(two, unheld(second));
+		expect(turnRemoved.session, "a removed later turn leaves the session").toBe(SESSION);
+		expect(turnRemoved.turns.map((turn) => turn.askId)).toEqual([SESSION, null]);
+		const other = transition(asking, { type: "erred", refusal: pageRefusal(unheldRefusal({ label: "Email", id: SESSION })) });
+		expect(other.session, "a record of another type isn't a turn").toBe(SESSION);
 	});
 
 	it("replaces the store's copy in its session's conversation while it runs and when it ends", () => {

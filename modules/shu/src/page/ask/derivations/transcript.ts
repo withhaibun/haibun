@@ -150,6 +150,7 @@ export function transcript(
 					spinnerStatus: progress === "" ? SENDING : progress,
 					spinnerVisible: running,
 					error: turn.error,
+					refusal: turn.refusal,
 					unverified: turn.unverified,
 					...(otherBranch ? { otherBranch } : {}),
 				},
