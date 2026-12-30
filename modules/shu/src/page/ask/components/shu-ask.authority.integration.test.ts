@@ -131,6 +131,9 @@ describe("a step request", () => {
 		expect(line.querySelector(targetSelector(SHU_TARGETS["turn-run"]))).toBeNull();
 		expect(line.querySelector(SHU_TAG.PERMISSION), "what an action allows is read once the reader looks").toBeNull();
 		within<HTMLDetailsElement>(line, "details").open = true;
+		await vi.waitFor(() => expect(line.querySelector("details details")).not.toBeNull());
+		expect(line.querySelector(SHU_TAG.PERMISSION), "what an action allows stays closed until the reader opens that action").toBeNull();
+		within<HTMLDetailsElement>(line, "details details").open = true;
 		await vi.waitFor(() => expect(line.querySelector(SHU_TAG.PERMISSION)?.getAttribute("action")).toBe(LACKED));
 		within<HTMLButtonElement>(line, targetSelector(SHU_TARGETS["turn-allow"])).click();
 		await vi.waitFor(() => expect(turnAllowance.get()).toContain(LACKED));

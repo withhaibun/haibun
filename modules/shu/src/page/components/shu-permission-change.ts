@@ -1,7 +1,7 @@
 /**
  * <shu-permission-change>: the one inline control that changes what later turns are allowed. Each action states whether it is
- * allowed, or offers to allow it where this page may delegate it, and behind its disclosure what allowing it permits, through
- * <shu-permission>. A change is raised as a SHU_EVENT.PERMISSION_CHANGE, which the host applies. It renders into its host's
+ * allowed, or offers to allow it where this page may delegate it; the actions this page may not delegate are stated in one sentence;
+ * and each action has a closed disclosure of what allowing it permits, through <shu-permission>, of which one is open at a time. A change is raised as a SHU_EVENT.PERMISSION_CHANGE, which the host applies. It renders into its host's
  * DOM, so the host's styles apply.
  */
 import { html, nothing, type TemplateResult } from "lit";
@@ -43,6 +43,8 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 	@property({ attribute: false }) accessor listed = false;
 
 	#open = false;
+	/** The action whose disclosure of what it allows is open. */
+	#shown: TAction | undefined;
 
 	constructor() {
 		super(z.object({}), {});
@@ -73,8 +75,9 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 	private changeTemplate(held: readonly TAction[], all: boolean): TemplateResult {
 		return html`${this.lead}
 			${this.actions.map((action) => this.actionTemplate(action, held))}
+			${this.undelegableTemplate(held)}
 			${this.deniable && this.ended && !all ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-deny"]} @click=${() => this.raise({ change: PERMISSION_CHANGE.deny })}>Deny</button>` : nothing}
-			${this.#open ? this.actions.map((action) => html`<shu-permission action=${action}></shu-permission>`) : nothing}
+			${this.actions.map((action) => this.allowsTemplate(action))}
 			<p>${this.lead === nothing ? "Allowing an action uses" : "Running a call and allowing an action both use"} <button type="button" @click=${openAuthority}>this key</button>. An action is allowed for the turns this page sends, until withdrawn under Authority in the question settings.</p>`;
 	}
 
@@ -83,9 +86,27 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 			if (!this.allowance.includes(action)) return nothing;
 			return html`<button type="button" value=${action} @click=${() => this.raise({ change: PERMISSION_CHANGE.withdraw, action })}>Withdraw ${action}</button>`;
 		}
-		if (!this.ended) return nothing;
-		if (!pageMay(action)) return html`<p>This key cannot delegate ${action}. Ask an authority to delegate it to this key.</p>`;
+		if (!this.ended || !pageMay(action)) return nothing;
 		return html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${() => this.raise({ change: PERMISSION_CHANGE.allow, action })}>Allow ${action} for these turns</button>`;
+	}
+
+	/** One sentence naming every requested action this page's key may not delegate. The host's line links each action. */
+	private undelegableTemplate(held: readonly TAction[]): TemplateResult | typeof nothing {
+		const undelegable = this.ended ? this.actions.filter((action) => !held.includes(action) && !pageMay(action)) : [];
+		if (undelegable.length === 0) return nothing;
+		return html`<p>This key cannot delegate ${undelegable.join(", ")}. Ask an authority to delegate ${undelegable.length === 1 ? "it" : "them"} to this key.</p>`;
+	}
+
+	/** What an action allows, behind a disclosure of its own that reads it when opened; opening one closes the others. */
+	private allowsTemplate(action: TAction): TemplateResult {
+		const open = this.#shown === action;
+		return disclosure(html`What ${action} allows`, open ? html`<shu-permission action=${action}></shu-permission>` : html``, open, {
+			onToggle: (opened) => {
+				if (opened) this.#shown = action;
+				else if (this.#shown === action) this.#shown = undefined;
+				this.requestUpdate();
+			},
+		});
 	}
 }
 

@@ -242,12 +242,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		.ask-files > .shu-disclosure > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.ask-files img { max-height: 4rem; }
 		:host([data-drop]) { outline: var(--shu-border-w) dashed var(--shu-accent); outline-offset: calc(-1 * var(--shu-border-w)); }
-		.turn-authority { list-style: none; }
+		.turn-authority { list-style: none; max-height: 60%; overflow-y: auto; }
 		.turn-authority > li, .turn-authority shu-permission-change { display: flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-2); }
 		.turn-authority > li { padding: var(--shu-space-2) 0; }
 		.turn-authority > li + li { border-top: var(--shu-border-w) solid var(--shu-border); }
 		.turn-authority p, .turn-authority shu-permission ul, .authority p { margin: 0; }
-		.turn-authority shu-permission ul { max-height: 10rem; overflow: auto; }
 		.forking { ${unsafeCSS(SHU_METADATA_CSS)} }
 		.send-btn, .stop-btn {
 			padding: var(--shu-space-1) var(--shu-space-4); border: var(--shu-border-w) solid transparent;
