@@ -11,6 +11,7 @@ import {
 	LOG_LEVEL_INFO,
 	PORT_OFFSET,
 	READ_DIRECTORIES,
+	OPERATOR_HOSTS,
 	READS_HOSTS,
 	SHOWN_LOG_LEVELS,
 	STAY_ALWAYS,
@@ -38,12 +39,14 @@ const directoriesOption = (use: string) => ({
 	},
 });
 
-/** Returns the hosts `input` lists, or the error of each entry that isn't one. */
-function hostsOrError(input: string): { result: string[] } | { parseError: string } {
-	const hosts = input.split(",").map((host) => host.trim());
-	const unread = hosts.filter((host) => !READ_HOST_ENTRY.test(host));
-	return unread.length === 0 ? { result: hosts } : { parseError: `${READS_HOSTS} states ${unread.map((host) => JSON.stringify(host)).join(", ")}: ${READ_HOST_GRAMMAR}` };
-}
+/** Returns the parse of the option `option`, which states hosts: the hosts its input lists, or the error of each entry that isn't one. */
+const hostsOrError =
+	(option: string) =>
+	(input: string): { result: string[] } | { parseError: string } => {
+		const hosts = input.split(",").map((host) => host.trim());
+		const unread = hosts.filter((host) => !READ_HOST_ENTRY.test(host));
+		return unread.length === 0 ? { result: hosts } : { parseError: `${option} states ${unread.map((host) => JSON.stringify(host)).join(", ")}: ${READ_HOST_GRAMMAR}` };
+	};
 
 /** What is stated of the value of the setting `name`, which a digest reads. */
 export type TSettingText = (name: string, value: string) => string;
@@ -105,7 +108,11 @@ export class BaseOptions implements IHasOptions {
 		[WRITE_DIRECTORIES]: directoriesOption("write"),
 		[READS_HOSTS]: {
 			desc: "the hosts, separated by commas, that actuality reaches beside those its config's readsHosts names, such as a model's or a mail server's: each by its name, its address, a CIDR range or a *. wildcard, with an optional :port",
-			parse: hostsOrError,
+			parse: hostsOrError(READS_HOSTS),
+		},
+		[OPERATOR_HOSTS]: {
+			desc: "the hosts, separated by commas, that the operator of the deployment runs, such as a speech or a picture service of their own: each as READS_HOSTS states a host, best with its :port. A call of a model's turn sends such a host what the turn reads, private records too. Unset, a host that isn't this instance receives what a public reader does. A host that READS_HOSTS states isn't one of these unless this option states it",
+			parse: hostsOrError(OPERATOR_HOSTS),
 		},
 		HOST_ID: { desc: "integer id of this haibun instance. It prefixes every seqPath, so two hosts' seqPaths don't collide", parse: (input: string) => intOrError(input) },
 		SITE_KEY: {
@@ -175,7 +182,7 @@ export function processBaseEnvToOptionsAndErrors(env: TEnv, specl: TSpecl): TPro
 export function statedHosts(env: TEnv, specl: TSpecl): string[] {
 	const stated = env[`${BASE_PREFIX}${READS_HOSTS}`] ?? specl.options?.[READS_HOSTS];
 	if (stated === undefined) return [];
-	const read = hostsOrError(stated);
+	const read = hostsOrError(READS_HOSTS)(stated);
 	if ("parseError" in read) throw new Error(read.parseError);
 	return read.result;
 }

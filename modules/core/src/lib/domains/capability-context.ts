@@ -51,6 +51,7 @@ import { callTurnOf, CallTurnSchema, confirmingAll, ConfirmingSchema, turnOfAll,
 import { isWebAddress } from "./web-address.js";
 import { outsideReceiver, refuseTurnAbove, turnRefusal } from "../conversation/domains/egress-ceiling.js";
 import { connectionOf } from "./egress.js";
+import { namesHost } from "./read-hosts.js";
 import { CAVEATED_ACTION, HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
 
 /** The actions a call names: one, several, or undefined where the call doesn't state any. */
@@ -72,6 +73,7 @@ export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
 /** A step in flight: its path, the action it requires, which it acts as another party for (`actingParty`), the level its logs report at, the writes its contract allows, the outermost step of its call, and the
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
  *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any.
+ *  `operatorRuns` is the hosts that the deployment states its operator runs (`OPERATOR_HOSTS`), where it states any.
  *  `argumentsAt` returns the level the step read the values its arguments name at, where they name any.
  *  `turns` is each model's turn the step opened, or a step above it opened before, which what the step writes from then on comes from (`turnTaken`). `ends` is the end of each period
  *  that the step, or a step beneath it, compared with the time of verification and that hadn't ended, as ISO times, of which its record states the earliest. */
@@ -85,6 +87,7 @@ export type TStepInFlight = {
 	outermost: string;
 	attributedTo?: string;
 	servedAt?: readonly string[];
+	operatorRuns?: readonly string[];
 	argumentsAt?: () => AccessLevel | undefined;
 	turns: TCallTurn[];
 	ends: string[];
@@ -1060,20 +1063,32 @@ export function isTurnHeld(): boolean {
 /** Throws in a model's turn that `isTurnHeld` holds, for what a call of it sends to `receiver`, outside the instance's records. */
 export const refuseTurnOutside = (receiver: string): void => refuseTurnAbove(outsideReceiver(receiver), turnBound());
 
+/** Whether the deployment of the step in flight states that its operator runs the host of `address`, at its port: an entry of its `OPERATOR_HOSTS` holds them, as an entry of a config's
+ *  `readsHosts` holds a host. A name and an address are separate entries, so a host stated by one isn't stated by the other. Outside a step, nothing is stated. */
+// X-DECISION: an address doesn't state who runs its host, and neither does a place on this machine or in a config's `readsHosts`, which states the hosts a process reaches. The deployment's one statement does,
+// and each place that determines what a host receives reads it by this function, which takes no parameter for the kind of caller.
+// X-DECISION: the statement admits a connection that a step opens (`admitConnection`). A page of a held turn stays held to this instance's own origins (`refuseTurnAt`), since a page loads from each host
+// its document names.
+export function operatorRuns(address: string | URL): boolean {
+	const { host, port } = connectionOf(address);
+	return namesHost(inCall()?.step?.operatorRuns ?? [], host, port);
+}
+
 /** Throws as `refuseTurnOutside` does, for what a call sends to `address`, unless this instance serves its origin. The refusal names the address by its host. */
 export function refuseTurnAt(address: string | URL): void {
 	if (!isServedHere(String(address))) refuseTurnOutside(connectionOf(address).host);
 }
 
 /** Admits a connection to `address`, which a step's argument states and `what` names, as `admitNamedConnection` does, and refuses it in a model's
- *  turn that opened above what a receiver outside the instance's records receives. The refusal names the address by its host. */
+ *  turn that opened above what a receiver outside the instance's records receives, unless the deployment states that its operator runs the address's host (`operatorRuns`),
+ *  which receives what a turn reads at any level. The refusal names the address by its host. */
 // C-DECISION: the model writes a step's arguments from what its turn reads, so an address it states carries those reads to whoever receives the request,
 // and each caller that connects to a stated address is refused here, in the one function that admits it. This instance's own origins are excepted, since
-// it holds the records. `admitNamedConnection` admits an address read from a stored record that no such turn wrote, so a turn that reads at private still verifies
+// it holds the records, and so is a host that the deployment states its operator runs. `admitNamedConnection` admits an address read from a stored record that no such turn wrote, so a turn that reads at private still verifies
 // a stored credential.
 export function admitConnection(what: string, address: string | URL): void {
 	admitNamedConnection(what, address);
-	refuseTurnAt(address);
+	if (!operatorRuns(address)) refuseTurnAt(address);
 }
 
 /** Admits the start of `what`, a process outside this one, from `executable`, which serves at `host` and `port`, where a caveat of the call in force allows

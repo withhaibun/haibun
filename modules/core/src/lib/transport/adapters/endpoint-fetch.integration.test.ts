@@ -5,6 +5,7 @@ import { listenHttpOn, type THttpListener } from "../../adapters/listen.js";
 import { CAVEATED_ACTION } from "../../domains/caveats.js";
 import { destinationText, endpointAt } from "../../domains/egress.js";
 import { LOOPBACK_INTERFACE } from "../../domains/local-origin.js";
+import { LOCALHOST } from "../../domains/read-hosts.js";
 import { caveatRefusal, ELSEWHERE, ELSEWHERE_AT, ELSEWHERE_URL, inPrivateTurn, LOOPBACK_CAVEAT, turnRefusalFrom, underCaveat } from "../../test/lib.js";
 import { endpointFetch, limitedRequest, statedFetch } from "./endpoint-fetch.js";
 
@@ -72,6 +73,21 @@ describe("the fetch of an address a step states", () => {
 		expect(await (await fetching(own.origin)).text()).toBe("reached");
 		await expect(fetching(another.origin), "another port of this machine is another receiver").rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
 		await expect(fetching(`${own.origin}/away`)).rejects.toBeInstanceOf(EgressRefused);
+		expect(another.received.count).toBe(0);
+	});
+
+	it("reaches, in such a turn, a host and port that the deployment states its operator runs, and no other port, name or redirect's target", async () => {
+		const another = await serving(reached);
+		const run = await serving((request, response) =>
+			request.url === "/away" ? response.writeHead(302, { location: `${another.origin}/?private-words` }).end() : reached(request, response),
+		);
+		const stated = [new URL(run.origin).host, "elsewhere.example"];
+		const fetching = (address: string, operatorRuns: readonly string[] = stated) => inPrivateTurn(async () => await statedFetch(address, OPTION)(address), [], operatorRuns);
+		expect(await (await fetching(run.origin)).text(), "the stated host receives what the turn reads").toBe("reached");
+		await expect(fetching(run.origin, []), "a deployment that states nothing").rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
+		await expect(fetching(another.origin), "another port of the stated address").rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
+		await expect(fetching(run.origin.replace(LOOPBACK_INTERFACE, LOCALHOST)), "another name of the stated address").rejects.toMatchObject({ ...turnRefusalFrom(LOCALHOST) });
+		await expect(fetching(`${run.origin}/away`), "a redirect from the stated host to another").rejects.toBeInstanceOf(EgressRefused);
 		expect(another.received.count).toBe(0);
 	});
 });

@@ -149,6 +149,8 @@ export const READ_DIRECTORIES = "READ_DIRECTORIES";
 export const WRITE_DIRECTORIES = "WRITE_DIRECTORIES";
 /** The option that states the hosts a run reaches beside those its config's `readsHosts` names. */
 export const READS_HOSTS = "READS_HOSTS";
+/** The option that states the hosts the deployment's operator runs, in the grammar of `readsHosts`. A call of a model's turn sends such a host what the turn reads, at any level (`operatorRuns`). */
+export const OPERATOR_HOSTS = "OPERATOR_HOSTS";
 export const STEP_DELAY = "STEP_DELAY";
 /** The option that moves each port a run's steppers open by a number, so two runs of one config on one host open different ports. */
 export const PORT_OFFSET = "PORT_OFFSET";

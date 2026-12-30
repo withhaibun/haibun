@@ -8,7 +8,7 @@ import { claimAssertions, writeEachEarlAssertions } from "../../records/pipeline
 import type { AStepper, TStepperStep, TFeatureStep, TBeforeStep, TAfterStep, TAfterStepResult } from "../../steps/domains/stepper.js";
 import { proverOf, type TWorld } from "../domains/world.js";
 import { recordTime } from "../domains/record-time.js";
-import { HEADINGS, type TActionResult, type TStepResult, type TSeqPath } from "../../domains/protocol.js";
+import { HEADINGS, OPERATOR_HOSTS, type TActionResult, type TStepResult, type TSeqPath } from "../../domains/protocol.js";
 import { performingPrincipal } from "../../pipelines/principal.js";
 import { TRACE_SEQ_PATH, Timer, FEATURE_START, SCENARIO_START, SUBSTEP_LEVEL, STATUS, RECORDED_STATUS, verdictOf, VERDICT, type TStepEnd } from "../../domains/protocol.js";
 import { streamContext } from "../../transport/domains/step-stream-context.js";
@@ -308,6 +308,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 		writes: stepWrites(action.step, method, persistedAsOf),
 		outlived: () => world.runtime.featureEffects?.outlived(),
 		servedAt: world.runtime.servedAt,
+		operatorRuns: world.options[OPERATOR_HOSTS],
 		argumentsAt: () => begun?.readAt,
 		...attributed,
 	};

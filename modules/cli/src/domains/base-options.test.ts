@@ -1,6 +1,7 @@
 import { it, expect, describe } from "vitest";
 
 import { DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
+import { READ_HOST_GRAMMAR } from "@haibun/core/lib/domains/read-hosts.js";
 import { BaseOptions, processBaseEnvToOptionsAndErrors } from "./base-options.js";
 
 const defaultEnv = { DEST: DEFAULT_DEST };
@@ -24,5 +25,17 @@ describe("apply ENV", () => {
 describe("the site key", () => {
 	it("is read from HAIBUN_SITE_KEY", () => {
 		expect(processBaseEnvToOptionsAndErrors({ HAIBUN_SITE_KEY: "did:web:127.0.0.1%3A8411" }, { steppers: [] }).options.SITE_KEY).toBe("did:web:127.0.0.1%3A8411");
+	});
+});
+
+describe("the hosts the operator runs", () => {
+	it("are those OPERATOR_HOSTS states, in the environment over the config's options, and none where neither states it", () => {
+		const stated = (env: Record<string, string>, options?: Record<string, string>) => processBaseEnvToOptionsAndErrors(env, { steppers: [], options }).options.OPERATOR_HOSTS;
+		expect(stated({})).toBeUndefined();
+		expect(stated({}, { OPERATOR_HOSTS: "localhost:8188, 127.0.0.1:8301" })).toEqual(["localhost:8188", "127.0.0.1:8301"]);
+		expect(stated({ HAIBUN_OPERATOR_HOSTS: "speech.example" }, { OPERATOR_HOSTS: "localhost:8188" })).toEqual(["speech.example"]);
+	});
+	it("refuses an entry that isn't a host, such as an address", () => {
+		expect(() => processBaseEnvToOptionsAndErrors({ HAIBUN_OPERATOR_HOSTS: "http://127.0.0.1:8301" }, { steppers: [] })).toThrow(READ_HOST_GRAMMAR);
 	});
 });

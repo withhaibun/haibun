@@ -4,7 +4,7 @@ import type { TPageFetch } from "../ports.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { limitedRequest, statedFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
-import { admitApart, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
+import { admitApart, isServedHere, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
 import { isSafeMethod } from "@haibun/core/lib/domains/http-method.js";
 import { unboundRoute } from "@haibun/core/lib/transport/domains/turn-header.js";
 
@@ -41,11 +41,11 @@ export const fetchInPage: TPageFetch = async (request) => {
 	const requestHeaders = hasAcceptHeader(headers) ? headers : { accept: "*/*", ...headers };
 	// A request step's address comes from its arguments, so a caveat of the call in force bounds where it connects (review C2).
 	const fetchStated = statedFetch(endpoint, "the endpoint a request step states");
-	// The address is this instance's own here in a turn that reads above public, and a request step doesn't sign a call, whose envelope states the turn.
-	// Nor does it state the actions that a person confirms before its call takes them.
+	// In a turn that reads above public the address is this instance's own here, or a host that the deployment states its operator runs. A request step doesn't sign a call, whose envelope states the
+	// turn, so a route of this instance acts outside the turn. Nor does the request state the actions that a person confirms before its call takes them.
 	if (!isSafeMethod(method)) {
 		const route = unboundRoute(method, new URL(endpoint).pathname);
-		refuseTurnOutside(route);
+		if (isServedHere(endpoint)) refuseTurnOutside(route);
 		admitApart(route);
 	}
 	try {

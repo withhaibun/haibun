@@ -33,7 +33,7 @@ import { productsOfNotStatementRefusal, recordDataNotTakenRefusal, typePairingRe
 import { NOT_JSON_TEXT_SAID } from "../../domains/json-text.js";
 import { parsedStatement } from "../../steps/pipelines/populate-action-args.js";
 import { AStepper, type IHasCycles, type TFeatureStep, type TStepperStep } from "../../steps/domains/stepper.js";
-import { OK, RECORDED_STATUS } from "../../domains/protocol.js";
+import { OK, OPERATOR_HOSTS, RECORDED_STATUS } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
 import { actionOK, actionOKWithProducts, actionNotOK, errorDetail } from "../../domains/util.js";
 import { getDefaultWorld, testWithWorld, callOfTest, warmPipeline, aTurn, TURN_MODEL } from "../../test/lib.js";
@@ -78,6 +78,7 @@ import {
 	CALLER_KIND,
 	inCall,
 	inStep,
+	operatorRuns,
 	readingAt,
 	RUN_AUTHORITY,
 	runAuthorizedWith,
@@ -752,6 +753,35 @@ describe("step-dispatch", () => {
 			const result = await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, buildFeatureStepForTransport(tool, { filter: "" }, [0, 8])));
 			expect(result.errorMessage).toBeUndefined();
 			expect(result.products).toMatchObject({ echoed: "" });
+		});
+
+		it("gives a step the hosts that the deployment's OPERATOR_HOSTS states its operator runs, and none where the option is unset", async () => {
+			const [stated, another] = ["http://speech.example:8301/v1", "http://speech.example:8302/v1"];
+			const read: boolean[][] = [];
+			const stepper = new (class Reaches extends AStepper {
+				description = "Reads whether the operator runs two hosts.";
+				steps = declareSteps({
+					reaches: {
+						capability: READS_NOTHING_ITSELF,
+						description: TEST_STEP,
+						gwta: "reach the hosts",
+						action: async () => (read.push([operatorRuns(stated), operatorRuns(another)]), actionOK()),
+					},
+				});
+			})();
+			const steppers = [stepper];
+			for (const options of [world.options, { ...world.options, [OPERATOR_HOSTS]: ["speech.example:8301"] }]) {
+				const registry = new StepRegistry(steppers, { ...world, options });
+				const tool = registry.get(stepMethodName(stepper, "reaches")) as StepTool;
+				await runAuthorizedWith(RUN_AUTHORITY, () =>
+					dispatchStep({ registry, world: { ...world, options }, steppers }, buildFeatureStepForTransport(tool, {}, [0, 8, read.length])),
+				);
+			}
+			expect(read).toEqual([
+				[false, false],
+				[true, false],
+			]);
+			expect(operatorRuns(stated), "outside a step nothing is stated").toBe(false);
 		});
 
 		/** Runs a line through a pipeline with the stepper that passes products on. */

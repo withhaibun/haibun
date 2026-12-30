@@ -256,9 +256,11 @@ export const TURN_MODEL = "example:thinker";
 /** A turn of that model that opened at `ceiling`. */
 export const aTurn = (ceiling: AccessLevel): TCallTurn => ({ ceiling, agents: [TURN_MODEL] });
 
-/** Runs `act` in a step of a model's turn that reads at private, on an instance that serves the origins of `servedAt`. */
-export const inPrivateTurn = <T>(act: () => T, servedAt: readonly string[] = []): T =>
-	runInCall(inStep(callerAt({ principal: undefined, held: [readAction(Access.private)], turn: aTurn(Access.private) }), { seqPath: "0.1", reportsAt: undefined, servedAt }), act);
+/** Runs `act` in a step of a model's turn that reads at private, on an instance that serves the origins of `servedAt`, of a deployment that states that its operator runs the hosts of `operatorRuns`. */
+export const inPrivateTurn = <T>(act: () => T, servedAt: readonly string[] = [], operatorRuns: readonly string[] = []): T => {
+	const turn = callerAt({ principal: undefined, held: [readAction(Access.private)], turn: aTurn(Access.private) });
+	return runInCall(inStep(turn, { seqPath: "0.1", reportsAt: undefined, servedAt, operatorRuns }), act);
+};
 /** The fields of the refusal of what a turn that reads at private sends to `to`, which receives what a public reader does. */
 export const turnRefusalFrom = (to: string) => turnRefusal(outsideReceiver(to), { ceiling: Access.private });
 

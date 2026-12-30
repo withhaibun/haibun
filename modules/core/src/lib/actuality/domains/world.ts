@@ -7,7 +7,17 @@ import type { TCause, TFeatureEffects, TFeatureTrace, TRan, TRerun } from "./fea
 import type { Prompter } from "../../prompts/pipelines/prompter.js";
 import type { IEventLogger } from "../../steps/ports.js";
 import type { TStepResult, TFeatureSteps } from "../../domains/protocol.js";
-import { CONTINUE_AFTER_ERROR, INHERITED_OPTIONS, LOGIC_STEPPER, NDJSON, READ_DIRECTORIES, READS_HOSTS, ShownLogLevelSchema, WRITE_DIRECTORIES } from "../../domains/protocol.js";
+import {
+	CONTINUE_AFTER_ERROR,
+	INHERITED_OPTIONS,
+	LOGIC_STEPPER,
+	NDJSON,
+	OPERATOR_HOSTS,
+	READ_DIRECTORIES,
+	READS_HOSTS,
+	ShownLogLevelSchema,
+	WRITE_DIRECTORIES,
+} from "../../domains/protocol.js";
 import type { Representations } from "../../records/domains/representations.js";
 import type { TRecordNamespace, TRegisteredDomain } from "../../domains/resources.js";
 import type { StepRegistry } from "../../steps/pipelines/step-registry.js";
@@ -150,6 +160,8 @@ export const BaseOptionsSchema = z.strictObject({
 	[WRITE_DIRECTORIES]: z.array(z.string()).optional(),
 	/** The hosts a run reaches beside those its config names. */
 	[READS_HOSTS]: z.array(z.string()).optional(),
+	/** The hosts the deployment's operator runs. Unset, the deployment states none. */
+	[OPERATOR_HOSTS]: z.array(z.string()).optional(),
 	/** A policy of runs, as "place dir:access[,dir:access]". */
 	RUN_POLICY: z.string().optional(),
 	/** The directory where a recording's container mounts the project, from which a run writes the paths it reports. */

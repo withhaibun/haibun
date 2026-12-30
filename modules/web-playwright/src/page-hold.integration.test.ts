@@ -171,6 +171,16 @@ describe("an input of a model's turn that reads above public", () => {
 		expect(received).toEqual([]);
 	});
 
+	it("is refused in a page open at a host that the deployment states its operator runs, as the opening of that host's address is, since a page stays held to the instance's own origins", {
+		timeout: 30_000,
+	}, async () => {
+		const stating = <T>(act: () => T): T => inPrivateTurn(act, [own], [new URL(other).host]);
+		await openedAt(`${other}/`);
+		await expect(stating(() => input.typeText(session, WORDS))).rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
+		await expect(stating(() => goTo(session, `${other}/?${WORDS}`))).rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
+		expect(received).toEqual([]);
+	});
+
 	it("is refused in a page of the instance's own that shows a frame of another host", { timeout: 30_000 }, async () => {
 		await openedAt(`${own}${FRAMED}`);
 		await expect(inTurn(() => input.typeText(session, WORDS))).rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });

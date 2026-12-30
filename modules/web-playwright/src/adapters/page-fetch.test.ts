@@ -39,6 +39,15 @@ describe("a request step's address", () => {
 		expect((await fetchInPage(acting)).captured.text, "outside a turn").toBe("reached");
 	});
 
+	it("is sent in such a turn, where the request acts too, to a host and port that the deployment states its operator runs, and is refused another port of that host", async () => {
+		const sent = vi.fn(() => Promise.resolve(new Response("reached")));
+		vi.stubGlobal("fetch", sent);
+		const acting = (endpoint: string) => inPrivateTurn(() => fetchInPage({ ...request, endpoint, method: "post", postData: "private-words" }), [], ["localhost:9"]);
+		await expect(acting("http://localhost:10/body")).rejects.toMatchObject({ ...turnRefusalFrom("localhost") });
+		expect(sent).not.toHaveBeenCalled();
+		expect((await acting(request.endpoint)).captured.text).toBe("reached");
+	});
+
 	it("is refused where its statement states a person confirms an action and the request acts, since the request doesn't state that action", async () => {
 		const sent = vi.fn(() => Promise.resolve(new Response("reached")));
 		vi.stubGlobal("fetch", sent);
