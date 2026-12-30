@@ -427,7 +427,7 @@ variable next_state is less than "complete"
 | A value term | `counter + 1`, `the value after phase` |
 | Random characters | `10 random characters` |
 
-A text in quotes on a line is a template, whichever step takes it: a run fills each name in braces once, before the step reads the text, and a line whose text holds a name that isn't set is unknown. The JSON that a line states is a template too, in which a value stays the one value of its place. A backslash before the brace states it as text, as `"\{who}"` does, and braces around anything that isn't a name, as in `"\d{3}"`, are text.
+A text in quotes on a line is a template, whichever step takes it: a run fills each name in braces once, before the step reads the text, and a line whose text holds a name that isn't set is unknown. The JSON that a line states is a template too, in which a value stays the one value of its place. A parameter's domain whose text has a syntax of its own states how the text takes a value (`writes`): the address of `show view` is a query, so a value filled into it is percent-encoded and an id that holds `&` stays one value. A backslash before the brace states it as text, as `"\{who}"` does, and braces around anything that isn't a name, as in `"\d{3}"`, are text.
 
 These texts are stated as written, with or without quotes, and nothing in them is filled:
 

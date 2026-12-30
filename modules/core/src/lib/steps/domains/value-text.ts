@@ -20,7 +20,8 @@ export const SECRET_IN_NAME = "a name can't hold a secret's value, since a name 
 /** Writes the value of a name in braces into a template, where `quoted` is whether the name is within quotes, and `secret` whether the value is a secret's. */
 export type TValueWriter = (value: unknown, quoted: boolean, secret: boolean) => string;
 /** How a template of each kind takes a value, so a value that holds a quote stays the one value its place states: a text takes its text; JSON takes its text within a string, and its
- *  JSON elsewhere; a page's target takes its text within a JSON string; and a name takes its text within the quoted identifier of a CURIE. */
+ *  JSON elsewhere; a page's target takes its text within a JSON string; a name takes its text within the quoted identifier of a CURIE; and a query takes its text percent-encoded, as a
+ *  link's query writes one value of a parameter. */
 export const WRITES_VALUE = {
 	text: textOfValue,
 	json: (value, quoted) => (quoted ? jsonCharacters(value) : typeof heldValue(value) === "string" ? JSON.stringify(heldValue(value)) : textOfValue(value)),
@@ -29,4 +30,5 @@ export const WRITES_VALUE = {
 		if (secret) throw new Error(SECRET_IN_NAME);
 		return quoted ? quotedTerm(textOfValue(value)).slice(1, -1) : textOfValue(value);
 	},
+	query: (value) => encodeURIComponent(textOfValue(value)),
 } as const satisfies Record<string, TValueWriter>;

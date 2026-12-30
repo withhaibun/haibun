@@ -32,6 +32,7 @@ import { limitedItems, whoseItems, whoseQuery, type TListQuery, type TListStage 
 import type { TDomainMembers } from "../../domains/resources.js";
 import { PAGE_ROWS, satisfies, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { declareDomain, withResolvedOrigin } from "../../domains/declared-at.js";
+import { WRITES_VALUE } from "../../steps/domains/value-text.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 
 /** A named graph a backing store holds. */
@@ -249,6 +250,18 @@ describe("FeatureVariables", () => {
 			await variables.setJSON("myJson", { ...obj, [TRACE_SEQ_PATH]: [1, 2], [HYPERMEDIA.TYPE]: "test-domain", [HYPERMEDIA.LINKS]: {} }, Origin.var, mockFeatureStep);
 			const filled = await variables.interpolate('{"carried":{myJson},"inner":{myJson.nested}}', mockFeatureStep);
 			expect(JSON.parse(filled.value)).toEqual({ carried: obj, inner: obj.nested });
+		});
+
+		it("fills a text of a domain as the domain's writer writes each value, so a value that holds a query's separator stays one value of the query", async () => {
+			const QUERY = "test-query";
+			registerDomains(world, [[declareDomain({ selectors: [QUERY], schema: z.string(), writes: WRITES_VALUE.query, description: "the parameters of an address" })]]);
+			await variables.set({ term: "id", value: "a&b=c d", domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [1], when: "test.action" });
+			const filled = await variables.resolveVariable({ term: "layout=globe&focus=Note:{id}", origin: Origin.quoted, domain: QUERY }, mockFeatureStep);
+			expect([...new URLSearchParams(String(filled.value))]).toEqual([
+				["layout", "globe"],
+				["focus", "Note:a&b=c d"],
+			]);
+			expect((await variables.resolveVariable({ term: "focus=Note:{id}", origin: Origin.quoted, domain: DOMAIN_STRING }, mockFeatureStep)).value).toBe("focus=Note:a&b=c d");
 		});
 
 		it("fills a template in one pass, so a name in braces that a value holds stays as the value states it", async () => {

@@ -3,6 +3,7 @@
  * properties of a source domain, and the members a quantifier ranges over.
  */
 import type { TComparisonOperator } from "../steps/domains/statement-ast.js";
+import type { TValueWriter } from "../steps/domains/value-text.js";
 import * as z from "zod";
 import type { TDeclarationOrigin, TDeclaredOrigin } from "./declared-at.js";
 import type { TOrigin } from "./protocol.js";
@@ -155,6 +156,9 @@ export type TDomainDefinition = {
 	takesAny?: boolean;
 	/** Whether each `{name}` in its written term is given the value `name` resolves to, as a variable's name is. */
 	filled?: boolean;
+	/** How a text a line states for a parameter of this domain takes the value of each `{name}` in it, where the domain's text has a syntax of its own, as a query has. A domain
+	 *  that states none takes each value as its text, and as JSON where the text is JSON. */
+	writes?: TValueWriter;
 	/** Returns why a term a line writes isn't a value of this domain, with what to write in its place, or undefined where it is
 	 *  one. `origin` states whether the line quotes the term or names a variable by it. The resolver calls it as a line resolves, so a line that writes a refused term
 	 *  doesn't resolve. */

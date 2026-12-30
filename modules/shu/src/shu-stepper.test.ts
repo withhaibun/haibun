@@ -12,13 +12,14 @@ import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.j
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { LinkRelations, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
-import { registerDomains } from "@haibun/core/lib/domains/domains.js";
-import ShuStepper, { MOUNT_PATH_LEADING_SLASH, VIEW_UNDECLARED, viewUndeclaredSaid } from "./shu-stepper.js";
+import { DOMAIN_STRING, registerDomains } from "@haibun/core/lib/domains/domains.js";
+import { Origin } from "@haibun/core/lib/domains/protocol.js";
+import ShuStepper, { MOUNT_PATH_LEADING_SLASH, VIEW_READS_NO_RECORD, VIEW_UNDECLARED, viewUndeclaredSaid } from "./shu-stepper.js";
 import { COLUMN_PARAM, GRAPH_PARAM, INITIAL_ROUTE, SCENE_PARAM, type TRouteParam, type TRoutePatch } from "./page/domains/route.js";
 import { malformedCause, statedBy, statedByQuery } from "./page/derivations/address.js";
 import { paneHref } from "./page/derivations/pane-kinds.js";
 import { unreadSaid, VIEW_ADDRESS_FIELD, VIEW_ADDRESS_ISSUE } from "./pipelines/view-address.js";
-import { ViewLinkSchema } from "./domains/view-link.js";
+import { DOMAIN_VIEW_ADDRESS, ViewLinkSchema } from "./domains/view-link.js";
 import { VIEW } from "./page/graph/domains/views.js";
 import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
 import { buildSpaHtml } from "./derivations/page-html.js";
@@ -303,6 +304,22 @@ describe("what a deployment's shu reads of itself", () => {
 				expect(Object.keys(statedBy(href).patch).sort(), `${title} at ${name} states its pane and that parameter`).toEqual([COLUMN_PARAM, name].sort());
 			}
 		}
+	});
+
+	it("takes a value a line fills into an address as one value of its parameter, where the value holds a separator of the query", async () => {
+		const id = "n&1=x y";
+		await world.shared.set({ term: "id", value: id, domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [1], when: "test" });
+		const { value } = await world.shared.resolveVariable({
+			term: `${GRAPH_PARAM.LAYOUT}=${VIEW.globe}&${GRAPH_PARAM.FOCUS}=Note:{id}`,
+			origin: Origin.quoted,
+			domain: DOMAIN_VIEW_ADDRESS,
+		});
+		const { href } = ViewLinkSchema.parse((await stepper.steps.showView.action({ view: SHU_VIEW_TITLE.graph, address: String(value) })).products);
+		expect(statedBy(href).patch).toMatchObject({ [GRAPH_PARAM.LAYOUT]: VIEW.globe, [GRAPH_PARAM.FOCUS]: `Note:${id}` });
+	});
+
+	it("states in its description that it reads no record", () => {
+		expect(stepper.steps.showView.description).toContain(VIEW_READS_NO_RECORD);
 	});
 
 	it("refuses a parameter the view doesn't read, with those it reads, a value its parameter doesn't take, and a view no domain declares", () => {

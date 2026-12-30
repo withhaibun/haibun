@@ -482,8 +482,9 @@ export class FeatureVariables {
 				}
 			}
 		} else {
-			// Every text of a line is a template, which is filled here alone, so each step compares, writes and sends the text its line states.
-			Object.assign(resolved, await this.interpolate(input.term, featureStep, isJsonTemplate(input.term) ? WRITES_VALUE.json : WRITES_VALUE.text));
+			// Every text of a line is a template, which is filled here alone, so each step compares, writes and sends the text its line states. X-DECISION: a parameter's domain states how
+			// its text takes a value (`writes`), so a value that holds a character of the text's syntax, as an id that holds `&` in a query, stays the one value its place states.
+			Object.assign(resolved, await this.interpolate(input.term, featureStep, declared?.writes ?? (isJsonTemplate(input.term) ? WRITES_VALUE.json : WRITES_VALUE.text)));
 			resolved.domain = writtenDomain;
 		}
 
