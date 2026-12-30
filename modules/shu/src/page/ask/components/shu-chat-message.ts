@@ -42,8 +42,15 @@ import { SHU_SYMBOLS } from "../../../domains/symbols.js";
  *  renders in light DOM, so the scope that contains it declares the rules. */
 // The message the reader is on: the same mark a page gives the current item of any list.
 // The records the question carries and the turn it replies to stand on one line, each a link.
-// What the turn was made of, the context it sent, the calls it made and its authority, stand as tabs on one line that holds its place: at
-// most one is open, and what it holds takes the whole width below them.
+// What the turn was made of, the context it sent, the calls it made and its authority, stand as disclosures on one line. Each has its own
+// column, which it keeps whether or not the others are there, so a part that arrives while a reply streams moves none. At most one is open, and
+// what it holds takes the whole width below them.
+// X-DECISION: the parts are the browser's disclosures in one named group (HTML, the `name` attribute of `details`:
+// https://html.spec.whatwg.org/multipage/interactive-elements.html#attr-details-name), which assistive technology reads as disclosures of which
+// one is open at a time, and not a tab list. The tabs pattern of the WAI-ARIA Authoring Practices (https://www.w3.org/WAI/ARIA/apg/patterns/tabs/)
+// always shows one panel and needs the roles `tablist`, `tab` and `tabpanel` with arrow keys handled in script, and HTML has no element that
+// states them. Every part of a message is closed until its reader opens one, which a disclosure states and a tab list can't. The browser
+// provides the roles, the open state, the exclusivity and the keys (Tab to a part's line, Enter or Space to open and close it).
 /** The label of the control that opens another branch from a turn, which states how many other branches continue from it. */
 export const otherBranchesSaid = (count: number): string => (count === 1 ? "another branch continues from here" : `${count} other branches continue from here`);
 
@@ -78,10 +85,11 @@ export const chatMessageStyles = css`
 	shu-chat-message .shu-disclosure ol { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-2) 0 0; padding-inline-start: var(--shu-space-5); }
 	shu-chat-message .turn-parts { display: grid; grid-template-columns: repeat(var(--turn-parts), minmax(0, 1fr)); column-gap: var(--shu-space-3); }
 	shu-chat-message .turn-parts > .shu-disclosure { display: contents; }
+	shu-chat-message .turn-parts > .turn-part-absent { grid-row: 1; }
 	shu-chat-message .turn-parts > .shu-disclosure > summary { grid-row: 1; border-bottom: calc(2 * var(--shu-border-w)) solid var(--shu-border); }
 	shu-chat-message .turn-parts > .shu-disclosure[open] > summary { border-bottom-color: var(--shu-accent); color: var(--shu-fg); }
 	shu-chat-message .turn-parts > .shu-disclosure::details-content { grid-row: 2; grid-column: 1 / -1; min-width: 0; }
-	/* A closed tab's content box would otherwise stretch over the open one and take its presses. */
+	/* A closed part's content box would otherwise stretch over the open one and take its presses. */
 	shu-chat-message .turn-parts > .shu-disclosure:not([open])::details-content { display: none; }
 	shu-chat-message .turn-decisions { ${unsafeCSS(SHU_METADATA_CSS)} list-style: none; margin: 0; padding: 0; border-top: var(--shu-border-w) solid var(--shu-border); }
 	shu-chat-message .turn-decisions > li { padding-top: var(--shu-space-2); }
@@ -195,7 +203,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		super(ChatMessageViewSchema, { openPart: "" });
 	}
 
-	/** One part of the response as a tab: opening it closes the one open before. */
+	/** One part of the response as a disclosure of the message's group: opening it closes the one open before. */
 	private turnPart(part: Exclude<TTurnPart, "">, name: string, inner: TemplateResult, options: { count: number; latest: string; concern: TPageConcern }): TemplateResult {
 		return disclosure(name, inner, this.state.openPart === part, {
 			...options,
@@ -275,39 +283,36 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 	private partsTemplate(): TemplateResult | string {
 		const m = this.shown;
 		const renderer = this.#markdown.renderer;
-		const parts: TemplateResult[] = [];
 		const sent = m.context.at(-1);
-		if (sent !== undefined)
-			parts.push(
+		const called = m.calls.at(-1);
+		const refused = m.refused.at(-1);
+		const delegated = m.delegated.at(-1);
+		const latest = refused === undefined ? delegated && `delegated ${delegated}` : `refused ${refused.step}`;
+		const parts = [
+			sent !== undefined &&
 				this.turnPart(
 					"context",
 					"Context",
 					html`<ol>${guard([m.context.join("\n"), renderer], () => m.context.map((line) => html`<li>${renderer === undefined ? line : safeHTML(renderer.renderRefProse(line, refContext))}</li>`))}</ol>`,
 					{ count: m.context.length, latest: renderer === undefined ? sent : renderer.proseText(sent, refContext), concern: pageConcern("chat-context") },
 				),
-			);
-		const called = m.calls.at(-1);
-		if (called !== undefined)
-			parts.push(
+			called !== undefined &&
 				this.turnPart("calls", "Calls", html`<ol>${m.calls.map((call) => this.callTemplate(call))}</ol>`, {
 					count: m.calls.length,
 					latest: callSaid(called, readerZone().locale),
 					concern: pageConcern("chat-calls"),
 				}),
-			);
-		const refused = m.refused.at(-1);
-		const delegated = m.delegated.at(-1);
-		const latest = refused === undefined ? delegated && `delegated ${delegated}` : `refused ${refused.step}`;
-		if (latest !== undefined)
-			parts.push(
+			latest !== undefined &&
 				this.turnPart(
 					"authority",
 					AUTHORITY_LABEL,
 					html`<ol>${m.delegated.map((action) => html`<li>delegated ${actionRef(action)}</li>`)}${m.refused.map(({ step, action }) => html`<li>refused ${stepRef(step)}, which requires ${actionRef(action)}</li>`)}</ol>`,
 					{ count: m.delegated.length + m.refused.length, latest, concern: pageConcern("turn-held") },
 				),
-			);
-		return parts.length === 0 ? "" : html`<div class="turn-parts" style=${`--turn-parts: ${parts.length}`}>${parts}</div>`;
+		];
+		return parts.some(Boolean)
+			? html`<div class="turn-parts" style=${`--turn-parts: ${parts.length}`}>${parts.map((part) => part || html`<span class="turn-part-absent"></span>`)}</div>`
+			: "";
 	}
 
 	/** A reader's decision on the turn's authority, with the evidence of it. */
