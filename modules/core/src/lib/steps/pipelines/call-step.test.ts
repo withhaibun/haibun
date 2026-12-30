@@ -13,7 +13,10 @@ import AuthorityStepper from "../../../steps/authority-stepper.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import { QUALIFIER } from "../../domains/qualifiers.js";
 import { runRegistry } from "./step-registry.js";
-import { StepCalls } from "./call-step.js";
+import { buildFeatureStepForTransport, NO_INPUT, StepCalls } from "./call-step.js";
+import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
+import { relationChange } from "../domains/contract.js";
+import { unreadSaid } from "../../actuality/derivations/step-records.js";
 import type { TActionResult, TStepResult } from "../../domains/protocol.js";
 import { DOMAIN_NUMBER } from "../../domains/domains.js";
 import { invalidInputLead, requiredParameterSaid } from "../derivations/tool-validation.js";
@@ -46,6 +49,10 @@ describe("a step's call whose input the step it calls doesn't accept", () => {
 const MOVES = "MovingStepper:move";
 /** What the step that moves returns itself, and what the read that answers it returns. */
 const [MOVED, READ] = [{ count: 1 }, { count: 2 }];
+/** The action of the read that states no level, whose holders read what it returns. */
+const OVERHEARS = "MovingStepper:overhear";
+/** What the caller of the step that returns a value which states no level, and of the read whose action it holds, was returned. */
+let returned: { told: TStepResult; overheard: TStepResult } | undefined;
 /** What the caller that may not make the read received. */
 let answered: TStepResult | undefined;
 
@@ -78,6 +85,21 @@ class MovingStepper extends AStepper {
 			action: () => actionOKWithProducts(MOVED),
 		},
 		showWhere: { description: TEST_STEP, gwta: "show where", readsAt: Access.private, contract: { products: TEST_DOMAIN.count }, action: () => actionOKWithProducts(READ) },
+		tell: { description: TEST_STEP, gwta: "tell", contract: { products: TEST_DOMAIN.count, changes: [relationChange("tells")] }, action: () => actionOKWithProducts(MOVED) },
+		overhear: { description: TEST_STEP, gwta: "overhear", capability: OVERHEARS, contract: { products: TEST_DOMAIN.count }, action: () => actionOKWithProducts(READ) },
+		callEach: {
+			description: TEST_STEP,
+			gwta: "call the telling and the overhearing",
+			action: async () => {
+				const world = this.getWorld();
+				const returnedOf = (step: string) => {
+					const tool = runRegistry(world).named(stepMethodName(MovingStepper.name, step));
+					return this.calls().returned(tool, buildFeatureStepForTransport(tool, NO_INPUT, allocateSyntheticSeqPath(world)));
+				};
+				returned = { told: await returnedOf("tell"), overheard: await returnedOf("overhear") };
+				return actionOK();
+			},
+		},
 		moveUnread: {
 			description: TEST_STEP,
 			gwta: "move without a read",
@@ -105,5 +127,28 @@ describe("the answer to a call whose step another step answers", () => {
 	it("is the step's own result where its caller may not run the read, since the step took effect", async () => {
 		await passWithDefaults("move without a read", [AuthorityStepper, MovingStepper]);
 		expect(answered).toMatchObject({ ok: true, products: MOVED });
+	});
+});
+
+describe("what the caller of a step is returned where it is outside the proof", () => {
+	const CALL_EACH = "call the telling and the overhearing";
+
+	it("holds no value that states no level where the call reads below private, and the level of the value", async () => {
+		await passWithDefaults(`reading at ${Access.opened}, ${CALL_EACH}`, [Haibun, AuthorityStepper, MovingStepper]);
+		expect(returned?.told).toMatchObject({ ok: true, unread: Access.private });
+		expect(returned?.told).not.toHaveProperty("products");
+		expect(unreadSaid(Access.private)).toContain(Access.private);
+	});
+
+	it("holds what a read returned that states an action of its own, which the call holds", async () => {
+		await passWithDefaults(`reading at ${Access.opened}, ${CALL_EACH}`, [Haibun, AuthorityStepper, MovingStepper]);
+		expect(returned?.overheard).toMatchObject({ ok: true, products: READ });
+		expect(returned?.overheard).not.toHaveProperty("unread");
+	});
+
+	it("holds each value where the call reads at private", async () => {
+		await passWithDefaults(CALL_EACH, [Haibun, AuthorityStepper, MovingStepper]);
+		expect(returned).toMatchObject({ told: { ok: true, products: MOVED }, overheard: { ok: true, products: READ } });
+		expect(returned?.told).not.toHaveProperty("unread");
 	});
 });

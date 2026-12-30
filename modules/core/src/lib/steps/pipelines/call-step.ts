@@ -19,11 +19,13 @@ import { validateToolInput } from "../derivations/tool-validation.js";
 import { actionNotOK, errorDetail } from "../../domains/util.js";
 import { DOMAIN_STATEMENT, registeredDomain, takesOneStatement } from "../../domains/domains.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
-import { proveClaimed, stepperContext, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
+import { proveClaimed, proveStep, stepperContext, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
+import { returnedResult } from "../../actuality/derivations/step-records.js";
 import { refuseMisread, Resolver } from "../../actuality/pipelines/resolver.js";
 import { refuseUnqualified } from "../derivations/qualifier-refusal.js";
 import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
 import type { TSeqPath, TStepResult } from "../../domains/protocol.js";
+import { moreRestricted } from "../../domains/resources.js";
 import { runInvoked } from "../../domains/capability-context.js";
 import { actionsRequired } from "../../domains/actions.js";
 
@@ -153,7 +155,16 @@ export class StepCalls {
 			return result;
 		}
 		if (!read.ok) return result;
-		return result.ok ? read : { ...result, products: read.products };
+		if (result.ok) return read;
+		// The failure with the read's products quotes what either does.
+		const unread = [result.unread, read.unread].flatMap((level) => (level === undefined ? [] : [level]));
+		return { ...result, products: read.products, ...(unread.length === 0 ? {} : { unread: unread.reduce(moreRestricted) }) };
+	}
+
+	/** Returns what the caller of `tool` is returned of its step `featureStep` where the caller is outside the proof, as a model is: the step's result as `answered` reads it, without the values that
+	 *  the call doesn't read (`returnedResult`). */
+	async returned(tool: StepTool, featureStep: TFeatureStep): Promise<TStepResult> {
+		return returnedResult(await this.answered(tool, await proveStep(this.ctx, featureStep)));
 	}
 
 	/** Proves the feature step `stepOf` builds for the tool of `method`, at a seqPath this host allocates. */

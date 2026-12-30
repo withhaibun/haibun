@@ -15,6 +15,7 @@ import {
 	type TRecordedStatus,
 	type TStepEndEvent,
 	type TActionResult,
+	type TStepResult,
 	type TStepValue,
 	type TVerdict,
 	EVENT_TYPE,
@@ -23,14 +24,14 @@ import {
 import type { TFeatureStep, TStepperStep } from "../../steps/domains/stepper.js";
 import { contractProducts } from "../../steps/domains/contract.js";
 import { recordLevel } from "../../steps/domains/quad-types.js";
-import { Access, isPersisted, LinkRelations, moreRestricted, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
+import { isPersisted, LinkRelations, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TWorld } from "../domains/world.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName, levelPath, parseRecordName, parseSeqPath, type TRecordName } from "../domains/seq-path.js";
 import type { TActuality, TActualityMove } from "../machines/actuality.js";
 import type { TStepFailure } from "../domains/step-failure.js";
 import { actsAsItself, isNested, type TCallContext } from "../../domains/capability-context.js";
-import { actionsOf, capabilityAllows, levelRequired } from "../../domains/actions.js";
+import { actionsOf, capabilityAllows, returnedBy, type TReturned } from "../../domains/actions.js";
 import { referenceTo, type TLeveledFields } from "../../records/domains/unit.js";
 import { tracedFields, type TTracedFeature } from "./trace-records.js";
 import { obscuredData, obscuredText } from "../../steps/derivations/obscured.js";
@@ -194,19 +195,15 @@ export type TStepEnded = {
 /** The error of a step's record where its reason quotes a value read at `level`, which is more private than the record. */
 export const quotedReason = (level: AccessLevel): string => `the reason quotes a value read at ${level}, so the record of the step beneath it that read the value states it`;
 
-/** The level of what a step returned: for each value its contract names, the level that a record of a persisted type states, and otherwise the level of the read the step requires of its caller. A value with
- *  neither, such as a file's text or another program's response, is private, since nothing states who may read it. Undefined for the products of a statement, whose own step states their level. */
-export function returnedLevel(step: TStepperStep, products: Readonly<Record<string, unknown>>, domains: TWorld["domains"]): AccessLevel | undefined {
+/** What each value that a step returned states of who reads it: for each value its contract names, the level that a record of a persisted type states, and otherwise what the step states of its
+ *  reads (`returnedBy`). Empty for the products of a statement, whose own step states them. */
+export function returnedValues(step: TStepperStep, products: Readonly<Record<string, unknown>>, domains: TWorld["domains"]): TReturned[] {
 	const { domain, fields } = contractProducts(step);
 	const values = domain !== undefined ? [{ key: domain, value: products as unknown }] : Object.entries({ ...fields }).map(([field, key]) => ({ key, value: products[field] }));
-	return values
-		.map(
-			({ key, value }) =>
-				(isPersisted(domains[normalizeDomainKey(key)]?.topology) ? recordLevel(z.record(z.string(), z.unknown()).parse(value)) : undefined) ??
-				levelRequired(step) ??
-				Access.private,
-		)
-		.reduce<AccessLevel | undefined>((narrowed, level) => (narrowed === undefined ? level : moreRestricted(narrowed, level)), undefined);
+	return values.map(({ key, value }) => {
+		const level = isPersisted(domains[normalizeDomainKey(key)]?.topology) ? recordLevel(z.record(z.string(), z.unknown()).parse(value)) : undefined;
+		return level === undefined ? returnedBy(step) : { level };
+	});
 }
 
 /** What the record and the events of a step state of its result `result`: the whole of it, or, where it quotes a value read at the more private level `quotes`, how the step ended and the parts its verdict
@@ -216,6 +213,16 @@ export function recordedResult(result: TActionResult, quotes: AccessLevel | unde
 	const { premises } = result;
 	const judged = { verdict: verdictOf(result), ...(premises === undefined ? {} : { premises }) };
 	return result.ok ? { ok: true, ...judged } : { ok: false, errorMessage: quotedReason(quotes), ...judged };
+}
+
+/** What a caller is told of a call that passed and whose result quotes a value at `level`, which the call doesn't read. */
+export const unreadSaid = (level: AccessLevel): string => `the call returned a value at ${level}, which the call doesn't read`;
+
+/** What the caller of a step is returned of its result where the caller is outside the proof, as a model or another program is: the whole of it, or, where it quotes a value that the step's call doesn't
+ *  read (`unread`), what the step's record states of it, with that level. */
+export function returnedResult(result: TStepResult): TStepResult {
+	const { unread, name, in: line, seqPath } = result;
+	return unread === undefined ? result : { ...recordedResult(result, unread), name, in: line, seqPath, unread };
 }
 
 /** A reference to the record of the part of `whole` whose path ends at `segment`. */

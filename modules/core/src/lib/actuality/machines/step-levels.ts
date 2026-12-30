@@ -1,8 +1,10 @@
+import { isReturned, type TAction, type TReturned } from "../../domains/actions.js";
 import { moreRestricted, type AccessLevel } from "../../domains/resources.js";
 import type { TSeqPath } from "../../domains/protocol.js";
 
-/** A step in progress: the level its record states, and the most private level at which it, or a step beneath it, read a value its arguments name, where one did. */
-export type TStepLevel = { readonly level: AccessLevel; readAt: AccessLevel | undefined };
+/** A step in progress: the level its record states, the most private level at which it, or a step beneath it, read a value its arguments name, where one did, and the most private level of the values
+ *  its result may quote, apart for each action whose holders read them and for those that a level alone states. */
+export type TStepLevel = { readonly level: AccessLevel; readAt: AccessLevel | undefined; readonly quoted: Map<TAction | undefined, AccessLevel> };
 
 const morePrivate = (one: AccessLevel | undefined, other: AccessLevel): AccessLevel => (one === undefined ? other : moreRestricted(one, other));
 
@@ -16,24 +18,33 @@ export class StepLevels {
 	/** Holds the step at `path`, whose record states `level`. `readAt` is the level it reads the values its arguments name at, where they name any. Each step above it in progress may quote what its record
 	 *  states above the call's level, as `narrowed` states it does. Returns the step's level, which a write the step makes after it ends reads too. */
 	begin(path: TSeqPath, level: AccessLevel, readAt: AccessLevel | undefined, narrowed: boolean): Readonly<TStepLevel> {
-		const begun: TStepLevel = { level, readAt };
+		const begun: TStepLevel = { level, readAt, quoted: new Map([[undefined, morePrivate(readAt, level)]]) };
 		this.#held.set(path.join("."), begun);
 		if (narrowed) this.#mayQuote(path.slice(0, -1), level);
 		return begun;
 	}
 
-	/** States that the step at `path` returned a value read at `level`, which its result and those of the steps above it in progress quote, where `level` is more private than its record. */
-	returned(path: TSeqPath, level: AccessLevel): void {
+	/** States that the step at `path` returned the value `returned`, which its result and those of the steps above it in progress quote, where its level is more private than the step's record. */
+	returned(path: TSeqPath, returned: TReturned): void {
 		const held = this.#held.get(path.join("."));
-		if (held !== undefined && moreRestricted(held.level, level) !== held.level) this.#mayQuote(path, level);
+		if (held !== undefined && moreRestricted(held.level, returned.level) !== held.level) this.#mayQuote(path, returned.level, returned.heldBy);
 	}
 
-	/** Holds that the step at `path` and each above it may quote a value read at `level`. */
-	#mayQuote(path: TSeqPath, level: AccessLevel): void {
+	/** Holds that the step at `path` and each above it may quote a value read at `level`, which the holders of `heldBy` read too, where it is stated. */
+	#mayQuote(path: TSeqPath, level: AccessLevel, heldBy?: TAction): void {
 		for (let depth = path.length; depth > 0; depth--) {
 			const step = this.#held.get(path.slice(0, depth).join("."));
-			if (step !== undefined) step.readAt = morePrivate(step.readAt, level);
+			if (step === undefined) continue;
+			step.readAt = morePrivate(step.readAt, level);
+			step.quoted.set(heldBy, morePrivate(step.quoted.get(heldBy), level));
 		}
+	}
+
+	/** The most private level of the values that the result of the step at `path` may quote and that a caller which reads at `reads` and holds `held` isn't returned (`isReturned`), and undefined where
+	 *  it is returned each. */
+	unread(path: TSeqPath, reads: AccessLevel, held: string | readonly string[] | undefined): AccessLevel | undefined {
+		const quoted = this.#held.get(path.join("."))?.quoted ?? [];
+		return [...quoted].reduce<AccessLevel | undefined>((unread, [heldBy, level]) => (isReturned({ level, heldBy }, reads, held) ? unread : morePrivate(unread, level)), undefined);
 	}
 
 	/** The level of the values that the result of the step at `path` may quote, where it is more private than the step's record, and undefined otherwise. */

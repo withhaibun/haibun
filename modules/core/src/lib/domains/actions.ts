@@ -100,6 +100,24 @@ const levelRead = ({ readsAt, readsRecordsAt }: Pick<TStepReads, "readsAt" | "re
 export const levelRequired = ({ capability, ...step }: Pick<TStepReads, "capability" | "readsAt" | "readsRecordsAt">): AccessLevel | undefined =>
 	levelRead(step) ?? (capability === undefined ? undefined : readLevelOf(capability));
 
+/** What a value that a step returned states of who reads it: its level, and `heldBy`, the action whose holders read it at any level, where a read returned what only they read. */
+export type TReturned = { readonly level: AccessLevel; readonly heldBy?: TAction };
+
+/** Returns what a value states that `step` returned and that states no level of its own: the level of the read the step requires of its caller, or else private, since nothing states who may read it. A read
+ *  that states an action of its own in place of a level, such as a read of the host's files, returned what the holders of that action read. */
+export function returnedBy(step: TStepReads): TReturned {
+	const level = levelRequired(step);
+	if (level !== undefined) return { level };
+	return { level: Access.private, ...(isRead(step) && step.capability !== undefined ? { heldBy: ActionSchema.parse(step.capability) } : {}) };
+}
+
+/** Whether a caller that reads at `reads` and holds `held` is returned the value: one at a level the caller reads, or one that a read returned whose action the caller holds. This is the one place
+ *  that decides it, for every way a call's result reaches its caller. */
+// X-DECISION: the levels alone are compared, as a step's record compares them (`StepLevels.quotes`). An audience or the types of a delegation confine what a store returns (`readableBy`), and the gate refuses
+// a caller confined so the read of what the instance itself holds above public.
+export const isReturned = ({ level, heldBy }: TReturned, reads: AccessLevel, held: string | readonly string[] | undefined): boolean =>
+	moreRestricted(level, reads) === reads || (heldBy !== undefined && allowsAction(held, heldBy));
+
 /** A step as `isRead` reads it: its contract as the step declares it, as its descriptor carries it or as a page's fixture states
  *  it, and the process grants it declares. */
 type TReadStated = { contract?: TStepContract | TContractSentences | TStatedContract; processGrants?: readonly TProcessGrant[] };

@@ -3,7 +3,7 @@ import type { TIndividualAddress } from "./references.js";
 import { CauseSchema, EndedTraceSchema, UntestedSchema, type TStoreTrace } from "../actuality/domains/feature-trace.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import * as z from "zod";
-import { AccessLevelSchema } from "./resources.js";
+import { AccessLevelSchema, type AccessLevel } from "./resources.js";
 import { SYMBOLS, type TSymbol } from "./symbols.js";
 import type { TRemedy, TStatementRefusal } from "../transport/domains/rpc-wire.js";
 import type { TAssumedClaim } from "../records/domains/claim.js";
@@ -487,6 +487,8 @@ export type TStepResult = TActionResult & {
 	isSubStep?: boolean;
 	start?: number;
 	end?: number;
+	/** The most private level of the values the result may quote that the step's call doesn't read (`isReturned`). A caller outside the proof is returned the result without them (`returnedResult`). */
+	unread?: AccessLevel;
 };
 
 /**

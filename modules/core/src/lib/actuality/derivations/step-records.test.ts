@@ -9,16 +9,16 @@ import { declareDomain } from "../../domains/declared-at.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { createSteppers } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
-import { NOT_THAT_GWTA, type TStepContract } from "../../steps/domains/contract.js";
+import { NOT_THAT_GWTA, recordChange, type TStepContract } from "../../steps/domains/contract.js";
 import { CONJUNCTION_PATTERN } from "../../steps/domains/connectives.js";
 import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { Resolver } from "../pipelines/resolver.js";
 import { OBSCURED_VALUE } from "../../steps/domains/secrets.js";
-import { readAction } from "../../domains/actions.js";
+import { ActionSchema, isReturned, readAction } from "../../domains/actions.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { SEQ_PATH_FIELD } from "../domains/seq-path.js";
-import { asRecorded, returnedLevel, startRecord } from "./step-records.js";
+import { asRecorded, returnedValues, startRecord } from "./step-records.js";
 
 /** A domain whose value a record leaves the part after `#` out of, as an invite's link is recorded without its token. */
 const DOMAIN_TICKET = "ticket";
@@ -78,7 +78,10 @@ describe("a step as its records state it", () => {
 	});
 });
 
-describe("the level of what a step returned", () => {
+/** An action of a step's own. */
+const DOOR_ACTION = "Door:open";
+
+describe("what a value that a step returned states of who reads it", () => {
 	const LETTER = "letter";
 	const letter = declareDomain({
 		selectors: [LETTER],
@@ -103,20 +106,33 @@ describe("the level of what a step returned", () => {
 	});
 
 	it("is the level that a returned record states", () => {
-		expect(returnedLevel(returning(LETTER), { id: "a", accessLevel: Access.public }, known)).toBe(Access.public);
-		expect(returnedLevel(returning(LETTER, { readsAt: Access.public }), { id: "a", accessLevel: Access.private }, known)).toBe(Access.private);
+		expect(returnedValues(returning(LETTER), { id: "a", accessLevel: Access.public }, known)).toEqual([{ level: Access.public }]);
+		expect(returnedValues(returning(LETTER, { readsAt: Access.public }), { id: "a", accessLevel: Access.private }, known)).toEqual([{ level: Access.private }]);
 	});
 
 	it("is the level the step reads at for a value that isn't a record, and private where the step states none", () => {
-		expect(returnedLevel(returning(DOMAIN_TICKET, { readsAt: Access.public }), {}, known)).toBe(Access.public);
-		expect(returnedLevel(returning(DOMAIN_TICKET, { capability: readAction(Access.opened) }), {}, known)).toBe(Access.opened);
-		expect(returnedLevel(returning(DOMAIN_TICKET, { capability: "Door:open" }), { accessLevel: Access.public }, known), "a value that states a level isn't a record").toBe(
-			Access.private,
-		);
+		expect(returnedValues(returning(DOMAIN_TICKET, { readsAt: Access.public }), {}, known)).toEqual([{ level: Access.public }]);
+		expect(returnedValues(returning(DOMAIN_TICKET, { capability: readAction(Access.opened) }), {}, known)).toEqual([{ level: Access.opened }]);
+		const opens = { ...returning(DOMAIN_TICKET, { capability: DOOR_ACTION }), contract: { products: DOMAIN_TICKET, changes: [recordChange(LETTER)] } };
+		expect(returnedValues(opens, { accessLevel: Access.public }, known), "a value that states a level isn't a record").toEqual([{ level: Access.private }]);
 	});
 
-	it("is the most private of its fields' levels, and none of its own for the products of a statement", () => {
-		expect(returnedLevel(returning({ sent: LETTER, words: DOMAIN_TICKET }), { sent: { id: "a", accessLevel: Access.public }, words: TICKET }, known)).toBe(Access.private);
-		expect(returnedLevel(returning({ of: "statement" }), {}, known)).toBeUndefined();
+	it("is private and held by the step's action for a value of a read that states an action of its own in place of a level", () => {
+		expect(returnedValues(returning(DOMAIN_TICKET, { capability: DOOR_ACTION }), {}, known)).toEqual([{ level: Access.private, heldBy: DOOR_ACTION }]);
+	});
+
+	it("is each field's own, and none for the products of a statement", () => {
+		const fields = returnedValues(returning({ sent: LETTER, words: DOMAIN_TICKET }), { sent: { id: "a", accessLevel: Access.public }, words: TICKET }, known);
+		expect(fields).toEqual([{ level: Access.public }, { level: Access.private }]);
+		expect(returnedValues(returning({ of: "statement" }), {}, known)).toEqual([]);
+	});
+
+	it("is returned to a caller that reads at its level, or that holds the action whose holders read it", () => {
+		const read = { level: Access.private, heldBy: ActionSchema.parse(DOOR_ACTION) };
+		expect(isReturned({ level: Access.opened }, Access.opened, [])).toBe(true);
+		expect(isReturned({ level: Access.private }, Access.opened, [DOOR_ACTION])).toBe(false);
+		expect(isReturned(read, Access.opened, [DOOR_ACTION])).toBe(true);
+		expect(isReturned(read, Access.opened, [readAction(Access.opened)])).toBe(false);
+		expect(isReturned(read, Access.private, [])).toBe(true);
 	});
 });

@@ -56,7 +56,7 @@ import {
 	heldUntil,
 	recordedResult,
 	resultText,
-	returnedLevel,
+	returnedValues,
 	startRecord,
 	viewShown,
 	type TStepAuthorization,
@@ -267,7 +267,9 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	const stated = asRecorded(featureStep, world.domains, secrets());
 	const values = recorded ? await levelOfValues(world, featureStep, perform !== undefined) : undefined;
 	const accessLevel = values?.level;
-	const narrowed = accessLevel === undefined || accessLevel === recordLevel() ? undefined : accessLevel;
+	/** The level the step's call reads at. */
+	const reads = recordLevel();
+	const narrowed = accessLevel === undefined || accessLevel === reads ? undefined : accessLevel;
 	const called = { stepperName: action.stepperName, actionName: action.actionName, stepValuesMap: stated.action.stepValuesMap, accessLevel };
 	const quotes = () => world.runtime.stepLevels.quotes(featureStep.seqPath);
 	/** The step's result as its record, its events and its facts state it. */
@@ -329,8 +331,8 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 					if (actionResult.products && recorded) actionResult = { ...actionResult, products: { ...actionResult.products, [TRACE_SEQ_PATH]: featureStep.seqPath } };
 					actionResult = augmentViewHypermedia(world, action.step, actionResult, steppers);
 					const { products } = actionResult;
-					const returned = products === undefined ? undefined : returnedLevel(action.step, products, world.domains);
-					if (returned !== undefined) world.runtime.stepLevels.returned(featureStep.seqPath, returned);
+					for (const returned of products === undefined ? [] : returnedValues(action.step, products, world.domains))
+						world.runtime.stepLevels.returned(featureStep.seqPath, returned);
 					// A fact is a record of actuality, as private as the values it states. Actuality doesn't record a read over a transport as a step or assert its products.
 					if (recorded)
 						await atLevel(quotes() ?? narrowed, () => autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, products));
@@ -345,7 +347,9 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 				doAction = instructions.some((i) => i?.rerunStep);
 				// An afterStep cycle can fail a step that passed, so actuality counts the outcome afterStepOutcome computes.
 				actionResult = afterStepOutcome(actionResult, instructions);
-				lastStepResult = stepResultOf(actionResult, action, start, placed.end ?? Timer.since(), featureStep, stated.in);
+				// The result states the level of the values it may quote that the step's call doesn't read, by which a caller outside the proof is returned it.
+				const unread = world.runtime.stepLevels.unread(featureStep.seqPath, reads, call?.held);
+				lastStepResult = { ...stepResultOf(actionResult, action, start, placed.end ?? Timer.since(), featureStep, stated.in), ...(unread === undefined ? {} : { unread }) };
 				settle(placed, lastStepResult);
 			}
 		}),
