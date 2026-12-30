@@ -10,13 +10,14 @@ import { callInForce, runInCall } from "../domains/capability-context.js";
 import { engineFieldsOf, recordWriterOf, relOfProperty, signerFieldsOf } from "../domains/domain-topology.js";
 import { getRelRange, isPersisted, levelsOf, LinkRelations, REL_RANGE, type TRegisteredDomain, type THypermediaTopology } from "../domains/resources.js";
 import { PROVENANCE_RELS } from "../domains/link-relations.js";
-import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST, AccessLevelSchema } from "../domains/access-levels.js";
 import { itemAt } from "../domains/item-at.js";
 import { runEngineWrite, runWritingAs, signersNamed } from "../records/domains/engine-writes.js";
 import { edgeDeclarationsOf, type TEdgeDeclaration } from "../records/derivations/edge-declarations.js";
 import { derivingForms, fieldsOfForm } from "../domains/record-identity.js";
 import { NODE_KEY, referenceTo, type TNode } from "../records/domains/unit.js";
 import { zodTypeLabel } from "../domains/zod-unwrap.js";
+import { levelMark } from "./level-marks.js";
 
 /** The time each record states where a field is a time. */
 export const EVERY_TYPE_AT = "2026-01-01T00:00:00.000Z";
@@ -68,8 +69,9 @@ const TEXT_FORMS = [
 	"A".repeat(64),
 ];
 
-/** Returns a text for the field `path` names, in its schema's pattern or format, or as an address or a time where the field states one. */
-function textOf(schema: TJsonSchema, path: string, isAddress: boolean): string {
+/** Returns a text for the field `path` names, in its schema's pattern or format, or as an address or a time where the field states one. A text that no pattern or
+ *  time constrains ends with `mark`. */
+function textOf(schema: TJsonSchema, path: string, isAddress: boolean, mark: string): string {
 	const { pattern, format, minLength } = schema;
 	if (pattern !== undefined) {
 		const matching = TEXT_FORMS.find((form) => new RegExp(pattern, "u").test(form));
@@ -77,17 +79,17 @@ function textOf(schema: TJsonSchema, path: string, isAddress: boolean): string {
 		return matching;
 	}
 	if (format === "date-time" || TIME_FIELD.test(path)) return EVERY_TYPE_AT;
-	const slug = path.replace(/[^\w]+/g, "-");
+	const slug = `${path.replace(/[^\w]+/g, "-")}${mark}`;
 	return format === "uri" || isAddress ? `https://example.org/${slug}` : `${slug}`.padEnd(minLength ?? 0, "-");
 }
 
 /** Returns a value that a JSON Schema takes: each property of an object, one member of a list, and the first of several forms. */
-function statedValueOf(schema: TJsonSchema, root: TJsonSchema, path: string, isAddress: boolean): unknown {
-	const nested = (inner: TJsonSchema, at: string) => statedValueOf(inner, root, `${path}${at}`, isAddress);
+function statedValueOf(schema: TJsonSchema, root: TJsonSchema, path: string, isAddress: boolean, mark: string): unknown {
+	const nested = (inner: TJsonSchema, at: string) => statedValueOf(inner, root, `${path}${at}`, isAddress, mark);
 	if (schema.$ref !== undefined) {
 		const named = schema.$ref === "#" ? root : root.$defs?.[schema.$ref.replace("#/$defs/", "")];
 		if (named === undefined) throw new Error(`${path} refers to ${schema.$ref}, which its schema doesn't define`);
-		return statedValueOf(named, root, path, isAddress);
+		return statedValueOf(named, root, path, isAddress, mark);
 	}
 	if (schema.const !== undefined) return schema.const;
 	if (schema.enum !== undefined) return schema.enum[0];
@@ -95,7 +97,7 @@ function statedValueOf(schema: TJsonSchema, root: TJsonSchema, path: string, isA
 	if (form !== undefined) return nested(form, "");
 	switch (schema.type) {
 		case "string":
-			return textOf(schema, path, isAddress);
+			return textOf(schema, path, isAddress, mark);
 		case "integer":
 		case "number":
 			return Math.max(1, schema.minimum ?? 1, (schema.exclusiveMinimum ?? 0) + 1);
@@ -164,10 +166,13 @@ function madeOf({ topology, schema }: { topology: THypermediaTopology; schema: z
 		const range = def === undefined ? undefined : getRelRange(relOfProperty(def));
 		return range === REL_RANGE.iri || range === REL_RANGE.address;
 	};
+	// A record is written at the level of its type that the most readers may read, since a record may not be read more widely than what it is about.
+	const accessLevel = AccessLevelSchema.parse(stated.accessLevel ?? ACCESS_BROADEST_FIRST.filter((level) => levels.includes(level)).at(-1));
+	// A text that doesn't name the record states the mark of the record's level, so a response that holds it shows the record to its reader.
+	const markOf = (key: string): string => (keyed.has(key) || key === topology.id ? "" : `-${levelMark(accessLevel)}`);
 	const fields = {
-		...Object.fromEntries(held.map(([key, field]) => [key, statedValueOf(field, root, `${label}-${key}`, isAddress(key))])),
-		// A record is written at the level of its type that the most readers may read, since a record may not be read more widely than what it is about.
-		accessLevel: ACCESS_BROADEST_FIRST.filter((level) => levels.includes(level)).at(-1),
+		...Object.fromEntries(held.map(([key, field]) => [key, statedValueOf(field, root, `${label}-${key}`, isAddress(key), markOf(key))])),
+		accessLevel,
 		...Object.fromEntries(Object.entries(stated).filter(([, value]) => value !== undefined)),
 	};
 	const required = root.required ?? [];

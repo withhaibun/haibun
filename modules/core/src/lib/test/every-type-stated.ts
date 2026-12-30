@@ -9,7 +9,7 @@ import { ORIGIN_IN } from "../domains/declared-at.js";
 import { TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "../domains/record-labels.js";
 import { SAVED_DECLARATION_LABEL } from "../domains/saved-declaration.js";
 import { sourcePathOf } from "../domains/source-link.js";
-import { stepRecordOf } from "../actuality/domains/seq-path.js";
+import { calledOf, stepRecordOf } from "../actuality/domains/seq-path.js";
 import { bodyDigestOf } from "../records/derivations/bodies.js";
 import { featureTestId } from "../records/domains/suite.js";
 import { updateWriting } from "./draft-changes.js";
@@ -45,7 +45,18 @@ export const HAIBUN_STATED: TStatedFields = {
 	Plan: { owner: EVERY_TYPE_WRITER },
 	Reading: { seqPath: EVERY_TYPE_STEP },
 	[SAVED_DECLARATION_LABEL]: { origin: { in: ORIGIN_IN.feature, path: FEATURE_PATH, seqPath: EVERY_TYPE_STEP, sourcePath: EVERY_TYPE_SOURCE }, allowedAction: ["Note:write"] },
-	SeqPath: { id: EVERY_TYPE_STEP, path: FEATURE_PATH, sourcePath: EVERY_TYPE_SOURCE, endedBy: EVERY_TYPE_STEP },
+	// A step's proof reads the step it called and its bindings, and follows its edges to its parts, its premises and its predecessor, which one step record doesn't have.
+	SeqPath: {
+		id: EVERY_TYPE_STEP,
+		path: FEATURE_PATH,
+		sourcePath: EVERY_TYPE_SOURCE,
+		endedBy: EVERY_TYPE_STEP,
+		called: calledOf("Haibun", "feature"),
+		bindings: JSON.stringify({ stated: "stated" }),
+		isPartOf: undefined,
+		precededBy: undefined,
+		premises: undefined,
+	},
 	TestCase: { id: featureTestId({ config: CONFIG, path: FEATURE_PATH, name: "A feature" }), url: undefined, kind: TEST_CASE_KIND.feature, sourcePath: EVERY_TYPE_SOURCE },
 	TestSubject: { id: CONFIG, kind: TEST_SUBJECT_KIND.config, url: undefined, sourcePath: EVERY_TYPE_SOURCE },
 	[FACT_LABEL]: { domain: "note" },

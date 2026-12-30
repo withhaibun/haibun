@@ -17,6 +17,7 @@
 		"modules/shu/tests-voice-ui",
 		"modules/shu/tests-profile/config.json",
 		"modules/shu/tests-profile/config-reopened.json",
-		"modules/shu/tests"
+		"modules/shu/tests",
+		"modules/shu/tests-readers"
 	]
 }

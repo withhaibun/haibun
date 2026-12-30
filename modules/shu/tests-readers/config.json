@@ -1,0 +1,30 @@
+{
+	"$schema": "../../../node_modules/@haibun/core/haibun-core-specl.schema.json",
+	"bases": [".", "@haibun/web-playwright/waypoints", "@haibun/shu/waypoints"],
+	"extends": "@haibun/cli/config.base.json",
+	"steppers": [
+		"authority-stepper",
+		"@haibun/core/lib/test/fake-authority",
+		"blips-stepper",
+		"wayfare-stepper",
+		"@haibun/web-server-hono/web-server-stepper",
+		"@haibun/web-server-hono/mcp-stepper",
+		"@haibun/web-playwright/web-playwright",
+		"@haibun/storage-fs/storage-fs",
+		"@haibun/cli/instance-stepper",
+		"@haibun/shu/shu-stepper",
+		"@haibun/shu/monitor-stepper",
+		"@haibun/shu/graph-source-stepper",
+		"@haibun/shu/client-cache-stepper",
+		"@haibun/shu/test/every-address-stepper",
+		"@haibun/logic/test/proof-reader-stepper",
+		"@haibun/monitor-tui"
+	],
+	"moduleOptions": {
+		"HAIBUN_O_WEBSERVERSTEPPER_RPC": "true",
+		"HAIBUN_O_WEBSERVERSTEPPER_PORT": "8257",
+		"HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION": "Read:public",
+		"HAIBUN_O_MONITORSTEPPER_PORT": "8258"
+	},
+	"description": "One instance that holds a record of every type haibun declares, a text at each level and a secret, each with a mark that no other text states, and that a caller which proves no key reads at public: each address in each format, each step over RPC and MCP, and the events. No response states a mark above public."
+}

@@ -1,14 +1,18 @@
 /**
- * A walk of the addresses an instance serves, over its own HTTP. It reads each type's class and shape, one record of each type, and one that replies to
+ * A walk of the addresses an instance serves, over its own HTTP, as one reader. It reads each type's class and shape, one record of each type that the reader reads, and one that replies to
  * another where its records do, in every format its response names, and each address of the instance that those responses link, once. A link that opens nothing is a finding, so a type or a format
- * added later is walked without a change to a test.
+ * added later is walked without a change to a test. It requests each record that the reader doesn't read in each format a record is served in, and a response that isn't the one of a record the instance
+ * doesn't hold is a finding. So is a response that states the mark of a level the reader doesn't read (`marksAbove`).
  */
 import { Parser, type Quad } from "n3";
 import { documentLoader, jsonld } from "../domains/jsonld-loader.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 import { errorDetail } from "../domains/util.js";
 import { isResourceAddress } from "../domains/web-address.js";
+import { isReturned } from "../domains/actions.js";
+import { Access, type AccessLevel } from "../domains/resources.js";
 import { SHAPE_SUFFIX } from "../records/derivations/shapes.js";
+import { aboveReaderFinding, marksAbove } from "./level-marks.js";
 
 /** What a GET of an address returned: its status, the links its header states, and its text. */
 export type TAddressResponse = { status: number; links: string | null; text: string };
@@ -17,12 +21,15 @@ export type TAddressResponse = { status: number; links: string | null; text: str
  *  undefined where its store doesn't state that, as it doesn't of a record's file. */
 export type TWalkPorts = { get: (address: string, accept: string) => Promise<TAddressResponse>; holds: (address: string) => Promise<boolean | undefined> };
 
-/** A type a walk reads: the addresses of the records to read, asked at the type's turn, none where the store holds none, and whether the store drops a record of the type by itself, as its access ring does. */
-export type TWalkedType = { readonly records: () => Promise<readonly string[]>; readonly dropped: boolean };
+/** The addresses of a type's records, of which the walk's reader reads `read` and doesn't read `unread`. */
+export type TWalkedRecords = { readonly read: readonly string[]; readonly unread: readonly string[] };
 
-/** The instance a walk reads: the origin it is reached at, the namespace of its terms and of its records, and its types by label. A path that `authorities` matches names
- *  an authority and no document. */
-export type TWalked = { origin: string; terms: string; records: string; authorities: RegExp; types: ReadonlyMap<string, TWalkedType> };
+/** A type a walk reads: the addresses of its records, asked at the type's turn, none where the store holds none, and whether the store drops a record of the type by itself, as its access ring does. */
+export type TWalkedType = { readonly records: () => Promise<TWalkedRecords>; readonly dropped: boolean };
+
+/** The instance a walk reads: the origin it is reached at, the namespace of its terms and of its records, the level its reader reads at, and its types by label. A path that
+ *  `authorities` matches names an authority and no document. */
+export type TWalked = { origin: string; terms: string; records: string; authorities: RegExp; reads: AccessLevel; types: ReadonlyMap<string, TWalkedType> };
 
 /** Returns the records of a type that a walk reads, of those `held`, in their order: the first that replies to another by one of the edges `replies`, as a delegation does to its parent, and the first that doesn't. */
 export const walkedOf = (held: readonly Record<string, unknown>[], replies: readonly string[]): Record<string, unknown>[] => {
@@ -54,6 +61,10 @@ const LINK = /<([^>]*)>\s*;\s*rel="([^"]*)"(?:\s*;\s*type="([^"]*)")?/g;
 /** A link of an HTML page. */
 const HREF = /\shref="([^"]*)"/g;
 const NAMED_NODE = "NamedNode";
+/** The responses to a request of a record that the reader doesn't read: that of a record the instance doesn't hold, and that of a format the instance doesn't serve, which it selects before it reads anything. */
+const UNREAD_RESPONSES = [404, 406];
+/** The formats a record that the reader doesn't read is requested in. */
+const RECORD_FORMATS = [MEDIA_TYPE.jsonld, MEDIA_TYPE.turtle, MEDIA_TYPE.nQuads, MEDIA_TYPE.html];
 
 /** Returns `address` as a URL states it, without its fragment, so two ways to write one address are read once. */
 const withoutFragment = (address: string): string => {
@@ -90,8 +101,14 @@ async function statementsOf(text: string, format: string, address: string, get: 
 }
 
 /** Walks the addresses of an instance, following at most `limit` of the addresses its types and records link. */
-export async function walkAddresses({ get, holds }: TWalkPorts, { origin, terms, records, authorities, types }: TWalked, limit: number): Promise<TWalk> {
+export async function walkAddresses({ get: requested, holds }: TWalkPorts, { origin, terms, records, authorities, reads, types }: TWalked, limit: number): Promise<TWalk> {
 	const findings: string[] = [];
+	const get: TWalkPorts["get"] = async (address, accept) => {
+		const response = await requested(address, accept);
+		const marks = marksAbove(`${response.links ?? ""}${response.text}`, reads);
+		if (marks.length > 0) findings.push(aboveReaderFinding(`${address} as ${accept}`, reads, marks));
+		return response;
+	};
 	/** Each address found, by what linked it first. */
 	const linked = new Map<string, string>();
 	const read = new Set<string>();
@@ -146,14 +163,22 @@ export async function walkAddresses({ get, holds }: TWalkPorts, { origin, terms,
 			const document = await served(term, MEDIA_TYPE.turtle, label);
 			if (document !== undefined) statedIn(new Parser({ baseIRI: term }).parse(document.text), term);
 		}
-		const addresses = await recordsNow();
-		if (addresses.length === 0) findings.push(typeWithoutRecordFinding(label));
-		for (const address of addresses) await readRecord(label, address, dropped);
+		const { read: readable, unread: unreadable } = await recordsNow();
+		if (readable.length + unreadable.length === 0) findings.push(typeWithoutRecordFinding(label));
+		for (const address of readable) await readRecord(label, address, dropped);
+		for (const address of unreadable)
+			for (const format of RECORD_FORMATS) {
+				const { status } = await get(address, format);
+				read.add(withoutFragment(address));
+				if (!UNREAD_RESPONSES.includes(status)) findings.push(addressFinding(`${address} as ${format}`, label, status));
+			}
 	});
+	// A reader of every level is served each address outside the records, and a reader that may not read private records may be refused one, as it is a source file, which then responds as a record that isn't held does.
+	const servedAll = isReturned({ level: Access.private }, reads, undefined);
 	const unread = [...linked].filter(([address]) => !read.has(address));
 	await readEach(unread.slice(0, limit), async ([address, from]) => {
 		const { status } = await get(address, "*/*");
-		const held = address.startsWith(records) ? await holds(address) : true;
+		const held = address.startsWith(records) ? await holds(address) : servedAll ? true : undefined;
 		if (held === undefined ? status === 404 : !held) unheld++;
 		const expected = held === undefined ? [200, 404] : [held ? 200 : 404];
 		if (!expected.includes(status)) findings.push(addressFinding(address, from, status));

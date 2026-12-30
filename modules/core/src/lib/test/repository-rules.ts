@@ -43,7 +43,8 @@ import {
 	type TPackageSurfaces,
 } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
-import { actionsRequired, stepRequirements } from "../domains/actions.js";
+import { actionsRequired, readAction, stepRequirements } from "../domains/actions.js";
+import type { AccessLevel } from "../domains/resources.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { constructorName } from "../domains/constructor-name.js";
@@ -190,6 +191,9 @@ export type TRepositoryRules = {
 	suite: () => readonly string[];
 	/** A config directory the suite lists, which shows the suite is read. */
 	suiteSample: string;
+	/** The group that reads every surface of an instance as a caller that proves no key: the stepper its configs load, the option that states what such a caller is allowed, and each level
+	 *  at which a config of the suite allows it a read and nothing else. */
+	readers: { stepper: string; allowedOption: string; levels: readonly AccessLevel[] };
 	/** The documents a contributor reads first. */
 	firstRead: readonly string[];
 	/** The directories of the declarations the repository's build writes, which another project's check reads: a declaration the read
@@ -726,6 +730,18 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			const listed = [...new Set(rules.suite().map((config) => dirname(config)))];
 			expect(listed, "the suite lists the configs").toContain(rules.suiteSample);
 			expect(described(untrackedRecords(repository, listed)), "commit each file with the code it measures").toEqual([]);
+		});
+
+		it("lists a config whose instance a caller that proves no key reads at each stated level, public or opened, and holds nothing else, with the stepper that reads every surface as that caller", () => {
+			const { stepper, allowedOption, levels } = rules.readers;
+			const allowed = rules.suite().flatMap((config) => {
+				const { steppers = [], moduleOptions = {} } = JSON.parse(readFileSync(join(repository, config), "utf-8")) as {
+					steppers?: string[];
+					moduleOptions?: Record<string, string>;
+				};
+				return steppers.includes(stepper) ? [moduleOptions[allowedOption]] : [];
+			});
+			expect(allowed, "add the config of the level to the group that reads every surface, and list it in the suite").toEqual(expect.arrayContaining(levels.map(readAction)));
 		});
 
 		it("merges the actualities file of every config the suite lists by its entries", () => {

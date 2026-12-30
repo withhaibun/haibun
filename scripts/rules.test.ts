@@ -1,6 +1,8 @@
 /** This repository held to the rules every repository built on haibun holds itself to, which core's rule suite states. */
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { Access } from "@haibun/core/lib/domains/resources.js";
+import { WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION } from "@haibun/web-server-hono/domains/web-server.js";
 import { join, relative } from "node:path";
 import { describePart, describeRepositoryRules } from "@haibun/core/lib/test/repository-rules.js";
 import { COMPILER_REASONS, OXLINT_REASONS } from "@haibun/core/lib/test/tool-settings.js";
@@ -233,6 +235,7 @@ describeRepositoryRules({
 	configFiles: [":(glob)**/config*.json"],
 	suite: () => suiteConfigFiles(join(REPOSITORY, "e2e.json"), fileSystem).map((config) => relative(REPOSITORY, config)),
 	suiteSample: "modules/shu/tests",
+	readers: { stepper: "@haibun/shu/test/every-address-stepper", allowedOption: WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION, levels: [Access.public] },
 	firstRead: ["README.md", "AGENTS.md", "CLAUDE.md", "docs/architecture.md", "docs/develop_haibun.md", "docs/new_modules.md"],
 	declarations: {
 		roots: Object.values(packages).map(({ directory }) => `${directory}/${BUILD}`),

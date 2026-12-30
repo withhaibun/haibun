@@ -1,0 +1,49 @@
+{
+	"$schema": "../../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
+	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {
+		"b72518224e2d52b9": {
+			"actuality": {
+				"text": "modules/shu/tests-readers",
+				"status": "failed",
+				"error": "0.1.1.5: given written as a record of every type is held, stating {\"BackgroundLines\":{\"config\":\"every-type/tests/config.json\"},\"FeatureWaypoints\":{\"sourcePath\":\"@haibun/core/modules/core/src/steps/haibun-stepper.ts\",\"uses\":[\"urn:haibun:waypoint:Every%20type%20is%20written\"],\"defines\":[\"urn:haibun:waypoint:Every%20type%20is%20written\"],\"establishes\":[\"urn:haibun:waypoint:Every%20type%20is%20written\"]},\"Instance\":{\"site\":\"did:web:principal.example\",\"directory\":\"/repository\"},\"Plan\":{\"owner\":\"did:web:principal.example\"},\"Reading\":{\"seqPath\":\"every-type-1.1.1\"},\"SavedDeclaration\":{\"origin\":{\"in\":\"feature\",\"path\":\"/features/every-type.feature.ts\",\"seqPath\":\"every-type-1.1.1\",\"sourcePath\":\"@haibun/core/modules/core/src/steps/haibun-stepper.ts\"},\"allowedAction\":[\"Note:write\"]},\"SeqPath\":{\"id\":\"every-type-1.1.1\",\"path\":\"/features/every-type.feature.ts\",\"sourcePath\":\"@haibun/core/modules/core/src/steps/haibun-stepper.ts\",\"endedBy\":\"every-type-1.1.1\",\"called\":\"Haibun.feature\",\"bindings\":\"{\\\"stated\\\":\\\"stated\\\"}\",\"isPartOf\":null,\"precededBy\":null,\"premises\":null},\"TestCase\":{\"id\":\"every-type/tests/config.json#/features/every-type.feature.ts#A%20feature\",\"url\":null,\"kind\":\"Feature\",\"sourcePath\":\"@haibun/core/modules/core/src/steps/haibun-stepper.ts\"},\"TestSubject\":{\"id\":\"every-type/tests/config.json\",\"kind\":\"config\",\"url\":null,\"sourcePath\":\"@haibun/core/modules/core/src/steps/haibun-stepper.ts\"},\"facts\":{\"domain\":\"note\"},\"Urakata\":{\"targetCollection\":[\"Note\"],\"seqPath\":[1,1],\"endedBy\":\"every-type-1.1.1\",\"startedBy\":\"did:web:principal.example\"},\"Assertion\":{\"assertedBy\":null},\"AssertionSet\":{\"attributedTo\":null},\"Body\":{\"content\":\"the text of a Body\",\"mediaType\":\"text/plain\",\"representations\":null},\"EmojiReact\":{\"content\":\"👍\"},\"Note\":{\"name\":null,\"seqPath\":\"every-type-1.1.1\"},\"PeerSpace\":{\"origins\":[\"https://space.example\"],\"ownerKeys\":[\"did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK\"],\"attesterKinds\":[\"prov:SoftwareAgent\"],\"agentKeys\":[\"did:key:z6MkfrQREj6ptzHkmGc9ky7Q5EbYsdYdZ3drC6iXk9gjUJxa\"],\"dataDirectory\":\"/repository/spaces/every-type\"},\"Principal\":{\"id\":\"did:web:principal.example\",\"controller\":\"did:web:principal.example\",\"kind\":\"SoftwareAgent\",\"provenBy\":null},\"SpecificResource\":{\"sourceDigest\":\"MlPGkXqTXul-4kHQX4UslEzpXBvNChSm85sLpv3o8mU\"},\"StandingQuery\":{\"verdict\":\"proved\",\"cause\":null,\"refused\":null,\"remedy\":null},\"TextDraft\":{\"sourceDigest\":\"MlPGkXqTXul-4kHQX4UslEzpXBvNChSm85sLpv3o8mU\"},\"TextDraftUpdate\":{\"sourceDigest\":\"MlPGkXqTXul-4kHQX4UslEzpXBvNChSm85sLpv3o8mU\",\"nonce\":\"update-every-type\",\"update\":\"AQHG15TZ0IuqCwAEAQR0ZXh0A1J5ZQA\",\"digest\":null,\"saved\":null}} (written isn't bound, since its statement failed: the step threw: the edge isPartOf reaches the type HttpHost, which the store doesn't hold)",
+				"tookMs": 200,
+				"digest": {
+					"sources": "714d9fba01fc48c8b3040d5a9d35b9e6ca22fdbc8c943a57167f6216b949d3e3"
+				}
+			},
+			"features": {
+				"/features/every-reader.feature.ts": {
+					"text": "No reader is returned a text above the level it reads",
+					"status": "failed",
+					"error": "0.1.1.5: given written as a record of every type is held, stating {\"BackgroundLines\":{\"config\":\"every-type/tests/config.json\"},\"FeatureWaypoints\":{\"sourcePath\":\"@haibun/core/modules/core/src/steps/haibun-stepper.ts\",\"uses\":[\"urn:haibun:waypoint:Every%20type%20is%20written\"],\"defines\":[\"urn:haibun:waypoint:Every%20type%20is%20written\"],\"establishes\":[\"urn:haibun:waypoint:Every%20type%20is%20written\"]},\"Instance\":{\"site\":\"did:web:principal.example\",\"directory\":\"/repository\"},\"Plan\":{\"owner\":\"did:web:principal.example\"},\"Reading\":{\"seqPath\":\"every-type-1.1.1\"},\"SavedDeclaration\":{\"origin\":{\"in\":\"feature\",\"path\":\"/features/every-type.feature.ts\",\"seqPath\":\"every-type-1.1.1\",\"sourcePath\":\"@haibun/core/modules/core/src/steps/haibun-stepper.ts\"},\"allowedAction\":[\"Note:write\"]},\"SeqPath\":{\"id\":\"every-type-1.1.1\",\"path\":\"/features/every-type.feature.ts\",\"sourcePath\":\"@haibun/core/modules/core/src/steps/haibun-stepper.ts\",\"endedBy\":\"every-type-1.1.1\",\"called\":\"Haibun.feature\",\"bindings\":\"{\\\"stated\\\":\\\"stated\\\"}\",\"isPartOf\":null,\"precededBy\":null,\"premises\":null},\"TestCase\":{\"id\":\"every-type/tests/config.json#/features/every-type.feature.ts#A%20feature\",\"url\":null,\"kind\":\"Feature\",\"sourcePath\":\"@haibun/core/modules/core/src/steps/haibun-stepper.ts\"},\"TestSubject\":{\"id\":\"every-type/tests/config.json\",\"kind\":\"config\",\"url\":null,\"sourcePath\":\"@haibun/core/modules/core/src/steps/haibun-stepper.ts\"},\"facts\":{\"domain\":\"note\"},\"Urakata\":{\"targetCollection\":[\"Note\"],\"seqPath\":[1,1],\"endedBy\":\"every-type-1.1.1\",\"startedBy\":\"did:web:principal.example\"},\"Assertion\":{\"assertedBy\":null},\"AssertionSet\":{\"attributedTo\":null},\"Body\":{\"content\":\"the text of a Body\",\"mediaType\":\"text/plain\",\"representations\":null},\"EmojiReact\":{\"content\":\"👍\"},\"Note\":{\"name\":null,\"seqPath\":\"every-type-1.1.1\"},\"PeerSpace\":{\"origins\":[\"https://space.example\"],\"ownerKeys\":[\"did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK\"],\"attesterKinds\":[\"prov:SoftwareAgent\"],\"agentKeys\":[\"did:key:z6MkfrQREj6ptzHkmGc9ky7Q5EbYsdYdZ3drC6iXk9gjUJxa\"],\"dataDirectory\":\"/repository/spaces/every-type\"},\"Principal\":{\"id\":\"did:web:principal.example\",\"controller\":\"did:web:principal.example\",\"kind\":\"SoftwareAgent\",\"provenBy\":null},\"SpecificResource\":{\"sourceDigest\":\"MlPGkXqTXul-4kHQX4UslEzpXBvNChSm85sLpv3o8mU\"},\"StandingQuery\":{\"verdict\":\"proved\",\"cause\":null,\"refused\":null,\"remedy\":null},\"TextDraft\":{\"sourceDigest\":\"MlPGkXqTXul-4kHQX4UslEzpXBvNChSm85sLpv3o8mU\"},\"TextDraftUpdate\":{\"sourceDigest\":\"MlPGkXqTXul-4kHQX4UslEzpXBvNChSm85sLpv3o8mU\",\"nonce\":\"update-every-type\",\"update\":\"AQHG15TZ0IuqCwAEAQR0ZXh0A1J5ZQA\",\"digest\":null,\"saved\":null}} (written isn't bound, since its statement failed: the step threw: the edge isPartOf reaches the type HttpHost, which the store doesn't hold)",
+					"tookMs": 100,
+					"digest": {
+						"source": "69dd2acf9565b9501fd7a2e5cfd5d0277f5eb6ce"
+					},
+					"steps": 9
+				}
+			}
+		},
+		"f42555ecd450f1ab": {
+			"actuality": {
+				"text": "modules/shu/tests-readers, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 7600,
+				"digest": {
+					"sources": "b3ec23ee1daf5f52e7d31dd0597c126ad5e5ea4b057b13eed6bd0d042cf3d7e5"
+				}
+			},
+			"features": {
+				"/features/every-reader.feature.ts": {
+					"text": "No reader is returned a text above the level it reads",
+					"status": "passed",
+					"tookMs": 6400,
+					"digest": {
+						"source": "69dd2acf9565b9501fd7a2e5cfd5d0277f5eb6ce"
+					},
+					"steps": 39
+				}
+			}
+		}
+	}
+}

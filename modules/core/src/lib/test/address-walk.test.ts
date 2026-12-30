@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MEDIA_TYPE } from "../domains/media-types.js";
+import { Access, type AccessLevel } from "../domains/resources.js";
+import { aboveReaderFinding, levelMark, marksAbove, SECRET_MARK } from "./level-marks.js";
 import { SHAPE_SUFFIX } from "../records/derivations/shapes.js";
 import {
 	addressFinding,
@@ -14,7 +16,7 @@ import {
 
 const ORIGIN = "https://instance.example";
 const [TERMS, RECORDS] = [`${ORIGIN}/ns/`, `${ORIGIN}/records/`];
-const [NOTE, SECOND, ABSENT] = [`${RECORDS}note/n1`, `${RECORDS}note/n2`, `${RECORDS}note/absent`];
+const [NOTE, SECOND, ABSENT, UNREAD] = [`${RECORDS}note/n1`, `${RECORDS}note/n2`, `${RECORDS}note/absent`, `${RECORDS}note/unread`];
 const AUTHORITIES = /^\/(?:authorities\/.*)?$/;
 const REL = "https://vocabulary.example/rel";
 const linking = (subject: string, ...objects: string[]): string => objects.map((object) => `<${subject}> <${REL}> <${object}> .`).join("\n");
@@ -32,15 +34,18 @@ const documents = (changed: Record<string, string> = {}): Record<string, string>
 	...changed,
 });
 
-const walk = (served: Record<string, string>, { limit = 100, dropped = false }: { limit?: number; dropped?: boolean } = {}) => {
+const walk = (
+	served: Record<string, string>,
+	{ limit = 100, dropped = false, unread = false, reads = Access.private }: { limit?: number; dropped?: boolean; unread?: boolean; reads?: AccessLevel } = {},
+) => {
 	const get = (address: string, accept: string): Promise<TAddressResponse> => {
 		const text = served[`${address} ${accept}`];
 		return Promise.resolve({ status: text === undefined ? 404 : 200, links: address === NOTE ? ALTERNATES : null, text: text ?? "" });
 	};
-	const records = () => Promise.resolve([NOTE]);
+	const records = () => Promise.resolve({ read: [NOTE], unread: unread ? [UNREAD] : [] });
 	return walkAddresses(
 		{ get, holds: (address) => Promise.resolve(address.endsWith("/content") ? undefined : address.startsWith(SECOND)) },
-		{ origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, types: new Map([["Note", { records, dropped }]]) },
+		{ origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, reads, types: new Map([["Note", { records, dropped }]]) },
 		limit,
 	);
 };
@@ -82,13 +87,13 @@ describe("walkAddresses", () => {
 	it("finds a type no record shows, and a type whose shape isn't served", async () => {
 		const shape = `${TERMS}Note${SHAPE_SUFFIX}`;
 		const { [`${shape} ${MEDIA_TYPE.turtle}`]: _shape, ...served } = documents();
-		const types = new Map([["Note", { records: () => Promise.resolve([]), dropped: false }]]);
+		const types = new Map([["Note", { records: () => Promise.resolve({ read: [], unread: [] }), dropped: false }]]);
 		const { findings } = await walkAddresses(
 			{
 				get: (address, accept) => Promise.resolve({ status: served[`${address} ${accept}`] === undefined ? 404 : 200, links: null, text: served[`${address} ${accept}`] ?? "" }),
 				holds: () => Promise.resolve(false),
 			},
-			{ origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, types },
+			{ origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, reads: Access.opened, types },
 			0,
 		);
 		expect(findings).toEqual([addressFinding(`${shape} as ${MEDIA_TYPE.turtle}`, "Note", 404), typeWithoutRecordFinding("Note")].sort());
@@ -111,10 +116,10 @@ describe("walkAddresses", () => {
 		};
 		const records = () => {
 			order.push("asked");
-			return Promise.resolve([NOTE]);
+			return Promise.resolve({ read: [NOTE], unread: [] });
 		};
 		const types = new Map([["Note", { records, dropped: true }]]);
-		await walkAddresses({ get, holds: () => Promise.resolve(true) }, { origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, types }, 0);
+		await walkAddresses({ get, holds: () => Promise.resolve(true) }, { origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, reads: Access.opened, types }, 0);
 		expect(order.slice(0, 4)).toEqual([`${TERMS}Note`, `${TERMS}Note${SHAPE_SUFFIX}`, "asked", NOTE]);
 	});
 
@@ -127,6 +132,23 @@ describe("walkAddresses", () => {
 			expect(walkedOf(held, ["parent"])).toEqual([delegation, root]);
 		expect(walkedOf([root], ["parent"])).toEqual([root]);
 		expect(walkedOf([delegation, later], []), "a type whose records don't reply").toEqual([delegation]);
+	});
+
+	it("finds a record its reader doesn't read whose address opens in a format, and a response that states a mark above the reader's level", async () => {
+		expect((await walk(documents(), { unread: true })).findings, "a record that no format opens").toEqual([]);
+		const marked = `${levelMark(Access.private)} ${levelMark(Access.opened)} ${SECRET_MARK}`;
+		expect(marksAbove(marked, Access.opened)).toEqual([SECRET_MARK, levelMark(Access.private)]);
+		const { findings } = await walk(documents({ [`${UNREAD} ${MEDIA_TYPE.turtle}`]: "", [`${SECOND} */*`]: marked }), { unread: true, reads: Access.opened });
+		expect(findings).toEqual(
+			[addressFinding(`${UNREAD} as ${MEDIA_TYPE.turtle}`, "Note", 200), aboveReaderFinding(`${SECOND} as */*`, Access.opened, [SECRET_MARK, levelMark(Access.private)])].sort(),
+		);
+	});
+
+	it("finds an address outside the records that doesn't open to a reader of every level, and passes over it for a reader that may not read private records", async () => {
+		const source = `${ORIGIN}/source/a.ts`;
+		const served = documents({ [`${NOTE} ${MEDIA_TYPE.turtle}`]: linking(NOTE, source) });
+		expect((await walk(served)).findings).toEqual([addressFinding(source, NOTE, 404)]);
+		expect(await walk(served, { reads: Access.public })).toMatchObject({ unheld: 1, findings: [] });
 	});
 
 	it("counts the addresses its limit leaves unread", async () => {
