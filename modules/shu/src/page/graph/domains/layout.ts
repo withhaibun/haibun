@@ -50,13 +50,9 @@ export type TElkLayoutInput = {
 	/** Preferred root node for radial/tree placement when present. */
 	rootId?: string;
 	/** Multiplicative spacing scale applied to node, layer, and component gaps. */
-	spacing?: number;
-	/** ELK layered node placement strategy override. */
-	nodePlacement?: "BRANDES_KOEPF" | "NETWORK_SIMPLEX" | "LINEAR_SEGMENTS";
-	/** ELK radial ring compaction strategy override. */
-	radialCompaction?: "WEDGE_COMPACTION" | "RADIAL_COMPACTION" | "NONE";
-	/** ELK edge routing style override. */
-	edgeRouting?: "ORTHOGONAL" | "POLYLINE" | "SPLINES";
+	spacing: number;
+	/** The ELK layout options the reader's choices state. */
+	options: Readonly<Record<string, string>>;
 };
 
 /** Floor for the rank-axis span so shallow directed flows clear compressed time depth. */
@@ -76,8 +72,10 @@ export const isSupersededLayout = (cause: unknown): boolean => cause instanceof 
 /** Any layout placement request handled by the layout worker. */
 export type TLayoutInput = TForceLayoutInput | TElkLayoutInput;
 
+/** A placement sent to the layout worker, by the id its answer states. */
+export type TLayoutWorkerRequest = { id: number; input: TLayoutInput };
 /** Message posted back by the layout worker. */
-export type TLayoutWorkerResponse = { ok: true; result: TLayoutResult } | { ok: false; error: string };
+export type TLayoutWorkerResponse = { id: number } & ({ ok: true; result: TLayoutResult } | { ok: false; error: string });
 
 /** The x and y of each node, by its index. */
 export type TPlaces = TNumbers;

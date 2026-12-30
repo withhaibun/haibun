@@ -39,7 +39,7 @@ const degreeOf = (degrees: ReadonlyMap<string, number>, id: string): number => {
 
 /** Accessors the component supplies; every getter is read at CALL time (per-repaint component fields stay current). */
 export type DataPipelineDeps = {
-	mode: () => Pick<ISceneMode, "placesByRecord" | "elkLayout" | "model" | "placeOf" | "depthOf">; // the active mode, whose one place for a node both the force and the depth read
+	mode: () => Pick<ISceneMode, "placesByRecord" | "elkLayout" | "model" | "placeOf" | "depthOf" | "pinOf" | "seedsGroups">; // the active mode, whose one place for a node both the force and the depth read
 	flatten: () => boolean;
 	grouped: () => boolean;
 	groupBy: () => GroupKeyMode;
@@ -247,14 +247,10 @@ export class DataPipeline {
 			const groupPin = anchor && size && gi ? gridSlot(anchor, size, gi.i, gi.c) : undefined;
 			// A node the user dragged stays where they dropped it: a placement by hand is a decision, and a layout that puts it
 			// back rejects it. A mode that computes each node's place from its record doesn't hold a hand's place.
-			// ELK modes solve all positions (including compound groups) asynchronously in the worker without static gridSlot pins;
-			// force mode seeds grouped nodes near their pack anchor without pinning them, so force and layout switches always redraw;
-			// spine has no compound solver of its own, so when grouped it pins into exclusive group cells.
+			// The mode states where its node is pinned: at its slot in a group, at the place it computes, or where the reader dropped it.
 			const dropped = mode.placesByRecord ? undefined : this.deps.userPinXY(n.id);
-			const place = mode.placeOf(n.id);
-			const isElk = mode.elkLayout !== undefined;
-			const isSpine = !isElk && !mode.placesByRecord && place !== undefined;
-			const pin = mode.placesByRecord ? place : isElk ? dropped : (dropped ?? (grouped && isSpine ? (groupPin ?? place) : place));
+			const pin = mode.pinOf(mode.placeOf(n.id), dropped, groupPin);
+			const groupSeed = mode.seedsGroups && grouped ? groupPin : undefined;
 			const pinAt = (node: FGNode): void => {
 				if (!pin) return;
 				node.x = pin.x;
@@ -276,18 +272,18 @@ export class DataPipeline {
 			if (existing && existing.name === name && existing.type === n.type) {
 				fgNode = existing;
 				pinAt(fgNode);
-				if (!pin && !isElk && grouped && groupPin && (refreshScale || fgNode.x === undefined || fgNode.y === undefined)) seedAt(fgNode, groupPin);
+				if (!pin && groupSeed && (refreshScale || fgNode.x === undefined || fgNode.y === undefined)) seedAt(fgNode, groupSeed);
 			} else if (existing) {
 				const { x, y, z, vx, vy, vz } = existing;
 				fgNode = { id: n.id, name, type: n.type, isCluster: n.isCluster, x, y, z, vx, vy, vz };
 				pinAt(fgNode);
-				if (!pin && !isElk && grouped && groupPin && (refreshScale || fgNode.x === undefined || fgNode.y === undefined)) seedAt(fgNode, groupPin);
+				if (!pin && groupSeed && (refreshScale || fgNode.x === undefined || fgNode.y === undefined)) seedAt(fgNode, groupSeed);
 			} else {
 				fgNode = { id: n.id, name, type: n.type, isCluster: n.isCluster };
 				const parked = this.parkedPositions.get(n.id);
 				if (parked) this.parkedPositions.delete(n.id);
 				if (pin) pinAt(fgNode);
-				else if (!isElk && grouped && groupPin) seedAt(fgNode, groupPin);
+				else if (groupSeed) seedAt(fgNode, groupSeed);
 				else if (parked) {
 					fgNode.x = parked.x;
 					fgNode.y = parked.y;

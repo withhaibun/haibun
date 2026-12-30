@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isSupersededLayout, workerLayoutFailedRefusal, WorkerLayout } from "./worker-layout.js";
-import type { TElkLayoutInput, TLayoutWorkerResponse } from "../domains/layout.js";
+import { isSupersededLayout, LAYOUT_FAILED, WorkerLayout } from "./worker-layout.js";
+import type { TElkLayoutInput, TLayoutWorkerRequest, TLayoutWorkerResponse } from "../domains/layout.js";
 
 vi.mock("./layout.worker-source.js", () => ({ workerSource: () => "" }));
 
-const SAMPLE_INPUT: TElkLayoutInput = { kind: "elk", algorithm: "layered", direction: "RIGHT", nodes: [{ id: "a", w: 20, h: 10 }], edges: [] };
+const SAMPLE_INPUT: TElkLayoutInput = { kind: "elk", algorithm: "layered", direction: "RIGHT", spacing: 1, options: {}, nodes: [{ id: "a", w: 20, h: 10 }], edges: [] };
 
 type TListener = (ev: { data?: TLayoutWorkerResponse; message?: string }) => void;
 
 class FakeWorker {
 	static instances: FakeWorker[] = [];
 	terminated = false;
+	readonly sent: TLayoutWorkerRequest[] = [];
 	readonly listeners = new Map<string, TListener[]>();
 
 	constructor() {
@@ -18,59 +19,73 @@ class FakeWorker {
 	}
 
 	addEventListener(type: string, fn: TListener): void {
-		const list = this.listeners.get(type) ?? [];
-		list.push(fn);
-		this.listeners.set(type, list);
+		this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
 	}
 
-	postMessage(_msg: unknown, _transfer?: unknown): void {
-		// Controlled directly by the test via emitMessage / emitError.
+	postMessage(request: TLayoutWorkerRequest): void {
+		this.sent.push(request);
 	}
 
 	terminate(): void {
 		this.terminated = true;
 	}
 
-	emitMessage(data: TLayoutWorkerResponse): void {
-		for (const fn of this.listeners.get("message") ?? []) fn({ data });
+	/** Answers the `n`th request sent to the worker. */
+	answer(n: number, x: number): void {
+		const request = this.sent[n];
+		if (request === undefined) throw new Error(`no request ${n} was sent`);
+		for (const fn of this.listeners.get("message") ?? []) fn({ data: { id: request.id, ok: true, result: { places: new Float64Array([x, 0]) } } });
 	}
+
+	fail(error: string): void {
+		const [request] = this.sent;
+		for (const fn of this.listeners.get("message") ?? []) fn({ data: { id: request?.id ?? -1, ok: false, error } });
+	}
+}
+
+function started(): { layout: WorkerLayout; worker: () => FakeWorker } {
+	vi.stubGlobal("Worker", FakeWorker);
+	vi.stubGlobal("URL", { createObjectURL: () => "blob:fake", revokeObjectURL: () => undefined });
+	vi.stubGlobal("Blob", class {});
+	return { layout: new WorkerLayout(), worker: () => FakeWorker.instances[0] as FakeWorker };
 }
 
 describe("WorkerLayout", () => {
 	afterEach(() => {
 		FakeWorker.instances = [];
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
 	});
 
-	it("terminates and rejects superseded jobs when a newer layout request arrives", async () => {
-		vi.stubGlobal("Worker", FakeWorker);
-		vi.stubGlobal("URL", { createObjectURL: () => "blob:fake", revokeObjectURL: () => undefined });
-		vi.stubGlobal("Blob", class {});
-		const layout = new WorkerLayout();
-
+	it("ends an earlier job as a newer one is sent to the same worker, and takes a result by its request alone", async () => {
+		const { layout, worker } = started();
 		const first = layout.place(SAMPLE_INPUT);
-		const firstWorker = FakeWorker.instances[0];
 		const second = layout.place(SAMPLE_INPUT);
-		const secondWorker = FakeWorker.instances[1];
-
 		await expect(first).rejects.toSatisfy(isSupersededLayout);
-		expect(firstWorker?.terminated).toBe(true);
-
-		const places = new Float64Array([10, 20]);
-		secondWorker?.emitMessage({ ok: true, result: { places } });
-		await expect(second).resolves.toEqual({ places });
+		worker().answer(0, 1);
+		worker().answer(1, 2);
+		await expect(second).resolves.toEqual({ places: new Float64Array([2, 0]) });
+		expect([FakeWorker.instances.length, worker().terminated]).toEqual([1, false]);
 		layout.dispose();
+		expect(worker().terminated).toBe(true);
 	});
 
-	it("rejects with the worker error message when the worker returns an error response", async () => {
-		vi.stubGlobal("Worker", FakeWorker);
-		vi.stubGlobal("URL", { createObjectURL: () => "blob:fake", revokeObjectURL: () => undefined });
-		vi.stubGlobal("Blob", class {});
-		const layout = new WorkerLayout();
+	it("gives a job no time limit", async () => {
+		vi.useFakeTimers();
+		const { layout, worker } = started();
+		let settled = false;
+		const placing = layout.place(SAMPLE_INPUT).finally(() => (settled = true));
+		await vi.advanceTimersByTimeAsync(3_600_000);
+		expect([settled, worker().terminated]).toEqual([false, false]);
+		layout.dispose();
+		await expect(placing).rejects.toSatisfy(isSupersededLayout);
+	});
 
-		const req = layout.place(SAMPLE_INPUT);
-		FakeWorker.instances[0]?.emitMessage({ ok: false, error: "not a tree" });
-		await expect(req).rejects.toThrow(workerLayoutFailedRefusal("not a tree"));
+	it("refuses a layout that fails in the worker, with its cause", async () => {
+		const { layout, worker } = started();
+		const request = layout.place(SAMPLE_INPUT);
+		worker().fail("not a tree");
+		await expect(request).rejects.toMatchObject({ refused: { field: "viewType", issue: LAYOUT_FAILED } });
 		layout.dispose();
 	});
 });

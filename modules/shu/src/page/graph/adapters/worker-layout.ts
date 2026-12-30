@@ -1,50 +1,49 @@
 /** Places a graph in a worker, so the page draws, scrolls and takes a press while the layout is computed. */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { isSupersededLayout, SupersededLayoutError, type TLayoutInput, type TLayoutResult, type TLayoutWorkerResponse } from "../domains/layout.js";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { refusalError } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { isSupersededLayout, SupersededLayoutError, type TLayoutInput, type TLayoutResult, type TLayoutWorkerRequest, type TLayoutWorkerResponse } from "../domains/layout.js";
 import type { IGraphLayout } from "../ports.js";
 import { workerSource } from "./layout.worker-source.js";
 
 export { isSupersededLayout, SupersededLayoutError };
 
-/** Maximum time a single worker layout job may run before being terminated. */
-const LAYOUT_TIMEOUT_MS = 12_000;
+/** The issue of a view whose layout failed in its worker. */
+export const LAYOUT_FAILED = "layout-failed";
 
-/** The refusal for a layout job that fails inside the layout worker. */
-export const workerLayoutFailedRefusal = (message: string): string => `the graph's layout failed in its worker: ${message}`;
+const failed = (message: string): Error => refusalError(fieldRefusal("viewType", LAYOUT_FAILED), message);
 
-type TActive = { resolve: (result: TLayoutResult) => void; reject: (cause: Error) => void; timer: ReturnType<typeof setTimeout> };
+type TActive = { id: number; resolve: (result: TLayoutResult) => void; reject: (cause: Error) => void };
 
+/** One worker computes the placements. A job has no time limit: a newer request or `dispose` ends it, and an answer is taken only by the id of its request. */
 export class WorkerLayout implements IGraphLayout {
 	#worker: Worker | undefined;
-	/** At most one in-flight placement; newer requests supersede and terminate any earlier job. */
 	#active: TActive | undefined;
+	#sent = 0;
 
 	place(input: TLayoutInput): Promise<TLayoutResult> {
-		if (this.#active !== undefined) this.#abort(new SupersededLayoutError());
+		this.#end(({ reject }) => reject(new SupersededLayoutError()));
 		const worker = (this.#worker ??= this.#started());
 		const transfer = input.kind === "force" ? Object.values(input).flatMap((v) => (ArrayBuffer.isView(v) ? [v.buffer] : [])) : [];
+		const request: TLayoutWorkerRequest = { id: ++this.#sent, input };
 		return new Promise((resolve, reject) => {
-			const timer = setTimeout(() => {
-				this.#abort(new Error(`the graph's layout timed out after ${LAYOUT_TIMEOUT_MS / 1000}s`));
-			}, LAYOUT_TIMEOUT_MS);
-			this.#active = { resolve, reject, timer };
-			worker.postMessage(input, transfer);
+			this.#active = { id: request.id, resolve, reject };
+			worker.postMessage(request, transfer);
 		});
 	}
 
-	#settle(finish: (active: TActive) => void): void {
+	#end(finish: (active: TActive) => void): void {
 		const active = this.#active;
 		if (active === undefined) return;
 		this.#active = undefined;
-		clearTimeout(active.timer);
 		finish(active);
 	}
 
-	#abort(cause: Error): void {
-		const worker = this.#worker;
+	/** Ends the worker, and the job it computes with `cause`. */
+	#stop(cause: Error): void {
+		this.#worker?.terminate();
 		this.#worker = undefined;
-		worker?.terminate();
-		this.#settle(({ reject }) => reject(cause));
+		this.#end(({ reject }) => reject(cause));
 	}
 
 	#started(): Worker {
@@ -52,17 +51,15 @@ export class WorkerLayout implements IGraphLayout {
 		const worker = new Worker(at);
 		URL.revokeObjectURL(at);
 		worker.addEventListener("message", ({ data }: MessageEvent<TLayoutWorkerResponse>) => {
-			if (data.ok) this.#settle(({ resolve }) => resolve(data.result));
-			else this.#settle(({ reject }) => reject(new Error(workerLayoutFailedRefusal(data.error))));
+			if (data.id !== this.#active?.id) return;
+			this.#end(({ resolve, reject }) => (data.ok ? resolve(data.result) : reject(failed(data.error))));
 		});
-		worker.addEventListener("error", ({ message }) => {
-			this.#abort(new Error(workerLayoutFailedRefusal(message)));
-		});
+		worker.addEventListener("error", ({ message }) => this.#stop(failed(message)));
 		return worker;
 	}
 
 	/** Ends the worker, and with it any placement not returned yet. */
 	dispose(): void {
-		this.#abort(new SupersededLayoutError());
+		this.#stop(new SupersededLayoutError());
 	}
 }

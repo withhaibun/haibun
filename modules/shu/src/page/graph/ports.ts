@@ -4,6 +4,7 @@
  * scene requests every timer and frame through the page's clock and observes its size through the page's observer, so the
  * scene and its parts don't perform I/O.
  */
+import type { TLayoutOptionKey } from "./domains/layout-options.js";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Vec3 } from "./components/enclosure.js";
 import type { TIntervalInput, TIntervalModel } from "./derivations/interval-model.js";
@@ -62,16 +63,8 @@ export interface ISceneMode {
 	readonly offersGrouping: boolean;
 	/** Kind of lazily loaded spatial overlay surface this mode draws over, if any. */
 	readonly surface: TSpatialSurfaceKind | undefined;
-	/** Whether the mode draws the world flat, in the projection that the reader chooses. */
-	readonly offersProjection: boolean;
-	/** Whether the mode honours global edge-routing choices (auto/elbow/curve/straight). */
-	readonly offersEdgeStyle: boolean;
-	/** Whether the mode honours layered node placement choices. */
-	readonly offersLayeredPlacement: boolean;
-	/** Whether the mode honours tree flow direction choices. */
-	readonly offersTreeDirection: boolean;
-	/** Whether the mode honours radial ring compaction choices. */
-	readonly offersRadialCompaction: boolean;
+	/** The layout options the mode offers a reader, by their keys. */
+	readonly options: readonly TLayoutOptionKey[];
 	/** The layout options the mode settles over the reader's, stated once so every reader of the options agrees. */
 	readonly forces: TViewForces;
 	/** The camera's aim as the reader enters the view. */
@@ -88,10 +81,16 @@ export interface ISceneMode {
 	readonly elkLayout?: TModeElkSpec;
 	/** Store node positions and optional routed edge polylines produced by an async worker solve. */
 	setSolvedLayout(places: ReadonlyMap<string, { x: number; y: number }>, edgeRoutes?: Record<string, TEdgeBend[]>): void;
-	/** Translate cached edge routes whose endpoints both moved by `(dx, dy)`; drop routes where only one endpoint moved so they fall back to curved links. */
-	translateSolvedRoutes(movedIds: ReadonlySet<string>, dx: number, dy: number): void;
 	/** Returns the place the mode gives node `id`, which the force holds it at, and undefined where the force places it. */
 	placeOf(id: string): TModePlace | undefined;
+	/** Returns where the node is pinned, from the place the mode gives it, where a reader dropped it, and its slot in its group; undefined where the force places it. */
+	pinOf(
+		place: { x: number; y: number } | undefined,
+		dropped: { x: number; y: number } | undefined,
+		groupSlot: { x: number; y: number } | undefined,
+	): { x: number; y: number } | undefined;
+	/** Whether a node the mode doesn't pin starts at its slot in its group. */
+	readonly seedsGroups: boolean;
 	/** Returns the z of node `id`, whose depth by the reader's basis is `recorded`. */
 	depthOf(id: string, recorded: number): number;
 	/** Returns the mark the node's type presents it as in this view. */

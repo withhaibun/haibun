@@ -47,8 +47,8 @@ const watchesWorkers = (): void => {
 		page.held.delete(at);
 		release(at);
 	};
-	Worker.prototype.postMessage = function (this: Worker, data: { at?: unknown } | null, ...rest: unknown[]) {
-		if (page.failing && ArrayBuffer.isView(data?.at)) setTimeout(() => this.dispatchEvent(new ErrorEvent("error", { message: "out of memory" })));
+	Worker.prototype.postMessage = function (this: Worker, data: { input?: { at?: unknown } } | null, ...rest: unknown[]) {
+		if (page.failing && ArrayBuffer.isView(data?.input?.at)) setTimeout(() => this.dispatchEvent(new ErrorEvent("error", { message: "out of memory" })));
 		else Reflect.apply(post, this, [data, ...rest]);
 	};
 };

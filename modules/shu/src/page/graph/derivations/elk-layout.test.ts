@@ -20,12 +20,12 @@ const posOf = (input: TElkLayoutInput, places: Float64Array): Map<string, { x: n
 
 describe("placeByElk", () => {
 	it("returns an empty array for an empty graph", async () => {
-		const res = await placeByElk({ kind: "elk", algorithm: "layered", direction: "DOWN", nodes: [], edges: [] });
+		const res = await placeByElk({ kind: "elk", spacing: 1, options: {}, algorithm: "layered", direction: "DOWN", nodes: [], edges: [] });
 		expect(res.places.length).toBe(0);
 	});
 
 	it("orders directed layered flows along DOWN (+y) and RIGHT (+x) and returns routed edge polylines", async () => {
-		const downInput: TElkLayoutInput = { kind: "elk", algorithm: "layered", direction: "DOWN", nodes: NODES, edges: EDGES };
+		const downInput: TElkLayoutInput = { kind: "elk", spacing: 1, options: {}, algorithm: "layered", direction: "DOWN", nodes: NODES, edges: EDGES };
 		const down = await placeByElk(downInput);
 		const dp = posOf(downInput, down.places);
 		// Three.js +y points up, so DOWN flows from higher y to lower y.
@@ -33,7 +33,7 @@ describe("placeByElk", () => {
 		expect(dp.get("b")?.y).toBeGreaterThan(dp.get("d")?.y ?? Number.POSITIVE_INFINITY);
 		expect((down.edgeRoutes?.["a->b"] ?? []).length).toBeGreaterThanOrEqual(2);
 
-		const rightInput: TElkLayoutInput = { kind: "elk", algorithm: "layered", direction: "RIGHT", nodes: NODES, edges: EDGES };
+		const rightInput: TElkLayoutInput = { kind: "elk", spacing: 1, options: {}, algorithm: "layered", direction: "RIGHT", nodes: NODES, edges: EDGES };
 		const right = await placeByElk(rightInput);
 		const rp = posOf(rightInput, right.places);
 		expect(rp.get("a")?.x).toBeLessThan(rp.get("b")?.x ?? Number.NEGATIVE_INFINITY);
@@ -44,6 +44,8 @@ describe("placeByElk", () => {
 	it("wraps grouped nodes into non-overlapping compound containers while routing cross-group edges", async () => {
 		const input: TElkLayoutInput = {
 			kind: "elk",
+			spacing: 1,
+			options: {},
 			algorithm: "layered",
 			direction: "RIGHT",
 			nodes: [
@@ -67,7 +69,16 @@ describe("placeByElk", () => {
 	});
 
 	it.each<TElkAlgorithm>(["stress", "radial", "mrtree", "box"])("places all nodes with finite coordinates and spread for %s", async (algorithm) => {
-		const input: TElkLayoutInput = { kind: "elk", algorithm, direction: algorithm === "mrtree" ? "DOWN" : undefined, nodes: NODES, edges: EDGES, rootId: "a" };
+		const input: TElkLayoutInput = {
+			kind: "elk",
+			spacing: 1,
+			options: {},
+			algorithm,
+			direction: algorithm === "mrtree" ? "DOWN" : undefined,
+			nodes: NODES,
+			edges: EDGES,
+			rootId: "a",
+		};
 		const res = await placeByElk(input);
 		expect(res.places.length).toBe(2 * NODES.length);
 		const pts = [...posOf(input, res.places).values()];
@@ -81,25 +92,75 @@ describe("placeByElk", () => {
 	});
 
 	it("scales layout spread with spacing and accepts layered placement and radial compaction overrides", async () => {
-		const compact = await placeByElk({ kind: "elk", algorithm: "layered", direction: "RIGHT", nodes: NODES, edges: EDGES, spacing: 0.65, nodePlacement: "NETWORK_SIMPLEX" });
-		const spacious = await placeByElk({ kind: "elk", algorithm: "layered", direction: "RIGHT", nodes: NODES, edges: EDGES, spacing: 1.5, nodePlacement: "LINEAR_SEGMENTS" });
+		const compact = await placeByElk({
+			kind: "elk",
+			spacing: 0.65,
+			options: { "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX" },
+			algorithm: "layered",
+			direction: "RIGHT",
+			nodes: NODES,
+			edges: EDGES,
+		});
+		const spacious = await placeByElk({
+			kind: "elk",
+			spacing: 1.5,
+			options: { "elk.layered.nodePlacement.strategy": "LINEAR_SEGMENTS" },
+			algorithm: "layered",
+			direction: "RIGHT",
+			nodes: NODES,
+			edges: EDGES,
+		});
 		const span = (places: Float64Array): number => {
 			const xs = NODES.map((_, i) => places[2 * i] ?? 0);
 			return Math.max(...xs) - Math.min(...xs);
 		};
 		expect(span(spacious.places)).toBeGreaterThan(span(compact.places));
-		const radial = await placeByElk({ kind: "elk", algorithm: "radial", nodes: NODES, edges: EDGES, rootId: "a", radialCompaction: "RADIAL_COMPACTION" });
+		const radial = await placeByElk({
+			kind: "elk",
+			spacing: 1,
+			options: { "elk.radial.compactionStrategy": "RADIAL_COMPACTION" },
+			algorithm: "radial",
+			nodes: NODES,
+			edges: EDGES,
+			rootId: "a",
+		});
 		expect(radial.places.length).toBe(2 * NODES.length);
 	});
 
 	it.each<TElkAlgorithm>(["radial", "mrtree"])("places cyclic and diamond graphs without throwing on %s", async (algorithm) => {
 		const cyclicEdges = [...EDGES, { id: "d->a", source: "d", target: "a" }, { id: "b->c", source: "b", target: "c" }];
-		const input: TElkLayoutInput = { kind: "elk", algorithm, direction: algorithm === "mrtree" ? "DOWN" : undefined, nodes: NODES, edges: cyclicEdges, rootId: "a" };
+		const input: TElkLayoutInput = {
+			kind: "elk",
+			spacing: 1,
+			options: {},
+			algorithm,
+			direction: algorithm === "mrtree" ? "DOWN" : undefined,
+			nodes: NODES,
+			edges: cyclicEdges,
+			rootId: "a",
+		};
 		const res = await placeByElk(input);
 		expect(res.places.length).toBe(2 * NODES.length);
 		for (const pt of posOf(input, res.places).values()) {
 			expect(Number.isFinite(pt.x)).toBe(true);
 			expect(Number.isFinite(pt.y)).toBe(true);
 		}
+	});
+
+	it("places records whose ids are the names the layout library reserves", async () => {
+		const ids = ["root", "__group__:g1", "a"];
+		const input: TElkLayoutInput = {
+			kind: "elk",
+			spacing: 1,
+			options: {},
+			algorithm: "layered",
+			direction: "RIGHT",
+			nodes: ids.map((id) => ({ id, w: 40, h: 16, group: "g1" })),
+			edges: [{ id: "e", source: "root", target: "a" }],
+		};
+		const res = await placeByElk(input);
+		const at = posOf(input, res.places);
+		expect(at.get("root")?.x).toBeLessThan(at.get("a")?.x ?? Number.NEGATIVE_INFINITY);
+		expect(new Set(ids.map((id) => JSON.stringify(at.get(id)))).size).toBe(ids.length);
 	});
 });

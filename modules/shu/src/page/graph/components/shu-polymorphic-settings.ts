@@ -17,28 +17,7 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components/shu-element.js";
-import { BORDER_CHOICES, BORDER_LABELS, type TBorderChoice } from "../domains/borders.js";
-import {
-	DRAG_SCOPE_LABELS,
-	DRAG_SCOPES,
-	EDGE_STYLE_LABELS,
-	EDGE_STYLES,
-	LAYERED_PLACEMENT_LABELS,
-	LAYERED_PLACEMENTS,
-	LAYOUT_SPACING_LABELS,
-	LAYOUT_SPACINGS,
-	RADIAL_COMPACTION_LABELS,
-	RADIAL_COMPACTIONS,
-	TREE_DIRECTION_LABELS,
-	TREE_DIRECTIONS,
-	type TDragScope,
-	type TEdgeStyle,
-	type TLayeredPlacement,
-	type TLayoutSpacing,
-	type TRadialCompaction,
-	type TTreeDirection,
-} from "../domains/layout-options.js";
-import { MAP_PROJECTIONS, PROJECTION_LABELS, type TMapProjection } from "../domains/projections.js";
+import { LAYOUT_OPTIONS, type TLayoutOptionKey } from "../domains/layout-options.js";
 import { VIEW_LABELS, type ViewType } from "../domains/views.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
 import type { TViewForces } from "../domains/scene-mode.js";
@@ -77,14 +56,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		groupByAxes: { attribute: false },
 		forces: { attribute: false },
 		offersGrouping: { attribute: false },
-		offersBorders: { attribute: false },
-		offersProjection: { attribute: false },
-		offersEdgeStyle: { attribute: false },
-		offersSpacing: { attribute: false },
-		offersDragScope: { attribute: false },
-		offersLayeredPlacement: { attribute: false },
-		offersTreeDirection: { attribute: false },
-		offersRadialCompaction: { attribute: false },
+		offered: { attribute: false },
 		saved: { attribute: false },
 		activeScene: { attribute: false },
 		onChange: { attribute: false },
@@ -107,22 +79,8 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	declare forces: TViewForces;
 	/** Whether the active view groups by the reader's choice. */
 	declare offersGrouping: boolean;
-	/** Whether the active view draws borders. */
-	declare offersBorders: boolean;
-	/** Whether the active view draws a flat map. */
-	declare offersProjection: boolean;
-	/** Whether the active view honours edge style choices. */
-	declare offersEdgeStyle: boolean;
-	/** Whether the active view honours layout spacing choices. */
-	declare offersSpacing: boolean;
-	/** Whether the active view honours drag-scope choices. */
-	declare offersDragScope: boolean;
-	/** Whether the active view honours layered node placement choices. */
-	declare offersLayeredPlacement: boolean;
-	/** Whether the active view honours tree flow direction choices. */
-	declare offersTreeDirection: boolean;
-	/** Whether the active view honours radial ring compaction choices. */
-	declare offersRadialCompaction: boolean;
+	/** The layout options the active view offers, by their keys. */
+	declare offered: readonly TLayoutOptionKey[];
 	/** Reports the reader's intent. The host defines what it means. */
 	declare onChange: (change: TPolymorphicOptionChange) => void;
 	/** The scenes saved here, for a reader to return to one. Undefined before the host reads them and where the read is refused. */
@@ -143,14 +101,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		this.groupByAxes = ["type", "role"];
 		this.forces = {};
 		this.offersGrouping = true;
-		this.offersBorders = false;
-		this.offersProjection = false;
-		this.offersEdgeStyle = true;
-		this.offersSpacing = true;
-		this.offersDragScope = true;
-		this.offersLayeredPlacement = false;
-		this.offersTreeDirection = false;
-		this.offersRadialCompaction = false;
+		this.offered = [];
 		this.activeScene = "";
 		this.onChange = () => {
 			throw new Error("<shu-polymorphic-settings> has no onChange handler. Its host must set .onChange.");
@@ -174,6 +125,16 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		return this.renderScenes();
 	}
 
+	/** The control of one layout option, as the table states it. */
+	private renderOption(key: TLayoutOptionKey): TemplateResult {
+		const { label, values, concern } = LAYOUT_OPTIONS[key];
+		return html`<shu-field label=${label}>
+			<select data-concern=${concern} @change=${(e: Event) => this.onChange({ [key]: (e.target as HTMLSelectElement).value })}>
+				${Object.entries(values).map(([value, text]) => optionTpl(value, this.options[key], text))}
+			</select>
+		</shu-field>`;
+	}
+
 	/** ∠ layout: what the graph reads as, and how it gathers. Its depth controls follow, and the head-on aims come from
 	 *  the host, so the row reads as one choice about how the graph stands. */
 	private renderLayout(): TemplateResult {
@@ -185,51 +146,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 					${this.choices.map((v) => optionTpl(v, o.viewType, VIEW_LABELS[v]))}
 				</select>
 			</shu-field>
-			${
-				this.offersBorders
-					? html`<shu-field label="borders">
-							<select data-concern=${SHU_CONCERNS["polymorphic-borders"]} @change=${(e: Event) => this.onChange({ borders: (e.target as HTMLSelectElement).value as TBorderChoice })}>
-								${BORDER_CHOICES.map((choice) => optionTpl(choice, o.borders, BORDER_LABELS[choice]))}
-							</select>
-						</shu-field>`
-					: html``
-			}
-			${
-				this.offersProjection
-					? html`<shu-field label="projection">
-							<select data-concern=${SHU_CONCERNS["polymorphic-projection"]} @change=${(e: Event) => this.onChange({ projection: (e.target as HTMLSelectElement).value as TMapProjection })}>
-								${MAP_PROJECTIONS.map((projection) => optionTpl(projection, o.projection, PROJECTION_LABELS[projection]))}
-							</select>
-						</shu-field>`
-					: html``
-			}
-			${
-				this.offersLayeredPlacement
-					? html`<shu-field label="placement">
-							<select data-concern=${SHU_CONCERNS["polymorphic-layered-placement"]} @change=${(e: Event) => this.onChange({ layeredPlacement: (e.target as HTMLSelectElement).value as TLayeredPlacement })}>
-								${LAYERED_PLACEMENTS.map((choice) => optionTpl(choice, o.layeredPlacement, LAYERED_PLACEMENT_LABELS[choice]))}
-							</select>
-						</shu-field>`
-					: html``
-			}
-			${
-				this.offersTreeDirection
-					? html`<shu-field label="direction">
-							<select data-concern=${SHU_CONCERNS["polymorphic-tree-direction"]} @change=${(e: Event) => this.onChange({ treeDirection: (e.target as HTMLSelectElement).value as TTreeDirection })}>
-								${TREE_DIRECTIONS.map((choice) => optionTpl(choice, o.treeDirection, TREE_DIRECTION_LABELS[choice]))}
-							</select>
-						</shu-field>`
-					: html``
-			}
-			${
-				this.offersRadialCompaction
-					? html`<shu-field label="compaction">
-							<select data-concern=${SHU_CONCERNS["polymorphic-radial-compaction"]} @change=${(e: Event) => this.onChange({ radialCompaction: (e.target as HTMLSelectElement).value as TRadialCompaction })}>
-								${RADIAL_COMPACTIONS.map((choice) => optionTpl(choice, o.radialCompaction, RADIAL_COMPACTION_LABELS[choice]))}
-							</select>
-						</shu-field>`
-					: html``
-			}
+			${this.offered.map((key) => this.renderOption(key))}
 			${
 				!this.offersGrouping
 					? html``
@@ -241,33 +158,6 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 								${this.groupByAxes.map((axis) => this.renderAxis(axis))}
 							</select>
 						</shu-field>`
-			}
-			${
-				this.offersEdgeStyle
-					? html`<shu-field label="edges">
-							<select data-concern=${SHU_CONCERNS["polymorphic-edge-style"]} @change=${(e: Event) => this.onChange({ edgeStyle: (e.target as HTMLSelectElement).value as TEdgeStyle })}>
-								${EDGE_STYLES.map((choice) => optionTpl(choice, o.edgeStyle, EDGE_STYLE_LABELS[choice]))}
-							</select>
-						</shu-field>`
-					: html``
-			}
-			${
-				this.offersSpacing
-					? html`<shu-field label="spacing">
-							<select data-concern=${SHU_CONCERNS["polymorphic-spacing"]} @change=${(e: Event) => this.onChange({ spacing: (e.target as HTMLSelectElement).value as TLayoutSpacing })}>
-								${LAYOUT_SPACINGS.map((choice) => optionTpl(choice, o.spacing, LAYOUT_SPACING_LABELS[choice]))}
-							</select>
-						</shu-field>`
-					: html``
-			}
-			${
-				this.offersDragScope
-					? html`<shu-field label="drag">
-							<select data-concern=${SHU_CONCERNS["polymorphic-drag-scope"]} @change=${(e: Event) => this.onChange({ dragScope: (e.target as HTMLSelectElement).value as TDragScope })}>
-								${DRAG_SCOPES.map((choice) => optionTpl(choice, o.dragScope, DRAG_SCOPE_LABELS[choice]))}
-							</select>
-						</shu-field>`
-					: html``
 			}
 		`;
 	}

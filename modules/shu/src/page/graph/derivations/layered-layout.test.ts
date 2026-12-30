@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { layeredLayout } from "./layered-layout.js";
-import { CHIP_METRICS } from "./layered-solver.js";
+import { chipTextHeight, labelHalfWidth } from "./layout-forces.js";
 import type { TGraphShape } from "../../domains/graph.js";
 
 const chain: TGraphShape = {
@@ -14,6 +14,9 @@ const chain: TGraphShape = {
 		{ from: "b", to: "c" },
 	],
 };
+
+/** The footprint of a chip and the gaps between chips, in world units: each chip as wide as its label and as tall as its text. */
+const CHIP_METRICS = { node: (_id: string, label: string) => ({ w: 2 * labelHalfWidth(label), h: 2 * chipTextHeight({}) }), layerGap: 56, siblingGap: 24 };
 
 describe("layeredLayout", () => {
 	it("lays a chain out in flow order along the layer axis (LR → increasing x)", () => {

@@ -4,11 +4,10 @@ import { mapBackdrop } from "./map-surface.js";
 import { ganttScale } from "../derivations/gantt-layout.js";
 import { describe, it, expect, vi } from "vitest";
 import { LayoutTween } from "../machines/layout-tween.js";
-import { ElkMode, sceneModes, DEFAULT_LINK_WIDTH, type TSceneReads, type TStructureReads } from "./scene-mode.js";
+import { ElkMode, sceneModes, DEFAULT_LINK_WIDTH, type TSceneReads, type TStructureReads, LAYERED_Z_FACTOR } from "./scene-mode.js";
 import { applyQuaternion, DEFAULT_GLOBE_RADIUS, latLonToSphere } from "../derivations/globe-projection.js";
 import { globeBackdrop, resolveGlobePlacement } from "./globe-surface.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
 import type { TIntervalModel } from "../derivations/interval-model.js";
 import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
 import { VIEW, VIEW_TYPES, type ViewType } from "../domains/views.js";
@@ -234,49 +233,49 @@ describe("the depth and the edges of a free view", () => {
 		for (const v of [VIEW.td, VIEW.lr, VIEW.stress, VIEW.radial, VIEW.tree, VIEW.box, VIEW.spine]) expect(all[v].depthOf("s0", 100)).toBe(100 * LAYERED_Z_FACTOR);
 	});
 
-	it("returns ELK elbow routes from solved layout and translates or invalidates them on drag", () => {
-		const elkMode = all[VIEW.lr] as ElkMode;
-		const edge = { source: "s0", target: "s1", predicate: "next" };
-		const lrModes = sceneModes(
+	const solved = (route: Array<{ x: number; y: number }>): ElkMode => {
+		const mode = sceneModes(
 			{ intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }) },
 			{ nodes: () => [], edges: () => [{ from: "s0", to: "s1", predicate: "next" }] },
-		);
-		const mode = lrModes[VIEW.lr] as ElkMode;
+		)[VIEW.lr] as ElkMode;
 		mode.setSolvedLayout(
 			new Map([
 				["s0", { x: 0, y: 0 }],
-				["s1", { x: 100, y: 0 }],
+				["s1", { x: 100, y: 20 }],
 			]),
-			{
-				"s0\0next\0s1": [
-					{ x: 0, y: 0 },
-					{ x: 50, y: 0 },
-					{ x: 50, y: 20 },
-					{ x: 100, y: 20 },
-				],
-			},
+			{ "s0\0next\0s1": route },
 		);
-		expect(elkMode).toBeInstanceOf(ElkMode);
-		expect(all[VIEW.stress].elkLayout?.maxNodes).toBeLessThanOrEqual(150);
-		expect(all[VIEW.td].elkLayout?.maxGroupedNodes).toBeLessThan(all[VIEW.td].elkLayout?.maxNodes ?? 0);
-		expect(all[VIEW.lr].elkLayout?.maxGroupedNodes).toBeLessThan(all[VIEW.lr].elkLayout?.maxNodes ?? 0);
-		const route = mode.routeOf(edge, { x: 0, y: 0, z: 0 }, { x: 100, y: 20, z: 10 }, nowhere);
-		expect(route.shape.kind).toBe("elbow");
-		mode.translateSolvedRoutes(new Set(["s0", "s1"]), 10, 5);
-		const moved = mode.routeOf(edge, { x: 10, y: 5, z: 0 }, { x: 110, y: 25, z: 10 }, nowhere);
-		expect(moved.start).toEqual({ x: 10, y: 5, z: 0 });
-		mode.translateSolvedRoutes(new Set(["s0"]), 10, 0);
-		const detached = mode.routeOf(edge, { x: 20, y: 5, z: 0 }, { x: 110, y: 25, z: 10 }, nowhere);
-		expect(detached.shape.kind).not.toBe("elbow");
+		return mode;
+	};
+	const ROUTE = [
+		{ x: 10, y: 0 },
+		{ x: 50, y: 0 },
+		{ x: 50, y: 20 },
+		{ x: 90, y: 20 },
+	];
+	const EDGE = { source: "s0", target: "s1", predicate: "next" };
+
+	it("draws an ELK route where both ends stand as they were solved, or moved by one offset, and the mode's own edge where they didn't", () => {
+		const mode = solved(ROUTE);
+		const routeFrom = (start: { x: number; y: number }, end: { x: number; y: number }) => mode.routeOf(EDGE, { ...start, z: 0 }, { ...end, z: 10 }, nowhere);
+		expect(routeFrom({ x: 0, y: 0 }, { x: 100, y: 20 }).shape.kind).toBe("elbow");
+		const moved = routeFrom({ x: 10, y: 5 }, { x: 110, y: 25 });
+		expect([moved.start.x, moved.start.y, moved.end.x, moved.end.y]).toEqual([20, 5, 100, 25]);
+		expect(routeFrom({ x: 30, y: 0 }, { x: 100, y: 20 }).shape.kind, "one end moved, however little").not.toBe("elbow");
+	});
+
+	it("draws a route from the link's source, where the layout returned it from the target", () => {
+		const route = solved([...ROUTE].reverse()).routeOf(EDGE, { x: 0, y: 0, z: 0 }, { x: 100, y: 20, z: 0 }, nowhere);
+		expect([route.start.x, route.end.x]).toEqual([10, 90]);
 	});
 
 	it("honours edgeStyle overrides on force and ELK modes and hides the option on lane modes", () => {
 		let style: "auto" | "elbow" | "curve" | "straight" = "auto";
 		const reads = { intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }), edgeStyle: () => style };
 		const byView = sceneModes(reads, { nodes: () => [], edges: () => [{ from: "s0", to: "s1", predicate: "next" }] });
-		expect(byView[VIEW.force].offersEdgeStyle).toBe(true);
-		expect(byView[VIEW.lr].offersEdgeStyle).toBe(true);
-		expect(byView[VIEW.gantt].offersEdgeStyle).toBe(false);
+		expect(byView[VIEW.force].options).toContain("edgeStyle");
+		expect(byView[VIEW.lr].options).toContain("edgeStyle");
+		expect(byView[VIEW.gantt].options).not.toContain("edgeStyle");
 		const edge: FGLink = { source: "s0", target: "s1", predicate: "next" };
 		const nowhere = () => {
 			throw new Error("no end lookup");

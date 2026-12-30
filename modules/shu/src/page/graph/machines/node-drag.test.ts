@@ -120,14 +120,10 @@ describe("NodeDrag", () => {
 
 	it("drags associated nodes rigidly together, leaves unrelated nodes still, and persists pins for every moved node", () => {
 		const dropped: string[] = [];
-		const movedDeltas: Array<{ ids: string[]; dx: number; dy: number }> = [];
 		const { nodes, drag } = setup({
 			associated: () => [itemAt(nodes, 0), itemAt(nodes, 1)],
 			dropDataPin: (id) => {
 				dropped.push(id);
-			},
-			onDragMoved: (ids, dx, dy) => {
-				movedDeltas.push({ ids: [...ids].sort(), dx, dy });
 			},
 		});
 		drag.down(evt(0, 0));
@@ -135,7 +131,6 @@ describe("NodeDrag", () => {
 		expect([itemAt(nodes, 0).fx, itemAt(nodes, 0).fy]).toEqual([30, 50]);
 		expect([itemAt(nodes, 1).fx, itemAt(nodes, 1).fy]).toEqual([25, 35]);
 		expect([itemAt(nodes, 2).fx, itemAt(nodes, 2).fy]).toEqual([-3, 8]);
-		expect(movedDeltas.at(-1)).toEqual({ ids: ["X", "Y"], dx: 20, dy: 30 });
 		drag.up();
 		expect([itemAt(nodes, 0).fx, itemAt(nodes, 1).fx, itemAt(nodes, 2).fx]).toEqual([30, 25, undefined]);
 		expect(dropped.sort()).toEqual(["X", "Y"]);

@@ -12,7 +12,7 @@ import { type SceneLabel, SceneLabels } from "./scene-labels.js";
 import type { InstancedVisual } from "./scene-marks.js";
 import { INITIAL_PALETTE, markColors } from "./scene-theme.js";
 
-const PALETTE = { ...INITIAL_PALETTE, chipText: "#111", sceneText: "#eee", nodeBorder: "#ccc" };
+const PALETTE = { ...INITIAL_PALETTE, sceneText: "#eee" };
 const HIGHLIGHTED = { fill: "#000", text: "#fff", outline: "#f00" };
 const COLORS = markColors(PALETTE, "colour:Task");
 const chipMark = (over: Partial<NodeMark> = {}): NodeMark => ({ id: "a", type: "Task", kind: "chip", label: "Alice", color: "colour:Task", ...over });

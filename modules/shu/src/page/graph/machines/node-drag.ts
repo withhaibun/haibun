@@ -14,7 +14,6 @@ export type NodeDragDeps = {
 	planeHit: (e: PointerEvent, plane: unknown) => XYZ | null; // where the pointer ray crosses that plane
 	nodes: () => Iterable<FGNode>;
 	associated?: (node: FGNode, e: PointerEvent) => Iterable<FGNode>; // extra nodes dragged rigidly alongside the picked node
-	onDragMoved?: (movedIds: ReadonlySet<string>, dx: number, dy: number) => void; // called on each move delta for route/enclosure sync
 	hold: () => void; // engine: apply the pins each tick, keep links tracking
 	freeze: () => void; // engine: rest
 	setControlsEnabled: (on: boolean) => void; // camera controls off during a press so it never pans
@@ -30,7 +29,7 @@ type TMember = { node: FGNode; dx: number; dy: number };
 
 export class NodeDrag {
 	private pendingState?: { node: FGNode; plane: unknown; off: XYZ; downX: number; downY: number };
-	private activeState?: { node: FGNode; plane: unknown; off: XYZ; members: TMember[]; memberIds: Set<string>; lastPos: { x: number; y: number } };
+	private activeState?: { node: FGNode; plane: unknown; off: XYZ; members: TMember[] };
 	constructor(private readonly d: NodeDragDeps) {}
 
 	/** The press crossed the threshold: the layout is held and a node (with its associated set) follows the pointer. */
@@ -68,12 +67,12 @@ export class NodeDrag {
 			const root = p.node;
 			const rootX = root.x ?? 0;
 			const rootY = root.y ?? 0;
-			const memberIds = new Set<string>([root.id]);
+			const taken = new Set<string>([root.id]);
 			const members: TMember[] = [{ node: root, dx: 0, dy: 0 }];
 			if (!this.d.dragReschedules() && this.d.associated !== undefined) {
 				for (const other of this.d.associated(root, e)) {
-					if (memberIds.has(other.id) || !isPlaced(other)) continue;
-					memberIds.add(other.id);
+					if (taken.has(other.id) || !isPlaced(other)) continue;
+					taken.add(other.id);
 					members.push({ node: other, dx: other.x - rootX, dy: other.y - rootY });
 				}
 			}
@@ -83,7 +82,7 @@ export class NodeDrag {
 				n.fy = n.y;
 			}
 			this.d.hold();
-			this.activeState = { node: root, plane: p.plane, off: p.off, members, memberIds, lastPos: { x: rootX, y: rootY } };
+			this.activeState = { node: root, plane: p.plane, off: p.off, members };
 			this.pendingState = undefined;
 		}
 		const hit = this.d.planeHit(e, this.activeState.plane);
@@ -95,14 +94,10 @@ export class NodeDrag {
 		} else {
 			const nx = hit.x + this.activeState.off.x;
 			const ny = hit.y + this.activeState.off.y; // z stays put: it is the recorded-time depth, not a position the user moves
-			const stepDx = nx - this.activeState.lastPos.x;
-			const stepDy = ny - this.activeState.lastPos.y;
-			this.activeState.lastPos = { x: nx, y: ny };
 			for (const m of this.activeState.members) {
 				m.node.fx = nx + m.dx;
 				m.node.fy = ny + m.dy;
 			}
-			this.d.onDragMoved?.(this.activeState.memberIds, stepDx, stepDy);
 		}
 	}
 

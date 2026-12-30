@@ -89,7 +89,14 @@ describe("polymorphic valid-time placement from snapshot quads", () => {
 });
 
 /** A mode that leaves each node to the force, at the depth its time gives it. */
-const FREE: ReturnType<DataPipelineDeps["mode"]> = { placesByRecord: false, model: () => undefined, placeOf: () => undefined, depthOf: (_id, recorded) => recorded };
+const FREE: ReturnType<DataPipelineDeps["mode"]> = {
+	placesByRecord: false,
+	model: () => undefined,
+	placeOf: () => undefined,
+	depthOf: (_id, recorded) => recorded,
+	pinOf: (place, dropped) => dropped ?? place,
+	seedsGroups: true,
+};
 
 /** The deps toGraphData reads, with one node and without a layout of its own; each case states the pins under test. */
 const placementDeps = (over: Partial<DataPipelineDeps>): DataPipelineDeps =>

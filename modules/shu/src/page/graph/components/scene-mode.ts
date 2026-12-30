@@ -7,10 +7,9 @@
  * placed as it fed the scene, so what a lane view draws, how it is dragged and what it frames agree.
  */
 import { derivedOnce } from "../derivations/derived-once.js";
-import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
 import type { TEdgeBend } from "../domains/layout.js";
 import { GRAPH_LINK_CURVATURE } from "../derivations/offscreen-layout.js";
-import { EDGE_STYLE, type TEdgeStyle } from "../domains/layout-options.js";
+import { EDGE_STYLE, type TEdgeStyle, type TLayoutOptionKey } from "../domains/layout-options.js";
 import { freeRoute, laneRoute, orthogonalElbow, rowRoute } from "../derivations/edge-route.js";
 import { ganttBarSpan } from "../derivations/gantt-layout.js";
 import { centredExtent, lanePlaneExtent } from "../derivations/grouping.js";
@@ -31,6 +30,14 @@ import { markHalfExtent } from "./node-shapes.js";
 
 /** Default line width for views that draw uniform edges. */
 export const DEFAULT_LINK_WIDTH = 0.5;
+
+/** The share of the recorded depth that a view which reads a structure draws, so its ranks stand clear of the depth and time stays a slight cue. */
+export const LAYERED_Z_FACTOR = 0.11;
+
+/** The options of a view whose nodes the reader's choices place. */
+const PLACED_BY_READER: readonly TLayoutOptionKey[] = ["edgeStyle", "spacing", "dragScope"];
+/** How far apart, in world units, two offsets may be and count as one, which is the rounding of a drag's arithmetic. */
+const SAME_OFFSET = 1e-6;
 
 /** Active flat map or globe placement and lazy legend metadata passed into `MapMode` and `GlobeMode`. */
 export type TMapModeRead = {
@@ -68,11 +75,8 @@ class ForceMode implements ISceneMode {
 	readonly dragReschedules: boolean = false;
 	readonly offersGrouping: boolean = true;
 	readonly surface: TSpatialSurfaceKind | undefined = undefined;
-	readonly offersProjection: boolean = false;
-	readonly offersEdgeStyle: boolean = true;
-	readonly offersLayeredPlacement: boolean = false;
-	readonly offersTreeDirection: boolean = false;
-	readonly offersRadialCompaction: boolean = false;
+	readonly options: readonly TLayoutOptionKey[] = PLACED_BY_READER;
+	readonly seedsGroups: boolean = true;
 	readonly elkLayout?: TModeElkSpec = undefined;
 	readonly forces: TViewForces = {};
 	readonly reframe: ReframeMode = REFRAME.front;
@@ -97,8 +101,8 @@ class ForceMode implements ISceneMode {
 	setSolvedLayout(_places: ReadonlyMap<string, { x: number; y: number }>, _edgeRoutes?: Record<string, TEdgeBend[]>): void {
 		// Non-ELK modes do not store worker-solved node positions or routes.
 	}
-	translateSolvedRoutes(_movedIds: ReadonlySet<string>, _dx: number, _dy: number): void {
-		// Non-ELK modes route edges directly from live node positions.
+	pinOf(place: { x: number; y: number } | undefined, dropped: { x: number; y: number } | undefined, groupSlot: { x: number; y: number } | undefined) {
+		return dropped ?? (place && (groupSlot ?? place));
 	}
 	depthOf(_id: string, recorded: number): number {
 		return recorded * this.depthShare;
@@ -166,17 +170,18 @@ function liftPolyline(points: readonly TEdgeBend[], startZ: number, endZ: number
 	return points.map((p, i) => ({ x: p.x, y: p.y, z: total === 0 ? startZ : startZ + ((endZ - startZ) * (lengths[i] ?? 0)) / total }));
 }
 
-/** Tolerance in world units for trusting a cached ELK edge route against live node centres (covers node box half-size). */
-const ROUTE_ENDPOINT_MARGIN = 120;
+/** A route the layout returned, from the place of the link's source to the place of its target, with those places. */
+type TSolvedRoute = { from: { x: number; y: number }; to: { x: number; y: number }; points: TEdgeBend[] };
+
+const distance = (a: TEdgeBend, b: TEdgeBend): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** An ELK-backed structural mode (top-down, left-right, stress, radial, tree, box). Positions and orthogonal/polyline
  *  edge routes arrive asynchronously from the layout worker via `setSolvedLayout`. */
 export class ElkMode extends StructuralMode {
 	#places = new Map<string, { x: number; y: number }>();
-	#routes = new Map<string, { source: string; target: string; points: TEdgeBend[] }>();
-	override readonly offersLayeredPlacement: boolean;
-	override readonly offersTreeDirection: boolean;
-	override readonly offersRadialCompaction: boolean;
+	#routes = new Map<string, TSolvedRoute>();
+	override readonly options: readonly TLayoutOptionKey[];
+	override readonly seedsGroups = false;
 
 	constructor(
 		override readonly elkLayout: TModeElkSpec,
@@ -184,13 +189,18 @@ export class ElkMode extends StructuralMode {
 		structure: TStructureReads,
 	) {
 		super(reads, structure);
-		this.offersLayeredPlacement = elkLayout.algorithm === "layered";
-		this.offersTreeDirection = elkLayout.algorithm === "mrtree";
-		this.offersRadialCompaction = elkLayout.algorithm === "radial";
+		const own: Partial<Record<TModeElkSpec["algorithm"], TLayoutOptionKey>> = { layered: "layeredPlacement", mrtree: "treeDirection", radial: "radialCompaction" };
+		const specific = own[elkLayout.algorithm];
+		this.options = specific === undefined ? PLACED_BY_READER : [specific, ...PLACED_BY_READER];
 	}
 
 	override placeOf(id: string): TModePlace | undefined {
 		return this.#places.get(id);
+	}
+
+	/** A reader's drop holds a node, and nothing else does: the layout places every node. */
+	override pinOf(_place: { x: number; y: number } | undefined, dropped: { x: number; y: number } | undefined) {
+		return dropped;
 	}
 
 	override setSolvedLayout(places: ReadonlyMap<string, { x: number; y: number }>, edgeRoutes?: Record<string, TEdgeBend[]>): void {
@@ -199,23 +209,21 @@ export class ElkMode extends StructuralMode {
 		if (edgeRoutes === undefined) return;
 		for (const edge of this.structure.edges()) {
 			const key = linkKey({ source: edge.from, target: edge.to, predicate: edge.predicate });
-			const points = edgeRoutes[key];
-			if (points !== undefined && points.length >= 2) this.#routes.set(key, { source: edge.from, target: edge.to, points });
+			const [points, from, to] = [edgeRoutes[key], places.get(edge.from), places.get(edge.to)];
+			if (points === undefined || points.length < 2 || from === undefined || to === undefined) continue;
+			// A tree layout points an edge away from its root, so the route is read from the end that is at the link's source.
+			const first = points[0] as TEdgeBend;
+			this.#routes.set(key, { from, to, points: distance(first, to) < distance(first, from) ? [...points].reverse() : points });
 		}
 	}
 
-	override translateSolvedRoutes(movedIds: ReadonlySet<string>, dx: number, dy: number): void {
-		if (dx === 0 && dy === 0) return;
-		for (const [key, entry] of this.#routes) {
-			const srcMoved = movedIds.has(entry.source);
-			const dstMoved = movedIds.has(entry.target);
-			if (srcMoved && dstMoved) {
-				for (const p of entry.points) {
-					p.x += dx;
-					p.y += dy;
-				}
-			} else if (srcMoved || dstMoved) this.#routes.delete(key);
-		}
+	/** The solved route of `link`, moved with its ends where both moved from their solved places by one offset, and undefined otherwise. */
+	#routeAt(link: FGLink, start: XYZ, end: XYZ): TEdgeBend[] | undefined {
+		const route = this.#routes.get(linkKey({ source: linkEndId(link.source), target: linkEndId(link.target), predicate: link.predicate }));
+		if (route === undefined) return undefined;
+		const [dx, dy] = [start.x - route.from.x, start.y - route.from.y];
+		if (Math.abs(end.x - route.to.x - dx) > SAME_OFFSET || Math.abs(end.y - route.to.y - dy) > SAME_OFFSET) return undefined;
+		return route.points.map(({ x, y }) => ({ x: x + dx, y: y + dy }));
 	}
 
 	override routeOf(link: FGLink, start: XYZ, end: XYZ, nodeOf: (end: string | FGNode) => FGNode): TEdgeRoute {
@@ -223,18 +231,11 @@ export class ElkMode extends StructuralMode {
 		const style = this.reads.edgeStyle?.() ?? EDGE_STYLE.auto;
 		if (style === EDGE_STYLE.straight) return freeRoute(start, end, 0);
 		if (style === EDGE_STYLE.curve) return freeRoute(start, end, this.linkCurvature(link));
-		const key = linkKey({ source: linkEndId(link.source), target: linkEndId(link.target), predicate: link.predicate });
-		const entry = this.#routes.get(key);
-		if (entry !== undefined && entry.points.length >= 2) {
-			const first = entry.points[0] as TEdgeBend;
-			const last = entry.points.at(-1) as TEdgeBend;
-			const closeStart = Math.hypot(first.x - start.x, first.y - start.y) <= ROUTE_ENDPOINT_MARGIN;
-			const closeEnd = Math.hypot(last.x - end.x, last.y - end.y) <= ROUTE_ENDPOINT_MARGIN;
-			if (closeStart && closeEnd) {
-				if (style === EDGE_STYLE.elbow && entry.points.length === 2) return orthogonalElbow(start, end, this.elkLayout.direction === "DOWN");
-				const lifted = liftPolyline(entry.points, start.z, end.z);
-				return { start: lifted[0] as XYZ, end: lifted.at(-1) as XYZ, shape: { kind: "elbow", corners: lifted.slice(1, -1) }, arrowAt: 1 };
-			}
+		const points = this.#routeAt(link, start, end);
+		if (points !== undefined) {
+			if (style === EDGE_STYLE.elbow && points.length === 2) return orthogonalElbow(start, end, this.elkLayout.direction === "DOWN");
+			const lifted = liftPolyline(points, start.z, end.z);
+			return { start: lifted[0] as XYZ, end: lifted.at(-1) as XYZ, shape: { kind: "elbow", corners: lifted.slice(1, -1) }, arrowAt: 1 };
 		}
 		if (style === EDGE_STYLE.elbow) return orthogonalElbow(start, end, this.elkLayout.direction === "DOWN");
 		return super.routeOf(link, start, end, nodeOf);
@@ -270,8 +271,11 @@ abstract class LaneMode extends ForceMode {
 	override readonly placesByRecord = true;
 	override readonly onLanes = true;
 	override readonly offersGrouping: boolean = false;
-	override readonly offersEdgeStyle: boolean = false;
+	override readonly options: readonly TLayoutOptionKey[] = [];
 	override readonly forces: TViewForces = { grouped: false, flatten: false, labelAsZ: false };
+	override pinOf(place: { x: number; y: number } | undefined) {
+		return place;
+	}
 	abstract override model(input: TIntervalInput): TIntervalModel;
 	override placeOf(id: string): TModePlace | undefined {
 		const place = this.reads.intervals()?.places.get(id);
@@ -365,7 +369,10 @@ class MapMode extends ForceMode {
 	override readonly placesByRecord = true;
 	override readonly offersGrouping = false;
 	override readonly surface: TSpatialSurfaceKind = "map";
-	override readonly offersProjection: boolean = true;
+	override readonly options: readonly TLayoutOptionKey[] = ["borders", "projection", "edgeStyle"];
+	override pinOf(place: { x: number; y: number } | undefined) {
+		return place;
+	}
 	override readonly forces: TViewForces = { grouped: false, flatten: false, labelAsZ: false };
 	override readonly reframe = REFRAME.front;
 	override backdropCorners(): readonly XYZ[] {
@@ -405,7 +412,7 @@ class MapMode extends ForceMode {
 /** globe: a 3D sphere placing every record by its declared position (rotated so the held record faces +z) or at the unplaced station. */
 class GlobeMode extends MapMode {
 	override readonly surface: TSpatialSurfaceKind = "globe";
-	override readonly offersProjection = false;
+	override readonly options: readonly TLayoutOptionKey[] = ["borders", "edgeStyle"];
 	override readonly countsStore = true;
 	override placeOf(id: string): TModePlace | undefined {
 		const place = this.reads.spatialPlacement?.()?.places.get(id);

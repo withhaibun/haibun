@@ -17,17 +17,17 @@ const tokenOf = (theme: TTheme): TThemeToken => {
 
 describe.each(THEMES)("the %s theme's palette in monochrome", (theme) => {
 	const palette = paletteOf(tokenOf(theme), 13, true);
-	const surface = palette.surfaceOf(TYPE_COLOR);
+	const surface = palette.surfaceOf();
 
 	it("draws a chip in the scene's background, and its border and text in the theme's foreground, whatever the type's colour", () => {
 		expect(surface).toBe(palette.background);
-		expect([palette.chipText, palette.nodeBorder]).toEqual([palette.sceneText, palette.sceneText]);
+		expect([palette.sceneText, palette.borderOf(TYPE_COLOR)]).toEqual([markColors(palette, TYPE_COLOR).text, palette.sceneText]);
 		expect(palette.strokeOf(TYPE_COLOR)).not.toBe(TYPE_COLOR);
 	});
 
 	it("keeps label text at 4.5:1 on its chip, its badge and the scene (WCAG 1.4.3)", () => {
 		const pairs: [string, string][] = [
-			[palette.chipText, surface],
+			[palette.sceneText, surface],
 			[palette.badge.text, palette.badge.surface],
 			[palette.sceneText, palette.background],
 			[palette.edgeLabel, palette.background],
@@ -36,7 +36,7 @@ describe.each(THEMES)("the %s theme's palette in monochrome", (theme) => {
 	});
 
 	it("shows a mark's border, a group's box, an edge and the glow of the active node at 3:1 against the scene (WCAG 1.4.11)", () => {
-		for (const part of [palette.nodeBorder, palette.strokeOf(TYPE_COLOR), palette.edgeLine, ...palette.glowRamp])
+		for (const part of [palette.borderOf(TYPE_COLOR), palette.strokeOf(TYPE_COLOR), palette.edgeLine, ...palette.glowRamp])
 			expect(contrastRatio(part, palette.background), `${theme}: ${part}`).toBeGreaterThanOrEqual(SHAPE_CONTRAST);
 	});
 
@@ -73,7 +73,7 @@ describe("a highlight's recolouring", () => {
 describe("the palette in colour", () => {
 	it("draws each mark with a neutral theme interior, its type's colour on the border and badge, and group stroke in the type's colour", () => {
 		const palette = paletteOf(tokenOf("light"), 13, false);
-		expect([palette.surfaceOf(TYPE_COLOR), palette.borderOf(TYPE_COLOR), palette.strokeOf(TYPE_COLOR)]).toEqual([palette.background, TYPE_COLOR, TYPE_COLOR]);
+		expect([palette.surfaceOf(), palette.borderOf(TYPE_COLOR), palette.strokeOf(TYPE_COLOR)]).toEqual([palette.background, TYPE_COLOR, TYPE_COLOR]);
 		expect(palette.badgeOf(TYPE_COLOR).surface).toBe(TYPE_COLOR);
 	});
 });

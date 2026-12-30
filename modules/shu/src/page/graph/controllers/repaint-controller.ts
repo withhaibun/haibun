@@ -222,7 +222,6 @@ export class RepaintController {
 		// the chips leave unshown. In gantt the time z is part of the model, so a reschedule repaints.
 		const hash = d.hashModel(nodes, links);
 		if (hash === this.#modelHash && !pending()) return;
-		this.#modelHash = hash;
 		d.markDirty("data"); // the visible model changed: draw it
 		d.fed(links);
 		await d.pause();
@@ -238,6 +237,7 @@ export class RepaintController {
 			if (settle === undefined) return;
 			settle();
 		} else for (const { id } of nodes) if (!existing.has(id)) this.#seeded.add(id);
+		this.#modelHash = hash;
 		d.markDirty("data");
 		d.settle();
 		if (d.rebuildPending()) d.rebuildNodes();
@@ -253,9 +253,8 @@ export class RepaintController {
 		try {
 			settle = await this.deps.place(nodes, links, damped, stands);
 		} catch (cause) {
-			if (isSupersededLayout(cause)) return undefined;
-			[this.#inputHash, this.#modelHash] = [undefined, undefined];
-			this.deps.laidOut({ cause, again });
+			[this.#inputHash, this.#modelHash] = [undefined, undefined]; // nothing was fed, so the next repaint feeds the same inputs again
+			if (!isSupersededLayout(cause)) this.deps.laidOut({ cause, again });
 			return undefined;
 		}
 		this.#seeded.clear();
@@ -294,11 +293,12 @@ export class RepaintController {
 		const { nodes, links } = d.toGraphData(true); // a deliberate re-place re-fits the depth scale to the new layout
 		const placing = this.#places(nodes, links, false, () => this.repaintLayout(), stands); // in the task that arranged the nodes, so no frame draws them there before
 		await d.pause();
-		this.#modelHash = d.hashModel(nodes, links);
-		this.#inputHash = d.inputHash();
+		const [model, input] = [d.hashModel(nodes, links), d.inputHash()];
 		await d.pause();
 		const settle = await placing;
-		if (settle === undefined || this.#layoutTimer !== undefined || d.awaitsView()) return; // a later change overtook this one
+		if (settle === undefined) return;
+		[this.#modelHash, this.#inputHash] = [model, input];
+		if (this.#layoutTimer !== undefined || d.awaitsView()) return; // a later change overtook this one
 		const from = new Map([...d.capturePositions()].filter(([id]) => stands.has(id))); // where a glide under way has taken them by now
 		this.#arranging = false;
 		d.begins(); // while each node stands where the picture draws it

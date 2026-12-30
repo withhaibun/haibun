@@ -35,7 +35,7 @@ export function laneElbow({ start, end, along }: TLaneEnds): TEdgeShape {
 }
 
 /** Where the point of an edge's arrowhead stands along its route in a free view, past the middle toward the target's centre. */
-const FREE_ARROW_AT = 0.68;
+export const FREE_ARROW_AT = 0.68;
 
 /** Returns the points an edge's line joins in a lane view, where time runs along z, and the direction its route leaves the source: the side
  *  of each mark that faces the other, so the line runs in the gap along time between them and doesn't cross either. Where the target

@@ -9,9 +9,7 @@ import type { TCompassColors } from "./compass.js";
 export type TScenePalette = {
 	edgeLabel: string;
 	edgeLine: string;
-	chipText: string;
 	sceneText: string;
-	nodeBorder: string;
 	badge: { surface: string; text: string };
 	glowRamp: readonly string[];
 	focusEdge: string;
@@ -22,7 +20,7 @@ export type TScenePalette = {
 	background: string;
 	water: string;
 	/** The fill of a mark, a chip, a bar or a lozenge, given its type's colour. */
-	surfaceOf: (typeColor: string) => string;
+	surfaceOf: () => string;
 	/** The border/outline colour of a mark, given its type's colour. */
 	borderOf: (typeColor: string) => string;
 	/** The surface and text colours of a mark's type badge, given its type's colour. */
@@ -41,9 +39,7 @@ const typeColored = (typeColor: string): string => typeColor;
 export const INITIAL_PALETTE: TScenePalette = {
 	edgeLabel: "#555555",
 	edgeLine: "#888888",
-	chipText: NODE_TEXT_COLOR,
 	sceneText: "#e6e6e6",
-	nodeBorder: "#cccccc",
 	badge: { surface: "#ffffff", text: NODE_TEXT_COLOR },
 	glowRamp: GLOW_RAMP.dark,
 	focusEdge: "#222222",
@@ -91,17 +87,15 @@ export type TThemeToken = (token: string, fallback: string) => string;
 export const paletteOf = (token: TThemeToken, focusTextPx: number, monochrome: boolean): TScenePalette => {
 	const foreground = token("--shu-fg", INITIAL_PALETTE.sceneText);
 	const faded = token("--shu-fg-faded", INITIAL_PALETTE.edgeLine);
-	const border = token("--shu-border-strong", INITIAL_PALETTE.nodeBorder);
 	const background = token("--shu-bg", INITIAL_PALETTE.background);
 	const swatchText = token("--shu-fg-on-swatch", NODE_TEXT_COLOR);
 	const badgeSurface = token("--shu-bg-elevated", INITIAL_PALETTE.badge.surface);
 	const neutralBadge = { surface: badgeSurface, text: foreground };
+	const border = token("--shu-border-strong", "#cccccc");
 	return {
 		edgeLabel: token("--shu-fg-muted", INITIAL_PALETTE.edgeLabel),
 		edgeLine: faded,
-		chipText: foreground,
 		sceneText: foreground,
-		nodeBorder: monochrome ? foreground : border,
 		// Neutral badge surface and text for virtual chips (search node, count chip) that don't belong to a record type.
 		badge: neutralBadge,
 		glowRamp: monochrome ? [faded, foreground] : token("--shu-invert", "0") === "1" ? GLOW_RAMP.dark : GLOW_RAMP.light,
@@ -132,8 +126,8 @@ export type TMarkColors = { fill: string; text: string; outline: string };
  *  type's colour (or foreground in monochrome) for the border. A bar's label that runs past a short bar is outlined in the fill's
  *  colour, so it reads against the scene. */
 export const markColors = (palette: TScenePalette, typeColor: string): TMarkColors => ({
-	fill: palette.surfaceOf(typeColor),
-	text: palette.chipText,
+	fill: palette.surfaceOf(),
+	text: palette.sceneText,
 	outline: palette.borderOf(typeColor),
 });
 

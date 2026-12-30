@@ -56,8 +56,8 @@ const watchesPictures = ({ held, view }: { held: number; view: string }): void =
 	};
 	let waiting = 0;
 	const post = Worker.prototype.postMessage;
-	Worker.prototype.postMessage = function (this: Worker, data: { at?: unknown }, ...rest: unknown[]) {
-		if (!ArrayBuffer.isView(data.at)) return void Reflect.apply(post, this, [data, ...rest]);
+	Worker.prototype.postMessage = function (this: Worker, data: { input?: { at?: unknown } }, ...rest: unknown[]) {
+		if (!ArrayBuffer.isView(data.input?.at)) return void Reflect.apply(post, this, [data, ...rest]);
 		waiting++;
 		const after = (frames: number): void => {
 			if (frames > 0) return void requestAnimationFrame(() => after(frames - 1));

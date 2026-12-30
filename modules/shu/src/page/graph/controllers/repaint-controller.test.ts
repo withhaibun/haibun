@@ -359,15 +359,19 @@ describe("RepaintController", () => {
 		expect([ctl.unplaced, ctl.welcomes]).toEqual([false, true]);
 	});
 
-	it("ignores a superseded layout rejection without resetting hashes or emitting a refusal", async () => {
+	it("states no refusal for a superseded layout, and feeds the same inputs again at the next repaint", async () => {
 		const failed: TFailedWork[] = [];
+		let places = 0;
 		const { ctl, log } = repaintOf({
-			place: () => Promise.reject(new SupersededLayoutError()),
+			place: () => (++places === 1 ? Promise.reject(new SupersededLayoutError()) : Promise.resolve(() => undefined)),
 			laidOut: (work) => void (work === undefined ? log.push("laid out") : failed.push(work)),
 		});
 		ctl.repaint();
 		await placed();
-		expect(failed).toEqual([]);
 		expect(log).not.toContain("draw");
+		ctl.repaint();
+		await placed();
+		expect([failed, places]).toEqual([[], 2]);
+		expect(log).toContain("draw");
 	});
 });

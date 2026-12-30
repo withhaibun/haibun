@@ -19,6 +19,7 @@
  * Light DOM (createRenderRoot returns this): A-Frame resolves its scene/camera through document.querySelector, which a
  * shadow root would hide: a shadow-mounted scene boots but never attaches its graph.
  */
+import { FREE_ARROW_AT } from "../derivations/edge-route.js";
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
 import "aframe";
@@ -108,10 +109,9 @@ import { GRAPH_EXPANSION_BLIP, GRAPH_FRAMING_BLIP, GRAPH_MORPH_BLIP, type TWakeC
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, drawnK, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { type ForceContext, layoutInput, placeAt, standAt } from "../derivations/force-layout.js";
 import { connectedComponentOf } from "../derivations/connected-component.js";
-import { chipTextHeight, labelHalfWidth } from "../derivations/layout-forces.js";
 import { scaledExtent } from "../derivations/grouping.js";
-import { DRAG_SCOPE, EDGE_STYLE, ELK_NODE_PLACEMENT, ELK_RADIAL_COMPACTION, SPACING_SCALE } from "../domains/layout-options.js";
-import type { TElkLayoutInput } from "../domains/layout.js";
+import { DRAG_SCOPE, LAYOUT_OPTIONS, LAYOUT_OPTION_KEYS, SPACING_SCALE, layoutChoiceOf } from "../domains/layout-options.js";
+import { elkInput } from "../derivations/elk-input.js";
 import { markHalfExtent } from "./node-shapes.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
 import { EnclosureController, type EnclosureThree, ENCLOSURE_FILL_OPACITY, ENCLOSURE_EDGE_OPACITY, type Obj3D } from "./enclosure.js";
@@ -592,7 +592,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		decorates: () => this.decorates(),
 		moves: () => !this.#parts.reducedMotion(),
 		colors: () => ({
-			text: this.palette.chipText,
+			text: this.palette.sceneText,
 			surface: this.palette.background,
 			accent: this.palette.compass.accent,
 			highlight: this.activeHighlightColor,
@@ -692,9 +692,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 					maxHops,
 				);
 				return [...ids].flatMap((id) => this.nodeMap.get(id) ?? []);
-			},
-			onDragMoved: (movedIds, dx, dy) => {
-				this.mode.translateSolvedRoutes(movedIds, dx, dy);
 			},
 		},
 		tweening: () => this.#parts.tween.running,
@@ -906,7 +903,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		}
 		if (patch.follow !== undefined && patch.follow && !prev.follow && this.activeSubject) this.cameraCtl.follow(this.activeSubject); // turning follow on centres the active node at once
 		if (patch.borders !== undefined && patch.borders !== prev.borders) this.#redrawSpatial();
-		const projectionChanged = mode.offersProjection && patch.projection !== undefined && patch.projection !== prev.projection;
+		const projectionChanged = mode.options.includes("projection") && patch.projection !== undefined && patch.projection !== prev.projection;
 		if (projectionChanged && !viewChanged) {
 			this.#viewChange.choose(mode.fitMove);
 			this.#placeSpatial();
@@ -924,34 +921,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.focusCtl.applyFocus();
 			this.markDirty(WAKE_LABEL);
 		}
-		if (edgeStyleChanged) {
-			for (const l of this.drawnLinks) {
-				const s = this.endNode(l.source);
-				const t = this.endNode(l.target);
-				if (isPlaced(s) && isPlaced(t)) this.placeEdge(l, s, t);
-			}
-			this.markDirty("data");
-		}
+		if (edgeStyleChanged) this.#rerouteEdges();
 		// Tear the boxes down at once when grouping turns off or its axis changes; the next geometry pass draws the new set.
 		if ((patch.grouped !== undefined && !this.drawsGroups()) || patch.groupBy !== undefined) this.enclosureCtl.clearEnclosures();
 		const flattenChanged = patch.flatten !== undefined && patch.flatten !== prev.flatten;
 		const groupedChanged = patch.grouped !== undefined && patch.grouped !== prev.grouped;
 		const groupByChanged = patch.groupBy !== undefined && patch.groupBy !== prev.groupBy;
-		const spacingChanged = patch.spacing !== undefined && patch.spacing !== prev.spacing;
-		const layeredPlacementChanged = patch.layeredPlacement !== undefined && patch.layeredPlacement !== prev.layeredPlacement;
-		const treeDirectionChanged = patch.treeDirection !== undefined && patch.treeDirection !== prev.treeDirection;
-		const radialCompactionChanged = patch.radialCompaction !== undefined && patch.radialCompaction !== prev.radialCompaction;
-		const layoutChanged =
-			viewChanged ||
-			projectionChanged ||
-			flattenChanged ||
-			groupedChanged ||
-			groupByChanged ||
-			zBasisChanged ||
-			spacingChanged ||
-			layeredPlacementChanged ||
-			treeDirectionChanged ||
-			radialCompactionChanged;
+		const optionChanged = LAYOUT_OPTION_KEYS.some((key) => key !== "projection" && LAYOUT_OPTIONS[key].relayout && patch[key] !== undefined && patch[key] !== prev[key]);
+		const layoutChanged = viewChanged || projectionChanged || flattenChanged || groupedChanged || groupByChanged || zBasisChanged || optionChanged;
 		const pruneChanged = patch.prune !== undefined && patch.prune !== prev.prune;
 		// A map that is still loading has no place for a record yet, and lays the records out as it arrives.
 		if (layoutChanged && !this.#spatial.awaiting) this.relayout();
@@ -1195,11 +1172,20 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return object;
 	}
 
+	/** Draws each edge again between its marks, along the route the mode gives it now. */
+	#rerouteEdges(): void {
+		for (const l of this.drawnLinks) {
+			const [s, t] = [this.endNode(l.source), this.endNode(l.target)];
+			if (isPlaced(s) && isPlaced(t)) this.placeEdge(l, s, t);
+		}
+		this.markDirty("data");
+	}
+
 	/** Draws the edge `l` between its marks, whose centres are `start` and `end`, along the route the mode gives it, which the library's particles follow. */
 	private placeEdge(l: FGLink, start: XYZ, end: XYZ): void {
 		const route =
 			this.#parts.tween.running && this.drawnLinks.length > FAST_TWEEN_EDGE_THRESHOLD
-				? ({ start, end, shape: { kind: "line" }, arrowAt: 0.68 } as const)
+				? ({ start, end, shape: { kind: "line" }, arrowAt: FREE_ARROW_AT } as const)
 				: this.mode.routeOf(l, start, end, (at) => this.endNode(at));
 		l.__curve = l.__edge?.place(route);
 	}
@@ -1271,44 +1257,23 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  toGraphData: the time axis in gantt, the recorded-time depth otherwise. */
 	private async placeNodes(nodes: FGNode[], links: FGLink[], damped: boolean, stands?: ReadonlyMap<string, XYZ>): Promise<() => void> {
 		const activeMode = this.mode;
-		const elkSpec = activeMode.elkLayout;
-		const drawnEdges = links.filter((l) => this.pipeline.drawsLink(l));
-		const useElk = elkSpec !== undefined && nodes.length <= elkSpec.maxNodes && drawnEdges.length <= elkSpec.maxEdges;
 		const grouped = this.groupingActive();
-		const useCompound = grouped && elkSpec !== undefined && elkSpec.compound && nodes.length <= (elkSpec.maxGroupedNodes ?? elkSpec.maxNodes);
-		const spacing = SPACING_SCALE[this.config.spacing];
-		const direction = activeMode.offersTreeDirection ? this.config.treeDirection : elkSpec?.direction;
-		const edgeRouting = this.config.edgeStyle === EDGE_STYLE.curve ? "SPLINES" : this.config.edgeStyle === EDGE_STYLE.straight ? "POLYLINE" : undefined;
-		const context: ForceContext = { grouped, groupBy: this.groupBy, anchors: this.enclosureCtl.anchors, lanePlacement: (id) => activeMode.placeOf(id), spacing };
-		const input = useElk
-			? ({
-					kind: "elk",
-					algorithm: elkSpec.algorithm,
-					...(direction !== undefined ? { direction } : {}),
-					spacing,
-					nodePlacement: ELK_NODE_PLACEMENT[this.config.layeredPlacement],
-					radialCompaction: ELK_RADIAL_COMPACTION[this.config.radialCompaction],
-					...(edgeRouting !== undefined ? { edgeRouting } : {}),
-					nodes: nodes.map((n) => ({
-						id: n.id,
-						w: 2 * labelHalfWidth(n.name, n.isCluster),
-						h: 2 * chipTextHeight(n),
-						...(useCompound ? { group: groupKeyOf(n, this.groupBy) } : {}),
-					})),
-					edges: drawnEdges.map((l) => ({
-						id: linkKey({ source: linkEndId(l.source), target: linkEndId(l.target), predicate: l.predicate }),
-						source: linkEndId(l.source),
-						target: linkEndId(l.target),
-					})),
-					...(this.activeSubject !== null ? { rootId: this.activeSubject } : {}),
-				} satisfies TElkLayoutInput)
-			: layoutInput(nodes, links, context, damped);
+		const drawnLinks = links.filter((l) => this.pipeline.drawsLink(l));
+		const elk = elkInput(activeMode, nodes, drawnLinks, { choice: this.config, grouped, groupBy: this.groupBy, rootId: this.activeSubject ?? undefined });
+		const context: ForceContext = {
+			grouped,
+			groupBy: this.groupBy,
+			anchors: this.enclosureCtl.anchors,
+			lanePlacement: (id) => activeMode.placeOf(id),
+			spacing: SPACING_SCALE[this.config.spacing],
+		};
+		const input = elk ?? layoutInput(nodes, links, context, damped);
 		const placing = this.#parts.layout.place(input);
 		const arranged = stands && standAt(nodes, stands);
 		const result = await placing;
 		return () => {
 			arranged?.();
-			if (useElk) {
+			if (elk !== undefined) {
 				const places = new Map(nodes.map((n, i) => [n.id, { x: result.places[2 * i] ?? 0, y: result.places[2 * i + 1] ?? 0 }]));
 				activeMode.setSolvedLayout(places, result.edgeRoutes);
 			} else {
@@ -1678,14 +1643,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			groupByAxes: this.groupByAxes,
 			forces: this.mode.forces,
 			offersGrouping: this.mode.offersGrouping,
-			offersBorders: this.mode.surface !== undefined,
-			offersProjection: this.mode.offersProjection,
-			offersEdgeStyle: this.mode.offersEdgeStyle,
-			offersSpacing: !this.mode.placesByRecord,
-			offersDragScope: !this.mode.placesByRecord,
-			offersLayeredPlacement: this.mode.offersLayeredPlacement,
-			offersTreeDirection: this.mode.offersTreeDirection,
-			offersRadialCompaction: this.mode.offersRadialCompaction,
+			options: this.mode.options,
 			paintOptions: availablePaints(this.model.visibleQuads, (predicate, graph) => catalog().relationOf(predicate, graph), this.model.taskStates),
 			counts: { nodes: this.nodeMap.size - references, references, edges: links.length, relTypes, asGroups: this.pipeline.asGroups.size, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
@@ -1760,10 +1718,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			groupBy: this.groupBy,
 			zBasis: this.config.zBasis,
 			labelAsZ: this.labelAsZ,
-			spacing: this.config.spacing,
-			layeredPlacement: this.config.layeredPlacement,
-			treeDirection: this.config.treeDirection,
-			radialCompaction: this.config.radialCompaction,
+			...layoutChoiceOf(this.config),
 		};
 		return {
 			quads: visibleQuads,
@@ -2027,14 +1982,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#refreshSpatial();
 		this.#viewChange.rests();
 		if (this.#viewChange.arranging) return; // the view that rests is about to be left
-		if (this.drawnLinks.length > FAST_TWEEN_EDGE_THRESHOLD) {
-			for (const l of this.drawnLinks) {
-				const s = this.endNode(l.source);
-				const t = this.endNode(l.target);
-				if (isPlaced(s) && isPlaced(t)) this.placeEdge(l, s, t);
-			}
-			this.markDirty("data");
-		}
+		if (this.drawnLinks.length > FAST_TWEEN_EDGE_THRESHOLD) this.#rerouteEdges();
 		this.cameraCtl.settled();
 		this.updateLaneAxis();
 		if (this.#search !== undefined) this.showSearchNode(); // the found nodes moved: the node and its links follow where they stop
