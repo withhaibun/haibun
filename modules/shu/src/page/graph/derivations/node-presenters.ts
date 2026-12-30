@@ -6,6 +6,8 @@
  * the shared per-type colour, and the paints translate the mark to their medium.
  */
 import { colorForType } from "./type-colors.js";
+import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { effortText } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -82,42 +84,13 @@ const recordMarkOf = (n: SceneNode): TEventMarkerStyle | undefined => {
 	return taskStateMark(taskStatesOf(n))?.style ?? (status === undefined ? undefined : ACTION_STATUS_MARKS[status]);
 };
 
-/** Formats raw identifiers and identity metadata into compact, readable chip text without altering ordinary record titles. */
-export function readableNodeName(n: SceneNode): string {
-	let text = n.name;
-	if (text.startsWith("did:key:") && text.length > 24 && !text.includes(" ")) {
-		text = `${text.slice(0, 16)}…${text.slice(-6)}`;
-	} else if (text.startsWith("urn:zcap:root:")) {
-		const raw = text.slice("urn:zcap:root:".length);
-		let decoded = raw;
-		try {
-			decoded = decodeURIComponent(raw);
-		} catch {
-			// Keep the raw suffix when percent-encoding is malformed.
-		}
-		text = `root · ${decoded.replace(/^https?:\/\//, "")}`;
-	}
-	const email = n.properties?.email;
-	if (typeof email === "string" && email.includes("@") && !text.includes(email)) {
-		text = `${text} <${email}>`;
-	}
-	const kind = n.properties?.kind;
-	if (n.name.startsWith("did:") && typeof kind === "string" && kind.length > 0) {
-		const shortKind = kind.includes(":") ? kind.slice(kind.indexOf(":") + 1) : kind;
-		if (shortKind.length > 0 && !text.includes(shortKind)) text = `${text} · ${shortKind}`;
-	}
-	const revoked = n.properties?.[LinkRelations.REVOKED.rel];
-	if (revoked !== undefined && revoked !== null && revoked !== false && revoked !== "") {
-		text = `${text} [revoked]`;
-	}
-	return text;
-}
+/** When a node's record states it was revoked, or undefined where it doesn't. */
+export const revokedAt = (n: Pick<SceneNode, "properties">): unknown => n.properties?.[LinkRelations.REVOKED.rel];
 
-/** A node's label: its readable name, after the symbol of its record's mark where it has one. */
+/** A node's label: its name, after the symbol of its record's mark where it has one and the revoked symbol where its record was revoked. */
 export const labelOf = (n: SceneNode): string => {
-	const mark = recordMarkOf(n);
-	const name = readableNodeName(n);
-	return mark === undefined ? name : `${mark.symbol.glyph} ${name}`;
+	const revoked = revokedAt(n) === undefined ? undefined : SYMBOLS[BADGE_STATE.revoked].glyph;
+	return [recordMarkOf(n)?.symbol.glyph, revoked, n.name].filter((part) => part !== undefined).join(" ");
 };
 
 /** A node's colour: its record's mark colour, else of the outcome its record states as a step's status, else its type's colour. The

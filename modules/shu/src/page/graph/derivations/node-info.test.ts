@@ -22,25 +22,19 @@ describe("what a node's depth encodes", () => {
 
 describe("the hover of a node", () => {
 	it("states its name, its type and its depth, and a schema term states its vocabulary", () => {
-		expect(hoverText(node({ __degree: 2 }), "connections")).toBe("Loaf 47 · Email · 2 connections");
+		expect(hoverText(node({ __degree: 2 }), "connections")).toBe("Loaf 47 · Email · 2 connections\nn1");
 		expect(hoverText(node({ type: "Class", name: "Email" }), "valid")).toBe("Email · Class");
 	});
 
 	it("states its record's description on the lines below its essentials", () => {
 		const described = node({ __degree: 2, properties: { [LinkRelations.DESCRIPTION.rel]: "completed, as this actuality ran it\ncurrent" } });
-		expect(hoverText(described, "connections")).toBe("Loaf 47 · Email · 2 connections\ncompleted, as this actuality ran it\ncurrent");
+		expect(hoverText(described, "connections")).toBe("Loaf 47 · Email · 2 connections\nn1\ncompleted, as this actuality ran it\ncurrent");
 	});
 
-	it("includes full DID/URN ids, email, and revocation details on following lines", () => {
+	it("states the record's id where the name isn't it, and when it was revoked, on following lines", () => {
 		const did = "did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH";
-		const principal = node({
-			id: did,
-			name: "Alice",
-			type: "Principal",
-			__degree: 1,
-			properties: { email: "alice@example.org", [LinkRelations.REVOKED.rel]: "2026-01-01T00:00:00Z" },
-		});
-		expect(hoverText(principal, "connections")).toBe(`Alice · Principal · 1 connections\n${did}\nalice@example.org\nrevoked: 2026-01-01T00:00:00Z`);
+		const principal = node({ id: did, name: "Alice", type: "Principal", __degree: 1, properties: { [LinkRelations.REVOKED.rel]: "2026-01-01T00:00:00Z" } });
+		expect(hoverText(principal, "connections")).toBe(`Alice · Principal · 1 connections\n${did}\nrevoked: 2026-01-01T00:00:00Z`);
 	});
 });
 
