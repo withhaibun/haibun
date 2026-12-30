@@ -1,5 +1,4 @@
-/** Each module builds with the shared settings, and references the modules its code imports, so `tsc -b` builds them first; each
- *  module's test script depends on the scripts of the modules its code and tests import, so a change reruns each module it reaches;
+/** Each module builds with the shared settings, and references the modules its code imports, so `tsc -b` builds them first;
  *  and every tracked TypeScript file is in one of the projects `npm run compile` builds, so lint reads each file of the repository. */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -27,12 +26,11 @@ const tsconfigs = readdirSync(join(REPOSITORY, MODULES), { withFileTypes: true }
 	.filter((entry) => entry.isDirectory() && readdirSync(join(REPOSITORY, MODULES, entry.name)).includes("tsconfig.json"))
 	.map((entry) => ({ module: entry.name, config: configOf(join(MODULES, entry.name, "tsconfig.json")) }));
 
-/** The other modules a module imports, by their folder: from its built code, or, with `withTests`, from all its code and tests. */
-const importedModules = (module: string, withTests = false): string[] => {
-	const folders = withTests ? ["**"] : BUILT;
-	const tracked = folders.flatMap((folder) => ["ts", "tsx"].flatMap((extension) => trackedFiles(REPOSITORY, `:(glob)${MODULES}/${module}/${folder}/**/*.${extension}`)));
+/** The other modules a module's built code imports, by their folder. */
+const importedModules = (module: string): string[] => {
+	const tracked = BUILT.flatMap((folder) => ["ts", "tsx"].flatMap((extension) => trackedFiles(REPOSITORY, `:(glob)${MODULES}/${module}/${folder}/**/*.${extension}`)));
 	const imported = tracked
-		.filter((file) => withTests || !UNBUILT.test(file))
+		.filter((file) => !UNBUILT.test(file))
 		.flatMap((file) => [...readFileSync(join(REPOSITORY, file), "utf8").matchAll(HAIBUN_IMPORT)].map((m) => String(m[1])));
 	return [...new Set(imported)].filter((name) => name !== module).sort();
 };
