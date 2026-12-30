@@ -18,6 +18,8 @@ export class StepLevels {
 	/** Holds the step at `path`, whose record states `level`. `readAt` is the level it reads the values its arguments name at, where they name any. Each step above it in progress may quote what its record
 	 *  states above the call's level, as `narrowed` states it does. Returns the step's level, which a write the step makes after it ends reads too. */
 	begin(path: TSeqPath, level: AccessLevel, readAt: AccessLevel | undefined, narrowed: boolean): Readonly<TStepLevel> {
+		// X-DECISION: a value that a statement bound, or that an argument names, is quoted by its level alone, also where a read returned it whose action the caller holds: a variable is a record at that
+		// level, which a caller reads by the level it reads at.
 		const begun: TStepLevel = { level, readAt, quoted: new Map([[undefined, morePrivate(readAt, level)]]) };
 		this.#held.set(path.join("."), begun);
 		if (narrowed) this.#mayQuote(path.slice(0, -1), level);

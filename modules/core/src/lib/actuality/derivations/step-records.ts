@@ -220,6 +220,7 @@ export const unreadSaid = (level: AccessLevel): string => `the call returned a v
 
 /** What the caller of a step is returned of its result where the caller is outside the proof, as a model or another program is: the whole of it, or, where it quotes a value that the step's call doesn't
  *  read (`unread`), what the step's record states of it, with that level. */
+// X-DECISION: a failure whose reason quotes such a value is returned without the cause of its refusal too, since the cause states a field and an issue of the step that read the value.
 export function returnedResult(result: TStepResult): TStepResult {
 	const { unread, name, in: line, seqPath } = result;
 	return unread === undefined ? result : { ...recordedResult(result, unread), name, in: line, seqPath, unread };
