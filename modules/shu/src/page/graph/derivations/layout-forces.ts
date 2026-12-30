@@ -18,9 +18,6 @@ export const LINK_DISTANCE_PAD = 24;
 // positional pull is strong (like cohesion) so a node holds its slot; the ghost-tween glides common nodes there on a
 // view-type change.
 export const PINNED_STRENGTH = 0.35; // the positional-force strength a pinned view holds nodes at (a polymorphic tuning; the gantt SIZING consts are in ./gantt-layout.ts)
-// World-unit gaps the layered (td/lr) solver leaves between ranks (flow axis) and between siblings (cross axis).
-export const LAYERED_RANK_GAP = 40;
-export const LAYERED_SIBLING_GAP = 16;
 /** Text and strokes on a node chip, dark on the light type-colour fill. */
 export const NODE_TEXT_COLOR = "#000000";
 

@@ -98,7 +98,6 @@ export const LAYOUT_OPTION_KEYS = Object.keys(LAYOUT_OPTIONS) as TLayoutOptionKe
 /** The value of each option. */
 export type TLayoutChoice = { [K in TLayoutOptionKey]: keyof (typeof LAYOUT_OPTIONS)[K]["values"] & string };
 export type TEdgeStyle = TLayoutChoice["edgeStyle"];
-export type TDragScope = TLayoutChoice["dragScope"];
 
 /** The initial value of each option. */
 export const initialLayoutChoice = (): TLayoutChoice => Object.fromEntries(LAYOUT_OPTION_KEYS.map((key) => [key, LAYOUT_OPTIONS[key].initial])) as TLayoutChoice;
