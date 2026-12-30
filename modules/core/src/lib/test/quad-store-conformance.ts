@@ -56,7 +56,7 @@ import {
 	AccessQuery,
 	AccessQueryLevelSchema,
 } from "../domains/resources.js";
-import { ChangedSinceRead, curieOf, isWritten, keptLevel, NotUnique, notUniqueRefusal, referencedIds, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
+import { ChangedSinceRead, curieOf, isWritten, keptLevel, NODE_KEY, NotUnique, notUniqueRefusal, referencedIds, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { errorDetail } from "../domains/util.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
@@ -861,6 +861,29 @@ export function describeQuadStore(
 				expect(relations).toHaveLength(OUTGOING_EDGE_LIMIT);
 				expect(new Set(relations)).toEqual(new Set([PART_OF, IN_REPLY_TO, CITES]));
 				expect(omittedEdges).toEqual({ placed: 2 + without });
+			});
+
+			it("states of each record of a page its first edges, up to the limit, and counts those the page leaves out of a record with more by the record's @id", async () => {
+				const issues = Array.from({ length: OUTGOING_EDGE_LIMIT + 3 }, (_, n) => `i${n}`);
+				for (const id of issues) await hold(ISSUE, id, 0);
+				await cite("without", []);
+				await cite("at", issues.slice(0, OUTGOING_EDGE_LIMIT));
+				await cite("over", issues);
+				await cite("more", issues, ["i0", "i1"]);
+				const page = await store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO }));
+				const statedOf = (id: string) => {
+					const vertex = page.vertices.find((one) => readIdOf(one) === id);
+					return { edges: [CITES, ABOUT].flatMap((relation) => referencedIds(vertex?.[relation])).length, leftOut: page.omittedEdges?.[String(vertex?.[NODE_KEY.id])] ?? 0 };
+				};
+				// A store may state the edge to the activity that wrote a record, which a record with the limit's count of other edges then holds beyond the limit.
+				const written = statedOf("at").leftOut;
+				expect(statedOf("without")).toEqual({ edges: 0, leftOut: 0 });
+				expect([statedOf("over").leftOut, statedOf("more").leftOut], "the count beyond the limit").toEqual([3 + written, 5 + written]);
+				for (const id of ["at", "over", "more"]) {
+					expect(statedOf(id).edges, `${id} states no more than the limit`).toBeLessThanOrEqual(OUTGOING_EDGE_LIMIT);
+					expect(statedOf(id).edges, `${id} states the limit's count`).toBeGreaterThanOrEqual(OUTGOING_EDGE_LIMIT - written);
+				}
+				expect(Object.keys(page.omittedEdges ?? {}), "a record within the limit states no count").toHaveLength(written === 0 ? 2 : 3);
 			});
 
 			it.runIf(bounds)("counts no edge to a record the caller doesn't read among those it leaves out", async () => {

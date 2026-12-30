@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { cardPageRefusal, offeredLinksOf, readFromRecords, REACHED_EDGES_REFUSAL, type THeldRecord } from "./read-records.js";
+import { cardPageRefusal, everyEdgeRefusal, offeredLinksOf, readFromRecords, REACHED_EDGES_REFUSAL, type THeldRecord } from "./read-records.js";
 import { declaredTypes } from "../../test/declared-types.js";
-import { GraphQuerySchema, ID_PREFIX_REACH, MAX_REACHED_EDGES, pageBound, typeBound } from "../../steps/domains/quad-types.js";
+import { GraphQuerySchema, ID_PREFIX_REACH, MAX_REACHED_EDGES, OUTGOING_EDGE_LIMIT, pageBound, typeBound } from "../../steps/domains/quad-types.js";
+import { referencedIds } from "../domains/unit.js";
 import { MAX_CARD_PAGE_ROWS } from "../../steps/domains/card-projection.js";
 import { CALL_INVOKE, OfferedCallSchema } from "../../domains/index-view.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../../steps/domains/waypoint-call.js";
@@ -127,6 +128,35 @@ describe("a read of the records that several records reach", () => {
 		const held = [source("s-1", MAX_REACHED_EDGES, "refers"), source("s-2", 1, "cites")];
 		expect(() => read(held)).toThrow(REACHED_EDGES_REFUSAL);
 		expect(read(held, ["cites"]).vertices.length, "the edges of the relations it names").toBe(1);
+	});
+});
+
+describe("a read of a record that holds more edges than one read states", () => {
+	const [SOURCE, TARGET] = ["Source", "Target"];
+	const declarations = declaredTypes({ [SOURCE]: { relations: { refers: [TARGET] } }, [TARGET]: {} });
+	const held: THeldRecord = {
+		id: "s-1",
+		label: SOURCE,
+		fields: {},
+		edges: Array.from({ length: MAX_REACHED_EDGES + 1 }, (_, n) => ({ rel: "refers", label: TARGET, id: `t-${n}` })),
+		level: undefined,
+	};
+	const read = (owned: boolean) =>
+		readFromRecords(
+			[held],
+			GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: SOURCE, named: [held.id], bound: pageBound(1), ...(owned ? { owned } : {}) }),
+			declarations,
+		);
+
+	it(`states the first ${OUTGOING_EDGE_LIMIT} edges in a page, with the count of those it leaves out`, () => {
+		const page = read(false);
+		expect(referencedIds(page.vertices[0]?.refers)).toHaveLength(OUTGOING_EDGE_LIMIT);
+		expect(Object.values(page.omittedEdges ?? {})).toEqual([MAX_REACHED_EDGES + 1 - OUTGOING_EDGE_LIMIT]);
+	});
+
+	it(`refuses a read of the whole record, which states every edge, where it holds more than ${MAX_REACHED_EDGES}`, () => {
+		expect(() => read(true)).toThrow(everyEdgeRefusal(held, MAX_REACHED_EDGES + 1));
+		expect(everyEdgeRefusal(held, MAX_REACHED_EDGES + 1)).toMatch(`at most ${MAX_REACHED_EDGES} edges of one record`);
 	});
 });
 

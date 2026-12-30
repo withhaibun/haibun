@@ -116,8 +116,8 @@ export const MAX_REACHING_RECORDS = 50;
 /** The most outgoing edges one `reachedFrom` read follows from its records. A store refuses a read whose records hold more edges
  *  through its relations, so the records it reaches fit one page. */
 export const MAX_REACHED_EDGES = MAX_PAGE_ROWS;
-/** The most outgoing edges one read states of a record, as a page of its edges and a graph's sample do. Each states the count of the
- *  record's edges beside those it holds. */
+/** The most outgoing edges one read states of a record, as a page of records, a page of one record's edges and a graph's sample do. Each states the count of the
+ *  record's edges beside those it holds. A read of whole records (`owned`) and a write need every edge, and are refused for a record that holds more than `MAX_REACHED_EDGES`. */
 export const OUTGOING_EDGE_LIMIT = 200;
 
 /** Several records by their types and ids, and the relations a read follows from each. A read follows every relation where `via`
@@ -403,6 +403,12 @@ export const GraphQueryResultSchema = z.object({
 		.optional(),
 	order: z.array(OrderKeySchema).optional().describe("The keys that order the page. The last key is `@id`, so each record holds one position."),
 	perType: z.record(z.string(), CountedSchema).optional().describe("The count of each type, on a page of the first records of each type."),
+	omittedEdges: z
+		.record(z.string(), z.number().int().positive())
+		.optional()
+		.describe(
+			"The count of the edges the page leaves out of each record that holds more than a page states of one, by the record's `@id`. It counts edges to records the caller reads alone.",
+		),
 	ran: RanSchema.optional(),
 	placed: z
 		.number()

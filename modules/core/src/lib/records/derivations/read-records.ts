@@ -29,6 +29,7 @@ import {
 	FROM_FIELD,
 	MAX_REACHED_EDGES,
 	MAX_REACHING_RECORDS,
+	OUTGOING_EDGE_LIMIT,
 	MAX_ID_PREFIX_ROWS,
 	ID_PREFIX_REACH,
 	idLength,
@@ -89,6 +90,7 @@ import { edgeDeclarationsOf, removedByOf, type TEdgeDeclaration } from "./edge-d
 import { threadOrdered } from "./thread-order.js";
 import { itemAt } from "../../domains/item-at.js";
 import { recordNode } from "./unit-parts.js";
+import { firstEdges } from "./stated-edges.js";
 import { inWindow, type TAccessed } from "./time-window.js";
 import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
 import { positionFromFields } from "./spatial-cell.js";
@@ -503,6 +505,10 @@ export const NOTHING_NAMED = `${READ_RECORDS} reads one type, a term across the 
 
 /** The text that refuses a `reachedFrom` read whose records hold more than `MAX_REACHED_EDGES` edges through its relations. */
 export const REACHED_EDGES_REFUSAL = `${READ_RECORDS} follows at most ${MAX_REACHED_EDGES} edges in one reachedFrom read, and the records named here have more than that through the relations followed. Name fewer records in each read, or list the relations to follow in via.`;
+
+/** The refusal of a read of a whole record, or of a write that reads the edges a record holds, where the record holds more than `MAX_REACHED_EDGES` edges of the relations read. */
+export const everyEdgeRefusal = ({ label, id }: { label: string; id: string }, held: number): string =>
+	`${label}(${id}) holds ${held} edges of the relations read, and a read of a whole record or a write reads at most ${MAX_REACHED_EDGES} edges of one record. Read the record's edges in pages with referencedBy.`;
 
 /** The refusal of a `reachedFrom` read that names more than `MAX_REACHING_RECORDS` records. */
 export const reachingOverLimitRefusal = (named: number): string =>
@@ -953,11 +959,23 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 	const byKey = new Map(records.map((record) => [recordKeyOf(record.label, record.id), record]));
 	// The subject of a record's quads is its id, so each record states its declared id field, also where the quads of a read
 	// don't include that field.
+	// A page states the first edges of each record, and a read of whole records every edge of each, since its caller writes what it reads.
+	const statedEdges = (record: THeldRecord): readonly THeldEdge[] => {
+		if (!query.owned) return firstEdges(record.edges, ({ rel }) => rel, declarations.of(record.label)?.surface, OUTGOING_EDGE_LIMIT).first;
+		if (record.edges.length > MAX_REACHED_EDGES) throw new Error(everyEdgeRefusal(record, record.edges.length));
+		return record.edges;
+	};
+	const omittedOf = (shown: readonly TReached[]): Pick<TRecordsPage, "omittedEdges"> => {
+		const omitted = query.owned
+			? []
+			: shown.flatMap(({ record }) => (record.edges.length > OUTGOING_EDGE_LIMIT ? [[declarations.idOf(record), record.edges.length - OUTGOING_EDGE_LIMIT] as const] : []));
+		return omitted.length === 0 ? {} : { omittedEdges: Object.fromEntries(omitted) };
+	};
 	const nodeOf = (record: THeldRecord): Record<string, unknown> => {
 		const idField = declarations.of(record.label)?.id;
 		return {
 			...(idField === undefined ? {} : { [idField]: record.id }),
-			...recordNode(record.fields, record.edges),
+			...recordNode(record.fields, statedEdges(record)),
 			...(query.owned ? partsOf(record, declarations, (label, id) => byKey.get(recordKeyOf(label, id)), nodeOf) : {}),
 			"@id": declarations.idOf(record),
 			"@type": record.label,
@@ -974,9 +992,16 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 		const perType = Object.fromEntries(
 			[...byType].map(([type, ofType]) => [type, query.skipCount ? skippedCount(Math.min(ofType.length, page.limit), page) : heldCount(ofType.length, ceiling)]),
 		);
-		return { vertices: kept.map(vertexOf), ...(query.skipCount ? skippedCount(kept.length, page) : heldCount(narrowed.length, ceiling)), order, perType };
+		return { vertices: kept.map(vertexOf), ...(query.skipCount ? skippedCount(kept.length, page) : heldCount(narrowed.length, ceiling)), order, perType, ...omittedOf(kept) };
 	}
-	const vertices = matched.slice(page.offset, page.offset + page.limit).map(vertexOf);
+	const shown = matched.slice(page.offset, page.offset + page.limit);
+	const vertices = shown.map(vertexOf);
 	const placed = query.placing === undefined ? -1 : matched.slice(0, ceiling).findIndex(({ record }) => record.id === query.placing);
-	return { vertices, ...(query.skipCount ? skippedCount(vertices.length, page) : heldCount(narrowed.length, ceiling)), order, ...(placed === -1 ? {} : { placed }) };
+	return {
+		vertices,
+		...(query.skipCount ? skippedCount(vertices.length, page) : heldCount(narrowed.length, ceiling)),
+		order,
+		...(placed === -1 ? {} : { placed }),
+		...omittedOf(shown),
+	};
 }

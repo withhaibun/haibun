@@ -5,7 +5,8 @@
 import { displayLabelForQuads, isOpenRange, ownedEdgesOf, type TDeclaredTitle } from "../../domains/hypermedia.js";
 import { readOrder, type TReadDeclaration } from "../../records/derivations/read-records.js";
 import { compareByOrder } from "../domains/quad-types.js";
-import { AccessQuery, isSubPropertyOf, LinkRelations } from "../../domains/resources.js";
+import { AccessQuery, LinkRelations } from "../../domains/resources.js";
+import { firstEdges } from "../../records/derivations/stated-edges.js";
 import type { TQuerySurface } from "../../domains/query-surface.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
 import { ORDER_KEY, OUTGOING_EDGE_LIMIT, statedQuery, type TCluster, type TClusteredQuads, type TClusteredQuadsOpts, type TOrderKey, type TQuad } from "../domains/quad-types.js";
@@ -139,36 +140,18 @@ function inSampleOrder(subjects: readonly string[], parentOf: ReadonlyMap<string
 	return keyed.sort(compareByOrder(sampleOrder(defaultSort), keyValue)).map(({ subject }) => subject);
 }
 
-/** The relations through which a graph places a record, in the order a sample states them: the whole it is part of, the record before it, the record it replies to, and its parties. */
-const PLACING_RELATIONS = [LinkRelations.PART_OF.rel, LinkRelations.PRECEDED_BY.rel, LinkRelations.IN_REPLY_TO.rel, LinkRelations.IN_ROLE_OF.rel];
-
-/** Returns `edges` in the order in which a sample states a record's edges: those that place the record, in the order of `PLACING_RELATIONS`, then the others, each by name.
- *  `surfaces` are those of the types that hold the edges, and classify each edge a type declares under a name of its own. Every store bounds a record's edges in this order. */
-export function statedEdgeOrder(edges: readonly string[], surfaces: ReadonlyArray<Pick<TQuerySurface, "rels"> | undefined>): string[] {
-	const placeOf = (edge: string): number => {
-		const rels = [edge, ...surfaces.flatMap((surface) => surface?.rels[edge] ?? [])];
-		const place = PLACING_RELATIONS.findIndex((placing) => rels.some((rel) => isSubPropertyOf(rel, placing)));
-		return place === -1 ? PLACING_RELATIONS.length : place;
-	};
-	return [...edges].sort().sort((a, b) => placeOf(a) - placeOf(b));
-}
-
-/** Returns the `quads` of one type with at most `OUTGOING_EDGE_LIMIT` edges of each subject, by `statedEdgeOrder` and then in the order held, and the count of the edges left out of each subject that has more. */
+/** Returns the `quads` of one type with at most `OUTGOING_EDGE_LIMIT` edges of each subject (`firstEdges`), and the count of the edges left out of each subject that has more. */
 function withinEdgeLimit(quads: readonly TQuad[], surface: Pick<TQuerySurface, "rels"> | undefined): { quads: TQuad[]; omittedEdges: Record<string, number> } {
 	const edgesOf = Map.groupBy(
 		quads.filter(({ objectType }) => objectType !== undefined),
 		({ subject }) => subject,
 	);
-	const over = [...edgesOf].filter(([, edges]) => edges.length > OUTGOING_EDGE_LIMIT);
-	const left = new Set(
-		over.flatMap(([, edges]) => {
-			const byRelation = Map.groupBy(edges, ({ predicate }) => predicate);
-			return statedEdgeOrder([...byRelation.keys()], [surface])
-				.flatMap((relation) => byRelation.get(relation) ?? [])
-				.slice(OUTGOING_EDGE_LIMIT);
-		}),
-	);
-	return { quads: quads.filter((quad) => !left.has(quad)), omittedEdges: Object.fromEntries(over.map(([subject, edges]) => [subject, edges.length - OUTGOING_EDGE_LIMIT])) };
+	const over = [...edgesOf].flatMap(([subject, edges]) => {
+		const { rest } = firstEdges(edges, ({ predicate }) => predicate, surface, OUTGOING_EDGE_LIMIT);
+		return rest.length === 0 ? [] : [{ subject, rest }];
+	});
+	const left = new Set(over.flatMap(({ rest }) => rest));
+	return { quads: quads.filter((quad) => !left.has(quad)), omittedEdges: Object.fromEntries(over.map(({ subject, rest }) => [subject, rest.length])) };
 }
 
 /** The fields a sample states of the records of one type, or undefined where the sample states every field each record holds. */
