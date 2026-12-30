@@ -80,6 +80,7 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 
 	private changeTemplate(held: readonly TAction[], all: boolean): TemplateResult {
 		return html`${this.lead}
+			${this.lead === nothing || all || !this.ended ? nothing : html`<p>Or let later turns call it. Nothing runs now.</p>`}
 			${this.actions.map((action) => this.actionTemplate(action, held))}
 			${this.undelegableTemplate(held)}
 			${this.deniable && this.ended && !all ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-deny"]} @click=${() => this.raise({ change: PERMISSION_CHANGE.deny })}>Deny</button>` : nothing}

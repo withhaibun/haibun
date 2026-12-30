@@ -613,11 +613,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				const key = asked.askId === null ? undefined : runKey(asked.askId, call);
 				const ran = key === undefined ? undefined : this.#ran.get(key);
 				const runs = ended && key !== undefined && mayRun(ran) ? this.#offered.named(step) : undefined;
-				const run = html`<p>${Object.keys(args).length === 0 ? "No arguments." : html`Arguments: <code>${JSON.stringify(args)}</code>`}</p>
-					${runs === undefined || key === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run ${step} once</button>`}`;
+				const run = html`<p>${Object.keys(args).length === 0 ? "No inputs." : html`Inputs: <code>${JSON.stringify(args)}</code>`}</p>
+					${runs === undefined || key === undefined ? nothing : html`<p>Run it yourself now. Its result goes with your next question.</p><button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run ${step} once</button>`}
+					${this.ranTemplate(ran)}`;
 				return html`<li>
 					<p>${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.${allowed.includes(action) ? ` ${ALLOWED_SINCE_REFUSAL}` : nothing}</p>
-					${this.ranTemplate(ran)}
 					<shu-permission-change .label=${runOrAllowLabel(step, action, allowed.includes(action))} .concern=${pageConcern("turn-review")} .actions=${[action]} .allowance=${allowed} .listed=${decisions.some((decision) => decision.actions.includes(action))} .ended=${ended} .lead=${run}
 						@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, asked.askId)}></shu-permission-change>
 				</li>`;
@@ -632,7 +632,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if ("record" in ran) return html`<span data-concern=${SHU_CONCERNS["turn-ran"]}>Ran as ${recordRef(ran.record)}. The next question includes this record.</span>`;
 		if ("assuming" in ran)
 			return html`<span data-concern=${SHU_CONCERNS["turn-proved-assuming"]}>Proved under the assumption ${recordRef(ran.assuming)}. No step was recorded.</span>`;
-		return html`<p>You ran this call once. It was refused:</p>${refusalTpl(ran.refusal, { target: SHU_CONCERNS["turn-run-refusal"] })}`;
+		return html`<p>You ran it. It was refused:</p>${refusalTpl(ran.refusal, { target: SHU_CONCERNS["turn-run-refusal"] })}`;
 	}
 
 	/**

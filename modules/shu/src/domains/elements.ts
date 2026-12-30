@@ -129,7 +129,7 @@ export const runRefusedLabel = (step: string): string => `Run ${step} once with 
 /** The summary of a refused call's disclosure, which names the step its control runs and the action its control allows for later turns. */
 export const runOrAllowLabel = (step: string, action: string, allowed = false): string => `Run ${step} once, or ${allowed ? "withdraw" : "allow"} ${action}`;
 /** What a refused call's line states once its action is allowed: the allowance is for later turns, and the refused call itself wasn't run. */
-export const ALLOWED_SINCE_REFUSAL = "Allowed for later turns. This call wasn't run.";
+export const ALLOWED_SINCE_REFUSAL = "Allowed for later turns. Nothing ran: send your question again.";
 /** The summary of a requested step's disclosure, which names the step whose actions its controls allow or deny. */
 export const allowOrDenyLabel = (step: string): string => `Allow or deny ${step}`;
 
