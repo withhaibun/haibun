@@ -9,13 +9,14 @@ import { TRACE_SEQ_PATH, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import * as z from "zod";
 import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
 import "fake-indexeddb/auto";
-import { ACTION_BEGIN, authorityRefusal, notFromActuality, REFUSED_INVOCATION, refusalCarried } from "@haibun/core/lib/rpc-wire.js";
+import { ACTION_BEGIN, authorityRefusal, notFromActuality, REFUSED_INVOCATION, refusalCarried, refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { openPageAuthority, pageMay } from "../authority/controllers/page-authority-controller.js";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { reads, acts, atLevel, type TLink } from "../domains/links.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { conduit, serverLastRespondedAt } from "../controllers/conduit-controller.js";
 import { installConduit, installServedConduit, NO_CONDUIT_REFUSAL } from "../root.js";
+import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
 import { ServerUnreachable, isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { PAGE_ACTUALITY, SERVED_SETTINGS, TestConduit, hydrate, servedWith, serveThePage, newPage } from "../../test/setup.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
@@ -74,6 +75,24 @@ describe("conduit accessor", () => {
 		installConduit(new TestConduit(() => ({})));
 		newPage();
 		expect(() => conduit()).toThrow(NO_CONDUIT_REFUSAL);
+	});
+});
+
+describe("a stream that actuality refuses", () => {
+	it("rejects with the refusal its last chunk holds, with the cause and the remedy, as a refused call does", async () => {
+		const fetchWas = globalThis.fetch;
+		serveThePage();
+		const unheld = unheldRefusal({ label: "Note", id: "removed" });
+		const refusal = { ...unheld, error: refusalSaid(unheld.refused, unheld.remedy), verdict: VERDICT.unknown };
+		globalThis.fetch = fakeFetch(() => Promise.resolve(new Response(`${JSON.stringify({ status: "reading" })}\n${JSON.stringify(refusal)}\n`)));
+		try {
+			const chunks: unknown[] = [];
+			const streamed = installServedConduit("", requiredActionOf, heldOwnRootActions).followStream(acts(DO_THING), (chunk) => chunks.push(chunk), { why: "a refused stream" });
+			await expect(streamed).rejects.toMatchObject({ refusal });
+			expect(chunks, "the chunks before the refusal reach the reader").toEqual([{ status: "reading" }]);
+		} finally {
+			globalThis.fetch = fetchWas;
+		}
 	});
 });
 

@@ -32,8 +32,9 @@ export type TStepRequest = { step: TStepMethod; actions: TAction[]; reason: stri
 
 /** One streamed step chunk. It holds any of the step's progress status, a line of what the step sends on its caller's
  *  behalf, a call the step made, a text fragment, an individual the step recorded, a call the step was refused, a message
- *  in the call's protocol for the caller to act on, and a terminal error. The transport serializes this shape to NDJSON
- *  or SSE, and the shu client reads it. */
+ *  in the call's protocol for the caller to act on, and a terminal error. The last chunk of a refused call is the call's refusal
+ *  whole, whose `error` states it and which `streamRefusal` reads. The transport serializes this shape to NDJSON or SSE, and the
+ *  shu client reads it. */
 export type TStreamChunk = {
 	status?: string;
 	context?: string;

@@ -14,6 +14,8 @@ import {
 	actualityRefusal,
 	RefusedCall,
 	refusalCarried,
+	streamRefusal,
+	refusalSaid,
 	authorityFailed,
 	RPC_PROTOCOL,
 	protocolRefusal,
@@ -33,7 +35,7 @@ import {
 	INSTANCE_OLDER_THAN_CLIENT,
 	protocolMismatchSaid,
 } from "./rpc-wire.js";
-import { individualRemedy, REF_DENOTES } from "../../domains/references.js";
+import { individualRemedy, REF_DENOTES, unheldRefusal } from "../../domains/references.js";
 import type { TProveRequest } from "../ports.js";
 import { CALL_TIMEOUT_MS, fromThisProcess, handshakeAt, holdSignIn, HostCalls, releaseSignIn } from "../adapters/rpc-call.js";
 import { createHash } from "node:crypto";
@@ -116,6 +118,13 @@ describe("a call a host parses", () => {
 
 	it("is refused for another reason without a remedy where it states the actuality the host holds", () => {
 		expect(refusal({ actualityId: held, params: "not an object" })?.remedy).toBeUndefined();
+	});
+
+	it("reads the refusal a refused call's stream ends with, and none from a stream the host ended with a reason alone", () => {
+		const unheld = unheldRefusal({ label: "Note", id: "removed" });
+		const refused = { ...unheld, error: refusalSaid(unheld.refused, unheld.remedy), verdict: VERDICT.unknown };
+		expect(streamRefusal(refused)).toEqual(refused);
+		expect(streamRefusal({ error: "the host is stopping" }), "a reason alone states no verdict, so it isn't a call's refusal").toBeUndefined();
 	});
 
 	it("states each remedy in words where a place can't offer it as a control, and carries a step's remedy in a failed call", () => {

@@ -7,7 +7,9 @@ import {
 	HandshakeSchema,
 	SSE_ROUTE,
 	actualityRefusal,
+	CausedRefusal,
 	readNdjson,
+	streamRefusal,
 	REFUSED_CALL_STATUS,
 	REFUSED_INVOCATION,
 	RELOAD,
@@ -20,6 +22,7 @@ import {
 } from "@haibun/core/lib/rpc-wire.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { ActionSchema, FOLLOWS_THE_RUN, readAction, READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { STORE_METHOD_PREFIX, STORE_READ } from "@haibun/core/lib/domains/store-protocol.js";
@@ -1642,9 +1645,10 @@ stream rpc call to "http://localhost:${port}/rpc/StreamingStepper-stream3" metho
 		expect(collectedChunks).toEqual([{ status: "starting" }, { text: "alpha" }, { text: "beta" }]);
 	});
 
-	it("stream:true refusal emits a single terminating {error} record naming the step once, whether the step refused or threw", async () => {
+	it("stream:true refusal emits a single terminating record naming the step once, whether the step refused or threw, which is the refusal whole", async () => {
 		const port = await freePort();
 		const collectedChunks: Record<string, unknown>[] = [];
+		const UNHELD = unheldRefusal({ label: NOTE_LABEL, id: "removed" });
 
 		class StreamingStepper extends AStepper {
 			description = "Refuses a stream, or fails it with an error.";
@@ -1655,6 +1659,13 @@ stream rpc call to "http://localhost:${port}/rpc/StreamingStepper-stream3" metho
 					gwta: "fail the stream",
 					action: () => {
 						throw new Error("broke");
+					},
+				},
+				lack: {
+					description: TEST_STEP,
+					gwta: "lack a record",
+					action: () => {
+						throw new CausedRefusal(UNHELD.refused, UNHELD.remedy);
 					},
 				},
 			});
@@ -1699,14 +1710,16 @@ stream rpc call to "http://localhost:${port}/rpc/StreamingStepper-stream3" metho
 webserver is listening for "stream-rpc-error"
 stream rpc call to "http://localhost:${port}/rpc/StreamingStepper-refuse" method "StreamingStepper-refuse" emits an error
 stream rpc call to "http://localhost:${port}/rpc/StreamingStepper-fail" method "StreamingStepper-fail" emits an error
+stream rpc call to "http://localhost:${port}/rpc/StreamingStepper-lack" method "StreamingStepper-lack" emits an error
 `,
 		};
 		const result = await passWithDefaults(
 			[feature],
 			[WebServerStepper, StreamingStepper, StreamingErrorVerifyStepper, LogicStepper],
-			makeOptions(port, "StreamingStepper:refuse,StreamingStepper:fail"),
+			makeOptions(port, "StreamingStepper:refuse,StreamingStepper:fail,StreamingStepper:lack"),
 		);
 		expect(result.ok).toBe(true);
-		expect(collectedChunks.map((chunk) => chunk.error)).toEqual(["StreamingStepper-refuse: nope", "StreamingStepper-fail: the step threw: broke"]);
+		expect(collectedChunks.slice(0, 2).map((chunk) => chunk.error)).toEqual(["StreamingStepper-refuse: nope", "StreamingStepper-fail: the step threw: broke"]);
+		expect(streamRefusal(collectedChunks[2] ?? {}), "a refusal with a cause ends its stream with the cause and the remedy").toMatchObject(UNHELD);
 	});
 });

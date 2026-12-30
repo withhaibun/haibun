@@ -18,6 +18,8 @@ import {
 	parsedAnswer,
 	refusalCarried,
 	RefusedCall,
+	streamRefusal,
+	type TRpcRefusal,
 } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { fromThisProcess, handshakeAt, HostCalls } from "@haibun/core/lib/transport/adapters/rpc-call.js";
@@ -80,7 +82,7 @@ export class LiveConduit implements TConduit {
 		if (!res.ok) await this.answerOf(link.method, res, opts.why);
 		if (!res.body) throw new Error(`${link.method}: stream RPC didn't return a body`);
 		for await (const chunk of readNdjson<TStreamChunk>(res.body)) {
-			if (chunk.error) throw new Error(chunk.error);
+			if (chunk.error) throw this.refusedBy(streamRefusal(chunk)) ?? new Error(chunk.error);
 			onChunk(chunk);
 		}
 	}
@@ -180,10 +182,15 @@ export class LiveConduit implements TConduit {
 			return await answerBody(method, res);
 		} catch (err) {
 			const refusal = refusalCarried(err);
-			if (refusal === undefined) throw err;
-			if (authorityFailed(refusal)) this.source.forgetAuthority();
-			throw new RefusedCall({ ...refusal, error: `${why}: ${refusal.error}` });
+			throw this.refusedBy(refusal === undefined ? undefined : { ...refusal, error: `${why}: ${refusal.error}` }) ?? err;
 		}
+	}
+
+	/** Returns the error of a call actuality refused with `refusal`, or undefined where it states none. The page forgets the authority a refusal states as failing. */
+	private refusedBy(refusal: TRpcRefusal | undefined): RefusedCall | undefined {
+		if (refusal === undefined) return undefined;
+		if (authorityFailed(refusal)) this.source.forgetAuthority();
+		return new RefusedCall(refusal);
 	}
 
 	private nextRpcId(): string {

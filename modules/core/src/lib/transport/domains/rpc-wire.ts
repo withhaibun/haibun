@@ -356,6 +356,10 @@ const RefusedCallSchema = z.object({ name: z.enum([REFUSED_CALL, RPC_CALL_FAILED
  *  the failure by its name because each page bundle holds its own copy of the class. */
 export const refusalCarried = (err: unknown): TRpcRefusal | undefined => RefusedCallSchema.safeParse(err).data?.refusal;
 
+/** Returns the refusal a stream's last chunk holds: a refused call's stream ends with its refusal whole, as a refused call's response is one. Returns undefined
+ *  where the host ended the stream with a reason alone, which the chunk's `error` states. */
+export const streamRefusal = (chunk: { error?: string }): TRpcRefusal | undefined => RpcRefusalSchema.safeParse(chunk).data;
+
 /** The error of a refusal code throws below a step, such as the egress's refusal of a destination or a store's refusal of a write
  *  over a changed record: its cause and its remedy. Its message is the detail the thrower states for the code that called it, or
  *  else their text. The step it ends returns the cause and the remedy as its refusal, whose text is derived from them. */

@@ -318,7 +318,7 @@ describe("a call the client sends again", () => {
 		expect(result.ok, refusedSteps(result)).toBe(true);
 		expect(HELD, "the holding step's action ran once for one call").toHaveLength(1);
 		expect(said("first-stream")?.said).toBe("");
-		expect(JSON.parse(said("second-stream")?.said ?? "")).toEqual({ error: streamServedRefusal(HOLD_METHOD).error });
+		expect(JSON.parse(said("second-stream")?.said ?? ""), "the stream ends with the refusal whole").toEqual(streamServedRefusal(HOLD_METHOD));
 	});
 
 	it("refuses a repeat of a served proof, rather than returning the outcome it holds", async () => {

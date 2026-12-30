@@ -179,9 +179,10 @@ export class SSETransport implements ITransport, IStepTransport {
 					const result = await this.handleMessage(data, request, audience);
 					if (result === undefined) return await writeChunk({ error: `RPC method ${method} doesn't have a handler` });
 					// A dispatch that succeeded sent its content through the stream already, so its products aren't sent again. A
-					// refusal ends the stream as its last record; the lifecycle events carry the canonical record on the seqPath.
-					const refused = resultRefusal(result)?.error;
-					if (refused) await writeChunk({ error: refused });
+					// refusal ends the stream as its last record, whole, so its reader holds its cause and its remedy; the lifecycle events carry the
+					// canonical record on the seqPath.
+					const refused = resultRefusal(result);
+					if (refused) await writeChunk(refused);
 				});
 			});
 		}
