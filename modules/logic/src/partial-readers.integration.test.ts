@@ -116,15 +116,15 @@ describe("a caller that doesn't read every record", () => {
 		const said: unknown[] = [];
 		for (const made of [SHOWN, `${SHOWN}${HIDDEN}`])
 			for (const line of [statement, `not that ${statement}`]) {
-				const { ok, failure } = await prove(made, `reading at public, unknown whether ${line}`);
+				const { ok, failure } = await prove(made, `reading at ${Access.public}, unknown whether ${line}`);
 				expect(ok, `${line}: ${JSON.stringify(failure)}`).toBe(true);
 			}
-		for (const made of [SHOWN, `${SHOWN}${HIDDEN}`]) said.push((await prove(made, `reading at public, ${statement}`)).failure?.error.message);
+		for (const made of [SHOWN, `${SHOWN}${HIDDEN}`]) said.push((await prove(made, `reading at ${Access.public}, ${statement}`)).failure?.error.message);
 		expect(said[0]).toBe(said[1]);
 	});
 
 	it.each(Object.entries(DECIDED))("decides %s", async (_what, statement) => {
-		const { ok, failure } = await prove(`${SHOWN}${HIDDEN}`, `reading at public, ${statement}`);
+		const { ok, failure } = await prove(`${SHOWN}${HIDDEN}`, `reading at ${Access.public}, ${statement}`);
 		expect(ok, JSON.stringify(failure)).toBe(true);
 	});
 });

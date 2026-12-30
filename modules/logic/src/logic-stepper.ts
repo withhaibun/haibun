@@ -278,8 +278,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		refused: {
 			capability: READS_NOTHING_ITSELF,
 			gwta: `{statements: ${DOMAIN_CLAUSE}} is refused( lacking {action: ${DOMAIN_STEP_ACTION}})?( as {cause: ${DOMAIN_REFUSAL_CAUSE}})?`,
-			description:
-				'Holds where its statement is unknown because a call was refused, and the refusal lacks the named action and has the named cause where the line names them, such as `holding only "Read:public", given x as "2" is refused lacking "VariablesStepper:given"`. It is refuted where its statement is proved, is refuted, is unknown without a refusal, or is refused otherwise, and a contradiction stays one. Its products hold the refusal\'s cause, its typed fields and its remedy.',
+			description: `Holds where its statement is unknown because a call was refused, and the refusal lacks the named action and has the named cause where the line names them, such as \`holding only "Read:${Access.public}", given x as "2" is refused lacking "VariablesStepper:given"\`. It is refuted where its statement is proved, is refuted, is unknown without a refusal, or is refused otherwise, and a contradiction stays one. Its products hold the refusal\'s cause, its typed fields and its remedy.`,
 			descriptionMedia: MEDIA_TYPE.markdown,
 			contract: { products: DOMAIN_REFUSAL, changes: [] },
 			reading: READING.refused,

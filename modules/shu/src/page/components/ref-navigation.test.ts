@@ -19,6 +19,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { addsToSelection, type DesiredPane, paneHref } from "../derivations/pane-kinds.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
 import { stubViews } from "../../test/pane-strip.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const S = stepMethodName("S", "s");
 
@@ -68,7 +69,7 @@ describe("a link to a pane", () => {
 		{ paneType: "thread", persistedAs: "Email", subject: "m-1" },
 		{ paneType: "entity", persistedAs: "SeqPath", id: "1790000000000-1.0.1.2" },
 		{ paneType: "step", method: stepMethodName("GraphStepper", "graphQuery") },
-		{ paneType: "action", action: ActionSchema.parse("Read:private") },
+		{ paneType: "action", action: ActionSchema.parse(`Read:${Access.private}`) },
 	];
 
 	it("reads back as the pane it addresses, an individual's passage included", () => {

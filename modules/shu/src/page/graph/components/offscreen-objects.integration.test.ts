@@ -8,12 +8,13 @@ import { SHU_TAG } from "../../../domains/elements.js";
 import { NEAR_ENLARGEMENT } from "../derivations/offscreen-layout.js";
 import { VIEW } from "../domains/views.js";
 import { BOX, mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed, type TDrawnCorners } from "../../../test/polymorphic-page.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const [SELECTED, UNLINKED] = ["selected", "unlinked"];
 const LINKED = Array.from({ length: 6 }, (_, i) => `linked-${i}`);
 const QUADS: TQuadFed[] = [
 	...quadsNamed([SELECTED, UNLINKED, ...LINKED]),
-	...LINKED.map((object): TQuadFed => ({ subject: SELECTED, namedGraph: "Email", predicate: "inReplyTo", object, objectType: "Email", timestamp: 0, accessLevel: "private" })),
+	...LINKED.map((object): TQuadFed => ({ subject: SELECTED, namedGraph: "Email", predicate: "inReplyTo", object, objectType: "Email", timestamp: 0, accessLevel: Access.private })),
 ];
 /** A turn of the wheel that brings the camera eight times closer to the middle of the picture. */
 const ZOOM_IN_WHEEL = -4000;

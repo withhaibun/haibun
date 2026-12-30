@@ -5,12 +5,13 @@ import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { describeSearch, QUERY_SNAPSHOT_MISSING, ShuSearchSummary } from "./shu-search-summary.js";
 import { ShuActivityHistory } from "./shu-activity-history.js";
 import { newPage, mounted } from "../../test/setup.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const query = (over: Partial<TViewQuery>): TViewQuery => ViewQuerySchema.parse(over);
 
 describe("describeSearch", () => {
 	it("names the type, quoted text, the class expression, and non-default access", () => {
-		const q = query({ label: "Email", q: "INBOX", x: 'folder value "INBOX"', access: "public" });
+		const q = query({ label: "Email", q: "INBOX", x: 'folder value "INBOX"', access: Access.public });
 		expect(describeSearch(q)).toBe('Email · "INBOX" · folder value "INBOX" · public');
 	});
 

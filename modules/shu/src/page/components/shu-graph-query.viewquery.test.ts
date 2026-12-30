@@ -413,7 +413,7 @@ describe("shu-graph-query → viewQuery", () => {
 				},
 			});
 			// A card page holds one private email, and a table page is empty, so a table doesn't render a row after the page's teardown.
-			const card = { "@type": "Email", id: "m1", generatedAtTime: "2026-12-01T10:00:00.000Z", accessLevel: "private", [CARD_KEY]: { refs: {} } };
+			const card = { "@type": "Email", id: "m1", generatedAtTime: "2026-12-01T10:00:00.000Z", accessLevel: Access.private, [CARD_KEY]: { refs: {} } };
 			serveThePage();
 			vi.spyOn(QueryController.prototype, "run").mockImplementation(
 				async (payload) => (payload.present === undefined ? { vertices: [], total: 0, saturated: false } : { vertices: [card], total: 1, saturated: false }) as TGraphQueryResult,

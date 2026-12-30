@@ -203,7 +203,7 @@ describe("UrakataRegistry", () => {
 			tick: () => undefined,
 		};
 		expect(() => runAuthorizedWith([readAction(Access.private)], () => Promise.resolve(registry.register(ticker)))).toThrow(
-			tickerNeedsUndelegatedRefusal("the watch of Trash", ["Write:public"]),
+			tickerNeedsUndelegatedRefusal("the watch of Trash", [`Write:${Access.public}`]),
 		);
 	});
 

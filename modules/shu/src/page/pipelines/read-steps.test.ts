@@ -14,6 +14,7 @@ import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js
 import { installDeviceStore, installMemoryDeviceStore, pageDeviceStore } from "../client-cache/root.js";
 import { endPage } from "../adapters/page-held.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const GRAPH_QUERY = stepMethodName("GraphStepper", "graphQuery");
 const GRAPH_QUERY_METHOD = stepMethodName("GraphSourceStepper", "graphQuery");
@@ -126,11 +127,11 @@ describe("the registry cached on the device", () => {
 		handle.teardown();
 		handle = setupShuTest({
 			dispatch: () => {
-				throw new Error(`${SHOW_STEP_DEFINITIONS_METHOD}: capability Read:public required`);
+				throw new Error(`${SHOW_STEP_DEFINITIONS_METHOD}: capability Read:${Access.public} required`);
 			},
 		});
 		installDeviceStore(store);
-		await expect(getAvailableSteps()).rejects.toThrow("capability Read:public required");
+		await expect(getAvailableSteps()).rejects.toThrow(`capability Read:${Access.public} required`);
 		expect(registryOrigin()?.from, "and doesn't run on a copy it was refused").not.toBe("device");
 	});
 });

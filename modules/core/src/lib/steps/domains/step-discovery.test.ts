@@ -71,13 +71,13 @@ describe("a step as a tool", () => {
 			destructiveHint: false,
 		});
 		expect(toolDefinition(describedAs("gwtaStep")).description, "a read that doesn't state its level requires a private read").toBe(
-			`given {name} as {value}\n\nSets a value.\n\nRequires Read:private.`,
+			`given {name} as {value}\n\nSets a value.\n\nRequires Read:${Access.private}.`,
 		);
 		expect(describedAs("fallbackStep").capability, "and a step that doesn't declare an action requires its own name").toBe("DescribedSteps:fallbackStep");
 		expect(
 			toolDefinition({ ...describedAs("gwtaStep"), remoteOrigin: "http://localhost:8331" }).description,
 			"and the instance it runs at, for a step another instance declares",
-		).toBe(`given {name} as {value}\n\nSets a value.\n\nRequires Read:private.\n\nRuns at http://localhost:8331.`);
+		).toBe(`given {name} as {value}\n\nSets a value.\n\nRequires Read:${Access.private}.\n\nRuns at http://localhost:8331.`);
 	});
 
 	it("states its contract's sentences after its description, and its products' schema where they state an object", () => {
@@ -85,7 +85,7 @@ describe("a step as a tool", () => {
 		const outputSchema = { type: "object", properties: { id: { type: "string" } } };
 		const tool = toolDefinition({ ...describedAs("gwtaStep"), contract, outputSchema });
 		expect(tool.description).toBe(
-			`given {name} as {value}\n\nSets a value.\n\nBefore the call: not that value is revoked.\n\nAfter the call: products is placed under value; products is held.\n\nRequires Read:private.`,
+			`given {name} as {value}\n\nSets a value.\n\nBefore the call: not that value is revoked.\n\nAfter the call: products is placed under value; products is held.\n\nRequires Read:${Access.private}.`,
 		);
 		expect(tool.outputSchema).toEqual(outputSchema);
 		expect(toolDefinition({ ...describedAs("gwtaStep"), outputSchema: { type: "array" } }).outputSchema, "a list of products isn't a tool's structured content").toBeUndefined();

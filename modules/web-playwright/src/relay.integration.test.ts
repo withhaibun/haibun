@@ -30,6 +30,7 @@ import { DOMAIN_LINK, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { causeSaid, REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const PAGE = `<title>attached</title><button onclick="this.textContent='pressed'">press me</button><input aria-label="note" oninput="document.getElementById('echo').textContent=this.value"><p id="echo"></p>`;
 
@@ -130,7 +131,7 @@ describe("the browser relay", () => {
 		const feature = [
 			'webserver is listening for "relay"',
 			`accept authority from "extension" for "${WEB_PLAYWRIGHT_ACTIONS.attach}"`,
-			'accept authority from "reader" for "Read:public"',
+			`accept authority from "reader" for "Read:${Access.public}"`,
 			`accept authority from "another extension" for "${WEB_PLAYWRIGHT_ACTIONS.attach}"`,
 			`an extension attaching at "${base}", signed by "nobody", is refused for "${causeSaid({ cause: REFUSAL_CAUSE.unproven })}"`,
 			`an extension attaching at "${base}", signed by "reader", is refused for "doesn't hold a grant for ${WEB_PLAYWRIGHT_ACTIONS.attach}"`,

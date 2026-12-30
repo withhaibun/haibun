@@ -23,6 +23,7 @@ import { fromJsonText, NOT_JSON_TEXT_SAID } from "./domains/json-text.js";
 import { DOMAIN_GRAPH_QUERY, PAGE_ROWS, type TGraphQuery, pageBound } from "./steps/domains/quad-types.js";
 import { STRING_TEST_VALUE } from "./domains/vocabularies.js";
 import { declareDomain } from "./domains/declared-at.js";
+import { Access } from "./domains/access-levels.js";
 
 const p = (value: string, domain = DOMAIN_STRING): TStepValue => ({ term: String(value), value, domain, origin: Origin.var });
 
@@ -147,7 +148,7 @@ describe("domain coercion", () => {
 		});
 
 		it("keeps a stated access level", () => {
-			expect(q({ label: "Letter", accessLevel: "public", bound: pageBound(PAGE_ROWS) }).accessLevel).toBe("public");
+			expect(q({ label: "Letter", accessLevel: Access.public, bound: pageBound(PAGE_ROWS) }).accessLevel).toBe("public");
 		});
 
 		it("refuses a key the query does not declare", () => {

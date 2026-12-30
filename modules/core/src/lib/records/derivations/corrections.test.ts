@@ -5,6 +5,7 @@ import { claimTestCase, EARL_LABEL, EARL_MODE, EARL_OUTCOME } from "../../domain
 import { CLAIM_NAMESPACE } from "../../domains/vocabularies.js";
 import { referenceTo } from "../domains/unit.js";
 import type { TClaimAssertion } from "../domains/correction.js";
+import { Access } from "../../domains/access-levels.js";
 
 const TAGGING = "Tagging";
 /** A claim whose key is an edge and a field. */
@@ -13,7 +14,7 @@ const assertion = (over: Partial<TClaimAssertion> & Pick<TClaimAssertion, "asser
 	assertedBy: "Principal:did:example:reader",
 	mode: EARL_MODE.manual,
 	outcome: EARL_OUTCOME.failed,
-	accessLevel: "private",
+	accessLevel: Access.private,
 	...over,
 });
 

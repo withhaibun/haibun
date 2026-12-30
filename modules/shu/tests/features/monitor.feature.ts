@@ -17,6 +17,7 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { VIEW_BLIPS, VIEW_THUMB_BLIP } from "@haibun/shu/domains/blips.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const wp = new WebPlaywright();
 const { serveShuApp } = withAction(new ShuStepper());
@@ -86,7 +87,7 @@ export const features: TKirejiExport = {
 		`some ${SEQ_PATH_LABEL}`,
 		`every ${PRINCIPAL_LABEL} is a prov:Agent`,
 		"A graph view's axioms state a frame in Manchester syntax for each type, link relation and record it shows.",
-		`given axioms as show axioms of ${JSON.stringify({ perTypeLimit: 5, accessLevel: "private", overrides: { [SEQ_PATH_LABEL]: true }, hiddenPredicates: [], prune: false })}`,
+		`given axioms as show axioms of ${JSON.stringify({ perTypeLimit: 5, accessLevel: Access.private, overrides: { [SEQ_PATH_LABEL]: true }, hiddenPredicates: [], prune: false })}`,
 		`variable axioms.frames.0.name is "Class ${SEQ_PATH_LABEL}"`,
 		"A class's axioms state, in DL notation, the declared IRI and the superclasses that subsume it.",
 		`matches axioms.frames.0.dl with "${SEQ_PATH_LABEL} ⊑ *"`,

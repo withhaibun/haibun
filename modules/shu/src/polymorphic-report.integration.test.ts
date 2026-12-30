@@ -278,7 +278,13 @@ async function generateReport(
 			showed: view,
 		});
 	for (const scene of scenes)
-		await store.merge({ "@type": SCENE_LABEL, id: scene.id, generatedAtTime: scene.at, accessLevel: "private", state: JSON.stringify({ [GRAPH_VIEW]: { viewType: "gantt" } }) });
+		await store.merge({
+			"@type": SCENE_LABEL,
+			id: scene.id,
+			generatedAtTime: scene.at,
+			accessLevel: Access.private,
+			state: JSON.stringify({ [GRAPH_VIEW]: { viewType: "gantt" } }),
+		});
 	for (const rec of records) await store.merge(rec);
 	for (const q of queries) await monitor.cycles.onEvent?.(q as unknown as Parameters<NonNullable<typeof monitor.cycles.onEvent>>[0]);
 	const out = reportPath(fileKey);

@@ -86,7 +86,7 @@ describe("a unit written in a step with a contract", () => {
 	it("counts every field a node states of a record its caller doesn't read, whether or not the store holds the value", async () => {
 		const leveled = storeDeclaring({ [NOTE]: {} }, OPEN_TEST_LEVELS);
 		await leveled.create({ "@type": NOTE, id: "n-9", says: "kept", accessLevel: Access.private });
-		const writer = callerAt({ held: [readAction(Access.public), "Write:private"], principal: "did:example:writer" });
+		const writer = callerAt({ held: [readAction(Access.public), `Write:${Access.private}`], principal: "did:example:writer" });
 		const merging = (stated: Record<string, unknown>) =>
 			runInCall(writer, () => inStepAt("0.1", DELEGATES, () => leveled.merge({ "@type": NOTE, "@id": "n-9", accessLevel: Access.private, ...stated })));
 		for (const says of ["kept", "another"]) await expect(merging({ says }), says).rejects.toThrow(outsideContractRefusal(DELEGATE, [`${NOTE}.says`]));

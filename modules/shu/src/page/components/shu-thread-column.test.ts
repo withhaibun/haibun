@@ -162,7 +162,7 @@ describe("a thread's stale cells", () => {
 			atTime: AT,
 			depth: 1,
 			generatedAtTime: AT,
-			accessLevel: "private",
+			accessLevel: Access.private,
 		}),
 	});
 	const STATED = { statement: { functor: "shown", args: [], options: [] }, line: "show the records" };

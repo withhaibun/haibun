@@ -26,12 +26,13 @@ import { PAGE_DRAWER } from "../../domains/settings.js";
 import { AUTHORITY_LABEL } from "./shu-chat-message.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /** The action the turn lacked, which the page holds, and the step that required it. */
 const LACKED = ActionSchema.parse("Graph:write");
 const STEP = stepMethodName("GraphStepper", "createTyped");
 /** The action the turn was delegated. */
-const HELD = ActionSchema.parse("Read:private");
+const HELD = ActionSchema.parse(`Read:${Access.private}`);
 
 /** A turn that ended, was delegated `HELD`, and was refused a call of `STEP` for lacking `LACKED`. */
 const ENDED_TURN: TAskedTurn = {

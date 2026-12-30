@@ -7,6 +7,7 @@ import { REASON_MAX_LENGTH } from "./value-schemas.js";
 import { failWithDefaults, passWithDefaults } from "../test/lib.js";
 import Haibun from "../../steps/haibun-stepper.js";
 import VariablesStepper from "../../steps/variables-stepper.js";
+import { Access } from "./access-levels.js";
 
 /** What the probe step received on each call, which a test reads after its lines ran. */
 const received: { reason: string; instance?: string }[] = [];
@@ -84,7 +85,7 @@ describe("a modifier's value that a variable states", () => {
 
 	it.each([
 		["the actions a grant allows", MODIFIER.allowing.slot, "[]", EXPIRES],
-		["a grant's expiry", MODIFIER.until.slot, "Read:public", "2027-01-01"],
+		["a grant's expiry", MODIFIER.until.slot, `Read:${Access.public}`, "2027-01-01"],
 	])("is refused by the modifier's domain before the step acts, for %s", async (_modifier, field, actions, expires) => {
 		granted.length = 0;
 		const ran = await failWithDefaults(`given actions as ${JSON.stringify(actions)}\ngiven expires as "${expires}"\ngrant notes allowing \`actions\` until \`expires\``, STEPPERS);
@@ -94,8 +95,11 @@ describe("a modifier's value that a variable states", () => {
 
 	it("is each variable's value, for the actions a grant allows and its expiry", async () => {
 		granted.length = 0;
-		const ran = await passWithDefaults(`given actions as "Read:public, Note:create"\ngiven expires as "${EXPIRES}"\ngrant notes allowing \`actions\` until \`expires\``, STEPPERS);
+		const ran = await passWithDefaults(
+			`given actions as "Read:${Access.public}, Note:create"\ngiven expires as "${EXPIRES}"\ngrant notes allowing \`actions\` until \`expires\``,
+			STEPPERS,
+		);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
-		expect(granted).toEqual([{ actions: ["Read:public", "Note:create"], expires: EXPIRES }]);
+		expect(granted).toEqual([{ actions: [`Read:${Access.public}`, "Note:create"], expires: EXPIRES }]);
 	});
 });

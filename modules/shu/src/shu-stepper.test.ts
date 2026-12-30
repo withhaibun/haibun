@@ -31,6 +31,7 @@ import { EMBEDDER_ORIGIN_OPTION, PAGE_ASSETS, PAGE_BUNDLE_JS, PAGE_BUNDLE_JS_REL
 import { gunzipSync } from "node:zlib";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /** A value an address states for each parameter a view declares, other than the value an address leaves out. */
 const SAMPLES: Partial<Record<TRouteParam, string>> = {
@@ -88,7 +89,7 @@ describe("the app a deployment serves", () => {
 			mounted.add(path);
 		});
 		world = getDefaultWorld();
-		world.runtime[WEBSERVER] = fakeServer(addRoute, ["Read:public"]);
+		world.runtime[WEBSERVER] = fakeServer(addRoute, [`Read:${Access.public}`]);
 		await stepper.setWorld(world, []);
 	});
 
@@ -134,7 +135,7 @@ describe("the app a deployment serves", () => {
 		await stepper.steps.serveShuApp.action({ path: "/spa" });
 		const serve = addRoute.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
 		const served = () => serve({ req: REQUEST, header: () => undefined, html: (body: string) => body });
-		expect(served()).toContain('"allowedWithoutDelegation":["Read:public"],"verifiesDelegations":false');
+		expect(served()).toContain(`"allowedWithoutDelegation":["Read:${Access.public}"],"verifiesDelegations":false`);
 		expect(served(), "and the build its code is from, so a deployment serving an old page is recognized").toMatch(
 			new RegExp(`"build":\\{"version":"${currentVersion}","builtAt":"\\d{4}-\\d{2}-\\d{2}T`),
 		);
@@ -284,7 +285,7 @@ describe("what a deployment's shu reads of itself", () => {
 		world = getDefaultWorld();
 		world.runtime[WEBSERVER] = fakeServer(
 			vi.fn(() => undefined),
-			["Read:public"],
+			[`Read:${Access.public}`],
 		);
 		await stepper.setWorld(world, []);
 		registerDomains(world, [[...stepper.cycles.getConcerns().domains, noteDomainDefinition]]);

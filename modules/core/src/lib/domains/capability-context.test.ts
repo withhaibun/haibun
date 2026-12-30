@@ -124,16 +124,16 @@ describe("the capability a step runs under", () => {
 
 describe("the steps a listing shows", () => {
 	it("are those the caller holds, where it doesn't act for another caller", async () => {
-		expect(await runAuthorizedWith("Read:public", () => Promise.resolve(shownTo()))).toBe("Read:public");
+		expect(await runAuthorizedWith(`Read:${Access.public}`, () => Promise.resolve(shownTo()))).toBe(`Read:${Access.public}`);
 	});
 
 	it("are those another caller holds where the caller acts for it, and the caller still calls only what it holds", async () => {
 		const seen = await runAuthorizedWith(["*"], () =>
 			runInCall({ ...callOfTest(), shown: inCall()?.capabilityAction }, () =>
-				runAuthorizedWith("Read:public", () => Promise.resolve({ shown: shownTo(), held: inCall()?.capabilityAction })),
+				runAuthorizedWith(`Read:${Access.public}`, () => Promise.resolve({ shown: shownTo(), held: inCall()?.capabilityAction })),
 			),
 		);
-		expect(seen).toEqual({ shown: ["*"], held: "Read:public" });
+		expect(seen).toEqual({ shown: ["*"], held: `Read:${Access.public}` });
 	});
 });
 
@@ -302,7 +302,7 @@ describe("the audience and the types a call reads and writes within", () => {
 		const bound = () => Promise.resolve(turnBound());
 		const opened = aTurn(Access.private);
 		expect(await inTurn(bound)).toEqual(opened);
-		expect(await inTurn(() => runStatementReadingAt(Access.public, bound)), "reading at public").toMatchObject(opened);
+		expect(await inTurn(() => runStatementReadingAt(Access.public, bound)), `reading at ${Access.public}`).toMatchObject(opened);
 		expect(await inTurn(() => runAuthorizedWith([readAction(Access.public)], () => runNested(bound))), "holding only a public read").toMatchObject(opened);
 		expect(await inTurn(() => runReadingAt(Access.public, () => runInTurn({ agent: "example:other", ask: "turn-2" }, bound))), "a turn the first one asked").toEqual({
 			...opened,

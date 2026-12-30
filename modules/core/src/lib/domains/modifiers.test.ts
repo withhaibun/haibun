@@ -8,6 +8,7 @@ import { REASON_MAX_LENGTH } from "./value-schemas.js";
 import { MODIFIER, MODIFIER_ORDER, MODIFIER_USE, modifierGroup, withModifiers } from "./modifiers.js";
 import { LinkRelations } from "./link-relations.js";
 import * as vocabularies from "./vocabularies.js";
+import { Access } from "./access-levels.js";
 
 /** The values each modifier's domain admits and refuses, as section 4.1 of the modifiers' design states its schema. */
 const VALUES: Record<keyof typeof MODIFIER, { domain: string; admits: readonly string[]; refuses: readonly string[] }> = {
@@ -21,7 +22,7 @@ const VALUES: Record<keyof typeof MODIFIER, { domain: string; admits: readonly s
 		admits: ["its key was revoked", "la clé a été révoquée, n° 4", "a".repeat(REASON_MAX_LENGTH)],
 		refuses: ["", "   ", "one line\nand another", "a\ttab", "an order a reader\u202E doesn't see", 'x" until "2099-01-01T00:00:00Z', "a".repeat(REASON_MAX_LENGTH + 1)],
 	},
-	allowing: { domain: DOMAIN_ALLOWED_ACTIONS, admits: ["Read:public", "Read:public, Note:create", '["Read:public"]'], refuses: ["", "[]"] },
+	allowing: { domain: DOMAIN_ALLOWED_ACTIONS, admits: [`Read:${Access.public}`, `Read:${Access.public}, Note:create`, `["Read:${Access.public}"]`], refuses: ["", "[]"] },
 	until: {
 		domain: DOMAIN_EXPIRY,
 		admits: ["2027-01-01T00:00:00Z", "2027-01-01T00:00:00.000Z", "2027-01-01T02:00:00+02:00"],
@@ -63,7 +64,7 @@ describe("the modifiers", () => {
 	});
 
 	it("allowing reads a list as the actions' domain reads it", () => {
-		const read = (domain: string) => domains[domain]?.schema.parse("Read:public, Note:create");
+		const read = (domain: string) => domains[domain]?.schema.parse(`Read:${Access.public}, Note:create`);
 		expect(read(DOMAIN_ALLOWED_ACTIONS)).toEqual(read(DOMAIN_ACTIONS));
 	});
 

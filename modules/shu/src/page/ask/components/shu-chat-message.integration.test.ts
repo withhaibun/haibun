@@ -12,6 +12,7 @@ import { SHU_TAG } from "../../../domains/elements.js";
 import { builtEntry, openTestPage, type TTestPage } from "../../../test/test-page.js";
 import { SHU_BASE, SHU_TOKENS } from "../../components/styles.js";
 import { chatMessageStyles } from "./shu-chat-message.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const ENTRY = "/message.js";
 const PARTS = (["chat-context", "chat-calls", "turn-held"] as const).map((part) => targetSelector(SHU_TARGETS[part]));
@@ -26,14 +27,14 @@ const RESPONSE = {
 	status: "completed",
 	context: ["the first line", "a line of what the turn sent ".repeat(20)],
 	calls: [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: NOTE_LABEL, id: "call-1" }, performer: { persistedAs: NOTE_LABEL, id: "agent" } }],
-	delegated: ["Read:private"],
+	delegated: [`Read:${Access.private}`],
 	turnKeys: [],
 	refused: [],
 	decisions: [],
 	spinnerStatus: "",
 	spinnerVisible: false,
 	spinnerSpinning: false,
-	bundle: { patterns: [], accessLevel: "private" },
+	bundle: { patterns: [], accessLevel: Access.private },
 	recordType: NOTE_LABEL,
 };
 

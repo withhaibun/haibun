@@ -41,9 +41,9 @@ describe("the call that reads every statement", () => {
 	});
 
 	it("selects the records stored at the level the view states", () => {
-		expect(readsEveryStatement({ perTypeLimit: 100, accessLevel: "public", window: undefined })).toEqual({
+		expect(readsEveryStatement({ perTypeLimit: 100, accessLevel: Access.public, window: undefined })).toEqual({
 			method: RPC_METHOD.CLUSTERED_QUADS,
-			params: { perTypeLimit: 100, selection: { accessLevel: "public" } },
+			params: { perTypeLimit: 100, selection: { accessLevel: Access.public } },
 			summary: "every statement this graph draws",
 			asks: "read",
 		});

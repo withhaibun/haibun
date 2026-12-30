@@ -280,7 +280,7 @@ describe("a plan of several steps", () => {
 
 		it("tells a public caller nothing of a private fact, whichever window it states", async () => {
 			// The window that holds the facts is read first, since each unification a caller reads is a fact that caller reads next.
-			const [during, before, own] = await shown(`reading at public, ${inWindow(DURING)}`, `reading at public, ${inWindow(BEFORE)}`, inWindow(DURING));
+			const [during, before, own] = await shown(`reading at ${Access.public}, ${inWindow(DURING)}`, `reading at ${Access.public}, ${inWindow(BEFORE)}`, inWindow(DURING));
 			const told = (read: TUnification | undefined) => [read?.goals, read?.satisfiedFacts];
 			expect(told(during)).toEqual(told(before));
 			expect(own?.satisfiedDomains, "the instance reads the fact in the same window").toContain(GOAL);

@@ -10,6 +10,7 @@ import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { dataTerm } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
 import { WEB_SERVER } from "../../tests/backgrounds/int/web-server.feature.ts";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const { feature, scenario } = withAction(new Haibun());
 
@@ -55,13 +56,13 @@ export const features: TKirejiExport = {
 		'given harbourPassword as "low tide at the north pier"',
 		'given harbourName as "the north pier"',
 		'given harbourLogin as "sign in with {harbourPassword}"',
-		'accept authority from "ranger" for "Read:private"',
+		`accept authority from "ranger" for "Read:${Access.private}"`,
 		"A text a call states is data, and a name in its braces is text, whichever step takes it. A caller can't guess at a secret by matching its guesses with a pattern that names the secret, and the refutation doesn't state the secret.",
-		`rpc call "VariablesStepper-matches" to "${RPC}" with ${matching("at {harbourName}", "at {harbourName}")} signed by "ranger" for "Read:private"`,
-		`not that rpc call "VariablesStepper-matches" to "${RPC}" with ${matching("low tide at the north pier", "{harbourPassword}")} signed by "ranger" for "Read:private"`,
+		`rpc call "VariablesStepper-matches" to "${RPC}" with ${matching("at {harbourName}", "at {harbourName}")} signed by "ranger" for "Read:${Access.private}"`,
+		`not that rpc call "VariablesStepper-matches" to "${RPC}" with ${matching("low tide at the north pier", "{harbourPassword}")} signed by "ranger" for "Read:${Access.private}"`,
 		"A comparison of the variable itself would answer the guess, so it is refused before the secret is read.",
-		`rpc call "VariablesStepper-is" to "${RPC}" with ${comparing("harbourName", "the north pier")} signed by "ranger" for "Read:private"`,
-		`given comparedRefusal as unknown whether rpc call "VariablesStepper-is" to "${RPC}" with ${comparing("harbourPassword", "low tide at the north pier")} signed by "ranger" for "Read:private"`,
+		`rpc call "VariablesStepper-is" to "${RPC}" with ${comparing("harbourName", "the north pier")} signed by "ranger" for "Read:${Access.private}"`,
+		`given comparedRefusal as unknown whether rpc call "VariablesStepper-is" to "${RPC}" with ${comparing("harbourPassword", "low tide at the north pier")} signed by "ranger" for "Read:${Access.private}"`,
 		`variable comparedRefusal.cause is "${REFUSAL_CAUSE.invalid}"`,
 		'variable comparedRefusal.field is "what"',
 		`A caller that may read the records of the steps doesn't read the secret there. The declaration of the step that sets the variable says which of its values is the secret, so the step's events and its record state the line with that value obscured.`,
@@ -69,12 +70,12 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A step that also writes a file of the host states it, and a caller without that permission is refused before the step runs" }),
 		`A screenshot is a read of the page that also writes a file, so the step requires both actions, and its definition states them. The gate checks each before the step runs, so a refused call leaves no screenshot half made, and the refusal names the action the caller lacks.`,
-		'accept authority from "ranger" for "WebPlaywright:read,Read:private"',
+		`accept authority from "ranger" for "WebPlaywright:read,Read:${Access.private}"`,
 		`rpc call "WebPlaywright-takeScreenshotOf" to "${RPC}" with ${JSON.stringify({ what: "body", where: "ranger.png" })} signed by "ranger" for "WebPlaywright:read" is refused lacking "${WRITE_FILES_ACTION}"`,
 
 		scenario({ scenario: "A call replies only to a question its own signer wrote" }),
 		`A page's call can state the question it replies to, so the record of its step is part of that question's turn. What a caller states of its call isn't proof, so the dispatch of the step reads the question and compares its author with the key that signed the call. A reply to a question another key wrote is refused, with the question as the record the caller doesn't hold and the reply as what to correct. A question the caller can't read, and one that doesn't exist, give the same refusal, so a caller doesn't learn from it which questions exist.`,
-		'accept authority from "ranger" for "TestServer:protected,ResourcesStepper:note,Read:private"',
+		`accept authority from "ranger" for "TestServer:protected,ResourcesStepper:note,Read:${Access.private}"`,
 		`given rangerAsks as rpc call "ResourcesStepper-note" to "${RPC}" with ${noteSaying("is the north gate open?")} signed by "ranger" for "ResourcesStepper:note"`,
 		'given hostAsks as note on "Domain" "string" with "is the south gate open?"',
 		`rpc call "TestServer-protectedRpcPing" to "${RPC}" in reply to "{rangerAsks.noteId}" signed by "ranger" for "TestServer:protected"`,
@@ -87,7 +88,7 @@ export const features: TKirejiExport = {
 		`The gate checks a capability the same way on every transport. The MCP endpoint is the tool interface an external agent uses. The endpoint verifies a request's proof against the whole request. That check includes the request's body. The endpoint runs each tool call in the request under the verified authority. The accepted holder holds a public read and the protected action. The steps shown to that holder for a text search include the protected tool. The gate refuses a call to that tool that doesn't present a proof. A call signed by that holder runs the tool. The gate still refuses the admin tool to that holder.`,
 		'serve mcp tools at "/mcp"',
 		'webserver is listening for "capability over mcp"',
-		'accept authority from "ranger" for "TestServer:protected,Read:public"',
+		`accept authority from "ranger" for "TestServer:protected,Read:${Access.public}"`,
 		`at least 1, whose "method" is "TestServer-protectedRpcPing", matching "TestServer-protected", mcp steps shown by "${MCP}" to "ranger"`,
 		`mcp call "TestServer-protectedRpcPing" to "${MCP}" is refused as "unproven"`,
 		`mcp call "TestServer-protectedRpcPing" to "${MCP}" signed by "ranger" for "TestServer:protected"`,

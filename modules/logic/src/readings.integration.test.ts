@@ -24,6 +24,7 @@ import { AStepper, READING, untilWithoutDuration, declareSteps, type IHasCycles,
 import { DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const STEPPERS = [Haibun, TestSteps, VariablesStepper, WayfareStepper, LogicStepper];
 
@@ -65,7 +66,7 @@ const UNKNOWN = `${FEATURE_HEADING.wayfare}: Unset\ngiven left as "no"\nwaypoint
 const naming = (proof: string): string => `${FEATURE_HEADING.wayfare}: Name\nwaypoint It holds with ${proof}\n`;
 
 /** A call the gate refuses, since its line narrows what it holds to an action other than the one the call requires. */
-const REFUSED = 'holding only "Read:public", given x as "2"';
+const REFUSED = `holding only "Read:${Access.public}", given x as "2"`;
 const LACKED = "VariablesStepper:given";
 /** A line that reads its statement as refused, and whether its feature passes. */
 const REFUSALS: [string, string, boolean][] = [
@@ -233,7 +234,7 @@ describe("the readings of the logic engine", () => {
 	});
 
 	it("types a refusal by the action its call lacked, which a claim reads in place of the refusal's text", async () => {
-		const content = `given refused as unknown whether holding only "Read:public", given x as "2"\nvariable refused.action is "VariablesStepper:given"`;
+		const content = `given refused as unknown whether holding only "Read:${Access.public}", given x as "2"\nvariable refused.action is "VariablesStepper:given"`;
 		const typed = await passWithDefaults(content, [...STEPPERS, AuthorityStepper]);
 		expect(typed.ok, JSON.stringify(typed.failure)).toBe(true);
 	});
@@ -257,7 +258,7 @@ describe("the readings of the logic engine", () => {
 	it("reads the members of a domain under what holding only holds, and refuses a read above it with the read to request", async () => {
 		const content = 'passes\nholding only "LogicStepper:every,VariablesStepper:matches", every step in steps is matches {step} with "*"';
 		const result = await failWithDefaults(content, [...STEPPERS, AuthorityStepper]);
-		expect(result.failure?.error.message).toContain(remedySaid({ do: "request", action: "Read:public" }));
+		expect(result.failure?.error.message).toContain(remedySaid({ do: "request", action: `Read:${Access.public}` }));
 	});
 
 	it("grows the step records by the same count for each quantifier whose filter selects its members, however many records the earlier quantifiers wrote", async () => {

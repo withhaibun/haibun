@@ -71,7 +71,7 @@ describe("a file read beneath a recorded step by a caller that reads public reco
 			const lines = [
 				"Feature: A file read by a caller that reads public records",
 				'webserver is listening for "unstated-level"',
-				`accept authority from "${HOLDER}" for "${ACTION},Storage:files.read,Read:public"`,
+				`accept authority from "${HOLDER}" for "${ACTION},Storage:files.read,Read:${Access.public}"`,
 				"send the call that reads the file",
 			];
 			const steppers = [

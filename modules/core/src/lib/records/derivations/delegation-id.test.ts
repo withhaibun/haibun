@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CAPABILITY_IDENTITY, CAPABILITY_LABEL, EVERY_ACTION, newProofNonce } from "../../domains/actions.js";
 import { delegationIdOf } from "./delegation-id.js";
 import { identifiedBy } from "./record-id.js";
+import { Access } from "../../domains/access-levels.js";
 
 const DELEGATION = {
 	parentCapability: "urn:zcap:root:https%3A%2F%2Fsite.test",
@@ -14,8 +15,8 @@ const NONCE = "bm9uY2Utb2YtYS1wcm9vZg";
 
 describe("a delegation's id", () => {
 	it("is the id its record's identity gives from the record a store holds of it, which states the key that signed it and its proof's nonce", () => {
-		const record = { ...DELEGATION, delegator: DELEGATOR, nonce: NONCE, allowedAction: ["Read:private"] };
-		expect(delegationIdOf({ ...DELEGATION, allowedAction: ["Read:private"] }, ["Read:private"], DELEGATOR, NONCE)).toBe(
+		const record = { ...DELEGATION, delegator: DELEGATOR, nonce: NONCE, allowedAction: [`Read:${Access.private}`] };
+		expect(delegationIdOf({ ...DELEGATION, allowedAction: [`Read:${Access.private}`] }, [`Read:${Access.private}`], DELEGATOR, NONCE)).toBe(
 			identifiedBy(CAPABILITY_LABEL, CAPABILITY_IDENTITY, record),
 		);
 		expect(delegationIdOf(DELEGATION, [EVERY_ACTION], DELEGATOR, NONCE), "a document that leaves out allowedAction is keyed by the actions its signer states").toBe(

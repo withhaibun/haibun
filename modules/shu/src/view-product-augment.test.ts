@@ -14,6 +14,7 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { contractProducts } from "@haibun/core/lib/contract.js";
 import { SHU_TAG } from "./domains/elements.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 describe("a view's product markers → parser", () => {
 	it("a markers-only product (the shape augmentViewHypermedia produces for a view-only domain) parses to open-component", () => {
@@ -43,7 +44,7 @@ describe("a view's product markers → parser", () => {
 				description: TEST_STEP,
 				paramDomains: {},
 				contract: { read: true, products: DomainKeySchema.parse(SHU_TAG.MONITOR_COLUMN) },
-				capability: ActionSchema.parse("Read:public"),
+				capability: ActionSchema.parse(`Read:${Access.public}`),
 				kaname: false,
 				fallback: false,
 				answersTheTurn: false,

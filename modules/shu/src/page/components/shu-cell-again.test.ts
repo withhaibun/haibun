@@ -38,7 +38,7 @@ const STALE = {
 		atTime: AT,
 		depth: 1,
 		generatedAtTime: AT,
-		accessLevel: "private",
+		accessLevel: Access.private,
 	}),
 };
 const control = (root: ParentNode | null | undefined, id: string) => root?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["cell-again"](id)));

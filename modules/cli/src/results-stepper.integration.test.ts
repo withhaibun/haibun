@@ -75,7 +75,7 @@ describe("a repository's test results", () => {
 			{ [PASSED]: { ...failed, present: false }, [FAILED]: failed },
 		]);
 		const { world } = await passWithDefaults(
-			`at access public, import the test results of repository "${dir}"\ngiven unification as show unification`,
+			`at access ${Access.public}, import the test results of repository "${dir}"\ngiven unification as show unification`,
 			[Haibun, VariablesStepper, WayfareStepper, LogicStepper, ResultsStepper],
 			{ options: reachingFiles({ read: [dir] }), moduleOptions: {} },
 		);

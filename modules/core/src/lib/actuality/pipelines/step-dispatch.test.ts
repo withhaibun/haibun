@@ -342,11 +342,11 @@ describe("step-dispatch", () => {
 		it("refuses a step that reads above its caller's read or above the read ceiling in force for the call", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-look"), capability: ActionSchema.parse("CapabilityStepper:look"), readsAt: Access.private };
 			const invoked = "CapabilityStepper:look";
-			expect(() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:public"], callerKind: CALLER_KIND.agent }, undefined)).toThrow(
-				lacksActionSaid("Read:private"),
+			expect(() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, `Read:${Access.public}`], callerKind: CALLER_KIND.agent }, undefined)).toThrow(
+				lacksActionSaid(`Read:${Access.private}`),
 			);
 			expect(
-				() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:private"], callerKind: CALLER_KIND.agent }, undefined),
+				() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, `Read:${Access.private}`], callerKind: CALLER_KIND.agent }, undefined),
 				"the read is bounded by what the caller holds",
 			).not.toThrow();
 			const within = (ceiling: AccessLevel) => () =>
@@ -355,7 +355,7 @@ describe("step-dispatch", () => {
 					{ capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance, readScope: { ceiling: narrowerCeiling(undefined, ceiling) } },
 					undefined,
 				);
-			expect(within(Access.public), "the read action the call lacks as it is narrowed").toThrow(lacksActionSaid("Read:private"));
+			expect(within(Access.public), "the read action the call lacks as it is narrowed").toThrow(lacksActionSaid(`Read:${Access.private}`));
 			expect(within(Access.private)).not.toThrow();
 		});
 
@@ -1178,16 +1178,16 @@ describe("step-dispatch", () => {
 			it("refuses a step that doesn't declare a capability to a caller not holding its name, and a read to a caller that doesn't hold a read", async () => {
 				const { call } = held();
 				await expect(call("readsAtCeiling", [], [0, 20, 1])).rejects.toThrow(lacksActionSaid("Held:readsAtCeiling"));
-				await expect(call("describesItself", [], [0, 20, 2]), "a read at private is refused to a caller that doesn't hold Read:private").rejects.toThrow(
-					lacksActionSaid("Read:private"),
+				await expect(call("describesItself", [], [0, 20, 2]), `a read at private is refused to a caller that doesn't hold Read:${Access.private}`).rejects.toThrow(
+					lacksActionSaid(`Read:${Access.private}`),
 				);
-				expect((await call("describesItself", ["Read:private"], [0, 20, 3])).ok, "a broader read allows it").toBe(true);
+				expect((await call("describesItself", [`Read:${Access.private}`], [0, 20, 3])).ok, "a broader read allows it").toBe(true);
 			});
 
 			it("bounds what a step reads by the broadest read its caller holds", async () => {
 				const { call } = held();
-				expect((await call("readsAtCeiling", ["Held:readsAtCeiling", "Read:public"], [0, 21, 1])).products?.at).toBe("public");
-				expect((await call("readsAtCeiling", ["Held:readsAtCeiling", "Read:opened"], [0, 21, 2])).products?.at).toBe("opened");
+				expect((await call("readsAtCeiling", ["Held:readsAtCeiling", `Read:${Access.public}`], [0, 21, 1])).products?.at).toBe("public");
+				expect((await call("readsAtCeiling", ["Held:readsAtCeiling", `Read:${Access.opened}`], [0, 21, 2])).products?.at).toBe("opened");
 				expect((await call("readsAtCeiling", RUN_AUTHORITY, [0, 21, 3])).products?.at, "actuality reads at the broadest level it holds").toBe("private");
 				expect((await runReadingAt("public", () => call("readsAtCeiling", RUN_AUTHORITY, [0, 21, 4]))).products?.at, "and never above a ceiling already in force").toBe("public");
 			});
@@ -1198,7 +1198,7 @@ describe("step-dispatch", () => {
 				expect(ceiling.ok ? ceiling.products : ceiling.errorMessage, "the step's read of its ceiling is refused").toBe(stepThrewSaid(WITHOUT_READ_REFUSAL));
 				const records = await call("readsRecords", ["Held:readsRecords"], [0, 23, 2]);
 				expect(records.ok ? records.products : records.errorMessage, "and so is its read of the store's records").toBe(stepThrewSaid(WITHOUT_READ_REFUSAL));
-				expect((await call("readsRecords", ["Held:readsRecords", "Read:public"], [0, 23, 3])).ok, "a caller that holds a read reads").toBe(true);
+				expect((await call("readsRecords", ["Held:readsRecords", `Read:${Access.public}`], [0, 23, 3])).ok, "a caller that holds a read reads").toBe(true);
 			});
 
 			it("writes a record for a caller that holds only the write's action, at the level its type declares, and returns only the written record's id", async () => {

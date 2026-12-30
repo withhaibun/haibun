@@ -27,6 +27,7 @@ import { actualityClock } from "../actuality/root.js";
 import { TEST_STEP } from "../test/test-step.js";
 import { declareSteps } from "../steps/domains/stepper.js";
 import { declareDomain } from "../domains/declared-at.js";
+import { Access } from "../domains/access-levels.js";
 
 const ECHOED_LABEL = "test-echoed-label";
 /** Two domains whose union a parameter takes. */
@@ -240,9 +241,9 @@ describe("RemoteStepperProxy", () => {
 			expect((await tool.handler(buildFeatureStepForTransport(tool, input, [0, 1]), world)).ok).toBe(true);
 		}
 		expect(presented.get("EchoStepper-protectedPing")).toBe('fake action="EchoStepper:admin"');
-		expect(presented.get("EchoStepper-echo"), "a step that changes nothing is a read").toBe('fake action="Read:public"');
+		expect(presented.get("EchoStepper-echo"), "a step that changes nothing is a read").toBe(`fake action="Read:${Access.public}"`);
 		expect(presented.get("EchoStepper-acts")).toBe('fake action="EchoStepper:acts"');
-		expect(presented.get("Haibun-showStepDefinitions"), "the host shows the steps the proxy holds there").toBe('fake action="Read:public"');
+		expect(presented.get("Haibun-showStepDefinitions"), "the host shows the steps the proxy holds there").toBe(`fake action="Read:${Access.public}"`);
 		expect(presented.get(ACTION_BEGIN), "and the handshake doesn't require an action").toBeUndefined();
 	});
 });

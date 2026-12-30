@@ -13,11 +13,11 @@ const reading = <T>(level: AccessLevel, audience: string | undefined, within: ()
 describe.each(Object.values(OPENS_AT))("the %s a report opens at", (kind) => {
 	const opening = new ReportOpening();
 	const said: [string, AccessLevel, string | undefined][] = [
-		["public", Access.public, undefined],
+		[Access.public, Access.public, undefined],
 		["millers", Access.private, MILLERS],
 		["bakers' first", Access.private, BAKERS],
 		["bakers", Access.private, BAKERS],
-		["opened", Access.opened, undefined],
+		[Access.opened, Access.opened, undefined],
 	];
 	for (const [value, level, audience] of said) reading(level, audience, () => opening.state(kind, value, level));
 

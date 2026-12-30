@@ -182,7 +182,12 @@ describe("a clustered read of the records a caller names", () => {
 	it("samples the named records of a type in this store's own layer, and counts the type's every record", async () => {
 		const store = storeDeclaring({ Step: {} });
 		await Promise.all(["s0", "s1", "s2"].map((id) => store.merge({ "@type": "Step", id, name: id, accessLevel: Access.private })));
-		const { quads, clusters } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "whole", only: { Step: { expression: "Step", ids: ["s1"] } } });
+		const { quads, clusters } = await store.getClusteredQuads({
+			perTypeLimit: 10,
+			accessLevel: Access.private,
+			records: "whole",
+			only: { Step: { expression: "Step", ids: ["s1"] } },
+		});
 		expect(new Set(quads.map((q) => q.subject))).toEqual(new Set(["s1"]));
 		expect(clusters.find((c) => c.type === "Step")).toMatchObject({ sampledSubjects: ["s1"], totalCount: 3, omittedCount: 2 });
 	});
@@ -207,7 +212,7 @@ describe("federated clustered reads (reads-first federation)", () => {
 			getClusteredQuads: () => Promise.resolve({ quads: Array.from({ length: 300_000 }, (_, i) => quad(i)), clusters: [], site: "did:site:big" }),
 		};
 		store.federate(large);
-		const { quads } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "whole" });
+		const { quads } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "whole" });
 		expect(quads).toHaveLength(300_000);
 	});
 
@@ -215,7 +220,7 @@ describe("federated clustered reads (reads-first federation)", () => {
 		const store = storeDeclaring({ Step: { relations: { isPartOf: ["Step"], seenBy: ["Step", "Other"] } } });
 		await Promise.all([store.merge({ "@type": "Step", id: "s0", accessLevel: Access.private }), store.merge({ "@type": "Other", id: "o0", accessLevel: Access.private })]);
 		await store.merge({ "@type": "Step", id: "s1", isPartOf: referenceTo("Step", "s0"), seenBy: referenceTo("Other", "o0"), name: "one", accessLevel: Access.private });
-		const { quads } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "whole" });
+		const { quads } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "whole" });
 		expect(Object.fromEntries(quads.map((q) => [q.predicate, q.objectType]))).toMatchObject({ isPartOf: "Step", seenBy: "Other", name: undefined });
 		await expect(store.merge({ "@type": "Step", id: "s2", seenBy: referenceTo("Elsewhere", "o0"), accessLevel: Access.private })).rejects.toThrow(
 			referenceNotTypedRefusal("Step", "seenBy", ["Step", "Other"], "Elsewhere:o0"),
@@ -226,7 +231,7 @@ describe("federated clustered reads (reads-first federation)", () => {
 		const store = new QuadStore(newStoreChain());
 		await store.merge({ "@type": "Document", "@id": "local-1", name: "local-1", accessLevel: Access.private });
 		store.federate(peer("did:site:remote.1", "Document", "remote-1"));
-		const result = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "whole" });
+		const result = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "whole" });
 		const document = result.clusters.find((c) => c.type === "Document");
 		expect([...(document?.sampledSubjects ?? [])].sort()).toEqual(["local-1", "remote-1"]);
 		expect(document?.sites).toEqual({ "remote-1": "did:site:remote.1" });
@@ -243,7 +248,7 @@ describe("federated clustered reads (reads-first federation)", () => {
 		const store = new QuadStore(newStoreChain());
 		await store.merge({ "@type": "Document", "@id": "local-1", name: "local-1", accessLevel: Access.private });
 		store.federate(peer("did:site:remote.1", "Document", "remote-1"));
-		const own = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "whole", scope: "own" });
+		const own = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "whole", scope: "own" });
 		expect(own.clusters.find((c) => c.type === "Document")?.sampledSubjects).toEqual(["local-1"]);
 	});
 
@@ -258,10 +263,10 @@ describe("federated clustered reads (reads-first federation)", () => {
 		const source = peer("did:site:remote.1", "Document", "remote-1");
 		store.federate(source);
 		const next = new QuadStore(store.storeChain());
-		const seen = await next.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "whole" });
+		const seen = await next.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "whole" });
 		expect(seen.clusters.find((c) => c.type === "Document")?.sampledSubjects).toEqual(["remote-1"]);
 		store.unfederate(source);
-		const after = await next.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "whole" });
+		const after = await next.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "whole" });
 		expect(after.clusters.find((c) => c.type === "Document")).toBeUndefined();
 	});
 });

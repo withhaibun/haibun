@@ -39,6 +39,7 @@ import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const cycles = (wss: WebServerStepper): IStepperCycles => ({
 	getConcerns: () => ({
@@ -124,7 +125,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		},
 		ALLOW_WITHOUT_DELEGATION: {
 			base: OPTION_CATEGORY.run,
-			desc: "Actions every caller may take without a delegation, separated by commas, in addition to what the caller's delegation allows. For example, Read:public makes a site anyone may read. When unset, a caller may take only the actions its proof allows, and a caller that proves no key may call only steps that require no action",
+			desc: `Actions every caller may take without a delegation, separated by commas, in addition to what the caller's delegation allows. For example, Read:${Access.public} makes a site anyone may read. When unset, a caller may take only the actions its proof allows, and a caller that proves no key may call only steps that require no action`,
 			parse: (input: string) => (actionList(input).length > 0 ? { result: input } : { parseError: "ALLOW_WITHOUT_DELEGATION: name at least one action, comma-separated" }),
 		},
 		RPC: {

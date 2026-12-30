@@ -44,7 +44,7 @@ const INVALIDATION = InvalidationSchema.parse({
 	atTime: AT,
 	depth: 1,
 	generatedAtTime: AT,
-	accessLevel: "private",
+	accessLevel: Access.private,
 });
 
 /** The correction a person holds over the Person p1's claim. */

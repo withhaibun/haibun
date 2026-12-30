@@ -21,6 +21,7 @@ import { INITIAL_SUBJECT } from "../machines/current-subject.js";
 import { CHAT_VIEW_PARAM, SHU_TAG } from "../../domains/elements.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const SESSION = question("0.1.1");
 const arrivedIn = (history: ShuActivityHistory) => history.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["chat-arrived"]));
@@ -58,7 +59,7 @@ const showsBranchOf = (turn: string) =>
 	dispatchSubjectEvent({
 		type: "activate",
 		scope: SCOPE.actionsBar,
-		entry: { record: { label: NOTE_LABEL, id: answer(turn) }, turn: question(turn), bundle: { patterns: [], accessLevel: "private" } },
+		entry: { record: { label: NOTE_LABEL, id: answer(turn) }, turn: question(turn), bundle: { patterns: [], accessLevel: Access.private } },
 	});
 
 /** The record of each question `history` shows, in order. */

@@ -40,12 +40,13 @@ import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { assertTable, pickWith, runSequences, staying as stayingOn } from "@haibun/core/lib/test/machine-table.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /** The session's first turn. Its question record names the session. */
 const FIRST = "0.1.1";
 const SESSION = question(FIRST);
 const EMAIL = anIndividual("Email", "a@test.com");
-const LEVEL = "private";
+const LEVEL = Access.private;
 /** The records actuality writes for the page's turn. Actuality writes the question record first and the response record second. */
 const QUESTION: TRecord = { id: question("0.1.2"), label: NOTE_LABEL };
 const ANSWER: TRecord = { id: answer("0.1.2"), label: NOTE_LABEL };
@@ -54,7 +55,7 @@ const ANSWER: TRecord = { id: answer("0.1.2"), label: NOTE_LABEL };
 const readBack = (turn: string, inReplyTo?: string): TSessionTurn => aReadBack(turn, inReplyTo, [EMAIL]);
 
 /** The actions the page delegates to its turn, and a refused call whose action the delegation doesn't hold. */
-const DELEGATED = [ActionSchema.parse("Read:private"), ActionSchema.parse("Example:ask")];
+const DELEGATED = [ActionSchema.parse(`Read:${Access.private}`), ActionSchema.parse("Example:ask")];
 const REFUSED: TRefusedCall = { step: stepMethodName("Example", "act"), action: ActionSchema.parse("Example:act"), args: { target: "a" } };
 const REQUEST: TStepRequest = { step: REFUSED.step, actions: [REFUSED.action], reason: "to act" };
 /** A call the page's turn made and the record that call wrote. */

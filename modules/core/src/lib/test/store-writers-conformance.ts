@@ -492,7 +492,7 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 
 		describe("into a record that its caller doesn't read", () => {
 			/** A caller that writes private records and reads public ones alone. */
-			const WRITER = callerAt({ held: [readAction(Access.public), "Write:private"], principal: MAKER_DID });
+			const WRITER = callerAt({ held: [readAction(Access.public), `Write:${Access.private}`], principal: MAKER_DID });
 			const unheld = (label: string) => ({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: label } } });
 			const held = (label: string, stated: Record<string, unknown>): TNode => ({ [NODE_KEY.type]: label, generatedAtTime: AT, ...CLOSED, ...stated }) as TNode;
 			const answerOf = (write: () => Promise<unknown>) =>

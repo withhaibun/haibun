@@ -297,7 +297,7 @@ describe("a direct run's records", { timeout: 30_000 }, () => {
 			description = "Keeps the events of a run, and refuses a line.";
 			cycles = { startFeature: () => void this.getWorld().eventLogger.subscribe((event: unknown) => events.push(JSON.stringify(event))) };
 			steps = declareSteps({
-				refuses: { gwta: "refuses", description: "Refuses with a text that states the settings.", capability: "Read:public", action: () => actionNotOK(stated) },
+				refuses: { gwta: "refuses", description: "Refuses with a text that states the settings.", capability: `Read:${Access.public}`, action: () => actionNotOK(stated) },
 			});
 		}
 		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);

@@ -5,6 +5,7 @@ import { STORED_TYPE_PROP } from "../../domains/elements.js";
 import { extractBodyLiterals, extractFieldEntries, idOf, isVisibleKey, recordOf } from "./record-controller.js";
 import { NO_RECORD_ID_REFUSAL } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { isReferenceEdge, SPA_PROPS } from "../derivations/record-fields.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /** A type whose id and title field names don't match another type's fields. Only its declaration resolves them. */
 const CONCEPT = { type: "Concept", idField: "conceptId", titleField: "title" } as const;
@@ -130,7 +131,7 @@ describe("extractFieldEntries", () => {
 		to: ["dev@example.com"],
 		folder: "INBOX",
 		account: "work",
-		accessLevel: "private",
+		accessLevel: Access.private,
 		seqPath: "0.1.2.26.1",
 		hasBody: [{ "@id": recordIri("Body", "body-abc-default-text-plain"), "@type": "Body", id: "body-abc-default-text-plain", content: "moocoo", mediaType: "text/plain" }],
 	};
@@ -193,7 +194,7 @@ describe("extractBodyLiterals", () => {
 	});
 
 	it("excludes ordinary fields, summary/governance rels, and linked hasBody arrays", () => {
-		const email = { subject: "hi", accessLevel: "private", hasBody: [{ id: "b", content: "c", mediaType: "text/plain" }] };
+		const email = { subject: "hi", accessLevel: Access.private, hasBody: [{ id: "b", content: "c", mediaType: "text/plain" }] };
 		expect(extractBodyLiterals(email, "Email")).toEqual({});
 	});
 

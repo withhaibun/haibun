@@ -15,6 +15,7 @@ import { pickWith, runSequences } from "@haibun/core/lib/test/machine-table.js";
 import { INITIAL_SUBJECT, SUBJECT_EVENTS, transition, type TSubjectEvent, type TSubjectState } from "./current-subject.js";
 import { SCOPE, entryOf, type TEntry } from "../domains/current-subject.js";
 import { activeEntry, activeScope, currentSubject, scopeEntry } from "../derivations/current-subject.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const EMAIL = entryOf([anIndividual("Email", "a@test.com")], "private");
 const OTHER = entryOf([anIndividual("Email", "b@test.com")], "private");
@@ -35,7 +36,7 @@ const stampOf = (state: TSubjectState, scope: string): number => {
 
 describe("an entry for a pane's patterns", () => {
 	it("names the record the first pattern names, and carries the patterns as its bundle", () => {
-		expect(EMAIL).toEqual({ record: { id: "a@test.com", label: "Email" }, bundle: { patterns: [anIndividual("Email", "a@test.com")], accessLevel: "private" } });
+		expect(EMAIL).toEqual({ record: { id: "a@test.com", label: "Email" }, bundle: { patterns: [anIndividual("Email", "a@test.com")], accessLevel: Access.private } });
 	});
 
 	it("doesn't name a record for a type, and still bundles it", () => {

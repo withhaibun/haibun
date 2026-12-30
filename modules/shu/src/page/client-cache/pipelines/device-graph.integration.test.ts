@@ -51,8 +51,8 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 	});
 
 	it("samples the records stored at exactly the level a read states, and at `all` the records of every level", async () => {
-		await store.merge({ "@type": "Email", "@id": recordIri("Email", "p"), accessLevel: "private", folder: "INBOX" });
-		await store.merge({ "@type": "Email", "@id": recordIri("Email", "o"), accessLevel: "public", folder: "INBOX" });
+		await store.merge({ "@type": "Email", "@id": recordIri("Email", "p"), accessLevel: Access.private, folder: "INBOX" });
+		await store.merge({ "@type": "Email", "@id": recordIri("Email", "o"), accessLevel: Access.public, folder: "INBOX" });
 		const sampled = async (accessLevel: AccessQueryLevel) =>
 			[...new Set((await store.getClusteredQuads({ ...access, types: ["Email"], accessLevel })).quads.map((q) => q.subject))].sort();
 		expect(await sampled(AccessQuery.public)).toEqual(["a", "b", "o"]);

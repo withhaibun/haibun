@@ -213,13 +213,13 @@ describe("a server that does not respond", () => {
 
 	it("states what the page was doing ahead of actuality's refusal, and keeps the refusal's remedy", async () => {
 		const fetchWas = globalThis.fetch;
-		const remedy = { do: "request", action: "Read:private" } as const;
+		const remedy = { do: "request", action: `Read:${Access.private}` } as const;
 		try {
-			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: `${SHOW_STEPS_METHOD}: capability Read:private required`, remedy, verdict: VERDICT.refuted }, 403));
+			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: `${SHOW_STEPS_METHOD}: capability Read:${Access.private} required`, remedy, verdict: VERDICT.refuted }, 403));
 			const refused = await installServedConduit("", requirementsOfCall, heldOwnRootActions)
 				.follow(reads(SHOW_STEPS_METHOD), "read Note:n1", z.unknown())
 				.catch((err: unknown) => refusalCarried(err));
-			expect(refused).toMatchObject({ error: `read Note:n1: ${SHOW_STEPS_METHOD}: capability Read:private required`, remedy });
+			expect(refused).toMatchObject({ error: `read Note:n1: ${SHOW_STEPS_METHOD}: capability Read:${Access.private} required`, remedy });
 		} finally {
 			globalThis.fetch = fetchWas;
 		}

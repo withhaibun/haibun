@@ -739,11 +739,11 @@ describe("the ask and the active record", () => {
 	it("is sent at the level at which the address reads, narrowed since the record was activated, and its notes activate at that level", async () => {
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
-		navigate({ access: "public" }, { history: HISTORY.replace });
+		navigate({ access: Access.public }, { history: HISTORY.replace });
 		const { pane } = await aPage();
 		await submit(pane, "what does this say");
-		expect(sent.at(-1)).toMatchObject({ patterns: EMAIL.bundle.patterns, readingAt: "public" });
-		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.bundle).toEqual({ patterns: EMAIL.bundle.patterns, accessLevel: "public" });
+		expect(sent.at(-1)).toMatchObject({ patterns: EMAIL.bundle.patterns, readingAt: Access.public });
+		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.bundle).toEqual({ patterns: EMAIL.bundle.patterns, accessLevel: Access.public });
 	});
 
 	it("replies to the bar's turn and carries its bundle, with the active pane's view data, so a selected earlier message branches there", async () => {

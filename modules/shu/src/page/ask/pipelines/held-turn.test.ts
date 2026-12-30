@@ -3,6 +3,7 @@ import type { TTurnKey } from "@haibun/core/lib/conversation/domains/conversatio
 import type { THeldTurnHolder } from "../ports.js";
 import { heldTurnDelegation, type THeldTurnPorts } from "./held-turn.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const SPAN_MS = 10_000;
 
@@ -13,7 +14,7 @@ function aPage(at: { now: number }, allowed: { actions: string[] }) {
 	const ports: THeldTurnPorts = {
 		method: stepMethodName("AskingStepper", "openTurn"),
 		now: () => at.now,
-		wantedFor: (turnActions) => ["Read:private", ...turnActions, ...allowed.actions],
+		wantedFor: (turnActions) => [`Read:${Access.private}`, ...turnActions, ...allowed.actions],
 		open: () => {
 			const key = { controller: `did:key:z${opened.length}`, expires: new Date(at.now + SPAN_MS).toISOString(), actions: ["LlmStepper:ask"] };
 			opened.push(key);

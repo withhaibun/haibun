@@ -68,7 +68,7 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 			as("did:example:other", async () =>
 				store.update({ accessLevel: Access.opened, "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: at }, await store.versionOf(removal)),
 			);
-		await expect(recallAt('yesterday", "accessLevel": "public')).rejects.toThrow();
+		await expect(recallAt(`yesterday", "accessLevel": "${Access.public}`)).rejects.toThrow();
 		await recallAt(AT);
 		expect(await recordOf(store, TAGGING_LABEL, tagged, AccessQuery.all)).toMatchObject({ invalidatedAtTime: AT });
 	});

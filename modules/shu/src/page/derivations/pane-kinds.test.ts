@@ -22,6 +22,7 @@ import {
 } from "./pane-kinds.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import type { TPageRefusal } from "../domains/refusal.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /** The refusal a test context states of an entry, by why it opens no pane. */
 const refusedFor = (error: string): TPageRefusal => ({ error });
@@ -42,7 +43,7 @@ const ADDRESSED: DesiredPane[] = [
 	{ paneType: "entity", persistedAs: "SeqPath", id: "1790000000000-1.0.1.2" },
 	{ paneType: "step", method: stepMethodName("GraphStepper", "graphQuery") },
 	{ paneType: "path", plan: "TestCase:urn:feature:a config.json#features/a~2.ts" },
-	{ paneType: "action", action: ActionSchema.parse("Read:public") },
+	{ paneType: "action", action: ActionSchema.parse(`Read:${Access.public}`) },
 	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts" },
 	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts", line: 12 },
 	{ paneType: "refused", entry: "e:m-1", refusal: refusedFor(addressWithoutTypeRefusal("m-1")) },

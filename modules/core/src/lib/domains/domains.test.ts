@@ -342,10 +342,10 @@ describe("the read declarations of a world's domains", () => {
 describe("a list a caller gives", () => {
 	it("is an array, its JSON text or text separated by commas, and is refused where it doesn't name an action", () => {
 		const { schema } = registeredDomain(getDefaultWorld().domains, DOMAIN_ACTIONS, "the test");
-		const READ_AND_RUN = ["Read:private", "Instance:run"];
+		const READ_AND_RUN = [`Read:${Access.private}`, "Instance:run"];
 		expect(schema.parse(READ_AND_RUN)).toEqual(READ_AND_RUN);
 		expect(schema.parse(JSON.stringify(READ_AND_RUN))).toEqual(READ_AND_RUN);
-		expect(schema.parse(" Read:private, Instance:run ")).toEqual(READ_AND_RUN);
+		expect(schema.parse(` Read:${Access.private}, Instance:run `)).toEqual(READ_AND_RUN);
 		expect(schema.safeParse(" , ").success, "text that doesn't name an action").toBe(false);
 		expect(schema.safeParse("[not json").success, "text opening as JSON that isn't JSON").toBe(false);
 	});

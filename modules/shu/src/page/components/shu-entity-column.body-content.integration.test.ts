@@ -216,7 +216,7 @@ describe("annotations presented with the record", () => {
 	});
 	it("shows the access a refused Get annotations requires, with a request for it as its remedy, and keeps the notes it shows", async () => {
 		const method = stepMethodName("AnnotationStepper", "getAnnotations");
-		const action = "Read:private";
+		const action = `Read:${Access.private}`;
 		const listed = stepsShown([
 			{
 				method,

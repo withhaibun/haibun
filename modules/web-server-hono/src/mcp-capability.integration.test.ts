@@ -373,10 +373,10 @@ verify protected mcp tool signed by "agent" on port ${port} is refused when its 
 			content: `
 serve mcp tools at "/mcp"
 webserver is listening for "mcp read ceiling"
-accept authority from "reader" for "Read:public"
-accept authority from "owner" for "Read:private"
-verify mcp read signed by "reader" for "Read:public" on port ${port} reads at "public"
-verify mcp read signed by "owner" for "Read:private" on port ${port} reads at "private"
+accept authority from "reader" for "Read:${Access.public}"
+accept authority from "owner" for "Read:${Access.private}"
+verify mcp read signed by "reader" for "Read:${Access.public}" on port ${port} reads at "public"
+verify mcp read signed by "owner" for "Read:${Access.private}" on port ${port} reads at "private"
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, mcpOptions(port));

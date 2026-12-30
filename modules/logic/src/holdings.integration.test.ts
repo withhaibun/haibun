@@ -382,7 +382,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 	it("states a record stale to a caller that reads the record now, whatever level its invalidation was written at", async () => {
 		const [read, own] = await productsOf<THoldings>(
 			["keep what is held", "flag 2 errands twice each, the last of them private since"],
-			["reading at public, show holdings", "show holdings"],
+			[`reading at ${Access.public}, show holdings`, "show holdings"],
 		);
 		expect(recordsOf(read, UNSETTLED)).toEqual([`${LABEL.errand}:flagged0`]);
 		expect(recordsOf(own, UNSETTLED).sort()).toEqual([`${LABEL.errand}:flagged0`, `${LABEL.errand}:flagged1`, `${LABEL.errand}:lost`]);
@@ -427,7 +427,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 	});
 
 	it("tells a public caller nothing of a private record, in a category, a count or a domain reached", async () => {
-		const [read, own] = await shown("reading at public, show holdings", "show holdings");
+		const [read, own] = await shown(`reading at ${Access.public}, show holdings`, "show holdings");
 		expect(read?.level).toBe(Access.public);
 		expect(category(read, HOLDING.credential)).toEqual({ category: HOLDING.credential, total: 0, saturated: false, held: [] });
 		expect(recordsOf(own, HOLDING.credential)).toEqual([`${LABEL.badge}:b1`]);
@@ -436,13 +436,13 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 	});
 
 	it("tells a public caller nothing of a private record in a goal's plan, which states the record it starts from to its reader", async () => {
-		const [read, own] = await productsOf<TUnification>(["keep what is held"], ["reading at public, show unification", "show unification"]);
+		const [read, own] = await productsOf<TUnification>(["keep what is held"], [`reading at ${Access.public}, show unification`, "show unification"]);
 		const statesBadge = (unification: TUnification | undefined) => JSON.stringify(unification?.goals).includes('"b1"');
 		expect([statesBadge(read), statesBadge(own)]).toEqual([false, true]);
 	});
 
 	it("gives a caller that doesn't read every record one answer whether a record it can't read is held or not", async () => {
-		const LINE = "reading at public, show holdings";
+		const LINE = `reading at ${Access.public}, show holdings`;
 		const [absent] = await productsOf<THoldings>(["keep what is held"], [LINE]);
 		const [hidden] = await productsOf<THoldings>(["keep what is held", "keep the errand that another names, for its owner alone"], [LINE]);
 		const told = (read: THoldings | undefined) => [read?.categories.filter((one) => one.category !== HOLDING.fact), read?.reachable, read?.lacking];

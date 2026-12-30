@@ -22,6 +22,7 @@ import GraphSourceStepper from "./graph-source-stepper.js";
 import ShuStepper from "./shu-stepper.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /**
  * Tests live federation over real RPC, as web-server-hono's rpc-dispatch.integration.test.ts does. One case's world serves the
@@ -91,7 +92,7 @@ capture the federated clustered read
 		const world = servingWorld(port);
 		const feature = {
 			path: "/features/federate-held-name.feature",
-			content: `webserver is listening for "federate-held"\npresent authority as "reader"\naccept authority from "reader" for "Authority:name,Read:private,Write:public"\nfederate graph reads from "http://localhost:${port}"\n`,
+			content: `webserver is listening for "federate-held"\npresent authority as "reader"\naccept authority from "reader" for "Authority:name,Read:${Access.private},Write:${Access.public}"\nfederate graph reads from "http://localhost:${port}"\n`,
 		};
 		const result = await testWithWorld(world, [feature], STEPPERS);
 		expect(result.ok).toBe(false);

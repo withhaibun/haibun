@@ -109,7 +109,7 @@ const UNJUDGED: Record<string, string> = {
 	"a comparison with a value the variable's domain refuses": 'variable numbers.length is "many"',
 	"a list a quantifier doesn't find": "every m in numbres is variable m is 1",
 	"a context that doesn't open": 'holding capability {"id": "a"} over "https://a.example/", variable who is "there"',
-	"a permission its caller doesn't hold": 'holding only "Read:public", the drawer is empty',
+	"a permission its caller doesn't hold": `holding only "Read:${Access.public}", the drawer is empty`,
 	"a step that throws": "stops short",
 	"a statement about a record that isn't held": `the ${SHARED_GRAPH} "whoo" is late`,
 	"an ensure of a line that isn't a waypoint": `ensure ${HOLDS}`,

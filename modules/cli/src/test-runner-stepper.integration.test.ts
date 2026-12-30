@@ -500,7 +500,10 @@ describe("examining a finished test run", () => {
 		it("parses name=value pairs, JSON, and a bare value for a step that takes one parameter", () => {
 			const text = { type: "string" };
 			expect(askParams("domain=note"), "the form a model writes").toEqual({ domain: "note" });
-			expect(askParams("perTypeLimit=300, accessLevel=private"), "several pairs with each value parsed to its type").toEqual({ perTypeLimit: 300, accessLevel: "private" });
+			expect(askParams(`perTypeLimit=300, accessLevel=${Access.private}`), "several pairs with each value parsed to its type").toEqual({
+				perTypeLimit: 300,
+				accessLevel: Access.private,
+			});
 			expect(askParams('{"domain": "note"}'), "JSON from a caller that can write it").toEqual({ domain: "note" });
 			expect(askParams("note", { domain: text }), "a bare value where the step takes one parameter").toEqual({ domain: "note" });
 			expect(askParams("note", { domain: text, sort: text }), "a bare value isn't accepted where the step takes more than one parameter").toEqual({});

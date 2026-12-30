@@ -6,13 +6,14 @@ import { EFFECT_MS } from "../domains/effects.js";
 import { beforeAll, expect, test } from "vitest";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const [LETTER, REPLY, PERSON] = ["letter", "reply", "person"];
 const PERSON_TYPE = "Person";
 const QUADS: TQuadFed[] = [
 	...quadsNamed([LETTER, REPLY]),
 	...quadsNamed([PERSON]).map((quad): TQuadFed => ({ ...quad, namedGraph: PERSON_TYPE })),
-	{ subject: REPLY, namedGraph: "Email", predicate: "inReplyTo", object: LETTER, objectType: "Email", timestamp: 0, accessLevel: "private" },
+	{ subject: REPLY, namedGraph: "Email", predicate: "inReplyTo", object: LETTER, objectType: "Email", timestamp: 0, accessLevel: Access.private },
 ];
 /** How long the light is watched: past the wait of a repaint and the glide of a layout. */
 const WATCHED_MS = 2500;

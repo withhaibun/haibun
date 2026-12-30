@@ -71,7 +71,7 @@ describe("what a step requires", () => {
 	});
 
 	it("is a read at the level a read states", () => {
-		expect(requiredAction("Pool", "hours", { contract: {}, readsAt: Access.private })).toBe("Read:private");
+		expect(requiredAction("Pool", "hours", { contract: {}, readsAt: Access.private })).toBe(`Read:${Access.private}`);
 	});
 
 	it("refuses a read that states neither a level of what it reads nor an action of its own, so no level is taken in its place", () => {
@@ -165,7 +165,7 @@ describe("whether a step is a read", () => {
 	it("leaves a record of a ViewAction, which stays a read that a caller holding a read calls, as its descriptor states", () => {
 		const opened = { capability: READS_NOTHING_ITSELF, contract: { actionType: OUTSIDE_ACTION.view, products: "pool-view" } } as const;
 		expect([isRead(opened), isSafe(opened), leavesRecord(opened), outlivesFeature(opened)]).toEqual([true, true, true, false]);
-		expect(requiredAction("Pool", "showPool", opened), "the least read, as an unrecorded view's").toBe("Read:public");
+		expect(requiredAction("Pool", "showPool", opened), "the least read, as an unrecorded view's").toBe(`Read:${Access.public}`);
 		expect(leavesRecord({ contract: { read: true, actionType: OUTSIDE_ACTION.view } }), "the descriptor a page and an RPC caller read").toBe(true);
 	});
 
@@ -197,17 +197,17 @@ describe("whether a step is a read", () => {
 
 describe("whether a caller may call a step", () => {
 	it("is whether what it holds allows the action the step requires", () => {
-		expect(mayCall(["Read:private"], { capability: ActionSchema.parse("Read:public") })).toBe(true);
+		expect(mayCall([`Read:${Access.private}`], { capability: ActionSchema.parse(`Read:${Access.public}`) })).toBe(true);
 		expect(mayCall(["Pool:enter"], { capability: ActionSchema.parse("Pool:drain") })).toBe(false);
-		expect(mayCall(undefined, { capability: ActionSchema.parse("Read:public") }), "and not holding an action doesn't allow a call").toBe(false);
+		expect(mayCall(undefined, { capability: ActionSchema.parse(`Read:${Access.public}`) }), "and not holding an action doesn't allow a call").toBe(false);
 	});
 
 	it("names the action it lacks: the step's required action, or else a read at the step's level", () => {
 		const readsThePage = { capability: ActionSchema.parse("Pool:look"), readsAt: Access.private };
-		expect(lackedAction(["Read:public"], readsThePage)).toBe("Pool:look");
-		expect(lackedAction(["Pool:look", "Read:public"], readsThePage)).toBe(readAction(Access.private));
-		expect(lackedAction(["Pool:look", "Read:private"], readsThePage)).toBeUndefined();
-		expect(mayCall(["Pool:look", "Read:public"], readsThePage)).toBe(false);
+		expect(lackedAction([`Read:${Access.public}`], readsThePage)).toBe("Pool:look");
+		expect(lackedAction(["Pool:look", `Read:${Access.public}`], readsThePage)).toBe(readAction(Access.private));
+		expect(lackedAction(["Pool:look", `Read:${Access.private}`], readsThePage)).toBeUndefined();
+		expect(mayCall(["Pool:look", `Read:${Access.public}`], readsThePage)).toBe(false);
 	});
 });
 
@@ -239,7 +239,7 @@ describe("what an action held allows", () => {
 		// @ts-expect-error indirect TReadAction binding is rejected by capabilityAllows
 		void capabilityAllows(["*"], indirectRead);
 		// @ts-expect-error literal Read:... action is rejected by capabilityAllows
-		void capabilityAllows(["*"], "Read:public");
+		void capabilityAllows(["*"], `Read:${Access.public}`);
 	});
 });
 
@@ -261,13 +261,13 @@ describe("the action a delegation lets its holder invoke for a call", () => {
 	const delegation = {
 		parentCapability: `${ZCAP_ROOT_PREFIX}pool`,
 		invocationTarget: "https://pool.example",
-		allowedAction: ["Pool:*", "Read:private"],
+		allowedAction: ["Pool:*", `Read:${Access.private}`],
 		expires: "2099-01-01T00:00:00Z",
 	};
 
 	it("is an action it lists that allows the call's required action, since a delegation is matched on the actions it names", () => {
 		expect(actionUnder(delegation, "Pool:enter", "https://pool.example/rpc/Pool-enter", NOW)).toBe("Pool:*");
-		expect(actionUnder(delegation, "Read:public", "https://pool.example/rpc/Pool-hours", NOW)).toBe("Read:private");
+		expect(actionUnder(delegation, `Read:${Access.public}`, "https://pool.example/rpc/Pool-hours", NOW)).toBe(`Read:${Access.private}`);
 		expect(actionUnder(delegation, "Gym:enter", "https://pool.example/rpc/Gym-enter", NOW), "and undefined where it doesn't list an action that allows it").toBeUndefined();
 	});
 

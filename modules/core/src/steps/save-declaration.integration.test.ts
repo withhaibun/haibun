@@ -339,7 +339,7 @@ describe("the bound of a saved waypoint's lines", () => {
 		const reached: [string, string][] = [
 			["by its outcome", NOTED],
 			["by the step that runs one", `run the saved waypoint "${NOTED}"`],
-			["within a statement", `reading at private, ${NOTED}`],
+			["within a statement", `reading at ${Access.private}, ${NOTED}`],
 			["within another saved waypoint", "Note through another"],
 		];
 		for (const [how, line] of reached) {
@@ -385,7 +385,7 @@ describe("the bound of a saved waypoint's lines", () => {
 	});
 
 	it("reads no more widely than the call that saved the lines", async () => {
-		const [call] = await notedBy(`reading at public, ${savesNote}\n${later(NOTED)}\n`);
+		const [call] = await notedBy(`reading at ${Access.public}, ${savesNote}\n${later(NOTED)}\n`);
 		expect([...(call?.held ?? [])].filter((action) => action.startsWith("Read:"))).toEqual([READS_PUBLIC]);
 	});
 
@@ -407,8 +407,8 @@ describe("the bound of a saved waypoint's lines", () => {
 	});
 
 	it("refuses the save of a proof that reads above its writer's reads, so none is registered as a standing query that reads there", async () => {
-		const refused = await failWithDefaults(`reading at public, ${saving([`waypoint ${OUTCOME} with variable knocks is "2"`])}\n`, STEPPERS);
-		expect(stepOf(refused, "reading at public")).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: readAction(Access.private) } });
+		const refused = await failWithDefaults(`reading at ${Access.public}, ${saving([`waypoint ${OUTCOME} with variable knocks is "2"`])}\n`, STEPPERS);
+		expect(stepOf(refused, `reading at ${Access.public}`)).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: readAction(Access.private) } });
 		expect(await savedIn(refused.world)).toEqual([]);
 	});
 

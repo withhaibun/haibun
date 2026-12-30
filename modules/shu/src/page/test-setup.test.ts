@@ -14,6 +14,7 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { NO_CONDUIT_REFUSAL, NO_EVENT_STREAM_REFUSAL, pageAuthorityPort, pageEventStream } from "./root.js";
 import { setupShuTest, unconfiguredDispatchRefusal } from "../test/setup.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const CONFIGURED = stepMethodName("Nothing", "configured");
 
@@ -81,7 +82,7 @@ describe("setupShuTest", () => {
 	});
 
 	it("holds the actions `may` states", () => {
-		setupShuTest({ may: (action) => action === "Read:public" });
-		expect(["Read:public", "Read:private"].map((action) => pageAuthorityPort().may(action))).toEqual([true, false]);
+		setupShuTest({ may: (action) => action === `Read:${Access.public}` });
+		expect([`Read:${Access.public}`, `Read:${Access.private}`].map((action) => pageAuthorityPort().may(action))).toEqual([true, false]);
 	});
 });

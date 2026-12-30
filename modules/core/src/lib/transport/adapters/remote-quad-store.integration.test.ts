@@ -161,9 +161,9 @@ describe("RemoteQuadStore", () => {
 		const remote = mounting(peer.fetchImpl);
 		await remote.connect();
 		expect([...new Set((await remote.all()).map((q) => q.namedGraph))]).toEqual(["Widget"]);
-		const clustered = await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "drawn" });
+		const clustered = await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "drawn" });
 		expect(clustered.clusters.map((c) => c.type)).toEqual(["Widget"]);
-		expect(await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", types: ["Elsewhere"], records: "drawn" })).toEqual({ quads: [], clusters: [] });
+		expect(await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, types: ["Elsewhere"], records: "drawn" })).toEqual({ quads: [], clusters: [] });
 	});
 
 	it("states on a write the turn that the step in progress opened before it, and none on a write before the turn or on a read", async () => {

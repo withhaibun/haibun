@@ -3,6 +3,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { declarations } from "@haibun/core/waypoints/backgrounds/declarations.feature.ts";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const { feature, scenario } = withAction(new Haibun());
 const MCP = `${localOrigin(Number(requiredModuleOption("HAIBUN_O_MCPSTEPPER_PORT")))}/mcp`;
@@ -15,7 +16,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Show steps lists only what the caller may call" }),
 		'serve mcp tools at "/mcp"',
 		'webserver is listening for "surfaces"',
-		'accept authority from "ranger" for "TestServer:protected,Read:public"',
+		`accept authority from "ranger" for "TestServer:protected,Read:${Access.public}"`,
 		`at least 1, whose "method" is "TestServer-protectedRpcPing", matching "TestServer-protected", mcp steps shown by "${MCP}" to "ranger"`,
 		`mcp call "TestServer-protectedRpcPing" to "${MCP}" signed by "ranger" for "TestServer:protected"`,
 
@@ -47,7 +48,7 @@ export const features: TKirejiExport = {
 		'at least 3, whose "stepperName" matches "Haibun", show steps',
 		'given each as limited to 1 per "stepperName", show steps',
 		'variable each.total is more than "3"',
-		'given narrowedCount as holding only "Read:public", counting show steps',
+		`given narrowedCount as holding only "Read:${Access.public}", counting show steps`,
 		'variable narrowedCount.total is more than "3"',
 		'for each step of whose "method" matches "Haibun-show", show steps: matching step.method, show steps',
 		declarations.shows,

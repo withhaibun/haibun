@@ -29,6 +29,7 @@ import {
 	SYMBOL_TABLE,
 	symbolFindings,
 } from "./literal-rules.js";
+import { levelTextFindings } from "./level-rules.js";
 import { repeatedPortFindings } from "./port-rules.js";
 import {
 	exitFindings,
@@ -259,6 +260,8 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 	/** The test sources of the code roots, in scope, parsed once for the rules that read them. */
 	const inScopedTests = (file: string): boolean => TEST_MODULE.test(file) && (scoped === undefined || scoped.has(file));
 	const testSources = (): TSources => (tests ??= parsedSources(repository, typescriptFiles(repository, rules.codeRoots).filter(inScopedTests)));
+	/** The sources that write a line: a feature, a waypoint, or a test that runs one, so the TypeScript of the prose roots, which hold the features, is read with the code and its tests. */
+	const writtenLines = (): TSources => new Map([...sources, ...testSources(), ...parsedSources(repository, typescriptFiles(repository, proseRoots))]);
 	const scopedOpt = scoped === undefined ? {} : { scopedFiles: scoped };
 	const proseRoots = scopedProseRoots(repository, rules.prose.roots, scoped);
 	const downstreamRoots = scopedRoots(repository, [...new Set([...rules.prose.roots, ...rules.codeRoots])], scoped);
@@ -426,9 +429,12 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 
 			it("reads each message a line tests through the constant or builder its module exports", () => {
 				const fix = "export the message beside the code that produces it, as a constant or a builder, and write the line's text through it";
-				// A line is written in a feature, a waypoint, or a test that runs one, so the rule reads the TypeScript of the prose roots, which hold the features.
-				const lines = new Map([...sources, ...testSources(), ...parsedSources(repository, typescriptFiles(repository, proseRoots))]);
-				expect(described(lineMessageFindings(lines)), fix).toEqual([]);
+				expect(described(lineMessageFindings(writtenLines())), fix).toEqual([]);
+			});
+
+			it("states each access level through the constant access-levels.ts declares for it, in a field, an argument, an action, a line and a text of JSON", () => {
+				const fix = "write Access.<level>, or AccessQuery.<level> in a read, and build an action with readAction or writeAction";
+				expect(described(levelTextFindings(writtenLines())), fix).toEqual([]);
 			});
 
 			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`", () => {

@@ -24,6 +24,7 @@ import { declareSteps } from "../domains/stepper.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { matchingItems } from "../../domains/lists.js";
+import { Access } from "../../domains/access-levels.js";
 
 /** A domain with date fields and a defaulted field. A persisted type's generatedAtTime is a defaulted date field. */
 const RecordSchema = z.object({ subject: z.string(), dateSent: z.coerce.date(), generatedAtTime: z.coerce.date().default(() => new Date()) }).strict();
@@ -141,13 +142,13 @@ describe("what a read of actuality's declarations shows", () => {
 
 	it("shows a caller every step, each with whether the caller holds the action it requires", () => {
 		const registry = new StepRegistry([new LocalSteps()], emptyWorld);
-		registry.inject([remoteTool("write", "write {data}", "Remote:write"), remoteTool("read", "read {data}", "Read:private")]);
+		registry.inject([remoteTool("write", "write {data}", "Remote:write"), remoteTool("read", "read {data}", `Read:${Access.private}`)]);
 		expect(callableMethods(emptyWorld, registry, ["Remote:write"]), "one it holds").toEqual(["Remote:write"]);
-		expect(callableMethods(emptyWorld, registry, ["Read:opened"]), "a narrower read doesn't allow a broader one").toEqual([]);
+		expect(callableMethods(emptyWorld, registry, [`Read:${Access.opened}`]), "a narrower read doesn't allow a broader one").toEqual([]);
 		expect(
 			definitionsOf(emptyWorld, registry, []).steps.map(({ capability }) => capability),
 			"and a caller that doesn't hold an action is shown every step",
-		).toEqual(["LocalSteps:passes", "Remote:write", "Read:private"]);
+		).toEqual(["LocalSteps:passes", "Remote:write", `Read:${Access.private}`]);
 		expect(callableMethods(emptyWorld, registry, RUN_AUTHORITY), "actuality may call every step").toHaveLength(3);
 	});
 

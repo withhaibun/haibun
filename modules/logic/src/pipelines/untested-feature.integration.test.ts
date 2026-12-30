@@ -15,6 +15,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "../logic-stepper.js";
 import { EVERY_FEATURE_UNTESTED, untestedAt } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const REFUSED = "connection refused";
 
@@ -25,7 +26,7 @@ class Unresponsive extends AStepper {
 			description: "Reads a service that doesn't respond.",
 			gwta: "service responds",
 			contract: {},
-			readsAt: "private",
+			readsAt: Access.private,
 			action: () => Promise.resolve(actionUnresponsive(REFUSED)),
 		},
 	});

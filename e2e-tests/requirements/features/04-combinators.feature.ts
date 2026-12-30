@@ -1,6 +1,7 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const { feature, scenario } = withAction(new Haibun());
 
@@ -71,9 +72,9 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A statement writes its records at the access level a combinator states" }),
 		"Each record the statement writes that doesn't state its level, and that the store doesn't hold, is written at the level stated, within what its type declares and its caller may write, so the combinator doesn't widen a caller's authority.",
-		'at access public, given shared as "1"',
+		`at access ${Access.public}, given shared as "1"`,
 		'variable shared is "1"',
-		'at access private, given kept as "1"',
+		`at access ${Access.private}, given kept as "1"`,
 		'variable kept is "1"',
 	],
 };

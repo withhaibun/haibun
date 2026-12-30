@@ -5,6 +5,7 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { newPage } from "../../test/setup.js";
 import { OutcomesController } from "./outcomes-controller.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const queried = vi.fn();
 vi.mock("./read-controller.js", () => ({ queryRead: (query: unknown) => queried(query) }));
@@ -27,7 +28,7 @@ describe("OutcomesController", () => {
 	it("reads the records a record generated at the page's access level where its type states the relation", async () => {
 		await new OutcomesController(host).follow({ label: "Task", id: "t1" });
 		expect(queried).toHaveBeenCalledTimes(1);
-		expect(queried.mock.calls[0]?.[0]).toMatchObject({ referencedBy: { label: "Task", id: "t1", via: [LinkRelations.GENERATED.rel] }, accessLevel: "private" });
+		expect(queried.mock.calls[0]?.[0]).toMatchObject({ referencedBy: { label: "Task", id: "t1", via: [LinkRelations.GENERATED.rel] }, accessLevel: Access.private });
 	});
 
 	it("doesn't read the outcomes of a record whose type states the relation of no edge, though a property is named as the relation's field", async () => {

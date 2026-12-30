@@ -6,13 +6,14 @@ import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patt
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { TEntry } from "../domains/current-subject.js";
 import { entryWithout } from "./current-subject.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const EMAIL = { id: "loaf-47", label: "Email" };
 const TURN = "question-1";
 const ENTRY: TEntry = {
 	record: { id: "answer-1", label: NOTE_LABEL },
 	turn: TURN,
-	bundle: { patterns: [anIndividual(EMAIL.label, EMAIL.id), anIndividual("Email", "other")], accessLevel: "private" },
+	bundle: { patterns: [anIndividual(EMAIL.label, EMAIL.id), anIndividual("Email", "other")], accessLevel: Access.private },
 };
 
 describe("an entry without a record", () => {

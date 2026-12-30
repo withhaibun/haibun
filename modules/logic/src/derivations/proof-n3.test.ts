@@ -10,6 +10,7 @@ import { EXPR, type TStatementAst } from "@haibun/core/lib/steps/domains/stateme
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import { quadsOf } from "./n3.js";
 import { ProofN3, ProofRecordSchema, type TProofRecord, type TProofRecords } from "./proof-n3.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const ACTUALITY = "1-1";
 const idAt = (...path: number[]) => formatRecordName({ actuality: ACTUALITY, path });
@@ -30,7 +31,7 @@ const record = (id: string, called: string, stated: Record<string, unknown> = {}
 		generatedAtTime: "2026-12-25T00:00:00Z",
 		recordedAtTime: "2026-12-25T00:00:00Z",
 		performedBy: "did:example:a",
-		accessLevel: "private",
+		accessLevel: Access.private,
 		...stated,
 	});
 /** The conjunction's record as a reader reads it who reads the records `ids`, in the order a store returns them. */

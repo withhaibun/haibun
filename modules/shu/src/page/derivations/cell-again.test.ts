@@ -11,6 +11,7 @@ import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { CELL_KIND, cellAgainOf } from "./cell-again.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
 const CELL = { persistedAs: NOTE_LABEL, id: "cell-1" };
@@ -26,7 +27,7 @@ const STALE = {
 		atTime: AT,
 		depth: 1,
 		generatedAtTime: AT,
-		accessLevel: "private",
+		accessLevel: Access.private,
 	}),
 };
 const STATED = { statement: { functor: "shown", args: [], options: [] }, line: "show the records" };
