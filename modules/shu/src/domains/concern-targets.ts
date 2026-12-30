@@ -146,6 +146,7 @@ export const {
 	"graph-filter-query-option": keyed("A value of a graph filter sub-search, by its type, a hyphen, the field, a hyphen, `option`, a hyphen and the value"),
 	"graph-filter-expression": keyed("The class expression that states which records of a type the graph draws, by the type, which a reader writes"),
 	"graph-filter-queries-clear": plain("The graph filter's control that draws every record of each type, clearing the sub-searches"),
+	"graph-filter-row": keyed("A row of the graph filter that opens to its chips: the classes, the properties, or a group of hidden types, by its label"),
 	"graph-filter-solo": plain("The graph filter's control that shows one type alone"),
 	"graph-filter-search": plain("The graph filter's field of the words a search matches against the drawn nodes"),
 	"graph-filter-search-count": plain("How many nodes the search found"),

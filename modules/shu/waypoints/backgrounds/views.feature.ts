@@ -147,6 +147,7 @@ export const views = {
 	graphOffersScene: (view: string, name: string) => `graph ${targetTerm(view)} offers scene ${name}`,
 	returnGraphToScene: (view: string, name: string) => `return graph ${targetTerm(view)} to scene ${name}`,
 	graphShowsScene: (view: string, name: string) => `graph ${targetTerm(view)} shows scene ${name}`,
+	openGraphFilterRow: (view: string, name: string) => `open the ${name} row of the filter of graph ${targetTerm(view)}`,
 	toggleGraphChip: (view: string, name: string) => `toggle chip ${name} of graph ${targetTerm(view)}`,
 	openGraphChip: (view: string, name: string) => `open the panel of chip ${name} of graph ${targetTerm(view)}`,
 	closeGraphChip: (view: string, name: string) => `close the panel of chip ${name} of graph ${targetTerm(view)}`,
@@ -263,6 +264,14 @@ const sceneOffered = [SCENE_NAMED, `in ${T["polymorphic-scene-picker"]}, ${count
 /** The section `{section}` of the Unification view, whose summary a reader presses to open it. */
 const SECTION_LOCATOR = concernLocator(SHU_CONCERNS["unification-section"], { text: "{section}", op: "=" });
 const OPEN_SECTION = "shu open section";
+/** The row `{name}` of a graph's filter, whose summary a reader presses to show its chips. */
+const FILTER_ROW_LOCATOR = concernLocator(SHU_CONCERNS["graph-filter-row"], { text: "{name}", op: "=" });
+/** The steps that open the disclosure at `locator` by a press on its summary where it is closed, each read as `within` places it. */
+const opensDisclosure = (locator: string, within: (...steps: string[]) => string[] = (...steps) => steps): string[] => [
+	`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${locator} > summary`)}`,
+	`given ${OPEN_SECTION} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${locator}[open]`)}`,
+	...within(`wait for ${TARGET}`, `if not that ${readAtOnce.present(OPEN_SECTION)} then click ${TARGET}`, `wait for ${OPEN_SECTION}`),
+];
 /** The rail's head, which states the first row on screen, and the rail, which states its position as a scrollbar. */
 const FIRST_ROW = T["scrollbar-pos-top"];
 const RAIL = T["scrollbar-rail"];
@@ -401,17 +410,7 @@ export const backgrounds: TKirejiExport = {
 		),
 
 		"The Unification view lists its entries in sections. A section of many entries shows its summary alone until a reader presses it, so a feature opens a section before it names an entry of it, and a section that is open stays open.",
-		...proved(
-			"Open a section of the unification",
-			[
-				`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${SECTION_LOCATOR} > summary`)}`,
-				`given ${OPEN_SECTION} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${SECTION_LOCATOR}[open]`)}`,
-				`wait for ${TARGET}`,
-				`if not that ${readAtOnce.present(OPEN_SECTION)} then click ${TARGET}`,
-				`wait for ${OPEN_SECTION}`,
-			],
-			views.openUnificationSection("{section}"),
-		),
+		...proved("Open a section of the unification", opensDisclosure(SECTION_LOCATOR), views.openUnificationSection("{section}")),
 
 		"The query lists each individual it matches as a row that carries the individual's type and id.",
 		...within("Read a listed individual", PAGE, `[data-persisted-as="{type}"][data-individual-id="{id}"]`, "wait for", views.queryLists("{type}", "{id}")),
@@ -590,6 +589,12 @@ export const backgrounds: TKirejiExport = {
 		),
 
 		"A graph's filter shows a chip for each type and predicate it draws: ticking its box shows or hides what it stands for, the pointer previews it, and pressing its body opens the chip's panel.",
+		"The filter holds its chips in rows, the classes, the properties and one row for each group of types the graph hides until a reader shows them. A closed row shows its name alone, so a feature opens a row before it names a chip of it, and a row that is open stays open.",
+		...proved(
+			"Open a row of a graph's filter",
+			opensDisclosure(FILTER_ROW_LOCATOR, (...steps) => inView(VIEW, ...steps)),
+			views.openGraphFilterRow(VIEW, "{name}"),
+		),
 		...proved("Toggle a chip", [CHIP_NAMED, ...inView(VIEW, `click ${TARGET}`)], views.toggleGraphChip(VIEW, "{name}")),
 		...proved(
 			"Read a ticked chip",

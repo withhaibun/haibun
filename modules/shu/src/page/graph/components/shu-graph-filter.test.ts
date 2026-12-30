@@ -235,6 +235,14 @@ describe("the legend of hidden groups and of a subject", () => {
 		expect(boxOf(el, "Configuration", "Capability")?.checked, "a group's class is hidden until a reader shows it").toBe(false);
 	});
 
+	it("names each row by its label, and a group's row is closed until a reader opens it", async () => {
+		const el = await mount(false, GROUPED);
+		const rowOf = (label: string) => el.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["graph-filter-row"](label)));
+		expect(rowOf(FILTER_TERM.types.label)?.open).toBe(true);
+		expect(rowOf("Instrumentation")?.open).toBe(false);
+		expect(rowOf("Instrumentation")?.querySelector("summary")?.textContent).toContain("Instrumentation");
+	});
+
 	it("reports a group's class as shown when a reader ticks its chip, and as hidden when unticked", async () => {
 		const el = await mount(false, GROUPED);
 		const changes: Array<Record<string, boolean>> = [];

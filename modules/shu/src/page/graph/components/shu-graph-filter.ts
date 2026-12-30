@@ -15,7 +15,7 @@
  * Visible only when the host carries `show-controls`: the column-pane's
  * settings toggle is the single switch for revealing every settings surface.
  */
-import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
+import { SHU_CONCERNS, pageConcern } from "../../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ariaOnControl } from "../../../domains/aria.js";
@@ -532,7 +532,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			html`<span title=${name.about} ${descriptionOf(name.about)}>${name.label}</span> <span class="filter-count">${CHIP_COUNT_HEAD[FILTER_CHIPS.countShows]}</span>`,
 			row,
 			open,
-			{ onToggle },
+			{ onToggle, concern: pageConcern("graph-filter-row", name.label) },
 		);
 	}
 
