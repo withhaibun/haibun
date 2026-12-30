@@ -27,5 +27,5 @@
 		"HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION": "Read:public",
 		"HAIBUN_O_MONITORSTEPPER_PORT": "8258"
 	},
-	"description": "One instance that holds a record of every type, a text at each level and a secret, each with a text that nothing else states, read by a caller that proves no key, which the instance allows the public read, and one that reads at opened: each address in each format, each step over RPC and MCP, the events and a saved report. No response states a text above what its caller reads."
+	"description": "One instance that holds a record of every type, a text at each level and a secret, each with a text that nothing else states, read by a caller that proves no key, which the instance allows the public read: each address in each format, each step over RPC and MCP, the events and a saved report. No response states a text above what its caller reads."
 }

@@ -858,16 +858,18 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 			...TEST_LEVELS,
 			declared: (type) => ({ type, levels: ACCESS_BROADEST_FIRST }),
 		});
-		await leveled.merge({ ...DOC, accessLevel: Access.opened });
+		await leveled.merge({ ...DOC, accessLevel: Access.private });
 		const atLevel = <T>(accessLevel: AccessLevel, write: (at: TNoteWriter) => Promise<T>) =>
 			runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined }), () => write({ ...written, accessLevel }));
-		const { noteId, specificResourceId } = await atLevel(Access.opened, (at) => writeAnnotation(leveled, noLinkVocabulary, at, note));
-		expect((await recordOf(leveled, NOTE_LABEL, noteId, AccessQuery.all))?.accessLevel).toBe(Access.opened);
-		expect((await recordOf(leveled, SPECIFIC_RESOURCE_LABEL, specificResourceId, AccessQuery.all))?.accessLevel).toBe(Access.opened);
+		const remark = { ...note, text: "A public remark on the passage." };
 		await expect(
-			atLevel(Access.public, (at) => writeAnnotation(leveled, noLinkVocabulary, at, { ...note, text: "A public remark on the passage." })),
-			"a public note of an opened Body",
+			atLevel(Access.public, (at) => writeAnnotation(leveled, noLinkVocabulary, at, remark)),
+			"a public note of a private Body",
 		).rejects.toThrow(WIDER_THAN_EDGE_TARGET);
+		await leveled.merge({ ...DOC, accessLevel: Access.opened });
+		const { noteId, specificResourceId } = await atLevel(Access.public, (at) => writeAnnotation(leveled, noLinkVocabulary, at, remark));
+		expect((await recordOf(leveled, NOTE_LABEL, noteId, AccessQuery.all))?.accessLevel, "a public note of an opened Body, which every reader reads").toBe(Access.public);
+		expect((await recordOf(leveled, SPECIFIC_RESOURCE_LABEL, specificResourceId, AccessQuery.all))?.accessLevel).toBe(Access.public);
 	});
 
 	it("posts a reply in the audience of the Note it annotates where it states that audience, and refuses another audience", async () => {

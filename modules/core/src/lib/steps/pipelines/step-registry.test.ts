@@ -144,7 +144,7 @@ describe("what a read of actuality's declarations shows", () => {
 		const registry = new StepRegistry([new LocalSteps()], emptyWorld);
 		registry.inject([remoteTool("write", "write {data}", "Remote:write"), remoteTool("read", "read {data}", `Read:${Access.private}`)]);
 		expect(callableMethods(emptyWorld, registry, ["Remote:write"]), "one it holds").toEqual(["Remote:write"]);
-		expect(callableMethods(emptyWorld, registry, [`Read:${Access.opened}`]), "a narrower read doesn't allow a broader one").toEqual([]);
+		expect(callableMethods(emptyWorld, registry, [`Read:${Access.public}`]), "a narrower read doesn't allow a broader one").toEqual([]);
 		expect(
 			definitionsOf(emptyWorld, registry, []).steps.map(({ capability }) => capability),
 			"and a caller that doesn't hold an action is shown every step",

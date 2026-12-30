@@ -15,14 +15,14 @@ import { runRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import type { TStepDescriptor } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { recordLevel } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { actionsRequired, readAction, readCeilingOf } from "@haibun/core/lib/domains/actions.js";
-import { ACCESS_BROADEST_FIRST } from "@haibun/core/lib/domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST, VISIBILITIES, type Visibility } from "@haibun/core/lib/domains/access-levels.js";
 import type { TOutgoingRequest } from "@haibun/core/lib/domains/authority-types.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { TStorageFilesPort } from "@haibun/core/lib/domains/storage-port.js";
 import { HostCalls, rpcCallId } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { ACTUALITY_HEADER, readRpcAnswer, SSE_ROUTE, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { FakeInvoker, SIGNING_AS_ITSELF } from "@haibun/core/lib/test/fake-authority.js";
-import { aboveReaderFinding, levelMark, marksAbove, readerSaid, readsLevel, SECRET_MARK, type TReads } from "@haibun/core/lib/test/level-marks.js";
+import { aboveReaderFinding, levelMark, markedText, marksAbove, readerSaid, readsLevel, SECRET_MARK, type TReads } from "@haibun/core/lib/test/level-marks.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import { routeParameters } from "@haibun/web-server-hono/domains/transport.js";
 import type { IWebServer } from "@haibun/web-server-hono/ports.js";
@@ -105,7 +105,11 @@ const refusedByGate = (refusal: TRpcRefusal | undefined, step: TStepDescriptor):
 };
 
 /** The name a proved reader at `level` presents, which a feature grants the read of that level (`accept authority from`). */
-export const readerAt = (level: AccessLevel): string => `did:example:reads-at-${level}`;
+export const readerAt = (level: Visibility): string => `did:example:reads-at-${level}`;
+
+/** The lines that hold a marked text in the variable `name` at `level`. A record is stored at opened only by the change of a private one, so an opened text is written private first. */
+export const linesHolding = (level: AccessLevel, name: string): string[] =>
+	(level === Access.opened ? [Access.private, level] : [level]).map((at) => `at access "${at}", given ${name} as "${markedText(name, levelMark(level))}"`);
 
 /** Why a request that returns a reader at private no marked text shows nothing of a narrower reader. */
 export const NOTHING_PRIVATE_RETURNED = "it returns no marked text to a reader at private either";
@@ -132,7 +136,7 @@ class Reader {
 	) {}
 
 	/** What the reader reads at the address of a record, where every caller holds the public read (`provedRead`). */
-	get readsAtAddress(): AccessLevel {
+	get readsAtAddress(): Visibility {
 		return this.reads ?? Access.public;
 	}
 
@@ -284,10 +288,10 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 		return new Reader(this.getWorld(), new URL(this.getWorld().runtime.records.namespace).origin, reads, proves);
 	}
 
-	/** The callers that a group reads the instance as: the one that proves no key, which reads what the instance allows every caller, and a holder of the read of each level between that and private, the narrowest first. */
+	/** The callers that a group reads the instance as: the one that proves no key, which reads what the instance allows every caller, and a holder of the read of public records where that is none. */
 	private readers(): Reader[] {
 		const allowed = readCeilingOf([...this.server().allowedWithoutDelegation]);
-		const proved = ACCESS_BROADEST_FIRST.filter((level) => level !== Access.private && !readsLevel(allowed, level)).reverse();
+		const proved = VISIBILITIES.filter((level) => level !== Access.private && !readsLevel(allowed, level));
 		return [this.reader(allowed, undefined), ...proved.map((level) => this.reader(level, readerAt(level)))];
 	}
 
@@ -432,7 +436,7 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 			gwta: `every step of the instance is called over RPC and over MCP at {mcp: ${DOMAIN_ROUTE}}, naming the variable {variable: ${DOMAIN_TEXT}}, and returns nothing above what its caller reads`,
 			contract: { products: STEPS_CALLED, changes: [] },
 			action: async ({ mcp, variable }) => {
-				const acts = this.server().allowedWithoutDelegation.filter((action) => !ACCESS_BROADEST_FIRST.some((level) => readAction(level) === action));
+				const acts = this.server().allowedWithoutDelegation.filter((action) => !VISIBILITIES.some((level) => readAction(level) === action));
 				if (acts.length > 0)
 					return actionNotOK(`the instance allows a caller that proves no key ${acts.join(", ")}, so its call of every step would act on the instance. Allow it a read alone`);
 				// The steps of this stepper read the instance as each caller themselves, so a caller doesn't call them.
@@ -534,7 +538,7 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 			description: TEST_STEP,
 			gwta: `nothing above {level: ${DOMAIN_ACCESS_LEVEL}} is in the file of {saved: ${DOMAIN_STATEMENT}}`,
 			contract: { products: { of: "saved" }, changes: [] },
-			action: async ({ level, saved }: { level: AccessLevel; saved: TFeatureStep[] }, featureStep: TFeatureStep) => {
+			action: async ({ level, saved }: { level: Visibility; saved: TFeatureStep[] }, featureStep: TFeatureStep) => {
 				const proved = await proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, saved);
 				if (!proved.ok) return proved;
 				const { path } = SavedSchema.parse(proved.products);

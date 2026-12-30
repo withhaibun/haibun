@@ -13,11 +13,13 @@ import {
 	narrowerCeiling,
 	type AccessCeiling,
 	type AccessQueryLevel,
+	VISIBILITIES,
+	visibilityOf,
 } from "./access-levels.js";
 import { isReadable, limitOfBoth, readableBy, readsEveryRecord } from "./readable.js";
 
 const LABEL = "Bulletin";
-const CEILINGS = [undefined, ...ACCESS_BROADEST_FIRST];
+const CEILINGS = [undefined, ...VISIBILITIES];
 const AUDIENCES = [undefined, "urn:group:a"];
 const TYPES = [undefined, [], [LABEL], ["Notice"]];
 
@@ -46,9 +48,19 @@ describe("which stored records a read returns", () => {
 		const unbounded = readableBy({ ceiling: undefined }, AccessQuery.all);
 		expect(readsEveryRecord(unbounded)).toBe(true);
 		expect(isReadable(unbounded, { level: undefined }, () => false)).toBe(true);
-		const opened = readableBy({ ceiling: Access.opened }, AccessQuery.all);
-		expect(readsEveryRecord(opened)).toBe(false);
-		expect(() => isReadable(opened, { level: undefined }, () => false)).toThrow(STORED_RECORD_WITHOUT_LEVEL);
+		const everyone = readableBy({ ceiling: Access.public }, AccessQuery.all);
+		expect(readsEveryRecord(everyone)).toBe(false);
+		expect(() => isReadable(everyone, { level: undefined }, () => false)).toThrow(STORED_RECORD_WITHOUT_LEVEL);
+	});
+
+	it("is an opened record for a caller limited to public, as a receiver outside the instance receives it, and isn't a private one", () => {
+		const everyone = readableBy<never>({ ceiling: Access.public }, AccessQuery.all);
+		expect(isReadable(everyone, { level: Access.opened })).toBe(true);
+		expect(isReadable(everyone, { level: Access.private })).toBe(false);
+		expect(
+			isReadable(readableBy<never>({ ceiling: Access.public }, AccessQuery.opened), { level: Access.public }),
+			"a read that states opened selects the records that were private",
+		).toBe(false);
 	});
 
 	it("isn't a private record that doesn't state its type, for a read confined to types", () => {
@@ -68,8 +80,8 @@ describe("a read whose store doesn't state which audience holds a record", () =>
 describe("the limit of a requested level", () => {
 	it("reaches every level where every level is requested, and is the narrower of two limits where the caller has one", () => {
 		expect(levelsWithin(ceilingFor(AccessQuery.all))).toEqual(ACCESS_BROADEST_FIRST);
-		for (const level of ACCESS_BROADEST_FIRST) expect(ceilingFor(level)).toBe(level);
-		expect(narrowerCeiling(Access.opened, Access.private)).toBe(Access.opened);
+		for (const level of ACCESS_BROADEST_FIRST) expect(ceilingFor(level), "a requested level's limit is its visibility").toBe(visibilityOf(level));
+		expect(narrowerCeiling(Access.public, Access.private)).toBe(Access.public);
 		expect(narrowerCeiling(Access.private, Access.public)).toBe(Access.public);
 		expect(narrowerCeiling(undefined, Access.private), "a caller without a limit").toBe(Access.private);
 	});
@@ -90,13 +102,13 @@ describe("the limit of what holds the records of two readers", () => {
 	];
 
 	it("is the broader of the two, in either order, and names an audience only where both state it", () => {
-		const opened = { ceiling: Access.opened };
+		const everyone = { ceiling: Access.public };
 		for (const [one, other, both] of [
 			[ofA, ofA, ofA],
 			[ofA, ofB, whole],
 			[ofA, whole, whole],
-			[ofA, opened, ofA],
-			[whole, opened, whole],
+			[ofA, everyone, ofA],
+			[whole, everyone, whole],
 		] as const) {
 			expect(limitOfBoth(one, other)).toEqual(both);
 			expect(limitOfBoth(other, one)).toEqual(both);

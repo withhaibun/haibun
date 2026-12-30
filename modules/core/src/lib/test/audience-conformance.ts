@@ -35,6 +35,9 @@ import {
 	levelsWithin,
 	withinAccess,
 	type AccessQueryLevel,
+	VISIBILITIES,
+	visibilityOf,
+	type Visibility,
 } from "../domains/resources.js";
 import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
 import { bodyIdOf, DEFAULT_BODY_KIND } from "../records/derivations/bodies.js";
@@ -64,7 +67,7 @@ import { influenceDomainDefinition } from "../records/domains/influence.js";
 import { influencesOf } from "../records/derivations/stated-influences.js";
 import { Influences } from "../records/pipelines/influences.js";
 import { VERDICT } from "../domains/protocol.js";
-import { aTurn } from "./lib.js";
+import { aTurn, mergedAt } from "./lib.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 
 /** A record kept at any level outside every audience. A Note's audience edge names its audience as a Ledger. */
@@ -250,7 +253,7 @@ async function outcomesOf(store: IQuadStore, named: TNamedRecords, recordReads: 
 }
 
 /** Runs `within` as a caller whose reads the limit `ceiling` bounds, and whose private reads the types `reads` confine where they are stated. */
-const readingTo = <T>(ceiling: AccessLevel, within: () => Promise<T>, reads?: readonly string[]): Promise<T> =>
+const readingTo = <T>(ceiling: Visibility, within: () => Promise<T>, reads?: readonly string[]): Promise<T> =>
 	runInCall(callerAt({ held: [readAction(ceiling)], principal: undefined, ...(reads === undefined ? {} : { reads }) }), within);
 
 /**
@@ -267,7 +270,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				inCircle: await store.merge(noteOf("in the circle", Access.private, CIRCLE, {})),
 				inOther: await store.merge(noteOf("in another group", Access.private, OTHER, {})),
 				public: await store.merge(noteOf("for everyone", Access.public, undefined, {})),
-				opened: await store.merge(noteOf("widened", Access.opened, undefined, {})),
+				opened: await mergedAt(store, noteOf("widened", Access.opened, undefined, {}), Access.opened),
 			};
 			await store.merge({ "@type": LEDGER, id: SECRET, name: "Secret", generatedAtTime: WRITTEN, accessLevel: Access.private });
 			return { store, ids };
@@ -358,10 +361,11 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			expect(await privateBodies(store, CIRCLE), "the private Bodies the audience reads after the refusals").toHaveLength(1);
 		});
 
-		it("refuses a write into, and a removal of, a public or an opened Note of another audience", async () => {
+		it("refuses a write into, and a removal of, a public Note of another audience", async () => {
 			const { store } = await held();
 			const notes: string[] = [];
-			for (const accessLevel of [Access.public, Access.opened]) {
+			// A private Note of an audience isn't opened while its audience holds it, so no audience holds an opened one.
+			for (const accessLevel of [Access.public]) {
 				const id = await store.merge(noteOf(`${accessLevel} in another group`, accessLevel, OTHER, {}));
 				notes.push(id);
 				const version = await store.versionOf({ label: NOTE_LABEL, id });
@@ -411,22 +415,32 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 		 *  `levelOf` returns the level a record's id states. */
 		async function held() {
 			const store = await make(AUDIENCE_DOMAINS);
-			for (const level of ACCESS_BROADEST_FIRST) await store.merge({ "@type": LEDGER, id: level, name: level, generatedAtTime: WRITTEN, accessLevel: level });
+			for (const level of ACCESS_BROADEST_FIRST) await mergedAt(store, { "@type": LEDGER, id: level, name: level, generatedAtTime: WRITTEN }, level);
 			const notes = new Map<AccessLevel, string>();
 			for (const level of ACCESS_BROADEST_FIRST)
-				notes.set(level, await store.merge(noteOf(`at ${level}`, level, undefined, { [LINK]: levelsWithin(level).map((within) => referenceTo(LEDGER, within)) })));
+				notes.set(
+					level,
+					await mergedAt(store, noteOf(`at ${level}`, level, undefined, { [LINK]: levelsWithin(visibilityOf(level)).map((within) => referenceTo(LEDGER, within)) }), level),
+				);
 			const levelOf = new Map<string, string>([...notes].map(([level, id]) => [id, level]));
 			return { store, noteAt: (level: AccessLevel): string => String(notes.get(level)), levelOf: (id: string): string => levelOf.get(id) ?? id };
 		}
-		const atLimits = ACCESS_BROADEST_FIRST.flatMap((ceiling) => AccessQueryLevelSchema.options.map((stated) => ({ ceiling, stated })));
+		const atLimits = VISIBILITIES.flatMap((ceiling) => AccessQueryLevelSchema.options.map((stated) => ({ ceiling, stated })));
 		/** The levels of the records a read that states `stated` returns within the limit `ceiling`. */
-		const returned = (ceiling: AccessLevel, stated: AccessQueryLevel) => levelsWithin(ceiling).filter((level) => stated === AccessQuery.all || stated === level);
+		const returned = (ceiling: Visibility, stated: AccessQueryLevel) => levelsWithin(ceiling).filter((level) => stated === AccessQuery.all || stated === level);
+		/** The same of the writes a store lists, by the id of each record written: the opened Ledger was written at private, and then at opened. */
+		const written = (ceiling: Visibility, stated: AccessQueryLevel) => [
+			...returned(ceiling, stated),
+			...(returned(ceiling, stated).includes(Access.private) ? [Access.opened] : []),
+		];
 
 		it("are those stored at exactly the level it states, or at every level, within its caller's limit, whichever read it is", async () => {
 			const { store } = await held();
 			for (const { ceiling, stated } of atLimits)
 				for (const read of LEVEL_READS)
-					expect((await readingTo(ceiling, () => ledgersRead(read, store, stated))).sort(), `${read} at ${stated} within ${ceiling}`).toEqual(returned(ceiling, stated).sort());
+					expect((await readingTo(ceiling, () => ledgersRead(read, store, stated))).sort(), `${read} at ${stated} within ${ceiling}`).toEqual(
+						(read === "recentAccess" ? written : returned)(ceiling, stated).sort(),
+					);
 		});
 
 		it("reach a record it names, and a record a link reaches, at each level within its caller's limit", async () => {
@@ -435,8 +449,8 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				(await store.readRecords(GraphQuerySchema.parse({ bound: pageBound(MAX_PAGE_ROWS), ...query }))).vertices.map((record) => levelOf(readIdOf(record))).sort();
 			for (const { ceiling, stated } of atLimits)
 				for (const named of ACCESS_BROADEST_FIRST) {
-					const notes = ACCESS_BROADEST_FIRST.filter((level) => withinAccess(named, level));
-					const ledgers = levelsWithin(named);
+					const notes = ACCESS_BROADEST_FIRST.filter((level) => withinAccess(named, visibilityOf(level)));
+					const ledgers = levelsWithin(visibilityOf(named));
 					const reads: Record<string, [Partial<TGraphQuery>, AccessLevel[]]> = {
 						"the Notes that target a Ledger": [{ label: NOTE_LABEL, references: { label: LEDGER, id: named, via: [LINK] } }, notes],
 						"the Notes whose target is a Ledger": [{ label: NOTE_LABEL, filters: equalTo({ [LINK]: curieOf({ label: LEDGER, id: named }) }) }, notes],
@@ -471,13 +485,13 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			for (const [read, ledgers] of Object.entries(byName)) {
 				const readAs = async (reads: readonly string[]) => (await readingTo(Access.private, ledgers, reads)).sort();
 				expect(await readAs([LEDGER]), `${read} of a type the delegation names`).toEqual([...ACCESS_BROADEST_FIRST].sort());
-				expect(await readAs([NOTE_LABEL]), `${read} of another type`).toEqual(levelsWithin(Access.opened).sort());
+				expect(await readAs([NOTE_LABEL]), `${read} of another type`).toEqual(levelsWithin(Access.public).sort());
 			}
 		});
 
 		it("are those whose version it reads, so a version doesn't state that the store holds a record its caller doesn't read", async () => {
 			const { store } = await held();
-			for (const ceiling of ACCESS_BROADEST_FIRST) expect((await readingTo(ceiling, () => versionsRead(store))).sort(), `within ${ceiling}`).toEqual(levelsWithin(ceiling).sort());
+			for (const ceiling of VISIBILITIES) expect((await readingTo(ceiling, () => versionsRead(store))).sort(), `within ${ceiling}`).toEqual(levelsWithin(ceiling).sort());
 			const posted = await store.merge(noteOf("in the circle", Access.private, CIRCLE, {}));
 			const versionAs = (audience: string) => callingAs(audience, () => store.versionOf({ label: NOTE_LABEL, id: posted }));
 			expect(await versionAs(CIRCLE)).not.toBeNull();
@@ -491,11 +505,11 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 		it("is what it gives where the store holds no such record, in each read of the store, by its value or its refusal", async () => {
 			const store = await make(AUDIENCE_DOMAINS);
 			const holds = async (level: AccessLevel) => {
-				await store.merge({ "@type": LEDGER, id: level, name: level, generatedAtTime: WRITTEN, accessLevel: level });
-				await store.merge(noteOf(`at ${level}`, level, undefined, { [LINK]: referenceTo(LEDGER, level) }));
+				await mergedAt(store, { "@type": LEDGER, id: level, name: level, generatedAtTime: WRITTEN }, level);
+				await mergedAt(store, noteOf(`at ${level}`, level, undefined, { [LINK]: referenceTo(LEDGER, level) }), level);
 			};
-			const outcomesAt = (level: AccessLevel) => readingTo(level, () => outcomesOf(store, LEDGERS, FINDING_READS));
-			const wider = levelsWithin(Access.opened);
+			const outcomesAt = (level: Visibility) => readingTo(level, () => outcomesOf(store, LEDGERS, FINDING_READS));
+			const wider = levelsWithin(Access.public);
 			for (const level of wider) await holds(level);
 			const [toPublic, toPrivate] = [await outcomesAt(Access.public), await outcomesAt(Access.private)];
 			await holds(Access.private);
@@ -515,7 +529,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			await runInCall(callerAt({ held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: NAMED }), () => mergeAll(store, units));
 		};
 		/** The reads of the Mark `MARKED` whose outcome names `NAMED` to a caller that reads to `level`. */
-		const readsNaming = async (store: IQuadStore, level: AccessLevel) => {
+		const readsNaming = async (store: IQuadStore, level: Visibility) => {
 			const marks: TNamedRecords = { label: MARK, schema: MarkSchema, ids: [MARKED], one: MARKED, field: LinkRelations.ATTRIBUTED_TO.rel };
 			const outcomes = await readingTo(level, () => outcomesOf(store, marks, { ...FINDING_READS, ...FOLLOWING_READS }));
 			return Object.entries(outcomes).flatMap(([read, outcome]) => (JSON.stringify(outcome).includes(NAMED) ? [read] : []));
@@ -554,15 +568,10 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 		afterEach(done);
 		const ALICE = "did:key:zAlice";
 		const BOB = "did:key:zBob";
-		/** The callers that don't read a private record: one whose limit is a level more readers read, one a delegation confines to other types, and
+		/** The callers that don't read a private record: one whose limit is public, one a delegation confines to other types, and
 		 *  one that holds no read action. */
 		const UNREAD_BY: Record<string, TCallContext> = {
-			...Object.fromEntries(
-				[Access.public, Access.opened].map((level) => [
-					`a caller that reads to ${level}`,
-					callerAt({ held: actionsToReadAndWrite(level, [...ACCESS_BROADEST_FIRST]), principal: BOB }),
-				]),
-			),
+			[`a caller that reads to ${Access.public}`]: callerAt({ held: actionsToReadAndWrite(Access.public, [...ACCESS_BROADEST_FIRST]), principal: BOB }),
 			"a caller that reads the private records of another type": callerAt({
 				held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]),
 				principal: BOB,

@@ -86,6 +86,9 @@ export const CorrectedCauseSchema = z
 	.object({ cause: z.literal(REFUSAL_CAUSE.corrected), claim: IndividualAddressSchema, correction: IndividualAddressSchema.optional() })
 	.strict();
 
+/** A call of a model's turn sends to a receiver that doesn't receive what the turn reads: the receiver, what it receives and what the turn opened at. */
+export const SendsAboveCauseSchema = z.object({ cause: z.literal(REFUSAL_CAUSE.sendsAbove), to: z.string().min(1), receives: ReaderLimitSchema, turn: ReaderLimitSchema }).strict();
+
 /** Why a step or a call was refused. */
 export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	/** The caller doesn't hold the action the step requires. */
@@ -128,8 +131,7 @@ export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	 *  attestation counts toward it. */
 	// X-DECISION: `required` is at least 1, not 2, since a quorum of 1 is refused too where no principal that holds the grant action attests.
 	z.object({ cause: z.literal(REFUSAL_CAUSE.quorum), record: IndividualAddressSchema, required: z.number().int().min(1), attested: z.array(z.string().min(1)) }).strict(),
-	/** A call of a model's turn sends to a receiver that doesn't receive what the turn reads: the receiver, what it receives and what the turn opened at. */
-	z.object({ cause: z.literal(REFUSAL_CAUSE.sendsAbove), to: z.string().min(1), receives: ReaderLimitSchema, turn: ReaderLimitSchema }).strict(),
+	SendsAboveCauseSchema,
 	/** A period the statement requires to have ended hasn't: when it ends, and the time the statement was verified at. */
 	z.object({ cause: z.literal(REFUSAL_CAUSE.unelapsed), ends: z.iso.datetime(), verifiedAt: z.iso.datetime() }).strict(),
 ]);

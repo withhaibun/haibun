@@ -6,7 +6,7 @@ import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { Access, fieldIri, GeneratedAtTimeSchema, HAIBUN_NS, UNSERVED_RECORDS, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, fieldIri, GeneratedAtTimeSchema, HAIBUN_NS, UNSERVED_RECORDS, LinkRelations, type AccessLevel, type Visibility } from "@haibun/core/lib/domains/resources.js";
 import { callerAt, runInCall, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
@@ -96,7 +96,7 @@ describe("reason", () => {
 
 	it("closes over a complete graph for a reader at its type's access level, and leaves it open for a reader below it", { timeout: 30_000 }, async () => {
 		const store = await storeWith();
-		const closed = (level: AccessLevel) =>
+		const closed = (level: Visibility) =>
 			runReadingAt(level, () =>
 				new Reasoning({ reasoner: reasoner(), store: store, domains, records: UNSERVED_RECORDS }).select({
 					ruleSets: [],

@@ -362,7 +362,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** The rule this store checks the level of each part by. */
 	private levelRule(): TLevelRule {
-		return this.levels === undefined ? SERVED_LEVELS : { declared: this.levels.declared, bound: this.levels.writeBound() };
+		return this.levels === undefined ? SERVED_LEVELS : { declared: this.levels.declared, bound: this.levels.writeBound(), copies: copiesRecords() };
 	}
 
 	/** Returns the level this store's own layer holds a record at, or undefined where it holds none or a reference alone. */

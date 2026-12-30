@@ -3,7 +3,7 @@
  * record a view shows, and a store's refusal of an automatic write of a claim a person corrected. Each is one
  * bounded read of each kind of record over the whole set, so a read of one record and a read of a page take the same count of reads.
  */
-import { AccessQuery, type AccessLevel } from "../../domains/access-levels.js";
+import { AccessQuery, type AccessLevel, visibilityOf } from "../../domains/access-levels.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import { topologyEdges, type TEdgeDef } from "../../domains/domain-topology.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, type TEarlOutcome } from "../../domains/earl.js";
@@ -149,7 +149,7 @@ export async function correctedClaimRefusal(store: TRecordReader, declaration: T
 	);
 	if (testCase === undefined) return undefined;
 	const assertions = async () => (await claimAssertionsOf(store, [testCase.id])).get(testCase.id) ?? [];
-	const held = heldCorrection(await runReadingEveryTypeAt(level, assertions));
+	const held = heldCorrection(await runReadingEveryTypeAt(visibilityOf(level), assertions));
 	if (held === undefined) return undefined;
 	const claim = { persistedAs: part.label, id: part.id };
 	// C-DECISION: a correction refuses the write whatever types its caller reads, and only a caller who reads the correction is told which it is, who made it, when and why.

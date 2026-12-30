@@ -16,6 +16,7 @@ import {
 	type TRegisteredDomain,
 	type THypermediaTopology,
 	type TRelRange,
+	type Visibility,
 } from "./resources.js";
 import { locatedAtOf, type TLinkedType, type TLinkVocabulary, type TLocator } from "../mdld/domains/typed-links.js";
 import { enforcedRelationsOf } from "./link-relations.js";
@@ -149,7 +150,7 @@ export const DOMAIN_SOURCE_PATH = "source-path";
 export const DOMAIN_ROUTE = "route";
 /** A step's place in actuality: its dot-joined sequence path, such as `0.1.5.3`, or an id that begins with one. */
 export const DOMAIN_STEP_PATH = "step-path";
-/** The level a read reaches at most: public, opened or private. */
+/** The level a read reaches at most: public, which reaches each opened record too, or private. */
 export const DOMAIN_ACCESS_LEVEL = "access-level";
 /** The level a record is written at: public, opened or private. */
 export const DOMAIN_WRITE_LEVEL = "write-level";
@@ -230,7 +231,7 @@ export interface DomainTypes {
 	[DOMAIN_CONFIRMED_ACTIONS]: z.output<typeof NamedActionSchema>[];
 	[DOMAIN_SIGNING_KEY]: TIndividualRef;
 	[DOMAIN_REQUEST_BEARER]: z.output<typeof NameSchema>;
-	[DOMAIN_ACCESS_LEVEL]: AccessLevel;
+	[DOMAIN_ACCESS_LEVEL]: Visibility;
 	[DOMAIN_WRITE_LEVEL]: AccessLevel;
 	[DOMAIN_VARIABLE_NAME]: z.output<typeof NameSchema>;
 	[DOMAIN_MEMBER_NAME]: z.output<typeof NameSchema>;

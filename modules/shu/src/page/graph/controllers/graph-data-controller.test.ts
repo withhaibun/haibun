@@ -10,6 +10,7 @@
  * import of the module in a new module-graph context (achieved here by
  * deleting the cached module) sees the same singleton store.
  */
+import { mergedAt } from "@haibun/core/lib/test/lib.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { PageWindowSchema, type TPageWindow } from "../../domains/page-window.js";
 import { visitsHeldBy, VISIT, WINDOW_DOMAINS } from "@haibun/core/lib/test/time-window-conformance.js";
@@ -445,7 +446,7 @@ describe("the records an edge reaches, offered as a sub-search without a server 
 
 	it("offers the records of every level the page holds, and opens a public one at a private limit, which reaches it as it does at the site", async () => {
 		const store = storeDeclaring({ Action: { edges: edgeDeclarationsOf({ agent: { range: "Agent", reference: true } }) }, Agent: {} }, OPEN_TEST_LEVELS);
-		for (const accessLevel of ACCESS_BROADEST_FIRST) await store.merge({ "@type": "Agent", id: `did:key:${accessLevel}`, name: accessLevel, accessLevel });
+		for (const level of ACCESS_BROADEST_FIRST) await mergedAt(store, { "@type": "Agent", id: `did:key:${level}`, name: level }, level);
 		await store.merge({ "@type": "Action", id: "task", name: "task", accessLevel: Access.public, agent: referenceTo("Agent", "did:key:public") });
 		installGraph(cachedGraphOver(store));
 		expect(await agentOptions()).toEqual([...ACCESS_BROADEST_FIRST].sort().map((level) => `${level}=Agent:did:key:${level}`));

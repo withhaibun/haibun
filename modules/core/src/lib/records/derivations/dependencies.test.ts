@@ -143,7 +143,7 @@ describe("an invalidation's children", () => {
 			{ id: invalidationIdOf({ label: SUMMARY, id: "s2" }, AT.toISOString()), accessLevel: Access.private, depth: 1 },
 		]);
 		expect(moreRestricted(Access.private, Access.public)).toBe(Access.private);
-		expect(moreRestricted(Access.opened, Access.public)).toBe(Access.opened);
+		expect(moreRestricted(Access.opened, Access.public), "an opened record and a public one have the same readers").toBe(Access.public);
 	});
 
 	it("refuse whole past the fan-out bound and past the depth bound, with the bound, what the attempt states of it and the remedy that opens the upstream record", () => {
@@ -245,8 +245,8 @@ describe("the standing queries a write makes due", () => {
 	it("are those whose read keys hold a key of the write, at a level that reads the written record", () => {
 		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.public), queries).map(({ id }) => id)).toEqual(["public", "opened", "private"]);
 	});
-	it("never include a public or an opened standing query for a private write", () => {
+	it("never include a public or an opened standing query for a private write, and include each for an opened one", () => {
 		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.private), queries).map(({ id }) => id)).toEqual(["private"]);
-		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.opened), queries).map(({ id }) => id)).toEqual(["opened", "private"]);
+		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.opened), queries).map(({ id }) => id)).toEqual(["public", "opened", "private"]);
 	});
 });

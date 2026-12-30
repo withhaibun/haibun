@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/test/lib.js";
+import { passWithDefaults, DEF_PROTO_OPTIONS, freePort, mergedAt } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
@@ -184,15 +184,18 @@ class AudienceConfinedStepper extends AStepper {
 			action: async () => {
 				const store = this.getWorld().shared.getStore();
 				const note = (name: string, accessLevel: AccessLevel, audience?: string) =>
-					store.merge({
-						"@type": NOTE_LABEL,
-						[LinkRelations.ATTACHMENT.rel]: referenceTo(RESOURCE_LABEL, `urn:mcp-test:${name}`),
-						author: "did:example:alice",
-						name,
+					mergedAt(
+						store,
+						{
+							"@type": NOTE_LABEL,
+							[LinkRelations.ATTACHMENT.rel]: referenceTo(RESOURCE_LABEL, `urn:mcp-test:${name}`),
+							author: "did:example:alice",
+							name,
+							...(audience === undefined ? {} : { [LinkRelations.AUDIENCE.rel]: referenceTo(RESOURCE_LABEL, audience) }),
+							generatedAtTime: "2026-01-01T00:00:00.000Z",
+						},
 						accessLevel,
-						...(audience === undefined ? {} : { [LinkRelations.AUDIENCE.rel]: referenceTo(RESOURCE_LABEL, audience) }),
-						generatedAtTime: "2026-01-01T00:00:00.000Z",
-					});
+					);
 				await note("public-note", Access.public);
 				await note("opened-note", Access.opened);
 				await note("circle-note", Access.private, CIRCLE);

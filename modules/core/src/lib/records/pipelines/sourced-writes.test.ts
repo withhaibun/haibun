@@ -1,4 +1,5 @@
 /** A record takes the words a source states only where it isn't read more widely than the source, and its edges whatever its level. */
+import { mergedAt } from "../../test/lib.js";
 import { MADE_HERE } from "../../domains/record-identity.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
@@ -48,7 +49,7 @@ describe("what a source states of a record", () => {
 		for (const source of ACCESS_BROADEST_FIRST)
 			for (const level of ACCESS_BROADEST_FIRST) {
 				const id = `${level} from ${source}`;
-				await store.create(guest(id, level));
+				await mergedAt(store, guest(id, level), level);
 				await writeFromSource(store, named(id), { source, unheld: Access.private }, () => stated);
 				expect((await held(id))?.name, id).toBe(readMoreWidely(level, source) ? undefined : "Ada");
 				expect(await held(id), id).toMatchObject({ accessLevel: level });

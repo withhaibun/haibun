@@ -307,14 +307,18 @@ describe("a call's write level", () => {
 	it("is refused where a caller without a read derives a record from arguments more private than its type, with a reason that states the arguments' level alone, unless its envelope states a level", async () => {
 		const writesOnly = callerOf([RELAY], [RELAY]);
 		await expect(notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.private }])).rejects.toThrow(quotedReason(Access.private));
-		expect(await notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.private, writingAt: Access.public }, {}])).toEqual([Access.public, Access.opened]);
+		expect(await notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.private, writingAt: Access.public }, {}])).toEqual([Access.public, Access.public]);
 	});
 
 	it("is no wider than its arguments where a turn that reads less makes the call, unless its envelope states a level", async () => {
 		const inPublicTurn = callerOf([RELAY], ["*"], undefined, aTurn(Access.public));
 		const readingAt = Access.public;
-		const envelopes = [{ readingAt }, { readingAt, argumentsAt: Access.opened }, { readingAt, argumentsAt: Access.opened, writingAt: Access.public }];
-		expect(await notedBy("notesItsDerivedLevel", inPublicTurn, envelopes)).toEqual([Access.public, Access.opened, Access.public]);
+		const envelopes = [{ readingAt }, { readingAt, argumentsAt: Access.opened }, { readingAt, argumentsAt: Access.private, writingAt: Access.public }];
+		expect(await notedBy("notesItsDerivedLevel", inPublicTurn, envelopes), "arguments read at opened are read by every reader").toEqual([
+			Access.public,
+			Access.public,
+			Access.public,
+		]);
 	});
 });
 

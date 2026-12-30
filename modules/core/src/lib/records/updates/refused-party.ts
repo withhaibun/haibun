@@ -2,7 +2,8 @@
 import * as z from "zod";
 import { UnheldCauseSchema } from "../../domains/refusal.js";
 import { INVALIDATION_DOMAINS } from "../domains/invalidation.js";
-import { NAMED_CORRECTION_CAUSES, queuedCauseUpdate } from "./unread-correction.js";
+import { queuedCauseUpdate } from "./limit-visibility.js";
+import { NAMED_CORRECTION_CAUSES } from "./unread-correction.js";
 
 const [first, ...rest] = NAMED_CORRECTION_CAUSES;
 /** A refusal's cause without the delegation. */

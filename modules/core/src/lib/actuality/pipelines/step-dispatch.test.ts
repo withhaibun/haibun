@@ -65,6 +65,7 @@ import {
 	PersistedVertexSchema,
 	SEQ_PATH_LABEL,
 	AccessQuery,
+	type Visibility,
 } from "../../domains/resources.js";
 import { recordTime } from "../domains/record-time.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, factIdOf, formatRecordName } from "../domains/seq-path.js";
@@ -349,7 +350,7 @@ describe("step-dispatch", () => {
 				() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, `Read:${Access.private}`], callerKind: CALLER_KIND.agent }, undefined),
 				"the read is bounded by what the caller holds",
 			).not.toThrow();
-			const within = (ceiling: AccessLevel) => () =>
+			const within = (ceiling: Visibility) => () =>
 				authorizeToolCapability(
 					tool,
 					{ capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance, readScope: { ceiling: narrowerCeiling(undefined, ceiling) } },
@@ -966,7 +967,7 @@ describe("step-dispatch", () => {
 			const question = (author: string, accessLevel: AccessLevel) =>
 				store.create({ "@type": NOTE_LABEL, author, accessLevel, body: `greet Ada at ${accessLevel}`, generatedAtTime: recordTime(world) });
 			const [own, anothers, unread] = [await question(asker, Access.private), await question(other, Access.public), await question(other, Access.private)];
-			const reply = async (path: number[], repliesTo: string, principal: string | undefined, reads: AccessLevel) => {
+			const reply = async (path: number[], repliesTo: string, principal: string | undefined, reads: Visibility) => {
 				const call = verifiedCallerAt({ held: [tool.descriptor.capability, readAction(reads)], principal, repliesTo });
 				const step = validatedFeatureStep(tool, { name: "Ada" }, path, world, steppers);
 				const refused = await runInCall(call, () => dispatchStep({ registry, world, steppers }, step)).then(
@@ -1048,7 +1049,7 @@ describe("step-dispatch", () => {
 			const stepper = new (class Turning extends AStepper {
 				description = "A step that asks a model, whose turn calls another step.";
 				steps = declareSteps({
-					ask: { ...acts, gwta: "ask the model", action: () => runReadingAt(Access.opened, () => runInTurn({ agent: TURN_MODEL }, () => dispatched("called", [0, 33, 1, 1]))) },
+					ask: { ...acts, gwta: "ask the model", action: () => runReadingAt(Access.public, () => runInTurn({ agent: TURN_MODEL }, () => dispatched("called", [0, 33, 1, 1]))) },
 					called: { ...acts, gwta: "act in the turn", action: () => dispatched("beneath", [0, 33, 1, 1, 1]) },
 					beneath: { ...acts, gwta: "act beneath the turn's step", action: () => Promise.resolve(actionOK()) },
 				});
@@ -1062,7 +1063,7 @@ describe("step-dispatch", () => {
 				const step = await recordOf(world.shared.getStore(), SEQ_PATH_LABEL, formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), AccessQuery.all);
 				return referencedIds(step?.[LinkRelations.QUALIFIED_INFLUENCE.rel]);
 			};
-			const inTurn = influencesOf(aTurn(Access.opened)).map(({ id }) => id);
+			const inTurn = influencesOf(aTurn(Access.public)).map(({ id }) => id);
 			expect([await influencesAt(0, 33, 1), await influencesAt(0, 33, 1, 1), await influencesAt(0, 33, 1, 1, 1)]).toEqual([inTurn, inTurn, inTurn]);
 			expect(await influencesAt(0, 33, 2), "a step beside the turn").toEqual([]);
 		});
@@ -1135,7 +1136,7 @@ describe("step-dispatch", () => {
 				selectors: ["held-notice"],
 				schema: PersistedVertexSchema.extend({ id: z.string() }),
 				description: "A notice a caller writes",
-				topology: { persistedAs: NOTICE_LABEL, identity: MADE_HERE, id: "id", accessLevel: Access.opened, properties: { id: LinkRelations.IDENTIFIER.rel } },
+				topology: { persistedAs: NOTICE_LABEL, identity: MADE_HERE, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel } },
 			});
 			class Held extends AStepper {
 				description = "A step that reads at the caller's ceiling, a step that reads records, a step that writes a record, and a read step at private.";
@@ -1144,7 +1145,7 @@ describe("step-dispatch", () => {
 						description: TEST_STEP,
 						gwta: "write a notice",
 						contract: { products: TEST_DOMAIN.echoed, changes: [recordChange(NOTICE_LABEL)] },
-						action: async () => actionOKWithProducts({ echoed: await world.shared.getStore().merge({ accessLevel: Access.opened, "@type": NOTICE_LABEL, id: NOTICE_ID }) }),
+						action: async () => actionOKWithProducts({ echoed: await world.shared.getStore().merge({ accessLevel: Access.public, "@type": NOTICE_LABEL, id: NOTICE_ID }) }),
 					},
 					readsAtCeiling: {
 						description: TEST_STEP,
@@ -1186,10 +1187,11 @@ describe("step-dispatch", () => {
 
 			it("bounds what a step reads by the broadest read its caller holds", async () => {
 				const { call } = held();
-				expect((await call("readsAtCeiling", ["Held:readsAtCeiling", `Read:${Access.public}`], [0, 21, 1])).products?.at).toBe("public");
-				expect((await call("readsAtCeiling", ["Held:readsAtCeiling", `Read:${Access.opened}`], [0, 21, 2])).products?.at).toBe("opened");
-				expect((await call("readsAtCeiling", RUN_AUTHORITY, [0, 21, 3])).products?.at, "actuality reads at the broadest level it holds").toBe("private");
-				expect((await runReadingAt("public", () => call("readsAtCeiling", RUN_AUTHORITY, [0, 21, 4]))).products?.at, "and never above a ceiling already in force").toBe("public");
+				expect((await call("readsAtCeiling", ["Held:readsAtCeiling", `Read:${Access.public}`], [0, 21, 1])).products?.at).toBe(Access.public);
+				expect((await call("readsAtCeiling", RUN_AUTHORITY, [0, 21, 3])).products?.at, "actuality reads at the broadest level it holds").toBe(Access.private);
+				expect((await runReadingAt(Access.public, () => call("readsAtCeiling", RUN_AUTHORITY, [0, 21, 4]))).products?.at, "and never above a ceiling already in force").toBe(
+					Access.public,
+				);
 			});
 
 			it("refuses each read of records to a caller that doesn't hold a read action, naming the read it lacks", async () => {
@@ -1208,7 +1210,7 @@ describe("step-dispatch", () => {
 				expect(written.ok, written.errorMessage).toBe(true);
 				expect(written.products?.echoed, "the write returns the id of the record it wrote").toBe(NOTICE_ID);
 				const stored = await world.shared.getStore().query({ subject: NOTICE_ID, namedGraph: NOTICE_LABEL });
-				expect(new Set(stored.map(({ accessLevel }) => accessLevel)), "at the level its type declares").toEqual(new Set([Access.opened]));
+				expect(new Set(stored.map(({ accessLevel }) => accessLevel)), "at the level its type declares").toEqual(new Set([Access.public]));
 				const read = await call("readsRecords", ["Held:readsRecords"], [0, 24, 2]);
 				expect(read.ok ? read.products : read.errorMessage, "and the same caller's read is refused").toBe(stepThrewSaid(WITHOUT_READ_REFUSAL));
 			});

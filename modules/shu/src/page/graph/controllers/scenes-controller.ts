@@ -7,7 +7,7 @@
  * gate that carries every other write.
  */
 import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
-import { ACCESS_BROADEST_FIRST, AccessLevelSchema, isSubPropertyOf, LinkRelations, moreRestricted, RESOURCE_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { AccessLevelSchema, isSubPropertyOf, LinkRelations, moreRestricted, readMoreWidely, RESOURCE_LABEL, widestCreated, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
 import type { TGraphShown } from "../../derivations/graph-shown.js";
 import { sceneRecord, sceneType, scenesOf, type TScene, type TSceneState } from "../derivations/scenes.js";
@@ -105,8 +105,7 @@ export function storedAccessLevel(viewing: string, declared: readonly AccessLeve
 	const floor: AccessLevel | undefined = parsed.success ? parsed.data : declared[0];
 	if (floor === undefined) throw new Error(unsavableLevelRefusal(declared, viewing));
 	const required = centredLevel === undefined ? floor : moreRestricted(floor, centredLevel);
-	const leastToMost = [...ACCESS_BROADEST_FIRST].reverse();
-	const chosen = leastToMost.find((candidate) => declared.includes(candidate) && moreRestricted(candidate, required) === candidate);
+	const chosen = widestCreated(declared.filter((candidate) => !readMoreWidely(candidate, required)));
 	if (chosen !== undefined) return chosen;
 	throw new Error(unsavableLevelRefusal(declared, required));
 }

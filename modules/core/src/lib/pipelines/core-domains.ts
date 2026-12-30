@@ -22,7 +22,7 @@ import { requireHeld } from "../steps/pipelines/gate.js";
 import { hostFilesOf } from "../steps/domains/host-files.js";
 import { refusalError } from "../transport/domains/rpc-wire.js";
 import { RDFS_DATATYPE } from "../domains/vocabularies.js";
-import { Access, AccessLevelSchema, CLASS_LABEL, PRINCIPAL_DOMAIN, HELD_BY, LinkRelations, type TDomainDefinition } from "../domains/resources.js";
+import { Access, AccessLevelSchema, CLASS_LABEL, PRINCIPAL_DOMAIN, HELD_BY, LinkRelations, type TDomainDefinition, VISIBILITIES } from "../domains/resources.js";
 import { runSteppers, type TWorld } from "../actuality/domains/world.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema } from "../domains/references.js";
 import { DOMAIN_TIME_WINDOW, TimeWindowSchema } from "../records/domains/time-window.js";
@@ -391,8 +391,12 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	}),
 	// A line names a level by its word, as written. A read and a write state a level in domains of their own, since each is the one value
 	// of its qualifier.
-	createEnumDomainDefinition({ name: DOMAIN_ACCESS_LEVEL, values: [...AccessLevelSchema.options], description: "The level a read reaches at most: public, opened or private." }),
-	createEnumDomainDefinition({ name: DOMAIN_WRITE_LEVEL, values: [...AccessLevelSchema.options], description: "The level a record is written at: public, opened or private." }),
+	createEnumDomainDefinition({ name: DOMAIN_ACCESS_LEVEL, values: [...VISIBILITIES], description: `The level a read reaches at most: ${VISIBILITIES.join(" or ")}.` }),
+	createEnumDomainDefinition({
+		name: DOMAIN_WRITE_LEVEL,
+		values: [...AccessLevelSchema.options],
+		description: `The level a record is written at: ${AccessLevelSchema.options.join(", ")}.`,
+	}),
 	declareDomain({
 		selectors: [DOMAIN_DURATION],
 		schema: DurationSchema,

@@ -80,8 +80,13 @@ describe("what a saved scene is stored at", () => {
 
 	it("takes the least restricted declared level at least as restricted as both the viewed level and centred record's level, and refuses when none exists", () => {
 		expect(storedAccessLevel(Access.public, [Access.public, Access.opened, Access.private], Access.private)).toBe(Access.private);
-		expect(storedAccessLevel(Access.public, [Access.public, Access.opened, Access.private], Access.opened)).toBe(Access.opened);
-		expect(storedAccessLevel(Access.public, [Access.public, Access.private], Access.opened)).toBe(Access.private);
+		expect(
+			storedAccessLevel(Access.public, [Access.public, Access.opened, Access.private], Access.opened),
+			"a scene is a new record, which every reader of an opened record reads",
+		).toBe(Access.public);
+		expect(storedAccessLevel(Access.public, [Access.opened, Access.private], Access.opened), "a type that declares no level a record is created at with those readers").toBe(
+			Access.private,
+		);
 		expect(storedAccessLevel(Access.private, [Access.public, Access.opened, Access.private], Access.public)).toBe(Access.private);
 		expect(() => storedAccessLevel(Access.public, [Access.public], Access.private)).toThrow(unsavableLevelRefusal([Access.public], Access.private));
 		expect(() => storedAccessLevel(Access.private, [Access.public, Access.opened])).toThrow(unsavableLevelRefusal([Access.public, Access.opened], Access.private));

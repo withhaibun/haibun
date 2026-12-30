@@ -1,3 +1,4 @@
+import { mergedAt } from "../../test/lib.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { describe, it, expect } from "vitest";
 import { OPEN_TEST_LEVELS, storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
@@ -189,7 +190,7 @@ describe("requireRecord", () => {
 describe("the level a store holds a record at", () => {
 	it("is the level the record was written at, which a writer that changes it states, and is absent for a record the store doesn't hold", async () => {
 		const held = storeDeclaring({ [MEMO]: {} }, OPEN_TEST_LEVELS);
-		await held.create({ accessLevel: Access.opened, "@type": MEMO, id: "m-1" });
+		await mergedAt(held, { "@type": MEMO, id: "m-1" }, Access.opened);
 		expect(await heldLevelOf(held, { label: MEMO, id: "m-1" })).toBe(Access.opened);
 		expect(
 			await heldLevels(held, [

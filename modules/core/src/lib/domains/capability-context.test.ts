@@ -150,18 +150,20 @@ describe("the ceiling a read runs under", () => {
 	it("isn't widened by a scope inside it, and an inner scope may only narrow it", async () => {
 		// A model turn runs its tool calls at its context's resolved level, inside the ceiling the web boundary set for the
 		// caller. The turn's level may be wider than the caller's ceiling. A read inside the turn stays within both.
-		await runReadingAt("opened", async () => {
+		await runReadingAt(Access.public, async () => {
 			// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
-			await runReadingAt("private", async () => {
-				expect(readingAt(), "a read scoped above the ceiling reads at the ceiling").toBe("opened");
-			});
-			// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
-			await runReadingAt("public", async () => {
-				expect(readingAt(), "a read scoped below the ceiling reads at its own level").toBe("public");
+			await runReadingAt(Access.private, async () => {
+				expect(readingAt(), "a read scoped above the ceiling reads at the ceiling").toBe(Access.public);
 			});
 			// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
 			await runReadingAt(undefined, async () => {
-				expect(readingAt(), "a scope that doesn't state a level keeps the ceiling in force").toBe("opened");
+				expect(readingAt(), "a scope that doesn't state a level keeps the ceiling in force").toBe(Access.public);
+			});
+		});
+		await runReadingAt(Access.private, async () => {
+			// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
+			await runReadingAt(Access.public, async () => {
+				expect(readingAt(), "a read scoped below the ceiling reads at its own level").toBe(Access.public);
 			});
 		});
 	});
@@ -170,13 +172,13 @@ describe("the ceiling a read runs under", () => {
 describe("the level a typed value of a call states", () => {
 	it("is the narrower of the call's ceiling and the stated level, and the call's ceiling where the value states none", async () => {
 		// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
-		await runReadingAt(Access.opened, async () => {
-			expect(readCeilingWithin(Access.public), "a narrower stated level").toBe(Access.public);
-			expect(readCeilingWithin(Access.private), "a wider stated level doesn't widen").toBe(Access.opened);
-			expect(readCeilingWithin(undefined)).toBe(Access.opened);
+		await runReadingAt(Access.public, async () => {
+			expect(readCeilingWithin(Access.public), "the stated level").toBe(Access.public);
+			expect(readCeilingWithin(Access.private), "a wider stated level doesn't widen").toBe(Access.public);
+			expect(readCeilingWithin(undefined)).toBe(Access.public);
 			expect(readLevelWithin(Access.public), "the level of what the call may have read, within the stated one").toBe(Access.public);
-			expect(readLevelWithin(Access.private)).toBe(Access.opened);
-			expect(readLevelWithin(undefined)).toBe(Access.opened);
+			expect(readLevelWithin(Access.private)).toBe(Access.public);
+			expect(readLevelWithin(undefined)).toBe(Access.public);
 		});
 	});
 
@@ -433,7 +435,7 @@ describe("the gate of a dispatched step", () => {
 			expect(mayRun(call, { capability: HELD, readsAt: Access.private })).toBe(HELD);
 			expect(mayRun(call, { capability: HELD, readsAt: Access.private, readsRecordsAt: Access.public }), "the stricter of the two a step states").toBe(HELD);
 			expect(mayRun(call, { capability: HELD, readsRecordsAt: Access.private })).toBeUndefined();
-			expect(mayRun(call, { capability: HELD, readsAt: Access.opened }), "what every reader within its ceiling reads").toBeUndefined();
+			expect(mayRun(call, { capability: HELD, readsAt: Access.public }), "what every reader within its ceiling reads").toBeUndefined();
 		}
 		expect(mayRun(whole, { capability: HELD, readsAt: Access.private })).toBeUndefined();
 	});

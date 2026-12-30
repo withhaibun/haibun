@@ -32,7 +32,7 @@ import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { fieldRefusal } from "../lib/domains/refusal-terms.js";
 import { PROVE_KEY, RefusedCall, RELOAD } from "../lib/transport/domains/rpc-wire.js";
 import { activeSitePrincipal, assignedSiteNumber, assignedSitePrincipal } from "../lib/domains/host-id.js";
-import { Access, PRINCIPAL_LABEL } from "../lib/domains/resources.js";
+import { Access, PRINCIPAL_LABEL, VISIBILITIES } from "../lib/domains/resources.js";
 import { principalDomainDefinition } from "../lib/domains/resource-domains.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
@@ -204,7 +204,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: qualifierPattern(QUALIFIER.readingAt),
 			contract: { products: { of: "statement" }, changes: [] },
-			description: `Proves a statement as the same caller, with each of its reads bounded to the level stated. The statement keeps the caller's other actions. A level is \`public\`, \`opened\` or \`private\`, and the statement reads at the narrowest level stated around it, as \`reading at ${Access.public}, show held calls\`. A step's arguments are read as the statement's author reads them, and a record the step derives from an argument above the level stated is stored at the argument's level, unless \`at access\` states another. A level the caller doesn't read at is refused, and the refusal names the read action the caller lacks.`,
+			description: `Proves a statement as the same caller, with each of its reads bounded to the level stated. The statement keeps the caller's other actions. A level is ${VISIBILITIES.map((level) => `\`${level}\``).join(" or ")}, since a reader limited to ${Access.public} reads each ${Access.opened} record too, and the statement reads at the narrowest level stated around it, as \`reading at ${Access.public}, show held calls\`. A step's arguments are read as the statement's author reads them, and a record the step derives from an argument above the level stated is stored at the argument's level, unless \`at access\` states another. A level the caller doesn't read at is refused, and the refusal names the read action the caller lacks.`,
 			reading: READING.within,
 			context: async ({ level }) => {
 				const reads = readAction(level);

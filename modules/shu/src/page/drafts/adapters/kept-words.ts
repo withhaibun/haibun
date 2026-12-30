@@ -3,7 +3,7 @@
  * session keeps its own under a name it holds as a Web Lock, which the browser releases where the page is closed or fails, so a later
  * session of the same text finds the words of the sessions that have ended and none of one that is open.
  */
-import { type AccessLevel, moreRestricted } from "@haibun/core/lib/domains/access-levels.js";
+import { type AccessLevel, readMoreWidely } from "@haibun/core/lib/domains/access-levels.js";
 import type { TDeviceDatabase, TDeviceReport } from "../../client-cache/ports.js";
 import { done, type TDatabaseLayout } from "../../client-cache/adapters/device-store.js";
 import type { TDraftedText } from "../domains/draft-session.js";
@@ -78,7 +78,7 @@ export class KeptWords implements TKeptWordsPort {
 		return await this.uses.locks.request(`take ${body}`, async () => {
 			const { held = [] } = await this.uses.locks.query();
 			const open = new Set(held.map(({ name }) => name));
-			const ended = (await this.#rows()).filter(([session, kept]) => kept.body === body && moreRestricted(kept.accessLevel, accessLevel) === accessLevel && !open.has(session));
+			const ended = (await this.#rows()).filter(([session, kept]) => kept.body === body && !readMoreWidely(accessLevel, kept.accessLevel) && !open.has(session));
 			const left = ended.filter(([, kept]) => kept.writer === writer);
 			const words = left.flatMap(([, row]) => row.words);
 			if (left.length > 0) {

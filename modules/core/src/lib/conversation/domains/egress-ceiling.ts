@@ -3,7 +3,7 @@
  * target is any receiver outside the instance's records, a model's endpoint or another instance's group among them, and each states
  * its ceiling, the widest level it receives, and, where it receives one audience's records alone, as a group's members do, that
  * audience. The rule compares the level and the audience of each record a context names with the target's, so each target applies it
- * the same way: a public record, and an opened one, which leaves as a public one does, are received within the ceiling, and a private
+ * the same way: every target receives a public record and an opened one, which is read as a public one is, and a private
  * one where the target receives private records and either its audience is the record's or it receives every audience's.
  *
  * The rule also checks what a call of a model's turn sends, such as a post or a mail, against what the turn opened at. The model writes it
@@ -33,13 +33,9 @@ export type TEgressTarget = TReaderLimit & { name: string };
 /** A party outside the instance whose delegation the instance doesn't hold, such as the reader of a mail, as a target: it receives what a public reader does. */
 export const outsideReceiver = (name: string): TEgressTarget => ({ name, ceiling: Access.public });
 
-/** The level a record leaves the instance at: an opened record, a private one widened, leaves as a public one does, and every other
- *  record at its own level. */
-const egressLevel = (level: AccessLevel): AccessLevel => (level === Access.opened ? Access.public : level);
-
 /** Whether `target` receives `record`. */
 const receives = ({ ceiling, audience }: TReaderLimit, record: Pick<TContextRecord, "accessLevel" | "audience">): boolean =>
-	isReadable(readableBy({ ceiling, ...audienceFields(audience) }, AccessQuery.all), { level: egressLevel(record.accessLevel) }, () => record.audience === audience);
+	isReadable(readableBy({ ceiling, ...audienceFields(audience) }, AccessQuery.all), { level: record.accessLevel }, () => record.audience === audience);
 
 /** Returns the first record of `named` that `target` doesn't receive, or undefined where it receives each. */
 export const contextAbove = (target: TReaderLimit, named: readonly TContextRecord[]): TContextRecord | undefined => named.find((record) => !receives(target, record));

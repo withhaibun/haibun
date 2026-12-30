@@ -9,7 +9,7 @@
  * of it flags the later cells of its branch, which are dispatched again in turn. A tick dispatches at most `REDISPATCH_BOUND` cells.
  */
 import * as z from "zod";
-import { Access, ACCESS_BROADEST_FIRST, AccessQuery, moreRestricted, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
+import { Access, ACCESS_BROADEST_FIRST, AccessQuery, statedLevel, type AccessLevel, readMoreWidely } from "../../domains/access-levels.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { canonicalJson } from "../../domains/content-address.js";
 import { runEngineWrite, runOutsideEngineWrite } from "../domains/engine-writes.js";
@@ -21,7 +21,7 @@ import { NoteSchema } from "../../domains/note-domain.js";
 import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
 import { callLevelOf, readCeiling, readingAsStated, runAsInstance, writeBound } from "../../domains/capability-context.js";
-import { readAction } from "../../domains/actions.js";
+import { recordReadAction } from "../../domains/actions.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, requestRemedy } from "../../transport/domains/rpc-wire.js";
 import type { TStatedStatement } from "../../steps/domains/statement-value.js";
@@ -175,8 +175,8 @@ async function latestInvalidation(store: TRecordReader, record: TRecordName): Pr
 export async function watchedQuery(name: string, statement: TStatedStatement, subscriber: string, now: Date, sourcePath?: string): Promise<TNode> {
 	const level = callLevelOf(STANDING_QUERY_LEVELS);
 	const readsAt = await readingAsStated(async () => readCeiling());
-	const action = readAction(level);
-	if (moreRestricted(readsAt, level) !== readsAt) throw refusalError({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action) });
+	const action = recordReadAction({ accessLevel: level });
+	if (readMoreWidely(readsAt, level)) throw refusalError({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action) });
 	return registeredQuery(name, statement, level, subscriber, now, sourcePath);
 }
 

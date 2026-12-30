@@ -51,7 +51,7 @@ describe("AccessRing", () => {
 		ring.record(entry(ACCESS_KIND.write, "pub", 200, Access.public));
 		ring.record(entry(ACCESS_KIND.read, "open-new", 250, Access.opened));
 
-		expect(ring.recent({ limit: 10, scope: ACCESS_SCOPE.both, readable: PUBLIC }).map((e) => e.id)).toEqual(["pub"]);
+		expect(ring.recent({ limit: 10, scope: ACCESS_SCOPE.both, readable: PUBLIC }).map((e) => e.id)).toEqual(["open-new", "pub", "open-old"]);
 		expect(ring.recent({ limit: 10, since: 200, scope: ACCESS_SCOPE.both, readable: EVERY }).map((e) => e.id)).toEqual(["open-new", "pub"]);
 		expect(ring.recent({ limit: 10, scope: ACCESS_SCOPE.reads, readable: EVERY }).map((e) => e.id)).toEqual(["open-new", "open-old"]);
 		expect(ring.recent({ limit: 10, scope: ACCESS_SCOPE.writes, readable: EVERY }).map((e) => e.id)).toEqual(["pub", "priv"]);

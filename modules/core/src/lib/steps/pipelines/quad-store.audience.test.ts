@@ -1,6 +1,7 @@
 /**
  * Runs core's audience specification against the store in memory, with levels that read the caller's bound from the call in progress.
  */
+import { mergedAt } from "../../test/lib.js";
 import { describeAudience, LEDGER } from "../../test/audience-conformance.js";
 import { ACCESS_BROADEST_FIRST } from "../../domains/resources.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
@@ -48,13 +49,16 @@ const TYPES = { Note: { edges: edgeDeclarationsOf({ [AUDIENCE]: { range: "Group"
 async function held() {
 	const store = storeDeclaring(TYPES, { ...TEST_LEVELS, declared: (type) => ({ type, levels: [Access.public, Access.opened, Access.private] }) });
 	const note = (id: string, accessLevel: AccessLevel, audience?: string, part?: string) =>
-		store.merge({
-			"@type": "Note",
-			id,
+		mergedAt(
+			store,
+			{
+				"@type": "Note",
+				id,
+				...(audience === undefined ? {} : { [AUDIENCE]: referenceTo("Group", audience) }),
+				...(part === undefined ? {} : { hasPart: { "@type": "Part", id: part, accessLevel } }),
+			},
 			accessLevel,
-			...(audience === undefined ? {} : { [AUDIENCE]: referenceTo("Group", audience) }),
-			...(part === undefined ? {} : { hasPart: { "@type": "Part", id: part, accessLevel } }),
-		});
+		);
 	await note("in-circle", Access.private, CIRCLE, "part-of-circle");
 	await note("in-other", Access.private, OTHER);
 	await note("public", Access.public);

@@ -6,7 +6,7 @@
 import { CONFORMANCE_DOMAINS, CONFORMANCE_RELATIONS, CONFORMANCE_TYPES } from "@haibun/core/lib/test/quad-store-conformance.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { describe, expect, it } from "vitest";
-import { Access, AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, type Visibility } from "@haibun/core/lib/domains/resources.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { readerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
@@ -98,7 +98,7 @@ describe("a clustered read with a query for a type", () => {
 	it("selects at the level of its call, so a reader at public samples no record held private", async () => {
 		const world = await held();
 		await world.shared.getStore().merge({ ...taskNode("p", "open"), accessLevel: Access.private });
-		const sampled = async (level: AccessLevel) => {
+		const sampled = async (level: Visibility) => {
 			const { clusters } = await runInCall(readerAt(level), () => new GraphSource(world).clustered(asked(10)));
 			return [...(clusters.find(({ type }) => type === TASK)?.sampledSubjects ?? [])].sort();
 		};

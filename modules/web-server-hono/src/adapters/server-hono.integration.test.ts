@@ -389,11 +389,11 @@ describe("ServerHono", () => {
 
 		it("runs a route that serves its request's reader in the call the request proves, and returns the refusal of a proof without running the route", async () => {
 			const proving = serverOfTest(store, {
-				calls: { proved: async (c) => (c.req.header("authorization") === undefined ? readerAt(Access.opened) : c.text("the proof doesn't verify", 403)) },
+				calls: { proved: async (c) => (c.req.header("authorization") === undefined ? readerAt(Access.public) : c.text("the proof doesn't verify", 403)) },
 			});
 			let served = 0;
 			proving.addRoute("get", "/kept", { ...P, reads: ROUTE_READS.proved }, (c) => c.json({ read: readingAt(), served: ++served }));
-			expect(await (await proving.app.request("/kept")).json()).toEqual({ read: Access.opened, served: 1 });
+			expect(await (await proving.app.request("/kept")).json()).toEqual({ read: Access.public, served: 1 });
 			const refused = await proving.app.request("/kept", { headers: { authorization: "a proof of another request" } });
 			expect([refused.status, await refused.text(), served]).toEqual([403, "the proof doesn't verify", 1]);
 			await proving.close();

@@ -84,10 +84,13 @@ describe("a unit the in-memory store writes", () => {
 			...(target === undefined ? {} : { [LinkRelations.TARGET.rel]: referenceTo(NOTE_LABEL, target) }),
 		});
 		await inTestStep("0.1", async () => {
-			const target = await store.create(note("the subject", Access.opened));
+			const target = await store.create(note("the subject", Access.private));
 			const narrow = await store.create(note("a private remark", Access.private, target));
 			expect(await edgesOf(store, NOTE_LABEL, narrow, LinkRelations.TARGET.rel)).toEqual([[target, NOTE_LABEL]]);
 			await expect(store.create(note("a public remark", Access.public, target))).rejects.toThrow(WIDER_THAN_EDGE_TARGET);
+			await store.merge({ ...note("the subject", Access.opened), id: target });
+			const wide = await store.create(note("a public remark", Access.public, target));
+			expect(await edgesOf(store, NOTE_LABEL, wide, LinkRelations.TARGET.rel), "an opened record is read as a public one is").toEqual([[target, NOTE_LABEL]]);
 		});
 	});
 

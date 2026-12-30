@@ -4,11 +4,11 @@
  */
 import { DELEGATIONS_READ_ACTION, PAIR_ACTIONS_PARAM } from "@haibun/core/lib/domains/authority-types.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
-import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, type Visibility } from "@haibun/core/lib/domains/resources.js";
 import { PAGE_REPORT_ACTIONS } from "../page/domains/page-calls.js";
 
 /** The actions a page that reads up to `level` uses: the read of what was delegated to its key, that read, and its reports to actuality. */
-export const readingPageActions = (level: AccessLevel): string[] => [DELEGATIONS_READ_ACTION, readAction(level), ...PAGE_REPORT_ACTIONS];
+export const readingPageActions = (level: Visibility): string[] => [DELEGATIONS_READ_ACTION, readAction(level), ...PAGE_REPORT_ACTIONS];
 
 /** Returns `path`, a deployment's pairing page, with the actions of a page that reads up to private, or as it is where its fragment already names
  *  some. */

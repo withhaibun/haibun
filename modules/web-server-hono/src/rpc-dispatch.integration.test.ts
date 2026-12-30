@@ -226,6 +226,8 @@ async function openStream(base: string, signer?: { holder: string; action: strin
 const FOLLOWED_TO_HERE = "followed-to-here";
 /** An event at each level, the least private first. */
 const SENT_LEVELS = [Access.public, Access.opened, Access.private];
+/** The levels of the events a follower that reads public records is sent: an opened event is read as a public one is. */
+const SENT_TO_EVERYONE = [Access.public, Access.opened];
 
 /**
  * Follow actuality's event stream at `url` as `signer`, send an event at each access level through `transport` and then
@@ -958,7 +960,7 @@ rpc read at "http://localhost:${port}/rpc/ReadStepper-viewed" of "ReadStepper-vi
 run didn't narrate "ReadStepper-viewed"
 `,
 		};
-		const result = await passWithDefaults([feature], steppers, makeOptions(port, "Read:public"));
+		const result = await passWithDefaults([feature], steppers, makeOptions(port, `Read:${Access.public}`));
 		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
@@ -1096,7 +1098,7 @@ probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" presenting nothin
 probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" refuses a read
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, `${PROBE_ACTION},Read:public`));
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, `${PROBE_ACTION},Read:${Access.public}`));
 		expect(result.ok, JSON.stringify(result.failure ?? "")).toBe(true);
 	});
 
@@ -1107,13 +1109,13 @@ probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" refuses a read
 			path: "/features/test.feature",
 			content: `
 webserver is listening for "rpc-read-ceiling"
-accept authority from "owner" for "Read:private"
+accept authority from "owner" for "Read:${Access.private}"
 rpc read at "${url}" presenting nothing reads at "public"
-rpc read at "${url}" signed by "owner" for "Read:private" reads at "private"
-rpc read asking for "public" at "${url}" signed by "owner" for "Read:private" reads at "public"
+rpc read at "${url}" signed by "owner" for "Read:${Access.private}" reads at "private"
+rpc read asking for "public" at "${url}" signed by "owner" for "Read:${Access.private}" reads at "public"
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, "Read:public"));
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, `Read:${Access.public}`));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1123,7 +1125,7 @@ rpc read asking for "public" at "${url}" signed by "owner" for "Read:private" re
 			path: "/features/component-reads.feature",
 			content: `
 webserver is listening for "rpc-component-reads"
-accept authority from "peer" for "${KEPT_COUNT_ACTION},Read:private"
+accept authority from "peer" for "${KEPT_COUNT_ACTION},Read:${Access.private}"
 a private minute and a private ballot are held
 a component elsewhere that reads "${MINUTE_LABEL}" counts 1 of "${MINUTE_LABEL}" at "http://localhost:${port}" as "peer"
 a component elsewhere that reads "${MINUTE_LABEL}" counts 0 of "${BALLOT_LABEL}" at "http://localhost:${port}" as "peer"
@@ -1140,17 +1142,15 @@ a component elsewhere that reads "${MINUTE_LABEL}" counts 0 of "${BALLOT_LABEL}"
 			path: "/features/test.feature",
 			content: `
 webserver is listening for "sse-gated"
-accept authority from "owner" for "Read:private"
-accept authority from "member" for "Read:opened"
-accept authority from "reader" for "Read:public"
+accept authority from "owner" for "Read:${Access.private}"
+accept authority from "reader" for "Read:${Access.public}"
 accept authority from "agent" for "PingStepper:protected"
-accept authority from "keeper" for "Read:public, Read:private"
+accept authority from "keeper" for "Read:${Access.public}, Read:${Access.private}"
 event stream at "${url}" presenting nothing answers 403
 event stream at "${url}" signed by "agent" for "PingStepper:protected" answers 403
-event stream at "${url}" signed by "reader" for "Read:public" is sent the events at "public"
-event stream at "${url}" signed by "member" for "Read:opened" is sent the events at "public,opened"
-event stream at "${url}" signed by "owner" for "Read:private" is sent the events at "public,opened,private"
-event stream at "${url}" signed by "keeper" for "Read:public" is sent the events at "public,opened,private"
+event stream at "${url}" signed by "reader" for "Read:${Access.public}" is sent the events at "${SENT_TO_EVERYONE.join()}"
+event stream at "${url}" signed by "owner" for "Read:${Access.private}" is sent the events at "${SENT_LEVELS.join()}"
+event stream at "${url}" signed by "keeper" for "Read:${Access.public}" is sent the events at "${SENT_LEVELS.join()}"
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
@@ -1164,13 +1164,13 @@ event stream at "${url}" signed by "keeper" for "Read:public" is sent the events
 			path: "/features/test.feature",
 			content: `
 webserver is listening for "lapsing"
-accept authority from "owner" for "Read:private"
+accept authority from "owner" for "Read:${Access.private}"
 accept authority from "agent" for "PingStepper:protected"
-event stream at "${base}" signed by "owner" for "Read:private" is held open
+event stream at "${base}" signed by "owner" for "Read:${Access.private}" is held open
 streamed call at "${base}/rpc/PingStepper-holdOpen" to "PingStepper-holdOpen" signed by "agent" for "PingStepper:protected" is held open
 withdraw authority from "owner"
 held event stream ends
-event stream at "${base}" signed by "owner" for "Read:private" answers ${REFUSED_INVOCATION}
+event stream at "${base}" signed by "owner" for "Read:${Access.private}" answers ${REFUSED_INVOCATION}
 withdraw authority from "agent"
 held streamed call ends with "${fakeGrant("agent")} was revoked"
 `,
@@ -1198,7 +1198,7 @@ rpc old format to "http://localhost:${port}/rpc/${SHOW_STEPS_METHOD}" is not dis
 			path: "/features/shown-steps.feature",
 			content: `
 webserver is listening for "rpc-shown-steps"
-accept authority from "agent" for "PingStepper:protected,Read:public"
+accept authority from "agent" for "PingStepper:protected,Read:${Access.public}"
 steps shown at "http://localhost:${port}/rpc/${SHOW_STEP_DEFINITIONS_METHOD}" to "agent" include "PingStepper-protectedPing" and not "PingStepper-adminPing"
 rpc call to "http://localhost:${port}/rpc/PingStepper-adminPing" with method "PingStepper-adminPing" is denied for capability "PingStepper:admin" when signed by "agent" for "PingStepper:protected"
 `,
@@ -1484,7 +1484,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" signed by "
 			path: "/features/replies.feature",
 			content: `
 webserver is listening for "rpc-replies"
-accept authority from "agent" for "${REPLIES_ACTION},Read:public"
+accept authority from "agent" for "${REPLIES_ACTION},Read:${Access.public}"
 rpc call at "http://localhost:${port}/rpc/${REPLIES_METHOD}" replies to a question "agent" wrote, and is refused a reply to another's question and an unsigned reply
 `,
 		};
@@ -1512,8 +1512,8 @@ rpc call at "http://localhost:${port}/rpc/${OPENED_AT_METHOD}" signed by "page" 
 			path: "/features/feature-call-level.feature",
 			content: `
 webserver is listening for "rpc-feature-call-level"
-accept authority from "agent" for "PingStepper:ping,Read:public,${OF_FEATURE_ACTION}"
-accept authority from "page" for "PingStepper:ping,Read:public"
+accept authority from "agent" for "PingStepper:ping,Read:${Access.private},${OF_FEATURE_ACTION}"
+accept authority from "page" for "PingStepper:ping,Read:${Access.private}"
 rpc call at "http://localhost:${port}/rpc/PingStepper-ping" signed by "agent" records a feature's step at the step level and a page's at trace
 rpc call at "http://localhost:${port}/rpc/PingStepper-ping" signed by "page" stating it runs a feature's step is refused
 `,
@@ -1528,7 +1528,7 @@ rpc call at "http://localhost:${port}/rpc/PingStepper-ping" signed by "page" sta
 			path: "/features/remote-turn.feature",
 			content: `
 webserver is listening for "rpc-remote-turn"
-accept authority from "agent" for "PingStepper:ping,Read:public"
+accept authority from "agent" for "PingStepper:ping,Read:${Access.private}"
 rpc call at "http://localhost:${port}/rpc/PingStepper-ping" in another instance's turn naming a Note "agent" didn't write isn't recorded as a reply to it
 `,
 		};

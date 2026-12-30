@@ -112,7 +112,7 @@ describe("what a value that a step returned states of who reads it", () => {
 
 	it("is the level the step reads at for a value that isn't a record, and private where the step states none", () => {
 		expect(returnedValues(returning(DOMAIN_TICKET, { readsAt: Access.public }), {}, known)).toEqual([{ level: Access.public }]);
-		expect(returnedValues(returning(DOMAIN_TICKET, { capability: readAction(Access.opened) }), {}, known)).toEqual([{ level: Access.opened }]);
+		expect(returnedValues(returning(DOMAIN_TICKET, { capability: readAction(Access.public) }), {}, known)).toEqual([{ level: Access.public }]);
 		const opens = { ...returning(DOMAIN_TICKET, { capability: DOOR_ACTION }), contract: { products: DOMAIN_TICKET, changes: [recordChange(LETTER)] } };
 		expect(returnedValues(opens, { accessLevel: Access.public }, known), "a value that states a level isn't a record").toEqual([{ level: Access.private }]);
 	});
@@ -144,20 +144,20 @@ describe("what a value that a step returned states of who reads it", () => {
 
 	it("is returned to a caller that reads at its level, or that holds the action whose holders read it", () => {
 		const read = { level: Access.private, heldBy: ActionSchema.parse(DOOR_ACTION) };
-		expect(isReturned({ level: Access.opened }, Access.opened, [])).toBe(true);
-		expect(isReturned({ level: Access.private }, Access.opened, [DOOR_ACTION])).toBe(false);
-		expect(isReturned(read, Access.opened, [DOOR_ACTION])).toBe(true);
-		expect(isReturned(read, Access.opened, [readAction(Access.opened)])).toBe(false);
+		expect(isReturned({ level: Access.opened }, Access.public, [])).toBe(true);
+		expect(isReturned({ level: Access.private }, Access.public, [DOOR_ACTION])).toBe(false);
+		expect(isReturned(read, Access.public, [DOOR_ACTION])).toBe(true);
+		expect(isReturned(read, Access.public, [readAction(Access.public)])).toBe(false);
 		expect(isReturned(read, Access.private, [])).toBe(true);
 	});
 
 	it("is withheld by a verdict that states the action its caller lacks and the request of it, as the gate's refusal of that action does", () => {
 		const read = { level: Access.private, heldBy: ActionSchema.parse(DOOR_ACTION) };
-		expect(returnedTo({ level: Access.opened }, Access.opened, [])).toEqual({ asked: readAction(Access.opened), holds: true });
-		expect(returnedTo({ level: Access.private }, Access.opened, [DOOR_ACTION])).toEqual(withheldAt(Access.private));
+		expect(returnedTo({ level: Access.opened }, Access.public, [])).toEqual({ asked: readAction(Access.public), holds: true });
+		expect(returnedTo({ level: Access.private }, Access.public, [DOOR_ACTION])).toEqual(withheldAt(Access.private));
 		expect(withheldAt(Access.private)).toEqual({ asked: readAction(Access.private), holds: false, ...widening(readAction(Access.private)) });
-		expect(returnedTo(read, Access.opened, [DOOR_ACTION])).toEqual({ asked: DOOR_ACTION, holds: true });
-		expect(returnedTo(read, Access.opened, [readAction(Access.opened)])).toEqual({ asked: DOOR_ACTION, holds: false, ...widening(DOOR_ACTION) });
+		expect(returnedTo(read, Access.public, [DOOR_ACTION])).toEqual({ asked: DOOR_ACTION, holds: true });
+		expect(returnedTo(read, Access.public, [readAction(Access.public)])).toEqual({ asked: DOOR_ACTION, holds: false, ...widening(DOOR_ACTION) });
 	});
 
 	it("leaves a result that passed and quotes a value its call doesn't read with that verdict and without the value, and a result its call reads whole", () => {

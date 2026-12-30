@@ -19,11 +19,11 @@ import {
 	RevisionSchema,
 	SEQ_PATH_LABEL,
 	type TDomainDefinition,
-	type AccessLevel,
 	type TRegisteredDomain,
 	AccessQuery,
 	INFLUENCE_LABEL,
 	PROVENANCE_RELS,
+	type Visibility,
 } from "../domains/resources.js";
 import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
 import { BODY_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "../domains/record-labels.js";
@@ -517,14 +517,14 @@ export function describeStoreEdits(
 		});
 
 		/** Runs `write` as a call of a turn of `agent` that opened at `ceiling`, in the step `seqPath`. */
-		const inTurnOf = <T>(agent: string, ceiling: AccessLevel, seqPath: string, write: () => Promise<T>): Promise<T> =>
+		const inTurnOf = <T>(agent: string, ceiling: Visibility, seqPath: string, write: () => Promise<T>): Promise<T> =>
 			runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined, turn: { ceiling, agents: [agent] } }), () => inTestStep(seqPath, write));
 		const ANOTHER_MODEL = "example:solver";
 		const titled = (id: string, title: string) => ({ "@type": DRAFT, id, title, accessLevel: Access.public, generatedAtTime: WRITTEN });
 		const byPerson = (store: IQuadStore, node: TMergeNode) => inTestStep("1", () => store.merge(node));
-		const byModel = (store: IQuadStore, node: TMergeNode, ceiling: AccessLevel = Access.public, agent = TURN_MODEL) => inTurnOf(agent, ceiling, "2", () => store.merge(node));
+		const byModel = (store: IQuadStore, node: TMergeNode, ceiling: Visibility = Access.public, agent = TURN_MODEL) => inTurnOf(agent, ceiling, "2", () => store.merge(node));
 		/** The models each record of `ids` states to a reader at `level`, by the record's id: their agents, or why the read doesn't state them. */
-		const modelsAt = async (store: IQuadStore, level: AccessLevel, ids: readonly string[]) => {
+		const modelsAt = async (store: IQuadStore, level: Visibility, ids: readonly string[]) => {
 			const names = ids.map((id) => ({ label: DRAFT, id }));
 			const read = await runInCall(callerAt({ held: [readAction(level)], principal: undefined }), () => new Influences(store).of(names));
 			return Object.fromEntries(
@@ -609,7 +609,7 @@ export function describeStoreEdits(
 			const importing = async (units: readonly TUnitWrite[]) => {
 				return await inTestStep("1", () => runImporting(() => store.writeMany(units)));
 			};
-			const influenceAt = (ceiling: AccessLevel) => itemAt([...influencesOf({ ceiling, agents: [TURN_MODEL] })], 0);
+			const influenceAt = (ceiling: Visibility) => itemAt([...influencesOf({ ceiling, agents: [TURN_MODEL] })], 0);
 			const [private_, public_] = [influenceAt(Access.private), influenceAt(Access.public)];
 			const linking = (id: string) => ({ [LinkRelations.QUALIFIED_INFLUENCE.rel]: referenceTo(INFLUENCE_LABEL, id) });
 			await byModel(store, titled("held", "One"), Access.private);

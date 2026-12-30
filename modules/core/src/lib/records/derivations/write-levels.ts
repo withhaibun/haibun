@@ -11,8 +11,9 @@ import { isReadable, readableBy } from "../../domains/readable.js";
 import type { TTypeLevels } from "../../domains/domain-topology.js";
 import { LinkRelations } from "../../domains/resources.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
-import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
+import { CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
 import { curieOf, WRITE_VERB, type TReadVersion, type TRecordName, type TStoredRecord, type TWrittenRecord } from "../domains/unit.js";
 import type { TPartDeclaration } from "./edge-declarations.js";
 import { statesOnlyId, type TKeptLevelOf, type TPart, type TStatedPart, type TStatedUnit, type TUnitParts } from "./unit-parts.js";
@@ -21,10 +22,19 @@ const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 
 /** The rule a store checks the level of its parts by: the levels each type declares, and the bound of the writer. A store that holds
  *  what a site served doesn't declare levels and doesn't bound a writer. */
-export type TLevelRule = { readonly declared: (label: string) => TTypeLevels | undefined; readonly bound: TWriteBound };
+export type TLevelRule = { readonly declared: (label: string) => TTypeLevels | undefined; readonly bound: TWriteBound; readonly copies: boolean };
 
-/** The rule of a store that holds what a site served: each record states its level, and the store doesn't bound it. */
-export const SERVED_LEVELS: TLevelRule = { declared: () => undefined, bound: { ceiling: undefined, held: undefined, readsRecords: true } };
+/** The rule of a store that holds what a site served: each record states its level, and the store doesn't bound it. Each record is a copy of one its site holds, at the level the site holds it at. */
+export const SERVED_LEVELS: TLevelRule = { declared: () => undefined, bound: { ceiling: undefined, held: undefined, readsRecords: true }, copies: true };
+
+/** The issue of a write that states `opened` for a record that its store doesn't hold as a private or an opened one. */
+export const OPENED_ISSUE = "opened-without-private";
+/** The message of `notOpenedRefused`. */
+export const notOpenedRefusal = (name: TRecordName): string =>
+	`${curieOf(name)} is being written at ${Access.opened}, which states that a record was ${Access.private} and was made ${Access.public}, and it isn't a ${Access.private} record this call reads. Write it at ${Access.public}, or make the call with an action that reads the record`;
+/** The refusal of a write at `opened` of a record that the store doesn't hold at `private` or at `opened`, or that its writer doesn't read. It reads the same for each, so it doesn't reveal whether
+ *  the store holds a private record. */
+export const notOpenedRefused = (name: TRecordName): CausedRefusal => refusalError(fieldRefusal(LEVEL, OPENED_ISSUE), notOpenedRefusal(name));
 
 /** Whether the writer `bound` states reads the record of the type `label` its store holds at `level`. A store refuses a confined writer the
  *  records outside its audience apart, so the audience isn't compared here. */
@@ -56,29 +66,45 @@ export const unreadOwnerRefused = (name: TRecordName): CausedRefusal =>
  * Refuses the first part whose level isn't one its type declares, or that the writer doesn't hold the write action of. A part written at a
  * level other than the held one changes the record's level, so its writer reads the record and holds the write action of the held level as
  * well. A merge that keeps the held level and states none for an absent record writes a held record alone, so its writer reads it too.
+ *
+ * Refuses a part written at `opened` whose record the store doesn't hold at `private` or at `opened`: a record is stored `opened` only by the change of a held private record. A part
+ * the store doesn't hold, as the Body of a changed text is, is written at `opened` in a unit that writes such a record at `opened`. A store that copies the records of another (`copies`) takes each at the
+ * level that store holds it at.
  */
 // C-DECISION: a writer that doesn't read a record may write into it at the level it is held at, as a caller limited to public records writes
 // a private one, and never changes its level: a change of level is what could open the record to its writer.
 // It writes into one only where the answer states nothing of what the record holds: a write whose answer needs a comparison with the record is refused before it, whether or not the values match
 // (`answeredByHeld`, `RecordChanges`, `misattributionRefusal`), a step's contract covers every field the write states, and the answer leaves out the level and the version (`answeredRecord`). That a caller who states every naming field of a
 // record learns that it is held is accepted, since the fields give its id.
-export function leveledUnit(unit: TStatedUnit, { declared, bound }: TLevelRule, heldLevelOf: (name: TRecordName) => AccessLevel | undefined): TUnitParts {
+export function leveledUnit(unit: TStatedUnit, { declared, bound, copies }: TLevelRule, heldLevelOf: (name: TRecordName) => AccessLevel | undefined): TUnitParts {
 	const keptLevelOf = ({ of, unheld }: TKeptLevelOf): AccessLevel => {
 		const held = heldLevelOf(of);
 		if (unheld !== undefined) return held ?? unheld;
 		if (held === undefined || !readsHeld(bound, of.label, held)) throw unreadLevelRefused(of);
 		return held;
 	};
-	const levelOf = (part: TStatedPart): AccessLevel => {
+	const statedOf = (part: TStatedPart): AccessLevel => {
 		const stated = part.fields[LEVEL];
-		const level = writtenAt(typeof stated === "string" ? stated : keptLevelOf(stated), declared(part.label), bound);
+		return writtenAt(typeof stated === "string" ? stated : keptLevelOf(stated), declared(part.label), bound);
+	};
+	const wasPrivate = (name: TRecordName): boolean => {
+		const held = heldLevelOf(name);
+		return held !== undefined && held !== Access.public && readsHeld(bound, name.label, held);
+	};
+	const parts = unit.parts.map((part) => ({ ...part, fields: { ...part.fields, [LEVEL]: statedOf(part) } }));
+	const opened = parts.filter((part) => part.fields[LEVEL] === Access.opened);
+	// X-DECISION: a unit's parts are its record and the records that one owns, so a part the store doesn't hold yet, such as the Body of a changed text, is written at `opened` where the unit
+	// also writes at `opened` a record that was private.
+	const opensHeld = opened.some(wasPrivate);
+	const notOpened = copies ? undefined : opened.find((part) => !wasPrivate(part) && (heldLevelOf(part) !== undefined || !opensHeld));
+	if (notOpened !== undefined) throw notOpenedRefused(notOpened);
+	for (const part of parts) {
 		const held = heldLevelOf(part);
-		if (held === undefined || held === level) return level;
+		if (held === undefined || held === part.fields[LEVEL]) continue;
 		if (!readsHeld(bound, part.label, held)) throw unreadLevelRefused(part);
 		writtenAt(held, undefined, bound);
-		return level;
-	};
-	return { ...unit, parts: unit.parts.map((part) => ({ ...part, fields: { ...part.fields, [LEVEL]: levelOf(part) } })) };
+	}
+	return { ...unit, parts };
 }
 
 /** Whether the version a unit states is compared with the version of the record its store holds at `held`, and not with that of an absent

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { asExpandedFeatures } from "@haibun/core/lib/test/resolver-features.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, type AccessLevel, type Visibility } from "@haibun/core/lib/domains/resources.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
@@ -46,7 +46,7 @@ describe("the file a step saves the report to", () => {
 
 	it("is written again in the call that named it last, beside each other file, and beside the instance's own report of a feature that closes", async () => {
 		const [mine, theirs] = ["/reports/mine.html", "/reports/theirs.html"];
-		const named = (level: AccessLevel, where: string) => runInCall(readerAt(level), () => saves(where));
+		const named = (level: Visibility, where: string) => runInCall(readerAt(level), () => saves(where));
 		await named(Access.private, theirs);
 		await named(Access.private, mine);
 		await named(Access.public, theirs);

@@ -607,10 +607,9 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				const answer = { written: [{ id: "a", version: null }] };
 				expect([await titled("a"), await titled("another")]).toEqual([answer, answer]);
 				expect((await store.query({ subject: "a", predicate: "title", namedGraph: LETTER })).map(({ object }) => object)).toEqual(["another"]);
-				await inTestStep("1", () => store.create(letter(LETTER, "b", { accessLevel: Access.opened })));
 				const keeping = (id: string) =>
 					answerOf(() => store.writeMany([{ verb: WRITE_VERB.merge, node: stating(LETTER, id, { accessLevel: keptLevel(Access.public), title: "kept" }) }]));
-				for (const id of ["a", "b"]) expect(await keeping(id), "a merge that keeps the held level").toEqual({ written: [{ ...answer.written[0], id }] });
+				expect(await keeping("a"), "a merge that keeps the held level").toEqual(answer);
 				expect(await answerOf(() => store.merge(stating(TIMER, "t", { ...CLOSED, [NEAR]: referenceTo(LETTER, "a") }))), "a link alone, where fields are checked together").toEqual({
 					written: "t",
 				});

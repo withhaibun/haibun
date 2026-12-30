@@ -12,7 +12,7 @@ import { resolveOrigin } from "../../adapters/source-files.js";
 import { OPEN_TEST_LEVELS, storeOfDomains, WRITER_DEFINITIONS } from "../../test/declared-types.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { stepMethodName } from "../../steps/domains/step-method.js";
-import { Access, AccessQuery, LinkRelations, PersistedVertexSchema, type AccessLevel } from "../../domains/resources.js";
+import { Access, AccessQuery, LinkRelations, PersistedVertexSchema, type AccessLevel, type Visibility } from "../../domains/resources.js";
 import { readerAt, runAsInstance, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
 import {
 	EARL_ASSERTION_EDGE,
@@ -491,7 +491,7 @@ describe("readTaskStates as a public reader", () => {
 	const IN_READ = { holds: [TASK_STATE.unblocked, TASK_STATE.ready] };
 
 	it("reads a task whose prerequisite is private as blocked to a private reader, and answers a public one as where the task has no prerequisite", async () => {
-		const statesAt = async (level: AccessLevel, requires: Record<string, unknown>) => {
+		const statesAt = async (level: Visibility, requires: Record<string, unknown>) => {
 			const { store, ports } = storeWithPorts();
 			await store.merge({ ...taskNode("t2", ACTION_STATUS.potential), accessLevel: Access.private });
 			await store.merge(taskNode("t1", ACTION_STATUS.potential, requires));

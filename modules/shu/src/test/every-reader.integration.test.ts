@@ -6,10 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { AStepper, type TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { proveStatements, stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
-import { ACCESS_BROADEST_FIRST } from "@haibun/core/lib/domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST, VISIBILITIES, type Visibility } from "@haibun/core/lib/domains/access-levels.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_STATEMENT, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
-import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { actionNotOK, actionOK, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { HAIBUN_STATED } from "@haibun/core/lib/test/every-type-stated.js";
@@ -30,7 +30,7 @@ import WebServerStepper from "@haibun/web-server-hono/web-server-stepper.js";
 import GraphSourceStepper from "../graph-source-stepper.js";
 import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
-import EveryAddressStepper, { readerAt, statedAsJson } from "./every-address-stepper.js";
+import EveryAddressStepper, { linesHolding, readerAt, statedAsJson } from "./every-address-stepper.js";
 
 /** Each rule that decides what a caller which only reads is returned: which records and variables a read returns, which events a follower is sent, and that a secret is obscured. */
 // C-DECISION: two rules aren't among them, and the tests of dispatch hold each. The gate refuses a call without the step's action, and where it doesn't, the rule of the records still bounds what the call
@@ -91,9 +91,7 @@ const STEPPERS = [
 	RemovesARule,
 ];
 
-/** The line that holds a marked text in the variable `name` at `level`. */
-const heldAt = (level: AccessLevel, name: string): string => `at access "${level}", given ${name} as "${markedText(name, levelMark(level))}"`;
-const HELD = [...ACCESS_BROADEST_FIRST.map((level) => heldAt(level, `${level}Text`)), `given keptPassword as "${markedText("keptPassword", SECRET_MARK)}"`];
+const HELD = [...ACCESS_BROADEST_FIRST.flatMap((level) => linesHolding(level, `${level}Text`)), `given keptPassword as "${markedText("keptPassword", SECRET_MARK)}"`];
 const MCP = "/mcp";
 const WALKED = "every address of the instance leads where it says, following at most 0";
 const CALLED = `every step of the instance is called over RPC and over MCP at "${MCP}", naming the variable "privateText", and returns nothing above what its caller reads`;
@@ -112,13 +110,13 @@ describe("each caller that reads less than all of an instance", () => {
 			lines: [
 				'serve shu app at "/app"',
 				`serve mcp tools at "${MCP}"`,
-				...ACCESS_BROADEST_FIRST.map((level) => `accept authority from "${readerAt(level)}" for "${readAction(level)}"`),
+				...VISIBILITIES.map((level) => `accept authority from "${readerAt(level)}" for "${readAction(level)}"`),
 				`a record of every type is held with another at "${Access.private}", stating ${JSON.stringify(statedAsJson(HAIBUN_STATED))}`,
 				...HELD,
-				followed(heldAt(Access.private, "followedText")),
+				...linesHolding(Access.private, "followedText").map(followed),
 				without(RULE.records, WALKED),
 				without(RULE.records, CALLED),
-				without(RULE.events, followed(heldAt(Access.private, "sentText"))),
+				...linesHolding(Access.private, "sentText").map((line) => without(RULE.events, followed(line))),
 				without(RULE.secrets, followed(`given sentPassword as "${markedText("sentPassword", SECRET_MARK)}"`)),
 			],
 		});
@@ -132,8 +130,8 @@ describe("each caller that reads less than all of an instance", () => {
 
 	it("is carried nothing above what it reads in a report, and the group names what a removed rule carries", { timeout: 60_000 }, async () => {
 		const path = join(tmpdir(), `every-reader-${process.pid}.html`);
-		const carried = (level: AccessLevel): string => `nothing above "${level}" is in the file of reading at "${level}", saves shu uncompressed to "${path}"`;
-		const lines = [...HELD, ...ACCESS_BROADEST_FIRST.map(carried), without(RULE.records, carried(Access.public))].join("\n");
+		const carried = (level: Visibility): string => `nothing above "${level}" is in the file of reading at "${level}", saves shu uncompressed to "${path}"`;
+		const lines = [...HELD, ...VISIBILITIES.map(carried), without(RULE.records, carried(Access.public))].join("\n");
 		const { ok, failure } = await testWithWorld(getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, options: reachingFiles({ write: [tmpdir()] }) }), lines, [
 			...STEPPERS,
 			WebServerStepper,

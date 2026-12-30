@@ -11,7 +11,6 @@ import { isReadable, readableBy, type TReadBound } from "./readable.js";
 import {
 	ACCESS_BROADEST_FIRST,
 	Access,
-	AccessLevelSchema,
 	AccessQuery,
 	LinkRelations,
 	narrowerAccess,
@@ -19,8 +18,13 @@ import {
 	readMoreWidely,
 	narrowerCeiling,
 	broadestOf,
+	VISIBILITIES,
+	VisibilitySchema,
+	visibilityOf,
+	widestCreated,
 	type AccessCeiling,
 	type AccessLevel,
+	type Visibility,
 	type TTypeLevels,
 } from "./resources.js";
 import type { TContractSentences, TStatedContract, TStepContract } from "../steps/domains/contract.js";
@@ -81,24 +85,24 @@ export type TReadAction = TAction & z.BRAND<"ReadAction">;
 export type TReadsNothing = TReadAction & z.BRAND<"ReadsNothing">;
 
 /** The action a read at `level` requires. */
-export const readAction = (level: AccessLevel): TReadAction => `${READ_PREFIX}${level}` as TReadAction;
+export const readAction = (level: Visibility): TReadAction => `${READ_PREFIX}${level}` as TReadAction;
 
 /** The read action a reader holds to open a record, at the level the record states. */
-export const recordReadAction = (record: { accessLevel: AccessLevel }): TReadAction => readAction(record.accessLevel);
+export const recordReadAction = (record: { accessLevel: AccessLevel }): TReadAction => readAction(visibilityOf(record.accessLevel));
 
 /** The level a read action names, or undefined for any other action. */
-function readLevelOf(action: string): AccessLevel | undefined {
+function readLevelOf(action: string): Visibility | undefined {
 	if (!action.startsWith(READ_PREFIX)) return undefined;
-	const parsed = AccessLevelSchema.safeParse(action.slice(READ_PREFIX.length));
+	const parsed = VisibilitySchema.safeParse(action.slice(READ_PREFIX.length));
 	return parsed.success ? parsed.data : undefined;
 }
 
 /** The most restricted level a step states of what it reads, or undefined where it states none. */
-const levelRead = ({ readsAt, readsRecordsAt }: Pick<TStepReads, "readsAt" | "readsRecordsAt">): AccessLevel | undefined =>
+const levelRead = ({ readsAt, readsRecordsAt }: Pick<TStepReads, "readsAt" | "readsRecordsAt">): Visibility | undefined =>
 	readsAt === undefined || readsRecordsAt === undefined ? (readsAt ?? readsRecordsAt) : moreRestricted(readsAt, readsRecordsAt);
 
 /** The level of the read a step requires of its caller, which its record's readers read at too, or undefined where it requires none. */
-export const levelRequired = ({ capability, ...step }: Pick<TStepReads, "capability" | "readsAt" | "readsRecordsAt">): AccessLevel | undefined =>
+export const levelRequired = ({ capability, ...step }: Pick<TStepReads, "capability" | "readsAt" | "readsRecordsAt">): Visibility | undefined =>
 	levelRead(step) ?? (capability === undefined ? undefined : readLevelOf(capability));
 
 /** What a value that a step returned states of who reads it: its level, and `heldBy`, the action whose holders read it at any level, where a read returned what only they read. */
@@ -120,14 +124,18 @@ export type TAccessVerdict = { readonly asked: TAction } & ({ readonly holds: tr
 export type TWithheld = Extract<TAccessVerdict, { holds: false }>;
 
 /** The verdict that a caller isn't returned a value at `level`, which states the read of that level as the action the caller lacks. */
-export const withheldAt = (level: AccessLevel): TWithheld => ({ asked: readAction(level), holds: false, ...widening(readAction(level)) });
+export const withheldAt = (level: AccessLevel): TWithheld => ({
+	asked: recordReadAction({ accessLevel: level }),
+	holds: false,
+	...widening(recordReadAction({ accessLevel: level })),
+});
 
 /** The verdict of whether a caller that reads at `reads` and holds `held` is returned the value: one at a level the caller reads, or one that a read returned whose action the caller holds. This is
  *  the one place that decides it, for every way a call's result reaches its caller. A value that the caller isn't returned states the action whose holders read it as the one the caller lacks. */
 // X-DECISION: the levels alone are compared, as a step's record compares them (`StepLevels.quotes`). An audience or the types of a delegation confine what a store returns (`readableBy`), and the gate refuses
 // a caller confined so the read of what the instance itself holds above public.
 export function returnedTo({ level, heldBy }: TReturned, reads: AccessLevel, held: string | readonly string[] | undefined): TAccessVerdict {
-	if (moreRestricted(level, reads) === reads) return { asked: readAction(level), holds: true };
+	if (!readMoreWidely(reads, level)) return { asked: recordReadAction({ accessLevel: level }), holds: true };
 	if (heldBy === undefined) return withheldAt(level);
 	return allowsAction(held, heldBy) ? { asked: heldBy, holds: true } : { asked: heldBy, holds: false, ...widening(heldBy) };
 }
@@ -152,7 +160,7 @@ type TReadStated = { contract?: TStepContract | TContractSentences | TStatedCont
  *  read, such as the host's files, states that action. */
 // U-DECISION: a step states every action it requires, so the gate refuses a caller that lacks one before the step runs, and a listing states it. A
 // step checks an action itself only where an argument of the call determines whether it is required, such as a page's address that opens a file.
-export type TStepReads = TReadStated & { capability?: string; readsAt?: AccessLevel; readsRecordsAt?: AccessLevel; alsoRequires?: readonly TAction[] };
+export type TStepReads = TReadStated & { capability?: string; readsAt?: Visibility; readsRecordsAt?: Visibility; alsoRequires?: readonly TAction[] };
 
 /** The grant of a step that starts a process, which acts outside the store. */
 const STARTS_A_PROCESS: TProcessGrant = "child-process";
@@ -269,8 +277,8 @@ export const RequirementFields = {
 	/** The action a caller holds to call the step. */
 	capability: ActionSchema,
 	/** The levels of what the step reads, where it states them: of what the instance itself holds, and of the records it reads (`TStepReads`). A caller's read must reach each. */
-	readsAt: AccessLevelSchema.optional(),
-	readsRecordsAt: AccessLevelSchema.optional(),
+	readsAt: VisibilitySchema.optional(),
+	readsRecordsAt: VisibilitySchema.optional(),
 	/** The actions a caller holds beside `capability` to call the step, where the step states them. */
 	alsoRequires: z.array(ActionSchema).min(1).optional(),
 };
@@ -325,7 +333,7 @@ function allowsAction(delegated: string | readonly string[] | undefined, require
 		if (entry === "*" || entry === required) return true;
 		if (entry.endsWith("*")) return required.startsWith(entry.slice(0, -1));
 		const held = readLevelOf(entry);
-		return held !== undefined && asked !== undefined && narrowerAccess(held, asked) === asked;
+		return held !== undefined && asked !== undefined && !readMoreWidely(held, asked);
 	});
 }
 
@@ -354,7 +362,7 @@ export function mayReadAt(held: string | string[] | undefined, level: AccessLeve
 export function readCeilingOf(delegated: string | string[] | undefined): AccessCeiling | undefined {
 	return narrowerCeiling(
 		undefined,
-		ACCESS_BROADEST_FIRST.find((level) => allowsAction(delegated, readAction(level))),
+		VISIBILITIES.find((level) => allowsAction(delegated, readAction(level))),
 	);
 }
 
@@ -370,10 +378,10 @@ export const READS_THE_RUNS_ARTIFACTS = readAction(Access.private);
  *  site to every browser by allowing it without a delegation. */
 export const READS_A_SERVED_FOLDER = readAction(Access.public);
 
-/** Returns the action that writing a record at `level` requires where `level` is more public than the writer's read
- *  level. Such a write exposes what the writer read to more readers. A caller holds it only by the action's name or by an
+/** Returns the action that writing a record that the readers of `level` read requires, where they are more readers than the writer's read
+ *  level reaches. Such a write exposes what the writer read to more readers. A caller holds it only by the action's name or by an
  *  entry ending in `*` that matches it. */
-export const writeAction = (level: AccessLevel): string => `${WRITE_PREFIX}${level}`;
+export const writeAction = (level: Visibility): string => `${WRITE_PREFIX}${level}`;
 
 /** The bounds on a caller: what bounds its reads, and `held`, the actions it holds. */
 export type TAccessBound = TReadBound & { held: string | string[] | undefined };
@@ -459,15 +467,15 @@ export function writtenAt(stated: AccessLevel | undefined, declared: TTypeLevels
 
 /** Returns the level of a write derived from a value read at `readAt`: of the levels the type declares that no more readers read than the value, the one most readers read. */
 function derivedLevel({ type, levels }: TTypeLevels, readAt: AccessLevel, bound: TAccessBound): AccessLevel {
-	const admitted = levels.filter((level) => !readMoreWidely(level, readAt));
-	if (admitted.length === 0) throw new Error(derivedUndeclaredLevelRefusal(type, readAt, levels));
-	return withinBound(admitted.reduce(narrowerAccess), bound);
+	const admitted = widestCreated(levels.filter((level) => !readMoreWidely(level, readAt)));
+	if (admitted === undefined) throw new Error(derivedUndeclaredLevelRefusal(type, readAt, levels));
+	return withinBound(admitted, bound);
 }
 
 /** Returns the level a write takes where it follows its writer: the narrower of the broadest of `levels` and the writer's
  *  ceiling, or the ceiling where the writer doesn't hold the write action of that narrower level. */
 function followedLevel(levels: readonly AccessLevel[], bound: TAccessBound): AccessLevel {
-	const broadest = broadestOf(levels);
+	const broadest = visibilityOf(broadestOf(levels));
 	const { ceiling } = bound;
 	if (!ceiling) return broadest;
 	const level = narrowerAccess(ceiling, broadest);
@@ -478,11 +486,12 @@ function followedLevel(levels: readonly AccessLevel[], bound: TAccessBound): Acc
  *  whose remedy requests the action. */
 function withinBound(level: AccessLevel, bound: TAccessBound): AccessLevel {
 	if (mayWriteAt(level, bound)) return level;
-	const { refused, remedy } = widening(writeAction(level));
+	const action = writeAction(visibilityOf(level));
+	const { refused, remedy } = widening(action);
 	throw new RefusalError(
 		refused,
 		remedy,
-		`writing at ${level} requires the action ${writeAction(level)}, which the caller isn't allowed. The caller reads at ${String(bound.ceiling)}. Write at that level or a more private one, or get the action delegated.`,
+		`writing at ${level} requires the action ${action}, which the caller isn't allowed. The caller reads at ${String(bound.ceiling)}. Write at that level or a more private one, or get the action delegated.`,
 	);
 }
 
@@ -494,7 +503,7 @@ export function writesAtEveryLevel(bound: TAccessBound): boolean {
 }
 
 function mayWriteAt(level: AccessLevel, { ceiling, held }: TAccessBound): boolean {
-	return !ceiling || narrowerAccess(ceiling, level) === ceiling || capabilityAllows(held, writeAction(level));
+	return !ceiling || !readMoreWidely(level, ceiling) || capabilityAllows(held, writeAction(visibilityOf(level)));
 }
 
 /** Returns the write action of each level that a writer within `bound` writes at. */
@@ -502,12 +511,12 @@ export const writesHeld = (bound: TAccessBound): string[] => ACCESS_BROADEST_FIR
 
 /** Returns the write action of each of `levels` more public than `ceiling`, which a caller that reads at `ceiling` holds to
  *  write records at those levels. */
-export const writeActionsAbove = (ceiling: AccessLevel, levels: readonly AccessLevel[]): string[] =>
-	[...new Set(levels)].filter((level) => !mayWriteAt(level, { ceiling, held: undefined })).map(writeAction);
+export const writeActionsAbove = (ceiling: Visibility, levels: readonly AccessLevel[]): string[] =>
+	[...new Set(levels.map(visibilityOf))].filter((level) => !mayWriteAt(level, { ceiling, held: undefined })).map(writeAction);
 
 /** Returns the actions that reading at `ceiling` and writing records at each of `levels` require. They are the read, and
  *  the write action of each level more public than the ceiling. */
-export const actionsToReadAndWrite = (ceiling: AccessLevel, levels: AccessLevel[]): string[] => [readAction(ceiling), ...writeActionsAbove(ceiling, levels)];
+export const actionsToReadAndWrite = (ceiling: Visibility, levels: AccessLevel[]): string[] => [readAction(ceiling), ...writeActionsAbove(ceiling, levels)];
 
 /** A delegation as its holder presents it. `allowedAction` lists the actions it allows, `invocationTarget` names the target
  *  it covers, and `expires` states when it ends. */

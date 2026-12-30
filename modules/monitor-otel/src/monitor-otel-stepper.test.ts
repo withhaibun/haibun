@@ -101,8 +101,8 @@ describe("the events monitor-otel exports", () => {
 		for (const stated of [FEATURE, SECRET_LINE, OPEN_LINE, FAILURE, SAID]) expect(exported()).toContain(stated);
 	});
 
-	it("states nothing of a private event where the exported level is opened, and exports the opened ones", async () => {
-		const monitor = await started(new RecordedMonitor(), Access.opened);
+	it("states nothing of a private event where the exported level is public, and exports the opened ones", async () => {
+		const monitor = await started(new RecordedMonitor(), Access.public);
 		for (const event of EVENTS) await monitor.cycles.onEvent?.(event);
 		expect(exported()).toContain(OPEN_LINE);
 		for (const stated of [FEATURE, SECRET_LINE, FAILURE, SAID]) expect(exported()).not.toContain(stated);
@@ -110,7 +110,7 @@ describe("the events monitor-otel exports", () => {
 
 	it("leaves a private blip out of an opened step's span, and adds an opened one", async () => {
 		const monitor = new RecordedMonitor();
-		await started(monitor, Access.opened);
+		await started(monitor, Access.public);
 		await monitor.cycles.onEvent?.(open.start);
 		const blip = (name: string, accessLevel: AccessLevel) => BlipEvent.parse({ ...at("0.1.2", accessLevel), kind: "blip", name, seqPath: "0.1.2", value: 1 });
 		for (const event of [blip("test.private", Access.private), blip("test.opened", Access.opened)]) monitor.getWorld().eventLogger.emit(event);

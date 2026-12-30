@@ -4,7 +4,7 @@
  * second hypothesis.
  */
 import { describe, expect, it } from "vitest";
-import { Access, AccessQuery, LinkRelations, NOTE_LABEL, noteDomainDefinition, PRINCIPAL_LABEL } from "../../domains/resources.js";
+import { Access, AccessQuery, LinkRelations, NOTE_LABEL, noteDomainDefinition, PRINCIPAL_LABEL, type Visibility } from "../../domains/resources.js";
 import { NOTE_EDGE } from "../../domains/note-domain.js";
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, type TAssumedSet } from "../../domains/earl.js";
@@ -78,7 +78,7 @@ const setOf = (store: TStore, mode: (typeof ASSUMING_MODE)[keyof typeof ASSUMING
 	);
 
 /** The set `id` as a call at `level` reads it. */
-const assumedAt = (store: TStore, id: string, level: AccessLevel): Promise<TAssumedSet> =>
+const assumedAt = (store: TStore, id: string, level: Visibility): Promise<TAssumedSet> =>
 	runInCall(callerAt({ held: [readAction(level)], principal: PERSON }), () => assumedSetOf(store, { persistedAs: EARL_LABEL.assertionSet, id }));
 
 /** The outcome of each assertion the store returns to the call in progress, by the assertion's test case. */

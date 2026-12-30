@@ -10,7 +10,7 @@
  */
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import * as z from "zod";
-import { AccessLevelSchema } from "../../domains/resources.js";
+import { AccessLevelSchema, VisibilitySchema } from "../../domains/resources.js";
 import { CallTurnSchema, ConfirmingSchema } from "../../domains/turn.js";
 import { VERDICT, type TActionResult, type TArtifactEvent, type TContractRefusal, type TStatedRefusal, type TVerdict } from "../../domains/protocol.js";
 import { ActionSchema, type TAction } from "../../domains/actions.js";
@@ -46,7 +46,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 64;
+export const RPC_PROTOCOL = 65;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -67,7 +67,7 @@ export const RpcEnvelopeSchema = z.object({
 	ofFeature: z.literal(true).optional(),
 	/** The access level at which the caller reads. A server bounds the call to the narrower of this level and its own ceiling.
 	 *  A caller can read at a narrower level than it holds and can't read at a wider one. */
-	readingAt: AccessLevelSchema.optional(),
+	readingAt: VisibilitySchema.optional(),
 	/** The level at which a step the caller calls writes a new record it derives, where the step's input doesn't state the record's
 	 *  level and a combinator states one (`at access`). The server writes at it within the record's type's levels and the caller's
 	 *  write bound, so a caller doesn't write wider than it may. */

@@ -47,6 +47,9 @@ import {
 	TAGGING_LABEL,
 	noteDomainDefinition,
 	type AccessLevel,
+	type Visibility,
+	visibilityOf,
+	levelsWithin,
 } from "../../domains/resources.js";
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
@@ -301,13 +304,13 @@ describe("the staleness engine", () => {
 		expect(await written(ports, WRITE_VERB.merge, PAGE, "hidden")).toBe(1);
 		await settled(ports);
 		const isStale = createStepHandler(constructorName(stepper), "isStale", stepper.steps.isStale);
-		const staleTo = (level: AccessLevel, id: string) => {
+		const staleTo = (level: Visibility, id: string) => {
 			const line = new Resolver([stepper], []).parsedStep(`${JSON.stringify({ persistedAs: SUMMARY, id })} is stale`, undefined, [0]);
 			return runInCall(readerAt(level), () => inTestStep("0.1", () => isStale(line, world)));
 		};
 		expect([verdictOf(await staleTo(Access.private, "derived")), verdictOf(await staleTo(Access.private, "alone"))]).toEqual([VERDICT.proved, VERDICT.refuted]);
 		const toPublic = await staleTo(Access.public, "derived");
-		expect(toPublic).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.exceeds, stated: Access.private, held: Access.public } });
+		expect(toPublic).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.exceeds, stated: Access.private, held: levelsWithin(Access.public).join(", ") } });
 		expect(verdictOf(toPublic)).toBe(VERDICT.unknown);
 		expect(toPublic, "a record without a source reads the same").toEqual(await staleTo(Access.public, "alone"));
 		expect(await staleTo(Access.public, "absent"), "a record that isn't held").toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
@@ -578,7 +581,7 @@ describe("the staleness engine", () => {
 		]);
 		const levelled: TStalenessPorts = {
 			...ports,
-			atLevel: (level, work) => runInCall(readerAt(level), work),
+			atLevel: (level, work) => runInCall(readerAt(visibilityOf(level)), work),
 			evaluate: (query) => Promise.resolve({ verdict: VERDICT.proved, readKeys: [PAGE, readOf.get(query.id) ?? ""], step: evaluationStep(query.id === PRIVATE ? 1 : 2) }),
 		};
 		const due = {
@@ -617,7 +620,7 @@ describe("the staleness engine", () => {
 		await store.merge(record(PAGE, "secret", Access.private));
 		const levelled: TStalenessPorts = {
 			...ports,
-			atLevel: (level, work) => runInCall(readerAt(level), work),
+			atLevel: (level, work) => runInCall(readerAt(visibilityOf(level)), work),
 			asInstance: runReadingAsTheInstance,
 			evaluate: () => Promise.resolve({ verdict: VERDICT.proved, readKeys: [PAGE, OPEN, SECRET, UNHELD], step: evaluationStep(1) }),
 		};

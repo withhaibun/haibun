@@ -1,6 +1,6 @@
 import { aTurn, TURN_MODEL } from "../../test/lib.js";
 import { describe, expect, it } from "vitest";
-import { Access } from "../../domains/resources.js";
+import { Access, ACCESS_BROADEST_FIRST, type AccessLevel, type Visibility, VISIBILITIES } from "../../domains/access-levels.js";
 import { limitSaid, type TReaderLimit } from "../../domains/readable.js";
 import { isRefusal, StatedRefusalError } from "../../domains/util.js";
 import { causeSaid, REFUSAL_CAUSE, RefusalCauseSchema, REMEDY } from "../../domains/refusal.js";
@@ -27,15 +27,14 @@ const target = (ceiling: TEgressTarget["ceiling"], audience?: string): TEgressTa
 
 describe("the egress rule of a conversation target", () => {
 	it("admits a context whose records are each at or below the target's ceiling, an opened record leaving as a public one", () => {
-		expect(contextAbove(target(Access.opened), [at("a", Access.public), at("b", Access.opened)])).toBeUndefined();
-		expect(contextAbove(target(Access.public), [at("c", Access.opened)]), "a public target receives an opened record").toBeUndefined();
+		expect(contextAbove(target(Access.public), [at("a", Access.public), at("b", Access.opened)])).toBeUndefined();
 		expect(contextRefusal(target(Access.private), [at("c", Access.private)]), "a target without an audience receives each private record").toBeUndefined();
-		expect(() => refuseContextAbove(target(Access.opened), [])).not.toThrow();
+		expect(() => refuseContextAbove(target(Access.public), [])).not.toThrow();
 	});
 
 	it("refuses a context that names a record above the ceiling, naming the record, its level and what to do next", () => {
-		expect(contextAbove(target(Access.opened), [at("a", Access.opened), at("b", Access.private)])).toEqual(at("b", Access.private));
-		expect(contextRefusal(target(Access.opened), [at("b", Access.private)])).toBe(
+		expect(contextAbove(target(Access.public), [at("a", Access.opened), at("b", Access.private)])).toEqual(at("b", Access.private));
+		expect(contextRefusal(target(Access.public), [at("b", Access.private)])).toBe(
 			"the group Circle receives records at opened, public, and the context names Email b, stored at private: remove the record from the context, or send the turn to a target that receives it",
 		);
 	});
@@ -60,12 +59,12 @@ describe("the egress rule of a conversation target", () => {
 	});
 
 	it("refuses what a turn sends to a target that doesn't receive what the turn reads, with the level as what the person corrects", () => {
-		expect(turnRefusal(target(Access.public), { ceiling: Access.opened }), "a public target and a turn that reads opened records").toBeUndefined();
+		expect(turnRefusal(target(Access.public), { ceiling: Access.public }), "a public target and a turn that reads public and opened records").toBeUndefined();
 		expect(turnRefusal(target(Access.private, CIRCLE), { ceiling: Access.private, audience: CIRCLE }), "a turn within the target's audience").toBeUndefined();
 		const refused = { cause: REFUSAL_CAUSE.sendsAbove, to: "the group Circle", receives: { ceiling: Access.public }, turn: { ceiling: Access.private } };
 		expect(turnRefusal(target(Access.public), { ceiling: Access.private })).toEqual({ refused, remedy: { do: REMEDY.edit, field: "readingAt" } });
 		expect(causeSaid(RefusalCauseSchema.parse(refused))).toBe(
-			"the model's turn reads at private, and the group Circle receives records at public. A model writes what it sends from what its turn reads. Ask the question again at public",
+			"the model's turn reads at private, and the group Circle receives records at opened, public. A model writes what it sends from what its turn reads. Ask the question again at public",
 		);
 		const elsewhere = turnRefusal(target(Access.private, CIRCLE), { ceiling: Access.private, audience: "https://a.example/federation/actors/other" });
 		expect(elsewhere?.refused).toMatchObject({ receives: { ceiling: Access.private, audience: CIRCLE }, turn: { audience: "https://a.example/federation/actors/other" } });
@@ -75,21 +74,16 @@ describe("the egress rule of a conversation target", () => {
 });
 
 describe("exhaustive egress matrix", () => {
-	const LEVELS = [Access.public, Access.opened, Access.private] as const;
+	const LEVELS = ACCESS_BROADEST_FIRST;
 	const OTHER = "https://a.example/federation/actors/other";
 	const AUDIENCES = [undefined, CIRCLE, OTHER] as const;
 
-	const levelAdmitted = (recordLevel: (typeof LEVELS)[number], targetCeiling: (typeof LEVELS)[number]): boolean => {
-		const effective = recordLevel === Access.opened ? Access.public : recordLevel;
-		if (targetCeiling === Access.private) return true;
-		if (targetCeiling === Access.opened) return effective === Access.public;
-		return effective === Access.public;
-	};
+	const levelAdmitted = (recordLevel: AccessLevel, targetCeiling: Visibility): boolean => targetCeiling === Access.private || recordLevel !== Access.private;
 
-	it("evaluates all 81 context combinations and holds opened records identical to public records across all 27 target and record audience pairs", () => {
+	it("evaluates all 54 context combinations and holds opened records identical to public records across all 18 target and record audience pairs", () => {
 		let checked = 0;
 		let openedPairs = 0;
-		for (const ceiling of LEVELS) {
+		for (const ceiling of VISIBILITIES) {
 			for (const tAud of AUDIENCES) {
 				for (const rAud of AUDIENCES) {
 					const tgt = target(ceiling, tAud);
@@ -108,16 +102,16 @@ describe("exhaustive egress matrix", () => {
 				}
 			}
 		}
-		expect(checked).toBe(81);
-		expect(openedPairs).toBe(27);
+		expect(checked).toBe(54);
+		expect(openedPairs).toBe(18);
 	});
 
-	it("evaluates all 81 turnRefusal combinations across target and turn bounds", () => {
+	it("evaluates all 36 turnRefusal combinations across target and turn bounds", () => {
 		let checked = 0;
-		for (const ceiling of LEVELS) {
+		for (const ceiling of VISIBILITIES) {
 			for (const tAud of AUDIENCES) {
 				const tgt = target(ceiling, tAud);
-				for (const turnLevel of LEVELS) {
+				for (const turnLevel of VISIBILITIES) {
 					for (const bAud of AUDIENCES) {
 						checked++;
 						const expectedAdmitted = levelAdmitted(turnLevel, ceiling) && (tAud === undefined || turnLevel !== Access.private || bAud === tAud);
@@ -127,11 +121,11 @@ describe("exhaustive egress matrix", () => {
 				}
 			}
 		}
-		expect(checked).toBe(81);
+		expect(checked).toBe(36);
 	});
 
 	it("holds a call stated to run in two turns to what each may send, and refuses it where neither reads what the other does", () => {
-		const limits = LEVELS.flatMap((ceiling) => AUDIENCES.map((audience) => ({ ...aTurn(ceiling), ...(audience === undefined ? {} : { audience }) })));
+		const limits = VISIBILITIES.flatMap((ceiling) => AUDIENCES.map((audience) => ({ ...aTurn(ceiling), ...(audience === undefined ? {} : { audience }) })));
 		const targets = limits.map(({ ceiling, audience }) => target(ceiling, audience));
 		const refusedBy = (turn: TReaderLimit) => targets.filter((one) => turnRefusal(one, turn) !== undefined);
 		for (const one of limits) {

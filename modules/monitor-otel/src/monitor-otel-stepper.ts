@@ -13,7 +13,7 @@ import { AStepper, IHasCycles, IHasOptions, StepperKinds, IStepperCycles } from 
 import { isNestedEvent, STATUS, type TBlipEvent, THaibunEvent, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { errorDetail, stringOrError, getStepperOption } from "@haibun/core/lib/domains/util.js";
-import { Access, accessLevelOrError, AccessLevelSchema, AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { Access, AccessQuery, visibilityOrError, VisibilitySchema, type Visibility } from "@haibun/core/lib/domains/access-levels.js";
 import { isReadable, readableBy, type TReadableUnposted } from "@haibun/core/lib/domains/readable.js";
 import { actualityMachine, runningFeature, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 
@@ -67,9 +67,9 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 		SERVICE_NAME: { base: OPTION_CATEGORY.endpoints, desc: "Service name for traces and logs", default: SERVICE_NAME, parse: stringOrError },
 		[EXPORTED_LEVEL]: {
 			base: OPTION_CATEGORY.endpoints,
-			desc: `The broadest access level of the events sent to the endpoint: ${Access.private} for every event, which a feature's own events are, ${Access.opened} for opened and public events, or ${Access.public} for public events alone`,
+			desc: `Which events are sent to the endpoint: ${Access.private} for every event, which a feature's own events are, or ${Access.public} for the ${Access.public} and the ${Access.opened} events alone`,
 			required: true,
-			parse: accessLevelOrError,
+			parse: visibilityOrError,
 		},
 	} as const;
 
@@ -80,10 +80,10 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 		const endpoint = getStepperOption(this, OTEL_ENDPOINT, world);
 		const serviceName = getStepperOption(this, "SERVICE_NAME", world);
 
-		this.initializeOtel(endpoint, serviceName, AccessLevelSchema.parse(getStepperOption(this, EXPORTED_LEVEL, world)));
+		this.initializeOtel(endpoint, serviceName, VisibilitySchema.parse(getStepperOption(this, EXPORTED_LEVEL, world)));
 	}
 
-	private initializeOtel(endpoint: string, serviceName: string, ceiling: AccessLevel) {
+	private initializeOtel(endpoint: string, serviceName: string, ceiling: Visibility) {
 		this.exported = readableBy({ ceiling }, AccessQuery.all);
 		({ tracerProvider: this.tracerProvider, loggerProvider: this.loggerProvider } = this.providers(endpoint, serviceName, `the ${OTEL_ENDPOINT} option`));
 		this.tracer = trace.getTracer("haibun-monitor-otel", "1.0.0");

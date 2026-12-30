@@ -5,7 +5,7 @@
  */
 import { DataFactory } from "n3";
 import type { NamedNode, Quad, Term } from "@rdfjs/types";
-import { ACCESS_BROADEST_FIRST, narrowerAccess } from "@haibun/core/lib/domains/resources.js";
+import { VISIBILITIES, readMoreWidely } from "@haibun/core/lib/domains/resources.js";
 import { EXCEEDS, NEVER_EXPIRES, readAction, type TExceeding, type TPermission } from "@haibun/core/lib/domains/actions.js";
 import { SEC } from "@haibun/core/lib/domains/vocabularies.js";
 import { REASONER_NAMESPACE } from "../domains/reasoning.js";
@@ -34,10 +34,8 @@ const T = CONTAINMENT_TERM;
 
 /** Each read action with each read it allows: its own level and each narrower one. */
 const readGrammar = (): Quad[] =>
-	ACCESS_BROADEST_FIRST.flatMap((held) =>
-		ACCESS_BROADEST_FIRST.filter((asked) => narrowerAccess(held, asked) === asked).map((asked) =>
-			quad(literalSubject(literal(readAction(held))), T.allowsRead, literal(readAction(asked))),
-		),
+	VISIBILITIES.flatMap((held) =>
+		VISIBILITIES.filter((asked) => !readMoreWidely(held, asked)).map((asked) => quad(literalSubject(literal(readAction(held))), T.allowsRead, literal(readAction(asked)))),
 	);
 
 /** A permission's facts in ZCAP-LD's terms, as its JSON-LD expands them, about `subject`. */

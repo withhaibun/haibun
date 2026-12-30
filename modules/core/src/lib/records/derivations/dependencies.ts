@@ -14,7 +14,7 @@ import { NOTE_LABEL } from "../../domains/record-labels.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { topologyEdges, type TEdgeDef, type THypermediaTopology, type TTypeLevels } from "../../domains/domain-topology.js";
-import { Access, ACCESS_BROADEST_FIRST, moreRestricted, statedLevel, withinAccess, type AccessLevel } from "../../domains/access-levels.js";
+import { Access, ACCESS_BROADEST_FIRST, moreRestricted, statedLevel, withinAccess, type AccessLevel, visibilityOf } from "../../domains/access-levels.js";
 import { individualRemedy } from "../../domains/references.js";
 import { canonicalJson, contentAddress } from "../../domains/content-address.js";
 import { EARL_LABEL, TEST_CASE_KIND, watchedTestCase, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
@@ -187,7 +187,9 @@ export const writeOf = (record: TRecordName, accessLevel: AccessLevel): TWrite =
  *  so a write a subscriber can't read doesn't change what the subscriber is sent. */
 export function subscriptionsMatching(write: TWrite, queries: readonly TStandingQuery[]): TStandingQuery[] {
 	const keys = new Set(write.keys);
-	return queries.filter(({ readKeys, accessLevel }) => readKeys !== undefined && readKeys.some((key) => keys.has(key)) && withinAccess(write.accessLevel, accessLevel));
+	return queries.filter(
+		({ readKeys, accessLevel }) => readKeys !== undefined && readKeys.some((key) => keys.has(key)) && withinAccess(write.accessLevel, visibilityOf(accessLevel)),
+	);
 }
 
 /** The update that makes `query` due at `now`, as a later write it subscribes to requires, at the standing query's level. */

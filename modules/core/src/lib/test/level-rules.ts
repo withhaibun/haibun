@@ -5,9 +5,12 @@
  * The rule reads the positions that state a level, and not each use of a level's word, since "private key" and an event named `opened` aren't levels:
  * the value of a field, a variable or a parameter that a level names, a value compared with one, an argument of a function whose parameter is a level, and,
  * within a longer text, the level of a read or a write action, the value of a qualifier that states a level, and the value of the level's field.
+ *
+ * A second invariant: a read or a write action states private or public alone. `readAction` and `writeAction` take no other level, and the rule refuses a text that puts `opened` after an action's
+ * prefix, since a record is opened by a write at public of a record that was private, and every reader of public records reads it.
  */
 import * as ts from "../adapters/typescript-source.js";
-import { Access, AccessLevelSchema } from "../domains/access-levels.js";
+import { Access, AccessLevelSchema, VISIBILITIES } from "../domains/access-levels.js";
 import { readAction, writeAction } from "../domains/actions.js";
 import { LinkRelations } from "../domains/link-relations.js";
 import { QUALIFIER } from "../domains/qualifiers.js";
@@ -15,6 +18,7 @@ import type { TFound } from "./baseline.js";
 import { lineOf, nodesOf, type TSources } from "./repository-files.js";
 
 export const WRITES_A_LEVEL = "writes an access level as a text, in place of the constant access-levels.ts declares for it";
+export const ACTS_AT_OPENED = `states a read or a write action at ${Access.opened}, where an action states ${VISIBILITIES.join(" or ")}: build it with readAction or writeAction`;
 
 /** The module that declares each level's constant, whose literals are the constants' values. */
 const DECLARES_LEVELS = /(?:^|\/)lib\/domains\/access-levels\.ts$/;
@@ -104,9 +108,30 @@ export function levelTextsOf(source: ts.SourceFile): TLevelText[] {
 	return found;
 }
 
-/** Each level a source writes as text, apart from `access-levels.ts`, which declares the constants. */
+/** The constant of `opened`, as a source writes it. */
+const OPENED_CONSTANTS: ReadonlySet<string> = new Set(["Access", "AccessQuery"].map((levels) => `${levels}.${Access.opened}`));
+/** The texts of a template that end with an action's prefix and are followed by the constant of `opened`. */
+const actionsAtOpened = (source: ts.SourceFile): ts.Node[] =>
+	nodesOf(source).filter(
+		(node) =>
+			(ts.isTemplateHead(node) || ts.isTemplateMiddle(node)) && ACTION_PREFIXES.some((prefix) => node.text.endsWith(prefix)) && OPENED_CONSTANTS.has(followingExpression(node)),
+	);
+/** The text of the expression that follows a template's head or middle. */
+function followingExpression(chunk: ts.Node): string {
+	const template = ts.isTemplateHead(chunk) ? chunk.parent : chunk.parent.parent;
+	if (!ts.isTemplateExpression(template)) return "";
+	const spans = template.templateSpans;
+	return spans[ts.isTemplateHead(chunk) ? 0 : spans.findIndex((span) => span.literal === chunk) + 1]?.expression.getText() ?? "";
+}
+
+/** Each level a source writes as text, apart from `access-levels.ts`, which declares the constants, and each action a source states at `opened`. */
 export function levelTextFindings(sources: TSources): TFound[] {
 	return [...sources].flatMap(([file, source]) =>
-		DECLARES_LEVELS.test(file) ? [] : levelTextsOf(source).map(({ node, level }): TFound => ({ file, finding: `${WRITES_A_LEVEL}: ${level}`, line: lineOf(node) })),
+		DECLARES_LEVELS.test(file)
+			? []
+			: [
+					...levelTextsOf(source).map(({ node, level }): TFound => ({ file, finding: `${WRITES_A_LEVEL}: ${level}`, line: lineOf(node) })),
+					...actionsAtOpened(source).map((node): TFound => ({ file, finding: ACTS_AT_OPENED, line: lineOf(node) })),
+				],
 	);
 }

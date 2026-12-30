@@ -114,7 +114,7 @@ describe("the level a call reads at", () => {
 			expect(sent.map(({ params, readingAt }) => [params, readingAt])).toEqual([
 				[{ label: "Email" }, Access.public],
 				[{ label: "Email" }, undefined],
-				[{}, Access.opened],
+				[{}, Access.public],
 			]);
 		} finally {
 			globalThis.fetch = fetchWas;

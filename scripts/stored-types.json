@@ -1649,8 +1649,7 @@
 										"type": "string",
 										"enum": [
 											"private",
-											"public",
-											"opened"
+											"public"
 										]
 									},
 									"audience": {
@@ -1670,8 +1669,7 @@
 										"type": "string",
 										"enum": [
 											"private",
-											"public",
-											"opened"
+											"public"
 										]
 									},
 									"audience": {
@@ -4224,8 +4222,7 @@
 										"type": "string",
 										"enum": [
 											"private",
-											"public",
-											"opened"
+											"public"
 										]
 									},
 									"audience": {
@@ -4245,8 +4242,7 @@
 										"type": "string",
 										"enum": [
 											"private",
-											"public",
-											"opened"
+											"public"
 										]
 									},
 									"audience": {

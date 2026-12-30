@@ -3,7 +3,7 @@
  * the page holds by the reads it sends the site, so a view offline reads the records the site already served this reader.
  */
 import type { z } from "zod";
-import { AccessQuery, readableBy, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, readableBy, type AccessQueryLevel, type Visibility } from "@haibun/core/lib/domains/resources.js";
 import type {
 	TClusteredQuads,
 	TClusteredQuadsOpts,
@@ -232,7 +232,7 @@ export class DeviceGraph implements TDeviceGraph {
 		return this.within(undefined).readRecords(query);
 	}
 
-	within(limit: AccessLevel | undefined): TRecordReader {
+	within(limit: Visibility | undefined): TRecordReader {
 		const readable = readableBy<never>({ ceiling: limit }, AccessQuery.all);
 		// A page doesn't act as a caller of its device's graph, so a card it reads there states no record of the caller's own.
 		return { readRecords: (query) => readQuadRecords(query, { read: (pattern) => this.query(pattern), declarations: this.declarations(), readable, actorOf: () => undefined }) };

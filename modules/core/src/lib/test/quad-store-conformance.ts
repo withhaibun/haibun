@@ -55,6 +55,7 @@ import {
 	type AccessLevel,
 	AccessQuery,
 	AccessQueryLevelSchema,
+	type Visibility,
 } from "../domains/resources.js";
 import { ChangedSinceRead, curieOf, isWritten, keptLevel, NODE_KEY, NotUnique, notUniqueRefusal, referencedIds, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
@@ -372,10 +373,10 @@ export function describeQuadStore(
 			await store.merge({ "@type": GRAPH, "@id": name.id, accessLevel: keptLevel(), author: "did:example:a" });
 			await store.writeMany([
 				{ verb: WRITE_VERB.merge, node: { "@type": GRAPH, "@id": name.id, accessLevel: keptLevel(Access.public), content: "second" } },
-				{ verb: WRITE_VERB.merge, node: { "@type": GRAPH, id: "unheld", generatedAtTime: CREATED_AT, content: "new", accessLevel: keptLevel(Access.opened) } },
+				{ verb: WRITE_VERB.merge, node: { "@type": GRAPH, id: "unheld", generatedAtTime: CREATED_AT, content: "new", accessLevel: keptLevel(Access.public) } },
 			]);
 			const unheld = await store.query({ subject: "unheld", namedGraph: GRAPH });
-			expect(new Set(unheld.map(({ accessLevel }) => accessLevel)), "a record the store didn't hold takes the level the merge states for one").toEqual(new Set([Access.opened]));
+			expect(new Set(unheld.map(({ accessLevel }) => accessLevel)), "a record the store didn't hold takes the level the merge states for one").toEqual(new Set([Access.public]));
 			const narrowed = await store.query({ subject: name.id, namedGraph: GRAPH });
 			expect(
 				narrowed.filter(({ accessLevel }) => accessLevel !== Access.private),
@@ -826,7 +827,7 @@ export function describeQuadStore(
 				return store.merge({ "@type": MEMO, id, generatedAtTime: at(1), accessLevel: Access.public, ...edges });
 			};
 			/** Reads the memos' sample at `level`: the relations of the edges it states of a memo, and what it leaves out of each. */
-			const memosAt = (level: AccessLevel) =>
+			const memosAt = (level: Visibility) =>
 				runReadingAt(level, async () => {
 					const { quads, clusters } = await store.getClusteredQuads({ perTypeLimit: 10, types: [MEMO], accessLevel: AccessQuery.all, records: "drawn" });
 					const relationsOf = (id: string) => quads.filter(({ subject, objectType }) => subject === id && objectType !== undefined).map(({ predicate }) => predicate);

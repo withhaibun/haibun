@@ -9,7 +9,7 @@ import "fake-indexeddb/auto";
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { Access, AccessQuery, type AccessLevel, type AccessQueryLevel, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, type AccessQueryLevel, LinkRelations, type Visibility } from "@haibun/core/lib/domains/resources.js";
 import { ConcernCatalogSchema, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { readDeclarationsOfCatalog } from "@haibun/core/lib/records/derivations/read-records.js";
 import { equalTo, readUpTo, recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -67,7 +67,7 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 		const cited = ["open", "secret", "unheld"].map((id) => referenceTo("Email", id));
 		await graph.merge({ "@type": "Note", "@id": recordIri("Note", "citing"), accessLevel: Access.public, [CITES]: cited });
 		const query = GraphQuerySchema.parse({ label: "Note", named: ["citing"], accessLevel: AccessQuery.all, bound: pageBound(1) });
-		const citedWithin = async (limit?: AccessLevel) => itemAt((await graph.within(limit).readRecords(query)).vertices, 0)[CITES];
+		const citedWithin = async (limit?: Visibility) => itemAt((await graph.within(limit).readRecords(query)).vertices, 0)[CITES];
 		expect(await citedWithin(Access.public)).toEqual([cited[0], cited[2]]);
 		expect(await citedWithin()).toEqual(cited);
 		// A site serves a field that holds the ids of its edge's targets beside the edges.

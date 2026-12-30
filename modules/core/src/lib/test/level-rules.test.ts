@@ -4,7 +4,7 @@ import { Access, AccessLevelSchema } from "../domains/access-levels.js";
 import { readAction, writeAction } from "../domains/actions.js";
 import { LinkRelations } from "../domains/link-relations.js";
 import { QUALIFIER } from "../domains/qualifiers.js";
-import { levelTextFindings, WRITES_A_LEVEL } from "./level-rules.js";
+import { ACTS_AT_OPENED, levelTextFindings, WRITES_A_LEVEL } from "./level-rules.js";
 
 const FIELD = LinkRelations.ACCESS_LEVEL.rel;
 const found = (text: string, file = "src/a.ts") => levelTextFindings(new Map([[file, ts.parseSource(file, text)]])).map(({ finding }) => finding);
@@ -37,5 +37,14 @@ describe("an access level a source writes as a text", () => {
 			found(`const EVENT = { OPENED: "${Access.opened}" }; const key = { type: "${Access.private}" }; send("${Access.public}"); const text = "a ${Access.private} key";`),
 		).toEqual([]);
 		expect(found(`type TRole = "reader" | "${Access.private}";`)).toEqual([]);
+	});
+
+	it("refuses a read or a write action that a template states at opened, and allows one at private and at public, and a qualifier that writes at opened", () => {
+		const [read, write] = [readAction, writeAction].map((action) => action(Access.public).slice(0, -Access.public.length));
+		expect(found(`const held = [\`${read}\${Access.opened}\`, \`Pool:enter,${write}\${AccessQuery.opened},${read}\${Access.private}\`];`)).toEqual([
+			ACTS_AT_OPENED,
+			ACTS_AT_OPENED,
+		]);
+		expect(found(`const held = \`${read}\${Access.public},${write}\${Access.private}\`; const line = \`${QUALIFIER.atAccess.phrase} \${Access.opened}, write it\`;`)).toEqual([]);
 	});
 });

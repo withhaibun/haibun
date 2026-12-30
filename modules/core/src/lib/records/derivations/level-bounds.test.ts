@@ -33,6 +33,11 @@ describe("the bound a record's level takes from its bounding edge's target", () 
 		expect(refused?.message).toContain(`${WIDER_THAN_EDGE_TARGET} ${TARGET.label}`);
 	});
 
+	it("writes a public record on an opened one, which every reader reads as it reads a public one", () => {
+		expect(levelBoundBreach([tagging(true, Access.public)], targetAt(Access.opened))).toBeUndefined();
+		expect(levelBoundBreach([tagging(true, Access.opened)], targetAt(Access.public))).toBeUndefined();
+	});
+
 	it("refuses a record whose reference's level can't be read, leaves an unheld target to the write's check of its targets, and leaves an edge that doesn't bound its record", () => {
 		const referenced: TPart = { ...tagging(true), edges: tagging(true).edges.map((edge) => ({ ...edge, target: EDGE_TARGET.reference })) };
 		expect(levelBoundBreach([referenced], targetAt(undefined))).toMatchObject({ target: undefined });

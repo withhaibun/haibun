@@ -3,7 +3,7 @@
  * record that links none is one no model took part in.
  */
 import { isAboveOutside, runReadingAsTheInstance } from "../../domains/capability-context.js";
-import { AccessQuery, INFLUENCE_LABEL, LinkRelations } from "../../domains/resources.js";
+import { AccessQuery, INFLUENCE_LABEL, LinkRelations, visibilityOf } from "../../domains/resources.js";
 import { VERDICT } from "../../domains/protocol.js";
 import { fieldsOfNode } from "../../steps/domains/quad-types.js";
 import { DERIVATION_UNREAD, type TModelDerivation } from "../domains/individual-with-edges.js";
@@ -42,7 +42,9 @@ export class Influences {
 		return runReadingAsTheInstance(async () => {
 			const linked = await this.linkedBy(names);
 			const held = await this.held(linked);
-			return linked.some((ids) => ids === undefined || ids.map(held).some((influence) => influence === undefined || isAboveOutside({ ceiling: influence.accessLevel })));
+			return linked.some(
+				(ids) => ids === undefined || ids.map(held).some((influence) => influence === undefined || isAboveOutside({ ceiling: visibilityOf(influence.accessLevel) })),
+			);
 		});
 	}
 

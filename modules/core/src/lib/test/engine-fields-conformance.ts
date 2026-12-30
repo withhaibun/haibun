@@ -215,24 +215,25 @@ export function describeEngineFields(
 			});
 			const levelOf = async (id: string) => (await recordOf(store, PICTURE, id, AccessQuery.all))?.accessLevel;
 			await write(() => store.merge(picture("original", Access.private)));
-			await write(() => runWritingOf(PICTURE, () => store.merge(picture("copy", Access.opened, { [PREPARED_FOR]: Access.opened }))));
+			await write(() => runWritingOf(PICTURE, () => store.merge(picture("copy", Access.public, { [PREPARED_FOR]: Access.public }))));
+			await write(() => runWritingOf(PICTURE, () => store.merge(picture("kept", Access.private, { [PREPARED_FOR]: Access.private }))));
 
 			const refused: [string, () => Promise<unknown>][] = [
 				["a merge that opens the original", () => store.merge(picture("original", Access.public))],
 				["an update that opens it", async () => store.update(picture("original", Access.opened), await store.versionOf({ label: PICTURE, id: "original" }))],
 				["a create above private that states no level", () => store.create(picture("another", Access.public))],
-				["a merge that opens a copy further than it was prepared for", () => store.merge(picture("copy", Access.public))],
+				["a merge that opens a copy further than it was prepared for", () => store.merge(picture("kept", Access.public))],
 				["a document's record that states no level it was prepared for", () => runImporting(() => store.create(picture("another", Access.public)))],
 				["a document's record of the original", () => runImporting(() => store.merge(picture("original", Access.public)))],
-				["the type's own step", () => runWritingOf(PICTURE, () => store.merge(picture("copy", Access.public, { [PREPARED_FOR]: Access.opened })))],
+				["the type's own step", () => runWritingOf(PICTURE, () => store.merge(picture("kept", Access.public, { [PREPARED_FOR]: Access.private })))],
 			];
 			for (const [said, attempt] of refused)
 				expect(await write(() => attempt().then(() => "written", carriedRefusal)), said).toMatchObject({
 					refused: { cause: REFUSAL_CAUSE.invalid, field: PREPARED_FOR, issue: LEVEL_BEYOND_ISSUE },
 				});
-			expect([await levelOf("original"), await levelOf("copy"), await levelOf("another")]).toEqual([Access.private, Access.opened, undefined]);
+			expect([await levelOf("original"), await levelOf("copy"), await levelOf("another")]).toEqual([Access.private, Access.public, undefined]);
 
-			for (const level of [Access.opened, Access.private, Access.opened]) {
+			for (const level of [Access.private, Access.opened, Access.private, Access.public]) {
 				await write(() => store.merge(picture("copy", level, { caption: `At ${level}` })));
 				expect(await levelOf("copy")).toBe(level);
 			}

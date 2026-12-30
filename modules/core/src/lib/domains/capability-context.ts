@@ -16,7 +16,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as z from "zod";
-import { ACCESS_BROADEST_FIRST, Access, AccessLevelSchema, narrowerAccess, narrowerCeiling, readMoreWidely, type AccessCeiling, type AccessLevel } from "./resources.js";
+import { Access, AccessLevelSchema, narrowerAccess, narrowerCeiling, readMoreWidely, type AccessCeiling, type AccessLevel, VISIBILITIES, type Visibility } from "./resources.js";
 import {
 	AllowedActionsSchema,
 	capabilityAllows,
@@ -250,7 +250,7 @@ export function runWritingAt<T>(level: AccessLevel | undefined, within: () => T)
 
 /** The levels a call's envelope states: the level the caller reads at, the level a combinator around the call states for its writes, and the level at
  *  which the caller read the values it sends. */
-export type TEnvelopeLevels = { readingAt?: AccessLevel | undefined; writingAt?: AccessLevel | undefined; argumentsAt?: AccessLevel | undefined };
+export type TEnvelopeLevels = { readingAt?: Visibility | undefined; writingAt?: AccessLevel | undefined; argumentsAt?: AccessLevel | undefined };
 
 /** Runs `within` as the call in progress at the levels its envelope states. `argumentsAt` is a limit and not a stated level: what the call records or
  *  derives from its arguments, and states no level for, is read by no more readers than the arguments are. */
@@ -582,7 +582,7 @@ export function readsHeld(): TAction[] {
 	const scope = inCall()?.readScope;
 	if (scope !== undefined && "refusal" in scope) return [];
 	const reads = readableBy(accessBound(), AccessQuery.all);
-	return ACCESS_BROADEST_FIRST.filter((level) => isReadable(reads, { level }, () => false)).map(readAction);
+	return VISIBILITIES.filter((level) => isReadable(reads, { level }, () => false)).map(readAction);
 }
 
 /** The authority that actuality's own features hold. Actuality acts for the instance itself, so a step that its features
@@ -674,7 +674,7 @@ export const outlivedFeature = (): void => inCall()?.step?.outlived?.();
  * call inside a boundary therefore doesn't read above the boundary's ceiling. A model turn that reads at its context's resolved level is such a call. A scope set
  * inside a call whose caller doesn't hold a read action keeps that call's refusal.
  */
-export function runReadingAt<T>(ceiling: AccessLevel | undefined, within: () => Promise<T>): Promise<T> {
+export function runReadingAt<T>(ceiling: Visibility | undefined, within: () => Promise<T>): Promise<T> {
 	const call = inCall();
 	const scope = call?.readScope;
 	if (scope !== undefined && "refusal" in scope) return within();
@@ -686,7 +686,7 @@ export function runReadingAt<T>(ceiling: AccessLevel | undefined, within: () => 
  * every type: the types a component's delegation names confine what the component reads, and the check decides whether the store
  * writes the record, so a type the delegation leaves out can't stop the check or be read past it.
  */
-export function runReadingEveryTypeAt<T>(ceiling: AccessLevel, within: () => Promise<T>): Promise<T> {
+export function runReadingEveryTypeAt<T>(ceiling: Visibility, within: () => Promise<T>): Promise<T> {
 	const call = inCall();
 	const scope = call?.readScope;
 	if (scope === undefined || "refusal" in scope || scope.reads === undefined) return runReadingAt(ceiling, within);
@@ -706,7 +706,7 @@ export function readingAt(): AccessCeiling | undefined {
 /** Runs the statement `within` with its steps' reads bounded to `ceiling`, as `runReadingAt` bounds them, and its arguments read in the
  *  scope its author wrote it in: the scope in force here, or the one an enclosing statement of this kind kept. A statement's arguments are
  *  its author's, so the bound narrows what its steps read and not what the author already reads. */
-export function runStatementReadingAt<T>(ceiling: AccessLevel, within: () => Promise<T>): Promise<T> {
+export function runStatementReadingAt<T>(ceiling: Visibility, within: () => Promise<T>): Promise<T> {
 	const call = callInForce();
 	return runInCall({ ...call, argumentsScope: call.argumentsScope ?? { scope: call.readScope } }, () => runReadingAt(ceiling, within));
 }
@@ -717,11 +717,11 @@ export const readCeiling = (): AccessCeiling => readCeilingWithin(undefined);
 
 /** Returns the limit of what a typed value of the call, such as a question, reads where it states a level of its own: the narrower of the call's
  *  limit and `stated`. A stated level narrows and doesn't widen, and an absent one leaves the call's limit. */
-export const readCeilingWithin = (stated: AccessLevel | undefined): AccessCeiling => narrowerCeiling(narrowerCeiling(readingAt(), stated), Access.private);
+export const readCeilingWithin = (stated: Visibility | undefined): AccessCeiling => narrowerCeiling(narrowerCeiling(readingAt(), stated), Access.private);
 
 /** Returns the level of what the call in progress may have read where a typed value of the call states a level of its own: the narrower
  *  of the call's ceiling and `stated`. Throws outside a call, as `readLevel` does. */
-export function readLevelWithin(stated: AccessLevel | undefined): AccessCeiling {
+export function readLevelWithin(stated: Visibility | undefined): AccessCeiling {
 	const level = readLevel();
 	return stated === undefined ? level : narrowerAccess(level, stated);
 }
@@ -838,7 +838,7 @@ export function inUnprovedRequest(): boolean {
 
 /** Returns the record of a caller that holds a read at `level` alone: a route that serves a document readers at that level may
  *  read, such as a DID document or a status list, states its read this way. */
-export const readerAt = (level: AccessLevel): TCallContext => callerAt({ held: [readAction(level)], principal: undefined });
+export const readerAt = (level: Visibility): TCallContext => callerAt({ held: [readAction(level)], principal: undefined });
 
 /**
  * Runs `within` as the instance itself, without the ceiling or the audience of the call that contains it. The authority's own

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { EVERY_ACTION, readAction } from "@haibun/core/lib/domains/actions.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { Access, INFLUENCE_LABEL, LinkRelations, UNSERVED_RECORDS, type AccessLevel, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
+import { Access, INFLUENCE_LABEL, LinkRelations, UNSERVED_RECORDS, type TRegisteredDomain, type Visibility } from "@haibun/core/lib/domains/resources.js";
 import { ClaimProductsSchema } from "@haibun/core/lib/records/domains/claim.js";
 import { INFLUENCE_FIELD } from "@haibun/core/lib/records/domains/influence.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -23,12 +23,12 @@ export function describeModelDerivedClaims(name: string, make: () => Promise<{ s
 			const { store, domains } = await make();
 			const version = (id: string, title: number) => store.merge({ "@type": DRAFT, id, title: String(title), accessLevel: Access.public, generatedAtTime: WRITTEN });
 			const person = (id: string, title: number) => inTestStep("1", () => version(id, title));
-			const turnAt = (ceiling: AccessLevel) => (id: string, title: number) =>
+			const turnAt = (ceiling: Visibility) => (id: string, title: number) =>
 				runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined, turn: { ceiling, agents: [TURN_MODEL] } }), () => inTestStep("2", () => version(id, title)));
 			const [model, privately] = [turnAt(Access.public), turnAt(Access.private)];
 			const versions = { person: [person], model: [model], between: [person, model, person], "private-turn": [privately] };
 			for (const [id, writers] of Object.entries(versions)) for (const [n, write] of writers.entries()) await write(id, n);
-			const verdictsAt = async (level: AccessLevel) => {
+			const verdictsAt = async (level: Visibility) => {
 				const verdicts: Record<string, string> = {};
 				for (const id of Object.keys(versions)) {
 					const checked = await runInCall(callerAt({ held: [readAction(level)], principal: undefined }), () =>

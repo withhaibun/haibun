@@ -304,7 +304,7 @@ describe("the requests of a page a model's turn that reads above public acts on"
 			states: { ceiling: Access.private },
 			name: "no audience, where the turns read private records of different ones",
 		},
-		{ then: { ceiling: Access.opened }, states: { ceiling: Access.private, audience: "urn:group:one" }, name: "the first turn's limit, where the second reads less" },
+		{ then: { ceiling: Access.public }, states: { ceiling: Access.private, audience: "urn:group:one" }, name: "the first turn's limit, where the second reads less" },
 	])("state the limit and the models of every turn that acted on the page: $name", { timeout: 30_000 }, async ({ then, states }) => {
 		const page = await openedAt(`${own}/`);
 		const inTurnAt = <T>(limit: TReaderLimit, agent: string, act: () => T): T => inTurn(() => runInCall({ ...callOfTest(), turn: { ...limit, agents: [agent] } }, act));

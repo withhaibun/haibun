@@ -106,7 +106,7 @@ import type { TStepContext } from "../lib/steps/domains/stepper.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { heldOfCall, writingPrincipal } from "../lib/pipelines/principal.js";
 import { conceptComparison } from "../lib/pipelines/concepts.js";
-import { AccessQuery, accessLevelOrError } from "../lib/domains/access-levels.js";
+import { AccessQuery, visibilityOrError, VisibilitySchema } from "../lib/domains/access-levels.js";
 import { isReadable, readableBy } from "../lib/domains/readable.js";
 import { Access, AccessLevelSchema } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
@@ -154,7 +154,7 @@ class Haibun extends AStepper implements IHasCycles {
 			base: OPTION_CATEGORY.run,
 			desc: `The access level of the source files the instance serves, those its declarations name and the features, modules, documents and rule sets git lists: ${Access.public} where its checkouts are public, so a page without a key opens them`,
 			default: Access.private,
-			parse: accessLevelOrError,
+			parse: visibilityOrError,
 		},
 	};
 
@@ -352,7 +352,7 @@ class Haibun extends AStepper implements IHasCycles {
 				"Returns the text of a source file this instance links: a feature, module, document or rule set that git lists in a checkout the instance was loaded from. The path is from the top of its repository, and the package is the one that holds the file, as a source link states them. The step refuses any other file, and a caller that doesn't read the level the option SOURCES_LEVEL states of the sources.",
 			contract: { products: DOMAIN_SOURCE_FILE },
 			action: ({ path, package: pkg }) => {
-				const level = AccessLevelSchema.parse(getStepperOption(this, SOURCES_LEVEL, this.getWorld()));
+				const level = VisibilitySchema.parse(getStepperOption(this, SOURCES_LEVEL, this.getWorld()));
 				if (!isReadable(readableBy(accessBound(), AccessQuery.all), { level }, () => false)) return lacksActionRefused(readAction(level));
 				const source = this.getWorld().runtime.declaredSources?.read({ package: pkg, path });
 				if (source === undefined)

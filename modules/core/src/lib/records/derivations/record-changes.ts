@@ -14,17 +14,7 @@
  * retention as a citation does.
  */
 import { type TWriteBound, writtenAt } from "../../domains/actions.js";
-import {
-	BODY_DIGEST,
-	BODY_LABEL,
-	INFLUENCE_LABEL,
-	type AccessLevel,
-	LinkRelations,
-	moreRestricted,
-	readMoreWidely,
-	PROVENANCE_RELS,
-	SEQ_PATH_LABEL,
-} from "../../domains/resources.js";
+import { BODY_DIGEST, BODY_LABEL, INFLUENCE_LABEL, type AccessLevel, LinkRelations, readMoreWidely, PROVENANCE_RELS, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { EXCEEDED_BOUND } from "../../domains/refusal.js";
 import { boundRefusal, fieldRefusal } from "../../domains/refusal-terms.js";
@@ -215,7 +205,7 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 		const edited = held !== undefined && changedFieldsIn(part, held, idField).some((field) => !UNEDITED_FIELDS.has(field));
 		const { accessLevel } = part.fields;
 		const read = held === undefined || copiesRecords() || readsHeld(this.reads.bound(), label, held.level);
-		const change = { written, held, read, changed, edited, opened: held !== undefined && moreRestricted(accessLevel, held.level) !== accessLevel };
+		const change = { written, held, read, changed, edited, opened: held !== undefined && readMoreWidely(accessLevel, held.level) };
 		this.changes.push(change);
 		if (!this.changeOf.has(curieOf(part))) this.changeOf.set(curieOf(part), change);
 		for (const edge of part.edges.filter(({ owns }) => owns === true)) {

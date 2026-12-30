@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { AStorage, noFileRefusal } from "./domains/storage.js";
 import type { TStorageFiles } from "./ports.js";
-import { ACCESS_BROADEST_FIRST } from "@haibun/core/lib/domains/access-levels.js";
+import { VISIBILITIES } from "@haibun/core/lib/domains/access-levels.js";
 import { requiredAction } from "@haibun/core/lib/domains/actions.js";
 import { callerAt, mayRun, readerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
@@ -100,7 +100,7 @@ describe("the FilePath domain's readable properties", () => {
 		const stepper = new (class extends AStorage {})(filesWith("hello"));
 		for (const name of ["text", "size", "exists"]) {
 			const read = () => property(properties, name).read("a.md", world);
-			for (const level of ACCESS_BROADEST_FIRST)
+			for (const level of VISIBILITIES)
 				await expect(
 					runInCall(readerAt(level), async () => read()),
 					`${name} at ${level}`,
@@ -110,7 +110,7 @@ describe("the FilePath domain's readable properties", () => {
 		for (const name of ["readFile", "listFiles", "isTheSame"] as const) {
 			const step: TStepperStep = stepper.steps[name];
 			const called = { capability: requiredAction("StorageFS", name, step) };
-			for (const level of ACCESS_BROADEST_FIRST) expect(mayRun(readerAt(level), called), `${name} at ${level}`).toBe(READ_FILES_ACTION);
+			for (const level of VISIBILITIES) expect(mayRun(readerAt(level), called), `${name} at ${level}`).toBe(READ_FILES_ACTION);
 		}
 	});
 

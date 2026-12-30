@@ -10,7 +10,7 @@ import { CountedFields } from "../../domains/hypermedia.js";
 import { ChatStatusSchema } from "./turn-status.js";
 import { aType, ContextQuerySchema, type TContextPattern } from "./context-patterns.js";
 import { parseJsonText } from "../../domains/json-text.js";
-import { AccessLevelSchema, AccessQuery, type AccessQueryLevel, type TDomainDefinition } from "../../domains/resources.js";
+import { AccessQuery, type AccessQueryLevel, type TDomainDefinition, VisibilitySchema, visibilityOf } from "../../domains/resources.js";
 import { CONVERSATION_DOMAIN } from "./conversation-names.js";
 import { CalledSchema } from "../../domains/called.js";
 import { declareDomain } from "../../domains/declared-at.js";
@@ -94,7 +94,7 @@ export const TurnEnvelopeSchema = z
 		/** The most tokens of the model's window that a request of the turn and its response use, where the asker holds the turn to fewer than the window. */
 		contextLimit: z.number().int().positive().optional(),
 		/** The level the records sent with the turn are read at, at most. The turn reads them at the narrower of it and the level of its call, so it narrows and doesn't widen. */
-		readingAt: AccessLevelSchema.optional(),
+		readingAt: VisibilitySchema.optional(),
 		session: z.string().optional().describe("Session"),
 		inReplyTo: z.string().optional(),
 		/** The delegation the asker signed to the turn's key: what the turn may do, which an ask from a key carries. */
@@ -105,7 +105,7 @@ export const TurnEnvelopeSchema = z
 export type TTurnEnvelope = z.input<typeof TurnEnvelopeSchema>;
 
 /** Returns the field of a question that states the level its sender reads at. Every level states none, so the question's records are read at the level of its call. */
-export const questionReadingAt = (level: AccessQueryLevel): Pick<TTurnEnvelope, "readingAt"> => (level === AccessQuery.all ? {} : { readingAt: level });
+export const questionReadingAt = (level: AccessQueryLevel): Pick<TTurnEnvelope, "readingAt"> => (level === AccessQuery.all ? {} : { readingAt: visibilityOf(level) });
 
 /** Record types named in a context argument, as the patterns that resolve to their members. */
 const labelPatterns = (context: string): TContextPattern[] =>

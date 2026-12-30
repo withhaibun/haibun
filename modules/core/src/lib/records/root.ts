@@ -6,6 +6,7 @@
  */
 import type { TWorld } from "../actuality/domains/world.js";
 import { readAction, type TAction } from "../domains/actions.js";
+import { visibilityOf } from "../domains/access-levels.js";
 import { callerAt, readerAt, readLevel, runInCall, runReadingAsTheInstance } from "../domains/capability-context.js";
 import type { TStaleRecordsPorts } from "./pipelines/stale-reads.js";
 import type { TStalenessPorts } from "./pipelines/staleness.js";
@@ -33,7 +34,7 @@ export function stalenessPorts(
 		store: stalenessStoreOf(world).store,
 		domains: world.domains,
 		now: () => new Date(world.clock.now()),
-		atLevel: (level, work) => runInCall(readerAt(level), work),
+		atLevel: (level, work) => runInCall(readerAt(visibilityOf(level)), work),
 		asInstance: (read) => runReadingAsTheInstance(read),
 		evaluate,
 		declaredStatements,

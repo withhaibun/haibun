@@ -48,8 +48,7 @@
 						"type": "string",
 						"enum": [
 							"private",
-							"public",
-							"opened"
+							"public"
 						]
 					},
 					"writingAt": {
@@ -87,8 +86,7 @@
 								"type": "string",
 								"enum": [
 									"private",
-									"public",
-									"opened"
+									"public"
 								]
 							},
 							"audience": {
@@ -189,8 +187,7 @@
 						"type": "string",
 						"enum": [
 							"private",
-							"public",
-							"opened"
+							"public"
 						]
 					},
 					"writingAt": {
@@ -228,8 +225,7 @@
 								"type": "string",
 								"enum": [
 									"private",
-									"public",
-									"opened"
+									"public"
 								]
 							},
 							"audience": {
@@ -297,7 +293,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 64
+				"const": 65
 			},
 			"hostId": {
 				"type": "number"
@@ -1178,8 +1174,7 @@
 												"type": "string",
 												"enum": [
 													"private",
-													"public",
-													"opened"
+													"public"
 												]
 											},
 											"audience": {
@@ -1199,8 +1194,7 @@
 												"type": "string",
 												"enum": [
 													"private",
-													"public",
-													"opened"
+													"public"
 												]
 											},
 											"audience": {
@@ -6046,8 +6040,7 @@
 																		"type": "string",
 																		"enum": [
 																			"private",
-																			"public",
-																			"opened"
+																			"public"
 																		]
 																	},
 																	"audience": {
@@ -6067,8 +6060,7 @@
 																		"type": "string",
 																		"enum": [
 																			"private",
-																			"public",
-																			"opened"
+																			"public"
 																		]
 																	},
 																	"audience": {
@@ -7822,8 +7814,7 @@
 																"type": "string",
 																"enum": [
 																	"private",
-																	"public",
-																	"opened"
+																	"public"
 																]
 															},
 															"audience": {
@@ -7843,8 +7834,7 @@
 																"type": "string",
 																"enum": [
 																	"private",
-																	"public",
-																	"opened"
+																	"public"
 																]
 															},
 															"audience": {

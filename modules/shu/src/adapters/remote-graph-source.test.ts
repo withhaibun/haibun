@@ -62,13 +62,13 @@ describe("RemoteGraphSource", () => {
 	it("requests the peer's own data (scope own, so a federation cycle cannot recurse) and stamps every sampled subject, keeping the stamps the peer set", async () => {
 		const source = new RemoteGraphSource({ url: PEER_URL, sign, calls: PEER_CALLS, fetchImpl: peerFetch(hostHandshake(7, "did:site:remote")) as typeof fetch });
 		await source.connect();
-		const result = await runReadingAt(Access.opened, () => source.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.public, records: "drawn" }));
+		const result = await runReadingAt(Access.public, () => source.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.public, records: "drawn" }));
 		const last = readRequests.at(-1);
 		const lastParams = last?.params as Record<string, unknown> | undefined;
 		if (!lastParams) throw new Error("the peer didn't receive a request for its clustered quads");
 		expect(lastParams.scope).toBe("own");
 		expect(lastParams.selection, "the level the read states selects records").toEqual({ accessLevel: AccessQuery.public });
-		expect(last?.readingAt, "and the envelope states the limit of the caller").toBe(Access.opened);
+		expect(last?.readingAt, "and the envelope states the limit of the caller").toBe(Access.public);
 		expect(result.site).toBe("did:site:remote");
 		expect(itemAt(result.clusters, 0).sites).toEqual({ "m-1": "did:site:remote", "m-2": "did:site:deeper" });
 	});
@@ -77,7 +77,7 @@ describe("RemoteGraphSource", () => {
 		const source = new RemoteGraphSource({ url: PEER_URL, sign, calls: PEER_CALLS, fetchImpl: peerFetch(hostHandshake(7, "did:site:remote")) as typeof fetch });
 		await source.connect();
 		const only = { Email: { expression: "Email and (name value 'One')", ids: ["m-1"] } };
-		await runReadingAt(Access.opened, () => source.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn", only }));
+		await runReadingAt(Access.public, () => source.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn", only }));
 		expect(readRequests.at(-1)?.params).toMatchObject({ selection: { queries: { Email: only.Email.expression } } });
 	});
 
@@ -85,7 +85,7 @@ describe("RemoteGraphSource", () => {
 		const source = new RemoteGraphSource({ url: PEER_URL, sign, calls: PEER_CALLS, fetchImpl: peerFetch(hostHandshake(7, "did:site:remote")) as typeof fetch });
 		await source.connect();
 		const window = { by: WINDOW_BY.written, basis: TIME_BASIS.valid, from: "2026-01-20T00:00:00.000Z" } as const;
-		await runReadingAt(Access.opened, () => source.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn", window }));
+		await runReadingAt(Access.public, () => source.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn", window }));
 		expect(readRequests.at(-1)?.params).toMatchObject({ selection: { window } });
 	});
 });

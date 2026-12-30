@@ -26,7 +26,7 @@ import { Prompter } from "../prompts/pipelines/prompter.js";
 import { consolePrompter } from "../prompts/root.js";
 import type { IPrompter, TPromptResponse } from "../prompts/ports.js";
 import { getCoreDomains } from "../pipelines/core-domains.js";
-import { Access, UNSERVED_RECORDS, type AccessLevel } from "../domains/resources.js";
+import { Access, UNSERVED_RECORDS, type AccessLevel, type Visibility } from "../domains/resources.js";
 import type { TCallTurn } from "../domains/turn.js";
 import assert from "assert";
 import { createServer } from "node:net";
@@ -261,10 +261,16 @@ export const caveatRefusal = (action: TCaveatedAction, caveat: TOpeningCaveat, s
 	remedy: requestRemedy(action),
 });
 
+/** Writes `node` at `level` and returns its id. A record is stored at opened only by the change of a held private one, so a node at that level is written private and then made public. */
+export async function mergedAt<N extends object>(store: { merge(node: N & { accessLevel: AccessLevel }): Promise<string> }, node: N, level: AccessLevel): Promise<string> {
+	if (level === Access.opened) await store.merge({ ...node, accessLevel: Access.private });
+	return store.merge({ ...node, accessLevel: level });
+}
+
 /** The model a test's turn is of. */
 export const TURN_MODEL = "example:thinker";
 /** A turn of that model that opened at `ceiling`. */
-export const aTurn = (ceiling: AccessLevel): TCallTurn => ({ ceiling, agents: [TURN_MODEL] });
+export const aTurn = (ceiling: Visibility): TCallTurn => ({ ceiling, agents: [TURN_MODEL] });
 
 /** Runs `act` in a step of a model's turn that reads at private, on an instance that serves the origins of `servedAt`, of a deployment that states that its operator runs the hosts of `operatorRuns`. */
 export const inPrivateTurn = <T>(act: () => T, servedAt: readonly string[] = [], operatorRuns: readonly string[] = []): T => {

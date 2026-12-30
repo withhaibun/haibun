@@ -36,7 +36,7 @@ export function serverSettings(stepper: WebServerStepper, world: TProtoOptions):
 	const originalUrlSecret = getStepperOption(stepper, "ORIGINAL_URL_SECRET", world);
 	const basicAuth = getStepperOption(stepper, "BASIC_AUTH", world);
 	const admitted = basicAuth === undefined ? [] : basicAuthUsers(basicAuth);
-	// A wildcard entry allows every action its prefix names, and a read wider than public reads opened or private records. Either,
+	// A wildcard entry allows every action its prefix names, and a read wider than public reads private records. Either,
 	// allowed to every caller of a server that other hosts reach without signing in, gives those actions or records to the network.
 	const ceiling = readCeilingOf(allowedWithoutDelegation);
 	const widens = allowedWithoutDelegation.some((action) => action.endsWith(EVERY_ACTION)) || (ceiling !== undefined && ceiling !== Access.public);

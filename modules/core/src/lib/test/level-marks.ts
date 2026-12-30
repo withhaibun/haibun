@@ -3,11 +3,11 @@
  * field, before the mark of its level. A response that holds one shows that value, so a test of a surface reads the response for the marks its reader isn't returned.
  */
 import { isReturned } from "../domains/actions.js";
-import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST, type Visibility } from "../domains/access-levels.js";
 import type { AccessLevel } from "../domains/resources.js";
 
 /** What a reader reads: the level of its read, or undefined where it holds no permission. */
-export type TReads = AccessLevel | undefined;
+export type TReads = Visibility | undefined;
 
 /** The mark of a value held at `level`. */
 export const levelMark = (level: AccessLevel): string => `held-at-${level}-alone-zq7`;

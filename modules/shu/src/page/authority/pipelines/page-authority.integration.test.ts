@@ -119,7 +119,7 @@ describe("the key a page controls", () => {
 		expect(proof?.["capability-invocation"], "for the one action such a root allows").toContain('action="Authority:readOwnDelegations"');
 		expect(proof?.[SIGNATURE_HEADER], "signed by the page's key").toContain(authority.controller);
 		expect(pageHolds()).toEqual([`Read:${Access.public}`, `Read:${Access.private}`]);
-		expect(pageMay(`Read:${Access.opened}`), "a private read allows a narrower one").toBe(true);
+		expect(pageMay(`Read:${Access.public}`), "a private read allows a narrower one").toBe(true);
 		expect(pageMay("ResourcesStepper:note"), "and doesn't allow a call it wasn't given").toBe(false);
 		expect(pageAuthority()?.records, "and where each delegation is recorded").toEqual(records);
 	});

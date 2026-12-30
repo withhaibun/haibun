@@ -1,7 +1,7 @@
 /**
  * An in-memory store that reads the records of an actuality's types, for a test that writes an actuality and reads it through a view.
  */
-import { type AccessLevel, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { type TDomainDefinition, type Visibility } from "@haibun/core/lib/domains/resources.js";
 import { runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import type { TRecordReader } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -76,7 +76,7 @@ export function cachedGraphOver(store: QuadStore): TCachedGraph {
 		const value = Reflect.get(target, key);
 		return typeof value === "function" ? (...args: unknown[]) => runEngineCopy(() => value.apply(target, args)) : value;
 	};
-	const within = (limit: AccessLevel | undefined): TRecordReader => ({ readRecords: (query) => runReadingAt(limit, () => store.readRecords(query)) });
+	const within = (limit: Visibility | undefined): TRecordReader => ({ readRecords: (query) => runReadingAt(limit, () => store.readRecords(query)) });
 	const own: Record<string | symbol, unknown> = { setMany, within };
 	return new Proxy(own, { get: (target, key) => (key in target ? target[key] : held(store, key)) }) as unknown as TCachedGraph;
 }

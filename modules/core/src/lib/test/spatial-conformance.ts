@@ -22,6 +22,7 @@ import { readDeclarationsOf } from "../records/derivations/read-records.js";
 import { resolvedPositionOf } from "../records/pipelines/record-position.js";
 import { CAUSED_REFUSAL } from "../domains/refusal-terms.js";
 import { WRITER_DEFINITIONS } from "./declared-types.js";
+import { mergedAt } from "./lib.js";
 
 const PLACE = "SpatialPlace";
 const NOTE = "SpatialNote";
@@ -143,12 +144,12 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 			expect(() => exactBoxConditions(aroundToronto, {})).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 		});
 
-		it("groups density counts by cell-key prefix and isolates private and opened records from limited callers", async () => {
+		it("groups density counts by cell-key prefix, counts an opened record for a public caller as it counts a public one, and counts no private record for it", async () => {
 			const store = await make(SPATIAL_DOMAINS);
 			await asCaller([EVERY_ACTION], async () => {
 				await store.create(placeNode("pub-1", "Public A", 43.6532, -79.3832, Access.public));
 				await store.create(placeNode("pub-2", "Public B", 43.654, -79.384, Access.public));
-				await store.create(placeNode("open-1", "Opened C", 45.5017, -73.5673, Access.opened));
+				await mergedAt(store, placeNode("open-1", "Opened C", 45.5017, -73.5673, Access.opened), Access.opened);
 				await store.create(placeNode("priv-1", "Private Home", 43.6532, -79.3832, Access.private));
 			});
 
@@ -158,7 +159,7 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 			const pubDensity = await asCaller([readAction(Access.public)], () =>
 				store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all }),
 			);
-			expect(pubDensity.buckets).toEqual([{ [torontoCell]: 2 }]);
+			expect(pubDensity.buckets).toEqual([{ [torontoCell]: 2, [montrealCell]: 1 }]);
 
 			const pubBox = await asCaller([readAction(Access.public)], () =>
 				store.readRecords(
@@ -171,11 +172,6 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 				),
 			);
 			expect(pubBox.vertices.map((v) => v.id).sort()).toEqual(["pub-1", "pub-2"]);
-
-			const openDensity = await asCaller([readAction(Access.opened)], () =>
-				store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all }),
-			);
-			expect(openDensity.buckets).toEqual([{ [torontoCell]: 2, [montrealCell]: 1 }]);
 
 			const allDensity = await asCaller([readAction(Access.private)], () =>
 				store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all }),

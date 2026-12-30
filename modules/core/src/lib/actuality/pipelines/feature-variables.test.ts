@@ -20,7 +20,7 @@ import { itemAt } from "../../domains/item-at.js";
 import { HYPERMEDIA, Origin, TRACE_SEQ_PATH, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
 import { callOfTest, getDefaultWorld, personCall } from "../../test/lib.js";
 import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../../domains/domains.js";
-import { Access, AccessQuery, type AccessLevel, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { Access, AccessQuery, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL, type Visibility } from "../../domains/resources.js";
 import { EVERY_ACTION, readAction } from "../../domains/actions.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { attributedCall, callerAt, runInCall, runReadingAt } from "../../domains/capability-context.js";
@@ -457,7 +457,7 @@ describe("FeatureVariables", () => {
 		it.each([Origin.env, Origin.defined])("is read as a private record is, where a statement names it by its %s term", async (origin) => {
 			world.options.envVariables = { MAIL_PASSWORD: "the operator's own" };
 			const named = () => variables.resolveVariable({ term: "MAIL_PASSWORD", origin, domain: DOMAIN_STRING }, mockFeatureStep, { secure: true });
-			const read = (level: AccessLevel) => runReadingAt(level, named);
+			const read = (level: Visibility) => runReadingAt(level, named);
 			expect((await read(Access.private)).value, "a call that reads private records").toBe("the operator's own");
 			expect((await read(Access.public)).value, "a call that reads public records alone").toBeUndefined();
 			const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, reads: [NOTE_LABEL] });

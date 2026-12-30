@@ -4,20 +4,20 @@
  * copy of the graph through `isReadable`, and a database through one condition of its query language. An event reaches a follower by the
  * same decision.
  *
- * Two notions of a level meet here. The caller's `ceiling` is a limit: the caller reads the records at that level and at each level that
- * more readers read. The level a read states is a selection: the read returns the records stored at exactly that level, and at `all` the
+ * Two notions of a level meet here. The caller's `ceiling` is a limit, public or private: a caller limited to public reads the public and the opened
+ * records, and one limited to private reads every record. The level a read states is a selection: the read returns the records stored at exactly that level, and at `all` the
  * records of every level within the limit.
  */
 import * as z from "zod";
 import {
 	ACCESS_BROADEST_FIRST,
 	Access,
-	AccessLevelSchema,
 	AccessQuery,
+	VisibilitySchema,
 	levelsWithin,
-	moreRestricted,
 	statedLevel,
 	type AccessLevel,
+	type Visibility,
 	type AccessQueryLevel,
 } from "./access-levels.js";
 
@@ -25,16 +25,16 @@ import {
  *  `audience`, where it is stated, is the one audience, such as a group, whose private records the caller reads. `reads`, where it is
  *  stated, is the types a component's delegation names, whose private records alone it reads. A store that finds an audience's records in
  *  its own way names the audience as `A`. */
-export type TReadBound<A = string> = { ceiling: AccessLevel | undefined; audience?: A; reads?: readonly string[] };
+export type TReadBound<A = string> = { ceiling: Visibility | undefined; audience?: A; reads?: readonly string[] };
 
 /** What a reader receives, as a call's envelope and a refusal state it: `ceiling`, the broadest level of the records it receives, and
  *  `audience`, the one audience whose private records it receives, where it receives one audience's alone. */
-export const ReaderLimitSchema = z.object({ ceiling: AccessLevelSchema, audience: z.string().min(1).optional() }).strict();
+export const ReaderLimitSchema = z.object({ ceiling: VisibilitySchema, audience: z.string().min(1).optional() }).strict();
 export type TReaderLimit = z.infer<typeof ReaderLimitSchema>;
 /** Returns the limit of what holds records that readers of `one` and of `other` received: the broader of the two, and at one level the audience both state. Where their audiences
  *  differ it states none, so neither audience alone receives them. */
 export function limitOfBoth(one: TReaderLimit, other: TReaderLimit): TReaderLimit {
-	if (one.ceiling !== other.ceiling) return moreRestricted(one.ceiling, other.ceiling) === one.ceiling ? one : other;
+	if (one.ceiling !== other.ceiling) return one.ceiling === Access.private ? one : other;
 	return one.audience === other.audience ? one : { ceiling: one.ceiling };
 }
 /** Returns the limit as a refusal states it: the level, and the audience where it has one. */
@@ -53,7 +53,7 @@ export type TReadable<A = string> = {
 };
 
 /** Returns the records a caller within `bound` reads where its read states the level `stated`. An audience and a delegation's types confine
- *  the caller's private records alone, since each reader within the ceiling reads the public and the opened ones. A stated level past the
+ *  the caller's private records alone, since every reader reads the public and the opened ones. A stated level past the
  *  ceiling returns no record. */
 export function readableBy<A = string>({ ceiling, audience, reads }: TReadBound<A>, stated: AccessQueryLevel): TReadable<A> {
 	const within = ceiling === undefined ? ACCESS_BROADEST_FIRST : levelsWithin(ceiling);

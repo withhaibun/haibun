@@ -17,7 +17,7 @@ import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 export const ACCESS_LEVEL_MEANING: Readonly<Record<AccessLevel, string>> = {
 	[Access.private]: "Private: only its owner sees it",
 	[Access.public]: "Public: everyone sees it",
-	[Access.opened]: "Opened: readers allowed opened records see it, and the public doesn't",
+	[Access.opened]: "Opened: it was private and was made public, so everyone sees it",
 };
 
 /** The text of a mark whose record doesn't state a level the store reads. */

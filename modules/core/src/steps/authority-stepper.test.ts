@@ -125,7 +125,8 @@ describe("reading at", () => {
 	it("bounds each read of its statement to the level stated, and keeps the other actions its caller holds", async () => {
 		expect(await holds(`reading at ${Access.public}, reads public only`)).toBe(true);
 		expect(await holds(`reading at ${Access.public}, protected ping`), "the statement holds the caller's other actions").toBe(true);
-		expect(await holds(`reading at ${Access.opened}, reads public only`), "the statement reads at the level stated").toBe(false);
+		expect(await holds(`reading at ${Access.private}, reads public only`), "the statement reads at the level stated").toBe(false);
+		expect(await holds(`reading at ${Access.opened}, reads public only`), "opened is a level of a stored record, and no reader reads at it").toBe(false);
 	});
 
 	it("refuses a level its caller doesn't hold, with the action the caller lacks", async () => {
@@ -135,8 +136,8 @@ describe("reading at", () => {
 	});
 
 	it("reads at the narrowest level of nested statements", async () => {
-		expect(await holds(`reading at ${Access.public}, reading at ${Access.opened}, reads public only`)).toBe(true);
-		expect(await holds(`reading at ${Access.opened}, reading at ${Access.public}, reads public only`)).toBe(true);
+		expect(await holds(`reading at ${Access.public}, reading at ${Access.private}, reads public only`)).toBe(true);
+		expect(await holds(`reading at ${Access.private}, reading at ${Access.public}, reads public only`)).toBe(true);
 	});
 
 	it.each(["all", "secret"])("refuses the level %s, which isn't a level a record is held at", async (level) => {

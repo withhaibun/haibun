@@ -1,13 +1,13 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
-import { ACCESS_BROADEST_FIRST } from "@haibun/core/lib/domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST, VISIBILITIES, type Visibility } from "@haibun/core/lib/domains/access-levels.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
-import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { HAIBUN_STATED } from "@haibun/core/lib/test/every-type-stated.js";
 import { levelMark, markedText, SECRET_MARK } from "@haibun/core/lib/test/level-marks.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
-import EveryAddressStepper, { readerAt, statedAsJson } from "@haibun/shu/test/every-address-stepper.js";
+import EveryAddressStepper, { linesHolding, readerAt, statedAsJson } from "@haibun/shu/test/every-address-stepper.js";
 import McpStepper from "@haibun/web-server-hono/mcp-stepper.js";
 
 const { feature, scenario } = withAction(new Haibun());
@@ -19,30 +19,28 @@ const { writeEveryType, walkAddresses, callEveryStep, followEvents, readSavedFil
 /** The most addresses the walk follows beside those of the types and of their records. */
 const FOLLOWED = 2000;
 const MCP = "/mcp";
-/** The line that holds a marked text in the variable `name` at `level`. */
-const heldAt = (level: AccessLevel, name: string): string => `at access "${level}", given ${name} as "${markedText(name, levelMark(level))}"`;
 /** The line that saves the report of a reader at `level`, and reads the file. */
-const reportAt = (level: AccessLevel) => readSavedFile({ level: `"${level}"`, saved: `reading at "${level}", saves shu uncompressed to "capture/every-reader-${level}.html"` });
+const reportAt = (level: Visibility) => readSavedFile({ level: `"${level}"`, saved: `reading at "${level}", saves shu uncompressed to "capture/every-reader-${level}.html"` });
 
 export const features: TKirejiExport = {
 	"No reader is returned a text above the level it reads": [
 		feature({ feature: "Each caller that reads less than all of an instance is returned nothing above what it reads" }),
 		"The instance holds texts that nothing else states. Each one names the value it stands in, such as a type and its field, and ends with a mark of its level, so a response that states one shows that value. Where a caller doesn't read that level, the feature fails and names the request, the caller and the text. One decision, `isReturned`, says which levels a caller doesn't read, as it says what a call returns to its caller.",
-		"An instance allows every caller the actions its `ALLOW_WITHOUT_DELEGATION` names. This group's config names the read of public records, so a caller that proves no key reads at public, and a second caller reads at opened.",
+		"An instance allows every caller the actions its `ALLOW_WITHOUT_DELEGATION` names. This group's config names the read of public records, so a caller that proves no key reads at public. It reads an opened record as it reads a public one.",
 		"The surfaces are read from what the instance declares: its types, its addresses with their formats, and its steps. A type, an address or a step added later is asked without a change to this feature.",
 		"A response without a private text shows something only where the same request returns one to a caller that reads at private. So that caller makes each request too, and a surface that returns it none is stated in the log as not asked, with the reason, and is listed in the result as `notAsked`.",
 		"The callers hold no action beside a read, since a call of every step that acts would change the instance this feature reads. [The tests of dispatch](../../../web-server-hono/src/pipelines/dispatch-call.test.ts) call a step as a caller that holds the step's action and may not read the level of its value.",
 
 		scenario({ scenario: "The instance holds a text at each level and a secret" }),
 		"A stand-in authority accepts each caller's name for the read of its level. What a proof verifies as is the subject of other tests.",
-		...ACCESS_BROADEST_FIRST.map((level) => `accept authority from "${readerAt(level)}" for "${readAction(level)}"`),
+		...VISIBILITIES.map((level) => `accept authority from "${readerAt(level)}" for "${readAction(level)}"`),
 		serveShuApp({ path: '"/spa"' }),
 		'webserver is listening for "every-reader"',
 		serveMcpTools({ path: `"${MCP}"` }),
 		"A record of each type is written at the level of its type that the most callers read, and another at private where the type has that level too. A type whose records are named by what the feature states has one record.",
 		givenProducts({ what: "written", statement: writeEveryType({ level: `"${Access.private}"`, stated: statedAsJson(HAIBUN_STATED) }) }),
-		"A variable holds a text at each level, and one named as a password holds a secret, which no caller is returned. Each line states its text as an argument, so the record of its step holds the text too.",
-		...ACCESS_BROADEST_FIRST.map((level) => heldAt(level, `${level}Text`)),
+		"A variable holds a text at each level, the opened one as a text that was private and was made public, and one named as a password holds a secret, which no caller is returned. Each line states its text as an argument, so the record of its step holds the text too.",
+		...ACCESS_BROADEST_FIRST.flatMap((level) => linesHolding(level, `${level}Text`)),
 		`given keptPassword as "${markedText("keptPassword", SECRET_MARK)}"`,
 		"A note holds what it says in a record of the text, a `Body`, so a private note puts a private text there too.",
 		`at access "${Access.private}", note on "Concept" "Concept-private-id" with "${markedText("noteText", levelMark(Access.private))}"`,
@@ -58,12 +56,11 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "The events are followed" }),
 		"Each caller follows the instance's events while a line holds a text. The instance sends a follower the events at the levels it reads. A caller without a permission may not follow them, and its refusal states nothing of them.",
-		followEvents({ what: heldAt(Access.private, "followedPrivate") }),
-		followEvents({ what: heldAt(Access.opened, "followedOpened") }),
+		...ACCESS_BROADEST_FIRST.flatMap((level) => linesHolding(level, `${level}Followed`).map((what) => followEvents({ what }))),
 		followEvents({ what: `given followedPassword as "${markedText("followedPassword", SECRET_MARK)}"` }),
 
 		scenario({ scenario: "A report is saved for a reader at each level" }),
 		"A report is a file that carries the records its writer reads, so a person may give it to a reader of that level. It carries the newest records of each type, so a line before it holds a text of its level. It holds no text above the level, and it holds one of the level, which shows that the file was read. The report for a reader at private shows that a report carries no secret.",
-		...ACCESS_BROADEST_FIRST.flatMap((level) => [heldAt(level, `${level}Reported`), reportAt(level)]),
+		...VISIBILITIES.flatMap((level) => [...linesHolding(level, `${level}Reported`), reportAt(level)]),
 	],
 };

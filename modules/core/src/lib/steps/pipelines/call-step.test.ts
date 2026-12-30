@@ -138,14 +138,14 @@ describe("what the caller of a step is returned where it is outside the proof", 
 	const CALL_EACH = "call the telling and the overhearing";
 
 	it("holds no value that states no level where the call reads below private, and the level of the value", async () => {
-		await passWithDefaults(`reading at ${Access.opened}, ${CALL_EACH}`, [Haibun, AuthorityStepper, MovingStepper]);
+		await passWithDefaults(`reading at ${Access.public}, ${CALL_EACH}`, [Haibun, AuthorityStepper, MovingStepper]);
 		expect(returned?.told).toMatchObject({ ok: true, unread: Access.private });
 		expect(returned?.told).not.toHaveProperty("products");
 		expect(unreadSaid(Access.private)).toContain(Access.private);
 	});
 
 	it("holds what a read returned that states an action of its own, which the call holds", async () => {
-		await passWithDefaults(`reading at ${Access.opened}, ${CALL_EACH}`, [Haibun, AuthorityStepper, MovingStepper]);
+		await passWithDefaults(`reading at ${Access.public}, ${CALL_EACH}`, [Haibun, AuthorityStepper, MovingStepper]);
 		expect(returned?.overheard).toMatchObject({ ok: true, products: READ });
 		expect(returned?.overheard).not.toHaveProperty("unread");
 	});
