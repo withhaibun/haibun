@@ -1,7 +1,7 @@
 /** Has each declared step return a marked value to a caller that reads public records alone, and reads what a public reader then finds of it. */
 import { dispatchStep, nextSeqPath } from "../actuality/pipelines/step-dispatch.js";
 import { actualityFeatureOf, formatRecordName } from "../actuality/domains/seq-path.js";
-import { readAction, requiredAction, statesItsReaders } from "../domains/actions.js";
+import { levelRequired, readAction, requiredAction } from "../domains/actions.js";
 import { runAuthorizedWith, runReadingAt, runWritingAt } from "../domains/capability-context.js";
 import { OK, type THaibunEvent } from "../domains/protocol.js";
 import { FACT_LABEL, SEQ_PATH_LABEL } from "../domains/record-labels.js";
@@ -43,7 +43,7 @@ export async function publicReturns(steppers: AStepper[]): Promise<Record<string
 						const call = featureStepOfCall(tool, input, input, seqPath);
 						const { step } = call.action;
 						const { domain, fields } = contractProducts(step);
-						if ((domain === undefined && fields === undefined) || statesItsReaders(step)) continue;
+						if ((domain === undefined && fields === undefined) || levelRequired(step) !== undefined) continue;
 						// A record that states no level is a value whose level nobody states.
 						const returned = domain === undefined ? { ...fields } : { marker: MARKER, ...unwrapToShape(registeredDomain(world.domains, domain, method).schema) };
 						const products = Object.fromEntries(Object.keys(returned).flatMap((field) => (field === LinkRelations.ACCESS_LEVEL.rel ? [] : [[field, MARKER]])));

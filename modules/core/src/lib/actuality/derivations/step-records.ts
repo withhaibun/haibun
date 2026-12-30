@@ -198,16 +198,13 @@ export type TStepEnded = {
 export const quotedReason = (level: AccessLevel): string => `the reason quotes a value read at ${level}, so the record of the step beneath it that read the value states it`;
 
 /** What each value that a step returned states of who reads it: for each value its contract names, the level that a record of a persisted type states, and otherwise what the step states of its
- *  reads (`returnedBy`). Empty for the products of a statement, whose own step states them. A value that a step made from what its caller sent (`readsWhatIsSent`) states none: it is at the level of
- *  the step's arguments, which the step's level holds from its start. */
-// X-DECISION: such a value adds no level, and isn't given the call's level here, since a step's record is at the call's level and holds the level of each value its arguments name (`StepLevels.begin`).
+ *  reads (`returnedBy`). Empty for the products of a statement, whose own step states them. */
 export function returnedValues(step: TStepperStep, products: Readonly<Record<string, unknown>>, domains: TWorld["domains"]): TReturned[] {
 	const { domain, fields } = contractProducts(step);
 	const values = domain !== undefined ? [{ key: domain, value: products as unknown }] : Object.entries({ ...fields }).map(([field, key]) => ({ key, value: products[field] }));
-	return values.flatMap(({ key, value }) => {
+	return values.map(({ key, value }) => {
 		const level = isPersisted(domains[normalizeDomainKey(key)]?.topology) ? recordLevel(z.record(z.string(), z.unknown()).parse(value)) : undefined;
-		if (level !== undefined) return [{ level }];
-		return step.readsWhatIsSent === true ? [] : [returnedBy(step)];
+		return level === undefined ? returnedBy(step) : { level };
 	});
 }
 
