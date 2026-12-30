@@ -51,7 +51,7 @@ export class DebuggerStepper extends AStepper implements IHasCycles, IHasOptions
 	prompting = false;
 	pendingDebugResult: TAfterStepResult | undefined;
 
-	options = { DEBUG_STEPPERS: { base: OPTION_CATEGORY.run, desc: "Comma-separated list of steppers to debug", parse: stringOrError } };
+	options = { DEBUG_STEPPERS: { base: OPTION_CATEGORY.run, internal: true, desc: "Comma-separated list of steppers to debug", parse: stringOrError } };
 
 	setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		this.steppers = steppers;

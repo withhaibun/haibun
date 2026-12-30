@@ -67,9 +67,11 @@ export const CATEGORY_STATES: Record<TOptionCategory, string> = {
 export type TBaseOption = TOptionDeclaration & { category: TOptionCategory };
 const { hosts, state, run } = OPTION_CATEGORY;
 
+/** The options every run reads. One that a supervisor, a script or a test run states, and no operator of a deployment, is declared `internal`, and an example of an
+ *  environment leaves it out. */
 export class BaseOptions {
 	static options = {
-		KEY: { category: run, desc: "actuality key (defaults to serialtime)", parse: stringOrError },
+		KEY: { category: run, internal: true, desc: "actuality key (defaults to serialtime)", parse: stringOrError },
 		STAY: {
 			category: run,
 			desc: `stay running after actuality's features end: ${STAY_ALWAYS}, ${STAY_FAILURE}`,
@@ -77,17 +79,20 @@ export class BaseOptions {
 		},
 		[ONCE]: {
 			category: run,
+			internal: true,
 			desc: "run a group only when one of its dependencies has changed since it last passed. A run that stays up to serve always runs. Setting this applies --once to every run that inherits it",
 			parse: (input: string) => boolOrError(input),
 		},
 		NDJSON: {
 			category: run,
+			internal: true,
 			desc: "write actuality's events as NDJSON on stdout for a calling process to read. A loaded monitor stepper doesn't suppress them while this option is set",
 			parse: (input: string) => boolOrError(input),
 		},
-		[CONTINUE_AFTER_ERROR]: { category: run, desc: `continue after error`, parse: (input: string) => boolOrError(input) },
+		[CONTINUE_AFTER_ERROR]: { category: run, internal: true, desc: `continue after error`, parse: (input: string) => boolOrError(input) },
 		[INHERITED_OPTIONS]: {
 			category: run,
+			internal: true,
 			desc: "the module options a supervisor's environment passed to this process, separated by commas. The process ignores one of these without a warning when it doesn't load that option's stepper. A supervisor sets this",
 			parse: (input: string) =>
 				input === "" ? { parseError: `${INHERITED_OPTIONS} must list the module options a supervisor passed, and it is empty` } : { result: input.split(",") },
@@ -116,11 +121,12 @@ export class BaseOptions {
 			},
 			secrets: (input: string) => passedVariables(input).flatMap(([name, value]) => (name !== undefined && value !== undefined && isSecretUndeclared(name, value) ? [value] : [])),
 		},
-		[STEP_DELAY]: { category: run, desc: "delay between steps", parse: (input: string) => intOrError(input) },
+		[STEP_DELAY]: { category: run, internal: true, desc: "delay between steps", parse: (input: string) => intOrError(input) },
 		// A process that actuality starts, such as an instance its features launch, opens the port its launcher derives from actuality's
 		// moved port, so the option isn't inherited.
 		[PORT_OFFSET]: {
 			category: run,
+			internal: true,
 			desc: "add this number to each port actuality's steppers open, whether an option sets the port or the stepper uses its default, so two runs of one config on one host don't use the same port",
 			parse: (input: string) => intOrError(input),
 		},

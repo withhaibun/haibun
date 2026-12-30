@@ -230,6 +230,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		},
 		PAGE_BUNDLES: {
 			base: OPTION_CATEGORY.run,
+			internal: true,
 			desc: "The page's bundle in a deployment's own build, as a module path a package exports, resolved from the working directory, such as @scope/app/assets/page/shu-bundle.js. Its folder serves the page, for a deployment that builds shu's page with its own views in one build, so that they load one copy of core. Unset, the page is shu's own build",
 			parse: (input: string) => ({ result: input }),
 			keeps: keepsNothing,
