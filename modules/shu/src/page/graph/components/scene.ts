@@ -952,7 +952,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// since the library attaches them inside the scene it draws.
 		return html`
 			${SCENE_STYLES}
-			<div id="polymorphic-info" hidden></div>
+			<div id="polymorphic-info" data-concern=${SHU_CONCERNS["graph-pointed"]} hidden></div>
 			<div id="polymorphic-canvas" data-concern=${SHU_CONCERNS["polymorphic-graph-container"]}></div>
 			<nav id="polymorphic-a11y" data-concern=${SHU_CONCERNS["polymorphic-a11y"]} ${labelledAs("graph guide")} ?data-shown=${this.config.readAsDocument}></nav>
 			<canvas id="polymorphic-compass" ${decorative()}></canvas>
@@ -1037,6 +1037,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			groupOf: (n) => this.enclosureCtl.titles.get(groupKeyOf(n, this.groupBy)),
 			monochrome: () => this.effective.monochrome,
 			leadsNowhere: (n) => nowhereSaid(n, this.model.quads) !== undefined,
+			essentialsOf: (n) => hoverText(n, this.config.zBasis),
 			onActivate: (id) => this.openNode(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
 			onFocus: (id) => this.setHoveredNode(id ?? null),

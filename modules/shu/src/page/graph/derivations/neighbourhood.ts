@@ -6,6 +6,7 @@
 import type { TIncomingEdges, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { isProjectionKey, leveledQuad, recordLevel, subjectKey } from "@haibun/core/lib/quad-types.js";
+import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 
 /** The page of edges that reach a record, which the site caps, so a hub stays bounded. */
 export const INCOMING_LIMIT = 100;
@@ -16,12 +17,13 @@ type TNeighbourhood = { quads: TQuad[]; pinned: Set<string>; types: Set<string> 
 /** A record's id, by the id field its type declares. */
 type TIdOf = (vertex: Record<string, unknown>) => string;
 
-/** A record's scalar properties as quads, without its edges, so a revealed neighbour renders as a node. */
-function vertexQuads(label: string, vertex: Record<string, unknown>, idOf: TIdOf, timestamp: number): TQuad[] {
+/** A record's fields as quads, without its edges, so a record that a read returned renders as a node with what it states: its time by the field its type
+ *  declares, and the mark of a reference where the read returned one in the record's place. */
+export function vertexQuads(label: string, vertex: Record<string, unknown>, idOf: TIdOf, timestamp: number): TQuad[] {
 	const subject = idOf(vertex);
 	if (!subject) return [];
 	return Object.entries(vertex)
-		.filter(([k, v]) => !isProjectionKey(k) && k !== "id" && v !== undefined && v !== null)
+		.filter(([k, v]) => (k === REFERENCE_MARK || !isProjectionKey(k)) && k !== "id" && v !== undefined && v !== null)
 		.map(([predicate, object]) => ({ ...leveledQuad({ subject, predicate, object, namedGraph: label, accessLevel: recordLevel(vertex) }), timestamp }));
 }
 

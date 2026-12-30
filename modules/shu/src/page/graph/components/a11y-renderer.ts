@@ -53,6 +53,8 @@ export type TA11yRendererDeps = {
 	order(): readonly string[] | null;
 	/** What a node's chip reads, which names its entry: its name, or the value that places its depth where chips read that. */
 	labelOf(n: FGNode): string;
+	/** What the picture states of a node under the pointer, which its entry states as its tooltip: its name, its type and its time. */
+	essentialsOf(n: FGNode): string;
 	/** What the picture shows of the nodes now. */
 	marks(): TReadingMarks;
 	/** The title of each box the picture draws around a group, empty while the view doesn't group its nodes. */
@@ -473,6 +475,7 @@ export class A11yRenderer implements TGraphRenderer {
 				...(offscreen.objects.has(n.id) ? [{ state: READ_STATE.atEdge }] : offscreen.record === n.id ? [{ state: READ_STATE.joinedAtEdge }] : []),
 			];
 			this.#offerPress(entry, n.id);
+			entry.title = this.deps.essentialsOf(n);
 			const label = doc.createElement("span");
 			label.className = "reading-label";
 			label.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["graph-node-label"]);

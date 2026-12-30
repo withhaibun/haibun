@@ -49,6 +49,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 		groupOf: () => undefined,
 		monochrome: () => false,
 		leadsNowhere: () => false,
+		essentialsOf: ({ name, type }) => `${name} · ${type}`,
 		onActivate,
 		onEdgeActivate,
 		onFocus,
@@ -70,6 +71,12 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		nowhere = new Set();
 		renderer.draw({ nodes, links });
 		expect([statesOf(region, "p1"), offered()]).toEqual([[], [null, null]]);
+	});
+
+	it("states on each node's entry, as its tooltip, what the picture states of the node under the pointer", () => {
+		const { renderer, region } = harness({ essentialsOf: ({ id }) => `essentials of ${id}` });
+		renderer.draw({ nodes, links });
+		expect(region.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["graph-node"]("c1")))?.title).toBe("essentials of c1");
 	});
 
 	it("gives each task the view places controls that move its start and end a day at a time, through the reschedule a drag makes", () => {

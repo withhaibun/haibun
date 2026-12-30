@@ -193,6 +193,7 @@ export const {
 	"thread-sender": plain("Who sent a thread card's record"),
 	"thread-unreplied": plain("The mark of a thread card that has no reply"),
 	"thread-edited": plain("The mark of a thread card whose record was edited"),
+	"thread-mode": keyed("The control that shows a thread as a tree of cards or as a graph, by the mode"),
 	"thread-staleness": keyed("The staleness badge of a thread card's record, by the record's id, as a record's view states it"),
 
 	// A record's view.
@@ -417,6 +418,7 @@ export const {
 	"graph-node": keyed("The entry of a node in the graph's reading, by the node's id"),
 	"graph-node-label": plain("The label of a node's chip, in the node's entry in the graph's reading"),
 	"graph-node-line": plain("A node's line in the graph's reading"),
+	"graph-pointed": plain("What the graph states of the node or the edge under the pointer or the focus: a node's name, its type and its time"),
 	"graph-task-earlier": keyed("The control in a task's line of the graph's reading that moves its start and end a day earlier, by the task's id"),
 	"graph-task-later": keyed("The control in a task's line of the graph's reading that moves its start and end a day later, by the task's id"),
 	"polymorphic-graph-view-root": plain("The polymorphic graph view's root"),

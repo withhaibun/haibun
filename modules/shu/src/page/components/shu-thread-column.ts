@@ -25,14 +25,14 @@ import { fieldValue } from "./field-value.js";
 import { fieldRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
+import { threadQuads } from "../graph/derivations/thread-quads.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
-import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { isSubPropertyOf, LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { extractBodyLiterals, idOf, recordOf, recordsOfRows, threadRowKey } from "../controllers/record-controller.js";
 import { MAX_PAGE_ROWS, RECORD_REL, validTimeOf } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import { isProjectionKey, leveledQuad, recordLevel } from "@haibun/core/lib/quad-types.js";
+import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
 import { persistedTypeOf } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TThreadRow } from "../derivations/spanning-forest.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
@@ -51,6 +51,9 @@ const CollectionProductsSchema = z.looseObject({ items: RecordsSchema.optional()
 
 /** Where the thread's graph is placed in the column, and the scope it keeps its settings under, apart from the main graph's. */
 const THREAD_GRAPH = { slot: "thread-graph", scope: "thread" } as const;
+
+/** The label of each way a thread is shown. */
+const THREAD_MODE_LABEL = { tree: "Tree", graph: "Graph" } as const;
 
 const ThreadColumnSchema = z.object({ label: ShownNameSchema, individualId: ShownNameSchema, mode: z.enum(["tree", "graph"]), depth: z.number(), showControls: z.boolean() });
 
@@ -247,7 +250,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 
 	/** Give the presenter the thread, and the record the column is on as its active node. */
 	private feedPresenter(presenter: TGraphPresenter): void {
-		presenter.setQuads(this.threadToQuads());
+		presenter.setQuads(threadQuads(this.thread, { idOf, typeOf: this.#typeOf, titleOf: (v) => recordOf(v).titled() }, Date.now()));
 		presenter.selectNode(this.state.individualId ?? null);
 	}
 
@@ -271,8 +274,10 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const { mode, depth } = this.state;
 		return html`
 			<div class="toolbar">
-				<button class=${`mode-btn${mode === "tree" ? " active" : ""}`} @click=${this.onModeClick("tree")}>Tree</button>
-				${graphPresenterTag() ? html`<button class=${`mode-btn${mode === "graph" ? " active" : ""}`} @click=${this.onModeClick("graph")}>Graph</button>` : ""}
+				${(["tree", ...(graphPresenterTag() ? ["graph" as const] : [])] as const).map(
+					(shown) =>
+						html`<button class=${`mode-btn${mode === shown ? " active" : ""}`} data-concern=${SHU_CONCERNS["thread-mode"]} data-concern-key=${shown} @click=${this.onModeClick(shown)}>${THREAD_MODE_LABEL[shown]}</button>`,
+				)}
 				<label>depth <input type="number" .value=${String(depth)} min="1" max="99" style="width:40px" @change=${this.onDepthChange}></label>
 				<span class="count">${this.thread.length} items</span>
 			</div>
@@ -369,29 +374,6 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		if (stale === undefined) return nothing;
 		const record = { persistedAs: label, id };
 		return staleCellTpl(record, v, addresseesOf(v, label, this.#typeOf), stale, pageConcern("thread-staleness", id), id);
-	}
-
-	/** Build quads from thread items. */
-	private threadToQuads(): TQuad[] {
-		const quads: TQuad[] = [];
-		const now = Date.now();
-		const labelById = this.#typeOf;
-		for (const v of this.thread) {
-			const id = idOf(v);
-			const vlabel = labelById.get(id);
-			if (vlabel === undefined) continue;
-			const accessLevel = recordLevel(v);
-			quads.push(leveledQuad({ subject: id, predicate: LinkRelations.NAME.rel, object: recordOf(v).titled(), namedGraph: vlabel, timestamp: now, accessLevel }));
-			for (const edge of v._edges ?? []) {
-				// Only emit edges where both endpoints exist in the thread
-				if (labelById.has(edge.targetId)) {
-					quads.push(
-						leveledQuad({ subject: id, predicate: edge.type, object: edge.targetId, namedGraph: vlabel, objectType: labelById.get(edge.targetId), timestamp: now, accessLevel }),
-					);
-				}
-			}
-		}
-		return quads;
 	}
 }
 

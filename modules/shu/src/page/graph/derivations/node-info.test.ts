@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
-import { hoverText, linkText, zFactorOf } from "./node-info.js";
+import { hoverText, linkText, NO_READABLE_RECORD, TIME_NOT_RECORDED, zFactorOf } from "./node-info.js";
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
+import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 
 const node = (patch: Partial<FGNode>): FGNode => ({ id: "n1", name: "Loaf 47", type: "Email", ...patch });
 
@@ -16,7 +17,11 @@ describe("what a node's depth encodes", () => {
 		const { display, chip } = zFactorOf(node({ __t: at, __tField: "dateReceived" }), "valid");
 		expect(display).toBe(`dateReceived ${chip}`);
 		expect(chip).toBeDefined();
-		expect(zFactorOf(node({}), "valid")).toEqual({ display: "time isn't recorded", chip: undefined });
+		expect(zFactorOf(node({}), "valid")).toEqual({ display: TIME_NOT_RECORDED, chip: undefined });
+	});
+
+	it("states of a reference that the reader has no readable record of it, and not that its time isn't recorded", () => {
+		expect(zFactorOf(node({ properties: { [REFERENCE_MARK]: true } }), "valid")).toEqual({ display: NO_READABLE_RECORD, chip: undefined });
 	});
 });
 
