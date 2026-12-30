@@ -184,13 +184,12 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			desc: "each origin on another host that a page of a launched browser may reach, separated by commas, such as https://www.example.org. A launched browser reaches this machine, these, and the origins the web server's ORIGINS and PAGE_ORIGINS state. It is held by their hosts, whatever port a request names",
 			parse: originsParsed(PAGE_ORIGINS, PAGE_ORIGINS_HOLD),
 		},
-		CAPTURE_VIDEO: { base: OPTION_CATEGORY.run, desc: "capture video for every agent", parse: (input: string) => boolOrError(input), dependsOn: [StepperKinds.STORAGE] },
+		CAPTURE_VIDEO: { base: OPTION_CATEGORY.run, desc: "capture video for every agent", parse: (input: string) => boolOrError(input) },
 		TIMEOUT: {
 			base: OPTION_CATEGORY.run,
 			desc: "browser timeout for each step, in milliseconds. When unset, Playwright's default applies",
 			parse: (input: string) => intOrError(input),
 		},
-		[StepperKinds.STORAGE]: { base: OPTION_CATEGORY.storage, desc: "Storage for output", parse: stringOrError },
 		[BROWSER_RELAY]: {
 			base: OPTION_CATEGORY.run,
 			desc: "serve the browser relay on each feature's web server (true, false). A person's browser extension attaches their browser through the relay, over `/rpc` as `relay.attach` and `relay.send`, which require `WebPlaywright:attach`, and the feature's steps then control that browser from its first page. Actuality never closes the attached browser's pages or context, and a step that needs the browser is refused while none is attached",

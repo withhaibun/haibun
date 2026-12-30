@@ -101,7 +101,6 @@ const steppers = [WebServerStepper, WebPlaywright, VariablesStepper, StorageMem,
 const options = (port: number) => ({
 	options: TEST_BASE_OPTIONS,
 	moduleOptions: {
-		[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
 		[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",
 		[getStepperOptionName(WebServerStepper, "PORT")]: String(port),
 		[getStepperOptionName(WebServerStepper, "RPC")]: "true",

@@ -5,8 +5,8 @@ import { fromJsonText } from "./json-text.js";
 import { itemAt } from "./item-at.js";
 import type { TSpecl } from "../actuality/domains/actuality.js";
 import type { TWorld, TRuntime, TModuleOptions, TProtoOptions } from "../actuality/domains/world.js";
-import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, OPERATOR_HOSTS, VERDICT, type THypermediaProducts, type TVerdict } from "./protocol.js";
-import { IHasOptions, AStepper, CStepper, TFeatureStep, baseReadOf, type TStepperOptions } from "../steps/domains/stepper.js";
+import { TActionResult, OK, TDebugSignal, BASE_PREFIX, MODULE_OPTION_PREFIX, OPERATOR_HOSTS, VERDICT, type THypermediaProducts, type TVerdict } from "./protocol.js";
+import { IHasOptions, AStepper, CStepper, StepperKinds, TFeatureStep, baseReadOf, type TStepperOptions } from "../steps/domains/stepper.js";
 import { TArtifactEvent, type TContractRefusal, type TJsonArtifact, type TStatedRefusal } from "./protocol.js";
 import type { TRemedy } from "../transport/domains/rpc-wire.js";
 
@@ -266,29 +266,40 @@ export function stepperOptionNotFoundError(stepper: AStepper, name: string, modu
 	return `option ${getStepperOptionName(stepper, name)} isn't set in the ${constructorName(stepper)} options ${JSON.stringify(Object.keys(moduleOptions).filter((k) => k.startsWith(getPre(stepper))))}`;
 }
 
-/** The refusal of a stepper lookup whose options aren't set, where the loaded steppers include no stepper of `kind`. */
-export const kindNotLoadedRefusal = (optionNotFound: string, kind: string): string =>
-	`${optionNotFound}, and the loaded steppers don't include one of kind ${kind}. Set the option or load one.`;
+/** The refusal of a stepper lookup that the option `optionName` doesn't state, where the loaded steppers include no stepper of `kind`. */
+export const kindNotLoadedRefusal = (optionName: string, kind: string): string =>
+	`${optionName} isn't set, and the loaded steppers don't include one of kind ${kind}. Set the option or load one.`;
 
 /** The refusal of a stepper lookup whose options aren't set, where the loaded steppers include several steppers of `kind`. */
 export const multipleKindRefusal = (kind: string, stepperNames: string[], optionName: string): string =>
 	`Multiple steppers of kind ${kind} found: ${stepperNames.join(", ")}. Please specify which one to use via ${optionName}`;
 
+/** The base option that names the stepper of `kind`, where every stepper reads one statement of it: a run's storage. */
+const kindBaseOption = (kind: string): typeof StepperKinds.STORAGE | undefined => (kind === StepperKinds.STORAGE ? StepperKinds.STORAGE : undefined);
+
+/** The name of the option that states the stepper of `kind` for `stepper`, which a refusal names: the base option of that kind, else the stepper's own option. */
+export const kindOptionName = (stepper: AStepper, kind: string): string => {
+	const base = kindBaseOption(kind);
+	return base === undefined ? getStepperOptionName(stepper, kind) : `${BASE_PREFIX}${base}`;
+};
+
 /**
- * Returns the stepper that the option `kind` of `stepper` names, as `getStepperOption` reads it, and where it has no value, the one loaded stepper of that kind.
- * Throws where it has no value and the loaded steppers include several steppers of that kind or don't include one, and where it names a stepper that isn't loaded.
+ * Returns the stepper of `kind` that `stepper` uses: the one its own option `kind` names where it declares one, else the one the base option of that kind names, else the one loaded
+ * stepper of that kind. Throws where none is named and the loaded steppers include several steppers of that kind or don't include one, and where a named stepper isn't loaded.
  */
 export function findStepperFromOptionOrKind<Type>(steppers: AStepper[], stepper: AStepper, world: TProtoOptions, kind: string): Type {
-	const val = optionValue(stepper, kind, world);
+	const base = kindBaseOption(kind);
+	const val = optionValue(stepper, kind, world) ?? (base === undefined ? undefined : world.options[base]);
 	if (val) return findStepper(steppers, val);
+	const namedBy = kindOptionName(stepper, kind);
 	const matchingSteppers = steppers.filter((s) => s.kind === kind);
-	if (matchingSteppers.length === 0) throw Error(kindNotLoadedRefusal(stepperOptionNotFoundError(stepper, kind, world.moduleOptions), kind));
+	if (matchingSteppers.length === 0) throw Error(kindNotLoadedRefusal(namedBy, kind));
 	if (matchingSteppers.length > 1)
 		throw Error(
 			multipleKindRefusal(
 				kind,
 				matchingSteppers.map((s) => constructorName(s)),
-				getStepperOptionName(stepper, kind),
+				namedBy,
 			),
 		);
 	return matchingSteppers[0] as Type;

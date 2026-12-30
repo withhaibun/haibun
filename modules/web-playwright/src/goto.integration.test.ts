@@ -15,7 +15,7 @@ afterAll(async () => {
 	await BrowserFactory.closeBrowsers();
 });
 
-const moduleOptions = { [getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem", [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
+const moduleOptions = { [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
 
 const NEXT = "/next?page=2";
 const [FIRST_TEXT, NEXT_TEXT] = ["the first page", "the next page"];

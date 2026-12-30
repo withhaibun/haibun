@@ -82,7 +82,7 @@ afterAll(async () => {
 });
 
 const option = (name: string) => getStepperOptionName(WebPlaywright, name);
-const STATED = { [option("STORAGE")]: "StorageMem", [option("HEADLESS")]: "true" };
+const STATED = { [option("HEADLESS")]: "true" };
 const steppers = [WebPlaywright, StorageMem];
 const features = (lines: string[]) => [{ path: "/features/reach.feature", content: lines.join("\n") }];
 const opening = (address: string) => `go to the "${address}" webpage`;

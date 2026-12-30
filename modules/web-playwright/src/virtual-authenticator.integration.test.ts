@@ -18,7 +18,7 @@ afterAll(async () => {
 	await BrowserFactory.closeBrowsers();
 });
 
-const moduleOptions = { [getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem", [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
+const moduleOptions = { [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
 
 /** A page whose buttons register a passkey and assert it, each requiring user verification, and show the flags byte or the refusal. */
 const PAGE = `<button id="create">create</button><button id="get">get</button><script>

@@ -22,7 +22,7 @@ import { browserPorts } from "./root.js";
 import { VISITED_PAGE_LABEL } from "./domains/web-playwright.js";
 
 const PAGE = `<title>owned</title><p>beside the button</p><button onclick="this.textContent='pressed'">press me</button>`;
-const moduleOptions = { [getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem", [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
+const moduleOptions = { [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
 const steppers = [WebPlaywright, VariablesStepper, StorageMem, LogicStepper];
 
 /** The browser a person runs: its own profile and its one page, reachable at a debugging endpoint. */

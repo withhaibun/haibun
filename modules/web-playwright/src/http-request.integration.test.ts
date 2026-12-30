@@ -28,7 +28,7 @@ afterAll(async () => {
 	await BrowserFactory.closeBrowsers();
 });
 
-const moduleOptions = { [getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem", [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
+const moduleOptions = { [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
 
 describe("HTTP requests without a browser", () => {
 	it("sends a JSON payload as the request's body without opening a browser page", { timeout: 20_000 }, async () => {

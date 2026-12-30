@@ -40,11 +40,7 @@ const ODD_KEY = 'say "hi"\\ to: https://x.test/a@b';
 /** The bound of a page's waits: a visible wait for the held note fails within it. */
 const TIMEOUT_MS = 500;
 const steppers = [WebPlaywright, VariablesStepper, StorageMem, LogicStepper, Haibun, PageTargetsStepper];
-const moduleOptions = {
-	[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
-	[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",
-	[getStepperOptionName(WebPlaywright, "TIMEOUT")]: String(TIMEOUT_MS),
-};
+const moduleOptions = { [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true", [getStepperOptionName(WebPlaywright, "TIMEOUT")]: String(TIMEOUT_MS) };
 const PAGE = [
 	`<button data-concern="shu:chat-submit" onclick="this.textContent='sent'">send</button>`,
 	`<ul><li data-concern="shu:graph-node" data-concern-key="a@test.com">Alice</li><li data-concern="shu:graph-node" data-concern-key="b@test.com">Bob</li></ul>`,

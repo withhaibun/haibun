@@ -50,10 +50,7 @@ export default class OutJUnit extends AStepper implements IHasOptions, IHasCycle
 			}
 		},
 	};
-	options = {
-		OUTPUT_FILE: { base: OPTION_CATEGORY.storage, desc: "output file", default: JUNIT_OUTPUT_FILE, parse: stringOrError, keeps: keepsNothing },
-		[StepperKinds.STORAGE]: { base: OPTION_CATEGORY.storage, desc: "Storage for output. Unset, the one loaded stepper of kind storage", parse: stringOrError },
-	};
+	options = { OUTPUT_FILE: { base: OPTION_CATEGORY.storage, desc: "output file", default: JUNIT_OUTPUT_FILE, parse: stringOrError, keeps: keepsNothing } };
 
 	storage?: AStorage;
 	name = "Haibun-Junit";

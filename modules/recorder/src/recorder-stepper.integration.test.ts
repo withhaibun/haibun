@@ -44,7 +44,7 @@ it("records what a person does in a page that a step may read, and nothing of a 
 	const [recorded, held] = [join(dir, "recorded.feature"), join(dir, "held.html")];
 	writeFileSync(held, `<button>${HELD}</button>`);
 	Person.opens = pathToFileURL(held).href;
-	const moduleOptions = { [getStepperOptionName(WebPlaywright, "STORAGE")]: StorageMem.name, [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
+	const moduleOptions = { [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
 	const lines = `record interactions to "${recorded}"\na person opens a file and then a site\nstop recording`;
 	await passWithDefaults(lines, [RecorderStepper, WebPlaywright, StorageMem, Person], { ...DEF_PROTO_OPTIONS, options: reachingFiles({ write: [dir] }), moduleOptions });
 	const written = readFileSync(recorded, "utf8");

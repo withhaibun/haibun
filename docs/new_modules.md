@@ -28,47 +28,49 @@ Add the stepper's description, options, steps and methods.
 The source file looks like this:
 
 ```typescript
-import { AStepper, declareSteps, type IHasOptions } from '@haibun/core/lib/astepper.js';
+import { AStepper, StepperKinds, declareSteps, type IHasOptions } from '@haibun/core/lib/astepper.js';
 import { OPTION_CATEGORY } from '@haibun/core/lib/domains/base-options.js';
 import { OK } from '@haibun/core/lib/domains/protocol.js';
 import { DOMAIN_FILE_PATH } from '@haibun/core/lib/domains.js';
 import type { TWorld } from '@haibun/core/lib/world.js';
-import { actionNotOK, findStepperFromOption, stringOrError } from '@haibun/core/lib/util/index.js';
+import { actionNotOK, findStepperFromOptionOrKind, getStepperOption, stringOrError } from '@haibun/core/lib/util/index.js';
 import { AStorage } from '@haibun/domain-storage/AStorage.js';
-
-const STORAGE = 'STORAGE';
 
 export default class FilesExist extends AStepper implements IHasOptions {
 	description = 'Checks whether files exist in a storage.';
 	options = {
-		[STORAGE]: {
-			base: OPTION_CATEGORY.storage,
-			required: true,
-			desc: 'Storage for file tests',
-			parse: (input: string) => stringOrError(input),
-		},
+		FOLDER: { base: OPTION_CATEGORY.state, desc: 'The folder whose files the steps check', default: '.', parse: (input: string) => stringOrError(input) },
 	};
 	storage?: AStorage;
+	folder = '.';
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		this.storage = findStepperFromOption(steppers, this, this.getWorld(), STORAGE);
+		this.storage = findStepperFromOptionOrKind(steppers, this, world, StepperKinds.STORAGE);
+		this.folder = getStepperOption(this, 'FOLDER', world);
 	}
 	steps = declareSteps({
 		fileExists: {
 			gwta: `file {what: ${DOMAIN_FILE_PATH}} exists`,
 			description: 'Checks that the file exists in the storage.',
-			action: ({ what }) => (this.storage?.exists(what) ? OK : actionNotOK(`${what} doesn't exist`)),
+			action: ({ what }) => (this.storage?.exists(`${this.folder}/${what}`) ? OK : actionNotOK(`${what} doesn't exist`)),
 		},
 		fileDoesNotExist: {
 			gwta: `missing file {what: ${DOMAIN_FILE_PATH}}`,
 			description: "Checks that the file doesn't exist in the storage.",
-			action: ({ what }) => (this.storage?.exists(what) ? actionNotOK(`${what} exists`) : OK),
+			action: ({ what }) => (this.storage?.exists(`${this.folder}/${what}`) ? actionNotOK(`${what} exists`) : OK),
 		},
 	});
 }
 ```
 
-Each option states its `base`: what it reads where it isn't set. A base option is one of the few options that start an instance, declared once in core's [base-options.ts](../modules/core/src/lib/domains/base-options.ts) with its category, and the categories (`OPTION_CATEGORY`) are a closed list. An option whose value a base option states reads it with `baseRead`, as `base: baseRead("KEY", (key) => key)`, and an option that no base option states a value for names its category alone, as above. `getStepperOption` is the one read of an option: it returns the set value, else the base option's, else the option's `default`, and `findStepperFromOption` finds the stepper that value names. An option without a `base` doesn't compile. A limit, a time limit or a value only a test changes is a constant of the code and not an option.
+An instance starts with the few base options alone, and a stepper's option is a finer statement that reads one. A base option is declared once in core's [base-options.ts](../modules/core/src/lib/domains/base-options.ts) with its category, and the categories (`OPTION_CATEGORY`: hosts, state, storage, endpoints, run) are a closed list. Every option of a stepper states its `base`, and an option without one doesn't compile:
+
+- An option whose value a base option states reads it with `baseRead`, as `base: baseRead("HOST_PROJECT_DIR", (folder) => `${folder}/files`)`. `getStepperOption` is the one read of an option: it returns the set value, else the base option's, else the option's `default`.
+- An option that no base option states a value for names its category alone, as `FOLDER` does above.
+- What every stepper reads one statement of isn't a stepper's option. The module above declares no option for its storage: `findStepperFromOptionOrKind` returns the stepper the base option `STORAGE` names, else the one storage stepper that is loaded.
+- An option whose value is the address of a service declares `runs: endpointHost`, which states that the operator runs the service's host, so no option of hosts repeats it.
+
+A limit, a time limit or a value only a test changes is a constant of the code and not an option, and a test constructs the stepper with another value through `constructedWith`. An option a supervisor or a command line states is declared `internal: true`, and `--env-example` leaves it out. A repository rule counts the declared options against `scripts/options.baseline.json`, which only falls, and another refuses a read of an option by its name outside `getStepperOption`.
 
 A stepper declares its steps through `declareSteps` from core's [stepper.ts](../modules/core/src/lib/steps/domains/stepper.ts). It reads each step's pattern as its literal type and types the arguments the step's action receives from the pattern's placeholders, so `what` above is a string. A placeholder inside an optional group, such as `( as {name})?`, is an optional argument, since a line may leave the group out. A step receives only the arguments its pattern declares, and a call that states another is refused. A repository rule refuses a `steps` property set from an object literal or checked with `satisfies TStepperSteps`.
 
@@ -76,9 +78,8 @@ Features can use the statements _file "README.md" exists_ and _missing file "mis
 The module requires a storage implementation, such as `@haibun/storage-fs`.
 The test project lists the implementation as a dependency in its `package.json`.
 A test base names it in the `steppers` list of its `config.json`.
-The `HAIBUN_O_FILESEXIST_STORAGE` environment variable names the storage stepper the module uses, such as `StorageFS`.
 A base can load several storage implementations.
-The variable selects one.
+The `HAIBUN_STORAGE` environment variable then names the one every module uses, such as `StorageFS`.
 
 ## gwta statements
 

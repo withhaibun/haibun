@@ -46,11 +46,7 @@ afterAll(async () => {
 	await BrowserFactory.closeBrowsers();
 });
 
-const moduleOptions = {
-	[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
-	[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",
-	[getStepperOptionName(WebPlaywright, "TIMEOUT")]: String(TIMEOUT_MS),
-};
+const moduleOptions = { [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true", [getStepperOptionName(WebPlaywright, "TIMEOUT")]: String(TIMEOUT_MS) };
 
 describe("wait for", () => {
 	it("reports the function and file of an uncaught page error at the step that caused it", { timeout: 20_000 }, async () => {

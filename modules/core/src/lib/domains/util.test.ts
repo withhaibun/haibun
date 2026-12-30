@@ -7,7 +7,7 @@ import { HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS, getCreateSteppers, getDefaultWorl
 import type { TBaseOptions, TProtoOptions } from "../actuality/domains/world.js";
 import TestSteps from "../test/TestSteps.js";
 import TestStepsWithOptions from "../test/TestStepsWithOptions.js";
-import { OK } from "../domains/protocol.js";
+import { BASE_PREFIX, OK } from "../domains/protocol.js";
 import { IHasOptions, StepperKinds, type TStepperOption } from "../steps/domains/stepper.js";
 import { AStepper } from "../steps/domains/stepper.js";
 import { constructorName } from "../domains/constructor-name.js";
@@ -77,6 +77,7 @@ describe("findStepperFromOption", () => {
 });
 
 describe("findStepperFromOptionOrKind", () => {
+	const BASE_STORAGE = `${BASE_PREFIX}${StepperKinds.STORAGE}`;
 	const StorageStepper = class StorageStepper extends AStepper {
 		description = "A storage stepper.";
 		kind = StepperKinds.STORAGE;
@@ -117,13 +118,19 @@ describe("findStepperFromOptionOrKind", () => {
 		expect(constructorName(<AStepper>found)).toBe("AlternativeStorageStepper");
 	});
 
+	it("finds the stepper the base option of the kind names, for a stepper that declares no option of its own", async () => {
+		const steppers = await getCreateSteppers([], [StorageStepper, AlternativeStorageStepper, TestSteps]);
+		const found = util.findStepperFromOptionOrKind(steppers, new TestSteps(), read({}, { STORAGE: "AlternativeStorageStepper" }), StepperKinds.STORAGE);
+		expect(constructorName(<AStepper>found)).toBe("AlternativeStorageStepper");
+	});
+
 	it("throws when multiple steppers of kind exist and an option isn't specified", async () => {
 		const consumer = new ConsumerStepper();
 		const steppers = await getCreateSteppers([], [StorageStepper, AlternativeStorageStepper, ConsumerStepper]);
 		const moduleOptions = {};
 
 		expect(() => util.findStepperFromOptionOrKind(steppers, consumer, read(moduleOptions), StepperKinds.STORAGE)).toThrow(
-			util.multipleKindRefusal(StepperKinds.STORAGE, ["StorageStepper", "AlternativeStorageStepper"], util.getStepperOptionName(consumer, StepperKinds.STORAGE)),
+			util.multipleKindRefusal(StepperKinds.STORAGE, ["StorageStepper", "AlternativeStorageStepper"], BASE_STORAGE),
 		);
 	});
 
@@ -133,7 +140,7 @@ describe("findStepperFromOptionOrKind", () => {
 		const moduleOptions = {};
 
 		expect(() => util.findStepperFromOptionOrKind(steppers, consumer, read(moduleOptions), StepperKinds.STORAGE)).toThrow(
-			util.kindNotLoadedRefusal(util.stepperOptionNotFoundError(consumer, StepperKinds.STORAGE, moduleOptions), StepperKinds.STORAGE),
+			util.kindNotLoadedRefusal(BASE_STORAGE, StepperKinds.STORAGE),
 		);
 	});
 });

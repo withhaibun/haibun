@@ -24,14 +24,7 @@ const [PASSES, FAILS] = ["passes.html", "fails.html"];
 const site = createServer((request, response) => response.setHeader("content-type", MEDIA_TYPE.html).end(readFileSync(new URL(`../files/test${request.url}`, import.meta.url))));
 const served = (page: string): string => `http://${LOOPBACK_INTERFACE}:${(site.address() as AddressInfo).port}/${page}`;
 
-const protoOptions = {
-	...DEF_PROTO_OPTIONS,
-	moduleOptions: {
-		[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
-		[getStepperOptionName(A11yAxe, "STORAGE")]: "StorageMem",
-		[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",
-	},
-};
+const protoOptions = { ...DEF_PROTO_OPTIONS, moduleOptions: { [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" } };
 
 beforeAll(() => new Promise<void>((resolve) => site.listen(0, LOOPBACK_INTERFACE, resolve)));
 afterAll(async () => {

@@ -162,6 +162,8 @@ export const BaseOptionsSchema = z.strictObject({
 	[READS_HOSTS]: z.array(z.string()).optional(),
 	/** The hosts the deployment's operator runs. Unset, the deployment states none. */
 	[OPERATOR_HOSTS]: z.array(z.string()).optional(),
+	/** The storage stepper that holds a run's files. Unset, the one loaded storage stepper. */
+	STORAGE: z.string().optional(),
 	/** A policy of runs, as "place dir:access[,dir:access]". */
 	RUN_POLICY: z.string().optional(),
 	/** The directory where a recording's container mounts the project, from which a run writes the paths it reports. */

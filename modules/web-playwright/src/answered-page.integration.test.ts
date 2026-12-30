@@ -23,7 +23,7 @@ afterAll(async () => {
 	await BrowserFactory.closeBrowsers();
 });
 
-const moduleOptions = { [getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem", [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
+const moduleOptions = { [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true" };
 const PRESSED = "pressed";
 const CALLS_THE_PAGE = "handing out the page's snapshot and its button's reference to a caller";
 /** A reference an AI-mode snapshot names. */

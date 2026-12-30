@@ -60,11 +60,7 @@ const COMPONENTS = `<main data-concern="${concerns.region}">${COMPONENT_CAUSES.m
 <script>${JSON.stringify(COMPONENT_CAUSES)}.forEach((cause, at) => { document.querySelectorAll("x-cause")[at].attachShadow({ mode: "open" }).innerHTML = "<style>b {}</style><b>" + cause + "</b>"; });</script>`;
 
 const steppers = [WebPlaywright, VariablesStepper, StorageMem, LogicStepper, Haibun, PageTargetsStepper];
-const moduleOptions = {
-	[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
-	[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",
-	[getStepperOptionName(WebPlaywright, "TIMEOUT")]: "2000",
-};
+const moduleOptions = { [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true", [getStepperOptionName(WebPlaywright, "TIMEOUT")]: "2000" };
 
 let server: Server;
 let site: string;

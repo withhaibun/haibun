@@ -17,7 +17,7 @@ import { PAGE_ADDRESS_BLIP, PageAddressAttributesSchema } from "./domains/blips.
 import "./domains/graph-blips.js";
 import { type TWorld } from "@haibun/core/lib/world.js";
 import { OK, type THaibunEvent, EVENT_KIND, HAIBUN_LOG_LEVELS } from "@haibun/core/lib/domains/protocol.js";
-import { actionOKWithProducts, stringOrError, intOrError, findStepper, findStepperFromOptionOrKind, getStepperOption, errorDetail } from "@haibun/core/lib/domains/util.js";
+import { actionOKWithProducts, intOrError, findStepper, findStepperFromOptionOrKind, getStepperOption, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { lapseOf } from "@haibun/core/lib/domains/session-authority.js";
 import { inCall, inUnprovedRequest, readCeiling, resumingCall } from "@haibun/core/lib/domains/capability-context.js";
 import { isObserving, observing } from "@haibun/core/lib/domains/observation.js";
@@ -127,7 +127,6 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	cyclesWhen = { startFeature: CycleWhen.LAST, endFeature: CycleWhen.LAST - 1 };
 
 	options = {
-		[StepperKinds.STORAGE]: { base: OPTION_CATEGORY.storage, desc: "Storage for standalone HTML output", parse: stringOrError },
 		PORT: {
 			base: OPTION_CATEGORY.hosts,
 			desc: `The port the monitor serves the shu views of actuality on, at ${MONITOR_PATH}, apart from any server a feature starts. Unset, the monitor doesn't serve them`,

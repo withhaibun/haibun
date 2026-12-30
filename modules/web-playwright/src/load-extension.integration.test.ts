@@ -42,11 +42,7 @@ writeFileSync(
 );
 const options = {
 	options: reachingFiles({ read: [EXTENSION, unpinned, besideSettings, opensAFile] }),
-	moduleOptions: {
-		[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
-		[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",
-		[getStepperOptionName(WebPlaywright, WebPlaywright.PERSISTENT_DIRECTORY)]: profile,
-	},
+	moduleOptions: { [getStepperOptionName(WebPlaywright, "HEADLESS")]: "true", [getStepperOptionName(WebPlaywright, WebPlaywright.PERSISTENT_DIRECTORY)]: profile },
 };
 
 afterAll(async () => {

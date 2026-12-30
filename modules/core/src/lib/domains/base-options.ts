@@ -21,7 +21,7 @@ import {
 } from "./protocol.js";
 import { READ_HOST_ENTRY, READ_HOST_GRAMMAR } from "./read-hosts.js";
 import { connectionOf } from "./egress.js";
-import type { TBaseRead, TOptionDeclaration, TStepperOption } from "../steps/domains/stepper.js";
+import { StepperKinds, type TBaseRead, type TOptionDeclaration, type TStepperOption } from "../steps/domains/stepper.js";
 import { isSecretUndeclared } from "../steps/domains/secrets.js";
 import { boolOrError, errorDetail, intOrError, optionOrError, stringOrError } from "./util.js";
 
@@ -65,7 +65,7 @@ export const CATEGORY_STATES: Record<TOptionCategory, string> = {
 };
 /** A base option's declaration: what an option's declaration states, with its category. */
 export type TBaseOption = TOptionDeclaration & { category: TOptionCategory };
-const { hosts, state, run } = OPTION_CATEGORY;
+const { hosts, state, storage, run } = OPTION_CATEGORY;
 
 /** The options every run reads. One that a supervisor, a script or a test run states, and no operator of a deployment, is declared `internal`, and an example of an
  *  environment leaves it out. */
@@ -141,6 +141,11 @@ export class BaseOptions {
 					return { parseError: errorDetail(e) };
 				}
 			},
+		},
+		[StepperKinds.STORAGE]: {
+			category: storage,
+			desc: "the storage stepper that holds the files of every stepper actuality loads, such as StorageFS. Unset, the one storage stepper it loads",
+			parse: stringOrError,
 		},
 		[READ_DIRECTORIES]: { category: state, ...directoriesOption("read") },
 		[WRITE_DIRECTORIES]: { category: state, ...directoriesOption("write") },
