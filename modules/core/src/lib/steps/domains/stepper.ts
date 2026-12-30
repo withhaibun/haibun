@@ -111,6 +111,9 @@ export type TStepperOption = {
 	 * naming the option.
 	 */
 	inherited?: boolean;
+	/** Set where the command line or a supervisor sets the option and an operator doesn't, as the options a supervisor passed to a process. The env file a deployment
+	 *  copies leaves it out, and the count of options an operator sets doesn't hold it. */
+	internal?: boolean;
 	/** Set where the option states a port the stepper listens on: `unset` is the port it listens on where the option is unset, and is
 	 *  absent where it doesn't listen on a port of its own then. A suite reads it, so its configs that listen on one port run one after
 	 *  another. */

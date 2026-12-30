@@ -6,6 +6,7 @@ import { describeRepositoryRules } from "@haibun/core/lib/test/repository-rules.
 import { privateKeysMadeIn } from "@haibun/core/lib/test/package-surfaces.js";
 import { sourceDirectoryOf, typescriptFiles, workspacePackages } from "@haibun/core/lib/test/repository-files.js";
 import { fileSystem } from "@haibun/cli/adapters/processes.js";
+import { BaseOptions } from "@haibun/cli/domains/base-options.js";
 import { suiteConfigFiles } from "@haibun/cli/pipelines/suite.js";
 
 const REPOSITORY = join(import.meta.dirname, "..");
@@ -45,6 +46,7 @@ describeRepositoryRules({
 	ports: [],
 	packages,
 	stepperRoots: sources,
+	ownOptions: BaseOptions.options,
 	declaredWith: [],
 	unexpiring: {},
 	testSteppers: ["e2e-tests/src/test-server.ts"],

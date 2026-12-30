@@ -15,7 +15,7 @@
 import * as ts from "../adapters/typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { constInitializers, lineOf, nodesOf, unwrapped, type TSources } from "./repository-files.js";
-import type { AStepper, IHasOptions } from "../steps/domains/stepper.js";
+import type { AStepper, IHasOptions, TStepperOption } from "../steps/domains/stepper.js";
 import { constructorName } from "../domains/constructor-name.js";
 import { isSecretName } from "../steps/domains/secrets.js";
 
@@ -24,6 +24,10 @@ export const DEFAULT_REFUSED = "declares a `default` that its own parse refuses"
 export const DEFAULT_RESTATED = "restates its `default` in its description";
 export const DEFAULT_UNDECLARED = "states a default in its description, which its declaration's `default` states";
 export const SECRETS_UNDECLARED = "names a credential and doesn't declare the `secrets` its value holds";
+export const OPERATOR_OPTION = "declares an option an operator sets";
+export const INTERNAL_OPTION = "declares an internal option";
+/** The file a repository's counts of declared options are recorded under: the repository itself. */
+const REPOSITORY_FILE = ".";
 export const SECRET_REFUSED_IN_CLEAR = "states a secret in the refusal of its own parse";
 
 /** The call that reads a stepper option. */
@@ -169,3 +173,7 @@ export function optionDeclarationFindings(steppers: readonly { file: string; ste
 		});
 	});
 }
+
+/** One finding for each declared option, by whether an operator sets it, so the counts of declared options only fall: a change that adds an option removes one it replaces. */
+export const optionCount = (options: readonly Pick<TStepperOption, "internal" | "desc">[]): TFound[] =>
+	options.map(({ internal }) => ({ file: REPOSITORY_FILE, finding: internal === true ? INTERNAL_OPTION : OPERATOR_OPTION }));

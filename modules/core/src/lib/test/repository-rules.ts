@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../adapters/schema-href.js";
 import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTierFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
-import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
+import { optionCount, optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs, unreadDeclarationModules } from "./declaration-rules.js";
 import {
 	coinedIriFindings,
@@ -48,7 +48,7 @@ import { resolveOrigin } from "../adapters/source-files.js";
 import { constructorName } from "../domains/constructor-name.js";
 import { publicReturns } from "./returned-levels.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
-import { declaredComponents, declaredDomains, declaredTickers, declaredUpdates } from "../steps/domains/stepper.js";
+import { declaredComponents, declaredDomains, declaredTickers, declaredUpdates, type IHasOptions, type TStepperOption } from "../steps/domains/stepper.js";
 import { ComponentDelegationSchema, componentTargetPath } from "../domains/authority-types.js";
 import { undeclaredTargets } from "../domains/property-forms.js";
 import { unexpiringTypes } from "./authority-rules.js";
@@ -159,6 +159,8 @@ export type TRepositoryRules = {
 	exits: TExits;
 	/** The roots of the steppers the step rules read. */
 	stepperRoots: readonly string[];
+	/** The options the repository declares beside its steppers', as the base options of a run, which the count of declared options holds. */
+	ownOptions?: Readonly<Record<string, Pick<TStepperOption, "internal" | "desc">>>;
 	/** The steppers of each repository this one builds on, whose types its edges may reach. */
 	declaredWith: readonly TStepperRoots[];
 	/** Each file of a stepper that a test group loads beside the steppers an instance serves. The rules of a pattern's words read its steps with theirs. */
@@ -600,6 +602,18 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const fix =
 					"declare the value in the option's `default`, a value its parse reads, read it through getStepperOption, and remove the fallback in code and the default its description restates. Declare the `secrets` of an option whose value is a credential or holds one";
 				expect(described([...optionDeclarationFindings(steppers), ...optionFallbackFindings(sources)]), fix).toEqual([]);
+			});
+
+			it("declares no more options, of those an operator sets and of those that are internal, than options.baseline.json records", async () => {
+				if (!touchesStepSurface) return;
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				const options: Pick<TStepperOption, "internal" | "desc">[] = [
+					...Object.values(rules.ownOptions ?? {}),
+					...steppers.flatMap(({ stepper }) => Object.values((stepper as IHasOptions).options ?? {})),
+				];
+				const fix =
+					"state a limit, a time limit or a value only a test changes as a constant of the code, have the option read its base option, and remove an option that another replaces. An option exists only where a deployment has a reason to differ";
+				await expectWithinBaseline({ baselineFile: baseline("options"), found: optionCount(options), testFile, fix });
 			});
 
 			it("names the persisted types each declared ticker works over", async () => {

@@ -7,7 +7,10 @@ import {
 	DEFAULT_REFUSED,
 	DEFAULT_RESTATED,
 	DEFAULT_UNDECLARED,
+	INTERNAL_OPTION,
+	OPERATOR_OPTION,
 	OPTION_FALLBACK,
+	optionCount,
 	optionDeclarationFindings,
 	optionFallbackFindings,
 	SECRET_REFUSED_IN_CLEAR,
@@ -94,5 +97,15 @@ describe("a stepper option's declaration", () => {
 		}
 		const found = optionDeclarationFindings([{ file: FILE, stepper: new Credentials() }]).map(({ finding }) => finding);
 		expect(found).toEqual([...["APP_PASSWORD", "KEY", "STORE"].map((name) => `Credentials.${name} ${SECRETS_UNDECLARED}`), `Credentials.REPEATED ${SECRET_REFUSED_IN_CLEAR}`]);
+	});
+});
+
+describe("the count of declared options", () => {
+	it("holds each option once, an internal option apart from one an operator sets", () => {
+		const declared = [
+			{ desc: "A port", parse: stringOrError },
+			{ desc: "What a supervisor passed", parse: stringOrError, internal: true },
+		];
+		expect(optionCount(declared).map(({ finding }) => finding)).toEqual([OPERATOR_OPTION, INTERNAL_OPTION]);
 	});
 });
