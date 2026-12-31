@@ -30,8 +30,10 @@ export const PAGE_REPORT_ACTIONS = [CLIENT_LOG_ACTION, RECORD_BLIPS_ACTION];
  *  bundle that reports a diagnostic doesn't load. */
 export const PAGE_CALL_ACTIONS: Readonly<Record<string, string>> = { [CLIENT_LOG_METHOD]: CLIENT_LOG_ACTION, [RECORD_BLIPS_METHOD]: RECORD_BLIPS_ACTION };
 
-/** Returns the first action the page lacks of those a call of `step` requires, as the gate of the call reads them, or undefined where the page holds each. */
+/** Returns the first action the page lacks of those a call of `step` requires, as the gate of the call reads them, or undefined where one delegation holds each. */
 // C-DECISION: a page that hasn't read what it holds, as one that carries a record of actuality or whose site doesn't respond, lacks nothing it can state, so it locks
 // no control, and a call states its own refusal.
-export const lackedOf = (authority: { held(): unknown; may(action: string): boolean }, step: TRequirements): TAction | undefined =>
-	authority.held() === undefined ? undefined : actionsRequired(step).find((action) => !authority.may(action));
+export const lackedOf = (
+	authority: { held(): unknown; may(action: string): boolean; lacksUnderOne(step: TRequirements): TAction | undefined },
+	step: TRequirements,
+): TAction | undefined => (authority.held() === undefined ? undefined : (actionsRequired(step).find((action) => !authority.may(action)) ?? authority.lacksUnderOne(step)));

@@ -7,6 +7,7 @@ import { DomainKeySchema, type TDomainKey } from "@haibun/core/lib/domains/domai
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import type { TDomainDiscoveryInfo, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, stepperDescriptionOf } from "@haibun/core/lib/step-discovery.js";
+import { ActionSchema, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import { PAGE_CALL_ACTIONS } from "../domains/page-calls.js";
 import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
 import { hostOfMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -172,10 +173,15 @@ const OWN_CALL_ACTIONS: Readonly<Record<string, string>> = {
 	...PAGE_CALL_ACTIONS,
 };
 
+/** Returns what a call of `method` requires, by which the page signs it: the one action the page states for a call of its own, and otherwise what the step declares, or undefined where the page
+ *  doesn't hold the step. */
+export const requirementsOfCall = (method: string): TRequirements | undefined =>
+	method in OWN_CALL_ACTIONS ? { capability: ActionSchema.parse(OWN_CALL_ACTIONS[method]) } : findStep(method);
+
 /** Returns the action a call of `method` requires: the action the page states for a call of its own (its delegations, discovery,
  *  a diagnostic, its occurrences), which it holds without a read of actuality's steps, and the action the step declares otherwise,
  *  or undefined where the page doesn't hold the step. */
-export const requiredActionOf = (method: string): string | undefined => (method in OWN_CALL_ACTIONS ? OWN_CALL_ACTIONS[method] : findStep(method)?.capability);
+export const requiredActionOf = (method: string): string | undefined => requirementsOfCall(method)?.capability;
 
 /** Returns the actions a key invokes with its own root, among the steps the page holds: before the page's first read of them, the read of
  *  its delegations alone. */

@@ -140,7 +140,7 @@ import { CACHE_SHAPE } from "../page/client-cache/ports.js";
 import { installMemoryDeviceStore } from "../page/client-cache/root.js";
 import { hydrateFromDom } from "../page/controllers/hydration-controller.js";
 import { routeCell } from "../page/controllers/route-controller.js";
-import { heldOwnRootActions, onStepsChanged, requiredActionOf } from "../page/controllers/registry-controller.js";
+import { heldOwnRootActions, onStepsChanged, requiredActionOf, requirementsOfCall } from "../page/controllers/registry-controller.js";
 import type { TColumnAction } from "../page/components/shu-element.js";
 import type { TStepList } from "../page/machines/registry.js";
 import { CLIENT_LOG_METHOD, PAGE_REPORT_ACTIONS } from "../page/domains/page-calls.js";
@@ -598,7 +598,7 @@ export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 	const stopServing = servingThePage(artifact, () => site);
 	const answers = (dispatch: TDispatch): void => void installConduit(new TestConduit(dispatch));
 	const siteAnswers = (answer: TSite): void => {
-		if (site === undefined) installServedConduit("", requiredActionOf, heldOwnRootActions);
+		if (site === undefined) installServedConduit("", requirementsOfCall, heldOwnRootActions);
 		site = answer;
 	};
 	if (config.site !== undefined) siteAnswers(config.site);

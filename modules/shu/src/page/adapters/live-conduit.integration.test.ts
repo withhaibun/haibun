@@ -7,7 +7,7 @@
  */
 import { TRACE_SEQ_PATH, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import * as z from "zod";
-import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
+import { heldOwnRootActions, requirementsOfCall } from "../controllers/registry-controller.js";
 import "fake-indexeddb/auto";
 import { ACTION_BEGIN, authorityRefusal, notFromActuality, REFUSED_INVOCATION, refusalCarried, refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { openPageAuthority, pageMay } from "../authority/controllers/page-authority-controller.js";
@@ -87,7 +87,7 @@ describe("a stream that actuality refuses", () => {
 		globalThis.fetch = fakeFetch(() => Promise.resolve(new Response(`${JSON.stringify({ status: "reading" })}\n${JSON.stringify(refusal)}\n`)));
 		try {
 			const chunks: unknown[] = [];
-			const streamed = installServedConduit("", requiredActionOf, heldOwnRootActions).followStream(acts(DO_THING), (chunk) => chunks.push(chunk), { why: "a refused stream" });
+			const streamed = installServedConduit("", requirementsOfCall, heldOwnRootActions).followStream(acts(DO_THING), (chunk) => chunks.push(chunk), { why: "a refused stream" });
 			await expect(streamed).rejects.toMatchObject({ refusal });
 			expect(chunks, "the chunks before the refusal reach the reader").toEqual([{ status: "reading" }]);
 		} finally {
@@ -107,7 +107,7 @@ describe("the level a call reads at", () => {
 			return Promise.resolve(rpcAnswer({ ok: true }, 200));
 		});
 		try {
-			const served = installServedConduit("", requiredActionOf, heldOwnRootActions);
+			const served = installServedConduit("", requirementsOfCall, heldOwnRootActions);
 			await served.follow(atLevel(reads(SHOW_STEPS_METHOD, { label: "Email" }), Access.public), "a read at public", z.unknown());
 			await served.follow(atLevel(reads(SHOW_STEPS_METHOD, { label: "Email" }), AccessQuery.all), "a read at every level", z.unknown());
 			await served.followStream(atLevel(acts(SHOW_STEPS_METHOD), Access.opened), () => undefined, { why: "a stream at opened" });
@@ -135,7 +135,7 @@ describe("the place a call acts under", () => {
 			return Promise.resolve(rpcAnswer(envelope.under === ACTION_BEGIN ? { ok: true, [TRACE_SEQ_PATH]: [...GROUP_PLACE, 8] } : { ok: true }, 200));
 		});
 		try {
-			const served = installServedConduit("", requiredActionOf, heldOwnRootActions);
+			const served = installServedConduit("", requirementsOfCall, heldOwnRootActions);
 			await served.follow(acts(SHOW_STEPS_METHOD), "an act", z.unknown());
 			await served.group("three acts", async (g) => {
 				await Promise.all([g.follow(acts(SHOW_STEPS_METHOD), "the first", z.unknown()), g.follow(acts(SHOW_STEPS_METHOD), "sent before the first returned", z.unknown())]);
@@ -175,7 +175,7 @@ describe("a server that does not respond", () => {
 		const fetchWas = globalThis.fetch;
 		globalThis.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
 		try {
-			const conduit = installServedConduit("", requiredActionOf, heldOwnRootActions);
+			const conduit = installServedConduit("", requirementsOfCall, heldOwnRootActions);
 			const err = await conduit.follow(acts(SHOW_STEPS_METHOD), "test", z.unknown()).then(
 				() => undefined,
 				(e: unknown) => e,
@@ -201,11 +201,11 @@ describe("a server that does not respond", () => {
 		const fetchWas = globalThis.fetch;
 		try {
 			globalThis.fetch = () => Promise.resolve(new Response("404 Not Found", { status: 404, headers: { "Content-Type": "text/plain; charset=UTF-8" } }));
-			await expect(installServedConduit("", requiredActionOf, heldOwnRootActions).follow(reads(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow(
+			await expect(installServedConduit("", requirementsOfCall, heldOwnRootActions).follow(reads(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow(
 				notFromActuality(SHOW_STEPS_METHOD, 404, "text/plain; charset=UTF-8", "404 Not Found").error,
 			);
 			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: "no such step", verdict: VERDICT.refuted }, 422));
-			await expect(installServedConduit("", requiredActionOf, heldOwnRootActions).follow(reads(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow("no such step");
+			await expect(installServedConduit("", requirementsOfCall, heldOwnRootActions).follow(reads(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow("no such step");
 		} finally {
 			globalThis.fetch = fetchWas;
 		}
@@ -216,7 +216,7 @@ describe("a server that does not respond", () => {
 		const remedy = { do: "request", action: "Read:private" } as const;
 		try {
 			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: `${SHOW_STEPS_METHOD}: capability Read:private required`, remedy, verdict: VERDICT.refuted }, 403));
-			const refused = await installServedConduit("", requiredActionOf, heldOwnRootActions)
+			const refused = await installServedConduit("", requirementsOfCall, heldOwnRootActions)
 				.follow(reads(SHOW_STEPS_METHOD), "read Note:n1", z.unknown())
 				.catch((err: unknown) => refusalCarried(err));
 			expect(refused).toMatchObject({ error: `read Note:n1: ${SHOW_STEPS_METHOD}: capability Read:private required`, remedy });
@@ -231,7 +231,7 @@ describe("a server that does not respond", () => {
 		await openPageAuthority(undefined, [HELD]);
 		try {
 			globalThis.fetch = () => Promise.resolve(rpcAnswer(authorityRefusal("the presented authority failed verification: revoked"), REFUSED_INVOCATION));
-			await expect(installServedConduit("", requiredActionOf, heldOwnRootActions).follow(reads(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow("revoked");
+			await expect(installServedConduit("", requirementsOfCall, heldOwnRootActions).follow(reads(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow("revoked");
 			expect(pageMay(HELD), "the page doesn't hold the authority actuality refused").toBe(false);
 		} finally {
 			globalThis.fetch = fetchWas;
@@ -244,7 +244,7 @@ describe("a server that does not respond", () => {
 		serveThePage();
 		globalThis.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
 		try {
-			await expect(installServedConduit("", requiredActionOf, heldOwnRootActions).follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow();
+			await expect(installServedConduit("", requirementsOfCall, heldOwnRootActions).follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow();
 			expect(serverLastRespondedAt(), "a page that hasn't reached a server doesn't hold such a time").toBeUndefined();
 			// The second part starts a new page, so the state the first part left doesn't affect it.
 			newPage();
@@ -252,7 +252,7 @@ describe("a server that does not respond", () => {
 			// An error the server returns still counts as a response, so a reader sees that the page reached the server.
 			globalThis.fetch = () => Promise.resolve(rpcAnswer({ error: "no such step", verdict: VERDICT.refuted }, 422));
 			const before = Date.now();
-			await expect(installServedConduit("", requiredActionOf, heldOwnRootActions).follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow();
+			await expect(installServedConduit("", requirementsOfCall, heldOwnRootActions).follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow();
 			expect(serverLastRespondedAt() ?? 0).toBeGreaterThanOrEqual(before);
 		} finally {
 			globalThis.fetch = fetchWas;
@@ -275,7 +275,7 @@ describe("a server that does not respond", () => {
 		});
 		try {
 			const began = Date.now();
-			const err = await installServedConduit("", requiredActionOf, heldOwnRootActions)
+			const err = await installServedConduit("", requirementsOfCall, heldOwnRootActions)
 				.follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())
 				.then(
 					() => undefined,
@@ -303,7 +303,9 @@ describe("a server that does not respond", () => {
 			return Promise.resolve(rpcAnswer(hostHandshake(0, "did:site:0"), 200));
 		});
 		try {
-			expect(await installServedConduit("", requiredActionOf, heldOwnRootActions).follow(acts(SHOW_STEPS_METHOD), "test", z.unknown()), "the act's response").toEqual({ ok: true });
+			expect(await installServedConduit("", requirementsOfCall, heldOwnRootActions).follow(acts(SHOW_STEPS_METHOD), "test", z.unknown()), "the act's response").toEqual({
+				ok: true,
+			});
 		} finally {
 			globalThis.fetch = fetchWas;
 			document.head.innerHTML = "";
@@ -323,7 +325,7 @@ describe("a server that does not respond", () => {
 				}),
 		);
 		const outcome = (signal: AbortSignal) =>
-			installServedConduit("", requiredActionOf, heldOwnRootActions)
+			installServedConduit("", requirementsOfCall, heldOwnRootActions)
 				.follow(reads(SHOW_STEPS_METHOD), "test", z.unknown(), signal)
 				.then(
 					() => undefined,
@@ -357,7 +359,7 @@ describe("a server that does not respond", () => {
 			return Promise.resolve(new Response(stalled, { status: 200, headers: { "content-type": "application/json" } }));
 		});
 		try {
-			const err = await installServedConduit("", requiredActionOf, heldOwnRootActions)
+			const err = await installServedConduit("", requirementsOfCall, heldOwnRootActions)
 				.follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())
 				.then(
 					() => undefined,
@@ -380,14 +382,14 @@ describe("a server that does not respond", () => {
 			return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError")), { once: true }));
 		});
 		try {
-			await expect(installServedConduit("", requiredActionOf, heldOwnRootActions).follow(acts(SHOW_STEPS_METHOD), "a read the page awaits", z.unknown())).rejects.toThrow();
+			await expect(installServedConduit("", requirementsOfCall, heldOwnRootActions).follow(acts(SHOW_STEPS_METHOD), "a read the page awaits", z.unknown())).rejects.toThrow();
 			expect(bounds.at(-1), "a read the page awaits carries a timeout").toBe(true);
 			// The call that opens an action carries a timeout like any other awaited call. This part starts a page that
 			// hasn't found the site unreachable.
 			newPage();
 			serveThePage();
 			const awaited = bounds.length;
-			const streaming = installServedConduit("", requiredActionOf, heldOwnRootActions)
+			const streaming = installServedConduit("", requirementsOfCall, heldOwnRootActions)
 				.followStream(acts(SHOW_STEPS_METHOD), () => undefined, { why: "actuality's own stream" })
 				// The stream stays open until the test ends, and its end at teardown is the test's, not a failure it reads.
 				.catch((endedAtTeardown: unknown) => endedAtTeardown);
@@ -411,7 +413,7 @@ describe("a server that does not respond", () => {
 			return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError")), { once: true }));
 		});
 		try {
-			const conduit = installServedConduit("", requiredActionOf, heldOwnRootActions);
+			const conduit = installServedConduit("", requirementsOfCall, heldOwnRootActions);
 			await expect(conduit.follow(reads(SHOW_STEPS_METHOD), "the first read", z.unknown())).rejects.toThrow();
 			const afterFirst = made;
 			const began = Date.now();
@@ -437,7 +439,7 @@ describe("a server that does not respond", () => {
 			return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError")), { once: true }));
 		});
 		try {
-			const conduit = installServedConduit("", requiredActionOf, heldOwnRootActions);
+			const conduit = installServedConduit("", requirementsOfCall, heldOwnRootActions);
 			await expect(conduit.follow(reads(SHOW_STEPS_METHOD), "the first read", z.unknown())).rejects.toThrow();
 			expect(made).toBe(1);
 			await expect(conduit.follow(reads(SHOW_STEPS_METHOD), "a read within the span", z.unknown())).rejects.toThrow();
@@ -467,7 +469,7 @@ describe("a server that does not respond", () => {
 			return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError")), { once: true }));
 		});
 		try {
-			const conduit = installServedConduit("", requiredActionOf, heldOwnRootActions);
+			const conduit = installServedConduit("", requirementsOfCall, heldOwnRootActions);
 			await expect(conduit.follow(reads(SHOW_STEPS_METHOD), "a view reading", z.unknown())).rejects.toThrow();
 			const afterRead = asked.length;
 			await expect(conduit.follow(acts("chatWithContext"), "the reader's question", z.unknown())).rejects.toThrow();
@@ -487,7 +489,7 @@ describe("a server that does not respond", () => {
 			return Promise.reject(new TypeError("Failed to fetch"));
 		});
 		try {
-			const conduit = installServedConduit("", requiredActionOf, heldOwnRootActions);
+			const conduit = installServedConduit("", requirementsOfCall, heldOwnRootActions);
 			await expect(conduit.follow(acts(SHOW_STEPS_METHOD), "the first read", z.unknown())).rejects.toThrow();
 			await expect(conduit.follow(acts(SHOW_STEPS_METHOD), "the read after it", z.unknown())).rejects.toThrow();
 			expect(made, "each call reached fetch, since the network refusal returned at once").toBeGreaterThan(1);
@@ -510,7 +512,7 @@ describe("a server that does not respond", () => {
 		});
 		try {
 			const stopping = new AbortController();
-			const following = installServedConduit("", requiredActionOf, heldOwnRootActions)
+			const following = installServedConduit("", requirementsOfCall, heldOwnRootActions)
 				.followStream(acts(SHOW_STEPS_METHOD), () => undefined, { why: "a reader reading", signal: stopping.signal })
 				.then(
 					() => undefined,
@@ -530,7 +532,7 @@ describe("a server that does not respond", () => {
 		const fetchWas = globalThis.fetch;
 		globalThis.fetch = () => Promise.resolve(rpcAnswer({ error: "no such step", verdict: VERDICT.refuted }, 422));
 		try {
-			const err = await installServedConduit("", requiredActionOf, heldOwnRootActions)
+			const err = await installServedConduit("", requirementsOfCall, heldOwnRootActions)
 				.follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())
 				.then(
 					() => undefined,

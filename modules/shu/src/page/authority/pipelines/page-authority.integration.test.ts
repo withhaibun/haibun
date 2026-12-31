@@ -3,8 +3,9 @@
  * and holds what was delegated to it here, so what proves a request is a signature over that request under a
  * delegation to the page's key, rather than possession of anything that could be copied out of the page.
  */
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
-import { DELEGATION_PURPOSE, ZCAP_ROOT_PREFIX } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, DELEGATION_PURPOSE, ZCAP_ROOT_PREFIX } from "@haibun/core/lib/domains/actions.js";
 import "fake-indexeddb/auto";
 import { describe, it, expect, afterEach } from "vitest";
 import { DELEGATION_BEFORE_READ_REFUSAL, delegationToOtherKeyRefusal } from "../pipelines/page-authority.js";
@@ -23,7 +24,7 @@ import {
 	authorityPort,
 	pageDelegator,
 } from "../controllers/page-authority-controller.js";
-import { heldOwnRootActions, requiredActionOf } from "../../controllers/registry-controller.js";
+import { heldOwnRootActions, requirementsOfCall } from "../../controllers/registry-controller.js";
 import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
 import { holdInvocationSigner } from "../root.js";
 import { httpInvocationSigner } from "../adapters/invocation-signer.js";
@@ -49,7 +50,7 @@ const call = (action: string, method = "POST") => ({
 	method,
 	headers: { host: "localhost:8123", ...(method === "POST" ? { "content-type": "application/json" } : {}) },
 	...(method === "POST" ? { body: JSON.stringify({ jsonrpc: "2.0", id: "1", method: SHU_APPS_METHOD, params: {} }) } : {}),
-	action,
+	step: { capability: ActionSchema.parse(action) },
 });
 
 afterEach(() => forgetPageAuthority());
@@ -110,7 +111,7 @@ describe("the key a page controls", () => {
 		let proof: Record<string, string> | undefined;
 		const authority = await openPageAuthority(async () => {
 			const request = { url: `${SITE}/rpc/${DELEGATIONS_READ_METHOD}`, method: "POST", headers: { host: "localhost:8123" }, body: "{}" };
-			proof = await authorityPort().prove(requiredActionOf(DELEGATIONS_READ_METHOD), heldOwnRootActions())(request);
+			proof = await authorityPort().prove(requirementsOfCall(DELEGATIONS_READ_METHOD), heldOwnRootActions())(request);
 			return { delegations: [delegatedReading], records };
 		}, ["Read:public"]);
 		expect(proof?.["capability-invocation"], "an invocation of a root, which the deployment resolves as the signer's own").toContain('zcap id="urn:zcap:root:');
@@ -135,7 +136,7 @@ describe("the key a page controls", () => {
 		const { controller } = await opened([delegatedAll]);
 		for (const method of [CLIENT_LOG_METHOD, RECORD_BLIPS_METHOD]) {
 			const request = { url: `${SITE}/rpc/${method}`, method: "POST", headers: { host: "localhost:8123" }, body: "{}" };
-			const headers = await authorityPort().prove(requiredActionOf(method), heldOwnRootActions())(request);
+			const headers = await authorityPort().prove(requirementsOfCall(method), heldOwnRootActions())(request);
 			expect(headers[SIGNATURE_HEADER], `${method} is signed by the page's key`).toContain(controller);
 		}
 	});
@@ -166,6 +167,24 @@ describe("what a page sends", () => {
 		expect(headers?.["capability-invocation"], "a delegation is matched on what it lists, so the action is its own").toContain('action="*"');
 		expect(headers?.[SIGNATURE_HEADER], "and the signature names the page's key").toContain(controller);
 		expect(headers?.digest, "which covers the body as well, so a different body fails the proof").toBeTruthy();
+	});
+
+	it("signs a call under the one delegation that holds each action it requires, whichever it was given first, and otherwise under the first that allows the call's own action", async () => {
+		const NOTE = ActionSchema.parse("ResourcesStepper:note");
+		const step = { capability: NOTE, readsAt: Access.private };
+		const [alone, whole] = [
+			["Read:public", NOTE],
+			["Read:private", NOTE],
+		].map((allowedAction, at) => ({ ...delegatedReading, id: `urn:uuid:note-${at}`, allowedAction }));
+		if (alone === undefined || whole === undefined) throw new Error("two delegations are given");
+		const under = async () => (await signedHeaders({ ...call(NOTE), step }))?.["capability-invocation"];
+		await opened([delegatedReading, alone, whole]);
+		const signedWhole = await under();
+		expect([signedWhole === undefined, authorityPort().lacksUnderOne(step)]).toEqual([false, undefined]);
+		await opened([whole]);
+		expect(signedWhole, "the delegation that holds both actions").toBe(await under());
+		await opened([delegatedReading, alone]);
+		expect(authorityPort().lacksUnderOne(step), "the read is held, by another delegation than the call presents").toBe("Read:private");
 	});
 
 	it("signs a request without a body without a digest, as a read of actuality's stream is", async () => {
@@ -240,14 +259,14 @@ describe("a delegation another page gives", () => {
 		const CHALLENGE = "DelegationStepper:requestChallenge";
 		const challengeRequest = { url: `${SITE}/rpc/DelegationStepper-requestChallenge`, method: "POST", headers: { host: "localhost:8123" }, body: "{}" };
 		const delegationsRequest = { url: `${SITE}/rpc/${DELEGATIONS_READ_METHOD}`, method: "POST", headers: { host: "localhost:8123" }, body: "{}" };
-		const preOpenDelegations = await authorityPort().prove(DELEGATIONS_READ_ACTION, [DELEGATIONS_READ_ACTION])(delegationsRequest);
+		const preOpenDelegations = await authorityPort().prove({ capability: ActionSchema.parse(DELEGATIONS_READ_ACTION) }, [DELEGATIONS_READ_ACTION])(delegationsRequest);
 		expect(preOpenDelegations["capability-invocation"], "reading delegations uses own root before authority is opened").toContain('zcap id="urn:zcap:root:');
 		await opened([]);
-		const withoutDelegation = await authorityPort().prove(CHALLENGE, [CHALLENGE])(challengeRequest);
+		const withoutDelegation = await authorityPort().prove({ capability: ActionSchema.parse(CHALLENGE) }, [CHALLENGE])(challengeRequest);
 		expect(withoutDelegation["capability-invocation"], "falls back to own root when no delegation allows the action").toContain('zcap id="urn:zcap:root:');
 		forgetPageAuthority();
 		await opened([{ ...delegatedAll, parentCapability: `urn:zcap:root:${encodeURIComponent(SITE)}` }]);
-		const withDelegation = await authorityPort().prove(CHALLENGE, [CHALLENGE])(challengeRequest);
+		const withDelegation = await authorityPort().prove({ capability: ActionSchema.parse(CHALLENGE) }, [CHALLENGE])(challengeRequest);
 		expect(withDelegation["capability-invocation"], "prefers held delegation over own root when one allows the action").toContain('capability="');
 	});
 

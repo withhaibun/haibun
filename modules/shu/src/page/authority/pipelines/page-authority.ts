@@ -6,14 +6,16 @@
  */
 import {
 	ActionSchema,
-	actionUnder,
 	capabilityAllows,
 	delegatedActions,
 	delegatorAllowing,
 	isUnexpired,
 	delegatorsOf,
+	lackedAction,
+	signedUnder,
 	type TAction,
 	type TDelegation,
+	type TRequirements,
 } from "@haibun/core/lib/domains/actions.js";
 import { DELEGATIONS_READ_ACTION, provesDelegation, type TDelegationRecord, type TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
@@ -123,6 +125,17 @@ export function pageHolds(scope: TAuthorityScope): TAction[] {
 /** Whether the page holds what `action` requires, as the gate of a call reads it: by what it holds, or as an action its key invokes with its own root. */
 export const pageMay = (scope: TAuthorityScope, action: string): boolean => capabilityAllows(pageHolds(scope), action) || scope.held.ownRoot().includes(action);
 
+/** Returns the first action that a call of `step` lacks under each one delegation that allows the step's own action, or undefined where one holds each action the call requires, or where none allows
+ *  that action, which `pageMay` states. A call presents one delegation, so what the page holds under several doesn't make a call that none of them allows. */
+export function lackedUnderOne(scope: TAuthorityScope, step: TRequirements): TAction | undefined {
+	const authority = pageAuthority(scope);
+	const allowing = (authority?.delegations ?? []).filter(
+		(delegation) => isUnexpired(delegation, Date.now()) && lackedAction(delegatedActions(delegation), { capability: step.capability }) === undefined,
+	);
+	const lacked = allowing.map((delegation) => lackedAction([...(authority?.withoutDelegation ?? []), ...delegatedActions(delegation)], step));
+	return lacked.includes(undefined) ? undefined : lacked[0];
+}
+
 /** Whether the page's key proves a delegation of this instance, as a site determines it of a caller: a page that doesn't is
  *  refused without the name of a step, an action or a type, whatever it requests. A page that hasn't read what it holds doesn't. */
 export function pageProvesDelegation(scope: TAuthorityScope): boolean {
@@ -169,22 +182,20 @@ export async function ownRootHeaders({ keys, invocations }: TAuthorityScope, req
 	return await invocations.headers(request, undefined, action, await signingKey(keys));
 }
 
-/** Returns the headers that prove `request` as `action`, signed with the page's key under the first delegation that allows
- *  the action at the request's address, or undefined where the page doesn't hold one, and the call goes as it is, which
+/** Returns the headers that prove `request` as a call of what `step` requires, signed with the page's key under the one delegation `signedUnder`
+ *  finds for the request's address, or undefined where the page doesn't hold one, and the call goes as it is, which
  *  the deployment may allow without a delegation. */
-export async function signedHeaders({ held, invocations }: TAuthorityScope, request: TProvedRequest & { action: string }): Promise<Record<string, string> | undefined> {
+export async function signedHeaders({ held, invocations }: TAuthorityScope, request: TProvedRequest & { step: TRequirements }): Promise<Record<string, string> | undefined> {
 	const current = held.held.get();
 	if (current === undefined) return undefined;
 	const asked = new URL(request.url);
 	const target = asked.origin + asked.pathname;
-	const { action, ...proved } = request;
-	for (const delegation of current.authority.delegations) {
-		// X-DECISION: the authority area also runs in the browser extension's worker, which doesn't load the page's root or its
-		// clock (`pageClock`, which reads a window), so the time a delegation is read at is the runtime's own `Date.now()`.
-		const invoked = actionUnder(delegation, action, target, Date.now());
-		if (invoked) return await invocations.headers(proved, delegation, invoked, current.key);
-	}
-	return undefined;
+	const { step, ...proved } = request;
+	const { delegations, withoutDelegation } = current.authority;
+	// X-DECISION: the authority area also runs in the browser extension's worker, which doesn't load the page's root or its
+	// clock (`pageClock`, which reads a window), so the time a delegation is read at is the runtime's own `Date.now()`.
+	const under = signedUnder(delegations, step, target, Date.now(), withoutDelegation);
+	return under === undefined ? undefined : await invocations.headers(proved, under.delegation, under.invoked, current.key);
 }
 
 /** Returns the headers of a GET of the absolute address `url` as `action`: signed under a delegation that allows `action`
@@ -192,23 +203,24 @@ export async function signedHeaders({ held, invocations }: TAuthorityScope, requ
  *  a delegation. */
 export async function readingHeaders(scope: TAuthorityScope, url: string, action: string): Promise<Record<string, string>> {
 	await pageAuthorityReady(scope);
-	const signed = await signedHeaders(scope, { url, method: "GET", headers: { host: new URL(url).host }, action });
+	const signed = await signedHeaders(scope, { url, method: "GET", headers: { host: new URL(url).host }, step: { capability: ActionSchema.parse(action) } });
 	return signed === undefined ? {} : signed;
 }
 
 /**
  * Returns how a call that requires `required` is proven, where `required` is undefined for a call whose step the page doesn't
  * hold. An action of `ownRoot`, such as the read of the page's delegations, proves the key alone. Any other call waits for the
- * page's authority, and is signed under a delegation that allows the action. A call for which the page doesn't hold a delegation
+ * page's authority, and is signed under one delegation that allows what it requires. A call for which the page doesn't hold a delegation
  * carries its headers as they are, and the deployment may allow it without one.
  */
-export function callProof(scope: TAuthorityScope, required: string | undefined, ownRoot: readonly string[]): TProveRequest {
+export function callProof(scope: TAuthorityScope, required: TRequirements | undefined, ownRoot: readonly string[]): TProveRequest {
 	return async (request) => {
 		if (required === undefined) return request.headers;
-		if (required === DELEGATIONS_READ_ACTION) return await ownRootHeaders(scope, request, required);
+		const { capability } = required;
+		if (capability === DELEGATIONS_READ_ACTION) return await ownRootHeaders(scope, request, capability);
 		await pageAuthorityReady(scope);
-		const signed = await signedHeaders(scope, { ...request, action: required });
+		const signed = await signedHeaders(scope, { ...request, step: required });
 		if (signed !== undefined) return signed;
-		return ownRoot.includes(required) ? await ownRootHeaders(scope, request, required) : request.headers;
+		return ownRoot.includes(capability) ? await ownRootHeaders(scope, request, capability) : request.headers;
 	};
 }

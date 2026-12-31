@@ -8,6 +8,7 @@ import {
 	DELEGATION_PURPOSE,
 	EVERY_ACTION,
 	actionUnder,
+	signedUnder,
 	documentActions,
 	ZCAP_ROOT_PREFIX,
 	ActionSchema,
@@ -272,6 +273,17 @@ describe("the action a delegation lets its holder invoke for a call", () => {
 		expect(actionUnder(delegation, "Pool:enter", "https://pool.example.net/rpc/Pool-enter", NOW)).toBeUndefined();
 		expect(actionUnder({ ...delegation, expires: "2000-01-01T00:00:00Z" }, "Pool:enter", "https://pool.example/rpc/Pool-enter", NOW)).toBeUndefined();
 		expect(actionUnder({ ...delegation, expires: undefined }, "Pool:enter", "https://pool.example/rpc/Pool-enter", NOW), "a delegation states when it expires").toBeUndefined();
+	});
+
+	it("is one that a single delegation gives, the first that holds every action the call requires, and the actions of two are never joined", () => {
+		const enter = { capability: ActionSchema.parse("Pool:enter"), alsoRequires: [ActionSchema.parse("Gym:enter")] };
+		const allowing = (...allowedAction: string[]) => ({ ...delegation, allowedAction });
+		const [pool, gym, both] = [allowing("Pool:enter"), allowing("Gym:enter"), allowing("Pool:enter", "Gym:enter")];
+		const under = (held: (typeof delegation)[], without: string[] = []) => signedUnder(held, enter, "https://pool.example/rpc/Pool-enter", NOW, without);
+		expect(under([pool, both])).toEqual({ delegation: both, invoked: "Pool:enter", lacks: undefined });
+		expect(under([pool, gym]), "the call is signed under one, whose refusal states what it lacks").toEqual({ delegation: pool, invoked: "Pool:enter", lacks: "Gym:enter" });
+		expect(under([pool], ["Gym:enter"])?.lacks, "an action that needs no delegation is held beside each").toBeUndefined();
+		expect(under([gym])).toBeUndefined();
 	});
 });
 

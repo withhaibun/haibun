@@ -2,7 +2,7 @@
  * The reader's authority on the page, as a view, the page's start and the browser extension read and use it
  * (`pipelines/page-authority.ts`), and as the page's root holds it (`authorityPort`).
  */
-import type { TAction, TDelegation } from "@haibun/core/lib/domains/actions.js";
+import type { TAction, TDelegation, TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { authorityScope, pageKeyStore } from "../root.js";
@@ -51,8 +51,8 @@ export const holdGiven = (delegation: TDelegation, replacing: TDelegation | unde
 /** Lets go of what the page holds, so it reads it again. */
 export const forgetPageAuthority = (): void => Authority.forgetPageAuthority(authorityScope());
 
-/** Returns the headers that prove `request` as its action, or undefined where the page doesn't hold a delegation that allows it. */
-export const signedHeaders = (request: TProvedRequest & { action: string }): Promise<Record<string, string> | undefined> => Authority.signedHeaders(authorityScope(), request);
+/** Returns the headers that prove `request` as a call of what its step requires, or undefined where the page doesn't hold a delegation that allows the step's action. */
+export const signedHeaders = (request: TProvedRequest & { step: TRequirements }): Promise<Record<string, string> | undefined> => Authority.signedHeaders(authorityScope(), request);
 
 /** Returns what the page keeps beside its key under `name`, or undefined where it doesn't keep anything there. */
 export const readKept = (name: string): Promise<unknown> => pageKeyStore().read(name);
@@ -64,6 +64,7 @@ export const keep = (name: string, value: unknown): Promise<void> => pageKeyStor
 export const authorityPort = (): TAuthority => ({
 	may: pageMay,
 	holds: pageHolds,
+	lacksUnderOne: (step) => Authority.lackedUnderOne(authorityScope(), step),
 	held: pageAuthority,
 	changed: (listener) => Authority.onAuthorityChanged(authorityScope(), listener),
 	provesDelegation: pageProvesDelegation,

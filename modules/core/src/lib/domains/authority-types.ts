@@ -1,7 +1,7 @@
 import { VERDICT } from "./protocol.js";
 import * as z from "zod";
 import { AccessLevelSchema, PRINCIPAL_LABEL } from "./resources.js";
-import { DelegatorSchema } from "./actions.js";
+import { ActionSchema, DelegatorSchema } from "./actions.js";
 import type { TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import type { TCallContext, TRequestFor } from "./capability-context.js";
 import { HOLDER_KIND, type TOpeningCaveat } from "./caveats.js";
@@ -131,7 +131,7 @@ export const DELEGATIONS_READ_METHOD = "AuthorityStepper-delegationsTo";
  * controlled by the signing key. The key doesn't hold another action under that root, since the invocation proves only
  * the key.
  */
-export const DELEGATIONS_READ_ACTION = "Authority:readOwnDelegations";
+export const DELEGATIONS_READ_ACTION = ActionSchema.parse("Authority:readOwnDelegations");
 
 /** The parameter of a pairing page's fragment that names the actions the pairing requests, comma-separated. A pairing requests the actions the
  *  page that links it uses, and never every action. */

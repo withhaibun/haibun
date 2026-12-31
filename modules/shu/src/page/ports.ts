@@ -3,13 +3,12 @@
  * page reads the installed one.
  */
 import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
-import type { TAction } from "@haibun/core/lib/domains/actions.js";
+import type { TAction, TDelegation, TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TLink, TStreamChunk } from "./domains/links.js";
 import type { TLongFrame } from "./domains/long-frame.js";
 import type { TFrameMessage } from "../domains/embedding.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TDelegation } from "@haibun/core/lib/domains/actions.js";
 import type { z } from "zod";
 import type { TActualityId, TRpcCall } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
@@ -152,6 +151,8 @@ export type TAuthority = {
 	holds(): TAction[];
 	/** Returns what the page holds, or undefined until it read it. */
 	held(): TPageAuthority | undefined;
+	/** Returns the first action that a call of `step` lacks under each one delegation that allows the step's own action, or undefined where one holds each. */
+	lacksUnderOne(step: TRequirements): TAction | undefined;
 	/** Calls `listener` each time what the page holds changes. Returns the call that stops it. */
 	changed(listener: () => void): () => void;
 	/** Whether the page's key proves a delegation of this instance. */
@@ -167,7 +168,7 @@ export type TAuthority = {
 	/** Lets go of what the page holds, so it reads it again. */
 	forget(): void;
 	/** Returns how a call is proven, where the call requires `required`, and a key invokes the actions of `ownRoot` with its own root. */
-	prove(required: string | undefined, ownRoot: readonly string[]): TProveRequest;
+	prove(required: TRequirements | undefined, ownRoot: readonly string[]): TProveRequest;
 	/** Returns the headers of a GET of the absolute address `url` as `action`. */
 	readingHeaders(url: string, action: string): Promise<Record<string, string>>;
 	/** Reads what the page holds: its key, and what `read` returns as delegated to it, beside what `withoutDelegation` allows. */

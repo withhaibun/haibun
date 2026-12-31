@@ -763,6 +763,20 @@ export function actionUnder(delegation: TDelegation, required: string, target: s
 	return listed.find((action) => allowsAction(action, required));
 }
 
+/** How a call is signed: the delegation it presents, the action it invokes under it, and the first action the call requires that the delegation doesn't hold. */
+export type TSignedUnder = { readonly delegation: TDelegation; readonly invoked: string; readonly lacks: TAction | undefined };
+
+/** Returns how a holder of `delegations` signs a call of `step` at `target`: under the first that holds every action the call requires beside `without`, the actions that need no delegation, and otherwise
+ *  under the first that allows the step's own action, whose refusal states what it lacks. Returns undefined where none allows that action. */
+// C-DECISION: a call presents one delegation, so what several delegations hold is never joined: a page signs by this rule, and what a site offers the page is what this rule finds one delegation to allow.
+export function signedUnder(delegations: readonly TDelegation[], step: TRequirements, target: string, now: number, without: readonly string[]): TSignedUnder | undefined {
+	const allowing = delegations.flatMap((delegation): TSignedUnder[] => {
+		const invoked = actionUnder(delegation, step.capability, target, now);
+		return invoked === undefined ? [] : [{ delegation, invoked, lacks: lackedAction([...without, ...delegatedActions(delegation)], step) }];
+	});
+	return allowing.find(({ lacks }) => lacks === undefined) ?? allowing[0];
+}
+
 /** What a holder delegates to another key. `parent` is the held delegation it narrows, the stated actions are what the new delegation's
  *  document lists and the caveat that bounds them, and `expires` states when the new delegation ends. */
 export type TNarrowing = TStatedActions & { parent: TDelegation; expires: string };

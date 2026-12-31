@@ -77,7 +77,7 @@ import { documentHydration } from "./adapters/hydration.js";
 import { documentHeldDocuments } from "./adapters/held-documents.js";
 import { DOCUMENTS_ID } from "../domains/elements.js";
 import type { TBlipChannel, TBlipSending } from "./pipelines/client-blips.js";
-import { FOLLOWS_THE_RUN, READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
+import { FOLLOWS_THE_RUN, READS_THE_RUNS_ARTIFACTS, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TPanesHeld } from "./pipelines/panes.js";
 import { browserPaneStrip } from "./adapters/pane-strip.js";
 import { INITIAL_PANES, panesTransition, type TPanesEvent, type TPanesState } from "./machines/panes.js";
@@ -369,9 +369,9 @@ export function installConduit(conduit: TConduit): TConduit {
 	return conduit;
 }
 
-/** Installs the conduit that calls the site at `basePath`, signed with the page's authority under the action `required`
+/** Installs the conduit that calls the site at `basePath`, signed with the page's authority under a delegation of what `required`
  *  returns for each method. A served page installs it. */
-export function installServedConduit(basePath: string, required: (method: string) => string | undefined, ownRoot: () => readonly string[]): TConduit {
+export function installServedConduit(basePath: string, required: (method: string) => TRequirements | undefined, ownRoot: () => readonly string[]): TConduit {
 	const prove = (method: string): TProveRequest => pageAuthorityPort().prove(required(method), ownRoot());
 	const forgetAuthority = (): void => pageAuthorityPort().forget();
 	return installConduit(
@@ -388,9 +388,9 @@ export function installServedConduit(basePath: string, required: (method: string
 export const installCarriedConduit = (): TConduit => installConduit(carriedConduit());
 
 /** Installs the page's ports at its start, once it holds its hydration: the reader's authority, and the conduit and event
- *  stream of a page a site serves, whose calls are signed under the action `required` returns for each method and which the
+ *  stream of a page a site serves, whose calls are signed under a delegation of what `required` returns for each method and which the
  *  site serves under the prefix `servedUnder` returns (`page/domains/view-script.ts`), or of a page that carries a record of actuality. */
-export function startPage(authority: TAuthority, required: (method: string) => string | undefined, ownRoot: () => readonly string[], servedUnder: () => string): void {
+export function startPage(authority: TAuthority, required: (method: string) => TRequirements | undefined, ownRoot: () => readonly string[], servedUnder: () => string): void {
 	installAuthority(authority);
 	if (pageHydration().carried() !== undefined) {
 		installCarriedConduit();
