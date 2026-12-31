@@ -34,7 +34,8 @@ export const recordTimeMs = (value: unknown): number => {
 	return Number.isNaN(ms) ? Number(value) : ms;
 };
 
-const MINUTE_MS = 60_000;
+/** The milliseconds of a minute. */
+export const MINUTE_MS = 60_000;
 /** The milliseconds of an hour. */
 export const HOUR_MS = 60 * MINUTE_MS;
 /** The milliseconds of a day. */

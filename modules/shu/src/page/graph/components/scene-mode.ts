@@ -10,7 +10,7 @@ import { derivedOnce } from "../derivations/derived-once.js";
 import type { TEdgeBend } from "../domains/layout.js";
 import { GRAPH_LINK_CURVATURE } from "../derivations/offscreen-layout.js";
 import { EDGE_STYLE, type TEdgeStyle, type TLayoutOptionKey } from "../domains/layout-options.js";
-import { freeRoute, laneRoute, orthogonalElbow, rowRoute } from "../derivations/edge-route.js";
+import { arcRoute, freeRoute, laneRoute, orthogonalElbow, rowRoute } from "../derivations/edge-route.js";
 import { ganttBarSpan } from "../derivations/gantt-layout.js";
 import { centredExtent, lanePlaneExtent } from "../derivations/grouping.js";
 import { linkKey } from "../derivations/model-hash.js";
@@ -127,6 +127,9 @@ class ForceMode implements ISceneMode {
 	protected linkCurvature(_link: FGLink): number {
 		return GRAPH_LINK_CURVATURE;
 	}
+	arcs(_link: FGLink): boolean {
+		return false;
+	}
 	routeOf(link: FGLink, start: XYZ, end: XYZ, _nodeOf: (end: string | FGNode) => FGNode): TEdgeRoute {
 		if (start.x === end.x && start.y === end.y && start.z === end.z) return freeRoute(start, end, this.linkCurvature(link));
 		const style = this.reads.edgeStyle?.() ?? EDGE_STYLE.auto;
@@ -169,6 +172,9 @@ function liftPolyline(points: readonly TEdgeBend[], startZ: number, endZ: number
 	const total = lengths.at(-1) ?? 0;
 	return points.map((p, i) => ({ x: p.x, y: p.y, z: total === 0 ? startZ : startZ + ((endZ - startZ) * (lengths[i] ?? 0)) / total }));
 }
+
+/** The key a link's route is held by. */
+const routeKey = (link: FGLink): string => linkKey({ source: linkEndId(link.source), target: linkEndId(link.target), predicate: link.predicate });
 
 /** A route the layout returned, from the place of the link's source to the place of its target, with those places. */
 type TSolvedRoute = { from: { x: number; y: number }; to: { x: number; y: number }; points: TEdgeBend[] };
@@ -215,11 +221,16 @@ export class ElkMode extends StructuralMode {
 
 	/** The solved route of `link`, moved with its ends where both moved from their solved places by one offset, and undefined otherwise. */
 	#routeAt(link: FGLink, start: XYZ, end: XYZ): TEdgeBend[] | undefined {
-		const route = this.#routes.get(linkKey({ source: linkEndId(link.source), target: linkEndId(link.target), predicate: link.predicate }));
+		const route = this.#routes.get(routeKey(link));
 		if (route === undefined) return undefined;
 		const [dx, dy] = [start.x - route.from.x, start.y - route.from.y];
 		if (Math.abs(end.x - route.to.x - dx) > SAME_OFFSET || Math.abs(end.y - route.to.y - dy) > SAME_OFFSET) return undefined;
 		return route.points.map(({ x, y }) => ({ x: x + dx, y: y + dy }));
+	}
+
+	/** A tree lays out one edge to each node, so it returns no route for any other. */
+	override arcs(link: FGLink): boolean {
+		return this.elkLayout.algorithm === "mrtree" && this.#routes.size > 0 && !this.#routes.has(routeKey(link));
 	}
 
 	override routeOf(link: FGLink, start: XYZ, end: XYZ, nodeOf: (end: string | FGNode) => FGNode): TEdgeRoute {
@@ -227,6 +238,11 @@ export class ElkMode extends StructuralMode {
 		const style = this.reads.edgeStyle?.() ?? EDGE_STYLE.auto;
 		if (style === EDGE_STYLE.straight) return freeRoute(start, end, 0);
 		if (style === EDGE_STYLE.curve) return freeRoute(start, end, this.linkCurvature(link));
+		if (this.arcs(link)) {
+			const down = this.elkLayout.direction === "DOWN";
+			const halfOf = (at: string | FGNode): number => this.extentOf(nodeOf(at))[down ? "y" : "x"][1];
+			return arcRoute(start, end, down ? { x: 0, y: -1 } : { x: 1, y: 0 }, { start: halfOf(link.source), end: halfOf(link.target) });
+		}
 		const points = this.#routeAt(link, start, end);
 		if (points !== undefined) {
 			if (style === EDGE_STYLE.elbow && points.length === 2) return orthogonalElbow(start, end, this.elkLayout.direction === "DOWN");

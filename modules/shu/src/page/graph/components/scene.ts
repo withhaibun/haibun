@@ -398,7 +398,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		laneExtent: () => this.pipeline.intervals?.extent ?? null,
 		drawnCorners: (n, axes) => this.mode.cornersOf(n, axes),
 		frames: (id) => this.mode.frames(id),
-		backdropCorners: () => this.mode.backdropCorners(),
+		backdropCorners: () => [...this.mode.backdropCorners(), ...this.drawnLinks.flatMap((l) => (l.__curve !== undefined && this.mode.arcs(l) ? [l.__curve.getPoint(0.5)] : []))],
 		layoutRests: () => this.#parts.engine.mode === "frozen" && !this.#viewChange.arranging,
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,

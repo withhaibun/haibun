@@ -13,13 +13,14 @@ import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.j
 import { EDGES_FIELD, type TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { conditionExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { MINUTE_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
 import * as z from "zod";
 import type { ReactiveControllerHost } from "lit";
 import type { TReadersLeftOut } from "../../../domains/guide.js";
 import type { TNodeNotes } from "../../../domains/graph-model.js";
 import { identityNow, pageKey, pageReadsEvery } from "../../controllers/authority-controller.js";
 import { catalog } from "../../controllers/catalog-controller.js";
-import { instantSaid } from "../../controllers/clock-controller.js";
+import { ClockController, fromNowSaid, instantSaid } from "../../controllers/clock-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { queryGraph, readOutcome } from "../../controllers/read-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
@@ -112,8 +113,13 @@ export class DelegationsController {
 	/** The read of the delegations that allow reading the record the graph is about. */
 	readonly readers: LoadController<TReadersRead>;
 
-	/** `changed` runs as either read ends. */
+	readonly #clock: ClockController;
+	readonly #changed: () => void;
+
+	/** `changed` runs as either read ends, and each minute while a box states how far off its delegation's end is. */
 	constructor(host: ReactiveControllerHost, changed: () => void) {
+		this.#clock = new ClockController(host);
+		this.#changed = changed;
 		const unread = () => this.#drawn.filter((id) => !this.#documents.has(id));
 		this.drawn = new LoadController<TDelegationDocuments>(
 			host,
@@ -139,7 +145,15 @@ export class DelegationsController {
 
 	/** Returns the box of each capability of `quads`, for the page's own reader now, from the signed documents read so far. */
 	notesOf(quads: readonly TQuad[]): TNodeNotes {
-		return delegationNotes(quads, this.#documents, { key: pageKey(), person: identityNow()?.person, origin: pageOrigin(), now: pageClock().now(), instant: instantSaid });
+		if (this.#documents.size > 0) this.#clock.coalesce("from now", MINUTE_MS, this.#changed);
+		return delegationNotes(quads, this.#documents, {
+			key: pageKey(),
+			person: identityNow()?.person,
+			origin: pageOrigin(),
+			now: pageClock().now(),
+			instant: instantSaid,
+			fromNow: fromNowSaid,
+		});
 	}
 
 	/** Reads the document of each delegation of `ids`, those the graph draws, where one isn't read yet. */

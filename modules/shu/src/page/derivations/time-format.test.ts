@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { formatCount, formatInstant, isDateValue, notAnInstantRefusal } from "./time-format.js";
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { formatCount, formatFromNow, formatInstant, isDateValue, notAnInstantRefusal } from "./time-format.js";
 
 const TORONTO = { locale: "en-CA", timeZone: "America/Toronto" };
 const MONTREAL = { locale: "fr-CA", timeZone: "America/Toronto" };
@@ -29,6 +30,21 @@ describe("an instant", () => {
 		expect(isDateValue("2026-03-04T14:30")).toBe(true);
 		expect(isDateValue("Wed, 4 Mar 2026 14:30:00 +0000")).toBe(true);
 		expect(isDateValue("12345")).toBe(false);
+	});
+});
+
+describe("how far an instant is from now", () => {
+	const from = (ms: number, locale = "en-CA") => formatFromNow(new Date(NOW.getTime() + ms).toISOString(), NOW, locale);
+
+	it("reads in the one unit that says it, before now and after it", () => {
+		expect([5 * MINUTE_MS, 3 * HOUR_MS, 54 * DAY_MS, 730 * DAY_MS].map((ms) => from(ms))).toEqual(["in 5 minutes", "in 3 hours", "in 54 days", "in 2 years"]);
+		expect([-MINUTE_MS, -2 * DAY_MS].map((ms) => from(ms))).toEqual(["1 minute ago", "2 days ago"]);
+		expect(from(7 * DAY_MS - 1000), "the nearest whole count").toBe("in 7 days");
+		expect(from(54 * DAY_MS, "fr-CA")).toBe("dans 54 jours");
+	});
+
+	it("throws for a text that doesn't state an instant", () => {
+		expect(() => formatFromNow("not a date", NOW, "en-CA")).toThrow(notAnInstantRefusal("not a date"));
 	});
 });
 

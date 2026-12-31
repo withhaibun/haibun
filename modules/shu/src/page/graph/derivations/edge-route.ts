@@ -61,6 +61,21 @@ export const rowRoute = (start: XYZ, end: XYZ): TEdgeRoute => ({ start, end: { .
 /** Returns the route of an edge in a free view: from centre to centre, bent by `curvature`. */
 export const freeRoute = (start: XYZ, end: XYZ, curvature: number): TEdgeRoute => ({ start, end, shape: edgeShape(start, end, curvature), arrowAt: FREE_ARROW_AT });
 
+/** How far an arc bends out from its marks, for each unit between them. */
+const ARC_BEND = 0.4;
+/** Returns the route of an edge between two marks of a tree that isn't one of the tree's own, as an arc between the sides of its marks. `out` is the way the tree grows, and `half` each
+ *  mark's half-length along it. Where one mark stands past the other, the arc joins the sides that face each other. Where they stand side by side, it leaves and enters the side toward `out`,
+ *  so it runs beside the marks between them. */
+export function arcRoute(start: XYZ, end: XYZ, out: { x: number; y: number }, half: { start: number; end: number }): TEdgeRoute {
+	const toward = (p: XYZ, by: number): XYZ => ({ x: p.x + out.x * by, y: p.y + out.y * by, z: p.z });
+	const ahead = (end.x - start.x) * out.x + (end.y - start.y) * out.y;
+	const past = Math.abs(ahead) > half.start + half.end;
+	const [leaves, enters] = past ? [Math.sign(ahead), -Math.sign(ahead)] : [1, 1];
+	const [from, to] = [toward(start, leaves * half.start), toward(end, enters * half.end)];
+	const bend = ARC_BEND * Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+	return { start: from, end: to, shape: { kind: "loop", controls: [toward(from, leaves * bend), toward(to, enters * bend)] }, arrowAt: LANE_ARROW_AT };
+}
+
 /** Returns an orthogonal elbow route between `start` and `end`, stepping along the primary axis to the midpoint before turning.
  *  Falls back to a curved self-loop when endpoints coincide, or a straight line when already axis-aligned. */
 export function orthogonalElbow(start: XYZ, end: XYZ, preferVertical = false): TEdgeRoute {

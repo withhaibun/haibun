@@ -63,13 +63,14 @@ function holding(id: string, document: TDelegation, records: ReadonlyMap<string,
 	return read ? VERDICT.proved : VERDICT.unknown;
 }
 
-/** What a page states a delegation by: the key it signs with, the person it is signed in as, its site's origin, the time, and how it writes a time for its reader. */
+/** What a page states a delegation by: the key it signs with, the person it is signed in as, its site's origin, the time, and how it writes a time for its reader, whole and as how far off it is. */
 export type TDelegationReader = {
 	readonly key: string | undefined;
 	readonly person: string | undefined;
 	readonly origin: string;
 	readonly now: number;
 	readonly instant: (at: string) => string;
+	readonly fromNow: (at: string) => string;
 };
 
 /** The words of each action that names an access level, which a box states before the steps. */
@@ -85,36 +86,24 @@ const actionSaid = (action: string): string => {
 	return LEVEL_SAID.get(action) ?? (step === EVERY_ACTION ? action : step.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase());
 };
 
-/** How wide a line of a box is, and how many lines of actions it draws. The reading states the list whole. */
-const [DRAWN_CHARS, DRAWN_LINES] = [28, 2];
-/** Returns `words` in lines of up to DRAWN_CHARS, each word whole. */
-const wrapped = (words: readonly string[]): string[] =>
-	words.reduce<string[]>((lines, word) => {
-		const last = lines.at(-1);
-		return last === undefined || `${last} ${word}`.length > DRAWN_CHARS ? [...lines, word] : [...lines.slice(0, -1), `${last} ${word}`];
-	}, []);
-/** Returns the line that states `actions` after `says`: as many as a box has room for in words, those of a level first, with the count of the rest, and all of them whole. */
-function actionsLine(says: string, actions: readonly string[]): TNoteLine {
+/** How wide a line of a box is. */
+const DRAWN_CHARS = 28;
+/** Returns the line that states `actions` after `says`, all of them whole. */
+const actionsWhole = (says: string, actions: readonly string[]): TNoteLine => ({ whole: `${says} ${actions.join(", ")}` });
+/** Returns the line that states what a permission allows: as many of `actions` as a box has room for in one line, those of a level first, with the count of the rest, and all of them whole. */
+function allowsLine(actions: readonly string[]): TNoteLine {
 	// A delegation made from one that allows every action states what it allows alone, so this sign is only read of what is allowed.
-	if (actions.includes(EVERY_ACTION)) return { drawn: `${says} ${DELEGATION_SAID.everything}`, whole: allowsSaid(EVERY_ACTION) };
+	if (actions.includes(EVERY_ACTION)) return { drawn: `${DELEGATION_SAID.allows} ${DELEGATION_SAID.everything}`, whole: allowsSaid(EVERY_ACTION) };
 	const words = [...actions].sort((a, b) => Number(LEVEL_SAID.has(b)) - Number(LEVEL_SAID.has(a))).map(actionSaid);
-	// The first `count` actions, and how many more there are, each an item that no line breaks.
-	const listed = (count: number): string[] => {
-		const items = count === words.length ? words : [...words.slice(0, count), `+${words.length - count}`];
-		return wrapped([says, ...items.map((item, at) => (at === items.length - 1 ? item : `${item},`))]);
-	};
-	const counts = words.map((_, at) => words.length - at);
-	const drawn = listed(counts.find((count) => listed(count).length <= DRAWN_LINES) ?? 1);
-	return { drawn: drawn.join("\n"), whole: `${says} ${actions.join(", ")}` };
+	const listed = words.map((_, at) => [...words.slice(0, words.length - at), ...(at === 0 ? [] : [`+${at}`])].join(", "));
+	return { drawn: listed.find(({ length }) => length <= DRAWN_CHARS) ?? listed.at(-1), ...actionsWhole(DELEGATION_SAID.allows, actions) };
 }
-/** Returns the line that states `said`, drawn in a box's width: a word too long for it, as an address may be, is cut. */
-const line = (said: string): TNoteLine => ({ drawn: wrapped(said.split(" ").map((word) => ellipsize(word, DRAWN_CHARS))).join("\n"), whole: said });
 
 /** How many of a key's last characters tell it from another in a title. */
 const KEY_TAIL = 6;
 
 // X-DECISION: a delegation is drawn as one box that states who holds it and who gave it, so a key isn't a node beside each delegation that names it, and the graph's lines are what a
-// delegation was made from and what bounded it. The box is derived from the signed document as the graph is drawn, for the reader of the page.
+// delegation was made from and what bounded it. The box draws only what leads: whether it still holds, what it allows and how far off its end is. Its hover and the reading state the rest. The box is derived from the signed document as the graph is drawn, for the reader of the page.
 /** Returns what the graph states on each capability that `quads` hold, and on the key that holds it: a root by its record, and a delegation by its document in `documents`, where the page read it. */
 export function delegationNotes(quads: readonly TQuad[], documents: TDelegationDocuments, reader: TDelegationReader): TNodeNotes {
 	const capabilities = Map.groupBy(
@@ -135,12 +124,16 @@ export function delegationNotes(quads: readonly TQuad[], documents: TDelegationD
 		return known.get(holder) ?? `${HOLDER_SAID[kind]} (${holder.slice(-KEY_TAIL)})`;
 	};
 	const naming = (as: string, id: string | undefined): TNodeNote["names"] => (id === undefined ? [] : [{ as, record: { label: PRINCIPAL_LABEL, id } }]);
+	const targetLine = (to: string): TNoteLine => ({
+		drawn: ellipsize(`${DELEGATION_SAID.target} ${to.startsWith(reader.origin) ? to.slice(reader.origin.length) : to}`, DRAWN_CHARS),
+		whole: `${DELEGATION_SAID.target} ${to}`,
+	});
 	const rootNote = (id: string): TNodeNote => {
 		const target = decodeURIComponent(id.slice(ZCAP_ROOT_PREFIX.length));
 		const actions = (capabilities.get(id) ?? []).flatMap(({ predicate, object }) => (predicate === LinkRelations.ALLOWED_ACTION.rel ? [object].flat().map(String) : []));
 		return {
 			title: target === reader.origin ? HOLDER_SAID.instance : target,
-			lines: actions.length === 0 ? [] : [actionsLine(DELEGATION_SAID.allows, actions)],
+			lines: actions.length === 0 ? [] : [allowsLine(actions)],
 			names: linkedTo(id, PRINCIPAL_LABEL).flatMap((key) => naming(NAMED_SAID.holder, key)),
 		};
 	};
@@ -149,20 +142,25 @@ export function delegationNotes(quads: readonly TQuad[], documents: TDelegationD
 		const { action, target } = attenuationOf(document);
 		const removed = action === undefined || action.from.includes(EVERY_ACTION) ? [] : action.from.filter((from) => !capabilityAllows(held, from));
 		const { expires } = document;
-		const ends = typeof expires !== "string" ? [] : [line(`${isUnexpired(document, reader.now) ? DELEGATION_SAID.until : DELEGATION_SAID.ended} ${reader.instant(expires)}`)];
 		const withdrawn = records.get(id)?.revoked
 			? DELEGATION_SAID.withdrawn
 			: holding(id, document, records, true) === VERDICT.refuted
 				? DELEGATION_SAID.restsOnWithdrawn
 				: undefined;
+		const endLine = (whole: string, drawn: string, at: string): TNoteLine => ({
+			...(withdrawn === undefined ? { drawn: `${drawn} ${reader.fromNow(at)}` } : {}),
+			whole: `${whole} ${reader.instant(at)}`,
+		});
+		const holds = isUnexpired(document, reader.now);
 		return {
 			title: titled(document, holder),
 			lines: [
-				...(withdrawn === undefined ? [] : [line(withdrawn)]),
-				actionsLine(DELEGATION_SAID.allows, held),
-				...(removed.length === 0 ? [] : [actionsLine(DELEGATION_SAID.narrowed, removed)]),
-				...(target === undefined ? [] : [line(`${DELEGATION_SAID.target} ${target.to}`)]),
-				...ends,
+				...(withdrawn === undefined ? [] : [{ drawn: DELEGATION_SAID.withdrawn, whole: withdrawn }]),
+				...(typeof expires !== "string" || holds ? [] : [endLine(DELEGATION_SAID.ended, DELEGATION_SAID.ended, expires)]),
+				allowsLine(held),
+				...(removed.length === 0 ? [] : [actionsWhole(DELEGATION_SAID.narrowed, removed)]),
+				...(target === undefined ? [] : [targetLine(target.to)]),
+				...(typeof expires !== "string" || !holds ? [] : [endLine(DELEGATION_SAID.until, DELEGATION_SAID.ends, expires)]),
 			],
 			names: [...naming(NAMED_SAID.holder, holder), ...naming(NAMED_SAID.giver, delegatorKeyOf(document))],
 		};

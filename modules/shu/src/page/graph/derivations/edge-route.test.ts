@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { edgeShape, freeRoute, laneEdgeEnds, laneElbow, laneRoute, rowRoute } from "./edge-route.js";
+import { arcRoute, edgeShape, freeRoute, laneEdgeEnds, laneElbow, laneRoute, rowRoute } from "./edge-route.js";
 import { GANTT_ROW_H } from "./gantt-layout.js";
 
 describe("an edge's route", () => {
@@ -82,5 +82,22 @@ describe("an edge's route", () => {
 
 	it("loops where its two ends are one point", () => {
 		expect(edgeShape({ x: 1, y: 1, z: 1 }, { x: 1, y: 1, z: 1 }, 0.25)).toMatchObject({ kind: "loop" });
+	});
+});
+
+describe("an arc between two marks of a tree that grows to the right", () => {
+	const at = (x: number, y: number) => ({ x, y, z: 0 });
+	const arc = (end: ReturnType<typeof at>) => arcRoute(at(0, 0), end, { x: 1, y: 0 }, { start: 10, end: 5 });
+	const sides = ({ start, end }: ReturnType<typeof arc>) => [start.x, end.x];
+
+	it("joins the sides that face each other where one mark stands past the other", () => {
+		expect(sides(arc(at(100, 40)))).toEqual([10, 95]);
+		expect(sides(arc(at(-100, 40)))).toEqual([-10, -95]);
+	});
+
+	it("leaves and enters on the right where they stand one above the other, and bends clear of what is between them", () => {
+		const { shape, ...route } = arc(at(2, 100));
+		expect(sides({ shape, ...route })).toEqual([10, 7]);
+		expect(shape.kind === "loop" && shape.controls.every(({ x }) => x > 40)).toBe(true);
 	});
 });

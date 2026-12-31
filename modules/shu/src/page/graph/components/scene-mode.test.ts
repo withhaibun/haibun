@@ -10,6 +10,7 @@ import { globeBackdrop, resolveGlobePlacement } from "./globe-surface.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TIntervalModel } from "../derivations/interval-model.js";
 import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
+import { EDGE_STYLE } from "../domains/layout-options.js";
 import { VIEW, VIEW_TYPES, type ViewType } from "../domains/views.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 
@@ -262,6 +263,31 @@ describe("the depth and the edges of a free view", () => {
 		const moved = routeFrom({ x: 10, y: 5 }, { x: 110, y: 25 });
 		expect([moved.start.x, moved.start.y, moved.end.x, moved.end.y]).toEqual([20, 5, 100, 25]);
 		expect(routeFrom({ x: 30, y: 0 }, { x: 100, y: 20 }).shape.kind, "one end moved, however little").not.toBe("elbow");
+	});
+
+	it.each([
+		[VIEW.treeLr, { x: 1, y: 0 }],
+		[VIEW.tree, { x: 0, y: -1 }],
+	] as const)("draws an edge the %s doesn't place as an arc that leaves and enters its marks on the side the tree grows to, and ends at its arrow", (view, out) => {
+		const mode = sceneModes(
+			{ intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }), edgeStyle: () => EDGE_STYLE.elbow },
+			{ nodes: () => [], edges: () => [{ from: "s0", to: "s1", predicate: "next" }] },
+		)[view];
+		const [start, end] = [
+			{ x: 0, y: 0, z: 0 },
+			{ x: -40 * out.y, y: 40 * out.x, z: 0 },
+		];
+		mode.setSolvedLayout(new Map([start, end].map((place, i) => [`s${i}`, place])), { "s0\0next\0s1": [start, end] });
+		const nodeOf = (at: string | FGNode): FGNode => (typeof at === "string" ? ({ id: at, name: at, type: "Note" } as FGNode) : at);
+		const route = mode.routeOf({ ...EDGE, predicate: "beside" }, start, end, nodeOf);
+		const forward = ({ x, y }: { x: number; y: number }) => x * out.x + y * out.y;
+		expect(route).toMatchObject({ shape: { kind: "loop" }, arrowAt: 1 });
+		expect(
+			[route.start, route.end].map(forward).every((side) => side > 0),
+			"each end stands on the side of its mark",
+		).toBe(true);
+		if (route.shape.kind === "loop") expect(Math.min(...route.shape.controls.map(forward)), "it bends away from the marks").toBeGreaterThan(forward(route.end));
+		expect(mode.routeOf(EDGE, start, end, nodeOf).shape.kind, "the edge the tree places").not.toBe("loop");
 	});
 
 	it("honours edgeStyle overrides on force and ELK modes and hides the option on lane modes", () => {

@@ -42,7 +42,7 @@ export const MAX_LABEL_CHARS = 64;
 export const truncateLabel = (s: string): string => ellipsize(s, MAX_LABEL_CHARS);
 
 /** Returns the text of a node's chip: its label, and under it each line its note draws. */
-export const chipText = (label: string, note: TNodeNote | undefined): string => [label, ...(note?.lines ?? []).map(({ drawn }) => drawn)].join("\n");
+export const chipText = (label: string, note: TNodeNote | undefined): string => [label, ...(note?.lines ?? []).flatMap(({ drawn }) => drawn ?? [])].join("\n");
 
 /** The height of a line of a chip's text, and what a chip adds above and below its lines, in font size units. */
 const [LINE_HEIGHT, CHIP_PAD] = [1.2, 0.8];

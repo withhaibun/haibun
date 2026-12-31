@@ -4,7 +4,7 @@
  * instant in the reader's week reads as its weekday and time, an instant in the reader's year reads as its month, day and
  * time, and an earlier instant adds its year. A week starts on Monday.
  */
-import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
 
 /** The locale and the time zone of a page's formats. */
 export type TReaderZone = { locale: string; timeZone: string };
@@ -74,6 +74,21 @@ export function formatInstantShort(value: string, now: Date, { locale, timeZone 
 	const [at, today] = [calendarDay(instant, timeZone), calendarDay(now, timeZone)];
 	const day: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", ...(at.year === today.year ? {} : { year: "numeric" }) };
 	return dateFormat(locale, { timeZone, ...(at.day === today.day ? { hour: "2-digit", minute: "2-digit" } : day) }).format(instant);
+}
+
+/** The units that say how far off an instant is, each with its milliseconds, the longest first. */
+const FAR_UNITS = [
+	["year", 365 * DAY_MS],
+	["day", DAY_MS],
+	["hour", HOUR_MS],
+	["minute", MINUTE_MS],
+] as const;
+/** Returns how far `value` is from `now` in the longest unit it fills, such as `in 54 days` or `5 minutes ago`. Throws where `value` doesn't state an instant. */
+export function formatFromNow(value: string, now: Date, locale: string): string {
+	const off = new Date(value).getTime() - now.getTime();
+	if (Number.isNaN(off)) throw new Error(notAnInstantRefusal(value));
+	const [unit, ms] = FAR_UNITS.find(([, each]) => Math.abs(off) >= each) ?? FAR_UNITS[3];
+	return new Intl.RelativeTimeFormat(locale).format(Math.round(off / ms), unit);
 }
 
 /** The locale whose dates read as ISO 8601 writes them, a year first. */

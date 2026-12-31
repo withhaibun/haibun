@@ -100,6 +100,8 @@ export interface ISceneMode {
 	/** Returns the corners of what the node draws on a screen with `axes`. A chip whose text isn't measured yet draws at its point alone. */
 	cornersOf(n: FGNode & XYZ, axes: TScreenAxes): XYZ[];
 	linkWidth(link: FGLink): number;
+	/** Whether the mode draws the edge as an arc beside the marks, which a fit then takes in. */
+	arcs(link: FGLink): boolean;
 	/** Returns the route of an edge between two marks whose centres are `start` and `end`. `nodeOf` finds the node an end of the link names. */
 	routeOf(link: FGLink, start: XYZ, end: XYZ, nodeOf: (end: string | FGNode) => FGNode): TEdgeRoute;
 	/** Returns what a drop of the node's bar where it now stands would set, and undefined for a node a drag doesn't reschedule. */

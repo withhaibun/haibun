@@ -135,6 +135,7 @@ export const DELEGATION_SAID = {
 	narrowed: "no longer allows",
 	target: "only at",
 	until: "until",
+	ends: "ends",
 	ended: "ended",
 	withdrawn: "withdrawn",
 	restsOnWithdrawn: "a permission it was made from was withdrawn",

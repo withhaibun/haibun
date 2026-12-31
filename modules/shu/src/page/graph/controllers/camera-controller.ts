@@ -42,7 +42,7 @@ type TCameraControllerDeps = {
 	drawnCorners: (n: FGNode & XYZ, axes: TScreenAxes) => readonly XYZ[];
 	/** Whether a fit of the active view takes in the node. */
 	frames: (id: string) => boolean;
-	/** The corners of what the active view draws apart from its nodes, such as a map, which a fit frames with them. */
+	/** The corners of what the active view draws apart from its nodes, such as a map or an arc, which a fit frames with them. */
 	backdropCorners: () => readonly XYZ[];
 	/** Whether the layout rests and every chip's text is measured, so a framing now frames the marks where they stop, at the size they are drawn. */
 	layoutRests: () => boolean;

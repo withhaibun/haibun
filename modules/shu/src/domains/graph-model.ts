@@ -3,10 +3,10 @@ import type { TCluster } from "@haibun/core/lib/quad-types.js";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 
-/** A line of a node's note: what its chip draws, and the whole of it, which the reading states. */
-export type TNoteLine = { readonly drawn: string; readonly whole: string };
+/** A line of a node's note: what its chip draws, where the line is one of the few that lead, and the whole of it, which the hover and the reading state. */
+export type TNoteLine = { readonly drawn?: string; readonly whole: string };
 /** What a view states on a node beside its record: the title its chip takes, the lines under it, and the records it names, each by what it is to the node. A view derives a note as it is
- *  drawn, and no record holds one. An edge from the node to a record it names isn't drawn, since the chip states it. */
+ *  drawn, and no record holds one. A record that notes alone name takes no node of its own. */
 export type TNodeNote = { readonly title: string; readonly lines: readonly TNoteLine[]; readonly names: readonly { readonly as: string; readonly record: TRecordName }[] };
 /** What a view states on its nodes, by their ids. */
 export type TNodeNotes = ReadonlyMap<string, TNodeNote>;

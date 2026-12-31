@@ -38,6 +38,7 @@ const parentEdge = (subject: string, object: string): TQuad => ({
 	timestamp: 1,
 });
 const instant = (at: string): string => at.slice(0, 10);
+const fromNow = (at: string): string => (Date.parse(at) > NOW ? "later" : "earlier");
 
 const ORIGIN_KEY = "did:key:instance";
 const [PAGE_KEY, PERSON, TURN_KEY] = ["did:key:page", "did:key:person", "did:key:turn-abcdef"];
@@ -65,10 +66,11 @@ const drawn = [
 	parentEdge("page", ROOT),
 	parentEdge("turn", "page"),
 ];
-const reader = { key: PAGE_KEY, person: PERSON, origin: SITE, now: NOW, instant };
+const reader = { key: PAGE_KEY, person: PERSON, origin: SITE, now: NOW, instant, fromNow };
 const notesOf = (quads: TQuad[] = drawn, over: Partial<typeof reader> = {}, documents = documentsOf(page, turn)) => delegationNotes(quads, documents, { ...reader, ...over });
-const drawnOn = (id: string, notes = notesOf()) => notes.get(id)?.lines.map((each) => each.drawn);
-const { allows, narrowed, until, ended, everything, withdrawn, restsOnWithdrawn } = DELEGATION_SAID;
+const drawnOn = (id: string, notes = notesOf()) => notes.get(id)?.lines.flatMap(({ drawn: said }) => (said === undefined ? [] : [said]));
+const wholeOf = (id: string, notes = notesOf()) => notes.get(id)?.lines.map(({ whole }) => whole);
+const { allows, narrowed, until, ends, ended, everything, target: onlyAt, withdrawn, restsOnWithdrawn } = DELEGATION_SAID;
 
 describe("the box of a delegation", () => {
 	it("is titled by who holds it, as the reader knows them, and names the keys that hold it and gave it", () => {
@@ -89,17 +91,27 @@ describe("the box of a delegation", () => {
 		expect([ORIGIN_KEY, PAGE_KEY].map((key) => notesOf().get(key))).toEqual([HOLDER_SAID.instance, HOLDER_SAID.browser].map((title) => ({ title, lines: [], names: [] })));
 	});
 
-	it("states what it allows, the levels first and as many as it has room for, what it no longer allows, and when it ends, each whole for the reading", () => {
+	it("draws what it allows in one line, the levels first, and how far off its end is, and leaves the rest whole for the reading", () => {
 		expect(drawnOn(ROOT)).toEqual([`${allows} ${everything}`]);
-		expect(drawnOn("page")).toEqual([`${allows} read private, post,\nstep one, step two, +2`, `${until} ${instant(ENDS)}`]);
-		expect(drawnOn("turn")).toEqual([`${allows} read private`, `${narrowed} post,\nstep one, step two, +2`, `${ended} ${instant(ENDED)}`]);
-		expect(notesOf().get("page")?.lines[0]?.whole).toBe(allowsSaid([WRITES, READS, "a:stepOne", "a:stepTwo", "a:stepThree", "a:stepFour"].join(", ")));
+		expect(drawnOn("page")).toEqual(["read private, post, +4", `${ends} later`]);
+		expect(drawnOn("turn")).toEqual([`${ended} earlier`, "read private"]);
+		const removed = [WRITES, "a:stepOne", "a:stepTwo", "a:stepThree", "a:stepFour"].join(", ");
+		expect(wholeOf("page")).toEqual([allowsSaid([WRITES, READS, "a:stepOne", "a:stepTwo", "a:stepThree", "a:stepFour"].join(", ")), `${until} ${instant(ENDS)}`]);
+		expect(wholeOf("turn")).toEqual([`${ended} ${instant(ENDED)}`, allowsSaid(READS), `${narrowed} ${removed}`]);
 	});
 
-	it("states that it was withdrawn, and that one it was made from was", () => {
+	it("draws where it is limited to a part of the site, by the path alone", () => {
+		const limited = signed("limited", ORIGIN_KEY, { controller: TURN_KEY, allowedAction: [READS], invocationTarget: `${SITE}/notes` }, ROOT);
+		const notes = notesOf([...drawn, parentEdge("limited", ROOT)], {}, documentsOf(limited));
+		expect(drawnOn("limited", notes)).toEqual(["read private", `${onlyAt} /notes`, `${ends} later`]);
+		expect(wholeOf("limited", notes)).toContain(`${onlyAt} ${SITE}/notes`);
+	});
+
+	it("draws first that it was withdrawn, or that one it was made from was, and then not when it would have ended", () => {
 		const notes = notesOf([...drawn, link("page", LinkRelations.REVOKED.rel, ENDED)]);
-		expect(drawnOn("page", notes)?.[0]).toBe(withdrawn);
-		expect(drawnOn("turn", notes)?.[0]?.replace("\n", " "), "in two lines of the box").toBe(restsOnWithdrawn);
+		expect(drawnOn("page", notes)).toEqual([withdrawn, "read private, post, +4"]);
+		expect(drawnOn("turn", notes)).toEqual([withdrawn, "read private"]);
+		expect(wholeOf("turn", notes)?.[0], "which of the two it is").toBe(restsOnWithdrawn);
 	});
 
 	it("isn't stated for a delegation whose document the page didn't read, whose links are then drawn", () => {
