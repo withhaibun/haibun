@@ -13,9 +13,10 @@ import {
 import { Access, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
 import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { allowsSaid, narrowedSaid } from "../../../domains/guide.js";
-import { narrowingNotes, readerEdges, readersAt, type TRestsOn } from "./delegations.js";
+import { allowingAt, narrowingNotes, readerEdges, readersAt, type TRestsOn } from "./delegations.js";
 import { edgeKey } from "./focus-policy.js";
 
 const SITE = "https://harbour.example";
@@ -66,8 +67,10 @@ describe("what a delegation narrowed", () => {
 
 describe("who may read a record", () => {
 	const holds = (...revoked: string[]): ReadonlyMap<string, TRestsOn> =>
-		new Map(["owner", "page"].map((id) => [id, { revoked: revoked.includes(id), restsOn: id === "page" ? ["owner"] : [ROOT] }]));
-	const reading = (document: TDelegation, records = holds()) => readersAt(documentsOf(document), records, { action: READS, target, now: NOW }).map(({ delegation }) => delegation);
+		new Map([ROOT, "owner", "page"].map((id) => [id, { revoked: revoked.includes(id), restsOn: { page: ["owner"], owner: [ROOT] }[id] ?? [] }]));
+	const read = (document: TDelegation, records = holds(), readsEvery = true) =>
+		readersAt(allowingAt(documentsOf(document), { action: READS, target, now: NOW }), records, { action: READS, readsEvery });
+	const reading = (document: TDelegation, records = holds()) => read(document, records).map(({ delegation }) => delegation);
 
 	it("is the holder of each delegation that allows a read at the record's level at a target that covers the record", () => {
 		expect(reading(under("page"))).toEqual(["page"]);
@@ -81,12 +84,37 @@ describe("who may read a record", () => {
 		expect(reading(under("page", { expires: ENDED }))).toEqual([]);
 		expect(reading(under("page"), holds("page"))).toEqual([]);
 		expect(reading(under("page"), holds("owner"))).toEqual([]);
+		expect(reading(under("page"), holds(ROOT))).toEqual([]);
+	});
+
+	it("is known where the page read each capability the delegation rests on, and unknown where it didn't", () => {
+		const without = (id: string) => new Map([...holds()].filter(([held]) => held !== id));
+		const unknown = [{ delegation: "page", action: READS, holds: VERDICT.unknown }];
+		expect(read(under("page"))).toEqual([{ delegation: "page", action: READS, holds: VERDICT.proved }]);
+		expect(read(under("page"), without("owner")), "its parent").toEqual(unknown);
+		expect(read(under("page"), without(ROOT)), "the root its parent rests on").toEqual(unknown);
+		const unlinked = new Map([...without("owner"), ["page", { revoked: false, restsOn: [] }]]);
+		expect(read(under("page"), unlinked), "a parent its signed document alone names, since a record leaves out a link its reader may not read").toEqual(unknown);
+		expect(read(under("page"), holds(), false), "a page that may not read every delegation").toEqual(unknown);
+		expect(read(under("page"), new Map([...without(ROOT), ["owner", { revoked: true, restsOn: [ROOT] }]])), "one revoked, beside one unread").toEqual([]);
 	});
 
 	it("is drawn as an edge from the delegation to the record, which states the action the record is read by", () => {
-		const { quads, notes } = readerEdges([{ delegation: "page", action: READS }], NOTE, Access.private);
+		const { quads, notes } = readerEdges(
+			[
+				{ delegation: "page", action: READS, holds: VERDICT.proved },
+				{ delegation: "other", action: READS, holds: VERDICT.unknown },
+			],
+			NOTE,
+			Access.private,
+		);
 		const predicate = LinkRelations.INVOCATION_TARGET.rel;
-		expect(quads).toMatchObject([{ subject: "page", predicate, object: NOTE.id, objectType: NOTE_LABEL, namedGraph: CAPABILITY_LABEL }]);
-		expect(notes).toEqual(new Map([[edgeKey("page", predicate, NOTE.id), [allowsSaid(READS)]]]));
+		expect(quads).toMatchObject([{ subject: "page", predicate, object: NOTE.id, objectType: NOTE_LABEL, namedGraph: CAPABILITY_LABEL }, { subject: "other" }]);
+		expect(notes).toEqual(
+			new Map([
+				[edgeKey("page", predicate, NOTE.id), [allowsSaid(READS)]],
+				[edgeKey("other", predicate, NOTE.id), [allowsSaid(READS, VERDICT.unknown)]],
+			]),
+		);
 	});
 });

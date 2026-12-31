@@ -85,6 +85,7 @@ import { enterTopLayer, leaveTopLayer } from "../../components/top-layer.js";
 import type { TGraphRoom } from "../controllers/graph-scope.js";
 import { frameRole } from "../../components/accessible-attributes.js";
 import type { TSettingsGroup } from "../../../domains/elements.js";
+import { READERS_LEFT_OUT } from "../../../domains/guide.js";
 
 import type { ShuGraphScene } from "./scene.js";
 import type { GraphSceneConfig, GraphSceneModel, GraphSceneChangedDetail, RescheduleUpdate } from "../domains/scene-model.js";
@@ -678,6 +679,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.#rescheduleOffers = new Map(this.#reschedulable.map((task) => [task.label, this.#rescheduleOffered([task])]));
 		// A host's own graph doesn't have axioms the store states: only the main graph reads them.
 		const axioms = this.usesExternalData ? undefined : this.#offered.named(AXIOMS_FORMAT.step);
+		const leavesOut = this.#delegations.allowing?.leavesOut;
 		const open = this.state.openSettings;
 		const drawing = statedDrawing(this.#drawing, this.counts, this.state.prune, this.#access, this.readInParts);
 		return html`
@@ -757,6 +759,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				</div>
 				<div class="view-status">
 					${this.#drawing.draws ? this.#countsTpl(drawing) : html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`}
+					${leavesOut === undefined ? nothing : html`<span data-concern=${SHU_CONCERNS["graph-readers-left-out"]} title=${READERS_LEFT_OUT[leavesOut]}>${READERS_LEFT_OUT[leavesOut]}</span>`}
 					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!("label" in this.latestStep && this.latestStep.label)}>${"label" in this.latestStep ? this.latestStep.label : ""}</span>
 				</div>
 			</div>

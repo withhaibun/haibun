@@ -6,14 +6,17 @@ import { CAPABILITY_LABEL, recordReadAction, type TDelegation } from "@haibun/co
 import { LinkRelations, SIGNED_BODY_KIND } from "@haibun/core/lib/domains/resources.js";
 import { recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { pageBound, recordLevel } from "@haibun/core/lib/quad-types.js";
+import { MAX_REACHING_RECORDS, pageBound, recordLevel } from "@haibun/core/lib/quad-types.js";
 import { bodiesOfRecord, bodyIdOf } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { ConcernType } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { EDGES_FIELD, type TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { conditionExpression } from "@haibun/core/lib/records/domains/class-expression.js";
-import { referencedNames, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import * as z from "zod";
 import type { ReactiveControllerHost } from "lit";
+import type { TReadersLeftOut } from "../../../domains/guide.js";
+import { pageReadsEvery } from "../../controllers/authority-controller.js";
 import { catalog } from "../../controllers/catalog-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { queryGraph, readOutcome } from "../../controllers/read-controller.js";
@@ -21,11 +24,11 @@ import { idOf } from "../../controllers/record-controller.js";
 import { pageOrigin } from "../../controllers/route-controller.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { pageClock } from "../../root.js";
-import { readerEdges, readersAt, type TDelegationDocuments, type TReader, type TRestsOn } from "../derivations/delegations.js";
+import { allowingAt, chainIdsOf, readerEdges, readersAt, type TDelegationDocuments, type TReader, type TRestsOn } from "../derivations/delegations.js";
 
 type TRow = Record<string, unknown>;
-/** The delegations that allow reading a record, with the edges that state each. */
-export type TReadersRead = { readonly readers: readonly TReader[] } & ReturnType<typeof readerEdges>;
+/** The delegations that allow reading a record, with the edges that state each, and why the read may leave some out, where it may. */
+export type TReadersRead = { readonly readers: readonly TReader[]; readonly leavesOut?: TReadersLeftOut } & ReturnType<typeof readerEdges>;
 
 /** What a graph states of who reads a record before the read of it ends, and of a record the page may not read. */
 const NONE: TReadersRead = { readers: [], quads: [], notes: new Map() };
@@ -33,15 +36,12 @@ const NONE: TReadersRead = { readers: [], quads: [], notes: new Map() };
 const DelegationDocumentSchema = z.looseObject({ id: z.string() });
 
 /** Returns the records of the type `label` that `ids` name and the page may read. */
-const named = async (label: string, ids: readonly string[], owned?: true): Promise<TRow[]> =>
-	ids.length === 0
-		? []
-		: (await queryGraph({ label, named: [...ids], ...(owned === undefined ? {} : { owned }), bound: pageBound(ids.length), skipCount: true, accessLevel: appAccessLevel() }))
-				.vertices;
+const named = async (label: string, ids: readonly string[], stated: { owned?: true; withEdges?: number } = {}): Promise<TRow[]> =>
+	ids.length === 0 ? [] : (await queryGraph({ label, named: [...ids], ...stated, bound: pageBound(ids.length), skipCount: true, accessLevel: appAccessLevel() })).vertices;
 
 /** Returns the signed document of each of the delegations `ids` name. A root isn't signed, so it has none. */
 async function documentsOf(ids: readonly string[]): Promise<TDelegationDocuments> {
-	const rows = await named(CAPABILITY_LABEL, ids, true);
+	const rows = await named(CAPABILITY_LABEL, ids, { owned: true });
 	return new Map(
 		rows.flatMap((row): [string, TDelegation][] => {
 			const id = idOf(row);
@@ -53,23 +53,25 @@ async function documentsOf(ids: readonly string[]): Promise<TDelegationDocuments
 }
 
 /** The relations a capability rests on another by: its parent, and the delegation that bounded it. */
-const RESTS_ON = [LinkRelations.IN_REPLY_TO.rel, LinkRelations.WAS_DERIVED_FROM.rel];
+const RESTS_ON: ReadonlySet<string> = new Set([LinkRelations.IN_REPLY_TO.rel, LinkRelations.WAS_DERIVED_FROM.rel]);
 
-/** Returns whether each of `rows` was revoked and what it rests on, and the same of each capability those rest on. */
-async function lineageOf(type: ConcernType, rows: readonly TRow[]): Promise<ReadonlyMap<string, TRestsOn>> {
+/** Returns whether each capability `ids` name was revoked and what it rests on, and the same of each capability those rest on, of those the page may read. */
+async function lineageOf(type: ConcernType, ids: Iterable<string>): Promise<ReadonlyMap<string, TRestsOn>> {
 	const revoked = type.fieldOf(LinkRelations.REVOKED.rel);
-	const edges = RESTS_ON.flatMap((rel) => type.edgeOf(rel) ?? []);
+	if (revoked === undefined) throw new Error(`the type ${type.label} declares no field that states its revocation`);
 	const held = new Map<string, TRestsOn>();
 	const asked = new Set<string>();
-	for (let read = rows; read.length > 0; ) {
-		for (const row of read)
+	for (let next = [...new Set(ids)]; next.length > 0; next = [...new Set([...held.values()].flatMap(({ restsOn }) => restsOn))].filter((id) => !asked.has(id))) {
+		for (const id of next) asked.add(id);
+		const groups = Array.from({ length: Math.ceil(next.length / MAX_REACHING_RECORDS) }, (_, at) => next.slice(at * MAX_REACHING_RECORDS, (at + 1) * MAX_REACHING_RECORDS));
+		const rows = (await Promise.all(groups.map((group) => named(type.label, group, { withEdges: group.length })))).flat();
+		for (const row of rows) {
+			const edges = (row[EDGES_FIELD] ?? []) as TIndividualWithEdges["edges"];
 			held.set(idOf(row), {
-				revoked: revoked !== undefined && row[revoked] !== undefined && row[revoked] !== null,
-				restsOn: edges.flatMap((edge) => referencedNames(row[edge]).map(({ id }) => id)),
+				revoked: row[revoked] !== undefined && row[revoked] !== null,
+				restsOn: edges.filter((edge) => RESTS_ON.has(edge.type)).map(({ target }) => idOf(target)),
 			});
-		const missing = [...new Set([...held.values()].flatMap(({ restsOn }) => restsOn))].filter((id) => !held.has(id) && !asked.has(id));
-		for (const id of missing) asked.add(id);
-		read = await named(type.label, missing);
+		}
 	}
 	return held;
 }
@@ -86,9 +88,17 @@ async function readersOf(record: TRecordName): Promise<TReadersRead> {
 	if (accessLevel === undefined || ends === undefined) return NONE;
 	const expression = conditionExpression({ predicate: ends, operator: "gt", value: new Date(now).toISOString() });
 	const unended = (await queryGraph({ label: type.label, expression, bound: pageBound(MAX_PAGE_ROWS), skipCount: true, accessLevel: appAccessLevel() })).vertices;
-	const [documents, lineage] = await Promise.all([documentsOf(unended.map(idOf)), lineageOf(type, unended)]);
-	const readers = readersAt(documents, lineage, { action: recordReadAction({ accessLevel }), target: recordAddress(recordsAt(pageOrigin()), record.label, record.id), now });
-	return { readers, ...readerEdges(readers, record, accessLevel) };
+	const readsEvery = pageReadsEvery(type);
+	const target = recordAddress(recordsAt(pageOrigin()), record.label, record.id);
+	const action = recordReadAction({ accessLevel });
+	const allowing = allowingAt(await documentsOf(unended.map(idOf)), { action, target, now });
+	const lineage = await lineageOf(
+		type,
+		[...allowing].flatMap(([id, document]) => [id, ...chainIdsOf(document)]),
+	);
+	const readers = readersAt(allowing, lineage, { action, readsEvery });
+	const leavesOut: TReadersLeftOut | undefined = !readsEvery ? "access" : unended.length >= MAX_PAGE_ROWS ? "limit" : undefined;
+	return { readers, ...(leavesOut === undefined ? {} : { leavesOut }), ...readerEdges(readers, record, accessLevel) };
 }
 
 export class DelegationsController {

@@ -440,6 +440,7 @@ export const {
 	"polymorphic-axis-figure": keyed("A figure of the axis legend, by its name, as a link to the query of the records it is read from"),
 	"polymorphic-counts": plain("The graph's status line: what it shows, what it omits and the access of its records"),
 	"polymorphic-omitted": plain("How many records the graph omits, a control that opens the filter, whose limit and queries show them"),
+	"graph-readers-left-out": plain("Why the graph of who may read a record may leave delegations out"),
 	"polymorphic-no-adapter": plain("What the graph's status line states in place of its counts, where the browser gives the graph's renderer no WebGL2 adapter"),
 	"graph-marked-unread": plain("The refusal of the read of the record a graph marks, which states the same of a record its reader doesn't read and of one the site doesn't hold"),
 	"graph-unserved": plain("What a graph states it can't draw, where the site it reads doesn't offer the step that reads it"),

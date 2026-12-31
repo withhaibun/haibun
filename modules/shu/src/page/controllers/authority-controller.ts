@@ -1,9 +1,10 @@
 import type { TAction, TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import type { ConcernType } from "@haibun/core/lib/records/derivations/concern-type.js";
 import type { ReactiveControllerHost } from "lit";
 import { lacksActionCallRefused, RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
-import { capabilityAllows, delegatedActions, recordReadAction } from "@haibun/core/lib/domains/actions.js";
+import { capabilityAllows, delegatedActions, readAction, recordReadAction } from "@haibun/core/lib/domains/actions.js";
 import { conduit } from "./conduit-controller.js";
 import { deploymentAllowedWithoutDelegation, deploymentVerifiesDelegations } from "./hydration-controller.js";
 import { declaredStep, getAvailableSteps, onStepsHeld, StepsChangedController } from "./registry-controller.js";
@@ -17,6 +18,9 @@ import type { TPageAuthority } from "../authority/pipelines/page-authority.js";
 
 /** Whether the page holds what `action` requires. */
 export const pageMay = (action: string): boolean => pageAuthorityPort().may(action);
+
+/** Whether the page may read a record of `type` at each level the type is recorded at. */
+export const pageReadsEvery = (type: ConcernType): boolean => type.declared.accessLevels.every((level) => pageMay(readAction(level)));
 
 /** The did:key of the key this page signs with, or undefined until the page read what it holds. */
 export const pageKey = (): string | undefined => pageAuthorityPort().held()?.controller;

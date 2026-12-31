@@ -6,6 +6,7 @@
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { TERM } from "@haibun/core/lib/domains/glossary.js";
 import type { EXCEEDS } from "@haibun/core/lib/domains/actions.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { PROV_PERSON, PROV_SOFTWARE_AGENT, SEC_CAPABILITY, SEC_CAPABILITY_INVOCATION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** A phrase of the page: its words, what they mean to the person who reads them, and the compact IRI of the standard term it stands for. */
@@ -121,8 +122,17 @@ export type TAuthorityPlace = keyof typeof AUTHORITY_SAID;
 const NARROWED: Record<keyof typeof EXCEEDS, string> = { action: "allows", target: "covers", expires: "ends" };
 /** What the graph states on the link from a delegation to the one it was made from, for each kind it narrowed. */
 export const narrowedSaid = (kind: keyof typeof EXCEEDS, to: string, from: string): string => `${NARROWED[kind]} ${to}, narrowed from ${from}`;
+/** Whether a delegation that allows a read is known to hold: proved, or unknown where the page didn't read each delegation it rests on. */
+export type TReaderVerdict = typeof VERDICT.proved | typeof VERDICT.unknown;
 /** What the graph states on the link from a delegation to a record it allows reading. */
-export const allowsSaid = (action: string): string => `${NARROWED.action} ${action}`;
+export const allowsSaid = (action: string, holds: TReaderVerdict = VERDICT.proved): string =>
+	`${NARROWED.action} ${action}${holds === VERDICT.proved ? "" : ", unless a delegation it was made from was revoked, which this page can't read"}`;
+/** What the graph of who may read a record states where it leaves delegations out, by why it does. */
+export const READERS_LEFT_OUT = {
+	access: "You can't read every delegation here, so others may also allow reading this record.",
+	limit: "There are more delegations here than the graph reads, so others may also allow reading this record.",
+} as const;
+export type TReadersLeftOut = keyof typeof READERS_LEFT_OUT;
 
 /** Returns the anchor of the paragraph that explains the phrase of `key`: the one its heading has in the guide's text. */
 export const guideAnchor = (key: TPhraseKey): string => headingAnchor(PHRASE[key].said);

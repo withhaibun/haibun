@@ -2,13 +2,13 @@
  *  under the page's own key, so the link names none that the page may not read. */
 import type { TemplateResult } from "lit";
 import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
-import { CAPABILITY_LABEL, mayReadAt, readAction } from "@haibun/core/lib/domains/actions.js";
+import { CAPABILITY_LABEL, mayReadAt } from "@haibun/core/lib/domains/actions.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { AUTHORITY_SAID, PHRASE, type TAuthorityPlace } from "../../domains/guide.js";
-import { pageMay } from "../controllers/authority-controller.js";
+import { pageReadsEvery } from "../controllers/authority-controller.js";
 import { catalog, hasCatalog } from "../controllers/catalog-controller.js";
 import { deploymentAllowedWithoutDelegation, deploymentVerifiesDelegations } from "../controllers/hydration-controller.js";
 import { hashWithColumns } from "../derivations/address.js";
@@ -20,12 +20,10 @@ import { linkTpl } from "./ref-navigation.js";
 // X-DECISION: the link is offered to a page that may read a delegation at each level the type is recorded at. A page that may not would open a graph without the delegation the link is
 // about, which reads as a permission that nobody gave.
 /** Whether this site has the graph of permissions and the page may read what it draws. */
-const offersAuthority = (): boolean =>
-	hasCatalog() &&
-	offersScene(BUILT_IN_SCENE.authority) &&
-	catalog()
-		.type(CAPABILITY_LABEL)
-		?.declared.accessLevels.every((level) => pageMay(readAction(level))) === true;
+function offersAuthority(): boolean {
+	const type = hasCatalog() && offersScene(BUILT_IN_SCENE.authority) ? catalog().type(CAPABILITY_LABEL) : undefined;
+	return type !== undefined && pageReadsEvery(type);
+}
 
 /** Returns the link that opens the graph of permissions about `record`, in the words of the place that shows it, or `said` where the place's own text is the link. Undefined where the
  *  site doesn't have the graph, or the page may not read delegations. */
