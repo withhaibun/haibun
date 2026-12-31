@@ -8,6 +8,8 @@ import { constants, cpSync, existsSync, mkdirSync, readdirSync, symlinkSync, wri
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
+import { readAction } from "@haibun/core/lib/domains/actions.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { SourceFileSchema, SourceLinkSchema } from "@haibun/core/lib/domains/source-link.js";
@@ -44,7 +46,11 @@ function installed(port: number): string {
 	}
 	const instance = join(top, "instance");
 	mkdirSync(join(instance, "features"), { recursive: true });
-	const moduleOptions = { HAIBUN_O_WEBSERVERSTEPPER_RPC: "true", HAIBUN_O_WEBSERVERSTEPPER_PORT: String(port), HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION: "Read:private" };
+	const moduleOptions = {
+		HAIBUN_O_WEBSERVERSTEPPER_RPC: "true",
+		HAIBUN_O_WEBSERVERSTEPPER_PORT: String(port),
+		HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION: readAction(Access.private),
+	};
 	const steppers = [`${SCOPE}/web-server-hono/web-server-stepper`];
 	writeFileSync(join(instance, "config.json"), JSON.stringify({ extends: `${SCOPE}/cli/config.base.json`, steppers, moduleOptions }));
 	writeFileSync(join(instance, "features", "serves.feature"), 'Feature: Serves its steps\nwebserver is listening for "an instance without git"\n');

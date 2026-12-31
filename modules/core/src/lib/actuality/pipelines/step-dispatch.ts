@@ -282,7 +282,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	const reads = recordLevel();
 	const returnedAt = returnedLevel(reads);
 	/** Whether the call reads the private record `record` by its name. */
-	const named = (record: TNamedRecord) => readingAt() === Access.private && namesRecord(callConfinement().records ?? [], record);
+	const named = (record: TNamedRecord) => namesRecord(callConfinement().records ?? [], record) && readingAt() === Access.private;
 	const narrowed = accessLevel === undefined || accessLevel === reads ? undefined : accessLevel;
 	const called = { stepperName: action.stepperName, actionName: action.actionName, stepValuesMap: stated.action.stepValuesMap, accessLevel };
 	const quotes = () => world.runtime.stepLevels.quotes(featureStep.seqPath);

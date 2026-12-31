@@ -13,7 +13,7 @@ import * as z from "zod";
 import { EARL_LABEL, TEST_SUBJECT_EDGE, waypointTestCase, type TStatedSubject } from "@haibun/core/lib/domains/earl.js";
 import { EVENT_TYPE, LIFECYCLE_STAGE, RECORDED_STATUS, type TRecordedStatus } from "@haibun/core/lib/domains/protocol.js";
 import { sharedTestCaseLevel, writeEachEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
-import { ACCESS_BROADEST_FIRST, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST, visibilityOf, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
@@ -65,7 +65,7 @@ export async function writeRecordedResults(
 	at: string,
 ): Promise<TTaskReadRefusal | undefined> {
 	const [level, testCaseLevel] = [levelOf(EARL_LABEL.assertion), levelOf(EARL_LABEL.testCase)];
-	const runs = await runReadingAt(level, () => readSuiteRuns(reads));
+	const runs = await runReadingAt(visibilityOf(level), () => readSuiteRuns(reads));
 	if ("refused" in runs) return runs;
 	const held = new Map(latestFeatures(runs.features).map((feature) => [featureTestId(feature), feature]));
 	const asserted = results.flatMap(({ subject, ended, ...feature }) => {

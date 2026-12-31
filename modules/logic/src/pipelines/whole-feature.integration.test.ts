@@ -19,7 +19,7 @@ import { EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
-import { Access, LinkRelations, PersistedVertexSchema, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, PersistedVertexSchema, type AccessLevel, type Visibility } from "@haibun/core/lib/domains/resources.js";
 import { featureCriterion } from "@haibun/core/lib/records/derivations/suite-traces.js";
 import type { TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
 import type { QuadStore } from "@haibun/core/lib/steps/pipelines/quad-store.js";
@@ -74,7 +74,7 @@ class Suite {
 	hold = (type: string, id: string, accessLevel: AccessLevel): Promise<unknown> => runEngineCopy(() => this.store.create({ "@type": type, id, accessLevel }));
 
 	/** Reads the whole feature as a caller that reads `level`, of the features whose assertions it reads. */
-	read = (level: AccessLevel = Access.private, features: readonly TSuiteFeature[] = this.features): Promise<TWholeFeatureRead> =>
+	read = (level: Visibility = Access.private, features: readonly TSuiteFeature[] = this.features): Promise<TWholeFeatureRead> =>
 		runInCall(readerAt(level), async () => {
 			const read = await new WholeFeatureReads(reasoner(), { store: this.store }, DOMAINS).of(features);
 			if ("refused" in read) throw new Error(JSON.stringify(read.refused));
@@ -105,7 +105,7 @@ describe("the whole feature", () => {
 		await suite.hold(ORDER, "o2", Access.private);
 		await suite.ran(SHOP, "/features/orders", { generated: { "Order:o1": "content", "Order:o2": "content" }, types: { used: [], generated: [ORDER] } });
 		await suite.ran(SHOP, "/features/ships", { used: { "Order:o1": {}, "Order:o2": {} }, types: { used: [ORDER], generated: [] } });
-		const recordsFor = async (level: AccessLevel) => {
+		const recordsFor = async (level: Visibility) => {
 			const { whole } = await suite.read(level);
 			return [...new Set(whole.reaches.flatMap(({ of }) => ("record" in of ? [of.record.id] : [])))].sort();
 		};

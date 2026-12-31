@@ -242,7 +242,7 @@ describe("what a call is returned as it leaves dispatch", () => {
 		return { returned, recordedAt: await world.shared.getStore().get(String(record), LinkRelations.ACCESS_LEVEL.rel, SEQ_PATH_LABEL) };
 	};
 	/** The reads of a caller that isn't returned a private value beside its action: public records, or none. */
-	const NARROWER = [[readAction(Access.opened)], [readAction(Access.public)], []];
+	const NARROWER = [[readAction(Access.public)], []];
 
 	it.each([false, true])(
 		"is the step's products for a caller that reads their level, and the refusal of the read it lacks for one that reads less or holds no read, where it reads what the step changed: %s",

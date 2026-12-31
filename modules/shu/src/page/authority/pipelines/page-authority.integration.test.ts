@@ -30,7 +30,6 @@ import { holdInvocationSigner } from "../root.js";
 import { httpInvocationSigner } from "../adapters/invocation-signer.js";
 import { CLIENT_LOG_METHOD, RECORD_BLIPS_METHOD } from "../../domains/page-calls.js";
 import { SHU_APPS_METHOD } from "../../../domains/shu-apps.js";
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 // The test stands for the composition that opens the page, which holds its invocation signer.
 holdInvocationSigner(httpInvocationSigner);
@@ -192,8 +191,8 @@ describe("what a page sends", () => {
 		const NOTE = ActionSchema.parse("ResourcesStepper:note");
 		const step = { capability: NOTE, readsAt: Access.private };
 		const [alone, whole] = [
-			["Read:public", NOTE],
-			["Read:private", NOTE],
+			[`Read:${Access.public}`, NOTE],
+			[`Read:${Access.private}`, NOTE],
 		].map((allowedAction, at) => ({ ...delegatedReading, id: `urn:uuid:note-${at}`, allowedAction }));
 		if (alone === undefined || whole === undefined) throw new Error("two delegations are given");
 		const under = async () => (await signedHeaders({ ...call(NOTE), step }))?.["capability-invocation"];
@@ -203,7 +202,7 @@ describe("what a page sends", () => {
 		await opened([whole]);
 		expect(signedWhole, "the delegation that holds both actions").toBe(await under());
 		await opened([delegatedReading, alone]);
-		expect(authorityPort().lacksUnderOne(step), "the read is held, by another delegation than the call presents").toBe("Read:private");
+		expect(authorityPort().lacksUnderOne(step), "the read is held, by another delegation than the call presents").toBe(`Read:${Access.private}`);
 	});
 
 	it("signs a request without a body without a digest, as a read of actuality's stream is", async () => {
