@@ -46,7 +46,7 @@ import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, outsideNamedRecords, readAction, widenedInAudience } from "../domains/actions.js";
 import { writeOnlyToAudience } from "../records/derivations/audience-writes.js";
 import { notRecordOf } from "../domains/refusal-terms.js";
-import { callerAt, runInCall, WITHOUT_READ_REFUSAL, type TCallContext } from "../domains/capability-context.js";
+import { callerAt, runInCall, runInTurn, turnBound, WITHOUT_READ_REFUSAL, type TCallContext } from "../domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { curieOf, keptLevel, referenceTo, WRITE_VERB, type TRecordName, type TWritePort } from "../records/domains/unit.js";
 import { RecordSchema } from "../domains/json-text.js";
@@ -460,6 +460,28 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				).rejects.toThrow(outsideNamedRecords(BODY_LABEL, elsewhere, named));
 				expect(await callingAs(undefined, () => store.get(SECRET, LinkRelations.NAME.rel, LEDGER))).toBe("Secret");
 				expect(await idsNamed(store, BODY_LABEL, named), "the Bodies it reads after the refusals").not.toContain(elsewhere);
+			});
+
+			it("reads the private records a turn creates in the calls of that turn, where the turn's host is sent its own records alone, and no private record another caller wrote", async () => {
+				const { store, ids } = await held();
+				const own = { sent: Access.public, records: [{ label: NOTE_LABEL, id: ids.inCircle }] };
+				const privateIds = (label: string) =>
+					readUpTo(store, { accessLevel: Access.private, label }, MAX_PAGE_ROWS).then((records) => records.map((record) => String(record.id)).sort());
+				const CREATED = "created-in-the-turn";
+				const read = await callingAs(undefined, () =>
+					runInTurn({ agent: "a-model", own }, async () => {
+						await store.merge({ "@type": LEDGER, id: CREATED, name: "Created", generatedAtTime: WRITTEN, accessLevel: Access.private });
+						await expect(store.merge({ "@type": LEDGER, id: SECRET, name: "Overwritten", generatedAtTime: WRITTEN, accessLevel: Access.private })).rejects.toThrow(
+							outsideNamedRecords(LEDGER, SECRET, [...own.records, { label: LEDGER, id: CREATED }]),
+						);
+						return { ledgers: await privateIds(LEDGER), notes: await privateIds(NOTE_LABEL), opensAt: turnBound()?.ceiling };
+					}),
+				);
+				expect(read.ledgers, "the record the turn created, and not the one a refused write named").toEqual([CREATED]);
+				expect(read.notes).toEqual([ids.inCircle]);
+				expect(read.opensAt, "the turn opens at the level its host is sent").toBe(Access.public);
+				const later = await callingAs(undefined, () => runInTurn({ agent: "a-model", own }, () => privateIds(LEDGER)));
+				expect(later, "a later turn names what it is given, and not what another turn created").toEqual([]);
 			});
 		});
 	});

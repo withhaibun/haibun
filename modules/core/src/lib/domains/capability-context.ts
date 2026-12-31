@@ -46,7 +46,7 @@ import { ACTOR_BY_CALLER } from "./index-view.js";
 import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
-import { isReadable, readableBy, readsEveryRecord, type TNamedRecord, type TReaderLimit } from "./readable.js";
+import { isReadable, namingCreated, readableBy, readsEveryRecord, type TNamedRecord, type TReaderLimit } from "./readable.js";
 import { AccessQuery } from "./access-levels.js";
 import { callTurnOf, CallTurnSchema, confirmingAll, ConfirmingSchema, turnOfAll, type TCallTurn, type TTurn } from "./turn.js";
 import { isWebAddress } from "./web-address.js";
@@ -1033,13 +1033,21 @@ export const runConfirming = <T>(actions: readonly TAction[], within: () => T): 
 // writes from then on is of both, since the first one wrote the step's arguments and the second one the text the step reads.
 /** Runs `within` in a turn of the model `agent`, so each step it calls records that agent and `ask`, the question the turn replies to, where one is
  *  recorded. The turn opens at the level and the audience the call in force reads at. A turn that a call of another turn opens keeps what that turn
- *  opened at, since the model of that turn wrote its prompt, and a call of a turn doesn't read more than its turn. */
-export function runInTurn<T>({ agent, ask }: { agent: string; ask?: string }, within: () => T): T {
+ *  opened at, since the model of that turn wrote its prompt, and a call of a turn doesn't read more than its turn.
+ *
+ *  `own` states a turn whose host is sent records at `own.sent` and no private record but `own.records`, the turn's own: the turn opens at `own.sent`,
+ *  and each call it makes reads as the call in force does, where the private records it reads are `own.records`, what they own and each record the turn creates. */
+// X-DECISION: a turn whose host isn't sent private records opens at the level its host is sent, so what bounds a call that sends outside is unchanged, and its calls read
+// its own conversation, which is stored private and which its host was sent. A call that already names records keeps them, and the turn's own aren't added.
+export function runInTurn<T>({ agent, ask, own }: { agent: string; ask?: string; own?: { sent: Visibility; records: readonly TNamedRecord[] } }, within: () => T): T {
 	// X-DECISION: a turn's calls are its model's statements and name their own hosts, so a turn opened inside `bearing` doesn't hold the token that the statement around it states.
 	const { bearer: _bearer, ...call } = callInForce();
-	const turn: TCallTurn = { ...(call.turn ?? { ceiling: readCeiling(), ...audienceOf(call.readScope) }), agents: [agent] };
+	const opensAt = own === undefined ? readCeiling() : narrowerCeiling(readCeiling(), own.sent);
+	const turn: TCallTurn = { ...(call.turn ?? { ceiling: opensAt, ...audienceOf(call.readScope) }), agents: [agent] };
 	call.step?.turns.push(turn);
-	return runInCall({ ...call, ...(ask === undefined ? {} : { ask }), turn }, within);
+	const confined = own === undefined || call.readScope?.records !== undefined ? call : confinedCall(call, { records: namingCreated(own.records) });
+	if (isRefusal(confined)) throw new Error(confined.refused);
+	return runInCall({ ...confined, ...(ask === undefined ? {} : { ask }), turn }, within);
 }
 
 /** Runs `within` with the writes the step in progress allows replaced by `writes`, which the step's contract states once its arguments
