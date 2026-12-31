@@ -9,6 +9,7 @@ import {
 	type TAddressResponse,
 	typeWithoutRecordFinding,
 	unnamedRecordFinding,
+	UNSERVED_FORMAT,
 	unreadableFinding,
 	walkAddresses,
 	walkedOf,
@@ -39,6 +40,8 @@ const walk = (
 	{ limit = 100, dropped = false, unread = false, reads = Access.private }: { limit?: number; dropped?: boolean; unread?: boolean; reads?: AccessLevel } = {},
 ) => {
 	const get = (address: string, accept: string): Promise<TAddressResponse> => {
+		if (address === UNREAD && accept === UNSERVED_FORMAT)
+			return Promise.resolve({ status: 406, links: null, text: JSON.stringify({ formats: [MEDIA_TYPE.jsonld, MEDIA_TYPE.turtle] }) });
 		const text = served[`${address} ${accept}`];
 		return Promise.resolve({ status: text === undefined ? 404 : 200, links: address === NOTE ? ALTERNATES : null, text: text ?? "" });
 	};
