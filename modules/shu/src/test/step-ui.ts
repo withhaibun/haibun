@@ -223,6 +223,8 @@ function encodeCompositeFieldLiteral(value: unknown): string {
 
 /** How long a step waits for the page to settle into a state, as `until {statement} within ${SETTLES_WITHIN}`. */
 export const SETTLES_WITHIN = '"30s"';
+/** How long a step waits for a model's reply. A turn makes several requests of its model and calls steps between them, so it takes longer than the page takes to settle. */
+const REPLIES_WITHIN = '"120s"';
 
 export function createStepUI(wp: WebPlaywright) {
 	const { waitFor, click, setValue, selectionOption, press, type } = withAction(wp);
@@ -300,7 +302,7 @@ export function createStepUI(wp: WebPlaywright) {
 	 *  a completed response. It doesn't count replies, so a feature's questions can be reordered, added or removed. The busy state is
 	 *  read again and again, since a turn can act on the reader's page, which a single wait on the page would hold until it ended. */
 	const askReplied: TKirejiStep[] = [
-		settles(`not that ${readAtOnce.present(typedTerm(DOMAIN_PAGE_LOCATOR, `${SHU_TAG.ASK}[${SHU_ATTR.ARIA_BUSY}]`))}`),
+		`until not that ${readAtOnce.present(typedTerm(DOMAIN_PAGE_LOCATOR, `${SHU_TAG.ASK}[${SHU_ATTR.ARIA_BUSY}]`))} within ${REPLIES_WITHIN}`,
 		waitFor({ target: typedTerm(DOMAIN_PAGE_LOCATOR, `${lastChatMessage(`${SHU_TAG.CHAT_MESSAGE}:not([hidden])`)}:is(${CHAT_MESSAGE_MATCH.COMPLETED_REPLY})`) }),
 	];
 
