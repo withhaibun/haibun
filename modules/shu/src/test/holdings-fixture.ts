@@ -27,7 +27,7 @@ export const heldOf = (domain: string, persistedAs: string, ids: readonly string
 });
 
 /** Returns the holdings `held` states by category, each category with the count of what it holds, and what steps reach from there. */
-export function holdingsShown(held: Partial<Record<TCategory, THeldIn[]>>, reached: Partial<Pick<THoldings, "reachable" | "lacking">> = {}): THoldings {
+export function holdingsShown(held: Partial<Record<TCategory, THeldIn[]>>, reached: Partial<Pick<THoldings, "ready" | "reachable" | "lacking">> = {}): THoldings {
 	return HoldingsSchema.parse({
 		principal: null,
 		level: Access.public,
@@ -35,6 +35,7 @@ export function holdingsShown(held: Partial<Record<TCategory, THeldIn[]>>, reach
 			const domains = held[category] ?? [];
 			return { category, total: domains.reduce((sum, { total }) => sum + total, 0), saturated: domains.some(({ saturated }) => saturated), held: domains };
 		}),
+		ready: { total: 0, saturated: false, steps: [] },
 		reachable: { total: 0, saturated: false, domains: [] },
 		lacking: { total: 0, saturated: false, steps: [] },
 		...reached,

@@ -23,11 +23,12 @@ import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "@haibun/c
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordsPage } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { refusalSaid } from "@haibun/core/lib/transport/domains/rpc-wire.js";
-import { compositesOf, referencesOf, stepSignatures, suppliesOf, type THeldFact } from "../derivations/goals.js";
+import type { THeldFact } from "../derivations/goals.js";
+import { MOST_REACHED } from "../derivations/reachable.js";
 import type { TGoalScope } from "./goals.js";
 import { heldDerivations } from "./held-derivations.js";
 import { HeldReads, individualsOf, MOST_HELD, persistedKeyOf, type THeldPage } from "./held.js";
-import { reachedFrom } from "./reachable.js";
+import { forwardFrom, reachedFrom, readyFrom } from "./reachable.js";
 import { LogicStore } from "./reads.js";
 
 type TVertex = TRecordsPage["vertices"][number];
@@ -145,14 +146,10 @@ class Holder {
 			return { category: UNSETTLED, held: { domain, total: of.length, saturated, records: of.slice(0, MOST_HELD).map(({ record }) => record) } };
 		});
 		const every = [...authority, ...records, ...this.ofSteps(facts), ...unsettled];
-		const { steppers, registry } = this.scope.ctx;
-		const from = {
-			signatures: stepSignatures(steppers),
-			actions: this.scope.held,
-			composites: compositesOf(this.world.domains),
-			references: referencesOf(this.world.domains),
-			held: [...suppliesOf({ facts, records: individualsOf(pages) }, this.world.domains).keys()],
-		};
+		const { reasoner, ctx } = this.scope;
+		const from = forwardFrom(this.scope, { facts, records: individualsOf(pages) });
+		const derived = heldDerivations(ctx.registry);
+		const [ready, reached] = await Promise.all([readyFrom(reasoner, from, derived), reachedFrom(reasoner, from, derived)]);
 		const principal = writingPrincipal(this.world);
 		return {
 			principal: principal === undefined ? null : principal,
@@ -162,7 +159,8 @@ class Holder {
 				const held = every.flatMap((one) => (one.category === category ? [one.held] : []));
 				return { category, total: held.reduce((sum, { total }) => sum + total, 0), saturated: held.some((one) => one.saturated), held };
 			}),
-			...(await reachedFrom(this.scope.reasoner, from, heldDerivations(registry))),
+			ready: { total: ready.length, saturated: false, steps: ready.slice(0, MOST_REACHED) },
+			...reached,
 		};
 	}
 }

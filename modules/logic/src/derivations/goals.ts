@@ -161,14 +161,10 @@ export const compositeRanges = (domains: TDomains): TCompositeRanges =>
 		),
 	);
 
-/** The steps on offer: each step the caller may call that takes or returns a domain, ready where each domain it takes holds,
- *  is written by its caller, or isn't returned by a step. */
-export function forwardOf(signatures: readonly TStepSignature[], supplied: Iterable<string>, held: string | string[] | undefined): TForwardAffordance[] {
-	const asserted = new Set(supplied);
-	const produced = new Set(signatures.flatMap((one) => one.outputDomains));
-	return signatures
-		.filter((one) => mayCall(held, one) && one.inputDomains.length + one.outputDomains.length > 0)
-		.map((one) => ({ ...one, readyToRun: one.inputDomains.every((domain) => asserted.has(domain) || !produced.has(domain)) }));
+/** The steps on offer: each step the caller may call that takes or returns a domain, ready where it is among `ready`, which the closure of steps derives (`readyFrom`). */
+export function forwardOf(signatures: readonly TStepSignature[], ready: readonly Pick<TStepSignature, "method">[], held: string | string[] | undefined): TForwardAffordance[] {
+	const now = new Set(ready.map(({ method }) => method));
+	return signatures.filter((one) => mayCall(held, one) && one.inputDomains.length + one.outputDomains.length > 0).map((one) => ({ ...one, readyToRun: now.has(one.method) }));
 }
 
 type TFlat = { steps: TPlan["steps"]; bindings: TBinding[] };

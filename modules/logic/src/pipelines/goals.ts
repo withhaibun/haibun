@@ -46,6 +46,7 @@ import { derivedOf, heldDerivations, type THeldDerivations } from "./held-deriva
 import type { TGoalProof } from "../domains/logic.js";
 import type { TReasoner } from "../ports.js";
 import { HeldReads, type TFactsRead } from "./held.js";
+import { forwardFrom, readyFrom } from "./reachable.js";
 import { LogicStore } from "./reads.js";
 import { PLAN_FIELD, PLAN_LABEL, PlanRecordSchema, type TPlanRecord } from "../domains/plan.js";
 
@@ -216,8 +217,9 @@ async function snapshotOf(scope: TGoalScope, read: TFactsRead) {
 	const { steppers, world } = scope.ctx;
 	const { window } = read;
 	const held = await new HeldReads(world).by(read);
-	const supplied = [...suppliesOf(held, world.domains).keys()];
 	const signatures = stepSignatures(steppers);
+	const from = forwardFrom(scope, held);
+	const ready = await readyFrom(scope.reasoner, from, heldDerivations(scope.ctx.registry));
 	const goalsOf = (await resolutions(scope, goalDomains(signatures, world.domains), held)).map((resolution) => {
 		const domain = world.domains[resolution.goal];
 		const description = domain?.description ?? domain?.schema.description;
@@ -226,9 +228,9 @@ async function snapshotOf(scope: TGoalScope, read: TFactsRead) {
 		return { domain: resolution.goal, description, resolution };
 	});
 	return {
-		forward: forwardOf(signatures, supplied, scope.held),
+		forward: forwardOf(signatures, ready, scope.held),
 		goals: goalsOf,
-		satisfiedDomains: supplied.sort(),
+		satisfiedDomains: from.held.toSorted(),
 		satisfiedFacts: Object.fromEntries([...Map.groupBy(held.facts, (fact) => fact.domain)].map(([domain, facts]) => [domain, facts.map((fact) => fact.id)])),
 		composites: compositeRanges(world.domains),
 		[ACTUALITY_FIELD]: actualityFeatureOf(world.tag),

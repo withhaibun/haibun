@@ -42,7 +42,7 @@ Classes:
 | 12 | `haibun.pl:277-281` lint `none(produced …)` | the step declarations are complete | A (the build's declarations) | N3 scoped negation over the step-graph formula |
 | 13 | `haibun.pl:327-340` N3 export | `?scope log:notIncludes` | A | already scoped; the bridge to EYE exists |
 | 14 | `logic/src/pipelines/goals.ts:76` | a missing fact and plan is `refuted` | K | `unknown` |
-| 15 | `goals.ts:216`, `derivations/goals.ts:156` `forwardOf` | affordances over the facts read, the steps a caller may call | K over facts, O over steps | facts open; steps as ODRL containment |
+| 15 | `goals.ts:216`, `derivations/goals.ts:156` `forwardOf` | affordances over the facts read, the steps a caller may call, each ready where the closure of steps derives it at its first round | K over facts, O over steps | facts open; steps as ODRL containment |
 | 16 | `logic/src/pipelines/reads.ts:17-33` `readerOf` | `store.query` under the caller's authority is the whole graph | K | a read at a bound states the bound, so absence under a bound is `unknown`, as a refusal already is |
 | 17 | an application's read of records under a ceiling | at most the ceiling's count of records per read, taken as complete | K | a truncated read states the truncation, which makes the result `unknown` |
 | 18 | `core/src/lib/records/pipelines/ontology-records.ts:86` | an absent `inData` is `true` | K (a default) | state it on every term at derivation |

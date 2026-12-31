@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { CRITERION_CLASS, DOMAIN_UNIFICATION, FACET_HOLDS, GOAL_HOLDS, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
-import { LackingSchema, REACHABLE, ReachableSchema, type THoldings } from "@haibun/core/lib/domains/holdings.js";
+import { LACK, LackingSchema, REACHABLE, ReachableSchema, type THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { BUILT_IN_SCENE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
@@ -280,21 +280,18 @@ describe("shu-unification", () => {
 	});
 
 	describe("in its forward direction", () => {
-		const reached = (domain: string, round: number) => ({
-			domain,
-			label: REACHABLE,
-			round,
-			by: [{ method: stepMethodName("Acts", `make${domain}`), stepperName: "Acts", stepName: `make${domain}`, from: ["held"], supplies: [] }],
-		});
+		const made = (domain: string, from: string) => ({ method: stepMethodName("Acts", `make${domain}`), stepperName: "Acts", stepName: `make${domain}`, from: [from], lacks: [] });
+		/** A domain that a step makes from what is held, or in two rounds from the domain `near`. */
+		const reached = (domain: string, round: 1 | 2) => {
+			const by = [made(domain, round === 1 ? "held" : "near")];
+			return { domain, label: REACHABLE, round, by, path: round === 1 ? by : [made("near", "held"), ...by] };
+		};
+		const GRANT = { method: stepMethodName("Acts", "grant"), stepperName: "Acts", stepName: "grant", from: ["held"], lacks: [{ kind: LACK.action, action: "Acts:grant" }] };
 		const REACHED = holdingsShown(
 			{},
 			{
 				reachable: ReachableSchema.parse({ total: 2, saturated: false, domains: [reached("near", 1), reached("far", 2)] }),
-				lacking: LackingSchema.parse({
-					total: 1,
-					saturated: false,
-					steps: [{ method: stepMethodName("Acts", "grant"), stepperName: "Acts", stepName: "grant", requires: "Acts:grant", round: 1, domains: ["barred"] }],
-				}),
+				lacking: LackingSchema.parse({ total: 1, saturated: false, steps: [{ ...GRANT, round: 1, domains: ["barred"], path: [GRANT] }] }),
 			},
 		);
 		const GOALS_SHOWN = { goals: ["held", "near", "far", "barred", "apart"].map(unknownGoal) };
@@ -324,8 +321,8 @@ describe("shu-unification", () => {
 			expect(headOf(sectionOf(panel, FORWARD.lacking))).toBe("One action away held, action ⊢ domain (1): 1 unknown");
 			expect([...(panel.shadowRoot?.querySelectorAll(".stated-entry a") ?? [])].map((link) => link.textContent.trim())).toEqual(["near", "far", "barred"]);
 			expect(rowOf(panel, "near")?.querySelector("a")?.getAttribute("href"), "a row opens the column it opens in the other direction").toBe(entry?.getAttribute("href"));
-			expect(rowOf(panel, "far")?.textContent).toContain("reachable in 2 steps: makefar returns it from held");
-			expect(rowOf(panel, "barred")?.textContent).toContain("grant returns it, and requires Acts:grant");
+			expect(rowOf(panel, "far")?.textContent).toContain("reachable in 2 steps: makenear, then makefar returns it from near");
+			expect(rowOf(panel, "barred")?.textContent).toContain("grant returns it from held, and requires Acts:grant");
 			expect(sectionOf(panel, "goal"), "one direction shows at a time").toBeNull();
 			directionOf(panel, CHAINING.backward)?.click();
 			await vi.waitFor(() => expect(sectionOf(panel, "goal")).not.toBeNull());
@@ -344,7 +341,7 @@ describe("shu-unification", () => {
 			arriveAt(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }));
 			const { panel } = await forwardPanel(later);
 			await vi.waitFor(() => expect(headOf(sectionOf(panel, FORWARD.reachable))).toBe("Reachable held ⊢ domain (2): 2 unknown"));
-			expect(rowOf(panel, "later")?.textContent).toContain("reachable in 2 steps: makelater returns it from held");
+			expect(rowOf(panel, "later")?.textContent).toContain("reachable in 2 steps: makenear, then makelater returns it from near");
 			expect(rowOf(panel, "near"), "the goals both reads name are listed beside it").not.toBeNull();
 		});
 

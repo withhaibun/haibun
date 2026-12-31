@@ -10,7 +10,7 @@ import { AStepper, declareSteps, type IHasCycles, type TFeatureStep } from "@hai
 import { EVERY_ACTION, requestsRead } from "@haibun/core/lib/domains/actions.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { HOLDING, HOLDINGS_IN_ORDER, UNSETTLED, type THolding } from "@haibun/core/lib/domains/holding.js";
-import { DOMAIN_HOLDINGS, REACHABLE, type THoldings } from "@haibun/core/lib/domains/holdings.js";
+import { DOMAIN_HOLDINGS, LACK, REACHABLE, type THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { SOFTWARE_AGENT_KIND } from "@haibun/core/lib/domains/principal-record.js";
 import { DOMAIN_UNIFICATION, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -257,8 +257,13 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		const [read] = await shown("show holdings");
 		for (const domain of Object.values(FROM)) {
 			const at = (one: string) => read?.reachable.domains.find((reached) => reached.domain === one);
-			expect(at(doorOf(domain)), domain).toMatchObject({ label: REACHABLE, round: 1, by: [{ from: [domain], supplies: [] }] });
-			expect(at(roomOf(domain)), domain).toMatchObject({ label: REACHABLE, round: 2, by: [{ from: [doorOf(domain)], supplies: [] }] });
+			expect(at(doorOf(domain)), domain).toMatchObject({ label: REACHABLE, round: 1, by: [{ from: [domain], lacks: [] }] });
+			expect(at(roomOf(domain)), domain).toMatchObject({
+				label: REACHABLE,
+				round: 2,
+				by: [{ from: [doorOf(domain)], lacks: [] }],
+				path: [{ from: [domain] }, { from: [doorOf(domain)] }],
+			});
 		}
 	});
 
@@ -277,7 +282,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		expect([town, guest, stranger].map(badges)).toEqual([['"id":"b1"'], ['"id":"b2"'], []]);
 		const [reached] = await shown(`what "${STRANGER}" holds`);
 		const door = reached?.reachable.domains.find(({ domain }) => domain === doorOf(FROM.credential));
-		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], supplies: [FROM.credential] })]);
+		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], lacks: [{ kind: LACK.domain, domain: FROM.credential }] })]);
 	});
 
 	it("holds no record that ended: it is listed as unsettled with why, and nothing is planned or reached from it", async () => {
@@ -293,7 +298,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		expect([...new Set(JSON.stringify(planned?.goals).match(/"id":"b\d"/g))]).toEqual(['"id":"b1"']);
 		const [alone] = await productsOf<THoldings>(["keep two badges that ended"], ["show holdings"]);
 		const door = alone?.reachable.domains.find(({ domain }) => domain === doorOf(FROM.credential));
-		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], supplies: [FROM.credential] })]);
+		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], lacks: [{ kind: LACK.domain, domain: FROM.credential }] })]);
 	});
 
 	it("states a record stale to a caller that reads the record now, whatever level its invalidation was written at", async () => {
@@ -332,7 +337,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		expect(category(read, HOLDING.credential)).toEqual({ category: HOLDING.credential, total: 0, saturated: false, held: [] });
 		expect(recordsOf(own, HOLDING.credential)).toEqual([`${LABEL.badge}:b1`]);
 		const door = read?.reachable.domains.find(({ domain }) => domain === doorOf(FROM.credential));
-		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], supplies: [FROM.credential] })]);
+		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], lacks: [{ kind: LACK.domain, domain: FROM.credential }] })]);
 	});
 
 	it("tells a public caller nothing of a private record in a goal's plan, which states the record it starts from to its reader", async () => {

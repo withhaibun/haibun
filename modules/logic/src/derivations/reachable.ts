@@ -1,12 +1,13 @@
 /**
  * What a caller reaches from the domains it holds: the producer rules a goal's proof reads backward, read forward by `src/rules/reachable.n3`. The derivation states the steps, the
- * domains and the rounds as the engine's terms, and reads the closure back as each reached domain with the steps that reach it, and each step that leads on but for one action.
+ * domains and the rounds as the engine's terms, and reads the closure back as each step that is ready to call, each reached domain with the path of steps that reaches it, and each
+ * step that leads on but for one action.
  */
 import type { NamedNode, Quad, Term } from "@rdfjs/types";
 import { DataFactory } from "n3";
 import { lackedActions } from "@haibun/core/lib/domains/actions.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
-import { REACHABLE, type TLacking, type TReachable } from "@haibun/core/lib/domains/holdings.js";
+import { LACK, REACHABLE, type TLack, type TLacking, type TPathStep, type TReachable } from "@haibun/core/lib/domains/holdings.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { RDF } from "@haibun/core/lib/domains/vocabularies.js";
 import { DIFFERENT_BUILDS } from "../domains/logic.js";
@@ -27,6 +28,7 @@ const T = {
 	lacks: h("lacks"),
 	returns: h("returns"),
 	reaches: h("reaches"),
+	readyAt: h("readyAt"),
 	lacking: h("lacking"),
 };
 
@@ -54,12 +56,12 @@ const roundOf = (term: Term, rounds: number): number => {
 	return round;
 };
 
-/** Returns the closure's facts as N3: the rounds in order, each step with what it takes and returns and whether its caller may call it or lacks one action, each domain a step
+/** Returns the closure's facts as N3: the rounds in order, each step that takes or returns a domain with those domains and whether its caller may call it or lacks one action, each domain a step
  *  returns and each domain held. A step that lacks more than one action isn't stated, since one request doesn't lead on by it. */
 export function reachableFacts({ signatures, actions, held, rounds }: TReachFrom): string {
 	const steps = signatures.flatMap((step): TN3Pattern[] => {
 		const [lacked, ...others] = lackedActions(actions, step);
-		if (others.length > 0 || step.outputDomains.length === 0) return [];
+		if (others.length > 0 || step.inputDomains.length + step.outputDomains.length === 0) return [];
 		const iri = stepIri(step.method);
 		return [
 			pattern(iri, T.takes, { list: step.inputDomains.map(domainIri) }),
@@ -79,17 +81,22 @@ export function reachableFacts({ signatures, actions, held, rounds }: TReachFrom
 		.join("\n");
 }
 
+/** A step that reaches a domain, at the round it first does. */
+type TReaching = { readonly step: TStepSignature; readonly domain: string; readonly round: number };
+
 /** What a closure derived, for the steps and the domains it read. */
 class Closure {
 	private readonly byMethod: ReadonlyMap<string, TStepSignature>;
 	private readonly rounds: ReadonlyMap<string, number>;
-	private readonly reaching: readonly { step: TStepSignature; domain: string; round: number }[];
+	private readonly reaching: readonly TReaching[];
+	private readonly byDomain: ReadonlyMap<string, readonly TReaching[]>;
 	constructor(
 		private readonly quads: readonly Quad[],
 		private readonly from: TReachFrom,
 	) {
 		this.byMethod = new Map(from.signatures.map((step) => [step.method, step]));
 		this.reaching = this.stated(T.reaches, 2).map(({ step, items: [domain, round] }) => ({ step, domain: domainOf(domain as Term), round: roundOf(round as Term, from.rounds) }));
+		this.byDomain = Map.groupBy(this.reaching, ({ domain }) => domain);
 		this.rounds = new Map([...from.held.map((domain): [string, number] => [domain, 0]), ...this.reaching.map(({ domain, round }): [string, number] => [domain, round])]);
 	}
 
@@ -122,20 +129,48 @@ class Closure {
 		return this.reaching.some(({ round }) => round === this.from.rounds);
 	}
 
+	/** A step called at `round`, with what it takes from what is held or reached before it and what it lacks. */
+	private called({ method, stepperName, stepName, inputDomains, ...step }: TStepSignature, round: number): TPathStep {
+		const read = inputDomains.map((input) => ({ input, sources: this.sources(input, round) }));
+		const from = [...new Set(read.flatMap(({ sources }) => sources ?? []))].map((source) => DomainKeySchema.parse(source));
+		const actions = lackedActions(this.from.actions, step).map((action): TLack => ({ kind: LACK.action, action }));
+		const supplied = read.flatMap(({ input, sources }): TLack[] => (sources === undefined ? [{ kind: LACK.domain, domain: input }] : []));
+		return { method, stepperName, stepName, from, lacks: [...actions, ...supplied] };
+	}
+
+	/** The path that ends with `last`: before each step, the first of those that reach each domain it takes, once each. */
+	private pathTo(last: TPathStep): TPathStep[] {
+		const before = new Map<string, TPathStep>();
+		const lead = ({ from }: TPathStep): void => {
+			for (const domain of from) {
+				const [reached] = this.byDomain.get(domain) ?? [];
+				if (reached === undefined || before.has(reached.step.method)) continue;
+				const step = this.called(reached.step, reached.round);
+				lead(step);
+				before.set(step.method, step);
+			}
+		};
+		lead(last);
+		return [...before.values(), last];
+	}
+
+	/** The steps the caller may call now, those that take a domain held first. */
+	ready(): TPathStep[] {
+		const steps = this.quads
+			.filter(({ predicate }) => predicate.equals(T.readyAt))
+			.map(({ subject }) => this.called(valueAt(this.byMethod, stepOf(subject), "the steps of the closure"), 1));
+		return steps.sort((one, other) => Number(other.from.length > 0) - Number(one.from.length > 0) || one.method.localeCompare(other.method));
+	}
+
 	/** The domains reached, the nearest first, each with the steps that reach it at its round. A reference stands for a record of a domain that is reached with it (`goalDomains`). */
 	reachable(): TReachable {
 		const reaching = this.reaching.filter(({ domain }) => this.from.references[domain] === undefined);
 		const domains = [...Map.groupBy(reaching, ({ domain }) => domain)].map(([domain, steps]) => {
 			const { round } = itemAt(steps, 0);
-			const by = steps.map(({ step: { method, stepperName, stepName, inputDomains } }) => {
-				const read = inputDomains.map((input) => ({ input, sources: this.sources(input, round) }));
-				const from = [...new Set(read.flatMap(({ sources }) => sources ?? []))].map((source) => DomainKeySchema.parse(source));
-				return { method, stepperName, stepName, from, supplies: read.flatMap(({ input, sources }) => (sources === undefined ? [input] : [])) };
-			});
-			return { domain: DomainKeySchema.parse(domain), label: REACHABLE, round, by } as const;
+			return { domain: DomainKeySchema.parse(domain), label: REACHABLE, round, by: steps.map(({ step }) => this.called(step, round)) } as const;
 		});
 		const nearest = domains.sort((one, other) => one.round - other.round || one.domain.localeCompare(other.domain));
-		const listed = nearest.slice(0, MOST_REACHED);
+		const listed = nearest.slice(0, MOST_REACHED).map((reached) => ({ ...reached, path: this.pathTo(itemAt(reached.by, 0)) }));
 		return { total: domains.length, saturated: false, domains: listed };
 	}
 
@@ -144,17 +179,23 @@ class Closure {
 		const stated = this.stated(T.lacking, 2)
 			.map(({ step, items: [domain, round] }) => ({ step, domain: DomainKeySchema.parse(domainOf(domain as Term)), round: roundOf(round as Term, this.from.rounds) }))
 			.filter(({ domain }) => this.from.references[domain] === undefined);
-		const steps = [...Map.groupBy(stated, ({ step }) => step)].map(([{ method, stepperName, stepName, ...step }, led]) => {
+		const steps = [...Map.groupBy(stated, ({ step }) => step)].map(([step, led]) => {
 			const round = Math.min(...led.map((one) => one.round));
-			return { method, stepperName, stepName, requires: itemAt(lackedActions(this.from.actions, step), 0), round, domains: [...new Set(led.map(({ domain }) => domain))] };
+			return { called: this.called(step, round), round, domains: [...new Set(led.map(({ domain }) => domain))] };
 		});
-		const nearest = steps.sort((one, other) => one.round - other.round || one.method.localeCompare(other.method));
-		return { total: steps.length, saturated: false, steps: nearest.slice(0, MOST_REACHED) };
+		const nearest = steps.sort((one, other) => one.round - other.round || one.called.method.localeCompare(other.called.method));
+		return { total: steps.length, saturated: false, steps: nearest.slice(0, MOST_REACHED).map(({ called, ...led }) => ({ ...called, ...led, path: this.pathTo(called) })) };
 	}
 }
 
+/** What a closure derives: each domain that steps reach, and each step that leads on but for one action. */
+export type TReached = { readonly reachable: TReachable; readonly lacking: TLacking };
+
+/** Returns the steps the caller may call now, as the closure's first round `quads` derived them of `from`. */
+export const readyOf = (quads: readonly Quad[], from: TReachFrom): TPathStep[] => new Closure(quads, from).ready();
+
 /** Returns what the closure `quads` derived of `from`, or undefined where its last round reaches a domain, so more rounds can reach others. */
-export function reachedOf(quads: readonly Quad[], from: TReachFrom): { reachable: TReachable; lacking: TLacking } | undefined {
+export function reachedOf(quads: readonly Quad[], from: TReachFrom): TReached | undefined {
 	const closure = new Closure(quads, from);
 	if (closure.leadsPast) return undefined;
 	return { reachable: closure.reachable(), lacking: closure.lacking() };

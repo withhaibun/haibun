@@ -5,9 +5,10 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
-import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
+import { DomainKeySchema, mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
-import { REACHABLE } from "@haibun/core/lib/domains/holdings.js";
+import { LACK, REACHABLE, type TLack } from "@haibun/core/lib/domains/holdings.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
@@ -16,7 +17,7 @@ import { compositesOf, goalFactsOf, referencesOf, stepSignatures } from "../deri
 import { FIRST_ROUNDS, MOST_REACHED } from "../derivations/reachable.js";
 import { reasoner } from "../root.js";
 import { goalProofs } from "./goals.js";
-import { reachedFrom } from "./reachable.js";
+import { reachedFrom, readyFrom } from "./reachable.js";
 
 const action = async () => OK;
 const value = (selector: string) => declareDomain({ selectors: [selector], schema: z.object({ id: z.string() }), description: selector });
@@ -73,26 +74,31 @@ const from = (stepper: AStepper, held: readonly string[], actions: string | stri
 const shop = new ShopStepper();
 const ALL_BUT_REFUND = Object.keys(shop.steps).flatMap((name) => (name === "refund" ? [] : [`ShopStepper:${name}`]));
 
+/** A step of the shop on a path, with the domains it takes from what is held or reached and what it lacks. */
+const called = (stepName: string, taken: string[], lacks: TLack[] = []) => ({ method: `ShopStepper-${stepName}`, stepperName: "ShopStepper", stepName, from: taken, lacks });
+const lacksDomain = (domain: string): TLack => ({ kind: LACK.domain, domain: DomainKeySchema.parse(domain) });
+
 describe("what a caller reaches from the domains it holds", { timeout: 60_000 }, () => {
-	it("states each domain at its first round, with the steps that reach it and what each takes and leaves its caller to supply", async () => {
+	it("states each domain at its first round, with the path of steps that reaches it and what each step on it takes and lacks", async () => {
 		const { reachable } = await reachedFrom(reasoner(), from(shop, ["cart"]));
-		const by = (stepName: string, taken: string[], supplies: string[]) => ({ method: `ShopStepper-${stepName}`, stepperName: "ShopStepper", stepName, from: taken, supplies });
+		const [order, ship, pay] = [called("order", ["cart"]), called("ship", [], [lacksDomain("shipment")]), called("pay", ["order"], [lacksDomain("card")])];
+		const [refund, audit] = [called("refund", ["receipt"]), called("audit", ["refund"])];
 		expect(reachable).toEqual({
 			total: 5,
 			saturated: false,
 			domains: [
-				{ domain: "order", label: REACHABLE, round: 1, by: [by("order", ["cart"], [])] },
-				{ domain: "delivery", label: REACHABLE, round: 1, by: [by("ship", [], ["shipment"])] },
-				{ domain: "receipt", label: REACHABLE, round: 2, by: [by("pay", ["order"], ["card"])] },
-				{ domain: "refund", label: REACHABLE, round: 3, by: [by("refund", ["receipt"], [])] },
-				{ domain: "audit", label: REACHABLE, round: 4, by: [by("audit", ["refund"], [])] },
+				{ domain: "order", label: REACHABLE, round: 1, by: [order], path: [order] },
+				{ domain: "delivery", label: REACHABLE, round: 1, by: [ship], path: [ship] },
+				{ domain: "receipt", label: REACHABLE, round: 2, by: [pay], path: [order, pay] },
+				{ domain: "refund", label: REACHABLE, round: 3, by: [refund], path: [order, pay, refund] },
+				{ domain: "audit", label: REACHABLE, round: 4, by: [audit], path: [order, pay, refund, audit] },
 			].sort((one, other) => one.round - other.round || one.domain.localeCompare(other.domain)),
 		});
 	});
 
 	it("takes a composite's fields from what is held where each required one is", async () => {
 		const { reachable } = await reachedFrom(reasoner(), from(shop, ["order"]));
-		expect(reachable.domains.find(({ domain }) => domain === "delivery")?.by).toEqual([expect.objectContaining({ from: ["order"], supplies: [] })]);
+		expect(reachable.domains.find(({ domain }) => domain === "delivery")?.by).toEqual([expect.objectContaining({ from: ["order"], lacks: [] })]);
 	});
 
 	it("ends on a cycle of contracts, which reaches neither of its domains", async () => {
@@ -103,11 +109,21 @@ describe("what a caller reaches from the domains it holds", { timeout: 60_000 },
 	it("states a step that leads on but for one action, and doesn't follow what it returns", async () => {
 		const { reachable, lacking } = await reachedFrom(reasoner(), from(shop, ["cart"], ALL_BUT_REFUND));
 		expect(reachable.domains.map(({ domain }) => domain)).toEqual(expect.not.arrayContaining(["refund", "audit"]));
+		const refund = called("refund", ["receipt"], [{ kind: LACK.action, action: ActionSchema.parse("ShopStepper:refund") }]);
 		expect(lacking).toEqual({
 			total: 1,
 			saturated: false,
-			steps: [{ method: "ShopStepper-refund", stepperName: "ShopStepper", stepName: "refund", requires: "ShopStepper:refund", round: 3, domains: ["refund"] }],
+			steps: [{ ...refund, round: 3, domains: ["refund"], path: [called("order", ["cart"]), called("pay", ["order"], [lacksDomain("card")]), refund] }],
 		});
+	});
+
+	it("states as callable now each step it may call whose domains are held or supplied by its caller, also where it reaches nothing further", async () => {
+		const ready = async (held: string[], actions?: string[]) => (await readyFrom(reasoner(), from(shop, held, actions))).map(({ method }) => method);
+		expect((await ready(["cart"])).sort()).toEqual(["ShopStepper-order", "ShopStepper-ship"]);
+		expect((await ready(["cart", "order", "receipt"])).sort(), "a step whose product is held is callable again").toEqual(
+			expect.arrayContaining(["ShopStepper-order", "ShopStepper-pay"]),
+		);
+		expect(await ready(["receipt"], ALL_BUT_REFUND)).not.toContain("ShopStepper-refund");
 	});
 
 	it("follows a row of steps to its end, however long it is", async () => {

@@ -1,6 +1,6 @@
 /** The forward direction's sections: why a domain is listed in one, in a sentence, and what a section states where the read lists the nearest alone. */
 import { describe, expect, it } from "vitest";
-import { LackingSchema, REACHABLE, ReachableSchema } from "@haibun/core/lib/domains/holdings.js";
+import { LACK, LackingSchema, REACHABLE, ReachableSchema } from "@haibun/core/lib/domains/holdings.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -10,14 +10,23 @@ import { offeredSteps, unknownGoal } from "../../test/unification-fixture.js";
 import { forwardSectionsOf, reachableSaid } from "./forward-sections.js";
 import { entriesOf, FORWARD, goalDeclared, type TEntrySources } from "./unification-entries.js";
 
-const step = (stepName: string, from: string[] = [], supplies: string[] = []) => ({ method: stepMethodName("Acts", stepName), stepperName: "Acts", stepName, from, supplies });
-const reachable = (total: number, domains: { domain: string; round: number; by: ReturnType<typeof step>[] }[]) =>
-	ReachableSchema.parse({ total, saturated: false, domains: domains.map((reached) => ({ ...reached, label: REACHABLE })) });
+const step = (stepName: string, from: string[] = [], supplies: string[] = []) => ({
+	method: stepMethodName("Acts", stepName),
+	stepperName: "Acts",
+	stepName,
+	from,
+	lacks: supplies.map((domain) => ({ kind: LACK.domain, domain })),
+});
+const reachable = (total: number, domains: { domain: string; round: number; by: ReturnType<typeof step>[]; path?: ReturnType<typeof step>[] }[]) =>
+	ReachableSchema.parse({ total, saturated: false, domains: domains.map((reached) => ({ path: reached.by.slice(0, 1), ...reached, label: REACHABLE })) });
 const lacking = (steps: { stepName: string; requires: string; domains: string[] }[], total = steps.length) =>
 	LackingSchema.parse({
 		total,
 		saturated: false,
-		steps: steps.map(({ stepName, ...stated }) => ({ method: stepMethodName("Acts", stepName), stepperName: "Acts", stepName, round: 1, ...stated })),
+		steps: steps.map(({ stepName, requires, domains }) => {
+			const last = { ...step(stepName), lacks: [{ kind: LACK.action, action: requires }] };
+			return { ...last, round: 1, domains, path: [last] };
+		}),
 	});
 const asDomain = (domain: string): string => domain;
 const sources: TEntrySources = { typeOf: asDomain, declaredOf: () => undefined, steps: [] };
@@ -29,11 +38,16 @@ describe("why a domain is reachable", () => {
 		["a step that takes nothing", { round: 1, by: [step("write")] }, "reachable in 1 step: write returns it"],
 		[
 			"what a step takes, and what its caller supplies",
-			{ round: 2, by: [step("post", ["letter", "stamp"], ["address"])] },
-			"reachable in 2 steps: post returns it from letter and stamp, once you supply address",
+			{ round: 1, by: [step("post", ["letter", "stamp"], ["address"])] },
+			"reachable in 1 step: post returns it from letter and stamp, once you supply address",
 		],
-		["one other step that returns it", { round: 1, by: [step("write"), step("print")] }, "reachable in 1 step: write returns it. 1 other step does too"],
-		["the count of the other steps", { round: 1, by: [step("write"), step("print"), step("copy")] }, "reachable in 1 step: write returns it. 2 other steps do too"],
+		[
+			"each step of the path, and what its caller supplies along it once",
+			{ round: 2, by: [step("post", ["letter"], ["address"])], path: [step("write", ["paper"], ["words", "address"]), step("post", ["letter"], ["address"])] },
+			"reachable in 2 steps: write, then post returns it from letter, once you supply words and address",
+		],
+		["one other step that returns it", { round: 1, by: [step("write"), step("print")] }, "reachable in 1 step: write returns it. 1 other step returns it too"],
+		["the count of the other steps", { round: 1, by: [step("write"), step("print"), step("copy")] }, "reachable in 1 step: write returns it. 2 other steps return it too"],
 	])("states %s", (_what, stated, said) => {
 		expect(reachableSaid(itemAt(reachable(1, [{ domain: "report", ...stated }]).domains, 0), asDomain)).toBe(said);
 	});
