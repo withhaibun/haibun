@@ -321,8 +321,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			return started ? Object.keys(JsonObjectTextSchema.parse(data)) : [];
 		};
 		const { fields } = this;
-		const stepOf = (method: string): TFormStep | undefined => {
-			const named = findStep(method);
+		const stepNamed = (method: unknown): TFormStep | undefined => {
+			const named = typeof method === "string" ? findStep(method) : undefined;
 			return named === undefined ? undefined : { ...named, inputSchema: named.inputSchema as TInputSchema };
 		};
 		/** What the form states of the arguments at `path`: the type a fixed argument or an input of them names, and no data they start with. */
@@ -333,10 +333,16 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			},
 			fieldsOf: () => [],
 			fields,
-			stepOf,
+			stepOf: (param) => stepNamed(this.#fixedAt(path)[param]),
 			below: (param) => below(pathBelow(path, param)),
 		});
-		return formSchemaOf({ ...desc, inputSchema: desc.inputSchema as TInputSchema }, catalog().concerns, { typeOf, fieldsOf, fields, stepOf, below });
+		return formSchemaOf({ ...desc, inputSchema: desc.inputSchema as TInputSchema }, catalog().concerns, {
+			typeOf,
+			fieldsOf,
+			fields,
+			stepOf: (param) => stepNamed(fixed[param]),
+			below,
+		});
 	}
 
 	/** The fixed parameters of the object at `path`: those the form shows and doesn't ask for. */
@@ -552,7 +558,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const fixed = this.#fixed;
 		const phrase = this.#phrases(desc).get(paramName);
 		if (phrase !== undefined) return html`${this.#sentence(phrase, (name) => this.#named(name, this.#textInput(`${paramName}.${name}`, `${paramName}-${name}`, name, "text")))}`;
-		// The arguments of another step are partly fixed: the form shows those and asks for the rest.
+		// The arguments of a step that a link names are partly fixed: the form shows those and asks for the rest.
 		if (paramName in fixed && desc.stepArgs?.[paramName] === undefined) return this.#fixedTpl(fixed[paramName]);
 		const previewed = this.#previewOf(desc, paramName) === undefined ? undefined : this.#onPreviewed(paramName);
 		return html`${this.#named(paramName, this.#inputFor(paramName, properties[paramName], paramName, previewed))}${this.#previewTpl(desc, paramName)}`;

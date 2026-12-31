@@ -79,12 +79,12 @@ function recordDataProperty(
 }
 
 /** What a form's schema reads of the values the form holds: the type a parameter states, undefined before a person states it, the fields of the data a
- *  parameter starts with, the fields the call can state, where they are listed, the step a method names, and what the form states of the arguments a parameter gives that step. */
+ *  parameter starts with, the fields the call can state, where they are listed, the step that a parameter names, where a link states it, and what the form states of the arguments a parameter gives that step. */
 export type TFormStated = {
 	readonly typeOf: (param: string) => string | undefined;
 	readonly fieldsOf: (param: string) => readonly string[];
 	readonly fields?: readonly string[] | undefined;
-	readonly stepOf: (method: string) => TFormStep | undefined;
+	readonly stepOf: (param: string) => TFormStep | undefined;
 	readonly below: (param: string) => TFormStated;
 };
 
@@ -106,9 +106,8 @@ export function formSchemaOf(
 		const domain = paramDomains[param];
 		const [data, id] = [recordData[param], recordIds[param]].map((typeParam) => (typeParam === undefined ? undefined : typeOf(typeParam)));
 		if (data !== undefined) return recordDataProperty(concernOf(data), declared, fieldsOf(param), Object.values(recordIds).includes(recordData[param] ?? ""), fields);
-		// A parameter that takes another step's arguments has the inputs of that step's own form, once the step is stated.
-		const named = stepArgs[param] === undefined ? undefined : typeOf(stepArgs[param]);
-		const step = named === undefined ? undefined : stated.stepOf(named);
+		// A parameter that takes the arguments of a step that a link states has the inputs of that step's own form. The arguments a person or a statement gives a step are entered whole.
+		const step = stepArgs[param] === undefined ? undefined : stated.stepOf(stepArgs[param]);
 		if (step !== undefined) return { type: "object", ...formSchemaOf(step, catalog, stated.below(param)) };
 		if (id !== undefined) return namingRecords(prop, [concernOf(id).label]);
 		if (domain === undefined) return prop;

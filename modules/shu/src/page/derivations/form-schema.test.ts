@@ -102,7 +102,7 @@ describe("formSchemaOf", () => {
 		expect(asked(["author", "object"])).toEqual(["author", "object"]);
 	});
 
-	it("asks for the arguments of the step that a parameter names, as that step's own form does, once the step is stated", () => {
+	it("asks for the arguments of the step that a parameter names, as that step's own form does, where a link states the step", () => {
 		const edit = {
 			inputSchema: { properties: { type: { type: "string" }, id: { type: "string" }, data: { type: "string" } }, required: ["data"] },
 			paramDomains: { type: DOMAIN_PERSISTED_TYPE },
@@ -112,8 +112,7 @@ describe("formSchemaOf", () => {
 		const argsOf = (step?: string) =>
 			formSchemaOf(propose, CATALOG, {
 				...NOTHING_STATED,
-				typeOf: () => step,
-				stepOf: () => ({ ...edit, recordData: { data: "type" }, recordIds: { id: "type" } }),
+				stepOf: (param) => (param === "step" && step !== undefined ? { ...edit, recordData: { data: "type" }, recordIds: { id: "type" } } : undefined),
 				below: () => ({ ...NOTHING_STATED, typeOf, fields: ["author"] }),
 			}).properties?.args;
 		expect(argsOf()).toEqual({ type: "object" });

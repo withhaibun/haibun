@@ -148,7 +148,7 @@ export function provesDelegation(held: readonly string[], withoutDelegation: rea
 /**
  * The capabilities on which a verified proof rests. `capabilities` lists the capabilities of its chain from the root
  * down. `expires` is the earliest expiry among them. `delegation` names the record of the delegation the proof presents,
- * the last of its chain, by the type the deployment records it as and its id. `holder` is the kind of agent that holds the chain,
+ * the last of its chain, by the type the deployment records it as and its id, and `invocationTarget` the target that delegation states. `holder` is the kind of agent that holds the chain,
  * as `chainHolder` reads it from its delegations: a person's states the person, the did:key of the passkey, the record of the assertion
  * that proved it, and `perCall`, whether the request carried an assertion of its own whose challenge binds the whole signed request, which a
  * quorum attestation and a change request's grant require; a software agent's states why a person its chain states isn't proven now, where it states one. `controllers` lists
@@ -162,6 +162,7 @@ export const RestsOnChainSchema = z.object({
 	controllers: z.array(z.string()),
 	delegators: z.array(DelegatorSchema),
 	expires: z.string().optional(),
+	invocationTarget: z.string().optional(),
 	delegation: z.object({ label: z.string(), id: z.string() }),
 });
 export const RestsOnSchema = z.discriminatedUnion("holder", [
@@ -196,13 +197,13 @@ export type TDelegatedBy = true | { readonly delegatingStep: string; readonly co
 /**
  * Verifies whether evidence supports what it claims, and returns what it supports. A request's verdict lists every action
  * the presented delegation allows, and the action the request invokes among them. `delegationsTo` returns what this
- * deployment delegated to a key and hasn't revoked. The framework calls it only for the key a call proved it holds. A
+ * deployment delegated to a key and hasn't revoked, apart from the delegations that `beside` names, which the caller already read. The framework calls it only for the key a call proved it holds. A
  * consumer registers one verifier for the specification its deployment uses. The framework doesn't hold a signing key
  * and doesn't read a proof.
  */
 export interface IAuthorityVerifier {
 	verify(evidence: TAuthorityEvidence): Promise<TVerdict>;
-	delegationsTo(controller: string): Promise<TDelegations>;
+	delegationsTo(controller: string, beside?: readonly string[]): Promise<TDelegations>;
 	/** Records a delegation, so the key it names can read it and a delegator above it can revoke it. It records a delegation
 	 *  that `by` signed from a delegation `by` holds here, or any delegation that verifies for the root. */
 	record(document: Record<string, unknown>, by: TActingFor): Promise<TAuthorityAct>;
@@ -280,7 +281,7 @@ export interface IAuthority {
 	signers(): readonly string[];
 	/** Returns the registered verifier's delegations to a key. It reads them as the instance, and returns empty delegations
 	 *  where a verifier isn't registered. */
-	delegationsTo(controller: string): Promise<TDelegations>;
+	delegationsTo(controller: string, beside?: readonly string[]): Promise<TDelegations>;
 	signRequest: TInvokerSign;
 	/** Returns whether a verifier is registered, so a boundary that reads a request determines whether to verify it. */
 	hasVerifier(): boolean;

@@ -746,6 +746,9 @@ export const documentActions = <C extends object>(
 /** Whether `delegation` states an expiry later than `now`. */
 export const isUnexpired = ({ expires }: TDelegation, now: number): boolean => typeof expires === "string" && Date.parse(expires) > now;
 
+/** Whether `target` is at or under `over`, the target a delegation states, as zcap-LD attenuates a target by its path. */
+export const reachesTarget = (over: string | undefined, target: string): boolean => !!over && (target === over || target.startsWith(over.endsWith("/") ? over : `${over}/`));
+
 /**
  * Returns the action a holder invokes under `delegation` for a call that requires `required` at `target`. The delegation
  * allows the call where its held actions allow `required`, `target` is at or under its `invocationTarget`, and its expiry is later
@@ -755,7 +758,7 @@ export const isUnexpired = ({ expires }: TDelegation, now: number): boolean => t
  */
 export function actionUnder(delegation: TDelegation, required: string, target: string, now: number): string | undefined {
 	const over = typeof delegation.invocationTarget === "string" ? delegation.invocationTarget : undefined;
-	if (!over || !(target === over || target.startsWith(over.endsWith("/") ? over : `${over}/`)) || !isUnexpired(delegation, now)) return undefined;
+	if (!reachesTarget(over, target) || !isUnexpired(delegation, now)) return undefined;
 	if (!allowsAction(delegatedActions(delegation), required)) return undefined;
 	const listed = listedActions(delegation);
 	// A document that states every action by leaving out the field applies to `required`; a listed action is the one the invocation names.

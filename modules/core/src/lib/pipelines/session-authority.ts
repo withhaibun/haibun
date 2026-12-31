@@ -129,10 +129,10 @@ export class SessionAuthority implements IAuthority {
 		return this.verifier !== undefined;
 	}
 
-	delegationsTo(controller: string): Promise<TDelegations> {
+	delegationsTo(controller: string, beside?: readonly string[]): Promise<TDelegations> {
 		// The list of delegations is empty where a verifier isn't registered, since this process doesn't delegate without one.
 		const verifier = this.verifier;
-		return verifier ? runReadingAsTheInstance(() => verifier.delegationsTo(controller)) : Promise.resolve({ delegations: [] });
+		return verifier ? runReadingAsTheInstance(() => verifier.delegationsTo(controller, beside)) : Promise.resolve({ delegations: [] });
 	}
 
 	registerInvoker(invoker: IAuthorityInvoker): void {
