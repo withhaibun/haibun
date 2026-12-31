@@ -1,6 +1,6 @@
 import { OPTION_CATEGORY } from "../lib/domains/base-options.js";
 import { AStepper, IHasCycles, StepperKinds, declareSteps } from "../lib/steps/domains/stepper.js";
-import { getStepperOption } from "../lib/domains/util.js";
+import { boolOrError, getStepperOption } from "../lib/domains/util.js";
 import { EVENT_KIND, EVENT_TYPE, EventFormatter, HYPERMEDIA, LIFECYCLE_STAGE, LOG_LEVEL_INFO, LogEvent, type THaibunEvent, type TShownLogLevel } from "../lib/domains/protocol.js";
 import { SYMBOLS } from "../lib/domains/symbols.js";
 
@@ -26,15 +26,10 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 	steps = declareSteps({});
 
 	options = {
-		CONSOLE_MONITOR_VERBOSE: { base: OPTION_CATEGORY.run, desc: "Show all events including step starts", parse: (s: string) => ({ result: s === "true" }) },
-		CONSOLE_MONITOR_LOGS: { base: OPTION_CATEGORY.run, desc: "Show log events", default: "true", parse: (s: string) => ({ result: s !== "false" }) },
-		CONSOLE_MONITOR_PRODUCTS: {
-			base: OPTION_CATEGORY.run,
-			desc: "Show the summary a step's products state, on a line after the step's end",
-			default: "false",
-			parse: (s: string) => ({ result: s === "true" }),
-		},
-		CONSOLE_MONITOR_LIFECYCLE: { base: OPTION_CATEGORY.run, desc: "Show lifecycle events", default: "true", parse: (s: string) => ({ result: s !== "false" }) },
+		CONSOLE_MONITOR_VERBOSE: { base: OPTION_CATEGORY.run, desc: "Show all events including step starts", parse: boolOrError },
+		CONSOLE_MONITOR_LOGS: { base: OPTION_CATEGORY.run, desc: "Show log events", default: "true", parse: boolOrError },
+		CONSOLE_MONITOR_PRODUCTS: { base: OPTION_CATEGORY.run, desc: "Show the summary a step's products state, on a line after the step's end", default: "false", parse: boolOrError },
+		CONSOLE_MONITOR_LIFECYCLE: { base: OPTION_CATEGORY.run, desc: "Show lifecycle events", default: "true", parse: boolOrError },
 	};
 
 	private verbose: boolean = false;

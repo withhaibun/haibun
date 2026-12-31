@@ -12,6 +12,13 @@ import { SYMBOLS } from "../lib/domains/symbols.js";
 beforeAll(warmPipeline);
 
 describe("ConsoleMonitorStepper", () => {
+	it("refuses an option that isn't true or false", () => {
+		for (const [name, { parse }] of Object.entries(new ConsoleMonitorStepper().options)) {
+			expect(parse("no"), name).toHaveProperty("parseError");
+			for (const stated of [true, false]) expect(parse(String(stated)), name).toEqual({ result: stated });
+		}
+	});
+
 	it("receives events via onEvent hook", async () => {
 		const world = getDefaultWorld({ HAIBUN_LOG_LEVEL: "none" });
 		const runner = new Runner(world);
