@@ -166,8 +166,8 @@ export const PermissionDecisionSchema = z.object({
 });
 export type TPermissionDecision = z.infer<typeof PermissionDecisionSchema>;
 
-/** A signed delegation the page sent with a turn: the id of its `Capability` record, the turn's key it delegates to, what it states
- *  and when it expires. */
+/** A signed delegation the page sent with a turn: the id of its `Capability` record, the turn's key it delegates to, what it states,
+ *  when it expires, and the conversation it is over, where it isn't over the instance. */
 export const TurnDelegationSchema = z.object({
 	turn: z.string(),
 	capability: z.string(),
@@ -175,6 +175,7 @@ export const TurnDelegationSchema = z.object({
 	actions: z.array(ActionSchema),
 	expires: z.iso.datetime(),
 	sentAtTime: z.iso.datetime(),
+	conversation: z.string().optional(),
 });
 export type TTurnDelegation = z.infer<typeof TurnDelegationSchema>;
 

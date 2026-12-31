@@ -215,7 +215,8 @@ describe("a server that does not respond", () => {
 		const fetchWas = globalThis.fetch;
 		const remedy = { do: "request", action: `Read:${Access.private}` } as const;
 		try {
-			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: `${SHOW_STEPS_METHOD}: capability Read:${Access.private} required`, remedy, verdict: VERDICT.refuted }, 403));
+			globalThis.fetch = () =>
+				Promise.resolve(rpcAnswer({ ok: false, error: `${SHOW_STEPS_METHOD}: capability Read:${Access.private} required`, remedy, verdict: VERDICT.refuted }, 403));
 			const refused = await installServedConduit("", requirementsOfCall, heldOwnRootActions)
 				.follow(reads(SHOW_STEPS_METHOD), "read Note:n1", z.unknown())
 				.catch((err: unknown) => refusalCarried(err));

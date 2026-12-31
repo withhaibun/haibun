@@ -10,12 +10,17 @@ import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { fieldLabel } from "../../../domains/aria.js";
 import { controlState, labelledAs, liveStatus } from "../../components/accessible-attributes.js";
 import { ARIA_PARTS } from "../../../domains/aria.js";
-import { targetTypes } from "../derivations/ask-steps.js";
+import { namesItsConversations, targetTypes } from "../derivations/ask-steps.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { ActionSchema, CAPABILITY_LABEL } from "@haibun/core/lib/domains/actions.js";
+import { CONVERSATION_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { HOST_IS_SENT, TURN_READS } from "../../../domains/guide.js";
+import { phraseTpl, saidTpl } from "../../components/phrase.js";
 import { assumingLink, otherOutcome } from "../../derivations/assume-otherwise.js";
 import { writeAssumedOtherwise } from "../../controllers/assume-otherwise-controller.js";
 import { followLink } from "../../controllers/read-controller.js";
 import { CONVERSATION_DOMAIN } from "@haibun/core/lib/conversation/domains/conversation-names.js";
-import { TurnEnvelopeSchema } from "@haibun/core/lib/conversation/domains/conversation.js";
+import { TurnEnvelopeSchema, type TTurnEnvelope } from "@haibun/core/lib/conversation/domains/conversation.js";
 import type { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import * as z from "zod";
@@ -45,7 +50,7 @@ import { catalog, getActionBarAskExtensionTags, getActionBarChatExtensionTags } 
 import { type TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain } from "../../../domains/schemas.js";
 import { ConversationModelSchema, ConversationProviderSchema, type TConversationModel, type TConversationProvider } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { RecordedCallSchema } from "../../derivations/step-products.js";
 import { TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
@@ -65,6 +70,11 @@ import {
 	keepDecision,
 	readTurnDecisions,
 	turnDecisions,
+	conversationTarget,
+	givenNow,
+	readTurnDelegations,
+	targetHost,
+	turnDelegations,
 } from "../controllers/conversation-controller.js";
 import { CARRIES_NOTHING, type TAddedFile, type TQuestionCarries } from "../domains/question-draft.js";
 import {
@@ -94,9 +104,11 @@ import { reportToRun } from "../../controllers/client-log-controller.js";
 import { embeddedPageView } from "../../controllers/page-cell-controller.js";
 import { embeddedViewLd } from "../../derivations/embedding.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { formatCount, readerZone } from "../../derivations/time-format.js";
+import { formatCount, formatInstant, readerZone } from "../../derivations/time-format.js";
 import { lastCounted, tokensOf, type TRequestCalled } from "../derivations/turn-calls.js";
-import { sessionLabel, type TListedSession } from "../derivations/session-label.js";
+import { sessionLabel } from "../derivations/session-label.js";
+import { providerOf, type TTargetHost } from "../derivations/target-provider.js";
+import type { TListedSessions } from "../pipelines/sessions.js";
 import "../../components/shu-combobox.js";
 import { LinkCompletionController } from "../../controllers/link-completion-controller.js";
 import { linkVocabulary, searchLinkTargets } from "../../controllers/read-controller.js";
@@ -137,22 +149,16 @@ const READS_A_TYPE = "graphQuery";
  *  type whose conversation carries a turn to it), and the providers whose models actuality didn't register, as their records state
  *  it, for each target type grouped by one. */
 type TAskCatalog = { models: TConversationModel[]; targetTypeOf: ReadonlyMap<string, string>; providersWithout: { type: string; providers: TConversationProvider[] }[] };
+/** The sessions of a deployment whose list the page hasn't read. */
+const NO_SESSIONS: TListedSessions = { sessions: [] };
 /** The catalog of a run without a conversation target type or a step that reads one. */
 const EMPTY_CATALOG: TAskCatalog = { models: [], targetTypeOf: new Map(), providersWithout: [] };
-
-/** The type under which the records of the model type `models` are grouped, as that type declares it: the provider
- *  that serves each model. */
-function providerType(models: string): string | undefined {
-	const type = catalog().type(models);
-	const grouping = type?.edgeOf(LinkRelations.CONTEXT.rel);
-	return grouping === undefined ? undefined : type?.reachedBy(grouping);
-}
 
 /** The types of the conversation targets and of their provider records. A write of any of them reads the targets again. */
 function modelTypes(): string[] {
 	return targetTypes(catalog()).flatMap((targets) => {
-		const providers = providerType(targets);
-		return providers === undefined ? [targets] : [targets, providers];
+		const provider = providerOf(catalog(), targets);
+		return provider === undefined ? [targets] : [targets, provider.type];
 	});
 }
 /** What the chat stores between visits: the model that receives a question, the most tokens of its window a question may use, and how many chained
@@ -244,7 +250,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		.turn-authority > li { padding: var(--shu-space-2) 0; }
 		.turn-authority > li + li { border-top: var(--shu-border-w) solid var(--shu-border); }
 		.turn-authority p, .turn-authority shu-permission ul, .authority p { margin: 0; }
-		.forking { ${unsafeCSS(SHU_METADATA_CSS)} }
+		.forking, .turn-given { ${unsafeCSS(SHU_METADATA_CSS)} }
+		.turn-given { flex-basis: 100%; margin: 0; }
 		.send-btn, .stop-btn {
 			padding: var(--shu-space-1) var(--shu-space-4); border: var(--shu-border-w) solid transparent;
 			border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-md);
@@ -288,12 +295,23 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	readonly #modelChanges = new TypeChangesController(
 		this,
 		() => new Set(modelTypes()),
-		() => this.#catalog.reread(),
+		() => {
+			this.#catalog.reread();
+			this.#host.reread();
+		},
+	);
+	/** The host the next question is sent to, read again as the reader chooses another model and as discovery records the providers. */
+	readonly #host = new LoadController<TTargetHost | undefined>(
+		this,
+		() => readOutcome(async () => this.#hostOf(conversationTarget.get())),
+		(outcome) => {
+			if (!outcome.ok) reportToRun("error", "shu-ask", `the host of the model was not read: ${outcome.refusal.error}`);
+		},
 	);
 	/** The sessions actuality lists, as data: what each is called is derived where it renders, so what a session gained goes as soon as this
 	 *  page reads it. A failed read leaves the selector as it was, under why it failed: which sessions exist is beside the conversation,
 	 *  which continues whether or not the list came back. */
-	readonly #sessions = new LoadController<TListedSession[]>(
+	readonly #sessions = new LoadController<TListedSessions>(
 		this,
 		(signal) => readOutcome(() => listSessions(signal)),
 		(outcome) => {
@@ -342,6 +360,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	protected override onConnected(): void {
 		void this.#catalog.run();
+		void this.#host.run();
 		void this.#sessions.run();
 		// What each question may use is stated to the views that preview one.
 		contextLimit.set(this.state.contextLimit ?? null);
@@ -352,20 +371,25 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		this.watchSignal(sessionsRead);
 		this.watchSignal(turnAllowance);
 		this.watchSignal(turnDecisions);
+		this.watchSignal(turnDelegations);
+		this.watchSignal(conversationTarget, () => void this.#host.refresh());
+		readTurnDelegations().catch((err: unknown) => reportToRun("error", "shu-ask", `the delegations of this page's turns were not read: ${errorDetail(err)}`));
 		readTurnDecisions().catch((err: unknown) => reportToRun("error", "shu-ask", `the decisions on this page's turns were not read: ${errorDetail(err)}`));
 		this.watchSignal(askCarries);
 		this.watchSignal(embeddedPageView);
 		readTurnAllowance().catch((err: unknown) => reportToRun("error", "shu-ask", `what this page allows its turns was not read: ${errorDetail(err)}`));
 	}
 
+	/** What the instance listed of its sessions. */
+	get #listed(): TListedSessions {
+		return this.#sessions.page ?? NO_SESSIONS;
+	}
+
 	/** What the selector offers: a new conversation, then each session actuality lists. */
 	private sessionOptions(): TComboboxOption[] {
 		return [
 			NEW_CONVERSATION,
-			...(this.#sessions.page === undefined ? [] : this.#sessions.page).map((session) => ({
-				value: session.session,
-				label: sessionLabel(session, gainedSince(session.session, session.turns), new Date(), readerZone()),
-			})),
+			...this.#listed.sessions.map((session) => ({ value: session.session, label: sessionLabel(session, gainedSince(session.session, session.turns), new Date(), readerZone()) })),
 		];
 	}
 
@@ -403,7 +427,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	/** The providers whose models actuality didn't register, read from the records of the type its models are grouped under. */
 	private async readProvidersWithout(models: string): Promise<{ type: string; providers: TConversationProvider[] } | undefined> {
-		const type = providerType(models);
+		const type = providerOf(catalog(), models)?.type;
 		return type ? { type, providers: (await recordsOnSite(type, ConversationProviderSchema)).filter(({ models }) => models === 0) } : undefined;
 	}
 
@@ -474,8 +498,30 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				<button type="button" class="send-btn" data-concern=${SHU_CONCERNS["chat-submit"]} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
 				<button type="button" class="stop-btn" style=${running ? "" : "display:none"} @click=${this.onStop}>Stop</button>
 				${refusal === undefined ? nothing : refusalTpl(refusal)}
+				${running ? nothing : this.givenTemplate()}
 			</div>
 		`;
+	}
+
+	/** What sending the question gives its turn, for how long, and the host that is sent what the turn reads, stated before the question is sent. */
+	private givenTemplate(): TemplateResult | typeof nothing {
+		const host = this.#host.page;
+		if (host === undefined) return nothing;
+		const { turn } = this.#listed;
+		const given = turn === undefined ? undefined : givenNow({ readLevel: appAccessLevel(), receives: host.receives }, turn.actions);
+		const sent = html`${recordRef(host.record, host.said)} ${HOST_IS_SENT}.`;
+		if (turn === undefined || given === undefined) return html`<p class="turn-given" data-concern=${SHU_CONCERNS["turn-given"]}>${sent}</p>`;
+		const uses = given.uses.map((action) => actionRef(ActionSchema.parse(action)));
+		const reads = [saidTpl(TURN_READS[given.reads]), ...(given.conversation ? [phraseTpl("turnConversation")] : [])];
+		const minutes = formatCount(Math.ceil(turn.lifetimeMs / 60_000), readerZone().locale);
+		return html`<p class="turn-given" data-concern=${SHU_CONCERNS["turn-given"]}>${phraseTpl("turnPermission")} to use ${joined(uses)} and to read ${joined(reads, " and ")}, for at most ${minutes} minutes. ${sent}</p>`;
+	}
+
+	/** The host `target` is sent its questions by, undefined where the page hasn't chosen a target. */
+	async #hostOf(target: TIndividualAddress | null): Promise<TTargetHost | undefined> {
+		// The type of the target is declared in the catalog, which the page reads with the steps.
+		await getAvailableSteps();
+		return target === null ? undefined : await targetHost(target);
 	}
 
 	/** What the transcript states while it doesn't hold a question: that its turns are being read, else the step a question is sent through and,
@@ -487,9 +533,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if (conversation.status === "opening") return waitingTpl(html`Reading the conversation's turns…`);
 		const { method } = chosen.steps.ask;
 		const earlier =
-			this.#sessions.page === undefined || this.#sessions.page.length === 0 || this.#settings.inPane
-				? nothing
-				: html` <button type="button" @click=${this.#settings.toggle}>${SHOW_EARLIER_CONVERSATIONS}</button>`;
+			this.#listed.sessions.length === 0 || this.#settings.inPane ? nothing : html` <button type="button" @click=${this.#settings.toggle}>${SHOW_EARLIER_CONVERSATIONS}</button>`;
 		return emptyState({ message: NO_QUESTION_YET, next: html`The line below sends one through ${stepRef(method)}.${earlier}`, concern: pageConcern("chat-empty") });
 	}
 
@@ -657,8 +701,28 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 							</ul>`
 						: html`<p>These turns can use the actions that ${signerTpl()} delegates to them.</p>`
 				}
+				${this.conversationDelegationsTemplate()}
 			</div>
 		</shu-field>`;
+	}
+
+	/** Each delegation that lets the turns of a conversation read it and hasn't expired, by the conversation's name. Its record states its terms, and offers the step that revokes it. */
+	private conversationDelegationsTemplate(): TemplateResult | typeof nothing {
+		const now = instantNow();
+		const given = new Map(
+			turnDelegations
+				.get()
+				.flatMap(({ conversation, capability, expires }) => (conversation === undefined || expires <= now ? [] : [[capability, { conversation, expires }] as const])),
+		);
+		if (given.size === 0) return nothing;
+		const nameOf = (id: string): string => this.#listed.sessions.find(({ session }) => session === id)?.label ?? id;
+		return html`<p>${phraseTpl("delegation", "Delegations")} that let a conversation's turns read it:</p>
+			<ul>
+				${[...given].map(
+					([id, { conversation, expires }]) =>
+						html`<li data-concern=${SHU_CONCERNS["conversation-delegation"]}>${recordRef({ persistedAs: CAPABILITY_LABEL, id }, nameOf(conversation))}, until ${formatInstant(expires, new Date(now), readerZone())}</li>`,
+				)}
+			</ul>`;
 	}
 
 	/** Apply a change of what later turns are allowed, and keep the decision on `turn`, whose response states it with its evidence.
@@ -912,23 +976,20 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Send `prompt` about the records `patterns` name, replying to the turn `inReplyTo` names, in the open conversation, to the
 	 *  model `target`, with the limits the reader set. The view data is the active pane's, whether
 	 *  it is a column of the workspace or the bar through which the reader acts. */
-	private askWith(prompt: string, patterns: TContextPattern[], inReplyTo: string | undefined, target: string): Promise<TAskedTurn> {
+	private async askWith(prompt: string, patterns: TContextPattern[], inReplyTo: string | undefined, target: string): Promise<TAskedTurn> {
 		// Read once, so the views the turn states and the level it is sent at agree where the reader changes the page's level meanwhile.
 		const readLevel = appAccessLevel();
-		return startTurn({
-			prompt,
-			readLevel,
-			envelope: {
-				patterns,
-				// The page the reader is on, where a page embedding shu posts it, is part of the view with only the bar open.
-				viewLd: [...harvestChatViewLd(document, readLevel), ...embeddedViewLd(embeddedPageView.get())],
-				maxToolCalls: this.state.toolLimit,
-				contextLimit: this.state.contextLimit,
-				session: this.#conversation.state.session ?? undefined,
-				inReplyTo,
-			},
-			target,
-		});
+		const envelope: TTurnEnvelope = {
+			patterns,
+			// The page the reader is on, where a page embedding shu posts it, is part of the view with only the bar open.
+			viewLd: [...harvestChatViewLd(document, readLevel), ...embeddedViewLd(embeddedPageView.get())],
+			maxToolCalls: this.state.toolLimit,
+			contextLimit: this.state.contextLimit,
+			session: this.#conversation.state.session ?? undefined,
+			inReplyTo,
+		};
+		const host = await this.#hostOf(conversationTarget.get());
+		return await startTurn({ prompt, readLevel, envelope, target, receives: host?.receives ?? Access.public });
 	}
 
 	/** The keep of every file the reader chose, one choice after another, which a question sent before it ends awaits. */
@@ -1001,9 +1062,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			if (this.#conversation.state.session !== session) await openConversation(session, "update");
 			const turn = this.#conversation.state.turns.find(({ askId }) => askId === question);
 			if (turn === undefined) {
-				// The session as the page read it doesn't hold the question, so the refusal opens the session's first question.
+				// The session as the page read it doesn't hold the question, so the refusal opens the record that names the session.
 				const refused: TRefusalCause = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: NOTE_LABEL, id: question } };
-				throw new PageRefused(pageRefusal({ refused, remedy: individualRemedy({ persistedAs: NOTE_LABEL, id: session }) }));
+				throw new PageRefused(
+					pageRefusal({ refused, remedy: individualRemedy({ persistedAs: namesItsConversations(chosenConversation()) ? CONVERSATION_LABEL : NOTE_LABEL, id: session }) }),
+				);
 			}
 			await this.askWith(prompt === undefined ? turn.prompt : prompt, turn.bundle, turn.inReplyTo, target);
 		};

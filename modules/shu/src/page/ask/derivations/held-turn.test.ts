@@ -1,28 +1,45 @@
 import { describe, expect, it } from "vitest";
 import { heldTurnServes, type THeldTurn } from "./held-turn.js";
+import { givenToTurn, type TGivenToTurn } from "./given-to-turn.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const OPENS = stepMethodName("AskingStepper", "openTurn");
-const HELD: THeldTurn = {
-	method: OPENS,
-	delegation: { id: "urn:uuid:turn" },
-	wanted: [`Read:${Access.private}`, "LlmStepper:ask"],
-	turnActions: ["LlmStepper:ask"],
-	opened: 1_000,
-	expires: 11_000,
-};
+const ASKS = "LlmStepper:ask";
+const GIVEN: TGivenToTurn = { reads: Access.private, uses: [ASKS], conversation: true };
+const HELD: THeldTurn = { method: OPENS, delegations: [{ id: "urn:uuid:turn" }], given: GIVEN, turnActions: [ASKS], opened: 1_000, expires: 11_000 };
 
-describe("the delegation a page holds for its turns", () => {
-	it("goes with a later question that names the actions it grants, in any order, while half its key's span remains", () => {
-		expect(heldTurnServes(HELD, OPENS, ["LlmStepper:ask", `Read:${Access.private}`], 2_000)).toBe(true);
-		expect(heldTurnServes(HELD, OPENS, HELD.wanted, 6_000), "at half the span").toBe(true);
+describe("the delegations a page holds for the turns of a conversation", () => {
+	it("go with a later question that gives the same, while half their key's span remains", () => {
+		expect(heldTurnServes(HELD, OPENS, { ...GIVEN, uses: [ASKS] }, 2_000)).toBe(true);
+		expect(heldTurnServes(HELD, OPENS, GIVEN, 6_000), "at half the span").toBe(true);
 	});
 
-	it("gives way to another key once less than half its span remains, or the question names other actions", () => {
-		expect(heldTurnServes(HELD, OPENS, HELD.wanted, 6_001), "past half the span").toBe(false);
-		expect(heldTurnServes(HELD, OPENS, [`Read:${Access.public}`, "LlmStepper:ask"], 2_000), "another read level").toBe(false);
-		expect(heldTurnServes(HELD, OPENS, [...HELD.wanted, "WebPlaywright:act"], 2_000), "an action the reader allowed since").toBe(false);
-		expect(heldTurnServes(HELD, stepMethodName("OtherStepper", "openTurn"), HELD.wanted, 2_000), "a conversation of another stepper").toBe(false);
+	it("give way to another key once less than half its span remains, or the question gives something else", () => {
+		expect(heldTurnServes(HELD, OPENS, GIVEN, 6_001), "past half the span").toBe(false);
+		expect(heldTurnServes(HELD, OPENS, { ...GIVEN, reads: Access.public }, 2_000), "another read level").toBe(false);
+		expect(heldTurnServes(HELD, OPENS, { ...GIVEN, uses: [ASKS, "WebPlaywright:act"] }, 2_000), "an action the reader allowed since").toBe(false);
+		expect(heldTurnServes(HELD, OPENS, { ...GIVEN, conversation: false }, 2_000), "without the read of its conversation").toBe(false);
+		expect(heldTurnServes(HELD, stepMethodName("OtherStepper", "openTurn"), GIVEN, 2_000), "a conversation of another stepper").toBe(false);
+	});
+});
+
+describe("what a question gives its turn", () => {
+	const may = (action: string) => action !== "Graph:write";
+	const page = { ceiling: Access.private, readLevel: Access.private, receives: Access.private, may };
+
+	it("reads no more of the instance than its page, its question and its target's host each do", () => {
+		expect(givenToTurn(page, []).reads).toBe(Access.private);
+		for (const narrower of [{ ceiling: Access.public }, { readLevel: Access.public }, { receives: Access.public }])
+			expect(givenToTurn({ ...page, ...narrower }, []).reads, JSON.stringify(narrower)).toBe(Access.public);
+	});
+
+	it("reads its own conversation where the page reads private records, whatever its question and its host read, and not where the page doesn't", () => {
+		expect(givenToTurn({ ...page, readLevel: Access.public, receives: Access.public }, []).conversation).toBe(true);
+		expect(givenToTurn({ ...page, ceiling: Access.public }, []).conversation).toBe(false);
+	});
+
+	it("uses each action the page may give once", () => {
+		expect(givenToTurn(page, [ASKS, "Graph:write", ASKS, "Change:propose"]).uses).toEqual(["Change:propose", ASKS]);
 	});
 });

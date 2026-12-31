@@ -40,9 +40,9 @@ export const NOTHING_STATED: TTurnStated = { progress: "", context: [], delegate
  *  turn replaces them. */
 export type TTurn = Omit<TSessionTurn, "askId"> & { askId: string | null; assuming: TIndividualAddress | null } & TTurnStated;
 
-/** The turn this page sends. It adds the turn's session and the reason a reader gave to stop it. The session is null for a first turn until actuality
- *  records its question. */
-export type TAskedTurn = TTurn & { session: string | null; stoppedBy: string };
+/** The turn this page sends. It adds the turn's session, the id the page made for the session it starts, and the reason a reader gave to stop it. The session is
+ *  null for a first turn until actuality records its question. */
+export type TAskedTurn = TTurn & { session: string | null; started?: string; stoppedBy: string };
 
 export type TConversationState = {
 	status: "closed" | "opening" | "open";
@@ -57,7 +57,7 @@ export type TConversationEvent =
 	| { type: "read"; session: string; turns: TSessionTurn[] }
 	| { type: "failed"; session: string }
 	| { type: "close" }
-	| { type: "ask"; prompt: string; patterns: TContextPattern[]; session?: string; inReplyTo?: string; delegated: TAction[] }
+	| { type: "ask"; prompt: string; patterns: TContextPattern[]; session?: string; started?: string | undefined; inReplyTo?: string; delegated: TAction[] }
 	| { type: "started" }
 	| { type: "text"; piece: string }
 	| { type: "status"; line: string }

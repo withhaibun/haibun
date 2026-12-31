@@ -15,12 +15,17 @@ import { HISTORY, navigate, pageOrigin } from "../../controllers/route-controlle
 import { deploymentVerifiesDelegations } from "../../controllers/hydration-controller.js";
 import { pageHolds, pageMay } from "../../authority/controllers/page-authority-controller.js";
 import { delegateFromPage } from "../../authority/delegation/controllers/delegation-controller.js";
-import { allowanceScope, conversationMachine, heldTurn, sessionsRead } from "../root.js";
+import { allowanceScope, conversationMachine, heldTurns, sessionsRead, turnAllowance } from "../root.js";
 import type { TConversationScope, TTurnScope } from "../ports.js";
 import type { TAskedTurn, TConversationEvent, TConversationState } from "../domains/conversation.js";
-import type { TListedSession } from "../derivations/session-label.js";
-import { ConversationSessions } from "../pipelines/sessions.js";
+import { ConversationSessions, type TListedSessions } from "../pipelines/sessions.js";
 import * as Turn from "../pipelines/start-turn.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { catalog } from "../../controllers/catalog-controller.js";
+import { rowsOnSite } from "../../controllers/read-controller.js";
+import { targetHost as readTargetHost } from "../pipelines/target-host.js";
+import type { TTargetHost } from "../derivations/target-provider.js";
+import type { TGivenToTurn } from "../derivations/given-to-turn.js";
 import { noteLiveCall } from "../../controllers/shown-link-controller.js";
 import * as Allowance from "../pipelines/turn-allowance.js";
 
@@ -68,7 +73,7 @@ const turnScope = (): TTurnScope => ({
 	allowance: () => Allowance.readTurnAllowance(allowanceScope()),
 	origin: pageOrigin,
 	clock: pageClock(),
-	held: heldTurn(),
+	held: heldTurns(),
 	called: noteLiveCall,
 	keepDelegation: (delegation) => Allowance.keepDelegation(allowanceScope(), delegation),
 });
@@ -79,8 +84,8 @@ export const conversationState = conversationMachine.state;
 /** Moves the conversation, and returns its state after the move. */
 export const dispatchConversationEvent = (event: TConversationEvent): TConversationState => conversationMachine.dispatch(event);
 
-/** Reads the sessions the page's conversation lists, the newest first. */
-export const listSessions = (signal: AbortSignal): Promise<TListedSession[]> => sessions.list(signal);
+/** Reads the sessions the page's conversation lists, the newest first, with what its instance gives a turn. */
+export const listSessions = (signal: AbortSignal): Promise<TListedSessions> => sessions.list(signal);
 
 /** Opens the conversation on a session and reads its turns back. */
 export const openConversation = (session: string, answer: "activate" | "update"): Promise<void> => sessions.open(session, answer);
@@ -96,6 +101,13 @@ export const followRunningTurns = (): (() => void) => sessions.followRunningTurn
 
 /** How many turns a session gained since this page last read it. */
 export const gainedSince = (session: string, turns: number): number => sessions.gainedSince(session, turns);
+
+/** The host a question to `target` is sent to, and the records that host is sent. */
+export const targetHost = (target: TIndividualAddress): Promise<TTargetHost> => readTargetHost(catalog(), rowsOnSite, target);
+
+/** What a question sent now gives its turn, of what the instance names for a turn. Undefined where the page reads nothing, or its turns act under no delegation of its own. */
+export const givenNow = (asking: Pick<Turn.TTurnRequest, "readLevel" | "receives">, turnActions: readonly string[]): TGivenToTurn | undefined =>
+	Turn.givenBy(turnScope(), asking, [...turnActions, ...turnAllowance.get()]);
 
 /** Sends a turn's question, and returns the turn's final state. */
 export const startTurn = (request: Turn.TTurnRequest): Promise<TAskedTurn> => Turn.startTurn(turnScope(), request);

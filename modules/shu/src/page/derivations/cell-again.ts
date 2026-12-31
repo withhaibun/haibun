@@ -5,6 +5,7 @@
  * set it was proved under is proved again under that set.
  */
 import { LinkRelations, NOTE_LABEL, NoteSchema } from "@haibun/core/lib/domains/resources.js";
+import { CONVERSATION_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { NOTE_EDGE } from "@haibun/core/lib/domains/note-domain.js";
 import { referencedNames } from "@haibun/core/lib/records/domains/unit.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -22,13 +23,13 @@ export type TStepCell = { readonly cell: TIndividualAddress; readonly statement:
 /** A stale cell's control: the step cell, or the question cell's turn and the model it is sent to. */
 export type TCellAgain = ({ readonly kind: typeof CELL_KIND.step } & TStepCell) | ({ readonly kind: typeof CELL_KIND.question } & TQuestionAgain);
 
-/** A Note's fields a control reads: the statement a step cell holds, and the session a question of a later turn is grouped to. */
-const CellFieldsSchema = NoteSchema.pick({ statement: true, [LinkRelations.CONTEXT.rel]: true });
+/** A Note's field a control reads: the statement a step cell holds. */
+const CellFieldsSchema = NoteSchema.pick({ statement: true });
 
 /**
  * The control the record `record`, held as `vertex` with the records `addressees` its `addressedTo` edges name, offers where `stale`
  * states it stale: a step cell where it holds a statement, with the assertion set its `assuming` edge names, and else a question cell where it is addressed to a record of one of the
- * conversation target types `targetTypes`. A session's first question names the session, and a later one states it as its context.
+ * conversation target types `targetTypes`, which states the conversation it is in as its context.
  */
 export function cellAgainOf(
 	record: TIndividualAddress,
@@ -47,8 +48,8 @@ export function cellAgainOf(
 	return again === undefined ? undefined : { kind: CELL_KIND.question, ...again };
 }
 
-/** What sends the question `record` again, held as `vertex` with the records `addressees` it is addressed to: its session, its turn and the model it was sent to, where it is addressed
- *  to a record of one of the conversation target types `targetTypes`. A session's first question names the session, and a later one states it as its context. */
+/** What sends the question `record` again, held as `vertex` with the records `addressees` it is addressed to: the conversation it states as its context, its turn and the model it was sent to,
+ *  where it is in a conversation and is addressed to a record of one of the conversation target types `targetTypes`. */
 export function questionAgainOf(
 	record: TIndividualAddress,
 	vertex: Readonly<Record<string, unknown>>,
@@ -56,7 +57,7 @@ export function questionAgainOf(
 	targetTypes: readonly string[],
 ): TQuestionAgain | undefined {
 	const model = addressees.find(({ persistedAs }) => targetTypes.includes(persistedAs));
-	if (model === undefined) return undefined;
-	const session = CellFieldsSchema.parse(vertex)[LinkRelations.CONTEXT.rel];
-	return { session: session === undefined ? record.id : session, question: record.id, targetType: model.persistedAs, target: model.id };
+	const conversation = referencedNames(vertex[LinkRelations.CONTEXT.rel]).find(({ label }) => label === CONVERSATION_LABEL);
+	if (model === undefined || conversation === undefined) return undefined;
+	return { session: conversation.id, question: record.id, targetType: model.persistedAs, target: model.id };
 }

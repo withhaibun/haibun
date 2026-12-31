@@ -98,14 +98,14 @@ describe("the values a filter offers", () => {
 		await stepper.setWorld(getDefaultWorld(), []);
 	});
 
-	it("offers the conversation of a Note, and its access levels as its schema states them, as its filter values", async () => {
+	it("offers the access levels of a Note as its schema states them, as its filter values", async () => {
 		const world = stepper.getWorld();
 		world.domains = { ...world.domains, ...mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin) };
 		world.shared.getStore = vi.fn(() => mockQuadStore());
 
 		const result = await stepper.steps.getSelectValues.action({ label: "Note" });
 		expect(result.ok).toBe(true);
-		expect(selectProducts(result).values).toEqual({ accessLevel: textOptions([...AccessLevelSchema.options]), [LinkRelations.CONTEXT.rel]: [] });
+		expect(selectProducts(result).values).toEqual({ accessLevel: textOptions([...AccessLevelSchema.options]) });
 	});
 
 	it("fails when a filter topology isn't registered for the label", async () => {

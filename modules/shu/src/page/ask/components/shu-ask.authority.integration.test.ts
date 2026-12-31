@@ -4,10 +4,21 @@
  * in the question settings, a question's files are one line behind an attach icon, and choosing the ask mode focuses the draft.
  */
 import "fake-indexeddb/auto";
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { A_CATALOG, CHAT_DECLARED, CHAT_STEP, CHAT_STEPPER, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
-import { requiredAction } from "@haibun/core/lib/domains/actions.js";
-import { openReportingPage, pageHoldsWhere, setupShuTest, type TDispatch, type TShuTestHandle, mounted, nextTask } from "../../../test/setup.js";
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from "vitest";
+import { A_CATALOG, CHAT_DECLARED, CHAT_STEP, CHAT_STEPPER, captureViewDrawer, chatDispatch, OPEN_TURN_STEP } from "./chat-pane.test-fake.js";
+import { CAPABILITY_LABEL, readAction, requiredAction } from "@haibun/core/lib/domains/actions.js";
+import {
+	hydrate,
+	openReportingPage,
+	PAGE_ACTUALITY,
+	pageHoldsWhere,
+	servedWith,
+	setupShuTest,
+	type TDispatch,
+	type TShuTestHandle,
+	mounted,
+	nextTask,
+} from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuAsk } from "./shu-ask.js";
 import type { ShuPermissionChange } from "../../components/shu-permission-change.js";
@@ -15,7 +26,15 @@ import { ALLOWED_SINCE_REFUSAL, ASK_AGAIN_LABEL, ASSUMING_PARAM, RPC_METHOD, run
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
-import { CLOSED_CONVERSATION, conversationState, turnAllowance, turnDecisions, withdrawFromTurns } from "../controllers/conversation-controller.js";
+import {
+	CLOSED_CONVERSATION,
+	conversationState,
+	readTurnDelegations,
+	turnAllowance,
+	turnDecisions,
+	turnDelegations,
+	withdrawFromTurns,
+} from "../controllers/conversation-controller.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import type { TAskedTurn } from "../domains/conversation.js";
@@ -25,6 +44,8 @@ import { pageDrawer } from "../../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../../domains/settings.js";
 import { AUTHORITY_LABEL } from "./shu-chat-message.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { HOST_IS_SENT, PHRASE, TURN_READS } from "../../../domains/guide.js";
+import { hydrateFromDom } from "../../controllers/hydration-controller.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
@@ -237,6 +258,62 @@ describe("the turns' authority", () => {
 		expect(el.shadowRoot?.querySelector(".turn-authority"), "the turn wasn't refused a call, so the authority isn't up front").toBeNull();
 		const authority = within(drawer.root, `${SHU_TAG.FIELD}[label="${AUTHORITY_LABEL}"]`);
 		expect(authority.textContent.replace(/\s+/g, " "), "the key is named as every view names it").toMatch(/this page's key.*\(what it holds\) delegates to them/);
+	});
+});
+
+describe("what a question gives its turn", () => {
+	const requiredBy = (step: string) => requiredAction(CHAT_STEPPER, step, CHAT_DECLARED[step] ?? {});
+	const ASKS = requiredBy(CHAT_STEP.ask);
+	const SESSION = "conversation-1";
+	/** A deployment that verifies delegations and names what a turn is given, on a page that holds `holds`. */
+	const givingPage = async (holds: string[]): Promise<ShuAsk> => {
+		const sessions = {
+			sessions: [{ session: SESSION, label: "what is left", generatedAtTime: "2026-12-01T00:00:00.000Z", turns: 1 }],
+			...counted(1),
+			turn: { actions: [ASKS], lifetimeMs: 1_800_000 },
+		};
+		t.answers(
+			chatDispatch((step) => (step === CHAT_STEP.sessions ? sessions : step === CHAT_STEP.catalog ? A_CATALOG : {}), { steps: [...Object.values(CHAT_STEP), OPEN_TURN_STEP] }),
+		);
+		hydrate({ actualityId: PAGE_ACTUALITY, settings: servedWith({ verifiesDelegations: true }) });
+		hydrateFromDom();
+		await openReportingPage(undefined, [...holds, ...[CHAT_STEP.catalog, CHAT_STEP.sessions, OPEN_TURN_STEP].map(requiredBy)]);
+		return await anAsk(true);
+	};
+	const statedBy = async (el: ShuAsk): Promise<string> => {
+		const line = await vi.waitFor(() => within(el.shadowRoot, targetSelector(SHU_TARGETS["turn-given"])));
+		return line.textContent.replace(/\s+/g, " ").trim();
+	};
+
+	it("is stated beside Send before the question is sent: what the turn uses and reads, for how long, and who is sent what it reads", async () => {
+		const el = await givingPage([readAction(Access.private), ASKS]);
+		const said = await statedBy(el);
+		expect(said).toContain(`${PHRASE.turnPermission.said} to use ${ASKS} and to read ${TURN_READS[Access.public]} and ${PHRASE.turnConversation.said}, for at most 30 minutes.`);
+		expect(said).toContain(`openai:a-model ${HOST_IS_SENT}`);
+	});
+
+	it("doesn't name the conversation where the page reads no private record, since the turn then reads none", async () => {
+		const el = await givingPage([readAction(Access.public), ASKS]);
+		expect(await statedBy(el)).not.toContain(PHRASE.turnConversation.said);
+	});
+
+	it("is listed in the question settings by the conversation's name, linked to the delegation's record, until it ends", async () => {
+		await givingPage([readAction(Access.private), ASKS]);
+		await readTurnDelegations();
+		onTestFinished(() => turnDelegations.set([]));
+		const kept = { turn: "ask-1", controller: "did:key:zTurn", actions: [HELD], sentAtTime: "2026-01-01T00:00:00.000Z", conversation: SESSION };
+		turnDelegations.set([
+			{ ...kept, capability: "urn:current", expires: "2999-01-01T00:00:00.000Z" },
+			{ ...kept, capability: "urn:ended", expires: "2026-01-01T00:30:00.000Z" },
+			{ ...kept, capability: "urn:instance", expires: "2999-01-01T00:00:00.000Z", conversation: undefined },
+		]);
+		const listed = await vi.waitFor(() => {
+			const found = [...drawer.root.querySelectorAll(targetSelector(SHU_TARGETS["conversation-delegation"]))];
+			expect(found[0]?.textContent).toContain("what is left");
+			return found;
+		});
+		expect(listed).toHaveLength(1);
+		expect(JSON.parse(listed[0]?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: CAPABILITY_LABEL, id: "urn:current" });
 	});
 });
 

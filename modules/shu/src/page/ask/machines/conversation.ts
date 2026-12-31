@@ -49,7 +49,7 @@ function withCalls(calls: readonly TCalled[], reported: readonly TCalled[]): TCa
 }
 
 /** The turn as the conversation holds it, without what only the page's request holds. */
-export function turnOf({ session: _session, stoppedBy: _stoppedBy, ...turn }: TAskedTurn): TTurn {
+export function turnOf({ session: _session, started: _started, stoppedBy: _stoppedBy, ...turn }: TAskedTurn): TTurn {
 	return turn;
 }
 
@@ -90,7 +90,7 @@ function movedAsked(asked: TAskedTurn, event: TRequestEvent): TAskedTurn {
 		case "recorded":
 			// Actuality records the question first, then the response. The question's record names the turn.
 			if (!running) return asked;
-			return asked.askId === null ? { ...asked, askId: event.record.id, session: asked.session ?? event.record.id } : { ...asked, sayId: event.record.id };
+			return asked.askId === null ? { ...asked, askId: event.record.id, session: asked.session ?? asked.started ?? event.record.id } : { ...asked, sayId: event.record.id };
 		case "refused":
 			// A reader runs a refused call with its own arguments, so the turn lists each refused call once, by its step and its arguments.
 			return running && !asked.refused.some((refused) => sameCall(refused, event.call)) ? { ...asked, refused: [...asked.refused, event.call] } : asked;
@@ -115,8 +115,8 @@ function movedAsked(asked: TAskedTurn, event: TRequestEvent): TAskedTurn {
  * held of it that the store doesn't hold. `failed` applies only to the session that is
  * opening. `ask` is refused while a turn is in flight or the conversation is opening. It replaces a turn whose question
  * actuality didn't record. In a closed conversation it opens a conversation without a session. The page's turn moves on
- * its request's events whatever conversation is open. The first record of a first turn names the conversation that turn
- * opened. A turn refused for a Note the instance doesn't hold leaves the conversation without that Note (`withoutNote`).
+ * its request's events whatever conversation is open. The first record of a first turn gives the conversation that turn
+ * opened the id the page made for it, or its own where the page made none. A turn refused for a Note the instance doesn't hold leaves the conversation without that Note (`withoutNote`).
  */
 export function transition(conversation: TConversationState, event: TConversationEvent): TConversationState {
 	const { asked } = conversation;
@@ -165,6 +165,7 @@ export function transition(conversation: TConversationState, event: TConversatio
 				...NOTHING_STATED,
 				calls: [],
 				session: event.session ?? null,
+				...(event.started === undefined ? {} : { started: event.started }),
 				stoppedBy: "",
 				delegated: event.delegated,
 			};

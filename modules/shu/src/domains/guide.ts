@@ -5,9 +5,10 @@
  */
 import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
+import { Access, type Visibility } from "@haibun/core/lib/domains/access-levels.js";
 import { TERM } from "@haibun/core/lib/domains/glossary.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { PROV_PERSON, PROV_SOFTWARE_AGENT, SEC_CAPABILITY, SEC_CAPABILITY_INVOCATION } from "@haibun/core/lib/domains/vocabularies.js";
+import { AS_COLLECTION, PROV_PERSON, PROV_SOFTWARE_AGENT, SEC_CAPABILITY, SEC_CAPABILITY_INVOCATION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** A phrase of the page: its words, what they mean to the person who reads them, and the compact IRI of the standard term it stands for. */
 export type TPhrase = { readonly said: string; readonly means: string; readonly term?: string };
@@ -40,6 +41,18 @@ export const PHRASE = {
 			"Each delegation as a link from the one it was made from, back to the instance's own key, with who holds it, who gave it, and what it allows less than the one before it. It shows only the delegations that you can read.",
 		term: SEC_CAPABILITY,
 	},
+	turnPermission: {
+		said: "Sending permits its turn",
+		means:
+			"A question gives its turn a permission of its own, which your key signs as you send it: the steps the turn may use, the records it may read, and when that ends. The turn does nothing else in your name, and it ends by itself. You can revoke it before then, in the delegation's own record.",
+		term: SEC_CAPABILITY,
+	},
+	turnConversation: {
+		said: "this conversation",
+		means:
+			"The questions, the responses and the records that a conversation's turns made, private ones too. A turn reads those of its own conversation and no private record of another.",
+		term: AS_COLLECTION,
+	},
 	identities: { said: "Your identities and groups", means: "The names and keys this instance records you under, and the groups you belong to." },
 	records: { said: "Records you can read", means: "Facts and other records at the access level you chose." },
 	openWork: { said: "Open work", means: "What you have open in this page, and tasks and decisions that aren't finished." },
@@ -55,6 +68,12 @@ export type TGuideSection = { readonly heading: string; readonly says?: string; 
 
 /** The heading over the ways to get access, in the guide and in the page's panel. */
 export const MORE_ACCESS_SAID = "How to get more access";
+/** The heading of what a question to a model gives its turn. */
+const ASKING_SAID = "What you give a model when you ask";
+/** What a turn reads beside its conversation: the records its page reads, or the public ones alone. */
+export const TURN_READS: Readonly<Record<Visibility, string>> = { [Access.private]: "every record you can read", [Access.public]: "public records" };
+/** What the line beside Send says of the host, after its name. */
+export const HOST_IS_SENT = "is sent what the turn reads";
 /** The title of the guide. */
 export const GUIDE_TITLE = "How this works";
 /** The path an instance serves the guide at, for every reader. */
@@ -91,6 +110,14 @@ export const GUIDE: readonly TGuideSection[] = [
 			{ key: "reachable" },
 			{ key: "lacking" },
 			{ key: "permissionGraph", more: "It opens from each place that uses a permission, and shows the delegations of that place alone." },
+		],
+	},
+	{
+		heading: ASKING_SAID,
+		says: "A question is sent to a model by its host, which can be this computer or another company's service. The line beside Send names the host, and says what the question's turn may do and read, before you send it.",
+		phrases: [
+			{ key: "turnPermission" },
+			{ key: "turnConversation", more: "A host that isn't sent private records is still sent this conversation, since your question is in it." },
 		],
 	},
 	{

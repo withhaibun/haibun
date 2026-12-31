@@ -44,7 +44,7 @@ export class PageDelegation {
 		const delegation = {
 			controller: to.controller,
 			parentCapability: String(parent.id),
-			invocationTarget: String(parent.invocationTarget),
+			invocationTarget: to.target,
 			expires,
 			...documentActions(narrowed, [...openingCaveatsOf(parent), holderCaveat(HOLDER_KIND.agent)]),
 		};

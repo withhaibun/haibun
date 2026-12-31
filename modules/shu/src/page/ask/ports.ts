@@ -38,8 +38,8 @@ export type TConversationScope = {
 /** What a page keeps beside its key, which outlives a reload. */
 export type TKept = { read(name: string): Promise<unknown>; keep(name: string, value: unknown): Promise<void> };
 
-/** The delegation a page holds for its turns, where it holds one. */
-export type THeldTurnHolder = { turn?: THeldTurn };
+/** The delegations a page holds for its turns, by the conversation each is for. */
+export type THeldTurns = Map<string, THeldTurn>;
 
 /** What the page allows its turns: the store it is kept in, and the actions as the page holds them. */
 export type TAllowanceScope = {
@@ -52,7 +52,7 @@ export type TAllowanceScope = {
 
 /** What sending a turn reads and writes, beside a conversation's scope: whether the deployment verifies delegations, the
  *  delegation the page signs, the actions the page holds and may grant, what the reader allowed its turns, the page's
- *  origin, the clock that paces a turn's text to the page's frames, and the delegation the page holds for its turns. */
+ *  origin, the clock that paces a turn's text to the page's frames, and the delegations the page holds for its turns. */
 export type TTurnScope = TConversationScope & {
 	verifiesDelegations: () => boolean;
 	delegate: (to: TDelegationTo) => Promise<Record<string, unknown>>;
@@ -61,9 +61,9 @@ export type TTurnScope = TConversationScope & {
 	allowance: () => Promise<readonly string[]>;
 	origin: () => string;
 	clock: TClock;
-	held: THeldTurnHolder;
+	held: THeldTurns;
 	/** Notes a call of a turn the page sent, by its record's id, as the turn's stream reports it. */
 	called: (recordId: string) => void;
-	/** Keeps the delegation a turn carried, as evidence of what it was permitted. */
+	/** Keeps a delegation a turn carried, as evidence of what it was permitted. */
 	keepDelegation: (delegation: TTurnDelegation) => Promise<void>;
 };

@@ -73,6 +73,9 @@ export const CHAT_STEP = { ask: "putQuestion", keepFile: "holdQuestionFile", ses
 /** The step that reads one record with its edges, which the pane finds by this name. A case that reads a record lists it among the steps. */
 export const RECORD_READ_STEP = "getIndividualWithEdges";
 
+/** The step that opens a turn's key, which a case lists among the steps where its turns act under one. */
+export const OPEN_TURN_STEP = "openTurnKey";
+
 /** The domain of the model an ask names, as the consumer declares it. */
 const MODEL_DOMAIN = "asking-model";
 /** What each step takes and returns, by name. */
@@ -85,6 +88,7 @@ export const CHAT_DECLARED: Record<string, { paramDomains: Record<string, string
 	[CHAT_STEP.sessions]: { paramDomains: {}, contract: { read: false, products: CONVERSATION_DOMAIN.SESSIONS } },
 	[CHAT_STEP.session]: { paramDomains: { [SESSION_PARAM]: "text" }, contract: { read: false, products: CONVERSATION_DOMAIN.SESSION } },
 	[CHAT_STEP.catalog]: { paramDomains: {} },
+	[OPEN_TURN_STEP]: { paramDomains: {}, contract: { read: false, products: CONVERSATION_DOMAIN.TURN_KEY } },
 	[RECORD_READ_STEP]: { paramDomains: { label: "text", id: "text", accessLevel: "text" } },
 };
 /** The type the consumer's models are records of, which states itself a conversation model. */

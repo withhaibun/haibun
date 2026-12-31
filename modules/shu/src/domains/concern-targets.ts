@@ -91,6 +91,8 @@ export const {
 	"link-completion-more": plain("That more records start with the id a typed link a reader writes types than it offers"),
 	"combobox-more": plain("That more records match what a picker offers than it offers"),
 	"chat-submit": plain("The control that sends the question a reader wrote"),
+	"turn-given": plain("The statement beside Send of what a question gives its turn, until when, and the host that is sent what the turn reads"),
+	"conversation-delegation": plain("The delegation that lets the turns of a conversation read it, by the conversation's name"),
 	"ask-attach": plain("The icon that opens the file input, to add files to the question being written"),
 	"ask-file": plain("The control that adds a file to the question being written"),
 	"ask-file-shown": plain("A file the question being written carries"),

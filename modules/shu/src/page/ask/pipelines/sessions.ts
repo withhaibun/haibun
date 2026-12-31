@@ -8,11 +8,10 @@
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CONVERSATION_DOMAIN, SESSION_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
-import { SessionListSchema, SessionReadSchema, type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
+import { SessionListSchema, SessionReadSchema, type TSessionList, type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import type { TEvent } from "../../ports.js";
 import { reads } from "../../domains/links.js";
-import type { TListedSession } from "../derivations/session-label.js";
 import { SCOPE, recordOf, type TEntry, type TRecord } from "../../domains/current-subject.js";
 import type { TConversationState } from "../domains/conversation.js";
 import { asksIn } from "../machines/conversation.js";
@@ -20,6 +19,9 @@ import { unheldRecordOf } from "../../domains/refusal.js";
 import type { TConversationScope } from "../ports.js";
 import { EVENT_KIND, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
+
+/** The sessions a conversation lists, and what its instance gives a turn, where its turns act under a key. */
+export type TListedSessions = Pick<TSessionList, "sessions" | "turn">;
 
 /** The sessions of the page's conversation, over what the page reads and writes of it. */
 export class ConversationSessions {
@@ -33,10 +35,10 @@ export class ConversationSessions {
 
 	/** Reads the sessions the page's conversation lists, the newest first, or none where the conversation declares no step that lists them. A response that doesn't
 	 *  carry a list is a failed read: the schema states what came back instead. */
-	async list(signal: AbortSignal): Promise<TListedSession[]> {
+	async list(signal: AbortSignal): Promise<TListedSessions> {
 		await this.scope.readSteps();
 		const list = this.scope.chosen()?.steps.sessions;
-		return list === undefined ? [] : (await this.scope.conduit().follow(reads(list.method), "conversation: list the sessions", SessionListSchema, signal)).sessions;
+		return list === undefined ? { sessions: [] } : await this.scope.conduit().follow(reads(list.method), "conversation: list the sessions", SessionListSchema, signal);
 	}
 
 	/**

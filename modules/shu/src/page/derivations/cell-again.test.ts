@@ -8,6 +8,7 @@ import { InvalidationSchema } from "@haibun/core/lib/records/domains/invalidatio
 import { STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { NOTE_EDGE } from "@haibun/core/lib/domains/note-domain.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
+import { CONVERSATION_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { CELL_KIND, cellAgainOf } from "./cell-again.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
@@ -51,10 +52,13 @@ describe("a stale cell's control", () => {
 		});
 	});
 
-	it("sends a question cell's question again to the model its turn named, in the session its context names, or that it names as a first question", () => {
+	it("sends a question cell's question again to the model its turn named, in the conversation its context names", () => {
 		const again = { kind: CELL_KIND.question, question: CELL.id, targetType: MODEL_TYPE, target: MODEL.id };
-		expect(cellAgainOf(CELL, { [LinkRelations.CONTEXT.rel]: "first" }, [AUTHOR, MODEL], STALE, [MODEL_TYPE])).toEqual({ ...again, session: "first" });
-		expect(cellAgainOf(CELL, {}, [MODEL], STALE, [MODEL_TYPE]), "a session's first question names the session").toEqual({ ...again, session: CELL.id });
+		expect(cellAgainOf(CELL, { [LinkRelations.CONTEXT.rel]: referenceTo(CONVERSATION_LABEL, "first") }, [AUTHOR, MODEL], STALE, [MODEL_TYPE])).toEqual({
+			...again,
+			session: "first",
+		});
+		expect(cellAgainOf(CELL, {}, [MODEL], STALE, [MODEL_TYPE]), "a question of no conversation").toBeUndefined();
 	});
 
 	it("offers none for a current cell, a cell whose staleness wasn't read, a prose cell, a reply to a person, or a record that isn't a Note", () => {

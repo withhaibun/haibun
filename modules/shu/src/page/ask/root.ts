@@ -10,16 +10,16 @@ import { pageKeyStore } from "../authority/root.js";
 import type { TConversationEvent, TConversationState } from "./domains/conversation.js";
 import { CARRIES_NOTHING, type TQuestionCarries } from "./domains/question-draft.js";
 import { CLOSED_CONVERSATION, transition } from "./machines/conversation.js";
-import type { TAllowanceScope, THeldTurnHolder, TKept } from "./ports.js";
+import type { TAllowanceScope, THeldTurns, TKept } from "./ports.js";
 import type { TPermissionDecision, TTurnDelegation } from "../../domains/schemas.js";
 
 const ALLOWANCE_KEY = "__SHU_TURN_ALLOWANCE__";
-const HELD_TURN_KEY = "__SHU_HELD_TURN__";
+const HELD_TURNS_KEY = "__SHU_HELD_TURNS__";
 
 declare global {
 	interface TShuPageValues {
 		[ALLOWANCE_KEY]: TAllowanceScope["reading"];
-		[HELD_TURN_KEY]: THeldTurnHolder;
+		[HELD_TURNS_KEY]: THeldTurns;
 	}
 	interface TShuPageCells {
 		conversation: TConversationState;
@@ -62,8 +62,8 @@ const kept = (): TKept => {
 	return { read: (name) => store.read(name), keep: (name, value) => store.keep(name, value) };
 };
 
-/** The delegation the page holds for its turns, one per page. */
-export const heldTurn = (): THeldTurnHolder => pagePinned(HELD_TURN_KEY, () => ({}));
+/** The delegations the page holds for its turns, one map per page. */
+export const heldTurns = (): THeldTurns => pagePinned(HELD_TURNS_KEY, () => new Map());
 
 /** What the page allows its turns, kept in its store and held in a cell, read once per page. */
 export const allowanceScope = (): TAllowanceScope => ({

@@ -7,7 +7,16 @@
  * gate that carries every other write.
  */
 import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
-import { AccessLevelSchema, isSubPropertyOf, LinkRelations, moreRestricted, readMoreWidely, RESOURCE_LABEL, widestCreated, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import {
+	AccessLevelSchema,
+	isSubPropertyOf,
+	LinkRelations,
+	moreRestricted,
+	readMoreWidely,
+	RESOURCE_LABEL,
+	widestCreated,
+	type AccessLevel,
+} from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
 import type { TGraphShown } from "../../derivations/graph-shown.js";
 import { sceneRecord, sceneType, scenesOf, type TScene, type TSceneState } from "../derivations/scenes.js";

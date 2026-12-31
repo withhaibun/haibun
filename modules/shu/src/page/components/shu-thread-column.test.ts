@@ -15,7 +15,8 @@ import { ShuThreadColumn } from "./shu-thread-column.js";
 import "./shu-ref-element.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { CONVERSATION_LABEL, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 import { STALE_FIELD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -200,7 +201,11 @@ describe("a thread's stale cells", () => {
 		view.openProducts({
 			items: [
 				note("step", { statement: STATED, [STALE_FIELD]: staleOf("step"), _links: { [RECORD_REL.edit]: EDIT } }),
-				note("question", { [STALE_FIELD]: staleOf("question"), _edges: [{ type: LinkRelations.ADDRESSED_TO.rel, targetId: "provider:model" }] }),
+				note("question", {
+					[LinkRelations.CONTEXT.rel]: referenceTo(CONVERSATION_LABEL, "talk"),
+					[STALE_FIELD]: staleOf("question"),
+					_edges: [{ type: LinkRelations.ADDRESSED_TO.rel, targetId: "provider:model" }],
+				}),
 				note("current", { statement: STATED, [STALE_FIELD]: { invalidation: null } }),
 				{ id: "provider:model", name: "a model", "@type": MODEL },
 			],
@@ -212,7 +217,7 @@ describe("a thread's stale cells", () => {
 		const controls = [...(root?.querySelectorAll<ShuCellAgain>(SHU_TAG.CELL_AGAIN) ?? [])];
 		expect(controls.map(({ cell }) => cell)).toEqual([
 			{ kind: CELL_KIND.step, cell: { persistedAs: NOTE_LABEL, id: "step" }, statement: STATED },
-			{ kind: CELL_KIND.question, session: "question", question: "question", targetType: MODEL, target: "provider:model" },
+			{ kind: CELL_KIND.question, session: "talk", question: "question", targetType: MODEL, target: "provider:model" },
 		]);
 		expect(itemAt(controls, 0).edit?.({}), "the step cell's control writes it through the edit call its item offers, at its level").toEqual({
 			...EDIT,

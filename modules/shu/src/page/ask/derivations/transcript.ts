@@ -65,12 +65,13 @@ function branch(
  *  the reader's place. A turn that `awaitsTime` is sent, and its record hasn't been read yet, which states the time. */
 type TTranscriptEntry = { message: TChatMessage; shown: boolean; askedAt: number | undefined; awaitsTime: boolean };
 
-/** `decision` with the delegations that state its actions, when each was first sent, and the agents that acted under it. An allow is stated by those
+/** `decision` with the delegations over the instance that state its actions, when each was first sent, and the agents that acted under it. An allow is stated by those
  *  sent after it, a withdrawal by those sent before it that hadn't expired then, and a denial by none. */
 function evidenceOf(decision: TPermissionDecision, delegations: readonly TTurnDelegation[], turns: readonly TTurn[]): TDecisionEvidence {
 	const { change, actions, decidedAtTime } = decision;
-	const states = ({ sentAtTime, expires, actions: stated }: TTurnDelegation): boolean =>
+	const states = ({ sentAtTime, expires, actions: stated, conversation }: TTurnDelegation): boolean =>
 		change !== PERMISSION_CHANGE.deny &&
+		conversation === undefined &&
 		actions.every((action) => stated.includes(action)) &&
 		(change === PERMISSION_CHANGE.allow ? sentAtTime >= decidedAtTime : sentAtTime < decidedAtTime && expires > decidedAtTime);
 	const byCapability = new Map<string, TDecisionEvidence["delegations"][number]>();

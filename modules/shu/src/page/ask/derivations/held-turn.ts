@@ -1,18 +1,20 @@
 /**
- * The delegation a page holds for its turns, and whether the page sends it with the next question. A page opens a turn key
- * and signs a delegation to it once, and each later question carries that delegation while what it grants stays the same and
+ * The delegations a page holds for the turns of one conversation, and whether the page sends them with the next question. A page opens a turn key
+ * and signs its delegations to it once for a conversation, and each later question carries them while what they grant stays the same and
  * half the key's span remains, so a turn that starts late in the span still runs within it.
  */
+import type { TGivenToTurn } from "./given-to-turn.js";
 
-/** A held delegation: the step that opened its key, the document, the actions it grants as the page named them, the actions the
- *  instance names for a turn, and the span of the key it names, from its opening to its expiry. */
-export type THeldTurn = { method: string; delegation: Record<string, unknown>; wanted: readonly string[]; turnActions: readonly string[]; opened: number; expires: number };
+/** The delegations held for a conversation: the step that opened their key, the documents, what they give as the page named it, the actions the
+ *  instance names for a turn, and the span of the key they name, from its opening to its expiry. */
+export type THeldTurn = { method: string; delegations: readonly Record<string, unknown>[]; given: TGivenToTurn; turnActions: readonly string[]; opened: number; expires: number };
 
-/** The actions in the order a comparison reads them. */
-const inOrder = (actions: readonly string[]): string => [...new Set(actions)].sort().join(" ");
+/** Whether two turns are given the same. */
+const sameGiven = (one: TGivenToTurn, other: TGivenToTurn): boolean =>
+	one.reads === other.reads && one.conversation === other.conversation && one.uses.join(" ") === other.uses.join(" ");
 
-/** Whether the next question carries `held`: the step `method` opened its key, it grants the actions `wanted` lists, and at `now`
+/** Whether the next question carries `held`: the step `method` opened its key, it gives what `given` states, and at `now`
  *  half its key's span remains. A conversation of another stepper opens its own key. */
-export function heldTurnServes(held: THeldTurn, method: string, wanted: readonly string[], now: number): boolean {
-	return held.method === method && inOrder(held.wanted) === inOrder(wanted) && held.expires - now >= (held.expires - held.opened) / 2;
+export function heldTurnServes(held: THeldTurn, method: string, given: TGivenToTurn, now: number): boolean {
+	return held.method === method && sameGiven(held.given, given) && held.expires - now >= (held.expires - held.opened) / 2;
 }

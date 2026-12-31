@@ -23,6 +23,9 @@ export type TAskSteps = { ask: TStepDefinition; session?: TStepDefinition; sessi
  *  its sessions with, as its `converse` link states them. */
 export type TConversation = { targetType: string; steps: TAskSteps; changedBy: readonly string[] };
 
+/** Whether the page makes the id of each session of `conversation`, whose turns act under a key: the session is a Conversation record, and one of another conversation is its first record. */
+export const namesItsConversations = (conversation: TConversation | undefined): boolean => conversation?.steps.turnKey !== undefined;
+
 /** Returns the one step of `steps`, or undefined where `steps` is empty. Throws where it holds more than one. */
 function onePage(steps: TStepDefinition[], what: string): TStepDefinition | undefined {
 	const [first, ...others] = steps;
