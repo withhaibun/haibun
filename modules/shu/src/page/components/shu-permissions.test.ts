@@ -59,13 +59,14 @@ const refTexts = (el: ShuPermissions, kind?: string): string[] =>
 const groupsOf = (el: ShuPermissions) => Array.from(el.shadowRoot?.querySelectorAll("details") ?? []);
 const headsOf = (el: ShuPermissions) => groupsOf(el).map((group) => group.querySelector("summary")?.textContent.trim());
 
-/** The panel of a page that holds `authority`, whose read of its holdings is answered with `shown`, or refused where the page may not call the step. */
-async function panel(authority = held, shown: THoldings | null = HOLDINGS) {
+/** The panel of a page that holds `authority`, whose read of its holdings is answered with `shown` and noted in `reads`, or refused where the page may not call the step. */
+async function panel(authority = held, shown: THoldings | null = HOLDINGS, reads: unknown[] = []) {
 	pageHolding(authority);
 	declareRegistry(stepsShown([HOLDINGS_STEP]));
 	if (shown === null) pageLacksStep(HOLDINGS_STEP.method);
-	handle.answers((method) => {
+	handle.answers((method, params) => {
 		if (method !== RPC_METHOD.SHOW_HOLDINGS || shown === null) throw new Error(`the panel calls ${method}`);
+		reads.push(params);
 		return shown;
 	});
 	const el = await mounted(new ShuPermissions());
@@ -164,6 +165,14 @@ describe("what a reader may do here", () => {
 		selectAccessLevel(Access.public);
 		await el.updateComplete;
 		expect(choice.value, "the panel shows the level the address states, whatever changed it").toBe(Access.public);
+	});
+
+	it("reads what is held at the level the page selects records at, and again as a reader chooses another", async () => {
+		selectAccessLevel(Access.public);
+		const reads: unknown[] = [];
+		await panel(held, HOLDINGS, reads);
+		selectAccessLevel(Access.opened);
+		await vi.waitFor(() => expect(reads).toMatchObject([{ selection: { accessLevel: Access.public } }, { selection: { accessLevel: Access.opened } }]));
 	});
 
 	it("draws the refusal of its read in the panel, rather than only in a console", async () => {

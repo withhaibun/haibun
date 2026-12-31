@@ -54,6 +54,7 @@ import { featureClaim } from "./pipelines/feature-claims.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { DOMAIN_HOLDINGS, holdingsDomainDefinition } from "@haibun/core/lib/domains/holdings.js";
 import { holdingsOf } from "./pipelines/holdings.js";
+import { DOMAIN_RECORD_SELECTION } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { DOMAIN_TIME_WINDOW } from "@haibun/core/lib/records/domains/time-window.js";
 import {
 	DOMAIN_CLAIM,
@@ -340,12 +341,12 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			action: ({ window }, featureStep) => unificationAt(this.goalScope(), featureStep, { asOf: stepAsOf(), window }, taskStatesPorts(this.getWorld())),
 		},
 		showHoldings: {
-			gwta: `show holdings( in window {window: ${DOMAIN_TIME_WINDOW}})?`,
+			gwta: `show holdings( of {selection: ${DOMAIN_RECORD_SELECTION}})?`,
 			readsRecordsAt: Access.public,
 			description:
-				"Returns what the caller holds, by category. Who it is, its capabilities and its credentials are the records that name the caller as their holder, with the actions it holds. Facts are those the caller reads, whoever stated them. Open work is what it reads that names no other holder. The last category is what the caller reads that isn't settled. From the domains held it returns each domain that steps lead to, labelled reachable and not proved, since no step is called, and each step that leads on but for one action the caller lacks. Each record and count is one the caller reads, within the window of time where the line states one.",
+				"Returns what the caller holds, by category. Who it is, its capabilities and its credentials are the records that name the caller as their holder, with the actions it holds. Facts are those the caller reads, whoever stated them. Open work is what it reads that names no other holder. The last category is what the caller reads that isn't settled. From the domains held it returns each domain that steps lead to, labelled reachable and not proved, since no step is called, and each step that leads on but for one action the caller lacks. Each record and count is one the caller reads, stored at the level and written in the window of time the line selects. The actions it holds are listed whatever the line selects.",
 			contract: { products: DOMAIN_HOLDINGS },
-			action: async ({ window }) => actionOKWithProducts(await holdingsOf(this.goalScope(), window, taskStatesPorts(this.getWorld()))),
+			action: async ({ selection }) => actionOKWithProducts(await holdingsOf(this.goalScope(), selection, taskStatesPorts(this.getWorld()))),
 		},
 		showDerivation: {
 			capability: READS_NOTHING_ITSELF,

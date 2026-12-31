@@ -45,7 +45,7 @@ import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TApproveCall } from "@haibun/core/lib/rpc-wire.js";
 import { RPC_METHOD } from "../../domains/elements.js";
 import { cachedGraph, pageReadDeclarations, readsHeldGraph } from "../client-cache/controllers/device-controller.js";
-import { pageSelection } from "./page-window-controller.js";
+import { pageSelection, type TPageSelection } from "./page-window-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
 import { readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import type { TAccessQueryLevel } from "../domains/view-query.js";
@@ -115,9 +115,9 @@ export const unificationRead = (asOf: string | undefined, window: TTimeWindow | 
 		? CallStep.readStep(callScope(), RPC_METHOD.SHOW_UNIFICATION, window === undefined ? {} : { window }, "the unification", ShownUnificationSchema, signal)
 		: callStep(RPC_METHOD.AS_OF, { asOf, statement: { method: RPC_METHOD.SHOW_UNIFICATION, params: {} } }, `the unification as of ${asOf}`, ShownUnificationSchema, signal);
 
-/** Returns what the page's key holds, by category, and what steps reach from there, over the records of `window` where it is stated. `signal` stops the read. */
-export const holdingsRead = (window: TTimeWindow | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<THoldings>> =>
-	CallStep.readStep(callScope(), RPC_METHOD.SHOW_HOLDINGS, window === undefined ? {} : { window }, "what this page holds", ShownHoldingsSchema, signal);
+/** Returns what the page's key holds of the records `selection` selects, by category, and what steps reach from there. `signal` stops the read. */
+export const holdingsRead = (selection: TPageSelection, signal?: AbortSignal): Promise<CallStep.TCallOutcome<THoldings>> =>
+	CallStep.readStep(callScope(), RPC_METHOD.SHOW_HOLDINGS, { selection }, "what this page holds", ShownHoldingsSchema, signal);
 
 /** Returns the records related to a record, `depth` edges away, and the root record of their thread. `signal` stops the read. */
 export const relatedRecords = (label: string, id: string, depth: number, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<typeof RelatedRecordsSchema>>> =>

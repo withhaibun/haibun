@@ -6,14 +6,14 @@ import { actualityFeatureOf } from "@haibun/core/lib/actuality/domains/seq-path.
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { asDomainKey, DomainKeySchema, getPersistedDomains, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { HOLDING, type THolding } from "@haibun/core/lib/domains/holding.js";
-import { isSubPropertyOf, LinkRelations, type THypermediaTopology } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, isSubPropertyOf, LinkRelations, type THypermediaTopology } from "@haibun/core/lib/domains/resources.js";
 import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { relOf } from "@haibun/core/lib/domains/type-fields.js";
 import { FACT_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { writingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import { readIdOf } from "@haibun/core/lib/records/derivations/record-iri.js";
 import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
-import type { TRecordsPage } from "@haibun/core/lib/steps/domains/quad-types.js";
+import type { TRecordSelection, TRecordsPage } from "@haibun/core/lib/steps/domains/quad-types.js";
 import type { THeld, THeldFact, THeldIndividual } from "../derivations/goals.js";
 import { LogicStore } from "./reads.js";
 
@@ -48,6 +48,9 @@ export const individualsOf = (pages: readonly THeldPage[]): THeldIndividual[] =>
 		vertices.slice(0, 1).map((vertex) => ({ domain: persistedKeyOf(persisted), record: { persistedAs: persisted.topology.persistedAs, id: readIdOf(vertex) } })),
 	);
 
+/** The records of every level the caller reads, those of `window` where one is stated. */
+export const selectionOf = (window: TTimeWindow | undefined): TRecordSelection => ({ accessLevel: AccessQuery.all, ...(window === undefined ? {} : { window }) });
+
 /** What a read narrows what is held to: what held at a step, or what is within a window of time. */
 export type TFactsRead = { readonly asOf?: readonly number[] | undefined; readonly window?: TTimeWindow | undefined };
 
@@ -61,7 +64,7 @@ export class HeldReads {
 	/** Returns the latest records the caller holds, up to `most`, of each type that declares what a caller holds by them: those that name the call's principal as their holder, where the
 	 *  type states who holds a record, and else those the caller reads. A record that ended is returned apart, as no record held. The products of steps are read by the
 	 *  domain each states (`products`), and not by the one type that holds them. */
-	pages(window: TTimeWindow | undefined, most: number, skipCount = false): Promise<THeldPage[]> {
+	pages(selection: TRecordSelection, most: number, skipCount = false): Promise<THeldPage[]> {
 		const principal = writingPrincipal(this.world);
 		return Promise.all(
 			getPersistedDomains(this.world.domains).flatMap((persisted) => {
@@ -72,7 +75,7 @@ export class HeldReads {
 				const own = by === undefined || principal === undefined ? {} : { [by]: principal };
 				const ending = endingFields(persisted.topology);
 				// Of a type whose records end, the latest one that holds can be behind some that ended.
-				const latest = this.store.latest(persistedAs, ending.length === 0 ? most : MOST_HELD, window, skipCount, own);
+				const latest = this.store.latest(persistedAs, ending.length === 0 ? most : MOST_HELD, selection, skipCount, own);
 				return [
 					latest.then(async (page): Promise<THeldPage> => ({ persisted, category, ...(ending.length === 0 ? { page, ended: [] } : await this.standing(category, page, ending)) })),
 				];
@@ -110,15 +113,16 @@ export class HeldReads {
 		return each.flatMap(({ vertex, why }): [TVertex, string][] => (why === undefined ? [] : [[vertex, why]]));
 	}
 
-	/** Returns the products of this actuality's steps the caller reads, the latest first. */
-	products({ asOf, window }: TFactsRead): Promise<THeldFact[]> {
-		return this.store.reader(asOf).products(actualityFeatureOf(this.world.tag), window);
+	/** Returns the products of this actuality's steps that `selection` selects, the latest first, those that held at `asOf` where it states a step. */
+	products(selection: TRecordSelection, asOf?: readonly number[]): Promise<THeldFact[]> {
+		return this.store.reader(asOf).products(actualityFeatureOf(this.world.tag), selection);
 	}
 
 	/** Returns what the caller holds, which a goal's proof and the closure of steps both start from. */
 	// C-DECISION: a read as of a step starts from the products of steps alone, since a record doesn't name the step it was written at, and one written later didn't hold there.
-	async by(read: TFactsRead): Promise<THeld> {
-		const [facts, pages] = await Promise.all([this.products(read), read.asOf === undefined ? this.pages(read.window, 1, true) : []]);
+	async by({ asOf, window }: TFactsRead): Promise<THeld> {
+		const selection = selectionOf(window);
+		const [facts, pages] = await Promise.all([this.products(selection, asOf), asOf === undefined ? this.pages(selection, 1, true) : []]);
 		return { facts, records: individualsOf(pages) };
 	}
 }

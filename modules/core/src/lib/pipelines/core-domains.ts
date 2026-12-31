@@ -3,7 +3,7 @@ import { ActionSchema, NamedActionSchema } from "../domains/actions.js";
 import { notRegisteredStepRefusal } from "../steps/pipelines/step-registry.js";
 import { REFUSAL_CAUSE } from "../domains/refusal-terms.js";
 import * as z from "zod";
-import { DOMAIN_GRAPH_QUERY, RecordQuerySchema, DOMAIN_DENSITY_QUERY, DensityRequestSchema } from "../steps/domains/quad-types.js";
+import { DOMAIN_GRAPH_QUERY, RecordQuerySchema, DOMAIN_DENSITY_QUERY, DensityRequestSchema, DOMAIN_RECORD_SELECTION, RecordSelectionSchema } from "../steps/domains/quad-types.js";
 import { fromJsonText, JsonObjectTextSchema } from "../domains/json-text.js";
 import { fieldComparisonSchema } from "../domains/lists.js";
 import { DOMAIN_FILE_DATA, DOMAIN_IMAGE_REFERENCE, FileDataSchema, ImageReferenceSchema, recordedFileData } from "../domains/media-object.js";
@@ -448,6 +448,11 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		selectors: [DOMAIN_GRAPH_QUERY],
 		schema: fromJsonText(RecordQuerySchema),
 		description: "A request for records from the graph: the class expression they are members of, in Manchester syntax, with sort order and a result limit.",
+	}),
+	declareDomain({
+		selectors: [DOMAIN_RECORD_SELECTION],
+		schema: fromJsonText(RecordSelectionSchema),
+		description: "What a read of many types selects their records by: the level they are stored at, or `all` for every level its caller reads, and a window of time.",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_DENSITY_QUERY],

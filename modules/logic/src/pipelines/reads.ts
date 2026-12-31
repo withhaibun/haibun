@@ -4,7 +4,7 @@
  */
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TQuadPattern, TRecordsPage } from "@haibun/core/lib/steps/domains/quad-types.js";
-import { AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { actualityFeatureOf, calledParts, compareSeqPath, factSeqPath, SEQ_PATH_FIELD, seqPathDomainDefinition } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import type { TDomainMembers } from "@haibun/core/lib/domains/resources.js";
 import { equalTo, outgoingEdgesOf, readUpTo, recordMembers, recordsNamed } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -17,8 +17,7 @@ import { FACT_POSITIONS, type TFact } from "../domains/logic.js";
 import type { THeldFact } from "../derivations/goals.js";
 import { REASONING_READ_CEILING, type TTypeRead } from "../domains/reasoning.js";
 import { MAX_PAGE_ROWS, readInPages } from "@haibun/core/lib/domains/hypermedia.js";
-import { GraphQuerySchema, isProjectionKey, pageBound } from "@haibun/core/lib/steps/domains/quad-types.js";
-import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
+import { GraphQuerySchema, isProjectionKey, pageBound, type TRecordSelection } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { curieOf, NODE_KEY, referenceTo, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { topologyEdges, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
@@ -26,12 +25,12 @@ import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
 import type { TField } from "@haibun/core/lib/steps/domains/contract.js";
 
 /** A proof's reads: the facts that hold a pattern, a type's records as facts up to the reasoning's ceiling, the facts of the records
- *  `names` names in one read of each type, and the products of steps as typed records, the latest first, those of a window of time where one is stated. */
+ *  `names` names in one read of each type, and the products of steps as typed records, the latest first, those a selection selects. */
 type TReader = {
 	facts: (pattern: TQuadPattern) => Promise<TFact[]>;
 	records: (label: string) => Promise<TTypeRead>;
 	named: (names: readonly TRecordName[]) => Promise<TFact[]>;
-	products: (feature: string, window?: TTimeWindow) => Promise<THeldFact[]>;
+	products: (feature: string, selection: TRecordSelection) => Promise<THeldFact[]>;
 };
 
 /** Whether a value is a structured one, which names no record and isn't a time. */
@@ -104,30 +103,21 @@ export class LogicStore {
 			},
 			// The products of an actuality feature are records of their type, held where the steps' records are, so they are read as
 			// records, not as quads, up to the ceiling.
-			products: async (feature, window) =>
-				(
-					await readUpTo(
-						store,
-						{ label: FACT_LABEL, accessLevel, filters: equalTo({ [FACT_FIELD.actuality]: feature }), ...(window === undefined ? {} : { window }) },
-						REASONING_READ_CEILING,
-					)
-				)
+			products: async (feature, selection) =>
+				(await readUpTo(store, { label: FACT_LABEL, filters: equalTo({ [FACT_FIELD.actuality]: feature }), ...selection }, REASONING_READ_CEILING))
 					.map((record) => ({ id: String(record[FACT_FIELD.id]), domain: String(record[FACT_FIELD.domain]) }))
 					.filter(({ id }) => heldAt({ subject: id, predicate: FACT_FIELD.domain, object: "", namedGraph: FACT_LABEL })),
 		};
 	}
 
-	/** Returns the latest records of `label` the caller reads, up to `most`, those of `window` where one is stated and those that hold each value of `stated`, with their count unless
-	 *  `skipCount`. */
-	latest(label: string, most: number, window: TTimeWindow | undefined, skipCount = false, stated: Readonly<Record<string, string>> = {}): Promise<TRecordsPage> {
-		return this.store.readRecords(
-			GraphQuerySchema.parse({ label, bound: pageBound(most), accessLevel: AccessQuery.all, skipCount, filters: equalTo(stated), ...(window === undefined ? {} : { window }) }),
-		);
+	/** Returns the latest records of `label` the caller reads, up to `most`, those `selection` selects that hold each value of `stated`, with their count unless `skipCount`. */
+	latest(label: string, most: number, selection: TRecordSelection, skipCount = false, stated: Readonly<Record<string, string>> = {}): Promise<TRecordsPage> {
+		return this.store.readRecords(GraphQuerySchema.parse({ label, bound: pageBound(most), skipCount, filters: equalTo(stated), ...selection }));
 	}
 
-	/** Returns those of `names` whose record the caller doesn't read. */
-	async unread(names: readonly TRecordName[]): Promise<TRecordName[]> {
-		const read = await recordsNamed(this.store, names, AccessQuery.all, []);
+	/** Returns those of `names` whose record the caller doesn't read at `accessLevel`. */
+	async unread(names: readonly TRecordName[], accessLevel: AccessQueryLevel): Promise<TRecordName[]> {
+		const read = await recordsNamed(this.store, names, accessLevel, []);
 		return names.filter((name) => !read.has(curieOf(name)));
 	}
 

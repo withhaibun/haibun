@@ -1,6 +1,6 @@
 /**
  * What the page's key holds, by category, and what steps reach from there, as a read that follows actuality: it is read again in its turn among the page's live reads as a record of a type
- * that a holder holds is written, as a step ends, and where a reader chooses another window of time. The Unification view reads it for its forward direction, and the permissions
+ * that a holder holds is written, as a step ends, and where a reader chooses another level or another window of time. The Unification view reads it for its forward direction, and the permissions
  * panel for the groups of what is held. A page that lacks the action of the read is refused on the page, as a form of the step is, without a request.
  */
 import type { ReactiveControllerHost } from "lit";
@@ -12,7 +12,7 @@ import { callableStep } from "./authority-controller.js";
 import { catalog } from "./catalog-controller.js";
 import { hasConduit } from "./conduit-controller.js";
 import { LoadController } from "./load-controller.js";
-import { pageWindow } from "./page-window-controller.js";
+import { pageSelection } from "./page-window-controller.js";
 import { holdingsRead } from "./read-controller.js";
 import { TypeChangesController } from "./type-changes-controller.js";
 
@@ -23,7 +23,7 @@ export class HoldingsController extends LoadController<THoldings> {
 	constructor(host: ReactiveControllerHost, { ended, follows = true }: { ended?: (outcome: TCallOutcome<THoldings>) => void; follows?: boolean } = {}) {
 		const read = async (signal: AbortSignal): Promise<TCallOutcome<THoldings>> => {
 			const step = await outcomeOf(() => callableStep(RPC_METHOD.SHOW_HOLDINGS));
-			return step.ok ? await holdingsRead(pageWindow(), signal) : step;
+			return step.ok ? await holdingsRead(pageSelection(), signal) : step;
 		};
 		super(host, read, ended, () => true);
 		if (!follows) return;

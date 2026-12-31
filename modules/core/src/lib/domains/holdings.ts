@@ -1,7 +1,7 @@
 /**
  * What a caller holds, by the categories of the premises a proof starts from, and what follows from it: the domains that steps lead to from there, each labelled reachable and never
  * proved, since no step is called, and the steps that lead on but for one action the caller lacks. Each outcome states the path of steps that leads to it, and what each step on it lacks. Each count and each record is within what the caller may read, at the level and in
- * the window of time the read states, so a category with nothing in it doesn't say whether nothing is held or the caller may not read it.
+ * the window of time the read selects, so a category with nothing in it doesn't say whether nothing is held or the caller may not read it.
  */
 import * as z from "zod";
 import { AccessLevelSchema } from "./access-levels.js";
@@ -13,7 +13,7 @@ import { DomainKeySchema } from "./domains.js";
 import { HOLDINGS_IN_ORDER } from "./holding.js";
 import { shownIn, VERDICT } from "./protocol.js";
 import { IndividualAddressSchema } from "./references.js";
-import { TimeWindowSchema } from "../records/domains/time-window.js";
+import { RecordSelectionSchema } from "../steps/domains/quad-types.js";
 import { StepMethodSchema } from "../steps/domains/step-method.js";
 
 /** The one label of a domain that steps lead to. It isn't a verdict: a verdict is of a statement that was checked. */
@@ -75,7 +75,7 @@ export const HoldingsSchema = z
 				"The principal whose holdings these are: the one whose key the call proved, or the one the instance acts as in a call of its own. Null where the caller proved no key.",
 			),
 		level: AccessLevelSchema.describe("The narrowest level the caller reads, which bounds each record and count."),
-		window: TimeWindowSchema.optional(),
+		selection: RecordSelectionSchema.describe("The level and the window of time that select the records held."),
 		categories: z.array(HeldCategorySchema).length(HOLDINGS_IN_ORDER.length),
 		ready: ReadySchema,
 		reachable: ReachableSchema,

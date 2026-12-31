@@ -22,11 +22,12 @@ import { runEngineWrite, runWritingOf } from "@haibun/core/lib/records/domains/e
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { rootInvalidation } from "@haibun/core/lib/records/derivations/dependencies.js";
 import { OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { Access, LinkRelations, PRINCIPAL_LABEL, type THypermediaTopology } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, LinkRelations, PRINCIPAL_LABEL, type THypermediaTopology } from "@haibun/core/lib/domains/resources.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { StalenessStepper } from "@haibun/core/lib/records/staleness-stepper.js";
 import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
+import type { TRecordSelection } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { getTestWorldWithOptions, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
@@ -154,7 +155,9 @@ class TownStepper extends AStepper implements IHasCycles {
 			0,
 		);
 		const caller = callerAt({ held: [EVERY_ACTION], principal: did === UNPROVEN ? undefined : did });
-		return await runInCall(caller, () => logic.steps[step].action({ window: undefined }, featureStep));
+		return await runInCall(caller, () =>
+			step === "showHoldings" ? logic.steps[step].action({ selection: undefined }, featureStep) : logic.steps[step].action({ window: undefined }, featureStep),
+		);
 	};
 	steps = declareSteps(
 		{
@@ -232,6 +235,8 @@ const productsOf = async <T>(before: readonly string[], lines: readonly string[]
 };
 /** Keeps the records, counts them, runs each line, and returns the holdings each showed. */
 const shown = (...lines: string[]): Promise<THoldings[]> => productsOf(["keep what is held", "count them"], lines);
+/** The line that shows what is held of the records `selection` selects. */
+const showing = (selection: TRecordSelection): string => `show holdings of ${JSON.stringify(JSON.stringify(selection))}`;
 const category = (read: THoldings | undefined, name: string) => read?.categories.find((one) => one.category === name);
 const recordsOf = (read: THoldings | undefined, name: string): string[] =>
 	(category(read, name)?.held ?? []).flatMap(({ records }) => records.map(({ persistedAs, id }) => `${persistedAs}:${id}`));
@@ -364,13 +369,36 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 	});
 
 	it("narrows the records and the products to its window, and not the actions the caller holds", async () => {
-		const inWindow = (to: string): string => `show holdings in window ${JSON.stringify(JSON.stringify({ by: WINDOW_BY.written, basis: TIME_BASIS.generated, to }))}`;
+		const inWindow = (to: string): string => showing({ accessLevel: AccessQuery.all, window: { by: WINDOW_BY.written, basis: TIME_BASIS.generated, to } });
 		const [before, all] = await shown(inWindow("2020-01-01T00:00:00.000Z"), "show holdings");
 		expect(recordsOf(before, HOLDING.workspace)).toEqual([]);
 		expect(recordsOf(all, HOLDING.workspace).sort()).toEqual([`${LABEL.duty}:d1`, `${LABEL.errand}:e1`]);
 		const actions = (read: THoldings | undefined) => category(read, HOLDING.authority)?.held.flatMap(({ values }) => values ?? []);
 		expect(actions(before)).toEqual(actions(all));
-		expect(before?.window).toBeDefined();
+		expect(before?.selection.window).toBeDefined();
+	});
+
+	it("selects the records and the products stored at exactly the level it states, and what they reach, and not the actions the caller holds", async () => {
+		const [priv, pub, all] = await shown(showing({ accessLevel: AccessQuery.private }), showing({ accessLevel: AccessQuery.public }), "show holdings");
+		expect([priv, pub, all].map((read) => recordsOf(read, HOLDING.credential))).toEqual([[`${LABEL.badge}:b1`], [], [`${LABEL.badge}:b1`]]);
+		expect([priv, pub, all].map((read) => recordsOf(read, HOLDING.workspace).sort())).toEqual([
+			[],
+			[`${LABEL.duty}:d1`, `${LABEL.errand}:e1`],
+			[`${LABEL.duty}:d1`, `${LABEL.errand}:e1`],
+		]);
+		const doorTaken = (read: THoldings | undefined) => read?.reachable.domains.find(({ domain }) => domain === doorOf(FROM.credential))?.by[0]?.from;
+		expect([priv, pub].map(doorTaken), "a badge that isn't selected is the caller's to supply").toEqual([[FROM.credential], []]);
+		const actions = (read: THoldings | undefined) => category(read, HOLDING.authority)?.held.flatMap(({ values }) => values ?? []);
+		expect(actions(pub)).toEqual(actions(all));
+		expect([priv, pub, all].map((read) => read?.selection.accessLevel)).toEqual([AccessQuery.private, AccessQuery.public, AccessQuery.all]);
+	});
+
+	it("selects what isn't settled by the level its record is stored at, and names no record as missing that another level holds", async () => {
+		const [priv, pub] = await productsOf<THoldings>(
+			["keep what is held", "keep the errand that another names, for its owner alone", "flag 2 errands twice each, the last of them private since"],
+			[showing({ accessLevel: AccessQuery.private }), showing({ accessLevel: AccessQuery.public })],
+		);
+		expect([priv, pub].map((read) => recordsOf(read, UNSETTLED))).toEqual([[`${LABEL.errand}:flagged1`], [`${LABEL.errand}:flagged0`]]);
 	});
 
 	it("is a read whose call actuality leaves no record of, since it opens no view", () => {

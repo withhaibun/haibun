@@ -289,6 +289,7 @@ export function statedQuery<Q extends TGraphQueryFields>(query: Q): Q & TStatedF
  * without a span counts every record in one bucket, which is how many records each group of an index holds.
  */
 export const DOMAIN_DENSITY_QUERY = "density-query";
+export const DOMAIN_RECORD_SELECTION = "record-selection";
 
 /** The span a density read divides: the field whose instant places a record, the instants a record's field compares against,
  *  the last bucket including `to`, and how many divisions the result holds, whatever the span. */
@@ -313,6 +314,9 @@ export const DensityQuerySchema = z
 	})
 	.strict();
 export type TDensityQuery = z.infer<typeof DensityQuerySchema>;
+/** What a read of many types selects their records by: the level they are stored at, or every level its reader holds, and the window of time where it states one. */
+export const RecordSelectionSchema = /* @__PURE__ */ DensityQuerySchema.pick({ accessLevel: true, window: true });
+export type TRecordSelection = z.infer<typeof RecordSelectionSchema>;
 /** How many buckets a density read returns: its span's divisions, or the one bucket of every record. */
 export const bucketsOf = (query: Pick<TDensityQuery, "span">): number => query.span?.buckets ?? 1;
 
@@ -326,10 +330,12 @@ declare module "../../domains/domains.js" {
 	interface DomainTypes {
 		[DOMAIN_GRAPH_QUERY]: TRecordQuery;
 		[DOMAIN_DENSITY_QUERY]: TDensityRequest;
+		[DOMAIN_RECORD_SELECTION]: TRecordSelection;
 	}
 	interface DomainInputTypes {
 		[DOMAIN_GRAPH_QUERY]: z.input<typeof RecordQuerySchema>;
 		[DOMAIN_DENSITY_QUERY]: z.input<typeof DensityRequestSchema>;
+		[DOMAIN_RECORD_SELECTION]: z.input<typeof RecordSelectionSchema>;
 	}
 }
 

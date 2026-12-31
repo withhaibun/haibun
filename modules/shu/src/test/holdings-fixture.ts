@@ -2,7 +2,8 @@
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { HOLDINGS_IN_ORDER } from "@haibun/core/lib/domains/holding.js";
 import { HoldingsSchema, type THeldCategory, type THoldings } from "@haibun/core/lib/domains/holdings.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { DOMAIN_RECORD_SELECTION } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { RPC_METHOD } from "../domains/elements.js";
 import { stepNames } from "./setup.js";
 
@@ -10,7 +11,7 @@ import { stepNames } from "./setup.js";
 export const HOLDINGS_STEP = {
 	...stepNames("LogicStepper", "showHoldings"),
 	method: RPC_METHOD.SHOW_HOLDINGS,
-	pattern: "show holdings",
+	pattern: `show holdings( of {selection: ${DOMAIN_RECORD_SELECTION}})?`,
 	contract: { read: true as const },
 	readsRecordsAt: Access.public,
 };
@@ -31,6 +32,7 @@ export function holdingsShown(held: Partial<Record<TCategory, THeldIn[]>>, reach
 	return HoldingsSchema.parse({
 		principal: null,
 		level: Access.public,
+		selection: { accessLevel: AccessQuery.all },
 		categories: HOLDINGS_IN_ORDER.map((category) => {
 			const domains = held[category] ?? [];
 			return { category, total: domains.reduce((sum, { total }) => sum + total, 0), saturated: domains.some(({ saturated }) => saturated), held: domains };

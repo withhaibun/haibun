@@ -10,6 +10,7 @@ import { HOLDING, HOLDINGS_IN_ORDER, UNSETTLED } from "@haibun/core/lib/domains/
 import type { THeldDomain, THeldRecord, THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { AccessQuery } from "@haibun/core/lib/domains/access-levels.js";
 import { FACT_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { writingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
@@ -17,17 +18,16 @@ import { titledByOf } from "@haibun/core/lib/domains/title-sources.js";
 import { topologyEdges } from "@haibun/core/lib/domains/resources.js";
 import { readIdOf } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { INVALIDATION_LABEL, InvalidationSchema, STANDING_QUERY_LABEL, StandingQuerySchema } from "@haibun/core/lib/records/domains/invalidation.js";
-import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
 import { curieOf, referencedNames, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "@haibun/core/lib/records/pipelines/stale-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TRecordsPage } from "@haibun/core/lib/steps/domains/quad-types.js";
+import type { TRecordSelection, TRecordsPage } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { refusalSaid } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import type { THeldFact } from "../derivations/goals.js";
 import { MOST_REACHED } from "../derivations/reachable.js";
 import type { TGoalScope } from "./goals.js";
 import { heldDerivations } from "./held-derivations.js";
-import { HeldReads, individualsOf, MOST_HELD, persistedKeyOf, type THeldPage } from "./held.js";
+import { HeldReads, individualsOf, MOST_HELD, persistedKeyOf, selectionOf, type THeldPage } from "./held.js";
 import { forwardFrom, reachedFrom, readyFrom } from "./reachable.js";
 import { LogicStore } from "./reads.js";
 
@@ -48,13 +48,13 @@ function listed({ topology }: THeldPage["persisted"], vertex: TVertex): THeldRec
 	return { persistedAs: topology.persistedAs, id: readIdOf(vertex), ...(typeof title === "string" && title !== "" ? { title } : {}) };
 }
 
-/** The reads of what one caller holds, within `window` where the call states one. */
+/** The reads of what one caller holds, of the records `selection` selects. */
 class Holder {
 	private readonly world;
 	private readonly store: LogicStore;
 	constructor(
 		private readonly scope: TGoalScope,
-		private readonly window: TTimeWindow | undefined,
+		private readonly selection: TRecordSelection,
 		private readonly staleness: TStaleRecordsPorts,
 	) {
 		this.world = scope.ctx.world;
@@ -71,7 +71,7 @@ class Holder {
 			),
 		);
 		const names = [...new Map(named.map((name) => [curieOf(name), name])).values()].filter(({ label }) => declaresType(this.world.domains, label));
-		return (await this.store.unread(names)).map((name) => {
+		return (await this.store.unread(names, AccessQuery.all)).map((name) => {
 			const { refused, remedy } = unheldRefusal(name);
 			return this.unsettled(name, VERDICT.unknown, refusalSaid(refused, remedy));
 		});
@@ -87,18 +87,18 @@ class Holder {
 		}));
 	}
 
-	/** Returns the records that the latest invalidations the caller reads state stale, those the caller reads now alone: an invalidation keeps the level it was written at, so one of a
+	/** Returns the records that the latest invalidations the caller reads state stale, those the caller reads now at the level selected alone: an invalidation keeps the level it was written at, so one of a
 	 *  record that was moved to a more private level since, or removed, still names it. */
 	private async stale(): Promise<{ unsettled: TUnsettled[]; saturated: boolean }> {
 		if (!declaresType(this.world.domains, INVALIDATION_LABEL)) return { unsettled: [], saturated: false };
-		const page = await this.store.latest(INVALIDATION_LABEL, MAX_PAGE_ROWS, this.window);
+		const page = await this.store.latest(INVALIDATION_LABEL, MAX_PAGE_ROWS, { ...this.selection, accessLevel: AccessQuery.all });
 		const named = new Map(
 			page.vertices.flatMap((vertex): [string, TRecordName][] => {
 				const { invalidatedType: label, invalidatedId: id } = InvalidationSchema.parse(vertex);
 				return declaresType(this.world.domains, label) ? [[curieOf({ label, id }), { label, id }]] : [];
 			}),
 		);
-		const unread = new Set((await this.store.unread([...named.values()])).map(curieOf));
+		const unread = new Set((await this.store.unread([...named.values()], this.selection.accessLevel)).map(curieOf));
 		const read = [...named].flatMap(([curie, name]) => (unread.has(curie) ? [] : [name]));
 		const stale = await staleOfRecords(this.staleness, read);
 		const unsettled = [...stale].map(([curie, { atTime }]) => {
@@ -111,7 +111,7 @@ class Holder {
 	/** Returns the standing queries the caller reads whose last evaluation didn't prove their statement, each with the verdict and the cause it states. */
 	private async unproved(): Promise<{ unsettled: TUnsettled[]; saturated: boolean }> {
 		if (!declaresType(this.world.domains, STANDING_QUERY_LABEL)) return { unsettled: [], saturated: false };
-		const page = await this.store.latest(STANDING_QUERY_LABEL, MAX_PAGE_ROWS, this.window);
+		const page = await this.store.latest(STANDING_QUERY_LABEL, MAX_PAGE_ROWS, this.selection);
 		const unsettled = page.vertices.flatMap((vertex) => {
 			const { id, name, verdict, cause } = StandingQuerySchema.parse(vertex);
 			return verdict === undefined || verdict === VERDICT.proved || cause === undefined ? [] : [this.unsettled({ label: STANDING_QUERY_LABEL, id }, verdict, cause, name)];
@@ -128,7 +128,7 @@ class Holder {
 	/** Returns what the caller holds and what it reaches from there. */
 	async holdings(): Promise<THoldings> {
 		const reads = new HeldReads(this.world);
-		const [pages, facts, stale, unproved] = await Promise.all([reads.pages(this.window, MOST_HELD), reads.products({ window: this.window }), this.stale(), this.unproved()]);
+		const [pages, facts, stale, unproved] = await Promise.all([reads.pages(this.selection, MOST_HELD), reads.products(this.selection), this.stale(), this.unproved()]);
 		const absent = await this.absent(pages);
 		const ended = pages.flatMap(({ persisted, ended: of }) =>
 			of.map(({ vertex, why }): TUnsettled => ({ domain: persistedKeyOf(persisted), record: { ...listed(persisted, vertex), verdict: VERDICT.refuted, why } })),
@@ -154,7 +154,7 @@ class Holder {
 		return {
 			principal: principal === undefined ? null : principal,
 			level: readCeiling(),
-			...(this.window === undefined ? {} : { window: this.window }),
+			selection: this.selection,
 			categories: HOLDINGS_IN_ORDER.map((category) => {
 				const held = every.flatMap((one) => (one.category === category ? [one.held] : []));
 				return { category, total: held.reduce((sum, { total }) => sum + total, 0), saturated: held.some((one) => one.saturated), held };
@@ -165,6 +165,7 @@ class Holder {
 	}
 }
 
-/** Returns what the caller of the step in progress holds, within `window` where the step states one, and what it reaches from there. `staleness` reads which records are stale. */
-export const holdingsOf = (scope: TGoalScope, window: TTimeWindow | undefined, staleness: TStaleRecordsPorts): Promise<THoldings> =>
-	new Holder(scope, window, staleness).holdings();
+/** Returns what the caller of the step in progress holds of the records `selection` selects, those of every level it reads where the step states none, and what it reaches from there.
+ *  `staleness` reads which records are stale. */
+export const holdingsOf = (scope: TGoalScope, selection: TRecordSelection | undefined, staleness: TStaleRecordsPorts): Promise<THoldings> =>
+	new Holder(scope, selection ?? selectionOf(undefined), staleness).holdings();
