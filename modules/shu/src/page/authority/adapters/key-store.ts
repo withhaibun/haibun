@@ -9,8 +9,9 @@ import { ownOrigin } from "../../adapters/browser-address.js";
 const KEY_DB = "haibun-page-key";
 const KEY_STORE = "keys";
 const PAGE_KEY = "page";
-/** The key pair as IndexedDB gives it back: the browser's own keys, structured-cloned. */
-const KeyPairSchema = z.object({ publicKey: z.instanceof(CryptoKey), privateKey: z.instanceof(CryptoKey) }) satisfies z.ZodType<CryptoKeyPair>;
+/** Returns the schema of the key pair as IndexedDB gives it back: the browser's own keys, structured-cloned. A page outside a secure context has no `CryptoKey`, so the schema is made
+ *  where a pair is read, and the module loads there and states why the page can't sign. */
+const keyPairSchema = () => z.object({ publicKey: z.instanceof(CryptoKey), privateKey: z.instanceof(CryptoKey) }) satisfies z.ZodType<CryptoKeyPair>;
 
 /** The refusal of a page that can't make its signing key outside a secure context, which names the origin it runs at. */
 export const insecureContextRefusal = (origin: string | undefined): string =>
@@ -51,7 +52,7 @@ export function browserKeyStore(): TKeyStore {
 	};
 	const keptPair = async (): Promise<CryptoKeyPair> => {
 		const kept = await read(PAGE_KEY);
-		if (kept !== undefined) return KeyPairSchema.parse(kept);
+		if (kept !== undefined) return keyPairSchema().parse(kept);
 		const made = await held().subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
 		await keep(PAGE_KEY, made);
 		return made;

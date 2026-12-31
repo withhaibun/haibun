@@ -7,7 +7,7 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { ActionSchema, DELEGATION_PURPOSE, ZCAP_ROOT_PREFIX } from "@haibun/core/lib/domains/actions.js";
 import "fake-indexeddb/auto";
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { DELEGATION_BEFORE_READ_REFUSAL, delegationToOtherKeyRefusal } from "../pipelines/page-authority.js";
 import { insecureContextRefusal } from "../adapters/key-store.js";
 import {
@@ -147,6 +147,21 @@ describe("the key a page controls", () => {
 		expect(proof["capability-invocation"], "an invocation of the key's own root").toContain('zcap id="urn:zcap:root:');
 		expect(proof["capability-invocation"], "for the action it names").toContain(`action="${REDEEM}"`);
 		expect(pageAuthority(), "a proof of its own root leaves what was delegated unread").toBeUndefined();
+	});
+
+	it("loads its key store where the browser declares no key at all, as over plain http, so the page can draw why it can't sign", async () => {
+		vi.resetModules();
+		const declared = Object.getOwnPropertyDescriptor(globalThis, "CryptoKey");
+		if (declared === undefined) throw new Error("The test removes the browser's CryptoKey, and this environment declares none.");
+		Reflect.deleteProperty(globalThis, "CryptoKey");
+		vi.stubGlobal("crypto", {});
+		try {
+			const { browserKeyStore } = await import("../adapters/key-store.js");
+			await expect(browserKeyStore().keyPair()).rejects.toThrow(insecureContextRefusal("location" in globalThis ? globalThis.location.origin : undefined));
+		} finally {
+			vi.unstubAllGlobals();
+			Object.defineProperty(globalThis, "CryptoKey", declared);
+		}
 	});
 
 	it("reports why where the browser withholds its key store, which is how a page served over plain http is reached", async () => {
