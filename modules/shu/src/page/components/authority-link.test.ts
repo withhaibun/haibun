@@ -10,7 +10,7 @@ import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js
 import { AUTHORITY_SAID, type TAuthorityPlace } from "../../domains/guide.js";
 import { authorityLinks, declareDelegations } from "../../test/authority-fixture.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
-import { hydrate, mounted, PAGE_ACTUALITY, servedWith, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { carryAnActuality, hydrate, mounted, PAGE_ACTUALITY, servedWith, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { hydrateFromDom } from "../controllers/hydration-controller.js";
 import type { TDeploymentSettings } from "../../domains/hydration.js";
 import { GRAPH_ABOUT } from "../domains/route.js";
@@ -83,6 +83,11 @@ describe("who may read a record", () => {
 	])("isn't linked where the instance %s", (_what, settings) => {
 		deployed(settings);
 		expect(readersLinkTpl(NOTE, Access.public)).toBeUndefined();
+	});
+
+	it("isn't linked on a page that carries its records, as a saved report does, since no instance decides its reads", () => {
+		carryAnActuality();
+		expect(readersLinkTpl(NOTE, Access.private)).toBeUndefined();
 	});
 });
 

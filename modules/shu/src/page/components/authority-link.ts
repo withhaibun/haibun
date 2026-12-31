@@ -10,7 +10,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { AUTHORITY_SAID, PHRASE, type TAuthorityPlace } from "../../domains/guide.js";
 import { pageReadsEvery } from "../controllers/authority-controller.js";
 import { catalog, hasCatalog } from "../controllers/catalog-controller.js";
-import { deploymentAllowedWithoutDelegation, deploymentVerifiesDelegations } from "../controllers/hydration-controller.js";
+import { deploymentAllowedWithoutDelegation, deploymentVerifiesDelegations, isOffline } from "../controllers/hydration-controller.js";
 import { hashWithColumns } from "../derivations/address.js";
 import { graphRoute } from "../derivations/graph-shown.js";
 import { GRAPH_ABOUT } from "../domains/route.js";
@@ -37,6 +37,9 @@ export function authorityLinkTpl(
 	return linkTpl(hashWithColumns([SHU_TAG.POLYMORPHIC_GRAPH_VIEW], graphRoute(shown)), said, { concern, title: `${AUTHORITY_SAID[place]}. ${PHRASE.permissionGraph.means}` });
 }
 
-/** Returns the link to who may read `record`, recorded at `level`. Undefined where the instance allows that read without a delegation, since no delegation then decides it. */
+/** Returns the link to who may read `record`, recorded at `level`. Undefined where the instance allows that read without a delegation, and on a page that carries its
+ *  records, which no instance serves, since no delegation then decides it. */
 export const readersLinkTpl = (record: TIndividualAddress, level: AccessLevel): TemplateResult | undefined =>
-	deploymentVerifiesDelegations() && !mayReadAt(deploymentAllowedWithoutDelegation(), level, undefined, () => false) ? authorityLinkTpl("record", record) : undefined;
+	!isOffline() && deploymentVerifiesDelegations() && !mayReadAt(deploymentAllowedWithoutDelegation(), level, undefined, () => false)
+		? authorityLinkTpl("record", record)
+		: undefined;
