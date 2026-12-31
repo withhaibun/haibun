@@ -277,7 +277,7 @@ export function typedHref(persistedAs: string, id?: string): string {
 export const markdownRef = (text: string, persistedAs: string, id?: string): string => markdownLink(text, typedHref(persistedAs, id));
 
 /** Returns a markdown link to `href`, with square brackets in the link text escaped. */
-const markdownLink = (text: string, href: string): string => `[${text.replace(/[[\]]/g, "\\$&")}](${href})`;
+export const markdownLink = (text: string, href: string): string => `[${text.replace(/[[\]]/g, "\\$&")}](${href})`;
 
 /**
  * Resolves an href to the type or the record it names. Returns null for an empty href, a plain in-page `#anchor`, a

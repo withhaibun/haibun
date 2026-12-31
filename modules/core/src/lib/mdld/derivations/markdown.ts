@@ -77,16 +77,39 @@ function spanOf(md: MarkdownIt, src: string, from: number, href: string): TLinkS
 	return undefined;
 }
 
+/** Where each line of a block's text is: its line in the source and the column it starts at there, and where it starts in the block's text and
+ *  in the source. A block's text holds each of its lines without the line's indentation and marker. */
+function blockLines(markdown: string, block: TMdldToken): { line: number; column: number; at: number; source: number }[] {
+	if (block.map === null) return [];
+	const lines = markdown.split("\n");
+	let at = 0;
+	let line = block.map[0];
+	let start = lines.slice(0, line).reduce((offset, text) => offset + text.length + 1, 0);
+	return block.content.split("\n").map((written) => {
+		const text = lines[line] ?? "";
+		const column = text.indexOf(written);
+		if (column === -1) throw new Error(`line ${line + 1} of the text doesn't hold what its block states`);
+		const placed = { line, column, at, source: start + column };
+		at += written.length + 1;
+		start += text.length + 1;
+		line++;
+		return placed;
+	});
+}
+
+/** Returns where the character `at` of a block's text is in the source that the block was parsed from. */
+export function sourceOffset(markdown: string, block: TMdldToken, at: number): number {
+	const line = blockLines(markdown, block).findLast((each) => each.at <= at);
+	if (line === undefined) throw new Error("the block has no place in the text it was parsed from");
+	return line.source + at - line.at;
+}
+
 /** Returns the explicit link at `line` and `character` of a text, both from zero, as an editor states a position, or undefined where none
- *  is there. A block's text holds each of its lines without the line's indentation, which the position counts. */
+ *  is there. */
 export function linkAt(markdown: string, line: number, character: number): TBlockLink | undefined {
 	const block = parsedText(markdown, "statements").find(({ type, map }) => type === "inline" && map !== null && line >= map[0] && line < map[1]);
-	if (block === undefined || block.map === null) return undefined;
-	const held = block.content.split("\n");
-	const row = line - block.map[0];
-	const written = held[row];
-	const column = written === undefined ? -1 : (markdown.split("\n")[line] ?? "").indexOf(written);
-	if (column === -1) return undefined;
-	const at = held.slice(0, row).reduce((offset, text) => offset + text.length + 1, 0) + character - column;
+	const placed = block === undefined ? undefined : blockLines(markdown, block).find((each) => each.line === line);
+	if (block === undefined || placed === undefined) return undefined;
+	const at = placed.at + character - placed.column;
 	return blockLinks(block, "statements").find(({ span }) => at >= span.start && at < span.end);
 }

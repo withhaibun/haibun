@@ -7,6 +7,7 @@ import { fromJsonText } from "../../domains/json-text.js";
 import {
 	NOTE_LABEL,
 	LinkRelations,
+	REL_RANGE,
 	type AccessLevel,
 	statedLevel,
 	READING_LABEL,
@@ -29,7 +30,7 @@ import {
 	broadestOf,
 } from "../../domains/resources.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { featureScopeFacts, textPrerequisites, textStatements, type TTextStatements } from "../../mdld/derivations/statements.js";
+import { featureScopeFacts, NOTHING_STATED, textPrerequisites, textStatements, type TTextStatements } from "../../mdld/derivations/statements.js";
 import { type TDocumentLocation } from "../../mdld/derivations/link-resolution.js";
 import { DECLARED_ROW_TERMS, declarationAnchor, type TLinkedType, type TLinkVocabulary } from "../../mdld/domains/typed-links.js";
 import { individualRemedy, partRemedy, typeCollectionRemedy, type TIndividualAddress } from "../../domains/references.js";
@@ -183,7 +184,7 @@ export async function readTypedLinks(
 ): Promise<{ readingId: string; statements: number } | undefined> {
 	const readingId = readingIdFor(source.label, source.id);
 	// A caller that already parsed the text passes its statements, so a prose line is parsed once.
-	const { declared, facts } = provenance?.statements ?? (markdown ? textStatements(markdown, vocab, provenance?.document) : { declared: [], facts: [] });
+	const { declared, facts, labels } = provenance?.statements ?? (markdown ? textStatements(markdown, vocab, provenance?.document) : NOTHING_STATED);
 	const declaredNames = declared.map(({ persistedAs, id }) => ({ label: persistedAs, id }));
 	// C-DECISION: the text's previous Reading, and who writes each record its rows declare, are read as the instance reads them. A Reading is
 	// private, so a writer that doesn't read private records reads its own text again, and doesn't take over a record another text declares.
@@ -249,8 +250,9 @@ export async function readTypedLinks(
 	for (const record of declared) {
 		const type = linkedType(vocab, record.persistedAs);
 		const field = (term: string) => fieldOfTerm(type, record.persistedAs, term);
-		// A field of the row's terms that the row no longer states is removed, so the record holds what the row states.
-		const unstated = [DECLARED_ROW_TERMS.description, DECLARED_ROW_TERMS.status]
+		// A field of the row's terms, or of a label its text declares, that the row no longer states is removed, so the record holds what the row states.
+		const literal = labels.filter(({ rel }) => vocab.relRange(rel) !== REL_RANGE.iri).map(({ rel }) => rel);
+		const unstated = [DECLARED_ROW_TERMS.description, DECLARED_ROW_TERMS.status, ...literal]
 			.map((term) => type.fieldOf(term))
 			.filter((name): name is string => name !== undefined && record.fields[name] === undefined);
 		const partOf = record.partOf === undefined ? {} : { [field(DECLARED_ROW_TERMS.partOf)]: referenceTo(record.partOf.persistedAs, record.partOf.id) };
@@ -367,10 +369,10 @@ export async function readProseLinks(
 	at: string,
 	feature?: TRecordName,
 ): Promise<TIndividualAddress[]> {
-	const { declared, facts } = textStatements(prose, vocab);
+	const { declared, facts, labels } = textStatements(prose, vocab);
 	if (facts.length === 0 && declared.length === 0) return [];
 	const holders = feature === undefined ? [] : [{ persistedAs: feature.label, id: feature.id }, ...(await conformingTo(store, feature))];
-	await readTypedLinks(store, vocab, source, prose, at, { seqPath: step, statements: { declared, facts: [...facts, ...featureScopeFacts(facts, holders)] } });
+	await readTypedLinks(store, vocab, source, prose, at, { seqPath: step, statements: { declared, labels, facts: [...facts, ...featureScopeFacts(facts, holders)] } });
 	return textPrerequisites(facts);
 }
 

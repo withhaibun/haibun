@@ -27,6 +27,7 @@ import { recordOf } from "./record-reads.js";
 import { declaredTypeOf, storeDeclaring, TEST_LEVELS, type TDeclaredType } from "../../test/declared-types.js";
 import { edgeDeclarationsOf } from "../derivations/edge-declarations.js";
 import { declarationAnchor, type TLinkVocabulary } from "../../mdld/domains/typed-links.js";
+import { iriIn, namespacesOfType } from "../../domains/context-terms.js";
 import { individualRemedy, partRemedy, typeCollectionRemedy } from "../../domains/references.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { fromJsonText } from "../../domains/json-text.js";
@@ -54,6 +55,7 @@ const TaskSchema = PersistedVertexSchema.extend({
 		(value) => (typeof value === "string" && !value.includes(":") ? `schema:${value}` : value),
 		z.enum([SCHEMA_POTENTIAL_ACTION_STATUS, SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_COMPLETED_ACTION_STATUS]),
 	),
+	effort: z.string().optional(),
 	generatedAtTime: z.string(),
 }).strict();
 /** The fields of a Task, by the term each maps to, as a declared type's topology maps them. */
@@ -61,6 +63,7 @@ const TASK_FIELDS: Record<string, string> = {
 	[LinkRelations.NAME.rel]: "name",
 	[SCHEMA_DESCRIPTION]: "description",
 	[LinkRelations.ACTION_STATUS.rel]: "actionStatus",
+	[LinkRelations.ESTIMATED_DURATION.rel]: "effort",
 	[PART_OF.rel]: PART_OF.rel,
 	[REQUIRES.rel]: REQUIRES.rel,
 	[CITES.rel]: CITES.rel,
@@ -414,6 +417,15 @@ describe("a text's declared rows", () => {
 		expect(write?.description, "a description the row no longer states").toBeUndefined();
 		expect(await edgesOf(store, TASK, "write", REQUIRES.rel)).toEqual([]);
 		expect(await edgesOf(store, REPORT, "other", CITES.rel)).toEqual(["write"]);
+	});
+
+	it("removes the field of a label that the text declares and the row no longer states", async () => {
+		const labelled = (row: string) =>
+			`[Effort:estimatedDuration](${iriIn(namespacesOfType({}), LinkRelations.ESTIMATED_DURATION.uri)}) is a label.\n\n- [ ] <a id="Task:sized"></a> **Sized**. ${row}`;
+		await readTypedLinks(store, vocab, plan, labelled("Effort: PT2H."), READ_AT);
+		expect(await recordOf(store, TASK, "sized", AccessQuery.all)).toMatchObject({ effort: "PT2H" });
+		await readTypedLinks(store, vocab, plan, labelled(""), READ_AT);
+		expect(await recordOf(store, TASK, "sized", AccessQuery.all)).not.toHaveProperty("effort");
 	});
 
 	it("removes a row's record when the text no longer declares it", async () => {

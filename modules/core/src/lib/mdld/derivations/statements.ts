@@ -18,14 +18,22 @@ import {
 	type TRowLabel,
 	type TTypedLinkFact,
 } from "../domains/typed-links.js";
-import { blockLinks, parsedText, type TMdldToken } from "./markdown.js";
+import { blockLinks, parsedText, type TBlockLink, type TMdldToken } from "./markdown.js";
 import { LINKS_SPEC, WEB_ADDRESS, declaredKeys, resolvedLink, unfollowedTarget, type TDocumentAt, type TDocumentLocation } from "./link-resolution.js";
 import { declaredRow, rowLabelOf } from "./rows.js";
 
-/** What a text states: the records its rows declare, in the order the text declares them, and the facts its links state. */
-export type TTextStatements = { readonly declared: readonly TDeclaredRecord[]; readonly facts: readonly TTypedLinkFact[] };
+/** What a text states: the records its rows declare, in the order the text declares them, the facts its links state, and the labels it declares. */
+export type TTextStatements = { readonly declared: readonly TDeclaredRecord[]; readonly facts: readonly TTypedLinkFact[]; readonly labels: readonly TRowLabel[] };
+/** A row of a text that declares a record: the record, the block that holds the row, and each of its links with the record it names. */
+export type TReadRow = {
+	readonly record: TDeclaredRecord;
+	readonly block: TMdldToken;
+	readonly links: ReadonlyArray<{ readonly link: TBlockLink; readonly target?: TIndividualAddress }>;
+};
+/** A text as it was read: what it states, and each row that declares a record, where the text holds it. */
+export type TReadText = TTextStatements & { readonly markdown: string; readonly rows: readonly TReadRow[] };
 /** What a text states whose words are another party's, such as a passage of a web page: nothing, whatever its markdown holds. */
-export const NOTHING_STATED: TTextStatements = { declared: [], facts: [] };
+export const NOTHING_STATED: TTextStatements = { declared: [], facts: [], labels: [] };
 
 /** A link of a row: the fact it states, or the value a literal-ranged rel states of the record the row declares. */
 type TRowLink = { fact: TTypedLinkFact } | { rel: string; value: string; text: string } | undefined;
@@ -103,10 +111,16 @@ const addressOf = ({ persistedAs, id }: TDeclaredRecord): TIndividualAddress => 
  * `declaredRow` refuses. A `document` reads the text as the document at its location, whose typed links are ordinary markdown links.
  */
 export function textStatements(markdown: string, vocab: TLinkVocabulary, document?: TDocumentLocation): TTextStatements {
+	const { declared, facts, labels } = statedText(markdown, vocab, document);
+	return { declared, facts, labels };
+}
+
+/** Returns what `textStatements` does, with each row that declares a record where the text holds it, which an edit of a row reads. */
+export function statedText(markdown: string, vocab: TLinkVocabulary, document?: TDocumentLocation): TReadText {
 	const at = document === undefined ? undefined : { ...document, declared: declaredKeys(markdown) };
 	const blocks = parsedText(markdown, "statements");
 	const labels = declaredLabels(blocks, vocab);
-	const declared: TDeclaredRecord[] = [];
+	const rows: TReadRow[] = [];
 	const facts: TTypedLinkFact[] = [];
 	const items: Array<TOpenRow & { read: boolean }> = [];
 	const headings: TOpenHeading[] = [];
@@ -132,7 +146,7 @@ export function textStatements(markdown: string, vocab: TLinkVocabulary, documen
 			const values = Object.fromEntries(links.flatMap(({ stated }) => (stated !== undefined && "value" in stated ? [[stated.rel, stated.value]] : [])));
 			const record = isRow ? declaredRow(block.content, { values, partOf, labels, vocab, ...(document === undefined ? {} : { document }) }) : undefined;
 			if (record !== undefined) {
-				declared.push(record);
+				rows.push({ record, block, links: links.map(({ link, stated }) => ({ link, ...(stated !== undefined && "fact" in stated ? { target: stated.fact.target } : {}) })) });
 				for (const [rel, address] of Object.entries(record.links ?? {}))
 					facts.push({ rel, typed: true, subject: addressOf(record), target: { kind: DENOTES.individual, ...address } });
 			}
@@ -150,7 +164,7 @@ export function textStatements(markdown: string, vocab: TLinkVocabulary, documen
 			}
 		}
 	}
-	return { declared, facts };
+	return { declared: rows.map(({ record }) => record), facts, labels, markdown, rows };
 }
 
 /** The record the innermost open list item that declares one declares. */

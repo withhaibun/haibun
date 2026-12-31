@@ -27,6 +27,8 @@ import { markdownOf } from "../../domains/markdown-parser.js";
 import { resolvedLink, storedHref, type TDocumentLocation } from "./link-resolution.js";
 
 const ROW_CHECKBOX = /^\[(?<box>[ xX])\]\s+/;
+/** A row's checkbox, with the space before it, up to its closing bracket. */
+const ROW_BOX = /^\s*\[[ xX]\]/;
 const ROW_NAME = /\*\*(?<name>[^*]+)\*\*/;
 /** The punctuation and space between a row's name and its description. */
 const LEADING_SEPARATOR = /^[\s.,;:—–-]+/;
@@ -105,22 +107,51 @@ const CLOSING_PERIOD = /\.$/;
 /** The backticks that wrap a code span: a row writes a literal value, such as a record's address, in backticks, and the reader reads the value between them. */
 const CODE_SPAN = /^`+|(?<!`)`+$/g;
 
+/** A label of a row that states a field: its rel and its words, the characters of the description that state it, up to the next label, and
+ *  those of its value. */
+export type TLabelledSpan = { readonly rel: string; readonly label: string; readonly start: number; readonly end: number; readonly valueStart: number; readonly valueEnd: number };
+
+/** Returns each declared label that `description` holds, in order, with the place of its value. */
+export function labelledSpans(description: string, labels: readonly TRowLabel[], vocab: TLinkVocabulary): TLabelledSpan[] {
+	const placed = placedLabels(description, labels, vocab);
+	return placed.flatMap(({ rel, label, start, from }, at) => {
+		if (rel === undefined) return [];
+		const end = placed[at + 1]?.start ?? description.length;
+		const stated = description.slice(from, end);
+		const valueStart = from + stated.length - stated.trimStart().length;
+		const value = stated.trim().replace(CLOSING_PERIOD, "");
+		return [{ rel, label, start, end, valueStart: Math.min(valueStart, end), valueEnd: Math.min(valueStart, end) + value.length }];
+	});
+}
+
 /** Returns the description of a row without the part of each literal-ranged label, and the value each such label states, by its rel. */
 function labelledParts(description: string, labels: readonly TRowLabel[], vocab: TLinkVocabulary): { description: string; values: Record<string, string> } {
-	const placed = placedLabels(description, labels, vocab);
 	const values: Record<string, string> = {};
 	let kept = "";
 	let from = 0;
-	placed.forEach((label, at) => {
-		if (label.rel === undefined) return;
-		const end = at + 1 < placed.length ? (placed[at + 1] as TPlacedLabel).start : description.length;
-		const value = description.slice(label.from, end).trim().replace(CLOSING_PERIOD, "");
-		if (value === "") throw new Error(`the row's label "${label.label}:" has no value. Write the value after the colon`);
-		values[label.rel] = value;
-		kept += description.slice(from, label.start);
+	for (const { rel, label, start, end, valueStart, valueEnd } of labelledSpans(description, labels, vocab)) {
+		const value = description.slice(valueStart, valueEnd);
+		if (value === "") throw new Error(`the row's label "${label}:" has no value. Write the value after the colon`);
+		values[rel] = value;
+		kept += description.slice(from, start);
 		from = end;
-	});
+	}
 	return { description: `${kept}${description.slice(from)}`.replace(/\s{2,}/g, " ").trim(), values };
+}
+
+/** Where a row that declares a record states its parts: the character in its checkbox, where it has one, the end of its name, and the start of
+ *  its description. */
+export type TRowPlaces = { readonly box?: number; readonly nameEnd: number; readonly descriptionAt: number };
+
+/** Returns where the row `row`, one that `declaredRow` reads, states its parts. */
+export function rowPlaces(row: string): TRowPlaces {
+	const anchor = DECLARATION_ANCHOR.exec(row);
+	const name = ROW_NAME.exec(row);
+	if (anchor === null || name === null) throw new Error("the row doesn't declare a record by its anchor and its name");
+	const nameEnd = name.index + name[0].length;
+	const checked = ROW_BOX.exec(row.slice(0, name.index).replace(anchor[0], " ".repeat(anchor[0].length)));
+	const separator = LEADING_SEPARATOR.exec(row.slice(nameEnd))?.[0].length ?? 0;
+	return { ...(checked === null ? {} : { box: checked[0].length - 2 }), nameEnd, descriptionAt: nameEnd + separator };
 }
 
 /** Returns `text` with the destination of each link that resolves to a record or a type of the store written as the href that opens it. */
