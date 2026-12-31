@@ -53,8 +53,7 @@ import {
 	unstatedRepositories,
 	untrackedRecords,
 } from "./group-rules.js";
-import { actionsRequired, readAction, stepRequirements } from "../domains/actions.js";
-import type { AccessLevel } from "../domains/resources.js";
+import { actionsRequired, stepRequirements } from "../domains/actions.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { constructorName } from "../domains/constructor-name.js";
@@ -72,6 +71,7 @@ import { LINT_FINDING, LINT_FINDING_FIX } from "../domains/goal-resolution.js";
 import { builtSteppersOf, declarationsOf, type TStepperRoots } from "./built-declarations.js";
 import { storedTypeSchemas } from "../records/domains/stored-shapes.js";
 import { wireSchemasText } from "./wire-schemas.js";
+import { GroupConfigSchema, listsReadersGroup, READERS_GROUP_MISSING, type TReadersGroup } from "./readers-group.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
 
@@ -201,9 +201,8 @@ export type TRepositoryRules = {
 	suite: () => readonly string[];
 	/** A config directory the suite lists, which shows the suite is read. */
 	suiteSample: string;
-	/** The group that reads every surface of an instance as a caller that proves no key: the stepper its configs load, the option that states what such a caller is allowed, and each level
-	 *  at which a config of the suite allows it a read and nothing else. */
-	readers: { stepper: string; allowedOption: string; levels: readonly AccessLevel[] };
+	/** The group that reads every surface of an instance as each caller that reads less than all of it: the stepper its config loads, and the option that states what a caller without a proof is allowed. */
+	readers: TReadersGroup;
 	/** The documents a contributor reads first. */
 	firstRead: readonly string[];
 	/** The directories of the declarations the repository's build writes, which another project's check reads: a declaration the read
@@ -746,16 +745,9 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			expect(described(untrackedRecords(repository, listed)), "commit each file with the code it measures").toEqual([]);
 		});
 
-		it("lists a config whose instance a caller that proves no key reads at each stated level, public or opened, and holds nothing else, with the stepper that reads every surface as that caller", () => {
-			const { stepper, allowedOption, levels } = rules.readers;
-			const allowed = rules.suite().flatMap((config) => {
-				const { steppers = [], moduleOptions = {} } = JSON.parse(readFileSync(join(repository, config), "utf-8")) as {
-					steppers?: string[];
-					moduleOptions?: Record<string, string>;
-				};
-				return steppers.includes(stepper) ? [moduleOptions[allowedOption]] : [];
-			});
-			expect(allowed, "add the config of the level to the group that reads every surface, and list it in the suite").toEqual(expect.arrayContaining(levels.map(readAction)));
+		it("lists a config of the group that reads every surface of an instance as each caller that reads less than all of it", () => {
+			const configs = rules.suite().map((config) => GroupConfigSchema.parse(JSON.parse(readFileSync(join(repository, config), "utf-8"))));
+			expect(listsReadersGroup(configs, rules.readers), READERS_GROUP_MISSING).toBe(true);
 		});
 
 		it("merges the actualities file of every config the suite lists by its entries", () => {
