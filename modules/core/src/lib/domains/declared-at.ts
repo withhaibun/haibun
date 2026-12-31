@@ -35,7 +35,7 @@ export function declaringCaller(declaring: string, stack: string | undefined): T
 /** The discriminator of a declaration's origin. */
 export const ORIGIN_IN = { module: "module", feature: "feature", call: "call", stack: "stack" } as const;
 
-/** The file that states a declaration, as a record states a source (`sourcePathOf`), where a package in a checkout holds it. */
+/** The file that states a declaration, as a record states a source (`sourcePathOf`), where a package that states its repository holds it. */
 const SourcePathSchema = z.string().min(1).optional();
 
 /** Where a domain was declared: a module's call of declareDomain, as its source in its package names it, the step of a feature that

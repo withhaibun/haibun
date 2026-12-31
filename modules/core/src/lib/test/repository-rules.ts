@@ -42,7 +42,17 @@ import {
 	type TOwnedNames,
 	type TPackageSurfaces,
 } from "./package-surfaces.js";
-import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
+import {
+	brokenPaths,
+	jsonSchemaFindings,
+	linksAndParentPaths,
+	optionAssignments,
+	recordsMergedByLine,
+	servedTestModules,
+	trackedFiles,
+	unstatedRepositories,
+	untrackedRecords,
+} from "./group-rules.js";
 import { actionsRequired, readAction, stepRequirements } from "../domains/actions.js";
 import type { AccessLevel } from "../domains/resources.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
@@ -706,6 +716,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 	describePart("groups", "the groups, scripts and first-read documents of this repository", () => {
 		it("leaves every option of haibun out of a script, so the config the script's command reads holds it (TX9)", () => {
 			expect(described(optionAssignments(repository)), "move each option to the options or moduleOptions of the config the script's command reads").toEqual([]);
+		});
+
+		it("states in each package.json the repository and the package's directory in it, so a declaration's source link is the same in a checkout and in an image", () => {
+			expect(described(unstatedRepositories(repository)), "state the package's repository, with its url and its directory").toEqual([]);
 		});
 
 		it("has scripts that stay valid shell where an argument follows, as a command that passes an option appends one (TX3)", () => {

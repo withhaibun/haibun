@@ -3,6 +3,7 @@ import nodeFS from "fs";
 
 import { namesPackage, type TStepperEntry } from "../actuality/domains/actuality.js";
 import { AStepper, type CStepper } from "../steps/domains/stepper.js";
+import type { TSourceName } from "../domains/source-link.js";
 import { createSteppers } from "../domains/util.js";
 import { use } from "./module-loader.js";
 import { fileURLToPath } from "url";
@@ -85,7 +86,11 @@ const REMOTE_PROXY = path.join(CORE_STEPS_DIR, "../lib/transport/remote-proxy-st
 
 /** An export's target: a path, or a map of conditions, each to a target, which may itself be a map of conditions. */
 type TExportTarget = string | { [condition: string]: TExportTarget };
-type TPackageJson = { name?: string; exports?: Record<string, TExportTarget> };
+/** The repository a package's sources are in, as npm's `repository` field states it: its URL, and the package's directory from its top where the package isn't at the top. */
+type TStatedRepository = { url?: string; directory?: string };
+type TPackageJson = { name?: string; exports?: Record<string, TExportTarget>; repository?: TStatedRepository };
+/** A package that names itself: its name, its directory, and the repository it states. */
+type TNamedPackage = { name: string; dir: string; repository?: TStatedRepository };
 
 function packageJsonAt(dir: string, fs: Pick<TFileSystem, "existsSync" | "readFileSync">): TPackageJson | undefined {
 	const at = path.join(dir, "package.json");
@@ -97,18 +102,37 @@ function packageJsonAt(dir: string, fs: Pick<TFileSystem, "existsSync" | "readFi
 	return read;
 }
 
-/** Returns the name of the nearest package at or above the directory of the file `at`, or undefined where a directory at or
- *  above it doesn't hold a package that names itself. */
-function packageNameAt(at: string, fs: Pick<TFileSystem, "existsSync" | "readFileSync">): string | undefined {
-	for (let dir = path.dirname(path.resolve(at)); ; dir = path.dirname(dir)) {
-		const name = packageJsonAt(dir, fs)?.name;
-		if (name !== undefined) return name;
+/** Whether this process may read `at`: Node's permission model is off, or it grants the read. Node defines `process.permission` only where the model is on. */
+export const mayRead = (at: string): boolean => !("permission" in process) || process.permission.has("fs.read", at);
+
+/** Returns the nearest package that names itself at or above the directory of the file `at`, or undefined where none does below the first directory this process may not read. */
+function packageAt(at: string, fs: Pick<TFileSystem, "existsSync" | "readFileSync">): TNamedPackage | undefined {
+	for (let dir = path.dirname(path.resolve(at)); mayRead(path.join(dir, "package.json")); dir = path.dirname(dir)) {
+		const { name, repository } = packageJsonAt(dir, fs) ?? {};
+		if (name !== undefined) return { name, dir, repository };
 		if (path.dirname(dir) === dir) return undefined;
 	}
+	return undefined;
 }
 
 /** Returns the name of the nearest package at or above the directory of the file `at`, read from this process's file system. */
-export const packageNameOf = (at: string): string | undefined => packageNameAt(at, nodeFS);
+export const packageNameOf = (at: string): string | undefined => packageAt(at, nodeFS)?.name;
+
+/** Returns what names the file `at` as a source: its nearest package, and its path from the top of the repository that the package states, which is the same in a checkout, in an
+ *  image and where the package is installed. Returns undefined where no package that states its repository holds the file. */
+export function sourceNameOf(at: string): TSourceName | undefined {
+	const held = packageAt(at, nodeFS);
+	return held?.repository === undefined ? undefined : { package: held.name, path: path.join(held.repository.directory ?? "", path.relative(held.dir, path.resolve(at))) };
+}
+
+/** Returns the top of the repository that the package holding `dir` states, or undefined where no package states one or the package isn't at its directory there, as an installed one isn't. */
+export function statedTopOf(dir: string): string | undefined {
+	const held = packageAt(path.join(dir, "package.json"), nodeFS);
+	if (held?.repository === undefined) return undefined;
+	const { directory = "" } = held.repository;
+	const top = path.join(held.dir, path.relative(directory, "."));
+	return path.join(top, directory) === held.dir ? top : undefined;
+}
 
 /** The codes Node states where a package isn't installed and where its exports don't cover a subpath, which `packageLocation` states alike. */
 export const UNRESOLVED_PACKAGE = { notFound: "ERR_MODULE_NOT_FOUND", notExported: "ERR_PACKAGE_PATH_NOT_EXPORTED" } as const;

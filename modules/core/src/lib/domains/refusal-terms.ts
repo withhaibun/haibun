@@ -39,6 +39,10 @@ export type TFieldRefusal = { refused: Extract<TRefusalCause, { cause: typeof RE
 /** Returns the refusal of the value `field` states, with the issue it has, which correcting the field remedies. */
 export const fieldRefusal = (field: string, issue: string): TFieldRefusal => ({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue }, remedy: { do: REMEDY.edit, field } });
 
+/** Returns the refusal of what the field `field` states as `place` where a read of it takes what git holds of a checkout, and no checkout holds it or the host has no git. */
+export const checkoutNeeded = (field: string, place: string): TFieldRefusal =>
+	fieldRefusal(field, `git can't read ${place}: no git checkout holds it, or this host has no git executable. Name a place in a git checkout, on a host that has git`);
+
 /** Returns the refusal of an attempt that makes `stated` of what `bound` counts, where the limit is `held`, with its remedy. */
 export const boundRefusal = (bound: TExceededBound, stated: number, held: number, remedy: TRemedy): TCausedRefusal => ({
 	refused: { cause: REFUSAL_CAUSE.exceeds, bound, stated: String(stated), held: String(held) },

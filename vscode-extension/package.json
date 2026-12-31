@@ -4,10 +4,7 @@
 	"description": "Autocomplete and hover documentation for Haibun .feature files",
 	"version": "0.1.92",
 	"publisher": "haibun",
-	"repository": {
-		"type": "git",
-		"url": "https://github.com/withhaibun/haibun.git"
-	},
+	"repository": { "type": "git", "url": "https://github.com/withhaibun/haibun.git", "directory": "vscode-extension" },
 	"engines": {
 		"vscode": "^1.108.x"
 	},

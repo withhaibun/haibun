@@ -39,7 +39,7 @@ function read(events: TStepEvent[]): { applying: TApplying; reached: TWaypointRe
 }
 
 describe("the test subject of a run", () => {
-	it("is the file by its source, where a package in a checkout holds it, and else by its path outside a package", () => {
+	it("is the file by its source, where a package that states its repository holds it, and else by its path outside a package", () => {
 		expect(SUBJECT).toEqual({ id: SOURCE, kind: TEST_SUBJECT_KIND.config, sourcePath: SOURCE });
 		expect(runSubjectOf(undefined, "one%20two/e2e.json", TEST_SUBJECT_KIND.suite)).toEqual({ id: "one%20two/e2e.json", kind: TEST_SUBJECT_KIND.suite });
 	});

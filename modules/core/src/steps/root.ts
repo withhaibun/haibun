@@ -4,6 +4,8 @@
 import { statedFetch } from "../lib/transport/adapters/endpoint-fetch.js";
 import { ORIGIN_IN } from "../lib/domains/declared-at.js";
 import { RemoteQuadStore, type TRemoteQuadStoreConfig } from "../lib/transport/adapters/remote-quad-store.js";
+import { dirname } from "node:path";
+import { checkoutOf } from "../lib/adapters/listed-files.js";
 import { packageNameOf } from "../lib/adapters/workspace-lib.js";
 import { speech } from "./adapters/speech.js";
 import type { TSpeech } from "./ports.js";
@@ -43,10 +45,11 @@ function classesOf(stepper: AStepper | undefined): string[] {
 	return names;
 }
 
-// C-DECISION: an instance serves a source file where a loaded stepper or domain declares it, and any other file only where it is of a kind a
+// C-DECISION: an instance serves a source file of a checkout where a loaded stepper or domain declares it, and any other file only where it is of a kind a
 // source has and git lists it in the checkout of the working directory or of a loaded stepper (`isServableSource`), whichever record or line names
 // it. A record's source address therefore resolves in each later process as it does in the one that wrote it, and a caller who writes a record that
 // names another file of the host can't read that file back. A config isn't served, since its options can hold secrets.
+// Outside a checkout git lists no file, so a declaration states its link and the instance serves the text of none.
 /** The source that declares each step of `steppers`, by the module that declared the stepper's steps, and each domain a module
  *  declares, by its origin, each under the base `bases` states for its package, or at the address where the instance serves it. A step
  *  another host declares isn't one of `steppers`, so it doesn't link a source. A domain a feature or a call declares doesn't link a
@@ -60,7 +63,7 @@ export const declaredSources = (steppers: readonly AStepper[], bases: TSourceBas
 	const addressOf = (source: TSourceName) => sourceAddress(world.runtime.records, source);
 	const linked = (declared: TDeclaredSource) =>
 		sourceLink(declared, bases, (source) => {
-			served.set(sourcePathOf(source), declared.path);
+			if (checkoutOf(dirname(declared.path)) !== undefined) served.set(sourcePathOf(source), declared.path);
 			return addressOf(source);
 		});
 	/** The file of `source`, where a declaration read before linked it, or where git lists it in one of the checkouts. */

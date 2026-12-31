@@ -1,19 +1,18 @@
 /**
- * Reads where a stepper declares a step: the package that holds the declaring file, the file's path from the top of its git
- * repository, and the line of the step's key. A stepper's steps state the call site that declared them (`stepsSource` in `stepper.ts`), which is a
+ * Reads where a stepper declares a step: the package that holds the declaring file, the file's path from the top of its
+ * repository, as the package states it, and the line of the step's key. A stepper's steps state the call site that declared them (`stepsSource` in `stepper.ts`), which is a
  * built file where the stepper runs from its build, so the adapter reads the file of the module's sources that the build compiled.
  */
 import nodeFS from "node:fs";
 import path from "node:path";
 import { SourceMap } from "node:module";
 import { fileURLToPath } from "node:url";
-import { listedFiles, listsNewFile, trackedFiles, untrackedFiles } from "./listed-files.js";
-import { GIT_DIR } from "../domains/protocol.js";
+import { checkoutOf, gitIsInstalled, listedFiles, listsFiles, listsNewFile, trackedFiles, untrackedFiles } from "./listed-files.js";
 import { isFeaturePath } from "../domains/features.js";
 import { moduleDirsOf, moduleRootOf } from "./dependency-state.js";
 import { readableSegments, sourcePathOf, type TDeclaredLine, type TDeclaredSource, type TSourceName } from "../domains/source-link.js";
 import { ORIGIN_IN, type TCallSite, type TModuleOrigin, type TResolveOrigin } from "../domains/declared-at.js";
-import { packageLocation, packageNameOf } from "./workspace-lib.js";
+import { packageLocation, packageNameOf, sourceNameOf } from "./workspace-lib.js";
 
 const UTF8 = "utf-8";
 
@@ -34,14 +33,6 @@ function sourceFileOf(module: string): string {
 	return source;
 }
 
-/** Returns the top of the git checkout that holds `dir`, the nearest directory above it that holds `.git`, or undefined outside a checkout. */
-export function checkoutOf(dir: string): string | undefined {
-	for (let at = dir; ; at = path.dirname(at)) {
-		if (nodeFS.existsSync(path.join(at, GIT_DIR))) return at;
-		if (path.dirname(at) === at) return undefined;
-	}
-}
-
 /** Where a file is held: the top of the git checkout that holds it, and its path from that top. */
 type TRepositoryLocation = { readonly top: string; readonly path: string };
 
@@ -59,13 +50,6 @@ function repositoryLocationOf(file: string): TRepositoryLocation | undefined {
 	const real = reachedPathOf(file);
 	const top = checkoutOf(path.dirname(real));
 	return top === undefined ? undefined : { top, path: path.relative(top, real) };
-}
-
-/** Returns the top of the git checkout that holds a directory. */
-function checkoutTopOf(dir: string): string {
-	const top = checkoutOf(dir);
-	if (top === undefined) throw new Error(`${dir} isn't inside a git checkout, so a step's path from its repository's top can't be determined.`);
-	return top;
 }
 
 /** The lines of each module the adapter searched for a declaration, by its file. A loaded module keeps the lines it was loaded with. */
@@ -120,43 +104,36 @@ function stepLineIn(file: string, classNames: readonly string[], stepName: strin
 	return keyAt + 1;
 }
 
-/** Returns a declaration at `lineNumber` of the source `file` that the package `pkg` holds, with the file's path from its repository's top. */
-const declaredIn = (file: string, lineNumber: number, pkg: string): TDeclaredSource => ({
-	path: file,
-	lineNumber,
-	package: pkg,
-	fromRepository: path.relative(checkoutTopOf(path.dirname(file)), file),
-});
+/** Returns the declaration at `lineNumber` of the file `path`, or undefined where no package that states its repository holds the file, as for a feature that a caller sends as text. */
+export function lineLocation({ path: at, lineNumber }: TDeclaredLine): TDeclaredSource | undefined {
+	const file = path.resolve(at);
+	const named = sourceNameOf(file);
+	return named === undefined ? undefined : { path: file, lineNumber, package: named.package, fromRepository: named.path };
+}
+
+/** The refusal of a declaration in the file `file`, which no package that states its repository holds. */
+export const unstatedRepositoryRefusal = (file: string): string =>
+	`${file} isn't in a package that states its name and its repository, so its source can't be linked. State "name" and "repository" in the package's package.json, with the repository's "url" and, where the package isn't at its top, the package's "directory" in it.`;
 
 /** Returns a declaration at `lineNumber` of the source `file`, with the package that holds the file and its path from its repository's top. */
 function declaredSource(file: string, lineNumber: number): TDeclaredSource {
-	const pkg = packageNameOf(file);
-	if (pkg === undefined)
-		throw new Error(`${file} isn't inside a package that has a name, so its source link can't include a package name. Add a name to the package's package.json.`);
-	return declaredIn(file, lineNumber, pkg);
-}
-
-/** Returns the declaration a line of a source file states, its path resolved from the working directory as a feature's base states
- *  it, or undefined where no package in a git checkout holds the file, as for a feature that a caller sends as text. */
-export function lineLocation({ path: at, lineNumber }: TDeclaredLine): TDeclaredSource | undefined {
-	const file = path.resolve(at);
-	const pkg = packageNameOf(file);
-	return pkg === undefined || checkoutOf(path.dirname(file)) === undefined ? undefined : declaredIn(file, lineNumber, pkg);
+	const declared = lineLocation({ path: file, lineNumber });
+	if (declared === undefined) throw new Error(unstatedRepositoryRefusal(file));
+	return declared;
 }
 
 /** The source path of each file the adapter named, by the file. A file's package and its place in its repository don't change while actuality runs. */
 const sourcePathsByFile = new Map<string, string>();
 
 /** Returns the source path of the file at `at`, a path from the working directory, as a record states it (`sourcePathOf`), or undefined where
- *  no package in a git checkout holds the file. A symbolic link is named by the file it reaches. */
+ *  no package that states its repository holds the file. A symbolic link is named by the file it reaches. */
 export function sourcePathOfFile(at: string): string | undefined {
 	const file = path.resolve(at);
 	const held = sourcePathsByFile.get(file);
 	if (held !== undefined) return held;
-	const location = repositoryLocationOf(file);
-	const pkg = location === undefined ? undefined : packageNameOf(path.join(location.top, location.path));
-	if (location === undefined || pkg === undefined) return undefined;
-	const named = sourcePathOf({ package: pkg, path: location.path });
+	const source = sourceNameOf(reachedPathOf(file));
+	if (source === undefined) return undefined;
+	const named = sourcePathOf(source);
 	sourcePathsByFile.set(file, named);
 	return named;
 }
@@ -194,24 +171,20 @@ function isListedIn(top: string, at: string): boolean {
 	return held.has(at);
 }
 
-/** Returns whether this process may start git: Node's permission model is off, or it grants child processes. Node defines
- *  `process.permission` only where the model is on, so the property is looked for first. */
-const mayStartGit = (): boolean => !("permission" in process) || process.permission.has("child");
-
 // C-DECISION: a process that isn't granted child processes can't read what git ignores, so it serves only the sources its loaded steppers and
 // domains declare, in place of a grant for every process that states its lines.
 /** Returns whether an instance whose sources are in `checkouts` may serve `file`: a file of a source's kind that git lists in one of them. A
- *  symbolic link is judged by the file it reaches. No file is one where this process may not start git. */
+ *  symbolic link is judged by the file it reaches. No file is one where this process may not start git, or the host has no git. */
 export function isServableSource(file: string, checkouts: ReadonlySet<string>): boolean {
-	const held = mayStartGit() && nodeFS.existsSync(file) ? repositoryLocationOf(file) : undefined;
+	const held = listsFiles() && nodeFS.existsSync(file) ? repositoryLocationOf(file) : undefined;
 	return held !== undefined && checkouts.has(held.top) && SOURCE_FILE.test(held.path) && isListedIn(held.top, held.path);
 }
 
 /** Returns whether git tracks `file` or lists it as new in the checkout that holds it, or would list it once it is made. What git ignores, such
- *  as a file of credentials, isn't listed, and neither is a file outside a checkout. A symbolic link is judged by the file it reaches. Git is
+ *  as a file of credentials, isn't listed, and neither is a file outside a checkout, or any file on a host without git. A symbolic link is judged by the file it reaches. Git is
  *  asked at each call, so a file made since the instance started is listed. */
 export function isListedByGit(file: string): boolean {
-	const held = repositoryLocationOf(file);
+	const held = gitIsInstalled() ? repositoryLocationOf(file) : undefined;
 	if (held === undefined) return false;
 	return nodeFS.existsSync(file) ? listedFiles(held.top, [held.path]).includes(held.path) : listsNewFile(held.top, held.path);
 }
@@ -224,10 +197,10 @@ const inInstalledDir = (file: string): boolean => file.split(path.sep).includes(
 export const isInstalledPlace = (place: string): boolean => nodeFS.existsSync(place) && inInstalledDir(nodeFS.realpathSync(place));
 
 /** Returns whether git tracks every file a run starting from `place` reads there: a file itself, or a directory that holds a tracked file and
- *  no feature that git doesn't track, one it ignores among them. It doesn't track a place that doesn't exist or that is outside a checkout.
+ *  no feature that git doesn't track, one it ignores among them. It doesn't track a place that doesn't exist or that is outside a checkout, or any place on a host without git.
  *  A symbolic link is judged by what it reaches. */
 export function isTrackedPlace(place: string): boolean {
-	if (!nodeFS.existsSync(place)) return false;
+	if (!nodeFS.existsSync(place) || !gitIsInstalled()) return false;
 	const real = nodeFS.realpathSync(place);
 	const isDirectory = nodeFS.statSync(real).isDirectory();
 	const top = checkoutOf(isDirectory ? real : path.dirname(real));

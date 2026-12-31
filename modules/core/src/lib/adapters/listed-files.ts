@@ -7,10 +7,24 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { GIT_DIR } from "../domains/protocol.js";
+import { checkoutNeeded } from "../domains/refusal-terms.js";
 import { errorDetail } from "../domains/util.js";
+import { refusalError } from "../transport/domains/rpc-wire.js";
+import { mayRead } from "./workspace-lib.js";
 
 /** A path from the root, as git reads one: the root itself is `.`. */
 const ROOT = ".";
+
+// C-DECISION: what git holds is found by the nearest `.git` and not by the repository a package states, so a file of a checkout nested in a package's directory is judged by its own checkout. The
+// walk ends at the first directory this process may not read, since a checkout whose top it may not read isn't one it may serve a file of.
+/** Returns the top of the git checkout that holds `dir`, the nearest directory at or above it that holds `.git`, or undefined outside a checkout. */
+export function checkoutOf(dir: string): string | undefined {
+	for (let at = dir; mayRead(join(at, GIT_DIR)); at = dirname(at)) {
+		if (existsSync(join(at, GIT_DIR))) return at;
+		if (dirname(at) === at) return undefined;
+	}
+	return undefined;
+}
 
 /** What a git command that this process runs is configured with, whatever the repository it reads states. Git runs no file monitor as it lists files, and a directory that holds a
  *  repository's own files under no `.git` isn't a repository, since a step may write such a directory, and the configuration in it can name a program that git runs. */
@@ -36,9 +50,20 @@ export function gitEnv(): NodeJS.ProcessEnv {
 /** The environment for a git command that reads the repository whose top is `top`, and none above it where `top` holds no repository. */
 const repositoryEnv = (top: string): NodeJS.ProcessEnv => ({ ...gitEnv(), GIT_CEILING_DIRECTORIES: dirname(realpathSync(top)) });
 
-/** Runs a command in the repository whose top is `cwd` and returns its stdout, trimmed. The environment is repositoryEnv(), so a command run inside a hook
+let installed: boolean | undefined;
+/** Whether this host has a git executable, looked for once. A git that is there and fails is one, so its failure is stated where it is run. */
+export function gitIsInstalled(): boolean {
+	installed ??= Reflect.get(Object(spawnSync("git", ["--version"], { env: gitEnv() }).error), "code") !== "ENOENT";
+	return installed;
+}
+
+/** Whether this process may start git and the host has one. Without either, git lists no file for it. */
+export const listsFiles = (): boolean => (!("permission" in process) || process.permission.has("child")) && gitIsInstalled();
+
+/** Runs a command in the repository whose top is `cwd` and returns its stdout, trimmed. Refuses a git command on a host without git. The environment is repositoryEnv(), so a command run inside a hook
  *  reads the repository the hook runs in, not the hook's own. */
 export function runInRepository(exe: string, cwd: string, args: string[]): string {
+	if (exe === "git" && !gitIsInstalled()) throw refusalError(checkoutNeeded("path", cwd));
 	return execFileSync(exe, args, { cwd, encoding: "utf-8", env: repositoryEnv(cwd) }).trim();
 }
 

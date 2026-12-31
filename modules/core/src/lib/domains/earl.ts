@@ -196,7 +196,7 @@ const TestSubjectSchema = PersistedVertexSchema.extend({
 	kind: z.enum(TEST_SUBJECT_KIND).optional(),
 	/** The address of a subject that isn't a file of a repository, such as a web page. */
 	url: z.string().optional(),
-	/** The source of the file the subject is, where a package in a checkout holds it: a config's file or a suite's. A record conforms to each
+	/** The source of the file the subject is, where a package that states its repository holds it: a config's file or a suite's. A record conforms to each
 	 *  test asserted of the subject by conforming to that file. */
 	sourcePath: z.string().min(1).optional(),
 	generatedAtTime: z.string(),
@@ -212,7 +212,7 @@ export const TestCaseSchema = PersistedVertexSchema.extend({
 	description: z.string().optional(),
 	/** Where the test case's guidance is read. */
 	url: z.string().optional(),
-	/** The source of the file that declares the test, where a package in a checkout holds it: a feature's file, or the file of the line that
+	/** The source of the file that declares the test, where a package that states its repository holds it: a feature's file, or the file of the line that
 	 *  declares a waypoint or watches a statement. A record conforms to the test by conforming to that file. */
 	sourcePath: z.string().min(1).optional(),
 	/** The criteria the test case checks, as its assertor names them. */

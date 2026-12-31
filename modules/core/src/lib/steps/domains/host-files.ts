@@ -177,9 +177,11 @@ export class HostFiles {
 		return confinePath(directory, real) !== null && !(isBelow(directory, this.temporary) && confinePath(this.temporary, real) !== null);
 	}
 
+	/** Whether the instance keeps `real` for itself: a path its options keep, the store of the runs' records of any checkout, and what git or a settings file holds, each by its name. */
 	private keeps(real: string): boolean {
 		const segments = real.split(sep).map((segment) => segment.toLowerCase());
-		return this.kept.some((path) => confinePath(path, real) !== null) || segments.some((segment) => segment === GIT_DIR || segment.startsWith(DOTENV));
+		const isStore = KEPT_ENDS.some((end) => segments.join("/").endsWith(`/${RECORDS_STORE_FILE}${end}`));
+		return isStore || this.kept.some((path) => confinePath(path, real) !== null) || segments.some((segment) => segment === GIT_DIR || segment.startsWith(DOTENV));
 	}
 }
 
@@ -194,12 +196,11 @@ function keptPaths(world: TWorld): string[] {
 	return [DOTENV, ...ownCaptures(world.options), ...kept, ...(root === undefined ? [] : [root])];
 }
 
-/** The files of the host the steps of `world` may open. What the instance keeps includes the store of its runs' records in each checkout its sources are in. */
+/** The files of the host the steps of `world` may open. */
 export function hostFilesOf(world: TWorld): HostFiles {
 	const { options, hostPaths } = world;
 	const checkouts = hostPaths.checkouts(runSteppers(world).map(({ steps }) => stepsSource(steps).module));
-	const kept = [...keptPaths(world), ...[...checkouts].map((top) => join(top, RECORDS_STORE_FILE))];
-	return new HostFiles(hostPaths, { read: options.READ_DIRECTORIES ?? [], write: options.WRITE_DIRECTORIES ?? [] }, kept, checkouts, (use, path) =>
+	return new HostFiles(hostPaths, { read: options.READ_DIRECTORIES ?? [], write: options.WRITE_DIRECTORIES ?? [] }, keptPaths(world), checkouts, (use, path) =>
 		world.runtime.featureEffects?.file(use, path),
 	);
 }

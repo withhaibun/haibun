@@ -6,7 +6,7 @@
 import { type ChildProcess, spawn, type StdioOptions } from "node:child_process";
 import { holdReadsHosts } from "@haibun/core/lib/adapters/egress-gate.js";
 import { superviseChild } from "@haibun/core/lib/adapters/owned-children.js";
-import { checkoutOf } from "@haibun/core/lib/adapters/source-files.js";
+import { checkoutOf } from "@haibun/core/lib/adapters/listed-files.js";
 import nodeFS from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";

@@ -68,6 +68,23 @@ export function optionAssignments(repository: string): TFound[] {
 	);
 }
 
+const PACKAGE_FILES = ":(glob)**/package.json";
+const StatedRepositorySchema = z.object({ repository: z.object({ url: z.string().min(1), directory: z.string().optional() }).optional() });
+
+/** Each tracked package.json that doesn't state in npm's `repository` field the URL its repository's top states and its own directory in the repository, which the source link of a
+ *  declaration in the package is read from. */
+export function unstatedRepositories(repository: string): TFound[] {
+	const statedIn = (file: string) => StatedRepositorySchema.parse(jsonOf(repository, file)).repository;
+	const files = trackedFiles(repository, PACKAGE_FILES);
+	const url = files.includes("package.json") ? statedIn("package.json")?.url : undefined;
+	return files.flatMap((file) => {
+		const stated = statedIn(file);
+		const directory = dirname(file) === "." ? undefined : dirname(file);
+		if (stated !== undefined && stated.url === url && stated.directory === directory) return [];
+		return [{ file, finding: `doesn't state its repository as ${JSON.stringify({ url: url ?? "the repository's address", directory })}` }];
+	});
+}
+
 /** Each symbolic link a repository commits, each parent path that a group's config names, each script of a package.json that
  *  names a parent path or a path in another package, and each import by a parent path of a package's code from a group's or a service's feature. A group names a
  *  stepper, a base config, a waypoint base, a dependency and the code its features import by its package, and a script calls

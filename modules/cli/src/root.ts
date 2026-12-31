@@ -11,7 +11,7 @@ import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { holdSignIn, releaseSignIn } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { HOST_CALL_TIMING, RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
 import { remoteSteps } from "@haibun/core/lib/transport/root.js";
-import { getSteppers } from "@haibun/core/lib/adapters/workspace-lib.js";
+import { getSteppers, statedTopOf } from "@haibun/core/lib/adapters/workspace-lib.js";
 import { actualityClock, declarationOrigins, featureSource, hostEntries } from "@haibun/core/lib/actuality/root.js";
 import { consolePrompter } from "@haibun/core/lib/prompts/root.js";
 import { taskStatesPorts } from "@haibun/core/lib/records/root.js";
@@ -104,7 +104,7 @@ export const resultsPorts = (world: TWorld) => ({ store: world.shared.getStore()
 
 // C-DECISION: a page names a config by its source address, `/source/<package>/<path>`, since a record of a run doesn't state a path of the host.
 /** The file or directory a base names: by its path from `from`, by a package's export, which is found from `from` as Node finds a package, or by
- *  its source address below `SOURCES_PATH`, as a record of a run names its config, which names a file of the working directory's checkout, or
+ *  its source address below `SOURCES_PATH`, as a record of a run names its config, which names a file of the working directory's checkout or of the repository the package of `from` states, or
  *  the path of a config no package holds, from the top of that checkout or from `from`. An address that names none of these is a path of the
  *  host, which is read last, since Node's permission model refuses a look at a path this process wasn't granted. */
 export function locatedBase(named: string, from: string): string {
@@ -114,7 +114,7 @@ export function locatedBase(named: string, from: string): string {
 	const source = sourceNamed(stated);
 	const checkouts = checkoutsOf([]);
 	const segments = segmentsNamed(stated);
-	const held = source === undefined ? undefined : fileOfSource(source, checkouts);
+	const held = source === undefined ? undefined : fileOfSource(source, new Set([...checkouts, statedTopOf(from)].filter((top) => top !== undefined)));
 	const unpackaged = segments === undefined ? [] : [...checkouts, from].map((top) => path.join(top, ...segments));
 	return held ?? unpackaged.find((file) => supervisorPorts.fs.existsSync(file)) ?? path.resolve(from, named);
 }

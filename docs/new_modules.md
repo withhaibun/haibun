@@ -8,6 +8,10 @@ The test project lists the module as a dependency in its `package.json`.
 A test base loads each stepper that the `steppers` list of its `config.json` names.
 The e2e-tests [package.json](../e2e-tests/package.json) and [tests/config.json](../e2e-tests/tests/config.json) show both.
 
+The module's own `package.json` states its `name` and its [`repository`](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#repository): the
+`url`, and the package's `directory` where it isn't at the repository's top. An instance reads the source link of each of the module's steps from
+them, and refuses to list a step whose package doesn't state them.
+
 The following steps create a module that uses Haibun's abstract storage to check whether files exist.
 
 `mkdir haibun-files-exist`

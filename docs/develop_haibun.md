@@ -46,6 +46,12 @@ runs one config the same way, and `haibun-cli modules/shu/tests a-` runs its fea
 
 `npm run depcruise` writes `dependency-graph.html`, a graph of the modules' imports, which needs Graphviz's `dot`.
 
+## Running without git
+
+An instance starts, and lists its steps and domains with their source links, on a host without git and in a folder that no git checkout holds.
+Three things need a checkout and a git executable, since git lists the files they read. A source file's text is served from a checkout alone. A
+run's pass is recorded for `--once` in a checkout, with git. A place to run is launched where git tracks it. Where git is there and fails, its failure is stated.
+
 ## Verifying a change
 
 `npm run build`, `npm run lint`, `npm test` and `npm run test:e2e` check a change, as CI runs them. `npm run test:e2e -- --once` skips

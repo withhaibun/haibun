@@ -2,6 +2,7 @@
 	"name": "@haibun/lsp",
 	"type": "module",
 	"version": "4.0.0-alpha.3",
+	"repository": { "type": "git", "url": "https://github.com/withhaibun/haibun.git", "directory": "modules/lsp" },
 	"description": "Language Server Protocol stepper for Haibun IDE integration",
 	"main": "build/lsp-stepper.js",
 	"files": ["build/"],

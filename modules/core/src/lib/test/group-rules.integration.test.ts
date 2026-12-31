@@ -4,7 +4,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { gitEnv } from "../adapters/listed-files.js";
-import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, untrackedRecords } from "./group-rules.js";
+import {
+	brokenPaths,
+	jsonSchemaFindings,
+	linksAndParentPaths,
+	optionAssignments,
+	recordsMergedByLine,
+	servedTestModules,
+	unstatedRepositories,
+	untrackedRecords,
+} from "./group-rules.js";
 
 describe("the parent paths and tracking files of a repository's groups", () => {
 	let repository = "";
@@ -137,6 +146,20 @@ describe("the parent paths and tracking files of a repository's groups", () => {
 			{ file: "package.json", finding: "script start names other/config.json, a path in another package" },
 			{ file: "package.json", finding: "script start names other, a path in another package" },
 		]);
+	});
+
+	it("finds a package.json that doesn't state its repository, or states another repository or another directory than its own", () => {
+		const url = "https://example.org/a.git";
+		const stating = (repository?: { url: string; directory?: string }) => JSON.stringify({ name: "a", repository });
+		committed({
+			"package.json": stating({ url }),
+			"modules/a/package.json": stating({ url, directory: "modules/a" }),
+			"modules/lacks/package.json": stating(),
+			"modules/moved/package.json": stating({ url, directory: "modules/a" }),
+			"modules/other/package.json": stating({ url: "https://example.org/b.git", directory: "modules/other" }),
+			"modules/unplaced/package.json": stating({ url }),
+		});
+		expect(unstatedRepositories(repository).map(({ file }) => file)).toEqual(["lacks", "moved", "other", "unplaced"].map((name) => `modules/${name}/package.json`));
 	});
 
 	it("allows top-level $schema paths into node_modules while checking that every haibun JSON file states a resolving $schema", () => {

@@ -46,6 +46,8 @@ import { EventLogger } from "@haibun/core/lib/EventLogger.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { PhaseRunner, PhaseBailError } from "@haibun/core/lib/PhaseRunner.js";
 import { withName } from "@haibun/core/lib/domains/features.js";
+import { checkoutNeeded } from "@haibun/core/lib/domains/refusal-terms.js";
+import { refusalError } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { confinePath } from "@haibun/core/lib/domains/confine-path.js";
 import type { TFileUse } from "@haibun/core/lib/steps/domains/host-files.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -335,10 +337,10 @@ function directRecording(world: TWorld, store: IQuadStore, v: NonNullable<TVerif
 	return recording;
 }
 
-/** Returns the file of the store of records of the repository that holds the suite's file `file`. Throws where no git checkout holds it. */
+/** Returns the file of the store of records of the repository that holds the suite's file `file`. Refuses a suite that no git checkout holds, or a host without git. */
 async function suiteStoreOf(file: string, ports: TCliPorts): Promise<string> {
 	const store = await ports.actualities.recordsStoreAt(path.dirname(path.resolve(file)));
-	if (store === undefined) throw new Error(`the suite ${file} isn't inside a git checkout, so there is no repository store to write its records to. Run it from a checkout.`);
+	if (store === undefined) throw refusalError(checkoutNeeded("suite", file));
 	return store;
 }
 

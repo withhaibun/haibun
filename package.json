@@ -45,6 +45,7 @@
 		"namespace": "node scripts/namespace.ts"
 	},
 	"version": "4.0.0-alpha.3",
+	"repository": { "type": "git", "url": "https://github.com/withhaibun/haibun.git" },
 	"overrides": {
 		"@opentelemetry/core": "^2.12.0",
 		"@semantic-release/npm": "npm:@semantic-release/error@^4.0.0",

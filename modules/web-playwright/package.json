@@ -2,6 +2,7 @@
 	"name": "@haibun/web-playwright",
 	"type": "module",
 	"version": "4.0.0-alpha.3",
+	"repository": { "type": "git", "url": "https://github.com/withhaibun/haibun.git", "directory": "modules/web-playwright" },
 	"description": "",
 	"main": "build/web-playwright-stepper.js",
 	"exports": {

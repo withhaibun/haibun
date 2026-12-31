@@ -37,6 +37,8 @@ import {
 	sameSourceKeyRefusal,
 	sourcesDigest,
 } from "@haibun/core/lib/adapters/dependency-state.js";
+import { checkoutNeeded } from "@haibun/core/lib/domains/refusal-terms.js";
+import { refusalError } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { listedFiles } from "@haibun/core/lib/adapters/listed-files.js";
 import { CONFIG_JSON } from "../domains/config-file.js";
 import { sourceReachIn } from "@haibun/core/lib/adapters/source-reach.js";
@@ -294,9 +296,6 @@ function writeActualities(file: string, actualities: TActualityFile, schema: str
 	nodeFS.renameSync(beside, file);
 }
 
-/** The statement that no git checkout holds the directory whose results a read names. */
-export const noCheckoutRefusal = (directory: string): string => `${directory} isn't inside a git checkout, so it has no recorded results to read. Name a directory of a checkout.`;
-
 /** A feature as a repository's actualities files record it: the config.json of its group, its path and name, its file, and how it ended in each
  *  actuality that ran it as its file is now. */
 export type TRecordedFeature = { readonly config: string; readonly path: string; readonly name: string; readonly file: string; readonly ended: readonly TRecordedStatus[] };
@@ -307,7 +306,7 @@ export type TRecordedFeature = { readonly config: string; readonly path: string;
 export async function recordedFeatures(directory: string): Promise<TRecordedFeature[]> {
 	const hashed = rootHashes();
 	const top = await repositoryTop(directory, hashed);
-	if (top === undefined) throw new Error(noCheckoutRefusal(directory));
+	if (top === undefined) throw refusalError(checkoutNeeded("path", directory));
 	const recorded = new Map<string, TRecordedFeature>();
 	for (const at of listedFiles(top, [`:(glob)**/${ACTUALITIES_FILE}`])) {
 		const file = path.join(top, at);

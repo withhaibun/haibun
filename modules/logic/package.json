@@ -2,6 +2,7 @@
 	"name": "@haibun/logic",
 	"type": "module",
 	"version": "4.0.0-alpha.3",
+	"repository": { "type": "git", "url": "https://github.com/withhaibun/haibun.git", "directory": "modules/logic" },
 	"description": "The logic engine that proves every step: SWI-Prolog through swipl-wasm, and EYE as the N3 reasoner on the same runtime",
 	"main": "build/logic-stepper.js",
 	"files": [

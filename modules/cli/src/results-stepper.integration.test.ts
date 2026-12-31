@@ -31,7 +31,8 @@ import { unheldRepositoryRefusal } from "@haibun/core/lib/steps/domains/host-fil
 import { failWithDefaults, passWithDefaults, reachingFiles } from "@haibun/core/lib/test/lib.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { runSubject } from "./adapters/run-subject.js";
-import { BASES_SEPARATOR, noCheckoutRefusal } from "./adapters/actualities.js";
+import { BASES_SEPARATOR } from "./adapters/actualities.js";
+import { gitRevParseFailedSaid } from "@haibun/core/lib/adapters/dependency-state.js";
 import ResultsStepper from "./results-stepper.js";
 
 const [PASSED, FAILED, NOT_RUN, GONE] = ["passed", "failed", "not-run", "gone"].map((name) => `/features/${name}.feature`) as [string, string, string, string];
@@ -43,7 +44,7 @@ function aRepository(runs: readonly Record<string, { status: TRecordedStatus; pr
 	const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: gitEnv(), encoding: "utf-8" }).trim();
 	git("init", "-q");
 	nodeFS.mkdirSync(path.join(dir, "tests", "features"), { recursive: true });
-	nodeFS.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "results" }));
+	nodeFS.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "results", repository: {} }));
 	for (const at of [PASSED, FAILED, NOT_RUN]) nodeFS.writeFileSync(path.join(dir, "tests", at), `${at}\n`);
 	const line = (at: string, status: TRecordedStatus, present: boolean) => ({
 		text: at,
@@ -159,7 +160,7 @@ describe("a repository's test results", () => {
 		expect(await readSuiteRuns(taskStatesPorts(world))).toEqual({ configs: [], features: [], waypoints: [] });
 	});
 
-	it("aren't read from a directory outside a git checkout, nor from one whose .git holds no repository", async () => {
+	it("aren't read from a directory outside a git checkout, nor from one whose .git git can't read, which states that git failed", async () => {
 		const importedFrom = async (dir: string) => {
 			const importing = `import the test results of repository "${dir}"`;
 			const result = await failWithDefaults(importing, [Haibun, ResultsStepper], { options: reachingFiles({ read: [dir] }), moduleOptions: {} });
@@ -168,6 +169,6 @@ describe("a repository's test results", () => {
 		const [outside, empty] = [testTempDir("haibun-no-checkout-"), testTempDir("haibun-empty-git-")];
 		nodeFS.mkdirSync(path.join(empty, ".git"));
 		expect(await importedFrom(outside)).toContain(unheldRepositoryRefusal(outside));
-		expect(await importedFrom(empty)).toContain(noCheckoutRefusal(empty));
+		expect(await importedFrom(empty)).toContain(gitRevParseFailedSaid(empty));
 	});
 });

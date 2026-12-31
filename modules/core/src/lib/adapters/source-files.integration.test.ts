@@ -1,12 +1,26 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ORIGIN_IN } from "../domains/declared-at.js";
 import { sourcePathOf } from "../domains/source-link.js";
 import { gitEnv } from "./listed-files.js";
-import { checkoutsOf, fileOfSource, isServableSource, originLocation, resolveOrigin, sourcePathOfFile, sourceText } from "./source-files.js";
+import { testTempDir } from "../test/temp-dir.js";
+import {
+	checkoutsOf,
+	fileOfSource,
+	isListedByGit,
+	isServableSource,
+	lineLocation,
+	originLocation,
+	resolveOrigin,
+	sourcePathOfFile,
+	sourceText,
+	stepLocation,
+	unstatedRepositoryRefusal,
+} from "./source-files.js";
+import { statedTopOf } from "./workspace-lib.js";
 
 /** A module core builds, whose built file and source map the watch build writes. */
 const BUILT = join(import.meta.dirname, "../../../build/lib/domains/resource-domains.js");
@@ -46,6 +60,38 @@ describe("the source a file is stated as", () => {
 	});
 });
 
+describe("the place of a package's file in the repository the package states", () => {
+	/** A package in the directory `dir` of a folder that no checkout holds, with the file `src/a.ts`. */
+	const packageAt = (dir: string, stated: Record<string, unknown>): string => {
+		const at = join(testTempDir("stated-"), dir);
+		mkdirSync(join(at, "src"), { recursive: true });
+		writeFileSync(join(at, "package.json"), JSON.stringify({ name: "@x/a", ...stated }));
+		writeFileSync(join(at, "src", "a.ts"), "export const a = 1;\n");
+		return join(at, "src", "a.ts");
+	};
+	const repository = { url: "https://example.org/x.git", directory: "modules/a" };
+
+	it("is stated the same outside a checkout, in the repository's layout and where the package is installed, and git lists the file in neither", () => {
+		for (const dir of ["modules/a", "node_modules/@x/a"]) {
+			const file = packageAt(dir, { repository });
+			expect(lineLocation({ path: file, lineNumber: 1 }), dir).toEqual({ path: file, lineNumber: 1, package: "@x/a", fromRepository: "modules/a/src/a.ts" });
+			expect([isServableSource(file, new Set([resolve(file, "../../../..")])), isListedByGit(file)], dir).toEqual([false, false]);
+		}
+	});
+
+	it("counts from the top of the repository's layout, and an installed package isn't in one", () => {
+		const [laidOut, installed] = ["modules/a", "node_modules/@x/a"].map((dir) => packageAt(dir, { repository })) as [string, string];
+		expect([statedTopOf(dirname(laidOut)), statedTopOf(dirname(installed))]).toEqual([resolve(laidOut, "../../../.."), undefined]);
+	});
+
+	it("isn't stated where the package doesn't state its repository, and a declaration there is refused with the field to state", () => {
+		const file = packageAt("modules/a", {});
+		expect([lineLocation({ path: file, lineNumber: 1 }), sourcePathOfFile(file)]).toEqual([undefined, undefined]);
+		writeFileSync(file, "class A {\n\tsteps = declareSteps({\n\t\ta: {},\n\t});\n}\n");
+		expect(() => stepLocation(file, ["A"], "a")).toThrow(unstatedRepositoryRefusal(file));
+	});
+});
+
 describe("a file below a linked directory", () => {
 	it("is stated by the directory the link reaches, before the file is written and after", () => {
 		const top = realpathSync(mkdtempSync(join(tmpdir(), "source-files-")));
@@ -53,7 +99,7 @@ describe("a file below a linked directory", () => {
 			execFileSync("git", ["init", "-q"], { cwd: top, env: gitEnv() });
 			mkdirSync(join(top, "kept"));
 			symlinkSync(join(top, "kept"), join(top, "linked"));
-			writeFileSync(join(top, "package.json"), JSON.stringify({ name: "linked-sources" }));
+			writeFileSync(join(top, "package.json"), JSON.stringify({ name: "linked-sources", repository: {} }));
 			const file = join(top, "linked", "new.feature");
 			const named = sourcePathOf({ package: "linked-sources", path: "kept/new.feature" });
 			expect(sourcePathOfFile(file)).toBe(named);

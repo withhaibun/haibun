@@ -6,6 +6,7 @@ import { artifactRootOf } from "../../domains/capture-locator.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import type { TAction } from "../../domains/actions.js";
 import { DOMAIN_FILE_PATH, DOMAIN_REPOSITORY, HOST_PATH_DOMAINS } from "../../domains/domains.js";
+import { RECORDS_STORE_FILE } from "../../records/domains/suite.js";
 import { OK, Origin } from "../../domains/protocol.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
 import { getDefaultWorld, getTestWorldWithOptions, reachingFiles } from "../../test/lib.js";
@@ -122,6 +123,14 @@ describe("a path of the host that a caller states", () => {
 		for (const path of [resolve(artifactRootOf(world.options), "act/f1/image/a.png"), resolve("capture/.said/a.wav")])
 			for (const use of FILE_USE_NAMES) expect(hostFilesOf(world).judged([use], NAME, path), `${use} ${path}`).toEqual(fieldRefusal(NAME, unreachedPathRefusal(use, path)));
 		expect(hostFilesOf(world).judged(["read"], NAME, "capture/report.html"), "a file a step wrote there").toBe("capture/report.html");
+	});
+
+	it("isn't the store of a checkout's records, or what SQLite keeps beside it, whether or not the checkout holds the instance's sources", () => {
+		const open = new HostFiles(hostPaths, { read: [at("in")], write: [at("in")] }, [], new Set());
+		for (const end of ["", "-wal", "-shm", "-journal"]) {
+			const store = at(`in/checkout/${RECORDS_STORE_FILE}${end}`);
+			for (const use of FILE_USE_NAMES) expect(open.judged([use], NAME, store), `${use} ${store}`).toEqual(fieldRefusal(NAME, unreachedPathRefusal(use, store)));
+		}
 	});
 
 	it("isn't below the root folder of state, which holds each folder an option derives from it", () => {

@@ -1,6 +1,7 @@
 {
 	"name": "haibun-speech",
 	"version": "1.0.0",
+	"repository": { "type": "git", "url": "https://github.com/withhaibun/haibun.git", "directory": "modules/utils/speech" },
 	"private": true,
 	"description": "The packages the narrator's speech model runs on, which fetch-speech installs by the versions and digests of the lock file beside this one",
 	"dependencies": {

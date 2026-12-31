@@ -1,6 +1,7 @@
 {
 	"name": "@haibun/monitor-otel",
 	"version": "4.0.0-alpha.3",
+	"repository": { "type": "git", "url": "https://github.com/withhaibun/haibun.git", "directory": "modules/monitor-otel" },
 	"description": "OpenTelemetry monitor for Haibun - exports traces and logs via OTLP",
 	"type": "module",
 	"main": "build/monitor-otel-stepper.js",

@@ -2,7 +2,7 @@
 import nodeFS from "fs";
 import { dirname, relative, sep } from "path";
 import { countFeatures, findHaibunWorkspace, loadBackgroundsFromPath } from "@haibun/core/lib/adapters/workspace-discovery.js";
-import { checkoutOf } from "@haibun/core/lib/adapters/source-files.js";
+import { checkoutOf } from "@haibun/core/lib/adapters/listed-files.js";
 import type { TWorkspaces } from "../ports.js";
 
 export const diskWorkspaces: TWorkspaces = {

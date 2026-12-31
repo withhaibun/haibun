@@ -21,7 +21,7 @@ import path from "node:path";
 import * as z from "zod";
 import { CAPTURE } from "../domains/protocol.js";
 import { BACKGROUNDS_DIR, FEATURES_DIR, namesPackage, type TSpecl } from "../actuality/domains/actuality.js";
-import { gitEnv } from "./listed-files.js";
+import { checkoutOf, gitEnv, gitIsInstalled } from "./listed-files.js";
 import { createSteppers, errorDetail } from "../domains/util.js";
 import { constructorName } from "../domains/constructor-name.js";
 import { StepperKinds } from "../steps/domains/stepper.js";
@@ -474,7 +474,7 @@ async function git(dir: string, args: string[], input?: string): Promise<string>
 }
 
 /** Returns the top-level directory of the repository that contains a directory. Returns undefined where the directory
- *  isn't in a repository. Throws on any other git failure. An undefined result for that failure would make every group
+ *  isn't in a checkout, or the host has no git. Throws where git fails in a checkout. An undefined result for that failure would make every group
  *  run without consulting its record and wouldn't report the failure. */
 export function repositoryTop(dir: string, hashed: TRootHashes = rootHashes()): Promise<string | undefined> {
 	const known = hashed.tops.get(dir);
@@ -485,12 +485,12 @@ export function repositoryTop(dir: string, hashed: TRootHashes = rootHashes()): 
 }
 
 async function readRepositoryTop(dir: string): Promise<string | undefined> {
+	if (checkoutOf(dir) === undefined || !gitIsInstalled()) return undefined;
 	try {
 		return (await git(dir, ["rev-parse", "--show-toplevel"])).trim();
 	} catch (err: unknown) {
 		const parsedErr = GitStderrSchema.safeParse(err);
 		const said = parsedErr.success ? String(parsedErr.data.stderr ?? "").trim() : "";
-		if (said.includes("not a git repository")) return undefined;
 		throw new Error(`${gitRevParseFailedSaid(dir)}, so its dependency state can't be read. Check that the directory exists and that git runs there: ${said || errorDetail(err)}`);
 	}
 }

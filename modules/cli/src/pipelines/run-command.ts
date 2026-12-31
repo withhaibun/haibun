@@ -251,8 +251,8 @@ const inRunDir = (base: string, runDir: string, fs: TConfigFiles): string =>
 export const STATEMENTS_NOT_RECORDED = "a pass isn't recorded for a run of statements";
 /** The reason a run that stays after its features end doesn't skip them by a recorded pass. */
 export const STAYING_RUN_NOT_RECORDED = "this actuality stays up after its features end to serve what they start, which a recorded pass can't replace";
-/** The reason a run whose features depend on a directory git doesn't track doesn't skip them by a recorded pass. */
-export const UNTRACKED_DIRECTORY_NOT_RECORDED = "a pass isn't recorded for features that depend on a directory git doesn't track";
+/** The reason a run doesn't skip its features by a recorded pass where git doesn't track a directory they depend on, or the host has no checkout or no git. */
+export const UNTRACKED_DIRECTORY_NOT_RECORDED = "a pass isn't recorded for features that depend on a directory git doesn't track, or on a host without a git checkout or git";
 
 /** Returns why a run given --once runs without reading the record of its group's last run, or undefined where a recorded pass
  *  skips it. A run of statements and a run of features whose dependencies can't be read don't record a pass. A rehearsal reads

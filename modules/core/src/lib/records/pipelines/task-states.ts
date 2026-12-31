@@ -62,7 +62,7 @@ export type TTaskStatesPorts = TStaleRecordsPorts & {
 };
 
 /** The source of a file, as a test states it: `path` returns the source path of the file at a path from the working directory, or undefined
- *  where no package in a checkout holds the file. */
+ *  where no package that states its repository holds the file. */
 export type TDeclaredFiles = { path(file: string): string | undefined };
 
 /** The field of each type of `domains` whose rel is `ancestor` or below it, by type. */

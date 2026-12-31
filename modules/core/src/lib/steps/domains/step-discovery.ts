@@ -280,7 +280,7 @@ export type TDeclaredSources = {
 	step(step: TStepDescriptor): TSourceLink | undefined;
 	domain(domain: TRegisteredDomain): TSourceLink | undefined;
 	line(line: TDeclaredLine): TSourceLink | undefined;
-	/** The source path of the file at `file`, a path from the working directory, as a record states it, where a package in a checkout holds the file. */
+	/** The source path of the file at `file`, a path from the working directory, as a record states it, where a package that states its repository holds the file. */
 	path(file: string): string | undefined;
 	/** The link of the file `sourcePath` names, where a base names its package or the instance serves it, or undefined for any other text. */
 	linkOf(sourcePath: string): TSourceLink | undefined;

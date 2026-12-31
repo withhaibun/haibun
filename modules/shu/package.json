@@ -1,6 +1,7 @@
 {
 	"name": "@haibun/shu",
 	"version": "4.0.0-alpha.3",
+	"repository": { "type": "git", "url": "https://github.com/withhaibun/haibun.git", "directory": "modules/shu" },
 	"type": "module",
 	"description": "Haibun hypermedia SPA — renders any domain-driven application from stepper concerns",
 	"exports": {

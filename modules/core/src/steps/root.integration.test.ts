@@ -155,7 +155,7 @@ describe("the source link of a line of a feature", () => {
 	const checkoutWith = (name: string, files: readonly string[], ignored: readonly string[] = []): string => {
 		const dir = testTempDir("sources-");
 		execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
-		writeFileSync(join(dir, "package.json"), JSON.stringify({ name }));
+		writeFileSync(join(dir, "package.json"), JSON.stringify({ name, repository: {} }));
 		writeFileSync(join(dir, ".gitignore"), ignored.join("\n"));
 		for (const file of files) writeFileSync(join(dir, file), "TOKEN=private");
 		return dir;

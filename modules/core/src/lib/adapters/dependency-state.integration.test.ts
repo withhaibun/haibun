@@ -160,6 +160,8 @@ describe("the state of a group's dependencies", () => {
 		const repo = aRepository({ "a.feature": "Feature: a\n" });
 		const gone = path.join(repo, "gone");
 		await expect(wholeState([gone])).rejects.toThrow(gitRevParseFailedSaid(gone));
+		nodeFS.rmSync(path.join(repo, ".git", "HEAD"));
+		await expect(wholeState([repo]), "a checkout git can't read").rejects.toThrow(gitRevParseFailedSaid(repo));
 	});
 });
 

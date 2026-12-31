@@ -2,6 +2,7 @@
 	"name": "@haibun/web-server-hono",
 	"type": "module",
 	"version": "4.0.0-alpha.3",
+	"repository": { "type": "git", "url": "https://github.com/withhaibun/haibun.git", "directory": "modules/web-server-hono" },
 	"description": "Hono-based web server for haibun with MCP support",
 	"main": "build/web-server-stepper.js",
 	"files": ["build/**", "waypoints/**"],

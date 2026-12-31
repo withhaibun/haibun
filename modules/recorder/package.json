@@ -1,6 +1,7 @@
 {
 	"name": "@haibun/recorder",
 	"version": "3.3.0",
+	"repository": { "type": "git", "url": "https://github.com/withhaibun/haibun.git", "directory": "modules/recorder" },
 	"private": true,
 	"description": "Record browser interactions and generate Haibun .feature files",
 	"main": "build/recorder-stepper.js",

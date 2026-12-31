@@ -51,8 +51,6 @@ export const HOST_FACTS = [
 	"/proc/self/exe",
 	"/usr/bin/ldd",
 	"/usr/local/bin",
-	// The repository-root walk stats `/.git` at the filesystem root where no checkout holds one, as in an image.
-	"/.git",
 ];
 
 /** What a run's grants come from: its config's directory, the paths its config clears and writes outside that directory, by their
