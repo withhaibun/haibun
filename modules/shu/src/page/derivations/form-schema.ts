@@ -41,15 +41,17 @@ const ANY_VALUE: TInputProperty = {};
 
 /** Returns the property that takes the data of a record of `concern`: each field its schema states, and each relation a caller may state beside them. The
  *  step that writes the record states the time it was generated, so the form doesn't ask for the field that holds it. `given` names the fields the data it
- *  starts with states, each of which it takes, as JSON where it asks for none by that name, such as an embedded record, so the call sends all it was given. */
+ *  starts with states, each of which it takes, as JSON where it asks for none by that name, such as an embedded record, so the call sends all it was given.
+ *  Where the step names a record that exists (`held`), the data states the fields that it changes, so the form requires none and doesn't ask for the id. */
 function recordDataProperty(
 	{ label, idField, identity, jsonSchema, properties, edges }: THypermediaConcern,
 	declared: readonly string[],
 	given: readonly string[],
+	held: boolean,
 ): TInputProperty {
 	const schema = jsonSchema as TInputProperty;
 	const generated = Object.entries(properties).flatMap(([field, { rel }]) => (rel === LinkRelations.GENERATED_AT_TIME.rel ? [field] : []));
-	const stated = Object.entries(schema.properties ?? {}).filter(([field]) => given.includes(field) || !generated.includes(field));
+	const stated = Object.entries(schema.properties ?? {}).filter(([field]) => given.includes(field) || !(generated.includes(field) || (held && field === idField)));
 	const fields = stated.map(([field, prop]): [string, TInputProperty] => {
 		const edge = edges[field];
 		// A field of a relation whose range is open holds an IRI as its text, so only a closed range names the type of the record its id is of.
@@ -67,7 +69,7 @@ function recordDataProperty(
 	];
 	const asked = Object.fromEntries([...fields, ...links]);
 	const others = Object.fromEntries(given.filter((field) => asked[field] === undefined).map((field) => [field, ANY_VALUE]));
-	return { ...schema, properties: { ...asked, ...others }, required: (schema.required ?? []).filter((field) => !optional.includes(field)) };
+	return { ...schema, properties: { ...asked, ...others }, required: held ? [] : (schema.required ?? []).filter((field) => !optional.includes(field)) };
 }
 
 /** What a form's schema reads of the values the form holds: the type a parameter states, undefined before a person states it, and the fields of the data a
@@ -90,7 +92,7 @@ export function formSchemaOf(
 	const propertyOf = (param: string, prop: TInputProperty): TInputProperty => {
 		const domain = paramDomains[param];
 		const [data, id] = [recordData[param], recordIds[param]].map((typeParam) => (typeParam === undefined ? undefined : typeOf(typeParam)));
-		if (data !== undefined) return recordDataProperty(concernOf(data), declared, fieldsOf(param));
+		if (data !== undefined) return recordDataProperty(concernOf(data), declared, fieldsOf(param), Object.values(recordIds).includes(recordData[param] ?? ""));
 		if (id !== undefined) return namingRecords(prop, [concernOf(id).label]);
 		if (domain === undefined) return prop;
 		// A statement is written as text, though its domain's schema is the structure the line parses to.

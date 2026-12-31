@@ -83,6 +83,14 @@ describe("formSchemaOf", () => {
 		expect(takesJson(dataOf(EARL_LABEL.assertion, [result])[result])).toBe(true);
 	});
 
+	it("requires no field of the data of a record that the step names, and doesn't ask for its id, since the data states what it changes", () => {
+		const pairs = { recordData: { data: "type" }, recordIds: { id: "type" } };
+		const [created, edited] = [{ recordData: pairs.recordData }, pairs].map((each) => formProperty("data", "record-data", POST, each));
+		expect(created?.required).not.toEqual([]);
+		expect(edited?.required).toEqual([]);
+		expect(Object.keys(propertiesOf(edited))).toEqual(Object.keys(propertiesOf(created)).filter((field) => field !== "id"));
+	});
+
 	it("refuses a type the catalog doesn't declare", () => {
 		expect(() => dataOf("Absent")).toThrow(undeclaredTypeRefusal("Absent"));
 	});
