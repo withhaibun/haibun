@@ -6,7 +6,7 @@ import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { allowsSaid, type TReaderVerdict } from "../../../domains/guide.js";
 import type { TEdgeNotes } from "./edge-notes.js";
 import { edgeKey } from "./focus-policy.js";
@@ -62,9 +62,21 @@ export function withdrawnBeneath(quads: readonly TQuad[]): ReadonlySet<string> {
 	return new Set([...records].flatMap(([id, { revoked }]) => (!revoked && holding([id], records, true) === VERDICT.refuted ? [id] : [])));
 }
 
-/** Returns the delegations of `documents` that state they allow `action` at `target` at the time `now`, by the rule a call is allowed by (`actionUnder`). */
-export const allowingAt = (documents: TDelegationDocuments, { action, target, now }: { action: string; target: string; now: number }): TDelegationDocuments =>
-	new Map([...documents].filter(([, document]) => actionUnder(document, action, target, now) !== undefined));
+/** Returns `record` and each record that a delegation over covers it by, as a store reads a bound that names records (`TReadBound`): `aboveOf` returns the collections a record is in and
+ *  the records that own it, and those of each are followed in turn. */
+export async function coveringRecords(record: TRecordName, aboveOf: (name: TRecordName) => Promise<readonly TRecordName[]>): Promise<TRecordName[]> {
+	const covering = new Map<string, TRecordName>();
+	for (let next = [record]; next.length > 0; next = (await Promise.all(next.map(aboveOf))).flat()) {
+		next = next.filter((name) => !covering.has(curieOf(name)));
+		for (const name of next) covering.set(curieOf(name), name);
+	}
+	return [...covering.values()];
+}
+
+/** Returns the delegations of `documents` that state they allow `action` at one of `targets`, the addresses that cover a record, at the time `now`, by the rule a call is allowed by
+ *  (`actionUnder`). */
+export const allowingAt = (documents: TDelegationDocuments, { action, targets, now }: { action: string; targets: readonly string[]; now: number }): TDelegationDocuments =>
+	new Map([...documents].filter(([, document]) => targets.some((target) => actionUnder(document, action, target, now) !== undefined)));
 
 /** Returns each delegation of `allowing` as one that allows `action`, with whether it is known to hold, and none that was revoked or rests on one that was. `records` states those and
  *  what they rest on, and `readsEvery` whether the page may read every delegation. */

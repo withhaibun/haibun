@@ -3,7 +3,7 @@
  * the page may not read.
  */
 import { CAPABILITY_LABEL, recordReadAction, type TDelegation } from "@haibun/core/lib/domains/actions.js";
-import { LinkRelations, SIGNED_BODY_KIND } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, placesInCollection, SIGNED_BODY_KIND } from "@haibun/core/lib/domains/resources.js";
 import { recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { MAX_REACHING_RECORDS, pageBound, recordLevel } from "@haibun/core/lib/quad-types.js";
@@ -19,12 +19,12 @@ import type { TReadersLeftOut } from "../../../domains/guide.js";
 import { pageReadsEvery } from "../../controllers/authority-controller.js";
 import { catalog } from "../../controllers/catalog-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
-import { queryGraph, readOutcome } from "../../controllers/read-controller.js";
-import { idOf } from "../../controllers/record-controller.js";
+import { incomingEdges, queryGraph, readOutcome } from "../../controllers/read-controller.js";
+import { idOf, recordsOfRows } from "../../controllers/record-controller.js";
 import { pageOrigin } from "../../controllers/route-controller.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { pageClock } from "../../root.js";
-import { allowingAt, chainIdsOf, readerEdges, readersAt, type TDelegationDocuments, type TReader, type TRestsOn } from "../derivations/delegations.js";
+import { allowingAt, chainIdsOf, coveringRecords, readerEdges, readersAt, type TDelegationDocuments, type TReader, type TRestsOn } from "../derivations/delegations.js";
 
 type TRow = Record<string, unknown>;
 /** The delegations that allow reading a record, with the edges that state each, and why the read may leave some out, where it may. */
@@ -76,8 +76,19 @@ async function lineageOf(type: ConcernType, ids: Iterable<string>): Promise<Read
 	return held;
 }
 
+/** Returns the collections that `name` is in and the records that own it, of those the page may read. A type that no other owns has its owners unread. */
+async function aboveOf(name: TRecordName): Promise<TRecordName[]> {
+	const [row] = await named(name.label, [name.id], { withEdges: 1 });
+	const collections = ((row?.[EDGES_FIELD] ?? []) as TIndividualWithEdges["edges"]).filter(({ type }) => placesInCollection(type));
+	if (!catalog().types.some(({ ownedEdges, declared }) => [...ownedEdges].some((edge) => declared.edges[edge]?.targets.includes(name.label))))
+		return recordsOfRows(collections.map(({ target }) => target));
+	const { edges } = await incomingEdges(name.label, name.id, { bound: pageBound(MAX_PAGE_ROWS), offset: 0 });
+	const owners = edges.filter(({ type, target }) => catalog().type(String(target["@type"]))?.ownedEdges.has(type));
+	return recordsOfRows([...collections, ...owners].map(({ target }) => target));
+}
+
 // X-DECISION: who may read a record is read whole from the delegations that haven't ended, and not from the graph's sample, which leaves out the oldest of a type. The
-// decision of each is the one a call is allowed by (`actionUnder`), over the record's own address, so the graph and the site agree.
+// decision of each is the one a call is allowed by (`actionUnder`), over the address of the record and of each record that covers it (`coveringRecords`), so the graph and the site agree.
 /** Returns the delegations that allow reading `record`, of those the page may read. */
 async function readersOf(record: TRecordName): Promise<TReadersRead> {
 	const type = catalog().requireType(CAPABILITY_LABEL);
@@ -89,9 +100,9 @@ async function readersOf(record: TRecordName): Promise<TReadersRead> {
 	const expression = conditionExpression({ predicate: ends, operator: "gt", value: new Date(now).toISOString() });
 	const unended = (await queryGraph({ label: type.label, expression, bound: pageBound(MAX_PAGE_ROWS), skipCount: true, accessLevel: appAccessLevel() })).vertices;
 	const readsEvery = pageReadsEvery(type);
-	const target = recordAddress(recordsAt(pageOrigin()), record.label, record.id);
+	const targets = (await coveringRecords(record, aboveOf)).map(({ label, id }) => recordAddress(recordsAt(pageOrigin()), label, id));
 	const action = recordReadAction({ accessLevel });
-	const allowing = allowingAt(await documentsOf(unended.map(idOf)), { action, target, now });
+	const allowing = allowingAt(await documentsOf(unended.map(idOf)), { action, targets, now });
 	const lineage = await lineageOf(
 		type,
 		[...allowing].flatMap(([id, document]) => [id, ...chainIdsOf(document)]),

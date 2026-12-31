@@ -2,7 +2,7 @@
  * The title a page's reader knows a record by, where that isn't the one the record states.
  */
 import { CAPABILITY_LABEL, EVERY_ACTION, readAction, writeAction } from "@haibun/core/lib/domains/actions.js";
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { VISIBILITIES } from "@haibun/core/lib/domains/access-levels.js";
 import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { everythingSaid } from "../../domains/guide.js";
@@ -11,7 +11,7 @@ import { everythingSaid } from "../../domains/guide.js";
 const KEY_TAIL = 6;
 
 /** The actions at an access level, which say most of what a permission allows. */
-const LEVEL_ACTIONS: ReadonlySet<string> = new Set(Object.values(Access).flatMap((level) => [readAction(level), writeAction(level)]));
+const LEVEL_ACTIONS: ReadonlySet<string> = new Set(VISIBILITIES.flatMap((level) => [readAction(level), writeAction(level)]));
 
 /** How many characters of a list a title states before it counts the rest. */
 const LIST_CHARS = 32;

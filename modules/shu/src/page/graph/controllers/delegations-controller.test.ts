@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactiveControllerHost } from "lit";
 import { CAPABILITY_LABEL, DELEGATION_PURPOSE, readAction, ZCAP_ROOT_PREFIX, type TDelegation } from "@haibun/core/lib/domains/actions.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { HAS_BODY_EDGE } from "@haibun/core/lib/domains/record-labels.js";
+import { CONVERSATION_LABEL, HAS_BODY_EDGE } from "@haibun/core/lib/domains/record-labels.js";
+import { recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
+import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { Access, LinkRelations, NOTE_LABEL, SIGNED_BODY_KIND } from "@haibun/core/lib/domains/resources.js";
@@ -69,7 +71,7 @@ describe("the delegations a graph states more of", () => {
 			},
 		});
 		declareGraphSpec({
-			types: [CAPABILITY_LABEL, NOTE_LABEL],
+			types: [CAPABILITY_LABEL, CONVERSATION_LABEL, NOTE_LABEL],
 			rels: { [CAPABILITY_LABEL]: { expires: LinkRelations.EXPIRES.rel, revoked: LinkRelations.REVOKED.rel, parentCapability: LinkRelations.IN_REPLY_TO.rel } },
 			edgeRanges: { [CAPABILITY_LABEL]: { parentCapability: [CAPABILITY_LABEL] } },
 			queryable: { [CAPABILITY_LABEL]: ["expires"] },
@@ -81,7 +83,7 @@ describe("the delegations a graph states more of", () => {
 		capabilities = [
 			signed("reads"),
 			{ ...signed("revoked"), revoked: "2020-01-01T00:00:00Z" },
-			signed("public", { allowedAction: [readAction(Access.public)] }),
+			signed("reads-public", { allowedAction: [readAction(Access.public)] }),
 			{ "@type": CAPABILITY_LABEL, id: ROOT },
 		];
 		const delegations = new DelegationsController(host, changed);
@@ -93,6 +95,15 @@ describe("the delegations a graph states more of", () => {
 		expect(delegations.allowing?.leavesOut, "the page read each delegation").toBeUndefined();
 		delegations.about(undefined);
 		expect(delegations.allowing).toBeUndefined();
+	});
+
+	it("states a delegation over the conversation a private record is in as one that allows its read, and none over another conversation", async () => {
+		const over = (id: string) => signed(id, { invocationTarget: recordAddress(recordsAt(window.location.origin), CONVERSATION_LABEL, id) });
+		capabilities = [over("its-own"), over("another"), { "@type": CAPABILITY_LABEL, id: ROOT }];
+		notes = notes.map((note) => ({ ...note, [EDGES_FIELD]: [{ type: LinkRelations.CONTEXT.rel, target: { "@type": CONVERSATION_LABEL, id: "its-own" } }] }));
+		const delegations = new DelegationsController(host, changed);
+		delegations.about(NOTE);
+		await vi.waitFor(() => expect(delegations.allowing?.readers).toEqual([{ delegation: "its-own", action: readAction(Access.private), holds: VERDICT.proved }]));
 	});
 
 	it("states that it leaves delegations out, where the page may not read each or the instance has more than one read returns", async () => {
