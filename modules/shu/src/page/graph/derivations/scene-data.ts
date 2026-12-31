@@ -63,17 +63,18 @@ function withReferences(model: GraphModel, references: readonly TUnresolved[], h
 	return nodes.length === 0 ? model : { nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges] };
 }
 
-/** Returns `model` with each node of `notes` titled by its note, without the edges to the records the note names. */
-function withNodeNotes({ nodes, edges }: GraphModel, notes: TNodeNotes): GraphModel {
+/** Returns `nodes` with each one of `notes` titled by its note. */
+const withNotes = (nodes: GraphModel["nodes"], notes: TNodeNotes): GraphModel["nodes"] =>
+	nodes.map((node) => {
+		const note = notes.get(node.id);
+		return note === undefined ? node : { ...node, displayLabel: note.title, note };
+	});
+
+/** Returns whether an edge says more than the note of the node it leads from, which names the records it states by their ids. */
+const beyondNotes = (notes: TNodeNotes) => {
 	const named = new Map([...notes].map(([id, { names }]) => [id, new Set(names.map(({ record }) => record.id))]));
-	return {
-		nodes: nodes.map((node) => {
-			const note = notes.get(node.id);
-			return note === undefined ? node : { ...node, displayLabel: note.title, note };
-		}),
-		edges: edges.filter(({ from, to }) => named.get(from)?.has(to) !== true),
-	};
-}
+	return ({ from, to }: GraphModel["edges"][number]): boolean => named.get(from)?.has(to) !== true;
+};
 
 /** Returns whether an edge is between two of the records of `nodes`: the node that stands for the records a sample leaves out links to records it says nothing of. */
 const betweenRecords = (nodes: GraphModel["nodes"]) => {
@@ -125,11 +126,15 @@ export function visibleGraph({
 			if (source !== undefined && source.properties[edge.predicate] === undefined) source.properties[edge.predicate] = edge.to;
 		}
 	}
-	built = withNodeNotes(built, nodeNotes);
+	built = { ...built, nodes: withNotes(built.nodes, nodeNotes) };
 	let pruned = 0;
 	if (prune) {
+		// A record that notes alone link is stated by them, so it takes no node. One that another record links has a node, and each edge to it is then drawn, a note's too.
+		const linking = built.edges.filter(beyondNotes(nodeNotes));
 		const shown =
-			about === undefined ? new Set(built.edges.flatMap(({ from, to }) => [from, to])) : recordsAbout(about, built.edges.filter(betweenRecords(built.nodes)), nodeNotes);
+			about === undefined
+				? new Set([...[...nodeNotes].flatMap(([id, { names }]) => (names.length > 0 ? [id] : [])), ...linking.flatMap(({ from, to }) => [from, to])])
+				: recordsAbout(about, linking.filter(betweenRecords(built.nodes)), nodeNotes);
 		const kept = built.nodes.filter((n) => shown.has(n.id));
 		pruned = built.nodes.length - kept.length;
 		built = { nodes: kept, edges: built.edges.filter(({ from, to }) => shown.has(from) && shown.has(to)) };

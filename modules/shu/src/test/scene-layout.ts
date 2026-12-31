@@ -24,7 +24,7 @@ import { VIEW, type ViewType } from "../page/graph/domains/views.js";
 import { isPlaced, linkEndId, type FGLink, type FGNode, type XYZ } from "../page/graph/domains/graph-types.js";
 import { ConcernCatalogModel } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { catalogOf } from "./catalog-fixture.js";
-import type { GraphModel } from "../domains/graph-model.js";
+import type { GraphModel, TNodeNotes } from "../domains/graph-model.js";
 import type { ISceneMode, TDrawn } from "../page/graph/ports.js";
 
 export const MESSAGE = "Email";
@@ -171,6 +171,8 @@ export const FORCE_LAYOUT: TLayoutOptions = {
 /** The scene's layout of a graph: the parts the scene composes, composed the same way. */
 export class SceneLayout {
 	options: TLayoutOptions;
+	/** What the view states on its nodes, which the next feed draws. */
+	nodeNotes: TNodeNotes = new Map();
 	/** Where the reader dropped a node, which outranks every placement the layout makes. */
 	readonly userPins = new Map<string, { x: number; y: number }>();
 	#quads: TQuad[] = [];
@@ -249,11 +251,7 @@ export class SceneLayout {
 		this.#lastModelHash = this.pipeline.hashCurrentModel(nodes, links);
 		this.#links = links;
 		this.#recomputeGroupAnchors(nodes);
-		const held = nodes.filter((n) => existing.has(n.id) && n.x !== undefined && n.y !== undefined && n.fx === undefined);
-		for (const n of held) {
-			n.fx = n.x;
-			n.fy = n.y;
-		}
+		const held = this.pipeline.holdPlaced(nodes, (id) => existing.has(id));
 		await this.#place(nodes, links, !firstFeed);
 		// The engine's stop releases the pins the feed held, as the scene's own stop does.
 		for (const n of held) {
@@ -349,7 +347,7 @@ export class SceneLayout {
 			roleRels: [],
 			groupRels: this.options.containerRels,
 			references: [],
-			nodeNotes: new Map(),
+			nodeNotes: this.nodeNotes,
 		});
 		return this.#model;
 	}

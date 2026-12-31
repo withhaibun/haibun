@@ -22,6 +22,7 @@ import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { ellipsize } from "@haibun/core/lib/domains/util.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TNodeNote, TNodeNotes, TNoteLine } from "../../../domains/graph-model.js";
@@ -84,7 +85,7 @@ const actionSaid = (action: string): string => {
 	return LEVEL_SAID.get(action) ?? (step === EVERY_ACTION ? action : step.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase());
 };
 
-/** How wide a box's line of actions is, and how many of them it draws. The reading states the list whole. */
+/** How wide a line of a box is, and how many lines of actions it draws. The reading states the list whole. */
 const [DRAWN_CHARS, DRAWN_LINES] = [28, 2];
 /** Returns `words` in lines of up to DRAWN_CHARS, each word whole. */
 const wrapped = (words: readonly string[]): string[] =>
@@ -106,14 +107,15 @@ function actionsLine(says: string, actions: readonly string[]): TNoteLine {
 	const drawn = listed(counts.find((count) => listed(count).length <= DRAWN_LINES) ?? 1);
 	return { drawn: drawn.join("\n"), whole: `${says} ${actions.join(", ")}` };
 }
-const line = (said: string): TNoteLine => ({ drawn: said, whole: said });
+/** Returns the line that states `said`, drawn in a box's width: a word too long for it, as an address may be, is cut. */
+const line = (said: string): TNoteLine => ({ drawn: wrapped(said.split(" ").map((word) => ellipsize(word, DRAWN_CHARS))).join("\n"), whole: said });
 
 /** How many of a key's last characters tell it from another in a title. */
 const KEY_TAIL = 6;
 
 // X-DECISION: a delegation is drawn as one box that states who holds it and who gave it, so a key isn't a node beside each delegation that names it, and the graph's lines are what a
 // delegation was made from and what bounded it. The box is derived from the signed document as the graph is drawn, for the reader of the page.
-/** Returns what the graph states on each capability that `quads` hold: a root by its record, and a delegation by its document in `documents`, where the page read it. */
+/** Returns what the graph states on each capability that `quads` hold, and on the key that holds it: a root by its record, and a delegation by its document in `documents`, where the page read it. */
 export function delegationNotes(quads: readonly TQuad[], documents: TDelegationDocuments, reader: TDelegationReader): TNodeNotes {
 	const capabilities = Map.groupBy(
 		quads.filter(({ namedGraph }) => namedGraph === CAPABILITY_LABEL),
@@ -165,13 +167,16 @@ export function delegationNotes(quads: readonly TQuad[], documents: TDelegationD
 			names: [...naming(NAMED_SAID.holder, holder), ...naming(NAMED_SAID.giver, delegatorKeyOf(document))],
 		};
 	};
-	return new Map(
-		[...capabilities.keys()].flatMap((id): [string, TNodeNote][] => {
-			if (id.startsWith(ZCAP_ROOT_PREFIX)) return [[id, rootNote(id)]];
-			const document = documents.get(id);
-			return document === undefined || typeof document.controller !== "string" ? [] : [[id, delegationNote(id, document, document.controller)]];
-		}),
+	const boxes = [...capabilities.keys()].flatMap((id): [string, TNodeNote][] => {
+		if (id.startsWith(ZCAP_ROOT_PREFIX)) return [[id, rootNote(id)]];
+		const document = documents.get(id);
+		return document === undefined || typeof document.controller !== "string" ? [] : [[id, delegationNote(id, document, document.controller)]];
+	});
+	// A key that the graph draws, since another record links it, has the title of the permission it holds.
+	const held = boxes.flatMap(([, { title, names }]) =>
+		names.filter(({ as }) => as === NAMED_SAID.holder).map(({ record }): [string, TNodeNote] => [record.id, { title, lines: [], names: [] }]),
 	);
+	return new Map([...held, ...boxes]);
 }
 
 /** Returns the delegations of `documents` that state they allow `action` at `target` at the time `now`, by the rule a call is allowed by (`actionUnder`). */

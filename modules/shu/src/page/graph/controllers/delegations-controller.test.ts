@@ -89,7 +89,7 @@ describe("the delegations a graph states more of", () => {
 	it("reads the signed document of each delegation drawn, once, and states the box of each it read", async () => {
 		capabilities = [signed("a", { controller: "did:key:zA" }), signed("b", { controller: "did:key:zB" }), { "@type": CAPABILITY_LABEL, id: ROOT }];
 		const delegations = new DelegationsController(host, changed);
-		const boxed = () => [...delegations.notesOf(["a", "b"].map((id) => quad(id, LinkRelations.IN_REPLY_TO.rel, ROOT))).keys()];
+		const boxed = () => [...delegations.notesOf(["a", "b"].map((id) => quad(id, LinkRelations.IN_REPLY_TO.rel, ROOT))).keys()].filter((id) => id === "a" || id === "b");
 		delegations.draws(["a", ROOT]);
 		await vi.waitFor(() => expect(boxed()).toEqual(["a"]));
 		delegations.draws(["a", "b"]);

@@ -53,6 +53,18 @@ describe("what a person's filter leaves of the graph", () => {
 		expect(rels(model())).toEqual(["attachment", "sender"]);
 	});
 
+	it("draws the edge from a node to a record its note names where another record links that one, so no part of the graph is cut from the node", () => {
+		const note = { title: "Vid's invoice", lines: [], names: [{ as: "sent by", record: { label: "Principal", id: "person-1" } }] };
+		const linked = [...quads, { ...quad("note-1", "author", "person-1", "Note"), objectType: "Principal" }];
+		const shown = model({ quads: linked, nodeNotes: new Map([["email-1", note]]), prune: true });
+		expect(
+			shown.edges
+				.filter(({ to }) => to === "person-1")
+				.map(({ from }) => from)
+				.sort(),
+		).toEqual(["email-1", "note-1"]);
+	});
+
 	it("draws a node by its note, without an edge to a record the note names, whose node the prune then puts away", () => {
 		const note = { title: "Vid's invoice", lines: [{ drawn: "paid", whole: "paid on Friday" }], names: [{ as: "sent by", record: { label: "Principal", id: "person-1" } }] };
 		const shown = model({ nodeNotes: new Map([["email-1", note]]), prune: true });

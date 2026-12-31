@@ -85,6 +85,10 @@ describe("the box of a delegation", () => {
 		]);
 	});
 
+	it("titles the key that holds it alike, for a graph that draws the key", () => {
+		expect([ORIGIN_KEY, PAGE_KEY].map((key) => notesOf().get(key))).toEqual([HOLDER_SAID.instance, HOLDER_SAID.browser].map((title) => ({ title, lines: [], names: [] })));
+	});
+
 	it("states what it allows, the levels first and as many as it has room for, what it no longer allows, and when it ends, each whole for the reading", () => {
 		expect(drawnOn(ROOT)).toEqual([`${allows} ${everything}`]);
 		expect(drawnOn("page")).toEqual([`${allows} read private, post,\nstep one, step two, +2`, `${until} ${instant(ENDS)}`]);
@@ -95,11 +99,11 @@ describe("the box of a delegation", () => {
 	it("states that it was withdrawn, and that one it was made from was", () => {
 		const notes = notesOf([...drawn, link("page", LinkRelations.REVOKED.rel, ENDED)]);
 		expect(drawnOn("page", notes)?.[0]).toBe(withdrawn);
-		expect(drawnOn("turn", notes)?.[0]).toBe(restsOnWithdrawn);
+		expect(drawnOn("turn", notes)?.[0]?.replace("\n", " "), "in two lines of the box").toBe(restsOnWithdrawn);
 	});
 
 	it("isn't stated for a delegation whose document the page didn't read, whose links are then drawn", () => {
-		expect([...notesOf(drawn, {}, documentsOf(page)).keys()]).toEqual([ROOT, "page"]);
+		expect([...notesOf(drawn, {}, documentsOf(page)).keys()].filter((id) => id === ROOT || id === "page" || id === "turn")).toEqual([ROOT, "page"]);
 	});
 });
 

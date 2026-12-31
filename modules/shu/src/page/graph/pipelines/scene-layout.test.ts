@@ -24,6 +24,7 @@ import {
 import { PolymorphicCamera, type CameraDeps } from "../machines/camera.js";
 import { framesGraph, screenShare, type TProjected } from "../../../test/screen-share.js";
 import { FRAME, REFRAME, VIEW } from "../domains/views.js";
+import { chipHalfHeight, chipText, collideRadius } from "../derivations/layout-forces.js";
 import type { GroupBox } from "../derivations/grouping.js";
 import { linkEndId, type XYZ } from "../domains/graph-types.js";
 
@@ -89,6 +90,14 @@ function frontCamera(nodes: () => XYZ[]) {
 	return { camera: new PolymorphicCamera(deps), project };
 }
 
+/** The nodes whose boxes are drawn over one another, in pairs. */
+function overlappingNodes(layout: SceneLayout): string[] {
+	const boxes = layout.nodes.map((n) => ({ n, w: collideRadius(n), h: chipHalfHeight(chipText(n.name, n.note)) }));
+	return boxes.flatMap((a, i) =>
+		boxes.slice(i + 1).flatMap((b) => (Math.abs(a.n.x - b.n.x) < a.w + b.w && Math.abs(a.n.y - b.n.y) < a.h + b.h ? [`${a.n.id} and ${b.n.id}`] : [])),
+	);
+}
+
 describe("the force view of the mailbox", () => {
 	it("spreads the nodes on x and on y, and places their dates across a range of depth", async () => {
 		const layout = await laidOut({}, { withPeople: false });
@@ -122,6 +131,30 @@ describe("the force view of the mailbox", () => {
 			if (was) expect(Math.hypot(n.x - was.x, n.y - was.y, n.z - was.z), `${n.id} held its place`).toBeLessThanOrEqual(HELD);
 		}
 		expect(framesGraph(screenShare(layout.nodes.map(project))), "the camera that framed the graph frames it after the arrival").toBe(true);
+	});
+
+	it("places its boxes again as a record arrives that comes before them, so it isn't drawn over one", async () => {
+		const layout = await laidOut({ viewType: VIEW.treeLr }, { withPeople: false });
+		const [first] = MAILBOX.arriving;
+		const answers = (id: string) => ({
+			accessLevel: Access.private,
+			subject: id,
+			namedGraph: MESSAGE,
+			predicate: "inReplyTo",
+			object: first.id,
+			objectType: MESSAGE,
+			timestamp: 0,
+		});
+		await layout.feed([...mailboxQuads(MADE, { withPeople: false }), ...messageQuads(first, MADE), answers("a@test.com"), answers("e@test.com")]);
+		expect(overlappingNodes(layout)).toEqual([]);
+	});
+
+	it("places its boxes again once a note makes them larger, so none is drawn over another", async () => {
+		const layout = await laidOut({ viewType: VIEW.treeLr }, { withPeople: false });
+		const lines = Array.from({ length: 40 }, () => ({ drawn: "a line", whole: "a line" }));
+		layout.nodeNotes = new Map(MAILBOX.messages.map(({ id, subject }) => [id, { title: subject, lines, names: [] }]));
+		await layout.feed(mailboxQuads(MADE, { withPeople: false }));
+		expect(overlappingNodes(layout)).toEqual([]);
 	});
 
 	it("leaves the graph spread after the schema's terms are shown and put away again", async () => {

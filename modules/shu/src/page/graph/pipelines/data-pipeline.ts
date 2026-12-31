@@ -27,7 +27,7 @@ import type { ISceneMode } from "../ports.js";
 const NEWCOMER_SEED_SPREAD = 40; // a streamed node spawns within this radius of its neighbour/type so it eases in instead of flying from the origin
 const TIME_DEPTH_MAX = 700; // depth range in world units, full span of the visible dates fills this. The auto-fit frames the 3D bounds, so more depth mostly backs the camera off (it reads as separation only up to ~the x/y layout spread) and pushes the deepest nodes small enough that the focus magnifier pops them harder: a moderate range. The sqrt scale (time-axis) does the real work of making long gaps read deeper than short ones.
 
-import { truncateLabel } from "../derivations/layout-forces.js";
+import { chipText, truncateLabel } from "../derivations/layout-forces.js";
 import { gridSlot } from "../derivations/group-grid.js";
 
 /** A node's degree, read from a map `degrees` seeds with every visible node. */
@@ -97,6 +97,18 @@ export class DataPipeline {
 	renderableQuads(): TQuad[] {
 		const hidden = new Set(this.deps.hiddenGraphs());
 		return this.deps.visibleQuads().filter((q) => !hidden.has(q.namedGraph));
+	}
+
+	/** Whether the last graph brought a box, or made a drawn one another size, in a layout that places boxes. */
+	#boxesChanged = false;
+
+	/** Holds each of `nodes` that `stands` states has a place where it is, for a feed that places the others, and returns those held. Where the
+	 *  graph brought a box or changed the size of one none is held: such a layout places every box against the others, so one held from an earlier layout would be drawn over them. `through` holds each with a place whatever changed. */
+	holdPlaced(nodes: readonly FGNode[], stands: (id: string) => boolean, through = false): FGNode[] {
+		if (this.#boxesChanged && !through) return [];
+		const held = nodes.filter((n) => (through || stands(n.id)) && n.x !== undefined && n.y !== undefined && n.fx === undefined);
+		for (const n of held) [n.fx, n.fy] = [n.x, n.y];
+		return held;
 	}
 
 	/** Hash the visible model for the unchanged-model skip. A mode that places nodes by their records counts each place (a reschedule moves
@@ -232,6 +244,8 @@ export class DataPipeline {
 				ids.forEach((id, i) => groupIndex.set(id, { i, c: ids.length }));
 			}
 		}
+		const boxed = mode.elkLayout !== undefined;
+		this.#boxesChanged = false;
 		for (const n of nodes) {
 			const label = truncateLabel(n.displayLabel ?? n.id); // bound a long base64 id so the chip can't render hundreds of units wide
 			const name = n.omitted === undefined ? label : n.isCluster ? omittedLabel(n.omitted) : `${label} (${omittedLabel(n.omitted)} links)`;
@@ -268,6 +282,7 @@ export class DataPipeline {
 				node.vx = 0;
 				node.vy = 0;
 			};
+			if (boxed && (existing === undefined || chipText(existing.name, existing.note) !== chipText(name, n.note))) this.#boxesChanged = true;
 			let fgNode: FGNode;
 			if (existing && existing.name === name && existing.type === n.type) {
 				fgNode = existing;

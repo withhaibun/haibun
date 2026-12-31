@@ -25,7 +25,7 @@ import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.
 import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW, type ViewType } from "../domains/views.js";
-import { DRAG_SCOPE, EDGE_STYLE, LAYERED_PLACEMENT, LAYOUT_SPACING } from "../domains/layout-options.js";
+import { DRAG_SCOPE, EDGE_STYLE, LAYOUT_SPACING } from "../domains/layout-options.js";
 import { anyOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import { typesOfGroups } from "../derivations/graph-filter.js";
 import { UNFINISHED_STATUSES } from "@haibun/core/lib/domains/action-status.js";
@@ -337,11 +337,11 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 	},
 	// An authority record declares what actions it permits or what target it invokes; the scene reaches along authority,
 	// delegation, provenance, and equivalence edges, plus non-instrumentation records pointing into those principals (such as DID
-	// documents, actors, and anchors) and agent subclasses. Laid out flat top-down from the root to the last holder, since each
-	// delegation is a box of several lines (`delegationNotes`), with orthogonal edges, connected-component dragging, and pruning to linked records. Left ungrouped
+	// documents, actors, and anchors) and agent subclasses. Laid out flat as a tree from the root on the left, each
+	// delegation under the one it was made from, as a box of several lines (`delegationNotes`), with orthogonal edges, connected-component dragging, and pruning to linked records. Left ungrouped
 	// so each principal sits beside the grants it holds or delegates instead of splitting into an unattributed group box.
 	[BUILT_IN_SCENE.authority]: {
-		viewType: VIEW.td,
+		viewType: VIEW.treeLr,
 		among: nonHiddenAuthority,
 		seeds: [[{ relation: LinkRelations.ALLOWED_ACTION }], [{ relation: LinkRelations.INVOCATION_TARGET }]],
 		reach: {
@@ -360,7 +360,6 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 				flatten: true,
 				edgeStyle: EDGE_STYLE.elbow,
 				spacing: LAYOUT_SPACING.compact,
-				layeredPlacement: LAYERED_PLACEMENT.balanced,
 				dragScope: DRAG_SCOPE.component,
 			},
 			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), perTypeLimit: SCENE_PER_TYPE_LIMIT },

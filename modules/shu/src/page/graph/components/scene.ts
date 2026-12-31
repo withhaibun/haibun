@@ -762,16 +762,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		},
 		groupAnchors: (nodes) => this.enclosureCtl.recomputeGroupAnchors(nodes),
 		pinPlaced: (existing, nodes) => {
-			this.dataPinnedIds = [];
-			for (const n of nodes) {
-				// A held change keeps every record that already stands somewhere, including one the filter brings back to the
-				// place it was parked at; a record the graph has never placed settles in.
-				if ((existing.has(n.id) || this.holdsPlacesThroughChange) && n.x !== undefined && n.y !== undefined && n.fx === undefined) {
-					n.fx = n.x;
-					n.fy = n.y;
-					this.dataPinnedIds.push(n.id);
-				}
-			}
+			// A held change keeps every record that already stands somewhere, including one the filter brings back to the
+			// place it was parked at; a record the graph has never placed settles in.
+			this.dataPinnedIds = this.pipeline.holdPlaced(nodes, (id) => existing.has(id), this.holdsPlacesThroughChange).map(({ id }) => id);
 		},
 		place: (nodes, links, damped, stands) => this.placeNodes(nodes, links, damped, stands),
 		settle: () => this.#parts.engine.settle(),

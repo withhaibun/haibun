@@ -1,15 +1,17 @@
 /**
  * A stable hash of the visible graph model: the "unchanged-model skip" that lets a data merge avoid reheating the
- * layout when it didn't bring a new node or link. Node identity + name + link endpoints. In a mode that places each node
+ * layout when it didn't bring a new node or link. Node identity + the text of its chip + link endpoints. In a mode that places each node
  * by its record, that place is mixed in too, so a reschedule, which leaves the node/link set untouched but moves bars along the time axis,
  * registers as a genuine model change and repaints.
  * `extra` mixes in a non-model scalar that nonetheless reshapes the rendering: the scrub time cursor, which re-places
  * every node's depth without touching the node/link set; without it, a scrub would hit the unchanged-model skip and the
  * view would only refresh on an incidental resize. Pure arithmetic, unit-tested without a scene.
  */
+import type { TNodeNote } from "../../../domains/graph-model.js";
+import { chipText } from "./layout-forces.js";
 import type { TModePlace } from "../domains/scene-mode.js";
 
-export type HashNode = { id: string; name: string };
+export type HashNode = { id: string; name: string; note?: TNodeNote };
 export type HashLink = { source: string | { id: string }; target: string | { id: string }; predicate: string };
 
 const SEP = String.fromCharCode(0); // NUL: can't appear in an id/predicate, so distinct links never collide
@@ -38,7 +40,7 @@ export function hashModel(nodes: HashNode[], links: HashLink[], placeOf: ((id: s
 	return stableHash((mix) => {
 		for (const n of nodes) {
 			mix(n.id);
-			mix(n.name);
+			mix(chipText(n.name, n.note));
 			if (placeOf === undefined) continue;
 			const place = placeOf(n.id); // the place a record states is part of the model, and an unplaced node differs from one at 0
 			mix(place === undefined ? "" : [place.x, place.y, place.z ?? 0].map(Math.round).join(" "));
