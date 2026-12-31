@@ -51,14 +51,16 @@ function rootOptionsFor(input: TElkLayoutInput, compound: boolean): Record<strin
 	return { ...options, ...input.options };
 }
 
-/** Extract a BFS spanning forest over `edges`, starting from `rootId` when present, so tree/radial ELK algorithms never throw on cycles or diamonds. */
+/** Extract a BFS spanning forest over `edges`, starting from `rootId` when present and then from the nodes no edge leads to, so tree/radial ELK algorithms never throw on cycles or diamonds. */
 export function spanningForestEdges(nodes: readonly TElkNodeInput[], edges: readonly TElkEdgeInput[], rootId?: string): TElkEdgeInput[] {
-	const roots = [...nodes.filter((n) => n.id === rootId), ...nodes.filter((n) => n.id !== rootId)].map((n) => n.id);
+	const ledTo = new Set(edges.map(({ target }) => target));
+	const rank = (id: string): number => (id === rootId ? 0 : ledTo.has(id) ? 2 : 1);
+	const roots = nodes.map((n) => n.id).sort((a, b) => rank(a) - rank(b));
 	return breadthFirst(roots, edges).tree.map(({ from, to, edge }) => ({ id: edge.id, source: from, target: to }));
 }
 
 /** The graph given to ELK, which names each node, edge and group by its index, so no id of a record is read as a name of ELK's own. */
-type TElkGraph = { graph: ElkNode; nodeNames: ReadonlyMap<string, string>; edgeIds: ReadonlyMap<string, string> };
+type TElkGraph = { graph: ElkNode; nodeNames: ReadonlyMap<string, string>; edges: ReadonlyMap<string, TElkEdgeInput> };
 
 /** Build the ELK input graph, wrapping members into compound parent nodes when grouping is active on a hierarchy-aware algorithm. */
 function buildElkGraph(input: TElkLayoutInput): TElkGraph {
@@ -69,14 +71,18 @@ function buildElkGraph(input: TElkLayoutInput): TElkGraph {
 
 	// Filter out dangling edges and self-loops; self-loops fall back to the scene's loop curve.
 	const rawEdges = input.edges.filter((e) => e.source !== e.target && nodeNames.has(e.source) && nodeNames.has(e.target));
-	const validEdges = input.algorithm === "radial" || input.algorithm === "mrtree" ? spanningForestEdges(input.nodes, rawEdges, input.rootId) : rawEdges;
-	const edgeIds = new Map(validEdges.map((e, i) => [`e${i}`, e.id]));
+	// ELK lays an edge out from its source to its target, so an edge whose target comes first is given to it from that end.
+	const inOrder = rawEdges.map((e) => (e.targetFirst === true ? { id: e.id, source: e.target, target: e.source } : e));
+	// A tree with a direction starts at what comes first, whichever node is marked. A radial layout is drawn about the marked node.
+	const validEdges =
+		input.algorithm === "radial" ? spanningForestEdges(input.nodes, inOrder, input.rootId) : input.algorithm === "mrtree" ? spanningForestEdges(input.nodes, inOrder) : inOrder;
+	const edges = new Map(validEdges.map((e, i) => [`e${i}`, e]));
 	const elkEdges = validEdges.map((e, i): ElkExtendedEdge => ({ id: `e${i}`, sources: [nameOf(e.source)], targets: [nameOf(e.target)] }));
 	const toElkLeaf = (n: TElkNodeInput): ElkNode => ({ id: nameOf(n.id), width: Math.max(n.w, 1), height: Math.max(n.h, 1) });
-	const root = (children: ElkNode[], edges: ElkExtendedEdge[]): TElkGraph => ({
-		graph: { id: "root", layoutOptions: rootOptionsFor(input, compound), children, edges },
+	const root = (children: ElkNode[], drawn: ElkExtendedEdge[]): TElkGraph => ({
+		graph: { id: "root", layoutOptions: rootOptionsFor(input, compound), children, edges: drawn },
 		nodeNames,
-		edgeIds,
+		edges,
 	});
 
 	if (!compound) {
@@ -134,11 +140,18 @@ function collectLayout(node: ElkNode, ox: number, oy: number, leaves: ReadonlySe
 /** Run ELK over `input` and return centred coordinates in `input.nodes` order plus routed edge polylines. */
 export async function placeByElk(input: TElkLayoutInput): Promise<TLayoutResult> {
 	if (input.nodes.length === 0) return { places: new Float64Array(0) };
-	const { graph, nodeNames, edgeIds } = buildElkGraph(input);
+	const { graph, nodeNames, edges } = buildElkGraph(input);
 	const centers = new Map<string, TEdgeBend>();
 	const routes = new Map<string, TEdgeBend[]>();
 	collectLayout(await elk.layout(graph), 0, 0, new Set(nodeNames.values()), centers, routes);
-	const edgeRoutes: Record<string, TEdgeBend[]> = Object.fromEntries([...routes].map(([name, points]) => [edgeIds.get(name) as string, points]));
+	const sourceOf = new Map(input.edges.map(({ id, source }) => [id, source]));
+	// Each route runs from its edge's source, whichever end ELK was given it from.
+	const edgeRoutes: Record<string, TEdgeBend[]> = Object.fromEntries(
+		[...routes].map(([name, points]) => {
+			const { id, source } = edges.get(name) as TElkEdgeInput;
+			return [id, source === sourceOf.get(id) ? points : [...points].reverse()];
+		}),
+	);
 
 	let minX = Number.POSITIVE_INFINITY;
 	let maxX = Number.NEGATIVE_INFINITY;

@@ -173,8 +173,6 @@ function liftPolyline(points: readonly TEdgeBend[], startZ: number, endZ: number
 /** A route the layout returned, from the place of the link's source to the place of its target, with those places. */
 type TSolvedRoute = { from: { x: number; y: number }; to: { x: number; y: number }; points: TEdgeBend[] };
 
-const distance = (a: TEdgeBend, b: TEdgeBend): number => Math.hypot(a.x - b.x, a.y - b.y);
-
 /** An ELK-backed structural mode (top-down, left-right, stress, radial, tree, box). Positions and orthogonal/polyline
  *  edge routes arrive asynchronously from the layout worker via `setSolvedLayout`. */
 export class ElkMode extends StructuralMode {
@@ -189,7 +187,7 @@ export class ElkMode extends StructuralMode {
 		structure: TStructureReads,
 	) {
 		super(reads, structure);
-		const own: Partial<Record<TModeElkSpec["algorithm"], TLayoutOptionKey>> = { layered: "layeredPlacement", mrtree: "treeDirection", radial: "radialCompaction" };
+		const own: Partial<Record<TModeElkSpec["algorithm"], TLayoutOptionKey>> = { layered: "layeredPlacement", radial: "radialCompaction" };
 		const specific = own[elkLayout.algorithm];
 		this.options = specific === undefined ? PLACED_BY_READER : [specific, ...PLACED_BY_READER];
 	}
@@ -211,9 +209,7 @@ export class ElkMode extends StructuralMode {
 			const key = linkKey({ source: edge.from, target: edge.to, predicate: edge.predicate });
 			const [points, from, to] = [edgeRoutes[key], places.get(edge.from), places.get(edge.to)];
 			if (points === undefined || points.length < 2 || from === undefined || to === undefined) continue;
-			// A tree layout points an edge away from its root, so the route is read from the end that is at the link's source.
-			const first = points[0] as TEdgeBend;
-			this.#routes.set(key, { from, to, points: distance(first, to) < distance(first, from) ? [...points].reverse() : points });
+			this.#routes.set(key, { from, to, points });
 		}
 	}
 
@@ -433,6 +429,7 @@ export const sceneModes = (reads: TSceneReads, structure: TStructureReads): Read
 	[VIEW.stress]: new ElkMode({ algorithm: "stress", compound: false, maxNodes: 150, maxEdges: 400 }, reads, structure),
 	[VIEW.radial]: new ElkMode({ algorithm: "radial", compound: false, maxNodes: 500, maxEdges: 1_500 }, reads, structure),
 	[VIEW.tree]: new ElkMode({ algorithm: "mrtree", direction: "DOWN", compound: true, maxNodes: 1_000, maxEdges: 2_500, maxGroupedNodes: 400 }, reads, structure),
+	[VIEW.treeLr]: new ElkMode({ algorithm: "mrtree", direction: "RIGHT", compound: true, maxNodes: 1_000, maxEdges: 2_500, maxGroupedNodes: 400 }, reads, structure),
 	[VIEW.box]: new ElkMode({ algorithm: "box", compound: true, maxNodes: 1_500, maxEdges: 4_000, maxGroupedNodes: 600 }, reads, structure),
 	[VIEW.gantt]: new TimelineMode(reads),
 	[VIEW.calendar]: new CalendarMode(reads),

@@ -12,7 +12,7 @@ const linksOf = (n: number): FGLink[] => Array.from({ length: n }, () => ({ sour
 const refusedAt =
 	(view: (typeof bounded)[number], nodes: number, links: number, grouped = false) =>
 	() =>
-		elkInput(modes[view], nodesOf(nodes), linksOf(links), { choice: initialLayoutChoice(), grouped, groupBy: "type" });
+		elkInput(modes[view], nodesOf(nodes), linksOf(links), { choice: initialLayoutChoice(), grouped, groupBy: "type", targetFirst: () => false });
 const refusal = (field: string, issue: string) => expect.objectContaining({ refused: expect.objectContaining({ field, issue }) });
 
 describe("the input of a structured layout", () => {

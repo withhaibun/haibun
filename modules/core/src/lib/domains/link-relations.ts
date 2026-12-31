@@ -227,7 +227,7 @@ export const LinkRelations = {
 	// holds its own name; two records of one individual are linked by sameAs, not by this.
 	ALTERNATE_NAME: { rel: "alternateName", uri: SCHEMA_ALTERNATE_NAME, range: REL_RANGE.literal },
 	// schema.org: the ordered steps of a HowTo. A saved waypoint's wayfare holds the lines it runs in this rel.
-	STEP: { rel: "step", uri: SCHEMA_STEP, range: REL_RANGE.container },
+	STEP: { rel: "step", uri: SCHEMA_STEP, range: REL_RANGE.container, leadsOnward: true },
 	PUBLISHED: { rel: "published", uri: AS_PUBLISHED, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.startTime },
 	ATTRIBUTED_TO: { rel: "attributedTo", uri: AS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.wasAttributedTo, rolePriority: 10, namesParty: true },
 	// The addressee of an act: a message's recipients, a question's addressee, or the requester to whom a decision responds.
@@ -239,7 +239,7 @@ export const LinkRelations = {
 	CONTEXT: { rel: "groupedAs", uri: AS_CONTEXT, range: REL_RANGE.container },
 	UPDATED: { rel: "updated", uri: AS_UPDATED, range: REL_RANGE.literal },
 	CONTENT: { rel: "content", uri: AS_CONTENT, range: REL_RANGE.literal, presentation: REL_PRESENTATION.body },
-	HAS_BODY: { rel: "hasBody", uri: OA_HAS_BODY, range: REL_RANGE.iri, presentation: REL_PRESENTATION.body },
+	HAS_BODY: { rel: "hasBody", uri: OA_HAS_BODY, range: REL_RANGE.iri, presentation: REL_PRESENTATION.body, leadsOnward: true },
 	/** Why an annotation was made, as Web Annotation's motivations name it, such as `oa:tagging`. */
 	MOTIVATED_BY: { rel: "motivatedBy", uri: OA_MOTIVATED_BY, range: REL_RANGE.iri },
 	/** A concept's preferred label, which names it and makes its slug. */
@@ -257,7 +257,7 @@ export const LinkRelations = {
 	/** The digest of the Bodies of an anchor's source as the anchor's writer read them, which a store compares with the Bodies it holds. */
 	SOURCE_DIGEST: { rel: "sourceDigest", uri: hbnTerm("sourceDigest"), range: REL_RANGE.literal },
 	IN_REPLY_TO: { rel: PARENT_REL.inReplyTo, uri: AS_IN_REPLY_TO, range: REL_RANGE.iri },
-	ATTACHMENT: { rel: "attachment", uri: AS_ATTACHMENT, range: REL_RANGE.iri },
+	ATTACHMENT: { rel: "attachment", uri: AS_ATTACHMENT, range: REL_RANGE.iri, leadsOnward: true },
 	TAG: { rel: "tag", uri: AS_TAG, range: REL_RANGE.literal },
 	IDENTIFIER: { rel: "identifier", uri: DCTERMS_IDENTIFIER, range: REL_RANGE.literal },
 	URL: { rel: "url", uri: AS_URL, range: REL_RANGE.address },
@@ -275,7 +275,7 @@ export const LinkRelations = {
 	// (hasSelector). The segment is a TextQuoteSelector whose exact, prefix and suffix quote the text, so the anchor
 	// remains valid after re-import and re-rendering.
 	HAS_SOURCE: { rel: "hasSource", uri: OA_HAS_SOURCE, range: REL_RANGE.iri },
-	HAS_SELECTOR: { rel: "hasSelector", uri: OA_HAS_SELECTOR, range: REL_RANGE.iri },
+	HAS_SELECTOR: { rel: "hasSelector", uri: OA_HAS_SELECTOR, range: REL_RANGE.iri, leadsOnward: true },
 	EXACT: { rel: "exact", uri: OA_EXACT, range: REL_RANGE.literal, presentation: REL_PRESENTATION.summary },
 	PREFIX: { rel: "prefix", uri: OA_PREFIX, range: REL_RANGE.literal },
 	SUFFIX: { rel: "suffix", uri: OA_SUFFIX, range: REL_RANGE.literal },
@@ -307,7 +307,7 @@ export const LinkRelations = {
 	HAD_PLAN: { rel: "hadPlan", uri: PROV_HAD_PLAN, range: REL_RANGE.iri },
 	ACTED_ON_BEHALF_OF: { rel: "actedOnBehalfOf", uri: PROV_ACTED_ON_BEHALF_OF, range: REL_RANGE.iri, namesParty: true },
 	// What an activity produced, such as the commits of a task.
-	GENERATED: { rel: "generated", uri: PROV_GENERATED, range: REL_RANGE.iri },
+	GENERATED: { rel: "generated", uri: PROV_GENERATED, range: REL_RANGE.iri, leadsOnward: true },
 	WAS_GENERATED_BY: { rel: "wasGeneratedBy", uri: PROV_WAS_GENERATED_BY, range: REL_RANGE.iri },
 	// The step that last changed a held record, whose performer wrote the version the store holds.
 	WAS_REVISED_BY: { rel: "wasRevisedBy", uri: WAS_REVISED_BY, range: REL_RANGE.iri },
@@ -326,7 +326,7 @@ export const LinkRelations = {
 	// What an activity read to do its work. A Reading names the text whose links it turned into statements.
 	USED: { rel: "used", uri: PROV_USED, range: REL_RANGE.iri },
 	// The statements a reading asserted. A later reading of the same source retracts these statements.
-	STATED: { rel: "stated", uri: hbnTerm("stated"), range: REL_RANGE.container },
+	STATED: { rel: "stated", uri: hbnTerm("stated"), range: REL_RANGE.container, leadsOnward: true },
 	WAS_INFORMED_BY: { rel: "wasInformedBy", uri: PROV_WAS_INFORMED_BY, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo },
 	INVALIDATED: { rel: "invalidated", uri: PROV_INVALIDATED, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo },
 	WAS_STARTED_BY: { rel: "wasStartedBy", uri: PROV_WAS_STARTED_BY, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo },
@@ -341,7 +341,7 @@ export const LinkRelations = {
 	// SOSA / W3C SSN, observation and sensing
 	PHENOMENON_TIME: { rel: "phenomenonTime", uri: SOSA_PHENOMENON_TIME, range: REL_RANGE.literal },
 	RESULT_TIME: { rel: "resultTime", uri: SOSA_RESULT_TIME, range: REL_RANGE.literal },
-	HAS_RESULT: { rel: "hasResult", uri: SOSA_HAS_RESULT, range: REL_RANGE.container },
+	HAS_RESULT: { rel: "hasResult", uri: SOSA_HAS_RESULT, range: REL_RANGE.container, leadsOnward: true },
 	MADE_BY_SENSOR: { rel: "madeBySensor", uri: SOSA_MADE_BY_SENSOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo },
 	OBSERVED_PROPERTY: { rel: "observedProperty", uri: SOSA_OBSERVED_PROPERTY, range: REL_RANGE.literal },
 	// schema.org: action outcomes
@@ -475,13 +475,13 @@ export const LinkRelations = {
 	ICON: { rel: "icon", uri: hbnTerm("icon"), range: REL_RANGE.literal },
 	PRESENTATION: { rel: "presentation", uri: hbnTerm("presentation"), range: REL_RANGE.literal },
 	// W3C Security (sec:): controllers, delegation, key material and proofs (DID and zcap-LD vocabulary)
-	CONTROLLER: { rel: "controller", uri: SEC_CONTROLLER_PROPERTY, range: REL_RANGE.iri, namesParty: true },
+	CONTROLLER: { rel: "controller", uri: SEC_CONTROLLER_PROPERTY, range: REL_RANGE.iri, namesParty: true, leadsOnward: true },
 	/** An endpoint a principal publishes. A reader reaches the deployment through it. DID Core states a controller's
 	 *  services this way. */
 	SERVICE: { rel: "service", uri: DID_SERVICE, range: REL_RANGE.iri },
 	ALLOWED_ACTION: { rel: "allowedAction", uri: SEC_ALLOWED_ACTION, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance, statesAuthority: true },
 	/** The address a capability permits its actions at, which ZCAP-LD names its invocation target. */
-	INVOCATION_TARGET: { rel: "invocationTarget", uri: SEC_INVOCATION_TARGET, range: REL_RANGE.address },
+	INVOCATION_TARGET: { rel: "invocationTarget", uri: SEC_INVOCATION_TARGET, range: REL_RANGE.address, leadsOnward: true },
 	CAPABILITY_ACTION: { rel: "capabilityAction", uri: SEC_CAPABILITY_ACTION, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance },
 	/** The capability an act was performed under, as ZCAP-LD's invocation names it. */
 	CAPABILITY: { rel: "capability", uri: SEC_CAPABILITY_PROPERTY, range: REL_RANGE.iri, presentation: REL_PRESENTATION.governance },
@@ -511,7 +511,7 @@ export const LinkRelations = {
 	// declaration uses them as upper ontology pointers. An edge declared `{ rel: PARENT_REL.fromActor, iri: "<its own term>" }`
 	// classifies under the pointer and serves its own vocabulary IRI, so consumer vocabularies don't appear here.
 	FROM_ACTOR: { rel: PARENT_REL.fromActor, uri: hbnTerm("fromActor"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inRoleOf, abstract: true, namesParty: true },
-	TO_ACTOR: { rel: PARENT_REL.toActor, uri: hbnTerm("toActor"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inRoleOf, abstract: true, namesParty: true },
+	TO_ACTOR: { rel: PARENT_REL.toActor, uri: hbnTerm("toActor"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inRoleOf, abstract: true, namesParty: true, leadsOnward: true },
 	// Concrete general actor rels. The graph edge label a stepper writes is the rel string, because the role merge
 	// matches the quad predicate against the edge label. Each rel declares its direction (fromActor for the source,
 	// toActor for the destination) and its rolePriority. The highest-priority role edge names a node's container or lane
@@ -587,6 +587,12 @@ export const statesAuthority = (rel: string): boolean => (RELATION_BY_REL.get(re
 
 /** Whether a rel names a party, so a field under it declares who states the party. */
 export const namesParty = (rel: TRel): rel is TPartyRel => (RELATION_BY_REL.get(rel) as { namesParty?: boolean } | undefined)?.namesParty === true;
+
+/** The relations whose target comes after the record that links it, and each under one: what a record carries or produced, who holds it, who it is addressed to, and what it acts on. The target
+ *  of every other relation comes before the record: what it follows from, who made it, or what it is part of. */
+const ONWARD_RELS: readonly string[] = Object.values(LinkRelations).flatMap((entry) => ("leadsOnward" in entry ? [entry.rel] : []));
+/** Whether the target of a rel comes after the record that links it, so a drawing that reads in order places it after. */
+export const leadsOnward = (rel: string): boolean => ONWARD_RELS.some((onward) => isSubPropertyOf(rel, onward));
 
 /** Returns a rel's declared presentation hint. Clients render a rel that declares one outside the default field table. Other rels render as regular field cells. */
 export function getRelPresentation(rel: string): TRelPresentation | undefined {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Where the graph view's options are: each settings group renders its own controls and not another group's, the view
- * control offers every view the graph draws, a view that settles an option doesn't offer its control, and the actions stay on
+ * controls offer every view the graph draws, a view that settles an option doesn't offer its control, and the actions stay on
  * the head with a settings icon for each group.
  */
 import { mounted, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { html, render } from "lit";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { choicesOf, LAYOUT_OPTIONS, LAYOUT_OPTION_KEYS, type TLayoutOptionKey } from "../domains/layout-options.js";
-import { VIEW_TYPES } from "../domains/views.js";
+import { DIAGRAM, DIRECTION, FORCE_TYPE, FORM_CONTROLS, FORM_PARTS, formChoices, VIEW, VIEW_FORMS, VIEW_TYPES, type ViewType } from "../domains/views.js";
 import { SETTINGS_GROUP_NAMES, viewActions } from "./view-head.js";
 import { DEFAULT_CONFIG, type GraphSceneConfig } from "../domains/scene-model.js";
 import type { TViewForces } from "../domains/scene-mode.js";
@@ -96,9 +96,26 @@ describe("the graph view's settings groups", () => {
 		expect(shown(el, LAYOUT)).toEqual([]);
 	});
 
-	it("offers every view the graph draws in the view control", async () => {
+	it("offers each diagram once, then the types of a force diagram, then the directions of a type that has them", async () => {
 		const el = await settings("layout");
-		expect([...el.querySelectorAll<HTMLOptionElement>(`${targetSelector(SHU_TARGETS["polymorphic-view-type"])} option`)].map((o) => o.value)).toEqual([...VIEW_TYPES]);
+		const offered = async (viewType: ViewType): Promise<string[][]> => {
+			el.options = { ...OPTIONS, viewType };
+			await el.updateComplete;
+			return FORM_PARTS.map((part) => [...el.querySelectorAll<HTMLOptionElement>(`${targetSelector(SHU_TARGETS[FORM_CONTROLS[part].target])} option`)].map((o) => o.value));
+		};
+		const [diagrams, types, directions] = [Object.keys(DIAGRAM), Object.keys(FORCE_TYPE), Object.keys(DIRECTION)];
+		expect(await offered(VIEW.gantt)).toEqual([diagrams, [], []]);
+		expect(await offered(VIEW.force)).toEqual([diagrams, types, []]);
+		expect(await offered(VIEW.treeLr)).toEqual([diagrams, types, directions]);
+	});
+
+	it("shows each view by choosing its parts in turn from any other view, and keeps the direction through a change of type", () => {
+		const chosen = (view: ViewType, from: ViewType): ViewType =>
+			FORM_PARTS.reduce((shown, part) => formChoices(part, shown, VIEW_TYPES).get(VIEW_FORMS[view][part] ?? "") ?? shown, from);
+		for (const from of VIEW_TYPES) expect(VIEW_TYPES.map((view) => chosen(view, from))).toEqual([...VIEW_TYPES]);
+		for (const view of VIEW_TYPES) expect(formChoices("diagram", view, VIEW_TYPES).get(VIEW_FORMS[view].diagram), "the shown choice changes nothing").toBe(view);
+		expect(formChoices("diagram", VIEW.gantt, VIEW_TYPES).get("force")).toBe(VIEW.force);
+		expect(formChoices("type", VIEW.lr, VIEW_TYPES).get("tree")).toBe(VIEW.treeLr);
 	});
 
 	it("doesn't offer the grouping a lane view settles, whose lifelines are its grouping", async () => {

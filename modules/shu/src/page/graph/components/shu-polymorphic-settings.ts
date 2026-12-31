@@ -14,11 +14,11 @@
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
-import { html, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components/shu-element.js";
 import { LAYOUT_OPTIONS, type TLayoutOptionKey } from "../domains/layout-options.js";
-import { VIEW_LABELS, type ViewType } from "../domains/views.js";
+import { FORM_CONTROLS, FORM_LABELS, FORM_PARTS, formChoices, VIEW_FORMS, type TViewForm, type ViewType } from "../domains/views.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
 import type { TViewForces } from "../domains/scene-mode.js";
 import { BUILT_IN_AXES } from "../derivations/grouping.js";
@@ -135,17 +135,26 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		</shu-field>`;
 	}
 
+	/** The choice of one part of the view's form, in place of the parts under it, or nothing where the view has no such part. */
+	private renderFormPart(part: keyof TViewForm): TemplateResult | typeof nothing {
+		const choices = formChoices(part, this.options.viewType, this.choices);
+		if (choices.size === 0) return nothing;
+		const { label, target } = FORM_CONTROLS[part];
+		const labels: Readonly<Record<string, string>> = FORM_LABELS[part];
+		return html`<shu-field label=${label}>
+			<select data-concern=${SHU_CONCERNS[target]} @change=${(e: Event) => this.onChange({ viewType: choices.get((e.target as HTMLSelectElement).value) })}>
+				${[...choices.keys()].map((name) => optionTpl(name, VIEW_FORMS[this.options.viewType][part], labels[name]))}
+			</select>
+		</shu-field>`;
+	}
+
 	/** ∠ layout: what the graph reads as, and how it gathers. Its depth controls follow, and the head-on aims come from
 	 *  the host, so the row reads as one choice about how the graph stands. */
 	private renderLayout(): TemplateResult {
 		if (this.choices.length === 0) throw new Error("<shu-polymorphic-settings> has no views to offer. Its host must set .choices to the views its graph can show.");
 		const o = this.options;
 		return html`
-			<shu-field label="view">
-				<select data-concern=${SHU_CONCERNS["polymorphic-view-type"]} @change=${(e: Event) => this.onChange({ viewType: (e.target as HTMLSelectElement).value as ViewType })}>
-					${this.choices.map((v) => optionTpl(v, o.viewType, VIEW_LABELS[v]))}
-				</select>
-			</shu-field>
+			${FORM_PARTS.map((part) => this.renderFormPart(part))}
 			${this.offered.map((key) => this.renderOption(key))}
 			${
 				!this.offersGrouping

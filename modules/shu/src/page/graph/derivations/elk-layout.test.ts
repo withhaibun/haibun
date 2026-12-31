@@ -41,6 +41,24 @@ describe("placeByElk", () => {
 		expect((right.edgeRoutes?.["a->b"] ?? []).length).toBeGreaterThanOrEqual(2);
 	});
 
+	it("places the target of an edge that leads to what came first before its source, and returns its route from its source", async () => {
+		const input: TElkLayoutInput = {
+			kind: "elk",
+			spacing: 1,
+			options: {},
+			algorithm: "layered",
+			direction: "RIGHT",
+			nodes: NODES,
+			edges: [{ id: "b->a", source: "b", target: "a", targetFirst: true }],
+		};
+		const { places, edgeRoutes } = await placeByElk(input);
+		const at = posOf(input, places);
+		const [a, b] = [at.get("a")?.x ?? Number.NaN, at.get("b")?.x ?? Number.NaN];
+		expect(a).toBeLessThan(b);
+		const route = edgeRoutes?.["b->a"] ?? [];
+		expect(Math.abs((route[0]?.x ?? Number.NaN) - b), "the route starts by its source").toBeLessThan(Math.abs((route[0]?.x ?? Number.NaN) - a));
+	});
+
 	it("wraps grouped nodes into non-overlapping compound containers while routing cross-group edges", async () => {
 		const input: TElkLayoutInput = {
 			kind: "elk",

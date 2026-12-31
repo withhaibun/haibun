@@ -1286,7 +1286,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const activeMode = this.mode;
 		const grouped = this.groupingActive();
 		const drawnLinks = links.filter((l) => this.pipeline.drawsLink(l));
-		const elk = elkInput(activeMode, nodes, drawnLinks, { choice: this.config, grouped, groupBy: this.groupBy, rootId: this.activeSubject ?? undefined });
+		const elk = elkInput(activeMode, nodes, drawnLinks, {
+			choice: this.config,
+			grouped,
+			groupBy: this.groupBy,
+			rootId: this.activeSubject ?? undefined,
+			targetFirst: catalog().targetFirst,
+		});
 		const context: ForceContext = {
 			grouped,
 			groupBy: this.groupBy,

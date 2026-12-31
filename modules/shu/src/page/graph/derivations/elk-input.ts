@@ -2,7 +2,7 @@
 import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { refusalError } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { linkEndId, type FGLink, type FGNode } from "../domains/graph-types.js";
-import type { TElkDirection, TElkLayoutInput } from "../domains/layout.js";
+import type { TElkLayoutInput } from "../domains/layout.js";
 import { elkOptionsOf, SPACING_SCALE, type TLayoutChoice } from "../domains/layout-options.js";
 import type { ISceneMode } from "../ports.js";
 import { groupKeyOf, type GroupKeyMode } from "./grouping.js";
@@ -14,10 +14,15 @@ export const LAYOUT_OVER_BOUND = "layout-over-bound";
 /** The issue of grouping a graph with more nodes than the layout places in groups. */
 export const GROUPED_OVER_BOUND = "grouped-over-bound";
 
-export type TElkRead = { choice: TLayoutChoice; grouped: boolean; groupBy: GroupKeyMode; rootId?: string };
+export type TElkRead = { choice: TLayoutChoice; grouped: boolean; groupBy: GroupKeyMode; rootId?: string; targetFirst: (predicate: string) => boolean };
 
 /** The input the ELK layout of `mode` takes for `nodes` and the edges `links` draws, or undefined where the mode places its nodes another way. */
-export function elkInput(mode: ISceneMode, nodes: readonly FGNode[], links: readonly FGLink[], { choice, grouped, groupBy, rootId }: TElkRead): TElkLayoutInput | undefined {
+export function elkInput(
+	mode: ISceneMode,
+	nodes: readonly FGNode[],
+	links: readonly FGLink[],
+	{ choice, grouped, groupBy, rootId, targetFirst }: TElkRead,
+): TElkLayoutInput | undefined {
 	const spec = mode.elkLayout;
 	if (spec === undefined) return undefined;
 	const { algorithm, maxNodes, maxEdges } = spec;
@@ -30,14 +35,12 @@ export function elkInput(mode: ISceneMode, nodes: readonly FGNode[], links: read
 	const maxGrouped = spec.maxGroupedNodes ?? maxNodes;
 	if (compound && nodes.length > maxGrouped)
 		throw refusalError(fieldRefusal("grouped", GROUPED_OVER_BOUND), `the ${algorithm} layout places at most ${maxGrouped} nodes in groups, and the graph has ${nodes.length}`);
-	const options = elkOptionsOf(mode.options, choice);
-	const direction = (options["elk.direction"] as TElkDirection | undefined) ?? spec.direction;
 	return {
 		kind: "elk",
 		algorithm,
-		...(direction === undefined ? {} : { direction }),
+		...(spec.direction === undefined ? {} : { direction: spec.direction }),
 		spacing: SPACING_SCALE[choice.spacing],
-		options,
+		options: elkOptionsOf(mode.options, choice),
 		// The box of a node holds the text its mark draws.
 		nodes: nodes.map((n) => ({
 			id: n.id,
@@ -47,7 +50,7 @@ export function elkInput(mode: ISceneMode, nodes: readonly FGNode[], links: read
 		})),
 		edges: links.map((l) => {
 			const [source, target] = [linkEndId(l.source), linkEndId(l.target)];
-			return { id: linkKey({ source, target, predicate: l.predicate }), source, target };
+			return { id: linkKey({ source, target, predicate: l.predicate }), source, target, targetFirst: targetFirst(l.predicate) };
 		}),
 		...(rootId === undefined ? {} : { rootId }),
 	};

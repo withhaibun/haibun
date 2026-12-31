@@ -365,14 +365,15 @@
 					"force",
 					"td",
 					"lr",
-					"stress",
-					"radial",
 					"tree",
+					"tree-lr",
+					"radial",
+					"stress",
 					"box",
+					"spine",
 					"gantt",
 					"calendar",
 					"sequence",
-					"spine",
 					"map",
 					"globe"
 				]
@@ -427,13 +428,6 @@
 					"balanced",
 					"compact",
 					"linear"
-				]
-			},
-			"treeDirection": {
-				"type": "string",
-				"enum": [
-					"DOWN",
-					"RIGHT"
 				]
 			},
 			"radialCompaction": {
@@ -523,7 +517,6 @@
 			"borders",
 			"projection",
 			"layeredPlacement",
-			"treeDirection",
 			"radialCompaction",
 			"edgeStyle",
 			"spacing",

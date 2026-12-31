@@ -21,6 +21,8 @@ import {
 } from "../../domains/hypermedia.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import {
+	getRelRange,
+	leadsOnward,
 	LinkRelations,
 	REL_PRESENTATION,
 	RESOURCE_LABEL,
@@ -295,6 +297,12 @@ export class ConcernCatalogModel {
 			.sort();
 		this.categoryFields = [...new Set(this.types.flatMap(({ label }) => this.categoryFieldsOf(label)))].sort();
 	}
+
+	/** Whether the target of `edge` comes before the record that links it. An edge of a name that neither a type nor the vocabulary declares, as a projected graph draws, leads as it is drawn. */
+	readonly targetFirst = (edge: string): boolean => {
+		const rel = this.edgeRels[edge] ?? (getRelRange(edge) === undefined ? undefined : edge);
+		return rel !== undefined && !leadsOnward(rel);
+	};
 
 	/** Every type, in the catalog's declared order. */
 	get types(): readonly ConcernType[] {

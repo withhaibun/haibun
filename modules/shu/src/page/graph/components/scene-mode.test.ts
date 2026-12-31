@@ -264,11 +264,6 @@ describe("the depth and the edges of a free view", () => {
 		expect(routeFrom({ x: 30, y: 0 }, { x: 100, y: 20 }).shape.kind, "one end moved, however little").not.toBe("elbow");
 	});
 
-	it("draws a route from the link's source, where the layout returned it from the target", () => {
-		const route = solved([...ROUTE].reverse()).routeOf(EDGE, { x: 0, y: 0, z: 0 }, { x: 100, y: 20, z: 0 }, nowhere);
-		expect([route.start.x, route.end.x]).toEqual([10, 90]);
-	});
-
 	it("honours edgeStyle overrides on force and ELK modes and hides the option on lane modes", () => {
 		let style: "auto" | "elbow" | "curve" | "straight" = "auto";
 		const reads = { intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }), edgeStyle: () => style };

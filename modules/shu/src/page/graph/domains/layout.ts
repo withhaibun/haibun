@@ -34,8 +34,8 @@ export type TElkDirection = "DOWN" | "RIGHT";
 /** A node box passed to ELK, with an optional compound group key. */
 export type TElkNodeInput = { id: string; w: number; h: number; group?: string };
 
-/** A directed edge passed to ELK, keyed by the scene's link key. */
-export type TElkEdgeInput = { id: string; source: string; target: string };
+/** A directed edge passed to ELK, keyed by the scene's link key. `targetFirst` states that its target comes before its source in a layout with a direction. */
+export type TElkEdgeInput = { id: string; source: string; target: string; targetFirst?: boolean };
 
 /** A 2D point along a routed edge polyline returned by ELK. */
 export type TEdgeBend = { x: number; y: number };

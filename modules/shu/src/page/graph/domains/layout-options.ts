@@ -17,8 +17,6 @@ export const LAYOUT_SPACING = { compact: "compact", normal: "normal", spacious: 
 export const DRAG_SCOPE = { component: "component", one: "one", hops1: "hops1", hops2: "hops2", group: "group" } as const;
 /** Node alignment strategy for ELK layered (`td`, `lr`) layouts. */
 export const LAYERED_PLACEMENT = { balanced: "balanced", compact: "compact", linear: "linear" } as const;
-/** Flow direction for the ELK tree layout. */
-export const TREE_DIRECTION = { DOWN: "DOWN", RIGHT: "RIGHT" } as const;
 /** Ring compaction strategy for the ELK radial layout. */
 export const RADIAL_COMPACTION = { wedge: "wedge", radial: "radial", none: "none" } as const;
 
@@ -50,14 +48,6 @@ export const LAYOUT_OPTIONS = {
 			option: "elk.layered.nodePlacement.strategy",
 			values: { [LAYERED_PLACEMENT.balanced]: "BRANDES_KOEPF", [LAYERED_PLACEMENT.compact]: "NETWORK_SIMPLEX", [LAYERED_PLACEMENT.linear]: "LINEAR_SEGMENTS" },
 		},
-	}),
-	treeDirection: option({
-		label: "direction",
-		values: { [TREE_DIRECTION.DOWN]: "top-down", [TREE_DIRECTION.RIGHT]: "left-right" },
-		initial: TREE_DIRECTION.DOWN,
-		concern: SHU_CONCERNS["polymorphic-tree-direction"],
-		relayout: true,
-		elk: { option: "elk.direction", values: TREE_DIRECTION },
 	}),
 	radialCompaction: option({
 		label: "compaction",

@@ -9,6 +9,7 @@ import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { literalTerm } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { PANES, SHU_TARGETS, stepCallKey } from "../domains/concern-targets.js";
+import { FORM_CONTROLS, FORM_PARTS, VIEW_FORMS, type ViewType } from "../page/graph/domains/views.js";
 import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG, type TClientCacheSection, type TTapAction } from "../domains/elements.js";
 
 const { given } = withAction(new VariablesStepper());
@@ -228,6 +229,13 @@ const REPLIES_WITHIN = '"120s"';
 
 export function createStepUI(wp: WebPlaywright) {
 	const { waitFor, click, setValue, selectionOption, press, type } = withAction(wp);
+
+	/** Chooses `view` in the layout settings of a graph, one part of its form after another, as a person does: the diagram, then its type and its direction where it has them. */
+	const chooseView = (view: ViewType): TKirejiStep[] =>
+		FORM_PARTS.flatMap((part) => {
+			const name = VIEW_FORMS[view][part];
+			return name === undefined ? [] : [setValue({ what: `"${name}"`, field: T[FORM_CONTROLS[part].target] })];
+		});
 
 	/** Wait for the bar's pane to attach. The bar opens its pane from the address as the pane attaches, so once the pane's
 	 *  header is on the page, whether the bar is open is settled, and a check of it doesn't race the address. */
@@ -499,6 +507,7 @@ export function createStepUI(wp: WebPlaywright) {
 		failsStepForm,
 		dismissStepCall,
 		willPassStepForm,
+		chooseView,
 		chooseGraphLabel,
 		selectGraphLabel,
 		pickFromCombobox,

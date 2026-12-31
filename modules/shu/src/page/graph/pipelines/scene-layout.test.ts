@@ -25,7 +25,7 @@ import { PolymorphicCamera, type CameraDeps } from "../machines/camera.js";
 import { framesGraph, screenShare, type TProjected } from "../../../test/screen-share.js";
 import { FRAME, REFRAME, VIEW } from "../domains/views.js";
 import type { GroupBox } from "../derivations/grouping.js";
-import type { XYZ } from "../domains/graph-types.js";
+import { linkEndId, type XYZ } from "../domains/graph-types.js";
 
 /** The least range, on x and on y, of a layout that spreads its nodes on both axes. */
 const SPREAD = 10;
@@ -167,7 +167,7 @@ describe("grouping the mailbox", () => {
 		expect(layout.boxes().size).toBeGreaterThan(0);
 	});
 
-	it("redraws distinct positions when switching among force, td, lr, stress, radial, tree, and box while grouped", async () => {
+	it("redraws distinct positions when switching among force, td, lr, stress, radial, both trees, and box while grouped", async () => {
 		const layout = await laidOut({ grouped: true }, { withPeople: true });
 		const snapshot = () =>
 			layout.nodes
@@ -175,7 +175,7 @@ describe("grouping the mailbox", () => {
 				.sort()
 				.join("|");
 		const seen = new Map<string, string>();
-		for (const viewType of [VIEW.force, VIEW.td, VIEW.lr, VIEW.stress, VIEW.radial, VIEW.tree, VIEW.box]) {
+		for (const viewType of [VIEW.force, VIEW.td, VIEW.lr, VIEW.stress, VIEW.radial, VIEW.tree, VIEW.treeLr, VIEW.box]) {
 			await layout.relayout({ grouped: true, viewType });
 			seen.set(viewType, snapshot());
 		}
@@ -334,6 +334,25 @@ describe("the layered views of the mailbox", () => {
 			expect(range(layout.nodes.map(along)), "the flow spans more than the depth time adds").toBeGreaterThanOrEqual(range(layout.nodes.map((n) => n.z)));
 		});
 	}
+});
+
+describe("the direction of a layout that states one", () => {
+	it.each([
+		[VIEW.td, ({ y }: { x: number; y: number }) => -y],
+		[VIEW.lr, ({ x }: { x: number; y: number }) => x],
+		[VIEW.tree, ({ y }: { x: number; y: number }) => -y],
+		[VIEW.treeLr, ({ x }: { x: number; y: number }) => x],
+	] as const)("%s reads from what came first: a message after the one it replies to, and its body after it", async (viewType, along) => {
+		const layout = await laidOut({}, { withPeople: false });
+		await layout.relayout({ viewType });
+		const at = new Map(layout.nodes.map((n) => [n.id, along(n)]));
+		const ends = (predicate: string) =>
+			layout.links.filter((l) => l.predicate === predicate).map((l) => [at.get(linkEndId(l.source)) ?? Number.NaN, at.get(linkEndId(l.target)) ?? Number.NaN] as const);
+		const [replies, bodies] = [ends("inReplyTo"), ends("hasBody")];
+		expect(Math.min(replies.length, bodies.length)).toBeGreaterThan(0);
+		expect(replies.filter(([reply, question]) => !(reply > question))).toEqual([]);
+		expect(bodies.filter(([message, body]) => !(body > message))).toEqual([]);
+	});
 });
 
 describe("what the mailbox's filters leave drawn", () => {

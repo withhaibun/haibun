@@ -22,6 +22,8 @@ import { drawnSummaryOf } from "../page/graph/derivations/effort-forecast.js";
 import { drawsGroups, type TRuler } from "../page/graph/derivations/interval-model.js";
 import { VIEW, type ViewType } from "../page/graph/domains/views.js";
 import { isPlaced, linkEndId, type FGLink, type FGNode, type XYZ } from "../page/graph/domains/graph-types.js";
+import { ConcernCatalogModel } from "@haibun/core/lib/records/derivations/concern-type.js";
+import { catalogOf } from "./catalog-fixture.js";
 import type { GraphModel } from "../domains/graph-model.js";
 import type { ISceneMode, TDrawn } from "../page/graph/ports.js";
 
@@ -38,6 +40,8 @@ const MESSAGE_RELS: Record<string, string> = {
 	dateReceived: LinkRelations.UPDATED.rel,
 	[IN_FOLDER]: LinkRelations.PART_OF.rel,
 };
+/** Whether the target of an edge comes first, as the page's catalog states it of the vocabulary's own relations. */
+const { targetFirst } = new ConcernCatalogModel(catalogOf({ types: [] }));
 const messageRelOf = (predicate: string): string => MESSAGE_RELS[predicate] ?? predicate;
 /** The field that holds a message's valid time. Every other type's valid time is the time its record was made. */
 const MESSAGE_VALID_TIME = "dateReceived";
@@ -311,7 +315,7 @@ export class SceneLayout {
 	async #place(nodes: FGNode[], links: FGLink[], damped: boolean): Promise<void> {
 		const grouped = this.#effective().grouped;
 		const drawn = links.filter((l) => this.pipeline.drawsLink(l));
-		const input = elkInput(this.mode, nodes, drawn, { choice: initialLayoutChoice(), grouped, groupBy: this.options.groupBy });
+		const input = elkInput(this.mode, nodes, drawn, { choice: initialLayoutChoice(), grouped, groupBy: this.options.groupBy, targetFirst });
 		if (input !== undefined) {
 			const result = await placeByElk(input);
 			const places = new Map(nodes.map((n, i) => [n.id, { x: result.places[2 * i] ?? 0, y: result.places[2 * i + 1] ?? 0 }]));
