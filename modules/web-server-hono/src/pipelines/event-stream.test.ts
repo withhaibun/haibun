@@ -15,8 +15,13 @@ import type { TCapabilityVerifier } from "../ports.js";
 import type { ServerHono } from "../adapters/server-hono.js";
 import { serverOfTest } from "../test/server-of-test.js";
 import { SSETransport } from "./event-stream.js";
+import { serveMcp } from "./mcp.js";
+import { StepRegistry } from "@haibun/core/lib/step-registry.js";
+import { RECORDS_PATH } from "@haibun/core/lib/domains/resource-identity.js";
 import { callFailed } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
+/** The path the MCP endpoint is served at in these tests. */
+const MCP_PATH = "/mcp";
 /** The writes a follower may hold in flight in these tests. */
 const WRITES_IN_FLIGHT = 4;
 /** How long a test lets the stream's writes settle while its follower doesn't read. */
@@ -167,6 +172,28 @@ describe("the calls served under a scoped path", () => {
 		expect(refused.status).toBe(403);
 		expect(await refused.json()).toMatchObject({ error: "GroupStepper-post: the call names elsewhere, and its path names circle", remedy: { do: "request" } });
 		expect(dispatched, "a refused call isn't dispatched").toHaveLength(1);
+	});
+
+	// A capability narrowed to a record's address is invoked at or under that address, so a call and the MCP endpoint are served below it, and the routes above them still serve.
+	it("dispatches a call below a record's address as it does at the first route, and serves the MCP endpoint at both", async () => {
+		serveMcp({
+			world: getDefaultWorld(),
+			steppers: [],
+			registry: () => new StepRegistry([], getDefaultWorld()),
+			webserver: server,
+			verifier: following,
+			path: MCP_PATH,
+			version: "0",
+		});
+		const body = JSON.stringify({ method: "GroupStepper-post", params: { group: "circle" } });
+		for (const under of ["", `${RECORDS_PATH}note/n1`]) {
+			expect((await server.app.request(`${under}/rpc/GroupStepper-post`, { method: "POST", body })).status, `a call at ${under}/rpc`).toBe(200);
+			expect((await server.app.request(`${under}${MCP_PATH}`, { method: "OPTIONS" })).status, `the MCP endpoint at ${under}${MCP_PATH}`).toBe(204);
+		}
+		expect(
+			dispatched.map(({ audience }) => audience),
+			"the path of a record names no audience",
+		).toEqual([undefined, undefined]);
 	});
 
 	it("refuses a call whose body names another method than its path, so a guard and a proof hold the method dispatched", async () => {

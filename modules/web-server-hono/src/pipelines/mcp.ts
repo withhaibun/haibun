@@ -24,7 +24,7 @@ import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { statesObject, stepsInstructions, toolDefinition } from "@haibun/core/lib/step-discovery.js";
 import { verifiedCallerAt, runInCall, shownTo } from "@haibun/core/lib/domains/capability-context.js";
 import { ACTUALITY_HEADER, actualityRefusal, delegatorSaid, rpcRefusalSaid, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
-import { admitsOrigin, PRESENTED_REQUEST_HEADERS } from "../domains/web-server.js";
+import { admitsOrigin, PRESENTED_REQUEST_HEADERS, ROUTE_TYPES } from "../domains/web-server.js";
 import type { Context, IWebServer, TCapabilityVerifier } from "../ports.js";
 import { boundaryCaller, NOT_RUN, returnedCall, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import type { DispatchContext } from "@haibun/core/lib/step-dispatch.js";
@@ -137,7 +137,9 @@ export function serveMcp(parts: TMcpParts): void {
 	};
 	webserver.addAll(path, { description: "MCP endpoint", service: true }, serve);
 	// A capability narrowed to a record's address is invoked at or under that address, and the authority states the record its target names (see `callRoute` of the event stream).
-	webserver.addAll(`${RECORD_ROUTE}${path}`, { description: "MCP endpoint under a record's address, for a caller whose delegation names that record", service: true }, serve);
+	// The router matches no path that holds both a parameter and a wildcard, so the endpoint is mounted there at its own path alone, by each method.
+	const underRecord = "MCP endpoint under a record's address, for a caller whose delegation names that record";
+	for (const method of ROUTE_TYPES) webserver.addRoute(method, `${RECORD_ROUTE}${path}`, { description: underRecord, service: true }, serve);
 }
 
 /**
