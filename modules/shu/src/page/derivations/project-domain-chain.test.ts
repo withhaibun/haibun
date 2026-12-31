@@ -1,15 +1,7 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect } from "vitest";
-import {
-	projectDomainChain,
-	waypointNodeId,
-	waypointRelatedNodes,
-	factNodeId,
-	featureNodeId,
-	entryHref,
-	type TChainLinks,
-	type TUnificationSnapshot,
-} from "./project-domain-chain.js";
+import { projectDomainChain, waypointNodeId, waypointRelatedNodes, factNodeId, featureNodeId, type TUnificationSnapshot } from "./project-domain-chain.js";
+import { entryHref, type TLinkSite } from "./node-links.js";
 import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { FEATURE_EVIDENCE, FEATURE_EVIDENCE_SAID, recordCriterionAddress, type TFeatureEntry } from "@haibun/core/lib/domains/goal-resolution.js";
 import { FEATURE_WAYPOINTS_LABEL } from "@haibun/core/lib/actuality/domains/feature-waypoints.js";
@@ -26,7 +18,7 @@ import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 const d = (key: string) => DomainKeySchema.parse(key);
 
 /** The links the chain draws its nodes with: each domain persists as a type named for it, and a step's record is a Step. */
-const LINKS: TChainLinks = { typeOf: (domain) => `T-${domain}`, stepShownAs: () => "Step" };
+const LINKS: Omit<TLinkSite, "goals"> = { typeOf: (domain) => `T-${domain}`, stepShownAs: () => "Step" };
 
 /** The link to the view of the type the domain `domain` persists as. */
 const typeLink = (domain: string): string => paneHref({ paneType: "type", persistedAs: LINKS.typeOf(domain) });

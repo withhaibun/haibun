@@ -28,7 +28,7 @@ import { hashWithColumns } from "../derivations/address.js";
 import { FORWARD } from "../derivations/unification-entries.js";
 import { READY } from "../derivations/forward-sections.js";
 import { graphRoute } from "../derivations/graph-shown.js";
-import { entryHref } from "../derivations/project-domain-chain.js";
+import { entryHref } from "../derivations/node-links.js";
 import { CHAINING, CHAINING_PARAM } from "../domains/route.js";
 import { VIEW } from "../graph/domains/views.js";
 import type { TEvent } from "../ports.js";

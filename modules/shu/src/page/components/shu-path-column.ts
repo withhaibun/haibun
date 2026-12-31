@@ -19,7 +19,7 @@ import { findStep, persistedTypeOf } from "../controllers/registry-controller.js
 import { chooseStep } from "../controllers/step-choice.js";
 import { UnificationController } from "../controllers/unification-controller.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
-import { entryHref, nodeLinks } from "../derivations/project-domain-chain.js";
+import { entryHref, nodeLinks } from "../derivations/node-links.js";
 import { pathNodeIds } from "../derivations/project-goal-paths.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import type { TEntry, TEntryPath, TEntryReach, TEntryRelation, TEntryStatement, TRelated } from "../derivations/unification-entries.js";
@@ -37,7 +37,7 @@ import {
 } from "../derivations/unification-plan.js";
 import { nodeIn, type TGraph } from "../domains/graph.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
-import { chainLinks } from "../graph/controllers/step-domains-controller.js";
+import { linkSite } from "../graph/controllers/step-domains-controller.js";
 import { layeredLayout } from "../graph/derivations/layered-layout.js";
 import { VIEW } from "../graph/domains/views.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
@@ -160,7 +160,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 		const entry = this.#unification.entryAt(this.state.plan);
 		if (entry === undefined) return undefined;
 		const goals = new Set((this.#unification.page?.goals ?? []).map(({ domain }) => domain));
-		return { entry, reach: entry.reach(nodeLinks(goals, chainLinks())) };
+		return { entry, reach: entry.reach(nodeLinks({ ...linkSite(), goals })) };
 	}
 
 	override render(): TemplateResult {

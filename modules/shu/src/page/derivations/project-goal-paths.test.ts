@@ -3,11 +3,11 @@ import type { TPlan } from "@haibun/core/lib/domains/goal-resolution.js";
 import { pathId, projectGoalPaths } from "./project-goal-paths.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { paneHref } from "./pane-kinds.js";
-import { entryHref, nodeLinks } from "./project-domain-chain.js";
+import { entryHref, nodeLinks } from "./node-links.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The links of a graph's nodes where `customer` is a goal, each domain persists as a type named for it, and a step's record is a Step. */
-const LINKS = nodeLinks(new Set(["customer"]), { typeOf: (domain) => `T-${domain}`, stepShownAs: () => "Step" });
+const LINKS = nodeLinks({ goals: new Set(["customer"]), typeOf: (domain) => `T-${domain}`, stepShownAs: () => "Step" });
 /** A fact's id: the record of the step that produced it. */
 const FACT_ID = "1790000000000-1.0.1.3.2";
 

@@ -14,7 +14,8 @@ import { openPlan, UnificationController } from "../../controllers/unification-c
 import { persistedTypeOf } from "../../controllers/registry-controller.js";
 import { catalog } from "../../controllers/catalog-controller.js";
 import { mountGraphPresenter, presenterIn } from "../../controllers/presenter-controller.js";
-import { projectDomainChain, waypointNodeId, waypointRelatedNodes, type TChainLinks } from "../../derivations/project-domain-chain.js";
+import { projectDomainChain, waypointNodeId, waypointRelatedNodes } from "../../derivations/project-domain-chain.js";
+import type { TLinkSite } from "../../derivations/node-links.js";
 import { graphToQuads } from "../../derivations/graph-quads.js";
 import { nodeIn, type TGraph, type TGraphNode } from "../../domains/graph.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../../ports.js";
@@ -24,7 +25,7 @@ import { persistingUnder, provideGraphScope } from "./graph-scope.js";
 export const CHAIN_GRAPH = { slot: "domain-chain-graph", scope: "domain-chain" } as const;
 
 /** What a projected graph links its nodes to: the view of the type each domain persists as, which the registry states, and a step's record. */
-export const chainLinks = (): TChainLinks => ({ typeOf: persistedTypeOf, stepShownAs: () => catalog().typeShownIn(SHU_TAG.STEP_DETAIL) });
+export const linkSite = (): Omit<TLinkSite, "goals"> => ({ typeOf: persistedTypeOf, stepShownAs: () => catalog().typeShownIn(SHU_TAG.STEP_DETAIL) });
 
 /** The element that shows the step domains: a Lit host whose controllers the controller joins. */
 type TStepDomainsHost = ReactiveControllerHost & HTMLElement;
@@ -78,7 +79,7 @@ export class StepDomainsController implements ReactiveController {
 		const u = this.unification;
 		if (!this.#shown() || el === undefined || u === null) return;
 		if (this.#scoped !== el) this.#scope(el);
-		this.#graph = projectDomainChain(u, chainLinks());
+		this.#graph = projectDomainChain(u, linkSite());
 		const presenter = presenterIn(el, CHAIN_GRAPH.slot);
 		if (presenter) this.#feed(presenter);
 		else void mountGraphPresenter(el, CHAIN_GRAPH.slot).then((mounted) => mounted && this.#feed(mounted));

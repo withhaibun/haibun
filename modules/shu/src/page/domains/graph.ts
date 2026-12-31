@@ -57,8 +57,10 @@ export const EDGE_KIND = {
 	informedBy: "informedBy",
 } as const;
 
+/** A step whose form a node opens, with the arguments the form starts with. */
+export type TStepForm = { readonly method: TStepMethod; readonly args?: Record<string, unknown> };
 /** What a press on a node opens: the pane an address of the page names, the form of a step, or the source of a declaration. */
-export type TNodeLink = { readonly href: string } | { readonly method: TStepMethod; readonly args?: Record<string, unknown> } | { readonly source: TSourceLink };
+export type TNodeLink = { readonly href: string } | TStepForm | { readonly source: TSourceLink };
 
 export type TGraphNode = {
 	/** Unique within the graph. */
@@ -71,7 +73,7 @@ export type TGraphNode = {
 	kind?: string;
 	/** The group of this node: a key in `groups`. */
 	group?: string;
-	/** What a press on the node opens. A projection states it for each node, so no node leads nowhere. */
+	/** What a press on the node opens. A projection takes it from `NODE_TARGETS` by what the node stands for, so no node leads nowhere. */
 	link: TNodeLink;
 };
 

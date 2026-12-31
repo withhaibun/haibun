@@ -10,16 +10,10 @@ import {
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { PROV_WAS_INFORMED_BY, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 import { CAUSE, causeSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
-import { EDGE_KIND, NODE_KIND, featureNodeKind, waypointNodeKind, type TGraph, type TGraphEdge, type TGraphNode, type TNodeLink } from "../domains/graph.js";
-import { producingStepRecord } from "@haibun/core/lib/seq-path.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
-import { featureAddress } from "./feature-address.js";
+import { EDGE_KIND, NODE_KIND, featureNodeKind, waypointNodeKind, type TGraph, type TGraphEdge, type TGraphNode } from "../domains/graph.js";
 import { stepLabelOf } from "./steps.js";
-import { paneHref } from "./pane-kinds.js";
+import { nodeLinks, type TLinkSite } from "./node-links.js";
 import { factSaid } from "./record-said.js";
-
-/** The address of the column of the unification's entry at `address`: a criterion's address, or a goal's domain. */
-export const entryHref = (address: string): string => paneHref({ paneType: "path", plan: address });
 
 /** The chain projection consumes the waypoint fields it renders: a subset of the core panel entry. */
 type TWaypointSnapshot = Pick<TWaypointEntry, "outcome" | "verdict" | "proofStatements"> & { cause?: string };
@@ -92,32 +86,6 @@ export const waypointRelatedNodes = (features: readonly TFeatureEntry[], outcome
 	...features.filter(({ uses, establishes }) => establishes.includes(outcome) || uses.includes(outcome)).map(({ path, name }) => featureNodeId(path, name)),
 ];
 
-/** What the chain links a node to beyond the Unification view: the type each domain persists as, whose view a domain's node opens, and
- *  the type a step's record is shown as, which a fact's node opens, read where the chain draws a fact. */
-export type TChainLinks = { readonly typeOf: (domain: string) => string; readonly stepShownAs: () => string };
-
-/** The link to the record `id` of the type `persistedAs`. */
-const recordLink = (address: TIndividualAddress): TNodeLink => ({ href: paneHref({ paneType: "entity", ...address }) });
-
-/** What a node leads to by what it stands for: a type's view, a domain's goal or, where it is no goal, its type's view, the record of the step that produced a fact, and a record. */
-export type TNodeLinks = {
-	readonly type: (domain: string) => TNodeLink;
-	readonly domain: (domain: string) => TNodeLink;
-	readonly fact: (factId: string) => TNodeLink;
-	readonly record: (address: TIndividualAddress) => TNodeLink;
-};
-
-/** Returns the links of a projected graph's nodes, where `goals` are the domains the Unification view lists a goal of. */
-export function nodeLinks(goals: ReadonlySet<string>, { typeOf, stepShownAs }: TChainLinks): TNodeLinks {
-	const type = (domain: string): TNodeLink => ({ href: paneHref({ paneType: "type", persistedAs: typeOf(domain) }) });
-	return {
-		type,
-		domain: (domain) => (goals.has(domain) ? { href: entryHref(domain) } : type(domain)),
-		fact: (factId) => recordLink({ persistedAs: stepShownAs(), id: producingStepRecord(factId) }),
-		record: recordLink,
-	};
-}
-
 /** A goal's resolution as the chain reads it: its verdict, and whether a plan would prove it. */
 type TResolved = { verdict: string; planned: boolean };
 
@@ -134,8 +102,8 @@ function fieldNodeId(domain: string, fieldName: string): string {
 	return `${domain}#${fieldName}`;
 }
 
-/** The chain of `a`, each node linked through `links`. */
-export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks): TGraph {
+/** The chain of `a`, whose nodes lead where `site` states the types of its domains and of a step's record. */
+export function projectDomainChain(a: TUnificationSnapshot, site: Omit<TLinkSite, "goals">): TGraph {
 	const goalVerdicts = new Map<string, TResolved>(a.goals.map((g) => [g.domain, { verdict: g.resolution.verdict, planned: g.resolution.unmet === undefined }]));
 	// Working-memory truth: a domain with a fact is satisfied, regardless of whether
 	// the goal-frontier kept it (trivial-filtered goals are absent from `goals[]` but
@@ -143,7 +111,7 @@ export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks):
 	const satisfied = new Set(a.satisfiedDomains);
 	for (const d of satisfied) goalVerdicts.set(d, { verdict: VERDICT.proved, planned: true });
 
-	const { domain: domainLink, fact: factLink } = nodeLinks(new Set(a.goals.map(({ domain }) => domain)), links);
+	const links = nodeLinks({ ...site, goals: new Set(a.goals.map(({ domain }) => domain)) });
 	const domains = new Set<string>();
 	for (const f of a.forward) {
 		for (const d of f.inputDomains) domains.add(d);
@@ -151,7 +119,7 @@ export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks):
 	}
 
 	/** A domain's node: its verdict as its kind, and its link. */
-	const domainNode = (d: string): TGraphNode => ({ id: d, label: d, kind: resolvedToKind(goalVerdicts.get(d)), link: domainLink(d) });
+	const domainNode = (d: string): TGraphNode => ({ id: d, label: d, kind: resolvedToKind(goalVerdicts.get(d)), link: links("domain", d) });
 	const nodes: TGraphNode[] = [...domains].map(domainNode);
 	/** A domain an edge ends at is a node of the graph, whether or not a step takes or returns it. */
 	const declareDomain = (d: string): void => {
@@ -185,7 +153,7 @@ export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks):
 		for (const [composite, ranges] of Object.entries(a.composites)) {
 			for (const [fieldName, fieldDomain] of Object.entries(ranges)) {
 				const fieldId = fieldNodeId(composite, fieldName);
-				nodes.push({ id: fieldId, label: `${fieldName} : ${fieldDomain}`, kind: NODE_KIND.field, link: domainLink(fieldDomain) });
+				nodes.push({ id: fieldId, label: `${fieldName} : ${fieldDomain}`, kind: NODE_KIND.field, link: links("field", fieldDomain) });
 				declareDomain(fieldDomain);
 				declareDomain(composite);
 				edges.push({ from: fieldDomain, to: fieldId, label: undefined, kind: EDGE_KIND.default });
@@ -204,7 +172,7 @@ export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks):
 				label: `waypoint: ${w.outcome}`,
 				kind: waypointNodeKind(w.verdict),
 				hint: waypointHint(w),
-				link: { href: entryHref(recordCriterionAddress(waypointTestCase(w.outcome))) },
+				link: links("criterion", recordCriterionAddress(waypointTestCase(w.outcome))),
 			});
 			drawn.add(w.outcome);
 		}
@@ -214,13 +182,7 @@ export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks):
 	// waypoint whose rule applies in another feature's scope isn't a node here, so a feature's edge ends only at a waypoint the chain draws.
 	for (const f of a.features) {
 		const id = featureNodeId(f.path, f.name);
-		nodes.push({
-			id,
-			label: `feature: ${f.name}`,
-			kind: featureNodeKind(f.status),
-			hint: featureHint(f),
-			link: f.declaration === null ? recordLink(featureAddress(f.path)) : { source: f.declaration },
-		});
+		nodes.push({ id, label: `feature: ${f.name}`, kind: featureNodeKind(f.status), hint: featureHint(f), link: links("feature", f) });
 		const related = [
 			[EDGE_KIND.uses, WAYPOINT_TERMS.uses, f.uses],
 			[EDGE_KIND.establishes, WAYPOINT_TERMS.establishes, f.establishes],
@@ -271,7 +233,7 @@ export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks):
 			if (!domains.has(domain)) continue;
 			for (const factId of factIds) {
 				const id = factNodeId(factId);
-				nodes.push({ id, label: factSaid(factId), kind: NODE_KIND.factInstance, link: factLink(factId) });
+				nodes.push({ id, label: factSaid(factId), kind: NODE_KIND.factInstance, link: links("fact", factId) });
 				edges.push({ from: domain, to: id, label: undefined, kind: EDGE_KIND.default });
 			}
 		}

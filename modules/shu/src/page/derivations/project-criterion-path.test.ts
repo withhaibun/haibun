@@ -7,13 +7,13 @@ import { criterionNodeKind } from "../domains/graph.js";
 import { decidingWays, type TCriterionRun } from "./criterion-runs.js";
 import { CRITERION_EDGE, criterionNodeId, projectCriterionPath } from "./project-criterion-path.js";
 import { paneHref } from "./pane-kinds.js";
-import { entryHref, nodeLinks } from "./project-domain-chain.js";
+import { entryHref, nodeLinks } from "./node-links.js";
 import { pathNodeIds } from "./project-goal-paths.js";
 
 const STEP_TYPE = "SeqPath";
 const ASSERTED_BY = "1790000000000-1.1.2";
 const RUN = stepMethodName("Runner", "runTest");
-const links = nodeLinks(new Set(), { typeOf: (domain) => domain, stepShownAs: () => STEP_TYPE });
+const links = nodeLinks({ goals: new Set(), typeOf: (domain) => domain, stepShownAs: () => STEP_TYPE });
 
 const criterion = (address: string, stated: Partial<TCriterion>): TCriterion => ({
 	address,

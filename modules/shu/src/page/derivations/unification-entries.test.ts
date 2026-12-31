@@ -19,7 +19,7 @@ import { TASK_STATE, type TCriteriaVerdicts } from "@haibun/core/lib/records/dom
 import { UNREAD_ISSUE } from "@haibun/core/lib/steps/derivations/read-statement.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
-import { nodeLinks } from "./project-domain-chain.js";
+import { nodeLinks } from "./node-links.js";
 import { inReadSaid } from "./task-states.js";
 import { invalidationDerivation } from "./state-badge.js";
 import {
@@ -261,11 +261,11 @@ describe("the entries of the unification", () => {
 		expect([ofRecord.why, relation(ofRecord, ENTRY_RELATION.provedBy)?.to]).toEqual([RECORD_HELD, [{ record, name: "r1" }]]);
 		const lacking = only({ goals: [goal({ unmet: "no step makes a key", unmetChain: ["report-vertex", "key-vertex"] })] });
 		expect([lacking.name, lacking.why]).toEqual(["report", "no step this page may call returns key-vertex, which it needs"]);
-		expect(lacking.reach(nodeLinks(new Set(), { typeOf, stepShownAs: () => "Step" }))).toMatchObject({ paths: [], none: noStepReturnsSaid("key-vertex") });
+		expect(lacking.reach(nodeLinks({ goals: new Set(), typeOf, stepShownAs: () => "Step" }))).toMatchObject({ paths: [], none: noStepReturnsSaid("key-vertex") });
 		expect(relation(lacking, ENTRY_RELATION.lacks)?.to).toEqual([{ type: "key", name: "key" }]);
 		const steps = [{ stepperName: "Issue", stepName: "issueReport", gwta: "issue a report", produces: "report" }];
 		const planned = only({ goals: [goal({ plans: [{ steps, bindings: [{ kind: "argument", domain: "issuer" }] }] })] });
-		const links = nodeLinks(new Set(), { typeOf, stepShownAs: () => "Step" });
+		const links = nodeLinks({ goals: new Set(), typeOf, stepShownAs: () => "Step" });
 		const method = stepMethodName("Issue", "issueReport");
 		expect(planned.reach(links).paths).toEqual([{ start: { method }, steps: [{ method, said: { line: "issue a report" } }], bindings: [{ kind: "argument", domain: "issuer" }] }]);
 	});

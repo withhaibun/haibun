@@ -41,7 +41,7 @@ import type { TGraph } from "../domains/graph.js";
 import { configShown, runSourcesOf, runsToward, type TRunSources } from "./criterion-runs.js";
 import { featureAddress } from "./feature-address.js";
 import { projectCriterionPath } from "./project-criterion-path.js";
-import type { TNodeLinks } from "./project-domain-chain.js";
+import type { TNodeLinks } from "./node-links.js";
 import { projectGoalPaths } from "./project-goal-paths.js";
 import { factSaid, recordSaid } from "./record-said.js";
 import { invalidationDerivation } from "./state-badge.js";

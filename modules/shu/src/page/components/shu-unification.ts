@@ -24,7 +24,7 @@ import { HISTORY, navigate, route, routeCell } from "../controllers/route-contro
 import { SignalController } from "../controllers/signal-controller.js";
 import { openPlan, UnificationController } from "../controllers/unification-controller.js";
 import { forwardSectionsOf, READY, readyStepsOf, type TReadySteps } from "../derivations/forward-sections.js";
-import { entryHref } from "../derivations/project-domain-chain.js";
+import { entryHref } from "../derivations/node-links.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import { stateTally, type TEntry, type TSection } from "../derivations/unification-entries.js";
 import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";

@@ -15,17 +15,23 @@ export type TNodeOpens = { cluster: string } | { pane: DesiredPane; individual: 
 /** Why a Property's node leads nowhere: its instances are what a press opens, and no record in the graph uses it. */
 export const UNUSED_PROPERTY_SAID = "no record in this graph uses it";
 
-/** Returns what a press on `node` opens, reading `quads` for the type whose data uses a pressed Property. */
-export function nodeOpens(node: FGNode, quads: readonly TQuad[]): TNodeOpens {
-	if (node.isCluster) return { cluster: node.type };
-	const term = schemaTermOf(node.type);
-	if (term === SCHEMA_TERM.class) return { pane: { paneType: "type", persistedAs: node.id }, individual: false };
-	if (term === SCHEMA_TERM.property) {
-		const target = propertyInstancesTarget(node.id, quads);
+const INDIVIDUAL = "individual";
+const CLUSTER = "cluster";
+type TSceneNodeKind = typeof CLUSTER | typeof INDIVIDUAL | (typeof SCHEMA_TERM)[keyof typeof SCHEMA_TERM];
+
+/** What a press on each kind of node of the scene opens. A record of any type is an individual, and a schema term added without what it opens doesn't compile. */
+const SCENE_NODE_OPENS: { readonly [K in TSceneNodeKind]: (node: FGNode, quads: readonly TQuad[]) => TNodeOpens } = {
+	cluster: ({ type }) => ({ cluster: type }),
+	class: ({ id }) => ({ pane: { paneType: "type", persistedAs: id }, individual: false }),
+	property: ({ id }, quads) => {
+		const target = propertyInstancesTarget(id, quads);
 		return target === undefined ? { nowhere: UNUSED_PROPERTY_SAID } : { pane: { paneType: "filter-prop", ...target }, individual: false };
-	}
-	return { pane: { paneType: "entity", persistedAs: node.type, id: node.id }, individual: true };
-}
+	},
+	individual: ({ type, id }) => ({ pane: { paneType: "entity", persistedAs: type, id }, individual: true }),
+};
+
+/** Returns what a press on `node` opens, reading `quads` for the type whose data uses a pressed Property. */
+export const nodeOpens = (node: FGNode, quads: readonly TQuad[]): TNodeOpens => SCENE_NODE_OPENS[node.isCluster ? CLUSTER : (schemaTermOf(node.type) ?? INDIVIDUAL)](node, quads);
 
 /** Why a press on `node` leads nowhere, or undefined where it opens what `nodeOpens` returns. */
 export function nowhereSaid(node: FGNode, quads: readonly TQuad[]): string | undefined {

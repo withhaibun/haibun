@@ -18,7 +18,7 @@ import { clearStoredFields, providedGraphScope, setupShuTest, stepNames, stepsSh
 import { offeredStep, offeredSteps, type TOffered, type TOfferedPlan } from "../../test/unification-fixture.js";
 import { PANE_ATTACH } from "../controllers/pane-controller.js";
 import { ensureRunLabel } from "../derivations/criterion-runs.js";
-import { entryHref } from "../derivations/project-domain-chain.js";
+import { entryHref } from "../derivations/node-links.js";
 import { refOf } from "../derivations/markdown.js";
 import type { DesiredPane } from "../derivations/pane-kinds.js";
 import { criterionNodeId } from "../derivations/project-criterion-path.js";

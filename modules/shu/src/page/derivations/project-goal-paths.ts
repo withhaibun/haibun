@@ -43,12 +43,12 @@
 import type { TBinding, TFieldBinding, TGoalResolution, TSupply } from "@haibun/core/lib/domains/goal-resolution.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { EDGE_KIND, NODE_KIND, kindOfEdge, type TGraph, type TGraphEdge, type TGraphNode, type TNodeLink } from "../domains/graph.js";
+import { EDGE_KIND, NODE_KIND, kindOfEdge, type TGraph, type TGraphEdge, type TGraphNode, type TStepForm } from "../domains/graph.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { factSaid, recordSaid } from "./record-said.js";
 import { stepLabelOf } from "./steps.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import type { TNodeLinks } from "./project-domain-chain.js";
+import type { TNodeLinks } from "./node-links.js";
 
 export function pathId(index: number): string {
 	return `path-${index}`;
@@ -106,8 +106,8 @@ type TEmitContext = {
 	links: TNodeLinks;
 };
 
-/** A step's node, as what flows into it names it: its id, and the link that opens its form. */
-type TStepNode = { readonly id: string; readonly form: TNodeLink };
+/** A step's node, as what flows into it names it: its id, and the form it opens. */
+type TStepNode = { readonly id: string; readonly form: TStepForm };
 
 /** Whether a binding states what supplies its domain. */
 const isSupply = <T extends TBinding | TFieldBinding>(binding: T): binding is T & TSupply => binding.kind === "fact" || binding.kind === "record";
@@ -122,8 +122,8 @@ const suppliesOfGoal = ({ factIds, record }: Pick<TGoalResolution, "factIds" | "
 function emitSupply(domain: string, supply: TSupply, nodes: Map<string, TGraphNode>, links: TNodeLinks): string {
 	const [id, said, link] =
 		supply.kind === "fact"
-			? [`fact:${domain}#${supply.factId}`, factSaid(supply.factId), links.fact(supply.factId)]
-			: [`record:${domain}#${curieOf({ label: supply.record.persistedAs, id: supply.record.id })}`, recordSaid(supply.record), links.record(supply.record)];
+			? [`fact:${domain}#${supply.factId}`, factSaid(supply.factId), links("fact", supply.factId)]
+			: [`record:${domain}#${curieOf({ label: supply.record.persistedAs, id: supply.record.id })}`, recordSaid(supply.record), links("record", supply.record)];
 	if (!nodes.has(id)) nodes.set(id, { id, label: `${domain}: ${said}`, kind: NODE_KIND.satisfied, link });
 	return id;
 }
@@ -132,11 +132,10 @@ function emitSupply(domain: string, supply: TSupply, nodes: Map<string, TGraphNo
  * Emit a top-level binding, an input of the step `taker`. Returns the node id
  * the binding ultimately resolves to, so the caller can connect it to that step.
  */
-// C-DECISION: an argument leads to the form of the step that takes it, where the reader supplies it, and not to its domain's view.
 function emitBinding(binding: TBinding, taker: TStepNode, ctx: TEmitContext): string {
 	if (binding.kind === "argument") {
 		const id = bindingNodeId(binding.domain);
-		if (!ctx.nodes.has(id)) ctx.nodes.set(id, { id, label: binding.domain, kind: NODE_KIND.argument, link: taker.form });
+		if (!ctx.nodes.has(id)) ctx.nodes.set(id, { id, label: binding.domain, kind: NODE_KIND.argument, link: ctx.links("argument", taker.form) });
 		return id;
 	}
 	if (isSupply(binding)) return emitSupply(binding.domain, binding, ctx.nodes, ctx.links);
@@ -144,7 +143,7 @@ function emitBinding(binding: TBinding, taker: TStepNode, ctx: TEmitContext): st
 	// each field, draw `field → composite` edges so the assembled composite is
 	// what the consuming step receives.
 	const compositeId = `composite:${binding.domain}`;
-	if (!ctx.nodes.has(compositeId)) ctx.nodes.set(compositeId, { id: compositeId, label: binding.domain, kind: NODE_KIND.composite, link: ctx.links.domain(binding.domain) });
+	if (!ctx.nodes.has(compositeId)) ctx.nodes.set(compositeId, { id: compositeId, label: binding.domain, kind: NODE_KIND.composite, link: ctx.links("composite", binding.domain) });
 	for (const field of binding.fields) {
 		emitField(field, binding.domain, "", compositeId, taker, ctx);
 	}
@@ -164,14 +163,14 @@ function emitField(field: TFieldBinding, parentDomain: string, parentPath: strin
 		id: fieldId,
 		label: fieldLabel,
 		kind: isPrimitiveArgument ? NODE_KIND.argument : NODE_KIND.field,
-		link: isPrimitiveArgument || field.fieldDomain === "" ? taker.form : ctx.links.domain(field.fieldDomain),
+		link: isPrimitiveArgument || field.fieldDomain === "" ? ctx.links("argument", taker.form) : ctx.links("field", field.fieldDomain),
 	});
 
 	if (field.kind === "argument") {
 		const argDomain = field.fieldDomain;
 		if (argDomain && argDomain !== field.fieldName) {
 			const argId = bindingNodeId(argDomain);
-			if (!ctx.nodes.has(argId)) ctx.nodes.set(argId, { id: argId, label: argDomain, kind: NODE_KIND.argument, link: taker.form });
+			if (!ctx.nodes.has(argId)) ctx.nodes.set(argId, { id: argId, label: argDomain, kind: NODE_KIND.argument, link: ctx.links("argument", taker.form) });
 			ctx.edges.add({ from: argId, to: fieldId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldName });
 		}
 	} else if (isSupply(field)) {
@@ -198,13 +197,12 @@ function emitField(field: TFieldBinding, parentDomain: string, parentPath: strin
 type TGoalPathsInput = Pick<TGoalResolution, "goal" | "verdict" | "plans" | "factIds" | "record"> & { readonly name: string };
 
 /** The graph of the plans that prove a goal, each node with what `links` gives it. */
-// C-DECISION: the goal leads to its type's view, since its entry of the Unification view is where a reader opens this graph from.
 export function projectGoalPaths(input: TGoalPathsInput, links: TNodeLinks): TGraph {
 	const nodes = new Map<string, TGraphNode>();
 	const edges = new EdgeBag();
 	const goalId = `goal:${input.goal}`;
 	const goalKind = input.verdict === VERDICT.proved ? NODE_KIND.satisfied : NODE_KIND.reachable;
-	nodes.set(goalId, { id: goalId, label: input.name, kind: goalKind, link: links.type(input.goal) });
+	nodes.set(goalId, { id: goalId, label: input.name, kind: goalKind, link: links("goal", input.goal) });
 
 	for (const supply of suppliesOfGoal(input)) edges.add({ from: emitSupply(input.goal, supply, nodes, links), to: goalId, kind: EDGE_KIND.ready, label: "satisfies" });
 
@@ -224,7 +222,7 @@ export function projectGoalPaths(input: TGoalPathsInput, links: TNodeLinks): TGr
 			const stepNode = { id: stepId, form: { method: stepMethodName(step.stepperName, step.stepName) } };
 			stepNodes.push(stepNode);
 			producerByDomain.set(step.produces, stepNode);
-			if (!nodes.has(stepId)) nodes.set(stepId, { id: stepId, label: stepLabelOf(step), kind: NODE_KIND.step, link: stepNode.form });
+			if (!nodes.has(stepId)) nodes.set(stepId, { id: stepId, label: stepLabelOf(step), kind: NODE_KIND.step, link: links("step", stepNode.form) });
 		});
 
 		const goalStep = itemAt(stepNodes, stepNodes.length - 1);
