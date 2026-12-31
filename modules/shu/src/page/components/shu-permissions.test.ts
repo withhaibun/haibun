@@ -5,26 +5,27 @@
  */
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { arriveAt, clearStoredFields, mounted, nextTask, refusalsIn, pageLacksStep, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
-import { declareRegistry, declareSpec, type TCatalogSpec } from "../../test/catalog-fixture.js";
+import { authorityLinks, declareDelegations, graphOpenedBy } from "../../test/authority-fixture.js";
+import { declareRegistry } from "../../test/catalog-fixture.js";
 import { heldOf, HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
-import { AUTHORITY_SAID, FORWARD_SAID, HOLDINGS_READ, NOTHING_HELD, ShuPermissions } from "./shu-permissions.js";
+import { FORWARD_SAID, HOLDINGS_READ, NOTHING_HELD, ShuPermissions } from "./shu-permissions.js";
 import type { THoldingCounts } from "../derivations/holding-said.js";
 import type { TAuthority } from "../controllers/authority-controller.js";
 import { pageAuthorityFails, pageHolding } from "../controllers/authority-controller.test-fake.js";
-import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, CAPABILITY_LABEL } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_ALLOWED_ACTIONS, DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { HOLDINGS_IN_ORDER } from "@haibun/core/lib/domains/holding.js";
 import type { THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { Access, AccessQueryLevelSchema, LinkRelations, NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQueryLevelSchema, NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { levelsChosen } from "../derivations/access.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { HOLDING_SAID, RPC_METHOD, SHU_TAG } from "../../domains/elements.js";
-import { MORE_ACCESS_SAID, PHRASE } from "../../domains/guide.js";
+import { AUTHORITY_SAID, MORE_ACCESS_SAID, PHRASE } from "../../domains/guide.js";
 import type { TIdentity } from "../derivations/identity.js";
 import { RELOAD_SAID } from "./reload-control.js";
 import { hashWithColumns, statedBy } from "../derivations/address.js";
@@ -237,21 +238,19 @@ describe("what a reader may do here", () => {
 		expect(el.shadowRoot?.querySelector(SHU_TAG.PAGE_KEY) === null, "a key is shown where the instance checks it").toBe(stated.kind === "unchecked");
 	});
 
-	it("links to the authority scene when the catalog offers it, so a reader sees how permissions are granted and accessed", async () => {
-		const el = await panel();
-		declareSpec({
-			types: ["Grant"],
-			rels: { Grant: { allowedAction: LinkRelations.ALLOWED_ACTION.rel, invocationTarget: LinkRelations.INVOCATION_TARGET.rel } },
-			edgeRanges: {},
-			queryable: {},
-			validTimeFields: {},
-			ui: {},
-		} as unknown as TCatalogSpec);
+	it("links who the page is taken for to the graph about its key, and each permission to the graph about the delegation that gave it", async () => {
+		handle.teardown();
+		handle = setupShuTest({ may: () => true });
+		const delegation = { persistedAs: CAPABILITY_LABEL, id: "urn:uuid:delegation" };
+		const el = await panel({ ...held, identity: { ...VISITOR, kind: "browserKey" }, grantedBy: { [GRANT]: delegation } });
+		const permission = () => el.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["permissions-held"]));
+		expect(permission()?.tagName, "the delegation's record, where the site doesn't have the graph").toBe(SHU_TAG.REF.toUpperCase());
+		declareDelegations();
 		el.requestUpdate();
 		await el.updateComplete;
-		const links = Array.from(el.shadowRoot?.querySelectorAll<HTMLAnchorElement>(targetSelector(SHU_TARGETS["permissions-authority"])) ?? []);
-		expect(links.map((link) => link.textContent.trim())).toEqual([AUTHORITY_SAID]);
-		expect(statedBy(new URL(links[0]?.href ?? "", window.location.href).hash).patch).toMatchObject({ scene: BUILT_IN_SCENE.authority });
+		expect(authorityLinks(el.shadowRoot, "key")).toEqual([{ said: AUTHORITY_SAID.key, shown: { scene: BUILT_IN_SCENE.authority, focus: { label: PRINCIPAL_LABEL, id: PAGE } } }]);
+		expect(permission()?.textContent.trim()).toBe(GRANT);
+		expect(graphOpenedBy(permission() as HTMLAnchorElement).focus).toEqual({ label: CAPABILITY_LABEL, id: delegation.id });
 	});
 });
 

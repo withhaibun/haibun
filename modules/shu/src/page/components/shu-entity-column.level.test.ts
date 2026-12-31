@@ -4,11 +4,14 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { Access, AccessQuery, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, PRINCIPAL_LABEL, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { makeEntityDispatch, mounted, refusalsIn, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { authorityLinks, delegationsCatalog } from "../../test/authority-fixture.js";
+import { hydrate, makeEntityDispatch, mounted, PAGE_ACTUALITY, refusalsIn, servedWith, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { endPage } from "../adapters/page-held.js";
+import { hydrateFromDom } from "../controllers/hydration-controller.js";
 import { selectAccessLevel } from "../controllers/view-query-controller.js";
+import { GRAPH_ABOUT } from "../domains/route.js";
 import { READ_EARLIER } from "./load-renders.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 
@@ -89,5 +92,29 @@ describe("shu-entity-column at the page's access level", () => {
 		selectAccessLevel(AccessQuery.all);
 		await el.updateComplete;
 		expect(readAt).toHaveLength(reads);
+	});
+
+	it("links its header to who may read the record, at the level the record states", async () => {
+		handle.teardown();
+		const record = {
+			vertex: { "@type": PRINCIPAL_LABEL, id: "t1", title: PRIVATE_WORDS, accessLevel: Access.private },
+			edges: [],
+			incomingCount: { total: 0, saturated: false },
+			stale: { invalidation: null },
+		};
+		handle = setupShuTest({
+			may: () => true,
+			dispatch: makeEntityDispatch({
+				entity: () => ({ ...record, corrected: { correction: null }, modelDerived: { verdict: VERDICT.refuted }, taskStates: { tasks: [] } }),
+				concerns: delegationsCatalog(),
+			}),
+		});
+		hydrate({ actualityId: PAGE_ACTUALITY, settings: servedWith({ verifiesDelegations: true, allowedWithoutDelegation: [] }) });
+		hydrateFromDom();
+		const el = await mounted(new ShuEntityColumn());
+		await el.open("t1", PRINCIPAL_LABEL);
+		expect(refusals(el)).toEqual([]);
+		await el.updateComplete;
+		expect(authorityLinks(el.shadowRoot, "record").map(({ shown }) => [shown.focus, shown.about])).toEqual([[{ label: PRINCIPAL_LABEL, id: "t1" }, GRAPH_ABOUT.readers]]);
 	});
 });

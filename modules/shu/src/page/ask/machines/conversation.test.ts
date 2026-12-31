@@ -513,6 +513,21 @@ describe("the transcript", () => {
 		expect(deny?.delegations).toEqual([]);
 	});
 
+	it("states each key a turn acted under once, however many delegations it carried", () => {
+		const straight = run(EVENT.open, { type: "read", session: SESSION, turns: [readBack(FIRST), readBack("0.1.2", FIRST)] });
+		const carried = (turn: string, capability: string, controller: string) => ({
+			turn,
+			capability,
+			controller,
+			actions: [ActionSchema.parse("Read:private")],
+			expires: "2026-01-01T00:09:00.000Z",
+			sentAtTime: "2026-01-01T00:01:00.000Z",
+		});
+		const entries = transcript(straight, question("0.1.2"), LEVEL, [], [carried(SESSION, "urn:one", "did:key:zTurn"), carried(SESSION, "urn:two", "did:key:zTurn")]);
+		expect(answerIn(entries, SESSION)?.turnKeys).toEqual(["did:key:zTurn"]);
+		expect(answerIn(entries, question("0.1.2"))?.turnKeys).toEqual([]);
+	});
+
 	it("shows every turn of a conversation that never branched and doesn't offer another branch, and doesn't show an entry for a conversation without turns", () => {
 		const straight = run(EVENT.open, { type: "read", session: SESSION, turns: [readBack(FIRST), readBack("0.1.2", FIRST)] });
 		const entries = transcript(straight, question("0.1.2"), LEVEL);

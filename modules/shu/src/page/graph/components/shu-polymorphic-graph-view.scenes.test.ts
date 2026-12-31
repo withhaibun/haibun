@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /** The graph view's saved scenes: the ones a reader picks among, which it reads as their controls open and again after a save, and the refusal of
  *  each read and each save, which the view draws. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { LitElement } from "lit";
+import { CAPABILITY_LABEL } from "@haibun/core/lib/domains/actions.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { AccessQuery, SCENE_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { SPATIAL_CELL_FIELD } from "@haibun/core/lib/domains/query-surface.js";
@@ -10,13 +11,14 @@ import { DENOTES } from "@haibun/core/lib/domains/references.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import { declareDelegations } from "../../../test/authority-fixture.js";
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../../test/catalog-fixture.js";
 import { setupShuTest, stepsShown, type TShuTestHandle, mounted, nextTask, refusalsIn, arriveAt } from "../../../test/setup.js";
 import { clustersOf } from "../../../test/scene-layout.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { ShuRefusal } from "../../components/shu-refusal.js";
-import { SCENE_PARAM } from "../../domains/route.js";
-import { graphRoute, graphShownBy } from "../../derivations/graph-shown.js";
+import { GRAPH_ABOUT, SCENE_PARAM } from "../../domains/route.js";
+import { graphRoute, graphShownBy, type TGraphShown } from "../../derivations/graph-shown.js";
 import type { ShuGraphScene } from "./scene.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { entryOf, SCOPE } from "../../domains/current-subject.js";
@@ -305,6 +307,38 @@ describe("the graph view's saved scenes", () => {
 			expect(view.hasAttribute(SHU_ATTR.SCENE)).toBe(false);
 			expect(shownOptions()).toEqual(before);
 		}
+	});
+
+	describe("about a record", () => {
+		const DELEGATION = { label: CAPABILITY_LABEL, id: "d1" };
+		const about = (stated: Partial<TGraphShown> = {}) => navigate(graphRoute({ scene: BUILT_IN_SCENE.authority, focus: DELEGATION, ...stated }), { history: HISTORY.push });
+		const goOnTo = (id: string) =>
+			dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([{ kind: DENOTES.individual, persistedAs: CAPABILITY_LABEL, id }], AccessQuery.private) });
+		let model: MockInstance<ShuGraphScene["setModel"]>;
+		let marks: MockInstance<ShuGraphScene["setSelectedSubject"]>;
+
+		beforeEach(async () => {
+			declareDelegations();
+			await mounted(view);
+			const scene = view.querySelector(SHU_TAG.GRAPH_SCENE) as ShuGraphScene;
+			[model, marks] = [vi.spyOn(scene, "setModel"), vi.spyOn(scene, "setSelectedSubject")];
+		});
+		const modelAbout = () => model.mock.lastCall?.[0].about;
+
+		it("hands its scene the record a link marks over a scene, and stays about it as the reader goes on along its way", async () => {
+			about();
+			await vi.waitFor(() => expect(modelAbout()).toEqual({ id: DELEGATION.id }));
+			goOnTo("parent");
+			expect(marks.mock.lastCall, "the graph marks the record the reader is on").toEqual(["parent"]);
+			expect([modelAbout(), graphShownBy(route()).focus]).toEqual([{ id: DELEGATION.id }, DELEGATION]);
+		});
+
+		it("is about who may read the record where the link states that, and about none once the address states another scene", async () => {
+			about({ about: GRAPH_ABOUT.readers });
+			await vi.waitFor(() => expect(modelAbout()).toEqual({ id: DELEGATION.id, readers: [] }));
+			navigate(graphRoute({ scene: BUILT_IN_SCENE.authority }), { history: HISTORY.push });
+			await vi.waitFor(() => expect(modelAbout()).toBeUndefined());
+		});
 	});
 
 	describe("of the index's type", () => {

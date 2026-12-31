@@ -23,6 +23,8 @@ import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { forgetCached, openAuthority } from "../controllers/remedy-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
+import { principalAddress } from "@haibun/core/lib/domains/resources.js";
+import { authorityLinkTpl } from "./authority-link.js";
 import { refTpl, requestRef, sourceRef } from "./shu-ref.js";
 import { linkTpl } from "./ref-navigation.js";
 import { reloadTpl } from "./reload-control.js";
@@ -64,9 +66,11 @@ export const refusedByStatement = (statement: string, decidedBy: string, remedy:
 export const pageKeyControl = (concern?: TPageConcern): TemplateResult =>
 	html`<button type="button" data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} @click=${openAuthority}>${PAGE_KEY_CONTROL_LABEL}</button>`;
 
-/** The key a reader requests an action from, whole, so the reader selects or copies it to find its holder. */
-// U-DECISION: the key is text rather than a link to its principal, since the reader may not read that principal's record.
-export const delegatorTpl = (key: string): TemplateResult => html`<span data-concern=${SHU_CONCERNS["refusal-delegator"]} data-copy=${key}>from the key <code>${key}</code></span>`;
+/** The key a reader requests an action from, whole, so the reader selects or copies it to find its holder, and the graph of what that key could give. */
+// U-DECISION: the key is text rather than a link to its principal, since the reader may not read that principal's record. The key is one the reader's own delegations state, and the graph
+// reads its delegations under the page's key, so neither names a holder that the reader may not read of.
+export const delegatorTpl = (key: string): TemplateResult =>
+	html`<span data-concern=${SHU_CONCERNS["refusal-delegator"]} data-copy=${key}>from the key <code>${key}</code>.</span> ${authorityLinkTpl("delegator", principalAddress(key))}`;
 
 export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	/** A refusal is part of the view that shows it, so it doesn't contribute to a conversation's context on its own. */

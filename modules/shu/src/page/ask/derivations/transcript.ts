@@ -122,6 +122,7 @@ export function transcript(
 					context: [],
 					calls: [],
 					delegated: [],
+					turnKeys: [],
 					refused: [],
 					decisions: [],
 					spinnerStatus: "",
@@ -144,6 +145,7 @@ export function transcript(
 					context,
 					calls,
 					delegated,
+					turnKeys: [...new Set(delegations.flatMap(({ turn: carriedBy, controller }) => (carriedBy === askId ? [controller] : [])))],
 					refused,
 					decisions: askId === null ? [] : decisions.filter((decision) => decision.turn === askId).map((decision) => evidenceOf(decision, delegations, conversation.turns)),
 					// The spinner states that the turn is sending until the turn reports its progress.

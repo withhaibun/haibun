@@ -77,7 +77,9 @@ import { markdownTpl } from "./shu-markdown.js";
 import { IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
 import type { TIncomingGroup } from "../derivations/card-model.js";
 import "./shu-record-card.js";
+import { recordLevel } from "@haibun/core/lib/quad-types.js";
 import { recordAccessTpl } from "./shu-access-level.js";
+import { readersLinkTpl } from "./authority-link.js";
 import { bodyFrameSource } from "../derivations/body-frame.js";
 import { idOf, linkedTitleOf, recordOf, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields } from "../controllers/record-controller.js";
 import { persistedTypeOf } from "@haibun/core/lib/records/derivations/concern-type.js";
@@ -728,7 +730,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// The record's level marks its header, beside its title, so a reader sees how widely it is shared before reading it, and
 		// whether that is the level its type declares.
 		const level = this.vertex === null ? undefined : recordAccessTpl(persistedAs, this.vertex);
-		const template = html`${level === undefined ? titled : html`<div class="entity-title-row">${titled}${level}</div>`}${
+		const [record, readAt] = [this.#address, this.vertex === null ? undefined : recordLevel(this.vertex)];
+		const readers = record === undefined || readAt === undefined ? undefined : readersLinkTpl(record, readAt);
+		const template = html`${level === undefined ? titled : html`<div class="entity-title-row">${titled}${level}${readers}</div>`}${
 			lines.length === 0 ? nothing : html`<dl class="entity-heading" data-concern=${SHU_CONCERNS["entity-heading"]}>${lines}</dl>`
 		}`;
 		return { template, fields: [...titles, ...keyed, ...published] };

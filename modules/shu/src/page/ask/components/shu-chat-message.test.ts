@@ -3,9 +3,12 @@
  * A chat message reads in the order its turn was made: what the response was made of comes before the response. A question
  * links to the records it carries, so a reader opens what was asked about from the message itself.
  */
-import { mounted, refusalsIn } from "../../../test/setup.js";
+import { mounted, refusalsIn, setupShuTest } from "../../../test/setup.js";
+import { authorityLinks, declareDelegations } from "../../../test/authority-fixture.js";
+import { AUTHORITY_SAID } from "../../../domains/guide.js";
+import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { declareSpec } from "../../../test/catalog-fixture.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { anIndividual, aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { INITIAL_SUBJECT } from "../../machines/current-subject.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
@@ -44,6 +47,7 @@ const SETTLED = {
 	context: [],
 	calls: [],
 	delegated: [],
+	turnKeys: [],
 	refused: [],
 	decisions: [],
 	spinnerStatus: "",
@@ -142,6 +146,16 @@ describe("the order a chat message reads in", () => {
 			{ action: lacked },
 		]);
 		expect((await rendered({ id: "m2", role: "llm", text: "an answer" })).querySelector(targetSelector(SHU_TARGETS["turn-held"]))).toBeNull();
+	});
+
+	it("links each key the turn acted under to the graph of what was given it", async () => {
+		onTestFinished(setupShuTest({ may: () => true }).teardown);
+		declareDelegations();
+		const [first, second] = ["did:key:zFirst", "did:key:zSecond"];
+		const el = await rendered({ id: "m1", role: "llm", text: "an answer", delegated: [ActionSchema.parse("Read:private")], turnKeys: [first, second] });
+		expect(authorityLinks(el, "turn")).toEqual(
+			[first, second].map((id) => ({ said: AUTHORITY_SAID.turn, shown: { scene: BUILT_IN_SCENE.authority, focus: { label: PRINCIPAL_LABEL, id } } })),
+		);
 	});
 
 	it.each(["chat-context", "chat-calls", "turn-held"] as const)(

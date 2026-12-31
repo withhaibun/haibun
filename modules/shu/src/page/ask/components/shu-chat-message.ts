@@ -18,10 +18,11 @@ import { labelOf, paneHref } from "../../derivations/pane-kinds.js";
 import { deepLinkOf } from "../../controllers/pane-controller.js";
 import { ShownLinksController } from "../../controllers/shown-link-controller.js";
 import { recordSaid } from "../../derivations/record-said.js";
+import { authorityLinkTpl } from "../../components/authority-link.js";
 import { linkTpl } from "../../components/ref-navigation.js";
 import { actionRef, patternRef, recordRef, relationRef, stepRef } from "../../components/shu-ref.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, principalAddress } from "@haibun/core/lib/domains/resources.js";
 import { CalledSchema, type TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -109,6 +110,8 @@ export const ChatMessageSchema = z.object({
 	calls: z.array(CalledSchema),
 	/** The actions the page delegated to the turn. */
 	delegated: z.array(ActionSchema),
+	/** The keys the page delegated to for the turn, which the turn acted under. */
+	turnKeys: z.array(z.string()),
 	/** The calls the turn was refused, each with the action it lacked. */
 	refused: z.array(z.object({ step: StepMethodSchema, action: ActionSchema })),
 	/** The reader's decisions on the turn's authority, in the order made. */
@@ -305,7 +308,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 				this.turnPart(
 					"authority",
 					AUTHORITY_LABEL,
-					html`<ol>${m.delegated.map((action) => html`<li>delegated ${actionRef(action)}</li>`)}${m.refused.map(({ step, action }) => html`<li>refused ${stepRef(step)}, which requires ${actionRef(action)}</li>`)}</ol>`,
+					html`<ol>${m.delegated.map((action) => html`<li>delegated ${actionRef(action)}</li>`)}${m.refused.map(({ step, action }) => html`<li>refused ${stepRef(step)}, which requires ${actionRef(action)}</li>`)}</ol>${m.turnKeys.map((key) => html`<p>${authorityLinkTpl("turn", principalAddress(key))}</p>`)}`,
 					{ count: m.delegated.length + m.refused.length, latest, concern: pageConcern("turn-held") },
 				),
 		];

@@ -26,10 +26,8 @@ import { AuthorityController, type TAuthority } from "../controllers/authority-c
 import { HOLDING } from "@haibun/core/lib/domains/holding.js";
 import type { THeldCategory, THeldDomain, THeldRecord } from "@haibun/core/lib/domains/holdings.js";
 import { AccessQueryLevelSchema, principalAddress } from "@haibun/core/lib/domains/resources.js";
-import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { hashWithColumns } from "../derivations/address.js";
-import { graphRoute } from "../derivations/graph-shown.js";
-import { builtInScenes } from "../graph/controllers/scenes-controller.js";
+import { authorityLinkTpl } from "./authority-link.js";
 import { countSaid, type THoldingCounts } from "../derivations/holding-said.js";
 import { heldWithOpen, HoldingsController } from "../controllers/holdings-controller.js";
 import { persistedTypeOf } from "../controllers/registry-controller.js";
@@ -55,8 +53,6 @@ export const HOLDINGS_READ = "holdings-read";
 export const NOTHING_HELD = "None that you can read.";
 /** The text of the link to the forward direction of the Unification view. */
 export const FORWARD_SAID = "See what you can do next";
-/** The text of the link to the authority scene. */
-export const AUTHORITY_SAID = "See who gave which permission to whom";
 
 /** A record held, and the verdict it is held at with why where it isn't settled. */
 const recordTpl = ({ persistedAs, id, title, verdict, why }: THeldRecord): TemplateResult =>
@@ -81,6 +77,7 @@ function identityTpl(identity: TIdentity, controller: string | undefined): Templ
 			${allowsTpl("You can run", everyStep ? "every step" : "the steps that your permissions below allow")}
 			${until === undefined ? nothing : allowsTpl(kind === "ended" ? "Ended" : "Until", instantSaid(until))}
 		</dl>
+		${controller === undefined ? nothing : html`<p>${authorityLinkTpl("key", principalAddress(controller))}</p>`}
 		${mayGetMore(identity) ? disclosure(MORE_ACCESS_SAID, accessWaysTpl(kind === "person", controller), kind !== "person", { concern: pageConcern("more-access") }) : nothing}
 	</section>`;
 }
@@ -156,13 +153,14 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	}
 
 	/**
-	 * An action, as what granted it. A reader holds what it holds by a delegation this deployment records, so the action
-	 * opens that record, and from there what it was delegated from and on to its root. An action this deployment didn't record,
-	 * such as one allowed without a delegation, is still named, since a reader holds it either way.
+	 * An action, as what granted it. A reader holds what it holds by a delegation this deployment records, so the action opens the graph about that delegation, from its root on, and
+	 * the delegation's record where the site doesn't have the graph. An action this deployment didn't record, such as one allowed without a delegation, is still named, since a reader
+	 * holds it either way.
 	 */
 	private grantedAt(held: TAuthority, action: TAction): TemplateResult {
-		const grantedBy = held.grantedBy[action];
-		if (grantedBy) return recordRef({ persistedAs: grantedBy.persistedAs, id: grantedBy.id }, action, pageConcern("permissions-held"));
+		const [grantedBy, concern] = [held.grantedBy[action], pageConcern("permissions-held")];
+		if (grantedBy)
+			return authorityLinkTpl("delegation", grantedBy, { said: action, concern }) ?? recordRef({ persistedAs: grantedBy.persistedAs, id: grantedBy.id }, action, concern);
 		return html`<span class="action">${actionRef(action)}</span>`;
 	}
 
@@ -197,12 +195,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 				html`Reading what you have here`,
 				({ categories }) => html`
 					<p>${linkTpl(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }), FORWARD_SAID, { concern: pageConcern("permissions-forward"), title: "Opens the steps you can run now, and the results they lead to" })}</p>
-					${heldWithOpen({ categories }).categories.map((category) => this.categoryTpl(held, category))}
-					${
-						builtInScenes().some(({ id }) => id === BUILT_IN_SCENE.authority)
-							? html`<p>${linkTpl(hashWithColumns([SHU_TAG.POLYMORPHIC_GRAPH_VIEW], graphRoute({ scene: BUILT_IN_SCENE.authority })), AUTHORITY_SAID, { concern: pageConcern("permissions-authority"), title: "Opens a graph of the permissions, who has each and who gave it" })}</p>`
-							: nothing
-					}`,
+					${heldWithOpen({ categories }).categories.map((category) => this.categoryTpl(held, category))}`,
 				{ failed: (refusal) => html`${this.groupTpl(HOLDING.authority, `${holds.length}`, this.actionsTpl(held, holds))}${refusalTpl(refusal)}` },
 			)}
 		`;
