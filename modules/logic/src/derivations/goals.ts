@@ -161,7 +161,7 @@ export const compositeRanges = (domains: TDomains): TCompositeRanges =>
 		),
 	);
 
-/** The steps on offer: each step the caller may call that takes or returns a domain, ready where it is among `ready`, which the closure of steps derives (`readyFrom`). */
+/** The steps on offer: each step the caller may call that takes or returns a domain, ready where it is among `ready`, which the closure of steps derives (`reachedFrom`). */
 export function forwardOf(signatures: readonly TStepSignature[], ready: readonly Pick<TStepSignature, "method">[], held: string | string[] | undefined): TForwardAffordance[] {
 	const now = new Set(ready.map(({ method }) => method));
 	return signatures.filter((one) => mayCall(held, one) && one.inputDomains.length + one.outputDomains.length > 0).map((one) => ({ ...one, readyToRun: now.has(one.method) }));

@@ -30,7 +30,6 @@ export const RULE_SET = {
 	goalsQuery: "goals-query",
 	reachable: "reachable",
 	reachableQuery: "reachable-query",
-	readyQuery: "ready-query",
 	lint: "lint",
 	lintQuery: "lint-query",
 	containment: "containment",

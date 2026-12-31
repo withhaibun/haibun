@@ -188,15 +188,12 @@ class Closure {
 	}
 }
 
-/** What a closure derives: each domain that steps reach, and each step that leads on but for one action. */
-export type TReached = { readonly reachable: TReachable; readonly lacking: TLacking };
-
-/** Returns the steps the caller may call now, as the closure's first round `quads` derived them of `from`. */
-export const readyOf = (quads: readonly Quad[], from: TReachFrom): TPathStep[] => new Closure(quads, from).ready();
+/** What a closure derives: each step that is ready to call, each domain that steps reach, and each step that leads on but for one action. */
+export type TReached = { readonly ready: readonly TPathStep[]; readonly reachable: TReachable; readonly lacking: TLacking };
 
 /** Returns what the closure `quads` derived of `from`, or undefined where its last round reaches a domain, so more rounds can reach others. */
 export function reachedOf(quads: readonly Quad[], from: TReachFrom): TReached | undefined {
 	const closure = new Closure(quads, from);
 	if (closure.leadsPast) return undefined;
-	return { reachable: closure.reachable(), lacking: closure.lacking() };
+	return { ready: closure.ready(), reachable: closure.reachable(), lacking: closure.lacking() };
 }

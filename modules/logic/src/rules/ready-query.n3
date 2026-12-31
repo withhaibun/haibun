@@ -1,3 +1,0 @@
-# Each step a caller may call from what it holds before any other is called: the closure's own rule, read at its first round.
-@prefix h: <urn:haibun:> .
-{ ?S h:callable true ; h:takes ?Ins . h:rounds h:first ?N . (?Ins ?N) h:ready true } => { ?S h:readyAt ?N } .

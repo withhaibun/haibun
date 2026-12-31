@@ -46,7 +46,7 @@ import { derivedOf, heldDerivations, type THeldDerivations } from "./held-deriva
 import type { TGoalProof } from "../domains/logic.js";
 import type { TReasoner } from "../ports.js";
 import { HeldReads, type TFactsRead } from "./held.js";
-import { forwardFrom, readyFrom } from "./reachable.js";
+import { forwardFrom, reachedFrom } from "./reachable.js";
 import { LogicStore } from "./reads.js";
 import { PLAN_FIELD, PLAN_LABEL, PlanRecordSchema, type TPlanRecord } from "../domains/plan.js";
 
@@ -219,7 +219,7 @@ async function snapshotOf(scope: TGoalScope, read: TFactsRead) {
 	const held = await new HeldReads(world).by(read);
 	const signatures = stepSignatures(steppers);
 	const from = forwardFrom(scope, held);
-	const ready = await readyFrom(scope.reasoner, from, heldDerivations(scope.ctx.registry));
+	const { ready } = await reachedFrom(scope.reasoner, from, heldDerivations(scope.ctx.registry));
 	const goalsOf = (await resolutions(scope, goalDomains(signatures, world.domains), held)).map((resolution) => {
 		const domain = world.domains[resolution.goal];
 		const description = domain?.description ?? domain?.schema.description;

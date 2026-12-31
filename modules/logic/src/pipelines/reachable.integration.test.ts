@@ -14,10 +14,12 @@ import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { compositesOf, goalFactsOf, referencesOf, stepSignatures } from "../derivations/goals.js";
-import { FIRST_ROUNDS, MOST_REACHED } from "../derivations/reachable.js";
+import { FIRST_ROUNDS, MOST_REACHED, reachableFacts } from "../derivations/reachable.js";
+import { RULE_SET } from "../domains/reasoning.js";
 import { reasoner } from "../root.js";
 import { goalProofs } from "./goals.js";
-import { reachedFrom, readyFrom } from "./reachable.js";
+import { derivedOf } from "./held-derivations.js";
+import { reachedFrom } from "./reachable.js";
 
 const action = async () => OK;
 const value = (selector: string) => declareDomain({ selectors: [selector], schema: z.object({ id: z.string() }), description: selector });
@@ -118,7 +120,7 @@ describe("what a caller reaches from the domains it holds", { timeout: 60_000 },
 	});
 
 	it("states as callable now each step it may call whose domains are held or supplied by its caller, also where it reaches nothing further", async () => {
-		const ready = async (held: string[], actions?: string[]) => (await readyFrom(reasoner(), from(shop, held, actions))).map(({ method }) => method);
+		const ready = async (held: string[], actions?: string[]) => (await reachedFrom(reasoner(), from(shop, held, actions))).ready.map(({ method }) => method);
 		expect((await ready(["cart"])).sort()).toEqual(["ShopStepper-order", "ShopStepper-ship"]);
 		expect((await ready(["cart", "order", "receipt"])).sort(), "a step whose product is held is callable again").toEqual(
 			expect.arrayContaining(["ShopStepper-order", "ShopStepper-pay"]),
@@ -135,6 +137,21 @@ describe("what a caller reaches from the domains it holds", { timeout: 60_000 },
 	it("lists the nearest domains, and counts each it reached", async () => {
 		const { reachable } = await reachedFrom(reasoner(), from(new WideStepper(), ["cart"]));
 		expect([reachable.total, reachable.saturated, reachable.domains.length]).toEqual([WIDE.length, false, MOST_REACHED]);
+	});
+
+	it("takes no longer by much for its rounds, since a round reads the domains of the one before it and not every fact again", async () => {
+		const fastest = async (rounds: number): Promise<number> => {
+			const facts = reachableFacts({ ...from(new WideStepper(), ["cart"]), rounds });
+			const times: number[] = [];
+			for (const _ of [1, 2, 3]) {
+				const started = performance.now();
+				await derivedOf(reasoner(), [RULE_SET.reachable], RULE_SET.reachableQuery, facts, "a closure of steps");
+				times.push(performance.now() - started);
+			}
+			return Math.min(...times);
+		};
+		const one = await fastest(1);
+		expect(await fastest(FIRST_ROUNDS)).toBeLessThan(one * 3);
 	});
 
 	it("reaches a domain only where a goal of it has a plan from the same domains", async () => {

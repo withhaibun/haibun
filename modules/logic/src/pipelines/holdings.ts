@@ -28,7 +28,7 @@ import { MOST_REACHED } from "../derivations/reachable.js";
 import type { TGoalScope } from "./goals.js";
 import { heldDerivations } from "./held-derivations.js";
 import { HeldReads, individualsOf, MOST_HELD, persistedKeyOf, selectionOf, type THeldPage } from "./held.js";
-import { forwardFrom, reachedFrom, readyFrom } from "./reachable.js";
+import { forwardFrom, reachedFrom } from "./reachable.js";
 import { LogicStore } from "./reads.js";
 
 type TVertex = TRecordsPage["vertices"][number];
@@ -148,8 +148,7 @@ class Holder {
 		const every = [...authority, ...records, ...this.ofSteps(facts), ...unsettled];
 		const { reasoner, ctx } = this.scope;
 		const from = forwardFrom(this.scope, { facts, records: individualsOf(pages) });
-		const derived = heldDerivations(ctx.registry);
-		const [ready, reached] = await Promise.all([readyFrom(reasoner, from, derived), reachedFrom(reasoner, from, derived)]);
+		const { ready, ...reached } = await reachedFrom(reasoner, from, heldDerivations(ctx.registry));
 		const principal = writingPrincipal(this.world);
 		return {
 			principal: principal === undefined ? null : principal,
