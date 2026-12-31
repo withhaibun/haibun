@@ -9,6 +9,14 @@ import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { recordCriterionAddress, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js";
+import UrakataStepper from "@haibun/core/steps/urakata-stepper.js";
+import { AStepper } from "@haibun/core/lib/astepper.js";
+import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
+import { actionOK } from "@haibun/core/lib/domains/util.js";
+import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
+import { URAKATA_LABEL, UrakataSchema } from "@haibun/core/lib/domains/urakata.js";
+import { parseRecordName } from "@haibun/core/lib/seq-path.js";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/access-levels.js";
 import { FEATURE_SOURCE } from "@haibun/core/lib/domains/digest.js";
@@ -102,6 +110,44 @@ describe("a repository's test results", () => {
 		const runs = await readSuiteRuns(taskStatesPorts(world));
 		if ("refused" in runs) throw new Error("the read of the results was refused");
 		expect(runs.features.map(({ path: at, outcome }) => ({ at, outcome }))).toEqual([{ at: PASSED, outcome: EARL_OUTCOME.passed }]);
+	});
+
+	it("are asserted again by a repeated import only as an outcome changes, and the assertion names the work of the import that repeats", async () => {
+		const { dir } = aRepository([{ [PASSED]: { status: RECORDED_STATUS.completed, present: true }, [FAILED]: { status: RECORDED_STATUS.completed, present: true } }]);
+		const file = path.join(dir, "tests", ACTUALITIES_FILE);
+		/** Records that the feature whose runs passed failed in a later run. */
+		class RunsAgain extends AStepper {
+			description = "Records a later run of a feature.";
+			steps = declareSteps({
+				failsNow: {
+					capability: READS_NOTHING_ITSELF,
+					description: TEST_STEP,
+					gwta: "a later run fails",
+					contract: { changes: [] },
+					action: () => {
+						const text = nodeFS.readFileSync(file, "utf8");
+						const failing = JSON.stringify({ ...JSON.parse(text).machine["run-0"].features[FAILED], status: RECORDED_STATUS.failed });
+						nodeFS.writeFileSync(file, text.replace(JSON.stringify(JSON.parse(text).machine["run-0"].features[FAILED]), failing));
+						return actionOK();
+					},
+				},
+			});
+		}
+		const { world, ok, failure } = await passWithDefaults(
+			[`repeating every "20 ms", import the test results of repository "${dir}"`, 'pause for "300 ms"', "a later run fails", 'pause for "600 ms"', "show urakata"].join("\n"),
+			[Haibun, VariablesStepper, UrakataStepper, ResultsStepper, RunsAgain],
+			{ options: reachingFiles({ read: [dir] }), moduleOptions: {} },
+		);
+		expect(ok, JSON.stringify(failure)).toBe(true);
+		const runs = await readSuiteRuns(taskStatesPorts(world));
+		if ("refused" in runs) throw new Error("the read of the results was refused");
+		expect(runs.features.map(({ path: at, outcome }) => `${at} ${outcome}`).sort()).toEqual(
+			[`${FAILED} ${EARL_OUTCOME.failed}`, `${FAILED} ${EARL_OUTCOME.passed}`, `${PASSED} ${EARL_OUTCOME.passed}`].sort(),
+		);
+		const [urakata] = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: URAKATA_LABEL }, MAX_PAGE_ROWS);
+		const again = runs.features.find(({ outcome }) => outcome === EARL_OUTCOME.failed);
+		expect(parseRecordName(String(again?.generatedBy))?.path).toEqual(UrakataSchema.shape.seqPath.parse(urakata?.seqPath));
+		expect(urakata?.errorCount).toBe(0);
 	});
 
 	it("leave out a feature whose file the repository no longer holds", async () => {

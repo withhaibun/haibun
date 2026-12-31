@@ -162,10 +162,11 @@ async function writeEarlUnits(store: TEarlStore, units: readonly TUnitWrite[]): 
 
 /** Records what each assertor states of each subject at `at` (an ISO time) in one batch, in one transaction where the store offers
  *  one: each result as an assertion the step made, linked to the assertor, the subject, the test case and the result. Returns the
- *  assertions' ids of each set of assertions, in their order, each of the step, the subject and the test case. */
-export async function writeEachEarlAssertions(store: TEarlStore, sets: readonly TEarlAssertions[], at: string): Promise<string[][]> {
+ *  assertions' ids of each set of assertions, in their order, each of the step, the subject and the test case. The step of a ticker's work asserts a result
+ *  again where it changes, so its assertions are named by `proof`, the record name of the proof that makes them. */
+export async function writeEachEarlAssertions(store: TEarlStore, sets: readonly TEarlAssertions[], at: string, proof?: string): Promise<string[][]> {
 	const attribution = attributionInForce();
-	const made = sets.map((set) => earlUnits(set, attribution, at, stepAssertionIds(set.step), {}));
+	const made = sets.map((set) => earlUnits(set, attribution, at, stepAssertionIds(proof ?? set.step), {}));
 	const ids = await writeEarlUnits(
 		store,
 		made.flatMap(({ units }) => units),

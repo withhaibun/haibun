@@ -20,13 +20,18 @@ import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { RecordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
 import { writeLevelRecord, writeLineRecords, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { lineRecordId, type TLevelNaming, type TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
-import { callLevelOf, runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
+import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
+import { latestFeatures } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { featureTestId } from "@haibun/core/lib/records/domains/suite.js";
+import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
+import type { TTaskReadRefusal } from "@haibun/core/lib/records/domains/task-state.js";
+import { callLevelOf, runAsInstance, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import { actualityDigest, digestFields, type TDigest } from "@haibun/core/lib/domains/digest.js";
 import { EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_EDGE } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import type { TExternal } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { IEventLogger } from "@haibun/core/lib/steps/ports.js";
-import { endedAcross, FEATURE_ENDS, featureAssertions, waypointAssertions, type TWaypointReached } from "../derivations/run-assertions.js";
+import { endedAcross, FEATURE_ENDS, featureAssertions, OUTCOME_OF_FEATURE_END, waypointAssertions, type TWaypointReached } from "../derivations/run-assertions.js";
 import { emptyOutcome, emptyRead, readRunEvent, type TRunRead } from "./run-outcome.js";
 
 /** The level a record of `type` is written at by the call in progress: the level its line states, else the broadest the call may write. */
@@ -48,13 +53,29 @@ export type TRecordedResult = {
 	readonly ended: readonly TRecordedStatus[];
 };
 
-/** Writes an assertion of how each of `results` ended, made at `at` (an ISO time) by the step whose record is `step`, which read them. */
-export async function writeRecordedResults(store: IQuadStore, results: readonly TRecordedResult[], step: string, at: string): Promise<void> {
+/** The step that imports results: `step`, the record of its work, and `proof`, the record name of the proof that runs it, which differ where a ticker proves the step again. */
+export type TImporting = { readonly step: string; readonly proof: string };
+
+/** Writes an assertion of how each of `results` ended, made at `at` (an ISO time) by the step that read them, where the latest assertion that every reader of the new one reads doesn't state it already.
+ *  Returns the refusal of the read of those assertions. */
+export async function writeRecordedResults(
+	{ store, reads }: { readonly store: IQuadStore; readonly reads: TTaskStatesPorts },
+	results: readonly TRecordedResult[],
+	{ step, proof }: TImporting,
+	at: string,
+): Promise<TTaskReadRefusal | undefined> {
 	const [level, testCaseLevel] = [levelOf(EARL_LABEL.assertion), levelOf(EARL_LABEL.testCase)];
-	const asserted = results.map(({ subject, ended, ...feature }) =>
-		featureAssertions(leveledSubject(subject), { ...feature, record: step, status: endedAcross(ended) }, level, testCaseLevel),
-	);
-	await writeEachEarlAssertions(store, asserted, at);
+	const runs = await runReadingAt(level, () => readSuiteRuns(reads));
+	if ("refused" in runs) return runs;
+	const held = new Map(latestFeatures(runs.features).map((feature) => [featureTestId(feature), feature]));
+	const asserted = results.flatMap(({ subject, ended, ...feature }) => {
+		const status = endedAcross(ended);
+		const stated = held.get(featureTestId({ ...feature, config: subject.id }));
+		if (stated?.outcome === OUTCOME_OF_FEATURE_END[status] && stated.sourcePath === feature.sourcePath) return [];
+		return [featureAssertions(leveledSubject(subject), { ...feature, record: step, status }, level, testCaseLevel)];
+	});
+	await writeEachEarlAssertions(store, asserted, at, proof);
+	return undefined;
 }
 
 /** Writes the assertion of each waypoint a line of a run reached at `at` (an ISO time), made by the record of that line in the
