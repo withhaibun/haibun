@@ -27,7 +27,7 @@ import {
 	type TRpcAnswer,
 	type TRpcEnvelope,
 } from "../domains/rpc-wire.js";
-import { readStepDefinitions, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, type TStepDescriptor } from "../../steps/domains/step-discovery.js";
+import { readStepDefinitions, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, type TStepDefinition } from "../../steps/domains/step-discovery.js";
 import { VERDICT } from "../../domains/protocol.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
 import type { TProveRequest } from "../ports.js";
@@ -194,7 +194,7 @@ export class HostCalls {
 	 *  definitions, then the call. Where the host shows no such step, the call is refused as the step `wanted`. */
 	async shownStep(
 		wanted: string,
-		pick: (steps: readonly TStepDescriptor[]) => TStepDescriptor | undefined,
+		pick: (steps: readonly TStepDefinition[]) => TStepDefinition | undefined,
 		params: Record<string, unknown>,
 		sign: TRequestSigner,
 	): Promise<TRpcAnswer> {

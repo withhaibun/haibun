@@ -16,7 +16,7 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { declaredStepRead } from "../controllers/registry-controller.js";
+import { declaredStepRead, stepperDescribed } from "../controllers/registry-controller.js";
 import { AuthorityController, holderOf, pageLacks, type THolder } from "../controllers/authority-controller.js";
 import { actionsRequired, isRead, leavesRecord, requirementsOf, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -30,9 +30,9 @@ import { describedTpl } from "./shu-markdown.js";
 
 const StateSchema = z.object({ method: StepMethodSchema.or(z.literal("")) });
 
-/** What the pane shows of its step: the step as actuality declares it, and, for a step this page can't call, the action the page
+/** What the pane shows of its step: the step as actuality declares it, what its stepper does, and, for a step this page can't call, the action the page
  *  lacks to call it and who holds that action here. */
-type TShown = { step: TStepDefinition; lacks?: { action: TAction; holder: THolder } };
+type TShown = { step: TStepDefinition; stepper: string; lacks?: { action: TAction; holder: THolder } };
 
 export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 	/** The step as a prov:Plan: what a caller runs to reach its product. */
@@ -74,9 +74,10 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 		const declared = await declaredStepRead(method);
 		if (!declared.ok) return declared;
 		const step = declared.value;
+		const stepper = await stepperDescribed(method);
 		const action = pageLacks(step);
-		if (action === undefined) return { ok: true, value: { step } };
-		return { ok: true, value: { step, lacks: { action, holder: await holderOf(action) } } };
+		if (action === undefined) return { ok: true, value: { step, stepper } };
+		return { ok: true, value: { step, stepper, lacks: { action, holder: await holderOf(action) } } };
 	});
 
 	/** Reads who holds the step's action again as what the page holds changes, once the view has read it. */
@@ -95,8 +96,8 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 	};
 
 	render(): TemplateResult {
-		return loadTpl(this.#load, html`Reading ${this.state.method}`, ({ step, lacks }) =>
-			this.renderDefinition(step, {
+		return loadTpl(this.#load, html`Reading ${this.state.method}`, ({ step, stepper, lacks }) =>
+			this.renderDefinition(step, stepper, {
 				rows: this.rowsOf(step),
 				after:
 					lacks === undefined
@@ -120,12 +121,12 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 	}
 
 	/** A step's line, what it does, its stepper, method and the actions it requires, its rows, and what follows. */
-	private renderDefinition(step: TStepDefinition, { rows, after }: { rows: TemplateResult; after: TemplateResult }): TemplateResult {
+	private renderDefinition(step: TStepDefinition, stepper: string, { rows, after }: { rows: TemplateResult; after: TemplateResult }): TemplateResult {
 		return html`<div class="step-definition">
 			<h4><code data-concern=${SHU_CONCERNS["step-definition-pattern"]}>${step.pattern}</code></h4>
 			${step.description ? html`<p>${describedTpl(step)}</p>` : ""}
 			<dl>
-				<dt>Stepper</dt><dd>${step.stepperName}: ${step.stepperDescription}</dd>
+				<dt>Stepper</dt><dd>${step.stepperName}: ${stepper}</dd>
 				<dt>Method</dt><dd><code>${step.method}</code></dd>
 				${step._links.source ? html`<dt>Source</dt><dd>${sourceRef(step._links.source, pageConcern("step-definition-source"))}</dd>` : ""}
 				<dt>Requires</dt><dd data-concern=${SHU_CONCERNS["step-definition-requires"]}>${actionsRequired(step).map((action) => html`<div>${actionRef(action)}</div>`)}</dd>

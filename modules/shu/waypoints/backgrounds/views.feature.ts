@@ -560,7 +560,7 @@ export const backgrounds: TKirejiExport = {
 
 		"A person, a feature or a model asks for a record on the globe by one line. The line is composed of the step that shows a view at an address, so it returns the link a reply or a saved line states, and the page that follows the link reads the record as its own reader.",
 		...proved(
-			"Show a record on the globe",
+			"Show a record, such as a place, at its location on the globe",
 			[`show view "${SHU_VIEW_TITLE.graph}" at "${GRAPH_PARAM.LAYOUT}=${LAYOUT.globe}&${GRAPH_PARAM.FOCUS}={label}:{id}"`],
 			views.showRecordOnGlobe("{label}", "{id}"),
 		),

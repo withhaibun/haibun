@@ -10,7 +10,7 @@ import { actionNotOK } from "../../domains/util.js";
 import type { StepTool } from "../../steps/pipelines/step-registry.js";
 import { hostScopedMethodName } from "../../steps/domains/step-method.js";
 import { StepArguments } from "../../steps/pipelines/populate-action-args.js";
-import { ShownStepDefinitionsSchema, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, type TStepDescriptor } from "../../steps/domains/step-discovery.js";
+import { ShownStepDefinitionsSchema, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, stepperDescriptionOf, type TStepDescriptor } from "../../steps/domains/step-discovery.js";
 import { NO_INPUT } from "../../steps/pipelines/call-step.js";
 import type { TRemoteSteps } from "../ports.js";
 import { refusedResult, type TRpcRefusal } from "../domains/rpc-wire.js";
@@ -27,8 +27,9 @@ export async function readRemoteHost(rpc: TRemoteSteps, remoteUrl: string): Prom
 	const shown = await rpc.call(SHOW_STEP_DEFINITIONS_METHOD, NO_INPUT, ShownStepDefinitionsSchema, undefined, SHOW_STEPS_ACTION);
 	if (!shown.served)
 		throw new Error(`the steps of ${remoteUrl} couldn't be read: ${shown.reason}. Check that the host is serving and that this process is allowed ${SHOW_STEPS_ACTION} there.`);
-	const callable = shown.result.steps.filter((step) => step.callable);
-	return { hostId, descriptors: callable.map(({ _links, callable: _callable, ...descriptor }) => descriptor) };
+	const { steps, steppers } = shown.result;
+	const callable = steps.filter((step) => step.callable);
+	return { hostId, descriptors: callable.map(({ _links, callable: _callable, ...step }) => ({ ...step, stepperDescription: stepperDescriptionOf(steppers, step.method) })) };
 }
 
 /**

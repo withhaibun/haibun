@@ -38,7 +38,7 @@ describe("heldForApproval", () => {
 		const called: { method: string; params: Record<string, unknown> }[] = [];
 		const conduit = new TestConduit((method, params) => (called.push({ method, params }), { challenge: "Y2hhbGxlbmdl" }));
 		const scope: TCallScope = {
-			steps: () => Promise.resolve(listHeld({ steps: [], domains: {}, concerns: buildConcernCatalog({}, []), predicates: [] })),
+			steps: () => Promise.resolve(listHeld({ steps: [], steppers: [], domains: {}, concerns: buildConcernCatalog({}, []), predicates: [] })),
 			conduit: () => conduit,
 			carried: () => undefined,
 		};

@@ -168,6 +168,17 @@ const StepperSummarySchema = z
 	.strict();
 export type TStepperSummary = z.infer<typeof StepperSummarySchema>;
 
+/** Whether the stepper a read of actuality's declarations lists as `stepper` declares the step named by `method`. */
+const declares = (stepper: string, method: string): boolean => method.startsWith(`${stepper}-`);
+/** How many of the steps named by `methods` the listed stepper declares. */
+export const declaredCount = ({ stepper }: TStepperSummary, methods: readonly string[]): number => methods.filter((method) => declares(stepper, method)).length;
+/** What the stepper that declares the step named by `method` does, as the read of the definitions states it among its steppers. */
+export function stepperDescriptionOf(steppers: readonly TStepperSummary[], method: string): string {
+	const declaring = steppers.find(({ stepper }) => declares(stepper, method));
+	if (declaring === undefined) throw new Error(`the read of the step definitions lists the step ${method} and doesn't list its stepper`);
+	return declaring.description;
+}
+
 /** Whether the caller of a read of actuality's declarations may call a step. A step the caller can't call is listed, so a link
  *  to it leads to the action it requires. */
 const CallableFields = { callable: z.boolean() };
@@ -180,8 +191,9 @@ const StepSummarySchema = StepDescriptorSchema.pick({ kind: true, method: true, 
 });
 /** A domain as a summary states it, linking its definition. */
 const DomainSummarySchema = z.object({ description: OptionalText, [HYPERMEDIA.LINKS]: definitionLinksSchema }).strict();
-/** A step as a definition states it, linking its call and, for a step this instance declares, the source that declares it. */
-const StepDefinitionSchema = StepDescriptorSchema.extend({
+/** A step as a definition states it, linking its call and, for a step this instance declares, the source that declares it. The read states what each stepper
+ *  does once, among its steppers, so the words of a stepper's description don't match each of its steps. */
+const StepDefinitionSchema = StepDescriptorSchema.omit({ stepperDescription: true }).extend({
 	...CallableFields,
 	[HYPERMEDIA.LINKS]: z.object({ call: z.object({ method: z.string() }).strict(), source: SourceLinkSchema.optional() }).strict(),
 });
@@ -275,7 +287,7 @@ export type TDeclaredSources = {
 };
 
 /** A step as a definition states it, with whether its caller may call it, and the source that declares it where this instance does. */
-export const stepDefinition = (step: TStepDescriptor, callable: boolean, source?: TSourceLink): TStepDefinition => ({
+export const stepDefinition = ({ stepperDescription: _statedOnce, ...step }: TStepDescriptor, callable: boolean, source?: TSourceLink): TStepDefinition => ({
 	...step,
 	callable,
 	[HYPERMEDIA.LINKS]: { call: { method: step.method }, ...(source === undefined ? {} : { source }) },

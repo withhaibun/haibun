@@ -13,7 +13,7 @@ import { HYPERMEDIA } from "../../domains/protocol.js";
 import { isPersisted, type TRegisteredDomain } from "../../domains/resources.js";
 import { type TDomainDiscoveryInfo, type TStepDefinitions, type TStepDescriptor, type TStepSummaries, type TStepperSummary } from "../domains/step-discovery.js";
 import { hostOfMethodName, hostScopedMethodName } from "../domains/step-method.js";
-import { StepDefinitionsSchema, StepSummariesSchema, domainSummary, stepDefinition, stepSummary, stepperStepsLink } from "../domains/step-discovery.js";
+import { StepDefinitionsSchema, StepSummariesSchema, declaredCount, domainSummary, stepDefinition, stepSummary, stepperStepsLink } from "../domains/step-discovery.js";
 import { heldPerEntries, recordEntries, sameEntries } from "../derivations/held-per-entries.js";
 import type { StepRegistry } from "./step-registry.js";
 import type { TSourceLink } from "../../domains/source-link.js";
@@ -143,7 +143,7 @@ const namedDomains = (items: readonly TListItem[]): Set<string> =>
 const keptSteppers = (items: readonly TListItem[], products: Readonly<Record<string, unknown>>): TStepperSummary[] => {
 	const methods = namingSteps(items).map(({ method }) => method);
 	return StepSummariesSchema.shape.steppers.parse(products.steppers).flatMap((entry) => {
-		const steps = methods.filter((method) => method.startsWith(`${entry.stepper}-`)).length;
+		const steps = declaredCount(entry, methods);
 		return steps === 0 ? [] : [{ ...entry, steps }];
 	});
 };

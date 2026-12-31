@@ -5,7 +5,7 @@
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import type { TDomainDiscoveryInfo, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
-import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION } from "@haibun/core/lib/step-discovery.js";
+import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, stepperDescriptionOf } from "@haibun/core/lib/step-discovery.js";
 import { PAGE_CALL_ACTIONS } from "../domains/page-calls.js";
 import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
 import { hostOfMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -132,6 +132,9 @@ export async function declaredStep(method: string): Promise<TStepDefinition> {
 	if (step === undefined) throw new Error(undeclaredStepRefusal(method));
 	return step;
 }
+
+/** Returns what the stepper that declares the step `method` does. */
+export const stepperDescribed = async (method: string): Promise<string> => stepperDescriptionOf((await stepList()).steppers, method);
 
 /** Returns the step `method` names as `declaredStep` does, or its refusal. */
 export const declaredStepRead = (method: string): Promise<TCallOutcome<TStepDefinition>> => outcomeOf(() => declaredStep(method));

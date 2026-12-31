@@ -561,7 +561,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: `click {target: ${DOMAIN_PAGE_TARGET}}( using {mode: ${DOMAIN_CLICK_MODE}})?`,
 				description:
-					"Clicks the located element with the pointer. The double-click mode selects a word of the element's text, and the accessibility-activation mode leaves the pointer position and keyboard focus unchanged.",
+					"Clicks the located element, such as a button or a link, with the pointer. The double-click mode selects a word of the element's text, and the accessibility-activation mode leaves the pointer position and keyboard focus unchanged.",
 				contract: { changes: [] },
 				...ANSWERED_BY_THE_PAGE,
 				action: ({ target, mode }) => click(this.session, target, mode),
@@ -951,7 +951,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				readsQualifiers: ["bearing"],
 				gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_SAFE_METHOD}} to {endpoint: ${DOMAIN_LINK}}`,
 				description:
-					"Makes the request of a safe method, GET or HEAD, to the endpoint and returns its response as the step's product. It only reads, so a waypoint's proof can use it. When the endpoint doesn't respond, the step is refused with the cause of the failed fetch.",
+					"Fetches the URL of the endpoint by a safe method, GET or HEAD, and returns its response as the step's product. It only reads, so a waypoint's proof can use it. When the endpoint doesn't respond, the step is refused with the cause of the failed fetch.",
 				contract: { actionType: OUTSIDE_ACTION.check, changes: [], products: DOMAIN_HTTP_RESPONSE },
 				action: ({ method, endpoint }, featureStep) => request(this.#rest, featureStep, endpoint, method),
 			},

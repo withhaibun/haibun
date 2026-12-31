@@ -23,6 +23,7 @@ import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../domains/stepper.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
+import { matchingItems } from "../../domains/lists.js";
 
 /** A domain with date fields and a defaulted field. A persisted type's generatedAtTime is a defaulted date field. */
 const RecordSchema = z.object({ subject: z.string(), dateSent: z.coerce.date(), generatedAtTime: z.coerce.date().default(() => new Date()) }).strict();
@@ -209,6 +210,10 @@ describe("what a read of actuality's declarations shows", () => {
 		const [readRecord] = defined.steps;
 		expect(readRecord?._links.call, "and a definition links the step's call").toEqual({ method: "ManySteps-readRecord" });
 		expect(readRecord?.inputSchema.required, "with the schema of its arguments").toEqual(["id"]);
+		const matched = (text: string) => matchingItems(text)({ items: defined.steps, total: defined.total, saturated: defined.saturated, partial: false });
+		expect(matched("write"), "a word of the stepper's description matches the step whose own words hold it, and not each step of the stepper").toMatchObject({
+			items: [{ method: "ManySteps-writeRecord" }],
+		});
 		expect(
 			steppersOf(registry.descriptors()).map((entry) => [entry.stepper, entry.steps]),
 			"and actuality's steppers are every stepper with every step",
