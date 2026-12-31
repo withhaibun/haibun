@@ -433,12 +433,28 @@ export const DEFAULT_VIEWPORT = { width: 1280, height: 1024 } as const;
 export const CAPTURE_VIEWPORTS = { wide: { width: 1440, height: 900 }, narrow: { width: 900, height: 900 }, mobile: { width: 390, height: 844 } } as const;
 /** The states a located element reads as a boolean property, each the test the page runs on the elements located, which holds while the
  *  first is in it: `focused` while it holds the keyboard's focus, `checked` while a checkbox, a radio or an option is chosen, by its own
- *  state or as `aria-checked` states it, and `overflowing` while its content is wider than it is, as a page that scrolls sideways is
- *  (WCAG 2.2, 1.4.10 Reflow). */
+ *  state or as `aria-checked` states it, `overflowing` while its content is wider than it is, as a page that scrolls sideways is
+ *  (WCAG 2.2, 1.4.10 Reflow), and `inView` while the whole of its box is within the window and within each element around it that clips
+ *  what overflows it, so a person sees it without scrolling. An element of the top layer, such as an open popover, clips its own content and isn't clipped by those around it. */
 export const ELEMENT_STATES = {
 	focused: (located: Element[]): boolean => located[0]?.matches(":focus") === true,
 	checked: (located: Element[]): boolean => located[0]?.matches(':checked, [aria-checked="true"]') === true,
 	overflowing: (located: Element[]): boolean => located[0] !== undefined && located[0].scrollWidth > located[0].clientWidth,
+	inView: ([element]: Element[]): boolean => {
+		if (element === undefined) return false;
+		const box = element.getBoundingClientRect();
+		const within = (top: number, left: number, bottom: number, right: number): boolean =>
+			box.top >= top - 1 && box.left >= left - 1 && box.bottom <= bottom + 1 && box.right <= right + 1;
+		if (box.height === 0 || !within(0, 0, window.innerHeight, window.innerWidth)) return false;
+		for (let at: Element | null = element; at !== null && !at.matches(":popover-open, :modal"); ) {
+			const root: Node = at.getRootNode();
+			at = at.assignedSlot ?? at.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+			if (at === null || getComputedStyle(at).overflow === "visible" || at === document.documentElement || at === document.body) continue;
+			const { top, left, bottom, right } = at.getBoundingClientRect();
+			if (!within(top, left, bottom, right)) return false;
+		}
+		return true;
+	},
 } as const;
 export type TElementState = keyof typeof ELEMENT_STATES;
 const ELEMENT_STATE_NAMES = Object.keys(ELEMENT_STATES) as TElementState[];

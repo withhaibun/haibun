@@ -1,6 +1,7 @@
 import { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 import { withAction, type TKirejiExport, type TKirejiStep } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
+import { CAPTURE_VIEWPORTS, DEFAULT_VIEWPORT } from "@haibun/web-playwright/domains.js";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -15,11 +16,11 @@ import { routeHash } from "@haibun/shu/page/derivations/address.js";
 import { READY } from "@haibun/shu/page/derivations/forward-sections.js";
 import { FORWARD, GOALS } from "@haibun/shu/page/derivations/unification-entries.js";
 import { CHAINING, CHAINING_PARAM } from "@haibun/shu/page/domains/route.js";
-import { attributeMatches, holdsText, pageFollowsActuality, stateIs } from "@haibun/shu/test/step-ui.js";
+import { attributeMatches, holdsText, inState, pageFollowsActuality, stateIs } from "@haibun/shu/test/step-ui.js";
 import { capturedWith, captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
 
 const { serveShuApp } = withAction(new ShuStepper());
-const { gotoPage, click, hoverOver, setValue, goBack, reloadPage } = withAction(new WebPlaywright());
+const { gotoPage, click, hoverOver, setValue, goBack, reloadPage, resizeWindow } = withAction(new WebPlaywright());
 const { feature, scenario } = withAction(new Haibun());
 
 /** The application's address, whose search reads the step records at every level. */
@@ -60,6 +61,10 @@ export const features: TKirejiExport = {
 		hoverOver({ target: T["access-indicator"] }),
 		attributeMatches(T["access-indicator"], "title", titleAt(AccessQuery.all)),
 		...opensHeld(),
+		"What a reader may do next is the way out of the panel, so its link shows without a scroll where a phone gives the panel the least height, above the lists that scroll.",
+		resizeWindow(CAPTURE_VIEWPORTS.mobile),
+		inState(T["permissions-forward"], "inView", true),
+		resizeWindow(DEFAULT_VIEWPORT),
 		...capturedWith(opensHeld()),
 
 		scenario({ scenario: "What is held is stated at the level the reader chose" }),

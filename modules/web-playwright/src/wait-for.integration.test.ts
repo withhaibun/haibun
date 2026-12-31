@@ -243,6 +243,31 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		}
 	});
 
+	it("reads an element in view where a person sees the whole of it without scrolling, by the window, by each element that clips it, and by an open popover alone", {
+		timeout: 20_000,
+	}, async () => {
+		const scrolls = "position:fixed;margin:0;inset:auto;top:0;left:0;height:4rem;overflow-y:auto";
+		const listed = (names: readonly string[]) => names.map((name) => `<button style="display:block;height:3rem">${name}</button>`).join("");
+		const clipping = `<div style="height:1rem;overflow:hidden"><div id=pop popover style="${scrolls}">${listed(["Raised", "Sunk"])}</div></div>`;
+		const page = `<div style="height:4rem;margin-top:8rem;overflow-y:auto">${listed(["Near", "Clipped"])}</div>${clipping}<button style="margin-top:300vh">Far</button><script>pop.showPopover()</script>`;
+		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const seen = { near: true, clipped: false, raised: true, sunk: false, far: false };
+		const lines = Object.entries(seen).flatMap(([name, inView]) => [
+			`given the ${name} one as ${DOMAIN_PAGE_ROLE}:"button${ROLE_NAMED}${name}"`,
+			`variable the ${name} one.inView is "${inView}"`,
+		]);
+		try {
+			const content = [`go to the "http://127.0.0.1:${port}/" webpage`, ...lines].join("\n");
+			const res = await passWithDefaults([{ path: "/features/in-view.feature", content }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
+			const failed = res.featureResults[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]);
+			expect(res.ok, res.failure?.error.message ?? JSON.stringify(failed)).toBe(true);
+		} finally {
+			server.close();
+		}
+	});
+
 	it("locates a name whole where a target states it exactly, or by a glob where it states one, reads a literal of the union as page text or, as a CURIE, as a concern, and reads whether a box is checked, by its own state or its ARIA one", {
 		timeout: 20_000,
 	}, async () => {
