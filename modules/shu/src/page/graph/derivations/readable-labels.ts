@@ -4,6 +4,9 @@
  * group the canvas shows, so a reader can tell what every part of the picture is, and then each further label that hides no other node.
  * Nodes are taken in the order of their rank, which is how many links they hold, since the nodes most linked are what a picture is about.
  *
+ * A box that states a note is read against the boxes beside it, so a picture that holds one draws every label at one size: the greatest at which
+ * none touches another, up to the readable height.
+ *
  * C-DECISION: labels are enlarged at rest rather than wrapped over lines, so no layout has to place its nodes again.
  */
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -14,9 +17,9 @@ export const READABLE_LABEL_PX = 11;
 /** The greatest height in px a label's text is drawn at over a map or a globe, so a reader who zooms in sees what lies beneath the labels. */
 export const LARGEST_LABEL_PX = 16;
 
-/** A node's label as the picture draws it at its natural size: the group its node is drawn in, how many links the node holds, the height of its
- *  text, the node's own pixel, and how far its mark reaches from that pixel. */
-export type TDrawnLabel = { id: string; group: string; links: number; textPx: number; at: TClientPoint; reach: TPxBox };
+/** A node's label as the picture draws it at its natural size: the group its node is drawn in, how many links the node holds, whether it states a note, the
+ *  height of its text, the node's own pixel, and how far its mark reaches from that pixel. */
+export type TDrawnLabel = { id: string; group: string; links: number; noted: boolean; textPx: number; at: TClientPoint; reach: TPxBox };
 
 /** The box a label covers with its mark drawn `k` times its natural size about its node's pixel. */
 const boxAt = ({ at, reach }: TDrawnLabel, k: number): TPxBox => ({ x: [at.x + reach.x[0] * k, at.x + reach.x[1] * k], y: [at.y + reach.y[0] * k, at.y + reach.y[1] * k] });
@@ -59,6 +62,36 @@ export class PlacedBoxes<T> {
 
 /** The pixel in the middle of a box. */
 export const centreOf = ({ x, y }: TPxBox): TClientPoint => ({ x: (x[0] + x[1]) / 2, y: (y[0] + y[1]) / 2 });
+
+/** How many times its size a reach of `px` may be drawn within `room`: any, where it doesn't reach that way. */
+const reaches = (room: number, px: number): number => (px <= 0 ? Number.POSITIVE_INFINITY : room / px);
+/** The least room in px between two boxes that are enlarged to one size. */
+const BOX_GAP_PX = 6;
+/** How many times its natural size each of `a` and `b` may be drawn before they touch along one axis, where `a` stands first on it. */
+const clearAlong = (axis: "x" | "y", a: TDrawnLabel, b: TDrawnLabel): number => {
+	const [room, needed] = [b.at[axis] - a.at[axis] - BOX_GAP_PX, a.reach[axis][1] - b.reach[axis][0]];
+	return room <= 0 ? 0 : reaches(room, needed);
+};
+/** Returns the height in px of the text of every one of `labels` at the greatest size at which none touches another or leaves the canvas, up to
+ *  `readablePx`, or undefined where that is no larger than they are drawn. */
+function commonHeight(labels: readonly TDrawnLabel[], canvas: TCanvasRect, readablePx: number): number | undefined {
+	const shown = canvasBox(canvas);
+	const textPx = Math.max(...labels.map((label) => label.textPx));
+	let k = readablePx / textPx;
+	for (const [i, a] of labels.entries()) {
+		for (const b of labels.slice(i + 1)) k = Math.min(k, Math.max(clearAlong("x", a, b), clearAlong("x", b, a), clearAlong("y", a, b), clearAlong("y", b, a)));
+		if (!boxWithin(boxAt(a, 1), canvas)) continue;
+		for (const axis of ["x", "y"] as const) k = Math.min(k, reaches(a.at[axis] - shown[axis][0], -a.reach[axis][0]), reaches(shown[axis][1] - a.at[axis], a.reach[axis][1]));
+	}
+	return k > 1 ? k * textPx : undefined;
+}
+
+/** Returns the height in px to draw the text of each label at that the picture enlarges, by its node's id. */
+export function enlargedLabels(labels: readonly TDrawnLabel[], canvas: TCanvasRect, readablePx = READABLE_LABEL_PX): Map<string, number> {
+	if (!labels.some(({ noted }) => noted)) return new Map([...labelsToEnlarge(labels, canvas, readablePx)].map((id) => [id, readablePx]));
+	const height = commonHeight(labels, canvas, readablePx);
+	return new Map(height === undefined ? [] : labels.map(({ id }) => [id, height]));
+}
 
 /** Returns the ids of the labels to enlarge until their text is `readablePx` high. A label already that high is left as it is, and stands for its
  *  group. A group whose every label would leave the canvas or cover a readable one gets none, since a label over another can't be read. */

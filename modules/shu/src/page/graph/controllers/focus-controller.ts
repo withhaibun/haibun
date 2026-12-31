@@ -19,7 +19,7 @@ import { type FGNode, type FGLink, type LabelVisual, type NodeVisual, type TEdge
 import { chipTextHeight } from "../derivations/layout-forces.js";
 import { LABEL_NEED, type TLabelNeed } from "../derivations/drawn-labels.js";
 import type { TCanvasRect } from "../derivations/project.js";
-import { LARGEST_LABEL_PX, labelsToEnlarge, READABLE_LABEL_PX, type TDrawnLabel } from "../derivations/readable-labels.js";
+import { enlargedLabels, LARGEST_LABEL_PX, type TDrawnLabel } from "../derivations/readable-labels.js";
 import { FULL_BURN, RESTING_INTENSITY, glowColorAt, pulseAt } from "../derivations/highlight.js";
 /** The magnify multiplier of a chip at its natural size. */
 const NATURAL_K = 1;
@@ -86,7 +86,7 @@ export class PolymorphicFocus {
 	private freshGlows = new Map<FGNode, number>(); // freshly-streamed node → when it arrived; it wears the glow until EFFECT_MS.welcome
 	private heldGlows: Set<FGNode> | undefined; // the glows drawn once and held while the breath rests; undefined while it breathes
 
-	private enlarged: ReadonlySet<string> = new Set(); // the nodes whose labels the resting picture enlarges until they read
+	private enlarged: ReadonlyMap<string, number> = new Map(); // the height in px of the text of each label the resting picture enlarges, by its node
 
 	constructor(private deps: FocusDeps) {}
 
@@ -265,7 +265,8 @@ export class PolymorphicFocus {
 	 *  chip at the readable size it pops to, never below the size it rests at, and every other node's at its natural size. Returns whether its size is to change. */
 	private aimMagnify(n: FGNode, isFocus: boolean, freshlyFocused: boolean): boolean {
 		const readableAt = (targetPx: number): number => (isPlaced(n) ? this.readableK(n, chipTextHeight(n), targetPx) : NATURAL_K);
-		const resting = this.enlarged.has(n.id) ? readableAt(READABLE_LABEL_PX) : NATURAL_K;
+		const enlargedTo = this.enlarged.get(n.id);
+		const resting = enlargedTo === undefined ? NATURAL_K : readableAt(enlargedTo);
 		n.__restK = resting;
 		const to = isFocus ? Math.max(resting, Math.min(readableAt(this.deps.focusTextPx()), MAX_MAGNIFY)) : resting;
 		return this.setMagnifyTarget(n, to, isFocus, freshlyFocused);
@@ -284,8 +285,8 @@ export class PolymorphicFocus {
 	enlargeReadable(): boolean {
 		const was = this.enlarged;
 		const drawn = this.deps.drawnLabels();
-		this.enlarged = drawn === undefined ? new Set() : labelsToEnlarge(drawn.labels, drawn.canvas);
-		return this.reaim(new Set([...was, ...this.enlarged]));
+		this.enlarged = drawn === undefined ? new Map() : enlargedLabels(drawn.labels, drawn.canvas);
+		return this.reaim(new Set([...was.keys(), ...this.enlarged.keys()]));
 	}
 
 	/** Holds each mark to the size at which its label's text is LARGEST_LABEL_PX high, from where the camera stands now, where the view limits its labels. */
@@ -309,7 +310,7 @@ export class PolymorphicFocus {
 	/** Re-aims the enlarged labels and the focus chip as the camera moves, so "readable" holds while zooming. Sampled from the rAF tick. */
 	retargetMagnify(): void {
 		const { focus } = this;
-		this.reaim(focus === null ? this.enlarged : new Set([...this.enlarged, focus]));
+		this.reaim(new Set([...this.enlarged.keys(), ...(focus === null ? [] : [focus])]));
 	}
 
 	/** Aims each node `ids` names that the graph draws, and returns whether the size of one is to change. */

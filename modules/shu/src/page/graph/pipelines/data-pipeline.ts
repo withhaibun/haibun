@@ -297,6 +297,7 @@ export class DataPipeline {
 			const task = this.deps.taskStates().get(n.id);
 			fgNode.properties = task === undefined ? n.properties : { ...n.properties, [TASK_STATES_FIELD]: task.states, [IN_READ_FIELD]: task.inRead };
 			const subjectTime = times.get(n.id); // the node's time, surfaced on hover + the "label as date" toggle, and the depth value under a time basis
+			fgNode.note = n.note;
 			fgNode.__t = subjectTime?.ms;
 			fgNode.__tField = subjectTime?.field;
 			const degree = degrees ? degreeOf(degrees, n.id) : undefined;

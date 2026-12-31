@@ -60,10 +60,14 @@ export const actionStatusWord = (status: unknown): TActionStatusWord | undefined
 /** The mark of a record the store doesn't hold, which another record names: the warning colour with a symbol, so colour isn't its only signal. */
 export const REFERENCE_MARK_STYLE: TEventMarkerStyle = { color: MARK_COLOUR.pending, symbol: SHU_SYMBOLS.unheld };
 
-/** The symbol of each mark a graph's label leads with: of a task's state, of an ActionStatusType, and of a reference. */
-export const LABEL_MARK_GLYPHS: readonly string[] = [...Object.values(TASK_STATE_MARKS), ...Object.values(ACTION_STATUS_MARKS), REFERENCE_MARK_STYLE].map(
-	({ symbol }) => symbol.glyph,
-);
+/** The symbol of a record that was revoked, which a graph's label leads with beside its record's mark. */
+export const REVOKED_SYMBOL: TSymbol = SYMBOLS.revoked;
+
+/** The symbol of each mark a graph's label leads with: of a task's state, of an ActionStatusType, of a reference, and of a revoked record. */
+export const LABEL_MARK_GLYPHS: readonly string[] = [
+	...[...Object.values(TASK_STATE_MARKS), ...Object.values(ACTION_STATUS_MARKS), REFERENCE_MARK_STYLE].map(({ symbol }) => symbol.glyph),
+	REVOKED_SYMBOL.glyph,
+];
 
 /** The order in which a task's states take its mark: the first state of this order the task holds. A task whose work can start or waits is
  *  marked so before its test's failure, which is expected until the work is done. */

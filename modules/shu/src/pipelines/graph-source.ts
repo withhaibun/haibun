@@ -176,6 +176,7 @@ export class GraphSource {
 			roleRels: [],
 			groupRels: [],
 			references: [],
+			nodeNotes: new Map(),
 		});
 		const axioms = graphAxioms(model, this.ontologyStatements(), this.edgeRelOf());
 		const omitted = clusters.flatMap(({ type, omittedCount, omittedEdges = {} }) => {

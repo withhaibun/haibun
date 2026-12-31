@@ -40,7 +40,7 @@ export const SCENE_STYLES = html`
 	shu-graph-scene #polymorphic-a11y .reading-state { display: inline-block; padding: 0 var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); color: var(--shu-fg-muted); font-size: var(--shu-font-xs); text-decoration: none; white-space: nowrap; }
 	shu-graph-scene #polymorphic-a11y .reading-controls { display: inline-flex; flex-wrap: wrap; gap: var(--shu-space-2); }
 	shu-graph-scene #polymorphic-a11y .reading-controls button { padding: var(--shu-space-1) var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); background: var(--shu-bg); color: var(--shu-fg); font-size: var(--shu-font-xs); }
-	shu-graph-scene #polymorphic-a11y ul { margin: 0 0 var(--shu-space-1); padding-left: var(--shu-space-4); list-style: none; opacity: 0.85; flex-basis: 100%; }
+	shu-graph-scene #polymorphic-a11y ul { margin: 0 0 var(--shu-space-1); padding-left: var(--shu-space-4); list-style: none; opacity: 0.85; flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
 	shu-graph-scene #polymorphic-a11y > div > ul { padding-left: 0; opacity: 1; }
 	shu-graph-scene #polymorphic-a11y[data-shown] { user-select: text; }
 	shu-graph-scene #polymorphic-a11y:focus-within:not([data-shown]) { width: auto; height: auto; clip-path: none; top: var(--shu-space-5); left: var(--shu-space-5); max-width: 70%; max-height: 80%; overflow: auto; z-index: 13; background: color-mix(in srgb, var(--shu-bg-elevated) 82%, transparent); backdrop-filter: blur(6px); padding: var(--shu-space-3) var(--shu-space-4); user-select: text; border-left: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); color: var(--shu-fg); }

@@ -26,6 +26,7 @@ const data = (prune: boolean): TSceneData => ({
 	roleRels: [],
 	groupRels: [],
 	references: [],
+	nodeNotes: new Map(),
 	viewType: VIEW.force,
 	options: { flatten: false, grouped: false, groupBy: "type", zBasis: "valid", labelAsZ: false },
 	timeCursor: null,

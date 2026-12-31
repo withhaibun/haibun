@@ -116,6 +116,7 @@ test("a scene scoped to the schema reveals it as its model arrives, though the m
 				taskStates: new Map(),
 				references: [],
 				edgeNotes: new Map(),
+				nodeNotes: new Map(),
 				hiddenGraphs: types,
 				hiddenPredicates: [],
 				perTypeLimit: 1000,

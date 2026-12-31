@@ -188,6 +188,7 @@ type TChipDeps = {
 	avatar?: string; // the type's initials, badged at the chip's leading edge; absent for a chip without a type to show
 	showLabel: boolean; // false collapses the chip to a compact coloured marker centred on its point
 	anchor: TTextAnchor; // where the chip's text stands against its point
+	centred: boolean; // whether the chip's middle stands on its point, as a layout that places boxes places it
 	/** A chip with pointed ends, centred on its point: a relation reads as a distinct SHAPE. A faint one fades its shape alone and writes its name in `text`, the scene's own text
 	 *  colour, so the name holds its contrast against the scene in either theme where dark text on a faded fill would sink into a dark scene. */
 	lozenge?: { faint: false } | { faint: true; text: string };
@@ -237,6 +238,7 @@ export class ChipVisual extends MarkVisual {
 			const iw = this.#initials.bounds[2] - this.#initials.bounds[0];
 			geometry = compactChipGeometry(fontSize, iw);
 		} else geometry = lozenge === undefined ? compactChipGeometry(fontSize) : lozengeGeometry(undefined, fontSize);
+		if (d.centred && d.showLabel && lozenge === undefined) geometry = this.#centre(geometry);
 		const { body, border, badge, cap } = geometry;
 		[this.faces, this.body, this.#border] = [[body], body, border];
 		const [share, layer] = [lozenge?.faint ? FAINT_FILL : 1, CHIP_LAYER.shape];
@@ -246,6 +248,13 @@ export class ChipVisual extends MarkVisual {
 		this.#parts = { fill, edge };
 		// A chip's edge is one part behind its body, which draws over its middle, leaving the hairline; a lozenge's is a line on it.
 		this.shapes = lozenge ? [fill, edge] : [edge, fill, ...(badge === undefined ? [] : [this.part(badge, { color: badged.surface, layer })])];
+	}
+
+	/** Returns `geometry` with the middle of its body on the chip's point, and moves the chip's labels with it. */
+	#centre({ body, border, badge, cap }: ReturnType<typeof chipGeometry>): ReturnType<typeof chipGeometry> {
+		const moved = (quad: TQuad): TQuad => ({ ...quad, x: quad.x - body.x, y: quad.y - body.y });
+		for (const label of this.labels) label.place({ x: label.at.x - body.x, y: label.at.y - body.y, z: label.at.z });
+		return { body: moved(body), border: moved(border), ...(badge && { badge: moved(badge) }), cap };
 	}
 
 	#write(text: string, color: string, layer: number, x: number, anchor: TTextAnchor = this.d.anchor): SceneLabel {
@@ -363,7 +372,7 @@ export class BarVisual extends MarkVisual {
 
 /** What a node's visual reads of the scene. `highlightColor` is the glow's colour before the frame cycle reaches it, `headerLabel` stands a bar's name upright over its start,
  *  `flat` states that the view's marks stand on lanes, and `labels` are the scene's. */
-export type TNodeLook = { palette: TScenePalette; highlightColor: string; showLabel: boolean; headerLabel: boolean; flat: boolean; labels: SceneLabels };
+export type TNodeLook = { palette: TScenePalette; highlightColor: string; showLabel: boolean; headerLabel: boolean; flat: boolean; centred: boolean; labels: SceneLabels };
 
 /** The refusal for a mark kind the scene doesn't draw yet. */
 export const unimplementedMarkRefusal = (kind: string): string => `the graph's scene doesn't draw a mark of the kind "${kind}" yet`;
@@ -371,7 +380,7 @@ export const unimplementedMarkRefusal = (kind: string): string => `the graph's s
 /** Builds the visual of `mark`, labelled `chipLabel` where it is a chip. Every visual is built highlight-capable, and the focus pass glows the active node, so the highlight
  *  follows the selection without rebuilding an object. A drag-pin doesn't carry a highlight: a pin is a position the reader chose, and it persists across queries. */
 export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: NodeThree, look: TNodeLook): NodeVisual & InstancedVisual {
-	const { palette, highlightColor, showLabel, headerLabel, flat, labels } = look;
+	const { palette, highlightColor, showLabel, headerLabel, flat, centred, labels } = look;
 	if (mark.kind === "box") return new BarVisual(mark, three, { palette, highlightColor, showLabel, headerLabel, labels });
 	const lozenge = mark.kind === "lozenge";
 	// An image mark keeps its label chip beside the picture plane a spatial surface draws for it.
@@ -384,6 +393,7 @@ export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: NodeThree
 		highlightColor,
 		highlighted: palette.highlighted,
 		showLabel,
+		centred,
 		labels,
 		...(lozenge
 			? { anchor: { x: "center", y: "middle" }, lozenge: mark.faint ? { faint: true, text: palette.sceneText } : { faint: false } }

@@ -349,6 +349,7 @@ export class SceneLayout {
 			roleRels: [],
 			groupRels: this.options.containerRels,
 			references: [],
+			nodeNotes: new Map(),
 		});
 		return this.#model;
 	}

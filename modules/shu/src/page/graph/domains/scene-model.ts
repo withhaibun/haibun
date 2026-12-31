@@ -8,6 +8,7 @@ import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TUnresolved } from "../../derivations/task-states.js";
 import type { TGraphAbout } from "../derivations/about.js";
+import type { TNodeNotes } from "../../../domains/graph-model.js";
 import type { TEdgeNotes } from "../derivations/edge-notes.js";
 import type { TStatesOf } from "../derivations/gantt-model.js";
 import type { GroupKeyMode } from "../derivations/grouping.js";
@@ -40,6 +41,8 @@ export interface GraphSceneModel {
 	about: TGraphAbout | undefined;
 	/** What each edge states beneath its predicate, by its key. */
 	edgeNotes: TEdgeNotes;
+	/** What the view states on its nodes. */
+	nodeNotes: TNodeNotes;
 }
 
 /** The layout choices, owned and persisted by the host, pushed down as a plain object so the scene doesn't hold persisted state. */
@@ -105,6 +108,7 @@ export const DEFAULT_MODEL: GraphSceneModel = {
 	references: [],
 	about: undefined,
 	edgeNotes: new Map(),
+	nodeNotes: new Map(),
 };
 export const DEFAULT_CONFIG: GraphSceneConfig = {
 	viewType: VIEW.force,

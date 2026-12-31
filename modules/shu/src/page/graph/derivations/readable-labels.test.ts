@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boxesMeet, boxHolds, type TPxBox } from "./project.js";
-import { labelsToEnlarge, READABLE_LABEL_PX, type TDrawnLabel } from "./readable-labels.js";
+import { enlargedLabels, labelsToEnlarge, READABLE_LABEL_PX, type TDrawnLabel } from "./readable-labels.js";
 
 const CANVAS = { left: 0, top: 0, width: 1000, height: 600 };
 /** A label at the pixel (`x`, `y`) whose text is 2 px high, so a readable one is 5.5 times as large: 110 px by 11 px, right and down of its pixel. */
@@ -8,12 +8,34 @@ const at = (id: string, x: number, y: number, over: Partial<TDrawnLabel> = {}): 
 	id,
 	group: "Email",
 	links: 0,
+	noted: false,
 	textPx: 2,
 	at: { x, y },
 	reach: { x: [0, 20], y: [0, 2] },
 	...over,
 });
 const enlarged = (...labels: TDrawnLabel[]): string[] => [...labelsToEnlarge(labels, CANVAS)].sort();
+
+describe("the boxes of a picture that states notes", () => {
+	const heights = (...labels: TDrawnLabel[]): [string, number][] => [...enlargedLabels(labels, CANVAS)];
+	it("are all enlarged to the readable height where they have the room", () => {
+		expect(heights(at("a", 100, 100, { noted: true }), at("b", 400, 100))).toEqual([
+			["a", READABLE_LABEL_PX],
+			["b", READABLE_LABEL_PX],
+		]);
+	});
+	it("are all enlarged to one size, at which none touches another, where they have less", () => {
+		const [a, b] = [at("a", 100, 100, { noted: true }), at("b", 166, 100, { noted: true })];
+		expect(heights(a, b, at("c", 600, 100)), "60 px clear for a box of 20").toEqual([
+			["a", 6],
+			["b", 6],
+			["c", 6],
+		]);
+	});
+	it("keep their natural size where they have no room", () => {
+		expect(heights(at("a", 100, 100, { noted: true }), at("b", 121, 100, { noted: true }))).toEqual([]);
+	});
+});
 
 describe("the labels a resting picture enlarges", () => {
 	it("are each label that stands clear of the others", () => {

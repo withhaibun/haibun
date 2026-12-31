@@ -2,6 +2,7 @@
  * The numbers of the graph's layout: how strongly its nodes repel, how long its links are, how far a view draws a node to its place, and the room a node's label takes.
  */
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
+import type { TNodeNote } from "../../../domains/graph-model.js";
 
 export const CHARGE = -90;
 export const GROUPED_CHARGE = -45;
@@ -21,7 +22,7 @@ export const PINNED_STRENGTH = 0.35; // the positional-force strength a pinned v
 /** Text and strokes on a node chip, dark on the light type-colour fill. */
 export const NODE_TEXT_COLOR = "#000000";
 
-export type LayoutNode = { name: string; isCluster?: boolean };
+export type LayoutNode = { name: string; isCluster?: boolean; note?: TNodeNote };
 
 /** The margin of a label's plate around its measured text, in font size units. */
 export const LABEL_PLATE_PAD = 0.12;
@@ -40,12 +41,20 @@ export const MAX_LABEL_CHARS = 64;
  *  embedded JSON) is shortened for display, so the chip's world width stays bounded and matches collideRadius. */
 export const truncateLabel = (s: string): string => ellipsize(s, MAX_LABEL_CHARS);
 
-/** The half-width of the chip that draws `label`, in world units, which every layout reads to keep chips apart. Bounded by
+/** Returns the text of a node's chip: its label, and under it each line its note draws. */
+export const chipText = (label: string, note: TNodeNote | undefined): string => [label, ...(note?.lines ?? []).map(({ drawn }) => drawn)].join("\n");
+
+/** The height of a line of a chip's text, and what a chip adds above and below its lines, in font size units. */
+const [LINE_HEIGHT, CHIP_PAD] = [1.2, 0.8];
+/** The half-height of the chip that draws `text`, in world units. */
+export const chipHalfHeight = (text: string, isCluster = false): number => ((text.split("\n").length * LINE_HEIGHT + CHIP_PAD) * chipTextHeight({ isCluster })) / 2;
+
+/** The half-width of the chip that draws `text`, in world units, which every layout reads to keep chips apart: its longest line, bounded by
  *  MAX_LABEL_CHARS: past the cap the chip text is truncated, so the half-width stops growing with the raw label length. */
-export const labelHalfWidth = (label: string, isCluster = false): number => {
+export const labelHalfWidth = (text: string, isCluster = false): number => {
 	const h = chipTextHeight({ isCluster });
-	return h * 0.6 + Math.min(label.length, MAX_LABEL_CHARS) * h * 0.28;
+	return h * 0.6 + Math.min(Math.max(...text.split("\n").map(({ length }) => length)), MAX_LABEL_CHARS) * h * 0.28;
 };
 
 /** A node chip's half-width, which the collision force keeps chips apart by. */
-export const collideRadius = (n: LayoutNode): number => labelHalfWidth(n.name, n.isCluster);
+export const collideRadius = (n: LayoutNode): number => labelHalfWidth(chipText(n.name, n.note), n.isCluster);

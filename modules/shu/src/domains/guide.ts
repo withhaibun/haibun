@@ -3,9 +3,9 @@
  * stands for where a standard has one. The guide states each phrase with its meaning, in the order a new person needs them, and the page, its sign-in page and the tests read the
  * same constants, so one thing is said one way. The page shows a phrase as a link to its paragraph (`phraseTpl`).
  */
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { TERM } from "@haibun/core/lib/domains/glossary.js";
-import type { EXCEEDS } from "@haibun/core/lib/domains/actions.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { PROV_PERSON, PROV_SOFTWARE_AGENT, SEC_CAPABILITY, SEC_CAPABILITY_INVOCATION } from "@haibun/core/lib/domains/vocabularies.js";
 
@@ -119,14 +119,34 @@ export const AUTHORITY_SAID = {
 } as const;
 export type TAuthorityPlace = keyof typeof AUTHORITY_SAID;
 
-const NARROWED: Record<keyof typeof EXCEEDS, string> = { action: "allows", target: "covers", expires: "ends" };
-/** What the graph states on the link from a delegation to the one it was made from, for each kind it narrowed. */
-export const narrowedSaid = (kind: keyof typeof EXCEEDS, to: string, from: string): string => `${NARROWED[kind]} ${to}, narrowed from ${from}`;
+/** Who holds a permission, as the title of its box in the graph of permissions: the instance, this page's key, the person who signed in, a program this page gave a part of its own
+ *  permission to, and any other person or program. */
+export const HOLDER_SAID = {
+	instance: "This instance",
+	browser: PHRASE.browserKey.said,
+	you: "You",
+	given: "A program you gave this to",
+	person: "Another person",
+	program: "Another key",
+} as const;
+/** What a box of the graph of permissions states: what the delegation allows, what the one before it allows and it doesn't, where, until when, and why it no longer holds. */
+export const DELEGATION_SAID = {
+	allows: "allows",
+	narrowed: "no longer allows",
+	target: "only at",
+	until: "until",
+	ended: "ended",
+	withdrawn: "withdrawn",
+	restsOnWithdrawn: "a permission it was made from was withdrawn",
+	everything: "everything",
+} as const;
+/** What a record a box names is to the permission. */
+export const NAMED_SAID = { holder: "held by", giver: "given by" } as const;
 /** Whether a delegation that allows a read is known to hold: proved, or unknown where the page didn't read each delegation it rests on. */
 export type TReaderVerdict = typeof VERDICT.proved | typeof VERDICT.unknown;
-/** What the graph states on the link from a delegation to a record it allows reading. */
+/** What the graph states that a delegation allows, on its box and on its link to a record it allows reading: every action in words beside the sign of it. */
 export const allowsSaid = (action: string, holds: TReaderVerdict = VERDICT.proved): string =>
-	`${NARROWED.action} ${action}${holds === VERDICT.proved ? "" : ", unless a delegation it was made from was revoked, which this page can't read"}`;
+	`${DELEGATION_SAID.allows} ${action === EVERY_ACTION ? `${DELEGATION_SAID.everything} (${action})` : action}${holds === VERDICT.proved ? "" : ", unless a delegation it was made from was revoked, which this page can't read"}`;
 /** What the graph of who may read a record states where it leaves delegations out, by why it does. */
 export const READERS_LEFT_OUT = {
 	access: "You can't read every delegation here, so others may also allow reading this record.",

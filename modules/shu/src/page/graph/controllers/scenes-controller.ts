@@ -337,11 +337,11 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 	},
 	// An authority record declares what actions it permits or what target it invokes; the scene reaches along authority,
 	// delegation, provenance, and equivalence edges, plus non-instrumentation records pointing into those principals (such as DID
-	// documents, actors, and anchors) and agent subclasses. Laid out flat left-to-right from root to holder with orthogonal
-	// edges, spacious spacing for edge labels, connected-component dragging, and pruning to linked records. Left ungrouped
+	// documents, actors, and anchors) and agent subclasses. Laid out flat top-down from the root to the last holder, since each
+	// delegation is a box of several lines (`delegationNotes`), with orthogonal edges, connected-component dragging, and pruning to linked records. Left ungrouped
 	// so each principal sits beside the grants it holds or delegates instead of splitting into an unattributed group box.
 	[BUILT_IN_SCENE.authority]: {
-		viewType: VIEW.lr,
+		viewType: VIEW.td,
 		among: nonHiddenAuthority,
 		seeds: [[{ relation: LinkRelations.ALLOWED_ACTION }], [{ relation: LinkRelations.INVOCATION_TARGET }]],
 		reach: {
@@ -359,7 +359,7 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 				grouped: false,
 				flatten: true,
 				edgeStyle: EDGE_STYLE.elbow,
-				spacing: LAYOUT_SPACING.spacious,
+				spacing: LAYOUT_SPACING.compact,
 				layeredPlacement: LAYERED_PLACEMENT.balanced,
 				dragScope: DRAG_SCOPE.component,
 			},

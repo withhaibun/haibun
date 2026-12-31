@@ -24,6 +24,7 @@ const visualOf = (mark: NodeMark, over: Partial<TNodeLook> = {}) =>
 		showLabel: true,
 		headerLabel: false,
 		flat: false,
+		centred: false,
 		labels: new SceneLabels(
 			(text) => ({ w: text.length / 2, h: 1 }),
 			() => undefined,
@@ -58,6 +59,15 @@ describe("a chip", () => {
 		const [short, long] = [reach("Al"), reach("Alice of the long name")];
 		expect(long[0] - short[0]).toBeCloseTo(long[1] - short[1]);
 		expect(long[0]).toBeGreaterThan(short[0]);
+	});
+
+	it("stands with its middle on its point where a layout places boxes, its texts moved with it", () => {
+		const label = "Alice\nof the long name\nand her role";
+		const [chip, centred] = [visualOf(chipMark({ label })), visualOf(chipMark({ label }), { centred: true })];
+		const { right, up } = centred.drawn();
+		expect([right[0] + right[1], up[0] + up[1]].map((middle) => Math.abs(middle))).toEqual([expect.closeTo(0), expect.closeTo(0)]);
+		const within = (visual: typeof chip) => (labelsOf(visual).at(-1)?.at.x ?? Number.NaN) - visual.drawn().right[0];
+		expect(within(centred)).toBeCloseTo(within(chip));
 	});
 
 	it("without labels keeps its centred type initials badge, and drops labels for a lozenge", () => {

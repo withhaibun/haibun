@@ -11,5 +11,5 @@ const DRAWN_NOTE_CHARS = 60;
 export const withNotes = (text: string, notes: readonly string[] | undefined): string =>
 	notes === undefined ? text : [text, ...notes.map((note) => ellipsize(note, DRAWN_NOTE_CHARS))].join("\n");
 
-/** Whether each edge states the same in `a` and in `b`. */
-export const sameNotes = (a: TEdgeNotes, b: TEdgeNotes): boolean => JSON.stringify([...a]) === JSON.stringify([...b]);
+/** Whether `a` and `b` state the same on each edge, or on each node. */
+export const sameNotes = <T>(a: ReadonlyMap<string, T>, b: ReadonlyMap<string, T>): boolean => JSON.stringify([...a]) === JSON.stringify([...b]);

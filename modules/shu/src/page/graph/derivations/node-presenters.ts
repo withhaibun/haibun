@@ -6,15 +6,13 @@
  * the shared per-type colour, and the paints translate the mark to their medium.
  */
 import { colorForType } from "./type-colors.js";
-import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
-import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { effortText } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { workFieldsOf } from "@haibun/core/lib/records/derivations/work-fields.js";
 import { eventMarkerStyle } from "../../derivations/event-marker.js";
 import { inReadSaid } from "../../derivations/task-states.js";
-import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, actionStatusWord, taskStateMark, type TEventMarkerStyle } from "../../derivations/status-mark.js";
+import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, REVOKED_SYMBOL, actionStatusWord, taskStateMark, type TEventMarkerStyle } from "../../derivations/status-mark.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { IN_READ_FIELD, InReadSchema, TASK_STATES_FIELD, TaskStatesSchema, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 import { REFUSAL_CAUSE, UnheldCauseSchema, type TUnheldCause } from "@haibun/core/lib/domains/refusal.js";
@@ -89,7 +87,7 @@ export const revokedAt = (n: Pick<SceneNode, "properties">): unknown => n.proper
 
 /** A node's label: its name, after the symbol of its record's mark where it has one and the revoked symbol where its record was revoked. */
 export const labelOf = (n: SceneNode): string => {
-	const revoked = revokedAt(n) === undefined ? undefined : SYMBOLS[BADGE_STATE.revoked].glyph;
+	const revoked = revokedAt(n) === undefined ? undefined : REVOKED_SYMBOL.glyph;
 	return [recordMarkOf(n)?.symbol.glyph, revoked, n.name].filter((part) => part !== undefined).join(" ");
 };
 

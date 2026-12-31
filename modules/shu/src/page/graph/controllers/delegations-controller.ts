@@ -6,7 +6,7 @@ import { CAPABILITY_LABEL, recordReadAction, type TDelegation } from "@haibun/co
 import { LinkRelations, SIGNED_BODY_KIND } from "@haibun/core/lib/domains/resources.js";
 import { recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { MAX_REACHING_RECORDS, pageBound, recordLevel } from "@haibun/core/lib/quad-types.js";
+import { MAX_REACHING_RECORDS, pageBound, recordLevel, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { bodiesOfRecord, bodyIdOf } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { ConcernType } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
@@ -16,15 +16,17 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import * as z from "zod";
 import type { ReactiveControllerHost } from "lit";
 import type { TReadersLeftOut } from "../../../domains/guide.js";
-import { pageReadsEvery } from "../../controllers/authority-controller.js";
+import type { TNodeNotes } from "../../../domains/graph-model.js";
+import { identityNow, pageKey, pageReadsEvery } from "../../controllers/authority-controller.js";
 import { catalog } from "../../controllers/catalog-controller.js";
+import { instantSaid } from "../../controllers/clock-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { queryGraph, readOutcome } from "../../controllers/read-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
 import { pageOrigin } from "../../controllers/route-controller.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { pageClock } from "../../root.js";
-import { allowingAt, chainIdsOf, readerEdges, readersAt, type TDelegationDocuments, type TReader, type TRestsOn } from "../derivations/delegations.js";
+import { allowingAt, chainIdsOf, delegationNotes, readerEdges, readersAt, type TDelegationDocuments, type TReader, type TRestsOn } from "../derivations/delegations.js";
 
 type TRow = Record<string, unknown>;
 /** The delegations that allow reading a record, with the edges that state each, and why the read may leave some out, where it may. */
@@ -135,9 +137,9 @@ export class DelegationsController {
 		);
 	}
 
-	/** The signed documents read so far, by the delegations' ids. */
-	get documents(): TDelegationDocuments {
-		return this.#documents;
+	/** Returns the box of each capability of `quads`, for the page's own reader now, from the signed documents read so far. */
+	notesOf(quads: readonly TQuad[]): TNodeNotes {
+		return delegationNotes(quads, this.#documents, { key: pageKey(), person: identityNow()?.person, origin: pageOrigin(), now: pageClock().now(), instant: instantSaid });
 	}
 
 	/** Reads the document of each delegation of `ids`, those the graph draws, where one isn't read yet. */

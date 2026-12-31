@@ -40,6 +40,7 @@ export function hoverText(n: FGNode, zBasis: string): string {
 		: [
 				[n.name, n.type, zFactorOf(n, zBasis).display].join(NODE_SEPARATOR),
 				...(n.id === n.name ? [] : [n.id]),
+				...(n.note?.lines ?? []).map(({ whole }) => whole),
 				...(revoked === undefined ? [] : [`${SYMBOLS[BADGE_STATE.revoked].label}: ${String(revoked)}`]),
 			];
 	return [...lines, ...(typeof description === "string" ? [description] : [])].join("\n");

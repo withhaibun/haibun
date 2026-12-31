@@ -16,6 +16,7 @@
  * the current entry, a node the reader dropped as pinned, a node a focus or a preview dims as dimmed, the title of each box
  * drawn around a group, and that the graph is busy while what it shows still changes.
  */
+import type { TNodeNote } from "../../../domains/graph-model.js";
 import { ARIA_PART } from "../../../domains/aria.js";
 import { setAccessible } from "../../components/accessible-attributes.js";
 import { onPointed } from "../../components/pointed.js";
@@ -385,8 +386,9 @@ export class A11yRenderer implements TGraphRenderer {
 			const reference = referenceStatement(doc, n);
 			if (reference !== undefined) li.append(reference);
 			const { shown, rest } = linesFor(edgesOf.get(n.id));
-			if (shown.length) {
+			if (shown.length > 0 || n.note !== undefined) {
 				const ul = doc.createElement("ul");
+				ul.append(...this.#noteLines(doc, n.note));
 				for (const edge of shown) {
 					// The target is the way to it: a reader who cannot see the picture follows the graph by its own
 					// relationships, which is what opening a node and looking at its neighbours is for everyone else.
@@ -506,6 +508,21 @@ export class A11yRenderer implements TGraphRenderer {
 			if (n.id === active) entry.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
 			else entry.removeAttribute(SHU_ATTR.ARIA_CURRENT);
 		}
+	}
+
+	/** Returns a line for each thing a node's note states, whole, and one for each record it names, with the way to it. */
+	#noteLines(doc: Document, note: TNodeNote | undefined): HTMLLIElement[] {
+		const line = (...said: (string | Node)[]): HTMLLIElement => {
+			const li = doc.createElement("li");
+			li.append(...said);
+			return li;
+		};
+		const named = ({ as, record }: TNodeNote["names"][number]): HTMLLIElement => {
+			const way = wayTo(doc, record.id);
+			way.textContent = record.id;
+			return line(`${as} `, way);
+		};
+		return note === undefined ? [] : [...note.lines.map(({ whole }) => line(whole)), ...note.names.map(named)];
 	}
 
 	/** States on `way`, a way to the node `id`, whether a press opens it. A way that opens nothing keeps its focus, which highlights the node. */

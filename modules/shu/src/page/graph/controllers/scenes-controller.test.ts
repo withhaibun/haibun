@@ -481,19 +481,19 @@ describe("the authority scene every deployment with authority or assertion recor
 		expect(typesOf(BUILT_IN_SCENE.authority)).toEqual(["Actor", "Anchor", "Assertion", "Credential", "DIDDocument", "Grant", "Passkey", "Person", "Principal"]);
 	});
 
-	it("offers the scene left-to-right with labels and pruning enabled and the scene per-type limit", () => {
+	it("offers the scene top-down with labels and pruning enabled and the scene per-type limit", () => {
 		declareSpec(authoritySite);
 		const scene = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.authority);
 		expect(scene).toBeDefined();
 		expect(scene?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]).toEqual({
-			viewType: "lr",
+			viewType: "td",
 			nodeLabels: true,
 			edgeLabels: true,
 			prune: true,
 			grouped: false,
 			flatten: true,
 			edgeStyle: "elbow",
-			spacing: "spacious",
+			spacing: "compact",
 			layeredPlacement: "balanced",
 			dragScope: "component",
 		});

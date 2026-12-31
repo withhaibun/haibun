@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REFERENCE_MARK_STYLE, TASK_STATE_MARKS } from "../page/derivations/status-mark.js";
+import { REFERENCE_MARK_STYLE, REVOKED_SYMBOL, TASK_STATE_MARKS } from "../page/derivations/status-mark.js";
 import { FALLBACK_FONT, MATH_CODE_POINTS, labelFontFallback } from "./label-font-fallback.js";
 
 /** Whether a resolver's coverage names `point`, as troika's resolver reads it: a character for each six code points of the
@@ -26,7 +26,9 @@ const names = (font: string, point: number): boolean => {
 describe("labelFontFallback", () => {
 	it("names the math font for each symbol of DL notation and of a label's marks, and for no other code point", () => {
 		expect(MATH_CODE_POINTS.filter((point) => !names(FALLBACK_FONT.math, point))).toEqual([]);
-		const marks = [...Object.values(TASK_STATE_MARKS).map(({ symbol }) => symbol.glyph), REFERENCE_MARK_STYLE.symbol.glyph].map((glyph) => glyph.codePointAt(0) ?? -1);
+		const marks = [...Object.values(TASK_STATE_MARKS).map(({ symbol }) => symbol.glyph), REFERENCE_MARK_STYLE.symbol.glyph, REVOKED_SYMBOL.glyph].map(
+			(glyph) => glyph.codePointAt(0) ?? -1,
+		);
 		expect(marks.filter((point) => !names(FALLBACK_FONT.math, point))).toEqual([]);
 		expect(names(FALLBACK_FONT.math, 0x2260), "≠ isn't a symbol a label draws").toBe(false);
 	});

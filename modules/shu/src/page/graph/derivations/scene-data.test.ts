@@ -39,6 +39,7 @@ const input = (over: Partial<TInput> = {}): TInput => ({
 	roleRels: [],
 	groupRels: [],
 	references: [],
+	nodeNotes: new Map(),
 	...over,
 });
 const model = (over: Partial<TInput> = {}) => visibleGraphModel(input(over));
@@ -50,6 +51,13 @@ describe("what a person's filter leaves of the graph", () => {
 	it("shows every type when the filter doesn't hide a type", () => {
 		expect(ids(model())).toEqual(["email-1", "file-1", "person-1"]);
 		expect(rels(model())).toEqual(["attachment", "sender"]);
+	});
+
+	it("draws a node by its note, without an edge to a record the note names, whose node the prune then puts away", () => {
+		const note = { title: "Vid's invoice", lines: [{ drawn: "paid", whole: "paid on Friday" }], names: [{ as: "sent by", record: { label: "Principal", id: "person-1" } }] };
+		const shown = model({ nodeNotes: new Map([["email-1", note]]), prune: true });
+		expect(shown.nodes.find(({ id }) => id === "email-1")).toMatchObject({ displayLabel: note.title, note });
+		expect([ids(shown), rels(shown)]).toEqual([["email-1", "file-1"], ["attachment"]]);
 	});
 
 	it("a type put away takes its records with it, and the edges that pointed at them", () => {

@@ -92,8 +92,6 @@ import type { GraphSceneConfig, GraphSceneModel, GraphSceneChangedDetail, Resche
 import { GRAPH_SCENE_EVENT, type FGNode } from "../domains/graph-types.js";
 import { CAPABILITY_LABEL } from "@haibun/core/lib/domains/actions.js";
 import { DelegationsController } from "../controllers/delegations-controller.js";
-import { narrowingNotes } from "../derivations/delegations.js";
-import { instantSaid } from "../../controllers/clock-controller.js";
 import { PaneOpenSchema, addsToSelection, type TPaneOpen } from "../../derivations/pane-kinds.js";
 import "./scene.js";
 import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
@@ -963,7 +961,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			taskStates: taskStatesShown(this.taskStatesRead).statesOf,
 			references: taskStatesShown(this.taskStatesRead).unresolved,
 			about: about === undefined ? undefined : { id: about.id, ...(allowing === undefined ? {} : { readers: allowing.readers.map(({ delegation }) => delegation) }) },
-			edgeNotes: new Map([...narrowingNotes(visibleQuads, this.#delegations.documents, instantSaid), ...(allowing?.notes ?? [])]),
+			edgeNotes: allowing?.notes ?? new Map(),
+			nodeNotes: this.#delegations.notesOf(visibleQuads),
 		};
 	}
 

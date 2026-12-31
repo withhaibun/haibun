@@ -64,7 +64,17 @@ export class LabelController {
 			const extent = node.__visual?.drawn();
 			if (extent === undefined) return [];
 			const reach: TPxBox = { x: [extent.right[0] / perPx, extent.right[1] / perPx], y: [-extent.up[1] / perPx, -extent.up[0] / perPx] };
-			return [{ id: node.id, group: this.deps.groupOf(node), links: this.#linksOf(node.id), textPx: chipTextHeight(node) / perPx, at: screen.drawsAt(node), reach }];
+			return [
+				{
+					id: node.id,
+					group: this.deps.groupOf(node),
+					links: this.#linksOf(node.id),
+					noted: node.note !== undefined,
+					textPx: chipTextHeight(node) / perPx,
+					at: screen.drawsAt(node),
+					reach,
+				},
+			];
 		});
 	}
 

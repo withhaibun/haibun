@@ -1,7 +1,7 @@
 /** What every drawing of a mark shares: its face on the lanes, the order of its layers, and how far it reaches. */
 import type { NodeMark } from "../domains/graph-scene.js";
 import { GANTT_BAR_H, GANTT_MIN_BAR_W } from "../derivations/gantt-layout.js";
-import { chipTextHeight, collideRadius, type LayoutNode } from "../derivations/layout-forces.js";
+import { chipHalfHeight, chipText, collideRadius, type LayoutNode } from "../derivations/layout-forces.js";
 import type { THalfExtent } from "../derivations/grouping.js";
 
 /** A plane geometry that turns about y, as THREE's does, returning itself. */
@@ -16,6 +16,8 @@ export const laneFace = <G>(three: { PlaneGeometry: new (w: number, h: number) =
 export const MARK_LAYER = { fill: 0, outline: 1, plate: 2, text: 3 } as const;
 
 /** Returns the half-extents of the mark `mark` draws for the node `n`: a bar's height and half its time on the plane its outline is drawn
- *  on, and a chip's half-width and text height, which a billboard shows without depth. */
+ *  on, and a chip's half-width and half-height, which a billboard shows without depth. */
 export const markHalfExtent = (mark: NodeMark, n: LayoutNode): THalfExtent =>
-	mark.kind === "box" ? { rx: 0, ry: GANTT_BAR_H / 2, rz: Math.max(mark.zExtent ?? 0, GANTT_MIN_BAR_W) / 2 } : { rx: collideRadius(n), ry: chipTextHeight(n), rz: 0 };
+	mark.kind === "box"
+		? { rx: 0, ry: GANTT_BAR_H / 2, rz: Math.max(mark.zExtent ?? 0, GANTT_MIN_BAR_W) / 2 }
+		: { rx: collideRadius(n), ry: chipHalfHeight(chipText(n.name, n.note), n.isCluster), rz: 0 };

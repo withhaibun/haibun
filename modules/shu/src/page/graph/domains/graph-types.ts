@@ -1,6 +1,7 @@
 // The polymorphic graph's node/link shapes and the minimal three.js object slices they carry. Shared by the view and the
 // DataPipeline subsystem so both speak the same FGNode/FGLink without a circular import through the component.
 
+import type { TNodeNote } from "../../../domains/graph-model.js";
 import type { TReachingRay } from "../derivations/edge-curve.js";
 import type { TBurn } from "../derivations/highlight.js";
 
@@ -84,6 +85,8 @@ export type DrawnLabel = LabelVisual & { readonly object: Obj3D };
 export type FGNode = {
 	id: string;
 	name: string;
+	/** What the view states on the node beside its record. */
+	note?: TNodeNote;
 	type: string;
 	isCluster?: boolean;
 	x?: number;

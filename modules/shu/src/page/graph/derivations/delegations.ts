@@ -1,14 +1,31 @@
 /**
- * What a graph states of the delegations it draws, read from each one's signed document: what each narrowed of the capability it was made from, on the edge to that
- * capability, and which of them allow reading a record, each as an edge to the record.
+ * What a graph states of the delegations it draws, read from each one's signed document: who holds each, what it allows and what it narrowed of the capability it was made from, on its
+ * box, and which of them allow reading a record, each as an edge to the record.
  */
-import { actionUnder, attenuationOf, CAPABILITY_LABEL, chainLinksOf, type EXCEEDS, type TDelegation } from "@haibun/core/lib/domains/actions.js";
-import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
+import {
+	actionUnder,
+	attenuationOf,
+	capabilityAllows,
+	CAPABILITY_LABEL,
+	chainLinksOf,
+	delegatedActions,
+	delegatorKeyOf,
+	EVERY_ACTION,
+	isUnexpired,
+	readAction,
+	writeAction,
+	ZCAP_ROOT_PREFIX,
+	type TDelegation,
+} from "@haibun/core/lib/domains/actions.js";
+import { HOLDER_KIND, statedHolder } from "@haibun/core/lib/domains/caveats.js";
+import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { Access, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import { allowsSaid, narrowedSaid, type TReaderVerdict } from "../../../domains/guide.js";
+import type { TNodeNote, TNodeNotes, TNoteLine } from "../../../domains/graph-model.js";
+import { allowsSaid, DELEGATION_SAID, HOLDER_SAID, NAMED_SAID, type TReaderVerdict } from "../../../domains/guide.js";
 import type { TEdgeNotes } from "./edge-notes.js";
 import { edgeKey } from "./focus-policy.js";
 
@@ -20,24 +37,6 @@ export type TRestsOn = { readonly revoked: boolean; readonly restsOn: readonly s
 
 /** A delegation that allows reading a record: its id, the action it is read by, and whether it is known to hold. */
 export type TReader = { readonly delegation: string; readonly action: string; readonly holds: TReaderVerdict };
-
-/** Returns what each delegation of `documents` narrowed, on the edge of `quads` that leads to the capability it was made from. `instant` writes a time for the reader. */
-export function narrowingNotes(quads: readonly TQuad[], documents: TDelegationDocuments, instant: (at: string) => string): TEdgeNotes {
-	const said = (kind: keyof typeof EXCEEDS, value: string | readonly string[]): string =>
-		typeof value !== "string" ? value.join(", ") : kind === "expires" && !Number.isNaN(Date.parse(value)) ? instant(value) : value;
-	return new Map(
-		quads.flatMap(({ subject, predicate, object }): [string, string[]][] => {
-			const document = documents.get(subject);
-			if (document === undefined || typeof object !== "string" || object !== document.parentCapability) return [];
-			const { action, target, expires } = attenuationOf(document);
-			const lines = Object.entries({ action, target, expires }).flatMap(([name, change]) => {
-				const kind = name as keyof typeof EXCEEDS;
-				return change === undefined ? [] : [narrowedSaid(kind, said(kind, change.to), said(kind, change.from))];
-			});
-			return lines.length === 0 ? [] : [[edgeKey(subject, predicate, object), lines]];
-		}),
-	);
-}
 
 /** Returns the ids of the capabilities that the signed `document` states it descends through. */
 export const chainIdsOf = (document: TDelegation): string[] =>
@@ -61,6 +60,118 @@ function holding(id: string, document: TDelegation, records: ReadonlyMap<string,
 		waiting.push(...(record?.restsOn ?? []));
 	}
 	return read ? VERDICT.proved : VERDICT.unknown;
+}
+
+/** What a page states a delegation by: the key it signs with, the person it is signed in as, its site's origin, the time, and how it writes a time for its reader. */
+export type TDelegationReader = {
+	readonly key: string | undefined;
+	readonly person: string | undefined;
+	readonly origin: string;
+	readonly now: number;
+	readonly instant: (at: string) => string;
+};
+
+/** The words of each action that names an access level, which a box states before the steps. */
+const LEVEL_SAID: ReadonlyMap<string, string> = new Map(
+	Object.values(Access).flatMap((level): [string, string][] => [
+		[readAction(level), `read ${level}`],
+		[writeAction(level), `write ${level}`],
+	]),
+);
+/** Returns an action in words: a level's, or else the step's own name in words. */
+const actionSaid = (action: string): string => {
+	const step = action.slice(action.lastIndexOf(":") + 1);
+	return LEVEL_SAID.get(action) ?? (step === EVERY_ACTION ? action : step.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase());
+};
+
+/** How wide a box's line of actions is, and how many of them it draws. The reading states the list whole. */
+const [DRAWN_CHARS, DRAWN_LINES] = [28, 2];
+/** Returns `words` in lines of up to DRAWN_CHARS, each word whole. */
+const wrapped = (words: readonly string[]): string[] =>
+	words.reduce<string[]>((lines, word) => {
+		const last = lines.at(-1);
+		return last === undefined || `${last} ${word}`.length > DRAWN_CHARS ? [...lines, word] : [...lines.slice(0, -1), `${last} ${word}`];
+	}, []);
+/** Returns the line that states `actions` after `says`: as many as a box has room for in words, those of a level first, with the count of the rest, and all of them whole. */
+function actionsLine(says: string, actions: readonly string[]): TNoteLine {
+	// A delegation made from one that allows every action states what it allows alone, so this sign is only read of what is allowed.
+	if (actions.includes(EVERY_ACTION)) return { drawn: `${says} ${DELEGATION_SAID.everything}`, whole: allowsSaid(EVERY_ACTION) };
+	const words = [...actions].sort((a, b) => Number(LEVEL_SAID.has(b)) - Number(LEVEL_SAID.has(a))).map(actionSaid);
+	// The first `count` actions, and how many more there are, each an item that no line breaks.
+	const listed = (count: number): string[] => {
+		const items = count === words.length ? words : [...words.slice(0, count), `+${words.length - count}`];
+		return wrapped([says, ...items.map((item, at) => (at === items.length - 1 ? item : `${item},`))]);
+	};
+	const counts = words.map((_, at) => words.length - at);
+	const drawn = listed(counts.find((count) => listed(count).length <= DRAWN_LINES) ?? 1);
+	return { drawn: drawn.join("\n"), whole: `${says} ${actions.join(", ")}` };
+}
+const line = (said: string): TNoteLine => ({ drawn: said, whole: said });
+
+/** How many of a key's last characters tell it from another in a title. */
+const KEY_TAIL = 6;
+
+// X-DECISION: a delegation is drawn as one box that states who holds it and who gave it, so a key isn't a node beside each delegation that names it, and the graph's lines are what a
+// delegation was made from and what bounded it. The box is derived from the signed document as the graph is drawn, for the reader of the page.
+/** Returns what the graph states on each capability that `quads` hold: a root by its record, and a delegation by its document in `documents`, where the page read it. */
+export function delegationNotes(quads: readonly TQuad[], documents: TDelegationDocuments, reader: TDelegationReader): TNodeNotes {
+	const capabilities = Map.groupBy(
+		quads.filter(({ namedGraph }) => namedGraph === CAPABILITY_LABEL),
+		({ subject }) => subject,
+	);
+	const linkedTo = (id: string, label: string): string[] => (capabilities.get(id) ?? []).flatMap(({ object, objectType }) => (objectType === label ? [String(object)] : []));
+	const instances = new Set([...capabilities.keys()].filter((id) => id.startsWith(ZCAP_ROOT_PREFIX)).flatMap((id) => linkedTo(id, PRINCIPAL_LABEL)));
+	const records = new Map(
+		[...capabilities].map(([id, stated]): [string, TRestsOn] => [
+			id,
+			{ revoked: stated.some(({ predicate }) => predicate === LinkRelations.REVOKED.rel), restsOn: linkedTo(id, CAPABILITY_LABEL) },
+		]),
+	);
+	const known = new Map([...[...instances].map((key): [string, string] => [key, HOLDER_SAID.instance]), [reader.person, HOLDER_SAID.you], [reader.key, HOLDER_SAID.browser]]);
+	const titled = (document: TDelegation, holder: string): string => {
+		const kind = reader.key !== undefined && delegatorKeyOf(document) === reader.key ? "given" : statedHolder(document) === HOLDER_KIND.person ? "person" : "program";
+		return known.get(holder) ?? `${HOLDER_SAID[kind]} (${holder.slice(-KEY_TAIL)})`;
+	};
+	const naming = (as: string, id: string | undefined): TNodeNote["names"] => (id === undefined ? [] : [{ as, record: { label: PRINCIPAL_LABEL, id } }]);
+	const rootNote = (id: string): TNodeNote => {
+		const target = decodeURIComponent(id.slice(ZCAP_ROOT_PREFIX.length));
+		const actions = (capabilities.get(id) ?? []).flatMap(({ predicate, object }) => (predicate === LinkRelations.ALLOWED_ACTION.rel ? [object].flat().map(String) : []));
+		return {
+			title: target === reader.origin ? HOLDER_SAID.instance : target,
+			lines: actions.length === 0 ? [] : [actionsLine(DELEGATION_SAID.allows, actions)],
+			names: linkedTo(id, PRINCIPAL_LABEL).flatMap((key) => naming(NAMED_SAID.holder, key)),
+		};
+	};
+	const delegationNote = (id: string, document: TDelegation, holder: string): TNodeNote => {
+		const held = delegatedActions(document);
+		const { action, target } = attenuationOf(document);
+		const removed = action === undefined || action.from.includes(EVERY_ACTION) ? [] : action.from.filter((from) => !capabilityAllows(held, from));
+		const { expires } = document;
+		const ends = typeof expires !== "string" ? [] : [line(`${isUnexpired(document, reader.now) ? DELEGATION_SAID.until : DELEGATION_SAID.ended} ${reader.instant(expires)}`)];
+		const withdrawn = records.get(id)?.revoked
+			? DELEGATION_SAID.withdrawn
+			: holding(id, document, records, true) === VERDICT.refuted
+				? DELEGATION_SAID.restsOnWithdrawn
+				: undefined;
+		return {
+			title: titled(document, holder),
+			lines: [
+				...(withdrawn === undefined ? [] : [line(withdrawn)]),
+				actionsLine(DELEGATION_SAID.allows, held),
+				...(removed.length === 0 ? [] : [actionsLine(DELEGATION_SAID.narrowed, removed)]),
+				...(target === undefined ? [] : [line(`${DELEGATION_SAID.target} ${target.to}`)]),
+				...ends,
+			],
+			names: [...naming(NAMED_SAID.holder, holder), ...naming(NAMED_SAID.giver, delegatorKeyOf(document))],
+		};
+	};
+	return new Map(
+		[...capabilities.keys()].flatMap((id): [string, TNodeNote][] => {
+			if (id.startsWith(ZCAP_ROOT_PREFIX)) return [[id, rootNote(id)]];
+			const document = documents.get(id);
+			return document === undefined || typeof document.controller !== "string" ? [] : [[id, delegationNote(id, document, document.controller)]];
+		}),
+	);
 }
 
 /** Returns the delegations of `documents` that state they allow `action` at `target` at the time `now`, by the rule a call is allowed by (`actionUnder`). */

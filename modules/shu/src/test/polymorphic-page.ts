@@ -144,6 +144,7 @@ export const modelIn = (quads: readonly TQuadFed[]): GraphSceneModel =>
 		references: [],
 		about: undefined,
 		edgeNotes: new Map(),
+		nodeNotes: new Map(),
 		hiddenGraphs: [],
 		hiddenPredicates: [],
 		perTypeLimit: 1000,

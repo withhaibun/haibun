@@ -6,7 +6,7 @@ import type { TElkLayoutInput } from "../domains/layout.js";
 import { elkOptionsOf, SPACING_SCALE, type TLayoutChoice } from "../domains/layout-options.js";
 import type { ISceneMode } from "../ports.js";
 import { groupKeyOf, type GroupKeyMode } from "./grouping.js";
-import { chipTextHeight, labelHalfWidth } from "./layout-forces.js";
+import { chipHalfHeight, chipText, labelHalfWidth } from "./layout-forces.js";
 import { linkKey } from "./model-hash.js";
 
 /** The issue of a view whose layout places fewer nodes or edges than the graph holds. */
@@ -42,12 +42,10 @@ export function elkInput(
 		spacing: SPACING_SCALE[choice.spacing],
 		options: elkOptionsOf(mode.options, choice),
 		// The box of a node holds the text its mark draws.
-		nodes: nodes.map((n) => ({
-			id: n.id,
-			w: 2 * labelHalfWidth(mode.markOf(n).label, n.isCluster),
-			h: 2 * chipTextHeight(n),
-			...(compound ? { group: groupKeyOf(n, groupBy) } : {}),
-		})),
+		nodes: nodes.map((n) => {
+			const text = chipText(mode.markOf(n).label, n.note);
+			return { id: n.id, w: 2 * labelHalfWidth(text, n.isCluster), h: 2 * chipHalfHeight(text, n.isCluster), ...(compound ? { group: groupKeyOf(n, groupBy) } : {}) };
+		}),
 		edges: links.map((l) => {
 			const [source, target] = [linkEndId(l.source), linkEndId(l.target)];
 			return { id: linkKey({ source, target, predicate: l.predicate }), source, target, targetFirst: targetFirst(l.predicate) };

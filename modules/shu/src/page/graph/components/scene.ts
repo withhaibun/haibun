@@ -61,7 +61,7 @@ import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
 import { searchNodeOf, type TDrawnMark } from "../derivations/search-node.js";
 import type { TDrawnLabel } from "../derivations/readable-labels.js";
-import { EDGE_LABEL_TEXT_HEIGHT } from "../derivations/layout-forces.js";
+import { chipText, EDGE_LABEL_TEXT_HEIGHT } from "../derivations/layout-forces.js";
 import type { TRect } from "../machines/camera.js";
 import { neighbourhoodOf, OFFSCREEN_CHIP_HEIGHT, offscreenChipWidth } from "../derivations/offscreen-layout.js";
 import { cameraBasis, ndcToClient, type TCanvasRect, type TScreen } from "../derivations/project.js";
@@ -870,6 +870,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.#restateEdges();
 			this.#drawReading();
 		}
+		if (!sameNotes(was.nodeNotes, model.nodeNotes)) this.nodeRebuildPending = true; // a chip draws the lines of its note, so its text changes
 		this.revealEmbedScope();
 		this.readTasksWhole();
 	}
@@ -916,8 +917,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.readTasksWhole();
 			this.#ensureSpatial();
 			this.#placeSpatial();
-			// The library holds each node's object, so a view that draws its marks another way, flat on the lanes or headed by an actor's name, builds them again.
-			if (mode.onLanes !== prevMode.onLanes || mode.lanesAreActors !== prevMode.lanesAreActors) this.nodeRebuildPending = true;
+			// The library holds each node's object, so a view that draws its marks another way, flat on the lanes, headed by an actor's name or centred on its point, builds them again.
+			const drawnAs = ({ onLanes, lanesAreActors, elkLayout }: ISceneMode): string => [onLanes, lanesAreActors, elkLayout !== undefined].join();
+			if (drawnAs(mode) !== drawnAs(prevMode)) this.nodeRebuildPending = true;
 		}
 		if (patch.follow !== undefined && patch.follow && !prev.follow && this.activeSubject) this.cameraCtl.follow(this.activeSubject); // turning follow on centres the active node at once
 		if (patch.borders !== undefined && patch.borders !== prev.borders) this.#redrawSpatial();
@@ -1058,7 +1060,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			monochrome: () => this.effective.monochrome,
 			leadsNowhere: (n) => nowhereSaid(n, this.model.quads) !== undefined,
 			essentialsOf: (n) => hoverText(n, this.config.zBasis),
-			onActivate: (id) => this.openNode(id),
+			onActivate: (id) => this.openNode(id) || this.#openNamed(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
 			onFocus: (id) => this.setHoveredNode(id ?? null),
 			reschedulable: (n) => this.mode.dropOf(n) !== undefined,
@@ -1109,13 +1111,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const mark = this.mode.markOf(n);
 		// "Label as z factor" labels each chip with the value that places its depth: the date under a time basis, the
 		// connection count under connections, so the z factor reads straight off the graph. Off (or without a value), the usual label.
-		const chipLabel = this.chipLabelOf(n, mark);
+		const chipLabel = chipText(this.chipLabelOf(n, mark), this.mode.onLanes ? undefined : n.note);
 		const visual = nodeVisualOf(mark, chipLabel, three, {
 			palette: this.palette,
 			highlightColor: this.activeHighlightColor,
 			showLabel: this.nodeLabels,
 			headerLabel: this.mode.lanesAreActors,
 			flat: this.mode.onLanes,
+			centred: this.mode.elkLayout !== undefined,
 			labels: this.labels,
 		});
 		this.labelCtl.stale();
@@ -1746,7 +1749,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** The inputs the visible model and its placement read, which a repaint hashes before it builds the model. */
 	private sceneData(): TSceneData {
-		const { visibleQuads, clusters, hiddenGraphs, hiddenPredicates, site, timeCursor, references, about } = this.model;
+		const { visibleQuads, clusters, hiddenGraphs, hiddenPredicates, site, timeCursor, references, about, nodeNotes } = this.model;
 		const options = {
 			flatten: this.flatten,
 			grouped: this.groupingActive(),
@@ -1766,6 +1769,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			roleRels: [...catalog().roleEdges],
 			groupRels: catalog().categoryFields,
 			references,
+			nodeNotes,
 			viewType: this.config.viewType,
 			options,
 			timeCursor,
@@ -1840,6 +1844,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (!n) return false;
 		this.onNodeClick(n);
 		return true;
+	}
+
+	/** Opens the record `id` that a drawn node's note names, which no node of its own stands for. Returns false where none names it. */
+	#openNamed(id: string): boolean {
+		const named = [...this.model.nodeNotes.values()].flatMap(({ names }) => names).find(({ record }) => record.id === id);
+		if (named !== undefined) this.openPane({ paneType: "entity", persistedAs: named.record.label, id });
+		return named !== undefined;
 	}
 
 	/** Set or clear the hovered node as a keyboard reader's focus on an entry of the reading does: the real focus pass, the

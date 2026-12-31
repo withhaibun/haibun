@@ -242,6 +242,7 @@ export class OffscreenObjects {
 				avatar,
 				anchor: CHIP_ANCHOR,
 				showLabel: true,
+				centred: false,
 				labels: this.deps.labels,
 			});
 			visual.object.add?.(lines(frame(visual.body), frames, OFFSCREEN_RENDER_ORDER + 1));

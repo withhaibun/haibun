@@ -382,6 +382,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			references: [],
 			about: undefined,
 			edgeNotes: new Map(),
+			nodeNotes: new Map(),
 		};
 	}
 

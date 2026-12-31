@@ -4,7 +4,7 @@
  * was doesn't build one (PF31).
  */
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
-import type { GraphModel } from "../../../domains/graph-model.js";
+import type { GraphModel, TNodeNotes } from "../../../domains/graph-model.js";
 import { buildGraphModelFromQuads } from "../../../derivations/graph-model.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -31,6 +31,8 @@ type TVisibleModelInput = {
 	groupRels: readonly string[];
 	/** The records the quads name that the store doesn't hold, which the graph draws as reference nodes beside the records that name them. */
 	references: readonly TUnresolved[];
+	/** What the view states on its nodes. */
+	nodeNotes: TNodeNotes;
 };
 
 /** The scene's inputs: what the visible model reads, and what places it, the view, its layout options and the time cursor. */
@@ -61,6 +63,18 @@ function withReferences(model: GraphModel, references: readonly TUnresolved[], h
 	return nodes.length === 0 ? model : { nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges] };
 }
 
+/** Returns `model` with each node of `notes` titled by its note, without the edges to the records the note names. */
+function withNodeNotes({ nodes, edges }: GraphModel, notes: TNodeNotes): GraphModel {
+	const named = new Map([...notes].map(([id, { names }]) => [id, new Set(names.map(({ record }) => record.id))]));
+	return {
+		nodes: nodes.map((node) => {
+			const note = notes.get(node.id);
+			return note === undefined ? node : { ...node, displayLabel: note.title, note };
+		}),
+		edges: edges.filter(({ from, to }) => named.get(from)?.has(to) !== true),
+	};
+}
+
 /** Returns whether an edge is between two of the records of `nodes`: the node that stands for the records a sample leaves out links to records it says nothing of. */
 const betweenRecords = (nodes: GraphModel["nodes"]) => {
 	const omitted = new Set(nodes.flatMap(({ id, isCluster }) => (isCluster === true ? [id] : [])));
@@ -72,10 +86,22 @@ type TVisibleGraph = { model: GraphModel; pruned: number };
 
 /**
  * The one derivation of what is shown, in the order the filters compose: hidden types out, the reference nodes in, hidden predicates out,
- * then the prune over what is left. Every consumer reads it (the draw, the sequence mapper, the still image, the
+ * then the edges a node's note states, then the prune over what is left. Every consumer reads it (the draw, the sequence mapper, the still image, the
  * JSON-LD, the accessible document), so one filter shows the same graph in every medium.
  */
-export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, prune, about, site, roleRels, groupRels, references }: TVisibleModelInput): TVisibleGraph {
+export function visibleGraph({
+	quads,
+	clusters,
+	hiddenGraphs,
+	hiddenPredicates,
+	prune,
+	about,
+	site,
+	roleRels,
+	groupRels,
+	references,
+	nodeNotes,
+}: TVisibleModelInput): TVisibleGraph {
 	const hidden = new Set(hiddenGraphs);
 	let built = withReferences(
 		buildGraphModelFromQuads(
@@ -99,9 +125,11 @@ export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, 
 			if (source !== undefined && source.properties[edge.predicate] === undefined) source.properties[edge.predicate] = edge.to;
 		}
 	}
+	built = withNodeNotes(built, nodeNotes);
 	let pruned = 0;
 	if (prune) {
-		const shown = about === undefined ? new Set(built.edges.flatMap(({ from, to }) => [from, to])) : recordsAbout(about, built.edges.filter(betweenRecords(built.nodes)));
+		const shown =
+			about === undefined ? new Set(built.edges.flatMap(({ from, to }) => [from, to])) : recordsAbout(about, built.edges.filter(betweenRecords(built.nodes)), nodeNotes);
 		const kept = built.nodes.filter((n) => shown.has(n.id));
 		pruned = built.nodes.length - kept.length;
 		built = { nodes: kept, edges: built.edges.filter(({ from, to }) => shown.has(from) && shown.has(to)) };
@@ -139,6 +167,7 @@ export function sceneDataHash(data: TSceneData): number {
 				data.roleRels,
 				data.groupRels,
 				data.references,
+				[...data.nodeNotes],
 				data.viewType,
 				data.options,
 				data.timeCursor,
