@@ -17,6 +17,7 @@ import { itemAt } from "../domains/item-at.js";
 import { levelMovedRefusal, runEngineWrite, runImporting, UNDERIVED_ID_ISSUE } from "../records/domains/engine-writes.js";
 import { STANDING_QUERY_LABEL } from "../records/domains/invalidation.js";
 import { HELD_OTHERWISE_ISSUE } from "../records/derivations/record-edits.js";
+import { notOpenedRefused } from "../records/derivations/write-levels.js";
 import { derivedIdMismatchRefusal, identifiedBy, identityMissingWriteRefusal, idFromRecord } from "../records/derivations/record-id.js";
 import { isReference, NODE_KEY, recordOfCurie, referencedIds, referenceTo, WRITE_VERB, type TNode } from "../records/domains/unit.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
@@ -182,7 +183,12 @@ export function describeIdentities(
 					const said = await moved.then(String, errorDetail);
 					const identity = identitySaid(topology.identity);
 					const derived = identifiedBy(label, topology.identity, { accessLevel });
-					const refusals = [errorDetail(levelMovedRefusal(label, id, accessLevel)), identityMissingWriteRefusal(label, identity, WRITE_VERB.merge)];
+					// A record that wasn't private isn't written at opened, whatever its id states.
+					const refusals = [
+						errorDetail(levelMovedRefusal(label, id, accessLevel)),
+						identityMissingWriteRefusal(label, identity, WRITE_VERB.merge),
+						errorDetail(notOpenedRefused({ label, id })),
+					];
 					expect([...refusals, ...(derived === undefined ? [] : [derivedIdMismatchRefusal(label, identity, derived, id)])], label).toContain(said);
 				}
 				expect(await recordOf(held(), label, id, AccessQuery.all), label).toEqual(before);
