@@ -15,7 +15,6 @@ import { provideRecord } from "../controllers/record-context.js";
 import { jsonTpl, literalWithJson, RECORD_JSON } from "./json-disclosure.js";
 import { jsonCarried, RecordsSchema, isRecord } from "@haibun/core/lib/domains/json-text.js";
 import { segmentedGroup } from "./segmented-group.js";
-import { shuSegmentedStyles } from "./segmented-styles.js";
 import { disclosure, iconToggle, listWith, shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS, SHU_PANE_HEIGHT_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
 import { BODY_FRAME_TITLE, OPEN_THREAD_LABEL, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
@@ -182,7 +181,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	static styles = [
 		shuBaseStyles,
 		shuIconButtonStyles,
-		shuSegmentedStyles,
 		// A statement about where the view came from, not a control: it doesn't have a border, background or radius, which read as
 		// a button.
 		// The view-settings surface shows only while the view's `showControls` holds, as the document column's does.

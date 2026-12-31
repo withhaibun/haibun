@@ -17,7 +17,6 @@ import { localInstant, readerZone } from "../derivations/time-format.js";
 import { EVERY_TIME, PageWindowSchema, SPANS } from "../domains/page-window.js";
 import { optionTpl } from "./option.js";
 import { segmentedGroup } from "./segmented-group.js";
-import { shuSegmentedStyles } from "./segmented-styles.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js";
 import "./shu-field.js";
 import { shuBaseStyles } from "./styles.js";
@@ -46,11 +45,10 @@ export class ShuTimeWindow extends ShuElement<typeof EmptyStateSchema> {
 
 	static override styles = [
 		shuBaseStyles,
-		shuSegmentedStyles,
 		css`
 			:host { display: flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-2); max-width: 100%; user-select: text; }
 			p { margin: 0; font-size: var(--shu-font-sm); overflow-wrap: anywhere; }
-			.group { flex-wrap: wrap; }
+			.segmented { flex-wrap: wrap; }
 			form, .by { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2) var(--shu-space-3); margin: 0; }
 		`,
 	];

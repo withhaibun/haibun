@@ -6,7 +6,6 @@ import { pageConcern } from "../../domains/concern-targets.js";
 import { css, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
-import { shuSegmentedStyles } from "./segmented-styles.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { INITIAL_WINDOW_SIZE, PAGE_SETTING_KEY, WINDOW_SIZE_FIELD, WINDOW_SIZES, WindowSizeSchema } from "../domains/settings.js";
@@ -22,7 +21,6 @@ class ShuWindowSize extends ShuElement<typeof WindowSizeSchema> {
 
 	static styles = [
 		shuBaseStyles,
-		shuSegmentedStyles,
 		css`
 		:host { display: inline-flex; align-items: center; font-size: var(--shu-font-sm); }
 	`,

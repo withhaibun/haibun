@@ -83,7 +83,6 @@ import { foundRef, joinedParts, summaryParts, summaryPartKey } from "./shu-index
 import { INDEX_ORDER, indexGroupFields, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, type TIndexOrder } from "../derivations/index-query.js";
 import { accessOf, accessScope, accessScopeText, selectsLevel, type TAccessScope } from "../derivations/access.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
-import { shuSegmentedStyles } from "./segmented-styles.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { optionTpl } from "./option.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
@@ -112,7 +111,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static styles = [
 		shuBaseStyles,
 		shuIconButtonStyles,
-		shuSegmentedStyles,
 		css`
 		:host { height: 100%; overflow: hidden; }
 		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }

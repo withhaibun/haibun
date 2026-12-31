@@ -8,7 +8,6 @@ import { defineElement } from "../controllers/element-controller.js";
 import { html, css, type PropertyValues, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
-import { shuSegmentedStyles } from "./segmented-styles.js";
 import { INITIAL_THEME, PAGE_SETTING_KEY, SCALES, THEME_FIELD, THEMES, ThemeSwitchSchema, type TThemeSettings } from "../domains/settings.js";
 import { readSetting } from "../controllers/setting-controller.js";
 import "./shu-window-size.js";
@@ -34,7 +33,6 @@ class ShuThemeSwitch extends ShuElement<typeof ThemeSwitchSchema> {
 
 	static styles = [
 		shuBaseStyles,
-		shuSegmentedStyles,
 		css`
 		:host {
 			display: inline-flex; align-items: center; gap: var(--shu-space-2);
@@ -42,7 +40,7 @@ class ShuThemeSwitch extends ShuElement<typeof ThemeSwitchSchema> {
 			color: var(--shu-fg);
 			font: inherit; font-size: var(--shu-font-sm);
 		}
-		.group + .group { margin-left: var(--shu-space-3); }
+		.segmented + .segmented { margin-left: var(--shu-space-3); }
 		.label { color: var(--shu-fg-muted); padding: 0 var(--shu-space-2); }
 	`,
 	];

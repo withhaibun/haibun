@@ -318,6 +318,33 @@ export const shuButtonCss = (button: string): string =>
 	${button}:hover:not(:disabled) { background: var(--shu-bg-hover); }
 	${button}:disabled { color: var(--shu-fg-faded); cursor: default; }`;
 
+/** A choice of one value among a few (`segmentedGroup`): a row of joined buttons, of which that of the chosen value is filled. */
+// C-DECISION: the base sheet states it, since any component can draw the group, and one that left the styles out drew each choice alike.
+const SHU_SEGMENTED_CSS = `
+	.segmented {
+		display: inline-flex;
+		border: var(--shu-border-w) solid var(--shu-border-strong);
+		border-radius: var(--shu-radius);
+		overflow: hidden;
+	}
+	.segmented > button {
+		padding: var(--shu-space-1) var(--shu-space-3);
+		background: transparent;
+		color: var(--shu-fg-muted);
+		border: none;
+		border-radius: 0;
+		border-left: var(--shu-border-w) solid var(--shu-border);
+		cursor: pointer;
+		font: inherit;
+		font-size: var(--shu-font-sm);
+		min-width: var(--shu-control-target);
+		min-height: var(--shu-control-target);
+	}
+	.segmented > button:first-child { border-left: none; }
+	.segmented > button[aria-pressed="true"] { ${SHU_ACCENT_CSS} }
+	.segmented > button:hover:not([aria-pressed="true"]) { background: var(--shu-bg-hover); color: var(--shu-fg); }
+`;
+
 /** Base reset + element defaults reused by every shu component. Tokens must be in scope (i.e. `${SHU_TOKENS}` precedes this in the template). */
 export const SHU_BASE = `
 	* { box-sizing: border-box; }
@@ -331,6 +358,7 @@ export const SHU_BASE = `
 	}
 	input, select, textarea { ${CONTROL_SIZE_CSS} }
 	${shuButtonCss("button")}
+	${SHU_SEGMENTED_CSS}
 	input[type="checkbox"], input[type="radio"], ::slotted(input[type="checkbox"]), ::slotted(input[type="radio"]) {
 		width: 1em; height: 1em; min-width: 1em; min-height: 1em;
 	}

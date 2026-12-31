@@ -16,7 +16,7 @@ export const segmentedGroup = <T extends string>(
 	pick: (v: T) => void,
 	concern?: TPageConcern,
 ): TemplateResult =>
-	html`<span class="group" role="group" aria-label=${label} data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing}>${options.map(
+	html`<span class="segmented" role="group" aria-label=${label} data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing}>${options.map(
 		(o) =>
 			html`<button type="button" data-value=${o.value} aria-pressed=${String(o.value === chosen)} title=${o.title ?? nothing} data-concern=${o.concern?.concern ?? nothing} data-concern-key=${o.concern?.key ?? nothing} @click=${() => pick(o.value)}>${o.label}</button>`,
 	)}</span>`;
