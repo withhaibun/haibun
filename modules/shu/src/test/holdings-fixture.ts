@@ -38,7 +38,7 @@ export function holdingsShown(held: Partial<Record<TCategory, THeldIn[]>>, reach
 			return { category, total: domains.reduce((sum, { total }) => sum + total, 0), saturated: domains.some(({ saturated }) => saturated), held: domains };
 		}),
 		ready: { total: 0, saturated: false, steps: [] },
-		reachable: { total: 0, saturated: false, domains: [] },
+		reachable: { total: 0, saturated: false, outcomes: [] },
 		lacking: { total: 0, saturated: false, steps: [] },
 		...reached,
 	});

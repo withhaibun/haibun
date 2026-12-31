@@ -10,9 +10,12 @@ import { AStepper, declareSteps, type IHasCycles, type TFeatureStep } from "@hai
 import { EVERY_ACTION, requestsRead } from "@haibun/core/lib/domains/actions.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { HOLDING, HOLDINGS_IN_ORDER, UNSETTLED, type THolding } from "@haibun/core/lib/domains/holding.js";
-import { DOMAIN_HOLDINGS, LACK, REACHABLE, type THoldings } from "@haibun/core/lib/domains/holdings.js";
+import { DOMAIN_HOLDINGS, LACK, OUTCOME, outcomeAddress, REACHABLE, type THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { SOFTWARE_AGENT_KIND } from "@haibun/core/lib/domains/principal-record.js";
-import { DOMAIN_UNIFICATION, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
+import { DOMAIN_UNIFICATION, recordCriterionAddress, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
+import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
+import { waypointMethod } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
@@ -34,6 +37,7 @@ import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import UrakataStepper from "@haibun/core/steps/urakata-stepper.js";
 import { endedSaid } from "./pipelines/held.js";
 import LogicStepper from "./logic-stepper.js";
@@ -225,7 +229,7 @@ class TownStepper extends AStepper implements IHasCycles {
 	);
 }
 
-const STEPPERS = [Haibun, VariablesStepper, ResourcesStepper, AuthorityStepper, LogicStepper, StalenessStepper, UrakataStepper, TownStepper];
+const STEPPERS = [Haibun, VariablesStepper, ResourcesStepper, AuthorityStepper, LogicStepper, StalenessStepper, UrakataStepper, WayfareStepper, TownStepper];
 /** Runs each line of `before`, then each of `lines`, and returns the products each of those showed. */
 const productsOf = async <T>(before: readonly string[], lines: readonly string[]): Promise<T[]> => {
 	const named = lines.map((line, at) => `given shown${at} as ${line}`);
@@ -261,7 +265,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 	it("reaches over two steps from each category, and labels what it reaches reachable", async () => {
 		const [read] = await shown("show holdings");
 		for (const domain of Object.values(FROM)) {
-			const at = (one: string) => read?.reachable.domains.find((reached) => reached.domain === one);
+			const at = (one: string) => read?.reachable.outcomes.find(({ outcome }) => outcomeAddress(outcome) === one);
 			expect(at(doorOf(domain)), domain).toMatchObject({ label: REACHABLE, round: 1, by: [{ from: [domain], lacks: [] }] });
 			expect(at(roomOf(domain)), domain).toMatchObject({
 				label: REACHABLE,
@@ -270,6 +274,31 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 				path: [{ from: [domain] }, { from: [doorOf(domain)] }],
 			});
 		}
+	});
+
+	it("reaches over two steps from a record that isn't settled, by the domain of its type", async () => {
+		const [read] = await productsOf<THoldings>(["flag 1 errands twice each, the last of them private since"], ["show holdings"]);
+		expect(category(read, UNSETTLED)?.held.map(({ domain }) => domain)).toEqual([FROM.workspace]);
+		const room = read?.reachable.outcomes.find(({ outcome }) => outcomeAddress(outcome) === roomOf(FROM.workspace));
+		expect(room).toMatchObject({ label: REACHABLE, round: 2, path: [{ from: [FROM.workspace] }, { from: [doorOf(FROM.workspace)] }] });
+	});
+
+	it("reaches the criterion of a waypoint as it reaches what a step returns, and lists a call of it among those ready where what it takes is held", async () => {
+		const taking = (domain: string) => `The room is aired by {it: ${domain}}`;
+		const [near, far] = [taking(FROM.credential), `${taking(doorOf(FROM.credential))} once more`];
+		const aired = [near, far].flatMap((outcome) => [wayfareHeading(outcome), 'set aired as "yes"', `waypoint ${outcome} with variable aired is "yes"`]);
+		const [read] = await productsOf<THoldings>([...aired, "Scenario: held", "keep what is held"], ["show holdings"]);
+		const reached = (outcome: string) => read?.reachable.outcomes.find((one) => outcomeAddress(one.outcome) === recordCriterionAddress(waypointTestCase(outcome)));
+		expect(reached(near)).toMatchObject({
+			outcome: { kind: OUTCOME.criterion },
+			label: REACHABLE,
+			round: 1,
+			path: [{ method: waypointMethod(near), from: [FROM.credential], lacks: [] }],
+		});
+		expect(reached(far)).toMatchObject({ label: REACHABLE, round: 2, path: [{ from: [FROM.credential] }, { method: waypointMethod(far), from: [doorOf(FROM.credential)] }] });
+		const ready = read?.ready.steps.map(({ method }) => method);
+		expect(ready).toContain(waypointMethod(near));
+		expect(ready).not.toContain(waypointMethod(far));
 	});
 
 	it("holds an identity, an action and a credential of the caller's own alone, and tells each of two callers that read both its own", async () => {
@@ -286,7 +315,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		const badges = (read: TUnification | undefined) => [...new Set(JSON.stringify(read?.goals).match(/"id":"b\d"/g))];
 		expect([town, guest, stranger].map(badges)).toEqual([['"id":"b1"'], ['"id":"b2"'], []]);
 		const [reached] = await shown(`what "${STRANGER}" holds`);
-		const door = reached?.reachable.domains.find(({ domain }) => domain === doorOf(FROM.credential));
+		const door = reached?.reachable.outcomes.find(({ outcome }) => outcomeAddress(outcome) === doorOf(FROM.credential));
 		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], lacks: [{ kind: LACK.domain, domain: FROM.credential }] })]);
 	});
 
@@ -302,7 +331,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		const [planned] = await productsOf<TUnification>(both, ["show unification"]);
 		expect([...new Set(JSON.stringify(planned?.goals).match(/"id":"b\d"/g))]).toEqual(['"id":"b1"']);
 		const [alone] = await productsOf<THoldings>(["keep two badges that ended"], ["show holdings"]);
-		const door = alone?.reachable.domains.find(({ domain }) => domain === doorOf(FROM.credential));
+		const door = alone?.reachable.outcomes.find(({ outcome }) => outcomeAddress(outcome) === doorOf(FROM.credential));
 		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], lacks: [{ kind: LACK.domain, domain: FROM.credential }] })]);
 	});
 
@@ -325,9 +354,9 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		const [read] = await shown("show holdings");
 		const at = new Map<string, number>([
 			...(read?.categories ?? []).flatMap(({ held }) => held.map(({ domain }): [string, number] => [domain, 0])),
-			...(read?.reachable.domains ?? []).map(({ domain, round }): [string, number] => [domain, round]),
+			...(read?.reachable.outcomes ?? []).map(({ outcome, round }): [string, number] => [outcomeAddress(outcome), round]),
 		]);
-		for (const { round, by } of read?.reachable.domains ?? []) for (const { from } of by) for (const domain of from) expect(at.get(domain), domain).toBeLessThan(round);
+		for (const { round, by } of read?.reachable.outcomes ?? []) for (const { from } of by) for (const domain of from) expect(at.get(domain), domain).toBeLessThan(round);
 	});
 
 	it("holds as unknown a record that one it holds names and it reads none of, with its reason", async () => {
@@ -341,7 +370,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		expect(read?.level).toBe(Access.public);
 		expect(category(read, HOLDING.credential)).toEqual({ category: HOLDING.credential, total: 0, saturated: false, held: [] });
 		expect(recordsOf(own, HOLDING.credential)).toEqual([`${LABEL.badge}:b1`]);
-		const door = read?.reachable.domains.find(({ domain }) => domain === doorOf(FROM.credential));
+		const door = read?.reachable.outcomes.find(({ outcome }) => outcomeAddress(outcome) === doorOf(FROM.credential));
 		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], lacks: [{ kind: LACK.domain, domain: FROM.credential }] })]);
 	});
 
@@ -363,7 +392,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		const [read] = await productsOf<THoldings>(["keep what is held"], ["show holdings"]);
 		const [unification] = await productsOf<TUnification>(["keep what is held"], ["show unification"]);
 		expect(category(read, HOLDING.fact)?.held, "no step returned a pass").not.toContainEqual(expect.objectContaining({ domain: RENEWS.product }));
-		expect(read?.reachable.domains.map(({ domain }) => domain)).toContain(RENEWS.from);
+		expect(read?.reachable.outcomes.map(({ outcome }) => outcomeAddress(outcome))).toContain(RENEWS.from);
 		const resolution = unification?.goals.find(({ domain }) => domain === RENEWS.from)?.resolution;
 		expect(resolution?.plans.map(({ bindings }) => bindings)).toEqual([[{ kind: "record", domain: RENEWS.product, record: { persistedAs: LABEL.pass, id: "p1" } }]]);
 	});
@@ -386,7 +415,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 			[`${LABEL.duty}:d1`, `${LABEL.errand}:e1`],
 			[`${LABEL.duty}:d1`, `${LABEL.errand}:e1`],
 		]);
-		const doorTaken = (read: THoldings | undefined) => read?.reachable.domains.find(({ domain }) => domain === doorOf(FROM.credential))?.by[0]?.from;
+		const doorTaken = (read: THoldings | undefined) => read?.reachable.outcomes.find(({ outcome }) => outcomeAddress(outcome) === doorOf(FROM.credential))?.by[0]?.from;
 		expect([priv, pub].map(doorTaken), "a badge that isn't selected is the caller's to supply").toEqual([[FROM.credential], []]);
 		const actions = (read: THoldings | undefined) => category(read, HOLDING.authority)?.held.flatMap(({ values }) => values ?? []);
 		expect(actions(pub)).toEqual(actions(all));

@@ -1,8 +1,18 @@
 /**
- * What the Unification view's forward direction lists: the steps the page may call now, then in sections each goal that steps lead to from what the page holds, and each that they would lead to with one action the page lacks. An
- * entry is the goal's own (`unification-entries.ts`), with why it is listed here in place of why it holds its verdict, so its row and its column are those of every other entry.
+ * What the Unification view's forward direction lists: the steps the page may call now, then in sections each goal and each criterion of a waypoint that steps lead to from what the page holds, and each that they would lead to with one action the page lacks. An
+ * entry is the goal's or the criterion's own (`unification-entries.ts`), with why it is listed here in place of why it holds its verdict, so its row and its column are those of every other entry.
  */
-import { LACK, type THoldings, type TLack, type TLacking, type TPathStep, type TReachable, type TReady } from "@haibun/core/lib/domains/holdings.js";
+import {
+	LACK,
+	outcomeAddress,
+	type THoldings,
+	type TLack,
+	type TLacking,
+	type TPathStep,
+	type TReachable,
+	type TReachedOutcome,
+	type TReady,
+} from "@haibun/core/lib/domains/holdings.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { PROGRAM_SYMBOL } from "@haibun/core/lib/domains/logic-symbols.js";
@@ -21,8 +31,8 @@ const READY_HOLDS = "The steps this page may call now, those that take what it h
 /** The rule each list is made by, in the notation of its logic. */
 const NOTATION: Record<TForwardSection | typeof READY, string> = {
 	ready: `held ${PROGRAM_SYMBOL.derives} step`,
-	reachable: `held ${PROGRAM_SYMBOL.derives} domain`,
-	lacking: `held, action ${PROGRAM_SYMBOL.derives} domain`,
+	reachable: `held ${PROGRAM_SYMBOL.derives} domain, criterion`,
+	lacking: `held, action ${PROGRAM_SYMBOL.derives} domain, criterion`,
 };
 
 /** Returns the names joined as a sentence lists them. */
@@ -46,12 +56,12 @@ function pathSaid(path: readonly TPathStep[], nameOf: TNameOf): string {
 	return `${path.map(({ stepName }) => stepName).join(", then ")} returns it${takes === "" ? "" : ` ${takes}`}`;
 }
 
-/** Why a domain is reachable: the path of steps that reaches it, with what the steps take and lack, and how many other steps return it as near. */
-export function reachableSaid({ path, by }: Pick<TReachable["domains"][number], "path" | "by">, nameOf: TNameOf): string {
+/** Why an outcome is reachable: the path of steps that reaches it, with what the steps take and lack, and how many other steps return it as near. */
+export function reachableSaid({ path, by }: Pick<TReachable["outcomes"][number], "path" | "by">, nameOf: TNameOf): string {
 	const others = by.length === 1 ? "" : `. ${counted(by.length - 1, "other step")} ${by.length === 2 ? "returns" : "return"} it too`;
 	return `reachable in ${counted(path.length, "step")}: ${pathSaid(path, nameOf)}${others}`;
 }
-/** Why a domain is one action away: the path of steps that would reach it, and the action its last step requires. */
+/** Why an outcome is one action away: the path of steps that would reach it, and the action its last step requires. */
 const lackingSaid = ({ path }: TLacking["steps"][number], nameOf: TNameOf): string =>
 	`${pathSaid(path, nameOf)}, and requires ${listed(lackedOf(path, LACK.action).map(({ action }) => action))}, which this page doesn't hold`;
 
@@ -71,12 +81,15 @@ export function readyStepsOf({ total, steps }: TReady, nameOf: TNameOf): TReadyS
 /** What a section states where the read lists the nearest of what it derived. */
 const cutSaid = (listed: number, total: number, of: string): string => (listed < total ? ` It reads the nearest ${listed} of ${total} ${of}.` : "");
 
-/** Returns the sections of what `holdings` reaches, each of whose entries is `goalOf` its domain: the entry of any goal, since what the page holds and the unification are two reads, and one can
- *  name a goal that the other was read before. `nameOf` names a domain that a step takes, which needn't be a goal. */
-export function forwardSectionsOf({ reachable, lacking }: THoldings, goalOf: (domain: string) => TEntry, nameOf: TNameOf): TSection[] {
-	const at = (key: TForwardSection, domain: string, why: string): TEntry => ({ ...goalOf(domain), section: key, why });
-	const nearest = new Map<string, TLacking["steps"][number]>();
-	for (const step of lacking.steps) for (const domain of step.domains) if (!nearest.has(domain)) nearest.set(domain, step);
+/** Returns the sections of what `holdings` reaches, each of whose entries is `entryOf` its outcome: a goal's entry, also where the unification was read before the goal was declared, or a
+ *  criterion's, or undefined for a criterion the unification was read before, which its next read lists. `nameOf` names a domain that a step takes, which needn't be a goal. */
+export function forwardSectionsOf({ reachable, lacking }: THoldings, entryOf: (outcome: TReachedOutcome) => TEntry | undefined, nameOf: TNameOf): TSection[] {
+	const at = (key: TForwardSection, outcome: TReachedOutcome, why: string): TEntry[] => {
+		const entry = entryOf(outcome);
+		return entry === undefined ? [] : [{ ...entry, section: key, why }];
+	};
+	const nearest = new Map<string, { outcome: TReachedOutcome; step: TLacking["steps"][number] }>();
+	for (const step of lacking.steps) for (const outcome of step.outcomes) if (!nearest.has(outcomeAddress(outcome))) nearest.set(outcomeAddress(outcome), { outcome, step });
 	const section = (key: TForwardSection, listing: readonly TEntry[], cut: string): TSection => ({
 		key,
 		label: UNIFICATION_SECTION[key],
@@ -88,12 +101,12 @@ export function forwardSectionsOf({ reachable, lacking }: THoldings, goalOf: (do
 	return [
 		section(
 			FORWARD.reachable,
-			reachable.domains.map((reached) => at(FORWARD.reachable, reached.domain, reachableSaid(reached, nameOf))),
-			cutSaid(reachable.domains.length, reachable.total, "domains"),
+			reachable.outcomes.flatMap((reached) => at(FORWARD.reachable, reached.outcome, reachableSaid(reached, nameOf))),
+			cutSaid(reachable.outcomes.length, reachable.total, "outcomes"),
 		),
 		section(
 			FORWARD.lacking,
-			[...nearest].map(([domain, step]) => at(FORWARD.lacking, domain, lackingSaid(step, nameOf))),
+			[...nearest.values()].flatMap(({ outcome, step }) => at(FORWARD.lacking, outcome, lackingSaid(step, nameOf))),
 			cutSaid(lacking.steps.length, lacking.total, "steps"),
 		),
 	].filter(({ entries: held }) => held.length > 0);

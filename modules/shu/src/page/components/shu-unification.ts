@@ -131,7 +131,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		if (page === undefined) return [];
 		return forwardSectionsOf(
 			page,
-			(domain) => this.#unification.goalOf(domain),
+			(outcome) => this.#unification.outcomeOf(outcome),
 			(domain) => this.#unification.nameOf(domain),
 		);
 	}

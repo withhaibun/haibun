@@ -8,7 +8,7 @@ import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.j
 import { DomainKeySchema, mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
-import { LACK, REACHABLE, type TLack } from "@haibun/core/lib/domains/holdings.js";
+import { LACK, OUTCOME, outcomeAddress, REACHABLE, type TLack } from "@haibun/core/lib/domains/holdings.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
@@ -78,6 +78,7 @@ const ALL_BUT_REFUND = Object.keys(shop.steps).flatMap((name) => (name === "refu
 
 /** A step of the shop on a path, with the domains it takes from what is held or reached and what it lacks. */
 const called = (stepName: string, taken: string[], lacks: TLack[] = []) => ({ method: `ShopStepper-${stepName}`, stepperName: "ShopStepper", stepName, from: taken, lacks });
+const returned = (domain: string) => ({ kind: OUTCOME.domain, domain: DomainKeySchema.parse(domain) });
 const lacksDomain = (domain: string): TLack => ({ kind: LACK.domain, domain: DomainKeySchema.parse(domain) });
 
 describe("what a caller reaches from the domains it holds", { timeout: 60_000 }, () => {
@@ -88,34 +89,34 @@ describe("what a caller reaches from the domains it holds", { timeout: 60_000 },
 		expect(reachable).toEqual({
 			total: 5,
 			saturated: false,
-			domains: [
-				{ domain: "order", label: REACHABLE, round: 1, by: [order], path: [order] },
-				{ domain: "delivery", label: REACHABLE, round: 1, by: [ship], path: [ship] },
-				{ domain: "receipt", label: REACHABLE, round: 2, by: [pay], path: [order, pay] },
-				{ domain: "refund", label: REACHABLE, round: 3, by: [refund], path: [order, pay, refund] },
-				{ domain: "audit", label: REACHABLE, round: 4, by: [audit], path: [order, pay, refund, audit] },
-			].sort((one, other) => one.round - other.round || one.domain.localeCompare(other.domain)),
+			outcomes: [
+				{ outcome: returned("order"), label: REACHABLE, round: 1, by: [order], path: [order] },
+				{ outcome: returned("delivery"), label: REACHABLE, round: 1, by: [ship], path: [ship] },
+				{ outcome: returned("receipt"), label: REACHABLE, round: 2, by: [pay], path: [order, pay] },
+				{ outcome: returned("refund"), label: REACHABLE, round: 3, by: [refund], path: [order, pay, refund] },
+				{ outcome: returned("audit"), label: REACHABLE, round: 4, by: [audit], path: [order, pay, refund, audit] },
+			].sort((one, other) => one.round - other.round || one.outcome.domain.localeCompare(other.outcome.domain)),
 		});
 	});
 
 	it("takes a composite's fields from what is held where each required one is", async () => {
 		const { reachable } = await reachedFrom(reasoner(), from(shop, ["order"]));
-		expect(reachable.domains.find(({ domain }) => domain === "delivery")?.by).toEqual([expect.objectContaining({ from: ["order"], lacks: [] })]);
+		expect(reachable.outcomes.find(({ outcome }) => outcomeAddress(outcome) === "delivery")?.by).toEqual([expect.objectContaining({ from: ["order"], lacks: [] })]);
 	});
 
 	it("ends on a cycle of contracts, which reaches neither of its domains", async () => {
 		const { reachable } = await reachedFrom(reasoner(), from(shop, ["cart"]));
-		expect(reachable.domains.map(({ domain }) => domain)).not.toContain("loop-a");
+		expect(reachable.outcomes.map(({ outcome }) => outcomeAddress(outcome))).not.toContain("loop-a");
 	});
 
 	it("states a step that leads on but for one action, and doesn't follow what it returns", async () => {
 		const { reachable, lacking } = await reachedFrom(reasoner(), from(shop, ["cart"], ALL_BUT_REFUND));
-		expect(reachable.domains.map(({ domain }) => domain)).toEqual(expect.not.arrayContaining(["refund", "audit"]));
+		expect(reachable.outcomes.map(({ outcome }) => outcomeAddress(outcome))).toEqual(expect.not.arrayContaining(["refund", "audit"]));
 		const refund = called("refund", ["receipt"], [{ kind: LACK.action, action: ActionSchema.parse("ShopStepper:refund") }]);
 		expect(lacking).toEqual({
 			total: 1,
 			saturated: false,
-			steps: [{ ...refund, round: 3, domains: ["refund"], path: [called("order", ["cart"]), called("pay", ["order"], [lacksDomain("card")]), refund] }],
+			steps: [{ ...refund, round: 3, outcomes: [returned("refund")], path: [called("order", ["cart"]), called("pay", ["order"], [lacksDomain("card")]), refund] }],
 		});
 	});
 
@@ -131,12 +132,12 @@ describe("what a caller reaches from the domains it holds", { timeout: 60_000 },
 	it("follows a row of steps to its end, however long it is", async () => {
 		const { reachable } = await reachedFrom(reasoner(), from(new LongStepper(), [LONG[0] as string]));
 		expect(reachable).toMatchObject({ total: LONG.length - 1, saturated: false });
-		expect(reachable.domains.at(-1)).toMatchObject({ domain: LONG.at(-1), round: LONG.length - 1 });
+		expect(reachable.outcomes.at(-1)).toMatchObject({ outcome: { domain: LONG.at(-1) }, round: LONG.length - 1 });
 	});
 
 	it("lists the nearest domains, and counts each it reached", async () => {
 		const { reachable } = await reachedFrom(reasoner(), from(new WideStepper(), ["cart"]));
-		expect([reachable.total, reachable.saturated, reachable.domains.length]).toEqual([WIDE.length, false, MOST_REACHED]);
+		expect([reachable.total, reachable.saturated, reachable.outcomes.length]).toEqual([WIDE.length, false, MOST_REACHED]);
 	});
 
 	it("takes no longer by much for its rounds, since a round reads the domains of the one before it and not every fact again", async () => {
@@ -159,6 +160,6 @@ describe("what a caller reaches from the domains it holds", { timeout: 60_000 },
 		const goals = Object.keys(domains);
 		const proofs = await goalProofs(reasoner(), goalFactsOf(stepSignatures([shop]), domains, EVERY_STEP, ["cart"], goals));
 		const planned = proofs.filter(({ held, plans }) => !held && plans.length > 0).map(({ goal }) => goal);
-		expect(reachable.domains.map(({ domain }) => domain).sort()).toEqual(planned.sort());
+		expect(reachable.outcomes.map(({ outcome }) => outcomeAddress(outcome)).sort()).toEqual(planned.sort());
 	});
 });

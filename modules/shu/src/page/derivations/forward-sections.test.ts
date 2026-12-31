@@ -1,6 +1,6 @@
 /** The forward direction's sections: why a domain is listed in one, in a sentence, and what a section states where the read lists the nearest alone. */
 import { describe, expect, it } from "vitest";
-import { LACK, LackingSchema, REACHABLE, ReachableSchema } from "@haibun/core/lib/domains/holdings.js";
+import { LACK, LackingSchema, OUTCOME, outcomeAddress, REACHABLE, ReachableSchema, type TReachedOutcome } from "@haibun/core/lib/domains/holdings.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -17,21 +17,29 @@ const step = (stepName: string, from: string[] = [], supplies: string[] = []) =>
 	from,
 	lacks: supplies.map((domain) => ({ kind: LACK.domain, domain })),
 });
+const outcomeOf = (domain: string) => ({ kind: OUTCOME.domain, domain });
 const reachable = (total: number, domains: { domain: string; round: number; by: ReturnType<typeof step>[]; path?: ReturnType<typeof step>[] }[]) =>
-	ReachableSchema.parse({ total, saturated: false, domains: domains.map((reached) => ({ path: reached.by.slice(0, 1), ...reached, label: REACHABLE })) });
+	ReachableSchema.parse({
+		total,
+		saturated: false,
+		outcomes: domains.map(({ domain, ...reached }) => ({ outcome: outcomeOf(domain), path: reached.by.slice(0, 1), ...reached, label: REACHABLE })),
+	});
 const lacking = (steps: { stepName: string; requires: string; domains: string[] }[], total = steps.length) =>
 	LackingSchema.parse({
 		total,
 		saturated: false,
 		steps: steps.map(({ stepName, requires, domains }) => {
 			const last = { ...step(stepName), lacks: [{ kind: LACK.action, action: requires }] };
-			return { ...last, round: 1, domains, path: [last] };
+			return { ...last, round: 1, outcomes: domains.map(outcomeOf), path: [last] };
 		}),
 	});
 const asDomain = (domain: string): string => domain;
 const sources: TEntrySources = { typeOf: asDomain, declaredOf: () => undefined, steps: [] };
 const entries = entriesOf(UnificationSchema.parse(offeredSteps("1790000000000-1", { goals: ["report", "letter", "stamp"].map(unknownGoal) })), sources);
-const goalOf = (domain: string) => entries.find(({ address }) => address === domain) ?? goalDeclared(domain, entries, sources);
+const entryOf = (outcome: TReachedOutcome) => {
+	const listed = entries.find(({ address }) => address === outcomeAddress(outcome));
+	return listed ?? (outcome.kind === OUTCOME.domain ? goalDeclared(outcome.domain, entries, sources) : undefined);
+};
 
 describe("why a domain is reachable", () => {
 	it.each([
@@ -49,14 +57,14 @@ describe("why a domain is reachable", () => {
 		["one other step that returns it", { round: 1, by: [step("write"), step("print")] }, "reachable in 1 step: write returns it. 1 other step returns it too"],
 		["the count of the other steps", { round: 1, by: [step("write"), step("print"), step("copy")] }, "reachable in 1 step: write returns it. 2 other steps return it too"],
 	])("states %s", (_what, stated, said) => {
-		expect(reachableSaid(itemAt(reachable(1, [{ domain: "report", ...stated }]).domains, 0), asDomain)).toBe(said);
+		expect(reachableSaid(itemAt(reachable(1, [{ domain: "report", ...stated }]).outcomes, 0), asDomain)).toBe(said);
 	});
 });
 
 describe("the sections of the forward direction", () => {
 	it("hold each goal's own entry, with why it is listed in place of why it holds its verdict", () => {
 		const held = holdingsShown({}, { reachable: reachable(1, [{ domain: "report", round: 1, by: [step("write")] }]) });
-		const [section, ...others] = forwardSectionsOf(held, goalOf, asDomain);
+		const [section, ...others] = forwardSectionsOf(held, entryOf, asDomain);
 		expect(others, "a direction that finds nothing one action away has no section for it").toEqual([]);
 		const own = entries.find(({ address }) => address === "report");
 		expect(section?.entries).toEqual([{ ...own, section: FORWARD.reachable, why: "reachable in 1 step: write returns it" }]);
@@ -72,19 +80,26 @@ describe("the sections of the forward direction", () => {
 				]),
 			},
 		);
-		expect(forwardSectionsOf(held, goalOf, asDomain).map(({ key, entries: listed }) => [key, listed.map(({ why }) => why)])).toEqual([
+		expect(forwardSectionsOf(held, entryOf, asDomain).map(({ key, entries: listed }) => [key, listed.map(({ why }) => why)])).toEqual([
 			[FORWARD.lacking, ["sign returns it, and requires Acts:sign, which this page doesn't hold", "seal returns it, and requires Acts:seal, which this page doesn't hold"]],
 		]);
 	});
 
 	it("state how many more there are where the read lists the nearest alone", () => {
 		const held = holdingsShown({}, { reachable: reachable(240, [{ domain: "report", round: 1, by: [step("write")] }]) });
-		expect(forwardSectionsOf(held, goalOf, asDomain)[0]?.holds).toContain("It reads the nearest 1 of 240 domains.");
+		expect(forwardSectionsOf(held, entryOf, asDomain)[0]?.holds).toContain("It reads the nearest 1 of 240 outcomes.");
 	});
 
 	it("list a goal that the unification was last read before, by what its declaration states", () => {
 		const held = holdingsShown({}, { reachable: reachable(1, [{ domain: "later", round: 1, by: [step("write")] }]) });
-		const listed = forwardSectionsOf(held, goalOf, asDomain)[0]?.entries;
+		const listed = forwardSectionsOf(held, entryOf, asDomain)[0]?.entries;
 		expect(listed).toEqual([expect.objectContaining({ address: "later", name: "later", state: VERDICT.unknown, why: "reachable in 1 step: write returns it" })]);
+	});
+
+	it("list the criterion of a waypoint by its own entry, and leave out one the unification was last read before", () => {
+		const [entry] = entries;
+		const reached = (criterion: string) => ({ outcome: { kind: OUTCOME.criterion, criterion }, label: REACHABLE, round: 1, by: [step("air")], path: [step("air")] });
+		const held = holdingsShown({}, { reachable: ReachableSchema.parse({ total: 2, saturated: false, outcomes: [reached(String(entry?.address)), reached("TestCase:later")] }) });
+		expect(forwardSectionsOf(held, entryOf, asDomain)[0]?.entries).toEqual([{ ...entry, section: FORWARD.reachable, why: "reachable in 1 step: air returns it" }]);
 	});
 });

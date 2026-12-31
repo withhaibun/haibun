@@ -4,6 +4,7 @@
  * writes its read level allows, so a page that reads public records alone follows those, whichever step writes them.
  */
 import type { ReactiveControllerHost } from "lit";
+import { OUTCOME, outcomeAddress, type TReachedOutcome } from "@haibun/core/lib/domains/holdings.js";
 import type { TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -98,10 +99,10 @@ export class UnificationController extends LoadController<TUnification> {
 		return this.#derive().sections;
 	}
 
-	/** The entry of the goal `domain`, as the unification states it, or as its declaration does where the unification was read before it was declared. */
-	goalOf(domain: string): TEntry {
+	/** The entry of an outcome that steps lead to, as the unification states it. A goal it was read before is stated by its declaration, and a criterion it was read before has no entry. */
+	outcomeOf(outcome: TReachedOutcome): TEntry | undefined {
 		const { entries, byAddress } = this.#derive();
-		return byAddress.get(domain) ?? goalDeclared(domain, entries, this.#sources());
+		return byAddress.get(outcomeAddress(outcome)) ?? (outcome.kind === OUTCOME.domain ? goalDeclared(outcome.domain, entries, this.#sources()) : undefined);
 	}
 
 	/** The name of a domain: its entry's where the unification lists it as a goal, else the type it persists as. */
