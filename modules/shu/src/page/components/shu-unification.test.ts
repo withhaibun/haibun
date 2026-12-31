@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { CRITERION_CLASS, DOMAIN_UNIFICATION, FACET_HOLDS, GOAL_HOLDS, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
-import { LACK, LackingSchema, REACHABLE, ReachableSchema, type THoldings } from "@haibun/core/lib/domains/holdings.js";
+import { LACK, LackingSchema, REACHABLE, ReachableSchema, ReadySchema, type THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { BUILT_IN_SCENE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
@@ -26,6 +26,7 @@ import { dispatchMarkers, offeredSteps, unknownGoal, type TOffered } from "../..
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { hashWithColumns } from "../derivations/address.js";
 import { FORWARD } from "../derivations/unification-entries.js";
+import { READY } from "../derivations/forward-sections.js";
 import { graphRoute } from "../derivations/graph-shown.js";
 import { entryHref } from "../derivations/project-domain-chain.js";
 import { CHAINING, CHAINING_PARAM } from "../domains/route.js";
@@ -327,6 +328,22 @@ describe("shu-unification", () => {
 			directionOf(panel, CHAINING.backward)?.click();
 			await vi.waitFor(() => expect(sectionOf(panel, "goal")).not.toBeNull());
 			expect(reads()).toBe(1);
+		});
+
+		it("lists the steps the page may call now before what they lead to, each a link to the step with what it takes and what a reader supplies", async () => {
+			const supplied = { ...made("letter", "held"), lacks: [{ kind: LACK.domain, domain: "address" }] };
+			const taking = holdingsShown({}, { ready: ReadySchema.parse({ total: 3, saturated: false, steps: [made("near", "held"), supplied, { ...GRANT, from: [], lacks: [] }] }) });
+			arriveAt(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }));
+			const { panel } = await forwardPanel(taking);
+			await vi.waitFor(() => expect(headOf(sectionOf(panel, READY))).toBe("Ready to call held ⊢ step (3)"));
+			const steps = [...(sectionOf(panel, READY)?.querySelectorAll("li") ?? [])];
+			const said = (step: HTMLElement) => [step.querySelector("shu-ref")?.getAttribute("text"), step.querySelector(".takes")?.textContent.trim()];
+			expect(steps.map(said)).toEqual([
+				["Acts-makenear", "from held"],
+				["Acts-makeletter", "from held, once you supply address"],
+				["Acts-grant", undefined],
+			]);
+			expect(panel.shadowRoot?.textContent, "a page whose steps lead nowhere further says so beneath them").toContain(NOTHING_REACHED);
 		});
 
 		it("opens in the direction the page's address states, and says so where no step leads on", async () => {

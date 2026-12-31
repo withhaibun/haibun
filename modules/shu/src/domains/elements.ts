@@ -21,7 +21,7 @@ export const STEP_DOMAINS_SAID = "step domains";
 export const DECLARATION_SAID = "declaration";
 
 /** The label of each section of the Unification view: each facet of its criteria, then the goals of the logic program, then those of its forward direction. */
-export const UNIFICATION_SECTION: Record<TCriterionFacet | "goal" | "reachable" | "lacking", string> = {
+export const UNIFICATION_SECTION: Record<TCriterionFacet | "goal" | "ready" | "reachable" | "lacking", string> = {
 	[CRITERION_CLASS.requirement]: "Requirements",
 	[TEST_CASE_KIND.waypoint]: "Waypoints",
 	[TEST_CASE_KIND.watchedStatement]: "Watched statements",
@@ -30,6 +30,7 @@ export const UNIFICATION_SECTION: Record<TCriterionFacet | "goal" | "reachable" 
 	[TEST_CASE_KIND.quorum]: "Quorums",
 	[TEST_CASE_KIND.check]: "Checks",
 	goal: "Goals",
+	ready: "Ready to call",
 	reachable: "Reachable",
 	lacking: "One action away",
 };

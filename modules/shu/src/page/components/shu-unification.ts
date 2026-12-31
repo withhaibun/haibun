@@ -4,8 +4,8 @@
  * and why it holds its verdict. The column states what the entry states and relates to, and how to reach it. An entry that stands in a group, as a
  * requirement in the one it is part of or a feature in the config that runs it, is listed beneath that group.
  *
- * The view reasons in one of two directions, which the page's address states. Backward, it lists each criterion and goal. Forward, it lists the goals that steps reach from
- * what the page holds, and those they would reach with one action it lacks. Both list the same entries in the same rows, and a row opens the same column.
+ * The view reasons in one of two directions, which the page's address states. Backward, it lists each criterion and goal. Forward, it lists the steps the page may call now, the goals
+ * that steps reach from what the page holds, and those they would reach with one action it lacks. Both list the same entries in the same rows, and a row opens the same column.
  *
  * The view shows its entries in the graph's proof scene, and links each other built-in scene that draws their types where more than one does.
  */
@@ -23,7 +23,7 @@ import { HoldingsController } from "../controllers/holdings-controller.js";
 import { HISTORY, navigate, route, routeCell } from "../controllers/route-controller.js";
 import { SignalController } from "../controllers/signal-controller.js";
 import { openPlan, UnificationController } from "../controllers/unification-controller.js";
-import { forwardSectionsOf } from "../derivations/forward-sections.js";
+import { forwardSectionsOf, READY, readyStepsOf, type TReadySteps } from "../derivations/forward-sections.js";
 import { entryHref } from "../derivations/project-domain-chain.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import { stateTally, type TEntry, type TSection } from "../derivations/unification-entries.js";
@@ -94,7 +94,8 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		${unsafeCSS(STATED_ENTRY_CSS)}
 		.holds { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); margin: var(--shu-space-1) 0 var(--shu-space-2); }
 		.entries { display: flex; flex-direction: column; gap: var(--shu-space-1); }
-		.notation { color: var(--shu-fg-muted); }
+		.ready { margin: 0; padding: 0; list-style: none; }
+		.takes, .notation { color: var(--shu-fg-muted); }
 		${unsafeCSS(SHU_ROW_LINE_CSS)}
 		.group { margin-left: var(--shu-space-3); padding-left: var(--shu-space-3); border-left: var(--shu-border-w) solid var(--shu-border); }
 		.group > .shu-disclosure { margin-block: var(--shu-space-1); }
@@ -189,8 +190,11 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				u === undefined
 					? nothing
 					: this.#forward
-						? loadTpl(this.#holdings, html`Reading what this page holds`, () =>
-								this.#sectionsTpl(emptyState({ message: NOTHING_REACHED, next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` })),
+						? loadTpl(
+								this.#holdings,
+								html`Reading what this page holds`,
+								({ ready }) =>
+									html`${this.#readyTpl(readyStepsOf(ready, (domain) => this.#unification.nameOf(domain)))}${this.#sectionsTpl(emptyState({ message: NOTHING_REACHED, next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` }))}`,
 							)
 						: html`${layoutLinksTpl(this.#criteriaTypes(), 2)}${this.#sectionsTpl(
 								emptyState({
@@ -246,13 +250,32 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		);
 	}
 
+	/** The steps the page may call now, each a link to the step with what it takes. */
+	#readyTpl(ready: TReadySteps | undefined): TemplateResult | typeof nothing {
+		if (ready === undefined) return nothing;
+		const { label, notation, holds, total, steps } = ready;
+		const stepTpl = ({ method, takes }: TReadySteps["steps"][number]): TemplateResult =>
+			html`<li>${stepRef(method, undefined, pageConcern("unification-ready", method))}${takes === "" ? nothing : html` <span class="takes">${takes}</span>`}</li>`;
+		return this.#disclosedTpl(
+			READY,
+			html`${label} <span class="notation">${notation}</span>`,
+			{ count: total },
+			pageConcern("unification-section", READY),
+			() => html`<div class="holds">${holds}</div><ul class="ready">${steps.map(stepTpl)}</ul>`,
+		);
+	}
+
 	/** A section or a group of `entries`, with their count and the tally of their states. */
 	#listTpl(key: string, name: TemplateResult | string, entries: readonly TEntry[], concern: TPageConcern, body: () => TemplateResult): TemplateResult {
+		return this.#disclosedTpl(key, name, { count: entries.length, tally: stateTally(entries.map(({ state }) => state)) }, concern, body);
+	}
+
+	/** A list the view opens where it is short, and else where a reader opens it. */
+	#disclosedTpl(key: string, name: TemplateResult | string, stated: { count: number; tally?: string }, concern: TPageConcern, body: () => TemplateResult): TemplateResult {
 		const { opened, closed } = this.state;
-		const open = opened.includes(key) || (!closed.includes(key) && entries.length <= LIST_OPEN_AT);
+		const open = opened.includes(key) || (!closed.includes(key) && stated.count <= LIST_OPEN_AT);
 		return disclosure(name, open ? body() : html``, open, {
-			count: entries.length,
-			tally: stateTally(entries.map(({ state }) => state)),
+			...stated,
 			concern,
 			onToggle: (opens) => this.setState({ opened: listWith(opened, key, opens), closed: listWith(closed, key, !opens) }),
 		});

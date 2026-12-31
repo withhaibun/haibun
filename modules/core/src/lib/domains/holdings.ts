@@ -34,7 +34,7 @@ export type TPathStep = z.infer<typeof PathStepSchema>;
 /** The steps of a path, each after those whose products it takes, the last the one that returns the outcome. */
 const path = z.array(PathStepSchema).nonempty();
 /** The steps the caller may call now, since each domain they take is held or is theirs to supply. Those that take a domain held are listed first. */
-const ReadySchema = z.strictObject({ ...CountedFields, steps: z.array(PathStepSchema) });
+export const ReadySchema = z.strictObject({ ...CountedFields, steps: z.array(PathStepSchema) });
 /** A domain that steps lead to from what is held, at the first round of steps that reaches it, with each step that returns it there, and the path to the first of them. */
 const ReachedDomainSchema = z.strictObject({
 	domain: DomainKeySchema,
@@ -45,6 +45,7 @@ const ReachedDomainSchema = z.strictObject({
 });
 /** The domains reached, the nearest first. The count is of every domain reached, also where the read lists only the nearest. */
 export const ReachableSchema = z.strictObject({ ...CountedFields, domains: z.array(ReachedDomainSchema) });
+export type TReady = z.infer<typeof ReadySchema>;
 export type TReachable = z.infer<typeof ReachableSchema>;
 /** A step that leads on to a domain nothing else reaches, but for the one action among what it lacks, at the round where what it takes is ready, and the path that ends with it. */
 const LackingStepSchema = PathStepSchema.extend({ path, round: z.number().int().positive(), domains: z.array(DomainKeySchema).nonempty() });

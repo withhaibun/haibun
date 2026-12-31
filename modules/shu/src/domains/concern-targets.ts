@@ -487,8 +487,11 @@ export const {
 	"graph-source-reason": plain("The reason for the axioms pane's verdict"),
 	"entity-plan": plain("The action of a record's pane that opens the paths to the record: to its criterion, or to the goal of its type"),
 	"unification-chaining": plain("The choice of the direction the Unification view reasons in: backward from its criteria and goals, or forward from what the page holds"),
-	"unification-section": keyed("A section of the Unification view: a requirement's class, a test case's kind, the goals, or what the page reaches, by its key"),
+	"unification-section": keyed(
+		"A section of the Unification view: a requirement's class, a test case's kind, the goals, the steps the page may call now, or what the page reaches, by its key",
+	),
 	"unification-group": keyed("The entries that stand in one group, by the address of the entry they are part of, or by the config that runs them"),
+	"unification-ready": keyed("A step the page may call now, in the Unification view's forward direction, by its method"),
 	"unification-entry": keyed("An entry of the Unification view, by its address: a criterion's address or a goal's domain"),
 	"unification-entry-state": keyed("The badge of an entry's verdict, which opens its derivation, by the entry's address"),
 	"unification-entry-link": keyed("An entry's name, which opens the entry's column, by the entry's address"),
