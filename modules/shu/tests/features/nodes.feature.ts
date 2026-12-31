@@ -12,7 +12,7 @@ import { WAYPOINT_ENSURE_METHOD as ENSURE } from "@haibun/core/lib/steps/domains
 import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { CALL_OUTCOME, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, STEP_DOMAINS_SAID } from "@haibun/shu/domains/elements.js";
 import { GRAPH_EXPANSION_BLIP } from "@haibun/shu/domains/graph-blips.js";
-import { VIEW } from "@haibun/shu/page/graph/domains/views.js";
+import { FORM_CONTROLS, FORM_PARTS, VIEW_FORMS } from "@haibun/shu/page/graph/domains/views.js";
 import { hashWithColumns } from "@haibun/shu/page/derivations/address.js";
 import { columnEntryOf } from "@haibun/shu/page/derivations/pane-kinds.js";
 import { criterionNodeId } from "@haibun/shu/page/derivations/project-criterion-path.js";
@@ -52,7 +52,7 @@ const opensRow = (plan: string): TKirejiStep[] => [
 	click({ target: T["unification-entry-link"](plan) }),
 	views.columnIsActive(quotedTerm(pathColumn(plan))),
 	views.openGraphSettings(T.pane(pathColumn(plan)), SETTINGS_GROUP.layout),
-	views.controlShows(T.pane(pathColumn(plan)), T["polymorphic-view-type"], quotedTerm(VIEW.lr)),
+	...FORM_PARTS.map((part) => views.controlShows(T.pane(pathColumn(plan)), T[FORM_CONTROLS[part].target], quotedTerm(String(VIEW_FORMS.lr[part])))),
 	views.closeGraphSettings(T.pane(pathColumn(plan)), SETTINGS_GROUP.layout),
 ];
 /** Fills the pane `plan` with its graph and returns the graph to its part, and states that each node stayed at its pixel both ways. */
