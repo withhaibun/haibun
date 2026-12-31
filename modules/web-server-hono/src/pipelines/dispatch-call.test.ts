@@ -3,7 +3,7 @@ import { AStepper, READING } from "@haibun/core/lib/astepper.js";
 import { OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
-import { ActionSchema, derivedUndeclaredLevelRefusal, EVERY_ACTION, NamedActionSchema, readAction, withheldAt } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, EVERY_ACTION, NamedActionSchema, readAction, withheldAt } from "@haibun/core/lib/domains/actions.js";
 import { aTurn, getDefaultWorld, warmPipeline } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { StepRegistry } from "@haibun/core/lib/step-registry.js";
@@ -17,6 +17,12 @@ import { callLevelOf, callWriteLevel, requestCallIn, runInCall, type TEnvelopeLe
 import type { TCallTurn, TTurn } from "@haibun/core/lib/domains/turn.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { boundaryCaller, NOT_RUN, returnedCall, thrownRefusal, type TCaller } from "./dispatch-call.js";
+import * as z from "zod";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
+import { quotedReason } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { lacksActionCallRefused, PROVE_KEY, RefusedCall, type TRpcRequest } from "@haibun/core/lib/rpc-wire.js";
 import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
@@ -62,6 +68,38 @@ class RelayStepper extends AStepper {
 
 /** What a step that acts returns without a stated level, so its value is one at private. */
 const UNSTATED = { said: "a value nobody stated a level for" };
+
+/** A type whose records are public, and the record of it that a step which acts returns. */
+const LEAFLET = "leaflet";
+const LEAFLET_READ = { id: "a", accessLevel: Access.public };
+const leaflet = declareDomain({
+	selectors: [LEAFLET],
+	schema: z.object({ id: z.string(), accessLevel: z.literal(Access.public) }),
+	description: "A leaflet",
+	topology: {
+		persistedAs: LEAFLET,
+		identity: MADE_HERE,
+		id: "id",
+		noun: { one: "leaflet", many: "leaflets" },
+		accessLevel: Access.public,
+		properties: { id: LinkRelations.IDENTIFIER.rel, accessLevel: LinkRelations.ACCESS_LEVEL.rel },
+	},
+});
+
+/** A step that acts and returns a public record. */
+class LeafletStepper extends AStepper {
+	description = "A step whose value states its own level.";
+	cycles = { getConcerns: () => ({ domains: [leaflet] }) };
+	steps = declareSteps({
+		returnsLeaflet: {
+			description: TEST_STEP,
+			gwta: "return a public record",
+			capability: RELAY,
+			contract: { products: LEAFLET, actionType: OUTSIDE_ACTION.control },
+			action: () => actionOKWithProducts(LEAFLET_READ),
+		},
+	});
+}
 
 /** The levels of a type that declares more than one. */
 const PUBLISHED = { type: "Published", levels: [Access.opened, Access.public] };
@@ -191,25 +229,41 @@ describe("the key a refused call's caller requests an action from", () => {
 });
 
 describe("what a call is returned as it leaves dispatch", () => {
-	const returnedTo = async (held: string[], answered: boolean) => {
+	const [UNSTATED_STEP, LEAFLET_STEP] = ["RelayStepper-returnsUnstated", "LeafletStepper-returnsLeaflet"] as const;
+	const returnedTo = async (held: string[], method: typeof UNSTATED_STEP | typeof LEAFLET_STEP, answered = false) => {
 		const world = getDefaultWorld();
 		world.runtime.backgrounds = [];
-		const stepper = new RelayStepper();
-		await stepper.setWorld(world, [stepper]);
-		const within = { registry: new StepRegistry([stepper], world), world, steppers: [stepper] };
-		return await returnedCall(within, callerOf([RELAY], held), { method: "RelayStepper-returnsUnstated", params: {}, asks: undefined, under: undefined, answered }, {});
+		world.domains = { ...world.domains, ...mapDefinitionsToDomains([leaflet], resolveOrigin) };
+		const steppers = [new RelayStepper(), new LeafletStepper()];
+		for (const stepper of steppers) await stepper.setWorld(world, steppers);
+		const within = { registry: new StepRegistry(steppers, world), world, steppers };
+		const returned = await returnedCall(within, callerOf([RELAY], held), { method, params: {}, asks: undefined, under: undefined, answered }, {});
+		const record = "refused" in returned ? returned.refused.step : formatRecordName({ actuality: actualityFeatureOf(world.tag), path: returned.featureStep.seqPath });
+		return { returned, recordedAt: await world.shared.getStore().get(String(record), LinkRelations.ACCESS_LEVEL.rel, SEQ_PATH_LABEL) };
 	};
+	/** The reads of a caller that isn't returned a private value beside its action: public records, or none. */
+	const NARROWER = [[readAction(Access.opened)], [readAction(Access.public)], []];
 
 	it.each([false, true])(
-		"is the step's products for a caller that reads their level, and the refusal of the read it lacks for one that doesn't, where it reads what the step changed: %s",
+		"is the step's products for a caller that reads their level, and the refusal of the read it lacks for one that reads less or holds no read, where it reads what the step changed: %s",
 		async (answered) => {
-			expect(await returnedTo([RELAY, readAction(Access.private)], answered)).toMatchObject({ products: UNSTATED });
-			const narrower = await returnedTo([RELAY, readAction(Access.opened)], answered);
+			expect((await returnedTo([RELAY, readAction(Access.private)], UNSTATED_STEP, answered)).returned).toMatchObject({ products: UNSTATED });
 			const { refused, remedy } = withheldAt(Access.private);
-			expect(narrower).toMatchObject({ refused: { refused, remedy, verdict: VERDICT.proved } });
-			expect(JSON.stringify(narrower)).not.toContain(UNSTATED.said);
+			for (const reads of NARROWER) {
+				const { returned } = await returnedTo([RELAY, ...reads], UNSTATED_STEP, answered);
+				expect(returned, reads.join()).toMatchObject({ refused: { refused, remedy, verdict: VERDICT.proved } });
+				expect(JSON.stringify(returned)).not.toContain(UNSTATED.said);
+			}
 		},
 	);
+
+	it("is a public value for each caller, whichever read it holds", async () => {
+		for (const reads of NARROWER) expect((await returnedTo([RELAY, ...reads], LEAFLET_STEP)).returned, reads.join()).toMatchObject({ products: LEAFLET_READ });
+	});
+
+	it("leaves the step of a caller without a read recorded at private", async () => {
+		for (const method of [UNSTATED_STEP, LEAFLET_STEP] as const) expect((await returnedTo([RELAY], method)).recordedAt, method).toBe(Access.private);
+	});
 });
 
 describe("a call that doesn't prove a key", () => {
@@ -250,11 +304,9 @@ describe("a call's write level", () => {
 		expect(noted).toEqual([Access.opened, undefined, undefined]);
 	});
 
-	it("is refused where a caller without a read derives a record from arguments more private than its type, unless its envelope states a level", async () => {
+	it("is refused where a caller without a read derives a record from arguments more private than its type, with a reason that states the arguments' level alone, unless its envelope states a level", async () => {
 		const writesOnly = callerOf([RELAY], [RELAY]);
-		await expect(notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.private }])).rejects.toThrow(
-			derivedUndeclaredLevelRefusal(PUBLISHED.type, Access.private, PUBLISHED.levels),
-		);
+		await expect(notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.private }])).rejects.toThrow(quotedReason(Access.private));
 		expect(await notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.private, writingAt: Access.public }, {}])).toEqual([Access.public, Access.opened]);
 	});
 

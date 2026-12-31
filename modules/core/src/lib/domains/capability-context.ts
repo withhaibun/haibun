@@ -214,6 +214,13 @@ export const callLevelOf = (declared: TTypeLevels): AccessLevel => writtenAt(cal
 /** Returns the level of a record of `declared`'s type that states the level the call in progress reads at, as a step's record and a standing query do, whatever level its arguments were read at. */
 export const callReadLevelOf = (declared: TTypeLevels): AccessLevel => writtenAt(undefined, declared, { ...writeBound(), argumentsAt: undefined });
 
+/** Returns the level up to which the call in force, which reads at `reads`, is returned a value: `reads`, or public where its caller doesn't hold a read action. */
+// X-DECISION: such a caller's step is recorded at private, since nothing states who else may read it, and that level isn't one the caller reads. It is returned public values, and those whose action it holds.
+export function returnedLevel<L extends AccessLevel>(reads: L): L | typeof Access.public {
+	const scope = inCall()?.readScope;
+	return scope !== undefined && "refusal" in scope ? Access.public : reads;
+}
+
 /** The named store targeted by `at store {store}, {statement}`, or undefined when using the default store. */
 export const callStoreName = (): string | undefined => inCall()?.storeName;
 

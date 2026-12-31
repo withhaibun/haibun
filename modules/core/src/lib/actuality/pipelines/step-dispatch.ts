@@ -31,6 +31,7 @@ import {
 	readingAsStated,
 	recordingTheCall,
 	runAsTaken,
+	returnedLevel,
 	runInCall,
 	runWritingAt,
 	type TCallContext,
@@ -69,7 +70,7 @@ import {
 import { stepEndEvent, stepStartEvent } from "../derivations/lifecycle-events.js";
 import { statedSecrets } from "../../steps/derivations/stated-secrets.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
-import { moveActuality, recordedAs, recordLevel } from "./move-actuality.js";
+import { moveActuality, recordedAs, recordLevel, valueLevels } from "./move-actuality.js";
 import { contractProducts, stepWrites } from "../../steps/domains/contract.js";
 
 /** Where a step is proved and its calls dispatched: actuality's registry, its world and its steppers. The record of the call
@@ -162,15 +163,21 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 
 /** Returns the levels of the values `featureStep` reads. `level` is the one its record and its events state: the level its call reads at, or, where that is more private, the level of the values the statement
  *  above it binds, of those its terms name, which it reads as its author does, and of those another instance sent with its call. `readAt` is that level where it reads any of the last two, and what it writes
- *  and states no level for is read by no more readers. `node` states whether the step proves its statements as steps of their own. */
+ *  and states no level for is read by no more readers. `quotedAt` is the level of those of the values that its result may quote. `node` states whether the step proves its statements as steps of their own. */
 // C-DECISION: a step that names such a value is recorded at the value's level whether or not its result quotes the value, since its start is written before it reads one and a result can quote any argument.
-async function levelOfValues(world: TWorld, featureStep: TFeatureStep, node: boolean): Promise<{ level: AccessLevel; readAt?: AccessLevel }> {
+async function levelOfValues(world: TWorld, featureStep: TFeatureStep, node: boolean): Promise<{ level: AccessLevel; readAt: AccessLevel | undefined; quotedAt: AccessLevel }> {
 	const call = inCall();
 	const sent = call?.argumentsAt;
-	const level = [featureStep.bound?.readAt, sent].reduce<AccessLevel>((narrowed, at) => (at === undefined ? narrowed : moreRestricted(narrowed, at)), recordLevel());
-	if (!new StepArguments(world, featureStep).readsNames(node)) return sent === undefined ? { level } : { level, readAt: level };
-	const named = moreRestricted(level, await runInCall(nestedOf(call), () => readingAsStated(async () => recordLevel())));
-	return { level: named, readAt: named };
+	const { bound } = featureStep;
+	const readsNames = new StepArguments(world, featureStep).readsNames(node);
+	const read = [
+		valueLevels(),
+		...(bound === undefined ? [] : [bound]),
+		...(sent === undefined ? [] : [{ readAt: sent, quotedAt: sent }]),
+		...(readsNames ? [await runInCall(nestedOf(call), () => readingAsStated(async () => valueLevels()))] : []),
+	];
+	const level = read.map(({ readAt }) => readAt).reduce(moreRestricted);
+	return { level, readAt: readsNames || sent !== undefined ? level : undefined, quotedAt: read.map(({ quotedAt }) => quotedAt).reduce(moreRestricted) };
 }
 
 /** Writes what the step in progress states of the values it read at `narrowed`, where they are more private than its call's level: at that level, and reading as the step's author does, since the call doesn't read
@@ -270,6 +277,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	const accessLevel = values?.level;
 	/** The level the step's call reads at. */
 	const reads = recordLevel();
+	const returnedAt = returnedLevel(reads);
 	const narrowed = accessLevel === undefined || accessLevel === reads ? undefined : accessLevel;
 	const called = { stepperName: action.stepperName, actionName: action.actionName, stepValuesMap: stated.action.stepValuesMap, accessLevel };
 	const quotes = () => world.runtime.stepLevels.quotes(featureStep.seqPath);
@@ -277,8 +285,8 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	const recordable = (result: TActionResult): TActionResult => recordedResult(result, quotes());
 	let started: TStepRecord | undefined;
 	let begun: Readonly<TStepLevel> | undefined;
-	if (accessLevel !== undefined) {
-		begun = world.runtime.stepLevels.begin(featureStep.seqPath, accessLevel, values?.readAt, narrowed !== undefined);
+	if (values !== undefined && accessLevel !== undefined) {
+		begun = world.runtime.stepLevels.begin(featureStep.seqPath, { ...values, returnedAt, held: call?.held, narrowed: narrowed !== undefined });
 		await moveActuality(world, stepStartEvent(stated, called, tool.isAsync, world.clock.now()));
 		started = await writeStepStart(
 			world,
@@ -350,7 +358,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 				// An afterStep cycle can fail a step that passed, so actuality counts the outcome afterStepOutcome computes.
 				actionResult = afterStepOutcome(actionResult, instructions);
 				// The result states the level of the values it may quote that the step's call doesn't read, by which a caller outside the proof is returned it.
-				const unread = world.runtime.stepLevels.unread(featureStep.seqPath, reads, call?.held);
+				const unread = world.runtime.stepLevels.unread(featureStep.seqPath);
 				lastStepResult = { ...stepResultOf(actionResult, action, start, placed.end ?? Timer.since(), featureStep, stated.in), ...(unread === undefined ? {} : { unread }) };
 				settle(placed, lastStepResult);
 			}

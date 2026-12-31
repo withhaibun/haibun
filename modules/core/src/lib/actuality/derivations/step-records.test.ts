@@ -74,7 +74,7 @@ describe("a step as its records state it", () => {
 		const started = (bound?: TFeatureStep["bound"]) =>
 			startRecord("1-1", { ...step, ...(bound === undefined ? {} : { bound }) }, {}, { ranVia: "local" }, call, undefined, "2026-12-25T00:00:00.000Z");
 		expect(started()).not.toHaveProperty(SEQ_PATH_FIELD.bindings);
-		expect(started({ names: ["name"], readAt: Access.private })).toMatchObject({ [SEQ_PATH_FIELD.bindings]: '{"name":"Ada"}' });
+		expect(started({ names: ["name"], readAt: Access.private, quotedAt: Access.private })).toMatchObject({ [SEQ_PATH_FIELD.bindings]: '{"name":"Ada"}' });
 	});
 });
 

@@ -14,7 +14,8 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
-import { capabilityAllows } from "@haibun/core/lib/domains/actions.js";
+import { capabilityAllows, readAction } from "@haibun/core/lib/domains/actions.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { DOMAIN_DURATION, DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { actionNotOK, actionOKWithProducts, errorDetail, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
@@ -94,7 +95,8 @@ const proofTakingVerifier = (): IAuthorityVerifier =>
 			if (action === undefined || keyId === undefined)
 				return Promise.resolve({ ok: false, error: "the request doesn't present the action it invokes and the key that presents it" });
 			if (revoked.has(keyId)) return Promise.resolve({ ok: false, error: `the delegation to ${keyId} is revoked` });
-			const granted = [HOLD_ACTION];
+			// The holding step states no level for the count it returns, so its caller reads at private.
+			const granted = [HOLD_ACTION, readAction(Access.private)];
 			if (!capabilityAllows(granted, action)) return Promise.resolve({ ok: false, error: `${keyId} doesn't hold ${action}` });
 			// The first send under a key and a proof runs its call. A later send under that pair is a captured request, which the
 			// instance's replay protection refuses.

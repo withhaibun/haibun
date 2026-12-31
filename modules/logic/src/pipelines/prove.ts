@@ -24,8 +24,7 @@ import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { anchorCurrentCheck } from "../domains/anchor-relations.js";
 import { boundValue, type TListItem } from "@haibun/core/lib/domains/lists.js";
 import type { TProver } from "@haibun/core/lib/actuality/ports.js";
-import { recordLevel } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
-import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { valueLevels, type TValueLevels } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { withRecordedValues } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { heldToDomains } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { parsedStatement, StepArguments } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
@@ -97,7 +96,7 @@ type TNode = { step: TFeatureStep; what?: string };
 /** The context a node opens for its statements, and the arguments it read to open it. */
 type TOpening = { context: TStepContext; args: TStepArgs };
 /** An open node: its step, how its proof closes it, its dispatch, the time its step started, and the level it reads its arguments and its members at. */
-type TOpened = { node: string; step: TFeatureStep; close: (result: TActionResult) => void; dispatched: Promise<TStepResult>; at: number; readAt: AccessLevel };
+type TOpened = { node: string; step: TFeatureStep; close: (result: TActionResult) => void; dispatched: Promise<TStepResult>; at: number; levels: TValueLevels };
 
 /** A failed result that states a refusal, which closes a node in place of its own reason. */
 type TJudgedRefusal = Extract<TActionResult, { ok: false }>;
@@ -148,8 +147,8 @@ class Proof {
 	private readonly proofLines = new Map<string, readonly TProofLine[]>();
 	/** The waypoint scope of the line's proof. */
 	private readonly enclosing: TWaypointScope;
-	/** The level the call that proves the line reads at, at which the line read each value it binds for the statements a step places under it, as `for each` reads its items. */
-	private readonly readAt = recordLevel();
+	/** The levels of the values that the call which proves the line reads, at which the line read each value it binds for the statements a step places under it, as `for each` reads its items. */
+	private readonly levels = valueLevels();
 	/** The segments of the parts that each open node's verdict is judged by, by the node's position: its statements' parts, and those of the last of its proofs where it proves them again. */
 	private readonly judgedBy = new Map<string, number[]>();
 	/** The segment of the line's path each first position of the proof takes, allocated once each position opens. */
@@ -286,15 +285,15 @@ class Proof {
 		return { runtimeArgs, argDomains, boundItems };
 	}
 
-	/** The names of `args` that the statement right above a position binds, and the level it read them at, or undefined where it binds none. It binds each value that its own step doesn't hold.
+	/** The names of `args` that the statement right above a position binds, and the levels it read them at, or undefined where it binds none. It binds each value that its own step doesn't hold.
 	 *  A statement's arguments are read in its author's scope, so the level is that scope's, which `reading at` around the statement doesn't narrow. A line opens as each statement within it does, and
 	 *  only a line that places its statements binds them without opening. */
 	private boundAbove(path: readonly number[], args: Record<string, string | number>): TFeatureStep["bound"] {
-		const above = path.length === 1 && this.placed !== undefined ? { step: this.line, readAt: this.readAt } : this.opened.get(keyOf(path.slice(0, -1)));
+		const above = path.length === 1 && this.placed !== undefined ? { step: this.line, levels: this.levels } : this.opened.get(keyOf(path.slice(0, -1)));
 		if (above === undefined) throw this.differentBuilds("reaches a part of a step it didn't open");
 		const { runtimeArgs, bindsWithin } = above.step;
 		const names = Object.keys(args).filter((name) => runtimeArgs?.[name] !== args[name] || bindsWithin?.includes(name));
-		return names.length === 0 ? undefined : { names, readAt: above.readAt };
+		return names.length === 0 ? undefined : { names, ...above.levels };
 	}
 
 	/** Runs a call inside each context its bindings name, outermost first. */
@@ -409,11 +408,11 @@ class Proof {
 		this.judge(path);
 		const node = this.node(request.node);
 		const step = this.instance(node, path, request.bindings);
-		const began = Promise.withResolvers<TOpening & Pick<TOpened, "at" | "readAt">>();
+		const began = Promise.withResolvers<TOpening & Pick<TOpened, "at" | "levels">>();
 		const closed = Promise.withResolvers<TActionResult>();
 		let isOpen = false;
 		// A node reads its arguments and opens its context as the work of its own step, inside the contexts that enclose it, so the gate admits the step first, and a statement holds
-		// less than its caller, and never more. It reads the arguments in its author's scope, so `readAt` is that scope's level.
+		// less than its caller, and never more. It reads the arguments in its author's scope, so `levels` are that scope's.
 		// Where a cycle runs the step again, a refused opening is tried again, and an opened one stays open.
 		const dispatched = this.withinContexts(request.bindings, () =>
 			dispatchStep(this.ctx, step, async () => {
@@ -421,7 +420,7 @@ class Proof {
 				if (isOpen) return await closed.promise;
 				const opening = await this.contextOf(node, step).catch(contextThrew);
 				if ("refused" in opening) return contextRefused(opening);
-				began.resolve({ ...opening, readAt: await readingAsStated(async () => recordLevel()), at: this.ctx.world.clock.now() });
+				began.resolve({ ...opening, levels: await readingAsStated(async () => valueLevels()), at: this.ctx.world.clock.now() });
 				isOpen = true;
 				return await closed.promise;
 			}),
@@ -439,7 +438,7 @@ class Proof {
 		}
 		this.contexts.set(keyOf(path), opening.context);
 		this.argsAt.set(keyOf(path), opening.args);
-		this.opened.set(keyOf(path), { node: request.node, step, close: closed.resolve, dispatched, at: opening.at, readAt: opening.readAt });
+		this.opened.set(keyOf(path), { node: request.node, step, close: closed.resolve, dispatched, at: opening.at, levels: opening.levels });
 		return OPENED.opened;
 	}
 
