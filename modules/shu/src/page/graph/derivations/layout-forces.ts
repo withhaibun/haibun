@@ -56,5 +56,8 @@ export const labelHalfWidth = (text: string, isCluster = false): number => {
 	return h * 0.6 + Math.min(Math.max(...text.split("\n").map(({ length }) => length)), MAX_LABEL_CHARS) * h * 0.28;
 };
 
+/** Whether the chips that draw `a` and `b` are one size, so a layout holds for either. */
+export const sameChipSize = (a: string, b: string): boolean => labelHalfWidth(a) === labelHalfWidth(b) && chipHalfHeight(a) === chipHalfHeight(b);
+
 /** A node chip's half-width, which the collision force keeps chips apart by. */
 export const collideRadius = (n: LayoutNode): number => labelHalfWidth(chipText(n.name, n.note), n.isCluster);

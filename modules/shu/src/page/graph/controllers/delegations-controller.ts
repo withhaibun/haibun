@@ -20,7 +20,7 @@ import type { TReadersLeftOut } from "../../../domains/guide.js";
 import type { TNodeNotes } from "../../../domains/graph-model.js";
 import { identityNow, pageKey, pageReadsEvery } from "../../controllers/authority-controller.js";
 import { catalog } from "../../controllers/catalog-controller.js";
-import { ClockController, fromNowSaid, instantSaid } from "../../controllers/clock-controller.js";
+import { ClockController, instantSaid } from "../../controllers/clock-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { queryGraph, readOutcome } from "../../controllers/read-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
@@ -116,7 +116,7 @@ export class DelegationsController {
 	readonly #clock: ClockController;
 	readonly #changed: () => void;
 
-	/** `changed` runs as either read ends, and each minute while a box states how far off its delegation's end is. */
+	/** `changed` runs as either read ends, and each minute, or each second near an end, while a box states how far off its delegation's end is. */
 	constructor(host: ReactiveControllerHost, changed: () => void) {
 		this.#clock = new ClockController(host);
 		this.#changed = changed;
@@ -145,15 +145,11 @@ export class DelegationsController {
 
 	/** Returns the box of each capability of `quads`, for the page's own reader now, from the signed documents read so far. */
 	notesOf(quads: readonly TQuad[]): TNodeNotes {
-		if (this.#documents.size > 0) this.#clock.coalesce("from now", MINUTE_MS, this.#changed);
-		return delegationNotes(quads, this.#documents, {
-			key: pageKey(),
-			person: identityNow()?.person,
-			origin: pageOrigin(),
-			now: pageClock().now(),
-			instant: instantSaid,
-			fromNow: fromNowSaid,
-		});
+		const now = pageClock().now();
+		// An end stated in seconds is stated again each second, from before its last minute until after the minute that follows it.
+		const inSeconds = [...this.#documents.values()].some(({ expires }) => typeof expires === "string" && Math.abs(Date.parse(expires) - now) < 2 * MINUTE_MS);
+		if (this.#documents.size > 0) this.#clock.coalesce("from now", inSeconds ? 1000 : MINUTE_MS, this.#changed);
+		return delegationNotes(quads, this.#documents, { key: pageKey(), person: identityNow()?.person, origin: pageOrigin(), now, instant: instantSaid });
 	}
 
 	/** Reads the document of each delegation of `ids`, those the graph draws, where one isn't read yet. */

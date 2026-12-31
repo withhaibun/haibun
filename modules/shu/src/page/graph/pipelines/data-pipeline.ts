@@ -27,7 +27,7 @@ import type { ISceneMode } from "../ports.js";
 const NEWCOMER_SEED_SPREAD = 40; // a streamed node spawns within this radius of its neighbour/type so it eases in instead of flying from the origin
 const TIME_DEPTH_MAX = 700; // depth range in world units, full span of the visible dates fills this. The auto-fit frames the 3D bounds, so more depth mostly backs the camera off (it reads as separation only up to ~the x/y layout spread) and pushes the deepest nodes small enough that the focus magnifier pops them harder: a moderate range. The sqrt scale (time-axis) does the real work of making long gaps read deeper than short ones.
 
-import { chipText, truncateLabel } from "../derivations/layout-forces.js";
+import { chipText, sameChipSize, truncateLabel } from "../derivations/layout-forces.js";
 import { gridSlot } from "../derivations/group-grid.js";
 
 /** A node's degree, read from a map `degrees` seeds with every visible node. */
@@ -282,7 +282,7 @@ export class DataPipeline {
 				node.vx = 0;
 				node.vy = 0;
 			};
-			if (boxed && (existing === undefined || chipText(existing.name, existing.note) !== chipText(name, n.note))) this.#boxesChanged = true;
+			if (boxed && (existing === undefined || !sameChipSize(chipText(existing.name, existing.note), chipText(name, n.note)))) this.#boxesChanged = true;
 			let fgNode: FGNode;
 			if (existing && existing.name === name && existing.type === n.type) {
 				fgNode = existing;

@@ -13,6 +13,7 @@ import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { pageWindowSaid } from "../controllers/page-window-controller.js";
 import { heldWithOpen, HoldingsController } from "../controllers/holdings-controller.js";
 import { identityNow } from "../controllers/authority-controller.js";
+import { spanOf, spanSaid } from "../derivations/time-format.js";
 import { accessLabel, accessSaid, type THoldingCounts } from "../derivations/holding-said.js";
 import { pointedAt } from "./pointed.js";
 import { PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
@@ -77,12 +78,6 @@ const CORNER_DISMISS: Record<TCorner, typeof CLICK_AWAY | "panel"> = {
 	[CORNER.VIEW_SETTINGS]: CLICK_AWAY,
 };
 
-/** A span in seconds or minutes, whichever reads shorter. */
-const spanLabel = (ms: number): { n: number; unit: "s" | "m" } => {
-	const seconds = Math.max(0, Math.round(ms / 1000));
-	return seconds < 60 ? { n: seconds, unit: "s" } : { n: Math.round(seconds / 60), unit: "m" };
-};
-
 /**
  * The time cursor's position along actuality: the moment it is at, out of actuality's length, "11/40s". A bare "11s"
  * doesn't show whether that is near the beginning or the end, which is the thing a reader wants from a readout
@@ -90,19 +85,17 @@ const spanLabel = (ms: number): { n: number; unit: "s" | "m" } => {
  */
 export function timeOffsetLabel(cursor: number | null, firstEventTime: number, latestEventTime: number): string {
 	if (cursor == null || cursor <= 0 || cursor >= latestEventTime) return "now";
-	const at = spanLabel(cursor - firstEventTime);
-	const whole = spanLabel(latestEventTime - firstEventTime);
+	const at = spanOf(cursor - firstEventTime);
+	const whole = spanOf(latestEventTime - firstEventTime);
 	// One unit for both halves, so the two numbers can be read against each other.
-	return at.unit === whole.unit ? `${at.n}/${whole.n}${whole.unit}` : `${Math.round((cursor - firstEventTime) / 1000)}/${whole.n * 60}s`;
+	return at.unit === whole.unit ? `${at.n}/${whole.n}${whole.unit}` : `${Math.round((cursor - firstEventTime) / 1000)}/${Math.round((latestEventTime - firstEventTime) / 1000)}s`;
 }
 
 /** The time cursor's position along actuality in words, which the log corner's accessible name and tooltip state: its latest
  *  moment, or the moment out of actuality's length, "11s of actuality's 40s". */
 export function timeOffsetDescription(cursor: number | null, firstEventTime: number, latestEventTime: number): string {
 	if (cursor === null || cursor <= 0 || cursor >= latestEventTime) return LATEST_MOMENT;
-	const at = spanLabel(cursor - firstEventTime);
-	const whole = spanLabel(latestEventTime - firstEventTime);
-	return at.unit === whole.unit ? `${at.n}${at.unit} of actuality's ${whole.n}${whole.unit}` : `${Math.round((cursor - firstEventTime) / 1000)}s of actuality's ${whole.n}m`;
+	return `${spanSaid(cursor - firstEventTime)} of actuality's ${spanSaid(latestEventTime - firstEventTime)}`;
 }
 
 /** The description of actuality's latest moment, where the time cursor follows actuality. */

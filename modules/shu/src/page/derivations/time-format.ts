@@ -76,20 +76,27 @@ export function formatInstantShort(value: string, now: Date, { locale, timeZone 
 	return dateFormat(locale, { timeZone, ...(at.day === today.day ? { hour: "2-digit", minute: "2-digit" } : day) }).format(instant);
 }
 
-/** The units that say how far off an instant is, each with its milliseconds, the longest first. */
-const FAR_UNITS = [
-	["year", 365 * DAY_MS],
-	["day", DAY_MS],
-	["hour", HOUR_MS],
-	["minute", MINUTE_MS],
+const YEAR_MS = 365 * DAY_MS;
+/** The units a span is stated in, each with its milliseconds and the span from which the next one states it: a unit is kept while it counts more than the next would. */
+const SPAN_UNITS = [
+	{ unit: "s", ms: 1000, below: MINUTE_MS },
+	{ unit: "m", ms: MINUTE_MS, below: 3 * HOUR_MS },
+	{ unit: "h", ms: HOUR_MS, below: 3 * DAY_MS },
+	{ unit: "d", ms: DAY_MS, below: 3 * YEAR_MS },
+	{ unit: "y", ms: YEAR_MS, below: Number.POSITIVE_INFINITY },
 ] as const;
-/** Returns how far `value` is from `now` in the longest unit it fills, such as `in 54 days` or `5 minutes ago`. Throws where `value` doesn't state an instant. */
-export function formatFromNow(value: string, now: Date, locale: string): string {
-	const off = new Date(value).getTime() - now.getTime();
-	if (Number.isNaN(off)) throw new Error(notAnInstantRefusal(value));
-	const [unit, ms] = FAR_UNITS.find(([, each]) => Math.abs(off) >= each) ?? FAR_UNITS[3];
-	return new Intl.RelativeTimeFormat(locale).format(Math.round(off / ms), unit);
+type TSpan = { n: number; unit: (typeof SPAN_UNITS)[number]["unit"] };
+/** Returns a span of `ms` milliseconds as a count of one unit. A span of no length or less is 0 seconds. */
+export function spanOf(ms: number): TSpan {
+	const whole = Math.max(0, Math.round(ms / 1000) * 1000);
+	const { unit, ms: each } = SPAN_UNITS.find(({ below }) => whole < below) ?? SPAN_UNITS[4];
+	return { n: Math.round(whole / each), unit };
 }
+/** Returns a span of `ms` milliseconds in the fewest characters, such as `15s`, `24m`, `50h` or `24d`. */
+export const spanSaid = (ms: number): string => {
+	const { n, unit } = spanOf(ms);
+	return `${n}${unit}`;
+};
 
 /** The locale whose dates read as ISO 8601 writes them, a year first. */
 const ISO_LOCALE = "sv-SE";

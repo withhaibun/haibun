@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { formatCount, formatFromNow, formatInstant, isDateValue, notAnInstantRefusal } from "./time-format.js";
+import { formatCount, formatInstant, isDateValue, notAnInstantRefusal, spanSaid } from "./time-format.js";
 
 const TORONTO = { locale: "en-CA", timeZone: "America/Toronto" };
 const MONTREAL = { locale: "fr-CA", timeZone: "America/Toronto" };
@@ -33,18 +33,14 @@ describe("an instant", () => {
 	});
 });
 
-describe("how far an instant is from now", () => {
-	const from = (ms: number, locale = "en-CA") => formatFromNow(new Date(NOW.getTime() + ms).toISOString(), NOW, locale);
-
-	it("reads in the one unit that says it, before now and after it", () => {
-		expect([5 * MINUTE_MS, 3 * HOUR_MS, 54 * DAY_MS, 730 * DAY_MS].map((ms) => from(ms))).toEqual(["in 5 minutes", "in 3 hours", "in 54 days", "in 2 years"]);
-		expect([-MINUTE_MS, -2 * DAY_MS].map((ms) => from(ms))).toEqual(["1 minute ago", "2 days ago"]);
-		expect(from(7 * DAY_MS - 1000), "the nearest whole count").toBe("in 7 days");
-		expect(from(54 * DAY_MS, "fr-CA")).toBe("dans 54 jours");
+describe("a span", () => {
+	it("is a count of one unit, in the fewest characters", () => {
+		expect([15 * 1000, 24 * MINUTE_MS, 50 * HOUR_MS, 24 * DAY_MS, 72 * 365 * DAY_MS].map(spanSaid)).toEqual(["15s", "24m", "50h", "24d", "72y"]);
 	});
 
-	it("throws for a text that doesn't state an instant", () => {
-		expect(() => formatFromNow("not a date", NOW, "en-CA")).toThrow(notAnInstantRefusal("not a date"));
+	it("keeps a unit while the next one would say less, and is rounded to the nearest count", () => {
+		expect([60 * 1000, 90 * MINUTE_MS, 3 * HOUR_MS, 3 * DAY_MS, 7 * DAY_MS - 1000].map(spanSaid)).toEqual(["1m", "90m", "3h", "3d", "7d"]);
+		expect([59_700, -5].map(spanSaid)).toEqual(["1m", "0s"]);
 	});
 });
 

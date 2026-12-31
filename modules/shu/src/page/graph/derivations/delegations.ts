@@ -27,6 +27,7 @@ import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TNodeNote, TNodeNotes, TNoteLine } from "../../../domains/graph-model.js";
 import { allowsSaid, DELEGATION_SAID, HOLDER_SAID, NAMED_SAID, type TReaderVerdict } from "../../../domains/guide.js";
+import { spanSaid } from "../../derivations/time-format.js";
 import type { TEdgeNotes } from "./edge-notes.js";
 import { edgeKey } from "./focus-policy.js";
 
@@ -63,14 +64,13 @@ function holding(id: string, document: TDelegation, records: ReadonlyMap<string,
 	return read ? VERDICT.proved : VERDICT.unknown;
 }
 
-/** What a page states a delegation by: the key it signs with, the person it is signed in as, its site's origin, the time, and how it writes a time for its reader, whole and as how far off it is. */
+/** What a page states a delegation by: the key it signs with, the person it is signed in as, its site's origin, the time, and how it writes a time for its reader. */
 export type TDelegationReader = {
 	readonly key: string | undefined;
 	readonly person: string | undefined;
 	readonly origin: string;
 	readonly now: number;
 	readonly instant: (at: string) => string;
-	readonly fromNow: (at: string) => string;
 };
 
 /** The words of each action that names an access level, which a box states before the steps. */
@@ -147,20 +147,19 @@ export function delegationNotes(quads: readonly TQuad[], documents: TDelegationD
 			: holding(id, document, records, true) === VERDICT.refuted
 				? DELEGATION_SAID.restsOnWithdrawn
 				: undefined;
-		const endLine = (whole: string, drawn: string, at: string): TNoteLine => ({
-			...(withdrawn === undefined ? { drawn: `${drawn} ${reader.fromNow(at)}` } : {}),
-			whole: `${whole} ${reader.instant(at)}`,
-		});
+		const endLine = (whole: string, drawn: string, at: string): TNoteLine => ({ ...(withdrawn === undefined ? { drawn } : {}), whole: `${whole} ${reader.instant(at)}` });
 		const holds = isUnexpired(document, reader.now);
 		return {
 			title: titled(document, holder),
 			lines: [
 				...(withdrawn === undefined ? [] : [{ drawn: DELEGATION_SAID.withdrawn, whole: withdrawn }]),
-				...(typeof expires !== "string" || holds ? [] : [endLine(DELEGATION_SAID.ended, DELEGATION_SAID.ended, expires)]),
+				...(typeof expires !== "string" || holds
+					? []
+					: [endLine(DELEGATION_SAID.ended, `${DELEGATION_SAID.ended} ${spanSaid(reader.now - Date.parse(expires))} ${DELEGATION_SAID.ago}`, expires)]),
 				allowsLine(held),
 				...(removed.length === 0 ? [] : [actionsWhole(DELEGATION_SAID.narrowed, removed)]),
 				...(target === undefined ? [] : [targetLine(target.to)]),
-				...(typeof expires !== "string" || !holds ? [] : [endLine(DELEGATION_SAID.until, DELEGATION_SAID.ends, expires)]),
+				...(typeof expires !== "string" || !holds ? [] : [endLine(DELEGATION_SAID.until, `${DELEGATION_SAID.ends} ${spanSaid(Date.parse(expires) - reader.now)}`, expires)]),
 			],
 			names: [...naming(NAMED_SAID.holder, holder), ...naming(NAMED_SAID.giver, delegatorKeyOf(document))],
 		};

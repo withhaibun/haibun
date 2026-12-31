@@ -38,7 +38,6 @@ const parentEdge = (subject: string, object: string): TQuad => ({
 	timestamp: 1,
 });
 const instant = (at: string): string => at.slice(0, 10);
-const fromNow = (at: string): string => (Date.parse(at) > NOW ? "later" : "earlier");
 
 const ORIGIN_KEY = "did:key:instance";
 const [PAGE_KEY, PERSON, TURN_KEY] = ["did:key:page", "did:key:person", "did:key:turn-abcdef"];
@@ -66,11 +65,11 @@ const drawn = [
 	parentEdge("page", ROOT),
 	parentEdge("turn", "page"),
 ];
-const reader = { key: PAGE_KEY, person: PERSON, origin: SITE, now: NOW, instant, fromNow };
+const reader = { key: PAGE_KEY, person: PERSON, origin: SITE, now: NOW, instant };
 const notesOf = (quads: TQuad[] = drawn, over: Partial<typeof reader> = {}, documents = documentsOf(page, turn)) => delegationNotes(quads, documents, { ...reader, ...over });
 const drawnOn = (id: string, notes = notesOf()) => notes.get(id)?.lines.flatMap(({ drawn: said }) => (said === undefined ? [] : [said]));
 const wholeOf = (id: string, notes = notesOf()) => notes.get(id)?.lines.map(({ whole }) => whole);
-const { allows, narrowed, until, ends, ended, everything, target: onlyAt, withdrawn, restsOnWithdrawn } = DELEGATION_SAID;
+const { allows, narrowed, until, ends, ended, ago, everything, target: onlyAt, withdrawn, restsOnWithdrawn } = DELEGATION_SAID;
 
 describe("the box of a delegation", () => {
 	it("is titled by who holds it, as the reader knows them, and names the keys that hold it and gave it", () => {
@@ -93,8 +92,8 @@ describe("the box of a delegation", () => {
 
 	it("draws what it allows in one line, the levels first, and how far off its end is, and leaves the rest whole for the reading", () => {
 		expect(drawnOn(ROOT)).toEqual([`${allows} ${everything}`]);
-		expect(drawnOn("page")).toEqual(["read private, post, +4", `${ends} later`]);
-		expect(drawnOn("turn")).toEqual([`${ended} earlier`, "read private"]);
+		expect(drawnOn("page")).toEqual(["read private, post, +4", `${ends} 151d`]);
+		expect(drawnOn("turn")).toEqual([`${ended} 214d ${ago}`, "read private"]);
 		const removed = [WRITES, "a:stepOne", "a:stepTwo", "a:stepThree", "a:stepFour"].join(", ");
 		expect(wholeOf("page")).toEqual([allowsSaid([WRITES, READS, "a:stepOne", "a:stepTwo", "a:stepThree", "a:stepFour"].join(", ")), `${until} ${instant(ENDS)}`]);
 		expect(wholeOf("turn")).toEqual([`${ended} ${instant(ENDED)}`, allowsSaid(READS), `${narrowed} ${removed}`]);
@@ -103,7 +102,7 @@ describe("the box of a delegation", () => {
 	it("draws where it is limited to a part of the site, by the path alone", () => {
 		const limited = signed("limited", ORIGIN_KEY, { controller: TURN_KEY, allowedAction: [READS], invocationTarget: `${SITE}/notes` }, ROOT);
 		const notes = notesOf([...drawn, parentEdge("limited", ROOT)], {}, documentsOf(limited));
-		expect(drawnOn("limited", notes)).toEqual(["read private", `${onlyAt} /notes`, `${ends} later`]);
+		expect(drawnOn("limited", notes)).toEqual(["read private", `${onlyAt} /notes`, `${ends} 151d`]);
 		expect(wholeOf("limited", notes)).toContain(`${onlyAt} ${SITE}/notes`);
 	});
 

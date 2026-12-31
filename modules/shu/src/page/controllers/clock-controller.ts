@@ -4,7 +4,7 @@
  * keeps the delay held under its name, so a burst runs once after the first one.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { formatFromNow, formatInstant, readerZone } from "../derivations/time-format.js";
+import { formatInstant, readerZone } from "../derivations/time-format.js";
 import { pageClock } from "../root.js";
 
 /** How long typing rests before a search for what a reader typed is made. */
@@ -19,9 +19,6 @@ export const instantNow = (): string => new Date(pageClock().now()).toISOString(
 
 /** Returns the instant `value` in the words of the reader's zone, as it stands to now. */
 export const instantSaid = (value: string | number): string => formatInstant(new Date(value).toISOString(), new Date(pageClock().now()), readerZone());
-
-/** Returns how far the instant `value` is from now, in the reader's locale. */
-export const fromNowSaid = (value: string): string => formatFromNow(value, new Date(pageClock().now()), readerZone().locale);
 
 export class ClockController implements ReactiveController {
 	readonly #held = new Map<string, () => void>();

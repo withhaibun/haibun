@@ -1,8 +1,13 @@
 /** The room a node's label takes in the layout. */
 import { describe, it, expect } from "vitest";
-import { chipTextHeight, collideRadius, MAX_LABEL_CHARS, truncateLabel } from "./layout-forces.js";
+import { chipTextHeight, collideRadius, MAX_LABEL_CHARS, sameChipSize, truncateLabel } from "./layout-forces.js";
 
 describe("label sizing: a long id can't inflate the chip or the footprint", () => {
+	it("a chip whose text changes within its size keeps its place, and one whose lines are more or longer doesn't", () => {
+		expect(sameChipSize("You\nends in 15s", "You\nends in 14s")).toBe(true);
+		expect([sameChipSize("You\nends in 1m", "You\nends in 59s"), sameChipSize("You", "You\nwithdrawn")]).toEqual([false, false]);
+	});
+
 	it("chipTextHeight is 3 for a chip, 4 for a cluster", () => {
 		expect(chipTextHeight({})).toBe(3);
 		expect(chipTextHeight({ isCluster: true })).toBe(4);
