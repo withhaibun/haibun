@@ -13,11 +13,10 @@ import { property } from "lit/decorators.js";
 import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { HOLDING_SAID, SHU_TAG } from "../../domains/elements.js";
 import { MORE_ACCESS_SAID, PHRASE } from "../../domains/guide.js";
-import type { TIdentity, TIdentityKind } from "../derivations/identity.js";
+import type { TIdentity } from "../derivations/identity.js";
 import { instantSaid } from "../controllers/clock-controller.js";
-import { deploymentPairingPage } from "../controllers/hydration-controller.js";
-import { pairingTpl } from "./pairing-link.js";
-import { MEANING_SAID, phraseTpl } from "./phrase.js";
+import { accessWaysTpl } from "./pairing-link.js";
+import { MEANING_SAID, phraseTpl, saidTpl } from "./phrase.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
@@ -66,12 +65,15 @@ const recordTpl = ({ persistedAs, id, title, verdict, why }: THeldRecord): Templ
 /** A row of what the identity allows. */
 const allowsTpl = (name: string, what: string): TemplateResult => html`<dt>${name}</dt><dd>${what}</dd>`;
 
+/** Whether a person may do more here than they may now, by another way of access. */
+const mayGetMore = ({ kind, everyStep, unread }: TIdentity): boolean => kind !== "unchecked" && !(everyStep && unread.length === 0);
+
 /** Who the page is taken for, what that allows and until when, and how to get more where there is more to get. */
-function identityTpl({ kind, person, until, reads, unread, everyStep }: TIdentity): TemplateResult {
-	const whole = everyStep && unread.length === 0;
+function identityTpl(identity: TIdentity, controller: string | undefined): TemplateResult {
+	const { kind, person, until, reads, unread, everyStep } = identity;
 	return html`<section data-concern=${SHU_CONCERNS.identity}>
 		<h2>${phraseTpl(kind)}</h2>
-		<p>${PHRASE[kind].means}</p>
+		<p>${saidTpl(PHRASE[kind].means)}</p>
 		<dl>
 			${person === undefined ? nothing : html`<dt>Recorded as</dt><dd>${recordRef(principalAddress(person), person)}</dd>`}
 			${allowsTpl("You can read", reads.length === 0 ? "nothing" : `${reads.join(", ")} records`)}
@@ -79,21 +81,8 @@ function identityTpl({ kind, person, until, reads, unread, everyStep }: TIdentit
 			${allowsTpl("You can run", everyStep ? "every step" : "the steps that your permissions below allow")}
 			${until === undefined ? nothing : allowsTpl(kind === "ended" ? "Ended" : "Until", instantSaid(until))}
 		</dl>
-		${kind === "unchecked" || whole ? nothing : disclosure(MORE_ACCESS_SAID, moreAccessTpl(kind), kind !== "person", { concern: pageConcern("more-access") })}
+		${mayGetMore(identity) ? disclosure(MORE_ACCESS_SAID, accessWaysTpl(kind === "person", controller), kind !== "person", { concern: pageConcern("more-access") }) : nothing}
 	</section>`;
-}
-
-/** The ways to get access, the quickest first. A person who is signed in needs another permission and not another sign-in. */
-function moreAccessTpl(kind: TIdentityKind): TemplateResult {
-	return html`<ol>
-		${
-			kind === "person"
-				? nothing
-				: html`<li>${phraseTpl("signIn")}: ${PHRASE.signIn.means} ${deploymentPairingPage() === undefined ? "This instance has no sign-in page." : pairingTpl(" now.")}</li>`
-		}
-		<li>${phraseTpl("askForAccess")}: ${PHRASE.askForAccess.means}</li>
-		<li>${phraseTpl("approveCall")}: ${PHRASE.approveCall.means}</li>
-	</ol>`;
 }
 
 export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
@@ -146,7 +135,6 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 		dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-3); margin: var(--shu-space-2) 0; }
 		dt { color: var(--shu-fg-muted); }
 		dd { margin: 0; overflow-wrap: anywhere; }
-		ol { margin: var(--shu-space-1) 0; padding-left: var(--shu-space-5); }
 		h3 { font-size: var(--shu-font-sm); margin: var(--shu-space-2) 0 var(--shu-space-1); }
 		ul { margin: 0; padding-left: var(--shu-space-4); }
 		li { margin-bottom: var(--shu-space-1); }
@@ -180,7 +168,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 
 	render(): TemplateResult {
 		return html`
-			${loadTpl(this.#held, html`Checking who you are here`, ({ identity }) => (identity === undefined ? html`` : identityTpl(identity)))}
+			${loadTpl(this.#held, html`Checking who you are here`, ({ identity, controller }) => (identity === undefined ? html`` : identityTpl(identity, controller)))}
 			<div class="level">
 				${phraseTpl("level")}
 				<label for="read-level">Show</label>
@@ -198,11 +186,11 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 		`;
 	}
 
-	/** The key of this browser where the instance checks one, then each category of what the page holds and the way to what steps reach from there. A page that may not read what is held states the actions it holds. */
+	/** The key of this browser where the instance checks one and the ways to get more access don't show it, then each category of what the page holds and the way to what steps reach from there. A page that may not read what is held states the actions it holds. */
 	private renderHeld(held: TAuthority): TemplateResult {
 		const { controller, holds, identity } = held;
 		return html`
-			${controller === undefined || identity?.kind === "unchecked" ? nothing : html`<h3>${phraseTpl("browserKey")}</h3><shu-page-key controller=${controller}></shu-page-key>`}
+			${controller === undefined || identity?.kind === "unchecked" || (identity !== undefined && mayGetMore(identity)) ? nothing : html`<h3>${phraseTpl("browserKey")}</h3><shu-page-key controller=${controller}></shu-page-key>`}
 			<h3>What you have here</h3>
 			${loadTpl(
 				this.#holdings,

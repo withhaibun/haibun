@@ -3,6 +3,7 @@
  * action) renders it through these, so the link vocabulary stays consistent. They write `<shu-ref>` markup, the element
  * `shu-ref-element.ts` defines, and are free of it, so a module that renders a reference imports in any context.
  */
+import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
@@ -81,8 +82,9 @@ export const fieldRef = (label: string | undefined, field: string, value: string
 /** An instance's origin as a link to it: an address the browser opens, not a record a pane shows. */
 export const originLink = (origin: string, concern?: TPageConcern): TemplateResult => externalLinkTpl(origin, origin, { concern });
 
-/** A vocabulary term, by its compact IRI, as a link to the IRI it stands for, where its vocabulary defines the term. */
-export const termRef = (compact: string, concern?: TPageConcern): TemplateResult => externalLinkTpl(iriIn(namespacesOfType({}), compact), compact, { concern, linkClass: "term" });
+/** A vocabulary term, by its compact IRI, as a link to the page on which its vocabulary explains the term. */
+export const termRef = (compact: string, concern?: TPageConcern): TemplateResult =>
+	externalLinkTpl(termPage(iriIn(namespacesOfType({}), compact)), compact, { concern, linkClass: "term" });
 
 /** A declaration's source, which opens in a pane where the instance serves it and in a tab of its own under another address, named `said`, or by its package, path and line where `said` is undefined, which its tooltip states either way. */
 export const sourceRef = (source: TSourceLink, concern?: TPageConcern, said?: string): TemplateResult =>
@@ -93,11 +95,11 @@ export const sourceRef = (source: TSourceLink, concern?: TPageConcern, said?: st
 /** A domain, by its key, as a link to its view: the view of the type it persists as, or of the domain itself. */
 export const domainRef = (key: TDomainKey, concern?: TPageConcern): TemplateResult => typeRef(persistedTypeOf(key), concern, key);
 
-/** A declared vocabulary relation, linked to its IRI. */
+/** A declared vocabulary relation, linked to the page that explains it. */
 export const relationRef = (relation: string, concern?: TPageConcern): TemplateResult => {
 	const definition = catalog().definitions[relation];
 	if (definition === undefined) throw new Error(`the catalog doesn't declare the vocabulary relation ${relation}`);
-	return externalLinkTpl(definition.iri, definition.label ?? relation, { concern });
+	return externalLinkTpl(termPage(definition.iri), definition.label ?? relation, { concern });
 };
 
 /** A step, by its method, as a link to the step as actuality declares it. */

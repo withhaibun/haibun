@@ -21,10 +21,11 @@ import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js"
 import { formatInstant, readerZone } from "../derivations/time-format.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { forgetCached, openAuthority, reloadFor } from "../controllers/remedy-controller.js";
+import { forgetCached, openAuthority } from "../controllers/remedy-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { refTpl, requestRef, sourceRef } from "./shu-ref.js";
 import { linkTpl } from "./ref-navigation.js";
+import { reloadTpl } from "./reload-control.js";
 import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { whyTpl } from "./why.js";
@@ -38,8 +39,6 @@ import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** The label of the control that opens the access of the pane that shows a refusal. */
 export const SHOW_ACCESS_LABEL = "Show this pane's access";
-/** What a reload reads again, as its control states it. */
-const RELOAD_SAID = { client: "Reload the page", actuality: "Read actuality again", authority: "Read the authority again" } as const;
 /** The label of the link that signs the person in at a site that refused the read. */
 export const SIGN_IN_LABEL = PHRASE.signIn.said;
 /** The label of the control that deletes this device's cache of actuality, the remedy for a record the cache can't read. */
@@ -124,7 +123,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		const concern = pageConcern("refusal-remedy");
 		if (remedy.do === OPEN_ADDRESS) return html`${remedy.addresses.map(({ label, href, concern }) => linkTpl(href, label, { concern, linkClass: "" }))}`;
 		if (remedy.do === "sign-in") return linkTpl(remedy.at, SIGN_IN_LABEL, { concern, linkClass: "" });
-		if (remedy.do === "reload") return html`<button type="button" data-concern=${concern.concern} @click=${() => reloadFor(remedy.what)}>${RELOAD_SAID[remedy.what]}</button>`;
+		if (remedy.do === "reload") return reloadTpl(remedy.what);
 		if (remedy.do === FORGET_CACHED) return html`<button type="button" data-concern=${concern.concern} @click=${() => void forgetCached()}>${FORGET_CACHED_LABEL}</button>`;
 		if (remedy.do === READ_AGAIN_DO) return this.readAgainControl(remedy, concern);
 		if (remedy.do === "request") return requestRef(ActionSchema.parse(remedy.action), concern);

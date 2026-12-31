@@ -6,6 +6,7 @@
  * persists across a reload; this module carries scenes to and from the graph through the ordinary step RPC, the same
  * gate that carries every other write.
  */
+import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import { ACCESS_BROADEST_FIRST, AccessLevelSchema, isSubPropertyOf, LinkRelations, moreRestricted, RESOURCE_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
 import type { TGraphShown } from "../../derivations/graph-shown.js";
@@ -419,7 +420,7 @@ export function sceneUnoffered(name: string): TPageRefusal {
 	if (rule === undefined) return { error: `no scene is saved under the name "${name}"` };
 	const { states, terms } = sceneTerms(rule);
 	const served = namespacesOfType({});
-	const addresses = terms.map((term) => ({ label: term, href: iriIn(served, term), concern: pageConcern("term-definition", term) }));
+	const addresses = terms.map((term) => ({ label: term, href: termPage(iriIn(served, term)), concern: pageConcern("term-definition", term) }));
 	return {
 		error: `the ${name} scene shows the types that declare ${states}, and none of the types this page loaded declares any of these`,
 		remedy: { do: OPEN_ADDRESS, addresses },

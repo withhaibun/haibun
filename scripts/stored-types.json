@@ -605,6 +605,50 @@
 			"wasStatedBy": "edge: Reading"
 		}
 	},
+	"Guide": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"accessLevel": {
+				"type": "string",
+				"enum": [
+					"private",
+					"public",
+					"opened"
+				],
+				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
+			},
+			"id": {
+				"type": "string",
+				"minLength": 1
+			},
+			"name": {
+				"type": "string",
+				"minLength": 1
+			},
+			"body": {
+				"type": "string",
+				"minLength": 1
+			},
+			"generatedAtTime": {
+				"type": "string"
+			}
+		},
+		"required": [
+			"accessLevel",
+			"id",
+			"name",
+			"body",
+			"generatedAtTime"
+		],
+		"forms": {
+			"id": "id",
+			"name": "text",
+			"body": "content",
+			"generatedAtTime": "text",
+			"hasBody": "edge: Body"
+		}
+	},
 	"HttpClient": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
 		"type": "object",

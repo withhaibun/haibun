@@ -3,6 +3,7 @@
  * Capture and apply: a scene holds exactly what a view persists across a reload, and returning to one sets those
  * choices back through the view's ordinary state path.
  */
+import { NAMESPACE, termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { type TCatalogSpec, declareSpec } from "../../../test/catalog-fixture.js";
 import { beforeEach, describe, it, expect } from "vitest";
@@ -295,7 +296,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			"the tasks-gantt scene shows the types that declare a relation beneath time:intervalAfter, or a relation beneath schema:startTime and a relation beneath schema:endTime, and none of the types this page loaded declares any of these",
 		);
 		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label, href }) => [label, href]) : []).toEqual([
-			["time:intervalAfter", "http://www.w3.org/2006/time#intervalAfter"],
+			["time:intervalAfter", termPage(`${NAMESPACE.time}intervalAfter`)],
 			["schema:startTime", "https://schema.org/startTime"],
 			["schema:endTime", "https://schema.org/endTime"],
 		]);

@@ -100,6 +100,8 @@ const NAMING_HOSTS: ReadonlySet<string> = new Set([
 	"tools.ietf.org",
 	"spec.commonmark.org",
 	"www.iana.org",
+	"w3c.github.io",
+	"w3c-ccg.github.io",
 ]);
 /** An IRI that ends at its fragment's sign names a vocabulary: a request doesn't carry a fragment, so an address isn't written so. */
 const NAMESPACE_IRI = /#$/;

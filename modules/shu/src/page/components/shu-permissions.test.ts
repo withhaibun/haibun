@@ -26,6 +26,7 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { HOLDING_SAID, RPC_METHOD, SHU_TAG } from "../../domains/elements.js";
 import { MORE_ACCESS_SAID, PHRASE } from "../../domains/guide.js";
 import type { TIdentity } from "../derivations/identity.js";
+import { RELOAD_SAID } from "./reload-control.js";
 import { hashWithColumns, statedBy } from "../derivations/address.js";
 import { columnEntryOf } from "../derivations/pane-kinds.js";
 import { CHAINING } from "../domains/route.js";
@@ -214,6 +215,9 @@ describe("what a reader may do here", () => {
 		const ways = section.querySelector("details");
 		expect([ways?.open, ways?.querySelector("summary")?.textContent.trim()]).toEqual([true, MORE_ACCESS_SAID]);
 		expect(ways?.textContent).toContain(PHRASE.askForAccess.said);
+		expect(ways?.querySelector(SHU_TAG.PAGE_KEY)?.getAttribute("controller"), "with the key to send").toBe(PAGE);
+		expect(ways?.querySelector("button")?.textContent, "and the control that reloads the page").toBe(RELOAD_SAID.client);
+		expect(ways?.textContent, "an instance without a sign-in page doesn't name one").not.toContain(PHRASE.signIn.said);
 	});
 
 	it("names the person whose passkey proved it, as a way to their record, and offers them no other sign-in", async () => {

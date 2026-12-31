@@ -37,7 +37,7 @@ import type { TGraphShown } from "./graph-shown.js";
 import { joined } from "./joined.js";
 import { layoutLinksTpl } from "./layout-links.js";
 import { loadTpl } from "./load-renders.js";
-import { MEANING_SAID, phraseTpl } from "./phrase.js";
+import { MEANING_SAID, phraseTpl, saidTpl } from "./phrase.js";
 import { linkTpl } from "./ref-navigation.js";
 import { resolvedOverTpl } from "./resolved-over.js";
 import { revealInDocument } from "./reveal.js";
@@ -55,8 +55,8 @@ export const LIST_OPEN_AT = 12;
 
 /** The directions the view reasons in, each with what it lists. */
 const DIRECTIONS: readonly TSegmentedChoice<TChaining>[] = [
-	{ value: CHAINING.backward, label: PHRASE.fromGoals.said, title: PHRASE.fromGoals.means, concern: pageConcern("unification-direction", CHAINING.backward) },
-	{ value: CHAINING.forward, label: PHRASE.fromHere.said, title: PHRASE.fromHere.means, concern: pageConcern("unification-direction", CHAINING.forward) },
+	{ value: CHAINING.backward, label: PHRASE.backwardChaining.said, title: PHRASE.backwardChaining.means, concern: pageConcern("unification-direction", CHAINING.backward) },
+	{ value: CHAINING.forward, label: PHRASE.forwardChaining.said, title: PHRASE.forwardChaining.means, concern: pageConcern("unification-direction", CHAINING.forward) },
 ];
 /** What the forward direction states where no step leads anywhere from what the page holds. */
 export const NOTHING_REACHED = "No step leads further from what you have now.";
@@ -256,7 +256,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			entries,
 			pageConcern("unification-section", key),
 			() =>
-				html`<div class="holds">${holds} ${meaningTpl(key)}</div>${notationTpl(section)}<div class="entries" data-copy=${JSON.stringify(entries, null, 2)}>${rowsTpl(under.get(undefined) ?? [])}${headed.map(groupTpl)}</div>`,
+				html`<div class="holds">${saidTpl(holds)} ${meaningTpl(key)}</div>${notationTpl(section)}<div class="entries" data-copy=${JSON.stringify(entries, null, 2)}>${rowsTpl(under.get(undefined) ?? [])}${headed.map(groupTpl)}</div>`,
 		);
 	}
 
@@ -271,7 +271,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			label,
 			{ count: total },
 			pageConcern("unification-section", READY),
-			() => html`<div class="holds">${holds} ${meaningTpl(READY)}</div><ul class="ready">${steps.map(stepTpl)}</ul>`,
+			() => html`<div class="holds">${saidTpl(holds)} ${meaningTpl(READY)}</div><ul class="ready">${steps.map(stepTpl)}</ul>`,
 		);
 	}
 

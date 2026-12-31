@@ -197,6 +197,35 @@ export const QUORUM_NAMESPACE = "urn:haibun:quorum:";
 /** The terms of a proof as N3 that EARL doesn't name: a value an assertion's statement was proved under, and the name of the variable or argument it binds. */
 export const PROOF_TERMS = { binding: "urn:haibun:proof#binding", argument: "urn:haibun:proof#argument" } as const;
 
+/** The specification of the capabilities by which an instance states authority. */
+const ZCAP_SPEC = "https://w3c-ccg.github.io/zcap-spec/";
+/** The page a person reads a term on, by the prefix of each vocabulary whose namespace serves data that a browser downloads or shows as code, or a page without the term's own place. */
+const TERM_PAGE: Partial<Record<keyof typeof NAMESPACE, (name: string) => string>> = {
+	rdf: (name) => `https://www.w3.org/TR/rdf-schema/#ch_${name.toLowerCase()}`,
+	rdfs: (name) => `https://www.w3.org/TR/rdf-schema/#ch_${name.toLowerCase()}`,
+	oa: (name) => `https://www.w3.org/TR/annotation-vocab/#${name.toLowerCase()}`,
+	earl: (name) => `https://www.w3.org/TR/EARL10-Schema/#${name}`,
+	log: () => "https://w3c.github.io/N3/spec/#n3rules",
+	r: () => "https://w3c.github.io/N3/spec/#n3rulechaining",
+	xsd: (name) => `https://www.w3.org/TR/xmlschema11-2/#${/^(m|p)/.test(name) ? "rf-" : ""}${name}`,
+	owl: (name) => `https://www.w3.org/TR/owl-ref/#${name}-def`,
+	time: (name) => `https://www.w3.org/TR/owl-time/#time:${name}`,
+	http: (name) => `https://www.w3.org/TR/HTTP-in-RDF10/#${name}Class`,
+	ptr: (name) => `https://www.w3.org/TR/Pointers-in-RDF10/#${name}`,
+	geo: () => "https://www.w3.org/2003/01/geo/",
+	// The security vocabulary reserves the names of a capability's parts, and the Authorization Capabilities specification defines them.
+	sec: (name) =>
+		name === "Capability" || name === "capability" ? `${ZCAP_SPEC}#capabilities` : name === "CapabilityInvocation" ? `${ZCAP_SPEC}#invocation` : `${NAMESPACE.sec}${name}`,
+};
+const PAGED_NAMESPACES = Object.entries(TERM_PAGE).map(([prefix, page]) => ({ namespace: NAMESPACE[prefix as keyof typeof NAMESPACE], page }));
+
+/** Returns the address at which a person reads what the term `iri` means: the page of its specification where its namespace serves none, and else the IRI itself. An IRI names the term in data,
+ *  and this address is for a link alone. */
+export function termPage(iri: string): string {
+	const paged = PAGED_NAMESPACES.find(({ namespace }) => iri.startsWith(namespace));
+	return paged === undefined ? iri : paged.page(iri.slice(paged.namespace.length));
+}
+
 /** The compact IRIs served JSON-LD names, `prefix:name`, each a const of its own, so a bundle holds only those its code reads,
  *  each once. */
 export const RDF_STATEMENT = "rdf:Statement" as const;
@@ -205,6 +234,12 @@ export const RDF_SUBJECT = "rdf:subject" as const;
 export const RDF_PREDICATE = "rdf:predicate" as const;
 export const RDF_OBJECT = "rdf:object" as const;
 export const RDFS_CLASS = "rdfs:Class" as const;
+export const RDFS_RESOURCE = "rdfs:Resource" as const;
+/** The terms of N3's reasoning: a rule read from what holds, a rule read from what is wanted, and what a reasoner states of how it derived a statement. */
+export const LOG_IMPLIES = "log:implies" as const;
+export const LOG_IS_IMPLIED_BY = "log:isImpliedBy" as const;
+export const R_PROOF = "r:Proof" as const;
+export const R_INFERENCE = "r:Inference" as const;
 /** A set of values, which a registered domain is. */
 export const RDFS_DATATYPE = "rdfs:Datatype" as const;
 /** The `@type` a JSON-LD term definition states for a field whose value is a JSON literal, `rdf:JSON` in RDF. */
@@ -659,6 +694,7 @@ export const SEC_VERIFICATION_METHOD = "sec:VerificationMethod" as const;
 export const SKOS_BROAD_MATCH = "skos:broadMatch" as const;
 export const SKOS_BROADER = "skos:broader" as const;
 export const SKOS_CONCEPT = "skos:Concept" as const;
+export const SKOS_CONCEPT_SCHEME = "skos:ConceptScheme" as const;
 export const SKOS_EXACT_MATCH = "skos:exactMatch" as const;
 export const SKOS_PREF_LABEL = "skos:prefLabel" as const;
 export const SOSA_HAS_RESULT = "sosa:hasResult" as const;

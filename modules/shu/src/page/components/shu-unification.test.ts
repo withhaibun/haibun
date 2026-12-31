@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** The Unification view: the sections and groups it lists its entries in, the reads it follows, and the graph it opens. What each kind of entry states is
  *  `unification-entries.test.ts`'s, and what every kind of row and column has in common is `unification-workflow.test.ts`'s. */
+import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
@@ -148,7 +149,9 @@ describe("shu-unification", () => {
 			JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 		);
 		expect(types, "each type links its view, which states its axioms").toEqual([{ domain: REQUIREMENT_TYPE }, { domain: "Row" }]);
-		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-term"](CRITERION_CLASS.requirement)))?.getAttribute("href")).toBe(EARL.TestRequirement);
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-term"](CRITERION_CLASS.requirement)))?.getAttribute("href")).toBe(
+			termPage(EARL.TestRequirement),
+		);
 		const holds = [...(panel.shadowRoot?.querySelectorAll(".holds") ?? [])].map((line) => line.textContent.trim());
 		expect(holds).toEqual([FACET_HOLDS.TestRequirement, FACET_HOLDS[TEST_CASE_KIND.waypoint], GOAL_HOLDS].map((said) => `${said} ${MEANING_SAID}`));
 	});

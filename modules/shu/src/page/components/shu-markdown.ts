@@ -13,6 +13,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { MarkdownRendererController } from "../controllers/markdown-renderer-controller.js";
 import { refContext } from "../controllers/catalog-controller.js";
 import { safeHTML } from "../derivations/safe-html.js";
+import { saidTpl } from "./phrase.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import "./shu-ref-element.js";
 import { shuBaseStyles } from "./styles.js";
@@ -47,4 +48,4 @@ export const markdownTpl = (text: string): TemplateResult => html`<shu-markdown 
 
 /** A declared description in the media its declaration states: through `<shu-markdown>` where it is markdown, else as its text. */
 export const describedTpl = ({ description, descriptionMedia }: { description: string; descriptionMedia?: string }): TemplateResult =>
-	descriptionMedia === MEDIA_TYPE.markdown ? markdownTpl(description) : html`${description}`;
+	descriptionMedia === MEDIA_TYPE.markdown ? markdownTpl(description) : saidTpl(description);

@@ -7,10 +7,10 @@
  * Light DOM: the query renders its results into the index pane from outside the pane, and the strip's panes find each
  * other through the document.
  */
-import { pairingTpl } from "./pairing-link.js";
-import { phraseTpl } from "./phrase.js";
-import { PHRASE } from "../../domains/guide.js";
-import { SHU_CONCERNS, pageConcern } from "../../domains/concern-targets.js";
+import { accessWaysTpl } from "./pairing-link.js";
+import { phraseTpl, saidTpl } from "./phrase.js";
+import { MORE_ACCESS_SAID, PHRASE } from "../../domains/guide.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { DOCK_FOOTPRINT, INDEX_LABEL, INDEX_PANE_KEY, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { ShuElement, EmptyStateSchema, applyTapTarget, findTapTarget, withinTapToolbar, type TLinkedData } from "./shu-element.js";
@@ -33,7 +33,6 @@ import { refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE, entryOf, entryOfContext } from "../domains/current-subject.js";
-import { reloadFor } from "../controllers/remedy-controller.js";
 import { PageContextSchema } from "../../domains/schemas.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { readActualityAt } from "../client-cache/controllers/actuality-controller.js";
@@ -47,7 +46,6 @@ import { PANE_ATTACH, dismissNewestPane, deepLinkOf, dismissPane, followShownLin
 import { PaneOpenSchema, paneIdOf, type DesiredPane } from "../derivations/pane-kinds.js";
 import { holdShownLink } from "../controllers/shown-link-controller.js";
 import { indexMinimizedAtOpening, indexOpensAt } from "../derivations/address.js";
-import "./shu-page-key.js";
 import "./shu-column-strip.js";
 import { shuButtonCss } from "./styles.js";
 import "./shu-column-pane.js";
@@ -77,9 +75,6 @@ const LAYOUT_STYLE_ID = "shu-page-layout";
 
 /** The label of the actions bar's pane, which the page always holds, docked along the bottom unless the address places it. */
 const ACTIONS_LABEL = "Actions";
-
-/** The page target of a remedy control, which the keyed page offers as the refusals do. */
-const REFUSAL_REMEDY = pageConcern("refusal-remedy");
 
 /** What a drop on the page does. */
 export const DROP_ON_PAGE = "keep and open them";
@@ -388,12 +383,9 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		if (opening.status === "keyed")
 			return html`<div class="keyed-page" data-concern=${SHU_CONCERNS["page-started"]}>
 				<h1>${phraseTpl("visitor")}</h1>
-				<p>${PHRASE.visitor.means} Here, that is nothing. There are two ways to get access:</p>
-				${pairingTpl(" with your passkey, if it has access here.")}
-				<p>${phraseTpl("askForAccess")}: ${PHRASE.askForAccess.means}</p>
-				<shu-page-key controller=${opening.controller}></shu-page-key>
+				<p>${saidTpl(PHRASE.visitor.means)} Here, that is nothing. ${MORE_ACCESS_SAID}:</p>
+				${accessWaysTpl(false, opening.controller)}
 				<p>The key is for this browser at ${pageOrigin()}. Another browser or another address of this instance has a different one.</p>
-				<button type="button" data-concern=${REFUSAL_REMEDY.concern} @click=${() => reloadFor("client")}>Reload the page</button>
 			</div>`;
 		if (opening.status === "failed")
 			return html`<div>

@@ -9,6 +9,7 @@
  *
  * It doesn't own the control: the control is the host's, slotted in, keeping its own id, value and events.
  */
+import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import { ARIA_PART } from "../../domains/aria.js";
 import { setAccessible } from "./accessible-attributes.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -64,7 +65,7 @@ export class ShuField extends ShuElement<z.ZodObject> {
 		const name =
 			this.term === undefined
 				? html`<span class="name" @click=${this.pressControl}>${this.label}</span>`
-				: html`<span class="name">${externalLinkTpl(this.term, this.label, { title: this.term })}</span>`;
+				: html`<span class="name">${externalLinkTpl(termPage(this.term), this.label, { title: this.term })}</span>`;
 		return html`${this.trailing ? html`<slot @slotchange=${this.nameControl}></slot>${name}` : html`${name}<slot @slotchange=${this.nameControl}></slot>`}`;
 	}
 
