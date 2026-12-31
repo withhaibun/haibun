@@ -9,6 +9,7 @@ import type { TDomainDefinition } from "../../domains/resources.js";
 import { CONVERSATION_DOMAIN } from "./conversation-names.js";
 import { SessionListSchema, SessionReadSchema, TurnKeySchema } from "./conversation.js";
 import { declareDomain } from "../../domains/declared-at.js";
+import { conversationRecordDefinition } from "./conversation-record.js";
 
 /** A model's response: the whole text, which a streaming caller also receives as a sequence of chunks. */
 const ResponseSchema = z.object({ text: z.string().describe("The whole text the model produced.") });
@@ -38,4 +39,5 @@ export const conversationDomainDefinitions: TDomainDefinition[] = [
 	}),
 	declareDomain({ selectors: [CONVERSATION_DOMAIN.TURN_KEY], schema: TurnKeySchema, description: "A key made for an asker's turns, and what a turn takes beyond its read" }),
 	questionFileDomainDefinition,
+	conversationRecordDefinition,
 ];

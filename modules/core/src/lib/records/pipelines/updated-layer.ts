@@ -94,6 +94,12 @@ class UpdatedQuadStore extends QuadStore implements IUpdatedStore {
 					const reaching = [...this.quads.edgesTo(to)].filter(({ namedGraph, predicate }) => identifying.some(({ label, rel }) => label === namedGraph && rel === predicate));
 					return reaching.map(({ namedGraph, subject }) => ({ from: { label: namedGraph, id: subject }, to }));
 				}),
+			create: (nodes) => {
+				for (const node of nodes) {
+					const unit = this.rewrittenUnitOf(node);
+					if (!this.holds(unit.record)) this.applyOwnWhole(unit, new Map());
+				}
+			},
 			replace: (replacements) => {
 				for (const { name, node } of replacements) {
 					this.removeQuads([...this.quads.ofSubject(name.label, name.id)]);

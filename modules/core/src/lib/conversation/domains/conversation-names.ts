@@ -7,7 +7,7 @@ import { hbnTerm } from "../../domains/vocabularies.js";
 
 /** The domains of a conversation's steps. */
 export const CONVERSATION_DOMAIN = {
-	/** What a turn sends beside its words: the envelope of its records, view, session and delegation. */
+	/** What a turn sends beside its words: the envelope of its records, view, session and delegations. */
 	QUESTION: "conversation-question",
 	/** A model's response, which a turn streams. */
 	RESPONSE: "conversation-response",
@@ -23,7 +23,7 @@ export const CONVERSATION_DOMAIN = {
 
 /** The parameters of the step that sends a turn: the model, the words, and the question. The question states the level its records are read at, within the level of its call. */
 export const ASK_PARAM = { model: "target", prompt: "prompt", question: "context" } as const;
-/** The parameter of the step that reads a session: the session, named by its first question's record. */
+/** The parameter of the step that reads a session: the session, named by its Conversation. */
 export const SESSION_PARAM = "session";
 /** The parameters of the step that keeps a question's file: its bytes as a data: URL, and its name. */
 export const FILE_PARAM = { file: "file", name: "name" } as const;

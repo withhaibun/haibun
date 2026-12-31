@@ -30,20 +30,6 @@ export type TNamedRecord = z.infer<typeof NamedRecordSchema>;
 /** Returns `records` as the optional field of a call, a caller or a verdict. The field is absent when `records` is undefined. */
 export const recordsFields = (records: readonly TNamedRecord[] | undefined): { records?: readonly TNamedRecord[] } => (records === undefined ? {} : { records });
 
-/** Each list of named records that also names the records created under it, as the list that takes them. A list reached through a copy, as one a request carried, isn't among them. */
-const takesCreated = new WeakMap<readonly TNamedRecord[], TNamedRecord[]>();
-/** Returns `records` as the list of a bound that also names each record a write under that bound creates, so the caller that created a private record reads it. */
-// X-DECISION: the list names a record once a write under it creates that record, and never a record the store already held or a reference to one it doesn't hold, so it adds no record that another caller wrote.
-export function namingCreated(records: readonly TNamedRecord[]): readonly TNamedRecord[] {
-	const list = [...records];
-	takesCreated.set(list, list);
-	return list;
-}
-/** Names the record `created`, which a write under the bound of `records` created, in `records` where it is a list that `namingCreated` returned. */
-export function nameCreated(records: readonly TNamedRecord[] | undefined, created: TNamedRecord): void {
-	if (records !== undefined) takesCreated.get(records)?.push(created);
-}
-
 /** What bounds a caller's reads. `ceiling` is the broadest level it may read, and is undefined where a ceiling doesn't bound the caller.
  *  `audience`, where it is stated, is the one audience, such as a group, whose private records the caller reads. `reads`, where it is
  *  stated, is the types a component's delegation names, whose private records alone it reads. `records`, where it is stated, is the records

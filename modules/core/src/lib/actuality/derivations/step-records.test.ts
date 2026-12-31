@@ -18,10 +18,12 @@ import { OBSCURED_VALUE } from "../../steps/domains/secrets.js";
 import { ActionSchema, isReturned, readAction, returnedTo, widening, withheldAt } from "../../domains/actions.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { SEQ_PATH_FIELD } from "../domains/seq-path.js";
+import { referenceTo } from "../../records/domains/unit.js";
 import { asRecorded, resultText, returnedResult, returnedValues, startRecord } from "./step-records.js";
 
 /** A domain whose value a record leaves the part after `#` out of, as an invite's link is recorded without its token. */
 const DOMAIN_TICKET = "ticket";
+const COLLECTION = "Collection";
 const TOKEN = "0b7e";
 const TICKET = `/door#${TOKEN}`;
 const SECRET = "a-held-secret";
@@ -108,6 +110,13 @@ describe("what a value that a step returned states of who reads it", () => {
 	it("is the level that a returned record states", () => {
 		expect(returnedValues(returning(LETTER), { id: "a", accessLevel: Access.public }, known)).toEqual([{ level: Access.public }]);
 		expect(returnedValues(returning(LETTER, { readsAt: Access.public }), { id: "a", accessLevel: Access.private }, known)).toEqual([{ level: Access.private }]);
+	});
+
+	it("is nothing for a member of a collection that the call reads by its name, and its level for a member of another", () => {
+		const named = ({ label, id }: { label: string; id: string }) => label === COLLECTION && id === "a";
+		const inThe = (id: string) =>
+			returnedValues(returning(LETTER), { id: "b", accessLevel: Access.private, [LinkRelations.CONTEXT.rel]: referenceTo(COLLECTION, id) }, known, named);
+		expect([inThe("a"), inThe("c")]).toEqual([[], [{ level: Access.private }]]);
 	});
 
 	it("is nothing for a record that the call reads by its name, and its level for another", () => {

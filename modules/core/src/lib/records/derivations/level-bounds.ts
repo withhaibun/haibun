@@ -7,7 +7,9 @@
 import { readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
 import { curieOf, type TRecordName } from "../domains/unit.js";
 import type { TPart, TStatedPart, TUnitEdge } from "./unit-parts.js";
-import { LinkRelations } from "../../domains/link-relations.js";
+import { LinkRelations, placesInCollection } from "../../domains/link-relations.js";
+import { mayWriteAt, type TWriteBound } from "../../domains/actions.js";
+import { readsHeld, unreadLevelRefused } from "./write-levels.js";
 import { EDGE_TARGET } from "./edge-declarations.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/references.js";
@@ -24,6 +26,7 @@ export type TBoundReads = {
 	readonly heldLevelOf: (name: TRecordName) => AccessLevel | undefined;
 	readonly heldBounds: (name: TRecordName) => readonly THeldBound[];
 	readonly copies: boolean;
+	readonly bound: TWriteBound;
 };
 
 /** A part a write would read more widely than a record its bounding edge reaches, or than the record that owns it, or whose target's level the writer doesn't read. `edge` names the
@@ -44,10 +47,11 @@ export const restrictsHeld = (part: TPart, held: AccessLevel | undefined): boole
 export const restrictedPart = ({ label, id }: TRecordName, held: AccessLevel, level: AccessLevel): TPart[] =>
 	readMoreWidely(held, level) ? [{ label, id, fields: { [LEVEL]: level }, edges: [] }] : [];
 
-/** Returns the edges of `parts` that bound a level and reach a record none of the parts writes, whose levels a store reads for the bound: each declared `boundsLevel` or `owns`. */
+/** Returns the edges of `parts` that reach a record none of the parts writes, whose level a store reads for a check: each declared `boundsLevel` or `owns`, and each that places a record in
+ *  a collection. */
 export const boundingEdgesOf = (parts: readonly TStatedPart[]): TUnitEdge[] => {
 	const written = new Set(parts.map(curieOf));
-	return parts.flatMap(({ edges }) => edges.filter((edge) => (edge.boundsLevel === true || edge.owns === true) && !written.has(curieOf(edge))));
+	return parts.flatMap(({ edges }) => edges.filter((edge) => (edge.boundsLevel === true || edge.owns === true || placesInCollection(edge.rel)) && !written.has(curieOf(edge))));
 };
 
 /** Returns the first part of `parts` that a bounding edge's target or an owner of `parts` doesn't bound: one written at a level read more widely than its
@@ -58,7 +62,7 @@ export const boundingEdgesOf = (parts: readonly TStatedPart[]): TUnitEdge[] => {
 // depend on it are narrowed with it (`restrictedPart`).
 // C-DECISION: a copy isn't bounded again. The store its record comes from bounded it by records that the store that takes the copy may not hold, so a bound read here would refuse
 // a record at the level its own store holds it at.
-export function levelBoundBreach(parts: readonly TPart[], reads: TBoundReads): TLevelBreach | undefined {
+export function levelBoundBreach(parts: readonly TPart[], reads: Omit<TBoundReads, "bound">): TLevelBreach | undefined {
 	const { levelOf, heldLevelOf, heldBounds, copies } = reads;
 	if (copies) return undefined;
 	const written = new Map(parts.map((part) => [curieOf(part), part.fields[LEVEL]]));
@@ -112,3 +116,27 @@ export const levelBreachRefused = ({ part, level, edge, target, read, owner }: T
 		`${part.label} "${part.id}" is written at ${level}, ${WIDER_THAN_EDGE_TARGET} ${reached}: write it at ${target} or narrower`,
 	);
 };
+
+/** The refusal of an edge that places a record in a collection its writer doesn't write. */
+export const unwrittenCollectionRefusal = (part: TRecordName, edge: TRecordName & { readonly rel: string }): string =>
+	`${part.label} "${part.id}" states ${edge.rel} ${edge.label} "${edge.id}", which isn't a collection this call writes. Write the collection first, or name one that this call reads and writes`;
+
+/** Refuses the first of `parts` that breaches the bound of its level, and the first that a writer places in a collection without writing both the record and the collection. */
+// X-DECISION: a collection that the store doesn't hold, one that the writer doesn't read and one that it reads and doesn't write are refused alike, so the refusal doesn't state which of them it is.
+// A held record is placed by a writer that reads it, since a delegation over the collection then reads the record.
+// X-DECISION: a step that read a value its call isn't returned doesn't place a record where that call reads it, since the record can state the value, as a variable set from a step's result does.
+export function refuseBreach(parts: readonly TPart[], reads: TBoundReads): void {
+	const breach = levelBoundBreach(parts, reads);
+	if (breach !== undefined) throw levelBreachRefused(breach);
+	if (reads.copies) return;
+	const { records, withholds } = reads.bound;
+	const written = new Map(parts.map((part) => [curieOf(part), part.fields[LEVEL]]));
+	for (const part of parts)
+		for (const edge of part.edges.filter(({ rel }) => placesInCollection(rel))) {
+			const [held, level] = [reads.heldLevelOf(part), written.get(curieOf(edge)) ?? reads.levelOf(edge)];
+			if (held !== undefined && !readsHeld(reads.bound, part.label, held)) throw unreadLevelRefused(part);
+			if (level !== undefined && mayWriteAt(level, reads.bound) && !(withholds === true && records !== undefined)) continue;
+			const ref = { persistedAs: edge.label, id: edge.id };
+			throw new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref }, individualRemedy(ref), unwrittenCollectionRefusal(part, edge));
+		}
+}

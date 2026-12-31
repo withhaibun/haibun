@@ -2,7 +2,7 @@
  * Runs core's audience specification against the store in memory, with levels that read the caller's bound from the call in progress.
  */
 import { mergedAt } from "../../test/lib.js";
-import { describeAudience, LEDGER } from "../../test/audience-conformance.js";
+import { describeAudience, FOLDER, LEDGER } from "../../test/audience-conformance.js";
 import { ACCESS_BROADEST_FIRST } from "../../domains/resources.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { QuadStore, newStoreChain } from "./quad-store.js";
@@ -28,11 +28,11 @@ describeAudience(
 );
 
 describeAudience(
-	"in memory, with its Ledgers in a backing store",
+	"in memory, with its Ledgers and Folders in a backing store",
 	async (domains) => {
 		const [store, backing] = [0, 1].map(() => new QuadStore(newStoreChain(), LEVELS, () => readDeclarationsOf(domains)));
 		if (store === undefined || backing === undefined) throw new Error("two stores are built");
-		await store.registerStore(backing, [LEDGER]);
+		await store.registerStore(backing, [LEDGER, FOLDER]);
 		return store;
 	},
 	() => undefined,
@@ -110,11 +110,12 @@ describe("a read confined to the records a delegation's target names", () => {
 	});
 
 	it("keeps the call's records where a capability presented in it names one of them, and refuses a capability over another record", () => {
-		const call = callerAt({ held: [readAction(Access.private)], principal: undefined, records: [NAMED] });
-		expect(confinedCall(call, { records: [NAMED] })).toMatchObject({ readScope: { records: [NAMED] } });
-		expect(confinedCall(call, {})).toMatchObject({ readScope: { records: [NAMED] } });
-		expect(confinedCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), { records: [NAMED] })).toMatchObject({ readScope: { records: [NAMED] } });
-		expect(confinedCall(call, { records: [{ label: "Email", id: "mail" }] })).toHaveProperty("refused");
+		const held = [readAction(Access.private)];
+		const call = callerAt({ held, principal: undefined, records: [NAMED] });
+		expect(confinedCall(call, { held, records: [NAMED] })).toMatchObject({ readScope: { records: [NAMED] } });
+		expect(confinedCall(call, { held })).toMatchObject({ readScope: { records: [NAMED] } });
+		expect(confinedCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), { held, records: [NAMED] })).toMatchObject({ readScope: { records: [NAMED] } });
+		expect(confinedCall(call, { held, records: [{ label: "Email", id: "mail" }] })).toHaveProperty("refused");
 	});
 });
 

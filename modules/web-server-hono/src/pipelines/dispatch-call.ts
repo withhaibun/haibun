@@ -18,7 +18,9 @@ import { allocateCallPath, allocateSyntheticSeqPath } from "@haibun/core/lib/dom
 import { verifiedCallerAt, mayRun, runAtLevels, runInCall, turnBound, type TBoundaryCaller, type TEnvelopeLevels } from "@haibun/core/lib/domains/capability-context.js";
 import { narrowedTurn } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
 import { notARead } from "../domains/web-server.js";
-import { isRead, leavesRecord, narrowedAudience, narrowedRecords, recordsCall } from "@haibun/core/lib/domains/actions.js";
+import { isRead, leavesRecord, narrowedAudience, recordsCall } from "@haibun/core/lib/domains/actions.js";
+import { confinedToRecords } from "@haibun/core/lib/domains/held-delegations.js";
+import { recordsFields } from "@haibun/core/lib/domains/readable.js";
 import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { z } from "zod";
 import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
@@ -45,22 +47,24 @@ export function boundaryCaller(
 	if (refused !== undefined) return { refused };
 	const confined = narrowedAudience(authority.audience, pathAudience, audience);
 	if (isRefusal(confined)) return confined;
-	const named = narrowedRecords(authority.records, records);
-	if (isRefusal(named)) return named;
+	const own = confinedToRecords({ held, ...recordsFields(authority.records) }, records);
+	if (isRefusal(own)) return own;
+	const presented = confinedToRecords({ held: allowedAction, ...recordsFields(authority.records) }, records);
+	if (isRefusal(presented)) return presented;
 	// C-DECISION: a read without a proof keeps the turn its envelope states, since the turn bounds the read and a read writes no record that would name the turn's agents.
 	if (turn !== undefined && authority.signedRequest === undefined && asks !== "read") return { refused: UNPROVED_TURN };
 	const inTurn = narrowedTurn(turn, turnBound());
 	if (isRefusal(inTurn)) return inTurn;
 	return {
-		capabilityAction: allowedAction,
-		held,
+		capabilityAction: presented.held,
+		held: own.held,
 		principal,
 		restsOn,
 		delegate: verifier.delegateOf(authority),
 		...(authority.caveats === undefined ? {} : { caveats: authority.caveats }),
 		...(authority.signedRequest === undefined ? {} : { signedRequest: authority.signedRequest }),
 		...confined,
-		...named,
+		...recordsFields(own.records),
 		...(reads === undefined ? {} : { reads }),
 		...inTurn,
 		...(confirming === undefined ? {} : { confirming }),

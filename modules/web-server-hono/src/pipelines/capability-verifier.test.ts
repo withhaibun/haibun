@@ -164,7 +164,7 @@ describe("what a request carries to a boundary", () => {
 			stubVerifier({
 				verify: async (evidence) => {
 					const verdict = await readerVerifier().verify(evidence);
-					return verdict.ok ? { ...verdict, invocationTarget: `https://a.example${RECORDS_PATH}note/${NAMED.id}` } : verdict;
+					return verdict.ok ? { ...verdict, allowedAction: [ACTION, readAction(Access.private)], invocationTarget: `https://a.example${RECORDS_PATH}note/${NAMED.id}` } : verdict;
 				},
 			}),
 		);

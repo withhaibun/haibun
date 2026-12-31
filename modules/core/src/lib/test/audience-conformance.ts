@@ -48,10 +48,12 @@ import { writeOnlyToAudience } from "../records/derivations/audience-writes.js";
 import { notRecordOf } from "../domains/refusal-terms.js";
 import { callerAt, callInForce, nestedOf, runInCall, runInTurn, turnBound, WITHOUT_READ_REFUSAL, type TCallContext } from "../domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
-import { curieOf, keptLevel, referenceTo, WRITE_VERB, type TRecordName, type TWritePort } from "../records/domains/unit.js";
+import { curieOf, keptLevel, referenceTo, WRITE_VERB, type TMergeNode, type TRecordName, type TWritePort } from "../records/domains/unit.js";
 import { RecordSchema } from "../domains/json-text.js";
 import { unreadLevelRefusal } from "../records/derivations/write-levels.js";
-import { AN_UNREAD_RECORD, levelBreachRefused, WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
+import { notACollectionRefusal } from "../records/derivations/unit-parts.js";
+import { AS_COLLECTION } from "../domains/vocabularies.js";
+import { AN_UNREAD_RECORD, levelBreachRefused, unwrittenCollectionRefusal, WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
 import { errorDetail } from "../domains/util.js";
 import { REFUSAL_CAUSE } from "../domains/refusal-terms.js";
 import { equalTo, readUpTo } from "../records/pipelines/record-reads.js";
@@ -87,6 +89,23 @@ const ledgerDefinition: TDomainDefinition = declareDomain({
 	},
 });
 
+/** A collection, whose members each state it as the one they are in. */
+export const FOLDER = "Folder";
+const folderDefinition: TDomainDefinition = declareDomain({
+	selectors: ["folder"],
+	schema: LedgerSchema,
+	description: "A collection of records",
+	topology: {
+		persistedAs: FOLDER,
+		type: AS_COLLECTION,
+		identity: MADE_HERE,
+		id: "id",
+		accessLevel: ACCESS_BROADEST_FIRST,
+		properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
+		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
+	},
+});
+
 /** A record its type attributes to whoever made it, who alone removes it. */
 const MARK = "Mark";
 const MarkSchema = PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), [LinkRelations.ATTRIBUTED_TO.rel]: z.string().optional() });
@@ -108,9 +127,9 @@ const markDefinition: TDomainDefinition = declareDomain({
 });
 
 /** The declarations every store under the suite holds: a Note with the Body it owns, the Revision that keeps an earlier state of it, the step a
- *  Note names as its writer, the influence of a model on a record, a Ledger and a Mark. */
+ *  Note names as its writer, the influence of a model on a record, a Ledger, a Folder and a Mark. */
 export const AUDIENCE_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains(
-	[noteDomainDefinition, bodyDomainDefinition, revisionDomainDefinition, seqPathDomainDefinition, influenceDomainDefinition, ledgerDefinition, markDefinition],
+	[noteDomainDefinition, bodyDomainDefinition, revisionDomainDefinition, seqPathDomainDefinition, influenceDomainDefinition, ledgerDefinition, folderDefinition, markDefinition],
 	resolveOrigin,
 );
 
@@ -462,53 +481,131 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				expect(await idsNamed(store, BODY_LABEL, named), "the Bodies it reads after the refusals").not.toContain(elsewhere);
 			});
 
-			it("reads no private record that another caller creates under an id to which the turn wrote a reference alone", async () => {
-				const { store } = await held();
+			const IN = "in-folder";
+			const FOLDERS = { one: "folder-one", within: "folder-within", other: "folder-other" } as const;
+			const folder = (id: string) => ({ label: FOLDER, id });
+			const inFolder = (id: string) => ({ [LinkRelations.CONTEXT.rel]: referenceTo(FOLDER, id) });
+			const ledger = (id: string, extra: Record<string, unknown> = {}, accessLevel: AccessLevel = Access.private) => ({
+				"@type": LEDGER,
+				id,
+				name: id,
+				generatedAtTime: WRITTEN,
+				accessLevel,
+				...extra,
+			});
+			/** A store that holds three private Folders, one of them inside the first, with a private Ledger and a private Note in the first, and a private Note that replies to that one. */
+			const filed = async () => {
+				const { store, ids } = await held();
+				const written = await callingAs(undefined, async () => {
+					for (const id of Object.values(FOLDERS)) await store.merge({ ...ledger(id), "@type": FOLDER, ...(id === FOLDERS.within ? inFolder(FOLDERS.one) : {}) });
+					await store.merge(ledger(IN, inFolder(FOLDERS.one)));
+					await store.merge(ledger("deeper", inFolder(FOLDERS.within)));
+					const note = await store.merge(noteOf("in the folder", Access.private, undefined, inFolder(FOLDERS.one)));
+					const reply = await store.merge(noteOf("a reply", Access.private, undefined, { [LinkRelations.TARGET.rel]: referenceTo(NOTE_LABEL, note) }));
+					return { note, reply };
+				});
+				return { store, ids, ...written };
+			};
+			const privateIds = (store: IQuadStore, label: string) =>
+				readUpTo(store, { accessLevel: Access.private, label }, MAX_PAGE_ROWS).then((records) => records.map((record) => String(record.id)).sort());
+
+			it("reads the members of a named collection, what they own and the members of a collection in it, and no record that replies to a member", async () => {
+				const { store, note } = await filed();
+				const read = await namingAs([folder(FOLDERS.one)], async () => ({
+					folders: await privateIds(store, FOLDER),
+					ledgers: await privateIds(store, LEDGER),
+					notes: await privateIds(store, NOTE_LABEL),
+					bodies: await privateIds(store, BODY_LABEL),
+				}));
+				expect(read).toEqual({
+					folders: [FOLDERS.one, FOLDERS.within].sort(),
+					ledgers: ["deeper", IN],
+					notes: [note],
+					bodies: [bodyIdOf({ label: NOTE_LABEL, id: note }, DEFAULT_BODY_KIND)],
+				});
+				expect(await namingAs([{ label: NOTE_LABEL, id: note }], () => privateIds(store, NOTE_LABEL)), "a named Note is no collection of its replies").toEqual([note]);
+			});
+
+			it("places a record in a collection only for a writer that writes both, and refuses a collection it doesn't hold as one its writer doesn't read or doesn't write", async () => {
+				const { store } = await filed();
+				const refused = (records: readonly TRecordName[] | undefined, node: TMergeNode) =>
+					(records === undefined
+						? runInCall(callerAt({ held: [readAction(Access.public)], principal: undefined }), () => store.merge(node))
+						: namingAs(records, () => store.merge(node))
+					).then(
+						() => "written",
+						(error: unknown) => errorDetail(error),
+					);
+				const placing = (id: string, target: string): string => unwrittenCollectionRefusal({ label: LEDGER, id }, { rel: LinkRelations.CONTEXT.rel, label: FOLDER, id: target });
+				expect(await refused(undefined, ledger("new", inFolder(FOLDERS.one), Access.public))).toContain(placing("new", FOLDERS.one));
+				expect(await refused(undefined, ledger("new", inFolder("held-nowhere"), Access.public))).toContain(placing("new", "held-nowhere"));
+				await callingAs(undefined, () => store.merge({ ...ledger("folder-open", {}, Access.public), "@type": FOLDER }));
+				const readsPrivate = callerAt({ held: [readAction(Access.private)], principal: undefined });
+				await expect(
+					runInCall(readsPrivate, () => store.merge(ledger("new", inFolder("folder-open")))),
+					"a collection it reads and doesn't write",
+				).rejects.toThrow(placing("new", "folder-open"));
+				expect(await refused([folder(FOLDERS.one)], ledger(SECRET, inFolder(FOLDERS.one))), "a held record that the caller doesn't read").toContain(
+					outsideNamedRecords(LEDGER, SECRET, [folder(FOLDERS.one)]),
+				);
+				expect(await refused([folder(FOLDERS.one)], ledger("new", inFolder(FOLDERS.other))), "a collection its bound doesn't name").toContain(
+					outsideNamedRecords(FOLDER, FOLDERS.other, [folder(FOLDERS.one)]),
+				);
+				expect(await callingAs(undefined, () => store.get("new", LinkRelations.NAME.rel, LEDGER))).toBeUndefined();
+			});
+
+			it("refuses to place a record in a record that isn't a collection", async () => {
+				const { store } = await filed();
+				const inLedger = { [LinkRelations.CONTEXT.rel]: referenceTo(LEDGER, IN) };
+				await expect(callingAs(undefined, () => store.merge(ledger("new", inLedger)))).rejects.toThrow(
+					notACollectionRefusal(LEDGER, LinkRelations.CONTEXT.rel, { label: LEDGER, id: IN }),
+				);
+			});
+
+			it("reads the private records a turn creates in a named collection, in that turn and in a later one, and no private record another caller wrote", async () => {
+				const { store } = await filed();
+				const turn = { agent: "a-model", opensAt: Access.public, records: [folder(FOLDERS.one)] };
+				const inTurn = <T>(within: () => Promise<T>): Promise<T> => callingAs(undefined, () => runInTurn(turn, within));
+				const CREATED = "created-in-the-turn";
+				const read = await inTurn(async () => {
+					await store.merge(ledger(CREATED));
+					await expect(store.merge(ledger(SECRET))).rejects.toThrow(outsideNamedRecords(LEDGER, SECRET, turn.records));
+					return { ledgers: await privateIds(store, LEDGER), opensAt: turnBound()?.ceiling };
+				});
+				expect(read.ledgers, "the record the turn created, and not the one a refused write named").toEqual([CREATED, "deeper", IN].sort());
+				expect(read.opensAt, "the turn opens at the level its host is sent").toBe(Access.public);
+				expect(await inTurn(() => privateIds(store, LEDGER)), "a later turn of the collection").toEqual(read.ledgers);
+				const underGrant = await namingAs([folder(FOLDERS.other)], () => runInTurn(turn, () => privateIds(store, LEDGER)));
+				expect(underGrant, "a turn doesn't take a record that its caller's delegation doesn't name").toEqual([]);
+			});
+
+			it("doesn't place a record that a step writes after it read a value its call isn't returned, and refuses the step's own edge that would", async () => {
+				const { store } = await filed();
+				const withholding = <T>(within: () => Promise<T>): Promise<T> =>
+					callingAs(undefined, () =>
+						runInTurn({ agent: "a-model", opensAt: Access.public, records: [folder(FOLDERS.one)] }, () =>
+							runInCall(nestedOf(callInForce(), { seqPath: "0.1", reportsAt: undefined, withholds: () => true }), within),
+						),
+					);
+				await withholding(() => store.merge(ledger("states-a-withheld-value")));
+				await expect(withholding(() => store.merge(ledger("placed-by-the-step", inFolder(FOLDERS.one))))).rejects.toThrow(
+					unwrittenCollectionRefusal({ label: LEDGER, id: "placed-by-the-step" }, { rel: LinkRelations.CONTEXT.rel, ...folder(FOLDERS.one) }),
+				);
+				expect(await namingAs([folder(FOLDERS.one)], () => privateIds(store, LEDGER))).toEqual(["deeper", IN]);
+			});
+
+			it("doesn't read a private record that another caller creates under an id to which the turn wrote a reference alone", async () => {
+				const { store } = await filed();
 				const LATER = "created-later";
-				const own = { opensAt: Access.public, records: [] };
 				const read = await callingAs(undefined, () =>
-					runInTurn({ agent: "a-model", own }, async () => {
+					runInTurn({ agent: "a-model", opensAt: Access.public, records: [folder(FOLDERS.one)] }, async () => {
 						await store.merge({ "@type": LEDGER, "@id": LATER, accessLevel: Access.private });
-						await callingAs(undefined, () => store.merge({ "@type": LEDGER, id: LATER, name: "Another's", generatedAtTime: WRITTEN, accessLevel: Access.private }));
+						await callingAs(undefined, () => store.merge(ledger(LATER)));
 						return await store.get(LATER, LinkRelations.NAME.rel, LEDGER);
 					}),
 				);
-				expect(await callingAs(undefined, () => store.get(LATER, LinkRelations.NAME.rel, LEDGER)), "the record, as its writer reads it").toBe("Another's");
+				expect(await callingAs(undefined, () => store.get(LATER, LinkRelations.NAME.rel, LEDGER)), "the record, as its writer reads it").toBe(LATER);
 				expect(read, "the record, as the turn reads it").toBeUndefined();
-			});
-
-			it("reads the private records a turn creates in the calls of that turn, where the turn's host is sent its own records alone, and no private record another caller wrote", async () => {
-				const { store, ids } = await held();
-				const own = { opensAt: Access.public, records: [{ label: NOTE_LABEL, id: ids.inCircle }] };
-				const privateIds = (label: string) =>
-					readUpTo(store, { accessLevel: Access.private, label }, MAX_PAGE_ROWS).then((records) => records.map((record) => String(record.id)).sort());
-				const CREATED = "created-in-the-turn";
-				const read = await callingAs(undefined, () =>
-					runInTurn({ agent: "a-model", own }, async () => {
-						await store.merge({ "@type": LEDGER, id: CREATED, name: "Created", generatedAtTime: WRITTEN, accessLevel: Access.private });
-						await expect(store.merge({ "@type": LEDGER, id: SECRET, name: "Overwritten", generatedAtTime: WRITTEN, accessLevel: Access.private })).rejects.toThrow(
-							outsideNamedRecords(LEDGER, SECRET, [...own.records, { label: LEDGER, id: CREATED }]),
-						);
-						return { ledgers: await privateIds(LEDGER), notes: await privateIds(NOTE_LABEL), opensAt: turnBound()?.ceiling };
-					}),
-				);
-				const withheld = await callingAs(undefined, () =>
-					runInTurn({ agent: "a-model", own }, async () => {
-						const step = { seqPath: "0.1", reportsAt: undefined, withholds: () => true };
-						await runInCall(nestedOf(callInForce(), step), () =>
-							store.merge({ "@type": LEDGER, id: "states-a-withheld-value", name: "Withheld", generatedAtTime: WRITTEN, accessLevel: Access.private }),
-						);
-						return await privateIds(LEDGER);
-					}),
-				);
-				expect(withheld, "a record written by a step that read a value its call isn't returned").toEqual([]);
-				expect(read.ledgers, "the record the turn created, and not the one a refused write named").toEqual([CREATED]);
-				expect(read.notes).toEqual([ids.inCircle]);
-				expect(read.opensAt, "the turn opens at the level its host is sent").toBe(Access.public);
-				const underGrant = await namingAs([{ label: NOTE_LABEL, id: ids.inOther }], () => runInTurn({ agent: "a-model", own }, () => privateIds(NOTE_LABEL)));
-				expect(underGrant, "a turn doesn't take a record that its caller's delegation alone names").toEqual([]);
-				const later = await callingAs(undefined, () => runInTurn({ agent: "a-model", own }, () => privateIds(LEDGER)));
-				expect(later, "a later turn names what it is given, and not what another turn created").toEqual([]);
 			});
 		});
 	});

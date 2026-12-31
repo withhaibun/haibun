@@ -8,13 +8,24 @@
  * - the time of the edit, and a Revision of each part whose fields the write changes, where the type keeps its revisions;
  * - the link to the activity that wrote it: `prov:wasGeneratedBy` for its first write, and `hbn:wasRevisedBy`, in place of the one before, for each later one;
  * - the influence of each model whose turn the write comes from, beside those the store holds.
+ * - the collection a record it creates is in, where the bound of the writer names one, as the bound of a conversation's turn does.
  * The links a store states itself aren't a change of a record, and nor is a reference that states a record's id alone.
  *
  * The record of an activity of this instance, and what it owns, take no link to an activity: the record states who performed it, and a link from its own Body would hold it past its
  * retention as a citation does.
  */
 import { type TWriteBound, writtenAt } from "../../domains/actions.js";
-import { BODY_DIGEST, BODY_LABEL, INFLUENCE_LABEL, type AccessLevel, LinkRelations, readMoreWidely, PROVENANCE_RELS, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import {
+	BODY_DIGEST,
+	BODY_LABEL,
+	INFLUENCE_LABEL,
+	type AccessLevel,
+	LinkRelations,
+	placesInCollection,
+	readMoreWidely,
+	PROVENANCE_RELS,
+	SEQ_PATH_LABEL,
+} from "../../domains/resources.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { EXCEEDED_BOUND } from "../../domains/refusal.js";
 import { boundRefusal, fieldRefusal } from "../../domains/refusal-terms.js";
@@ -22,11 +33,11 @@ import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { copiesRecords, refuseDocumentStep, refuseEngineWrite } from "../domains/engine-writes.js";
 import { curieOf, type TRecordName } from "../domains/unit.js";
 import { bodyIdOf, formsByKind } from "./bodies.js";
-import { type TPartDeclaration } from "./edge-declarations.js";
+import { edgeWriteOf, type TPartDeclaration } from "./edge-declarations.js";
 import { activityLink, influenceLinks, keepsItsGeneration } from "./provenance.js";
 import { ownerAttribution, type TWritingCall } from "./recall.js";
 import { HELD_OTHERWISE_ISSUE, heldOtherwiseRefusal, revisionOf, UNEDITED_FIELDS, UPDATED, WRITTEN_ONCE_ISSUE, writtenOnceRefusal } from "./record-edits.js";
-import { changedFieldsIn, changedKeys, statesOnlyId, UNDECLARED_ID_FIELD, type TEdgeName, type THeldContent, type TPart } from "./unit-parts.js";
+import { changedFieldsIn, changedKeys, statesOnlyId, UNDECLARED_ID_FIELD, type TEdgeName, type THeldContent, type TPart, type TUnitEdge } from "./unit-parts.js";
 import { levelBreachRefused } from "./level-bounds.js";
 import { answeredByHeld, isAnswered, readsHeld, statesLink, type TNeedsHeld, unreadLevelRefused, unreadOwnerRefused } from "./write-levels.js";
 
@@ -304,8 +315,20 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 		const reference = !held && statesOnlyId(part);
 		// The step that states the links of a record the store doesn't hold isn't the one that creates it, whose write is the record's first.
 		const edges = reference ? part.edges.filter(({ rel }) => rel !== LinkRelations.WAS_GENERATED_BY.rel) : part.edges;
+		const collection = this.collectionOf(part, held || reference);
 		const writers = this.linksActivity(part) ? [activityLink(activity(), held || reference || keepsItsGeneration(part))] : [];
-		return { ...written, part: { ...part, edges: [...edges, ...writers, ...influenceLinks(part, held)] } };
+		return { ...written, part: { ...part, edges: [...edges, ...collection, ...writers, ...influenceLinks(part, held)] } };
+	}
+
+	/** Returns the edge that places a record the write creates in the first collection that the writer's bound names, and none where the record states one, is a part of another or the bound names
+	 *  no collection. A bound that names a collection reads its members, so the caller reads the record it created. */
+	// X-DECISION: a record that a step writes after it read a value its call isn't returned takes no such edge, since the record can state the value, as a variable set from a step's result does.
+	private collectionOf(part: TPart, held: boolean): TUnitEdge[] {
+		if (held || this.above.has(curieOf(part)) || !this.linksActivity(part) || part.edges.some(({ rel }) => placesInCollection(rel))) return [];
+		const { records = [], withholds } = this.reads.bound();
+		const collection =
+			withholds === true ? undefined : records.find(({ label, id }) => !(label === part.label && id === part.id) && this.reads.declarationOf(label)?.collection === true);
+		return collection === undefined ? [] : [{ rel: LinkRelations.CONTEXT.rel, ...collection, ...edgeWriteOf({ reference: false, functional: false }) }];
 	}
 
 	/** Whether a part takes a link to the activity that writes it, which the record of an activity of this instance and what it owns don't. */

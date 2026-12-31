@@ -53,8 +53,6 @@ export const NoteSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape
 	/** The record of the step that wrote the note, or of the step a step cell last ran, by its id. */
 	seqPath: z.string().optional(),
 	body: z.string().optional(),
-	/** The conversation the note is part of, by the id of its first question, which that question leaves out. A read of a conversation filters notes by it. */
-	[LinkRelations.CONTEXT.rel]: z.string().optional(),
 	/** The lines a conversation's turn stated about the context it sent its model, one to a line: what the response was made from,
 	 *  which a reader reads beside it. A response a turn wrote states them, and another note leaves them out. */
 	sentContext: z.string().optional(),
@@ -123,7 +121,6 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		[NOTE_STATEMENT_FIELD]: { rel: LinkRelations.VALUE.rel, iri: STANDING_QUERY_TERMS.statement },
 		// The Note another server sent that this note copies, by its ActivityPub id, which a read of a group's Notes compares.
 		sameAs: LinkRelations.SAME_AS.rel,
-		[LinkRelations.CONTEXT.rel]: LinkRelations.CONTEXT.rel,
 	},
 	edges: {
 		[HAS_BODY_EDGE]: OWNED_BODY,
@@ -146,6 +143,8 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		// The group a note is posted in (as:audience), as FEP-1b12 states it of a group's Note. The store may not hold the group's
 		// record, as a remote group's isn't written before its Notes.
 		[LinkRelations.AUDIENCE.rel]: { rel: LinkRelations.AUDIENCE.rel, range: RESOURCE_LABEL, reference: true, maker: MAKER.source },
+		// The collection the note is in, such as its conversation, which a read of the conversation filters notes by.
+		[LinkRelations.CONTEXT.rel]: { rel: LinkRelations.CONTEXT.rel, range: RESOURCE_LABEL },
 		// The record the note carries: a change request carries the proposal it requests, and a measure carries its
 		// observation. The edge is declared so a view can follow it to the carried record. It is a reference, since a key reads
 		// it, and an import writes a note with its key before the record it carries.

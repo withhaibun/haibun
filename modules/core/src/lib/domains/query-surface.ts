@@ -3,7 +3,7 @@
  * write holds a record to the edges its type or the shared vocabulary declares.
  */
 import * as z from "zod";
-import { getRelRange, LinkRelations } from "./resources.js";
+import { getRelRange, LinkRelations, placesInCollection, REL_RANGE } from "./resources.js";
 import { DOMAIN_UNION } from "./domains.js";
 
 /** Name of the derived index key grouping records by WGS84 geographic cell. No record stores it directly. */
@@ -65,9 +65,9 @@ export function pointsThrough(surface: TQuerySurface): string[] {
 		.map(([relation, ranges]) => `${relation} (${ranges.join(DOMAIN_UNION)})`);
 }
 
-/** Whether an edge is a relation of the shared vocabulary that reaches an IRI, which a record of any type may state, as a typed
- *  link in a text states it. */
-export const isVocabularyEdge = (edge: string): boolean => getRelRange(edge) === "iri";
+/** Whether an edge is a relation of the shared vocabulary that a record of any type may state: one that reaches an IRI, as a typed link in a
+ *  text states it, or one that places the record in a collection. */
+export const isVocabularyEdge = (edge: string): boolean => getRelRange(edge) === REL_RANGE.iri || placesInCollection(edge);
 
 /** Returns whether a record of the type `surface` describes can hold the edge: its type declares the edge, or the shared vocabulary
  *  holds it. A read of a record's edges reads only these relations. */

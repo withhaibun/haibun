@@ -18,10 +18,22 @@ describe("the update of the queued records whose refusal now states a limit as a
 		for (const { from, next } of updates) {
 			const queued = { accessLevel: Access.private, "@type": INVALIDATION_LABEL, refused: sendsAbove(Access.opened) };
 			expect(from.schema.safeParse(queued).error?.issues.filter(({ path }) => path[0] === "refused")).toEqual([]);
-			expect(next(queued, [], () => false).refused).toEqual(sendsAbove(Access.public));
+			expect(
+				next(
+					queued,
+					[],
+					() => false,
+					() => undefined,
+				).refused,
+			).toEqual(sendsAbove(Access.public));
 			const other = { ...queued, refused: { cause: REFUSAL_CAUSE.unproven } };
 			expect(
-				next(other, [], () => false),
+				next(
+					other,
+					[],
+					() => false,
+					() => undefined,
+				),
 				"a record of another refusal is kept as it is",
 			).toBe(other);
 		}

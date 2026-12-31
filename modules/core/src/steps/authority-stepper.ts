@@ -282,7 +282,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		// A capability over one audience confines the statements' reads to that audience, and its caveats bound what they open. The
 		// enclosing call's audience and caveats also apply, so a capability over another audience reaches past the call's.
 		const call = inCall();
-		const confined = confinedCall(call, verified);
+		const confined = confinedCall(call, { held: allowed, ...verified });
 		if (isRefusal(confined))
 			return {
 				refused: {
@@ -293,8 +293,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 				},
 				remedy: RELOAD.authority,
 			};
-		return <T>(run: () => Promise<T>) =>
-			runInCall({ ...confined, capabilityAction: allowed, held: allowed, outside: true, principal, restsOn: verified.restsOn, step: undefined }, run);
+		return <T>(run: () => Promise<T>) => runInCall({ ...confined, outside: true, principal, restsOn: verified.restsOn, step: undefined }, run);
 	}
 
 	private getAuthority(): IAuthority {

@@ -86,7 +86,7 @@ import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { readIdOf, recordIri } from "./record-iri.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../../steps/domains/waypoint-call.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "../../steps/domains/card-projection.js";
-import { edgeDeclarationsOf, removedByOf, type TEdgeDeclaration } from "./edge-declarations.js";
+import { edgeDeclarationsOf, isCollection, removedByOf, type TEdgeDeclaration } from "./edge-declarations.js";
 import { threadOrdered } from "./thread-order.js";
 import { itemAt } from "../../domains/item-at.js";
 import { recordNode } from "./unit-parts.js";
@@ -160,6 +160,8 @@ export type TReadDeclaration = {
 	keepsRevisions?: true;
 	/** Set where a record isn't changed once it is written. */
 	writtenOnce?: true;
+	/** Set where a record of the type is a collection (`isCollection`). */
+	collection?: true;
 	/** The content field whose text names each record, where the type states it. */
 	nameFrom?: string;
 	/** Set where a published context the type conforms to (`standardContexts`) names the record by the type's id field, as the W3C's does by `id`. */
@@ -299,6 +301,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			...(levelBound === undefined ? {} : { levelBound }),
 			...(keepsRevisions === undefined ? {} : { keepsRevisions }),
 			...(writtenOnce === undefined ? {} : { writtenOnce }),
+			...(isCollection(domain.topology) ? { collection: true as const } : {}),
 			...(nameFrom === undefined ? {} : { nameFrom }),
 			...(standardContexts.length > 0 && id === STANDARD_ID ? { idNamesNode: true as const } : {}),
 			...(classes === undefined ? {} : { classes }),
@@ -306,7 +309,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 	};
 	const declarations: TReadDeclarations = {
 		types: unique(persisted.map(({ topology }) => topology.persistedAs)),
-		relations: unique([...PROVENANCE_RELS, ...persisted.flatMap(({ topology }) => (topology.edges === undefined ? [] : Object.keys(topology.edges)))]),
+		relations: unique([...PROVENANCE_RELS, LinkRelations.CONTEXT.rel, ...persisted.flatMap(({ topology }) => (topology.edges === undefined ? [] : Object.keys(topology.edges)))]),
 		idOf: ({ label, id }) => recordIri(label, id),
 		of(label) {
 			if (!derived.has(label)) derived.set(label, declarationOf(label));
@@ -350,11 +353,12 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 			rels,
 			edges,
 			concern,
+			...(isCollection({ type: concern.asType, subClassOf: concern.subClassOf }) ? { collection: true as const } : {}),
 		};
 	};
 	return {
 		types: unique(concerns.map(({ label }) => label)),
-		relations: unique([...PROVENANCE_RELS, ...concerns.flatMap(({ edges }) => Object.keys(edges))]),
+		relations: unique([...PROVENANCE_RELS, LinkRelations.CONTEXT.rel, ...concerns.flatMap(({ edges }) => Object.keys(edges))]),
 		idOf: servedIdOf,
 		of(label) {
 			if (!derived.has(label)) derived.set(label, declarationOf(label));

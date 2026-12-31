@@ -13,7 +13,7 @@ import { attributingRelsOf, misattributionRefusal, recallRefusal, recallRelsOf, 
 import { recordWriterOf } from "../../domains/domain-topology.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { automaticClaims, refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
-import { boundingEdgesOf, levelBoundBreach, levelBreachRefused, opensHeld, restrictedPart, type THeldBound } from "../../records/derivations/level-bounds.js";
+import { boundingEdgesOf, opensHeld, refuseBreach, restrictedPart, type THeldBound } from "../../records/derivations/level-bounds.js";
 import { audienceWrites, writtenInto } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
 import { schemaRecord } from "../../domains/json-text.js";
@@ -43,6 +43,7 @@ import {
 	AccessQuery,
 	HELD_BY,
 	LinkRelations,
+	placesInCollection,
 	readsEveryRecord,
 	statedLevel,
 	type AccessLevel,
@@ -87,7 +88,16 @@ import {
 	type TWrittenRecord,
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
-import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
+import {
+	answeredRecord,
+	comparesHeld,
+	leveledUnit,
+	SERVED_LEVELS,
+	unheldWrite,
+	writesHeldRecord,
+	writtenRecordOf,
+	type TLevelRule,
+} from "../../records/derivations/write-levels.js";
 import { EDGE_TARGET, edgesStating, withTheirParts } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, recordNode, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
 import { copiesRecords, runEngineCopy } from "../../records/domains/engine-writes.js";
@@ -377,7 +387,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	private assertUnitInAudience(unit: TStatedUnit): void {
 		const { audience, records } = { ...this.levels?.writeBound() };
 		if (audience === undefined) return records === undefined ? undefined : this.assertWritesNamed(writtenInto(unit.parts, this.ownsEdge), records);
-		if (writesHeldRecord(unit) && !this.holds(unit.record)) throw new Error(outsideAudience(unit.record.label, unit.record.id, audience));
+		if (writesHeldRecord(unit) && !this.holds(unit.record)) throw unheldWrite(unit.record, outsideAudience(unit.record.label, unit.record.id, audience));
 		this.assertWritesInAudience(audienceWrites(unit.parts, audience, this.ownsEdge));
 	}
 
@@ -385,13 +395,13 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 *  from `backed`, by its typed CURIE. A store without levels holds what was served, and doesn't bound it. */
 	private assertLevelsBounded(parts: readonly TPart[], backed: ReadonlyMap<string, AccessLevel>): void {
 		if (!this.levels) return;
-		const breach = levelBoundBreach(parts, {
+		refuseBreach(parts, {
 			levelOf: (name) => (this.holdsRead(name) ? this.heldLevelOf(name) : backed.get(curieOf(name))),
 			heldLevelOf: (name) => this.recordLevelOf(name),
 			heldBounds: (name) => this.heldBounds(name, backed),
 			copies: copiesRecords(),
+			bound: this.levels.writeBound(),
 		});
-		if (breach !== undefined) throw levelBreachRefused(breach);
 	}
 
 	/** The records of a backing store that bound the levels of a unit: each that a bounding edge the unit states reaches, and each that a
@@ -514,7 +524,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 						(field) => recordPart.fields[field],
 						(field) => this.propertyQuad(unit.record, field)?.object,
 					);
-		return this.answered(
+		return answeredRecord(
 			this.atomically(() => this.applyOwn(unit, taken, backed)),
 			unit.record.label,
 			this.levelRule().bound,
@@ -614,12 +624,16 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** Refuses a unit with an edge to a record that the unit doesn't write and this store's own layer doesn't hold, where the edge
 	 *  isn't declared a reference and a backing store doesn't hold the record's type. A reference isn't a held record, so only an edge
-	 *  declared a reference reaches one. Returns the edges whose records a backing store may hold. */
+	 *  declared a reference reaches one. An edge that places a record in a collection is refused with the levels of the unit (`refuseBreach`). Returns the edges whose records a backing store may hold. */
 	private unheldTargets({ record, parts }: TStatedUnit): TUnitEdge[] {
 		const unheld = parts
 			.flatMap(({ edges }) => edges)
 			.filter(
-				(edge) => edge.target !== EDGE_TARGET.reference && !parts.some(({ label, id }) => label === edge.label && id === edge.id) && !this.holds(edge, this.seen(AccessQuery.all)),
+				(edge) =>
+					edge.target !== EDGE_TARGET.reference &&
+					!placesInCollection(edge.rel) &&
+					!parts.some(({ label, id }) => label === edge.label && id === edge.id) &&
+					!this.holds(edge, this.seen(AccessQuery.all)),
 			);
 		for (const edge of unheld) if (this.storeFor(edge.label) === undefined) unheldTarget(record, edge);
 		return unheld;
@@ -759,7 +773,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		// places what it owns in its audience, so a check after the owner's removal would read them as outside it.
 		const audience = this.levels?.writeBound().audience;
 		// A confined removal of a record this store doesn't hold is refused as one outside the audience is.
-		if (audience !== undefined && held.length === 0) throw new Error(outsideAudience(label, id, audience));
+		if (audience !== undefined && held.length === 0) throw unheldWrite({ label, id }, outsideAudience(label, id, audience));
 		const { own, inBacking } = this.ownedClosure({ label, id });
 		const dependents = this.dependentsOf(own);
 		this.assertWritesInAudience(own);

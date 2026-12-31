@@ -13,7 +13,7 @@ const tagging = (boundsLevel: boolean, accessLevel: AccessLevel = Access.private
 	edges: [{ rel: "hasTarget", ...TARGET, target: EDGE_TARGET.held, replaces: true, ...(boundsLevel ? { boundsLevel: true } : {}) }],
 });
 /** A store whose writer reads the target at `level`, and which holds nothing of the tag. */
-const targetAt = (level: AccessLevel | undefined): TBoundReads => ({
+const targetAt = (level: AccessLevel | undefined): Omit<TBoundReads, "bound"> => ({
 	levelOf: () => level,
 	heldLevelOf: () => undefined,
 	heldBounds: () => {
@@ -52,7 +52,7 @@ describe("the bound a record's level takes from its bounding edge's target", () 
 
 	it("compares a record a write opens with the targets of the edges its store holds, apart from those the write replaces or opens as well", () => {
 		const opening = (part: Partial<TPart>): TPart => ({ ...tagging(true, Access.public), edges: [], ...part });
-		const holding = (read: boolean): TBoundReads => ({
+		const holding = (read: boolean): Omit<TBoundReads, "bound"> => ({
 			...targetAt(Access.public),
 			heldLevelOf: ({ label }) => (label === TARGET.label ? undefined : Access.private),
 			heldBounds: () => [{ ...TARGET, rel: "hasTarget", level: Access.private, read }],

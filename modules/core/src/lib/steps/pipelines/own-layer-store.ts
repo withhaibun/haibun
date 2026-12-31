@@ -15,6 +15,7 @@ import {
 	BODY_LABEL,
 	isReadable,
 	LinkRelations,
+	placesInCollection,
 	readableBy,
 	readsEveryRecord,
 	readMoreWidely,
@@ -40,7 +41,7 @@ import {
 	type THeldContent,
 	type TPart,
 } from "../../records/derivations/unit-parts.js";
-import { readsHeld } from "../../records/derivations/write-levels.js";
+import { readsHeld, unheldWrite } from "../../records/derivations/write-levels.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
 import { callAssuming, readsHostFields } from "../../domains/capability-context.js";
 import type { TBatchCommits } from "../../records/pipelines/write-many.js";
@@ -360,7 +361,7 @@ export abstract class OwnLayerStore extends RecordStore {
 		};
 		let named: Set<string> | undefined;
 		const isNamed = (q: TQuad) => {
-			named = named === undefined ? this.ownedClosureOf(readable.confined?.records ?? []) : named;
+			named = named === undefined ? this.coveredBy(readable.confined?.records ?? []) : named;
 			return named.has(subjectKey(q));
 		};
 		return (q) =>
@@ -395,14 +396,24 @@ export abstract class OwnLayerStore extends RecordStore {
 		return this.ownedClosureOf(reaching.map((q) => ({ label: q.namedGraph, id: q.subject })));
 	}
 
-	/** The records `names` and each record that this store's own layer holds as one that they own, transitively, by their type and id. */
-	private ownedClosureOf(names: readonly TRecordName[]): Set<string> {
+	/** The records that a bound which names `names` covers in this store's own layer, by their type and id: each of them, what it owns, and each record that states one of them as the collection
+	 *  it is in, with what that owns, transitively. */
+	private coveredBy(names: readonly TRecordName[]): Set<string> {
+		return this.ownedClosureOf(names, (name) =>
+			[...this.quads.edgesTo(name)].flatMap(({ namedGraph, subject, predicate }) => (placesInCollection(predicate) ? [{ label: namedGraph, id: subject }] : [])),
+		);
+	}
+
+	/** The records `names` and each record that this store's own layer holds as one that they own, transitively, by their type and id, with those that
+	 *  `membersOf` returns for each. */
+	private ownedClosureOf(names: readonly TRecordName[], membersOf: (name: TRecordName) => readonly TRecordName[] = () => []): Set<string> {
 		const members = new Set<string>();
 		const pending = [...names];
 		for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
 			const key = recordKey(next);
 			if (members.has(key)) continue;
 			members.add(key);
+			pending.push(...membersOf(next));
 			const owning = this.declarations === undefined ? [] : ownedEdges(this.declarations(), next.label);
 			for (const q of this.quads.ofSubject(next.label, next.id))
 				if (q.objectType !== undefined && owning.includes(q.predicate)) pending.push({ label: String(q.objectType), id: String(q.object) });
@@ -432,7 +443,7 @@ export abstract class OwnLayerStore extends RecordStore {
 		if (records !== undefined) this.assertWritesNamed(names, records);
 		if (audience === undefined) return;
 		const outside = this.firstOutside(names, audience);
-		if (outside !== undefined) throw new Error(outsideAudience(outside.label, outside.id, audience));
+		if (outside !== undefined) throw unheldWrite(outside, outsideAudience(outside.label, outside.id, audience));
 	}
 
 	/** Refuses a write into a private record of this layer that `records` don't name and none of them owns. A record that this layer doesn't hold yet is new, and the write proceeds. */
@@ -441,9 +452,9 @@ export abstract class OwnLayerStore extends RecordStore {
 	protected assertWritesNamed(names: readonly TRecordName[], records: readonly TRecordName[]): void {
 		const held = names.filter((name) => this.holdsPrivate(name.label, name.id));
 		if (held.length === 0) return;
-		const named = this.ownedClosureOf(records);
+		const named = this.coveredBy(records);
 		const outside = held.find((name) => !named.has(recordKey(name)));
-		if (outside !== undefined) throw new Error(outsideNamedRecords(outside.label, outside.id, records));
+		if (outside !== undefined) throw unheldWrite(outside, outsideNamedRecords(outside.label, outside.id, records));
 	}
 
 	/** Returns the first of `names` outside `audience`, or undefined where each is in it: a private record of this layer that

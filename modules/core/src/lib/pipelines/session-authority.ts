@@ -30,11 +30,12 @@ import { COMPONENTS_PATH, componentTargetPath, isUnderComponents } from "../doma
 import { actionsWithin, AllowedActionsSchema, audienceFields, invokedUnheldRefusal, typesRead, widening } from "../domains/actions.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { RELOAD } from "../transport/domains/rpc-wire.js";
-import { errorDetail } from "../domains/util.js";
+import { errorDetail, isRefusal } from "../domains/util.js";
 import { itemAt } from "../domains/item-at.js";
 import { LinkRelations } from "../domains/link-relations.js";
 import { LONGEST_TIMER_MS } from "../domains/timers.js";
 import { recordsFields, type TNamedRecord } from "../domains/readable.js";
+import { confinedToRecords } from "../domains/held-delegations.js";
 import { RECORDS_PATH } from "../domains/resource-identity.js";
 import { recordServedAt } from "../records/derivations/record-iri.js";
 
@@ -178,7 +179,9 @@ export class SessionAuthority implements IAuthority {
 		return runReadingAsTheInstance(async () => {
 			const verdict = statingActions(await verifier.verify(evidence));
 			if (!verdict.ok || verdict.invocationTarget === undefined) return verdict;
-			return { ...verdict, ...audienceFields(this.audienceOf(verdict.invocationTarget)), ...recordsFields(this.recordsOf(verdict.invocationTarget)) };
+			const own = confinedToRecords({ held: verdict.allowedAction }, this.recordsOf(verdict.invocationTarget));
+			if (isRefusal(own)) return { ok: false, error: own.refused };
+			return { ...verdict, allowedAction: own.held, ...audienceFields(this.audienceOf(verdict.invocationTarget)), ...recordsFields(own.records) };
 		});
 	}
 

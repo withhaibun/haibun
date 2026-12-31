@@ -101,7 +101,7 @@ class MovingStepper extends AStepper {
 		callEachInATurn: {
 			description: TEST_STEP,
 			gwta: "call each in a turn that opens at public",
-			action: () => runInTurn({ agent: "a-model", own: { opensAt: Access.public, records: [] } }, () => this.toldAndOverheard()),
+			action: () => runInTurn({ agent: "a-model", opensAt: Access.public, records: [] }, () => this.toldAndOverheard()),
 		},
 		moveUnread: {
 			description: TEST_STEP,

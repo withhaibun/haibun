@@ -42,7 +42,7 @@ import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { textDigestOf } from "../../domains/body-digest.js";
 import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
 import { normalizeGeoFields, validateCoordinates } from "./spatial-cell.js";
-import { AccessLevelSchema, LinkRelations, SEQ_PATH_LABEL, textName, type AccessLevel } from "../../domains/resources.js";
+import { AccessLevelSchema, LinkRelations, placesInCollection, SEQ_PATH_LABEL, textName, type AccessLevel } from "../../domains/resources.js";
 import { ACCESS_BROADEST_FIRST, statedLevel } from "../../domains/access-levels.js";
 
 /** The field that names a record, which a type that names its records from a text states from it. */
@@ -138,6 +138,9 @@ const VOCABULARY_EDGE: TEdgeDeclaration = {
 	composed: false,
 };
 
+/** The declaration of an edge that places a record in a collection, which any type holds: it reaches a held record of a type that is a collection. */
+const COLLECTION_EDGE: TEdgeDeclaration = { ...VOCABULARY_EDGE, reference: false };
+
 /** Returns the id an `@id` names: the id of the record IRI it states, or the id it states where it isn't a record IRI. */
 const namedId = (iri: unknown): unknown => recordOfIri(iri)?.id ?? iri;
 
@@ -187,6 +190,9 @@ export const embeddedTypeRefusal = (label: string, rel: string, ranges: readonly
 /** The refusal of a reference whose @id isn't a typed CURIE of a type the edge reaches. */
 export const referenceNotTypedRefusal = (label: string, rel: string, ranges: readonly string[], id: unknown): string =>
 	`${label}'s edge ${rel} must point to ${ranges.length === 0 ? "a record" : ranges.join(" or ")}, written as Type:id, but its reference is ${JSON.stringify(id)}. Build the reference with referenceTo.`;
+/** The refusal of an edge that places a record in a record that isn't a collection. */
+export const notACollectionRefusal = (label: string, rel: string, target: TRecordName): string =>
+	`${label}'s edge ${rel} must point to a collection, and ${target.label} "${target.id}" isn't one. Name the collection the record is in.`;
 /** The refusal of a field that must name the one record of its edge's single target type, with the value it holds. */
 export const namedByFieldRefusal = (label: string, field: string, ranges: readonly string[], literal: unknown): string =>
 	`${label}'s field "${field}" must be the id, as non-empty text, of a record of its edge's single target type. The edge's target types are (${ranges.join(", ")}) and the field's value is ${JSON.stringify(literal)}.`;
@@ -296,7 +302,9 @@ const ownEdge = (declaration: TPartDeclaration | undefined, key: string): TEdgeD
 /** Returns the edge a node's key states: the edge the type declares under it, or a vocabulary edge where the vocabulary holds the key
  *  and each of its values is a reference, else undefined for a field. */
 function edgeOf(declaration: TPartDeclaration | undefined, key: string, value: unknown): TEdgeDeclaration | undefined {
-	return ownEdge(declaration, key) ?? (isVocabularyEdge(key) && [value].flat().every(isReference) ? VOCABULARY_EDGE : undefined);
+	const own = ownEdge(declaration, key);
+	if (own !== undefined || !isVocabularyEdge(key) || ![value].flat().every(isReference)) return own;
+	return placesInCollection(key) ? COLLECTION_EDGE : VOCABULARY_EDGE;
 }
 
 /** Returns the record a reference under `label`'s edge `rel` names. Throws where its `@id` isn't a typed CURIE of a type the edge
@@ -471,6 +479,7 @@ function partsOf(
 		for (const target of records) {
 			if (isReference(target)) {
 				const to = referencedBy(label, key, declared, target);
+				if (placesInCollection(key) && declarationOf(to.label)?.collection !== true) throw refusalError(fieldRefusal(key, EDGE_RANGE_ISSUE), notACollectionRefusal(label, key, to));
 				addEdge(part, { rel: key, ...to, ...edgeWriteOf({ ...declared, functional }) });
 				continue;
 			}
@@ -650,6 +659,7 @@ export function partDeclarationOf({
 	levelBound,
 	keepsRevisions,
 	writtenOnce,
+	collection,
 	unique,
 	nameFrom,
 	claim,
@@ -672,6 +682,7 @@ export function partDeclarationOf({
 	| "levelBound"
 	| "keepsRevisions"
 	| "writtenOnce"
+	| "collection"
 	| "unique"
 	| "nameFrom"
 	| "claim"
@@ -691,6 +702,7 @@ export function partDeclarationOf({
 		...(levelBound === undefined ? {} : { levelBound }),
 		...(keepsRevisions === undefined ? {} : { keepsRevisions }),
 		...(writtenOnce === undefined ? {} : { writtenOnce }),
+		...(collection === undefined ? {} : { collection }),
 		...(unique === undefined ? {} : { unique }),
 		...(nameFrom === undefined ? {} : { nameFrom }),
 		...(claim === undefined ? {} : { claim }),

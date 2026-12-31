@@ -13,6 +13,10 @@ export const NOTE_LABEL = "Note";
 export const isNoteType = (label: string): boolean => label === NOTE_LABEL;
 export const NOTE_DOMAIN = "note";
 
+/** A conversation: the collection its questions, its responses and the records its turns create state as the one they are in. `conversation/domains/conversation-record.ts` declares it. */
+export const CONVERSATION_LABEL = "Conversation";
+export const CONVERSATION_RECORD_DOMAIN = "conversation";
+
 /** Web Annotation node labels for the target side of an annotation (a Note anchored inside a source). They are
  *  declared here so the Note topology can carry a `linksTo` edge to a SpecificResource. `web-annotation.ts` declares their
  *  schemas. */

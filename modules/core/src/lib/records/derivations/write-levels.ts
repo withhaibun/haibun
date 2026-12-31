@@ -41,22 +41,24 @@ export const notOpenedRefused = (name: TRecordName): CausedRefusal => refusalErr
 export const readsHeld = ({ ceiling, reads, readsRecords }: TWriteBound, label: string, level: AccessLevel): boolean =>
 	readsRecords && isReadable(readableBy<never>({ ceiling, ...(reads === undefined ? {} : { reads }) }, AccessQuery.all), { level, label });
 
+/** The refusal `detail` of a write into a record its writer doesn't reach. It states the cause that a record the store doesn't hold states, so it doesn't reveal whether the store holds one. */
+export const unheldWrite = (name: TRecordName, detail: string): CausedRefusal =>
+	new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: name.label, id: name.id } }, typeCollectionRemedy(name.label), detail);
+
 /** The message of `unreadLevelRefused`. */
 export const unreadLevelRefusal = (name: TRecordName): string =>
 	`${curieOf(name)} isn't a record this call reads, so a write doesn't compare with what is held of it, keep its access level, or change it. Make the call with an action that reads the record`;
 
 /** The refusal of a write that keeps or changes the level of a record its writer doesn't read, or that is answered by what the record holds. It reads the same for a record the store
  *  doesn't hold, so it doesn't reveal whether the store holds one. */
-export const unreadLevelRefused = (name: TRecordName): CausedRefusal =>
-	new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: name.label, id: name.id } }, typeCollectionRemedy(name.label), unreadLevelRefusal(name));
+export const unreadLevelRefused = (name: TRecordName): CausedRefusal => unheldWrite(name, unreadLevelRefusal(name));
 
 /** The message of `unreadOwnerRefused`. */
 export const unreadOwnerRefusal = (name: TRecordName): string =>
 	`${curieOf(name)} isn't a record this call changes by itself. Make the call with an action that reads the record and each record it is part of`;
 
 /** The refusal of a change of an owned record whose owner the caller doesn't read. It states the cause that a record the store doesn't hold states, and doesn't name the owner. */
-export const unreadOwnerRefused = (name: TRecordName): CausedRefusal =>
-	new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: name.label, id: name.id } }, typeCollectionRemedy(name.label), unreadOwnerRefusal(name));
+export const unreadOwnerRefused = (name: TRecordName): CausedRefusal => unheldWrite(name, unreadOwnerRefusal(name));
 
 /**
  * Returns `unit` with the level each part is written at: the one it states, or the one its store holds the record at where a merge keeps

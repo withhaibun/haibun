@@ -29,8 +29,15 @@ export const ConversationModelSchema = z.looseObject({
 export type TConversationModel = z.infer<typeof ConversationModelSchema>;
 
 /** A provider that groups a model type's records, as discovery recorded it: whether it responded, how many models it
- *  listed, and why it didn't respond. */
-export const ConversationProviderSchema = z.looseObject({ id: z.string(), answered: z.boolean(), models: z.number(), why: z.string().optional() });
+ *  listed, why it didn't respond, the host its requests are sent to, and the records that host is sent. */
+export const ConversationProviderSchema = z.looseObject({
+	id: z.string(),
+	answered: z.boolean(),
+	models: z.number(),
+	why: z.string().optional(),
+	host: z.string().optional(),
+	receives: VisibilitySchema.optional(),
+});
 export type TConversationProvider = z.infer<typeof ConversationProviderSchema>;
 
 /**
@@ -62,20 +69,24 @@ export type TSessionTurn = z.infer<typeof SessionTurnSchema>;
 /** A session's turns as the store reads them back, in the order they were sent, so the last is the latest. A step's
  *  products carry the step that produced them beside what the step declares, so the read is not strict; each turn is. */
 export const SessionReadSchema = z.object({ turns: z.array(SessionTurnSchema), ...CountedFields });
-/** The sessions the store holds, each named by its first question's record, newest first, with the count of sessions to
- *  the ceiling. */
+/** What an instance gives a turn that acts under a key: the actions it names for a turn, beside its read, and how long the key lasts at most. */
+const TurnTermsSchema = z.object({ actions: z.array(z.string()), lifetimeMs: z.number().int().positive() });
+
+/** The sessions the store holds, each named by its Conversation, newest first, with the count of sessions to
+ *  the ceiling, and what a turn is given, which a page states before it sends a question. */
 export const SessionListSchema = z.object({
 	...CountedFields,
 	sessions: z.array(
 		z
 			.object({
-				session: z.string().describe("The question record that names the session."),
-				label: z.string().describe("What the session is called: what its first question asked."),
+				session: z.string().describe("The Conversation that the session's records are in."),
+				label: z.string().describe("The conversation's name: the words of its first question, shortened."),
 				generatedAtTime: z.string().describe("When its newest turn was sent. A page lists the sessions by this, most recent first."),
 				turns: z.number().int().nonnegative().describe("How many turns the session holds. A page compares this with the count it read when the reader last opened the session."),
 			})
 			.strict(),
 	),
+	turn: TurnTermsSchema.optional(),
 });
 export type TSessionList = z.infer<typeof SessionListSchema>;
 
@@ -83,7 +94,7 @@ export type TSessionList = z.infer<typeof SessionListSchema>;
 export const REPLY_WITHOUT_SESSION = "a reply must name its session: set session whenever inReplyTo is set";
 
 /** What a turn sends beside its words: the patterns of the records it is about, the page's view, how many calls its model
- *  may chain, and the session and turn it replies in, each named by a question record. Strict, so a
+ *  may chain, the session, named by its Conversation, and the turn it replies to, named by its question. Strict, so a
  *  key a sender renamed is refused rather than dropped. */
 export const TurnEnvelopeSchema = z
 	.object({
@@ -95,10 +106,10 @@ export const TurnEnvelopeSchema = z
 		contextLimit: z.number().int().positive().optional(),
 		/** The level the records sent with the turn are read at, at most. The turn reads them at the narrower of it and the level of its call, so it narrows and doesn't widen. */
 		readingAt: VisibilitySchema.optional(),
-		session: z.string().optional().describe("Session"),
+		session: z.string().min(1).optional().describe("Session"),
 		inReplyTo: z.string().optional(),
-		/** The delegation the asker signed to the turn's key: what the turn may do, which an ask from a key carries. */
-		delegation: z.record(z.string(), z.unknown()).optional(),
+		/** The delegations the asker signed to the turn's key, which an ask from a key carries: what the turn may do, and the conversation whose private records it reads. */
+		delegations: z.array(z.record(z.string(), z.unknown())).min(1).optional(),
 	})
 	.strict()
 	.refine((envelope) => envelope.inReplyTo === undefined || envelope.session !== undefined, { message: REPLY_WITHOUT_SESSION, path: ["session"] });

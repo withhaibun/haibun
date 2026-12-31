@@ -20,6 +20,7 @@ import {
 	type THeldShape,
 	type TRecordUpdate,
 	type TBeside,
+	type TCreateRecord,
 	type TMoveFile,
 	type TStoredDeclaration,
 } from "../domains/record-updates.js";
@@ -34,7 +35,7 @@ export type TTypeUpdate = {
 	readonly from: string;
 	readonly to: string;
 	readonly outcome: string;
-	readonly rewrite: (record: TNode, beside: TBeside, move: TMoveFile) => TNode;
+	readonly rewrite: (record: TNode, beside: TBeside, move: TMoveFile, create: TCreateRecord) => TNode;
 	readonly beside: readonly string[];
 	readonly named: TRecordUpdate["named"];
 };
@@ -104,9 +105,10 @@ function updated(
 	record: TNode,
 	reached: TBeside,
 	move: TMoveFile,
+	create: TCreateRecord,
 ): TNode {
 	assertFits(from, record);
-	const returned = next(record, beside === undefined ? [] : (reached[beside] ?? []), move);
+	const returned = next(record, beside === undefined ? [] : (reached[beside] ?? []), move, create);
 	const retyped = retypes !== undefined && returned[NODE_KEY.type] === retypes;
 	const to = declaredAs(returned);
 	const kept = [
@@ -173,10 +175,10 @@ export class UpdatePlan {
 		const chain = ofType.slice(first);
 		const renamed = chain.find(({ id }) => id !== declared.id);
 		if (renamed !== undefined) throw new Error(otherIdFieldRefusal(label, renamed.id, declared.id));
-		const rewrite = (record: TNode, reached: TBeside, move: TMoveFile) =>
+		const rewrite = (record: TNode, reached: TBeside, move: TMoveFile, create: TCreateRecord) =>
 			chain.reduce(
 				(each, update, at) =>
-					each[NODE_KEY.type] === label ? updated(update, (returned) => this.#typeOf(returned, label) ?? chain[at + 1]?.from ?? declared, each, reached, move) : each,
+					each[NODE_KEY.type] === label ? updated(update, (returned) => this.#typeOf(returned, label) ?? chain[at + 1]?.from ?? declared, each, reached, move, create) : each,
 				record,
 			);
 		const beside = chain.flatMap((update) => update.beside ?? []);

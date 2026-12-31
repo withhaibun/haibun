@@ -65,16 +65,16 @@ function rewriteBy({ label, id: idField, rewrite, beside, named }: TTypeUpdate, 
 		beside,
 		of: (record, owners, reached) => {
 			if (referencedIds(record[RESHAPED_BY]).includes(activity)) return undefined;
-			const moved: string[] = [];
+			const [moved, creates]: [string[], TNode[]] = [[], []];
 			const move: TMoveFile = (from, to, digest) => {
 				const placed = files.place(from, to, digest);
 				moved.push(...(placed ?? []));
 				return placed !== undefined;
 			};
-			const [node, name]: [TNode, TRecordName] = [linked(rewrite(record, reached, move)), { label, id: String(record[idField]) }];
-			if (owners.length > 1) return { node: { ...node, [LinkRelations.ACCESS_LEVEL.rel]: Access.private }, record: name, id: name.id, moved, leaves: { owners, by } };
+			const [node, name]: [TNode, TRecordName] = [linked(rewrite(record, reached, move, (node) => creates.push(linked(node)))), { label, id: String(record[idField]) }];
+			if (owners.length > 1) return { node: { ...node, [LinkRelations.ACCESS_LEVEL.rel]: Access.private }, record: name, id: name.id, moved, creates, leaves: { owners, by } };
 			const id = named === undefined || node[NODE_KEY.type] !== label ? name.id : named(node, owners[0]);
-			return node === record && id === name.id ? undefined : { node, record: name, id, moved };
+			return node === record && id === name.id ? undefined : { node, record: name, id, moved, creates };
 		},
 	};
 }

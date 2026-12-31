@@ -3,6 +3,7 @@ import { type TMaker } from "../../domains/domain-topology.js";
 import type { TClassField } from "../../domains/context-terms.js";
 import { RESOURCE_LABEL, type TContentField, type TRecordIdentity } from "../../domains/resources.js";
 import { RECORD_REL } from "../../domains/call-links.js";
+import { AS_COLLECTION, AS_ORDERED_COLLECTION } from "../../domains/vocabularies.js";
 import { fieldsOfForm } from "../../domains/record-identity.js";
 import type { THypermediaTopology, TSignsAs, TWrittenByEngine } from "../../domains/domain-topology.js";
 import { isWaypointOffer } from "../../domains/index-view.js";
@@ -129,6 +130,8 @@ export type TPartDeclaration = {
 	readonly keepsRevisions?: true;
 	/** Set where a record isn't changed once it is written. */
 	readonly writtenOnce?: true;
+	/** Set where a record of the type is a collection, whose members state it as the one they are in (`placesInCollection`). */
+	readonly collection?: true;
 	/** Each set of properties whose values two records of the type don't share. */
 	readonly unique?: readonly (readonly string[])[];
 	/** Set where the type's schema checks several fields of a record together. */
@@ -150,6 +153,10 @@ export const removedByOf = ({ links }: Pick<THypermediaTopology, "links">): stri
 	const offered = links?.[RECORD_REL.remove];
 	return offered === undefined || isWaypointOffer(offered) ? undefined : offered.method;
 };
+
+/** Whether a topology declares its type a collection of ActivityStreams, as its class or as a class above it. */
+export const isCollection = ({ type, subClassOf }: Pick<THypermediaTopology, "type" | "subClassOf">): boolean =>
+	[type, subClassOf].flat().some((iri) => iri === AS_COLLECTION || iri === AS_ORDERED_COLLECTION);
 
 /** Returns the edge declarations of a topology's edges, as a write reads them. A range of `Resource`, the root type, reaches a
  *  record of any type, which each target states. */

@@ -33,6 +33,8 @@ export interface IRewrittenRecords<H extends THeldFields> {
 	parts(names: readonly TRecordName[]): TGiven<readonly TLinked[]>;
 	/** Returns the edges that reach `names` and that their types' identities read. */
 	identified(names: readonly TRecordName[]): TGiven<readonly TLinked[]>;
+	/** Creates the record of each node that the store holds none of. */
+	create(nodes: readonly TNode[]): TGiven<void>;
 	/** Writes each node whole in place of the record it names. */
 	replace(replacements: readonly TReplacement<H>[]): TGiven<void>;
 	/** Writes each node as a record of its own type under the id it has, moves each edge that can reach that type to it, and removes the earlier record with the parts it owned. Every other edge keeps
@@ -94,6 +96,8 @@ export class RecordRewrites<H extends THeldFields> {
 					return before === undefined || next === undefined ? [] : [{ name, held: before, node: next.node, next }];
 				});
 				const { kept = [], retyped = [] } = Object.groupBy(replaced, ({ node }) => (node[NODE_KEY.type] === label ? "kept" : "retyped"));
+				const creates = replaced.flatMap(({ next }) => next.creates);
+				if (creates.length > 0) yield* given(records.create(creates));
 				if (kept.length > 0) yield* given(records.replace(kept));
 				if (retyped.length > 0) yield* given(records.retype(retyped));
 				for (const { name, next } of replaced) if (next.leaves !== undefined) for (const owner of next.leaves.owners) yield* given(records.leave(owner, name, next.leaves.by));

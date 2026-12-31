@@ -84,7 +84,10 @@ describe("a caveat of a capability (review C2)", () => {
 	});
 
 	it("applies a caveat of the enclosing call and one of a capability presented inside it, each refusing what it doesn't admit", () => {
-		const within = confinedCall(callerAt({ held: [CAVEATED_ACTION.listen], principal: "did:key:holder", caveats: [LOOPBACK] }), { caveats: [PORTS] });
+		const within = confinedCall(callerAt({ held: [CAVEATED_ACTION.listen], principal: "did:key:holder", caveats: [LOOPBACK] }), {
+			held: [CAVEATED_ACTION.listen],
+			caveats: [PORTS],
+		});
 		if ("refused" in within) throw new Error(within.refused);
 		const listen = (host: string, port: number) => () => runInCall(within, () => admitOpening({ action: CAVEATED_ACTION.listen, what: "a server", host, port }));
 		expect(listen("127.0.0.1", 8080)).not.toThrow();

@@ -2356,9 +2356,6 @@
 			"body": {
 				"type": "string"
 			},
-			"groupedAs": {
-				"type": "string"
-			},
 			"sentContext": {
 				"type": "string"
 			},
@@ -2410,13 +2407,13 @@
 			"unverified": "text",
 			"statement": "text",
 			"sameAs": "address",
-			"groupedAs": "filter column",
 			"hasBody": "edge: Body",
 			"seqPath": "edge: SeqPath",
 			"attributedTo": "edge: Resource",
 			"hasTarget": "edge: Resource",
 			"addressedTo": "edge: Resource",
 			"audience": "edge: Resource",
+			"groupedAs": "edge: Resource",
 			"attachment": "edge: Resource",
 			"used": "edge: Resource",
 			"assuming": "edge: AssertionSet",

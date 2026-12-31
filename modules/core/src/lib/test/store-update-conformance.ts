@@ -143,9 +143,9 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 				? update
 				: {
 						...update,
-						next: (each, beside, move) => {
+						next: (each, ...given) => {
 							if (Number.isNaN(Number(each.weight))) throw new Error("its weight isn't a number");
-							return update.next(each, beside, move);
+							return update.next(each, ...given);
 						},
 					},
 		);
@@ -277,9 +277,9 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 			const moving = UPDATES.map(
 				(update): TRecordUpdate => ({
 					...update,
-					next: (each, beside, move) => {
+					next: (each, beside, move, create) => {
 						move(String(each.id), "", "");
-						return update.next(each, beside, move);
+						return update.next(each, beside, move, create);
 					},
 				}),
 			);
@@ -292,6 +292,26 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 			const removes = files((paths) => void moves.removed.push([...paths].sort()));
 			const parcels = await over(opens, [DECLARED], moving, (store) => recordsOf(store, PARCEL), removes);
 			expect(moves).toEqual({ placed: reached, removed: [parcels.map(({ id }) => String(id)).sort()] });
+		});
+
+		it("creates a record that an update places its records in once, and keeps one that the store holds", async () => {
+			const { opens } = await holding(3);
+			const depot = (id: string): TNode => ({ "@type": DEPOT, id, generatedAtTime: UPDATED_AT, accessLevel: Access.private });
+			const creating = UPDATES.map(
+				(update): TRecordUpdate => ({
+					...update,
+					next: (each, beside, move, create) => {
+						for (const id of ["north", "south"]) create(depot(id));
+						return update.next(each, beside, move, create);
+					},
+				}),
+			);
+			const depots = await over(opens, [DECLARED], creating, (store) => recordsOf(store, DEPOT));
+			const [north, south, ...others] = depots.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+			expect(others).toEqual([]);
+			expect(north).toMatchObject({ id: "north", generatedAtTime: AT, accessLevel: Access.public });
+			expect(south).toMatchObject({ id: "south", generatedAtTime: UPDATED_AT, accessLevel: Access.private });
+			expect(referencedIds(south?.[LinkRelations.WAS_RESHAPED_BY.rel]), "it links the update's activity").toHaveLength(1);
 		});
 
 		it("is refused as it is where no update leads from the shape it holds, and an update that changes a record's id, or leaves out a record it owns, is refused", async () => {

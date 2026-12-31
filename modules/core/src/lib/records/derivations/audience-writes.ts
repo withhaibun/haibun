@@ -1,11 +1,11 @@
 /**
  * The records a write unit of a call confined to an audience writes into, as a store checks them. A unit writes into each record it
- * holds, and into each record an owning edge of it reaches: an owning edge places its target in its owner's audience. A store refuses
+ * holds, into each record an owning edge of it reaches, since an owning edge places its target in its owner's audience, and into each collection it places a record in. A store refuses
  * the unit where any of those records is a private record outside the audience, or a record of another audience at any level. A unit
  * refuses an audience edge to another audience outright, so a confined call posts records in its own audience only. Every store also
  * refuses a write that opens a private record of an audience, since every reader at the opened level reads it.
  */
-import { Access, AccessLevelSchema, isSubPropertyOf, LinkRelations, type AccessLevel } from "../../domains/resources.js";
+import { Access, AccessLevelSchema, isSubPropertyOf, LinkRelations, placesInCollection, type AccessLevel } from "../../domains/resources.js";
 import type { TRecordName } from "../domains/unit.js";
 import type { TPart, TStatedPart } from "./unit-parts.js";
 
@@ -23,10 +23,11 @@ export function audienceWrites(parts: readonly TStatedPart[], audience: string, 
 	return writtenInto(parts, owns);
 }
 
-/** Returns the records of `parts` and the records their owning edges reach: an owning edge places its target with its owner, in the owner's audience and among the records
- *  that a bound which names the owner reads, so a write of the edge is a write into its target. */
+/** Returns the records that a write of `parts` writes into: each of `parts`, each record an owning edge reaches, and each collection an edge places a record in. An owning edge places
+ *  its target with its owner, in the owner's audience and among the records that a bound which names the owner reads. A record placed in a collection is read by a bound that names
+ *  the collection, so its writer writes into both. */
 export function writtenInto(parts: readonly TStatedPart[], owns: (label: string, rel: string) => boolean): TRecordName[] {
-	const targets = parts.flatMap((part) => part.edges.flatMap((edge) => (owns(part.label, edge.rel) ? [{ label: edge.label, id: edge.id }] : [])));
+	const targets = parts.flatMap((part) => part.edges.flatMap((edge) => (owns(part.label, edge.rel) || placesInCollection(edge.rel) ? [{ label: edge.label, id: edge.id }] : [])));
 	return [...parts.map(({ label, id }) => ({ label, id })), ...targets];
 }
 

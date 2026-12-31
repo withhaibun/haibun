@@ -34,7 +34,7 @@ import type { TActuality, TActualityMove } from "../machines/actuality.js";
 import type { TStepFailure } from "../domains/step-failure.js";
 import { actsAsItself, isNested, type TCallContext } from "../../domains/capability-context.js";
 import { actionsOf, capabilityAllows, returnedBy, withheldAt, type TReturned, type TWithheld } from "../../domains/actions.js";
-import { referenceTo, type TLeveledFields } from "../../records/domains/unit.js";
+import { referencedNames, referenceTo, type TLeveledFields } from "../../records/domains/unit.js";
 import { tracedFields, type TTracedFeature } from "./trace-records.js";
 import { obscuredData, obscuredText } from "../../steps/derivations/obscured.js";
 import { lineOfAction } from "../../steps/derivations/predicate-registry.js";
@@ -199,7 +199,7 @@ export type TStepEnded = {
 export const quotedReason = (level: AccessLevel): string => `the reason quotes a value read at ${level}, so the record of the step beneath it that read the value states it`;
 
 /** What each value that a step returned states of who reads it: for each value its contract names, the level that a record of a persisted type states, and otherwise what the step states of its
- *  reads (`returnedBy`). A record that `named` accepts, which the step's call reads by its name, states nothing, and neither do the products of a statement, whose own step states them. */
+ *  reads (`returnedBy`). A record that `named` accepts, or whose collection it accepts, is one the step's call reads by name and states nothing, and neither do the products of a statement, whose own step states them. */
 export function returnedValues(
 	step: TStepperStep,
 	products: Readonly<Record<string, unknown>>,
@@ -212,7 +212,7 @@ export function returnedValues(
 		const topology = domains[normalizeDomainKey(key)]?.topology;
 		if (!isPersisted(topology)) return [returnedBy(step)];
 		const record = z.record(z.string(), z.unknown()).parse(value);
-		if (named({ label: topology.persistedAs, id: String(record[topology.id]) })) return [];
+		if ([{ label: topology.persistedAs, id: String(record[topology.id]) }, ...referencedNames(record[LinkRelations.CONTEXT.rel])].some(named)) return [];
 		const level = recordLevel(record);
 		return [level === undefined ? returnedBy(step) : { level }];
 	});

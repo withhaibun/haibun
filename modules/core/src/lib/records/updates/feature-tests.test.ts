@@ -20,6 +20,13 @@ it("names a feature's test case by the name it holds, and leaves the test case o
 	expect(update?.named?.(record(`${PLACE.config}#${PLACE.path}`, "First of #2", TEST_CASE_KIND.feature), undefined)).toBe(featureTestId({ ...PLACE, name: "First of #2" }));
 	const skipped = record(`${PLACE.config}#/features/a.feature`, "/features/a.feature", TEST_CASE_KIND.feature);
 	expect(update?.named?.(skipped, undefined), "one that a skip wrote last").toBe(featureTestId({ config: PLACE.config, path: "/features/a.feature", name: "/features/a" }));
-	expect(update?.next(skipped, [], () => false)).toEqual({ ...skipped, name: "/features/a" });
+	expect(
+		update?.next(
+			skipped,
+			[],
+			() => false,
+			() => undefined,
+		),
+	).toEqual({ ...skipped, name: "/features/a" });
 	expect(update?.named?.(record(waypoint, "Opened", TEST_CASE_KIND.waypoint), undefined)).toBe(waypoint);
 });

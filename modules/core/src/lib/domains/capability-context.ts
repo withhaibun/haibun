@@ -47,7 +47,8 @@ import { ACTOR_BY_CALLER } from "./index-view.js";
 import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
-import { isReadable, namingCreated, readableBy, readsEveryRecord, type TNamedRecord, type TReaderLimit } from "./readable.js";
+import { isReadable, readableBy, readsEveryRecord, recordsFields, type TNamedRecord, type TReaderLimit } from "./readable.js";
+import { confinedToRecords, type THeldDelegation } from "./held-delegations.js";
 import { AccessQuery } from "./access-levels.js";
 import { callTurnOf, CallTurnSchema, confirmingAll, ConfirmingSchema, turnOfAll, type TCallTurn, type TTurn } from "./turn.js";
 import { isWebAddress } from "./web-address.js";
@@ -303,12 +304,15 @@ export const WITHOUT_READ_REFUSAL = rpcRefusalSaid(WITHOUT_READ);
  *  returned as it is, so a dispatch under the same list doesn't derive it again. Where `held` doesn't hold a read action, the
  *  scope refuses each read of records. A scope that refuses each read keeps its refusal. Every scope keeps the audience of `scope`,
  *  so a caller without a read action still writes within its audience. */
+// X-DECISION: a scope that names records reads them at private, whatever the read that `held` states, since a list of actions states what is held over the instance (`confinedToRecords`). A step
+// beneath the call, or a statement that holds fewer actions, reads them too while it holds a read, and `reading at` leaves them out.
 function heldScope(scope: TReadScope | undefined, held: TActions): TReadScope {
 	if (scope !== undefined && held !== undefined && scope.from === held) return scope;
 	const ceiling = readCeilingOf(held);
 	if (ceiling === undefined) return { refusal: WITHOUT_READ, from: held, ...confinementOf(scope) };
 	if (scope !== undefined && "refusal" in scope) return scope;
-	return { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: held, ...confinementOf(scope) };
+	const reads = scope?.records === undefined ? ceiling : scope.records.length === 0 ? Access.public : Access.private;
+	return { ceiling: narrowerCeiling(scope?.ceiling, reads), from: held, ...confinementOf(scope) };
 }
 
 /** The functions of this module that set or widen what a call holds, reads or writes, or restore a call: its authority, the writes
@@ -553,10 +557,11 @@ export function mayRun(call: TCallContext | undefined, step: TRequirements): str
  *  audience, so a scope confined to an audience or to types reaches it at the levels that every reader within its ceiling reads. The store confines the records the step reads. */
 function unreadIn(scope: TReadScope | undefined, { readsAt, readsRecordsAt }: TRequirements): string | undefined {
 	if (scope === undefined) return undefined;
+	// A scope that names records reads those alone, so a step that reads private records of the whole store is past it.
 	const reaches = (level: AccessLevel, within: TConfinement): boolean =>
 		"ceiling" in scope && isReadable(readableBy({ ceiling: scope.ceiling, ...within }, AccessQuery.all), { level }, () => false);
 	if (readsAt !== undefined && !reaches(readsAt, confinementOf(scope))) return readAction(readsAt);
-	return readsRecordsAt !== undefined && !reaches(readsRecordsAt, {}) ? readAction(readsRecordsAt) : undefined;
+	return readsRecordsAt !== undefined && !reaches(readsRecordsAt, recordsFields(scope.records)) ? readAction(readsRecordsAt) : undefined;
 }
 
 /** Returns whether `call` is actuality acting as itself: an outside caller isn't present and the call holds every action. */
@@ -817,22 +822,26 @@ export function writeBound(): TWriteBound {
 	return { ceiling, held, readsRecords: !refused, argumentsAt, ...(step?.withholds?.() === true ? { withholds: true } : {}), ...confinementOf(scope) };
 }
 
-/** Returns `call` with its reads also confined to the `audience` a presented capability states, and its openings also bounded by the
- *  capability's `caveats`, or a refusal when the call already has another audience. A capability presented inside a call reaches at most
- *  as far as the call, so the call's caveats and the capability's each apply. */
-export function confinedCall(
-	call: TCallContext | undefined,
-	{ audience, records, caveats }: { audience?: string; records?: readonly TNamedRecord[]; caveats?: TOpeningCaveat[] },
-): TCallContext | { refused: string } {
+/** Returns `call` as it is made under a presented capability: it holds the actions `held` that the capability allows, its reads are also confined to the `audience` and the `records` the capability
+ *  states, and its openings are also bounded by the capability's `caveats`. Returns a refusal when the call already has another audience or names none of those records. A capability presented inside a
+ *  call reaches at most as far as the call, so the call's caveats and the capability's each apply. */
+export function confinedCall(call: TCallContext | undefined, { held, audience, records, caveats }: THeldDelegation): TCallContext | { refused: string } {
 	const narrowed = narrowedAudience(call?.readScope?.audience, audience);
 	if (isRefusal(narrowed)) return narrowed;
 	const named = narrowedRecords(call?.readScope?.records, records);
 	if (isRefusal(named)) return named;
+	const own = confinedToRecords({ held, ...recordsFields(records) }, named.records);
+	if (isRefusal(own)) return own;
 	const scope = call?.readScope;
-	const confined = { ...(call ?? ACTUALITY_CALL), ...(caveats === undefined ? {} : { caveats: [...(call?.caveats ?? []), ...caveats] }) };
-	return narrowed.audience === undefined && named.records === undefined
+	const confined = {
+		...(call ?? ACTUALITY_CALL),
+		capabilityAction: own.held,
+		held: own.held,
+		...(caveats === undefined ? {} : { caveats: [...(call?.caveats ?? []), ...caveats] }),
+	};
+	return narrowed.audience === undefined && own.records === undefined
 		? confined
-		: { ...confined, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), ...narrowed, ...named } };
+		: { ...confined, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), ...narrowed, ...recordsFields(own.records) } };
 }
 
 /** A request as a server receives it: it holds an empty list of actions, acts as an unnamed principal outside any step, and
@@ -1038,22 +1047,20 @@ export const runConfirming = <T>(actions: readonly TAction[], within: () => T): 
  *  recorded. The turn opens at the level and the audience the call in force reads at. A turn that a call of another turn opens keeps what that turn
  *  opened at, since the model of that turn wrote its prompt, and a call of a turn doesn't read more than its turn.
  *
- *  `own` states the level the turn opens at, which its host is sent, and the private records of the turn's own conversation. Where that level is narrower than the call in force reads, each call
- *  the turn makes reads as the call in force does, and the private records it reads are `own.records`, what they own and each record the turn creates. */
+ *  `opensAt` states the level the turn opens at, which its host is sent, where that is narrower than the call in force reads. `records`, where it is stated, is the private records that the turn's calls
+ *  read (`turnRecords`): each call reads as the call in force does, and of the private records it reads those, what they own and the members of each that is a collection. */
 // X-DECISION: a turn whose host isn't sent private records opens at the level its host is sent, so what bounds a call that sends outside is unchanged, and its calls read its own conversation,
 // which is stored private and which its host was sent. A turn that a call of such a turn opens keeps the records that turn holds. A caller whose delegation names records opens a turn that
-// holds those of `own.records` that the delegation names: the delegation is the caller's, and it gives the turn's host no other record.
-export function runInTurn<T>({ agent, ask, own }: { agent: string; ask?: string; own?: { opensAt: Visibility; records: readonly TNamedRecord[] } }, within: () => T): T {
+// holds those of `records` that the delegation names: the delegation is the caller's, and it gives the turn's host no other record.
+export function runInTurn<T>({ agent, ask, opensAt, records }: { agent: string; ask?: string; opensAt?: Visibility; records?: readonly TNamedRecord[] }, within: () => T): T {
 	// X-DECISION: a turn's calls are its model's statements and name their own hosts, so a turn opened inside `bearing` doesn't hold the token that the statement around it states.
 	const { bearer: _bearer, ...call } = callInForce();
-	const readsAt = readCeiling();
-	const opensAt = own === undefined ? readsAt : narrowerCeiling(readsAt, own.opensAt);
-	const turn: TCallTurn = { ...(call.turn ?? { ceiling: opensAt, ...audienceOf(call.readScope) }), agents: [agent] };
+	const turn: TCallTurn = { ...(call.turn ?? { ceiling: readCeilingWithin(opensAt), ...audienceOf(call.readScope) }), agents: [agent] };
 	call.step?.turns.push(turn);
 	const named = call.readScope?.records;
-	const keeps = own === undefined || opensAt === readsAt || (call.turn !== undefined && named !== undefined);
-	const records = keeps ? named : namingCreated(own.records.filter((record) => named === undefined || namesRecord(named, record)));
-	const readScope = records === undefined ? call.readScope : { ...(call.readScope ?? { ceiling: undefined }), records };
+	const keeps = records === undefined || (call.turn !== undefined && named !== undefined);
+	const read = keeps ? named : records.filter((record) => named === undefined || namesRecord(named, record));
+	const readScope = read === undefined ? call.readScope : { ...(call.readScope ?? { ceiling: undefined }), records: read };
 	return runInCall({ ...call, readScope, ...(ask === undefined ? {} : { ask }), turn }, within);
 }
 

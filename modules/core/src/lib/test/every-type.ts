@@ -9,12 +9,12 @@ import type { TPartyWorld } from "../domains/acting-party.js";
 import { callInForce, runInCall } from "../domains/capability-context.js";
 import { engineFieldsOf, recordWriterOf, relOfProperty, signerFieldsOf } from "../domains/domain-topology.js";
 import { getRelRange, isPersisted, levelsOf, LinkRelations, REL_RANGE, type TRegisteredDomain, type THypermediaTopology } from "../domains/resources.js";
-import { PROVENANCE_RELS } from "../domains/link-relations.js";
+import { placesInCollection, PROVENANCE_RELS } from "../domains/link-relations.js";
 import { ACCESS_BROADEST_FIRST, AccessLevelSchema, type AccessLevel } from "../domains/access-levels.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 import { itemAt } from "../domains/item-at.js";
 import { runEngineWrite, runWritingAs, signersNamed } from "../records/domains/engine-writes.js";
-import { edgeDeclarationsOf, type TEdgeDeclaration } from "../records/derivations/edge-declarations.js";
+import { edgeDeclarationsOf, isCollection, type TEdgeDeclaration } from "../records/derivations/edge-declarations.js";
 import { derivingForms, fieldsOfForm } from "../domains/record-identity.js";
 import { NODE_KEY, referenceTo, type TNode } from "../records/domains/unit.js";
 import { zodTypeLabel } from "../domains/zod-unwrap.js";
@@ -226,7 +226,8 @@ export function asItsSigners<T>(topology: THypermediaTopology, node: Record<stri
 
 /**
  * Writes a record of every type of `domains` that a store holds, and returns the id of each, by type. A record is written after each record its
- * edges reach, apart from an edge of a cycle, which is written once every record is. An edge to any type reaches a record of the type `anyType`.
+ * edges reach, apart from an edge of a cycle, which is written once every record is. An edge to any type reaches a record of the type `anyType`, and one that
+ * places its record in a collection reaches a record of a type that is one.
  */
 export async function writeEveryType(
 	store: TWrittenStore,
@@ -248,18 +249,19 @@ export async function writeEveryType(
 		const merged = () => store.merge({ [NODE_KEY.type]: type.label, ...node } as TNode);
 		return asItsSigners(type.topology, node, () => (statesEngineWriter(type.topology) ? runEngineWrite(merged) : merged()));
 	};
-	const targetOf = ({ ranges }: TEdgeDeclaration): string => ranges[0] ?? anyType;
-	const referencesOf = ({ edges, listing }: TMade, keys: readonly string[]): Record<string, unknown> =>
+	const collection = types.find(({ topology }) => isCollection(topology))?.topology.persistedAs;
+	const targetOf = ({ edges }: TMade, rel: string): string => edges[rel]?.ranges[0] ?? (collection !== undefined && placesInCollection(rel) ? collection : anyType);
+	const referencesOf = (made: TMade, keys: readonly string[]): Record<string, unknown> =>
 		Object.fromEntries(
 			keys.map((key) => {
-				const target = targetOf(edges[key] as TEdgeDeclaration);
+				const target = targetOf(made, key);
 				const id = ids.get(target);
 				if (id === undefined) throw new Error(`the edge ${key} reaches the type ${target}, which the store doesn't hold`);
-				const list = listing[key];
+				const list = made.listing[key];
 				return [key, list === undefined ? referenceTo(target, id) : list ? [id] : id];
 			}),
 		);
-	const reached = ({ edges }: TMade, keys: readonly string[]) => keys.filter((key) => ids.has(targetOf(edges[key] as TEdgeDeclaration)));
+	const reached = (made: TMade, keys: readonly string[]) => keys.filter((key) => ids.has(targetOf(made, key)));
 	const writeEach = async (batch: readonly TMade[]): Promise<void> => {
 		const later: { type: TMade; keys: string[] }[] = [];
 		const waiting = new Set(batch);

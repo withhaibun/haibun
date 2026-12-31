@@ -409,7 +409,7 @@ export const outsideAudience = (label: string, id: string, audience: string): st
 /** Returns the refusal of a write into the record `label` `id` by a caller whose bound names `records`, where it is a private record that they don't name or own, or a record the
  *  store doesn't hold. The refusal reads the same for both. */
 export const outsideNamedRecords = (label: string, id: string, records: readonly TNamedRecord[]): string =>
-	`${label} "${id}" ${notRecordOf(recordsSaid(records))}. A call that a delegation confines to records writes into those records and the records they own. Make the call under a delegation that names ${label} "${id}"`;
+	`${label} "${id}" ${records.length === 0 ? "isn't a private record that this call names" : notRecordOf(recordsSaid(records))}. A call that a delegation confines to records writes into those records and the records they own. Make the call under a delegation that names ${label} "${id}"`;
 
 /** Returns the refusal of a write that opens the private record `label` `id`, which an audience holds, at `level`. Every reader at
  *  `level` reads an opened or public record, whatever its audience, so opening a record of an audience is a write of its own. */
@@ -529,7 +529,8 @@ export function writesAtEveryLevel(bound: TAccessBound): boolean {
 	return ACCESS_BROADEST_FIRST.every((level) => mayWriteAt(level, bound));
 }
 
-function mayWriteAt(level: AccessLevel, { ceiling, held }: TAccessBound): boolean {
+/** Whether a writer within `bound` writes a record at `level`. */
+export function mayWriteAt(level: AccessLevel, { ceiling, held }: TAccessBound): boolean {
 	return !ceiling || !readMoreWidely(level, ceiling) || capabilityAllows(held, writeAction(visibilityOf(level)));
 }
 

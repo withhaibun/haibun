@@ -191,6 +191,7 @@ type TRelPresentation = "summary" | "body" | "governance";
  *                   to the address on the instance that states the record.
  *   aliases: the terms of other vocabularies that state the same, which a write reads into the rel.
  *   hostOnly: the rel's values have a meaning only on the computer that holds the store.
+ *   collects: an edge of the rel reaches a collection that its record is a member of. A record of any type may hold one.
  *   statesAuthority: the rel's values state who may do what, so only the code that checks a value writes it.
  * and aligned with RDFS:
  *   subPropertyOf: names one parent rel or several (rdfs:subPropertyOf). The rel inherits each parent's semantics
@@ -236,7 +237,7 @@ export const LinkRelations = {
 	// The actors to which an object is relevant, which ActivityStreams states as `audience` apart from the addressee: the group in
 	// which a message is posted, or the verifier for which a presentation is made. It is a toActor member, after the addressee.
 	AUDIENCE: { rel: "audience", uri: AS_AUDIENCE, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.toActor, rolePriority: 46, namesParty: true },
-	CONTEXT: { rel: "groupedAs", uri: AS_CONTEXT, range: REL_RANGE.container },
+	CONTEXT: { rel: "groupedAs", uri: AS_CONTEXT, range: REL_RANGE.container, collects: true },
 	UPDATED: { rel: "updated", uri: AS_UPDATED, range: REL_RANGE.literal },
 	CONTENT: { rel: "content", uri: AS_CONTENT, range: REL_RANGE.literal, presentation: REL_PRESENTATION.body },
 	HAS_BODY: { rel: "hasBody", uri: OA_HAS_BODY, range: REL_RANGE.iri, presentation: REL_PRESENTATION.body, leadsOnward: true },
@@ -581,6 +582,9 @@ export function servedUnder(rel: string): string | undefined {
 
 /** Whether the values of a rel have a meaning only on the computer that holds the store, so a read leaves them out. */
 export const isHostOnly = (rel: string): boolean => (RELATION_BY_REL.get(rel) as { hostOnly?: boolean } | undefined)?.hostOnly === true;
+
+/** Whether an edge `rel` places its record in the collection it reaches, so what covers the collection covers the record. */
+export const placesInCollection = (rel: string): boolean => (RELATION_BY_REL.get(rel) as { collects?: boolean } | undefined)?.collects === true;
 
 /** Whether the values of a rel state who may do what, so a type that holds one marks its field `writtenByEngine`. */
 export const statesAuthority = (rel: string): boolean => (RELATION_BY_REL.get(rel) as { statesAuthority?: boolean } | undefined)?.statesAuthority === true;
