@@ -54,7 +54,7 @@ import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 
 /** The refusal for a route whose purpose has no description, since an endpoint can't be mounted without a purpose. */
 export const PURPOSE_DESCRIPTION_REQUIRED = "ServerHono: route purpose.description is required (cannot mount an endpoint without a purpose)";
-/** The refusal for a route whose path a route of the same method already occupies, or sits below. */
+/** The refusal for a route whose path a route of the same method already occupies, or for a mount that serves every path below its own where such a route sits below it. */
 export const routeAlreadyMountedRefusal = (type: string, path: string): string => `ServerHono: a ${type} route is already mounted at "${path}" or below it`;
 /** The refusal for a route path with characters a route path can't hold. */
 export const illegalPathCharactersRefusal = (path: string): string => `ServerHono: path "${path}" has illegal characters`;
@@ -326,8 +326,8 @@ export class ServerHono implements IWebServer {
 	addAll(path: string, purpose: TRoutePurpose, handler: TRequestHandler): void {
 		this.validatePurpose(purpose);
 		this.validatePath(path);
-		this.ensureNotMounted(ROUTE.get, path);
-		this.ensureNotMounted(ROUTE.post, path);
+		this.ensureNothingBelow(ROUTE.get, path);
+		this.ensureNothingBelow(ROUTE.post, path);
 		const wildcard = path.endsWith("/") ? `${path}*` : `${path}/*`;
 		this.eventLogger.debug(`ServerHono: adding all routes at ${path} (${purpose.description})`);
 		const served = this.servedAs(purpose, handler);
@@ -350,7 +350,7 @@ export class ServerHono implements IWebServer {
 		if (!mountAt) throw new Error(MOUNT_AT_REQUIRED);
 		this.validatePurpose(purpose);
 		this.validatePath(mountAt);
-		this.ensureNotMounted("get", mountAt);
+		this.ensureNothingBelow("get", mountAt);
 		this.validateFolderExists(folder);
 		const entry = this.within(folder);
 		this.eventLogger.debug(`ServerHono: serving static files from ${folder} at ${mountAt}`);
@@ -391,9 +391,15 @@ export class ServerHono implements IWebServer {
 		if (isUnderComponents(path)) throw new Error(reservedPathRefusal(path));
 	}
 
+	/** Refuses a mount at `path` where a route of the same method is mounted there already. */
 	private ensureNotMounted(type: TRouteTypes, path: string): void {
-		const alreadyMounted = this._mounted[type][path] || Object.keys(this._mounted[type]).find((m: string) => m.startsWith(`${path}/`));
-		if (alreadyMounted) throw new Error(routeAlreadyMountedRefusal(type, path));
+		if (this._mounted[type][path] !== undefined) throw new Error(routeAlreadyMountedRefusal(type, path));
+	}
+
+	/** Refuses a mount that serves `path` and every path below it, as a folder does, where a route of the same method is mounted at one of them already. */
+	private ensureNothingBelow(type: TRouteTypes, path: string): void {
+		this.ensureNotMounted(type, path);
+		if (Object.keys(this._mounted[type]).some((mounted) => mounted.startsWith(`${path}/`))) throw new Error(routeAlreadyMountedRefusal(type, path));
 	}
 
 	private validateFolderExists(folder: string): void {

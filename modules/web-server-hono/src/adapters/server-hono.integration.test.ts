@@ -173,6 +173,13 @@ describe("ServerHono", () => {
 			expect(() => server.addRoute("get", "/test", P, (c) => c.text("ok2"))).toThrow(routeAlreadyMountedRefusal("get", "/test"));
 		});
 
+		it("mounts a route above one that is mounted below its path, and refuses a folder there, which serves every path below its own", () => {
+			server.addRoute("get", "/kept/:id/part", P, (c) => c.text("a part"));
+			server.addRoute("get", "/kept/:id", P, (c) => c.text("the whole"));
+			expect(Object.keys(server.mounted.get)).toEqual(["/kept/:id/part", "/kept/:id"]);
+			expect(() => server.addFolder(tmpdir(), "/kept", P)).toThrow(routeAlreadyMountedRefusal("get", "/kept"));
+		});
+
 		it("throws on invalid path characters", () => {
 			expect(() => server.addRoute("get", "/test<script>", P, (c) => c.text("ok"))).toThrow(illegalPathCharactersRefusal("/test<script>"));
 			expect(() => server.addRoute("get", "/test/*/below", P, (c) => c.text("ok")), "a wildcard ends a path").toThrow(illegalPathCharactersRefusal("/test/*/below"));
