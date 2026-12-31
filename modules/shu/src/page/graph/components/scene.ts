@@ -1344,9 +1344,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return quadsToGanttModel(this.pipeline.renderableQuads(), (predicate, graph) => catalog().relationOf(predicate, graph), this.model.taskStates, this.model.visibleQuads).tasks;
 	}
 
-	/** Moves task `node`'s start and end by `deltaMs`, and every task that depends on it by the same difference, since a dependent
-	 *  can't precede the task it waits on, and emits the reschedule for the host to write through each record's `edit` link. A pointer
-	 *  drag and the reading's controls both reschedule through this. */
+	/** Moves task `node` by `deltaMs`, as `rescheduleWrites` states it: its planned start alone, or its start and end with every task that
+	 *  depends on it, and emits the reschedule for the host to write through each record's `edit` link. A pointer drag and the reading's
+	 *  controls both reschedule through this. */
 	private rescheduleTask(node: FGNode, deltaMs: number): void {
 		const updates: RescheduleUpdate[] = rescheduleWrites(
 			node.id,

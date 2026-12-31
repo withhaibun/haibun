@@ -130,6 +130,7 @@ import {
 	SCHEMA_LONGITUDE,
 	SCHEMA_ORGANIZER,
 	SCHEMA_REPEAT_COUNT,
+	SCHEMA_SCHEDULED_TIME,
 	SCHEMA_REPEAT_FREQUENCY,
 	SCHEMA_SPATIAL_COVERAGE,
 	SCHEMA_START_DATE,
@@ -397,6 +398,9 @@ export const LinkRelations = {
 	BY_MONTH: { rel: "byMonth", uri: SCHEMA_BY_MONTH, range: REL_RANGE.literal },
 	BY_MONTH_DAY: { rel: "byMonthDay", uri: SCHEMA_BY_MONTH_DAY, range: REL_RANGE.literal },
 	EXCEPT_DATE: { rel: "exceptDate", uri: SCHEMA_EXCEPT_DATE, range: REL_RANGE.literal },
+	/** When a task is planned to start (https://schema.org/scheduledTime), an ISO 8601 DateTime literal. It isn't under `schema:startTime`, so a task that
+	 *  states it alone doesn't read as started. */
+	SCHEDULED_TIME: { rel: "scheduledTime", uri: SCHEMA_SCHEDULED_TIME, range: REL_RANGE.literal },
 	/** When a task is forecast to start and end, an ISO 8601 DateTime literal: where a schedule places a task that states no start, which a calendar draws
 	 *  as a forecast beside the dated tasks. */
 	FORECAST_START: { rel: "forecastStart", uri: hbnTerm("forecastStart"), range: REL_RANGE.literal },

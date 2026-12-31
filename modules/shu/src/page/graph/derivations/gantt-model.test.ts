@@ -24,6 +24,8 @@ const stated = (tasks: Record<string, [states: TTaskState[], prerequisites?: str
 		]),
 	);
 const q = (subject: string, predicate: string, object: unknown, namedGraph = "Task"): TQuad => ({ subject, predicate, object, namedGraph, timestamp: 1 }) as TQuad;
+/** The planned start a task states. */
+const scheduled = (id: string, at: string): TQuad => q(id, LinkRelations.SCHEDULED_TIME.rel, at);
 /** The status each of `ids` states, as a task does. */
 const potential = (...ids: string[]): TQuad[] => ids.map((id) => q(id, LinkRelations.ACTION_STATUS.rel, ACTION_STATUS.potential));
 
@@ -207,6 +209,23 @@ describe("cascadeReschedule (dragging a task shifts its transitive dependents)",
 	});
 });
 
+describe("a task that states when it is planned to start", () => {
+	const PLANNED = "2026-02-03T00:00:00.000Z";
+	const quads = [...potential("a"), scheduled("a", PLANNED), q("a", LinkRelations.ESTIMATED_DURATION.rel, "PT4H")];
+	const states = stated({ a: [[TASK_STATE.open, TASK_STATE.ready]] });
+
+	it("is drawn from that time for its effort, ahead of its forecast, and isn't dated, since its work hasn't started", () => {
+		const forecast = [q("a", LinkRelations.FORECAST_START.rel, "2026-01-01T00:00:00.000Z"), q("a", LinkRelations.FORECAST_END.rel, "2026-01-01T04:00:00.000Z")];
+		const [task] = quadsToGanttModel([...quads, ...forecast], canonicalRel, states).tasks;
+		expect(task).toMatchObject({ start: day(PLANNED), end: day("2026-02-03T04:00:00.000Z"), dated: false });
+	});
+
+	it("is drawn from the time its work started once it states one", () => {
+		const [task] = quadsToGanttModel([...quads, q("a", LinkRelations.STARTED_AT_TIME.rel, "2026-03-01T00:00:00.000Z")], canonicalRel, states).tasks;
+		expect(task).toMatchObject({ start: day("2026-03-01T00:00:00.000Z"), dated: true });
+	});
+});
+
 describe("rescheduleWrites (the writes a dragged task's cascade states)", () => {
 	const t = (id: string, start: number, end: number, prerequisites: string[] = []): TGanttTask => ({
 		id,
@@ -227,6 +246,11 @@ describe("rescheduleWrites (the writes a dragged task's cascade states)", () => 
 			{ label: "Task", id: "a", data: { begins: new Date(DAY_MS).toISOString(), ends: new Date(2 * DAY_MS).toISOString() } },
 			{ label: "Milestone", id: "b", data: { startedAtTime: new Date(2 * DAY_MS).toISOString() } },
 		]);
+	});
+
+	it("writes the planned start of the dragged task alone where its type states one, so a task that depends on it is left as it is", () => {
+		const planned = (type: string) => (type === "Task" ? { plannedField: "scheduledTime" } : { startField: "startedAtTime" });
+		expect(rescheduleWrites("a", "Task", DAY_MS, tasks, () => "Task", planned)).toEqual([{ label: "Task", id: "a", data: { scheduledTime: new Date(DAY_MS).toISOString() } }]);
 	});
 
 	it("writes nothing where the dragged task isn't among the tasks", () => {

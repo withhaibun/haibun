@@ -4,7 +4,8 @@
  * `schema:startTime`/`schema:endTime`/`schema:duration`/`hbn:estimatedDuration` is picked up, not a fixed predicate list, and its prerequisites
  * are those the read of task states states of it, so the view derives no prerequisite of its own. A task whose record states no start, such
  * as a row of a plan document, is placed after its prerequisites for its estimated duration, or `UNDATED_TASK_MS` where it states none, as a
- * schedule without dates is drawn. A task that states a forecast start and end, as a schedule places it, is drawn at them, still undated.
+ * schedule without dates is drawn. A task that states when it is planned to start (`schema:scheduledTime`) is drawn from that time, and another that states a forecast
+ * start and end, as a schedule places it, is drawn at them, each still undated, since neither states that its work started.
  */
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import { recordTimeMs, timeAfter } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -49,6 +50,8 @@ const G_PRODUCED = LinkRelations.GENERATED.rel;
 
 /** The length of a task whose record states neither a start, an end nor an estimated duration: one day, placed after its prerequisites. */
 export const UNDATED_TASK_MS = DAY_MS;
+/** The length of an undated task whose record estimates `effortMs` of work, `UNDATED_TASK_MS` where it estimates none. */
+const workLengthMs = (effortMs: number): number => (effortMs > 0 ? effortMs : UNDATED_TASK_MS);
 
 /** Map a quad's (predicate, graph) to its link relation. A consumer passes a resolver (the page's catalog, which keys off
  *  the graph type) for its own predicates. */
@@ -100,7 +103,7 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		else bySubject.set(q.subject, [q]);
 	}
 	const tasks: TGanttTask[] = [];
-	const undated: Array<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: TSpan }> = [];
+	const undated: Array<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; placed?: TSpan }> = [];
 	for (const [subject, sq] of bySubject) {
 		const statements = sq.map((q) => [relOf(q.predicate, q.namedGraph), q.object] as const);
 		const work = workFieldsOf(statements);
@@ -115,7 +118,9 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 				ends.push(...produced);
 			}
 		}
-		const { duration, effortMs, forecast } = work;
+		const { duration, effortMs, scheduled, forecast } = work;
+		// U-DECISION: a planned start is what a person chose, so it places its task ahead of the forecast that a schedule computed.
+		const placed = scheduled === undefined ? forecast : { start: scheduled, end: scheduled + workLengthMs(effortMs) };
 		// A subject the read of task states doesn't name holds no task state and no prerequisite.
 		const read = statesOf.get(subject);
 		const task = { id: subject, label: subject, effortMs, prerequisites: read?.prerequisites.map(({ id }) => id) ?? [], states: read?.states ?? [] };
@@ -123,7 +128,7 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		// min/max keeps the true interval regardless of quad order.
 		const start = Math.min(...starts.filter((t) => !Number.isNaN(t)));
 		if (!Number.isFinite(start)) {
-			if (read !== undefined && statements.some(([rel]) => statesWork(rel))) undated.push({ ...task, generated, forecast });
+			if (read !== undefined && statements.some(([rel]) => statesWork(rel))) undated.push({ ...task, generated, placed });
 			continue;
 		}
 		const endCandidates = ends.filter((t) => !Number.isNaN(t));
@@ -141,25 +146,33 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 
 /** Places each task of `undated` at the latest end of its prerequisites among `dated` and `undated`, or at the first start of `dated`, else
  *  at the first time a record of `undated` was generated, for its estimated duration, or `UNDATED_TASK_MS` where it states none
- *  (`scheduleTasks`). A task with a forecast keeps it, and a task on a cycle of prerequisites, which the read of task states refuses,
+ *  (`scheduleTasks`). A task that is planned or forecast to start at a time keeps it, and a task on a cycle of prerequisites, which the read of task states refuses,
  *  places at the origin. */
 function placedAfterPrerequisites(
-	undated: ReadonlyArray<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: TSpan }>,
+	undated: ReadonlyArray<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; placed?: TSpan }>,
 	dated: readonly TGanttTask[],
 ): TGanttTask[] {
 	const firstOf = (times: number[]): number | undefined => (times.length === 0 ? undefined : Math.min(...times));
 	const origin = firstOf(dated.map(({ start }) => start)) ?? firstOf(undated.flatMap(({ generated }) => generated.filter((t) => !Number.isNaN(t)))) ?? 0;
-	const durationOf = ({ effortMs }: { effortMs: number }): number => (effortMs > 0 ? effortMs : UNDATED_TASK_MS);
 	const fixedOf = ({ id, start, end }: TGanttTask): TScheduleTask => ({ id, requires: [], durationMs: end - start, fixed: { start, end } });
 	const scheduled = scheduleTasks(
 		[
 			...dated.map(fixedOf),
-			...undated.map((task) => ({ id: task.id, requires: task.prerequisites, durationMs: durationOf(task), ...(task.forecast === undefined ? {} : { fixed: task.forecast }) })),
+			...undated.map((task) => ({
+				id: task.id,
+				requires: task.prerequisites,
+				durationMs: workLengthMs(task.effortMs),
+				...(task.placed === undefined ? {} : { fixed: task.placed }),
+			})),
 		],
 		origin,
 	);
 	const spans = new Map(scheduled.placements.map(({ id, start, end }) => [id, { start, end }]));
-	return undated.map(({ generated: _, forecast: __, ...task }) => ({ ...task, ...(spans.get(task.id) ?? { start: origin, end: origin + durationOf(task) }), dated: false }));
+	return undated.map(({ generated: _, placed: __, ...task }) => ({
+		...task,
+		...(spans.get(task.id) ?? { start: origin, end: origin + workLengthMs(task.effortMs) }),
+		dated: false,
+	}));
 }
 
 /** True when any subject carries a `schema:startTime`-kind property, or is a task `statesOf` names: the cue a paint-picker uses to offer the Gantt view. */
@@ -197,19 +210,22 @@ export function cascadeReschedule(draggedId: string, deltaMs: number, tasks: TGa
 	return shifted;
 }
 
-/** The fields that state when a task starts and ends. */
-export type TTaskTimeFields = { startField: string; endField?: string };
+/** The fields a reschedule of a task writes: the one that states when it is planned to start, or those that state when it starts and ends. */
+export type TTaskTimeFields = { plannedField: string } | { plannedField?: undefined; startField: string; endField?: string };
 
-/** Returns the fields of `type` beneath `schema:startTime` and `schema:endTime`. A type that declares no start takes PROV's start, and one the
+/** Returns the field of `type` that states when a task is planned to start, or else its fields beneath `schema:startTime` and `schema:endTime`. A type that declares no start takes PROV's start, and one the
  *  catalog doesn't declare takes PROV's start and end. */
 export function taskTimeFields(type: ConcernType | undefined): TTaskTimeFields {
+	const plannedField = type?.fieldBeneath(LinkRelations.SCHEDULED_TIME.rel);
+	if (plannedField !== undefined) return { plannedField };
 	const startField = type?.fieldBeneath(LinkRelations.START_TIME.rel) ?? LinkRelations.STARTED_AT_TIME.rel;
 	const endField = type === undefined ? LinkRelations.ENDED_AT_TIME.rel : type.fieldBeneath(LinkRelations.END_TIME.rel);
 	return { startField, ...(endField === undefined ? {} : { endField }) };
 }
 
 /** Returns the writes that move task `draggedId` by `deltaMs` and every task that depends on it by the same difference (`cascadeReschedule`). `typeOf` names the type
- *  of a task the scene holds, and `fieldsOf` the fields of a type that state its start and end. A task the scene doesn't hold takes the dragged task's type. */
+ *  of a task the scene holds, and `fieldsOf` the fields of a type that a reschedule writes. Where the dragged task's type states a planned start, that field of the
+ *  dragged task is the one write: when the work started and what a schedule forecasts stay as they are, and so do the tasks that depend on it. A task the scene doesn't hold takes the dragged task's type. */
 export function rescheduleWrites(
 	draggedId: string,
 	draggedType: string,
@@ -218,10 +234,14 @@ export function rescheduleWrites(
 	typeOf: (id: string) => string | undefined,
 	fieldsOf: (type: string) => TTaskTimeFields,
 ): RescheduleUpdate[] {
-	return [...cascadeReschedule(draggedId, deltaMs, tasks)].map(([id, { start, end }]) => {
-		const found = typeOf(id);
-		const label = found === undefined ? draggedType : found;
-		const { startField, endField } = fieldsOf(label);
+	const labelOf = (id: string): string => typeOf(id) ?? draggedType;
+	const planned = fieldsOf(labelOf(draggedId)).plannedField !== undefined;
+	return [...cascadeReschedule(draggedId, deltaMs, tasks)].flatMap(([id, { start, end }]) => {
+		if (planned && id !== draggedId) return [];
+		const label = labelOf(id);
+		const fields = fieldsOf(label);
+		if (fields.plannedField !== undefined) return [{ label, id, data: { [fields.plannedField]: new Date(start).toISOString() } }];
+		const { startField, endField } = fields;
 		return { label, id, data: { [startField]: new Date(start).toISOString(), ...(endField === undefined ? {} : { [endField]: new Date(end).toISOString() }) } };
 	});
 }
