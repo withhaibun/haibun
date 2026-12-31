@@ -78,10 +78,10 @@ export const isOpeningCaveat = (caveat: TCaveat): caveat is TOpeningCaveat => CA
 export const CaveatsSchema = z.union([CaveatSchema, z.array(CaveatSchema)]).transform((stated) => (Array.isArray(stated) ? stated : [stated]));
 
 /** The caveats of `capability` that narrow what a step opens, which a delegation from it restates, kept or narrowed: a child that leaves one
- *  out or widens it is refused when it is recorded. A capability that states no caveat, or one this module doesn't read, restates none. */
+ *  out or widens it is refused when it is recorded. A capability that states no caveat restates none, and one with a caveat this module doesn't read is
+ *  refused. */
 export function openingCaveatsOf(capability: Record<string, unknown>): TOpeningCaveat[] {
-	const read = CaveatsSchema.safeParse(capability[ZCAP_CAVEAT]);
-	return read.success ? read.data.filter(isOpeningCaveat) : [];
+	return CaveatsSchema.parse(ZCAP_CAVEAT in capability ? capability[ZCAP_CAVEAT] : []).filter(isOpeningCaveat);
 }
 
 /** The kind of agent a capability document states holds it: a person where each holder its caveats state is a person, and a software

@@ -150,6 +150,11 @@ describe("the kind of agent that holds a chain", () => {
 		});
 	});
 
+	it("restates no caveat of a capability that has none, and refuses one with a caveat this module can't read", () => {
+		expect(openingCaveatsOf({})).toEqual([]);
+		expect(() => openingCaveatsOf({ caveat: [LOOPBACK, { type: "ValidWhileTrue" }] })).toThrow();
+	});
+
 	it("reads a holder's caveat under every action, and refuses a person without the proof of an assertion", () => {
 		expect(exercises(["read"], CAVEAT_TYPE.holder)).toBe(true);
 		expect(exercises(["read"], CAVEAT_TYPE.action), "as a caveat of the actions a holder may take does").toBe(true);
