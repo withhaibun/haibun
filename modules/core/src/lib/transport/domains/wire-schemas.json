@@ -79,6 +79,29 @@
 							"minLength": 1
 						}
 					},
+					"records": {
+						"readOnly": true,
+						"type": "array",
+						"items": {
+							"readOnly": true,
+							"type": "object",
+							"properties": {
+								"label": {
+									"type": "string",
+									"minLength": 1
+								},
+								"id": {
+									"type": "string",
+									"minLength": 1
+								}
+							},
+							"required": [
+								"label",
+								"id"
+							],
+							"additionalProperties": false
+						}
+					},
 					"turn": {
 						"type": "object",
 						"properties": {
@@ -218,6 +241,29 @@
 							"minLength": 1
 						}
 					},
+					"records": {
+						"readOnly": true,
+						"type": "array",
+						"items": {
+							"readOnly": true,
+							"type": "object",
+							"properties": {
+								"label": {
+									"type": "string",
+									"minLength": 1
+								},
+								"id": {
+									"type": "string",
+									"minLength": 1
+								}
+							},
+							"required": [
+								"label",
+								"id"
+							],
+							"additionalProperties": false
+						}
+					},
 					"turn": {
 						"type": "object",
 						"properties": {
@@ -293,7 +339,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 65
+				"const": 66
 			},
 			"hostId": {
 				"type": "number"

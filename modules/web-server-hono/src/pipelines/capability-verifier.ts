@@ -18,6 +18,7 @@ import { carriedSignature, SIGNATURE_HEADER } from "@haibun/core/lib/domains/sig
 import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
 import { PRESENTED_ASSERTION_HEADER, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
 import type { Context, TAuthorizedRequest, TCapabilityVerifier, TRequestAuthority, TRequestHeaders, TServed } from "../ports.js";
+import { recordsFields } from "@haibun/core/lib/domains/readable.js";
 
 /** The headers a trusted proxy that re-addresses a request states the address its caller actually used with: the address,
  * and its HMAC under the deployment's shared secret, which the deployment and the proxy hold. */
@@ -148,6 +149,8 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 		...(verdict.caveats === undefined ? {} : { caveats: verdict.caveats }),
 		// A capability over one audience confines its holder's reads to that audience on every path.
 		...audienceFields(verdict.audience),
+		// A capability over one record confines its holder's private reads to that record and what it owns on every path.
+		...recordsFields(verdict.records),
 	};
 }
 

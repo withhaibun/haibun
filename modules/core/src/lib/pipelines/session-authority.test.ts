@@ -27,6 +27,7 @@ import {
 import { FAKE_UNDELEGATED, stubVerifier } from "../test/fake-authority.js";
 import { actualityClock } from "../actuality/root.js";
 import { callOfTest, getDefaultWorld } from "../test/lib.js";
+import { RECORDS_PATH } from "../domains/resource-identity.js";
 
 describe("SessionAuthority", () => {
 	describe("evidence from outside this process", () => {
@@ -83,6 +84,25 @@ describe("SessionAuthority", () => {
 			};
 			expect(await narrowedTo(CIRCLE)).toEqual({ ok: true, allowedAction: [EVERY_ACTION], invocationTarget: CIRCLE, audience: CIRCLE });
 			expect(await narrowedTo("https://a.example/reports"), "a path a capability narrows to").not.toHaveProperty("audience");
+		});
+
+		it("states the one record a narrowed target is the address of, no record for another address under the records' path, and omits them for another narrowed path", async () => {
+			const narrowedTo = async (invocationTarget: string) => {
+				const authority = new SessionAuthority(actualityClock(), (lowerLabel) => (lowerLabel === "note" ? "Note" : undefined));
+				authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true, allowedAction: [EVERY_ACTION], invocationTarget }) }));
+				return await authority.verifyEvidence(evidence);
+			};
+			const records = `https://a.example${RECORDS_PATH}`;
+			expect(await narrowedTo(`${records}note/n1`)).toMatchObject({ ok: true, records: [{ label: "Note", id: "n1" }] });
+			for (const unnamed of ["note", "note/", "note/n1/content", "ledger/l1", "", "note/n1/../../ledger/l1"])
+				expect(await narrowedTo(`${records}${unnamed}`), `a holder of a capability over ${unnamed} reads no private record`).toMatchObject({ ok: true, records: [] });
+			expect(await narrowedTo("https://a.example/reports"), "a path a capability narrows to").not.toHaveProperty("records");
+		});
+
+		it("names no record for a record's address where it isn't given the types the instance declares", async () => {
+			const authority = new SessionAuthority(actualityClock());
+			authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true, allowedAction: [EVERY_ACTION], invocationTarget: `https://a.example${RECORDS_PATH}note/n1` }) }));
+			expect(await authority.verifyEvidence(evidence)).toMatchObject({ ok: true, records: [] });
 		});
 
 		it("verifies evidence and reads delegations without the read ceiling of the enclosing call", async () => {

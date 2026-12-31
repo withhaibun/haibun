@@ -34,6 +34,9 @@ import { errorDetail } from "../domains/util.js";
 import { itemAt } from "../domains/item-at.js";
 import { LinkRelations } from "../domains/link-relations.js";
 import { LONGEST_TIMER_MS } from "../domains/timers.js";
+import { recordsFields, type TNamedRecord } from "../domains/readable.js";
+import { RECORDS_PATH } from "../domains/resource-identity.js";
+import { recordServedAt } from "../records/derivations/record-iri.js";
 
 /** The field of an `ok` verdict that lists the actions the verified chain allows. */
 const ALLOWED_ACTION = LinkRelations.ALLOWED_ACTION.rel;
@@ -95,7 +98,12 @@ type THeldComponent = { grant: TComponentGrant; restsOn: TRestsOn; expires: stri
 
 export class SessionAuthority implements IAuthority {
 	/** Reads the time an expiry is compared with, and runs the task that ends a held call at its expiry. */
-	constructor(private readonly clock: TClock) {}
+	/** `typeNamed` returns the label of the type that the instance declares under a label in lower case, as a record's address states it. An authority that isn't given it
+	 *  declares no type, so a capability over a record's address names no record there. */
+	constructor(
+		private readonly clock: TClock,
+		private readonly typeNamed: (lowerLabel: string) => string | undefined = () => undefined,
+	) {}
 	private verifier?: IAuthorityVerifier;
 	private invoker?: IAuthorityInvoker;
 	/** The held calls that rest on each capability, keyed by the capability's id. */
@@ -119,6 +127,17 @@ export class SessionAuthority implements IAuthority {
 			if (audience !== undefined) return audience;
 		}
 		return undefined;
+	}
+
+	/** Returns the records that a capability whose narrowed target is `target` names: the one record whose address it is, none where it is another address under the records' path, and
+	 *  undefined where it isn't under that path. */
+	// X-DECISION: a target under the records' path that isn't the address of one record of a declared type, such as a type's own path, the file a record holds or an undeclared type,
+	// names no record, so its holder reads no private record. Read as a target of another path it would leave the holder's private reads unconfined.
+	private recordsOf(target: string): readonly TNamedRecord[] | undefined {
+		if (!new URL(target).pathname.startsWith(RECORDS_PATH)) return undefined;
+		const named = recordServedAt(target);
+		const label = named === undefined ? undefined : this.typeNamed(named.lowerLabel);
+		return named === undefined || label === undefined ? [] : [{ label, id: named.id }];
 	}
 
 	registerVerifier(verifier: IAuthorityVerifier): void {
@@ -159,7 +178,7 @@ export class SessionAuthority implements IAuthority {
 		return runReadingAsTheInstance(async () => {
 			const verdict = statingActions(await verifier.verify(evidence));
 			if (!verdict.ok || verdict.invocationTarget === undefined) return verdict;
-			return { ...verdict, ...audienceFields(this.audienceOf(verdict.invocationTarget)) };
+			return { ...verdict, ...audienceFields(this.audienceOf(verdict.invocationTarget)), ...recordsFields(this.recordsOf(verdict.invocationTarget)) };
 		});
 	}
 
@@ -241,6 +260,8 @@ export class SessionAuthority implements IAuthority {
 		const { allowedAction, restsOn } = verdict;
 		if (restsOn?.expires === undefined)
 			throw new Error(`the delegation to the component ${component} has no expiry in its capability chain. Every delegation to a component must expire.`);
+		if (verdict.records !== undefined)
+			throw new Error(`the delegation to the component ${component} targets a record's address. A component's delegation must target the component's own path.`);
 		if (verdict.audience !== undefined)
 			throw new Error(
 				`the delegation to the component ${component} is limited to the audience ${verdict.audience}. A component's delegation must target the component's own path, which is outside every audience.`,

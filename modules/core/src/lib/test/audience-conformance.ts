@@ -43,12 +43,12 @@ import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resou
 import { bodyIdOf, DEFAULT_BODY_KIND } from "../records/derivations/bodies.js";
 import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
-import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, readAction, widenedInAudience } from "../domains/actions.js";
+import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, outsideNamedRecords, readAction, widenedInAudience } from "../domains/actions.js";
 import { writeOnlyToAudience } from "../records/derivations/audience-writes.js";
 import { notRecordOf } from "../domains/refusal-terms.js";
 import { callerAt, runInCall, WITHOUT_READ_REFUSAL, type TCallContext } from "../domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
-import { curieOf, keptLevel, referenceTo, WRITE_VERB, type TWritePort } from "../records/domains/unit.js";
+import { curieOf, keptLevel, referenceTo, WRITE_VERB, type TRecordName, type TWritePort } from "../records/domains/unit.js";
 import { RecordSchema } from "../domains/json-text.js";
 import { unreadLevelRefusal } from "../records/derivations/write-levels.js";
 import { AN_UNREAD_RECORD, levelBreachRefused, WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
@@ -129,6 +129,13 @@ const callingAs = <T>(audience: string | undefined, within: () => Promise<T>, tu
 			...(audience === undefined ? {} : { audience }),
 			...(turn === undefined ? {} : { turn }),
 		}),
+		within,
+	);
+
+/** Runs `within` as a caller that reads private records and writes at each level, whose bound names `records`, confined to `audience` too where it is stated. */
+const namingAs = <T>(records: readonly TRecordName[], within: () => Promise<T>, audience?: string): Promise<T> =>
+	runInCall(
+		callerAt({ held: actionsToReadAndWrite(Access.private, [Access.public, Access.private]), principal: undefined, records, ...(audience === undefined ? {} : { audience }) }),
 		within,
 	);
 
@@ -404,6 +411,56 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			);
 			expect(refused).toContain(heldOutsideAudience(NOTE_LABEL, ids.inCircle, CIRCLE));
 			expect(refused, "the refusal doesn't name the record outside the audience").not.toContain(foreign);
+		});
+
+		describe("under a bound that names records, as a delegation whose target is one record gives", () => {
+			/** The ids of the records of `label` that a read under a bound which names `records` returns. */
+			const idsNamed = async (store: IQuadStore, label: string, records: readonly TRecordName[]): Promise<string[]> =>
+				(await namingAs(records, () => readUpTo(store, { accessLevel: AccessQuery.all, label }, MAX_PAGE_ROWS))).map((record) => String(record.id)).sort();
+
+			it("reads the named Note and the Body it owns at private, each public and opened record, and no other private record, in a page and by its id", async () => {
+				const { store, ids } = await held();
+				const named = [{ label: NOTE_LABEL, id: ids.inCircle }];
+				expect(await idsNamed(store, NOTE_LABEL, named)).toEqual([ids.inCircle, ids.opened, ids.public].sort());
+				const bodies = await namingAs(named, () => readUpTo(store, { accessLevel: AccessQuery.all, label: BODY_LABEL }, MAX_PAGE_ROWS));
+				expect(bodies.filter((body) => body.accessLevel === Access.private).map((body) => body.id)).toEqual([bodyIdOf(named[0] ?? { label: "", id: "" }, DEFAULT_BODY_KIND)]);
+				expect(await idsNamed(store, LEDGER, named), "a private record it doesn't name").toEqual([]);
+				expect(await namingAs(named, () => store.get(SECRET, LinkRelations.NAME.rel, LEDGER)), "a private record it doesn't name, read by its id").toBeUndefined();
+				expect(await namingAs(named, () => store.get(ids.inCircle, LinkRelations.ACCESS_LEVEL.rel, NOTE_LABEL)), "the named record, read by its id").toBe(Access.private);
+			});
+
+			it("reads no private record where it names none, or names one the store doesn't hold", async () => {
+				const { store, ids } = await held();
+				for (const named of [[], [{ label: NOTE_LABEL, id: "held-nowhere" }]]) {
+					expect(await idsNamed(store, NOTE_LABEL, named)).toEqual([ids.opened, ids.public].sort());
+					expect(await idsNamed(store, LEDGER, named)).toEqual([]);
+				}
+			});
+
+			it("reads the named record within its audience where the caller is confined to one, and no private record where the named record is outside it", async () => {
+				const { store, ids } = await held();
+				const named = [{ label: NOTE_LABEL, id: ids.inCircle }];
+				const both = async (audience: string) =>
+					(await namingAs(named, () => readUpTo(store, { accessLevel: AccessQuery.all, label: NOTE_LABEL }, MAX_PAGE_ROWS), audience)).map((record) => String(record.id)).sort();
+				expect(await both(CIRCLE)).toEqual([ids.inCircle, ids.opened, ids.public].sort());
+				expect(await both(OTHER)).toEqual([ids.opened, ids.public].sort());
+			});
+
+			it("writes into the named record, and is refused a write into a private record it doesn't name, and an owning edge from the named record to one", async () => {
+				const { store, ids } = await held();
+				const named = [{ label: NOTE_LABEL, id: ids.inCircle }];
+				await namingAs(named, () => edit(store, ids.inCircle, Access.private, "edited under its grant"));
+				await expect(
+					namingAs(named, () => store.merge({ "@type": LEDGER, id: SECRET, name: "Overwritten", generatedAtTime: WRITTEN, accessLevel: Access.private })),
+				).rejects.toThrow(outsideNamedRecords(LEDGER, SECRET, named));
+				const elsewhere = bodyIdOf({ label: NOTE_LABEL, id: ids.inOther }, DEFAULT_BODY_KIND);
+				await expect(
+					namingAs(named, () => store.merge({ "@type": NOTE_LABEL, id: ids.inCircle, accessLevel: Access.private, [HAS_BODY_EDGE]: referenceTo(BODY_LABEL, elsewhere) })),
+					"an owning edge would place its target among the records the bound reads",
+				).rejects.toThrow(outsideNamedRecords(BODY_LABEL, elsewhere, named));
+				expect(await callingAs(undefined, () => store.get(SECRET, LinkRelations.NAME.rel, LEDGER))).toBe("Secret");
+				expect(await idsNamed(store, BODY_LABEL, named), "the Bodies it reads after the refusals").not.toContain(elsewhere);
+			});
 		});
 	});
 

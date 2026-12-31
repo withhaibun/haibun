@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Access, AccessQuery, LinkRelations, type AccessLevel } from "../../domains/resources.js";
 import { ACCESS_SCOPE } from "../../records/domains/access-ring.js";
 import { actionsToReadAndWrite, readAction } from "../../domains/actions.js";
-import { accessBound, callerAt, runInCall } from "../../domains/capability-context.js";
+import { accessBound, callerAt, confinedCall, runInCall } from "../../domains/capability-context.js";
 import { AN_UNREAD_RECORD, WIDER_THAN_EDGE_TARGET } from "../../records/derivations/level-bounds.js";
 import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
@@ -97,6 +97,24 @@ describe("a read confined to the types a component's delegation names", () => {
 		expect(privateTypes(whole), "a caller without the confinement").toEqual(["Email", "Note", "Part"]);
 		expect(privateTypes(seen)).toEqual(["Email"]);
 		expect(new Set(seen.filter((q) => q.namedGraph === "Note").map((q) => q.subject))).toEqual(new Set([Access.public, Access.opened]));
+	});
+});
+
+describe("a read confined to the records a delegation's target names", () => {
+	const NAMED = { label: "Note", id: "in-circle" };
+	const namedAs = <T>(records: readonly (typeof NAMED)[], within: () => Promise<T>): Promise<T> =>
+		runInCall(callerAt({ held: actionsToReadAndWrite(Access.private, [Access.private]), principal: undefined, records }), within);
+
+	it("states the records in the bound every store reads within", async () => {
+		expect(await namedAs([NAMED], () => Promise.resolve(accessBound()))).toMatchObject({ ceiling: Access.private, records: [NAMED] });
+	});
+
+	it("keeps the call's records where a capability presented in it names one of them, and refuses a capability over another record", () => {
+		const call = callerAt({ held: [readAction(Access.private)], principal: undefined, records: [NAMED] });
+		expect(confinedCall(call, { records: [NAMED] })).toMatchObject({ readScope: { records: [NAMED] } });
+		expect(confinedCall(call, {})).toMatchObject({ readScope: { records: [NAMED] } });
+		expect(confinedCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), { records: [NAMED] })).toMatchObject({ readScope: { records: [NAMED] } });
+		expect(confinedCall(call, { records: [{ label: "Email", id: "mail" }] })).toHaveProperty("refused");
 	});
 });
 

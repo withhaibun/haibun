@@ -7,7 +7,7 @@
 import { ITSELF } from "./record-identity.js";
 import * as z from "zod";
 import { base64url } from "./base64.js";
-import { isReadable, readableBy, type TReadBound } from "./readable.js";
+import { isReadable, readableBy, type TNamedRecord, type TReadBound } from "./readable.js";
 import {
 	ACCESS_BROADEST_FIRST,
 	Access,
@@ -406,6 +406,11 @@ export const audienceFields = (audience: string | undefined): { audience?: strin
 export const outsideAudience = (label: string, id: string, audience: string): string =>
 	`${label} "${id}" ${notRecordOf(audience)}. A call confined to an audience writes into that audience's records and into records outside every other audience. Make the call without the audience, or write a record of ${audience}`;
 
+/** Returns the refusal of a write into the record `label` `id` by a caller whose bound names `records`, where it is a private record that they don't name or own, or a record the
+ *  store doesn't hold. The refusal reads the same for both. */
+export const outsideNamedRecords = (label: string, id: string, records: readonly TNamedRecord[]): string =>
+	`${label} "${id}" ${notRecordOf(recordsSaid(records))}. A call that a delegation confines to records writes into those records and the records they own. Make the call under a delegation that names ${label} "${id}"`;
+
 /** Returns the refusal of a write that opens the private record `label` `id`, which an audience holds, at `level`. Every reader at
  *  `level` reads an opened or public record, whatever its audience, so opening a record of an audience is a write of its own. */
 export const widenedInAudience = (label: string, id: string, level: AccessLevel): string =>
@@ -415,6 +420,26 @@ export const widenedInAudience = (label: string, id: string, level: AccessLevel)
  *  refusal doesn't name that private record, because the caller doesn't read it. */
 export const heldOutsideAudience = (label: string, id: string, audience: string): string =>
 	`a private record outside ${audience} links to ${label} "${id}". A call confined to an audience can remove a record only when every record that links to it is in that audience. Make the call without the audience`;
+
+/** The records a call names, as fields of a read scope, or the refusal of a call that a capability would give other records than it names. */
+export type TNarrowedRecords = { records?: readonly TNamedRecord[] } | { refused: string };
+
+/** Returns the records that a call confined to `held` names once a capability that names `presented` is presented in it: the capability's where the call names none, and the call's
+ *  own where the capability names some of them or none. Returns a refusal where the capability names a record the call doesn't. */
+// X-DECISION: a capability presented inside a call reaches at most as far as the call. A call that names records and is given a capability over another record would read a record
+// that neither names alone if the two lists were joined, so it is refused, as a call of one audience given a capability over another is.
+export function narrowedRecords(held: readonly TNamedRecord[] | undefined, presented: readonly TNamedRecord[] | undefined): TNarrowedRecords {
+	if (held === undefined || presented === undefined) return held === undefined && presented === undefined ? {} : { records: presented ?? held };
+	const names = (records: readonly TNamedRecord[], { label, id }: TNamedRecord) => records.some((record) => record.label === label && record.id === id);
+	const outside = presented.filter((record) => !names(held, record));
+	if (outside.length > 0)
+		return {
+			refused: `the call reads the private records ${recordsSaid(held)} alone, and the capability names ${recordsSaid(outside)}. Present a capability over a record the call names`,
+		};
+	return { records: held.filter((record) => names(presented, record)) };
+}
+/** Returns named records as a refusal states them. */
+export const recordsSaid = (records: readonly TNamedRecord[]): string => records.map(({ label, id }) => `${label} "${id}"`).join(", ");
 
 /** Returns the one audience that `audiences` state, such as a call's path, capability and envelope, as fields of a read scope. Returns
  *  a refusal when they state two. A call reads the private records of one audience at most. */

@@ -22,6 +22,7 @@ const LABEL = "Bulletin";
 const CEILINGS = [undefined, ...VISIBILITIES];
 const AUDIENCES = [undefined, "urn:group:a"];
 const TYPES = [undefined, [], [LABEL], ["Notice"]];
+const RECORDS = [[], [{ label: LABEL, id: "b1" }]];
 
 describe("which stored records a read returns", () => {
 	it("is the records within the caller's limit, stored at exactly the level the read states, with an audience and a delegation's types confining the private ones", () => {
@@ -42,6 +43,31 @@ describe("which stored records a read returns", () => {
 									selected && ofTypes && level === Access.private && audience !== undefined ? 1 : 0,
 								);
 							}
+	});
+
+	it("is, for a bound that names records, the private records it names and those they own, within whatever else confines it, and no private record where nothing states which it names", () => {
+		for (const ceiling of CEILINGS)
+			for (const stated of AccessQueryLevelSchema.options)
+				for (const audience of AUDIENCES)
+					for (const reads of TYPES)
+						for (const records of RECORDS)
+							for (const level of ACCESS_BROADEST_FIRST)
+								for (const [member, isNamed] of [true, false].flatMap((one) => [true, false].map((other) => [one, other] as const))) {
+									const bound = { ceiling, records, ...(audience === undefined ? {} : { audience }), ...(reads === undefined ? {} : { reads }) };
+									const without = { ceiling, ...(audience === undefined ? {} : { audience }), ...(reads === undefined ? {} : { reads }) };
+									const states = JSON.stringify({ ...bound, stated, level, member, isNamed });
+									const record = { level, label: LABEL };
+									const unconfined = isReadable(readableBy(without, stated), record, () => member);
+									const read = isReadable(
+										readableBy(bound, stated),
+										record,
+										() => member,
+										() => isNamed,
+									);
+									expect(read, states).toBe(unconfined && (level !== Access.private || (records.length > 0 && isNamed)));
+									expect(read && !unconfined, `a bound that names records reads no record that the same bound without them doesn't: ${states}`).toBe(false);
+									expect(isReadable(readableBy(bound, stated), record, () => member) && level === Access.private, `nothing states which records are named: ${states}`).toBe(false);
+								}
 	});
 
 	it("is every record, whatever it states, for a read of every level that nothing confines, and a record without a level throws for every other read", () => {

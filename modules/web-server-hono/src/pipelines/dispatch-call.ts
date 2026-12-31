@@ -18,7 +18,7 @@ import { allocateCallPath, allocateSyntheticSeqPath } from "@haibun/core/lib/dom
 import { verifiedCallerAt, mayRun, runAtLevels, runInCall, turnBound, type TBoundaryCaller, type TEnvelopeLevels } from "@haibun/core/lib/domains/capability-context.js";
 import { narrowedTurn } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
 import { notARead } from "../domains/web-server.js";
-import { isRead, leavesRecord, narrowedAudience, recordsCall } from "@haibun/core/lib/domains/actions.js";
+import { isRead, leavesRecord, narrowedAudience, narrowedRecords, recordsCall } from "@haibun/core/lib/domains/actions.js";
 import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { z } from "zod";
 import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
@@ -39,12 +39,14 @@ export function boundaryCaller(
 	verifier: Pick<TCapabilityVerifier, "delegateOf">,
 	authority: TRequestAuthority,
 	pathAudience?: string,
-	{ audience, reads, turn, confirming, askedIn, asks }: Pick<TRpcRequest, "audience" | "reads" | "turn" | "confirming" | "askedIn" | "asks"> = {},
+	{ audience, reads, records, turn, confirming, askedIn, asks }: Pick<TRpcRequest, "audience" | "reads" | "records" | "turn" | "confirming" | "askedIn" | "asks"> = {},
 ): TCaller | { refused: string } {
 	const { allowedAction, held, principal, refused, restsOn } = authority;
 	if (refused !== undefined) return { refused };
 	const confined = narrowedAudience(authority.audience, pathAudience, audience);
 	if (isRefusal(confined)) return confined;
+	const named = narrowedRecords(authority.records, records);
+	if (isRefusal(named)) return named;
 	// C-DECISION: a read without a proof keeps the turn its envelope states, since the turn bounds the read and a read writes no record that would name the turn's agents.
 	if (turn !== undefined && authority.signedRequest === undefined && asks !== "read") return { refused: UNPROVED_TURN };
 	const inTurn = narrowedTurn(turn, turnBound());
@@ -58,6 +60,7 @@ export function boundaryCaller(
 		...(authority.caveats === undefined ? {} : { caveats: authority.caveats }),
 		...(authority.signedRequest === undefined ? {} : { signedRequest: authority.signedRequest }),
 		...confined,
+		...named,
 		...(reads === undefined ? {} : { reads }),
 		...inTurn,
 		...(confirming === undefined ? {} : { confirming }),

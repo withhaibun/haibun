@@ -30,6 +30,8 @@ export const HAIBUN_PREFIXES = [HAIBUN_PREFIX] as const;
 export const RECORD_PREFIX = "record";
 /** The path an instance serves its records under. A type's name follows it, so no type can take the address of another route. */
 export const RECORDS_PATH = "/records/";
+/** The route of a record's address. An instance serves the record there, and its calls below it (`/rpc`, the MCP endpoint), which a capability whose target is that address reaches. */
+export const RECORD_ROUTE = `${RECORDS_PATH}:type/:id`;
 
 /** The namespace the records' prefix stands for in a served context and in RDF: `<origin>/records/`, where the instance serves each record. */
 export type TRecordNamespace = { readonly prefix: typeof RECORD_PREFIX; readonly namespace: string };

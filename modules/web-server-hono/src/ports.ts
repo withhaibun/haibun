@@ -11,6 +11,7 @@ import type { TRouteReads, TRouteTypes } from "./domains/web-server.js";
 import type { TCallContext } from "@haibun/core/lib/domains/capability-context.js";
 import type { TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
 import type { TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import type { TNamedRecord } from "@haibun/core/lib/domains/readable.js";
 
 export type { Context, MiddlewareHandler, Hono };
 
@@ -115,6 +116,8 @@ export type TRequestAuthority = {
 	 *  request it arrived with. */
 	cause?: TCausedRefusal;
 	audience?: string;
+	/** The records that the target of the capability the proof rests on names, where it is a record's address, which confine the caller's private reads on every path. */
+	records?: readonly TNamedRecord[];
 	/** The caveats of the capability the proof rests on, which narrow what a step of the request opens (review C2). */
 	caveats?: TOpeningCaveat[];
 	/** The request whose signature the verifier verified, as its proof covers it, which an attestation stores as its proof. */

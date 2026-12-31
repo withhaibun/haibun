@@ -31,7 +31,7 @@ export const recordsNamedIn = (fields: Readonly<Record<string, unknown>>, declar
 // record holds an empty list. A list without a hidden id and one that never held an id then read alike.
 // C-DECISION: an id whose record no store holds stays, as its edge does, so an email states the message it responds to where that message was never retrieved.
 export function fieldsRead(
-	reaches: TReadable<unknown>,
+	reaches: TReadable<unknown, unknown>,
 	fields: Readonly<Record<string, unknown>>,
 	declaration: Pick<TPartDeclaration, "edges" | "required"> | undefined,
 	reads: (named: TNamedByField) => boolean,

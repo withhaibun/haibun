@@ -33,7 +33,7 @@ export class AccessRing {
 
 	/** Returns up to `limit` entries, newest first, from the optional `since` to the optional `until`, of `scope`, among the latest `capacity` entries of the records
 	 *  `readable` states. An entry doesn't state its record's audience, so a read confined to an audience returns none of its private entries. */
-	recent(opts: { limit: number; since?: number; until?: number; scope: TAccessScope; readable: TReadable<unknown> }): THeldAccess[] {
+	recent(opts: { limit: number; since?: number; until?: number; scope: TAccessScope; readable: TReadable<unknown, unknown> }): THeldAccess[] {
 		const { limit, since = Number.NEGATIVE_INFINITY, until = Number.POSITIVE_INFINITY, scope, readable } = opts;
 		const kinds = SCOPE_KINDS[scope];
 		return [...this.levels.values()]

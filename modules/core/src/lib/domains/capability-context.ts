@@ -24,6 +24,7 @@ import {
 	audienceFields,
 	lackedAction,
 	narrowedAudience,
+	narrowedRecords,
 	readAction,
 	readCeilingOf,
 	writtenAt,
@@ -45,7 +46,7 @@ import { ACTOR_BY_CALLER } from "./index-view.js";
 import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
-import { isReadable, readableBy, readsEveryRecord, type TReaderLimit } from "./readable.js";
+import { isReadable, readableBy, readsEveryRecord, type TNamedRecord, type TReaderLimit } from "./readable.js";
 import { AccessQuery } from "./access-levels.js";
 import { callTurnOf, CallTurnSchema, confirmingAll, ConfirmingSchema, turnOfAll, type TCallTurn, type TTurn } from "./turn.js";
 import { isWebAddress } from "./web-address.js";
@@ -100,9 +101,10 @@ type TDispatchedStep = Omit<TStepInFlight, "outermost" | "turns" | "ends">;
  *  from, so a dispatch under the same list doesn't derive it again. `audience` is the one audience whose private records it reads,
  *  where its boundary names one. */
 export type TReadScope = ({ ceiling: AccessCeiling | undefined } | { refusal: TRpcRefusal }) & { from?: string | string[] } & TConfinement;
-/** What confines a scope's private reads: `audience`, the one audience whose private records it reads, and `reads`, the types whose
- *  private records a component's delegation names (`componentTargetPath`). */
-type TConfinement = { audience?: string; reads?: readonly string[] };
+/** What confines a scope's private reads: `audience`, the one audience whose private records it reads, `reads`, the types whose
+ *  private records a component's delegation names (`componentTargetPath`), and `records`, the records that a delegation's target names (`namedByTarget`),
+ *  which it reads with the records they own. */
+type TConfinement = { audience?: string; reads?: readonly string[]; records?: readonly TNamedRecord[] };
 
 /**
  * The record of one call.
@@ -346,7 +348,13 @@ export type TCallPrimitive = (typeof CALL_PRIMITIVES)[number];
 /** The audience a scope confines its reads to, as the fields of a scope that keeps it. */
 const audienceOf = (scope: TReadScope | undefined): { audience?: string } => audienceFields(scope?.audience);
 /** The audience and the types a scope confines its private reads to, as the fields of a scope that keeps them. */
-const confinementOf = (scope: TReadScope | undefined): TConfinement => ({ ...audienceOf(scope), ...(scope?.reads === undefined ? {} : { reads: scope.reads }) });
+const confinementOf = (scope: TReadScope | undefined): TConfinement => ({
+	...audienceOf(scope),
+	...(scope?.reads === undefined ? {} : { reads: scope.reads }),
+	...(scope?.records === undefined ? {} : { records: scope.records }),
+});
+/** Whether a scope states something that confines its private reads. */
+const isConfined = (scope: TConfinement | undefined): boolean => scope?.audience !== undefined || scope?.reads !== undefined || scope?.records !== undefined;
 
 /** Who a boundary states a call is: the actions it holds, the actions its request presented where they are narrower, as a
  *  transport's caller states them, the principal it acts as, the capabilities on which that principal's proof rests, and the
@@ -436,7 +444,8 @@ export function requestInCall(): TRequestFor {
 
 /** The record of the caller `caller` a boundary states, made as `callerKind` states. */
 function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallContext {
-	const { held, principal, restsOn, audience, reads, turn, confirming, repliesTo, caveats } = caller;
+	const { held, principal, restsOn, turn, confirming, repliesTo, caveats } = caller;
+	const confinement = confinementOf({ ceiling: undefined, ...caller });
 	return CallContextSchema.parse({
 		capabilityAction: caller.capabilityAction ?? held,
 		held,
@@ -448,10 +457,7 @@ function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallCo
 		...(repliesTo === undefined ? {} : { repliesTo }),
 		...(caveats === undefined ? {} : { caveats }),
 		...(restsOn === undefined ? {} : { restsOn, delegation: restsOn.delegation }),
-		readScope: heldScope(
-			audience === undefined && reads === undefined ? undefined : { ceiling: undefined, ...audienceFields(audience), ...(reads === undefined ? {} : { reads }) },
-			held,
-		),
+		readScope: heldScope(isConfined(confinement) ? { ceiling: undefined, ...confinement } : undefined, held),
 	});
 }
 
@@ -648,13 +654,13 @@ export function writingAsCycle<T>(stepperName: string, changes: readonly TChange
 	return runWritingIn(writes, within);
 }
 
-/** Runs `within` without the audience and the types that confine the call in progress. `within` writes actuality's record of the call, such as
+/** Runs `within` without the audience, the types and the named records that confine the call in progress. `within` writes actuality's record of the call, such as
  *  the step's record and the facts of its products. The instance writes that record, so what confines the caller's reads doesn't bound it. */
 export function recordingTheCall<T>(within: () => T): T {
 	const call = inCall();
 	const scope = call?.readScope;
-	if (call === undefined || (scope?.audience === undefined && scope?.reads === undefined)) return within();
-	const { audience: _audience, reads: _reads, ...unconfined } = scope;
+	if (call === undefined || scope === undefined || !isConfined(scope)) return within();
+	const { audience: _audience, reads: _reads, records: _records, ...unconfined } = scope;
 	return runInCall({ ...call, readScope: unconfined }, within);
 }
 
@@ -811,12 +817,19 @@ export function writeBound(): TWriteBound {
 /** Returns `call` with its reads also confined to the `audience` a presented capability states, and its openings also bounded by the
  *  capability's `caveats`, or a refusal when the call already has another audience. A capability presented inside a call reaches at most
  *  as far as the call, so the call's caveats and the capability's each apply. */
-export function confinedCall(call: TCallContext | undefined, { audience, caveats }: { audience?: string; caveats?: TOpeningCaveat[] }): TCallContext | { refused: string } {
+export function confinedCall(
+	call: TCallContext | undefined,
+	{ audience, records, caveats }: { audience?: string; records?: readonly TNamedRecord[]; caveats?: TOpeningCaveat[] },
+): TCallContext | { refused: string } {
 	const narrowed = narrowedAudience(call?.readScope?.audience, audience);
 	if (isRefusal(narrowed)) return narrowed;
+	const named = narrowedRecords(call?.readScope?.records, records);
+	if (isRefusal(named)) return named;
 	const scope = call?.readScope;
 	const confined = { ...(call ?? ACTUALITY_CALL), ...(caveats === undefined ? {} : { caveats: [...(call?.caveats ?? []), ...caveats] }) };
-	return narrowed.audience === undefined ? confined : { ...confined, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), audience: narrowed.audience } };
+	return narrowed.audience === undefined && named.records === undefined
+		? confined
+		: { ...confined, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), ...narrowed, ...named } };
 }
 
 /** A request as a server receives it: it holds an empty list of actions, acts as an unnamed principal outside any step, and

@@ -23,7 +23,7 @@ import {
 import { isRead } from "@haibun/core/lib/domains/actions.js";
 import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";
-import { HAIBUN_PREFIX, RECORDS_PATH, haibunNsForHost } from "@haibun/core/lib/domains/resource-identity.js";
+import { HAIBUN_PREFIX, RECORD_ROUTE, haibunNsForHost } from "@haibun/core/lib/domains/resource-identity.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
 import type { THypermediaTopology } from "@haibun/core/lib/domains/domain-topology.js";
 import { getPersistedDomains, registeredDomain } from "@haibun/core/lib/domains/domains.js";
@@ -44,7 +44,6 @@ import { routeParameters } from "@haibun/web-server-hono/domains/transport.js";
 import { PRESENTED_REQUEST_HEADERS } from "@haibun/web-server-hono/domains/web-server.js";
 
 /** The route of a record, and of the file it holds. */
-export const RECORD_ROUTE = `${RECORDS_PATH}:type/:id`;
 export const RECORD_CONTENT_ROUTE = `${RECORD_ROUTE}/${RECORD_REL.content}`;
 
 /** What a response says of an address that serves its reader no record, whichever the reason. */

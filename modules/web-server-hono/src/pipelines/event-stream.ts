@@ -31,6 +31,7 @@ import { pathParam } from "../domains/web-server.js";
 import type { IWebServer, TAuthorizedRequest, TCapabilityVerifier } from "../ports.js";
 import { audienceScopeOf, type IStepTransport, type ITransport, type TCallScope, type TMessageHandler } from "../domains/transport.js";
 import type { Context } from "hono";
+import { RECORD_ROUTE } from "@haibun/core/lib/domains/resource-identity.js";
 import { ROUTE } from "../domains/web-server.js";
 import type { TRoutePurpose } from "../ports.js";
 import { follower } from "../machines/follower.js";
@@ -114,9 +115,12 @@ export class SSETransport implements ITransport, IStepTransport {
 	}
 
 	private callRoute(): void {
-		this.parts.webserver.addRoute(ROUTE.post, RPC_CALL_PATH, { description: "JSON-RPC dispatch for stepper methods", service: true, holdsTurn: true }, (c) =>
-			this.called(c, undefined),
-		);
+		const purpose = { service: true, holdsTurn: true } as const;
+		this.parts.webserver.addRoute(ROUTE.post, RPC_CALL_PATH, { description: "JSON-RPC dispatch for stepper methods", ...purpose }, (c) => this.called(c, undefined));
+		// X-DECISION: a capability narrowed to a record's address is invoked at or under that address, so the calls are served below it too. The path confines nothing itself: the
+		// authority states the record that the capability's target names, and a caller whose capability isn't narrowed reads there what it reads at the first route.
+		const underRecord = "JSON-RPC dispatch under a record's address, for a caller whose delegation names that record";
+		this.parts.webserver.addRoute(ROUTE.post, `${RECORD_ROUTE}${RPC_CALL_PATH}`, { description: underRecord, ...purpose }, (c) => this.called(c, undefined));
 	}
 
 	/** Serves the `/rpc` calls under `path`, each held to the scope's guard before it is dispatched, as the `/rpc` route dispatches its

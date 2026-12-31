@@ -25,9 +25,21 @@ import { SessionAuthority } from "../lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, unheldSignerRefusal, type IAuthority } from "../lib/domains/authority-types.js";
 import { actingParty, runSigningAs } from "../lib/domains/acting-party.js";
-import { DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
+import { DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF, getPersistedDomains } from "../lib/domains/domains.js";
 import { actingFor, confinedCall, inCall, runAuthorizedWith, runConfirming, runInCall, runStatementReadingAt } from "../lib/domains/capability-context.js";
-import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, READS_NOTHING_ITSELF, widening, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
+import {
+	AUTHORITY_CAPABILITIES,
+	EXCEEDS,
+	narrowedAudience,
+	permissionOf,
+	recordsSaid,
+	readAction,
+	READS_NOTHING_ITSELF,
+	widening,
+	witnessOf,
+	type TExceeding,
+	type TPermission,
+} from "../lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { fieldRefusal } from "../lib/domains/refusal-terms.js";
 import { PROVE_KEY, RefusedCall, RELOAD } from "../lib/transport/domains/rpc-wire.js";
@@ -84,7 +96,8 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		// setWorld creates the authority before any feature starts. A stepper registers a verifier or an issuer in its
 		// startFeature cycle, and the startFeature cycles run in the order a deployment lists the steppers. The authority
 		// exists before every startFeature cycle, so registration doesn't depend on that order.
-		this.authority = new SessionAuthority(world.clock);
+		const labels = () => getPersistedDomains(world.domains).map(({ topology }) => topology.persistedAs);
+		this.authority = new SessionAuthority(world.clock, (lowerLabel) => labels().find((label) => label.toLowerCase() === lowerLabel));
 		world.runtime.keys[AUTHORITY_KEY] = this.authority;
 	}
 
@@ -272,7 +285,12 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		const confined = confinedCall(call, verified);
 		if (isRefusal(confined))
 			return {
-				refused: { cause: REFUSAL_CAUSE.mismatch, field: "audience", expected: String(call?.readScope?.audience), stated: String(verified.audience) },
+				refused: {
+					cause: REFUSAL_CAUSE.mismatch,
+					field: isRefusal(narrowedAudience(call?.readScope?.audience, verified.audience)) ? "audience" : "records",
+					expected: String(call?.readScope?.audience ?? recordsSaid(call?.readScope?.records ?? [])),
+					stated: String(verified.audience ?? recordsSaid(verified.records ?? [])),
+				},
 				remedy: RELOAD.authority,
 			};
 		return <T>(run: () => Promise<T>) =>

@@ -17,12 +17,16 @@ export const audienceWriteRefusal = (label: string, id: string, addressedTo: str
 /** Returns the records of `parts` and the records their owning edges reach, which a store checks against `audience`. `owns` states
  *  whether an edge of a record of `label` owns its target. Throws where a part names an audience other than `audience`. */
 export function audienceWrites(parts: readonly TStatedPart[], audience: string, owns: (label: string, rel: string) => boolean): TRecordName[] {
-	const targets = parts.flatMap((part) =>
-		part.edges.flatMap((edge) => {
+	for (const part of parts)
+		for (const edge of part.edges)
 			if (isSubPropertyOf(edge.rel, LinkRelations.AUDIENCE.rel) && edge.id !== audience) throw new Error(audienceWriteRefusal(part.label, part.id, edge.id, audience));
-			return owns(part.label, edge.rel) ? [{ label: edge.label, id: edge.id }] : [];
-		}),
-	);
+	return writtenInto(parts, owns);
+}
+
+/** Returns the records of `parts` and the records their owning edges reach: an owning edge places its target with its owner, in the owner's audience and among the records
+ *  that a bound which names the owner reads, so a write of the edge is a write into its target. */
+export function writtenInto(parts: readonly TStatedPart[], owns: (label: string, rel: string) => boolean): TRecordName[] {
+	const targets = parts.flatMap((part) => part.edges.flatMap((edge) => (owns(part.label, edge.rel) ? [{ label: edge.label, id: edge.id }] : [])));
 	return [...parts.map(({ label, id }) => ({ label, id })), ...targets];
 }
 

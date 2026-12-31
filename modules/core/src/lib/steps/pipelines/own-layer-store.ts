@@ -24,7 +24,7 @@ import {
 	type TReadable,
 } from "../../domains/resources.js";
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
-import { heldOutsideAudience, outsideAudience, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
+import { heldOutsideAudience, outsideAudience, outsideNamedRecords, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
 import { fieldsRead, namedByEdges, requiredReferencesOf, typesNamedBy } from "../../records/derivations/named-records.js";
 import { ownedEdges, recordsOfQuads, returnedFields, type THeldRecord, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
@@ -358,7 +358,18 @@ export abstract class OwnLayerStore extends RecordStore {
 			if (members === undefined) members = audience === undefined ? new Set() : this.audienceMembers(audience);
 			return members.has(subjectKey(q));
 		};
-		return (q) => isReadable(readable, { level: q.accessLevel, label: q.namedGraph }, () => posted(q));
+		let named: Set<string> | undefined;
+		const isNamed = (q: TQuad) => {
+			named = named === undefined ? this.ownedClosureOf(readable.confined?.records ?? []) : named;
+			return named.has(subjectKey(q));
+		};
+		return (q) =>
+			isReadable(
+				readable,
+				{ level: q.accessLevel, label: q.namedGraph },
+				() => posted(q),
+				() => isNamed(q),
+			);
 	}
 
 	/** The records this store's own layer holds that are posted in `audience`, by their type and id: each record whose audience edge
@@ -380,10 +391,14 @@ export abstract class OwnLayerStore extends RecordStore {
 	/** The records this store's own layer holds that are posted in an audience `posted` admits, by their type and id: each record
 	 *  whose audience edge reaches such an audience, and each record those own, transitively. */
 	private postedIn(posted: (audience: string) => boolean): Set<string> {
+		const reaching = [...this.quads.candidates({ predicate: LinkRelations.AUDIENCE.rel })].filter((q) => posted(String(q.object)));
+		return this.ownedClosureOf(reaching.map((q) => ({ label: q.namedGraph, id: q.subject })));
+	}
+
+	/** The records `names` and each record that this store's own layer holds as one that they own, transitively, by their type and id. */
+	private ownedClosureOf(names: readonly TRecordName[]): Set<string> {
 		const members = new Set<string>();
-		const pending = [...this.quads.candidates({ predicate: LinkRelations.AUDIENCE.rel })]
-			.filter((q) => posted(String(q.object)))
-			.map((q) => ({ label: q.namedGraph, id: q.subject }));
+		const pending = [...names];
 		for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
 			const key = recordKey(next);
 			if (members.has(key)) continue;
@@ -413,10 +428,22 @@ export abstract class OwnLayerStore extends RecordStore {
 	 *  audience's records and records outside every other audience. A record that this layer doesn't hold yet is new, and the write
 	 *  proceeds. */
 	protected assertWritesInAudience(names: readonly TRecordName[]): void {
-		const audience = this.levels?.writeBound().audience;
+		const { audience, records } = { ...this.levels?.writeBound() };
+		if (records !== undefined) this.assertWritesNamed(names, records);
 		if (audience === undefined) return;
 		const outside = this.firstOutside(names, audience);
 		if (outside !== undefined) throw new Error(outsideAudience(outside.label, outside.id, audience));
+	}
+
+	/** Refuses a write into a private record of this layer that `records` don't name and none of them owns. A record that this layer doesn't hold yet is new, and the write proceeds. */
+	// X-DECISION: a caller whose bound names records doesn't read another private record, so it doesn't change one either: a merge would state fields beside those it can't read. The
+	// refusal reads as the refusal of a record the store doesn't hold, so it doesn't state that the record exists.
+	protected assertWritesNamed(names: readonly TRecordName[], records: readonly TRecordName[]): void {
+		const held = names.filter((name) => this.holdsPrivate(name.label, name.id));
+		if (held.length === 0) return;
+		const named = this.ownedClosureOf(records);
+		const outside = held.find((name) => !named.has(recordKey(name)));
+		if (outside !== undefined) throw new Error(outsideNamedRecords(outside.label, outside.id, records));
 	}
 
 	/** Returns the first of `names` outside `audience`, or undefined where each is in it: a private record of this layer that

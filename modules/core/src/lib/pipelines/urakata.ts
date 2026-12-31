@@ -115,8 +115,8 @@ export class UrakataRegistry implements IUrakataRegistry {
 		const registered = this.entries.get(spec.id);
 		if (registered !== undefined && registered.urakata.stoppedAt === undefined) throw new Error(urakataRunningRefusal(spec.id));
 		// A ticker outlives the call that starts it, so a confined call or a model's turn doesn't start one. A tick keeps what limits its starter (`startedCall`).
-		const { audience, reads } = callConfinement();
-		if (audience !== undefined || reads !== undefined || turnBound() !== undefined) throw new Error(urakataStartInTurnRefusal(spec.id));
+		const { audience, reads, records } = callConfinement();
+		if (audience !== undefined || reads !== undefined || records !== undefined || turnBound() !== undefined) throw new Error(urakataStartInTurnRefusal(spec.id));
 		// The registry checks the starting step here once, so a missing action fails at the start rather than on every tick.
 		// Outside a dispatch inCall()?.held returns undefined, and the check passes. A feature statement of actuality holds
 		// RUN_AUTHORITY, which allows every action.

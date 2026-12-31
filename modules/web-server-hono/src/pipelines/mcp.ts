@@ -28,6 +28,7 @@ import { admitsOrigin, PRESENTED_REQUEST_HEADERS } from "../domains/web-server.j
 import type { Context, IWebServer, TCapabilityVerifier } from "../ports.js";
 import { boundaryCaller, NOT_RUN, returnedCall, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import type { DispatchContext } from "@haibun/core/lib/step-dispatch.js";
+import { RECORD_ROUTE } from "@haibun/core/lib/domains/resource-identity.js";
 import { refuseInvocation } from "./capability-verifier.js";
 
 /** The name this MCP server states to its callers. */
@@ -110,10 +111,10 @@ function mcpServerOf(parts: TMcpParts, caller: TCaller): McpServer {
 	return mcpServer;
 }
 
-/** Mounts the MCP endpoint at its path: one handler that verifies each request and serves it. */
+/** Mounts the MCP endpoint at its path, and below each record's address for a caller whose delegation names that record: one handler that verifies each request and serves it. */
 export function serveMcp(parts: TMcpParts): void {
 	const { world, verifier, webserver, path } = parts;
-	webserver.addAll(path, { description: "MCP endpoint", service: true }, async (c) => {
+	const serve = async (c: Context): Promise<Response> => {
 		const origin = c.req.header("origin");
 		c.header("Vary", "Origin");
 		if (origin !== undefined && admitsOrigin(webserver.origins, origin)) c.header("Access-Control-Allow-Origin", origin);
@@ -133,7 +134,10 @@ export function serveMcp(parts: TMcpParts): void {
 		// An event stream is sent uncompressed.
 		c.header("Cache-Control", "no-transform");
 		return await runInCall(verifiedCallerAt(caller), () => servedRequest(parts, c, caller));
-	});
+	};
+	webserver.addAll(path, { description: "MCP endpoint", service: true }, serve);
+	// A capability narrowed to a record's address is invoked at or under that address, and the authority states the record its target names (see `callRoute` of the event stream).
+	webserver.addAll(`${RECORD_ROUTE}${path}`, { description: "MCP endpoint under a record's address, for a caller whose delegation names that record", service: true }, serve);
 }
 
 /**

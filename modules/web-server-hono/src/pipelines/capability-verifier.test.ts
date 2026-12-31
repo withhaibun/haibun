@@ -27,7 +27,7 @@ import { DELEGATIONS_READ_ACTION } from "@haibun/core/lib/domains/authority-type
 import { REFUSED_INVOCATION, RELOAD, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
-import { admitOpening, callerAt, openingOutsideCaveatRefusal, runInCall, runReadingAt, turnBound } from "@haibun/core/lib/domains/capability-context.js";
+import { admitOpening, callConfinement, callerAt, openingOutsideCaveatRefusal, runInCall, runReadingAt, turnBound } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
 import { boundaryCaller, UNPROVED_TURN } from "./dispatch-call.js";
 import { actingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
@@ -39,6 +39,7 @@ import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { PRESENTED_ASSERTION_HEADER } from "../domains/web-server.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
+import { RECORDS_PATH } from "@haibun/core/lib/domains/resource-identity.js";
 
 const READER = "did:key:zReader";
 const ACTION = "note.grant";
@@ -154,6 +155,28 @@ describe("what a request carries to a boundary", () => {
 		const opening = { action: CAVEATED_ACTION.listen, what: "the web server for a caller", host: "0.0.0.0", port: 8080 };
 		expect(() => runInCall(callerAt(caller), () => admitOpening(opening))).toThrow(openingOutsideCaveatRefusal(opening, LOOPBACK));
 		expect(() => runInCall(callerAt(caller), () => admitOpening({ ...opening, host: "127.0.0.1" }))).not.toThrow();
+	});
+
+	it("confines a caller whose capability targets a record's address to that record, on a request of any path, and its envelope only narrows the records", async () => {
+		const NAMED = { label: "Note", id: "n1" };
+		const authority = new SessionAuthority(actualityClock(), () => NAMED.label);
+		authority.registerVerifier(
+			stubVerifier({
+				verify: async (evidence) => {
+					const verdict = await readerVerifier().verify(evidence);
+					return verdict.ok ? { ...verdict, invocationTarget: `https://a.example${RECORDS_PATH}note/${NAMED.id}` } : verdict;
+				},
+			}),
+		);
+		const carried = await grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(authority), NOBODY);
+		expect(carried.records).toEqual([NAMED]);
+		const calledWith = (records?: readonly (typeof NAMED)[]) => boundaryCaller({ delegateOf: () => READER }, carried, undefined, records === undefined ? {} : { records });
+		const caller = calledWith();
+		if ("refused" in caller) throw new Error(caller.refused);
+		expect(runInCall(callerAt(caller), () => callConfinement())).toEqual({ records: [NAMED] });
+		expect(calledWith([NAMED])).toMatchObject({ records: [NAMED] });
+		expect(calledWith([]), "an envelope that names none of them").toMatchObject({ records: [] });
+		expect(calledWith([{ label: "Ledger", id: "secret" }]), "an envelope that names a record the capability doesn't").toHaveProperty("refused");
 	});
 
 	it("bounds what a call sends by what the turn its envelope states opened at, though the call itself reads at a narrower level", async () => {

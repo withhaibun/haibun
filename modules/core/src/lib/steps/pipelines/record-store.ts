@@ -37,7 +37,7 @@ export abstract class RecordStore {
 	/** The ring of the store's recent reads and writes. */
 	protected abstract accesses(): AccessRing;
 	/** The records that a read stating the level `stated` returns to its caller. */
-	protected abstract readable(stated: AccessQueryLevel): TReadable<unknown>;
+	protected abstract readable(stated: AccessQueryLevel): TReadable<unknown, unknown>;
 	/** The field that identifies a record of the type `label`. */
 	abstract idField(label: string): string;
 	/** Writes one unit, and returns the id of its record. Throws the unit's refusal. */

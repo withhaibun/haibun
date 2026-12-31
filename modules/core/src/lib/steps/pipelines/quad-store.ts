@@ -14,7 +14,7 @@ import { recordWriterOf } from "../../domains/domain-topology.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { automaticClaims, refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
 import { boundingEdgesOf, levelBoundBreach, levelBreachRefused, opensHeld, restrictedPart, type THeldBound } from "../../records/derivations/level-bounds.js";
-import { audienceWrites } from "../../records/derivations/audience-writes.js";
+import { audienceWrites, writtenInto } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
 import { schemaRecord } from "../../domains/json-text.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -374,8 +374,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 *  is refused as one outside the audience is where this store doesn't hold the record. The check precedes the version check, whose
 	 *  refusal names whether the record is held. */
 	private assertUnitInAudience(unit: TStatedUnit): void {
-		const audience = this.levels?.writeBound().audience;
-		if (audience === undefined) return;
+		const { audience, records } = { ...this.levels?.writeBound() };
+		if (audience === undefined) return records === undefined ? undefined : this.assertWritesNamed(writtenInto(unit.parts, this.ownsEdge), records);
 		if (writesHeldRecord(unit) && !this.holds(unit.record)) throw new Error(outsideAudience(unit.record.label, unit.record.id, audience));
 		this.assertWritesInAudience(audienceWrites(unit.parts, audience, this.ownsEdge));
 	}

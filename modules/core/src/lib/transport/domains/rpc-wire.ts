@@ -19,6 +19,7 @@ import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
 import { OPEN_REF, OpenedRefSchema, openedRefSaid } from "../../domains/references.js";
 import { CAUSED_REFUSAL, causeSaid, parseIssueOf, REFUSAL_CAUSE, RefusalCauseSchema, RefusalError, RELOAD, REMEDY, type TRefusalCause } from "../../domains/refusal.js";
 import { fieldRefusal, type TCausedRefusal } from "../../domains/refusal-terms.js";
+import { NamedRecordSchema } from "../../domains/readable.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
  *  across processes replaces it with the id stored beside those records. */
@@ -46,7 +47,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 65;
+export const RPC_PROTOCOL = 66;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -83,6 +84,9 @@ export const RpcEnvelopeSchema = z.object({
 	// C-DECISION: a call states its types beside its audience, so a component reads no more through another instance than it reads here. The
 	// server only narrows by them: a call that states no types reads what its proof and its level allow.
 	reads: z.array(z.string().min(1)).readonly().optional(),
+	/** The records that the delegation of a confined caller names, whose private records alone, with the records they own, the call reads. The server only narrows by them, as it does by `reads`:
+	 *  a call that a confined caller makes to another instance reads no more there than it reads here. */
+	records: z.array(NamedRecordSchema).readonly().optional(),
 	/** The model's turn that makes the call: what it opened at, and its agents. The server runs the call as a call of that turn, so what the call
 	 *  sends outside the server is checked against it, and the record of what the call writes states its agents. The server refuses a call that acts
 	 *  and states a turn without a proof that covers it. `readingAt` and `audience` state what the call itself reads, which a qualifier inside the turn narrows. */
