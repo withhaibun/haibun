@@ -28,6 +28,16 @@ describe("the site key", () => {
 	});
 });
 
+describe("the variables a config declares", () => {
+	it("take the environment's value over the config's, and no variable that the config doesn't declare is read", () => {
+		const read = processBaseEnvToOptionsAndErrors(
+			{ SPEECH_ENDPOINT: "http://speech.example", UNDECLARED: "x" },
+			{ steppers: [], env: { SPEECH_ENDPOINT: "", PICTURES: "http://pictures.example" } },
+		);
+		expect(read.options.envVariables).toEqual({ SPEECH_ENDPOINT: "http://speech.example", PICTURES: "http://pictures.example" });
+	});
+});
+
 describe("the hosts the operator runs", () => {
 	it("are those OPERATOR_HOSTS states, in the environment over the config's options, and none where neither states it", () => {
 		const stated = (env: Record<string, string>, options?: Record<string, string>) => processBaseEnvToOptionsAndErrors(env, { steppers: [], options }).options.OPERATOR_HOSTS;

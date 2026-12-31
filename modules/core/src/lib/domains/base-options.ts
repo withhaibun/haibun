@@ -222,14 +222,14 @@ type TEnv = { [name: string]: string | undefined };
 export const notAnOptionRefusal = (option: string): string => `${option} isn't an option`;
 
 /** Returns a run's options. A base option takes its default unless the config's options state it, and the environment states it over
- *  either. A module option takes the base config's value unless an environment variable sets it. Throws where a value doesn't parse
+ *  either. A variable that the config's env declares, which features read, takes the environment's value over the config's. A module option takes the base config's value unless an environment variable sets it. Throws where a value doesn't parse
  *  or doesn't name an option. */
 export function processBaseEnvToOptionsAndErrors(env: TEnv, specl: TSpecl): TProtoOptions {
 	const options: Record<string, unknown> = { DEST: DEFAULT_DEST };
 	const moduleOptions: TModuleOptions = { ...specl.moduleOptions };
 
 	const errors: string[] = [];
-	let nenv: TEnvVariables = specl.env !== undefined ? { ...specl.env } : {};
+	let nenv: TEnvVariables = Object.fromEntries(Object.entries(specl.env ?? {}).map(([name, value]) => [name, env[name] ?? value]));
 
 	const baseOptions = declaredBaseOptions;
 	for (const [k, v] of Object.entries(baseOptions)) if (v.default !== undefined) options[k] = v.default;
