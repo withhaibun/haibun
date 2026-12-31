@@ -26,7 +26,7 @@ import { hashWithColumns } from "../derivations/address.js";
 import { graphRoute } from "../derivations/graph-shown.js";
 import { builtInScenes } from "../graph/controllers/scenes-controller.js";
 import { countSaid, type THoldingCounts } from "../derivations/holding-said.js";
-import { HoldingsController } from "../controllers/holdings-controller.js";
+import { heldWithOpen, HoldingsController } from "../controllers/holdings-controller.js";
 import { persistedTypeOf } from "../controllers/registry-controller.js";
 import { CHAINING, CHAINING_PARAM } from "../domains/route.js";
 import { linkTpl } from "./ref-navigation.js";
@@ -95,7 +95,8 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	summarizeForContext(): TLinkedData | null {
 		const held = this.#held.page;
 		if (held === undefined) return null;
-		const holdings = this.#holdings.page?.categories.map(({ category, total }) => ({ category, total }));
+		const { page } = this.#holdings;
+		const holdings = page === undefined ? undefined : heldWithOpen(page).categories.map(({ category, total }) => ({ category, total }));
 		return { "@type": "ShuPermissions", holds: held.holds, ...(holdings === undefined ? {} : { holdings }) };
 	}
 
@@ -174,7 +175,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 				html`Reading what this page holds`,
 				({ categories }) => html`
 					<p>${linkTpl(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }), FORWARD_SAID, { concern: pageConcern("permissions-forward"), title: "Opens the Unification view's forward direction, which starts from what this page holds" })}</p>
-					${categories.map((category) => this.categoryTpl(held, category))}
+					${heldWithOpen({ categories }).categories.map((category) => this.categoryTpl(held, category))}
 					${
 						builtInScenes().some(({ id }) => id === BUILT_IN_SCENE.authority)
 							? html`<p>${linkTpl(hashWithColumns([SHU_TAG.POLYMORPHIC_GRAPH_VIEW], graphRoute({ scene: BUILT_IN_SCENE.authority })), AUTHORITY_SAID, { concern: pageConcern("permissions-authority"), title: "Opens the Authority scene, showing capabilities, their holders, and how permissions are accessed" })}</p>`

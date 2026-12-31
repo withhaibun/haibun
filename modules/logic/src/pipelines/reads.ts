@@ -2,6 +2,8 @@
  * The logic engine's reads and writes of the store, the only code of the module that reads it. A reader serves one proof: it
  * reads the facts that hold a pattern's constants once, and a later read of the same constants returns them again.
  */
+import type { TClaimAssertion } from "@haibun/core/lib/records/domains/correction.js";
+import { latestAssertionOfTests } from "@haibun/core/lib/records/pipelines/corrections.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TQuadPattern, TRecordsPage } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { AccessQuery, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
@@ -119,6 +121,16 @@ export class LogicStore {
 	async unread(names: readonly TRecordName[], accessLevel: AccessQueryLevel): Promise<TRecordName[]> {
 		const read = await recordsNamed(this.store, names, accessLevel, []);
 		return names.filter((name) => !read.has(curieOf(name)));
+	}
+
+	/** Returns the records `names` names that the caller reads, by `curieOf` of each, with the fields `fields` names. */
+	named(names: readonly TRecordName[], fields: string[]): Promise<ReadonlyMap<string, Record<string, unknown>>> {
+		return recordsNamed(this.store, names, AccessQuery.all, fields);
+	}
+
+	/** Returns what the latest assertion of each test case of `ids` that the caller reads states, by the test case's id. */
+	asserted(ids: readonly string[]): Promise<ReadonlyMap<string, TClaimAssertion>> {
+		return latestAssertionOfTests(this.store, ids);
 	}
 
 	/** The records of a type whose field holds a value, each as its fields by name, at every level the caller holds. */

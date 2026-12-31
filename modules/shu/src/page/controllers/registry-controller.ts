@@ -3,6 +3,7 @@
  * (`page/derivations/steps.ts`, `page/pipelines/read-steps.ts`). A view that follows the steps holds a
  * `StepsChangedController`, which reads again each time the page reads them again.
  */
+import { DomainKeySchema, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import type { TDomainDiscoveryInfo, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, stepperDescriptionOf } from "@haibun/core/lib/step-discovery.js";
@@ -70,6 +71,10 @@ export const requireStep = (name: string): string => Steps.methodOf(readList(`th
 
 /** Returns the domain actuality declares under `key`, or undefined where it doesn't declare one or the page hasn't read it. */
 export const findDomain = (key: string): TDomainDiscoveryInfo | undefined => heldList()?.domains[key];
+
+/** Returns the domains that persist as `type`, none where the page has read none. */
+export const domainsOfType = (type: string): TDomainKey[] =>
+	Object.entries(heldList()?.domains ?? {}).flatMap(([key, { persistedAs }]) => (persistedAs === type ? [DomainKeySchema.parse(key)] : []));
 
 /** Returns the type the domain `domain` persists as, or the domain where it persists no type of another name. */
 export const persistedTypeOf = (domain: string): string => findDomain(domain)?.persistedAs ?? domain;

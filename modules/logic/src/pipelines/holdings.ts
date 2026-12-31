@@ -5,7 +5,7 @@
  */
 import { actionsOf } from "@haibun/core/lib/domains/actions.js";
 import { callReadsEveryRecord, readCeiling } from "@haibun/core/lib/domains/capability-context.js";
-import { DOMAIN_ALLOWED_ACTIONS, DomainKeySchema, persistedDomainOf, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_ALLOWED_ACTIONS, DomainKeySchema, getPersistedDomains, persistedDomainOf, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { HOLDING, HOLDINGS_IN_ORDER, UNSETTLED } from "@haibun/core/lib/domains/holding.js";
 import type { THeldDomain, THeldRecord, THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
@@ -15,7 +15,9 @@ import { FACT_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { writingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
 import { titledByOf } from "@haibun/core/lib/domains/title-sources.js";
-import { topologyEdges } from "@haibun/core/lib/domains/resources.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, TEST_CASE_KIND, TEST_VERDICT_OF_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { ANCHOR_STATE, anchorStateOf } from "@haibun/core/lib/domains/quote-anchor.js";
+import { BODY_DIGEST, LinkRelations, SOURCE_DIGEST, topologyEdges } from "@haibun/core/lib/domains/resources.js";
 import { readIdOf } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { INVALIDATION_LABEL, InvalidationSchema, STANDING_QUERY_LABEL, StandingQuerySchema } from "@haibun/core/lib/records/domains/invalidation.js";
 import { curieOf, referencedNames, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -37,6 +39,20 @@ type THeldOf = { category: (typeof HOLDINGS_IN_ORDER)[number]; held: THeldDomain
 /** A record that isn't settled, by the domain of its type. */
 type TUnsettled = { domain: TDomainKey; record: THeldRecord };
 
+/** What one read of the unsettled records found, and whether the store can hold more than it read. */
+type TUnsettledRead = { readonly unsettled: readonly TUnsettled[]; readonly saturated: boolean };
+const NONE_UNSETTLED: TUnsettledRead = { unsettled: [], saturated: false };
+const togetherOf = (reads: readonly TUnsettledRead[]): TUnsettledRead => ({
+	unsettled: reads.flatMap(({ unsettled }) => unsettled),
+	saturated: reads.some(({ saturated }) => saturated),
+});
+/** Whether the store holds more records than `page` does. */
+const cutShort = (page: TRecordsPage): boolean => page.saturated || page.total > page.vertices.length;
+
+/** Why a test case isn't proved whose latest assertion states no cause. */
+const assertedSaid = (outcome: string): string => `its latest assertion states ${outcome}`;
+/** Why an anchor is held as unknown whose Body reads otherwise than the text it quotes. */
+export const staleAnchorSaid = ({ id }: TRecordName): string => `the Body "${id}" changed after this record quoted it`;
 /** Why a record is held as unknown where a record it depends on was written after it. */
 export const staleSaid = ({ label, id }: TRecordName, atTime: string): string =>
 	`the ${label} "${id}" is stale: a record it depends on was written at ${atTime}, and it hasn't been written again since`;
@@ -89,8 +105,8 @@ class Holder {
 
 	/** Returns the records that the latest invalidations the caller reads state stale, those the caller reads now at the level selected alone: an invalidation keeps the level it was written at, so one of a
 	 *  record that was moved to a more private level since, or removed, still names it. */
-	private async stale(): Promise<{ unsettled: TUnsettled[]; saturated: boolean }> {
-		if (!declaresType(this.world.domains, INVALIDATION_LABEL)) return { unsettled: [], saturated: false };
+	private async stale(): Promise<TUnsettledRead> {
+		if (!declaresType(this.world.domains, INVALIDATION_LABEL)) return NONE_UNSETTLED;
 		const page = await this.store.latest(INVALIDATION_LABEL, MAX_PAGE_ROWS, { ...this.selection, accessLevel: AccessQuery.all });
 		const named = new Map(
 			page.vertices.flatMap((vertex): [string, TRecordName][] => {
@@ -105,18 +121,57 @@ class Holder {
 			const name = valueAt(named, curie, "the records whose staleness was read");
 			return this.unsettled(name, VERDICT.unknown, staleSaid(name, atTime));
 		});
-		return { unsettled, saturated: page.saturated || page.total > page.vertices.length };
+		return { unsettled, saturated: cutShort(page) };
 	}
 
 	/** Returns the standing queries the caller reads whose last evaluation didn't prove their statement, each with the verdict and the cause it states. */
-	private async unproved(): Promise<{ unsettled: TUnsettled[]; saturated: boolean }> {
-		if (!declaresType(this.world.domains, STANDING_QUERY_LABEL)) return { unsettled: [], saturated: false };
+	private async unproved(): Promise<TUnsettledRead> {
+		if (!declaresType(this.world.domains, STANDING_QUERY_LABEL)) return NONE_UNSETTLED;
 		const page = await this.store.latest(STANDING_QUERY_LABEL, MAX_PAGE_ROWS, this.selection);
 		const unsettled = page.vertices.flatMap((vertex) => {
 			const { id, name, verdict, cause } = StandingQuerySchema.parse(vertex);
 			return verdict === undefined || verdict === VERDICT.proved || cause === undefined ? [] : [this.unsettled({ label: STANDING_QUERY_LABEL, id }, verdict, cause, name)];
 		});
-		return { unsettled, saturated: page.saturated || page.total > page.vertices.length };
+		return { unsettled, saturated: cutShort(page) };
+	}
+
+	/** Returns the test cases named by the latest assertions selected whose own latest assertion doesn't prove them, each with the verdict and the cause it states. A watched statement is
+	 *  listed by its standing query (`unproved`). */
+	private async unprovedTests(): Promise<TUnsettledRead> {
+		if (!declaresType(this.world.domains, EARL_LABEL.assertion)) return NONE_UNSETTLED;
+		const page = await this.store.latest(EARL_LABEL.assertion, MAX_PAGE_ROWS, this.selection);
+		const tests = [...new Map(page.vertices.flatMap((vertex) => referencedNames(vertex[EARL_ASSERTION_EDGE.test])).map((name) => [curieOf(name), name])).values()];
+		const [asserted, cases] = await Promise.all([this.store.asserted(tests.map(({ id }) => id)), this.store.named(tests, ["name", "kind"])]);
+		const unsettled = tests.flatMap((name) => {
+			const [stated, test] = [asserted.get(name.id), cases.get(curieOf(name))];
+			if (stated === undefined || test === undefined || test.kind === TEST_CASE_KIND.watchedStatement) return [];
+			const verdict = TEST_VERDICT_OF_OUTCOME[stated.outcome];
+			return verdict === VERDICT.proved ? [] : [this.unsettled(name, verdict, stated.info ?? assertedSaid(stated.outcome), String(test.name))];
+		});
+		return { unsettled, saturated: cutShort(page) };
+	}
+
+	/** Returns the anchors selected that quote a Body the caller reads which changed since, of each type that states the digest of the Body it is written on. */
+	private async staleAnchors(): Promise<TUnsettledRead> {
+		const source = LinkRelations.HAS_SOURCE.rel;
+		const anchoring = getPersistedDomains(this.world.domains).filter(
+			({ topology }) => topology.properties[SOURCE_DIGEST] !== undefined && topologyEdges(topology)[source] !== undefined,
+		);
+		const reads = anchoring.map(async ({ topology: { persistedAs: label } }): Promise<TUnsettledRead> => {
+			const page = await this.store.latest(label, MAX_PAGE_ROWS, this.selection);
+			const quoting = page.vertices.flatMap((vertex) => referencedNames(vertex[source]).map((body) => ({ vertex, body })));
+			const bodies = await this.store.named(
+				quoting.map(({ body }) => body),
+				[BODY_DIGEST],
+			);
+			const unsettled = quoting.flatMap(({ vertex, body }) => {
+				const held = bodies.get(curieOf(body))?.[BODY_DIGEST];
+				if (held === undefined || anchorStateOf(String(vertex[SOURCE_DIGEST]), String(held)) === ANCHOR_STATE.current) return [];
+				return [this.unsettled({ label, id: readIdOf(vertex) }, VERDICT.unknown, staleAnchorSaid(body))];
+			});
+			return { unsettled, saturated: cutShort(page) };
+		});
+		return togetherOf(await Promise.all(reads));
 	}
 
 	private unsettled({ label, id }: TRecordName, verdict: THeldRecord["verdict"], why: string, title?: string): TUnsettled {
@@ -128,7 +183,15 @@ class Holder {
 	/** Returns what the caller holds and what it reaches from there. */
 	async holdings(): Promise<THoldings> {
 		const reads = new HeldReads(this.world);
-		const [pages, facts, stale, unproved] = await Promise.all([reads.pages(this.selection, MOST_HELD), reads.products(this.selection), this.stale(), this.unproved()]);
+		const [pages, facts, ...open] = await Promise.all([
+			reads.pages(this.selection, MOST_HELD),
+			reads.products(this.selection),
+			this.stale(),
+			this.unproved(),
+			this.unprovedTests(),
+			this.staleAnchors(),
+		]);
+		const { unsettled: found, saturated } = togetherOf(open);
 		const absent = await this.absent(pages);
 		const ended = pages.flatMap(({ persisted, ended: of }) =>
 			of.map(({ vertex, why }): TUnsettled => ({ domain: persistedKeyOf(persisted), record: { ...listed(persisted, vertex), verdict: VERDICT.refuted, why } })),
@@ -141,8 +204,7 @@ class Holder {
 			actions.length === 0
 				? []
 				: [{ category: HOLDING.authority, held: { domain: DomainKeySchema.parse(DOMAIN_ALLOWED_ACTIONS), total: actions.length, saturated: false, records: [], values: actions } }];
-		const saturated = stale.saturated || unproved.saturated;
-		const unsettled = [...Map.groupBy([...stale.unsettled, ...unproved.unsettled, ...absent, ...ended], ({ domain }) => domain)].map(([domain, of]): THeldOf => {
+		const unsettled = [...Map.groupBy([...found, ...absent, ...ended], ({ domain }) => domain)].map(([domain, of]): THeldOf => {
 			return { category: UNSETTLED, held: { domain, total: of.length, saturated, records: of.slice(0, MOST_HELD).map(({ record }) => record) } };
 		});
 		const every = [...authority, ...records, ...this.ofSteps(facts), ...unsettled];

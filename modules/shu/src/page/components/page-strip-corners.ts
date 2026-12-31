@@ -11,7 +11,7 @@ import { html, nothing, type ReactiveController, type TemplateResult } from "lit
 import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { pageWindowSaid } from "../controllers/page-window-controller.js";
-import { HoldingsController } from "../controllers/holdings-controller.js";
+import { heldWithOpen, HoldingsController } from "../controllers/holdings-controller.js";
 import { accessSaid, type THoldingCounts } from "../derivations/holding-said.js";
 import { pointedAt } from "./pointed.js";
 import { PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
@@ -390,7 +390,7 @@ export class PageStripCorners implements ReactiveController {
 				press: this.toggleSettings,
 			})}
 			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" ${labelledAs(`Access ${level}`)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
-				title=${accessSaid(level, this.#held, awaiting)} ${pointedAt(CORNER.ACCESS, this.#readHeld)} data-concern=${SHU_CONCERNS["access-indicator"]} @click=${this.toggle(CORNER.ACCESS)}>${level}
+				title=${accessSaid(level, this.#held === undefined ? undefined : heldWithOpen(this.#held), awaiting)} ${pointedAt(CORNER.ACCESS, this.#readHeld)} data-concern=${SHU_CONCERNS["access-indicator"]} @click=${this.toggle(CORNER.ACCESS)}>${level}
 				${awaiting > 0 ? html`<span class="awaiting-count">${awaiting}</span>` : nothing}</button>
 
 			<button class="pane-icon corner-toggle time-offset" ${labelledAs(time.name)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}

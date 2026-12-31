@@ -13,18 +13,19 @@ import type { TAuthority } from "../controllers/authority-controller.js";
 import { pageAuthorityFails, pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_ALLOWED_ACTIONS, DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
-import { HOLDINGS_IN_ORDER } from "@haibun/core/lib/domains/holding.js";
+import { HOLDING, HOLDINGS_IN_ORDER } from "@haibun/core/lib/domains/holding.js";
 import type { THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { Access, AccessQueryLevelSchema, LinkRelations, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQueryLevelSchema, LinkRelations, NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { levelsChosen } from "../derivations/access.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { HOLDING_SAID, RPC_METHOD, SHU_TAG } from "../../domains/elements.js";
-import { statedBy } from "../derivations/address.js";
+import { hashWithColumns, statedBy } from "../derivations/address.js";
+import { columnEntryOf } from "../derivations/pane-kinds.js";
 import { CHAINING } from "../domains/route.js";
 
 const PAGE = "did:key:zDnaePage";
@@ -62,7 +63,7 @@ const headsOf = (el: ShuPermissions) => groupsOf(el).map((group) => group.queryS
 /** The panel of a page that holds `authority`, whose read of its holdings is answered with `shown` and noted in `reads`, or refused where the page may not call the step. */
 async function panel(authority = held, shown: THoldings | null = HOLDINGS, reads: unknown[] = []) {
 	pageHolding(authority);
-	declareRegistry(stepsShown([HOLDINGS_STEP]));
+	declareRegistry(stepsShown([HOLDINGS_STEP], { note: { persistedAs: NOTE_LABEL } }));
 	if (shown === null) pageLacksStep(HOLDINGS_STEP.method);
 	handle.answers((method, params) => {
 		if (method !== RPC_METHOD.SHOW_HOLDINGS || shown === null) throw new Error(`the panel calls ${method}`);
@@ -89,10 +90,20 @@ describe("what a reader may do here", () => {
 	it("lists what this reader holds, so a refusal is explicable, each type leading to its records and each record to its own", async () => {
 		const el = await panel();
 		expect(refTexts(el, "action")).toEqual(["Instance:read", "note.grant"]);
-		expect(refTexts(el, REF_DENOTES.type), "one way to the records of each type").toEqual(["principal-individual", "note"]);
+		expect(refTexts(el, REF_DENOTES.type), "one way to the records of each type").toEqual(["principal-individual", NOTE_LABEL]);
 		expect(refTexts(el, "entity"), "and one to each record").toEqual(["did:site:0", "did:site:0:kihan-session", "The roof"]);
 		expect(groupsOf(el)[0]?.textContent, "a list shorter than its count states so").toContain("the latest 2");
 		expect(groupsOf(el).at(-1)?.textContent, "a record that isn't settled states its verdict and why").toContain('unknown: the Note "roof" is stale');
+	});
+
+	it("adds the records open on the page to the open work, whose read doesn't name them to the server", async () => {
+		arriveAt(hashWithColumns([columnEntryOf({ paneType: "entity", persistedAs: NOTE_LABEL, id: "urn:uuid:open-here" })]));
+		const reads: unknown[] = [];
+		const el = await panel(held, HOLDINGS, reads);
+		const openWork = groupsOf(el).find((group) => group.querySelector("summary")?.textContent.includes(HOLDING_SAID[HOLDING.workspace].label));
+		expect(openWork?.querySelector("summary")?.textContent).toContain("(1)");
+		expect(Array.from(openWork?.querySelectorAll(`${SHU_TAG.REF}[kind="entity"]`) ?? []).map((ref) => ref.getAttribute("text"))).toEqual(["Note open-here"]);
+		expect(JSON.stringify(reads), "what a page has open is the page's own").not.toContain("open-here");
 	});
 
 	it("leads to what steps reach from there once, in the forward direction of the Unification view", async () => {

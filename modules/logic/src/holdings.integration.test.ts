@@ -13,7 +13,11 @@ import { HOLDING, HOLDINGS_IN_ORDER, UNSETTLED, type THolding } from "@haibun/co
 import { DOMAIN_HOLDINGS, LACK, OUTCOME, outcomeAddress, REACHABLE, type THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { SOFTWARE_AGENT_KIND } from "@haibun/core/lib/domains/principal-record.js";
 import { DOMAIN_UNIFICATION, recordCriterionAddress, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
-import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, TEST_CASE_KIND, verdictAssertions, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { writeEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
+import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
+import { formatSeqPath } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { waypointMethod } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -25,7 +29,7 @@ import { runEngineWrite, runWritingOf } from "@haibun/core/lib/records/domains/e
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { rootInvalidation } from "@haibun/core/lib/records/derivations/dependencies.js";
 import { OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { Access, AccessQuery, LinkRelations, PRINCIPAL_LABEL, type THypermediaTopology } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, BODY_LABEL, LinkRelations, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, type THypermediaTopology } from "@haibun/core/lib/domains/resources.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { StalenessStepper } from "@haibun/core/lib/records/staleness-stepper.js";
@@ -40,6 +44,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import UrakataStepper from "@haibun/core/steps/urakata-stepper.js";
 import { endedSaid } from "./pipelines/held.js";
+import { staleAnchorSaid } from "./pipelines/holdings.js";
 import LogicStepper from "./logic-stepper.js";
 
 const AT = "2026-12-25T00:00:00.000Z";
@@ -118,6 +123,14 @@ declare module "@haibun/core/lib/domains/domains.js" {
 		[ERRANDS]: number;
 	}
 }
+/** The id of the page a note quotes. */
+const PAGE = "rules";
+/** The checks of the town, in the order they were made: the gate failed and then passed, and the wall failed. */
+const INSPECTED = [
+	{ name: "gate", verdict: VERDICT.refuted, at: AT },
+	{ name: "gate", verdict: VERDICT.proved, at: "2026-12-25T00:00:01.000Z" },
+	{ name: "wall", verdict: VERDICT.refuted, at: AT },
+];
 /** Who asks where the caller proved no key. */
 const UNPROVEN = "anyone";
 
@@ -213,6 +226,37 @@ class TownStepper extends AStepper implements IHasCycles {
 				gwta: "keep the errand that another names, for its owner alone",
 				action: async () => {
 					await this.getWorld().shared.getStore().create({ "@type": LABEL.errand, id: "lost", name: "hide", accessLevel: Access.private, generatedAtTime: AT });
+					return OK;
+				},
+			},
+			page: {
+				description: TEST_STEP,
+				gwta: `keep a page that states {text: ${DOMAIN_TEXT}}`,
+				action: async ({ text }) => {
+					const page = { "@type": BODY_LABEL, id: PAGE, content: text, mediaType: MEDIA_TYPE.markdown, generatedAtTime: AT, accessLevel: Access.public };
+					await this.getWorld().shared.getStore().merge(page);
+					return OK;
+				},
+			},
+			inspect: {
+				description: TEST_STEP,
+				gwta: "inspect the gate twice and the wall once",
+				action: async (_, featureStep) => {
+					const [assertor, subject] = [
+						{ id: "inspector", name: "the inspector", accessLevel: Access.public },
+						{ id: "town", accessLevel: Access.public },
+					];
+					for (const [nth, { name, verdict, at }] of INSPECTED.entries()) {
+						const asserted = {
+							step: `${formatSeqPath(featureStep.seqPath)}.${nth}`,
+							verdict,
+							info: `${name} was looked at`,
+							used: [],
+							accessLevel: Access.public,
+							testCaseLevel: Access.public,
+						};
+						await writeEarlAssertions(this.getWorld().shared.getStore(), verdictAssertions(assertor, subject, { id: name, name, kind: TEST_CASE_KIND.check }, asserted), at);
+					}
 					return OK;
 				},
 			},
@@ -342,6 +386,23 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		);
 		expect(recordsOf(read, UNSETTLED)).toEqual([`${LABEL.errand}:flagged0`]);
 		expect(recordsOf(own, UNSETTLED).sort()).toEqual([`${LABEL.errand}:flagged0`, `${LABEL.errand}:flagged1`, `${LABEL.errand}:lost`]);
+	});
+
+	it("holds as unsettled each test case whose latest assertion doesn't prove it, with the verdict and what the assertion states", async () => {
+		const [read] = await productsOf<THoldings>(["inspect the gate twice and the wall once"], ["show holdings"]);
+		const [wall, ...others] = (category(read, UNSETTLED)?.held ?? []).flatMap(({ records }) => records);
+		expect(others, "a test case that passed since isn't listed").toEqual([]);
+		expect(wall).toEqual({ persistedAs: EARL_LABEL.testCase, id: "wall", title: "wall", verdict: VERDICT.refuted, why: "wall was looked at" });
+	});
+
+	it("holds as unsettled an anchor whose Body changed after it was quoted, and not one that quotes the Body as it reads", async () => {
+		const quoting = (exact: string) => [`annotate ${BODY_LABEL} "${PAGE}" quoting "${exact}" with "Noted."`];
+		const [read] = await productsOf<THoldings>(
+			['keep a page that states "The gate shuts at nine."', ...quoting("nine"), 'keep a page that states "The gate shuts at ten."', ...quoting("ten")],
+			["show holdings"],
+		);
+		const anchors = (category(read, UNSETTLED)?.held ?? []).flatMap(({ records }) => records).filter(({ persistedAs }) => persistedAs === SPECIFIC_RESOURCE_LABEL);
+		expect(anchors.map(({ verdict, why }) => [verdict, why])).toEqual([[VERDICT.unknown, staleAnchorSaid({ label: BODY_LABEL, id: PAGE })]]);
 	});
 
 	it("answers in a store with more invalidations than one read returns, and says that more can be stale", async () => {
