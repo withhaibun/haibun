@@ -3,6 +3,7 @@
  * reads to a `TStoreObserver` derives its keys here, so a read of one type reads the same key in each store, and a write generates the
  * keys each read of it reads.
  */
+import { dirname, relative, resolve } from "node:path";
 import { STORE_WIDE } from "../domains/feature-trace.js";
 import type { TGraphQuery } from "../../steps/domains/quad-types.js";
 import { curieOf } from "../../records/domains/unit.js";
@@ -23,3 +24,13 @@ export const readKeysOf = (query: Pick<TGraphQuery, "label" | "types" | "named">
 /** The keys a write of the record `id` of `label` generates, or of each record of `label` where `id` is undefined: the record's CURIE,
  *  which a read of the record reads, its type, which a read of the type reads, and the store, which a read that doesn't name a type reads. */
 export const writeKeysOf = (label: string, id: string | undefined): readonly string[] => [...(id === undefined ? [] : [curieOf({ label, id })]), label, STORE_WIDE];
+
+/** The start of the key of a file of the host, which its path from the directory the process runs in follows. */
+const FILE_KEY = "file ";
+
+/** The keys a write of the file at `path` generates: the file's own, first, which a read of the file reads, and that of each directory it is below, which a read of the directory's files reads. */
+export function fileKeysOf(path: string): readonly [string, ...string[]] {
+	const above = (at: string): string[] => (dirname(at) === at ? [] : [dirname(at), ...above(dirname(at))]);
+	const keyOf = (at: string): string => `${FILE_KEY}${relative(resolve(), at) || "."}`;
+	return [keyOf(resolve(path)), ...above(resolve(path)).map(keyOf)];
+}

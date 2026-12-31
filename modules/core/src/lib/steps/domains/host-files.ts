@@ -18,7 +18,8 @@ import { RECORDS_STORE_FILE } from "../../records/domains/suite.js";
 import type { TAction } from "../../domains/actions.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
 import { optionsByName } from "../../domains/util.js";
-import { stepsSource } from "./stepper.js";
+import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
+import { stepsSource, type TStepperStep } from "./stepper.js";
 
 /** What a step does with a file of the host. */
 export const FILE_USE_NAMES = ["read", "write"] as const;
@@ -29,6 +30,10 @@ export const FILE_USES = {
 	read: { action: READ_FILES_ACTION, option: READ_DIRECTORIES },
 	write: { action: WRITE_FILES_ACTION, option: WRITE_DIRECTORIES },
 } as const satisfies Record<TFileUse, { action: TAction; option: string }>;
+
+/** Whether what `step` leaves outside the store is the files its arguments name, which a trace states by their paths (`HostFiles`): it makes or changes something there, writes the host's files and doesn't start a process. */
+export const leavesNamedFiles = ({ contract, alsoRequires = [], processGrants = [] }: Pick<TStepperStep, "contract" | "alsoRequires" | "processGrants">): boolean =>
+	alsoRequires.includes(WRITE_FILES_ACTION) && processGrants.length === 0 && (contract?.actionType === OUTSIDE_ACTION.create || contract?.actionType === OUTSIDE_ACTION.update);
 
 /** The refusal of a path a step may not open. It is the same for a file the instance keeps, a file outside the stated directories and one that doesn't exist there, so it states
  *  nothing of what the host has. */
@@ -76,6 +81,8 @@ export class HostFiles {
 		kept: readonly string[],
 		/** The checkouts the instance's own sources are in. */
 		private readonly checkouts: ReadonlySet<string>,
+		/** Takes each use of a path that a step may make, as the trace of the feature in flight states it. */
+		private readonly used?: (use: TFileUse, path: string) => void,
 	) {
 		const located = (path: string): string => {
 			const real = this.realOf(path);
@@ -100,7 +107,9 @@ export class HostFiles {
 		if (uses.length === 0) throw new Error(unstatedUseRefusal(name));
 		const real = this.realOf(path);
 		const refused = uses.find((use) => real === undefined || !this.reaches(use, real));
-		return real === undefined || refused !== undefined ? fieldRefusal(name, unreachedPathRefusal(refused ?? "read", path)) : shown(real);
+		if (real === undefined || refused !== undefined) return fieldRefusal(name, unreachedPathRefusal(refused ?? "read", path));
+		for (const use of uses) this.used?.(use, real);
+		return shown(real);
 	}
 
 	/** Returns where git reads the repository that holds what the field `name` states as `path`, or its refusal: the top directory of a repository of the instance's own sources, for each
@@ -190,5 +199,7 @@ export function hostFilesOf(world: TWorld): HostFiles {
 	const { options, hostPaths } = world;
 	const checkouts = hostPaths.checkouts(runSteppers(world).map(({ steps }) => stepsSource(steps).module));
 	const kept = [...keptPaths(world), ...[...checkouts].map((top) => join(top, RECORDS_STORE_FILE))];
-	return new HostFiles(hostPaths, { read: options.READ_DIRECTORIES ?? [], write: options.WRITE_DIRECTORIES ?? [] }, kept, checkouts);
+	return new HostFiles(hostPaths, { read: options.READ_DIRECTORIES ?? [], write: options.WRITE_DIRECTORIES ?? [] }, kept, checkouts, (use, path) =>
+		world.runtime.featureEffects?.file(use, path),
+	);
 }

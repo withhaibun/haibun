@@ -2,8 +2,10 @@
  * A feature's trace (L5): the sources it read, what its steps read and wrote of the store with what each earlier feature had written of what each read, and
  * whether a step it ran left something outside the store.
  */
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { getDefaultWorld, getTestWorldWithOptions, testWithWorld, warmPipeline } from "../../test/lib.js";
+import { getDefaultWorld, getTestWorldWithOptions, reachingFiles, testWithWorld, warmPipeline } from "../../test/lib.js";
 import { AStepper, declareSteps, type CStepper, type IHasCycles, type IStepperCycles } from "../../steps/domains/stepper.js";
 import { storeDeclaring } from "../../test/declared-types.js";
 import TestSteps from "../../test/TestSteps.js";
@@ -15,6 +17,9 @@ import { Access } from "../../domains/access-levels.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { BODY_LABEL } from "../../domains/record-labels.js";
 import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
+import { DOMAIN_FILE_PATH, DOMAIN_FILE_TREE } from "../../domains/domains.js";
+import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
+import { testTempDir } from "../../test/temp-dir.js";
 import { OK } from "../../domains/protocol.js";
 import { outlivedFeature } from "../../domains/capability-context.js";
 import { bundleOutputKey, featureImportsKey } from "../../domains/digest.js";
@@ -212,6 +217,73 @@ describe("a feature's trace", () => {
 		expect(await traced("send a note", [Outside]), "a SendAction outlives the feature").toBe(true);
 		expect(await traced("keep a note", [Outside]), "an act that its code states where it is done").toBe(true);
 		expect(await traced("keep a note", [Outside]), "the same line where the act is found done").toBe(false);
+	});
+
+	it("states a file a step writes by its path, which the features that read it or its directory read, and no other", async () => {
+		const dir = testTempDir("named-files-");
+		class Files extends AStepper {
+			description = "Writes and reads files of the host.";
+			steps = declareSteps({
+				writes: {
+					gwta: `write a note to {where: ${DOMAIN_FILE_PATH}}`,
+					description: "Writes a note.",
+					alsoRequires: [WRITE_FILES_ACTION],
+					contract: { actionType: OUTSIDE_ACTION.create, changes: [] },
+					action: ({ where }) => (writeFileSync(where, "a note"), OK),
+				},
+				reads: {
+					gwta: `read a note from {where: ${DOMAIN_FILE_PATH}}`,
+					description: "Reads a note.",
+					alsoRequires: [READ_FILES_ACTION],
+					contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
+					action: () => OK,
+				},
+				lists: {
+					gwta: `list the notes of {where: ${DOMAIN_FILE_TREE}}`,
+					description: "Lists notes.",
+					alsoRequires: [READ_FILES_ACTION],
+					contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
+					action: () => OK,
+				},
+			});
+		}
+		const world = getTestWorldWithOptions({ options: reachingFiles({ read: [dir], write: [dir] }), moduleOptions: {} });
+		world.runtime.digest = {};
+		const written = join(dir, "one.txt");
+		writeFileSync(join(dir, "two.txt"), "another note");
+		const contents = {
+			"/features/reads-first": `read a note from "${written}"`,
+			"/features/writes": `write a note to "${written}"`,
+			"/features/reads": `read a note from "${written}"`,
+			"/features/lists": `list the notes of "${dir}"`,
+			"/features/other": `read a note from "${join(dir, "two.txt")}"`,
+		};
+		const { ok, featureResults } = await testWithWorld(
+			world,
+			Object.entries(contents).map(([path, content]) => ({ path, content })),
+			[Files],
+		);
+		expect(ok).toBe(true);
+		const traces = featureResults.map(
+			({ path, trace }): TFeatureTrace => ({
+				path,
+				passed: true,
+				source: path === "/features/writes" ? "f0" : "f1",
+				sources: {},
+				used: trace?.used ?? {},
+				generated: trace?.generated ?? {},
+			}),
+		);
+		expect(
+			traces.flatMap(({ generated }) => (OUTSIDE_STORE in generated ? [generated] : [])),
+			"no feature leaves what isn't named",
+		).toEqual([]);
+		const listed = Object.keys(contents);
+		const reruns = featuresToRun(listed, traces, { sources: Object.fromEntries(listed.map((path) => [path, "f1"])), fingerprints: {} }, 0);
+		expect(
+			reruns.map(({ path }) => path),
+			"the changed writer and the features that read what it writes",
+		).toEqual(["/features/writes", "/features/reads", "/features/lists"]);
 	});
 
 	describe("where an instance's start acts", () => {

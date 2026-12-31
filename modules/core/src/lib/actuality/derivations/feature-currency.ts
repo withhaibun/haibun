@@ -7,7 +7,7 @@
  * earlier feature had written under it, by the digest of its content apart from the actuality (`RunContent`). The feature holds while each of them still
  * writes that, and no other feature listed before it writes the key: a read of a type returns what every writer of the type wrote. A key whose
  * writer isn't listed any longer is an input that changed. A trace's `used` leaves out what the feature wrote itself, which its
- * recorder ensures. What a feature did outside the store that outlives it is a key too, which every feature reads (`OUTSIDE_STORE`).
+ * recorder ensures. A file that a step's argument names is a key by its path (`fileKeysOf`). What else a feature did outside the store that outlives it is a key too, which every feature reads (`OUTSIDE_STORE`).
  *
  * Whether a feature that runs again writes the same content is known once it ran, so a plan made before it runs holds each of its readers as running
  * again, and the actuality asks again after each feature. What a feature that runs for the first time writes is known then too, which adds each reader of it. A feature with a trace yet to be recorded, or one that failed partway, may read the output of

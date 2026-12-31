@@ -6,7 +6,8 @@
  * page whose loads no one observed, such as one a person's browser already held open, reads every bundle output. A store read states what each earlier feature of the actuality had written under the key it read, as the
  * digest of its content apart from the actuality (`RunContent`), so a later plan reads whether each still writes the same. A store that opens empty with each feature hands nothing on, so what a feature reads and writes of its
  * types is left out. What a step does outside the store that outlives the feature,
- * as `outlivesFeature` derives from its contract or the code that does it states (`outlivedFeature`), no trace holds, so each run of a feature that does so counts as leaving other content there.
+ * as `outlivesFeature` derives from its contract or the code that does it states (`outlivedFeature`), no trace holds, so each run of a feature that does so counts as leaving other content there. A file that a step's argument names
+ * is stated by its path in place of that: the feature that writes it generates it, and each that names it, or a directory it is below, reads it.
  *
  * What an instance does as a feature starts is no act of that feature: each actuality starts itself, whichever feature runs first. So what a start cycle does outside the store isn't stated as the feature's,
  * and every feature from there on reads the sources of the stepper whose start cycle read, wrote or ran a step, so a change of it makes each of them stale.
@@ -15,8 +16,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { featureImportsKey, isBundleOutputKey, isFeatureImportsKey } from "../../domains/digest.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import type { TWorld } from "../domains/world.js";
-import { writeKeysOf } from "../derivations/store-keys.js";
+import { fileKeysOf, writeKeysOf } from "../derivations/store-keys.js";
 import { CAUSE, OUTSIDE_STORE, type TFeatureEffects, type TObservedWrite, type TStoreTrace, type TWritten } from "../domains/feature-trace.js";
+import type { TFileUse } from "../../steps/domains/host-files.js";
 import { contentHash } from "../../domains/content-address.js";
 import { RunContent } from "../derivations/run-content.js";
 import { actualityFeatureOf } from "../domains/seq-path.js";
@@ -128,6 +130,21 @@ export class FeatureEffects implements TFeatureEffects {
 		if (!this.#byStart()) this.#outlived = true;
 	}
 
+	// C-DECISION: a file is read by the path a step's argument names. What a process that a step starts reads for itself isn't stated, since a browser is one, and every feature that opens a page would then
+	// read each file.
+	/** A use of the host's file or directory at `path` by a step of the feature. Each states a read, with which run of an earlier feature wrote the file last, and a write states which run of this one did. */
+	file(use: TFileUse, path: string): void {
+		const [key, ...above] = fileKeysOf(path);
+		if (!this.#used.has(key)) this.#used.set(key, Object.fromEntries([...(this.writers.get(key) ?? [])].filter(([writer]) => writer !== this.path)));
+		if (use === "write" && !this.#byStart()) for (const each of [key, ...above]) this.#leftBy(each);
+	}
+
+	/** States under `key` which run of the feature left what is there. */
+	#leftBy(key: string): void {
+		this.#generated.add(key);
+		this.writers.set(key, new Map(this.writers.get(key)).set(this.path, this.#outsideContent(key)));
+	}
+
 	/** A file a page of the feature loaded, by its name, which may name the output of a browser bundle. */
 	loaded(file: string): void {
 		this.#loaded.add(file);
@@ -138,10 +155,10 @@ export class FeatureEffects implements TFeatureEffects {
 		this.#unseen = true;
 	}
 
-	/** Which run of the feature did what it left outside the store: this one, or, where the feature runs only to provide what the store lost, the one whose trace it repeats. */
-	#outsideContent(): string {
+	/** Which run of the feature did what it left outside the store under `key`: this one, or, where the feature runs only to provide what the store lost, the one whose trace it repeats. */
+	#outsideContent(key: string): string {
 		const { featureCauses, featureTraces } = this.world.runtime;
-		const last = featureCauses?.[this.path]?.kind === CAUSE.provides ? featureTraces?.find(({ path }) => path === this.path)?.generated[OUTSIDE_STORE] : undefined;
+		const last = featureCauses?.[this.path]?.kind === CAUSE.provides ? featureTraces?.find(({ path }) => path === this.path)?.generated[key] : undefined;
 		return last ?? actualityFeatureOf(this.world.tag);
 	}
 
@@ -157,10 +174,7 @@ export class FeatureEffects implements TFeatureEffects {
 		};
 		const sources = Object.fromEntries(Object.entries(digest).filter(([key]) => reads(key)));
 		const used = Object.fromEntries(this.#used);
-		if (this.#outlived) {
-			this.#generated.add(OUTSIDE_STORE);
-			this.writers.set(OUTSIDE_STORE, new Map(this.writers.get(OUTSIDE_STORE)).set(this.path, this.#outsideContent()));
-		}
+		if (this.#outlived) this.#leftBy(OUTSIDE_STORE);
 		return { sources, used, generated: Object.fromEntries([...this.#generated].sort().map((key) => [key, this.writers.get(key)?.get(this.path) ?? ""])) };
 	}
 }

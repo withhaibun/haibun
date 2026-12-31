@@ -3,6 +3,7 @@
  * terms a plan of the features to run reads (`featuresToRun`), the cause that plan states for each feature, and the evidence a
  * repository's store of records holds of a config's last actuality.
  */
+import type { TFileUse } from "../../steps/domains/host-files.js";
 import * as z from "zod";
 import type { TWriteVerb } from "../../records/domains/unit.js";
 
@@ -17,7 +18,7 @@ export type TWritten = Readonly<z.infer<typeof WrittenSchema>>;
 
 /** What a feature recorded of its sources and its store: each source it read with the digest it read (`prov:used` of the code: the dependency roots every feature reads, each stepper whose steps it
  *  ran, and the browser bundles a page it loaded read); each store key it read with what each earlier feature had written under it; and each key it wrote with the digest of what it wrote. A store key
- *  names a record by its typed CURIE, every record of a type by the type's label, the whole store by `STORE_WIDE`, or what outlives a feature outside the store by `OUTSIDE_STORE`. */
+ *  names a record by its typed CURIE, every record of a type by the type's label, the whole store by `STORE_WIDE`, a file or a directory of the host by its path, or what else outlives a feature outside the store by `OUTSIDE_STORE`. */
 export const StoreTraceSchema = z.object({ sources: z.record(z.string(), z.string()), used: z.record(z.string(), WrittenSchema), generated: WrittenSchema }).strict();
 export type TStoreTrace = Readonly<z.infer<typeof StoreTraceSchema>>;
 
@@ -126,8 +127,8 @@ export type TEvidence = {
 /** The key a feature's read of the whole store states: a read that doesn't name a type, which any write makes stale. */
 export const STORE_WIDE = "*";
 
-/** The key of what a feature's steps did outside the store that outlives the feature, such as a file they wrote. No trace holds what a feature reads there, so every feature
- *  reads it, and nothing compares what two runs left there, so it states which run left it. */
+/** The key of what a feature's steps did outside the store that outlives the feature, such as a message they sent. A file that a step's argument names has a key of its own
+ *  (`fileKeysOf`). No trace holds what a feature reads of the rest, so every feature reads it, and nothing compares what two runs left there, so it states which run left it. */
 export const OUTSIDE_STORE = "outside the store";
 
 /** Returns the trace a feature's end states from its store trace and its own file's digest, or undefined where it has no store trace. */
@@ -154,12 +155,13 @@ export type TObservedWrite = { readonly verb: TWriteVerb | typeof OBSERVED.remov
 export type TStoreObserver = { read(key: string): void; wrote(write: TObservedWrite): void; openedEmpty(labels: readonly string[]): void };
 
 /** The trace of a feature in flight: its store's observer, the steppers whose steps it ran, whether a step's effects outlive the feature
- *  outside the store, the files of browser bundles its pages loaded, by name, or that a page of its own loaded what no one observed, and
+ *  outside the store, each file of the host a step may read or write, the files of browser bundles its pages loaded, by name, or that a page of its own loaded what no one observed, and
  *  the trace it states once it ends from the names of actuality's steppers, which key their sources' digest, and the digest of each
  *  source, where its caller read them. */
 export type TFeatureEffects = TStoreObserver & {
 	ran(stepperName: string, outlives: boolean): void;
 	outlived(): void;
+	file(use: TFileUse, path: string): void;
 	loaded(file: string): void;
 	loadedUnseen(): void;
 	trace(stepperNames: readonly string[], digest: Readonly<Record<string, string>> | undefined): TStoreTrace;

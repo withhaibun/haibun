@@ -14,6 +14,7 @@ import { TRACE_SEQ_PATH, Timer, FEATURE_START, SCENARIO_START, SUBSTEP_LEVEL, ST
 import { streamContext } from "../../transport/domains/step-stream-context.js";
 import { actionNotOK, operatorHosts } from "../../domains/util.js";
 import { isRead, leavesRecord, outlivesFeature } from "../../domains/actions.js";
+import { leavesNamedFiles } from "../../steps/domains/host-files.js";
 import { normalizeDomainKey } from "../../domains/domains.js";
 import { assertFacts, type TProduct } from "../../records/pipelines/facts.js";
 import { runEngineWrite } from "../../records/domains/engine-writes.js";
@@ -204,9 +205,9 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	// the outcome the cycles determine and writes it in the same position.
 	// Each step but a prose line records its stepper in the feature's trace, whose sources the feature then read, a read a page makes for the
 	// feature among them. A step that acts also states whether its effects outlive the feature outside the store, as its contract does; a
-	// read and a heading, which names the feature or scenario that follows, don't act.
+	// read and a heading, which names the feature or scenario that follows, don't act, and a step whose effects are the files it names states those files.
 	const acts = recorded && !isRead(action.step) && !HEADINGS.includes(action.actionName);
-	if (action.step.prose !== true) world.runtime.featureEffects?.ran(action.stepperName, acts && outlivesFeature(action.step));
+	if (action.step.prose !== true) world.runtime.featureEffects?.ran(action.stepperName, acts && outlivesFeature(action.step) && !leavesNamedFiles(action.step));
 	const place = (result: TStepResult): void => {
 		if (!recorded) return;
 		const held = world.runtime.stepResults;
