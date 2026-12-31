@@ -72,7 +72,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			this.getWorld().runtime[STORAGE_FILES] = this.files;
 		},
 	};
-	description = "Create files, directories, and manage test artifacts";
+	description = "Reads, lists and compares the files of the host that a step may read, and creates directories.";
 
 	kind = StepperKinds.STORAGE;
 

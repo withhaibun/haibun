@@ -3,7 +3,7 @@
  * actuality keeps its bytes, and their media type. A record holds the reference, and a turn reads the bytes when it sends them.
  */
 import * as z from "zod";
-import { base64Octets } from "./base64.js";
+import { base64Octets, octetText } from "./base64.js";
 import { isImageFormat } from "./media-types.js";
 
 /** A media type's form: a type and a subtype. */
@@ -31,10 +31,14 @@ export type TMediaReference = z.infer<typeof MediaReferenceSchema>;
 
 export const DOMAIN_FILE_DATA = "file-data";
 
-/** A `data:` URL in base64: its media type with any parameters, which a browser always states, and its bytes. */
-const FILE_DATA = new RegExp(`^data:(${MEDIA_TYPE_STATED});base64,([A-Za-z0-9+/]*=*)$`);
+/** A `data:` URL (RFC 2397): its media type with any parameters, which a browser always states, and its bytes, in base64 or as text whose other octets are percent-encoded. A URL holds no line break, and
+ *  a number sign starts its fragment, so a text encodes each. */
+const FILE_DATA = new RegExp(`^data:(${MEDIA_TYPE_STATED})(?:;base64,([A-Za-z0-9+/]*=*)|,([^\\p{Cc}\\p{Cs}#%]*(?:%[0-9A-Fa-f]{2}[^\\p{Cc}\\p{Cs}#%]*)*))$`, "u");
+/** How a file's data is stated, as its description and its refusal say it. */
+const FILE_DATA_STATED =
+	"a data: URL that states its media type, with its text, where a line break is %0A, a number sign %23 and a percent sign %25, as in data:text/markdown,First%20line%0ASecond%20line or with its bytes in base64 after ;base64,";
 
-export const FileDataSchema = z.string().regex(FILE_DATA).describe("A file's bytes as a data: URL in base64.");
+export const FileDataSchema = z.string().regex(FILE_DATA, `a file's data must be ${FILE_DATA_STATED}`).describe(`A file's contents as ${FILE_DATA_STATED}.`);
 
 declare module "./domains.js" {
 	interface DomainTypes {
@@ -60,9 +64,9 @@ export function fileDataBlob(data: string): Blob {
 	return new Blob([base64Octets(base64)], { type: encodingFormat });
 }
 
-/** A file's media type and its bytes in base64, from its data: URL. */
+/** A file's media type and its bytes in base64, from its data: URL in either form. */
 export function fileDataParts(data: string): { encodingFormat: string; base64: string } {
-	const [, encodingFormat, base64] = FILE_DATA.exec(data) ?? [];
-	if (encodingFormat === undefined || base64 === undefined) throw new Error("a file's data must be a base64 data: URL that includes its media type");
-	return { encodingFormat, base64 };
+	const [, encodingFormat, base64, text] = FILE_DATA.exec(data) ?? [];
+	if (encodingFormat === undefined) throw new Error(`a file's data must be ${FILE_DATA_STATED}`);
+	return { encodingFormat, base64: base64 ?? btoa(octetText(text ?? "")) };
 }

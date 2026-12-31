@@ -264,7 +264,8 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		selectors: [DOMAIN_FILE_DATA],
 		schema: FileDataSchema,
 		recordedAs: recordedFileData,
-		description: "A file's bytes as a data: URL, as a page reads a file. A step's record states the file's type and size in place of its bytes.",
+		description:
+			"A file's contents as a data: URL: its text, or its bytes in base64, as a page reads a file. A step's record states the file's type and size in place of its bytes.",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_DOMAIN_NAME],

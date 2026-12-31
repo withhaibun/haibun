@@ -15,6 +15,7 @@ import {
 } from "./quad-types.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
+import { jsonSchemaFor, withoutUiOnly } from "../../domains/json-schema-of.js";
 import { EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "../../domains/protocol.js";
 import { Access, LinkRelations, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
@@ -175,4 +176,15 @@ describe("a quad's level", () => {
 			[LinkRelations.ACCESS_LEVEL.rel],
 		]);
 	});
+});
+
+describe("the record query's definition", () => {
+	// A turn's first request offers this definition, so it describes the fields whose names alone don't say which records they select, and a small window still has room for the turn's records.
+	it.each(["label", "types", "idPrefix", "references", "referencedBy", "reachedFrom", "named", "accessLevel"])(
+		"states which records %s selects, since a caller reads the definition alone",
+		(field) => {
+			const { properties } = z.object({ properties: z.record(z.string(), z.looseObject({})) }).parse(withoutUiOnly(jsonSchemaFor("the record query", RecordQuerySchema, "input")));
+			expect(properties[field]?.description).toEqual(expect.any(String));
+		},
+	);
 });

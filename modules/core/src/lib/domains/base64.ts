@@ -11,3 +11,7 @@ export const base64url = (octets: Uint8Array): string => base64(octets).replace(
 
 /** Returns the octets a text states in base64 or in base64url. Throws where the text is in neither. */
 export const base64Octets = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
+
+/** Returns the octets a percent-encoded text states (RFC 3986 §2.1), each as the character of its number, as `btoa` takes them. A character outside ASCII states its octets in UTF-8. */
+export const octetText = (text: string): string =>
+	text.replace(/[^\p{ASCII}]+/gu, encodeURIComponent).replace(/%([0-9A-Fa-f]{2})/g, (_, octet: string) => String.fromCharCode(Number.parseInt(octet, 16)));

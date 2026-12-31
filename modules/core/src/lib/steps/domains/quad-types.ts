@@ -131,7 +131,7 @@ export const PageBoundSchema = z.number().int().min(1).max(MAX_PAGE_ROWS);
 /** The parts of a graph query apart from its bound, which a reader that pages a read states as it reads each page. */
 export const GraphQueryFieldsSchema = z
 	.object({
-		label: z.string().optional(),
+		label: z.string().optional().describe("The one type to read, such as Note."),
 		/** The conditions each record of the page satisfies. A read without conditions reads every record of its type. */
 		filters: z.array(SearchConditionSchema).optional(),
 		/** The window of time that narrows the read to the records it holds, whatever type each is, beside the read's filters. */
@@ -139,14 +139,14 @@ export const GraphQueryFieldsSchema = z
 		textQuery: z.string().optional(),
 		/** The types a text query without a label reads, or the types an id prefix reads. A text query that doesn't name one reads every
 		 *  type the store searches, as a query without a label doesn't name one type. */
-		types: z.array(z.string()).optional(),
+		types: z.array(z.string()).optional().describe("The types a textQuery or an idPrefix reads. One type goes in label."),
 		/** The start of the ids of the records to read across `types`, each type by the id field it declares, compared as a `startsWith`
 		 *  filter compares text: literally and with case. Each type reads its first `ID_PREFIX_REACH` such ids at the read's level, in the
 		 *  order of its ids, through its id index. The page ranks them across the types by the length of the id, then the id, then the type,
 		 *  so the record whose id it is comes first, and holds the first `bound.limit` of them, up to `MAX_ID_PREFIX_ROWS`. The count states every record whose id
 		 *  starts with it, to the ceiling. A read that states it reads one page from its first record, and doesn't state a label, a term,
 		 *  a sort, named records, a reference or a filter. */
-		idPrefix: z.string().min(1).optional(),
+		idPrefix: z.string().min(1).optional().describe("The start of the records' ids, in place of label."),
 		/** How the words of `textQuery` combine. A term that doesn't state it reads the records that hold every word. */
 		words: z.enum([TERM_WORDS.every, TERM_WORDS.any]).optional(),
 		/** Names the field that orders a page of one type. A page without it takes the type's default sort, or the order of `named` where it names its records. A read that states the order of the records it
@@ -164,7 +164,7 @@ export const GraphQueryFieldsSchema = z
 		/** The ceiling of the count, from 1 to `COUNT_CEILING`. A count stops at `COUNT_CEILING` where the query doesn't state one. */
 		countTo: z.number().int().optional(),
 		/** The level the read reads at: one level, or `AccessQuery.all` for every level its reader holds. */
-		accessLevel: AccessQueryLevelSchema,
+		accessLevel: AccessQueryLevelSchema.describe("The records' level, or all."),
 		fields: z.array(z.string()).optional(),
 		/** When true, the page states the plan of its query. */
 		explain: z.boolean().optional(),
@@ -173,16 +173,16 @@ export const GraphQueryFieldsSchema = z
 		/** The record whose referencing records this query reads, through the relations `via` names or through every relation.
 		 *  A term, a label and a label's filters narrow the referencing records. A question that names a party, a type and a
 		 *  subject is one read. */
-		references: ReachedRecordSchema.optional(),
+		references: ReachedRecordSchema.optional().describe("The record that the results link to."),
 		/** The record whose referenced records this query reads, through the relations `via` names or through every relation. */
-		referencedBy: ReachedRecordSchema.optional(),
+		referencedBy: ReachedRecordSchema.optional().describe("The record that links to the results."),
 		/** The records whose referenced records this query reads, through the relations `via` names or through every relation, in one
 		 *  read. Each returned record lists in `FROM_FIELD` the record and the relation of each edge that reaches it. A read names at
 		 *  most `MAX_REACHING_RECORDS` records, and a store refuses records that hold more than `MAX_REACHED_EDGES` edges through
 		 *  the relations. */
-		reachedFrom: ReachingRecordsSchema.optional(),
+		reachedFrom: ReachingRecordsSchema.optional().describe("The records that link to the results."),
 		/** The ids of the records to read, in the order of the page. A named read states the type of its records in `label`. */
-		named: z.array(z.string().min(1)).min(1).optional(),
+		named: z.array(z.string().min(1)).min(1).optional().describe("The ids to read, of the type in label."),
 		/** When true, each named record embeds each record it owns, transitively, under the edge its type declares `owns`, as a
 		 *  read of that record by its id returns it. A reader reads a record and its parts in one read. */
 		owned: z.literal(true).optional(),
