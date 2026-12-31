@@ -19,7 +19,7 @@
 import { ARIA_PART } from "../../../domains/aria.js";
 import { setAccessible } from "../../components/accessible-attributes.js";
 import { onPointed } from "../../components/pointed.js";
-import { linkEndId, type FGNode } from "../domains/graph-types.js";
+import { linkEndId, type FGLink, type FGNode } from "../domains/graph-types.js";
 import { DRAWN_IN_MONOCHROME, READ_STATE } from "../domains/views.js";
 import { html, render } from "lit";
 import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, TASK_STATE_MARKS, type TEventMarkerStyle } from "../../derivations/status-mark.js";
@@ -57,6 +57,8 @@ export type TA11yRendererDeps = {
 	essentialsOf(n: FGNode): string;
 	/** What the picture shows of the nodes now. */
 	marks(): TReadingMarks;
+	/** What an edge states beneath its predicate, undefined where it states nothing. */
+	notesOf(l: FGLink): readonly string[] | undefined;
 	/** The title of each box the picture draws around a group, empty while the view doesn't group its nodes. */
 	groups(): readonly string[];
 	/** The nodes a search found, which the reading states wherever they stand in it. */
@@ -205,7 +207,7 @@ const READING_LINES = 200;
 const EDGE_LINES = 6;
 
 /** One edge as a reading states it: what it is, what it points at, and how many times it points there. */
-type TEdgeLine = { predicate: string; targetId: string; targetName: string; count: number };
+type TEdgeLine = { predicate: string; targetId: string; targetName: string; count: number; notes: readonly string[] };
 
 /** A node's edges as a reading states them: the same edge twice is listed once with its count, a few are stated, and how
  *  many are left is stated, so an edge isn't dropped quietly. */
@@ -305,7 +307,7 @@ export class A11yRenderer implements TGraphRenderer {
 			const key = `${l.predicate} ${SYMBOLS.leadsTo.glyph} ${t.id}`;
 			const already = lines.get(key);
 			if (already) already.count++;
-			else lines.set(key, { predicate: l.predicate, targetId: t.id, targetName: this.deps.labelOf(t), count: 1 });
+			else lines.set(key, { predicate: l.predicate, targetId: t.id, targetName: this.deps.labelOf(t), count: 1, notes: this.deps.notesOf(l) ?? [] });
 		}
 
 		const ids = new Set(nodes.map((n) => n.id));
@@ -405,6 +407,7 @@ export class A11yRenderer implements TGraphRenderer {
 					if (edge.targetId === focusedId && !refocus) refocus = to;
 					if (edgeKey === focusedEdge) refocus = relation;
 					el.append(to);
+					if (edge.notes.length > 0) el.append(doc.createTextNode(`, ${edge.notes.join("; ")}`));
 					ul.append(el);
 				}
 				if (rest > 0) {

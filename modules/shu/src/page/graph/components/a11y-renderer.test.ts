@@ -45,6 +45,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 		labelOf: (n) => n.name,
 		marks: () => marks,
 		found: () => [],
+		notesOf: () => undefined,
 		groups: () => [],
 		groupOf: () => undefined,
 		monochrome: () => false,
@@ -71,6 +72,13 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		nowhere = new Set();
 		renderer.draw({ nodes, links });
 		expect([statesOf(region, "p1"), offered()]).toEqual([[], [null, null]]);
+	});
+
+	it("states after an edge what the edge states beneath its predicate, whole", () => {
+		const { renderer, region } = harness({ notesOf: ({ predicate }) => (predicate === "attributedTo" ? ["allows Read:public", "ends 2050"] : undefined) });
+		renderer.draw({ nodes, links: [...links, { source: "c2", target: "p1", predicate: "seenBy" }] });
+		const reads = [...region.querySelectorAll("li li")].map(({ textContent }) => textContent);
+		expect(reads.filter((line) => line.includes("allows Read:public; ends 2050"))).toEqual([expect.stringContaining("attributedTo")]);
 	});
 
 	it("states on each node's entry, as its tooltip, what the picture states of the node under the pointer", () => {

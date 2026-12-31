@@ -10,6 +10,7 @@ import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { REFERENCE_CAUSE_FIELD } from "../../derivations/reference.js";
 import type { TUnresolved } from "../../derivations/task-states.js";
+import { recordsAbout, type TGraphAbout } from "./about.js";
 import { stableHash } from "./model-hash.js";
 
 /** What the visible model reads: the quads and clusters, the types and predicates hidden, the prune, and the site. */
@@ -23,6 +24,8 @@ type TVisibleModelInput = {
 	hiddenPredicates: readonly string[];
 	/** Drop the nodes that links don't connect: a graph of unconnected chips shows less than the connections between them. */
 	prune: boolean;
+	/** The record the graph is about, where it is about one: the prune then drops what isn't on its way (`recordsAbout`). */
+	about: TGraphAbout | undefined;
 	site?: string;
 	roleRels: readonly string[];
 	groupRels: readonly string[];
@@ -58,6 +61,12 @@ function withReferences(model: GraphModel, references: readonly TUnresolved[], h
 	return nodes.length === 0 ? model : { nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges] };
 }
 
+/** Returns whether an edge is between two of the records of `nodes`: the node that stands for the records a sample leaves out links to records it says nothing of. */
+const betweenRecords = (nodes: GraphModel["nodes"]) => {
+	const omitted = new Set(nodes.flatMap(({ id, isCluster }) => (isCluster === true ? [id] : [])));
+	return ({ from, to }: GraphModel["edges"][number]): boolean => !omitted.has(from) && !omitted.has(to);
+};
+
 /** The visible model and how many nodes prune took out of it. */
 type TVisibleGraph = { model: GraphModel; pruned: number };
 
@@ -66,7 +75,7 @@ type TVisibleGraph = { model: GraphModel; pruned: number };
  * then the prune over what is left. Every consumer reads it (the draw, the sequence mapper, the still image, the
  * JSON-LD, the accessible document), so one filter shows the same graph in every medium.
  */
-export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, prune, site, roleRels, groupRels, references }: TVisibleModelInput): TVisibleGraph {
+export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, prune, about, site, roleRels, groupRels, references }: TVisibleModelInput): TVisibleGraph {
 	const hidden = new Set(hiddenGraphs);
 	let built = withReferences(
 		buildGraphModelFromQuads(
@@ -92,14 +101,10 @@ export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, 
 	}
 	let pruned = 0;
 	if (prune) {
-		const linked = new Set<string>();
-		for (const e of built.edges) {
-			linked.add(e.from);
-			linked.add(e.to);
-		}
-		const kept = built.nodes.filter((n) => linked.has(n.id));
+		const shown = about === undefined ? new Set(built.edges.flatMap(({ from, to }) => [from, to])) : recordsAbout(about, built.edges.filter(betweenRecords(built.nodes)));
+		const kept = built.nodes.filter((n) => shown.has(n.id));
 		pruned = built.nodes.length - kept.length;
-		built = { ...built, nodes: kept };
+		built = { nodes: kept, edges: built.edges.filter(({ from, to }) => shown.has(from) && shown.has(to)) };
 	}
 	return { model: built, pruned };
 }
@@ -129,6 +134,7 @@ export function sceneDataHash(data: TSceneData): number {
 				data.hiddenGraphs,
 				data.hiddenPredicates,
 				data.prune,
+				data.about,
 				data.site,
 				data.roleRels,
 				data.groupRels,

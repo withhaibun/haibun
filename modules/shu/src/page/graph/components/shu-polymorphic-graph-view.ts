@@ -65,7 +65,7 @@ import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { AXIOMS_FORMAT } from "../domains/sources.js";
 import type { TDrawn } from "../derivations/source-lines.js";
 import { axiomOverlay, sameOverlay, type TAxiomOverlay, type TCarried, type TWitness } from "../derivations/axiom-overlay.js";
-import { linkEndId, type FGNode, type TGraphEdgeChosen } from "../domains/graph-types.js";
+import { linkEndId, type TGraphEdgeChosen } from "../domains/graph-types.js";
 
 /** Whether the node's chip label or the text its record states (its carried property values) holds `word`. */
 const nodeHolds = (n: FGNode, word: string): boolean =>
@@ -88,7 +88,11 @@ import type { TSettingsGroup } from "../../../domains/elements.js";
 
 import type { ShuGraphScene } from "./scene.js";
 import type { GraphSceneConfig, GraphSceneModel, GraphSceneChangedDetail, RescheduleUpdate } from "../domains/scene-model.js";
-import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
+import { GRAPH_SCENE_EVENT, type FGNode } from "../domains/graph-types.js";
+import { CAPABILITY_LABEL } from "@haibun/core/lib/domains/actions.js";
+import { DelegationsController } from "../controllers/delegations-controller.js";
+import { narrowingNotes } from "../derivations/delegations.js";
+import { instantSaid } from "../../controllers/clock-controller.js";
 import { PaneOpenSchema, addsToSelection, type TPaneOpen } from "../../derivations/pane-kinds.js";
 import "./scene.js";
 import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
@@ -134,6 +138,9 @@ const FISHEYE_CSS = `
 `;
 // U-DECISION: the latest-step chip keeps its whole text on the one status line and the counts give way to it, cut with an
 // ellipsis and stated whole in their title, since a chip cut to "take a s…" doesn't name the step.
+
+/** The most records of a way whose neighbourhoods one draw of the graph reads, each in a read of its own. */
+const MAX_WAY_READS = 100;
 
 /** The room of an embedded graph whose host names none: the whole window. */
 const WINDOW_ROOM: TGraphRoom = { enter: enterTopLayer, leave: leaveTopLayer };
@@ -263,6 +270,15 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		(outcome) => this.scene?.setCellCounts(outcome.ok ? outcome.value : undefined),
 		() => this.takesWindow,
 	);
+	/** The documents of the delegations the graph draws, which its edges state, and who may read the record it is about, where it is about that. */
+	readonly #delegations = new DelegationsController(this, () => {
+		for (const { delegation } of this.#delegations.allowing?.readers ?? []) void this.fetchIfMissing(delegation, CAPABILITY_LABEL);
+		this.pushSceneModel();
+	});
+	/** The record the graph is about: the one marked over a scene, whose way alone the scene's prune keeps. Undefined for a graph of every record its scene shows. */
+	#about: TRecordName | undefined;
+	/** Whether the reader went on to another record from the one the graph is about. */
+	#left = false;
 	/** The axioms the DL view maps onto the nodes and edges the scene draws; null outside the DL view. */
 	#overlay: TAxiomOverlay | null = null;
 	/** The witness the latest step end named, which the DL view marks in place. */
@@ -273,6 +289,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	readonly #save = new StepCallController(this, ({ ok }) => {
 		if (!ok) return;
 		this.#shows();
+		this.#isAbout(undefined);
 		this.#restates(NO_GRAPH_HINT);
 		this.#showsScene({ id: this.#saving, state: this.captureScene() });
 		void this.#scenes.refresh();
@@ -293,6 +310,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			const { declaredBy } = this.#returnTo;
 			const hint = declaredBy === undefined ? this.#routeHint : undefined;
 			this.#shows(declaredBy);
+			this.#isAbout(hint);
 			if (hint === undefined) this.applyScene(read.value.state);
 			else this.#showsHint(hint, { scene: read.value.state });
 			this.#showsScene(read.value);
@@ -367,12 +385,14 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	 *  record the page opened, and the graph marks that one again. */
 	#subject = new SubjectController(this, (record, state) => {
 		if (this.usesExternalData) return;
-		// The reader went on to another record, so the address no longer states the one the graph opened on.
+		// The reader went on to another record, so the address no longer states the one the graph opened on. A graph about a record stays about it, since a reader
+		// follows its way from record to record, and marks the one the reader is on.
 		// X-DECISION: a note of a conversation's turn isn't a record its reader went on to in the panes, so the graph stays on the record its address states
 		// while a turn records its question and its response. A call of the turn that returns an address therefore still shows its record as the turn ends.
 		const focus = this.#focus;
 		const wentOn = record !== null && record.id !== focus?.id && activeEntry(state)?.turn === undefined;
-		if (focus !== undefined && this.#hinted !== NOTHING_HINTED && wentOn) this.#restates({ [GRAPH_PARAM.FOCUS]: null });
+		if (focus !== undefined && this.#hinted !== NOTHING_HINTED && wentOn && this.#about === undefined) this.#restates({ [GRAPH_PARAM.FOCUS]: null });
+		this.#left = wentOn;
 		this.selectNode(this.marked?.id ?? null);
 	});
 
@@ -383,7 +403,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	/** The graph marks the record its address states, and the page's active record where it states none. */
 	protected override get marked(): TRecord | null {
-		return this.#focus ?? super.marked;
+		return this.#about !== undefined && this.#left ? super.marked : (this.#focus ?? super.marked);
 	}
 
 	/** The scope that holds its settings and filter choices: its host's graph scope, apart from the main graph's, or the main
@@ -570,6 +590,19 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.showMarked();
 	}
 
+	/** Takes the record that `hint` marks over a scene as what the graph is about, and reads who may read it where the hint is about that. */
+	#isAbout(hint: TGraphShown | undefined): void {
+		this.#about = hint?.focus;
+		this.#left = false;
+		this.#delegations.about(hint?.about === undefined ? undefined : hint.focus);
+	}
+
+	/** Reads the neighbourhood of each record the graph about a record draws, where the graph's sample leaves records out, so the way to the record's root is whole. */
+	#readWay(drawn: readonly FGNode[]): void {
+		if (this.#about === undefined || !this.state.prune || this.counts === null || this.counts.omitted.total === 0) return;
+		for (const { id, type } of drawn.slice(0, MAX_WAY_READS)) void this.fetchIfMissing(id, type);
+	}
+
 	/** Shows the scene and the rest of what the route states of the graph, where it states another than the view shows. */
 	async #followRoute(): Promise<void> {
 		const stated = hintHash(route());
@@ -582,6 +615,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (this.#hinted !== stated) return;
 		this.#openedFor = undefined;
 		this.#statesNoScene();
+		this.#isAbout(undefined);
 		const hint = this.#routeHint;
 		if (hint !== undefined) return this.#showsHint(hint, { saved: Object.fromEntries(this.#sceneViews.map((view) => [view.localName, view.savedChoices()])) });
 		for (const view of this.#sceneViews) view.returnToChoices();
@@ -712,6 +746,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 					${loadRefusalTpl(this.#axioms)}
 					${this.#readsCells ? loadRefusalTpl(this.#cells) : nothing}
 					${this.readRefusalsTpl()}
+					${loadRefusalTpl(this.#delegations.drawn)}
+					${this.#about === undefined ? nothing : loadRefusalTpl(this.#delegations.readers)}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
 					${this.sceneRefusals.map((refusal) => this.refusalShown(refusal))}
@@ -899,14 +935,20 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (JSON.stringify(d.pins) !== JSON.stringify(this.state.pins)) this.setState({ pins: d.pins });
 		// What the scene draws changed: the DL view maps the axioms it holds onto it.
 		this.mapAxioms();
+		const drawn = this.usesExternalData || this.scene === null ? [] : [...this.scene.nodeMap.values()].filter(({ isCluster }) => isCluster !== true);
+		this.#delegations.draws(drawn.flatMap(({ id, type }) => (type === CAPABILITY_LABEL ? [id] : [])));
+		this.#readWay(drawn);
 		this.requestUpdate();
 	}
 
 	/** Assemble the scene's data slice from the base state (the time-filtered visibleQuads is the base's one time pathway). */
 	protected override buildSceneModel(): GraphSceneModel {
+		const allowing = this.#delegations.allowing;
+		const visibleQuads = allowing === undefined ? this.visibleQuads : [...this.visibleQuads, ...allowing.quads];
+		const about = this.#about;
 		return {
 			quads: this.cgState.quads,
-			visibleQuads: this.visibleQuads,
+			visibleQuads,
 			clusters: this.cgState.clusters,
 			knownClusters: this.knownClusters,
 			hiddenGraphs: this.cgState.hiddenGraphs,
@@ -917,6 +959,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			window: this.window,
 			taskStates: taskStatesShown(this.taskStatesRead).statesOf,
 			references: taskStatesShown(this.taskStatesRead).unresolved,
+			about: about === undefined ? undefined : { id: about.id, ...(allowing === undefined ? {} : { readers: allowing.readers.map(({ delegation }) => delegation) }) },
+			edgeNotes: new Map([...narrowingNotes(visibleQuads, this.#delegations.documents, instantSaid), ...(allowing?.notes ?? [])]),
 		};
 	}
 

@@ -28,8 +28,20 @@ const quads: TQuad[] = [
 	quad("file-1", "name", "invoice.pdf", "File"),
 ];
 
-const model = (over: Partial<Parameters<typeof visibleGraphModel>[0]> = {}) =>
-	visibleGraphModel({ quads, clusters: [], hiddenGraphs: [], hiddenPredicates: [], prune: false, roleRels: [], groupRels: [], references: [], ...over });
+type TInput = Parameters<typeof visibleGraphModel>[0];
+const input = (over: Partial<TInput> = {}): TInput => ({
+	quads,
+	clusters: [],
+	hiddenGraphs: [],
+	hiddenPredicates: [],
+	prune: false,
+	about: undefined,
+	roleRels: [],
+	groupRels: [],
+	references: [],
+	...over,
+});
+const model = (over: Partial<TInput> = {}) => visibleGraphModel(input(over));
 
 const ids = (m: ReturnType<typeof visibleGraphModel>): string[] => m.nodes.map((n) => n.id).sort();
 const rels = (m: ReturnType<typeof visibleGraphModel>): string[] => m.edges.map((e) => e.predicate).sort();
@@ -83,63 +95,28 @@ describe("a record the store doesn't hold, which a held task requires", () => {
 	});
 
 	it("changes the hash of the scene's inputs", () => {
-		const data = (references: TSceneData["references"]): TSceneData => ({
-			quads: tasks,
-			clusters: [],
-			hiddenGraphs: [],
-			hiddenPredicates: [],
-			prune: false,
-			roleRels: [],
-			groupRels: [],
-			references,
-			viewType: "gantt",
-			options: {},
-			timeCursor: null,
-		});
+		const data = (references: TSceneData["references"]): TSceneData => ({ ...input({ quads: tasks, references }), viewType: "gantt", options: {}, timeCursor: null });
 		expect(sceneDataHash(data([absent]))).not.toBe(sceneDataHash(data([])));
 	});
 });
 
 describe("what depicts a record", () => {
 	it("carries an image edge onto the source node's properties, first edge wins", () => {
-		const depicted = visibleGraphModel({
+		const depicted = model({
 			quads: [quad("catsalot", "image", "cat.jpg", "Place", "File"), quad("catsalot", "image", "other.jpg", "Place", "File"), quad("cat.jpg", "mediaType", "image/jpeg", "File")],
-			clusters: [],
-			hiddenGraphs: [],
-			hiddenPredicates: [],
-			prune: false,
-			roleRels: [],
-			groupRels: [],
-			references: [],
 		});
 		expect(depicted.nodes.find((n) => n.id === "catsalot")?.properties[LinkRelations.IMAGE.rel]).toBe("cat.jpg");
 	});
 
 	it("does not depict through a hidden image predicate", () => {
-		const hidden = visibleGraphModel({
-			quads: [quad("catsalot", "image", "cat.jpg", "Place", "File")],
-			clusters: [],
-			hiddenGraphs: [],
-			hiddenPredicates: ["image"],
-			prune: false,
-			roleRels: [],
-			groupRels: [],
-			references: [],
-		});
+		const hidden = model({ quads: [quad("catsalot", "image", "cat.jpg", "Place", "File")], hiddenPredicates: ["image"] });
 		expect(hidden.nodes.find((n) => n.id === "catsalot")?.properties[LinkRelations.IMAGE.rel]).toBeUndefined();
 	});
 });
 
 describe("the hash a repaint compares before it builds a model (PF31)", () => {
 	const data = (over: Partial<TSceneData> = {}): TSceneData => ({
-		quads,
-		clusters: [],
-		hiddenGraphs: ["Note"],
-		hiddenPredicates: [],
-		prune: false,
-		roleRels: [],
-		groupRels: [],
-		references: [],
+		...input({ hiddenGraphs: ["Note"] }),
 		viewType: "force",
 		options: { flatten: false },
 		timeCursor: null,
@@ -182,9 +159,39 @@ describe("the hash a repaint compares before it builds a model (PF31)", () => {
 
 describe("how many nodes prune takes out", () => {
 	it("counts the nodes without an edge, and counts zero when prune is off", () => {
-		expect(visibleGraph({ quads, clusters: [], hiddenGraphs: [], hiddenPredicates: [], prune: false, roleRels: [], groupRels: [], references: [] }).pruned).toBe(0);
-		const pruned = visibleGraph({ quads, clusters: [], hiddenGraphs: ["Email", "File"], hiddenPredicates: [], prune: true, roleRels: [], groupRels: [], references: [] });
+		expect(visibleGraph(input()).pruned).toBe(0);
+		const pruned = visibleGraph(input({ hiddenGraphs: ["Email", "File"], prune: true }));
 		expect(ids(pruned.model), "the one linked node is the Principal, whose edges went with the hidden types").toEqual([]);
 		expect(pruned.pruned).toBe(1);
+	});
+});
+
+describe("the graph about one record", () => {
+	const mail: TQuad[] = [
+		...quads,
+		quad("email-2", "sender", "person-1", "Email", "Principal"),
+		quad("email-2", "attachment", "file-2", "Email", "File"),
+		quad("file-2", "name", "rota.pdf", "File"),
+	];
+	const about = (id: string): Partial<TInput> => ({ quads: mail, about: { id } });
+
+	it("holds what leads to the record and what that rests on, and counts the rest as pruned", () => {
+		const { model: shown, pruned } = visibleGraph(input({ ...about("file-1"), prune: true }));
+		expect(ids(shown)).toEqual(["email-1", "file-1", "person-1"]);
+		expect(pruned).toBe(2);
+	});
+
+	it("is the whole graph where the reader shows what the prune left out", () => {
+		expect(ids(model(about("file-1")))).toEqual(["email-1", "email-2", "file-1", "file-2", "person-1"]);
+	});
+
+	it("holds nothing where the page doesn't hold the record", () => {
+		expect(ids(model({ ...about("unread"), prune: true }))).toEqual([]);
+	});
+
+	it("is drawn again as it is about another record", () => {
+		const data = (over: Partial<TSceneData>): TSceneData => ({ ...input({ quads: mail }), viewType: "lr", options: {}, timeCursor: null, ...over });
+		const drawn = [data({}), data(about("file-1")), data(about("file-2"))];
+		expect(new Set(drawn.map(sceneDataHash)).size).toBe(drawn.length);
 	});
 });

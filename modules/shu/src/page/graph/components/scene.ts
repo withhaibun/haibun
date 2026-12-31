@@ -47,6 +47,7 @@ import { type GroupKeyMode, groupKeyOf, groupRecords } from "../derivations/grou
 import { GroupTitlesController } from "../controllers/group-titles-controller.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
+import { sameNotes, withNotes } from "../derivations/edge-notes.js";
 import { quadsToGanttModel, rescheduleWrites, taskTimeFields, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
 import { drawnSummaryOf } from "../derivations/effort-forecast.js";
@@ -864,6 +865,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.model = model;
 		const hides = (key: "hiddenGraphs" | "hiddenPredicates"): boolean => was[key].join() !== model[key].join();
 		if (hides("hiddenGraphs") || hides("hiddenPredicates")) this.applyFocus(); // what the reader puts away goes dark while the repaint waits
+		// What an edge states changes neither the nodes nor the edges, so the picture isn't laid out again.
+		if (!sameNotes(was.edgeNotes, model.edgeNotes)) {
+			this.#restateEdges();
+			this.#drawReading();
+		}
 		this.revealEmbedScope();
 		this.readTasksWhole();
 	}
@@ -1033,6 +1039,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// scene entries a pointer does (activate opens, focus highlights), so keyboard and pointer take one path.
 		this.#reading = new A11yRenderer({
 			region: () => this.querySelector<HTMLElement>("#polymorphic-a11y"),
+			notesOf: (l) => this.model.edgeNotes.get(linkKey(l)),
 			bars: () => this.actorBars(),
 			order: () => this.pipeline.intervals?.order ?? null,
 			labelOf: (n) => this.chipLabelOf(n, this.mode.markOf(n)),
@@ -1137,16 +1144,21 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return withAxioms(label, this.axioms?.nodes.get(n.id));
 	}
 
-	/** What an edge's label reads: its predicate, and the axioms of its property in the DL view. */
+	/** What an edge's label reads: its predicate, what the host states of the edge, and the axioms of its property in the DL view. */
 	private edgeLabelOf(l: FGLink): string {
-		return withAxioms(l.predicate, this.axioms?.edges.get(linkKey(l)));
+		return withAxioms(withNotes(l.predicate, this.model.edgeNotes.get(linkKey(l))), this.axioms?.edges.get(linkKey(l)));
+	}
+
+	/** Writes the text of each edge the scene draws again, where what it states changed. */
+	#restateEdges(): void {
+		for (const l of this.currentLinks) if (l.__label) l.__label.text = this.edgeLabelOf(l);
 	}
 
 	/** The DL view's axioms on the nodes and edges the scene draws, or null to draw them without. The chips and the edge
 	 *  labels read them, so the same nodes and edges stay in place and only their text changes. */
 	setAxioms(axioms: TAxiomOverlay | null): void {
 		this.axioms = axioms;
-		for (const l of this.currentLinks) if (l.__label) l.__label.text = this.edgeLabelOf(l);
+		this.#restateEdges();
 		this.nodeRebuildPending = true; // the chip text changes → re-run the shape factory for every node
 		this.repainter.scheduleData();
 	}
@@ -1674,9 +1686,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.requestUpdate(); // refresh the scene's own axis-legend chrome
 	}
 
-	/** What is focused: hover previews the hovered neighbourhood before falling back to the selected node. */
+	// X-DECISION: a graph pruned to one record's way draws nothing beside it, so the record marked there dims no other: a person reads the whole way, and the mark is its glow.
+	/** What is focused: hover previews the hovered neighbourhood before falling back to the selected node, where the graph draws more than one record's way. */
 	private get focusId(): string | null {
-		return this.hoverSubject ?? this.activeSubject;
+		return this.hoverSubject ?? (this.model.about !== undefined && this.config.prune ? null : this.activeSubject);
 	}
 
 	/** The colour a glow is built with: the one it holds while the breath rests, so a mark built again at rest keeps the glow it had. */
@@ -1727,7 +1740,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** The inputs the visible model and its placement read, which a repaint hashes before it builds the model. */
 	private sceneData(): TSceneData {
-		const { visibleQuads, clusters, hiddenGraphs, hiddenPredicates, site, timeCursor, references } = this.model;
+		const { visibleQuads, clusters, hiddenGraphs, hiddenPredicates, site, timeCursor, references, about } = this.model;
 		const options = {
 			flatten: this.flatten,
 			grouped: this.groupingActive(),
@@ -1742,6 +1755,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			hiddenGraphs,
 			hiddenPredicates,
 			prune: this.config.prune,
+			about,
 			site,
 			roleRels: [...catalog().roleEdges],
 			groupRels: catalog().categoryFields,

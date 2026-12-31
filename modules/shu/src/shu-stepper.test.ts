@@ -18,7 +18,7 @@ import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
 import { GUIDE_POLICY } from "./derivations/guide-html.js";
 import { GUIDE_ROUTE } from "./domains/guide.js";
 import ShuStepper, { MOUNT_PATH_LEADING_SLASH, VIEW_READS_NO_RECORD, VIEW_UNDECLARED, viewUndeclaredSaid } from "./shu-stepper.js";
-import { COLUMN_PARAM, GRAPH_PARAM, INITIAL_ROUTE, SCENE_PARAM, type TRouteParam, type TRoutePatch } from "./page/domains/route.js";
+import { COLUMN_PARAM, GRAPH_ABOUT, GRAPH_PARAM, INITIAL_ROUTE, SCENE_PARAM, type TRouteParam, type TRoutePatch } from "./page/domains/route.js";
 import { malformedCause, statedBy, statedByQuery } from "./page/derivations/address.js";
 import { paneHref } from "./page/derivations/pane-kinds.js";
 import { unreadSaid, VIEW_ADDRESS_FIELD, VIEW_ADDRESS_ISSUE } from "./pipelines/view-address.js";
@@ -39,6 +39,7 @@ const SAMPLES: Partial<Record<TRouteParam, string>> = {
 	[GRAPH_PARAM.TYPES]: "Note",
 	[GRAPH_PARAM.QUERIES]: "Note:published",
 	[GRAPH_PARAM.FOCUS]: "Note:n1",
+	[GRAPH_PARAM.ABOUT]: GRAPH_ABOUT.readers,
 	at: "2026-01-01T00:00:00Z",
 	span: "1h",
 	by: Object.values(WINDOW_BY).find((by) => by !== INITIAL_ROUTE.by),

@@ -21,6 +21,7 @@ const data = (prune: boolean): TSceneData => ({
 	hiddenGraphs: [],
 	hiddenPredicates: [],
 	prune,
+	about: undefined,
 	site: undefined,
 	roleRels: [],
 	groupRels: [],

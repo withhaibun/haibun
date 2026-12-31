@@ -20,6 +20,7 @@ import {
 	sceneTypes,
 	applyScene,
 	builtInScenes,
+	shownState,
 	captureScene,
 	layoutsDrawing,
 	provedSetOf,
@@ -533,5 +534,16 @@ describe("the authority scene every deployment with authority or assertion recor
 			LinkRelations.ALLOWED_ACTION.uri,
 			LinkRelations.INVOCATION_TARGET.uri,
 		]);
+	});
+});
+
+describe("the options that show a stated graph", () => {
+	const [view, focus] = [SHU_TAG.POLYMORPHIC_GRAPH_VIEW, { label: "Note", id: "n1" }];
+
+	it("prune a scene about a record to that record's way, whatever the scene states, and leave a reader's own choice of what is drawn", () => {
+		const unpruned = { [view]: { prune: false }, [SHU_TAG.GRAPH_FILTER]: {} };
+		expect(shownState({ scene: "any", focus }, { scene: unpruned })[view]).toMatchObject({ follow: false, prune: true });
+		expect(shownState({ scene: "any" }, { scene: unpruned })[view]).toMatchObject({ prune: false });
+		expect(shownState({ focus }, { saved: unpruned })[view]).toMatchObject({ follow: true, prune: false });
 	});
 });

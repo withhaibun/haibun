@@ -5,7 +5,8 @@
  */
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { TERM } from "@haibun/core/lib/domains/glossary.js";
-import { PROV_PERSON, PROV_SOFTWARE_AGENT, SEC_CAPABILITY_INVOCATION } from "@haibun/core/lib/domains/vocabularies.js";
+import type { EXCEEDS } from "@haibun/core/lib/domains/actions.js";
+import { PROV_PERSON, PROV_SOFTWARE_AGENT, SEC_CAPABILITY, SEC_CAPABILITY_INVOCATION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** A phrase of the page: its words, what they mean to the person who reads them, and the compact IRI of the standard term it stands for. */
 export type TPhrase = { readonly said: string; readonly means: string; readonly term?: string };
@@ -31,6 +32,12 @@ export const PHRASE = {
 		said: "Approve one action",
 		means: "A few important actions ask for your passkey each time you run them. The page shows you exactly what you're approving.",
 		term: SEC_CAPABILITY_INVOCATION,
+	},
+	permissionGraph: {
+		said: "Graph of permissions",
+		means:
+			"Each delegation as a link from the one it was made from, back to the instance's own key, with who holds it, who gave it, and what it allows less than the one before it. It shows only the delegations that you can read.",
+		term: SEC_CAPABILITY,
 	},
 	identities: { said: "Your identities and groups", means: "The names and keys this instance records you under, and the groups you belong to." },
 	records: { said: "Records you can read", means: "Facts and other records at the access level you chose." },
@@ -78,7 +85,12 @@ export const GUIDE: readonly TGuideSection[] = [
 	{
 		heading: "What you can do",
 		says: "Everything an instance does is a step. If you don't have a permission that a step requires, the page names it and offers to ask for it. A permission reaches you as a delegation. Unification shows which steps lead to a goal: by backward chaining from what you want, or by forward chaining from what you have.",
-		phrases: [{ key: "ready" }, { key: "reachable" }, { key: "lacking" }],
+		phrases: [
+			{ key: "ready" },
+			{ key: "reachable" },
+			{ key: "lacking" },
+			{ key: "permissionGraph", more: "It opens from each place that uses a permission, and shows the delegations of that place alone." },
+		],
 	},
 	{
 		heading: "What you have here",
@@ -95,6 +107,22 @@ export const GUIDE: readonly TGuideSection[] = [
 /** The phrases that name something a person does, each with what the link that does it says. */
 export const DEED = { signIn: "Sign in now", askForAccess: "Show this browser's key" } as const satisfies Partial<Record<TPhraseKey, string>>;
 export type TDeed = keyof typeof DEED;
+
+/** What each link to the graph of permissions says, by what the graph it opens is about. */
+export const AUTHORITY_SAID = {
+	key: "See where your permissions come from",
+	delegation: "See who gave this permission",
+	turn: "See what you gave this turn",
+	delegator: "See what this key could give",
+	record: "See who can read this",
+} as const;
+export type TAuthorityPlace = keyof typeof AUTHORITY_SAID;
+
+const NARROWED: Record<keyof typeof EXCEEDS, string> = { action: "allows", target: "covers", expires: "ends" };
+/** What the graph states on the link from a delegation to the one it was made from, for each kind it narrowed. */
+export const narrowedSaid = (kind: keyof typeof EXCEEDS, to: string, from: string): string => `${NARROWED[kind]} ${to}, narrowed from ${from}`;
+/** What the graph states on the link from a delegation to a record it allows reading. */
+export const allowsSaid = (action: string): string => `${NARROWED.action} ${action}`;
 
 /** Returns the anchor of the paragraph that explains the phrase of `key`: the one its heading has in the guide's text. */
 export const guideAnchor = (key: TPhraseKey): string => headingAnchor(PHRASE[key].said);

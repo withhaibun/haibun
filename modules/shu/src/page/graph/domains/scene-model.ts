@@ -7,6 +7,8 @@ import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TUnresolved } from "../../derivations/task-states.js";
+import type { TGraphAbout } from "../derivations/about.js";
+import type { TEdgeNotes } from "../derivations/edge-notes.js";
 import type { TStatesOf } from "../derivations/gantt-model.js";
 import type { GroupKeyMode } from "../derivations/grouping.js";
 import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
@@ -34,6 +36,10 @@ export interface GraphSceneModel {
 	taskStates: TStatesOf;
 	/** The records the host's read of task states found that the store doesn't hold, which the scene draws as reference nodes. */
 	references: readonly TUnresolved[];
+	/** The record the graph is about, undefined for a graph of every record its filter shows. */
+	about: TGraphAbout | undefined;
+	/** What each edge states beneath its predicate, by its key. */
+	edgeNotes: TEdgeNotes;
 }
 
 /** The layout choices, owned and persisted by the host, pushed down as a plain object so the scene doesn't hold persisted state. */
@@ -97,6 +103,8 @@ export const DEFAULT_MODEL: GraphSceneModel = {
 	window: undefined,
 	taskStates: new Map(),
 	references: [],
+	about: undefined,
+	edgeNotes: new Map(),
 };
 export const DEFAULT_CONFIG: GraphSceneConfig = {
 	viewType: VIEW.force,

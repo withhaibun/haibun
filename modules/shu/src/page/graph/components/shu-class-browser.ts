@@ -380,6 +380,8 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			// The class browser draws the schema's types, not task records, so it reads no task states and has no reference to a record the store doesn't hold.
 			taskStates: new Map(),
 			references: [],
+			about: undefined,
+			edgeNotes: new Map(),
 		};
 	}
 

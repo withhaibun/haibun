@@ -19,9 +19,12 @@ export const ACTIVE_PARAM = "active";
 /** The parameter that names a saved or built-in graph scene to open with. */
 export const SCENE_PARAM = "scene";
 
-/** The parameters that state how the graph opens beside its scene: its layout, each type it draws, each type's query as `Type:expression`, and the record it
- *  marks as `Type:id`. Each parameter of the graph is a field of `TGraphShown` (`derivations/graph-shown.ts`). */
-export const GRAPH_PARAM = { LAYOUT: "g-layout", TYPES: "g-type", QUERIES: "g-query", FOCUS: "g-focus" } as const;
+/** The parameters that state how the graph opens beside its scene: its layout, each type it draws, each type's query as `Type:expression`, the record it
+ *  marks as `Type:id`, and what it shows about that record. Each parameter of the graph is a field of `TGraphShown` (`derivations/graph-shown.ts`). */
+export const GRAPH_PARAM = { LAYOUT: "g-layout", TYPES: "g-type", QUERIES: "g-query", FOCUS: "g-focus", ABOUT: "g-about" } as const;
+/** What the graph shows about the record it marks, where that isn't what the record is linked to: who may read it. */
+export const GRAPH_ABOUT = { readers: "readers" } as const;
+export type TGraphAboutShown = (typeof GRAPH_ABOUT)[keyof typeof GRAPH_ABOUT];
 
 /** The parameter that names the direction the Unification view reasons in. */
 export const CHAINING_PARAM = "chaining";
@@ -43,6 +46,7 @@ export const RouteStateSchema = z.object({
 	[GRAPH_PARAM.TYPES]: z.array(z.string().min(1)).default([]).describe("The types the graph draws"),
 	[GRAPH_PARAM.QUERIES]: z.array(ofType).default([]).describe("The class expression that selects the records of a type the graph draws"),
 	[GRAPH_PARAM.FOCUS]: ofType.nullable().default(null).describe("The record the graph marks"),
+	[GRAPH_PARAM.ABOUT]: z.enum(GRAPH_ABOUT).nullable().default(null).describe("What the graph shows about the record it marks: who may read it"),
 	[CHAINING_PARAM]: z.enum(CHAINING).default(CHAINING.backward).describe("The direction the Unification view reasons in"),
 	[CONVERSATION_PARAM]: text("The conversation the ask shows, by its session"),
 	[CHAT_VIEW_PARAM]: z.coerce.number().int().nullable().default(null).describe("The instant the conversation is read at, in epoch milliseconds"),

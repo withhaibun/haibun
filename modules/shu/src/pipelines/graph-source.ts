@@ -172,6 +172,7 @@ export class GraphSource {
 			hiddenGraphs,
 			hiddenPredicates: view.hiddenPredicates,
 			prune: view.prune,
+			about: undefined,
 			roleRels: [],
 			groupRels: [],
 			references: [],

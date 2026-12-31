@@ -50,7 +50,8 @@ const FilterChoicesSchema = z.looseObject({ overrides: z.record(z.string(), z.bo
 
 /** Returns the options that show `shown`: over those of `scene`, whose own queries stay in force beside the stated ones, or over the reader's `saved` choices,
  *  whose queries give way to the stated ones. The types stated are the ones drawn, and where none is stated, the type of a query or of the marked record is
- *  drawn beside the reader's choice. A layout is laid out afresh, so it leaves the places a reader dragged nodes to. */
+ *  drawn beside the reader's choice. A layout is laid out afresh, so it leaves the places a reader dragged nodes to. A scene about a record is
+ *  pruned to that record's way (`recordsAbout`), which the camera frames whole, and any other graph follows the record marked. */
 export function shownState({ layout, types, queries, focus }: TGraphShown, from: { scene: TSceneState } | { saved: TSceneState }): TSceneState {
 	const base = "scene" in from ? from.scene : from.saved;
 	const filter = FilterChoicesSchema.parse(base[SHU_TAG.GRAPH_FILTER] ?? {});
@@ -62,7 +63,7 @@ export function shownState({ layout, types, queries, focus }: TGraphShown, from:
 		[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: {
 			...base[SHU_TAG.POLYMORPHIC_GRAPH_VIEW],
 			...(layout === undefined ? {} : { viewType: layout, pins: {} }),
-			...(focus === undefined ? {} : { follow: true }),
+			...(focus === undefined ? {} : "scene" in from ? { follow: false, prune: true } : { follow: true }),
 		},
 		[SHU_TAG.GRAPH_FILTER]: { ...filter, overrides, queries: narrowed },
 	};
@@ -383,6 +384,9 @@ export function layoutsDrawing(drawn: readonly string[]): Pick<TBuiltInLayout, "
 	const among = new Set(drawn);
 	return among.size === 0 ? [] : builtInLayouts().flatMap(({ id, viewType, types }) => (types.some((type) => among.has(type)) ? [{ id, viewType }] : []));
 }
+
+/** Whether this site's types state the terms of the built-in scene `id`. */
+export const offersScene = (id: keyof typeof BUILT_IN_RULES): boolean => sceneTypes(BUILT_IN_RULES[id]).length > 0;
 
 /** The scenes a deployment always has, whatever anyone saved. Their state is derived, so it is right for this site. */
 export function builtInScenes(): TScene[] {

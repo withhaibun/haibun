@@ -341,6 +341,7 @@ export class SceneLayout {
 			hiddenGraphs: this.options.hiddenGraphs,
 			hiddenPredicates: this.options.hiddenPredicates,
 			prune: this.options.prune,
+			about: undefined,
 			roleRels: [],
 			groupRels: this.options.containerRels,
 			references: [],
