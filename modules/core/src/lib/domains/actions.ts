@@ -668,9 +668,15 @@ export const actionsWithin = <A extends string>(actions: readonly A[], bound: re
 /** The refusal of an invocation of `invoked`, which allows no action its capability's chain holds. */
 export const invokedUnheldRefusal = (invoked: string): string => `the request invokes ${invoked}, and the capability it presents holds no action that ${invoked} allows`;
 
+/** Returns the first of `actions` that no action of `allowing` allows, or undefined where each is allowed. */
+const unallowed = (actions: readonly string[], allowing: readonly string[]): string | undefined => actions.find((action) => !allowsAction(allowing, action));
+
 /** Returns the first action a caveat of `caveats` names that no action of `listed` allows, or undefined where each is allowed. */
 const beyondListed = (listed: readonly string[], caveats: readonly TActionCaveat[]): string | undefined =>
-	caveats.flatMap(({ action }) => action).find((named) => !allowsAction(listed, named));
+	unallowed(
+		caveats.flatMap(({ action }) => action),
+		listed,
+	);
 
 /** Returns what `listed` holds within each of `caveats`. */
 const withinCaveats = <A extends string>(listed: readonly A[], caveats: readonly { action: readonly A[] }[]): A[] =>
@@ -804,12 +810,35 @@ export const unlistedAction = (actions: readonly string[], listed: readonly stri
  *  names that no action it lists allows; or an action it would hold that the parent's held actions don't allow. A holder so delegates
  *  a listed action onward only with the caveat that bounds it. */
 export function widenedAction({ allowedAction, actionCaveat }: TStatedActions, parent: TDelegation): string | undefined {
-	const held = delegatedActions(parent);
 	return (
 		unlistedAction(allowedAction, listedActions(parent)) ??
 		beyondListed(allowedAction, actionCaveat) ??
-		withinCaveats(allowedAction, actionCaveat).find((action) => !allowsAction(held, action))
+		unallowed(withinCaveats(allowedAction, actionCaveat), delegatedActions(parent))
 	);
+}
+
+/** What a delegation narrowed of the capability it is delegated from, by the kinds of `EXCEEDS`: what that capability allows and what the delegation does. A
+ *  kind the delegation passes on whole isn't stated. */
+export type TAttenuation = { action?: { from: readonly string[]; to: readonly string[] }; target?: { from: string; to: string }; expires?: { from: string; to: string } };
+
+/** Returns the permission of the capability that `delegation` is delegated from: its parent's as the document carries it, or, under the root, every action at the target
+ *  the root's id states, without an end. */
+const permissionOver = (delegation: TDelegation, parent: string): TPermission =>
+	parent.startsWith(ZCAP_ROOT_PREFIX) ? { actions: [EVERY_ACTION], target: decodeURIComponent(parent.slice(ZCAP_ROOT_PREFIX.length)) } : permissionOf(carriedElse(delegation));
+
+/** Returns what `delegation` narrowed of the capability it is delegated from, read from its document, which carries its parent. The actions are the held ones, so
+ *  a caveat narrows them where the delegation lists what its parent lists. A root narrows nothing. */
+export function attenuationOf(delegation: TDelegation): TAttenuation {
+	const { parentCapability } = delegation;
+	if (typeof parentCapability !== "string") return {};
+	const [over, under] = [permissionOver(delegation, parentCapability), permissionOf(delegation)];
+	const { target, expires } = under;
+	const endsEarlier = expires !== undefined && (over.expires === undefined || Date.parse(expires) < Date.parse(over.expires));
+	return {
+		...(unallowed(over.actions, under.actions) === undefined ? {} : { action: { from: over.actions, to: under.actions } }),
+		...(target === undefined || over.target === undefined || target === over.target ? {} : { target: { from: over.target, to: target } }),
+		...(endsEarlier ? { expires: { from: over.expires ?? NEVER_EXPIRES, to: expires } } : {}),
+	};
 }
 
 /**

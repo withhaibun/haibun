@@ -21,8 +21,10 @@ import {
 	LISTED_ALONE,
 	listedActions,
 	statedActions,
+	attenuationOf,
 	widenedAction,
 	ZCAP_CAVEAT,
+	NEVER_EXPIRES,
 	delegatorAllowing,
 	delegatorsOf,
 	lackedAction,
@@ -457,6 +459,24 @@ describe("what a holder delegates to another key", () => {
 		expect(widenedAction({ allowedAction: [POOL], actionCaveat: caveated(["Gym:enter"]) }, guard), "a caveat names only what the delegation lists").toBe("Gym:enter");
 		expect(widenedAction({ allowedAction: [POOL], actionCaveat: caveated([ENTER_POOL]) }, guard)).toBeUndefined();
 		expect(widenedAction(statedActions(guard), lifeguard), "and a document's stated actions are read from it").toBeUndefined();
+	});
+
+	it("states what it narrowed of what it is delegated from: the actions, the target and the end, each as its parent allows it and as it does", () => {
+		const swimmer = { ...under(lifeguard, { allowedAction: [POOL], actionCaveat: caveated([ENTER_POOL]) }), invocationTarget: `${target}/lanes` };
+		expect(attenuationOf(swimmer), "the actions are the held ones, so a caveat narrows them where the listed actions are the parent's").toEqual({
+			action: { from: [POOL, readAction(Access.private)], to: [ENTER_POOL] },
+			target: { from: target, to: `${target}/lanes` },
+			expires: { from: LIFEGUARD_ENDS, to: VISITOR_ENDS },
+		});
+		expect(attenuationOf(lifeguard), "the root allows every action at its target, without an end").toEqual({
+			action: { from: [EVERY_ACTION], to: [POOL, readAction(Access.private)] },
+			expires: { from: NEVER_EXPIRES, to: LIFEGUARD_ENDS },
+		});
+	});
+
+	it("states nothing of what it passes on whole, and nothing of a root, which is delegated from none", () => {
+		expect(attenuationOf({ ...under(lifeguard, statedActions(lifeguard)), expires: LIFEGUARD_ENDS })).toEqual({});
+		expect(attenuationOf({ id: ROOT, controller: "did:key:zOwner" })).toEqual({});
 	});
 
 	it("holds in common only what both of two lists of actions allow", () => {
