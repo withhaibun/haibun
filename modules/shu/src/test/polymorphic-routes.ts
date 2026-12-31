@@ -7,5 +7,8 @@ export const DISPATCHED_KEY = "dispatched";
 /** The scope an embedded graph on the page keeps its settings under, which the page's box provides. */
 export const EMBEDDED_SCOPE = "embedded";
 
+/** The Files whose bytes the page's site returns, by id: a blank picture, and a sound of a fifth of a second. */
+export const SERVED_FILE = { picture: "cat.png", sound: "miaow.pcm" } as const;
+
 /** The type of the page's catalog whose records offer an edit, which the page's authority doesn't hold the action of. */
 export const LOCKED_TASK = "Errand";

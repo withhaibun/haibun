@@ -29,8 +29,8 @@ import { elementLinkTpl, externalLinkTpl, linkTpl, refHref } from "./ref-navigat
 import { elementOf, externalOf, refIdentifier, refOf, unresolvedOf, type TRef } from "../derivations/markdown.js";
 import { fileCallOf, hasCatalog, type TFileCall } from "../controllers/catalog-controller.js";
 import { loadRefusalTpl } from "./load-renders.js";
-import { MEDIA_TYPE, isAudioFormat, isRasterImage, mediaEssence } from "@haibun/core/lib/domains/media-types.js";
-import { wavOfPcm } from "@haibun/core/lib/domains/pcm.js";
+import { isRasterImage } from "@haibun/core/lib/domains/media-types.js";
+import { playableAudio } from "../derivations/playable-audio.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { readOutcome } from "../controllers/read-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
@@ -48,9 +48,8 @@ type TShownMedia = { readonly as: "image" | "audio"; readonly url: string };
 // C-DECISION: a reference draws the raster types alone, as the picture store does, so an SVG File a record links shows as its link.
 async function mediaShown(blob: Blob): Promise<TShownMedia | undefined> {
 	if (isRasterImage(blob.type)) return { as: "image", url: URL.createObjectURL(blob) };
-	if (!isAudioFormat(blob.type)) return undefined;
-	const playable = mediaEssence(blob.type) === MEDIA_TYPE.pcm ? new Blob([wavOfPcm(new Uint8Array(await blob.arrayBuffer()), blob.type)], { type: MEDIA_TYPE.wav }) : blob;
-	return { as: "audio", url: URL.createObjectURL(playable) };
+	const playable = await playableAudio(blob);
+	return playable && { as: "audio", url: URL.createObjectURL(playable) };
 }
 
 const mediaTpl = ({ as, url }: TShownMedia, text: string): TemplateResult =>

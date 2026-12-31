@@ -95,6 +95,8 @@ import { readRecordFile } from "../../controllers/file-controller.js";
 import { decodePicture, releaseTexture, type TPictureInput } from "./picture-planes.js";
 import { PictureStore, READ_PICTURES_AGAIN, onReaderAuthorityChanged } from "../controllers/picture-store.js";
 import { placedDepictions } from "../derivations/placed-depictions.js";
+import { READ_AUDIO_AGAIN, VisitedAudio } from "../controllers/visited-audio.js";
+import { recordAudio } from "../derivations/record-audio.js";
 import { holdsSchema, schemaTypes } from "../../../derivations/ontology-projection.js";
 import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { compositeRenderer, threeRenderer } from "./renderer.js";
@@ -134,7 +136,7 @@ const SceneStateSchema = z.object({});
 const LINK_OPACITY = 0.55; // resting edge opacity; focus raises incident edges to full and dims the rest (the focus subsystem reads it via the injected line tiers)
 
 /** What of the graph's drawing a refusal is of. */
-type TDrawingPart = "layout" | "label font" | "pictures";
+type TDrawingPart = "layout" | "label font" | "pictures" | "audio";
 
 // Two debounce tiers, by intent. A data arrival (new/removed nodes streaming in) coalesces into ~half-second clumps:
 // one repaint per window, so a steady trickle arrives as occasional batches that settle against the (pinned) existing
@@ -214,8 +216,18 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		released: releaseTexture,
 		changed: () => {
 			this.#statesPictures();
-			this.#placeSpatial();
+			this.#redrawSpatial();
 		},
+	});
+	/** The audio of the active record, which plays as the reader visits it. */
+	readonly #audio = new VisitedAudio({
+		element: () => {
+			const element = this.querySelector<HTMLAudioElement>("#polymorphic-audio");
+			if (element === null) throw new Error("shu-graph-scene: #polymorphic-audio not found");
+			return element;
+		},
+		read: readRecordFile,
+		states: (failed) => this.#states("audio", failed, READ_AUDIO_AGAIN),
 	});
 	/** The change of view under way: the record it holds, the framing it ends with and the world that moves with the records. */
 	readonly #viewChange = new ViewChange({
@@ -583,7 +595,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		worldPerPxAt: (pos) => this.cameraCtl.camera.worldPerPxAt(pos),
 		aim: () => this.cameraCtl.controls?.target,
 		covers: () => {
-			const over = [this.infoEl, this.compassEl, this.querySelector<HTMLElement>("#polymorphic-axis-legend")].flatMap((el) =>
+			const over = [this.infoEl, this.compassEl, ...this.querySelectorAll<HTMLElement>("#polymorphic-axis-legend, #polymorphic-audio")].flatMap((el) =>
 				el === null || el.hidden ? [] : [el.getBoundingClientRect()],
 			);
 			return [...this.cameraCtl.covers(), ...over, ...beside()].filter(({ left, right }) => right > left); // one that has no size covers nothing, and a hidden one fades out
@@ -956,6 +968,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			<div id="polymorphic-canvas" data-concern=${SHU_CONCERNS["polymorphic-graph-container"]}></div>
 			<nav id="polymorphic-a11y" data-concern=${SHU_CONCERNS["polymorphic-a11y"]} ${labelledAs("graph guide")} ?data-shown=${this.config.readAsDocument}></nav>
 			<canvas id="polymorphic-compass" ${decorative()}></canvas>
+			<audio id="polymorphic-audio" data-concern=${SHU_CONCERNS["polymorphic-audio"]} controls hidden></audio>
 			${legend ? html`<div id="polymorphic-axis-legend" data-concern=${SHU_CONCERNS["polymorphic-axis-legend"]}>${axisLegendTpl(legend)}</div>` : ""}
 		`;
 	}
@@ -1063,6 +1076,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			for (const marks of this.#offscreenMarks) marks.hideImmediate();
 			this.#spatial.clear();
 			this.#pictures.dispose();
+			this.#audio.visit(undefined);
 			this.marks.dispose();
 			this.labels.dispose();
 			this.#parts.layout.dispose();
@@ -1480,6 +1494,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	#dropGone(): void {
 		for (const marks of this.#offscreenMarks) marks.retain((id) => this.nodeMap.has(id));
 		this.#pictures.retain((id) => this.nodeMap.has(id));
+		this.#visitAudio();
 		if (this.pointer.retain()) this.requestFocusAtRest(); // what the hover dimmed lights again
 	}
 
@@ -1839,8 +1854,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		}
 		if (this.config.follow && subject && subject !== previous) this.cameraCtl.follow(subject); // a NEW active node centres; re-asserting the same one leaves the camera where the reader put it
 		if (placed !== undefined) this.#drawReading();
+		this.#visitAudio();
 		this.reassertFocus();
 		this.pointer.rest();
+	}
+
+	/** Plays the active record's audio, whether the reader chose the record or the graph received it after an address named it. */
+	#visitAudio(): void {
+		this.#audio.visit(recordAudio(this.visibleModel(), this.selectedSubject));
 	}
 
 	/** Light what a preview names and dim the rest: a type hovered in the host's filter legend, or nodes the host names.

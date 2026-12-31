@@ -24,7 +24,7 @@ import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT }
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import type { TRecordClaim } from "../page/domains/claims.js";
 import { vi } from "vitest";
-import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { MEDIA_TYPE, isAudioFormat } from "@haibun/core/lib/domains/media-types.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import type { LitElement } from "lit";
 import { HYDRATION_ID, RPC_METHOD, SHU_TAG } from "../domains/elements.js";
@@ -209,8 +209,8 @@ function servingThePage(artifact: (url: string, init?: RequestInit) => Response,
 		const answer = site();
 		return answer !== undefined && route.startsWith(RPC_ROUTE) ? answeringTheHandshake(callsOf(answer))(route, init) : through(url, init);
 	}) as typeof fetch;
-	// A page starts a worker from the address of its code, which stays its own.
-	URL.createObjectURL = (held) => (held instanceof Blob && held.type === MEDIA_TYPE.javascript ? objectUrl.call(URL, held) : "blob:artifact");
+	// A page starts a worker from the address of its code, and plays audio from the address of its bytes, so both stay its own.
+	URL.createObjectURL = (held) => (held instanceof Blob && (held.type === MEDIA_TYPE.javascript || isAudioFormat(held.type)) ? objectUrl.call(URL, held) : "blob:artifact");
 	return () => {
 		globalThis.fetch = through;
 		URL.createObjectURL = objectUrl;

@@ -418,6 +418,8 @@ export const SHU_ATTR = {
 	DATA_COVERS_VIEWS: "data-covers-views",
 	/** The height in px a graph's node is drawn at now, which its entry in the graph's reading states. */
 	DATA_DRAWN_HEIGHT: "data-drawn-height",
+	/** On the graph's audio control: the state of its playback, by the media event of HTML that began it. */
+	PLAYBACK: "data-playback",
 	DATA_MAXIMIZED: "data-maximized",
 	/** A pane docked along the bottom of the app, where every other pane is a column in the strip. */
 	DOCKED: "docked",

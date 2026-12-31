@@ -16,7 +16,8 @@ import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
 import { GRAPH_READ_STEPS, catalogOf, domainsOf, type TCatalogSpec } from "./catalog-fixture.js";
 import { RPC_METHOD } from "../domains/elements.js";
 import { getAvailableSteps } from "../page/controllers/registry-controller.js";
-import { DISPATCHED_KEY, EMBEDDED_SCOPE, LOCKED_TASK, POLYMORPHIC_ROUTE } from "./polymorphic-routes.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { DISPATCHED_KEY, EMBEDDED_SCOPE, LOCKED_TASK, POLYMORPHIC_ROUTE, SERVED_FILE } from "./polymorphic-routes.js";
 import { persistingUnder, provideGraphScope } from "../page/graph/controllers/graph-scope.js";
 import { mountColumnHost } from "./polymorphic-column-host.js";
 import { installShuTokens } from "../page/components/styles.js";
@@ -25,17 +26,53 @@ installShuTokens();
 
 /** The step that writes a record of `LOCKED_TASK`, which the page may not call. */
 const EDITS_TASK = { ...stepNames("ErrandStepper", "editErrand"), pattern: "edit errand {id}" };
+/** The step that returns the bytes of a File, which a scene reads for a record's picture and its audio. */
+const FILE_STEP = {
+	...stepNames("FileStepper", "contentOf"),
+	pattern: "the bytes of {file}",
+	contract: { read: true as const },
+	readsRecordsAt: Access.public,
+	paramDomains: { file: "record-id" },
+};
+const SOUND_RATE = 24000;
+/** The bytes of each File the site returns, as a data: URL. */
+const FILE_DATA: Record<string, string> = {
+	[SERVED_FILE.picture]: document.createElement("canvas").toDataURL(MEDIA_TYPE.png),
+	[SERVED_FILE.sound]: `data:${MEDIA_TYPE.pcm};rate=${SOUND_RATE};channels=1;base64,${btoa("\0".repeat((SOUND_RATE / 5) * 2))}`,
+};
+/** Animation frames over which the graph's reading isn't busy, after which nothing but the arrival of a File draws the graph again. */
+const RESTED_FRAMES = 30;
+/** Resolves once the graph has rested, so a File's bytes arrive after the graph is drawn, as they do from an instance across a network. */
+const graphRested = () =>
+	new Promise<void>((done) => {
+		let left = RESTED_FRAMES;
+		const wait = (): void => {
+			left = document.querySelector("#polymorphic-a11y")?.getAttribute("aria-busy") === "false" ? left - 1 : RESTED_FRAMES;
+			if (left > 0) requestAnimationFrame(wait);
+			else done();
+		};
+		wait();
+	});
 /** The types the test's quads name (`quadsNamed`, `LOCATION_QUADS`), each titled by its name, and a type whose records offer their edit. */
 const SPEC: TCatalogSpec = {
-	types: ["Email", LOCKED_TASK, "Place", "GeoArea", "Venue"],
+	types: ["Email", LOCKED_TASK, "Place", "GeoArea", "Venue", "File"],
 	rels: {
 		Email: { name: "name" },
-		Place: { name: LinkRelations.NAME.rel, latitude: LinkRelations.LATITUDE.rel, longitude: LinkRelations.LONGITUDE.rel },
+		Place: {
+			name: LinkRelations.NAME.rel,
+			latitude: LinkRelations.LATITUDE.rel,
+			longitude: LinkRelations.LONGITUDE.rel,
+			image: LinkRelations.IMAGE.rel,
+			audio: LinkRelations.AUDIO.rel,
+		},
 		GeoArea: { name: LinkRelations.NAME.rel, wkt: LinkRelations.AS_WKT.rel },
 		Venue: { name: LinkRelations.NAME.rel, containedInPlace: LinkRelations.CONTAINED_IN_PLACE.rel },
 	},
-	edgeRanges: { Venue: { containedInPlace: ["Place"] } },
-	links: { [LOCKED_TASK]: { [RECORD_REL.edit]: { method: EDITS_TASK.method, param: "id", summary: "Edit the errand" } } },
+	edgeRanges: { Venue: { containedInPlace: ["Place"] }, Place: { image: ["File"], audio: ["File"] } },
+	links: {
+		[LOCKED_TASK]: { [RECORD_REL.edit]: { method: EDITS_TASK.method, param: "id", summary: "Edit the errand" } },
+		File: { [LinkRelations.CONTENT.rel]: { method: FILE_STEP.method, param: "file", summary: "Open the file" } },
+	},
 };
 /** A page whose markup holds a column host shows a record's column beside its graph, so a test reads the steps the record's
  *  column offers; the calls that column makes of the site are served below, and its steps are declared with the graph's. */
@@ -64,7 +101,7 @@ const COLUMN_ANSWERS: Record<string, (params: Record<string, unknown>) => unknow
 	[LIMITED_TO_METHOD]: () => ({ edges: [], ...counted(0) }),
 	"ResourcesStepper-annotations": () => annotationListOf([]),
 };
-const heldSteps = [...GRAPH_READ_STEPS, EDITS_TASK, ...(columnHost === null ? [] : [ANNOTATIONS_STEP])];
+const heldSteps = [...GRAPH_READ_STEPS, EDITS_TASK, FILE_STEP, ...(columnHost === null ? [] : [ANNOTATIONS_STEP])];
 const shown = stepsShown(heldSteps, domainsOf(SPEC), catalogOf(SPEC));
 const declared = declaringSteps(() => shown);
 const dispatched: string[] = [];
@@ -79,6 +116,7 @@ setupShuTest({
 	dispatch: (method, params, link) => {
 		dispatched.push(method);
 		if (method === RPC_METHOD.CLUSTERED_QUADS && box.hasAttribute("data-holds")) return sampled(params);
+		if (method === FILE_STEP.method) return graphRested().then(() => ({ name: params.file, file: FILE_DATA[String(params.file)] }));
 		const answer = COLUMN_ANSWERS[method];
 		return answer === undefined ? declared(method, params, link) : answer(params);
 	},

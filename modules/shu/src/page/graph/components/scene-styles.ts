@@ -11,6 +11,8 @@ export const SCENE_STYLES = html`
 	shu-graph-scene #polymorphic-info[hidden] { opacity: 0; }
 	@media ${REDUCED_MOTION_QUERY} { shu-graph-scene #polymorphic-info { transition: none; } }
 	shu-graph-scene #polymorphic-compass { position: absolute; top: var(--shu-space-5); left: var(--shu-space-5); width: 72px; height: 72px; z-index: 9; pointer-events: none; opacity: 0.9; }
+	shu-graph-scene #polymorphic-audio { position: absolute; top: var(--shu-space-5); right: var(--shu-space-5); z-index: 9; height: 32px; max-width: 50%; }
+	shu-graph-scene:has(#polymorphic-axis-legend) #polymorphic-audio { top: auto; bottom: calc(var(--shu-icon-btn) + var(--shu-space-5) * 2); }
 	shu-graph-scene #polymorphic-axis-legend { grid-area: 1 / 2; display: flex; flex-wrap: wrap; align-self: center; justify-content: flex-end; gap: var(--shu-space-1) var(--shu-space-5); min-width: 0; user-select: text; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-4); border-right: 3px solid var(--shu-accent); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); }
 	shu-graph-scene:has(#polymorphic-axis-legend) #polymorphic-compass { position: static; grid-area: 1 / 1; margin: var(--shu-space-2) var(--shu-space-3); }
 	shu-graph-scene #polymorphic-axis-legend .axis-row { margin: 0; }

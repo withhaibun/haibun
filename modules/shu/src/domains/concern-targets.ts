@@ -424,6 +424,7 @@ export const {
 	"graph-task-later": keyed("The control in a task's line of the graph's reading that moves its start and end a day later, by the task's id"),
 	"polymorphic-graph-view-root": plain("The polymorphic graph view's root"),
 	"polymorphic-a-scene": plain("The graph's scene"),
+	"polymorphic-audio": plain("The control that plays the audio of the record the reader visits"),
 	"polymorphic-graph-container": plain("The element that holds the graph's drawing"),
 	"polymorphic-a11y": plain("The graph's accessible reading"),
 	"polymorphic-a11y-read-on": plain("The control that continues the graph's reading from where it stopped"),
