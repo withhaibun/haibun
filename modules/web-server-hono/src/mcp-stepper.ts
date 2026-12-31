@@ -40,7 +40,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 		startFeature: async () => {
 			await this.serve();
 		},
-		endFeature: () => Promise.resolve(this.detach()),
+		featureEnded: () => this.detach(),
 	};
 
 	/** Whether this feature's web server has the MCP routes. */

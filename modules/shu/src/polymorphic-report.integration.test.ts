@@ -16,6 +16,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DEF_PROTO_OPTIONS, getDefaultWorld, getTestWorldWithOptions, reachingFiles, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
+import FakeAuthorityStepper from "@haibun/core/lib/test/fake-authority.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
+import { LOG_MESSAGE_FIELD } from "@haibun/core/lib/domains/log-message.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
@@ -562,6 +565,38 @@ passes`;
 		for (const field of [SEQ_PATH_FIELD.bindings, SEQ_PATH_EDGE.premises]) expect(instance.named(field).length, `the instance reads the ${field} of a step`).toBeGreaterThan(0);
 		expect(instance.text).toMatch(/Ada.*Grace/);
 		expect(instance.text).toContain(OPENED);
+	});
+
+	it("reads the unification under the capability its call holds, and what the feature recorded as it ended", { timeout: 60_000 }, async () => {
+		const [ENDED, HOLDER] = ["recorded as the feature ends", "did:example:reader"];
+		class RecordsAtTheEnd extends AStepper {
+			description = TEST_STEP;
+			cycles: IStepperCycles = { endFeature: async () => void (await Promise.resolve(this.getWorld().eventLogger.info(ENDED))) };
+			steps = declareSteps({});
+		}
+		const saved = reportPath("under-a-capability");
+		const capability = JSON.stringify({
+			id: "urn:zcap:reader",
+			controller: HOLDER,
+			invocationTarget: "urn:res:1",
+			allowedAction: [EVERY_ACTION],
+			parentCapability: "urn:zcap:root:res:1",
+			proof: { type: "DataIntegrityProof" },
+		});
+		const line = `accept authority from "${HOLDER}" for "${EVERY_ACTION}"
+given cap as ${capability}
+holding capability cap over "urn:res:1", saves shu to "${saved}"
+passes`;
+		const world = getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, options: reachingFiles({ write: [dirname(saved)] }) });
+		const { ok, failure } = await testWithWorld(world, line, [...STEPPERS, FakeAuthorityStepper, RecordsAtTheEnd]);
+		expect(ok, JSON.stringify(failure)).toBe(true);
+		const html = readFileSync(saved, "utf-8");
+		expect(Object.keys(reportHydration(html).viewProducts)).toContain(stepMethodName("LogicStepper", "showUnification"));
+		expect(
+			carriedBy(html)
+				.named(LOG_MESSAGE_FIELD.message)
+				.map(({ object }) => object),
+		).toContain(ENDED);
 	});
 });
 

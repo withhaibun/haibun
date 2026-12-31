@@ -79,7 +79,7 @@ import { faultConcerns, PageFaults, unreadFaultSaid, type TUnreadFault } from ".
 import { connecting, loadedResult, loadingExtension, type TLoadedExtension } from "./pipelines/browser-options.js";
 import { expectDownload, receiveDownload } from "./pipelines/downloads.js";
 import { runningExtension } from "./pipelines/extension.js";
-import { endFeature, writeFeatureArtifact } from "./pipelines/feature-end.js";
+import { endBrowsing, recordVideo, writeFeatureArtifact } from "./pipelines/feature-end.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { goBack, goForward, goTo, reload, settle } from "./pipelines/navigation.js";
 import { PAGE_USE } from "./pipelines/page-hold.js";
@@ -157,7 +157,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		return (await this.session.readAfterLine((page) => this.#faults.afterLine(page, faultConcerns(this.session.targets), this.session.stepLocated(), line))) ?? [];
 	}
 
-	cyclesWhen = { startActuality: CycleWhen.FIRST - 1, startFeature: CycleWhen.FIRST - 1 };
+	cyclesWhen = { startActuality: CycleWhen.FIRST - 1, startFeature: CycleWhen.FIRST - 1, featureEnded: CycleWhen.FIRST - 1 };
 	options = {
 		TWIN: { base: OPTION_CATEGORY.run, desc: "copy each element a step locates into a twin page", parse: (input: string) => boolOrError(input) },
 		// A run that starts another runs its browsers as it runs its own.
@@ -384,9 +384,12 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		},
 		endFeature: async ({ shouldClose }) => {
 			await this.#faults.endFeature();
-			// A failed or last feature leaves its browser open.
-			if (shouldClose) await endFeature({ session: this.session, world: this.getWorld(), storage: this.storage, files: this.#browser.files, captureVideo: this.captureVideo });
+			if (shouldClose && this.captureVideo) await recordVideo(this.session, this.getWorld());
 			if (this.#twinPage) await this.#twinPage.writePage();
+		},
+		// A failed or last feature leaves its browser open.
+		featureEnded: async ({ shouldClose }) => {
+			if (shouldClose) await endBrowsing(this.session, this.getWorld(), this.#browser.files);
 		},
 		// A browser each feature kept for the next is closed as actuality ends, unless the process stays, so a long-lived process
 		// doesn't hold a browser past its features.

@@ -199,7 +199,9 @@ export class Executor {
 
 			const { isLast, continues } = schedule.end(feature, featureResult);
 			const shouldClose = calculateShouldClose({ thisFeatureOK, isLast, continueAfterError: continues, stay: world.options[STAY] });
-			await doStepperCycle(steppers, "endFeature", <TEndFeature>{ featurePath: feature.path, shouldClose, isLast, okSoFar, continueAfterError, thisFeatureOK });
+			const endedWith: TEndFeature = { featurePath: feature.path, shouldClose, isLast, okSoFar, continueAfterError, thisFeatureOK };
+			await doStepperCycle(steppers, "endFeature", endedWith);
+			await doStepperCycle(steppers, "featureEnded", endedWith);
 		}
 
 		// HAIBUN_STAY keeps the process serving requests after executeFeatures returns. An instance that stays after its features

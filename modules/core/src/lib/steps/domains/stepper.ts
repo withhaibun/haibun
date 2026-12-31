@@ -663,7 +663,10 @@ export interface IStepperCycles {
 	/** A stepper that doesn't change how the step ends returns undefined. */
 	afterStep?(afterStep: TAfterStep): Promise<TAfterStepResult | undefined>;
 	endScenario?(): Promise<void>;
+	/** Finishes and records the feature's work. What another stepper holds for the feature stands until each stepper's endFeature has returned, so a report written here reads all of it. */
 	endFeature?(endedWith: TEndFeature): Promise<void>;
+	/** Runs once each stepper's endFeature has returned, and releases what the stepper held for the feature: its authority, its pages, its server or its store. */
+	featureEnded?(endedWith: TEndFeature): Promise<void> | void;
 	onFailure?(result: TFailureArgs): Promise<void>;
 	endActuality?(results: TEndActuality): Promise<void>;
 	onEvent?(event: THaibunEvent): Promise<void> | void;

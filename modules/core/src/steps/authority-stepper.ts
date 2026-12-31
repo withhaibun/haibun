@@ -117,12 +117,11 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 				}),
 			],
 		}),
-		endFeature: (endFeature?: TEndFeature) => {
-			if (!endFeature?.shouldClose) return Promise.resolve();
+		featureEnded: ({ shouldClose }: TEndFeature) => {
+			if (!shouldClose) return;
 			this.authority?.clear();
 			delete this.getWorld().runtime.keys[AUTHORITY_KEY];
 			this.authority = undefined;
-			return Promise.resolve();
 		},
 	};
 

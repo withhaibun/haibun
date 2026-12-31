@@ -268,13 +268,12 @@ class Haibun extends AStepper implements IHasCycles {
 				createEnumDomainDefinition({ name: DOMAIN_EARL_OUTCOME, values: Object.values(EARL_OUTCOME), description: "An EARL outcome (earl:OutcomeValue)" }),
 			],
 		}),
-		endFeature: (endFeature?: TEndFeature) => {
+		featureEnded: ({ shouldClose }: TEndFeature) => {
 			// A federated source or a mounted remote store (`use the store of`, `federate graph reads`) holds a connection scoped
 			// to the feature. The world store drops each one when the feature closes, so the next feature's reads don't call a closed peer.
-			if (!endFeature?.shouldClose) return Promise.resolve();
+			if (!shouldClose) return;
 			const store = this.getWorld().shared.getStore();
 			if (store instanceof QuadStore) store.dropRemoteConnections();
-			return Promise.resolve();
 		},
 	};
 

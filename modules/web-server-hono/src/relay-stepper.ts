@@ -58,7 +58,7 @@ export default class RecordingRelayStepper extends AStepper implements IHasCycle
 		startFeature: async () => {
 			this.relays = await Promise.all(this.stated.map(({ port, target }) => relayInFrontOf(port, target)));
 		},
-		endFeature: async () => {
+		featureEnded: async () => {
 			const started = this.relays;
 			this.relays = [];
 			await Promise.all(started.map((relay) => relay.close()));

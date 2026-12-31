@@ -46,7 +46,7 @@ function monitorOver(
 ): { started: () => void; onEvent: (e: THaibunEvent) => void; ended: () => Promise<void> } {
 	const stepper = new MonitorStepper() as unknown as {
 		getWorld: () => unknown;
-		cycles: { startFeature: () => void; onEvent: (e: THaibunEvent) => void; endFeature: (ended: { shouldClose: boolean }) => Promise<void> };
+		cycles: { startFeature: () => void; onEvent: (e: THaibunEvent) => void; endFeature: (ended: { shouldClose: boolean }) => Promise<void>; featureEnded: () => Promise<void> };
 	};
 	stepper.getWorld = () => ({
 		tag: TAG,
@@ -55,7 +55,11 @@ function monitorOver(
 		domains: { [asDomainKey(logMessageDomainDefinition.selectors)]: logMessageDomainDefinition, [asDomainKey(runArtifactDomainDefinition.selectors)]: runArtifactDomainDefinition },
 		runtime: { [WEBSERVER]: { addRouteIfAbsent: () => undefined } },
 	});
-	return { started: () => stepper.cycles.startFeature(), onEvent: (e) => stepper.cycles.onEvent(e), ended: () => stepper.cycles.endFeature({ shouldClose: true }) };
+	return {
+		started: () => stepper.cycles.startFeature(),
+		onEvent: (e) => stepper.cycles.onEvent(e),
+		ended: () => stepper.cycles.endFeature({ shouldClose: true }).then(() => stepper.cycles.featureEnded()),
+	};
 }
 
 describe("what a run logged, as a record", () => {

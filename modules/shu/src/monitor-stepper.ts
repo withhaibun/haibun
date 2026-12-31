@@ -122,9 +122,9 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	private storage!: AStorage;
 	/** Each path a step of this feature saved a compressed report to, with the call that named it last, in the order they were named. */
 	private saved = new Map<string, ReturnType<typeof resumingCall>>();
-	// A record write ends before the stepper that owns the store closes it, so what a feature logged is written while the
-	// store still accepts writes.
-	cyclesWhen = { startFeature: CycleWhen.LAST, endFeature: CycleWhen.LAST - 1 };
+	// The report is written after what each other stepper records as the feature ends. A record write ends before the stepper that owns the store closes it, so what a
+	// feature logged is written while the store still accepts writes.
+	cyclesWhen = { startFeature: CycleWhen.LAST, endFeature: CycleWhen.LAST - 1, featureEnded: CycleWhen.LAST - 1 };
 
 	options = {
 		[StepperKinds.STORAGE]: storageOption("the standalone HTML output"),
@@ -213,16 +213,10 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			const saved = [...this.saved];
 			this.saved.clear();
 			for (const [where, inItsCall] of saved) await inItsCall(() => this.saveAgain(where));
-			// The stepper that owns the store closes it as the feature ends, so a record write begun during the feature
-			// finishes here, while the store still accepts writes.
-			await this.written();
-			if (!keepsReport && saved.length === 0) return;
-			// Each feature's report stands alone: the per-feature buffers are cleared so the next feature's report holds
-			// only its own, and serialized artifacts resolve from the report's own directory. The stream is unaffected.
-			this.saidCount = 0;
-			this.producedCount = 0;
-			this.opening = new ReportOpening();
+			// Each feature's report stands alone, so the next feature's report opens where that feature's own calls state.
+			if (keepsReport || saved.length > 0) this.opening = new ReportOpening();
 		},
+		featureEnded: () => this.written(),
 	};
 
 	/** How many statements have been recorded, so two logged in one millisecond are two records rather than one written

@@ -74,9 +74,11 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 		await Promise.all(wss.actualityServers.map((server) => server.close()));
 		wss.actualityServers = [];
 	},
-	async endFeature(wtw: TEndFeature) {
+	async endFeature() {
 		await wss.servedWrites.end();
-		if (!wtw.shouldClose) return;
+	},
+	async featureEnded({ shouldClose }: TEndFeature) {
+		if (!shouldClose) return;
 		for (const s of wss.steppers) if ("detach" in s && typeof s.detach === "function") s.detach();
 		wss.stepRegistry = undefined;
 		await wss.webserver?.close();
@@ -86,8 +88,9 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 
 class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	description = "Serve static files and host web content";
-	/** Each feature's server is made before another stepper starts its feature, so a stepper serves on it as its feature starts. */
-	cyclesWhen = { startFeature: CycleWhen.FIRST - 2 };
+	/** Each feature's server is made before another stepper starts its feature, so a stepper serves on it as its feature starts. It closes after the feature's pages, which
+	 *  read from it, and before what its calls read. */
+	cyclesWhen = { startFeature: CycleWhen.FIRST - 2, featureEnded: CycleWhen.FIRST };
 
 	webserver: IWebServer | undefined;
 	readonly servedWrites = new ServedWrites(() => this.getWorld());

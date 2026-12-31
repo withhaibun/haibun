@@ -198,11 +198,15 @@ startActuality(features)
       afterStep(step, result)
     endScenario()
   endFeature()
+  featureEnded()
 endActuality(results)
 ```
 
 `featureStarted` runs once each stepper's `startFeature` has returned, and urakata-stepper registers in it each declared ticker
-whose options start it. `declaringType(label, domains)` runs before a type that a step or a saved
+whose options start it. `endFeature` finishes and records a feature's work, and `featureEnded` runs once each stepper's `endFeature` has
+returned and releases what a stepper held for the feature: its authority, its pages, its server and its store. MonitorStepper writes the
+feature's report in `endFeature`, after the steppers that record there, so the report reads under the feature's authority and from its open
+pages. `declaringType(label, domains)` runs before a type that a step or a saved
 declaration declares registers: a store makes the type's table in it, and a store that can't refuses the declaration. Throughout actuality, `onEvent(event)` is called for each lifecycle event, log, or artifact. Monitors use this to observe and record actuality.
 
 For example, when `click "Sign In"` executes:
