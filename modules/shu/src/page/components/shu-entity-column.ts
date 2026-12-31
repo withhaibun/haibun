@@ -732,7 +732,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const level = this.vertex === null ? undefined : recordAccessTpl(persistedAs, this.vertex);
 		const [record, readAt] = [this.#address, this.vertex === null ? undefined : recordLevel(this.vertex)];
 		const readers = record === undefined || readAt === undefined ? undefined : readersLinkTpl(record, readAt);
-		const template = html`${level === undefined ? titled : html`<div class="entity-title-row">${titled}${level}${readers}</div>`}${
+		const template = html`${level === undefined ? titled : html`<div class="entity-title-row">${titled}${level}</div>`}${readers === undefined ? nothing : html`<div>${readers}</div>`}${
 			lines.length === 0 ? nothing : html`<dl class="entity-heading" data-concern=${SHU_CONCERNS["entity-heading"]}>${lines}</dl>`
 		}`;
 		return { template, fields: [...titles, ...keyed, ...published] };
