@@ -49,6 +49,7 @@ import { resolvedOverTpl } from "./resolved-over.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { describedTpl } from "./shu-markdown.js";
 import { domainRef, factIdRef, recordRef, requestRef, sourceRef, stepRef, termRef, typeRef } from "./shu-ref.js";
+import { PHRASE } from "../../domains/guide.js";
 import { statementTpl } from "./statement.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { STATED_ENTRY_CSS, statedEntryTpl } from "./stated-entry.js";
@@ -56,7 +57,7 @@ import { disclosure, GRAPH_CONTENT_H, SHU_ACCENT_CONTROL_CSS, SHU_GRAPH_AMONG_TE
 
 /** The parts of an entry's column in their order, each with its heading, and what the column states where an entry has nothing to state in one. */
 export const ENTRY_PART = {
-	verdict: { heading: "Verdict", none: "" },
+	verdict: { heading: PHRASE.verdict.said, none: "" },
 	states: { heading: "What it states", none: "It states nothing beyond its name." },
 	relations: { heading: "What it relates to", none: "It relates to nothing the page may read." },
 	reach: { heading: "How to reach it", none: NO_PATH_SAID },

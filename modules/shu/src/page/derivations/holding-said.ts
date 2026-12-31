@@ -4,8 +4,10 @@ import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { HOLDING } from "@haibun/core/lib/domains/holding.js";
 import type { THeldCategory, THoldings } from "@haibun/core/lib/domains/holdings.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { AccessQuery } from "@haibun/core/lib/domains/access-levels.js";
 import { HOLDING_SAID } from "../../domains/elements.js";
-import { levelsChosen } from "./access.js";
+import { PHRASE } from "../../domains/guide.js";
+import type { TIdentity } from "./identity.js";
 
 /** The counts of a caller's holdings that a summary states. */
 export type THoldingCounts = Pick<THoldings, "categories">;
@@ -39,12 +41,20 @@ export const countSaid = ({ total, saturated }: { total: number; saturated: bool
 /** Returns the counts of what the page holds, each category with its name. */
 export const holdingsSaid = ({ categories }: THoldingCounts): string => categories.map((held) => `${countSaid(held)} ${HOLDING_SAID[held.category].counted}`).join(", ");
 
-/** Returns the access indicator's title: the records the page shows, what the page holds where that was read, what awaits a decision, and what the panel is for. */
-export function accessSaid(level: AccessQueryLevel, held: THoldingCounts | undefined, awaiting: number): string {
+/** What the access indicator's title ends with: what a press opens. */
+export const ACCESS_OPENS_SAID = "Press to see who you are here, what you can do, and how to get more access.";
+
+/** Returns the access indicator's label: who the page is taken for, and the level its records are filtered by where the reader chose one. */
+export const accessLabel = (identity: TIdentity | undefined, level: AccessQueryLevel): string =>
+	[...(identity === undefined ? [] : [PHRASE[identity.kind].said]), ...(level === AccessQuery.all && identity !== undefined ? [] : [level])].join(" · ");
+
+/** Returns the access indicator's title: who the page is taken for, the records it shows, what it holds where that was read, what awaits a decision, and what a press opens. */
+export function accessSaid(identity: TIdentity | undefined, level: AccessQueryLevel, held: THoldingCounts | undefined, awaiting: number): string {
 	return [
-		`Shows the records stored at ${levelsChosen(level)}.`,
-		...(held === undefined ? [] : [`This page holds ${holdingsSaid(held)}.`]),
-		...(awaiting > 0 ? [`${awaiting} awaiting your decision.`] : []),
-		"Opens what this page holds, the choice of the level, and what steps lead to from here.",
+		...(identity === undefined ? [] : [`${PHRASE[identity.kind].said}.`]),
+		level === AccessQuery.all ? "Showing every record you can read." : `Showing only records at the access level ${level}.`,
+		...(held === undefined ? [] : [`You have ${holdingsSaid(held)}.`]),
+		...(awaiting > 0 ? [`${awaiting} waiting for your decision.`] : []),
+		ACCESS_OPENS_SAID,
 	].join(" ");
 }

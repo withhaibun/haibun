@@ -7,13 +7,13 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { arriveAt, clearStoredFields, mounted, nextTask, refusalsIn, pageLacksStep, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { declareRegistry, declareSpec, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import { heldOf, HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
-import { AUTHORITY_SAID, FORWARD_SAID, HOLDINGS_READ, NO_DELEGATION, NOTHING_HELD, ShuPermissions } from "./shu-permissions.js";
+import { AUTHORITY_SAID, FORWARD_SAID, HOLDINGS_READ, NOTHING_HELD, ShuPermissions } from "./shu-permissions.js";
 import type { THoldingCounts } from "../derivations/holding-said.js";
 import type { TAuthority } from "../controllers/authority-controller.js";
 import { pageAuthorityFails, pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_ALLOWED_ACTIONS, DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
-import { HOLDING, HOLDINGS_IN_ORDER } from "@haibun/core/lib/domains/holding.js";
+import { HOLDINGS_IN_ORDER } from "@haibun/core/lib/domains/holding.js";
 import type { THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
@@ -24,6 +24,8 @@ import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-con
 import { levelsChosen } from "../derivations/access.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { HOLDING_SAID, RPC_METHOD, SHU_TAG } from "../../domains/elements.js";
+import { MORE_ACCESS_SAID, PHRASE } from "../../domains/guide.js";
+import type { TIdentity } from "../derivations/identity.js";
 import { hashWithColumns, statedBy } from "../derivations/address.js";
 import { columnEntryOf } from "../derivations/pane-kinds.js";
 import { CHAINING } from "../domains/route.js";
@@ -79,7 +81,9 @@ async function panel(authority = held, shown: THoldings | null = HOLDINGS, reads
 describe("what a reader may do here", () => {
 	it("groups what this page holds by the categories a proof starts from, all six in one order, each with its count", async () => {
 		const el = await panel();
-		expect(headsOf(el)).toEqual(HOLDINGS_IN_ORDER.map((category) => `${HOLDING_SAID[category].label} (${{ identity: 25, authority: 2, unsettled: 1 }[category as string] ?? 0})`));
+		expect(headsOf(el)).toEqual(
+			HOLDINGS_IN_ORDER.map((category) => `${PHRASE[HOLDING_SAID[category].phrase].said} (${{ identity: 25, authority: 2, unsettled: 1 }[category as string] ?? 0})`),
+		);
 		expect(
 			groupsOf(el).map(({ open }) => open),
 			"closed, so the panel opens the size of a panel",
@@ -100,7 +104,7 @@ describe("what a reader may do here", () => {
 		arriveAt(hashWithColumns([columnEntryOf({ paneType: "entity", persistedAs: NOTE_LABEL, id: "urn:uuid:open-here" })]));
 		const reads: unknown[] = [];
 		const el = await panel(held, HOLDINGS, reads);
-		const openWork = groupsOf(el).find((group) => group.querySelector("summary")?.textContent.includes(HOLDING_SAID[HOLDING.workspace].label));
+		const openWork = groupsOf(el).find((group) => group.querySelector("summary")?.textContent.includes(PHRASE.openWork.said));
 		expect(openWork?.querySelector("summary")?.textContent).toContain("(1)");
 		expect(Array.from(openWork?.querySelectorAll(`${SHU_TAG.REF}[kind="entity"]`) ?? []).map((ref) => ref.getAttribute("text"))).toEqual(["Note open-here"]);
 		expect(JSON.stringify(reads), "what a page has open is the page's own").not.toContain("open-here");
@@ -125,7 +129,7 @@ describe("what a reader may do here", () => {
 
 	it("states the actions the page holds and the refusal where it may not read what is held", async () => {
 		const el = await panel(held, null);
-		expect(headsOf(el)).toEqual([`${HOLDING_SAID.authority.label} (2)`]);
+		expect(headsOf(el)).toEqual([`${PHRASE.permission.said} (2)`]);
 		expect(refTexts(el, "action")).toEqual(["Instance:read", "note.grant"]);
 		expect(refusalsIn(el), "with the action it lacks").toHaveLength(1);
 	});
@@ -166,7 +170,7 @@ describe("what a reader may do here", () => {
 		const el = await panel();
 		const choice = el.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["read-level"]));
 		if (choice === null || choice === undefined) throw new Error("the panel offers no choice of the level");
-		expect(choice.labels[0]?.textContent.trim()).toBe("Records stored at");
+		expect(choice.labels[0]?.textContent.trim()).toBe("Show");
 		expect([...choice.options].map((option) => option.text)).toEqual(AccessQueryLevelSchema.options.map(levelsChosen));
 		expect(choice.value).toBe(Access.public);
 		choice.value = Access.opened;
@@ -192,10 +196,41 @@ describe("what a reader may do here", () => {
 		await vi.waitFor(() => expect(refusalsIn(el)).toMatchObject([{ error: expect.stringContaining("graphQuery: step not registered") }]));
 	});
 
-	it("states plainly when this page's key doesn't hold a delegation", async () => {
-		const el = await panel({ controller: PAGE, holds: [], grantedBy: {} }, holdingsShown({}));
-		expect(el.shadowRoot?.textContent).toContain(NO_DELEGATION);
-		expect(refTexts(el, REF_DENOTES.type), "and leads to the principals, who delegate").toContain(PRINCIPAL_LABEL);
+	/** The panel of a page taken for `identity`, and the section that leads it. */
+	const identityIn = async (identity: TIdentity) => {
+		const el = await panel({ ...held, identity });
+		const section = el.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS.identity));
+		if (section === null || section === undefined) throw new Error("the panel doesn't state who the page is taken for");
+		return { el, section };
+	};
+	const VISITOR: TIdentity = { kind: "visitor", reads: [Access.public], unread: [Access.private, Access.opened], everyStep: false };
+
+	it("leads with who the page is taken for, what that allows, and the ways to get more access", async () => {
+		const { el, section } = await identityIn(VISITOR);
+		const allowed = [...section.querySelectorAll("dl > *")].map((said) => said.textContent.trim());
+		expect(section.compareDocumentPosition(el.shadowRoot?.querySelector(SHU_TAG.PAGE_KEY) as Node) & Node.DOCUMENT_POSITION_FOLLOWING, "before all else").toBeTruthy();
+		expect(section.querySelector("h2")?.textContent.trim()).toBe(PHRASE.visitor.said);
+		expect(allowed).toEqual(["You can read", "public records", "Hidden from you", "private, opened records", "You can run", "the steps that your permissions below allow"]);
+		const ways = section.querySelector("details");
+		expect([ways?.open, ways?.querySelector("summary")?.textContent.trim()]).toEqual([true, MORE_ACCESS_SAID]);
+		expect(ways?.textContent).toContain(PHRASE.askForAccess.said);
+	});
+
+	it("names the person whose passkey proved it, as a way to their record, and offers them no other sign-in", async () => {
+		const { section } = await identityIn({ ...VISITOR, kind: "person", person: "did:site:0:ada" });
+		expect(section.querySelector("h2")?.textContent.trim()).toBe(PHRASE.person.said);
+		expect(section.querySelector(SHU_TAG.REF)?.getAttribute("text")).toBe("did:site:0:ada");
+		expect(section.querySelector("details")?.open).toBe(false);
+		expect(section.querySelector("details")?.textContent).not.toContain(PHRASE.signIn.said);
+	});
+
+	it.each<[string, Partial<TIdentity>]>([
+		["an instance that checks nobody", { kind: "unchecked" }],
+		["a page that may do everything", { kind: "browserKey", unread: [], everyStep: true }],
+	])("offers no way to more access on %s", async (_what, stated) => {
+		const { el, section } = await identityIn({ ...VISITOR, ...stated });
+		expect(section.querySelector("details")).toBeNull();
+		expect(el.shadowRoot?.querySelector(SHU_TAG.PAGE_KEY) === null, "a key is shown where the instance checks it").toBe(stated.kind === "unchecked");
 	});
 
 	it("links to the authority scene when the catalog offers it, so a reader sees how permissions are granted and accessed", async () => {

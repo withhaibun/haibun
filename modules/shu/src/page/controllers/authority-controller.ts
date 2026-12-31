@@ -9,8 +9,9 @@ import { deploymentAllowedWithoutDelegation, deploymentVerifiesDelegations } fro
 import { declaredStep, getAvailableSteps, onStepsHeld, StepsChangedController } from "./registry-controller.js";
 import { DELEGATIONS_READ_METHOD, DelegationsSchema } from "@haibun/core/lib/domains/authority-types.js";
 import { lackedOf } from "../domains/page-calls.js";
+import { identityOf, type TIdentity } from "../derivations/identity.js";
 import { reads } from "../domains/links.js";
-import { pageAuthorityPort } from "../root.js";
+import { pageAuthorityPort, pageClock } from "../root.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageAuthority } from "../authority/pipelines/page-authority.js";
 
@@ -58,8 +59,14 @@ export const pageProvesDelegation = (): boolean => pageAuthorityPort().provesDel
 
 const pageAuthorityReady = () => pageAuthorityPort().ready();
 
-/** What the page may do here: the key it signs as, the actions it holds, and the delegation that granted each action it was delegated. */
-export type TAuthority = { controller?: string; holds: TAction[]; grantedBy: Record<string, TIndividualAddress> };
+/** Returns who the instance takes this page for now, or undefined where the page hasn't read what it holds, as a page that carries a record of actuality doesn't. */
+export function identityNow(): TIdentity | undefined {
+	const authority = pageAuthorityPort().held();
+	return authority === undefined ? undefined : identityOf(authority, deploymentVerifiesDelegations(), pageClock().now());
+}
+
+/** What the page may do here: who it is taken for, the key it signs as, the actions it holds, and the delegation that granted each action it was delegated. */
+export type TAuthority = { identity?: TIdentity; controller?: string; holds: TAction[]; grantedBy: Record<string, TIndividualAddress> };
 
 /** The delegations of each authority the page held, derived once for each, since each action a view shows reads them. */
 const heldDelegations = new WeakMap<TPageAuthority, Record<string, TIndividualAddress>>();
@@ -113,7 +120,7 @@ export class AuthorityController {
 	async read(): Promise<TAuthority> {
 		await getAvailableSteps();
 		const authority = await pageAuthorityReady();
-		return { controller: authority?.controller, holds: pageHolds(), grantedBy: delegationsOf(authority) };
+		return { identity: identityNow(), controller: authority?.controller, holds: pageHolds(), grantedBy: delegationsOf(authority) };
 	}
 
 	/** Returns what holds here, or the refusal of its read. */

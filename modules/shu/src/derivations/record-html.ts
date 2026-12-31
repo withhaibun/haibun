@@ -12,7 +12,8 @@ import { RECORD_PREFIX, type TRecordNamespace } from "@haibun/core/lib/domains/r
 import { contentAddressOf, hasRecordAddress, readIdOf, recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import { PAIR_READS_SAID, PAIR_SAID, SERVED_RECORD_ID } from "../domains/elements.js";
+import { PHRASE } from "../domains/guide.js";
+import { PAIR_READS_SAID, SERVED_RECORD_ID } from "../domains/elements.js";
 
 /** The namespace of the records beside a record, relative to its address, `/records/<type>/<id>`. */
 const BESIDE: TRecordNamespace = { prefix: RECORD_PREFIX, namespace: "../" };
@@ -61,4 +62,4 @@ export function recordHtml({ label, id }: TRecordName, { vertex, edges }: Pick<T
 /** Returns the statement of an address no record is served at to its reader, with a link to the page that pairs the reader's browser where
  *  the deployment names one. */
 export const noRecordHtml = (said: string, pairing: string | undefined): string =>
-	`<p>${esc(said)}${pairing === undefined ? "" : ` ${link(pairing, PAIR_SAID)} ${PAIR_READS_SAID}`}</p>`;
+	`<p>${esc(said)}${pairing === undefined ? "" : ` ${link(pairing, PHRASE.signIn.said)} ${PAIR_READS_SAID}`}</p>`;

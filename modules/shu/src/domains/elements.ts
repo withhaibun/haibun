@@ -5,6 +5,7 @@ import { CRITERION_CLASS, type TCriterionFacet } from "@haibun/core/lib/domains/
 import type { HOLDINGS_IN_ORDER } from "@haibun/core/lib/domains/holding.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
+import { PHRASE, type TPhraseKey } from "./guide.js";
 
 /** The author of a chat message: the reader's question or the model's reply. */
 export const ChatRoleSchema = z.enum(["user", "llm"]);
@@ -23,27 +24,27 @@ export const DECLARATION_SAID = "declaration";
 /** The label of each section of the Unification view: the whole feature, then each facet of its criteria, then the goals of the logic program, then those of its forward direction. */
 export const UNIFICATION_SECTION: Record<TCriterionFacet | "whole-feature" | "goal" | "ready" | "reachable" | "lacking", string> = {
 	"whole-feature": "Whole feature",
-	[CRITERION_CLASS.requirement]: "Requirements",
+	[CRITERION_CLASS.requirement]: PHRASE.requirement.said,
 	[TEST_CASE_KIND.waypoint]: "Waypoints",
 	[TEST_CASE_KIND.watchedStatement]: "Watched statements",
 	[TEST_CASE_KIND.feature]: "Features",
 	[TEST_CASE_KIND.claim]: "Claims",
 	[TEST_CASE_KIND.quorum]: "Quorums",
 	[TEST_CASE_KIND.check]: "Checks",
-	goal: "Goals",
-	ready: "Ready to call",
-	reachable: "Reachable",
-	lacking: "One action away",
+	goal: PHRASE.goal.said,
+	ready: PHRASE.ready.said,
+	reachable: PHRASE.reachable.said,
+	lacking: PHRASE.lacking.said,
 };
 
-/** The name of each category of what a page holds, and what a count of it states, as in "3 credentials". */
-export const HOLDING_SAID: Record<(typeof HOLDINGS_IN_ORDER)[number], { readonly label: string; readonly counted: string }> = {
-	identity: { label: "Identities and memberships", counted: "identities" },
-	authority: { label: "Actions and capabilities", counted: "actions and capabilities" },
-	credential: { label: "Credentials", counted: "credentials" },
-	fact: { label: "Facts and declarations", counted: "facts" },
-	workspace: { label: "Open work and decisions", counted: "open items" },
-	unsettled: { label: "Stale or unsettled", counted: "unsettled" },
+/** The phrase that names each category of what a page holds, and what a count of it states, as in "3 credentials". */
+export const HOLDING_SAID: Record<(typeof HOLDINGS_IN_ORDER)[number], { readonly phrase: TPhraseKey; readonly counted: string }> = {
+	identity: { phrase: "identities", counted: "identities" },
+	authority: { phrase: "permission", counted: "permissions" },
+	credential: { phrase: "credentials", counted: "credentials" },
+	fact: { phrase: "records", counted: "records" },
+	workspace: { phrase: "openWork", counted: "open items" },
+	unsettled: { phrase: "needsChecking", counted: "to check" },
 };
 
 export const CLIENT_CACHE_SECTION = {
@@ -105,7 +106,7 @@ export const SHU_VIEW_TITLE = {
 	monitor: "Monitor",
 	document: "Document",
 	clientCache: "Client cache",
-	permissions: "Permissions",
+	permissions: PHRASE.permission.said,
 	views: "Views",
 	authoring: "Authoring",
 } as const;
@@ -285,8 +286,7 @@ export const HYDRATION_ID = "shu-hydration";
 /** The element that holds a record or a source as plain HTML in the page its address serves, until the page shows it itself. */
 export const SERVED_RECORD_ID = "shu-served-record";
 
-/** What the link to the page that pairs a browser's key says, and what follows it where a record wasn't read. */
-export const PAIR_SAID = "Pair this browser";
+/** What follows the link to the page that pairs a browser's key, where a record wasn't read. */
 export const PAIR_READS_SAID = "to read the records you were given access to.";
 
 /** The element a report holds each shared document in, keyed by its address, so a page opened from the file reads a term's

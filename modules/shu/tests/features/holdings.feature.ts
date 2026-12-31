@@ -8,10 +8,11 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { HOLDINGS_IN_ORDER } from "@haibun/core/lib/domains/holding.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
-import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { HOLDING_SAID, SHU_ATTR, UNIFICATION_SECTION } from "@haibun/shu/domains/elements.js";
-import { levelsChosen } from "@haibun/shu/page/derivations/access.js";
+import { PHRASE } from "@haibun/shu/domains/guide.js";
+import { ACCESS_OPENS_SAID, accessSaid } from "@haibun/shu/page/derivations/holding-said.js";
 import { routeHash } from "@haibun/shu/page/derivations/address.js";
 import { READY } from "@haibun/shu/page/derivations/forward-sections.js";
 import { FORWARD, GOALS } from "@haibun/shu/page/derivations/unification-entries.js";
@@ -25,9 +26,9 @@ const { feature, scenario } = withAction(new Haibun());
 
 /** The application's address, whose search reads the step records at every level. */
 const APP = `${configuredServiceHost()}/spa${routeHash({ label: SEQ_PATH_LABEL, access: AccessQuery.all })}`;
-/** The title of the access indicator at `level`: what the page shows, a count of each category of what it holds, and what a press opens. */
-const titleAt = (level: string): string =>
-	`Shows the records stored at ${levelsChosen(level)}. This page holds *${HOLDINGS_IN_ORDER.map((category) => HOLDING_SAID[category].counted).join("*")}*Opens what this page holds*`;
+/** The title of the access indicator at `level`: the records shown, a count of each category of what the page holds, and what a press opens. */
+const titleAt = (level: AccessQueryLevel): string =>
+	`*${accessSaid(undefined, level, undefined, 0).replace(ACCESS_OPENS_SAID, "")}You have *${HOLDINGS_IN_ORDER.map((category) => HOLDING_SAID[category].counted).join("*")}*${ACCESS_OPENS_SAID}`;
 /** Waits until the view reasons in `direction`, by the choice it draws and by the page's address. */
 const reasons = (direction: string): string[] => [
 	stateIs(T["unification-direction"](direction), SHU_ATTR.ARIA_PRESSED, "true"),
@@ -42,7 +43,7 @@ const listsForward = (): string[] => [
 /** Opens the panel of the access indicator, and waits until it draws each category of what the page holds. */
 const opensHeld = (): TKirejiStep[] => [
 	click({ target: T["access-indicator"] }),
-	...HOLDINGS_IN_ORDER.map((category) => holdsText(T["permissions-holding"](category), HOLDING_SAID[category].label)),
+	...HOLDINGS_IN_ORDER.map((category) => holdsText(T["permissions-holding"](category), PHRASE[HOLDING_SAID[category].phrase].said)),
 ];
 
 export const features: TKirejiExport = {
@@ -55,15 +56,15 @@ export const features: TKirejiExport = {
 		'webserver is listening for "holdings-test"',
 
 		scenario({ scenario: "The access indicator states what the page holds, in six categories, and what it opens" }),
-		"The indicator shows the level alone, so its title states the rest: the level in words, the count of each category and what a press does. The page reads what it holds as a reader first points at the indicator, since most readers never do.",
+		"The indicator says who the page is taken for, and its title states the rest: the records shown, the count of each category and what a press opens. The page reads what it holds as a reader first points at the indicator, since most readers never do.",
 		gotoPage({ name: quotedTerm(APP) }),
 		pageFollowsActuality(),
 		hoverOver({ target: T["access-indicator"] }),
 		attributeMatches(T["access-indicator"], "title", titleAt(AccessQuery.all)),
 		...opensHeld(),
-		"What a reader may do next is the way out of the panel, so its link shows without a scroll where a phone gives the panel the least height, above the lists that scroll.",
+		"Who the reader is here comes first, so it shows without a scroll where a phone gives the panel the least height. The guide explains each phrase of the panel, and an instance serves it to a reader who has no access yet.",
 		resizeWindow(CAPTURE_VIEWPORTS.mobile),
-		inState(T["permissions-forward"], "inView", true),
+		inState(T.identity, "inView", true),
 		resizeWindow(DEFAULT_VIEWPORT),
 		...capturedWith(opensHeld()),
 

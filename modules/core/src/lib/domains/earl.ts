@@ -91,16 +91,16 @@ export const INSTANCE_ASSERTORS: ReadonlySet<string> = new Set([HAIBUN_URN.actua
 
 /** What the test cases of each kind are, in EARL's terms, as a view's section of them states it in one line. */
 export const TEST_CASE_KIND_HOLDS: Record<TTestCaseKind, string> = {
-	[TEST_CASE_KIND.waypoint]: "A waypoint, a test case judged by its proof's latest verdict.",
-	[TEST_CASE_KIND.watchedStatement]: "A statement a subscriber watches, a test case judged by its latest evaluation.",
-	[TEST_CASE_KIND.feature]: "A feature of a suite's config, a test case judged by its latest run.",
-	[TEST_CASE_KIND.claim]: "The claim a record states, a test case the reasoner judges.",
-	[TEST_CASE_KIND.quorum]: "A record's quorum, a test case judged by the attestations it holds.",
-	[TEST_CASE_KIND.check]: "A check an assertor names by its own id, such as an accessibility rule.",
+	[TEST_CASE_KIND.waypoint]: "Named results that steps can bring about. Each is judged by the last time its steps ran.",
+	[TEST_CASE_KIND.watchedStatement]: "Statements that someone is watching. Each is checked again when a record it depends on changes.",
+	[TEST_CASE_KIND.feature]: "Automated tests, written as features. Each is judged by its last run.",
+	[TEST_CASE_KIND.claim]: "Statements made by records. Each is judged from the facts this instance has.",
+	[TEST_CASE_KIND.quorum]: "Decisions that need several approvals. Each is met once enough of them have been given.",
+	[TEST_CASE_KIND.check]: "Checks reported by a tool or a person, such as an accessibility rule.",
 };
 
 /** What a requirement is, in EARL's terms, as a view's section of requirements states it in one line. */
-export const TEST_REQUIREMENT_HOLDS = "A requirement, an earl:TestRequirement, proved where each test it conforms to and each requirement that is part of it is proved.";
+export const TEST_REQUIREMENT_HOLDS = "What must be true. A requirement is proved once all of its tests and all of its parts are proved.";
 
 /** Whether `address` is an EARL TestCase's, whose assertions state its own verdict. */
 export const isTestCase = ({ persistedAs }: Pick<TIndividualAddress, "persistedAs">): boolean => persistedAs === EARL_LABEL.testCase;

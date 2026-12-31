@@ -11,6 +11,7 @@ import { stateBadgeTpl } from "./state-badge.js";
 import { BadgeDerivationSchema, stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { html, css, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
+import { PHRASE } from "../../domains/guide.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
 import { FORGET_CACHED, needsSite, OPEN_ADDRESS, READ_AGAIN_DO, readAgainOf, type TPageRefusal, type TPageRemedy, type TReadAgainRemedy } from "../domains/refusal.js";
 import { APPROVE_CALL_LABEL, OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
@@ -40,7 +41,7 @@ export const SHOW_ACCESS_LABEL = "Show this pane's access";
 /** What a reload reads again, as its control states it. */
 const RELOAD_SAID = { client: "Reload the page", actuality: "Read actuality again", authority: "Read the authority again" } as const;
 /** The label of the link that signs the person in at a site that refused the read. */
-export const SIGN_IN_LABEL = "Sign in";
+export const SIGN_IN_LABEL = PHRASE.signIn.said;
 /** The label of the control that deletes this device's cache of actuality, the remedy for a record the cache can't read. */
 export const FORGET_CACHED_LABEL = "Delete this device's cache of actuality";
 /** The label of a remedy that opens the form of the step `method`. */

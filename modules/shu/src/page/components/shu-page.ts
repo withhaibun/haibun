@@ -8,6 +8,8 @@
  * other through the document.
  */
 import { pairingTpl } from "./pairing-link.js";
+import { phraseTpl } from "./phrase.js";
+import { PHRASE } from "../../domains/guide.js";
 import { SHU_CONCERNS, pageConcern } from "../../domains/concern-targets.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { DOCK_FOOTPRINT, INDEX_LABEL, INDEX_PANE_KEY, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
@@ -385,11 +387,12 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		const opening = this.#opening();
 		if (opening.status === "keyed")
 			return html`<div class="keyed-page" data-concern=${SHU_CONCERNS["page-started"]}>
-				<p>This page doesn't have access. Give the key below to the person who controls this instance. They delegate to the key, for example by naming it in the
-				instance's configuration.</p>
-				${pairingTpl(", such as with a passkey.")}
+				<h1>${phraseTpl("visitor")}</h1>
+				<p>${PHRASE.visitor.means} Here, that is nothing. There are two ways to get access:</p>
+				${pairingTpl(" with your passkey, if it has access here.")}
+				<p>${phraseTpl("askForAccess")}: ${PHRASE.askForAccess.means}</p>
 				<shu-page-key controller=${opening.controller}></shu-page-key>
-				<p>This browser keeps the key for ${pageOrigin()}.</p>
+				<p>The key is for this browser at ${pageOrigin()}. Another browser or another address of this instance has a different one.</p>
 				<button type="button" data-concern=${REFUSAL_REMEDY.concern} @click=${() => reloadFor("client")}>Reload the page</button>
 			</div>`;
 		if (opening.status === "failed")

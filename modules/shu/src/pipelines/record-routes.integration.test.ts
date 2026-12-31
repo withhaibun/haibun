@@ -39,7 +39,8 @@ import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/
 import { columnEntryOf, paneHref } from "../page/derivations/pane-kinds.js";
 import { hashWithColumns } from "../page/derivations/address.js";
 import { HydrationSchema } from "../domains/hydration.js";
-import { HYDRATION_ID, PAIR_SAID, SERVED_RECORD_ID } from "../domains/elements.js";
+import { PHRASE } from "../domains/guide.js";
+import { HYDRATION_ID, SERVED_RECORD_ID } from "../domains/elements.js";
 import { SERVED_REL } from "../derivations/link-header.js";
 import { FILE_SAID } from "../derivations/record-html.js";
 import GraphSourceStepper from "../graph-source-stepper.js";
@@ -220,7 +221,7 @@ describe("a record and a source at their addresses", () => {
 		const pairing = `${served.origin}${pairingAddress("/pair")}`;
 		expect(refused).toEqual({ error: NO_RECORD_SAID, verdict: VERDICT.refuted, remedy: { do: "sign-in", at: pairing } });
 		const page = await pageAt(address(PRIVATE));
-		expect(page.body.textContent).toContain(PAIR_SAID);
+		expect(page.body.textContent).toContain(PHRASE.signIn.said);
 		expect(linksFrom(address(PRIVATE), page), "the page links the pairing page from below the records' path").toEqual([pairing]);
 
 		const signed = await readSigned(address(PRIVATE), as(MEDIA_TYPE.jsonld));

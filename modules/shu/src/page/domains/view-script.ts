@@ -54,7 +54,13 @@ export function resolvePageAsset(ref: string): string {
  *  assets at its origin, and a reverse proxy's prefix where the page is addressed under it. Every page a site serves loads the one bundle, so
  *  the prefix is the same at each address a page is served at. Throws where the bundle's address isn't one a site serves it at. */
 export function servedUnder(): string {
+	const under = servedAt();
+	if (under === undefined) throw new Error(notServedBundleRefusal(pageBundleUrl === undefined ? undefined : new URL(pageBundleUrl).pathname));
+	return under;
+}
+
+/** Returns the prefix `servedUnder` returns, or undefined for a page that no site serves, such as a saved report. */
+export function servedAt(): string | undefined {
 	const at = pageBundleUrl === undefined ? undefined : new URL(pageBundleUrl).pathname;
-	if (at?.endsWith(PAGE_BUNDLE_JS) !== true) throw new Error(notServedBundleRefusal(at));
-	return at.slice(0, -PAGE_BUNDLE_JS.length);
+	return at?.endsWith(PAGE_BUNDLE_JS) === true ? at.slice(0, -PAGE_BUNDLE_JS.length) : undefined;
 }

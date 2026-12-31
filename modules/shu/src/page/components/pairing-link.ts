@@ -2,7 +2,8 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { pageConcern } from "../../domains/concern-targets.js";
-import { PAIR_READS_SAID, PAIR_SAID } from "../../domains/elements.js";
+import { PHRASE } from "../../domains/guide.js";
+import { PAIR_READS_SAID } from "../../domains/elements.js";
 import { pageProvesDelegation } from "../controllers/authority-controller.js";
 import { deploymentPairingPage } from "../controllers/hydration-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -12,7 +13,7 @@ import { linkTpl } from "./ref-navigation.js";
 /** Returns the pairing link, under the prefix that serves this page, followed by `after`, or nothing where the deployment names no such page. */
 export function pairingTpl(after: string): TemplateResult | typeof nothing {
 	const page = deploymentPairingPage();
-	return page === undefined ? nothing : html`<p>${linkTpl(`${servedUnder()}${page}`, PAIR_SAID, { concern: pageConcern("pairing-page"), linkClass: "" })}${after}</p>`;
+	return page === undefined ? nothing : html`<p>${linkTpl(`${servedUnder()}${page}`, PHRASE.signIn.said, { concern: pageConcern("pairing-page"), linkClass: "" })}${after}</p>`;
 }
 
 /** The causes a read of a record is refused for to a reader whose key was given no access to it. */

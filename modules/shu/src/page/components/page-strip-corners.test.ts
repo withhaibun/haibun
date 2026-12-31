@@ -11,6 +11,8 @@ import { html, render } from "lit";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { EmptyStateSchema, findTapTarget, ShuElement } from "./shu-element.js";
 import { selectWindow } from "../controllers/page-window-controller.js";
+import { PHRASE } from "../../domains/guide.js";
+import { Access, AccessQuery } from "@haibun/core/lib/domains/access-levels.js";
 import { RPC_METHOD, SHU_ATTR, SHU_EVENT, SHU_TAG, type TTapAction } from "../../domains/elements.js";
 import { PageStripCorners, CORNERS, timeOffsetDescription, timeOffsetLabel, timeOffsetName } from "./page-strip-corners.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
@@ -19,7 +21,7 @@ import { HOLDINGS_READ } from "./shu-permissions.js";
 import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { OfferedStep } from "../controllers/pane-access-controller.js";
 import { heldOf, HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
-import { holdingsSaid } from "../derivations/holding-said.js";
+import { ACCESS_OPENS_SAID, accessLabel, holdingsSaid } from "../derivations/holding-said.js";
 import { pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { activePane, pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
@@ -543,18 +545,26 @@ describe("the page strip's corners", () => {
 		}
 	});
 
-	it("shows the read level alone, and states the counts of what the page holds and what the panel is for in its title", () => {
+	it.each([
+		["visitor", AccessQuery.all, PHRASE.visitor.said],
+		["person", AccessQuery.all, PHRASE.person.said],
+		["browserKey", Access.public, `${PHRASE.browserKey.said} · ${Access.public}`],
+	] as const)("labels the access indicator of a %s at the level %s by who the page is taken for, with a level that filters", (kind, level, label) => {
+		expect(accessLabel({ kind, reads: [], unread: [], everyStep: false }, level)).toBe(label);
+	});
+
+	it("shows the level until the page's authority is read, and states the counts of what the page holds and what the panel is for in its title", () => {
 		const page = aCornersPage();
 		const access = () => control(page.host, SHU_TARGETS["access-indicator"]);
 		renderControls(page);
-		expect(access().title, "a page that didn't read what it holds states no count").not.toContain("This page holds");
+		expect(access().title, "a page that didn't read what it holds states no count").not.toContain("You have");
 		const held = holdingsShown({ identity: [heldOf("principal-individual", "Principal", ["did:example:a"], 7)] });
 		page.host.dispatchEvent(new CustomEvent(HOLDINGS_READ, { detail: held }));
 		renderControls(page);
 		expect(access().textContent.trim()).toBe("all");
-		expect(access().title).toContain(`This page holds ${holdingsSaid(held)}.`);
-		expect(holdingsSaid(held)).toBe("7 identities, 0 actions and capabilities, 0 credentials, 0 facts, 0 open items, 0 unsettled");
-		expect(access().title).toContain("Opens what this page holds, the choice of the level, and what steps lead to from here.");
+		expect(access().title).toContain(`You have ${holdingsSaid(held)}.`);
+		expect(holdingsSaid(held)).toBe("7 identities, 0 permissions, 0 credentials, 0 records, 0 open items, 0 to check");
+		expect(access().title).toContain(ACCESS_OPENS_SAID);
 	});
 
 	it.each([
@@ -574,11 +584,11 @@ describe("the page strip's corners", () => {
 			renderControls(page);
 			return control(page.host, SHU_TARGETS["access-indicator"]);
 		};
-		expect(access().title).not.toContain("This page holds");
+		expect(access().title).not.toContain("You have");
 		await nextTask();
 		expect(calls, "a page that nobody asks makes no read of what it holds").toEqual([]);
 		access().dispatchEvent(new Event(reaches, { bubbles: true }));
-		await vi.waitFor(() => expect(access().title).toContain(`This page holds ${holdingsSaid(held)}.`));
+		await vi.waitFor(() => expect(access().title).toContain(`You have ${holdingsSaid(held)}.`));
 		access().dispatchEvent(new Event(leaves));
 		access().dispatchEvent(new Event(reaches, { bubbles: true }));
 		await nextTask();

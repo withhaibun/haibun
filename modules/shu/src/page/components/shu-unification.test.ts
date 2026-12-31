@@ -16,7 +16,9 @@ import type { TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-st
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { PHRASE } from "../../domains/guide.js";
+import { RPC_METHOD, SHU_EVENT, SHU_TAG, UNIFICATION_SECTION } from "../../domains/elements.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 import { declareFakeGraphPresenter } from "../../graph-presenter.test-fake.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
@@ -26,7 +28,8 @@ import { dispatchMarkers, offeredSteps, unknownGoal, type TOffered } from "../..
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { hashWithColumns } from "../derivations/address.js";
 import { FORWARD } from "../derivations/unification-entries.js";
-import { READY } from "../derivations/forward-sections.js";
+import { MEANING_SAID } from "./phrase.js";
+import { lackingSaid, READY, reachableSaid } from "../derivations/forward-sections.js";
 import { graphRoute } from "../derivations/graph-shown.js";
 import { entryHref } from "../derivations/node-links.js";
 import { CHAINING, CHAINING_PARAM } from "../domains/route.js";
@@ -117,6 +120,9 @@ const press = async (panel: ShuUnification, details: HTMLDetailsElement | null |
 	await panel.updateComplete;
 };
 
+/** The names of the fixture's domains, which declare no label, so a sentence names each by its key. */
+const asNamed = (domain: string): string => domain;
+
 describe("shu-unification", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
@@ -128,21 +134,23 @@ describe("shu-unification", () => {
 	});
 	afterEach(() => handle.teardown());
 
-	it("heads each section with the ontology its entries hold under, their count and the tally of their verdicts, and states in a line what they are", async () => {
+	it("heads each section with its name, the count of its entries and the tally of their verdicts, and states beneath it what they are and the ontology they hold under", async () => {
 		const panel = await offeredPanel(
 			{ requirementClasses: [REQUIREMENT_TYPE, "Row"], goals: [unknownGoal("g")], waypoints: [waypoint("report")] },
 			{ requirements: [requirement("mix")], tests: [] },
 		);
-		expect(headOf(sectionOf(panel, CRITERION_CLASS.requirement))).toBe(`Requirements Action, Row ⊑ ${EARL_TEST_REQUIREMENT} (1): 1 unknown`);
-		expect(headOf(sectionOf(panel, TEST_CASE_KIND.waypoint))).toBe(`Waypoints ∈ ${EARL_TEST_CASE} (1): 1 proved`);
-		expect(headOf(sectionOf(panel, "goal")), "a goal isn't a test case").toBe("Goals ?- domain, Body ⊢ Goal (1): 1 unknown");
-		const types = [...(sectionOf(panel, CRITERION_CLASS.requirement)?.querySelectorAll(`summary ${SHU_TAG.REF}`) ?? [])].map((ref) =>
+		expect(headOf(sectionOf(panel, CRITERION_CLASS.requirement))).toBe(`${PHRASE.requirement.said} (1): 1 unknown`);
+		expect(headOf(sectionOf(panel, TEST_CASE_KIND.waypoint))).toBe(`${UNIFICATION_SECTION[TEST_CASE_KIND.waypoint]} (1): 1 proved`);
+		expect(headOf(sectionOf(panel, "goal")), "a goal isn't a test case").toBe(`${PHRASE.goal.said} (1): 1 unknown`);
+		const notations = [...(panel.shadowRoot?.querySelectorAll(".notation") ?? [])].map((line) => line.textContent.replace(/\s+/g, " ").trim());
+		expect(notations).toEqual([`Action, Row ⊑ ${EARL_TEST_REQUIREMENT}`, `∈ ${EARL_TEST_CASE}`, "?- domain, Body ⊢ Goal"]);
+		const types = [...(sectionOf(panel, CRITERION_CLASS.requirement)?.querySelectorAll(`.notation ${SHU_TAG.REF}`) ?? [])].map((ref) =>
 			JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 		);
 		expect(types, "each type links its view, which states its axioms").toEqual([{ domain: REQUIREMENT_TYPE }, { domain: "Row" }]);
 		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-term"](CRITERION_CLASS.requirement)))?.getAttribute("href")).toBe(EARL.TestRequirement);
-		const holds = [...(panel.shadowRoot?.querySelectorAll(".holds") ?? [])].map((line) => line.textContent);
-		expect(holds).toEqual([FACET_HOLDS.TestRequirement, FACET_HOLDS[TEST_CASE_KIND.waypoint], GOAL_HOLDS]);
+		const holds = [...(panel.shadowRoot?.querySelectorAll(".holds") ?? [])].map((line) => line.textContent.trim());
+		expect(holds).toEqual([FACET_HOLDS.TestRequirement, FACET_HOLDS[TEST_CASE_KIND.waypoint], GOAL_HOLDS].map((said) => `${said} ${MEANING_SAID}`));
 	});
 
 	it("opens a list of at most LIST_OPEN_AT entries, keeps a longer one closed, and opens it where the address opens the column of one of its entries", async () => {
@@ -164,7 +172,7 @@ describe("shu-unification", () => {
 		arriveAt(entryHref(recordCriterionAddress(watchedTestCase("q0"))));
 		await panel.updateComplete;
 		expect(sectionOf(panel, "goal")?.open).toBe(false);
-		expect(headOf(sectionOf(panel, "goal"))).toBe("Goals ?- domain, Body ⊢ Goal (2): 2 unknown");
+		expect(headOf(sectionOf(panel, "goal"))).toBe(`${PHRASE.goal.said} (2): 2 unknown`);
 	});
 
 	it("lists the entries of a group beneath the entry it stands under, once, and opens the group where the address opens one's column", async () => {
@@ -318,12 +326,12 @@ describe("shu-unification", () => {
 			expect(directionOf(panel, CHAINING.backward)?.getAttribute("aria-pressed")).toBe("true");
 			const entry = rowOf(panel, "near")?.querySelector("a");
 			directionOf(panel, CHAINING.forward)?.click();
-			await vi.waitFor(() => expect(headOf(sectionOf(panel, FORWARD.reachable))).toBe("Reachable held ⊢ domain, criterion (2): 2 unknown"));
-			expect(headOf(sectionOf(panel, FORWARD.lacking))).toBe("One action away held, action ⊢ domain, criterion (1): 1 unknown");
+			await vi.waitFor(() => expect(headOf(sectionOf(panel, FORWARD.reachable))).toBe(`${PHRASE.reachable.said} (2): 2 unknown`));
+			expect(headOf(sectionOf(panel, FORWARD.lacking))).toBe(`${PHRASE.lacking.said} (1): 1 unknown`);
 			expect([...(panel.shadowRoot?.querySelectorAll(".stated-entry a") ?? [])].map((link) => link.textContent.trim())).toEqual(["near", "far", "barred"]);
 			expect(rowOf(panel, "near")?.querySelector("a")?.getAttribute("href"), "a row opens the column it opens in the other direction").toBe(entry?.getAttribute("href"));
-			expect(rowOf(panel, "far")?.textContent).toContain("reachable in 2 steps: makenear, then makefar returns it from near");
-			expect(rowOf(panel, "barred")?.textContent).toContain("grant returns it from held, and requires Acts:grant");
+			expect(rowOf(panel, "far")?.textContent).toContain(reachableSaid(itemAt(REACHED.reachable.outcomes, 1), asNamed));
+			expect(rowOf(panel, "barred")?.textContent).toContain(lackingSaid(itemAt(REACHED.lacking.steps, 0), asNamed));
 			expect(sectionOf(panel, "goal"), "one direction shows at a time").toBeNull();
 			directionOf(panel, CHAINING.backward)?.click();
 			await vi.waitFor(() => expect(sectionOf(panel, "goal")).not.toBeNull());
@@ -335,12 +343,12 @@ describe("shu-unification", () => {
 			const taking = holdingsShown({}, { ready: ReadySchema.parse({ total: 3, saturated: false, steps: [made("near", "held"), supplied, { ...GRANT, from: [], lacks: [] }] }) });
 			arriveAt(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }));
 			const { panel } = await forwardPanel(taking);
-			await vi.waitFor(() => expect(headOf(sectionOf(panel, READY))).toBe("Ready to call held ⊢ step (3)"));
+			await vi.waitFor(() => expect(headOf(sectionOf(panel, READY))).toBe(`${PHRASE.ready.said} (3)`));
 			const steps = [...(sectionOf(panel, READY)?.querySelectorAll("li") ?? [])];
 			const said = (step: HTMLElement) => [step.querySelector("shu-ref")?.getAttribute("text"), step.querySelector(".takes")?.textContent.trim()];
 			expect(steps.map(said)).toEqual([
-				["Acts-makenear", "from held"],
-				["Acts-makeletter", "from held, once you supply address"],
+				["Acts-makenear", "uses held"],
+				["Acts-makeletter", "uses held; you enter address"],
 				["Acts-grant", undefined],
 			]);
 			expect(panel.shadowRoot?.textContent, "a page whose steps lead nowhere further says so beneath them").toContain(NOTHING_REACHED);
@@ -357,8 +365,8 @@ describe("shu-unification", () => {
 			const later = holdingsShown({}, { reachable: ReachableSchema.parse({ total: 2, saturated: false, outcomes: [reached("near", 1), reached("later", 2)] }) });
 			arriveAt(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }));
 			const { panel } = await forwardPanel(later);
-			await vi.waitFor(() => expect(headOf(sectionOf(panel, FORWARD.reachable))).toBe("Reachable held ⊢ domain, criterion (2): 2 unknown"));
-			expect(rowOf(panel, "later")?.textContent).toContain("reachable in 2 steps: makenear, then makelater returns it from near");
+			await vi.waitFor(() => expect(headOf(sectionOf(panel, FORWARD.reachable))).toBe(`${PHRASE.reachable.said} (2): 2 unknown`));
+			expect(rowOf(panel, "later")?.textContent).toContain(reachableSaid(itemAt(later.reachable.outcomes, 1), asNamed));
 			expect(rowOf(panel, "near"), "the goals both reads name are listed beside it").not.toBeNull();
 		});
 

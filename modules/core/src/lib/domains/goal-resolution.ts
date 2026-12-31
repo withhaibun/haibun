@@ -161,8 +161,7 @@ export type TWatchedStatement = z.infer<typeof WatchedStatementSchema>;
 
 /** What a goal is, as a view's section of goals states it in one line: a goal of the logic program, which the reasoner proves backward over
  *  the steps' producer rules (`goals.n3`), and isn't asserted, so it isn't a criterion. */
-export const GOAL_HOLDS =
-	"A goal of the logic program: the reasoner proves its domain backward over the rules each step's output states, from a fact it holds or through a plan of steps.";
+export const GOAL_HOLDS = "Kinds of record that steps can produce. A goal is proved once there is such a record. Open one to see the steps that would produce it.";
 
 /** The classes of a criterion: a requirement, whose verdict its parts state, and a test case, judged by its own latest verdict. */
 export const CRITERION_CLASS = { requirement: "TestRequirement", testCase: "TestCase" } as const;

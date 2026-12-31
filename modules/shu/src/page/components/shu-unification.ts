@@ -1,6 +1,6 @@
 /**
  * ShuUnification: the Unification view, which lists the entries of the unification, each requirement, test case and goal, in one section for each kind, each
- * section headed by the notation of what its entries are. Every entry is one row: the badge of its verdict, its name, which links to the entry's own column,
+ * section stating what its entries are, in words and in the notation of their logic. Every entry is one row: the badge of its verdict, its name, which links to the entry's own column,
  * and why it holds its verdict. The column states what the entry states and relates to, and how to reach it. An entry that stands in a group, as a
  * requirement in the one it is part of or a feature in the config that runs it, is listed beneath that group.
  *
@@ -17,13 +17,14 @@ import { css, html, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { PHRASE } from "../../domains/guide.js";
 import { UnificationViewSchema } from "../../domains/schemas.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { HoldingsController } from "../controllers/holdings-controller.js";
 import { HISTORY, navigate, route, routeCell } from "../controllers/route-controller.js";
 import { SignalController } from "../controllers/signal-controller.js";
 import { openPlan, UnificationController } from "../controllers/unification-controller.js";
-import { forwardSectionsOf, READY, readyStepsOf, type TReadySteps } from "../derivations/forward-sections.js";
+import { forwardSectionsOf, READY, readyStepsOf, sectionPhrase, type TReadySteps } from "../derivations/forward-sections.js";
 import { entryHref } from "../derivations/node-links.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import { stateTally, type TEntry, type TSection } from "../derivations/unification-entries.js";
@@ -36,6 +37,7 @@ import type { TGraphShown } from "./graph-shown.js";
 import { joined } from "./joined.js";
 import { layoutLinksTpl } from "./layout-links.js";
 import { loadTpl } from "./load-renders.js";
+import { MEANING_SAID, phraseTpl } from "./phrase.js";
 import { linkTpl } from "./ref-navigation.js";
 import { resolvedOverTpl } from "./resolved-over.js";
 import { revealInDocument } from "./reveal.js";
@@ -53,25 +55,23 @@ export const LIST_OPEN_AT = 12;
 
 /** The directions the view reasons in, each with what it lists. */
 const DIRECTIONS: readonly TSegmentedChoice<TChaining>[] = [
-	{
-		value: CHAINING.backward,
-		label: "Backward chaining",
-		title: "Each criterion and goal with its verdict, and what would prove it",
-		concern: pageConcern("unification-direction", CHAINING.backward),
-	},
-	{
-		value: CHAINING.forward,
-		label: "Forward chaining",
-		title: "What this page may call now, and what steps lead to from what it holds",
-		concern: pageConcern("unification-direction", CHAINING.forward),
-	},
+	{ value: CHAINING.backward, label: PHRASE.fromGoals.said, title: PHRASE.fromGoals.means, concern: pageConcern("unification-direction", CHAINING.backward) },
+	{ value: CHAINING.forward, label: PHRASE.fromHere.said, title: PHRASE.fromHere.means, concern: pageConcern("unification-direction", CHAINING.forward) },
 ];
 /** What the forward direction states where no step leads anywhere from what the page holds. */
-export const NOTHING_REACHED = "No step leads to anything further from what this page holds.";
+export const NOTHING_REACHED = "No step leads further from what you have now.";
 
 /** The notation of what a section's entries are: its types, the symbol of the logic it holds under, and the term of its class. */
-const notationTpl = ({ types, notation, term, key }: TSection): TemplateResult =>
-	html`${joined(types.map((label) => typeRef(label, pageConcern("unification-class", label))))} ${notation} ${term === undefined ? nothing : termRef(term, pageConcern("unification-term", key))}`;
+const notationTpl = ({ types, notation, term, key }: TSection): TemplateResult | typeof nothing =>
+	notation === undefined
+		? nothing
+		: html`<div class="notation">${joined(types.map((label) => typeRef(label, pageConcern("unification-class", label))))} ${notation} ${term === undefined ? nothing : termRef(term, pageConcern("unification-term", key))}</div>`;
+
+/** The link to what a section's name means. */
+const meaningTpl = (key: string): TemplateResult | string | typeof nothing => {
+	const phrase = sectionPhrase(key);
+	return phrase === undefined ? nothing : phraseTpl(phrase, MEANING_SAID);
+};
 
 export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	static override persistFields = ["opened", "closed"];
@@ -252,26 +252,26 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const headed = [...under.keys()].filter((group): group is string => group !== undefined && !addresses.has(group));
 		return this.#listTpl(
 			key,
-			html`${label} <span class="notation">${notationTpl(section)}</span>`,
+			label,
 			entries,
 			pageConcern("unification-section", key),
 			() =>
-				html`<div class="holds">${holds}</div><div class="entries" data-copy=${JSON.stringify(entries, null, 2)}>${rowsTpl(under.get(undefined) ?? [])}${headed.map(groupTpl)}</div>`,
+				html`<div class="holds">${holds} ${meaningTpl(key)}</div>${notationTpl(section)}<div class="entries" data-copy=${JSON.stringify(entries, null, 2)}>${rowsTpl(under.get(undefined) ?? [])}${headed.map(groupTpl)}</div>`,
 		);
 	}
 
 	/** The steps the page may call now, each a link to the step with what it takes. */
 	#readyTpl(ready: TReadySteps | undefined): TemplateResult | typeof nothing {
 		if (ready === undefined) return nothing;
-		const { label, notation, holds, total, steps } = ready;
+		const { label, holds, total, steps } = ready;
 		const stepTpl = ({ method, takes }: TReadySteps["steps"][number]): TemplateResult =>
 			html`<li>${stepRef(method, undefined, pageConcern("unification-ready", method))}${takes === "" ? nothing : html` <span class="takes">${takes}</span>`}</li>`;
 		return this.#disclosedTpl(
 			READY,
-			html`${label} <span class="notation">${notation}</span>`,
+			label,
 			{ count: total },
 			pageConcern("unification-section", READY),
-			() => html`<div class="holds">${holds}</div><ul class="ready">${steps.map(stepTpl)}</ul>`,
+			() => html`<div class="holds">${holds} ${meaningTpl(READY)}</div><ul class="ready">${steps.map(stepTpl)}</ul>`,
 		);
 	}
 

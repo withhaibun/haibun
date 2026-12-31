@@ -120,7 +120,7 @@ export type TSection = {
 	readonly key: TSectionKey;
 	readonly label: string;
 	readonly types: readonly string[];
-	readonly notation: string;
+	readonly notation?: string;
 	readonly term?: string;
 	readonly holds: string;
 	readonly entries: readonly TEntry[];
