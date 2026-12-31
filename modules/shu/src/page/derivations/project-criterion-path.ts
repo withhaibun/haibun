@@ -18,7 +18,7 @@ export const CRITERION_EDGE = { test: "tests", part: "part of", run: "gives the 
 export const criterionNodeId = (address: string): string => `criterion:${address}`;
 
 /** The node of a criterion, which leads to the criterion's column, as its name in a list does. */
-const criterionNode = (criterion: TCriterion, links: TNodeLinks): TGraphNode => ({
+export const criterionNode = (criterion: TCriterion, links: TNodeLinks): TGraphNode => ({
 	id: criterionNodeId(criterion.address),
 	label: criterion.name,
 	hint: criterion.verdict,

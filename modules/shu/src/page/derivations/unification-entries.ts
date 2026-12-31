@@ -1,5 +1,5 @@
 /**
- * The entries of the unification: each requirement, test case and goal it lists, in the one shape every view of the unification reads. An entry states its
+ * The entries of the unification: the whole feature, and each requirement, test case and goal it lists, in the one shape every view of the unification reads. An entry states its
  * verdict and why, what it states, what it relates to, the group it stands in, and the ways to reach it. This module alone reads the unification's lists by
  * kind: a view draws an entry by its shape, so a kind that joins the unification is read here, and each view shows it as it shows the others.
  */
@@ -11,6 +11,7 @@ import {
 	FACET_HOLDS,
 	facetOf,
 	GOAL_HOLDS,
+	LINT_FINDING,
 	recordCriterionAddress,
 	type TBinding,
 	type TCriterion,
@@ -30,6 +31,8 @@ import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { BADGE_STATE, requirementDerivation, stepDerivation, type TBadgeDerivation, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
 import { EARL_SUBJECT, EARL_TEST_CASE, EARL_TEST_REQUIREMENT, SCHEMA_HAS_PART, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
+import { valueAt } from "@haibun/core/lib/domains/item-at.js";
+import { verdictOfEach } from "@haibun/core/lib/records/derivations/task-state.js";
 import { latestFeatures } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import { featureTestId, type TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
@@ -42,6 +45,7 @@ import { configShown, runSourcesOf, runsToward, type TRunSources } from "./crite
 import { featureAddress } from "./feature-address.js";
 import { projectCriterionPath } from "./project-criterion-path.js";
 import type { TNodeLinks } from "./node-links.js";
+import { projectWholeFeature } from "./project-whole-feature.js";
 import { projectGoalPaths } from "./project-goal-paths.js";
 import { factSaid, recordSaid } from "./record-said.js";
 import { invalidationDerivation } from "./state-badge.js";
@@ -49,12 +53,14 @@ import { taskStateMark } from "./status-mark.js";
 import { inReadSaid } from "./task-states.js";
 import type { TInRead } from "@haibun/core/lib/records/domains/task-state.js";
 
+/** The section of the whole feature, before the criteria's, whose one entry has this as its address. */
+export const WHOLE = "whole-feature";
 /** The section the goals are listed in, after the criteria's. */
 export const GOALS = "goal";
 /** The sections of the forward direction (`forward-sections.ts`): what steps reach from what the page holds, and what they would reach with one action it lacks. */
 export const FORWARD = { reachable: "reachable", lacking: "lacking" } as const;
 export type TForwardSection = (typeof FORWARD)[keyof typeof FORWARD];
-export type TEntrySection = TCriterionFacet | typeof GOALS;
+export type TEntrySection = typeof WHOLE | TCriterionFacet | typeof GOALS;
 /** What a section is named by: the kind of its entries, or the direction it lists them for. */
 export type TSectionKey = TEntrySection | TForwardSection;
 
@@ -159,6 +165,8 @@ export const ENTRY_RELATION = {
 	usedBy: "used by",
 	provedBy: "proved by",
 	lacks: "lacks",
+	reviewed: "reviewed in the order",
+	untested: "untested",
 } as const;
 
 /** The place of each state in a section, C9: what failed leads, then what is stale or assumed, then what is proved, then what is unknown
@@ -352,6 +360,38 @@ function criterionEntries(u: TUnification, { steps }: TEntrySources): TNamed[] {
 	});
 }
 
+/** What the whole feature states of how to reach it: it is proved as its features are. */
+export const WHOLE_REACHED = "Each feature of its path states how to run it.";
+/** What the entry of the whole feature is, in one line. */
+const WHOLE_HOLDS = "The features of the suite in the order a review follows, which is the order they run in, with the concerns that connect them.";
+
+/** The entry of the whole feature: the path a review of the suite's features follows, whose verdict is that of each of them taken together, and the graph of the concerns that connect them. */
+function wholeEntry({ wholeFeature, criteria, findings }: TUnification, { typeOf }: TEntrySources): TNamed[] {
+	if (wholeFeature.path.length === 0) return [];
+	const byAddress = new Map(criteria.map((criterion) => [criterion.address, criterion]));
+	const stops = wholeFeature.path.map(({ criterion }) => valueAt(byAddress, criterion, "the criteria of the unification"));
+	const { verdict, stale } = verdictOfEach(stops);
+	const untested = findings.flatMap((finding) => (finding.kind === LINT_FINDING.UNTESTED_CONCERN ? [finding.domain] : []));
+	return [
+		{
+			address: WHOLE,
+			section: WHOLE,
+			name: UNIFICATION_SECTION[WHOLE],
+			apart: WHOLE,
+			state: stale ? BADGE_STATE.stale : verdict,
+			why: `${counted(stops.length, "feature")}: ${stateTally(stops.map(criterionState))}`,
+			derivation: typeCollectionRemedy(EARL_LABEL.testCase),
+			about: null,
+			states: [],
+			relations: relating(
+				{ relation: ENTRY_RELATION.reviewed, to: stops.map(({ address, name }) => ({ entry: address, name })) },
+				{ relation: ENTRY_RELATION.untested, to: untested.map((domain) => ({ type: typeOf(domain), name: typeOf(domain) })) },
+			),
+			reach: (links): TEntryReach => ({ paths: [], graph: projectWholeFeature(wholeFeature, byAddress, typeOf, links), none: WHOLE_REACHED }),
+		},
+	];
+}
+
 /** Why a goal is unknown that no step the page may call returns, or whose proof needs a domain that none returns. */
 const notReturnedSaid = (lacking: string, goal: string): string => `no step this page may call returns ${lacking === goal ? "it" : `${lacking}, which it needs`}`;
 /** What a goal's column states where no declared step returns what it lacks. */
@@ -430,7 +470,7 @@ export function goalDeclared(domain: string, entries: readonly TEntry[], sources
 /** Returns the entries of `u`, each under a name no other has: an entry whose name another has too adds the text that tells it apart. A group that is
  *  an entry's is named by it. */
 export function entriesOf(u: TUnification, sources: TEntrySources): TEntry[] {
-	const entries = [...criterionEntries(u, sources), ...u.goals.map((goal) => goalEntry(goal, sources))];
+	const entries = [...wholeEntry(u, sources), ...criterionEntries(u, sources), ...u.goals.map((goal) => goalEntry(goal, sources))];
 	const count = new Map<string, number>();
 	for (const { name } of entries) count.set(name, (count.get(name) ?? 0) + 1);
 	const names = new Map(entries.map(({ address, name, apart }) => [address, count.get(name) === 1 ? name : apartSaid(name, apart)]));
@@ -456,17 +496,23 @@ const NOTATION = {
 	requirement: { notation: DL_SYMBOL.subsumedBy, term: EARL_TEST_REQUIREMENT },
 	testCase: { notation: DL_SYMBOL.member, term: EARL_TEST_CASE },
 	goal: { notation: `${PROGRAM_SYMBOL.query} domain, Body ${PROGRAM_SYMBOL.derives} Goal` },
+	whole: { notation: `feature ${DL_SYMBOL.intersection} feature` },
 } as const;
+const notationOf = (key: TEntrySection): { readonly notation: string; readonly term?: string } => {
+	if (key === WHOLE) return NOTATION.whole;
+	if (key === GOALS) return NOTATION.goal;
+	return key === CRITERION_CLASS.requirement ? NOTATION.requirement : NOTATION.testCase;
+};
 
-/** Returns the sections of `u` that hold an entry of `entries`: the criteria's facets in the order `CRITERION_FACETS` states, then the goals. */
+/** Returns the sections of `u` that hold an entry of `entries`: the whole feature, the criteria's facets in the order `CRITERION_FACETS` states, then the goals. */
 export const sectionsOf = ({ requirementClasses }: Pick<TUnification, "requirementClasses">, entries: readonly TEntry[]): TSection[] =>
-	([...CRITERION_FACETS, GOALS] as const)
+	([WHOLE, ...CRITERION_FACETS, GOALS] as const)
 		.map((key) => ({
 			key,
 			label: UNIFICATION_SECTION[key],
 			types: key === CRITERION_CLASS.requirement ? requirementClasses : [],
-			...(key === GOALS ? NOTATION.goal : key === CRITERION_CLASS.requirement ? NOTATION.requirement : NOTATION.testCase),
-			holds: key === GOALS ? GOAL_HOLDS : FACET_HOLDS[key],
+			...notationOf(key),
+			holds: key === GOALS ? GOAL_HOLDS : key === WHOLE ? WHOLE_HOLDS : FACET_HOLDS[key],
 			entries: entries.filter(({ section }) => section === key).sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state]),
 		}))
 		.filter(({ entries: held }) => held.length > 0);

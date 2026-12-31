@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CAUSE, causeSaid as featureCauseSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { FEATURE_WAYPOINTS_LABEL } from "@haibun/core/lib/actuality/domains/feature-waypoints.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, type TEarlOutcome, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
-import { CRITERION_CLASS, recordCriterionAddress, UnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
+import { REACHED } from "@haibun/core/lib/domains/whole-feature.js";
+import { CRITERION_CLASS, LINT_FINDING, recordCriterionAddress, UnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { individualRemedy, typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
@@ -19,7 +20,9 @@ import { TASK_STATE, type TCriteriaVerdicts } from "@haibun/core/lib/records/dom
 import { UNREAD_ISSUE } from "@haibun/core/lib/steps/derivations/read-statement.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
-import { nodeLinks } from "./node-links.js";
+import { criterionNodeKind, NODE_KIND } from "../domains/graph.js";
+import { entryHref, nodeLinks } from "./node-links.js";
+import { WHOLE_EDGE } from "./project-whole-feature.js";
 import { inReadSaid } from "./task-states.js";
 import { invalidationDerivation } from "./state-badge.js";
 import {
@@ -36,6 +39,7 @@ import {
 	sectionsOf,
 	STALE_SAID,
 	type TEntry,
+	WHOLE,
 	noStepReturnsSaid,
 } from "./unification-entries.js";
 import { factSaid } from "./record-said.js";
@@ -287,6 +291,66 @@ describe("the sections of the unification", () => {
 			[TEST_CASE_KIND.watchedStatement, [], ["the broken", "the held", "the open"]],
 			["goal", [], ["g"]],
 		]);
+	});
+});
+
+describe("the entry of the whole feature", () => {
+	const feature = (path: string, outcome: TEarlOutcome): TSuiteFeature => ({ config: CONFIG, path, name: path, outcome, at: "2026-12-06T00:00:00.000Z", cause: null });
+	const criterionOf = (path: string) => recordCriterionAddress({ persistedAs: EARL_LABEL.testCase, id: featureTestId({ config: CONFIG, path, name: path }) });
+	const [ORDERS, SHIPS] = [criterionOf("/orders"), criterionOf("/ships")];
+	const wholeOf = (ships: TEarlOutcome) =>
+		itemAt(
+			entriesIn({
+				suite: { configs: [CONFIG], features: [feature("/ships", ships), feature("/orders", EARL_OUTCOME.passed)], waypoints: [] },
+				findings: [{ kind: LINT_FINDING.UNTESTED_CONCERN, domain: "return-vertex" }],
+				wholeFeature: {
+					path: [
+						{ criterion: ORDERS, after: [], among: [] },
+						{ criterion: SHIPS, after: [ORDERS], among: [] },
+					],
+					reaches: [
+						{ criterion: ORDERS, did: REACHED.generated, of: { concern: "order-vertex" } },
+						{ criterion: SHIPS, did: REACHED.used, of: { concern: "order-vertex" } },
+					],
+				},
+			}),
+			0,
+		);
+	const links = nodeLinks({ goals: new Set(), typeOf, stepShownAs: () => "Step" });
+
+	it("is proved where each of its features is, and is refuted where one is", () => {
+		expect(wholeOf(EARL_OUTCOME.passed)).toMatchObject({ address: WHOLE, section: WHOLE, state: VERDICT.proved, why: "2 features: 2 proved" });
+		expect(wholeOf(EARL_OUTCOME.failed).state).toBe(VERDICT.refuted);
+	});
+
+	it("states the path a review follows as links to each feature's entry, in order, and links each untested concern's type", () => {
+		const entry = wholeOf(EARL_OUTCOME.passed);
+		expect(relation(entry, ENTRY_RELATION.reviewed)?.to).toEqual([
+			{ entry: ORDERS, name: "/orders" },
+			{ entry: SHIPS, name: "/ships" },
+		]);
+		expect(relation(entry, ENTRY_RELATION.untested)?.to).toEqual([{ type: "return", name: "return" }]);
+	});
+
+	it("draws each feature by its verdict and its place, joined through the concern one wrote and another read, and leaves out the concern that joins none", () => {
+		const { nodes, edges, direction } = wholeOf(EARL_OUTCOME.failed).reach(links).graph;
+		expect(direction).toBe("LR");
+		expect(nodes.map(({ label, kind }) => [label, kind])).toEqual([
+			["1. /orders", criterionNodeKind(TEST_CASE_KIND.feature, VERDICT.proved)],
+			["2. /ships", criterionNodeKind(TEST_CASE_KIND.feature, VERDICT.refuted)],
+			["order", NODE_KIND.composite],
+		]);
+		const [orders, ships, order] = nodes.map(({ id }) => id);
+		expect(edges.map(({ from, to, label }) => [from, to, label])).toEqual([
+			[orders, ships, WHOLE_EDGE.before],
+			[orders, order, WHOLE_EDGE.generated],
+			[order, ships, WHOLE_EDGE.used],
+		]);
+		expect(nodes.map(({ link }) => link)[0]).toEqual({ href: entryHref(ORDERS) });
+	});
+
+	it("isn't stated where the suite holds no feature that the page reads", () => {
+		expect(entriesIn({ goals: [unknownGoal("g")] }).map(({ section }) => section)).toEqual(["goal"]);
 	});
 });
 

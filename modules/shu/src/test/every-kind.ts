@@ -7,7 +7,7 @@ import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidat
 import { NO_LINKS } from "@haibun/core/lib/records/derivations/criteria.js";
 import { RUN_DOMAIN, featureTestId } from "@haibun/core/lib/records/domains/suite.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import type { TEntrySection } from "../page/derivations/unification-entries.js";
+import type { TEntrySection, WHOLE } from "../page/derivations/unification-entries.js";
 import { stepNames } from "./setup.js";
 import { offeredSteps, type TOffered } from "./unification-fixture.js";
 
@@ -45,9 +45,9 @@ export const PATH_STEPS = [
 
 const judged = (kind: string) => ({ persistedAs: EARL_LABEL.testCase, id: `urn:${kind}` });
 
-/** The entry of each section: its address, its name, the step its path ends with, and the address of the test case
+/** The entry of each section but the whole feature's, whose path is its features' own: its address, its name, the step its path ends with, and the address of the test case
  *  its path runs through where another entry decides it. */
-export const ENTRY_OF: Record<TEntrySection, { readonly address: string; readonly name: string; readonly starts: string; readonly through?: string }> = {
+export const ENTRY_OF: Record<Exclude<TEntrySection, typeof WHOLE>, { readonly address: string; readonly name: string; readonly starts: string; readonly through?: string }> = {
 	[CRITERION_CLASS.requirement]: { address: recordCriterionAddress(REQUIREMENT), name: "Hang the door", starts: RUN_TESTS.method, through: recordCriterionAddress(FEATURE_CASE) },
 	[TEST_CASE_KIND.waypoint]: { address: recordCriterionAddress(waypointTestCase("Door hung")), name: "Door hung", starts: ENSURE },
 	[TEST_CASE_KIND.watchedStatement]: { address: recordCriterionAddress(watchedTestCase("q1")), name: "the door", starts: READS.method },
