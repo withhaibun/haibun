@@ -227,7 +227,7 @@ export function asItsSigners<T>(topology: THypermediaTopology, node: Record<stri
 /**
  * Writes a record of every type of `domains` that a store holds, and returns the id of each, by type. A record is written after each record its
  * edges reach, apart from an edge of a cycle, which is written once every record is. An edge to any type reaches a record of the type `anyType`, and one that
- * places its record in a collection reaches a record of a type that is one.
+ * places its record in a collection reaches a record of a type that is one, and isn't written where the store holds no such type.
  */
 export async function writeEveryType(
 	store: TWrittenStore,
@@ -236,7 +236,10 @@ export async function writeEveryType(
 ): Promise<Map<string, string>> {
 	const persisted = Object.values(domains).flatMap(({ topology, schema }) => (isPersisted(topology) && topology.heldBy === undefined ? [{ topology, schema }] : []));
 	const types = [...new Map(persisted.map((type) => [type.topology.persistedAs, type])).values()];
-	const made = types.map((type) => madeOf(type, stated[type.topology.persistedAs] ?? {}, undefined));
+	const collection = types.find(({ topology }) => isCollection(topology))?.topology.persistedAs;
+	const placed = collection === undefined ? { [LinkRelations.CONTEXT.rel]: undefined } : {};
+	const madeAt = (type: (typeof types)[number], level?: AccessLevel): TMade => madeOf(type, { ...placed, ...stated[type.topology.persistedAs] }, level);
+	const made = types.map((type) => madeAt(type));
 	const unfit = types.flatMap(({ topology, schema }, at) => {
 		// A field that names an edge's target is written with the edge, so its absence here isn't a refusal.
 		const { fields, edges } = itemAt(made, at);
@@ -249,7 +252,6 @@ export async function writeEveryType(
 		const merged = () => store.merge({ [NODE_KEY.type]: type.label, ...node } as TNode);
 		return asItsSigners(type.topology, node, () => (statesEngineWriter(type.topology) ? runEngineWrite(merged) : merged()));
 	};
-	const collection = types.find(({ topology }) => isCollection(topology))?.topology.persistedAs;
 	const targetOf = ({ edges }: TMade, rel: string): string => edges[rel]?.ranges[0] ?? (collection !== undefined && placesInCollection(rel) ? collection : anyType);
 	const referencesOf = (made: TMade, keys: readonly string[]): Record<string, unknown> =>
 		Object.fromEntries(
@@ -292,7 +294,7 @@ export async function writeEveryType(
 		});
 		// The edges among these types reach the records of this set, in the order the first set was written, so a record whose key would read a record of its own type is made without it here too.
 		for (const { topology } of beside) ids.delete(topology.persistedAs);
-		await writeEach(beside.map((type) => madeOf(type, stated[type.topology.persistedAs] ?? {}, besideAt)));
+		await writeEach(beside.map((type) => madeAt(type, besideAt)));
 	}
 	return first;
 }
