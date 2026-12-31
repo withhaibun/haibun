@@ -101,9 +101,11 @@ class PingStepper extends AStepper {
 	description = "Steps that respond to a ping, one of them protected and one gated by an admin capability.";
 	cycles = declaresTestDomains();
 	steps = declareSteps({
+		// A step states the level of what it returns, and one that states none returns at private. A ping returns nothing that a store holds, so every caller that reads public records is returned it.
 		ping: {
 			description: TEST_STEP,
 			gwta: "ping",
+			readsAt: Access.public,
 			contract: { products: TEST_DOMAIN.pong, actionType: OUTSIDE_ACTION.send },
 			action: async () => actionOKWithProducts({ pong: true }),
 		},
@@ -111,6 +113,7 @@ class PingStepper extends AStepper {
 			description: TEST_STEP,
 			gwta: "protected ping",
 			capability: "PingStepper:protected",
+			readsAt: Access.public,
 			contract: { products: TEST_DOMAIN.pong, actionType: OUTSIDE_ACTION.send },
 			action: async () => actionOKWithProducts({ pong: true }),
 		},
@@ -689,6 +692,9 @@ class RpcVerifyStepper extends AStepper {
 }
 
 /** A server on `port` that serves RPC, where every caller holds `allowedWithoutDelegation`, where the case states it: an empty list otherwise. */
+/** What a deployment allows every caller where each may ping: the step, and the read of the public level that the step states of what it returns. */
+const PING_ALLOWED = `PingStepper:ping,${readAction(Access.public)}`;
+
 function makeOptions(port: number, allowedWithoutDelegation?: string) {
 	return {
 		...DEF_PROTO_OPTIONS,
@@ -938,7 +944,7 @@ rpc call to "http://localhost:${port}/rpc/ReadStepper-viewed" with method "ReadS
 run narrated the calls that acted on it or viewed it and not the call that read it
 `,
 		};
-		const result = await passWithDefaults([feature], steppers, makeOptions(port, "PingStepper:ping,Read:public"));
+		const result = await passWithDefaults([feature], steppers, makeOptions(port, PING_ALLOWED));
 		expect(result.ok).toBe(true);
 	});
 
@@ -971,7 +977,7 @@ rpc read at "http://localhost:${port}/rpc/PingStepper-protectedRpcPing" of "Ping
 rpc read at "http://localhost:${port}/rpc/Nowhere-nothing" of "Nowhere-nothing" without a capability invocation is refused as a call outside its capabilities
 `,
 		};
-		const result = await passWithDefaults([feature], steppers, makeOptions(port, "PingStepper:ping,Read:public"));
+		const result = await passWithDefaults([feature], steppers, makeOptions(port, PING_ALLOWED));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1043,7 +1049,7 @@ webserver is listening for "rpc-step-exec"
 rpc call to "http://localhost:${port}/rpc/PingStepper-ping" with method "PingStepper-ping" succeeds
 `,
 		};
-		const result = await passWithDefaults([feature], steppers, makeOptions(port, "PingStepper:ping"));
+		const result = await passWithDefaults([feature], steppers, makeOptions(port, PING_ALLOWED));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1075,7 +1081,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" with method
 rpc call to "http://localhost:${port}/rpc/PingStepper-adminPing" with method "PingStepper-adminPing" without a capability invocation is refused
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, "PingStepper:ping"));
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, PING_ALLOWED));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1228,7 +1234,7 @@ steps shown at "http://localhost:${port}/rpc/${SHOW_STEP_DEFINITIONS_METHOD}" pr
 rpc call to "http://localhost:${port}/rpc/Injected-ping" with method "Injected-ping" succeeds
 `,
 		};
-		const result = await passWithDefaults([feature], [...steppers, Injects], makeOptions(port, "PingStepper:ping,Read:public"));
+		const result = await passWithDefaults([feature], [...steppers, Injects], makeOptions(port, PING_ALLOWED));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1330,7 +1336,7 @@ rpc call to "http://localhost:${port}/rpc/Injected-ping" with method "Injected-p
 		}
 
 		const feature = { path: "/features/begin-action.feature", content: `webserver is listening for "rpc-begin-action"\nbegin an action at "http://localhost:${port}/rpc"\n` };
-		const r = await passWithDefaults([feature], [WebServerStepper, PingStepper, BeginActionStepper, LogicStepper], makeOptions(port, "PingStepper:ping"));
+		const r = await passWithDefaults([feature], [WebServerStepper, PingStepper, BeginActionStepper, LogicStepper], makeOptions(port, PING_ALLOWED));
 		expect(r.ok, JSON.stringify(r.failure)).toBe(true);
 		expect(Object.keys(observed.handshake ?? {}).sort(), "the handshake states discovery alone").toEqual(Object.keys(HandshakeSchema.shape).sort());
 		expect(observed.allocatedBy, "the action's place and its first call's path, then the later call's path").toEqual({ handshake: 0, refused: 0, began: 2, later: 1 });
@@ -1368,7 +1374,7 @@ webserver is listening for "rpc-missing-seqpath"
 rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succeeds
 `,
 		};
-		const r = await passWithDefaults([feature], [WebServerStepper, PingStepper, MissingSeqPathStepper, LogicStepper], makeOptions(port, "PingStepper:ping"));
+		const r = await passWithDefaults([feature], [WebServerStepper, PingStepper, MissingSeqPathStepper, LogicStepper], makeOptions(port, PING_ALLOWED));
 		expect(r.ok).toBe(true);
 		// External callers without a feature-step context get a server-synthesised seqPath; the call succeeds.
 		expect(rpcResponse?.error).toBeUndefined();
@@ -1542,7 +1548,7 @@ rpc call to "http://localhost:${port}/rpc/Nowhere-nothing" with method "Nowhere-
 rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" with method "PingStepper-protectedPing" succeeds when signed by "agent" for "PingStepper:protected"
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, READS_PUBLIC));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1557,7 +1563,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" with method
 rpc call to "http://localhost:${port}/rpc/PingStepper-adminPing" with method "PingStepper-adminPing" is denied for capability "PingStepper:admin" when signed by "agent" for "PingStepper:protected"
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, READS_PUBLIC));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1572,7 +1578,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" with method
 rpc call to "http://localhost:${port}/rpc/PingStepper-adminPing" with method "PingStepper-adminPing" is denied for capability "PingStepper:admin" when signed by "agent" for "PingStepper:protected"
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, READS_PUBLIC));
 		expect(result.ok).toBe(true);
 	});
 
