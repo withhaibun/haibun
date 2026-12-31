@@ -94,6 +94,7 @@ describe("RowEdit (the edit of the row that declares a record)", () => {
 		expect(reached(assigned, "first", LinkRelations.AGENT.rel)).toEqual([OTHER_WORKER]);
 		expect(reached(edited("first", { agent: [] }), "first", LinkRelations.AGENT.rel)).toEqual([]);
 		expect(declared(edited("first", { effort: "" }), "first")?.fields).not.toHaveProperty("effort");
+		expect(edited("first", { effort: "" }), "the last label is removed with the space before it").toBe(DOCUMENT_TEXT.replace(" Effort: PT2H.", ""));
 	});
 	it("states a status by the row's checkbox, in place of a link to another status, and by a link where the checkbox can't state it", () => {
 		expect(edited("first", { actionStatus: ACTION_STATUS.completed })).toBe(DOCUMENT_TEXT.replace(FIRST, FIRST.replace("[ ]", "[x]")));

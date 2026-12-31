@@ -170,13 +170,14 @@ export class RowEdit {
 	private spaceBefore = ({ block }: TReadRow, at: number): number => block.content.slice(0, at).trimEnd().length;
 
 	/** Writes the value after the row's label, or the label and its value at the row's end, or removes them where the value is empty. */
-	private labelled(read: TReadText, { block }: TReadRow, { label, rel }: TReadText["labels"][number], field: string, value: string): TSplice[] {
+	private labelled(read: TReadText, row: TReadRow, { label, rel }: TReadText["labels"][number], field: string, value: string): TSplice[] {
 		if (!isPlain(value)) throw refusedField(field, ROW_VALUE_NOT_PLAIN);
-		const { content } = block;
+		const { content } = row.block;
 		const { descriptionAt } = rowPlaces(content);
 		const placed = labelledSpans(content.slice(descriptionAt), read.labels, this.vocab).findLast((each) => each.rel === rel);
 		if (placed !== undefined) {
-			if (value === "") return [{ start: descriptionAt + placed.start, end: descriptionAt + placed.end, written: "" }];
+			const [start, end] = [descriptionAt + placed.start, descriptionAt + placed.end];
+			if (value === "") return [{ start: content.slice(end).trim() === "" ? this.spaceBefore(row, start) : start, end, written: "" }];
 			return [{ start: descriptionAt + placed.valueStart, end: descriptionAt + placed.valueEnd, written: value }];
 		}
 		const end = content.trimEnd().length;
