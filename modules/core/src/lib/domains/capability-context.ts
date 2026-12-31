@@ -314,6 +314,7 @@ export const CALL_PRIMITIVES = [
 	"runReadingAsTheInstance",
 	"recordingTheCall",
 	"runUnrecorded",
+	"runAsPart",
 	"runReadingHostFields",
 	"runReadingEveryTypeAt",
 	"runWritingIn",
@@ -881,6 +882,12 @@ export function resumingCall(): <T>(within: () => T) => T {
  *  a report makes of what a view shows. A step it calls is its own outermost step rather than one nested beneath. */
 export function runUnrecorded<T>(within: () => T): T {
 	return runInCall({ ...callInForce(), step: undefined, unrecorded: true }, within);
+}
+
+/** Runs `within` as part of the step in progress, whose record states what its steps write: actuality doesn't record those steps, such as the statements a ticker
+ *  proves at each tick, whose work has one record. */
+export function runAsPart<T>(within: () => T): T {
+	return runInCall({ ...callInForce(), unrecorded: true }, within);
 }
 
 /** Runs `within`, whose reads return the fields that have a meaning only on this computer (`isHostOnly`), as a backup kept on it holds them. The

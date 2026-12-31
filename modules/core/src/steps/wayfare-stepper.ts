@@ -66,7 +66,7 @@ import {
 	waypointRelations,
 	writeUnheldFeatureWaypoints,
 } from "../lib/actuality/pipelines/feature-chain.js";
-import { actionsToSave, savedLinesContext, STATEMENTS_FIELD } from "../lib/actuality/pipelines/saved-lines.js";
+import { actionsApart, savedLinesContext, STATEMENTS_FIELD } from "../lib/actuality/pipelines/saved-lines.js";
 import { featureWaypointsDomainDefinition } from "../lib/actuality/domains/feature-waypoints.js";
 import { WaypointQueries } from "../lib/actuality/pipelines/waypoint-queries.js";
 import { STANDING_QUERY_LABEL, standingQueryDomainDefinition } from "../lib/records/domains/invalidation.js";
@@ -533,7 +533,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			throw statementsRefused(`each line of a saved declaration resolves to one step: ${errorDetail(err)}`);
 		}
 		const parts = this.savedWaypointParts(steps);
-		const actions = actionsToSave([...parts.proof, ...parts.wayfare], world.runtime.quorum);
+		const actions = actionsApart("a saved declaration", STATEMENTS_FIELD, [...parts.proof, ...parts.wayfare], world.runtime.quorum);
 		const statements = steps.map((step) => ({ statement: statementOf(step, world.domains), line: step.in }));
 		// Saving the same lines again returns the existing record, or records the actions it doesn't list; every other outcome that is already a rule's is refused before the record is written.
 		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, parts.outcome, AccessQuery.all);

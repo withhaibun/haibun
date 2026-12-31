@@ -20,11 +20,19 @@ import {
 	urakataIdDomainDefinition,
 	urakataTaskDomainDefinition,
 } from "../lib/domains/urakata.js";
+import { DOMAIN_DURATION, DOMAIN_STATEMENT } from "../lib/domains/domains.js";
+import { accessBound, runAsPart } from "../lib/domains/capability-context.js";
+import { writesHeld } from "../lib/domains/actions.js";
+import { actionsApart, linesWrite } from "../lib/actuality/pipelines/saved-lines.js";
+import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
+import type { TFeatureStep } from "../lib/steps/domains/stepper.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { Access } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 
+/** The argument of the statement that a repeating step proves. */
+const REPEATED = "statement";
 const DOMAIN_URAKATA_LIST = "urakata-list";
 /** The attribute of an event that names the task it reports. */
 const URAKATA_ID_ATTRIBUTE = "haibun.urakata.id";
@@ -49,7 +57,13 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
-			phrases: { showUrakata: "show urakata", stopUrakata: "stop urakata", forgetUrakata: "forget urakata", urakataIsRunning: "urakata is running" },
+			phrases: {
+				repeatStatement: "repeat a statement at an interval",
+				showUrakata: "show urakata",
+				stopUrakata: "stop urakata",
+				forgetUrakata: "forget urakata",
+				urakataIsRunning: "urakata is running",
+			},
 			domains: [
 				urakataIdDomainDefinition,
 				urakataTaskDomainDefinition,
@@ -96,6 +110,34 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 	};
 
 	steps = declareSteps({
+		// C-DECISION: what a statement read may change outside this instance, as a file that another program writes does, so the statement is proved again at an interval. One combinator repeats
+		// any statement, so no stepper declares a watch of its own source, and a statement that finds nothing changed writes nothing.
+		repeatStatement: {
+			gwta: `repeating every {interval: ${DOMAIN_DURATION}}, {${REPEATED}: ${DOMAIN_STATEMENT}}`,
+			description:
+				"Proves the statement, and then proves it again at each interval while the feature runs, such as an import of a file that another program writes. It returns the id of the urakata that repeats it, which stops it. It fails, and repeats nothing, where the first proof fails. A later proof that fails is logged once, until one holds again. The proofs hold the actions that the statement requires, and the records they write name the urakata's work, since actuality doesn't record the steps of each proof.",
+			contract: { products: { id: URAKATA_ID_DOMAIN }, changes: [recordChange(URAKATA_LABEL)] },
+			action: async ({ interval, statement }: { interval: number; statement: TFeatureStep[] }, featureStep: TFeatureStep) => {
+				const world = this.getWorld();
+				const context = stepperContext(world, [...this.steppers]);
+				const needs = [...actionsApart("a repeated statement", REPEATED, statement, world.runtime.quorum), ...writesHeld(accessBound())];
+				const first = await proveStatements(context, featureStep, statement);
+				if (!first.ok) return first;
+				const { id } = this.urakata().register({
+					id: featureStep.in,
+					description: featureStep.in,
+					targetCollection: [...new Set([URAKATA_LABEL, ...linesWrite(statement, world.domains)])],
+					intervalMs: interval,
+					needs,
+					tick: async ({ seqPath }) => {
+						const proved = await runAsPart(() => proveStatements(context, { ...featureStep, seqPath }, statement));
+						if (!proved.ok) throw new Error(proved.errorMessage);
+					},
+				});
+				return actionOKWithProducts({ id });
+			},
+		},
+
 		showUrakata: {
 			gwta: "show urakata",
 			description: "Returns the urakata running in the feature, each with what it is, when it started, its tick and error counts, and its stop time.",

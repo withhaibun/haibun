@@ -1,4 +1,6 @@
-import { READS_NOTHING_ITSELF } from "../lib/domains/actions.js";
+import { activityInFlight } from "../lib/actuality/domains/step-in-flight.js";
+import { actualityFeatureOf, formatRecordName } from "../lib/actuality/domains/seq-path.js";
+import { EVERY_ACTION, READS_NOTHING_ITSELF } from "../lib/domains/actions.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS, warmSteppers } from "../lib/test/lib.js";
 import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
@@ -8,8 +10,9 @@ import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import UrakataStepper from "./urakata-stepper.js";
 import { AStepper, CycleWhen, declareSteps, type IHasCycles, type IStepperCycles, type TStartFeature } from "../lib/steps/domains/stepper.js";
-import { actionOKWithProducts } from "../lib/domains/util.js";
-import { URAKATA_ID_DOMAIN, URAKATA_LABEL, type IUrakataTicker } from "../lib/domains/urakata.js";
+import { recordChange } from "../lib/steps/domains/contract.js";
+import { actionNotOK, actionOK, actionOKWithProducts } from "../lib/domains/util.js";
+import { URAKATA_ID_DOMAIN, URAKATA_LABEL, type IUrakataTicker, type TUrakata } from "../lib/domains/urakata.js";
 import { urakataOf } from "../lib/pipelines/urakata.js";
 import { EVENT_ATTRIBUTE, HYPERMEDIA, type TStepResult } from "../lib/domains/protocol.js";
 import { itemAt } from "../lib/domains/item-at.js";
@@ -46,6 +49,28 @@ class TickHarnessStepper extends AStepper {
 				return Promise.resolve(actionOKWithProducts({ id: u.id }));
 			},
 		},
+	});
+}
+
+/** The `count a proof` step counts its proofs, states the work each ran in, and fails from the proof `failsFrom` on. */
+class CountingStepper extends AStepper {
+	description = "Counts the proofs of its step.";
+	proofs = 0;
+	readonly activities: string[] = [];
+	actuality = "";
+	steps = declareSteps({
+		countProof: {
+			description: TEST_STEP,
+			gwta: "count a proof",
+			contract: { changes: [recordChange(URAKATA_LABEL)] },
+			action: () => {
+				this.proofs++;
+				this.actuality = actualityFeatureOf(this.getWorld().tag);
+				this.activities.push(activityInFlight(this.actuality));
+				return actionOK();
+			},
+		},
+		refuseProof: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "refuse a proof", contract: { changes: [] }, action: () => actionNotOK("no proof") },
 	});
 }
 
@@ -96,6 +121,42 @@ describe("a ticker a stepper declares", () => {
 		expect(JSON.stringify(result.failure)).toContain(
 			"DeclaringStepper starts the ticker declared.tick, which ticks through the urakata registry, and actuality doesn't hold one; load urakata-stepper",
 		);
+	});
+});
+
+describe("a statement that repeats", () => {
+	const ran = (lines: string[]) =>
+		passWithDefaults([{ path: "/features/main.feature", content: lines.join("\n") }], [VariablesStepper, Haibun, UrakataStepper, CountingStepper, LogicStepper], {
+			options: TEST_BASE_OPTIONS,
+			moduleOptions: {},
+		});
+	const counter = ({ world }: Awaited<ReturnType<typeof ran>>) => itemAt(world.runtime.steppers?.filter((s): s is CountingStepper => s instanceof CountingStepper) ?? [], 0);
+
+	it("is proved at once and again at each interval until its urakata stops", async () => {
+		const result = await ran(['given watch as repeating every "5 ms", count a proof', 'pause for "60 ms"', "stop urakata watch.id", "not that urakata is running watch.id"]);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+		expect(counter(result).proofs).toBeGreaterThan(2);
+	});
+
+	it("records the first proof's step alone, and what a later proof writes names the urakata's work", async () => {
+		const result = await ran(['repeating every "5 ms", count a proof', 'pause for "60 ms"', "show urakata"]);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+		const { activities, actuality } = counter(result);
+		const listed = (result.world.runtime.stepResults as TStepResult[]).find((sr) => sr.products?.[HYPERMEDIA.VIEW] === "urakata-list")?.products?.urakata as TUrakata[];
+		const { seqPath, holds, targetCollection } = itemAt(listed, 0);
+		const work = formatRecordName({ actuality, path: seqPath });
+		expect(new Set(activities.slice(1))).toEqual(new Set([work]));
+		expect(activities[0]).not.toBe(work);
+		expect(holds).toContain("CountingStepper:countProof");
+		expect(holds).not.toContain(EVERY_ACTION);
+		expect(targetCollection).toEqual([URAKATA_LABEL]);
+		const recorded = (result.world.runtime.stepResults as TStepResult[]).filter(({ in: line }) => line === "count a proof");
+		expect(recorded).toHaveLength(1);
+	});
+
+	it("doesn't repeat a statement whose first proof fails", async () => {
+		const result = await ran(['not that repeating every "5 ms", refuse a proof', "show urakata"]);
+		expect(JSON.stringify(result.world.runtime.stepResults)).not.toContain("actionStatus");
 	});
 });
 

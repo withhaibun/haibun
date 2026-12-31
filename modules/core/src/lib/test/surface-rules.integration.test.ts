@@ -78,6 +78,7 @@ describe("the rules over a repository's text", () => {
 			runReadingAsTheInstance: [],
 			recordingTheCall: [],
 			runUnrecorded: [],
+			runAsPart: [],
 			runReadingHostFields: [],
 			runReadingEveryTypeAt: [],
 			startedCall: [],

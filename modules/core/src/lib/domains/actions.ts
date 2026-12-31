@@ -495,6 +495,9 @@ function mayWriteAt(level: AccessLevel, { ceiling, held }: TAccessBound): boolea
 	return !ceiling || narrowerAccess(ceiling, level) === ceiling || capabilityAllows(held, writeAction(level));
 }
 
+/** Returns the write action of each level that a writer within `bound` writes at. */
+export const writesHeld = (bound: TAccessBound): string[] => ACCESS_BROADEST_FIRST.filter((level) => mayWriteAt(level, bound)).map(writeAction);
+
 /** Returns the write action of each of `levels` more public than `ceiling`, which a caller that reads at `ceiling` holds to
  *  write records at those levels. */
 export const writeActionsAbove = (ceiling: AccessLevel, levels: readonly AccessLevel[]): string[] =>

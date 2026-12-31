@@ -303,8 +303,9 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	// is, acts for that step's agent too, since the call beneath keeps it.
 	const agent = attributedAgentOf(call);
 	const attributed = agent === undefined ? {} : { attributedTo: agent };
+	// A step that leaves no record is part of the recorded step its call belongs to, so a record it writes names that step as what wrote it.
 	const step = {
-		seqPath: featureStep.seqPath.join("."),
+		seqPath: recorded || call?.step === undefined ? featureStep.seqPath.join(".") : call.step.seqPath,
 		action: tool.descriptor.capability,
 		reportsAt: featureStep.isSubStep ? SUBSTEP_LEVEL : undefined,
 		writes: stepWrites(action.step, method, persistedAsOf),

@@ -293,6 +293,8 @@ describeRepositoryRules({
 		],
 		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/recorded-request.ts", "modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],
 		runUnrecorded: ["modules/shu/src/pipelines/monitor-report.ts"],
+		// A tick of a repeated statement is part of its ticker's work, which has one record.
+		runAsPart: ["modules/core/src/steps/urakata-stepper.ts"],
 		runReadingHostFields: [],
 		// A store reads the corrections of a claim it is asked to write, whatever types the writer reads.
 		runReadingEveryTypeAt: ["modules/core/src/lib/records/pipelines/corrections.ts"],
