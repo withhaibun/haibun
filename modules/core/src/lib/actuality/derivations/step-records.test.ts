@@ -110,6 +110,12 @@ describe("what a value that a step returned states of who reads it", () => {
 		expect(returnedValues(returning(LETTER, { readsAt: Access.public }), { id: "a", accessLevel: Access.private }, known)).toEqual([{ level: Access.private }]);
 	});
 
+	it("is nothing for a record that the call reads by its name, and its level for another", () => {
+		const named = ({ label, id }: { label: string; id: string }) => label === LETTER && id === "a";
+		const at = (id: string) => returnedValues(returning(LETTER), { id, accessLevel: Access.private }, known, named);
+		expect([at("a"), at("b")]).toEqual([[], [{ level: Access.private }]]);
+	});
+
 	it("is the level the step reads at for a value that isn't a record, and private where the step states none", () => {
 		expect(returnedValues(returning(DOMAIN_TICKET, { readsAt: Access.public }), {}, known)).toEqual([{ level: Access.public }]);
 		expect(returnedValues(returning(DOMAIN_TICKET, { capability: readAction(Access.public) }), {}, known)).toEqual([{ level: Access.public }]);

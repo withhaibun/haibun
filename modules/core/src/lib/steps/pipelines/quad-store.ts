@@ -83,10 +83,11 @@ import {
 	type TUnitWrite,
 	type TUnitRemoved,
 	type TUnitWritten,
+	type TStoredRecord,
 	type TWrittenRecord,
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
-import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, answeredRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
+import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
 import { EDGE_TARGET, edgesStating, withTheirParts } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, recordNode, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
 import { copiesRecords, runEngineCopy } from "../../records/domains/engine-writes.js";
@@ -513,16 +514,21 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 						(field) => recordPart.fields[field],
 						(field) => this.propertyQuad(unit.record, field)?.object,
 					);
-		return this.atomically(() => this.applyOwn(unit, taken, backed));
+		return this.answered(
+			this.atomically(() => this.applyOwn(unit, taken, backed)),
+			unit.record.label,
+			this.levelRule().bound,
+		);
 	}
 
 	/** Checks and applies a unit's changes to this store's own layer, and returns its written record: the part of `applyOwnWhole` that
 	 *  runs in the transaction. */
-	private applyOwn(stated: TStatedUnit, taken: () => ReturnType<typeof takenValues> | undefined, backed: ReadonlyMap<string, AccessLevel>): TWrittenRecord {
+	private applyOwn(stated: TStatedUnit, taken: () => ReturnType<typeof takenValues> | undefined, backed: ReadonlyMap<string, AccessLevel>): TStoredRecord {
 		// A store can be registered while a check of the unit awaits a read, so the route is read again where nothing awaits.
 		if (this.backingOf(stated) !== undefined) throw new Error(routedSinceRefusal(stated.record));
 		const unit = this.writableOwnUnit(stated);
 		this.versions.check([{ name: unit.record, version: unit.version, held: comparesHeld(stated, this.levelRule(), this.recordLevelOf(unit.record)), taken }]);
+		const heldBefore = this.holds(unit.record);
 		const parts = unit.parts.map((part) => ({ part: this.keepingForms(part), held: this.holds(part) }));
 		this.assertLevelsBounded(unit.parts, backed);
 		this.assertOpensOutsideAudiences(parts);
@@ -539,7 +545,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			parts,
 			this.movedWith(unit.parts).map((part) => ({ part, held: true })),
 		);
-		return answeredRecord(writtenRecordOf(unit.record, unit.parts, this.versions.of(unit.record, this.holds(unit.record))), unit.record.label, this.levelRule().bound);
+		return writtenRecordOf(unit.record, unit.parts, this.versions.of(unit.record, this.holds(unit.record)), heldBefore);
 	}
 
 	/** Makes the changes that `parts` state in this store's own layer, and those of `moved`, which take no link to their writer, with the removal of the record `removed`, where it is stated,

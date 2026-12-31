@@ -20,7 +20,7 @@ import { SEQ_PATH_FIELD } from "../../actuality/domains/seq-path.js";
 import { NoteSchema } from "../../domains/note-domain.js";
 import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
-import { callLevelOf, readCeiling, readingAsStated, runAsInstance, writeBound } from "../../domains/capability-context.js";
+import { callLevelOf, readCeiling, readingAsStated, returnedLevel, runAsInstance, writeBound } from "../../domains/capability-context.js";
 import { recordReadAction } from "../../domains/actions.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, requestRemedy } from "../../transport/domains/rpc-wire.js";
@@ -171,10 +171,11 @@ async function latestInvalidation(store: TRecordReader, record: TRecordName): Pr
 
 /** The record of the standing query `subscriber` registers as `name` for `statement`, at the level the call in force writes at, due at `now`, with the path `sourcePath` of the file whose line
  *  watches it where the line states one. */
-// C-DECISION: an evaluation reads as a reader at its query's level, so a query is registered at a level its line's author reads at, and a call that writes above what it reads is refused.
+// C-DECISION: an evaluation reads as a reader at its query's level, so a query is registered at a level its line's author reads at, and a call that writes above what it reads is refused. An evaluation reads
+// each record at its level, so a call that names the private records it reads registers a public query alone.
 export async function watchedQuery(name: string, statement: TStatedStatement, subscriber: string, now: Date, sourcePath?: string): Promise<TNode> {
 	const level = callLevelOf(STANDING_QUERY_LEVELS);
-	const readsAt = await readingAsStated(async () => readCeiling());
+	const readsAt = await readingAsStated(async () => returnedLevel(readCeiling()));
 	const action = recordReadAction({ accessLevel: level });
 	if (readMoreWidely(readsAt, level)) throw refusalError({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action) });
 	return registeredQuery(name, statement, level, subscriber, now, sourcePath);

@@ -15,7 +15,6 @@
  */
 import { type TWriteBound, writtenAt } from "../../domains/actions.js";
 import { BODY_DIGEST, BODY_LABEL, INFLUENCE_LABEL, type AccessLevel, LinkRelations, readMoreWidely, PROVENANCE_RELS, SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { nameCreated } from "../../domains/readable.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { EXCEEDED_BOUND } from "../../domains/refusal.js";
 import { boundRefusal, fieldRefusal } from "../../domains/refusal-terms.js";
@@ -288,11 +287,6 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 		const stamped = new Set(kept.flatMap(({ written }) => [...this.upFrom(written.part)]).filter((curie) => keeping.has(curie)));
 		const at = kept.length === 0 ? undefined : this.reads.at();
 		const revisions = at === undefined ? [] : kept.flatMap(({ written, held }) => (held === undefined ? [] : [this.reads.unheld(revisionOf(written.part, held, at))]));
-		// A record this write creates is named in the bound of a call that names what it creates, so that call reads it back.
-		nameCreated(
-			this.reads.bound().records,
-			this.changes.flatMap(({ written: { part }, held }) => (held === undefined ? [{ label: part.label, id: part.id }] : [])),
-		);
 		const stamp = ({ written }: TChange<T>): T =>
 			stamped.has(curieOf(written.part)) ? { ...written, part: { ...written.part, fields: { ...written.part.fields, [UPDATED]: at } } } : written;
 		if (copiesRecords()) return [...this.changes.map(stamp), ...revisions];

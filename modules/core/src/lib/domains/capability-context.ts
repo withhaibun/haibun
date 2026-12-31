@@ -25,6 +25,7 @@ import {
 	lackedAction,
 	narrowedAudience,
 	narrowedRecords,
+	namesRecord,
 	readAction,
 	readCeilingOf,
 	writtenAt,
@@ -75,7 +76,7 @@ export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
  *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any.
  *  `operatorRuns` is the hosts that the deployment states its operator runs (`operatorHosts`): those its `OPERATOR_HOSTS` lists and the host of each service address an option is set to.
- *  `argumentsAt` returns the level the step read the values its arguments name at, where they name any.
+ *  `argumentsAt` returns the level the step read the values its arguments name at, where they name any, and `withholds` whether the step read a value that its call isn't returned.
  *  `turns` is each model's turn the step opened, or a step above it opened before, which what the step writes from then on comes from (`turnTaken`). `ends` is the end of each period
  *  that the step, or a step beneath it, compared with the time of verification and that hadn't ended, as ISO times, of which its record states the earliest. */
 export type TStepInFlight = {
@@ -90,6 +91,7 @@ export type TStepInFlight = {
 	servedAt?: readonly string[];
 	operatorRuns?: readonly string[];
 	argumentsAt?: () => AccessLevel | undefined;
+	withholds?: () => boolean;
 	turns: TCallTurn[];
 	ends: string[];
 };
@@ -216,11 +218,12 @@ export const callLevelOf = (declared: TTypeLevels): AccessLevel => writtenAt(cal
 /** Returns the level of a record of `declared`'s type that states the level the call in progress reads at, as a step's record and a standing query do, whatever level its arguments were read at. */
 export const callReadLevelOf = (declared: TTypeLevels): AccessLevel => writtenAt(undefined, declared, { ...writeBound(), argumentsAt: undefined });
 
-/** Returns the level up to which the call in force, which reads at `reads`, is returned a value: `reads`, or public where its caller doesn't hold a read action. */
-// X-DECISION: such a caller's step is recorded at private, since nothing states who else may read it, and that level isn't one the caller reads. It is returned public values, and those whose action it holds.
+/** Returns the level up to which the call in force, which reads at `reads`, is returned a value: `reads`, or public where its caller doesn't hold a read action or the call names the private records it reads. */
+// X-DECISION: the step of a caller without a read is recorded at private, since nothing states who else may read it, and that level isn't one the caller reads. A call that names records reads at private through
+// a store alone, which returns it those records and what they own. Each is returned public values, those whose action its caller holds, and the records it names.
 export function returnedLevel<L extends AccessLevel>(reads: L): L | typeof Access.public {
 	const scope = inCall()?.readScope;
-	return scope !== undefined && "refusal" in scope ? Access.public : reads;
+	return (scope !== undefined && "refusal" in scope) || callConfinement().records !== undefined ? Access.public : reads;
 }
 
 /** The named store targeted by `at store {store}, {statement}`, or undefined when using the default store. */
@@ -806,12 +809,12 @@ export function runAsTaken<T>(call: TCallContext | undefined, within: () => T): 
 // C-DECISION: `reading at` narrows what a step reads and states no level to write at, and the step still reads its arguments as its author does. So what the step writes and states no level for, a record
 // or an event, is at least as private as those arguments, and a line that writes a private value at a wider level states that level (`at access`).
 export function writeBound(): TWriteBound {
-	const { readScope: scope, held } = { ...inCall() };
+	const { readScope: scope, held, step } = { ...inCall() };
 	const refused = scope !== undefined && "refusal" in scope;
 	const ceiling = refused ? undefined : scope?.ceiling;
 	const readAt = callArgumentsAt();
 	const argumentsAt = refused || (ceiling !== undefined && readAt !== undefined && readMoreWidely(ceiling, readAt)) ? readAt : undefined;
-	return { ceiling, held, readsRecords: !refused, argumentsAt, ...confinementOf(scope) };
+	return { ceiling, held, readsRecords: !refused, argumentsAt, ...(step?.withholds?.() === true ? { withholds: true } : {}), ...confinementOf(scope) };
 }
 
 /** Returns `call` with its reads also confined to the `audience` a presented capability states, and its openings also bounded by the
@@ -1035,19 +1038,23 @@ export const runConfirming = <T>(actions: readonly TAction[], within: () => T): 
  *  recorded. The turn opens at the level and the audience the call in force reads at. A turn that a call of another turn opens keeps what that turn
  *  opened at, since the model of that turn wrote its prompt, and a call of a turn doesn't read more than its turn.
  *
- *  `own` states a turn whose host is sent records at `own.sent` and no private record but `own.records`, the turn's own: the turn opens at `own.sent`,
- *  and each call it makes reads as the call in force does, where the private records it reads are `own.records`, what they own and each record the turn creates. */
-// X-DECISION: a turn whose host isn't sent private records opens at the level its host is sent, so what bounds a call that sends outside is unchanged, and its calls read
-// its own conversation, which is stored private and which its host was sent. A call that already names records keeps them, and the turn's own aren't added.
-export function runInTurn<T>({ agent, ask, own }: { agent: string; ask?: string; own?: { sent: Visibility; records: readonly TNamedRecord[] } }, within: () => T): T {
+ *  `own` states the level the turn opens at, which its host is sent, and the private records of the turn's own conversation. Where that level is narrower than the call in force reads, each call
+ *  the turn makes reads as the call in force does, and the private records it reads are `own.records`, what they own and each record the turn creates. */
+// X-DECISION: a turn whose host isn't sent private records opens at the level its host is sent, so what bounds a call that sends outside is unchanged, and its calls read its own conversation,
+// which is stored private and which its host was sent. A turn that a call of such a turn opens keeps the records that turn holds. A caller whose delegation names records opens a turn that
+// holds those of `own.records` that the delegation names: the delegation is the caller's, and it gives the turn's host no other record.
+export function runInTurn<T>({ agent, ask, own }: { agent: string; ask?: string; own?: { opensAt: Visibility; records: readonly TNamedRecord[] } }, within: () => T): T {
 	// X-DECISION: a turn's calls are its model's statements and name their own hosts, so a turn opened inside `bearing` doesn't hold the token that the statement around it states.
 	const { bearer: _bearer, ...call } = callInForce();
-	const opensAt = own === undefined ? readCeiling() : narrowerCeiling(readCeiling(), own.sent);
+	const readsAt = readCeiling();
+	const opensAt = own === undefined ? readsAt : narrowerCeiling(readsAt, own.opensAt);
 	const turn: TCallTurn = { ...(call.turn ?? { ceiling: opensAt, ...audienceOf(call.readScope) }), agents: [agent] };
 	call.step?.turns.push(turn);
-	const confined = own === undefined || call.readScope?.records !== undefined ? call : confinedCall(call, { records: namingCreated(own.records) });
-	if (isRefusal(confined)) throw new Error(confined.refused);
-	return runInCall({ ...confined, ...(ask === undefined ? {} : { ask }), turn }, within);
+	const named = call.readScope?.records;
+	const keeps = own === undefined || opensAt === readsAt || (call.turn !== undefined && named !== undefined);
+	const records = keeps ? named : namingCreated(own.records.filter((record) => named === undefined || namesRecord(named, record)));
+	const readScope = records === undefined ? call.readScope : { ...(call.readScope ?? { ceiling: undefined }), records };
+	return runInCall({ ...call, readScope, ...(ask === undefined ? {} : { ask }), turn }, within);
 }
 
 /** Runs `within` with the writes the step in progress allows replaced by `writes`, which the step's contract states once its arguments

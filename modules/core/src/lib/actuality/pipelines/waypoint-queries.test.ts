@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { runEngineWrite } from "../../records/domains/engine-writes.js";
-import { readerAt, runInCall } from "../../domains/capability-context.js";
+import { readAction } from "../../domains/actions.js";
+import { callerAt, readerAt, runInCall } from "../../domains/capability-context.js";
 import { Resolver } from "./resolver.js";
 import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { registerDomains } from "../../domains/domains.js";
@@ -31,6 +32,7 @@ import { stalenessTick, type TStalenessPorts } from "../../records/pipelines/sta
 import { outcomeStated } from "../../records/pipelines/corrections.js";
 import { registeredQuery, registeredWaypointQuery, waypointQueryIdOf } from "../../records/derivations/dependencies.js";
 import { Access, AccessQuery } from "../../domains/access-levels.js";
+import { NOTE_LABEL } from "../../domains/resources.js";
 
 const AT = new Date("2026-12-06T00:00:00.000Z");
 const LIBRARY = [
@@ -119,6 +121,14 @@ describe("a waypoint as a standing query", () => {
 			verdict: VERDICT.refuted,
 			cause: "the door is shut",
 		});
+	});
+
+	it("registers a public standing query for a call that names the private records it reads, since its evaluation reads each record at its level", async () => {
+		const { queries, rule, store } = await library();
+		const caller = callerAt({ held: [readAction(Access.private)], principal: undefined, records: [{ label: NOTE_LABEL, id: "a-note" }] });
+		await runInCall(caller, () => queries.register(rule("The door is open")));
+		const stored = await readUpTo(store, { label: STANDING_QUERY_LABEL, accessLevel: AccessQuery.all }, 10);
+		expect(stored).toMatchObject([{ id: waypointQueryIdOf("The door is open", Access.public), accessLevel: Access.public }]);
 	});
 
 	it("reads a waypoint registered at two levels by its query at the narrowest level the call reads", async () => {

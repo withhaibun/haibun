@@ -46,7 +46,7 @@ import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, outsideNamedRecords, readAction, widenedInAudience } from "../domains/actions.js";
 import { writeOnlyToAudience } from "../records/derivations/audience-writes.js";
 import { notRecordOf } from "../domains/refusal-terms.js";
-import { callerAt, runInCall, runInTurn, turnBound, WITHOUT_READ_REFUSAL, type TCallContext } from "../domains/capability-context.js";
+import { callerAt, callInForce, nestedOf, runInCall, runInTurn, turnBound, WITHOUT_READ_REFUSAL, type TCallContext } from "../domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { curieOf, keptLevel, referenceTo, WRITE_VERB, type TRecordName, type TWritePort } from "../records/domains/unit.js";
 import { RecordSchema } from "../domains/json-text.js";
@@ -462,9 +462,24 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				expect(await idsNamed(store, BODY_LABEL, named), "the Bodies it reads after the refusals").not.toContain(elsewhere);
 			});
 
+			it("reads no private record that another caller creates under an id to which the turn wrote a reference alone", async () => {
+				const { store } = await held();
+				const LATER = "created-later";
+				const own = { opensAt: Access.public, records: [] };
+				const read = await callingAs(undefined, () =>
+					runInTurn({ agent: "a-model", own }, async () => {
+						await store.merge({ "@type": LEDGER, "@id": LATER, accessLevel: Access.private });
+						await callingAs(undefined, () => store.merge({ "@type": LEDGER, id: LATER, name: "Another's", generatedAtTime: WRITTEN, accessLevel: Access.private }));
+						return await store.get(LATER, LinkRelations.NAME.rel, LEDGER);
+					}),
+				);
+				expect(await callingAs(undefined, () => store.get(LATER, LinkRelations.NAME.rel, LEDGER)), "the record, as its writer reads it").toBe("Another's");
+				expect(read, "the record, as the turn reads it").toBeUndefined();
+			});
+
 			it("reads the private records a turn creates in the calls of that turn, where the turn's host is sent its own records alone, and no private record another caller wrote", async () => {
 				const { store, ids } = await held();
-				const own = { sent: Access.public, records: [{ label: NOTE_LABEL, id: ids.inCircle }] };
+				const own = { opensAt: Access.public, records: [{ label: NOTE_LABEL, id: ids.inCircle }] };
 				const privateIds = (label: string) =>
 					readUpTo(store, { accessLevel: Access.private, label }, MAX_PAGE_ROWS).then((records) => records.map((record) => String(record.id)).sort());
 				const CREATED = "created-in-the-turn";
@@ -477,9 +492,21 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 						return { ledgers: await privateIds(LEDGER), notes: await privateIds(NOTE_LABEL), opensAt: turnBound()?.ceiling };
 					}),
 				);
+				const withheld = await callingAs(undefined, () =>
+					runInTurn({ agent: "a-model", own }, async () => {
+						const step = { seqPath: "0.1", reportsAt: undefined, withholds: () => true };
+						await runInCall(nestedOf(callInForce(), step), () =>
+							store.merge({ "@type": LEDGER, id: "states-a-withheld-value", name: "Withheld", generatedAtTime: WRITTEN, accessLevel: Access.private }),
+						);
+						return await privateIds(LEDGER);
+					}),
+				);
+				expect(withheld, "a record written by a step that read a value its call isn't returned").toEqual([]);
 				expect(read.ledgers, "the record the turn created, and not the one a refused write named").toEqual([CREATED]);
 				expect(read.notes).toEqual([ids.inCircle]);
 				expect(read.opensAt, "the turn opens at the level its host is sent").toBe(Access.public);
+				const underGrant = await namingAs([{ label: NOTE_LABEL, id: ids.inOther }], () => runInTurn({ agent: "a-model", own }, () => privateIds(NOTE_LABEL)));
+				expect(underGrant, "a turn doesn't take a record that its caller's delegation alone names").toEqual([]);
 				const later = await callingAs(undefined, () => runInTurn({ agent: "a-model", own }, () => privateIds(LEDGER)));
 				expect(later, "a later turn names what it is given, and not what another turn created").toEqual([]);
 			});

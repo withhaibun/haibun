@@ -16,11 +16,24 @@ import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { copiedUnit, refuseStated, unitParts, type TStatedUnit, type TStatesProvenance } from "../../records/derivations/unit-parts.js";
 import { ACCESS_KIND, ACCESS_RING_CAPACITY, ACCESS_SCOPE } from "../../records/domains/access-ring.js";
 import { copiesRecords, refuseEngineWrite, refuseRemoval } from "../../records/domains/engine-writes.js";
-import { NODE_KEY, WRITE_VERB, type TMergeNode, type TNode, type TReadVersion, type TRemoval, type TUnitWrite, type TWriteVerb } from "../../records/domains/unit.js";
+import {
+	NODE_KEY,
+	WRITE_VERB,
+	type TMergeNode,
+	type TNode,
+	type TReadVersion,
+	type TRemoval,
+	type TUnitWrite,
+	type TStoredRecord,
+	type TWriteVerb,
+	type TWrittenRecord,
+} from "../../records/domains/unit.js";
 import type { AccessRing } from "../../records/machines/access-ring.js";
 import { WINDOW_BY, type TTimeWindow } from "../../records/domains/time-window.js";
 import type { TAccessed } from "../../records/derivations/time-window.js";
-import type { TReadable } from "../../domains/readable.js";
+import { nameCreated, type TReadable } from "../../domains/readable.js";
+import type { TWriteBound } from "../../domains/actions.js";
+import { answeredRecord } from "../../records/derivations/write-levels.js";
 import type { AccessQueryLevel } from "../../domains/resources.js";
 import type { TStoreLevels } from "../ports.js";
 
@@ -130,6 +143,14 @@ export abstract class RecordStore {
 		const whole = new Set(removals.flatMap(({ label, edge }) => (edge === undefined ? [label] : [])));
 		const owned = [...withTheirParts([...whole], edgesOf)].filter((label) => !whole.has(label)).map((label) => ({ label }));
 		this.observer()?.wrote({ verb: OBSERVED.removed, parts: [...removals, ...owned] });
+	}
+
+	/** Returns what the writer `bound` states is told of the record `written` of the type `label`, once the write of its unit is held, and names a record that the unit created in a bound that
+	 *  names what its caller creates (`namingCreated`). A write that a store refuses or takes back reaches no answer, so it names none. */
+	// X-DECISION: a record that a step writes after it read a value its call isn't returned isn't named, since the record can state the value, as a variable set from a step's result does.
+	protected answered(written: TStoredRecord, label: string, bound: TWriteBound): TWrittenRecord {
+		if (written.created && bound.withholds !== true) nameCreated(bound.records, { label, id: written.id });
+		return answeredRecord(written, label, bound);
 	}
 
 	/** Records a read of each of `keys` in the trace. */

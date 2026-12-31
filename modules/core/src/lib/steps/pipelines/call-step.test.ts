@@ -6,7 +6,7 @@ import { failWithDefaults, passWithDefaults, warmPipeline } from "../../test/lib
 import { TEST_STEP } from "../../test/test-step.js";
 import { TEST_DOMAIN, declaresTestDomains } from "../../test/test-domains.js";
 import { Access } from "../../domains/resources.js";
-import { runAuthorizedWith } from "../../domains/capability-context.js";
+import { runAuthorizedWith, runInTurn } from "../../domains/capability-context.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { runSteppers } from "../../actuality/domains/world.js";
 import AuthorityStepper from "../../../steps/authority-stepper.js";
@@ -62,6 +62,15 @@ class MovingStepper extends AStepper {
 	description = "Steps that a caller calls by name: one that requires a level, and one that a read answers.";
 	cycles = declaresTestDomains();
 	private calls = () => StepCalls.of(this.getWorld(), runSteppers(this.getWorld()));
+	private async toldAndOverheard(): Promise<TActionResult> {
+		const world = this.getWorld();
+		const returnedOf = (step: string) => {
+			const tool = runRegistry(world).named(stepMethodName(MovingStepper.name, step));
+			return this.calls().returned(() => proveStep(stepperContext(world, runSteppers(world)), buildFeatureStepForTransport(tool, NO_INPUT, allocateSyntheticSeqPath(world))), tool);
+		};
+		returned = { told: await returnedOf("tell"), overheard: await returnedOf("overhear") };
+		return actionOK();
+	}
 	steps = declareSteps({
 		writeAtALevel: {
 			capability: READS_NOTHING_ITSELF,
@@ -88,21 +97,11 @@ class MovingStepper extends AStepper {
 		showWhere: { description: TEST_STEP, gwta: "show where", readsAt: Access.private, contract: { products: TEST_DOMAIN.count }, action: () => actionOKWithProducts(READ) },
 		tell: { description: TEST_STEP, gwta: "tell", contract: { products: TEST_DOMAIN.count, changes: [relationChange("tells")] }, action: () => actionOKWithProducts(MOVED) },
 		overhear: { description: TEST_STEP, gwta: "overhear", capability: OVERHEARS, contract: { products: TEST_DOMAIN.count }, action: () => actionOKWithProducts(READ) },
-		callEach: {
+		callEach: { description: TEST_STEP, gwta: "call the telling and the overhearing", action: () => this.toldAndOverheard() },
+		callEachInATurn: {
 			description: TEST_STEP,
-			gwta: "call the telling and the overhearing",
-			action: async () => {
-				const world = this.getWorld();
-				const returnedOf = (step: string) => {
-					const tool = runRegistry(world).named(stepMethodName(MovingStepper.name, step));
-					return this.calls().returned(
-						() => proveStep(stepperContext(world, runSteppers(world)), buildFeatureStepForTransport(tool, NO_INPUT, allocateSyntheticSeqPath(world))),
-						tool,
-					);
-				};
-				returned = { told: await returnedOf("tell"), overheard: await returnedOf("overhear") };
-				return actionOK();
-			},
+			gwta: "call each in a turn that opens at public",
+			action: () => runInTurn({ agent: "a-model", own: { opensAt: Access.public, records: [] } }, () => this.toldAndOverheard()),
 		},
 		moveUnread: {
 			description: TEST_STEP,
@@ -148,6 +147,13 @@ describe("what the caller of a step is returned where it is outside the proof", 
 		await passWithDefaults(`reading at ${Access.public}, ${CALL_EACH}`, [Haibun, AuthorityStepper, MovingStepper]);
 		expect(returned?.overheard).toMatchObject({ ok: true, products: READ });
 		expect(returned?.overheard).not.toHaveProperty("unread");
+	});
+
+	it("holds no value that states no level where the call names the private records it reads, and what a read returned whose action it holds", async () => {
+		await passWithDefaults("call each in a turn that opens at public", [Haibun, AuthorityStepper, MovingStepper]);
+		expect(returned?.told).toMatchObject({ ok: true, unread: Access.private });
+		expect(returned?.told).not.toHaveProperty("products");
+		expect(returned?.overheard).toMatchObject({ ok: true, products: READ });
 	});
 
 	it("holds each value where the call reads at private", async () => {

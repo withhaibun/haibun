@@ -132,7 +132,7 @@ export const withheldAt = (level: AccessLevel): TWithheld => ({
 
 /** The verdict of whether a caller that reads at `reads` and holds `held` is returned the value: one at a level the caller reads, or one that a read returned whose action the caller holds. This is
  *  the one place that decides it, for every way a call's result reaches its caller. A value that the caller isn't returned states the action whose holders read it as the one the caller lacks. */
-// X-DECISION: the levels alone are compared, as a step's record compares them (`StepLevels.quotes`). An audience or the types of a delegation confine what a store returns (`readableBy`), and the gate refuses
+// X-DECISION: the levels alone are compared, as a step's record compares them (`StepLevels.quotes`), and a call that names records is compared at public (`returnedLevel`). An audience or the types of a delegation confine what a store returns (`readableBy`), and the gate refuses
 // a caller confined so the read of what the instance itself holds above public.
 export function returnedTo({ level, heldBy }: TReturned, reads: AccessLevel, held: string | readonly string[] | undefined): TAccessVerdict {
 	if (!readMoreWidely(reads, level)) return { asked: recordReadAction({ accessLevel: level }), holds: true };
@@ -388,8 +388,8 @@ export type TAccessBound = TReadBound & { held: string | string[] | undefined };
 
 /** The bounds on a writer: those on the caller, and `readsRecords`, whether it reads any record. A ceiling bounds neither the instance's own
  *  writes nor those of a caller without a read action, and the instance reads every record and that caller none. `argumentsAt` is the level the
- *  step that writes read its arguments at, where its call doesn't read that level itself. */
-export type TWriteBound = TAccessBound & { readonly readsRecords: boolean; readonly argumentsAt?: AccessLevel | undefined };
+ *  step that writes read its arguments at, where its call doesn't read that level itself. `withholds` is whether that step read a value that its call isn't returned. */
+export type TWriteBound = TAccessBound & { readonly readsRecords: boolean; readonly argumentsAt?: AccessLevel | undefined; readonly withholds?: boolean };
 
 /** The types a component's delegation names, as a refusal states them. */
 export const typesRead = (reads: readonly string[]): string => (reads.length === 0 ? "no type" : reads.join(", "));
@@ -421,6 +421,9 @@ export const widenedInAudience = (label: string, id: string, level: AccessLevel)
 export const heldOutsideAudience = (label: string, id: string, audience: string): string =>
 	`a private record outside ${audience} links to ${label} "${id}". A call confined to an audience can remove a record only when every record that links to it is in that audience. Make the call without the audience`;
 
+/** Whether `records` name the record `label` `id`. */
+export const namesRecord = (records: readonly TNamedRecord[], { label, id }: TNamedRecord): boolean => records.some((record) => record.label === label && record.id === id);
+
 /** The records a call names, as fields of a read scope, or the refusal of a call that a capability would give other records than it names. */
 export type TNarrowedRecords = { records?: readonly TNamedRecord[] } | { refused: string };
 
@@ -430,13 +433,12 @@ export type TNarrowedRecords = { records?: readonly TNamedRecord[] } | { refused
 // that neither names alone if the two lists were joined, so it is refused, as a call of one audience given a capability over another is.
 export function narrowedRecords(held: readonly TNamedRecord[] | undefined, presented: readonly TNamedRecord[] | undefined): TNarrowedRecords {
 	if (held === undefined || presented === undefined) return held === undefined && presented === undefined ? {} : { records: presented ?? held };
-	const names = (records: readonly TNamedRecord[], { label, id }: TNamedRecord) => records.some((record) => record.label === label && record.id === id);
-	const outside = presented.filter((record) => !names(held, record));
+	const outside = presented.filter((record) => !namesRecord(held, record));
 	if (outside.length > 0)
 		return {
 			refused: `the call reads the private records ${recordsSaid(held)} alone, and the capability names ${recordsSaid(outside)}. Present a capability over a record the call names`,
 		};
-	return { records: held.filter((record) => names(presented, record)) };
+	return { records: held.filter((record) => namesRecord(presented, record)) };
 }
 /** Returns named records as a refusal states them. */
 export const recordsSaid = (records: readonly TNamedRecord[]): string => records.map(({ label, id }) => `${label} "${id}"`).join(", ");

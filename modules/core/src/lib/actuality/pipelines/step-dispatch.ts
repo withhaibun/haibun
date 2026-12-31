@@ -13,8 +13,9 @@ import { performingPrincipal } from "../../pipelines/principal.js";
 import { TRACE_SEQ_PATH, Timer, FEATURE_START, SCENARIO_START, SUBSTEP_LEVEL, STATUS, RECORDED_STATUS, verdictOf, VERDICT, type TStepEnd } from "../../domains/protocol.js";
 import { streamContext } from "../../transport/domains/step-stream-context.js";
 import { actionNotOK, operatorHosts } from "../../domains/util.js";
-import { isRead, leavesRecord, outlivesFeature } from "../../domains/actions.js";
+import { isRead, leavesRecord, namesRecord, outlivesFeature } from "../../domains/actions.js";
 import { leavesNamedFiles } from "../../steps/domains/host-files.js";
+import type { TNamedRecord } from "../../domains/readable.js";
 import { normalizeDomainKey } from "../../domains/domains.js";
 import { assertFacts, type TProduct } from "../../records/pipelines/facts.js";
 import { runEngineWrite } from "../../records/domains/engine-writes.js";
@@ -24,14 +25,16 @@ import { doStepperCycle } from "../../steps/pipelines/stepper-cycles.js";
 import { runAsWork } from "../../domains/event-loop.js";
 import {
 	attributedAgentOf,
+	callConfinement,
 	callLevelOf,
 	callStates,
 	inCall,
 	nestedOf,
 	readingAsStated,
+	readingAt,
 	recordingTheCall,
-	runAsTaken,
 	returnedLevel,
+	runAsTaken,
 	runInCall,
 	runWritingAt,
 	type TCallContext,
@@ -41,7 +44,7 @@ import { lapseOf } from "../../domains/session-authority.js";
 import { authorityRefusal, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
-import { AccessQuery, LinkRelations, moreRestricted, NOTE_LABEL, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
+import { Access, AccessQuery, LinkRelations, moreRestricted, NOTE_LABEL, readMoreWidely, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
 import { SEQ_PATH_EDGE, actualityFeatureOf, formatRecordName, type TRecordName } from "../domains/seq-path.js";
 import { listedStatement, runRegistry, type StepRegistry } from "../../steps/pipelines/step-registry.js";
 import type { TList } from "../../domains/lists.js";
@@ -278,6 +281,8 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	/** The level the step's call reads at. */
 	const reads = recordLevel();
 	const returnedAt = returnedLevel(reads);
+	/** Whether the call reads the private record `record` by its name. */
+	const named = (record: TNamedRecord) => readingAt() === Access.private && namesRecord(callConfinement().records ?? [], record);
 	const narrowed = accessLevel === undefined || accessLevel === reads ? undefined : accessLevel;
 	const called = { stepperName: action.stepperName, actionName: action.actionName, stepValuesMap: stated.action.stepValuesMap, accessLevel };
 	const quotes = () => world.runtime.stepLevels.quotes(featureStep.seqPath);
@@ -322,6 +327,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 		servedAt: world.runtime.servedAt,
 		operatorRuns: operatorHosts(steppers, world),
 		argumentsAt: () => begun?.readAt,
+		withholds: () => begun !== undefined && [...begun.quoted.values()].some((level) => readMoreWidely(returnedAt, level)),
 		...attributed,
 	};
 	let actionResult: TActionResult | undefined;
@@ -341,7 +347,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 					if (actionResult.products && recorded) actionResult = { ...actionResult, products: { ...actionResult.products, [TRACE_SEQ_PATH]: featureStep.seqPath } };
 					actionResult = augmentViewHypermedia(world, action.step, actionResult, steppers);
 					const { products } = actionResult;
-					for (const returned of products === undefined ? [] : returnedValues({ ...action.step, capability: tool.descriptor.capability }, products, world.domains))
+					for (const returned of products === undefined ? [] : returnedValues({ ...action.step, capability: tool.descriptor.capability }, products, world.domains, named))
 						world.runtime.stepLevels.returned(featureStep.seqPath, returned);
 					// A fact is a record of actuality, as private as the values it states. Actuality doesn't record a read over a transport as a step or assert its products.
 					if (recorded)

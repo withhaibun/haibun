@@ -142,9 +142,9 @@ export type TUnitWrite =
 /** Why the store didn't write one unit of a batch, or make one removal of it, where it is the cause, that the unit's record changed since the version its update
  *  states, and the cause and the remedy of a refusal the store stated as data, such as the refusal of an attribution. */
 export type TUnitRefused = { refused: string; changedSinceRead?: true; caused?: TCausedRefusal };
-/** A record a store wrote: its id, the level the store wrote it at, and the version the store holds it at once the unit is written, which a
- *  later update of the record states as an `If-Match` request states an `ETag`. */
-export type TStoredRecord = { id: string; accessLevel: AccessLevel; version: TReadVersion };
+/** A record a store wrote: its id, the level the store wrote it at, the version the store holds it at once the unit is written, which a
+ *  later update of the record states as an `If-Match` request states an `ETag`, and whether the unit created it. A reference to a record the store doesn't hold creates none. */
+export type TStoredRecord = { id: string; accessLevel: AccessLevel; version: TReadVersion; created: boolean };
 /** A record a store wrote, as its writer is answered: the version is null where the writer doesn't read the record (`answeredRecord`). */
 export type TWrittenRecord = { id: string; version: TReadVersion };
 /** How one unit of a batch ended: the record the store wrote, or why the store didn't write it. */

@@ -24,6 +24,7 @@ import {
 import type { TFeatureStep, TStepperStep } from "../../steps/domains/stepper.js";
 import { contractProducts } from "../../steps/domains/contract.js";
 import { recordLevel } from "../../steps/domains/quad-types.js";
+import type { TNamedRecord } from "../../domains/readable.js";
 import { isPersisted, LinkRelations, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import { recordedFileData } from "../../domains/media-object.js";
@@ -198,13 +199,22 @@ export type TStepEnded = {
 export const quotedReason = (level: AccessLevel): string => `the reason quotes a value read at ${level}, so the record of the step beneath it that read the value states it`;
 
 /** What each value that a step returned states of who reads it: for each value its contract names, the level that a record of a persisted type states, and otherwise what the step states of its
- *  reads (`returnedBy`). Empty for the products of a statement, whose own step states them. */
-export function returnedValues(step: TStepperStep, products: Readonly<Record<string, unknown>>, domains: TWorld["domains"]): TReturned[] {
+ *  reads (`returnedBy`). A record that `named` accepts, which the step's call reads by its name, states nothing, and neither do the products of a statement, whose own step states them. */
+export function returnedValues(
+	step: TStepperStep,
+	products: Readonly<Record<string, unknown>>,
+	domains: TWorld["domains"],
+	named: (record: TNamedRecord) => boolean = () => false,
+): TReturned[] {
 	const { domain, fields } = contractProducts(step);
 	const values = domain !== undefined ? [{ key: domain, value: products as unknown }] : Object.entries({ ...fields }).map(([field, key]) => ({ key, value: products[field] }));
-	return values.map(({ key, value }) => {
-		const level = isPersisted(domains[normalizeDomainKey(key)]?.topology) ? recordLevel(z.record(z.string(), z.unknown()).parse(value)) : undefined;
-		return level === undefined ? returnedBy(step) : { level };
+	return values.flatMap(({ key, value }) => {
+		const topology = domains[normalizeDomainKey(key)]?.topology;
+		if (!isPersisted(topology)) return [returnedBy(step)];
+		const record = z.record(z.string(), z.unknown()).parse(value);
+		if (named({ label: topology.persistedAs, id: String(record[topology.id]) })) return [];
+		const level = recordLevel(record);
+		return [level === undefined ? returnedBy(step) : { level }];
 	});
 }
 

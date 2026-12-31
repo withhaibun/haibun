@@ -168,14 +168,15 @@ describe("the record a unit wrote", () => {
 	const NAMED = { label: NOTE, id: "n1" };
 
 	it("states its id, the level of its part and the version it is given", () => {
-		expect(writtenRecordOf(NAMED, [partOf(BODY_LABEL, "b1", Access.private), partOf(NOTE, "n1", Access.opened)], "7")).toEqual({
+		expect(writtenRecordOf(NAMED, [partOf(BODY_LABEL, "b1", Access.private), partOf(NOTE, "n1", Access.opened)], "7", true)).toEqual({
 			id: "n1",
 			accessLevel: Access.opened,
 			version: "7",
+			created: false,
 		});
 	});
 
 	it("throws where the unit's parts don't hold the record", () => {
-		expect(() => writtenRecordOf(NAMED, [partOf(NOTE, "n2", Access.opened)], "7")).toThrow(unitWithoutRecordRefusal(NAMED));
+		expect(() => writtenRecordOf(NAMED, [partOf(NOTE, "n2", Access.opened)], "7", true)).toThrow(unitWithoutRecordRefusal(NAMED));
 	});
 });

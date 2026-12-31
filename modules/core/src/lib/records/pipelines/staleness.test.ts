@@ -323,11 +323,16 @@ describe("the staleness engine", () => {
 		const steppers = [stepper, new Haibun()];
 		await setStepperWorldsAndDomains(steppers, world);
 		holdStalenessStore(world, { store, readingKeys: async (within) => ({ value: await within(), readKeys: [] }) });
-		const caller = callerAt({ held: [readAction(Access.public), writeAction(Access.private)], principal: "did:key:zWriter" });
 		const statement = [new Resolver(steppers, []).parsedStep("show steps", undefined, [0])];
-		const watched = runInCall(caller, () => runWritingAt(Access.private, () => inTestStep("0.1", () => stepper.steps.watch.action({ name: "above", statement }))));
 		const action = readAction(Access.private);
-		await expect(watched).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action) });
+		const principal = "did:key:zWriter";
+		for (const caller of [
+			callerAt({ held: [readAction(Access.public), writeAction(Access.private)], principal }),
+			callerAt({ held: [action, writeAction(Access.private)], principal, records: [{ label: NOTE_LABEL, id: "a-note" }] }),
+		]) {
+			const watched = runInCall(caller, () => runWritingAt(Access.private, () => inTestStep("0.1", () => stepper.steps.watch.action({ name: "above", statement }))));
+			await expect(watched).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action) });
+		}
 	});
 
 	it("fails an invalidation whose dependents pass the fan-out bound with the bound as its cause and the remedy that opens the written record, and flags none", async () => {

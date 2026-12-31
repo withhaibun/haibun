@@ -11,8 +11,8 @@ import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import { phraseParts } from "../../steps/domains/phrase.js";
 import { readCheck, UNREAD_ISSUE, unreadCause } from "../../steps/derivations/read-statement.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
-import { ACCESS_BROADEST_FIRST, AccessQuery, statedLevel } from "../../domains/access-levels.js";
-import { callReadLevelOf } from "../../domains/capability-context.js";
+import { ACCESS_BROADEST_FIRST, AccessQuery, statedLevel, visibilityOf } from "../../domains/access-levels.js";
+import { callReadLevelOf, returnedLevel, runReadingAt } from "../../domains/capability-context.js";
 import type { TIndividualAddress } from "../../domains/references.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -107,7 +107,7 @@ export class WaypointQueries {
 		return rules.map((rule) => this.queryOf(rule)).flatMap((query) => ("statement" in query ? [query.statement] : []));
 	}
 
-	/** Registers the waypoint of `rule`, where its proof reads, as a standing query at the read level of the call in force, unless the store holds
+	/** Registers the waypoint of `rule`, where its proof reads, as a standing query at the level up to which the call in force is returned a value (`returnedLevel`), unless the store holds
 	 *  it for that statement already, whose evaluation would be the same. The staleness engine among the steppers then evaluates the query on the
 	 *  path of the call that registered it, so the line that applies a waypoint reads a verdict rather than an unevaluated query. A world that
 	 *  loads no engine registers the query for the tick of an engine that comes later. */
@@ -116,12 +116,13 @@ export class WaypointQueries {
 		if ("refused" in query) return;
 		const { world } = this;
 		const store = world.shared.getStore();
-		const level = callReadLevelOf(STANDING_QUERY_LEVELS);
+		const level = returnedLevel(callReadLevelOf(STANDING_QUERY_LEVELS));
 		const id = waypointQueryIdOf(rule.outcome, level);
 		const held = await recordOf(store, STANDING_QUERY_LABEL, id, AccessQuery.all);
 		if (held === undefined || !evaluatesStatement(query.statement, StandingQuerySchema.parse(held))) {
 			const registered = registeredWaypointQuery(rule.outcome, query.statement, level, new Date(recordTime(world)), declaredPathOf(world, rule.source));
-			await runEngineWrite(() => mergeAll(store, [registered]));
+			// The query states a line of the library and nothing the call read, so a call that names the private records it reads writes it as a reader at that level does.
+			await runReadingAt(visibilityOf(level), () => runEngineWrite(() => mergeAll(store, [registered])));
 		}
 		await this.steppers.find(holdsStalenessEngine)?.evaluateRegisteredQuery(id);
 	}
