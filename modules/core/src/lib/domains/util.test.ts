@@ -267,6 +267,20 @@ describe("optionOrError", () => {
 	});
 });
 
+describe("intOrError", () => {
+	it("returns the integer that digits alone state", () => {
+		expect(util.intOrError("8100")).toEqual({ result: 8100 });
+		expect(util.intAtLeastOrError("1", 1)).toEqual({ result: 1 });
+	});
+	it("returns an error for a text that a consumer's Number doesn't read as that integer", () => {
+		for (const stated of ["", "+", "3+4", "-1", "1.5", "a"])
+			for (const read of [util.intOrError(stated), util.intAtLeastOrError(stated, 0)]) expect(read.parseError, stated).toBeDefined();
+	});
+	it("returns an error for an integer less than the least", () => {
+		expect(util.intAtLeastOrError("0", 1).parseError).toBeDefined();
+	});
+});
+
 describe("boolOrError", () => {
 	it("returns true", () => {
 		expect(util.boolOrError("true")).toEqual({ result: true });

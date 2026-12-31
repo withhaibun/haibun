@@ -336,10 +336,8 @@ export function slugify(s: string) {
 }
 
 export const intOrError = (val: string) => {
-	if (val.match(/[^\d+]/)) {
-		return { parseError: `${val} is not an integer` };
-	}
-	return { result: parseInt(val, 10) };
+	if (!/^\d+$/.test(val)) return { parseError: `${val} is not an integer` };
+	return { result: Number(val) };
 };
 
 /** Parses `val` as an integer of at least `least`. */
