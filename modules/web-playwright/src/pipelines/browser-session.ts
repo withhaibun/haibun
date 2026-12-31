@@ -12,6 +12,7 @@ import type { TBrowserPages, TTwin } from "../ports.js";
 import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { outsideRequestSaid } from "../domains/browser-reach.js";
 import type { TPageTargets } from "../derivations/page-target.js";
+import type { ContainerScope } from "./container-scope.js";
 import type { TLocatedTarget, TLocating } from "./locate.js";
 import { PageOpening } from "./page-opening.js";
 import { PAGE_USE, PageHold, type TPageUse } from "./page-hold.js";
@@ -34,9 +35,6 @@ type TSessionContext = {
 	/** The twin that copies what a step locates, where actuality keeps one. */
 	twin: () => TTwin | undefined;
 };
-
-/** The element a statement's finds are scoped to, and the way and value of the target that named it. */
-export type TContainerScope = { scope: Locator; source: string };
 
 export class BrowserSession implements TLocating {
 	/** The tab of the current step's actions. */
@@ -66,7 +64,7 @@ export class BrowserSession implements TLocating {
 	/** The container `in {container}, {what}` scopes the finds of the calls it wraps to, with the way and value that named it, so
 	 *  a re-entry of the same `in` step keeps the scope rather than finding the container again inside it. Each call chain
 	 *  holds its own, so a call outside the statement doesn't act inside it, and the statement doesn't hold the page. */
-	readonly #container = new AsyncLocalStorage<TContainerScope>();
+	readonly #container = new AsyncLocalStorage<ContainerScope>();
 	/** The pages the current call chain holds, so an action nested in another doesn't wait behind it. */
 	readonly #holding = new AsyncLocalStorage<Set<Page>>();
 	/** The pages a model's turn acted on whose requests are held. */
@@ -144,8 +142,7 @@ export class BrowserSession implements TLocating {
 	 *  already and runs at once. Within a container, the page is the container's page. An action that doesn't state its use of the
 	 *  page is an input, the use a model's turn is refused where a read isn't (`PageHold`). */
 	async withPage<TReturn>(action: TPageAction<TReturn>, use: TPageUse = PAGE_USE.input): Promise<TReturn> {
-		const container = this.#container.getStore();
-		return await this.#inTurn(container === undefined ? await this.page() : container.scope.page(), action, use);
+		return await this.withScope((_scope, page) => action(page), use);
 	}
 
 	/** Reads what the browser states of the page of the tab `tab`, its address or its title, or returns undefined where that tab is absent: a read never opens one. */
@@ -185,28 +182,30 @@ export class BrowserSession implements TLocating {
 		return await turn;
 	}
 
-	/** Runs one action where a step finds elements, as `withPage` runs one on the page. */
-	async withScope<TReturn>(action: (scope: TPageScope) => TReturn | Promise<TReturn>, use: TPageUse = PAGE_USE.input): Promise<TReturn> {
+	/** Runs one action where a step finds elements, as `withPage` runs one on the page. The action waits for its container, as it waits for its target. */
+	async withScope<TReturn>(action: (scope: TPageScope, page: Page) => TReturn | Promise<TReturn>, use: TPageUse = PAGE_USE.input): Promise<TReturn> {
 		const container = this.#container.getStore();
-		return await this.withPage((page) => action(container === undefined ? page : container.scope), use);
+		if (container === undefined) return await this.#inTurn(await this.page(), (page) => action(page, page), use);
+		return await this.#inTurn(container.page, async (page) => action(await container.element(true), page), use);
 	}
 
-	/** Reads the elements that are there now, where a step finds elements, without a wait for one to arrive. */
+	/** Reads the elements that are there now, where a step finds elements, without a wait for one or for its container to arrive. */
 	// X-DECISION: as `readTab`, the read doesn't wait for the action that has the page. A reader's read proves a waypoint by such a read
 	// (`proveWaypoint`) while a step that has the page waits for what that reader shows, so a read in the page's turn ends neither.
 	async readNow<TReturn>(read: (scope: TPageScope) => TReturn | Promise<TReturn>): Promise<TReturn> {
 		const container = this.#container.getStore();
-		const page = container === undefined ? await this.page() : container.scope.page();
-		return await this.opening.readShown(page, () => read(container === undefined ? page : container.scope));
+		if (container !== undefined) return await this.opening.readShown(container.page, async () => read(await container.element(false)));
+		const page = await this.page();
+		return await this.opening.readShown(page, () => read(page));
 	}
 
 	/** The container the current call chain's finds are scoped to, where it is within one. */
-	get container(): TContainerScope | undefined {
+	get container(): ContainerScope | undefined {
 		return this.#container.getStore();
 	}
 
 	/** Runs `run` with its finds scoped to `container`, in its own call chain. */
-	withinScope<T>(container: TContainerScope, run: () => Promise<T>): Promise<T> {
+	withinScope<T>(container: ContainerScope, run: () => Promise<T>): Promise<T> {
 		return this.#container.run(container, run);
 	}
 

@@ -313,6 +313,30 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		}
 	});
 
+	it("doesn't wait for a container that isn't on the page to read the elements that are there now, and waits for one that arrives to act within it", {
+		timeout: 20_000,
+	}, async () => {
+		const page = `<script>setTimeout(() => document.body.insertAdjacentHTML("beforeend", '<div data-concern="t:late"><button>inside</button></div>'), 500);</script>`;
+		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const content = [
+			`go to the "http://127.0.0.1:${port}/" webpage`,
+			`given late as ${DOMAIN_PAGE_CONCERN}:"t:late"`,
+			`given nowhere as ${DOMAIN_PAGE_CONCERN}:"t:nowhere"`,
+			'in late, click "inside"',
+			`given absent as unknown whether in nowhere, variable late.count is more than "0"`,
+		].join("\n");
+		// The browser's own bound is longer than this test's, so a read that waited for the container would exceed the test's.
+		const waiting = { ...moduleOptions, [getStepperOptionName(WebPlaywright, "TIMEOUT")]: "60000" };
+		try {
+			const res = await passWithDefaults([{ path: "/features/now.feature", content }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions: waiting });
+			expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+		} finally {
+			server.close();
+		}
+	});
+
 	it("refuses a statement within a container that isn't on the page by the container's way and value, and states where a container slots in content a step within it doesn't reach", {
 		timeout: 20_000,
 	}, async () => {

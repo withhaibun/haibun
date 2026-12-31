@@ -6,6 +6,7 @@ import { CLICK_MODE, REQUEST_STATE, type TClickMode, type TFindWay } from "../do
 import { locatorOf, wayLocator } from "../derivations/locators.js";
 import { pageTargetOf } from "../derivations/page-target.js";
 import type { BrowserSession, TPageScope } from "./browser-session.js";
+import { ContainerScope } from "./container-scope.js";
 import { attempted, locateByDomain, locateWith } from "./locate.js";
 import { PAGE_USE } from "./page-hold.js";
 
@@ -184,27 +185,18 @@ export const acceptDialogs = (session: BrowserSession, keep: (said: TDialogSays)
 
 /** Runs `run` within the element `container` locates, or within the document it shows where it is an iframe. `run`'s own
  *  call chain holds the scope, so the statement doesn't hold the page while it runs, and a call outside it doesn't act inside it.
- *  A container that isn't on the page refuses the statement by its way and value, and a statement refused within a container
+ *  A container that isn't on the page refuses each read and action within it by its way and value, and a statement refused within a container
  *  whose own tree slots in content from outside it states so, since a step within the container doesn't reach that content. */
 export async function withinContainer<T>(session: BrowserSession, container: TStepValue, run: () => Promise<T>): Promise<T> {
 	const source = `${locatorOf(container).domain} ${String(container.value)}`;
 	// A step nested in the statement re-runs this context: the same container already holds the scope, so it isn't looked for
 	// again, which would search it inside the document the first look entered.
 	if (session.container?.source === source) return await run();
-	// A container is found as any page target is, and a container nested in another is found within it. One read states its tag
-	// and whether its own tree slots in content from outside it; the read runs in the page, so it holds its check itself.
-	const found = await session.withScope(async (scope) => {
-		const located = locateByDomain(scope, container, session);
-		const read = await located
-			.evaluate((element) => ({ tag: element.tagName, slotted: [...element.querySelectorAll("slot")].some((slot) => slot.assignedNodes({ flatten: true }).length > 0) }))
-			.catch((error: unknown) => {
-				throw new Error(`the container ${source} isn't on the page: ${errorDetail(error)}`);
-			});
-		return { located, ...read };
-	}, PAGE_USE.read);
-	const scope = found.tag === "IFRAME" ? found.located.contentFrame().locator(":root") : found.located;
-	const result = await session.withinScope({ scope, source }, run);
-	if (!found.slotted || !isRefused(result)) return result;
+	// A container is found as any page target is, and a container nested in another is found within it.
+	const outer = session.container;
+	const scope = new ContainerScope(source, outer === undefined ? await session.page() : outer.page, outer, (within) => locateByDomain(within, container, session));
+	const result = await session.withinScope(scope, run);
+	if (!scope.slotted || !isRefused(result)) return result;
 	return { ...result, errorMessage: `${result.errorMessage}. ${slottedContentNote(source)}` };
 }
 
