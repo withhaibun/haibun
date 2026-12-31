@@ -18,7 +18,8 @@ import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { REFERENCE_CAUSE_FIELD } from "../../derivations/reference.js";
 import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { OfferedStep } from "../../controllers/pane-access-controller.js";
 import { lockedStepTitle } from "../../components/step-control.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
@@ -75,10 +76,10 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	});
 
 	it("states after an edge what the edge states beneath its predicate, whole", () => {
-		const { renderer, region } = harness({ notesOf: ({ predicate }) => (predicate === "attributedTo" ? ["allows Read:public", "ends 2050"] : undefined) });
+		const { renderer, region } = harness({ notesOf: ({ predicate }) => (predicate === "attributedTo" ? [`allows ${readAction(Access.public)}`, "ends 2050"] : undefined) });
 		renderer.draw({ nodes, links: [...links, { source: "c2", target: "p1", predicate: "seenBy" }] });
 		const reads = [...region.querySelectorAll("li li")].map(({ textContent }) => textContent);
-		expect(reads.filter((line) => line.includes("allows Read:public; ends 2050"))).toEqual([expect.stringContaining("attributedTo")]);
+		expect(reads.filter((line) => line.includes(`allows ${readAction(Access.public)}; ends 2050`))).toEqual([expect.stringContaining("attributedTo")]);
 	});
 
 	it("states under a node each line of its note whole", () => {

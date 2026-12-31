@@ -22,7 +22,7 @@ import { rendererLoaded } from "../../controllers/markdown-renderer-controller.j
 import { SHU_TAG, SHU_VIEW_TITLE } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
 import { LinkRelations, NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { markdownRef } from "@haibun/core/lib/mdld/domains/typed-links.js";
@@ -153,7 +153,7 @@ describe("the order a chat message reads in", () => {
 		onTestFinished(setupShuTest({ may: () => true }).teardown);
 		declareDelegations();
 		const [first, second] = ["did:key:zFirst", "did:key:zSecond"];
-		const el = await rendered({ id: "m1", role: "llm", text: "an answer", delegated: [ActionSchema.parse("Read:private")], turnKeys: [first, second] });
+		const el = await rendered({ id: "m1", role: "llm", text: "an answer", delegated: [readAction(Access.private)], turnKeys: [first, second] });
 		expect(authorityLinks(el, "turn")).toEqual(
 			[first, second].map((id) => ({ said: AUTHORITY_SAID.turn, shown: { scene: BUILT_IN_SCENE.authority, focus: { label: PRINCIPAL_LABEL, id } } })),
 		);

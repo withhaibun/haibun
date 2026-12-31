@@ -1,12 +1,14 @@
 /** What an edge states beneath its predicate, as the picture draws it, and whether two graphs state the same on each edge. */
 import { describe, expect, it } from "vitest";
+import { readAction } from "@haibun/core/lib/domains/actions.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { sameNotes, withNotes } from "./edge-notes.js";
 
 describe("an edge's note", () => {
 	it("is drawn a line for each thing it states, under the predicate, and a long line is cut", () => {
 		expect(withNotes("parent", undefined)).toBe("parent");
-		const [predicate, short, long] = withNotes("parent", ["allows Read:public", "allows Read:private, ".repeat(10)]).split("\n");
-		expect([predicate, short]).toEqual(["parent", "allows Read:public"]);
+		const [predicate, short, long] = withNotes("parent", [`allows ${readAction(Access.public)}`, `allows ${readAction(Access.private)}, `.repeat(10)]).split("\n");
+		expect([predicate, short]).toEqual(["parent", `allows ${readAction(Access.public)}`]);
 		expect(long?.length).toBeLessThanOrEqual(60);
 	});
 

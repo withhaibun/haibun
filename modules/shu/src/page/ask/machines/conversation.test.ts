@@ -38,7 +38,7 @@ import { pageRefusal } from "../../derivations/refusal.js";
 import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { assertTable, pickWith, runSequences, staying as stayingOn } from "@haibun/core/lib/test/machine-table.js";
-import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
@@ -520,7 +520,7 @@ describe("the transcript", () => {
 			turn,
 			capability,
 			controller,
-			actions: [ActionSchema.parse("Read:private")],
+			actions: [readAction(Access.private)],
 			expires: "2026-01-01T00:09:00.000Z",
 			sentAtTime: "2026-01-01T00:01:00.000Z",
 		});
