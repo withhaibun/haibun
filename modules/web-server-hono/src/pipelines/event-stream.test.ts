@@ -116,10 +116,10 @@ describe("a follower confined to an audience", () => {
 		const res = await server.app.request(SSE_ROUTE, { headers: { [ACTUALITY_HEADER]: world.runtime.actualityId } });
 		if (!res.body) throw new Error("the stream's response doesn't carry a body");
 		const reader = res.body.getReader();
-		transport.sendEvent(eventAt("private", Access.private));
-		transport.sendEvent(eventAt("opened", Access.opened));
-		transport.sendEvent(eventOf("public"));
-		expect(await idsRead(reader, 2)).toEqual({ ids: ["opened", "public"], ended: false });
+		transport.sendEvent(eventAt(Access.private, Access.private));
+		transport.sendEvent(eventAt(Access.opened, Access.opened));
+		transport.sendEvent(eventOf(Access.public));
+		expect(await idsRead(reader, 2)).toEqual({ ids: [Access.opened, Access.public], ended: false });
 		await reader.cancel();
 		await server.close();
 	});

@@ -73,8 +73,11 @@ const meaningTpl = (key: string): TemplateResult | string | typeof nothing => {
 	return phrase === undefined ? nothing : phraseTpl(phrase, MEANING_SAID);
 };
 
+/** The fields of the view that the page stores across reloads. */
+const STORED = { opened: "opened", closed: "closed" } as const;
+
 export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
-	static override persistFields = ["opened", "closed"];
+	static override persistFields = [STORED.opened, STORED.closed];
 	static observedHtmlAttributes = ["as-of"];
 
 	/** The unification the view shows: read from actuality, or given as a step's products. */

@@ -90,7 +90,7 @@ describe("an open of a record", () => {
 	it("serves a fetched individual and its anchored annotations with `live` provenance", async () => {
 		const { dispatch } = stubDispatch({ annotations: () => annotationListOf([note("c1", "first note")]) });
 		handle = setupShuTest({ dispatch });
-		await openRecord("Email", "e1", "private");
+		await openRecord("Email", "e1", Access.private);
 		const view = recordView("Email", "e1");
 		expect(view.status).toBe(LOAD_STATUS.COMPLETED);
 		expect(view.provenance).toBe("live");
@@ -102,8 +102,8 @@ describe("an open of a record", () => {
 		let read = 0;
 		const { dispatch, calls } = stubDispatch({ entity: () => (++read === 1 ? entity("Hi") : { ...entity("Hi"), frame: { lines: ["Email ⊑ Message"], manchester: "" } }) });
 		handle = setupShuTest({ dispatch });
-		await openRecord("Email", "e1", "public");
-		const opening = openRecord("Email", "e1", "private");
+		await openRecord("Email", "e1", Access.public);
+		const opening = openRecord("Email", "e1", Access.private);
 		expect(recordView("Email", "e1").provenance).toBe("cache");
 		await opening;
 		expect(calls.entity).toBe(2);
@@ -140,7 +140,7 @@ describe("an open of a record", () => {
 			},
 		});
 		handle = setupShuTest({ dispatch });
-		await openRecord("Email", "e1", "private");
+		await openRecord("Email", "e1", Access.private);
 		const view = recordView("Email", "e1");
 		expect(view.status).toBe(LOAD_STATUS.FAILED);
 		expect(view.refusal?.error).toContain("Issuer not found");
@@ -150,7 +150,7 @@ describe("an open of a record", () => {
 	it("keeps two individuals apart when a label contains a space", async () => {
 		const { dispatch } = stubDispatch();
 		handle = setupShuTest({ dispatch });
-		await openRecord("Draft Note", "b", "private"); // would key the same as ("Draft", "Note b") under a space separator
+		await openRecord("Draft Note", "b", Access.private); // would key the same as ("Draft", "Note b") under a space separator
 		expect(recordView("Draft", "Note b").status).toBe(LOAD_STATUS.PENDING);
 		expect(recordView("Draft Note", "b").status).toBe(LOAD_STATUS.COMPLETED);
 	});
@@ -160,7 +160,7 @@ describe("an open of a record", () => {
 		handle = setupShuTest({ dispatch });
 		const changed = showing("Email", "e1");
 		const another = showing("Email", "e2");
-		await openRecord("Email", "e1", "private");
+		await openRecord("Email", "e1", Access.private);
 		expect(changed).toHaveBeenCalled();
 		expect(another, "a view of another record").not.toHaveBeenCalled();
 	});
@@ -176,7 +176,7 @@ describe("the notes of an open record", () => {
 		const { dispatch } = stubDispatch({ entity: () => withBody(entity("Hi")), annotations: () => annotationListOf(++round === 1 ? [] : [note("c1", "written elsewhere")]) });
 		handle = setupShuTest({ dispatch });
 		showing("Email", "e1");
-		await openRecord("Email", "e1", "private");
+		await openRecord("Email", "e1", Access.private);
 		expect(recordView("Email", "e1").annotations).toEqual([]);
 
 		handle.emit(quadEvent(SPECIFIC_RESOURCE_LABEL, "sr-c1", LinkRelations.HAS_SOURCE.rel, BODY_ID, BODY_LABEL));
@@ -190,7 +190,7 @@ describe("the notes of an open record", () => {
 		const { dispatch } = stubDispatch({ annotations: () => annotationListOf(++round === 1 ? [note("c1", "first note")] : [note("c1", "first note"), citing]) });
 		handle = setupShuTest({ dispatch });
 		showing("Email", "e1");
-		await openRecord("Email", "e1", "private");
+		await openRecord("Email", "e1", Access.private);
 		handle.emit(quadEvent("Person", "carol@acme.com", LinkRelations.CITES_AS_EVIDENCE.rel, "sr-unrelated", SPECIFIC_RESOURCE_LABEL));
 		await time.idle();
 		expect(round, "a link to a passage the record's notes aren't anchored in doesn't read them again").toBe(1);
@@ -209,7 +209,7 @@ describe("the notes of an open record", () => {
 			},
 		});
 		handle = setupShuTest({ dispatch });
-		await openRecord("Email", "e1", "private");
+		await openRecord("Email", "e1", Access.private);
 		expect(recordView("Email", "e1").annotations.map((a) => a.body)).toEqual(["first note"]);
 
 		await refreshAnnotations("Email", "e1");
@@ -232,7 +232,7 @@ describe("an open record kept current", () => {
 	it("applies a live property change in place and notifies without a refetch", async () => {
 		const { dispatch, calls } = stubDispatch();
 		handle = setupShuTest({ dispatch });
-		await openRecord("Email", "e1", "private");
+		await openRecord("Email", "e1", Access.private);
 		const changed = showing("Email", "e1");
 		handle.emit(quadEvent("Email", "e1", "subject", "Updated"));
 		await time.idle();
@@ -265,7 +265,7 @@ describe("an open record kept current", () => {
 		const { dispatch, calls } = stubDispatch({ entity: () => itemAt(reads, calls.entity - 1) });
 		handle = setupShuTest({ dispatch });
 		showing("Email", "e1");
-		await openRecord("Email", "e1", "private");
+		await openRecord("Email", "e1", Access.private);
 		expect(recordView("Email", "e1").entity?.vertex[HAS_BODY_EDGE], "the record is read before its body's edge is written").toBeUndefined();
 		handle.emit(quadEvent("Email", "e1", HAS_BODY_EDGE, BODY_ID, BODY_LABEL));
 		await time.idle();
@@ -279,7 +279,7 @@ describe("an open record kept current", () => {
 		const { dispatch, calls } = stubDispatch({ entity: () => itemAt(reads, calls.entity - 1)() });
 		handle = setupShuTest({ dispatch });
 		showing("Email", "e1");
-		const opened = openRecord("Email", "e1", "private");
+		const opened = openRecord("Email", "e1", Access.private);
 		await time.idle();
 		handle.emit(quadEvent("Email", "e1", HAS_BODY_EDGE, BODY_ID, BODY_LABEL));
 		await time.idle();
@@ -306,7 +306,7 @@ describe("an open record kept current", () => {
 		const { dispatch, calls } = stubDispatch({ entity: () => itemAt(reads, calls.entity - 1) });
 		handle = setupShuTest({ dispatch });
 		showing("Email", "e1");
-		await openRecord("Email", "e1", "private");
+		await openRecord("Email", "e1", Access.private);
 		handle.emit(quadEvent(INVALIDATION_LABEL, invalidation.id, INVALIDATION_EDGE.invalidated, "e1", "Email"));
 		await time.idle();
 		expect(recordView("Email", "e1").entity?.stale).toEqual({ invalidation });
@@ -322,7 +322,7 @@ describe("an open record kept current", () => {
 		const { dispatch, calls } = stubDispatch({ entity: () => itemAt(reads, calls.entity - 1)() });
 		handle = setupShuTest({ dispatch });
 		showing("Email", "e1");
-		const opened = openRecord("Email", "e1", "private");
+		const opened = openRecord("Email", "e1", Access.private);
 		for (const subject of ["Written", "Rewritten"]) handle.emit(quadEvent("Email", "e1", "subject", subject));
 		await time.idle();
 		expect(calls.entity, "the read under way").toBe(1);
@@ -336,7 +336,7 @@ describe("an open record kept current", () => {
 	it("doesn't read a record no view shows when an edge of it is written, and holds the latest of those records", async () => {
 		const { dispatch, calls } = stubDispatch();
 		handle = setupShuTest({ dispatch });
-		for (let at = 0; at <= MOST_UNSHOWN + 1; at++) await openRecord("Email", `u${at}`, "private");
+		for (let at = 0; at <= MOST_UNSHOWN + 1; at++) await openRecord("Email", `u${at}`, Access.private);
 		handle.emit(quadEvent("Email", `u${MOST_UNSHOWN}`, HAS_BODY_EDGE, BODY_ID, BODY_LABEL));
 		await time.idle();
 		expect(calls.entity, "each open alone").toBe(MOST_UNSHOWN + 2);
@@ -347,7 +347,7 @@ describe("an open record kept current", () => {
 	it("doesn't fetch an individual the store doesn't hold when a live change names it", async () => {
 		const { dispatch } = stubDispatch();
 		handle = setupShuTest({ dispatch });
-		await openRecord("Email", "e1", "private");
+		await openRecord("Email", "e1", Access.private);
 		handle.emit(quadEvent("Email", "e2", "subject", "Other"));
 		await time.idle();
 		expect(recordView("Email", "e2").status).toBe(LOAD_STATUS.PENDING);

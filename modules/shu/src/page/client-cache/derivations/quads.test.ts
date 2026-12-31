@@ -11,7 +11,7 @@ describe("each subject's level", () => {
 		const quads: TQuad[] = Array.from({ length: 10_000 }, (_, n) => ({
 			subject: `s${Math.floor(n / 4)}`,
 			predicate: n % 4 === 0 ? LinkRelations.ACCESS_LEVEL.rel : "content",
-			object: n % 4 === 0 ? "public" : `text ${n}`,
+			object: n % 4 === 0 ? Access.public : `text ${n}`,
 			namedGraph: "Note",
 			timestamp: n,
 			accessLevel: Access.public,
@@ -28,7 +28,7 @@ describe("each subject's level", () => {
 		const levels = levelsOf(counted);
 		expect(read, "each quad is read once").toBe(10_000);
 		expect(levels.size).toBe(2500);
-		expect(levels.get(subjectKey({ namedGraph: "Note", subject: "s0" }))).toBe("public");
+		expect(levels.get(subjectKey({ namedGraph: "Note", subject: "s0" }))).toBe(Access.public);
 	});
 });
 

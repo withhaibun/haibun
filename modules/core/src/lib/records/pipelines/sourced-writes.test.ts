@@ -65,19 +65,19 @@ describe("what a source states of a record", () => {
 	});
 
 	it("is read again for a record opened between the read and the write, which then doesn't take the words", async () => {
-		await store.create(guest("opened", Access.private));
+		await store.create(guest(Access.opened, Access.private));
 		let opens = true;
 		const opening = {
 			readRecords: store.readRecords.bind(store),
 			versionOf: store.versionOf.bind(store),
 			update: async (...write: Parameters<typeof store.update>) => {
-				if (opens) await store.merge(guest("opened", Access.public));
+				if (opens) await store.merge(guest(Access.opened, Access.public));
 				opens = false;
 				return await store.update(...write);
 			},
 		};
-		await writeFromSource(opening, named("opened"), { source: Access.private, unheld: Access.private }, () => ({ words: stated.words }));
-		expect(await held("opened")).toMatchObject({ accessLevel: Access.public });
-		expect((await held("opened"))?.name).toBeUndefined();
+		await writeFromSource(opening, named(Access.opened), { source: Access.private, unheld: Access.private }, () => ({ words: stated.words }));
+		expect(await held(Access.opened)).toMatchObject({ accessLevel: Access.public });
+		expect((await held(Access.opened))?.name).toBeUndefined();
 	});
 });

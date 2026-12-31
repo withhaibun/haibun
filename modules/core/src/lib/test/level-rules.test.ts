@@ -30,13 +30,20 @@ describe("an access level a source writes as a text", () => {
 		expect(found(`const body = '{"${FIELD}":"${Access.private}"}';`)).toEqual([refused(Access.private)]);
 	});
 
-	it("allows the constants, the module that declares them, and a level's word where it states something else", () => {
+	it("refuses one wherever it stands: an argument, a member of an enum, a literal type, a property's name, and a list that commas join", () => {
+		expect(found(`send("${Access.public}"); expect(level).toBe("${Access.private}");`)).toEqual([refused(Access.public), refused(Access.private)]);
+		expect(found(`const Levels = z.enum(["${Access.public}", "${Access.opened}"]);`)).toEqual([refused(Access.public), refused(Access.opened)]);
+		expect(found(`type TRole = "reader" | "${Access.private}"; const key = { type: "${Access.private}" };`)).toEqual([refused(Access.private), refused(Access.private)]);
+		expect(found(`const counts = { "${Access.opened}": 1 }; const EVENT = { OPENED: "${Access.opened}" };`)).toEqual([refused(Access.opened), refused(Access.opened)]);
+		const list = `${Access.public},${Access.opened}`;
+		expect(found(`const read = "${list}"; const spaced = "${Access.private}, ${Access.public}";`)).toEqual([refused(list), refused(`${Access.private}, ${Access.public}`)]);
+	});
+
+	it("allows the constants, the module that declares them, a term that a module declares as a constant at its top level, and a level's word within other words", () => {
 		expect(found(`const record = { ${FIELD}: Access.private, held: readAction(Access.public) };`)).toEqual([]);
 		expect(found(`const LEVELS = ["${Access.private}", "${Access.public}"] as const;`, "modules/core/src/lib/domains/access-levels.ts")).toEqual([]);
-		expect(
-			found(`const EVENT = { OPENED: "${Access.opened}" }; const key = { type: "${Access.private}" }; send("${Access.public}"); const text = "a ${Access.private} key";`),
-		).toEqual([]);
-		expect(found(`type TRole = "reader" | "${Access.private}";`)).toEqual([]);
+		expect(found(`export const EVENT = { OPENED: "${Access.opened}", CLOSED: "closed" } as const; const text = "a ${Access.private} key";`)).toEqual([]);
+		expect(found(`function held() { const EVENT = { OPENED: "${Access.opened}" } as const; return EVENT; }`)).toEqual([refused(Access.opened)]);
 	});
 
 	it("refuses a read or a write action that a template states at opened, and allows one at private and at public, and a qualifier that writes at opened", () => {

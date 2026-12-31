@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
-import { EFFECT, REFUSAL_MATCH } from "../domains/logic.js";
+import { EFFECT, OPENED, REFUSAL_MATCH } from "../domains/logic.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { proveWaypoint } from "@haibun/core/lib/actuality/pipelines/prove-waypoint.js";
 import { StepRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
@@ -18,7 +18,7 @@ import { STEP_PROGRAM_FAILED, startSwipl } from "./swipl.js";
 
 const { proved: passed, refuted: failed, unknown: refused, contradiction: contradicted } = VERDICT;
 /** The outcome of each effect a case doesn't state by position. */
-const EFFECTS: Record<string, string> = { [EFFECT.open]: "opened", [EFFECT.close]: "closed", [EFFECT.members]: "rows([a, b])" };
+const EFFECTS: Record<string, string> = { [EFFECT.open]: OPENED.opened, [EFFECT.close]: "closed", [EFFECT.members]: "rows([a, b])" };
 /** A waypoint effect's outcome whose proof is a contradiction. */
 const CONTRADICTED = `proved(${VERDICT.contradiction})`;
 
@@ -100,7 +100,7 @@ describe("the engine's program", () => {
 		const engine = await startSwipl();
 		expect(engine.prove("first", "call(n1)")).toMatchObject({ need: "call", path: [] });
 		expect(engine.prove("second", "not(n1, [call(n2)])")).toMatchObject({ need: "open", path: [] });
-		expect(engine.resume("second", "opened")).toMatchObject({ need: "call", path: [1] });
+		expect(engine.resume("second", OPENED.opened)).toMatchObject({ need: "call", path: [1] });
 		expect(engine.resume("first", passed)).toEqual({ verdict: "proved" });
 		expect(engine.resume("second", failed)).toMatchObject({ need: "close", request: { verdict: "proved", why: "none" } });
 		expect(engine.resume("second", "closed")).toEqual({ verdict: "proved" });
@@ -115,7 +115,7 @@ describe("a waypoint without a proof", () => {
 		const engine = await startSwipl();
 		const outcome = "Made";
 		expect(engine.prove("proof-less", "waypoint(n1)")).toMatchObject({ need: EFFECT.open, path: [] });
-		expect(engine.resume("proof-less", "opened")).toMatchObject({ need: EFFECT.close, request: { verdict: VERDICT.unknown, why: "no_proof" } });
+		expect(engine.resume("proof-less", OPENED.opened)).toMatchObject({ need: EFFECT.close, request: { verdict: VERDICT.unknown, why: "no_proof" } });
 		expect(engine.resume("proof-less", "closed")).toEqual({ verdict: VERDICT.unknown });
 		engine.forget("proof-less");
 		expect(whyText(`waypoint ${outcome}`, VERDICT.unknown, "no_proof")).toBe(`\`waypoint ${outcome}\` is unknown: its waypoint doesn't have a proof`);

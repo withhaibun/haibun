@@ -82,8 +82,11 @@ function identityTpl(identity: TIdentity, controller: string | undefined): Templ
 	</section>`;
 }
 
+/** The field of the view that the page stores across reloads. */
+const STORED = { opened: "opened" } as const;
+
 export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
-	static override persistFields = ["opened"] as const;
+	static override persistFields = [STORED.opened] as const;
 
 	#authority = new AuthorityController(this, () => {
 		if (this.#held.page !== undefined) void this.#held.refresh();

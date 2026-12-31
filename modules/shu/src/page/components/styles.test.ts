@@ -5,6 +5,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { iconToggle, shuBaseStyles, shuButtonCss, SHU_BASE, SHU_TOKENS, installShuTokens } from "./styles.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 import { THEMES, contrastRatio, hexTokens, themeBlock, type TTheme } from "./theme-tokens.test-fake.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 describe("shared icon controls", () => {
 	test("names glyphs and distinguishes actions, pressed toggles and expanded sections", () => {
@@ -98,12 +99,13 @@ describe("the base sheet", () => {
 				"bg-hover-bg-elevated",
 			];
 			for (const background of backgrounds) {
-				for (const foreground of ["fg", "fg-muted", "fg-faded", "link", "pred", "accent", "error", "success", "warn", "info", "private"]) contrast(foreground, background, 4.5);
+				for (const foreground of ["fg", "fg-muted", "fg-faded", "link", "pred", "accent", "error", "success", "warn", "info", Access.private])
+					contrast(foreground, background, 4.5);
 				contrast("border-strong", background, 3);
 			}
 			for (const status of ["error", "success", "warn", "info"]) contrast(status, `bg-${status}-soft`, 4.5);
 			contrast("accent-fg", "accent", 4.5);
-			contrast("accent-fg", "private", 4.5);
+			contrast("accent-fg", Access.private, 4.5);
 		});
 	});
 });

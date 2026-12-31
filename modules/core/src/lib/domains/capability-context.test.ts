@@ -141,8 +141,8 @@ describe("the ceiling a read runs under", () => {
 	it("is what the boundary set, and a read outside one isn't bounded", async () => {
 		expect(readingAt(), "a line of actuality's own features isn't bounded by a ceiling").toBeUndefined();
 		// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
-		await runReadingAt("public", async () => {
-			expect(readingAt()).toBe("public");
+		await runReadingAt(Access.public, async () => {
+			expect(readingAt()).toBe(Access.public);
 		});
 		expect(readingAt(), "and the ceiling ends with the call that set it").toBeUndefined();
 	});

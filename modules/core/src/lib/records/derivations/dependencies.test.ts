@@ -236,17 +236,17 @@ describe("a standing query a later write makes due again", () => {
 
 describe("the standing queries a write makes due", () => {
 	const queries = [
-		standing("public", Access.public, [PAGE]),
-		standing("opened", Access.opened, [`${PAGE}:p1`]),
-		standing("private", Access.private, [STORE_WIDE]),
+		standing(Access.public, Access.public, [PAGE]),
+		standing(Access.opened, Access.opened, [`${PAGE}:p1`]),
+		standing(Access.private, Access.private, [STORE_WIDE]),
 		standing("elsewhere", Access.private, [SUMMARY]),
 		standing("unevaluated", Access.private, undefined),
 	];
 	it("are those whose read keys hold a key of the write, at a level that reads the written record", () => {
-		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.public), queries).map(({ id }) => id)).toEqual(["public", "opened", "private"]);
+		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.public), queries).map(({ id }) => id)).toEqual([Access.public, Access.opened, Access.private]);
 	});
 	it("never include a public or an opened standing query for a private write, and include each for an opened one", () => {
-		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.private), queries).map(({ id }) => id)).toEqual(["private"]);
-		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.opened), queries).map(({ id }) => id)).toEqual(["public", "opened", "private"]);
+		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.private), queries).map(({ id }) => id)).toEqual([Access.private]);
+		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.opened), queries).map(({ id }) => id)).toEqual([Access.public, Access.opened, Access.private]);
 	});
 });

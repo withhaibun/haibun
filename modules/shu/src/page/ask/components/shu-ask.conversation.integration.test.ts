@@ -175,8 +175,8 @@ const dispatch: TDispatch = (method, params, link) => {
 	creates.push(params);
 	return created();
 };
-const EMAIL = entryOf([anIndividual("Email", "read-me@bakery.test")], "private");
-const OTHER = entryOf([anIndividual("Email", "other@bakery.test")], "private");
+const EMAIL = entryOf([anIndividual("Email", "read-me@bakery.test")], Access.private);
+const OTHER = entryOf([anIndividual("Email", "other@bakery.test")], Access.private);
 
 // The machines are module state shared by every case. Each case starts without a turn in flight, a conversation or an
 // active record, because a turn left running refuses the next case's question.

@@ -5,6 +5,7 @@ import { INITIAL_SUBJECT } from "../machines/current-subject.js";
 import { currentSubjectState, dispatchSubjectEvent, SubjectController } from "./subject-controller.js";
 import { SCOPE, entryOf, type TRecord } from "../domains/current-subject.js";
 import { nextQuestion } from "../ask/controllers/conversation-controller.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /** A host as a controller reads one: it registers controllers and receives requests to update. */
 function aHost(): ReactiveControllerHost & { controllers: ReactiveController[]; updates: number } {
@@ -25,8 +26,8 @@ function aHost(): ReactiveControllerHost & { controllers: ReactiveController[]; 
 	return host;
 }
 
-const PANE = entryOf([anIndividual("Email", "a@test.com")], "private");
-const NOTHING = entryOf([], "private");
+const PANE = entryOf([anIndividual("Email", "a@test.com")], Access.private);
+const NOTHING = entryOf([], Access.private);
 
 describe("SubjectController", () => {
 	beforeEach(() => {

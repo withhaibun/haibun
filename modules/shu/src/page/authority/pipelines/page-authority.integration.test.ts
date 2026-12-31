@@ -56,6 +56,9 @@ const call = (action: string, method = "POST") => ({
 
 afterEach(() => forgetPageAuthority());
 
+/** The type of a key that Web Crypto states for the private half of a pair (https://www.w3.org/TR/WebCryptoAPI/#dfn-KeyType). */
+const KEY_TYPE = { private: "private" } as const;
+
 describe("the key a page controls", () => {
 	it("is named as a did:key of a P-256 key, which is what a holder delegates to", async () => {
 		const { controller } = await opened([]);
@@ -102,7 +105,7 @@ describe("the key a page controls", () => {
 		const keys = kept
 			.flatMap((value) => (typeof value === "object" && value !== null ? Object.values(value) : []))
 			.filter((value): value is CryptoKey => value instanceof CryptoKey);
-		const secret = keys.filter(({ type }) => type === "private");
+		const secret = keys.filter(({ type }) => type === KEY_TYPE.private);
 		expect(secret, "the private half the page signs with").toHaveLength(1);
 		for (const key of secret)
 			for (const format of ["jwk", "pkcs8"] as const) await expect(crypto.subtle.exportKey(format, key), format).rejects.toMatchObject({ name: "InvalidAccessError" });

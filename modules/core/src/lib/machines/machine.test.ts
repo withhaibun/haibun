@@ -5,13 +5,13 @@ import { machine, type TMove } from "./machine.js";
 import { assertTable, runSequences, pickWith, staying } from "../test/machine-table.js";
 
 type TLight = "closed" | "opening" | "open";
-type TEvent = "open" | "opened" | "close";
-const EVENTS: TEvent[] = ["open", "opened", "close"];
+type TEvent = "open" | "arrived" | "close";
+const EVENTS: TEvent[] = ["open", "arrived", "close"];
 const transition = (state: TLight, event: TEvent): TLight =>
-	event === "close" ? "closed" : state === "closed" && event === "open" ? "opening" : state === "opening" && event === "opened" ? "open" : state;
+	event === "close" ? "closed" : state === "closed" && event === "open" ? "opening" : state === "opening" && event === "arrived" ? "open" : state;
 const TABLE: Record<TLight, Record<TEvent, TLight>> = {
 	closed: staying(EVENTS, "closed", { open: "opening" }),
-	opening: staying(EVENTS, "opening", { opened: "open", close: "closed" }),
+	opening: staying(EVENTS, "opening", { arrived: "open", close: "closed" }),
 	open: staying(EVENTS, "open", { close: "closed" }),
 };
 
@@ -38,7 +38,7 @@ describe("a machine", () => {
 		const light = machine<TLight, TEvent>("closed", transition);
 		const moves: TMove<TLight, TEvent>[] = [];
 		light.follow((move) => moves.push(move));
-		light.dispatch("opened");
+		light.dispatch("arrived");
 		light.dispatch("open");
 		expect(moves).toEqual([{ event: "open", before: "closed", after: "opening" }]);
 		expect(light.state.get()).toBe("opening");

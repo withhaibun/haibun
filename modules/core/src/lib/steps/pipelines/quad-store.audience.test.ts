@@ -61,8 +61,8 @@ async function held() {
 		);
 	await note("in-circle", Access.private, CIRCLE, "part-of-circle");
 	await note("in-other", Access.private, OTHER);
-	await note("public", Access.public);
-	await note("opened", Access.opened);
+	await note(Access.public, Access.public);
+	await note(Access.opened, Access.opened);
 	await store.merge({ "@type": "Email", id: "mail", accessLevel: Access.private });
 	return store;
 }
@@ -96,7 +96,7 @@ describe("a read confined to the types a component's delegation names", () => {
 		const privateTypes = (quads: typeof seen) => [...new Set(quads.filter((q) => q.accessLevel === Access.private).map((q) => q.namedGraph))].sort();
 		expect(privateTypes(whole), "a caller without the confinement").toEqual(["Email", "Note", "Part"]);
 		expect(privateTypes(seen)).toEqual(["Email"]);
-		expect(new Set(seen.filter((q) => q.namedGraph === "Note").map((q) => q.subject))).toEqual(new Set(["public", "opened"]));
+		expect(new Set(seen.filter((q) => q.namedGraph === "Note").map((q) => q.subject))).toEqual(new Set([Access.public, Access.opened]));
 	});
 });
 

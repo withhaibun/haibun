@@ -34,7 +34,7 @@ class PingStepper extends AStepper {
 		readsPublicOnly: {
 			description: TEST_STEP,
 			exact: "reads public only",
-			action: () => Promise.resolve(readingAt() === "public" ? OK : actionNotOK(`reads at ${readingAt() ?? "every level"}`)),
+			action: () => Promise.resolve(readingAt() === Access.public ? OK : actionNotOK(`reads at ${readingAt() ?? "every level"}`)),
 		},
 		repeats: { description: TEST_STEP, gwta: `repeats {said: ${DOMAIN_TEXT}}`, action: ({ said }) => Promise.resolve(said === KEPT ? OK : actionNotOK(`was given ${said}`)) },
 		holdsACall: {

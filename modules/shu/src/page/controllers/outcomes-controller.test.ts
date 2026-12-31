@@ -9,7 +9,7 @@ import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const queried = vi.fn();
 vi.mock("./read-controller.js", () => ({ queryRead: (query: unknown) => queried(query) }));
-vi.mock("./view-query-controller.js", () => ({ appAccessLevel: () => "private" }));
+vi.mock("./view-query-controller.js", () => ({ appAccessLevel: () => Access.private }));
 
 const host = { addController: () => undefined, requestUpdate: () => undefined, removeController: () => undefined, updateComplete: Promise.resolve(true) };
 

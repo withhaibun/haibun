@@ -148,7 +148,7 @@ describe("domain coercion", () => {
 		});
 
 		it("keeps a stated access level", () => {
-			expect(q({ label: "Letter", accessLevel: Access.public, bound: pageBound(PAGE_ROWS) }).accessLevel).toBe("public");
+			expect(q({ label: "Letter", accessLevel: Access.public, bound: pageBound(PAGE_ROWS) }).accessLevel).toBe(Access.public);
 		});
 
 		it("refuses a key the query does not declare", () => {

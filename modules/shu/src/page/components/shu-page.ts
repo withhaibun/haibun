@@ -24,6 +24,7 @@ import { activePane, pageContext, stripPanes, timeCursor } from "../controllers/
 import { paneOpsFor, type TShownLinks } from "../derivations/affordances.js";
 import { BreadcrumbNavSchema } from "../domains/page-state.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
+import { PAGE_OPENING } from "../domains/page-opening.js";
 import { followPaneLink, openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { FileDropController } from "../controllers/file-drop-controller.js";
@@ -103,7 +104,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Files dropped on the page are kept, and the record of each opens. */
 	protected readonly fileDrop = new FileDropController(this, {
-		accepts: () => this.opening?.status === "opened" && fileKeepingStep() !== undefined,
+		accepts: () => this.opening?.status === PAGE_OPENING.opened && fileKeepingStep() !== undefined,
 		take: (files) => this.#keepDropped(files),
 		target: DROP_ON_PAGE,
 	});
@@ -224,7 +225,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			document.head.appendChild(style);
 		}
 		const opening = this.#opening();
-		if (opening.status !== "opened") return;
+		if (opening.status !== PAGE_OPENING.opened) return;
 		// The page's main area is busy until actuality's events reach the page, so what a step shows once the page opens reaches it, or
 		// until the page states the site's refusal of its stream.
 		if (hasEventStream()) {
@@ -380,14 +381,14 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	/** What the page shows: the key to give where the reader may not read, why the page didn't start, or the page's columns. */
 	#content(): TemplateResult {
 		const opening = this.#opening();
-		if (opening.status === "keyed")
+		if (opening.status === PAGE_OPENING.keyed)
 			return html`<div class="keyed-page" data-concern=${SHU_CONCERNS["page-started"]}>
 				<h1>${phraseTpl("visitor")}</h1>
 				<p>${saidTpl(PHRASE.visitor.means)} Here, that is nothing. ${MORE_ACCESS_SAID}:</p>
 				${accessWaysTpl(false, opening.controller)}
 				<p>The key is for this browser at ${pageOrigin()}. Another browser or another address of this instance has a different one.</p>
 			</div>`;
-		if (opening.status === "failed")
+		if (opening.status === PAGE_OPENING.failed)
 			return html`<div>
 				${refusalTpl(opening.refusal)}
 				<div data-concern=${SHU_CONCERNS["page-build"]}>${opening.build}</div>

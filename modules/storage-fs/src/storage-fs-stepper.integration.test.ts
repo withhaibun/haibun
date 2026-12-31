@@ -17,10 +17,10 @@ describeStorage("the filesystem", () => new StorageFS(), scratch);
 
 describe("a private file on the filesystem", () => {
 	it("is readable and writable by its owner alone, in a directory only its owner enters", () => {
-		const file = join(scratch, "private", "a.key");
+		const file = join(scratch, "kept", "a.key");
 		new StorageFS().writePrivateFile(file, "kept");
 		expect(statSync(file).mode & 0o777, "the file").toBe(0o600);
-		expect(statSync(join(scratch, "private")).mode & 0o777, "the directory it made").toBe(0o700);
+		expect(statSync(join(scratch, "kept")).mode & 0o777, "the directory it made").toBe(0o700);
 	});
 });
 

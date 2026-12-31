@@ -2,6 +2,7 @@
  *  access level the address states doesn't exist. */
 import "../page/components/shu-actions-bar.js";
 import { ShuPage } from "../page/components/shu-page.js";
+import { PAGE_OPENING } from "../page/domains/page-opening.js";
 import { SHU_CONCERNS } from "../domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { declareSpec } from "./catalog-fixture.js";
@@ -10,4 +11,4 @@ import { arriveAt, setupShuTest } from "./setup.js";
 setupShuTest({ dispatch: () => ({}) });
 declareSpec({ types: ["Note"] });
 arriveAt("#?access=Private");
-document.querySelector(concernSelector({ concern: SHU_CONCERNS.main }))?.append(Object.assign(new ShuPage(), { opening: { status: "opened", shown: [] } }));
+document.querySelector(concernSelector({ concern: SHU_CONCERNS.main }))?.append(Object.assign(new ShuPage(), { opening: { status: PAGE_OPENING.opened, shown: [] } }));

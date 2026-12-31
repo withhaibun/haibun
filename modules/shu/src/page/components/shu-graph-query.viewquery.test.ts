@@ -481,7 +481,7 @@ describe("shu-graph-query → viewQuery", () => {
 				await el.updateComplete;
 				expect([viewQuery().layout, viewQuery().order]).toEqual(["cards", "asc"]);
 				expect(summary(el), "the order holds across a layout").toContain(`generatedAtTime ${ORDER_DIRECTION.asc}`);
-				expect(summary(el), "the records' one level, stated once").toContain("private");
+				expect(summary(el), "the records' one level, stated once").toContain(Access.private);
 			} finally {
 				await done();
 			}

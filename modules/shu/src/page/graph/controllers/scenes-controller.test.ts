@@ -71,7 +71,7 @@ const typesOf = (name: keyof typeof BUILT_IN_RULES): string[] => sceneTypes(BUIL
 
 describe("what a saved scene is stored at", () => {
 	it("states the one level its type declares, whatever level the reader views", () => {
-		for (const viewing of ["all", "public", "private"]) expect(storedAccessLevel(viewing, [Access.private])).toBe(Access.private);
+		for (const viewing of ["all", Access.public, Access.private]) expect(storedAccessLevel(viewing, [Access.private])).toBe(Access.private);
 	});
 
 	it("states the level the reader views where its type declares several and that one among them", () => {

@@ -17,11 +17,11 @@ import { SCOPE, entryOf, type TEntry } from "../domains/current-subject.js";
 import { activeEntry, activeScope, currentSubject, scopeEntry } from "../derivations/current-subject.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
-const EMAIL = entryOf([anIndividual("Email", "a@test.com")], "private");
-const OTHER = entryOf([anIndividual("Email", "b@test.com")], "private");
+const EMAIL = entryOf([anIndividual("Email", "a@test.com")], Access.private);
+const OTHER = entryOf([anIndividual("Email", "b@test.com")], Access.private);
 const QUESTION: TEntry = { record: { id: "question-0.-1.3", label: NOTE_LABEL }, turn: "question-0.-1.3", bundle: EMAIL.bundle };
 const ANSWER: TEntry = { record: { id: "response-0.-1.3", label: NOTE_LABEL }, turn: "question-0.-1.3", bundle: EMAIL.bundle };
-const NOTHING = entryOf([], "private");
+const NOTHING = entryOf([], Access.private);
 
 const run = (...events: TSubjectEvent[]): TSubjectState => events.reduce(transition, INITIAL_SUBJECT);
 const activate = (scope: string, entry: TEntry): TSubjectEvent => ({ type: "activate", scope, entry });
@@ -40,7 +40,7 @@ describe("an entry for a pane's patterns", () => {
 	});
 
 	it("doesn't name a record for a type, and still bundles it", () => {
-		const typed = entryOf([aType("Email")], "private");
+		const typed = entryOf([aType("Email")], Access.private);
 		expect(typed.record).toBeNull();
 		expect(typed.bundle.patterns).toEqual([aType("Email")]);
 	});

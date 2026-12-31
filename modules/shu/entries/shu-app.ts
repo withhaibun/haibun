@@ -53,6 +53,7 @@ import { COLUMN_PARAM, type TRoutePatch } from "../src/page/domains/route.js";
 import { askEmbedderToDelegate, receiveFromEmbedder, type TEmbedding } from "../src/page/pipelines/embedding.js";
 import { openColumnsOf } from "../src/page/adapters/open-columns.js";
 import { openPage } from "../src/page/pipelines/open-page.js";
+import { PAGE_OPENING } from "../src/page/domains/page-opening.js";
 import { recordLongFrames, reportPolicyRefusals } from "../src/page/pipelines/page-observations.js";
 import { installShuTokens } from "../src/page/components/styles.js";
 import { applyStoredTheme } from "../src/page/components/shu-theme-switch.js";
@@ -153,14 +154,14 @@ async function start(): Promise<void> {
 		viewsShown,
 		pageBuild,
 	});
-	if (opening.status === "opened") {
+	if (opening.status === PAGE_OPENING.opened) {
 		// C-DECISION: an address the reader brought opens as it states in a report too, so a link into a report and a reload of one keep the reader's place.
 		navigate(openingAt(opening.shown, !arrivedWithAddress && !statesRoute()), { history: HISTORY.replace });
 	}
 	const page = document.createElement(SHU_TAG.PAGE) as ShuPage;
 	page.opening = opening;
 	// A reader without access to the site's calls keeps the record the server wrote for them, above the key to give.
-	const readable = opening.status === "keyed" ? document.getElementById(SERVED_RECORD_ID) : null;
+	const readable = opening.status === PAGE_OPENING.keyed ? document.getElementById(SERVED_RECORD_ID) : null;
 	main.replaceChildren(...(readable === null ? [] : [readable]), page);
 }
 

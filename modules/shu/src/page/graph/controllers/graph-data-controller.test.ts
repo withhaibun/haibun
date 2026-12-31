@@ -267,7 +267,7 @@ describe("the graph a page caches, without a server to query", () => {
 		await store.setMany(
 			records.flatMap(({ namedGraph, id, fields }) => [
 				{ accessLevel: Access.private, subject: id, predicate: "id", object: id, namedGraph, timestamp: 1 },
-				{ accessLevel: Access.private, subject: id, predicate: "accessLevel", object: "private", namedGraph, timestamp: 1 },
+				{ accessLevel: Access.private, subject: id, predicate: "accessLevel", object: Access.private, namedGraph, timestamp: 1 },
 				...fields.map((predicate, at) => ({
 					accessLevel: Access.private,
 					subject: id,
@@ -565,14 +565,14 @@ describe("an individual the page holds a copy of", () => {
 		await pageHolding(() => {
 			throw new Error(NOT_HELD);
 		});
-		await expect(readIndividual("Email", "a", "private")).rejects.toThrow(NOT_HELD);
+		await expect(readIndividual("Email", "a", Access.private)).rejects.toThrow(NOT_HELD);
 	});
 
 	it("is the page's copy where the site doesn't respond, which states that its read didn't read the record's staleness", async () => {
 		await pageHolding(() => {
 			throw new ServerUnreachable(READ.method, new TypeError("the site doesn't respond"));
 		});
-		const held = await readIndividual("Email", "a", "private");
+		const held = await readIndividual("Email", "a", Access.private);
 		expect(held.vertex).toMatchObject({ folder: "INBOX" });
 		expect(held.stale).toEqual({ unread: STALENESS_UNREAD.heldCopy });
 	});

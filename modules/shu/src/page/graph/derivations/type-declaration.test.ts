@@ -3,19 +3,20 @@ import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { catalogOf } from "../../../test/catalog-fixture.js";
 import { typeDeclarationOf } from "./type-declaration.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 describe("a type's declaration as the type pane lists it", () => {
 	const { persisted } = catalogOf({
 		types: ["Email", "Person"],
 		rels: { Email: { subject: "name", sender: "attributedTo" } },
 		edgeRanges: { Email: { sender: ["Person"] } },
-		accessLevels: { Email: ["public", "private"] },
+		accessLevels: { Email: [Access.public, Access.private] },
 	});
 	const [emailConcern, personConcern] = [itemAt(Object.values(persisted), 0), itemAt(Object.values(persisted), 1)];
 	const email = typeDeclarationOf(emailConcern);
 
 	it("states the id field and the levels of the records", () => {
-		expect([email.idField, email.accessLevels]).toEqual(["id", ["public", "private"]]);
+		expect([email.idField, email.accessLevels]).toEqual(["id", [Access.public, Access.private]]);
 	});
 
 	it("lists the properties apart from the edges, and each edge with the types it points at", () => {

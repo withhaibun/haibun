@@ -21,6 +21,7 @@ import { arriveAt, newPage, refusalsIn, setupShuTest, type TShuTestHandle } from
 import { HISTORY, navigate } from "../controllers/route-controller.js";
 import { STREAM_EVENT } from "../machines/event-stream.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
+import { PAGE_OPENING } from "../domains/page-opening.js";
 import { streamRefusal, streamStatus } from "../root.js";
 import "./shu-actions-bar.js";
 import "./shu-entity-column.js";
@@ -54,7 +55,7 @@ describe("the page a reader opens", () => {
 	const at = (page: ShuPage, target: string) => page.querySelector(targetSelector(target));
 
 	it("holds the index pane and the page strip, and shows that it started", async () => {
-		const page = await opened({ status: "opened", shown: [] });
+		const page = await opened({ status: PAGE_OPENING.opened, shown: [] });
 		expect(at(page, SHU_TARGETS["page-started"])).not.toBeNull();
 		expect([...page.querySelectorAll<HTMLElement>(SHU_TAG.COLUMN_PANE)].map((pane) => pane.dataset.columnKey)).toContain(INDEX_PANE_KEY);
 		expect(page.querySelector(SHU_TAG.PAGE_STRIP)).not.toBeNull();
@@ -62,7 +63,7 @@ describe("the page a reader opens", () => {
 	});
 
 	it("names every pane it opens with, the index among them, in the pane's title and to assistive technology", async () => {
-		const page = await opened({ status: "opened", shown: [] });
+		const page = await opened({ status: PAGE_OPENING.opened, shown: [] });
 		const panes = [...page.querySelectorAll<ShuColumnPane>(SHU_TAG.COLUMN_PANE)];
 		await Promise.all(panes.map((pane) => pane.updateComplete));
 		const titles = panes.map((pane) => pane.titleControl?.textContent.trim());
@@ -79,7 +80,7 @@ describe("the page a reader opens", () => {
 
 	describe("the index pane a reader minimized", () => {
 		const minimizedIndex = async (): Promise<ShuColumnPane> => {
-			const page = await opened({ status: "opened", shown: [] });
+			const page = await opened({ status: PAGE_OPENING.opened, shown: [] });
 			const index = page.querySelector<ShuColumnPane>(`${SHU_TAG.COLUMN_PANE}[data-column-key="${INDEX_PANE_KEY}"]`);
 			if (index === null) throw new Error("the page has no index pane");
 			index.setMinimized(true);
@@ -113,7 +114,7 @@ describe("the page a reader opens", () => {
 	});
 
 	it("shows the key to give where the reader may not read, without its columns", async () => {
-		const page = await opened({ status: "keyed", controller: CONTROLLER });
+		const page = await opened({ status: PAGE_OPENING.keyed, controller: CONTROLLER });
 		expect(page.querySelector(SHU_TAG.PAGE_KEY)?.getAttribute("controller")).toBe(CONTROLLER);
 		expect(at(page, SHU_TARGETS["page-started"])).not.toBeNull();
 		expect(page.querySelector(SHU_TAG.COLUMN_STRIP)).toBeNull();
@@ -121,7 +122,7 @@ describe("the page a reader opens", () => {
 
 	it("shows why it didn't start and the build of its code, and doesn't state that it started", async () => {
 		const refusal = { error: "This page didn't start.", remedy: RELOAD.client };
-		const page = await opened({ status: "failed", refusal, build: BUILD });
+		const page = await opened({ status: PAGE_OPENING.failed, refusal, build: BUILD });
 		expect(refusalsIn(page)).toEqual([refusal]);
 		expect(at(page, SHU_TARGETS["page-build"])?.textContent).toBe(BUILD);
 		expect(at(page, SHU_TARGETS["page-started"])).toBeNull();
@@ -129,7 +130,7 @@ describe("the page a reader opens", () => {
 
 	it("is busy while its stream reconnects, until the site refuses it, and hands one refusal to each redraw", async () => {
 		streamStatus().dispatch({ type: STREAM_EVENT.BROKE });
-		const page = await opened({ status: "opened", shown: [] });
+		const page = await opened({ status: PAGE_OPENING.opened, shown: [] });
 		expect(main.getAttribute("aria-busy")).toBe("true");
 		const refusal = { error: "the stream was refused", remedy: RELOAD.client };
 		streamRefusal().set(refusal);
@@ -180,7 +181,7 @@ describe("files dropped on the page", () => {
 		await getAvailableSteps();
 		const main = document.body.appendChild(document.createElement("main"));
 		main.setAttribute("data-concern", SHU_CONCERNS.main);
-		const page = main.appendChild(Object.assign(new ShuPage(), { opening: { status: "opened", shown: [] } satisfies TPageOpening }));
+		const page = main.appendChild(Object.assign(new ShuPage(), { opening: { status: PAGE_OPENING.opened, shown: [] } satisfies TPageOpening }));
 		await page.updateComplete;
 		const { requested, stop } = followPaneRequests();
 		refused.add("large.bin");

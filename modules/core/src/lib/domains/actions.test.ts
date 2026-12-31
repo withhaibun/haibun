@@ -615,8 +615,8 @@ describe("exhaustive audience and level checks", () => {
 		const heldCases = [
 			{ name: "none", held: [] as string[], reads: new Set<string>() },
 			{ name: "star", held: [EVERY_ACTION], reads: new Set(LEVELS) },
-			{ name: "public", held: [readAction(Access.public)], reads: new Set(levelsWithin(Access.public)) },
-			{ name: "private", held: [readAction(Access.private)], reads: new Set(levelsWithin(Access.private)) },
+			{ name: Access.public, held: [readAction(Access.public)], reads: new Set(levelsWithin(Access.public)) },
+			{ name: Access.private, held: [readAction(Access.private)], reads: new Set(levelsWithin(Access.private)) },
 		];
 		for (const { name, held, reads } of heldCases) {
 			for (const level of LEVELS) {
