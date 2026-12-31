@@ -295,6 +295,8 @@ export const SEQ_PATH_FIELD = {
 	endedBy: ENDED_BY_FIELD,
 	/** The store keys a feature wrote, each with the digest of what it wrote under it, as its trace states them, in JSON text. A feature that ran without a trace states none. */
 	generatedKeys: "generatedKeys",
+	/** The types of the records a feature read and of those it wrote, as its trace states them, in JSON text. A feature that ran without a trace states none. */
+	reachedTypes: "reachedTypes",
 	/** The line a feature stopped at, where it ended untested. */
 	untestedLine: "untestedLine",
 	/** Why a feature stopped at its line, where it ended untested: a service it reads didn't respond. */
@@ -378,6 +380,7 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_FIELD.digest]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.endedBy]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.generatedKeys]: OPTIONAL_TEXT,
+	[SEQ_PATH_FIELD.reachedTypes]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.untestedLine]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.untestedWhy]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.machine]: OPTIONAL_TEXT,
@@ -510,6 +513,7 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			// Grouped-as, so the type offers the records of one state as a filter, such as the scenarios that declare the same lines.
 			[SEQ_PATH_FIELD.digest]: LinkRelations.CONTEXT.rel,
 			[SEQ_PATH_FIELD.generatedKeys]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.generatedKeys },
+			[SEQ_PATH_FIELD.reachedTypes]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.reachedTypes },
 			[SEQ_PATH_FIELD.untestedLine]: { rel: LinkRelations.CONTENT.rel, iri: TRACE_TERMS.untestedLine },
 			[SEQ_PATH_FIELD.untestedWhy]: { rel: LinkRelations.CONTENT.rel, iri: TRACE_TERMS.untestedWhy },
 			// Grouped-as, so the type offers the actualities of one machine's class and of one set of conditions as filters.

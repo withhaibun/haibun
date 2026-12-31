@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { featureOrder, featuresToRun, HeldReaders, lackedBy, readsOutputOf } from "./feature-currency.js";
 import { CAUSE, CauseSchema, OUTSIDE_STORE, placedSaid, RERUN, type TFeatureTrace, type TPresent } from "../domains/feature-trace.js";
+import { NO_TYPES } from "../../test/reached-types.js";
 
 const AGE = 1000;
 /** The features that run again with each one's cause kind as `why` and the address a cause states as `of`. */
@@ -29,6 +30,7 @@ const trace = (path: string, sources: Record<string, string>, used: Record<strin
 	sources,
 	used: Object.fromEntries(Object.entries(used).map(([key, writer]) => [key, writer === AS_STARTED ? {} : { [writer]: CONTENT }])),
 	generated: writing(generated),
+	types: NO_TYPES,
 	untested: undefined,
 });
 const TRACES = [

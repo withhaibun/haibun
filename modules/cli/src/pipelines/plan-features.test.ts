@@ -7,6 +7,7 @@ import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { CAUSE, type TEvidence, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { causesOf, movedLines, orderOf, outcomeOf, planEntryMissingRefusal, planOf, plannedLine } from "./plan-features.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { NO_TYPES } from "@haibun/core/lib/test/reached-types.js";
 
 const AGE = 1000;
 const SOURCE = "source-1";
@@ -20,6 +21,7 @@ const trace = (path: string, sources: Record<string, string>, used: Record<strin
 	sources,
 	used: Object.fromEntries(Object.entries(used).map(([key, writer]) => [key, { [writer]: "content-1" }])),
 	generated: Object.fromEntries(generated.map((key) => [key, "content-1"])),
+	types: NO_TYPES,
 	untested: undefined,
 });
 const TRACES = [trace("index", { mailbox: "m1" }, {}, ["Email"]), trace("search", {}, { Email: "index" }), trace("lone", { clock: "c1" }, {})];

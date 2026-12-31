@@ -16,10 +16,17 @@ export type TUntested = z.infer<typeof UntestedSchema>;
 export const WrittenSchema = z.record(z.string(), z.string());
 export type TWritten = Readonly<z.infer<typeof WrittenSchema>>;
 
+/** The persisted types of which a feature read and wrote records, each once and in order. A store that opens empty for each feature hands no record on, so no key of it orders the features, and the types state it too. */
+export const ReachedTypesSchema = z.object({ used: z.array(z.string()), generated: z.array(z.string()) }).strict();
+export type TReachedTypes = Readonly<z.infer<typeof ReachedTypesSchema>>;
+
 /** What a feature recorded of its sources and its store: each source it read with the digest it read (`prov:used` of the code: the dependency roots every feature reads, each stepper whose steps it
  *  ran, and the browser bundles a page it loaded read); each store key it read with what each earlier feature had written under it; and each key it wrote with the digest of what it wrote. A store key
- *  names a record by its typed CURIE, every record of a type by the type's label, the whole store by `STORE_WIDE`, a file or a directory of the host by its path, or what else outlives a feature outside the store by `OUTSIDE_STORE`. */
-export const StoreTraceSchema = z.object({ sources: z.record(z.string(), z.string()), used: z.record(z.string(), WrittenSchema), generated: WrittenSchema }).strict();
+ *  names a record by its typed CURIE, every record of a type by the type's label, the whole store by `STORE_WIDE`, a file or a directory of the host by its path, or what else outlives a feature outside the store by `OUTSIDE_STORE`. `types` states the
+ *  types it read and wrote in every store. */
+export const StoreTraceSchema = z
+	.object({ sources: z.record(z.string(), z.string()), used: z.record(z.string(), WrittenSchema), generated: WrittenSchema, types: ReachedTypesSchema })
+	.strict();
 export type TStoreTrace = Readonly<z.infer<typeof StoreTraceSchema>>;
 
 /** The trace a feature's end event states: its store trace, with the digest of the feature's own file where its caller read it. */

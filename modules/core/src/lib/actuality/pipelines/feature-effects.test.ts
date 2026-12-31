@@ -4,6 +4,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import * as z from "zod";
 import { beforeAll, describe, expect, it } from "vitest";
 import { getDefaultWorld, getTestWorldWithOptions, reachingFiles, testWithWorld, warmPipeline } from "../../test/lib.js";
 import { AStepper, declareSteps, type CStepper, type IHasCycles, type IStepperCycles } from "../../steps/domains/stepper.js";
@@ -15,9 +16,14 @@ import { CAUSE, OUTSIDE_STORE, STORE_WIDE, type TCause, type TFeatureTrace, type
 import { curieOf, WRITE_VERB } from "../../records/domains/unit.js";
 import { Access } from "../../domains/access-levels.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
-import { BODY_LABEL } from "../../domains/record-labels.js";
+import { BODY_LABEL, SEQ_PATH_LABEL } from "../../domains/record-labels.js";
+import { LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
+import { MADE_HERE } from "../../domains/record-identity.js";
+import { declareDomain } from "../../domains/declared-at.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
+import { seqPathDomainDefinition } from "../domains/seq-path.js";
 import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
-import { DOMAIN_FILE_PATH, DOMAIN_FILE_TREE } from "../../domains/domains.js";
+import { DOMAIN_FILE_PATH, DOMAIN_FILE_TREE, mapDefinitionsToDomains } from "../../domains/domains.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
 import { testTempDir } from "../../test/temp-dir.js";
 import { OK } from "../../domains/protocol.js";
@@ -29,8 +35,16 @@ import { runSteppers } from "../../actuality/domains/world.js";
 import { stepMethodName } from "../../steps/domains/step-method.js";
 import { FeatureEffects } from "./feature-effects.js";
 import { FeatureVariables } from "./feature-variables.js";
+import { NO_TYPES } from "../../test/reached-types.js";
 
 const LABEL = "Note";
+const aType = (persistedAs: string) =>
+	declareDomain({
+		selectors: [persistedAs.toLowerCase()],
+		schema: PersistedVertexSchema.extend({ id: z.string() }),
+		description: persistedAs,
+		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+	});
 const STEPPERS = ["Graph", "Mail"];
 const DIGEST = expect.any(String);
 const BY_FIRST = { "/first": DIGEST };
@@ -63,7 +77,7 @@ describe("a feature's trace", () => {
 		await store.versionOf({ label: LABEL, id: "n1" });
 		await store.clear(LABEL);
 		await store.query({ namedGraph: LABEL });
-		expect(first.trace([], {})).toEqual({ sources: {}, used: { [LABEL]: {}, ...NOTHING_OUTSIDE }, generated: { [STORE_WIDE]: DIGEST, [LABEL]: DIGEST } });
+		expect(first.trace([], {})).toEqual({ sources: {}, used: { [LABEL]: {}, ...NOTHING_OUTSIDE }, generated: { [STORE_WIDE]: DIGEST, [LABEL]: DIGEST }, types: NO_TYPES });
 		const second = new FeatureEffects(getDefaultWorld(), "/second", writers);
 		store.observeWith(second);
 		await store.query({});
@@ -97,7 +111,7 @@ describe("a feature's trace", () => {
 		const after = variables.openNamedStore("after");
 		await after.query({});
 		await before.clear(LABEL);
-		expect(effects.trace([], {})).toEqual({ sources: {}, used: { [STORE_WIDE]: {}, ...NOTHING_OUTSIDE }, generated: { [STORE_WIDE]: DIGEST, [LABEL]: DIGEST } });
+		expect(effects.trace([], {})).toEqual({ sources: {}, used: { [STORE_WIDE]: {}, ...NOTHING_OUTSIDE }, generated: { [STORE_WIDE]: DIGEST, [LABEL]: DIGEST }, types: NO_TYPES });
 	});
 
 	it("leaves out what it reads and writes of a store that opens empty with each feature, which hands no feature another's records", () => {
@@ -151,6 +165,21 @@ describe("a feature's trace", () => {
 		both.wrote(aWrite(LABEL, "n2"));
 		for (const key of [LABEL, STORE_WIDE]) both.read(key);
 		expect(both.trace([], {}).used).toEqual({ [LABEL]: BY_FIRST, [STORE_WIDE]: BY_FIRST, ...NOTHING_OUTSIDE });
+	});
+
+	it("states each type of which the feature read and wrote records, of a store that opens empty too, and none that a start cycle reached or that records the actuality", () => {
+		const world = getDefaultWorld();
+		world.domains = mapDefinitionsToDomains([aType(LABEL), aType("Email"), aType("Clock"), seqPathDomainDefinition], resolveOrigin);
+		const effects = new FeatureEffects(world, "/feature", new Map());
+		effects.starting("Starter", () => effects.wrote(aWrite("Clock", "c1")));
+		effects.started();
+		effects.openedEmpty([LABEL]);
+		effects.wrote(aWrite(LABEL, "n1"));
+		effects.wrote(aWrite(SEQ_PATH_LABEL, "s1"));
+		for (const key of [curieOf({ label: LABEL, id: "n1" }), "Email", STORE_WIDE]) effects.read(key);
+		const { types, generated } = effects.trace([], {});
+		expect(types).toEqual({ used: ["Email", LABEL], generated: [LABEL] });
+		expect(generated, "a store that opens empty hands no feature another's records").not.toHaveProperty(LABEL);
 	});
 
 	it("records a write a stepper's start cycle makes as the starting feature's own", async () => {
@@ -272,6 +301,7 @@ describe("a feature's trace", () => {
 				sources: {},
 				used: trace?.used ?? {},
 				generated: trace?.generated ?? {},
+				types: NO_TYPES,
 			}),
 		);
 		expect(
@@ -296,7 +326,7 @@ describe("a feature's trace", () => {
 			const { featureResults } = await testWithWorld(world, features, [TestSteps, Starter]);
 			return featureResults.map(({ path, trace }): TFeatureTrace => {
 				if (trace === undefined) throw new Error(`${path} has no trace`);
-				return { path, passed: true, source: "f1", sources: trace.sources, used: trace.used, generated: trace.generated };
+				return { path, passed: true, source: "f1", sources: trace.sources, used: trace.used, generated: trace.generated, types: trace.types };
 			});
 		};
 		const sends = (starter: Starter) => starter.send();
@@ -331,7 +361,7 @@ describe("a feature's trace", () => {
 			const world = getDefaultWorld();
 			world.tag = { ...world.tag, featureNum };
 			world.runtime.featureCauses = { "/sends": cause };
-			world.runtime.featureTraces = [{ path: "/sends", passed: true, sources: {}, used: {}, generated: { [OUTSIDE_STORE]: "an earlier run" } }];
+			world.runtime.featureTraces = [{ path: "/sends", passed: true, sources: {}, used: {}, generated: { [OUTSIDE_STORE]: "an earlier run" }, types: NO_TYPES }];
 			const effects = new FeatureEffects(world, "/sends", new Map());
 			effects.ran("Mail", true);
 			return effects.trace([], {}).generated[OUTSIDE_STORE];

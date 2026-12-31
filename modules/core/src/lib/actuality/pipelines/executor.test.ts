@@ -22,6 +22,7 @@ import { itemAt } from "../../domains/item-at.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
+import { NO_TYPES } from "../../test/reached-types.js";
 
 beforeAll(warmPipeline);
 
@@ -295,7 +296,7 @@ describe("the features after a failed feature", () => {
 
 	it("run where their last trace shows they don't read the failed feature's output, and don't run where they may", async () => {
 		const world = getTestWorldWithOptions();
-		const apart = { path: "/features/apart", passed: true, source: "s", sources: {}, used: {}, generated: {}, untested: undefined };
+		const apart = { path: "/features/apart", passed: true, source: "s", sources: {}, used: {}, generated: {}, types: NO_TYPES, untested: undefined };
 		world.runtime.featureTraces = [apart];
 		world.runtime.digest = {};
 		const ran = await testWithWorld(world, FEATURES, [Haibun, VariablesStepper]);

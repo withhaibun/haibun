@@ -22,6 +22,7 @@ import { verifiedWithEvidence } from "../pipelines/group-evidence.js";
 import { cliPorts, supervisorPorts } from "../root.js";
 import { emptyOutcome, emptyRead, readRunEvent } from "../pipelines/run-outcome.js";
 import { RunRecording, verifiedFields } from "../pipelines/run-records.js";
+import { NO_TYPES } from "@haibun/core/lib/test/reached-types.js";
 
 /** Creates a git checkout of a config that loads no steppers and holds a file of each feature of `features`, by its path from the checkout,
  *  and ignores its store of records, as a checkout that holds a config does. */
@@ -82,6 +83,7 @@ const readsState = (v: TVerification, at: string, earlier: readonly TFeatureRun[
 	sources: v.digest,
 	used: { [OUTSIDE_STORE]: Object.fromEntries(earlier.map(({ path }) => [path, path])) },
 	generated: { [OUTSIDE_STORE]: at },
+	types: NO_TYPES,
 	source: v.sources[at],
 });
 

@@ -68,6 +68,7 @@ const TRACE_OF_FEATURE: TEndedTrace = {
 	sources: { "src/a.ts": "new" },
 	used: { "Memo:m1": {}, Memo: { "/features/z.feature": "content-z" } },
 	generated: { "Memo:m2": "content-a" },
+	types: { used: ["Memo"], generated: ["Memo"] },
 	source: "digest-of-a",
 };
 

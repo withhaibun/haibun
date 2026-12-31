@@ -7,5 +7,6 @@ export const RECORD_UPDATES: readonly string[] = [
 	"../updates/outside-activities",
 	"../updates/step-request",
 	"../updates/feature-traces",
+	"../updates/reached-types",
 	"../updates/feature-tests",
 ].map((file) => siblingModule(import.meta.url, file).href);

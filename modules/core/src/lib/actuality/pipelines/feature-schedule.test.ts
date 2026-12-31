@@ -12,6 +12,7 @@ import { DOMAIN_STRING } from "../../domains/domains.js";
 import { featuresToRun } from "../derivations/feature-currency.js";
 import { CAUSE, type TFeatureTrace } from "../domains/feature-trace.js";
 import TestSteps from "../../test/TestSteps.js";
+import { NO_TYPES } from "../../test/reached-types.js";
 
 /** Its steps state to the feature's trace what a store's write and read state. */
 class Notes extends AStepper {
@@ -69,7 +70,16 @@ async function ran(text: string, traces?: readonly TFeatureTrace[], changed: rea
 	});
 	const { featureResults, ok, failure } = await testWithWorld(world, featuresOf(text, other), [TestSteps, Notes]);
 	const left = featureResults.map(
-		({ path, ok, trace, untested }): TFeatureTrace => ({ path, passed: ok, source: "source", sources: {}, used: trace?.used ?? {}, generated: trace?.generated ?? {}, untested }),
+		({ path, ok, trace, untested }): TFeatureTrace => ({
+			path,
+			passed: ok,
+			source: "source",
+			sources: {},
+			used: trace?.used ?? {},
+			generated: trace?.generated ?? {},
+			types: NO_TYPES,
+			untested,
+		}),
 	);
 	const latest = LISTED.flatMap((path) => left.find((one) => one.path === path) ?? traces?.find((one) => one.path === path) ?? []);
 	return {

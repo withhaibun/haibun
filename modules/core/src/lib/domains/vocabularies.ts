@@ -440,6 +440,7 @@ export const TRACE_TERMS = {
 	storeKey: "hbn:storeKey",
 	writtenBy: "hbn:writtenBy",
 	generatedKeys: "hbn:generatedKeys",
+	reachedTypes: "hbn:reachedTypes",
 	untestedLine: "hbn:untestedLine",
 	untestedWhy: "hbn:untestedWhy",
 	premises: "hbn:premises",

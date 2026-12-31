@@ -2509,6 +2509,28 @@
 											"type": "string"
 										}
 									},
+									"types": {
+										"type": "object",
+										"properties": {
+											"used": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"generated": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											}
+										},
+										"required": [
+											"used",
+											"generated"
+										],
+										"additionalProperties": false
+									},
 									"source": {
 										"type": "string"
 									}
@@ -2516,7 +2538,8 @@
 								"required": [
 									"sources",
 									"used",
-									"generated"
+									"generated",
+									"types"
 								],
 								"additionalProperties": false
 							},

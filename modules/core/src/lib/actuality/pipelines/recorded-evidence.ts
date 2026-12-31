@@ -20,7 +20,8 @@ import { equalTo, readOneOver, readUpTo } from "../../records/pipelines/record-r
 import { keptLevel, referencedIds } from "../../records/domains/unit.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { FEATURE_SEPARATOR, SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "../domains/seq-path.js";
-import { ExternalSchema, OUTSIDE_STORE, WrittenSchema, type TExternal, type TFeatureTrace, type TWritten } from "../domains/feature-trace.js";
+import { ExternalSchema, OUTSIDE_STORE, type TExternal, type TFeatureTrace } from "../domains/feature-trace.js";
+import { statesTrace, storedTrace, traceOfFile } from "../derivations/trace-records.js";
 import { EVIDENCE_DEFINITIONS, type TEvidenceKey, type TRecordedEvidence, type TRecordedFeature, type TTraceKey, type TTracedLevel } from "../domains/recorded-evidence.js";
 import { SourceVersionSchema, STORE_READ_EDGE, STORE_READ_FIELD, StoreReadSchema, type TStoreRead } from "../domains/trace-records.js";
 
@@ -34,7 +35,7 @@ export function evidenceStoreOver(layer: IQuadLayer, resolve: TResolveOrigin): I
 /** The actualities one read of an evidence's history reads at a time, newest first. */
 const ACTUALITY_PAGE = 20;
 
-/** A feature's level record as the evidence reads it. A record of a feature that ran without a trace states no `generatedKeys`. */
+/** A feature's level record as the evidence reads it, beside what `storedTrace` reads of it. */
 const FeatureLevelSchema = z.object({
 	[SEQ_PATH_FIELD.id]: z.string(),
 	[SEQ_PATH_FIELD.actuality]: z.string(),
@@ -44,7 +45,6 @@ const FeatureLevelSchema = z.object({
 	[SEQ_PATH_FIELD.generatedAtTime]: z.string(),
 	[SEQ_PATH_FIELD.endedAtTime]: z.string(),
 	[SEQ_PATH_FIELD.steps]: z.number().int(),
-	[SEQ_PATH_FIELD.generatedKeys]: z.string().optional(),
 	[SEQ_PATH_FIELD.untestedLine]: z.string().optional(),
 	[SEQ_PATH_FIELD.untestedWhy]: z.string().optional(),
 });
@@ -68,24 +68,13 @@ const featureNumOf = (actuality: string): number => Number(actuality.slice(actua
 
 /** The traced level records one read reads at a time. */
 const TRACED_LEVEL_PAGE = 100;
-/** Returns what a trace's JSON text states of what features wrote, or nothing where the record states none. */
-const writtenIn = (text: string | undefined): TWritten => (text === undefined ? {} : WrittenSchema.parse(JSON.parse(text)));
-
-/** Returns two features of one file, `later` having run after `earlier`, as the file's: what either read, apart from what the file wrote itself, and the last each wrote under each key. The file passed where both did. */
+/** Returns two features of one file, `later` having run after `earlier`, as the file's, with their traces as `traceOfFile` takes them together. */
 function ofOneFile(earlier: TRecordedFeature, later: TRecordedFeature): TRecordedFeature {
-	const { path } = earlier.trace;
-	const used = { ...earlier.trace.used };
-	for (const [key, written] of Object.entries(later.trace.used)) {
-		const { [path]: own, ...others } = written;
-		if (own === undefined || Object.keys(others).length > 0) used[key] = { ...used[key], ...others };
-	}
 	return {
 		trace: {
 			...later.trace,
-			passed: earlier.trace.passed && later.trace.passed,
+			...traceOfFile(earlier.trace, later.trace),
 			sources: { ...earlier.trace.sources, ...later.trace.sources },
-			used,
-			generated: { ...earlier.trace.generated, ...later.trace.generated },
 			untested: earlier.trace.untested ?? later.trace.untested,
 		},
 		names: [...earlier.names, ...later.names],
@@ -153,11 +142,13 @@ export class RecordedEvidence {
 			{ label: SEQ_PATH_LABEL, filters: [...within, ...equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature })], accessLevel: AccessQuery.all },
 			MAX_PAGE_ROWS,
 		);
-		const traced = levels.filter((level) => level[SEQ_PATH_FIELD.generatedKeys] !== undefined);
+		const traced = levels.filter(statesTrace);
 		if (traced.length === 0) return [];
-		const records = traced.map((level) => FeatureLevelSchema.parse(level)).sort((a, b) => featureNumOf(a[SEQ_PATH_FIELD.actuality]) - featureNumOf(b[SEQ_PATH_FIELD.actuality]));
+		const records = traced
+			.map((level) => ({ level, record: FeatureLevelSchema.parse(level) }))
+			.sort((a, b) => featureNumOf(a.record[SEQ_PATH_FIELD.actuality]) - featureNumOf(b.record[SEQ_PATH_FIELD.actuality]));
 		return Promise.all(
-			records.map(async (record) => {
+			records.map(async ({ level, record }) => {
 				const path = record[SEQ_PATH_FIELD.path];
 				const [reads, used] = await Promise.all([this.storeReadsOf(record[SEQ_PATH_FIELD.id]), this.versionsUsedBy(record[SEQ_PATH_FIELD.id])]);
 				const own = used.find(({ source }) => source === path);
@@ -165,12 +156,9 @@ export class RecordedEvidence {
 				const why = record[SEQ_PATH_FIELD.untestedWhy];
 				const status = record[SEQ_PATH_FIELD.actionStatus];
 				const trace: TFeatureTrace = {
-					path,
-					passed: status === RECORDED_STATUS.completed,
+					...storedTrace(level, reads),
 					source: own?.digest,
 					sources: Object.fromEntries(used.filter((version) => version !== own).map(({ source, digest }) => [source, digest])),
-					used: Object.fromEntries(reads.map((read) => [read.key, writtenIn(read.writtenBy)])),
-					generated: writtenIn(record[SEQ_PATH_FIELD.generatedKeys]),
 					untested: line === undefined || why === undefined ? undefined : { line, why },
 				};
 				const tookMs = Date.parse(record[SEQ_PATH_FIELD.endedAtTime]) - Date.parse(record[SEQ_PATH_FIELD.generatedAtTime]);
@@ -288,7 +276,7 @@ export class RecordedEvidence {
 			for (const level of superseded) {
 				const id = String(level[SEQ_PATH_FIELD.id]);
 				await this.removeStoreReads(id);
-				const cleared = { [SEQ_PATH_FIELD.generatedKeys]: null };
+				const cleared = { [SEQ_PATH_FIELD.generatedKeys]: null, [SEQ_PATH_FIELD.reachedTypes]: null };
 				await runEngineWrite(() => this.store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: id, accessLevel: keptLevel(), ...cleared }));
 			}
 		}

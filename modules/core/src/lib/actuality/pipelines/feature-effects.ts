@@ -5,7 +5,7 @@
  * alone. A page reports each file it loaded by its name, and the trace states the sources of each bundle output a loaded file names; a
  * page whose loads no one observed, such as one a person's browser already held open, reads every bundle output. A store read states what each earlier feature of the actuality had written under the key it read, as the
  * digest of its content apart from the actuality (`RunContent`), so a later plan reads whether each still writes the same. A store that opens empty with each feature hands nothing on, so what a feature reads and writes of its
- * types is left out. What a step does outside the store that outlives the feature,
+ * types states no key, and the trace names the type alone (`types`). What a step does outside the store that outlives the feature,
  * as `outlivesFeature` derives from its contract or the code that does it states (`outlivedFeature`), no trace holds, so each run of a feature that does so counts as leaving other content there. A file that a step's argument names
  * is stated by its path in place of that: the feature that writes it generates it, and each that names it, or a directory it is below, reads it.
  *
@@ -17,7 +17,7 @@ import { featureImportsKey, isBundleOutputKey, isFeatureImportsKey } from "../..
 import { getPersistedDomains } from "../../domains/domains.js";
 import type { TWorld } from "../domains/world.js";
 import { fileKeysOf, writeKeysOf } from "../derivations/store-keys.js";
-import { CAUSE, OUTSIDE_STORE, type TFeatureEffects, type TObservedWrite, type TStoreTrace, type TWritten } from "../domains/feature-trace.js";
+import { CAUSE, OUTSIDE_STORE, type TFeatureEffects, type TObservedWrite, type TReachedTypes, type TStoreTrace, type TWritten } from "../domains/feature-trace.js";
 import type { TFileUse } from "../../steps/domains/host-files.js";
 import { contentHash } from "../../domains/content-address.js";
 import { RunContent } from "../derivations/run-content.js";
@@ -39,6 +39,9 @@ export class FeatureEffects implements TFeatureEffects {
 	#unseen = false;
 	readonly #served: Readonly<Record<string, readonly string[]>>;
 	readonly #instrumentation: ReadonlySet<string>;
+	/** The persisted types whose records state no actuality, and those of them that the feature read and wrote. */
+	readonly #concerns: ReadonlySet<string>;
+	readonly #types = { used: new Set<string>(), generated: new Set<string>() };
 
 	/** The stepper whose start cycle is in progress. */
 	readonly #starting = new AsyncLocalStorage<string>();
@@ -52,7 +55,10 @@ export class FeatureEffects implements TFeatureEffects {
 		private readonly starters: Set<string> = new Set(),
 	) {
 		this.#served = world.runtime.servedBundles === undefined ? {} : world.runtime.servedBundles;
-		this.#instrumentation = new Set(getPersistedDomains(world.domains).flatMap(({ topology }) => (topology.instrumentation === true ? [topology.persistedAs] : [])));
+		const labels = (records: boolean): string[] =>
+			getPersistedDomains(world.domains).flatMap(({ topology }) => ((topology.instrumentation === true) === records ? [topology.persistedAs] : []));
+		this.#instrumentation = new Set(labels(true));
+		this.#concerns = new Set(labels(false));
 		// Every feature reads what earlier features left outside the store.
 		this.read(OUTSIDE_STORE);
 		this.#content = new RunContent(actualityFeatureOf(world.tag), world.clock.now(), (label) => this.#instrumentation.has(label));
@@ -66,9 +72,17 @@ export class FeatureEffects implements TFeatureEffects {
 		this.#started = true;
 	}
 
+	/** The stepper whose start cycle acts now, or undefined where the feature acts. */
+	#starter = (): string | undefined => (this.#started ? undefined : this.#starting.getStore());
+
+	/** Adds the type `label` to those that the feature itself `did` read or write. */
+	#reach(did: keyof TReachedTypes, label: string): void {
+		if (this.#concerns.has(label) && this.#starter() === undefined) this.#types[did].add(label);
+	}
+
 	/** Whether a start cycle acts now, whose stepper's sources each feature then reads. */
 	#byStart(): boolean {
-		const starter = this.#started ? undefined : this.#starting.getStore();
+		const starter = this.#starter();
 		if (starter !== undefined) this.starters.add(starter);
 		return starter !== undefined;
 	}
@@ -81,6 +95,7 @@ export class FeatureEffects implements TFeatureEffects {
 	/** A read of `key`, which a trace states once, with what each other feature before its first read had written under it. A read after the feature's own write is stated too, since a type or a
 	 *  record that several features write holds what each of them wrote. What the feature wrote itself is left out. */
 	read(key: string): void {
+		this.#reach("used", labelOf(key));
 		if (this.#endsWithFeature(key)) return;
 		this.#byStart();
 		if (this.#used.has(key)) return;
@@ -91,6 +106,7 @@ export class FeatureEffects implements TFeatureEffects {
 	/** A write: each record it writes generates the record, its type, which a read of the type reads, and the store, which a read that doesn't name a
 	 *  type reads. Under each key the feature's digest is of each write it made there, in order. A write of every record of a type ends what a read of one of them by its id states, so that read states the type. */
 	wrote(write: TObservedWrite): void {
+		for (const { label } of write.parts) this.#reach("generated", label);
 		const parts = write.parts.filter(({ label }) => !this.#endsWithFeature(label));
 		if (parts.length > 0) this.#byStart();
 		for (const [at, stated] of this.#content.textsOf({ ...write, parts }, this.world.clock.now()).entries()) {
@@ -175,6 +191,7 @@ export class FeatureEffects implements TFeatureEffects {
 		const sources = Object.fromEntries(Object.entries(digest).filter(([key]) => reads(key)));
 		const used = Object.fromEntries(this.#used);
 		if (this.#outlived) this.#leftBy(OUTSIDE_STORE);
-		return { sources, used, generated: Object.fromEntries([...this.#generated].sort().map((key) => [key, this.writers.get(key)?.get(this.path) ?? ""])) };
+		const generated = Object.fromEntries([...this.#generated].sort().map((key) => [key, this.writers.get(key)?.get(this.path) ?? ""]));
+		return { sources, used, generated, types: { used: [...this.#types.used].sort(), generated: [...this.#types.generated].sort() } };
 	}
 }

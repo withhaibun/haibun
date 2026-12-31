@@ -22,13 +22,14 @@ import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import WayfareStepper from "../../../steps/wayfare-stepper.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
+import { NO_TYPES } from "../../test/reached-types.js";
 
 const linkOf = ({ path, lineNumber }: TDeclaredLine) => ({ package: "@haibun/example", path, line: lineNumber, href: `https://example.org${path}#L${lineNumber}` });
 const unlinked = () => undefined;
 const DECLARATION = linkOf({ path: "/features/a.feature.ts", lineNumber: 1 });
 /** The relations the record of a feature's waypoints states: each outcome it uses, and each it establishes. */
 const REACHED = { uses: ["Library", "Proved"], establishes: ["Proved"] };
-const TRACE = { path: "/features/a.feature.ts", passed: false, source: undefined, sources: {}, used: {}, generated: {}, untested: undefined };
+const TRACE = { path: "/features/a.feature.ts", passed: false, source: undefined, sources: {}, used: {}, generated: {}, types: NO_TYPES, untested: undefined };
 const CAUSE_SOURCE: TCause = { kind: CAUSE.source, of: "/features/a.feature.ts", was: "a", now: "b", age: 1 };
 const AT = { path: "/features/a.feature.ts", name: "A" };
 

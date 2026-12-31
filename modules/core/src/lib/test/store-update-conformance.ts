@@ -18,6 +18,7 @@ import { EARL_LABEL, EARL_MODE, earlDomainDefinitions, TEST_CASE_KIND, waypointT
 import { FEATURE_TEST_SEPARATOR, featureTestId } from "../records/domains/suite.js";
 import { updates as featureTests } from "../records/updates/feature-tests.js";
 import { updates as featureTraces } from "../records/updates/feature-traces.js";
+import { updates as reachedTypes } from "../records/updates/reached-types.js";
 import { updates as stepRequests } from "../records/updates/step-request.js";
 import { aStepRecord } from "./actuality-records.js";
 import { OK, Origin, RECORDED_STATUS } from "../domains/protocol.js";
@@ -630,7 +631,7 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 				return await before.store.create({ "@type": NOTE_LABEL, author: "did:example:a", body: "a note", ...at, accessLevel: Access.private, ...written });
 			});
 			await before.close();
-			const { store, close } = await opens([seqPathDomainDefinition, ...others], updateContext([...foreignActivities, ...stepRequests, ...featureTraces], quiet));
+			const { store, close } = await opens([seqPathDomainDefinition, ...others], updateContext([...foreignActivities, ...stepRequests, ...featureTraces, ...reachedTypes], quiet));
 			const all = { accessLevel: AccessQuery.all };
 			const steps = (await readUpTo(store, { label: SEQ_PATH_LABEL, ...all }, PAGE_ROWS)).filter(({ stepText }) => !String(stepText).startsWith(outcome)).map(({ id }) => id);
 			expect(steps).toEqual([own]);
@@ -697,7 +698,7 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 			await before.close();
 			const { store, close } = await opens(
 				[seqPathDomainDefinition, ...types],
-				updateContext([...foreignActivities, ...stepRequests, ...featureTraces], () => undefined),
+				updateContext([...foreignActivities, ...stepRequests, ...featureTraces, ...reachedTypes], () => undefined),
 			);
 			expect(written).toBeDefined();
 			expect(await read(store)).toEqual(written);
