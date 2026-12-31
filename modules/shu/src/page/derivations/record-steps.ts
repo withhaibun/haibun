@@ -83,7 +83,7 @@ export const openParamsOf = (step: { paramDomains: Readonly<Record<string, strin
 	Object.keys(step.paramDomains).filter((param) => !(param in bound));
 
 /** A link a page follows to a step: its params, and the placeholders of its waypoint call a page fills, where it calls a waypoint. */
-type TFollowed = Pick<TCallLink, "params" | "waypointFills">;
+type TFollowed = Pick<TCallLink, "params" | "fields" | "waypointFills">;
 /** A step a link follows, by the inputs it declares. */
 type TFollowedStep = { paramDomains: Readonly<Record<string, string>> };
 
@@ -180,6 +180,7 @@ function stepLink(step: TStepList["steps"][number], link: TFollowed, label: stri
 		...(kaname ? { kaname: true as const } : {}),
 		unboundCount,
 		invoke: invokeOf({ method: step.method, asks, unboundCount }, invoke),
+		...(link.fields === undefined ? {} : { fields: link.fields }),
 		...(link.waypointFills === undefined ? {} : { waypointFills: link.waypointFills }),
 	};
 }

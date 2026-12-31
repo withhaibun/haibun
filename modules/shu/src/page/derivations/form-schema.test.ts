@@ -10,7 +10,7 @@ import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { DOMAIN_PERSISTED_TYPE, LinkRelations, PRINCIPAL_LABEL, RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { persistedTypeDefinition } from "../../test/setup.js";
-import { formSchemaOf, undeclaredTypeRefusal } from "./form-schema.js";
+import { formSchemaOf, undeclaredTypeRefusal, type TFormStated } from "./form-schema.js";
 import { INPUT_KIND, inputKindOf, itemsOf, propertiesOf, takesJson, type TInputProperty } from "./step-form.js";
 
 const [POST, PERSON] = ["Post", "Person"];
@@ -30,6 +30,9 @@ const DEFINITIONS = [
 const CATALOG = buildConcernCatalog(deriveNamingDomains(mapDefinitionsToDomains(DEFINITIONS, resolveOrigin), resolveOrigin), []);
 const DECLARED = Object.keys(CATALOG.persisted).sort();
 
+/** What a form that nobody filled states. */
+const NOTHING_STATED: TFormStated = { typeOf: () => undefined, fieldsOf: () => [], stepOf: () => undefined, below: () => NOTHING_STATED };
+
 /** The form's property of `param`, once the parameter `type` states `type`, and its data starts with the fields `given`. */
 const formProperty = (
 	param: string,
@@ -37,11 +40,12 @@ const formProperty = (
 	type?: string,
 	pairs: { recordData?: Record<string, string>; recordIds?: Record<string, string> } = {},
 	given: string[] = [],
+	fields?: string[],
 ): TInputProperty | undefined =>
 	formSchemaOf(
 		{ inputSchema: { properties: { type: { type: "string" }, [param]: { type: "string" } } }, paramDomains: { type: DOMAIN_PERSISTED_TYPE, [param]: domain }, ...pairs },
 		CATALOG,
-		{ typeOf: (named) => (named === "type" ? type : undefined), fieldsOf: () => given },
+		{ typeOf: (named) => (named === "type" ? type : undefined), fieldsOf: () => given, fields, stepOf: () => undefined, below: () => NOTHING_STATED },
 	).properties?.[param];
 
 const dataOf = (type: string, given?: string[]): Record<string, TInputProperty> => propertiesOf(formProperty("data", "record-data", type, { recordData: { data: "type" } }, given));
@@ -89,6 +93,32 @@ describe("formSchemaOf", () => {
 		expect(created?.required).not.toEqual([]);
 		expect(edited?.required).toEqual([]);
 		expect(Object.keys(propertiesOf(edited))).toEqual(Object.keys(propertiesOf(created)).filter((field) => field !== "id"));
+	});
+
+	it("asks for the fields and the relations that the call can state, where the link that offers it lists them, and for each field otherwise", () => {
+		const pairs = { recordData: { data: "type" }, recordIds: { id: "type" } };
+		const asked = (fields?: string[]) => Object.keys(propertiesOf(formProperty("data", "record-data", POST, pairs, [], fields)));
+		expect(asked()).toEqual(expect.arrayContaining(["author", "readers", "object"]));
+		expect(asked(["author", "object"])).toEqual(["author", "object"]);
+	});
+
+	it("asks for the arguments of the step that a parameter names, as that step's own form does, once the step is stated", () => {
+		const edit = {
+			inputSchema: { properties: { type: { type: "string" }, id: { type: "string" }, data: { type: "string" } }, required: ["data"] },
+			paramDomains: { type: DOMAIN_PERSISTED_TYPE },
+		};
+		const propose = { inputSchema: { properties: { step: { type: "string" }, args: { type: "object" } } }, paramDomains: {}, stepArgs: { args: "step" } };
+		const typeOf = (param: string) => (param === "type" ? POST : undefined);
+		const argsOf = (step?: string) =>
+			formSchemaOf(propose, CATALOG, {
+				...NOTHING_STATED,
+				typeOf: () => step,
+				stepOf: () => ({ ...edit, recordData: { data: "type" }, recordIds: { id: "type" } }),
+				below: () => ({ ...NOTHING_STATED, typeOf, fields: ["author"] }),
+			}).properties?.args;
+		expect(argsOf()).toEqual({ type: "object" });
+		expect(argsOf("Posts-edit")?.required).toEqual(["data"]);
+		expect(Object.keys(propertiesOf(propertiesOf(argsOf("Posts-edit")).data))).toEqual(["author"]);
 	});
 
 	it("refuses a type the catalog doesn't declare", () => {

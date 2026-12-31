@@ -13,7 +13,7 @@ export const WaypointFillsSchema = z.object({ input: z.string().min(1).optional(
 export type TWaypointFills = z.infer<typeof WaypointFillsSchema>;
 
 /** The IANA link relations a dereferenced record states among its links: `self` reads the record again, `collection` reads its
- *  type's records, `describes` reads the records of the type it describes (RFC 6892), and `edit` writes its fields (RFC 5023). `remove` is the call that removes the record with what it owns. `create` is the call that creates a record of a type, with the type and the data under
+ *  type's records, `describes` reads the records of the type it describes (RFC 6892), and `edit` writes its fields (RFC 5023). `propose` proposes the call of `edit` as a change request, for a reader who may not make it. `remove` is the call that removes the record with what it owns. `create` is the call that creates a record of a type, with the type and the data under
  *  the call's params, `recall` is the call that recalls a claim for a reason a reader states, and `content` is the read of the bytes a
  *  record describes, as a File's, which the record's content address serves. `alternate` reads the record in the format its own type is stated in, as a step's
  *  proof is in N3. A
@@ -23,6 +23,7 @@ export const RECORD_REL = {
 	collection: "collection",
 	describes: "describes",
 	edit: "edit",
+	propose: "propose",
 	remove: "remove",
 	create: "create",
 	recall: "recall",
@@ -41,6 +42,8 @@ export const CallLinkSchema = z.object({
 	invoke: CallInvokeSchema.optional(),
 	/** Whether a record's card shows the call first. */
 	primary: z.literal(true).optional(),
+	/** The fields of the record that the call can state, where it can't state each field its type declares. */
+	fields: z.array(z.string()).optional(),
 	/** Where the link calls a waypoint, the placeholders of its call that a page fills. */
 	waypointFills: WaypointFillsSchema.optional(),
 });

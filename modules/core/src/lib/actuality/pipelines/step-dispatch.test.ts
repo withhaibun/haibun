@@ -29,7 +29,7 @@ import {
 	undeclaredParameterSaid,
 	validateToolInput,
 } from "../../steps/derivations/tool-validation.js";
-import { productsOfNotStatementRefusal, recordDataNotTakenRefusal, typePairingRefusal, unpairedRecordIdRefusal } from "../../steps/derivations/step-tools.js";
+import { productsOfNotStatementRefusal, recordDataNotTakenRefusal, stepArgsRefusal, typePairingRefusal, unpairedRecordIdRefusal } from "../../steps/derivations/step-tools.js";
 import { NOT_JSON_TEXT_SAID } from "../../domains/json-text.js";
 import { parsedStatement } from "../../steps/pipelines/populate-action-args.js";
 import { AStepper, type IHasCycles, type TFeatureStep, type TStepperStep } from "../../steps/domains/stepper.js";
@@ -874,6 +874,10 @@ describe("step-dispatch", () => {
 				() => declaring({ gwta: `write {label: ${DOMAIN_PERSISTED_TYPE}} {data: ${DOMAIN_JSON}}`, recordData: { fields: "label" } }),
 				"a parameter its phrase doesn't take",
 			).toThrow(recordDataNotTakenRefusal("fields"));
+			expect(
+				() => declaring({ gwta: `call {method: string} with {args: ${DOMAIN_JSON}}`, stepArgs: { args: "method" } }),
+				"arguments paired with a parameter that doesn't name a step",
+			).toThrow(stepArgsRefusal("args", "method"));
 		});
 
 		it("logs each call under its own step while two steps run at once", async () => {

@@ -109,6 +109,8 @@ export const StepDescriptorSchema = z
 		recordIds: z.record(z.string(), z.string()).optional(),
 		/** Each parameter taking a record's fields, with the parameter naming the record's type. */
 		recordData: z.record(z.string(), z.string()).optional(),
+		/** Each parameter taking another step's arguments, with the parameter naming that step. */
+		stepArgs: z.record(z.string(), z.string()).optional(),
 		...RequirementFields,
 		/** The reason a key calls the step by invoking its own root, where the step admits that root. */
 		admitsOwnRoot: OwnRootSchema.optional(),

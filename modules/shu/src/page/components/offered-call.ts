@@ -13,7 +13,7 @@ import "./shu-step-caller.js";
 /** Returns the form of the call `link` names, titled `verb`. `succeeded` receives what the call returned, and `cancelled` follows a reader who closes the
  *  form. */
 export const offeredCallForm = (
-	link: Pick<TCallLink, "method" | "params" | "invoke" | "waypointFills">,
+	link: Pick<TCallLink, "method" | "params" | "invoke" | "waypointFills" | "fields">,
 	verb: string,
 	{ succeeded, cancelled }: { succeeded: (e: CustomEvent<unknown>) => void; cancelled: () => void },
 ): TemplateResult => html`<shu-step-caller
@@ -22,6 +22,7 @@ export const offeredCallForm = (
 	?inline=${link.invoke === CALL_INVOKE.inline}
 	verb=${verb}
 	.fills=${link.waypointFills}
+	.fields=${link.fields}
 	@step-success=${succeeded}
 	@step-cancel=${cancelled}
 ></shu-step-caller>`;

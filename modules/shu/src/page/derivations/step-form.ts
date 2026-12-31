@@ -94,6 +94,16 @@ export function inputKindOf(declared: TInputProperty | undefined): TInputKind {
 
 /** The properties of the object `prop` states. */
 export const propertiesOf = (prop: TInputProperty | undefined): Record<string, TInputProperty> => resolved(prop)?.properties ?? {};
+/** Returns the value `held`, which a link or a view states for the property `prop`, in the form that `prop` takes, at each depth: a record is its id where `prop` is text, and an id is a record where `prop` is an
+ *  object. */
+export function fixedAs(prop: TInputProperty | undefined, held: unknown): unknown {
+	const type = resolved(prop)?.type;
+	const record = RecordSchema.safeParse(held).data;
+	if (type === "string") return record !== undefined && "id" in record ? record.id : held;
+	if (type !== "object") return held;
+	if (typeof held === "string") return { id: held };
+	return record === undefined ? held : Object.fromEntries(Object.entries(record).map(([name, value]) => [name, fixedAs(propertiesOf(prop)[name], value)]));
+}
 /** The property each row of the list `prop` states. */
 export const itemsOf = (prop: TInputProperty | undefined): TInputProperty | undefined => resolved(resolved(prop)?.items);
 /** The property each value of the record `prop` states, undefined where it states none. */

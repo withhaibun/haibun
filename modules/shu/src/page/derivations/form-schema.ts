@@ -12,11 +12,12 @@ import { NODE_KEY } from "@haibun/core/lib/records/domains/unit.js";
 import type { TInputProperty, TInputSchema } from "./step-form.js";
 
 /** What a form's schema reads of its step. */
-type TFormStep = {
+export type TFormStep = {
 	readonly inputSchema: TInputSchema;
 	readonly paramDomains: Readonly<Record<string, string>>;
 	readonly recordData?: Readonly<Record<string, string>> | undefined;
 	readonly recordIds?: Readonly<Record<string, string>> | undefined;
+	readonly stepArgs?: Readonly<Record<string, string>> | undefined;
 };
 
 /** The refusal of a form whose record type the page's catalog doesn't declare. */
@@ -42,23 +43,28 @@ const ANY_VALUE: TInputProperty = {};
 /** Returns the property that takes the data of a record of `concern`: each field its schema states, and each relation a caller may state beside them. The
  *  step that writes the record states the time it was generated, so the form doesn't ask for the field that holds it. `given` names the fields the data it
  *  starts with states, each of which it takes, as JSON where it asks for none by that name, such as an embedded record, so the call sends all it was given.
- *  Where the step names a record that exists (`held`), the data states the fields that it changes, so the form requires none and doesn't ask for the id. */
+ *  Where the step names a record that exists (`held`), the data states the fields that it changes, so the form requires none and doesn't ask for the id. `statable` lists the
+ *  fields and relations the call can state, where the link that offers it lists them, and the form asks for no other. */
 function recordDataProperty(
 	{ label, idField, identity, jsonSchema, properties, edges }: THypermediaConcern,
 	declared: readonly string[],
 	given: readonly string[],
 	held: boolean,
+	statable: readonly string[] | undefined,
 ): TInputProperty {
+	const states = (field: string): boolean => statable === undefined || statable.includes(field);
 	const schema = jsonSchema as TInputProperty;
 	const generated = Object.entries(properties).flatMap(([field, { rel }]) => (rel === LinkRelations.GENERATED_AT_TIME.rel ? [field] : []));
-	const stated = Object.entries(schema.properties ?? {}).filter(([field]) => given.includes(field) || !(generated.includes(field) || (held && field === idField)));
+	const stated = Object.entries(schema.properties ?? {}).filter(
+		([field]) => given.includes(field) || (states(field) && !(generated.includes(field) || (held && field === idField))),
+	);
 	const fields = stated.map(([field, prop]): [string, TInputProperty] => {
 		const edge = edges[field];
 		// A field of a relation whose range is open holds an IRI as its text, so only a closed range names the type of the record its id is of.
 		return [field, { ...(edge === undefined || edge.open ? prop : namingRecords(prop, edge.targets)), of: label }];
 	});
 	const links = Object.entries(edges)
-		.filter(([relation, { owns, instanceStates }]) => schema.properties?.[relation] === undefined && owns !== true && instanceStates !== true)
+		.filter(([relation, { owns, instanceStates }]) => states(relation) && schema.properties?.[relation] === undefined && owns !== true && instanceStates !== true)
 		.map(([relation, edge]): [string, TInputProperty] => [relation, linkProperty(label, relation, edge, declared)]);
 	// The catalog states what a record holds, so a field its schema fills by default is one a caller may leave out, and a store makes a record's
 	// id from its type's identity unless the id is itself the name.
@@ -72,16 +78,23 @@ function recordDataProperty(
 	return { ...schema, properties: { ...asked, ...others }, required: held ? [] : (schema.required ?? []).filter((field) => !optional.includes(field)) };
 }
 
-/** What a form's schema reads of the values the form holds: the type a parameter states, undefined before a person states it, and the fields of the data a
- *  parameter starts with. */
-export type TFormStated = { readonly typeOf: (param: string) => string | undefined; readonly fieldsOf: (param: string) => readonly string[] };
+/** What a form's schema reads of the values the form holds: the type a parameter states, undefined before a person states it, the fields of the data a
+ *  parameter starts with, the fields the call can state, where they are listed, the step a method names, and what the form states of the arguments a parameter gives that step. */
+export type TFormStated = {
+	readonly typeOf: (param: string) => string | undefined;
+	readonly fieldsOf: (param: string) => readonly string[];
+	readonly fields?: readonly string[] | undefined;
+	readonly stepOf: (method: string) => TFormStep | undefined;
+	readonly below: (param: string) => TFormStated;
+};
 
 /** Returns the schema of the form of a step, by what `catalog` declares and what the form states. */
 export function formSchemaOf(
-	{ inputSchema: schema, paramDomains, recordData = {}, recordIds = {} }: TFormStep,
+	{ inputSchema: schema, paramDomains, recordData = {}, recordIds = {}, stepArgs = {} }: TFormStep,
 	catalog: TConcernCatalog,
-	{ typeOf, fieldsOf }: TFormStated,
+	stated: TFormStated,
 ): TInputSchema {
+	const { typeOf, fieldsOf, fields } = stated;
 	const declared = Object.keys(catalog.persisted).sort();
 	const concernOf = (type: string): THypermediaConcern => {
 		const concern = catalog.persisted[type];
@@ -92,7 +105,11 @@ export function formSchemaOf(
 	const propertyOf = (param: string, prop: TInputProperty): TInputProperty => {
 		const domain = paramDomains[param];
 		const [data, id] = [recordData[param], recordIds[param]].map((typeParam) => (typeParam === undefined ? undefined : typeOf(typeParam)));
-		if (data !== undefined) return recordDataProperty(concernOf(data), declared, fieldsOf(param), Object.values(recordIds).includes(recordData[param] ?? ""));
+		if (data !== undefined) return recordDataProperty(concernOf(data), declared, fieldsOf(param), Object.values(recordIds).includes(recordData[param] ?? ""), fields);
+		// A parameter that takes another step's arguments has the inputs of that step's own form, once the step is stated.
+		const named = stepArgs[param] === undefined ? undefined : typeOf(stepArgs[param]);
+		const step = named === undefined ? undefined : stated.stepOf(named);
+		if (step !== undefined) return { type: "object", ...formSchemaOf(step, catalog, stated.below(param)) };
 		if (id !== undefined) return namingRecords(prop, [concernOf(id).label]);
 		if (domain === undefined) return prop;
 		// A statement is written as text, though its domain's schema is the structure the line parses to.

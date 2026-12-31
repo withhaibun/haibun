@@ -56,6 +56,9 @@ const TERM_NAMESPACES = namespacesOfType({});
 const declaredLabels = (blocks: readonly TMdldToken[], vocab: TLinkVocabulary): TRowLabel[] =>
 	blocks.flatMap((block) => (block.type === "inline" ? blockLinks(block, "statements").flatMap((link) => rowLabelOf(link, vocab) ?? []) : []));
 
+/** Returns the labels that `markdown` declares for the fields of its rows. */
+export const labelsDeclaredIn = (markdown: string, vocab: TLinkVocabulary): TRowLabel[] => declaredLabels(parsedText(markdown, "statements"), vocab);
+
 /** Returns the record a document's typed link names by a path from the document or by a web address, with the part it names. A web address
  *  names the record the vocabulary locates at it, and a path resolves through `resolvedLink`. Throws where neither names a record. */
 function locatedTarget(href: string, vocab: TLinkVocabulary, document: TDocumentLocation): TTypedLinkFact["target"] {

@@ -13,6 +13,7 @@ import {
 	withoutRow,
 	type TInputProperty,
 	type TInputSchema,
+	fixedAs,
 } from "./step-form.js";
 
 const text: TInputProperty = { type: "string" };
@@ -175,6 +176,14 @@ describe("paramsFromValues", () => {
 
 	it("takes a field the schema doesn't state as text, as a reference's id is", () => {
 		expect(paramsFromValues({ "note.id": "n-1" }, { properties: { note: { type: "object", properties: { id: text } } } })).toEqual({ note: { id: "n-1" } });
+	});
+});
+
+describe("fixedAs", () => {
+	it("states a record as its id where the property is text, and an id as a record where it is an object, in the arguments of another step too", () => {
+		const args: TInputProperty = { type: "object", properties: { id: { type: "object", properties: { id: { type: "string" } } }, name: { type: "string" } } };
+		expect(fixedAs(args, { id: "mill", name: { id: "Mill" }, other: 1 })).toEqual({ id: { id: "mill" }, name: "Mill", other: 1 });
+		expect(fixedAs({ type: "object", properties: { args } }, { args: { id: "mill" } })).toEqual({ args: { id: { id: "mill" } } });
 	});
 });
 

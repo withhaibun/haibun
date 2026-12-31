@@ -380,6 +380,11 @@ type TStepperStepBase = TStepReads & {
 	 */
 	recordData?: Record<string, string>;
 	/**
+	 * Maps each parameter that takes the arguments of another step to the parameter that names the step (`step-method`). `propose {proposedStep} with {proposedArgs}` declares
+	 * `{ proposedArgs: "proposedStep" }`, so a form renders the inputs of the named step.
+	 */
+	stepArgs?: Record<string, string>;
+	/**
 	 * Which of the step's products its lifecycle event keeps. Absent or true keeps all of them. With `false` the event
 	 * doesn't keep them. Set `false` for a step whose products are bulk payload that a caller reads from the action result
 	 * or a separate fetch. A query's rows and a captured page's HTML are bulk payload. Keeping that payload would enlarge

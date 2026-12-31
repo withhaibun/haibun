@@ -42,8 +42,8 @@ import { recordFrame } from "../derivations/record-frame.js";
 export type TRecordCalls = {
 	record: string;
 	query: string;
-	/** Returns the calls that change `record`, whose type declares the edges `replies` as replies to it. */
-	changes?: (record: TRecordName, replies: readonly string[]) => Promise<TCallLinks>;
+	/** Returns the calls that change `record`, read as `vertex`, whose type declares the edges `replies` as replies to it. */
+	changes?: (record: TRecordName, replies: readonly string[], vertex: Readonly<Record<string, unknown>>) => Promise<TCallLinks>;
 	/** Returns the call that creates a record of the type `label` from `data`, or undefined where the reader may not create one. */
 	create?: (label: string, data: Readonly<Record<string, string>>) => Pick<TCallLink, "method" | "params"> | undefined;
 	/** The representation of each type that has one, which the read returns as text where its call names the format. */
@@ -120,7 +120,7 @@ export async function dereference(ports: TTaskStatesPorts, record: TRecordName, 
 		...(described === undefined ? {} : { [RECORD_REL.describes]: collectionLinkBy(calls.query, described) }),
 		...CallLinksSchema.optional().parse(projected._links),
 		...offered,
-		...(await calls.changes?.(record, replies)),
+		...(await calls.changes?.(record, replies, projected)),
 	};
 	// The record refers to the context document by the address its host serves it at, with its ETag, so a reader reads that document once.
 	const vertex = { "@context": contextDocumentAddress(haibunNs), ...projected, _links: links };

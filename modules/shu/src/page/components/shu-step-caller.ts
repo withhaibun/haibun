@@ -63,10 +63,11 @@ import {
 	unchosenTypes,
 	valuesOfRecord,
 	withoutRow,
+	fixedAs,
 	type TInputProperty,
 	type TInputSchema,
 } from "../derivations/step-form.js";
-import { formSchemaOf } from "../derivations/form-schema.js";
+import { formSchemaOf, type TFormStated, type TFormStep } from "../derivations/form-schema.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import { prettifyGwta } from "@haibun/core/lib/step-discovery.js";
 import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispatch.js";
@@ -212,6 +213,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	@property() accessor verb = "";
 	/** Where the fixed parameters state a waypoint's call, the placeholders of the call the inline form and the press fill. */
 	@property({ attribute: false }) accessor fills: TWaypointFills | undefined = undefined;
+	/** The fields of a record's data that the call can state, where the link the form follows lists them. */
+	@property({ attribute: false }) accessor fields: readonly string[] | undefined = undefined;
 	/** The values its inputs start with, by parameter, each a term a statement gave it, which a reader changes before the call. */
 	@property({ attribute: false }) accessor values: Record<string, string> = {};
 	/** What the claim a reader typed checks, as the instance states it: its reasoning task, the entailment K ⊨ axiom, its
@@ -317,7 +320,29 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			const started = typeParam !== undefined && data !== undefined && (this.values[typeParam] ?? typeOf(typeParam)) === typeOf(typeParam);
 			return started ? Object.keys(JsonObjectTextSchema.parse(data)) : [];
 		};
-		return formSchemaOf({ ...desc, inputSchema: desc.inputSchema as TInputSchema }, catalog().concerns, { typeOf, fieldsOf });
+		const { fields } = this;
+		const stepOf = (method: string): TFormStep | undefined => {
+			const named = findStep(method);
+			return named === undefined ? undefined : { ...named, inputSchema: named.inputSchema as TInputSchema };
+		};
+		/** What the form states of the arguments at `path`: the type a fixed argument or an input of them names, and no data they start with. */
+		const below = (path: string): TFormStated => ({
+			typeOf: (param) => {
+				const type = param in this.#fixedAt(path) ? this.#fixedAt(path)[param] : this.formValues[pathBelow(path, param)];
+				return typeof type === "string" && type !== "" ? type : undefined;
+			},
+			fieldsOf: () => [],
+			fields,
+			stepOf,
+			below: (param) => below(pathBelow(path, param)),
+		});
+		return formSchemaOf({ ...desc, inputSchema: desc.inputSchema as TInputSchema }, catalog().concerns, { typeOf, fieldsOf, fields, stepOf, below });
+	}
+
+	/** The fixed parameters of the object at `path`: those the form shows and doesn't ask for. */
+	#fixedAt(path: string): Record<string, unknown> {
+		const held = path.split(PATH_SEPARATOR).reduce<unknown>((within, segment) => RecordSchema.safeParse(within).data?.[segment], this.#fixed);
+		return RecordSchema.safeParse(held).data ?? {};
 	}
 
 	/** Assembles the step's parameters from the form's values, validates them against its input schema, and calls the
@@ -326,15 +351,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const desc = this.#definitionFor("a call");
 		this.formValues = { ...values };
 		const schema = this.#schemaOf(desc);
-		const params: Record<string, unknown> = { ...this.#fixed };
-		for (const [k, v] of Object.entries(this.#fixed)) {
-			const prop = schema.properties?.[k];
-			if (prop?.type === "string" && typeof v === "object" && v !== null && "id" in v) {
-				params[k] = (v as { id: unknown }).id;
-			} else if (prop?.type === "object" && typeof v === "string") {
-				params[k] = { id: v };
-			}
-		}
+		const params = RecordSchema.parse(fixedAs({ type: "object", ...schema }, this.#fixed));
 		const phrases = this.#phrases(desc);
 		const terms = new Map<string, Record<string, string>>([...phrases.keys()].map((param) => [param, {}]));
 		const entered: Record<string, string> = {};
@@ -535,13 +552,16 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const fixed = this.#fixed;
 		const phrase = this.#phrases(desc).get(paramName);
 		if (phrase !== undefined) return html`${this.#sentence(phrase, (name) => this.#named(name, this.#textInput(`${paramName}.${name}`, `${paramName}-${name}`, name, "text")))}`;
-		if (paramName in fixed) {
-			const val = fixed[paramName];
-			const display = typeof val === "object" && val !== null && "id" in val ? String((val as { id: unknown }).id) : String(val);
-			return html`<span class="step-fixed" data-record-id=${display}>${display}</span>`;
-		}
+		// The arguments of another step are partly fixed: the form shows those and asks for the rest.
+		if (paramName in fixed && desc.stepArgs?.[paramName] === undefined) return this.#fixedTpl(fixed[paramName]);
 		const previewed = this.#previewOf(desc, paramName) === undefined ? undefined : this.#onPreviewed(paramName);
 		return html`${this.#named(paramName, this.#inputFor(paramName, properties[paramName], paramName, previewed))}${this.#previewTpl(desc, paramName)}`;
+	}
+
+	/** A fixed value, which a record shows as its id. */
+	#fixedTpl(val: unknown): TemplateResult {
+		const display = typeof val === "object" && val !== null && "id" in val ? String((val as { id: unknown }).id) : String(val);
+		return html`<span class="step-fixed" data-record-id=${display}>${display}</span>`;
 	}
 
 	/** The input of the property `prop` at `path`, as its kind states it. `named` states the input where its schema doesn't describe it. */
@@ -588,7 +608,9 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	#composite(path: string, prop: TInputProperty | undefined, named: string): TemplateResult {
 		const required = new Set(resolved(prop)?.required ?? []);
 		const [links, fields] = [true, false].map((isLink) => Object.entries(propertiesOf(prop)).filter(([, field]) => (field.link !== undefined) === isLink));
+		const fixed = this.#fixedAt(path);
 		const inputs = (fields ?? []).map(([name, field]) => {
+			if (name in fixed) return this.#named(name, this.#fixedTpl(fixed[name]), this.#termOf(name, field));
 			const declared = resolved(field);
 			const takes = `${name}${required.has(name) ? "" : "?"}: ${takesJson(declared) ? "JSON" : (declared?.format ?? declared?.type)}`;
 			return this.#named(name, this.#inputFor(pathBelow(path, name), field, takes), this.#termOf(name, field));

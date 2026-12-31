@@ -11,7 +11,7 @@ import type { TIndividualAddress } from "../../domains/references.js";
 import { fieldRefusal, RefusalError } from "../../domains/refusal-terms.js";
 import { REL_RANGE } from "../../domains/resources.js";
 import { markdownOf } from "../../domains/markdown-parser.js";
-import { CHECKBOX_STATUS, DECLARED_ROW_TERMS, classifyLinkText, markdownLink, type TLinkedType, type TLinkVocabulary } from "../domains/typed-links.js";
+import { CHECKBOX_STATUS, DECLARED_ROW_TERMS, classifyLinkText, markdownLink, type TLinkedType, type TLinkVocabulary, type TRowLabel } from "../domains/typed-links.js";
 import { declaredKeys, documentHref, type TDocumentLocation } from "./link-resolution.js";
 import { sourceOffset } from "./markdown.js";
 import { labelledSpans, rowPlaces } from "./rows.js";
@@ -74,6 +74,22 @@ const isPlain = (value: string): boolean =>
 const sameNames = (a: readonly string[], b: readonly string[]): boolean => new Set([...a, ...b]).size === new Set(a).size && new Set(a).size === new Set(b).size;
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+const isStatusField = (type: TLinkedType, field: string): boolean => type.fieldOf(DECLARED_ROW_TERMS.status) === field;
+
+/** Returns why a row of a record of `type` can't state `field` in a document that declares `labels`, or undefined where it can: by a checkbox, a label or a link. */
+function unstatedInRow(type: TLinkedType, vocab: TLinkVocabulary, labels: readonly TRowLabel[], field: string): string | undefined {
+	const inText = [DECLARED_ROW_TERMS.name, DECLARED_ROW_TERMS.description, DECLARED_ROW_TERMS.partOf].some((term) => type.fieldOf(term) === field);
+	if (inText || field === type.id) return ROW_FIELD_IN_TEXT;
+	if (isStatusField(type, field) || labels.some(({ rel }) => type.fieldOf(rel) === field)) return undefined;
+	return vocab.relRange(field) === REL_RANGE.iri && type.fieldOf(field) === field && type.rangeOf(field) !== undefined ? undefined : ROW_FIELD_WITHOUT_LABEL;
+}
+
+/** Returns those of `fields` that a row of a record of the type `persistedAs` can state in a document that declares `labels`, which an edit of the row accepts. */
+export function rowFields(persistedAs: string, fields: readonly string[], labels: readonly TRowLabel[], vocab: TLinkVocabulary): string[] {
+	const type = vocab.typeOf(persistedAs);
+	return type === undefined ? [] : fields.filter((field) => unstatedInRow(type, vocab, labels, field) === undefined);
+}
+
 /** The edit of the row that declares one record, in the text of the document at `document`. */
 export class RowEdit {
 	private readonly key: string;
@@ -131,12 +147,12 @@ export class RowEdit {
 		return typeof value === "string" && (held === value.trim() || (this.isStatus(field) && held !== "" && held === actionStatusOf(value)));
 	}
 
-	private isStatus = (field: string): boolean => this.type.fieldOf(DECLARED_ROW_TERMS.status) === field;
+	private isStatus = (field: string): boolean => isStatusField(this.type, field);
 
 	/** Returns the changes of `row` that write `value` where the row states `field`. */
 	private splicesOf(read: TReadText, row: TReadRow, field: string, value: string | readonly string[]): TSplice[] {
-		if ([DECLARED_ROW_TERMS.name, DECLARED_ROW_TERMS.description, DECLARED_ROW_TERMS.partOf].some((term) => this.type.fieldOf(term) === field) || field === this.type.id)
-			throw refusedField(field, ROW_FIELD_IN_TEXT);
+		const issue = unstatedInRow(this.type, this.vocab, read.labels, field);
+		if (issue !== undefined) throw refusedField(field, issue);
 		const given = [value].flat().filter(Boolean);
 		if (this.isStatus(field)) return this.status(row, field, given[0] ?? "");
 		const label = read.labels.find(({ rel }) => this.type.fieldOf(rel) === field);
@@ -144,7 +160,6 @@ export class RowEdit {
 			if (given.length > 1) throw refusedField(field, ROW_LABEL_STATES_ONE);
 			return this.labelled(read, row, label, field, (given[0] ?? "").trim());
 		}
-		if (this.vocab.relRange(field) !== REL_RANGE.iri || this.type.fieldOf(field) !== field) throw refusedField(field, ROW_FIELD_WITHOUT_LABEL);
 		return this.linked(read, row, field, given);
 	}
 

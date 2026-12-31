@@ -11,10 +11,11 @@ import {
 	ROW_STATUS_UNKNOWN,
 	ROW_VALUE_NOT_PLAIN,
 	RowEdit,
+	rowFields,
 	rowTargetWithoutAddress,
 	type TRowValues,
 } from "./row-edit.js";
-import { textStatements } from "./statements.js";
+import { labelsDeclaredIn, textStatements } from "./statements.js";
 
 const WORKER = "did:key:worker";
 const OTHER_WORKER = "did:key:other";
@@ -81,6 +82,17 @@ const refusalOf = (edit: () => string) => {
 const invalid = (field: string, issue: string) => ({ cause: REFUSAL_CAUSE.invalid, field, issue });
 
 describe("RowEdit (the edit of the row that declares a record)", () => {
+	it("takes each field that rowFields lists for a document, and refuses each other", () => {
+		const fields = [vocab.typeOf("Task")?.id ?? "", ...Object.values(FIELD_OF), "due"];
+		const taken = rowFields("Task", fields, labelsDeclaredIn(DOCUMENT_TEXT, vocab), vocab);
+		expect(taken).toEqual(["actionStatus", "effort", "scheduledTime", "check", "agent", "conformsTo", "requires"]);
+		const unstatable = [ROW_FIELD_IN_TEXT, ROW_FIELD_WITHOUT_LABEL];
+		const refused = fields.filter((field) =>
+			unstatable.some((issue) => JSON.stringify(refusalOf(() => edited("first", { [field]: "x" }))) === JSON.stringify(invalid(field, issue))),
+		);
+		expect(refused).toEqual(fields.filter((field) => !taken.includes(field)));
+	});
+
 	it("writes a label the row doesn't state at the row's end, and leaves every other character of the document as it is", () => {
 		const at = "2026-08-01T09:00:00.000Z";
 		expect(edited("first", { scheduledTime: at })).toBe(DOCUMENT_TEXT.replace(FIRST, `${FIRST} Scheduled: ${at}.`));
