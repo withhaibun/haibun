@@ -491,6 +491,7 @@ export const {
 		"A section of the Unification view: a requirement's class, a test case's kind, the goals, the steps the page may call now, or what the page reaches, by its key",
 	),
 	"unification-group": keyed("The entries that stand in one group, by the address of the entry they are part of, or by the config that runs them"),
+	"unification-direction": keyed("One direction the Unification view reasons in, by its name in the page's address: backward or forward"),
 	"unification-ready": keyed("A step the page may call now, in the Unification view's forward direction, by its method"),
 	"unification-entry": keyed("An entry of the Unification view, by its address: a criterion's address or a goal's domain"),
 	"unification-entry-state": keyed("The badge of an entry's verdict, which opens its derivation, by the entry's address"),

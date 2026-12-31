@@ -157,7 +157,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 		`;
 	}
 
-	/** The key the page signs as, then each category of what the page holds, and the way to what steps reach from there. A page that may not read what is held states the actions it holds. */
+	/** The key the page signs as, the way to what steps reach from what it holds, then each category of that. A page that may not read what is held states the actions it holds. */
 	private renderHeld(held: TAuthority): TemplateResult {
 		const { controller, holds } = held;
 		return html`
@@ -173,8 +173,8 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 				this.#holdings,
 				html`Reading what this page holds`,
 				({ categories }) => html`
-					${categories.map((category) => this.categoryTpl(held, category))}
 					<p>${linkTpl(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }), FORWARD_SAID, { concern: pageConcern("permissions-forward"), title: "Opens the Unification view's forward direction, which starts from what this page holds" })}</p>
+					${categories.map((category) => this.categoryTpl(held, category))}
 					${
 						builtInScenes().some(({ id }) => id === BUILT_IN_SCENE.authority)
 							? html`<p>${linkTpl(hashWithColumns([SHU_TAG.POLYMORPHIC_GRAPH_VIEW], graphRoute({ scene: BUILT_IN_SCENE.authority })), AUTHORITY_SAID, { concern: pageConcern("permissions-authority"), title: "Opens the Authority scene, showing capabilities, their holders, and how permissions are accessed" })}</p>`

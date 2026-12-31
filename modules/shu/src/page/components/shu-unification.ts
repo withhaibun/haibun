@@ -53,8 +53,18 @@ export const LIST_OPEN_AT = 12;
 
 /** The directions the view reasons in, each with what it lists. */
 const DIRECTIONS: readonly TSegmentedChoice<TChaining>[] = [
-	{ value: CHAINING.backward, label: "Backward chaining", title: "Each criterion and goal with its verdict, and what would prove it" },
-	{ value: CHAINING.forward, label: "Forward chaining", title: "What this page holds, and what steps lead to from there" },
+	{
+		value: CHAINING.backward,
+		label: "Backward chaining",
+		title: "Each criterion and goal with its verdict, and what would prove it",
+		concern: pageConcern("unification-direction", CHAINING.backward),
+	},
+	{
+		value: CHAINING.forward,
+		label: "Forward chaining",
+		title: "What this page may call now, and what steps lead to from what it holds",
+		concern: pageConcern("unification-direction", CHAINING.forward),
+	},
 ];
 /** What the forward direction states where no step leads anywhere from what the page holds. */
 export const NOTHING_REACHED = "No step leads to anything further from what this page holds.";
