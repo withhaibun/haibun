@@ -333,7 +333,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 					if (actionResult.products && recorded) actionResult = { ...actionResult, products: { ...actionResult.products, [TRACE_SEQ_PATH]: featureStep.seqPath } };
 					actionResult = augmentViewHypermedia(world, action.step, actionResult, steppers);
 					const { products } = actionResult;
-					for (const returned of products === undefined ? [] : returnedValues(action.step, products, world.domains))
+					for (const returned of products === undefined ? [] : returnedValues({ ...action.step, capability: tool.descriptor.capability }, products, world.domains))
 						world.runtime.stepLevels.returned(featureStep.seqPath, returned);
 					// A fact is a record of actuality, as private as the values it states. Actuality doesn't record a read over a transport as a step or assert its products.
 					if (recorded)

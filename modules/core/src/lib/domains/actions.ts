@@ -25,6 +25,7 @@ import {
 } from "./resources.js";
 import type { TContractSentences, TStatedContract, TStepContract } from "../steps/domains/contract.js";
 import type { TProcessGrant } from "../steps/domains/stepper.js";
+import type { TOwnRoot } from "./authority-types.js";
 import { OUTSIDE_ACTION, type TOutsideAction } from "./vocabularies.js";
 import { notRecordOf, REFUSAL_CAUSE, RefusalError, RELOAD } from "./refusal-terms.js";
 import type { TRefusalCause } from "./refusal.js";
@@ -104,11 +105,12 @@ export const levelRequired = ({ capability, ...step }: Pick<TStepReads, "capabil
 export type TReturned = { readonly level: AccessLevel; readonly heldBy?: TAction };
 
 /** Returns what a value states that `step` returned and that states no level of its own: the level of the read the step requires of its caller, or else private, since nothing states who may read it. A read
- *  that states an action of its own in place of a level, such as a read of the host's files, returned what the holders of that action read. */
+ *  that states an action of its own in place of a level, such as a read of the host's files, returned what the holders of that action read, and so did a step that admits a key's own root
+ *  (`admitsOwnRoot`): it is made for a key that holds nothing else, and its result goes to the caller of that call alone. The step's record states the value as private. */
 export function returnedBy(step: TStepReads): TReturned {
 	const level = levelRequired(step);
 	if (level !== undefined) return { level };
-	return { level: Access.private, ...(isRead(step) && step.capability !== undefined ? { heldBy: ActionSchema.parse(step.capability) } : {}) };
+	return { level: Access.private, ...((isRead(step) || step.admitsOwnRoot !== undefined) && step.capability !== undefined ? { heldBy: ActionSchema.parse(step.capability) } : {}) };
 }
 
 /** The verdict of an access decision: the action that was asked for, whether the caller holds it, and, where it doesn't, the premise the caller lacks and its remedy, as the gate refuses a caller
@@ -134,8 +136,8 @@ export function returnedTo({ level, heldBy }: TReturned, reads: AccessLevel, hel
 export const isReturned = (returned: TReturned, reads: AccessLevel, held: string | readonly string[] | undefined): boolean => returnedTo(returned, reads, held).holds;
 
 /** A step as `isRead` reads it: its contract as the step declares it, as its descriptor carries it or as a page's fixture states
- *  it, and the process grants it declares. */
-type TReadStated = { contract?: TStepContract | TContractSentences | TStatedContract; processGrants?: readonly TProcessGrant[] };
+ *  it, the process grants it declares, and why it admits a key's own root. */
+type TReadStated = { contract?: TStepContract | TContractSentences | TStatedContract; processGrants?: readonly TProcessGrant[]; admitsOwnRoot?: TOwnRoot };
 
 /** The actions a step requires, and what it reads.
  *  - `capability`: the action a caller must hold to run the step, where it differs from the step's own name. A group of

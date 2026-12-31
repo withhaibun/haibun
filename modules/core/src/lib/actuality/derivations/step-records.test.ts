@@ -121,6 +121,16 @@ describe("what a value that a step returned states of who reads it", () => {
 		expect(returnedValues(returning(DOMAIN_TICKET, { capability: DOOR_ACTION }), {}, known)).toEqual([{ level: Access.private, heldBy: DOOR_ACTION }]);
 	});
 
+	it("is private and held by the step's action for a value of a step that admits a key's own root and states no level", () => {
+		const admits = {
+			...returning(DOMAIN_TICKET, { capability: DOOR_ACTION }),
+			contract: { products: DOMAIN_TICKET, changes: [recordChange(LETTER)] },
+			admitsOwnRoot: { because: "a test's key holds nothing else" },
+		};
+		expect(returnedValues(admits, {}, known)).toEqual([{ level: Access.private, heldBy: DOOR_ACTION }]);
+		expect(returnedValues({ ...admits, readsAt: Access.private }, {}, known), "a level the step states is the value's").toEqual([{ level: Access.private }]);
+	});
+
 	it("states a file's data in a result's text by its media type and size", () => {
 		expect(resultText({ name: "a.txt", file: "data:text/plain;base64,YQ==" })).toBe(JSON.stringify({ name: "a.txt", file: "a text/plain file of 1 bytes" }));
 		expect(resultText({ text: "as written" })).toBe("as written");
