@@ -20,9 +20,11 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { DISPATCHED_KEY, EMBEDDED_SCOPE, LOCKED_TASK, POLYMORPHIC_ROUTE, SERVED_FILE } from "./polymorphic-routes.js";
 import { persistingUnder, provideGraphScope } from "../page/graph/controllers/graph-scope.js";
 import { mountColumnHost } from "./polymorphic-column-host.js";
+import { setPageBundleUrl } from "../page/domains/view-script.js";
 import { installShuTokens } from "../page/components/styles.js";
 
 installShuTokens();
+setPageBundleUrl(import.meta.url);
 
 /** The step that writes a record of `LOCKED_TASK`, which the page may not call. */
 const EDITS_TASK = { ...stepNames("ErrandStepper", "editErrand"), pattern: "edit errand {id}" };
@@ -132,7 +134,7 @@ const loaded = new Promise<void>((resolve, reject) => {
 document.head.append(bundle);
 await loaded;
 // The view attaches after the bundle has run, as the app attaches a view it has loaded, so the element is upgraded
-// once the bundle has recorded its own URL and can resolve the label font beside it.
+// as it is attached.
 const view = document.createElement("shu-polymorphic-graph-view");
 if (box.hasAttribute("data-external")) {
 	view.setAttribute("data-external", "");

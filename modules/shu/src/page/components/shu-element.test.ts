@@ -17,6 +17,7 @@ import { VIEW } from "../graph/domains/views.js";
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { css, html, render, type TemplateResult } from "lit";
 import { Signal } from "@lit-labs/signals";
+import { RELOAD } from "@haibun/core/lib/domains/refusal-terms.js";
 import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import * as z from "zod";
@@ -25,6 +26,7 @@ import {
 	attributeWriteLead,
 	CUT_MARK,
 	describeStateWrite,
+	EmptyStateSchema,
 	findTapTarget,
 	persistFieldUnknownRefusal,
 	SHOW_CONTROLS_FIELD,
@@ -32,12 +34,14 @@ import {
 	ShuElement,
 	sealedOverrideRefusal,
 	stateWriteLead,
+	undrawnSaid,
 	type TLinkedData,
 } from "./shu-element.js";
+import "./load-renders.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import type { TPaneOpen } from "../derivations/pane-kinds.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { clearStoredFields, newPage, reportedErrors, setupShuTest, storeFields, mounted } from "../../test/setup.js";
+import { clearStoredFields, newPage, refusalsIn, reportedErrors, setupShuTest, storeFields, mounted } from "../../test/setup.js";
 import { pagePreferences } from "../root.js";
 import { shuBaseStyles } from "./styles.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
@@ -788,5 +792,33 @@ describe("findTapTarget", () => {
 		ordered.tabIndex = -1;
 		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
 		expect(ordered.getAttribute(SHU_ATTR.TAB_INDEX)).toBe("-1");
+	});
+});
+
+/** A view whose drawing fails once it is broken. */
+class UndrawnProbe extends ShuElement<typeof EmptyStateSchema> {
+	broken = false;
+	constructor() {
+		super(EmptyStateSchema);
+	}
+	summarizeForContext(): null {
+		return null;
+	}
+	render(): TemplateResult {
+		if (this.broken) throw new Error("the lamp is out");
+		return html`<p>drawn</p>`;
+	}
+}
+customElements.define("shu-undrawn-probe", UndrawnProbe);
+
+describe("a view that fails as it draws", () => {
+	it("states why and what to do in place of what it drew before, and still throws", async () => {
+		setupShuTest();
+		const el = await mounted(new UndrawnProbe());
+		el.broken = true;
+		el.requestUpdate();
+		await expect(el.updateComplete).rejects.toThrow("the lamp is out");
+		expect(refusalsIn(el)).toEqual([{ error: undrawnSaid("shu-undrawn-probe", "the lamp is out"), remedy: RELOAD.client }]);
+		expect(el.shadowRoot?.textContent).not.toContain("drawn");
 	});
 });

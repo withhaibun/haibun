@@ -8,13 +8,19 @@ import { PAGE_BUNDLE_JS } from "../../domains/serving.js";
 
 /** The refusal of a page whose bundle a site didn't serve where it serves every page's. */
 export const notServedBundleRefusal = (at: string | undefined): string =>
-	`the page's bundle was loaded from ${at === undefined ? "no recorded address" : at}, and a site serves it at ${PAGE_BUNDLE_JS} below its prefix, from which the page reads where to call the site`;
+	`The page can't tell where to call its instance. It reads that from the address of its own bundle, which ends in ${PAGE_BUNDLE_JS}, and this bundle was loaded from ${at === undefined ? "no recorded address" : at}. Open the page at the address its instance serves. Where a proxy serves it, let the proxy pass ${PAGE_BUNDLE_JS} on unchanged.`;
 
 /** The page's own bundle URL, set by the page's entry before it loads a view. */
 let pageBundleUrl: string | undefined;
 
-/** Records the page bundle's URL, so a bare view name resolves beside it. */
+/** The refusal of a second address for the page's bundle, which only a bundle the page loads beside its own would record. */
+export const secondPageBundleRefusal = (url: string): string =>
+	`${url} was recorded as the address of the page's bundle, which already has one. The page reads where to call its instance from that address, so only the page's own entry records it. Remove the call of setPageBundleUrl from the entry of the bundle at this address.`;
+
+/** Records the page bundle's URL, so a bare view name resolves beside it and the page reads its site's prefix from it. The page's entry records it once: the bundles of a page share this
+ *  module, so a view's bundle that recorded its own would replace the page's. */
 export function setPageBundleUrl(url: string): void {
+	if (pageBundleUrl !== undefined && pageBundleUrl !== url) throw new Error(secondPageBundleRefusal(url));
 	pageBundleUrl = url;
 }
 

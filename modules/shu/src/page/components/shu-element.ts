@@ -36,8 +36,10 @@ import { Access, type AccessQueryLevel } from "@haibun/core/lib/domains/access-l
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, labelledAs } from "./accessible-attributes.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import type { TPageRefusal } from "../domains/refusal.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { html, nothing, LitElement, type ReactiveController, type TemplateResult } from "lit";
+import { RELOAD } from "@haibun/core/lib/domains/refusal-terms.js";
+import { html, nothing, render, LitElement, type PropertyValues, type ReactiveController, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SignalWatcher } from "@lit-labs/signals";
 import * as z from "zod";
@@ -530,6 +532,23 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		for (const [attr, field] of bound) reflectAttributeValue(this, attr, this._schema.shape[field], this.#fields[field], (this.#initial as Record<string, unknown>)[field]);
 	}
 
+	/** What draws a refusal, which `load-renders.ts` sets as it loads: a refusal's view extends this class, so this module can't import it. */
+	static refusalTpl: ((refusal: TPageRefusal) => TemplateResult) | undefined;
+
+	/** Draws the view. Where that fails, the view states why and what to do in place of what it drew before, which would otherwise stay as if it still waited, and the failure is thrown on to
+	 *  the page's console. A refusal that fails to draw has nothing else to state it. */
+	protected override update(changed: PropertyValues): void {
+		try {
+			super.update(changed);
+		} catch (error) {
+			if (this.localName !== SHU_TAG.REFUSAL) {
+				const refusal = { error: undrawnSaid(this.localName, errorDetail(error)), remedy: RELOAD.client };
+				render(ShuElement.refusalTpl?.(refusal) ?? refusal.error, this.renderRoot, this.renderOptions);
+			}
+			throw error;
+		}
+	}
+
 	/** Lit's render contract, return a TemplateResult. */
 	abstract render(): TemplateResult;
 
@@ -834,6 +853,10 @@ export const sealedOverrideRefusal = (tag: string, method: string, hook: string)
 
 /** The start of the refusal of a state write the schema rejects: the element and the write, which the refusal's cause completes. */
 export const stateWriteLead = (tag: string, write: string): string => `<${tag}> rejected the state update ${write}: `;
+
+/** What a view that failed as it drew states: the view, why, and what a reader and a developer each do. */
+export const undrawnSaid = (tag: string, cause: string): string =>
+	`This part of the page (${tag}) stopped as it was drawn: ${cause}${/[.!?]$/.test(cause) ? "" : "."} Reload the page. If it stops again, open the browser's console, which shows where in the page's code it stopped, and report both.`;
 
 /** The refusal of a state write the schema rejects, naming the element, the write and the cause. */
 export const stateWriteRefusal = (tag: string, write: string, cause: string): string => `${stateWriteLead(tag, write)}${cause}`;
