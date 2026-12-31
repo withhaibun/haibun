@@ -1,6 +1,7 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
+import { ZCAP_ROOT_PREFIX } from "@haibun/core/lib/domains/actions.js";
 import { RPC_ROUTE, remedySaid, requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { configuredServiceHost } from "@haibun/shu/test/step-ui.js";
 
@@ -8,8 +9,12 @@ const { feature, scenario } = withAction(new Haibun());
 const { is } = withAction(new VariablesStepper());
 const ORIGIN = configuredServiceHost();
 const RPC = `${ORIGIN}${RPC_ROUTE}`;
-const capability = (id: string, allowedAction: string[], more: Record<string, string> = {}) =>
-	JSON.stringify({ id, controller: "ranger", invocationTarget: ORIGIN, allowedAction, ...more, proof: { type: "stand-in" } });
+/** A capability delegated from the root of its target, as a document that doesn't carry its parent is. */
+const capability = (id: string, allowedAction: string[], more: { invocationTarget?: string; expires?: string } = {}) => {
+	const { invocationTarget = ORIGIN } = more;
+	const parentCapability = `${ZCAP_ROOT_PREFIX}${encodeURIComponent(invocationTarget)}`;
+	return JSON.stringify({ id, parentCapability, controller: "ranger", invocationTarget, allowedAction, ...more, proof: { type: "stand-in" } });
+};
 const CAPABILITY = capability("urn:capability:ranger-sets", ["VariablesStepper:given", "Read:private"]);
 const NESTING = capability("urn:capability:ranger-nests", ["AuthorityStepper:holdingCapability", "VariablesStepper:given", "Read:private"]);
 const SETS_ONLY = capability("urn:capability:ranger-sets-only", ["VariablesStepper:given", "Read:public"]);

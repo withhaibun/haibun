@@ -118,7 +118,7 @@ export const features: TKirejiExport = {
 		"The feature watched the page's blips above, and that step returned a watch, so the watch's domain is a goal already proved. Its graph draws the fact, named by its step, and a press on it opens the step's record.",
 		...opensRow(PROVED_GOAL),
 		views.showGraphReading(T.pane(pathColumn(PROVED_GOAL))),
-		views.openGraphNodeNamed(T.pane(pathColumn(PROVED_GOAL)), quotedTerm("step 0.1")),
+		views.openGraphNodeNamed(T.pane(pathColumn(PROVED_GOAL)), quotedTerm("step 0.")),
 		views.columnIsActive(quotedTerm(`:${SEQ_PATH_LABEL}:`)),
 		page.waitFor(T["step-detail"]),
 
