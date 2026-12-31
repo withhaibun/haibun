@@ -24,7 +24,7 @@ export const REASONER_BUILTIN = { read: `${REASONER_NAMESPACE}read`, effect: `${
 /** The rule sets the logic module holds as N3 files, each read by its name: goals over producer rules and their query, what a
  *  caller reaches over the same rules and its query, the step graph's lint and its query, a permission's containment and its query, the rules of OWL 2 RL a query of members reads, the
  *  query of the disjoint classes an individual is entailed a member of, waypoints' proofs, the verdicts of test requirements and their
- *  query, and the query of the types whose records are test requirements. */
+ *  query, the query of the types whose records are test requirements, and what the features reach of the concerns and its query. */
 export const RULE_SET = {
 	goals: "goals",
 	goalsQuery: "goals-query",
@@ -40,6 +40,8 @@ export const RULE_SET = {
 	earl: "earl",
 	earlQuery: "earl-query",
 	requirementClassesQuery: "requirement-classes-query",
+	wholeFeature: "whole-feature",
+	wholeFeatureQuery: "whole-feature-query",
 } as const;
 export type TRuleSet = (typeof RULE_SET)[keyof typeof RULE_SET];
 /** A rule set a reasoning reads: one of the logic module's by its name, or another module's N3 file by its URL. */

@@ -3,6 +3,7 @@
  * its plans, a plan's progress toward a goal, the unification, the step graph's lint findings, and the waypoint entries a
  * stepper contributes to the unification.
  */
+import { WholeFeatureSchema } from "./whole-feature.js";
 import * as z from "zod";
 import type { TFeatureStep, TWaypointRule } from "../steps/domains/stepper.js";
 import type { TDomainDefinition } from "./resources.js";
@@ -294,10 +295,12 @@ export const LINT_FINDING = {
 	UNUSED_STEP: "unused-step",
 	/** A feature of this actuality has no recorded verdict: its level hasn't ended, and the last recorded actuality doesn't trace it. */
 	FEATURE_WITHOUT_EVIDENCE: "feature-without-evidence",
+	/** A concern, a type that a stepper declares, of which no feature whose trace the reader reads wrote a record, so none tests it. */
+	UNTESTED_CONCERN: "untested-concern",
 } as const;
 /** A step no line states, and the actions a caller holds to call it. */
 const UnusedStepSchema = z.object({ stepName: z.string(), actions: z.array(ActionSchema).min(1) }).strict();
-/** A finding of the step graph's lint, or of the chain's, whose remedy opens the declaration it names, or is null where a package doesn't
+/** A finding of the step graph's lint, of the chain's, or of the whole feature's, whose remedy opens the declaration it names, or is null where a package doesn't
  *  hold the declaration's file, as for a feature or a waypoint a caller sends as text. */
 export const LintFindingSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal(LINT_FINDING.UNSUPPLIED_STEP), stepperName: z.string(), stepName: z.string(), inputDomain: DomainKeySchema }).strict(),
@@ -311,6 +314,7 @@ export const LintFindingSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal(LINT_FINDING.UNUSED_WAYPOINT), waypoint: z.string(), remedy: OpenDeclarationSchema.nullable() }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNUSED_STEP), stepperName: z.string(), steps: z.array(UnusedStepSchema).min(1) }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.FEATURE_WITHOUT_EVIDENCE), feature: z.string(), remedy: OpenDeclarationSchema.nullable() }).strict(),
+	z.object({ kind: z.literal(LINT_FINDING.UNTESTED_CONCERN), domain: DomainKeySchema }).strict(),
 ]);
 export type TLintFinding = z.infer<typeof LintFindingSchema>;
 
@@ -327,6 +331,7 @@ export const LINT_FINDING_FIX: Record<TLintFinding["kind"], string> = {
 	[LINT_FINDING.UNUSED_WAYPOINT]: "use the waypoint in a feature, or remove it",
 	[LINT_FINDING.UNUSED_STEP]: "state the step in a feature or a waypoint, or remove it",
 	[LINT_FINDING.FEATURE_WITHOUT_EVIDENCE]: "run the feature, so its verdict is recorded",
+	[LINT_FINDING.UNTESTED_CONCERN]: "state a feature that writes a record of the type",
 };
 
 /** An `impure-proof` finding as one line: the waypoint and the line of its proof that isn't a read. */
@@ -361,6 +366,8 @@ export const UnificationSchema = z
 		suite: SuiteRunsSchema,
 		criteria: z.array(CriterionSchema),
 		requirementClasses: z.array(z.string().min(1)),
+		/** The features of the suite in the order a review follows, with the concerns and records that connect them; none under `as of`. */
+		wholeFeature: WholeFeatureSchema,
 		/** The window of time whose facts resolve the goals, where the read states one. The waypoints, the watched statements and the criteria are as they are now. */
 		window: TimeWindowSchema.optional(),
 	})

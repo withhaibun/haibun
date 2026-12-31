@@ -1,0 +1,4 @@
+# What each feature writes and reads, and each concern no feature writes.
+@prefix h: <urn:haibun:> .
+{ ?f h:reaches ?r } => { ?f h:reaches ?r } .
+{ ?f a h:Finding } => { ?f a h:Finding } .

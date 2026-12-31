@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { UnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
 import { criteriaOf, NO_LINKS, type TCriteriaLinks, type TCriteriaSources } from "@haibun/core/lib/records/derivations/criteria.js";
 import type { TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
+import { NO_FEATURES } from "@haibun/core/lib/domains/whole-feature.js";
 import { HYPERMEDIA, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 
 /** The unification as the step that shows it returns it, before a reader parses it. */
@@ -39,6 +40,7 @@ export const offeredSteps = (
 		features: [],
 		criteria: [],
 		requirementClasses: [],
+		wholeFeature: NO_FEATURES,
 		suite: { configs: [], features: [], waypoints: [] },
 		forward: [],
 		goals: [],

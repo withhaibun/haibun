@@ -33,10 +33,13 @@ const keysRead = (path: string, generated: TWritten, used: readonly (readonly [s
 export const readsOutputOf = (generator: TEndedTrace | undefined, path: string, reader: TFeatureTrace | undefined): boolean =>
 	generator === undefined || reader?.passed !== true || keysRead(path, generator.generated, Object.entries(reader.used), true).length > 0;
 
+/** What the order of the features is read from: what each read and wrote as it last ran, and whether it passed. */
+type TReadsAndWrites = Pick<TFeatureTrace, "path" | "passed" | "used" | "generated">;
+
 /** What each of `listed` reads of what the others write, from their last traces. `ran` holds the features that already ran again, which wrote what they state there. A trace of a feature
  *  that isn't listed is left out, so what that feature generated is an input to its readers. */
-class FeatureReads {
-	readonly #traces: ReadonlyMap<string, TFeatureTrace>;
+class FeatureReads<T extends TReadsAndWrites> {
+	readonly #traces: ReadonlyMap<string, T>;
 	/** The keys each feature read as it last ran and passed, with what each writer had written under them. */
 	readonly #used: ReadonlyMap<string, readonly (readonly [string, TWritten])[]>;
 	readonly #ran: ReadonlyMap<string, TRan>;
@@ -44,7 +47,7 @@ class FeatureReads {
 
 	constructor(
 		readonly listed: readonly string[],
-		traces: readonly TFeatureTrace[],
+		traces: readonly T[],
 		ran: readonly TRan[] = [],
 	) {
 		this.#place = new Map(listed.map((path, at) => [path, at]));
@@ -53,7 +56,7 @@ class FeatureReads {
 		this.#ran = new Map(ran.map((one) => [one.path, one]));
 	}
 
-	traceOf = (path: string): TFeatureTrace | undefined => this.#traces.get(path);
+	traceOf = (path: string): T | undefined => this.#traces.get(path);
 	ranAgain = (path: string): boolean => this.#ran.has(path);
 	#generatedBy = (path: string): TWritten => (this.#ran.get(path) ?? this.traceOf(path))?.generated ?? {};
 	#before = (one: string, other: string): boolean => Number(this.#place.get(one)) < Number(this.#place.get(other));
@@ -73,7 +76,7 @@ class FeatureReads {
 }
 
 /** The order of the features `listed` that what each read and wrote as it left `traces` gives, with why each stands where it does (`orderByReads`). `ran` is that of `featuresToRun`. */
-export const featureOrder = (...of: ConstructorParameters<typeof FeatureReads>): TPlaced[] => new FeatureReads(...of).order();
+export const featureOrder = (...of: ConstructorParameters<typeof FeatureReads<TReadsAndWrites>>): TPlaced[] => new FeatureReads(...of).order();
 
 /** Returns the first feature whose writes the feature `ended` read before that one ran, with the key it read them by, where `ran` holds those that ran: what it read isn't what the actuality gives it, so its
  *  result isn't a verdict. Undefined where it lacked none. */

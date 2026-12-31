@@ -53,6 +53,8 @@ function findingSaid(f: TLintFinding): TemplateResult {
 			)}`;
 		case LINT_FINDING.FEATURE_WITHOUT_EVIDENCE:
 			return html`${featureRef(f.feature)} has no recorded verdict${declarationTpl(f.remedy)}`;
+		case LINT_FINDING.UNTESTED_CONCERN:
+			return html`no feature wrote a record of ${domainRef(f.domain)}, so none tests it`;
 	}
 }
 

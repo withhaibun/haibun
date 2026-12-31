@@ -45,6 +45,7 @@ import { RULE_SET } from "../domains/reasoning.js";
 import { derivedOf, heldDerivations, type THeldDerivations } from "./held-derivations.js";
 import type { TGoalProof } from "../domains/logic.js";
 import type { TReasoner } from "../ports.js";
+import { NO_WHOLE_FEATURE, WholeFeatureReads } from "./whole-feature.js";
 import { HeldReads, type TFactsRead } from "./held.js";
 import { forwardFrom, reachedFrom } from "./reachable.js";
 import { LogicStore } from "./reads.js";
@@ -240,8 +241,8 @@ async function snapshotOf(scope: TGoalScope, read: TFactsRead) {
 
 /** The unification over the facts that held at `asOf`, or in `window`, where one is stated, with each stepper's waypoints, the features of this actuality, the
  *  chain lint's findings and its criteria (C7) where it isn't: each requirement the reasoner derives a verdict for (requirementVerdicts),
- *  each waypoint, watched statement and feature of a suite's config as a test case, each test case a requirement names, and each goal. Under
- *  `as of`, the criteria are the goals alone. A window narrows the goals' facts alone. A read that states both is refused, and a refused read of the suite's runs or of the
+ *  each waypoint, watched statement and feature of a suite's config as a test case, each test case a requirement names, and each goal; and the whole feature of the suite. Under
+ *  `as of`, the criteria are the goals alone and no whole feature is read. A window narrows the goals' facts alone. A read that states both is refused, and a refused read of the suite's runs or of the
  *  criteria refuses the unification. */
 export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, facts: TFactsRead, taskStates: TTaskStatesPorts): Promise<TActionResult> {
 	const { asOf, window } = facts;
@@ -267,7 +268,10 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, fac
 	const features = (await Promise.all(waypointers.map((stepper) => stepper.featureEntries()))).flat();
 	const linted = await lintFindings(scope.reasoner, scope.ctx.steppers, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
 	const impure = impureProofs(impureProofLines(waypointers), declaredLineLink(scope.ctx.world));
-	const findings = [...linted, ...impure, ...waypointers.flatMap((stepper) => stepper.chainFindings(features))];
+	const reads = new WholeFeatureReads(scope.reasoner, taskStates, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
+	const joined = asOf === undefined ? await reads.of(suite.features) : NO_WHOLE_FEATURE;
+	if ("refused" in joined) return refusedResult(joined);
+	const findings = [...linted, ...impure, ...waypointers.flatMap((stepper) => stepper.chainFindings(features)), ...joined.findings];
 	const snapshot = await snapshotOf(scope, facts);
 	const stating = [...read.tests.flatMap(({ latest }) => latest?.generatedBy ?? []), ...watched.flatMap(({ evaluatedBy }) => evaluatedBy ?? [])];
 	const calls = await readStatingCalls(taskStates, stating);
@@ -275,7 +279,9 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, fac
 	const sources = { waypoints: entries, watched: watchedStatements, features: suite.features, calls };
 	const criteria = criteriaOf(sources, read, criteriaLinks(scope.ctx.world));
 	const requirementClasses = [...read.types];
-	return actionOKWithProducts(UnificationSchema.parse({ ...snapshot, waypoints: entries, watched: watchedStatements, features, findings, suite, criteria, requirementClasses }));
+	return actionOKWithProducts(
+		UnificationSchema.parse({ ...snapshot, waypoints: entries, watched: watchedStatements, features, findings, suite, criteria, requirementClasses, wholeFeature: joined.whole }),
+	);
 }
 
 /** The step graph's lint findings, as the reasoner derives them from the steps' signatures and the domains. */

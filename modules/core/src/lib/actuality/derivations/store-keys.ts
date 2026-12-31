@@ -28,6 +28,9 @@ export const writeKeysOf = (label: string, id: string | undefined): readonly str
 /** The start of the key of a file of the host, which its path from the directory the process runs in follows. */
 const FILE_KEY = "file ";
 
+/** Whether `key` names a file or a directory of the host. */
+export const isFileKey = (key: string): boolean => key.startsWith(FILE_KEY);
+
 /** The keys a write of the file at `path` generates: the file's own, first, which a read of the file reads, and that of each directory it is below, which a read of the directory's files reads. */
 export function fileKeysOf(path: string): readonly [string, ...string[]] {
 	const above = (at: string): string[] => (dirname(at) === at ? [] : [dirname(at), ...above(dirname(at))]);

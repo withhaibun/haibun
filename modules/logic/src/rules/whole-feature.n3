@@ -1,0 +1,12 @@
+# The whole feature: what each feature writes and reads of the concerns the steppers declare and of the records several features share, and
+# the concerns no feature writes. A feature leads to what it wrote, which leads to each other feature that read it. A read of a type of which
+# no feature wrote a record returns none, so it isn't drawn and it doesn't test the concern. The traces are given whole, so a finding reads an
+# absence among them through scoped negation, and none is stated where no feature is traced.
+@prefix h: <urn:haibun:> .
+@prefix log: <http://www.w3.org/2000/10/swap/log#> .
+
+{ ?f h:generated ?c } => { ?c h:written true } .
+{ ?f h:generated ?c . ?c h:linking true } => { ?f h:reaches (h:generated ?c) } .
+{ ?f h:used ?c . ?c h:linking true ; h:written true . ?scope log:notIncludes { ?f h:generated ?c } } => { ?f h:reaches (h:used ?c) } .
+{ ?f h:traced true } => { h:suite h:traced true } .
+{ h:suite h:traced true . ?c h:concern true . ?scope log:notIncludes { ?c h:written true } } => { ("untested-concern" ?c) a h:Finding } .
