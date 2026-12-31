@@ -10,6 +10,7 @@ import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { EVENT_TYPE, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { OUTGOING_EDGE_LIMIT } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { referencedIds } from "@haibun/core/lib/records/domains/unit.js";
 import type { TVerification } from "../adapters/actualities.js";
 import { aCheckout, RECORDED_CALL, inStoreOf, recordedIn, recordRun, verifiedIn, type TFeatureRun } from "../test/recorded-runs.js";
@@ -79,6 +80,18 @@ describe("the trace the store keeps of a config's feature", () => {
 		const used = Object.fromEntries(Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, at) => [`Note:${at}`, { [B]: `digest-${at}` }]));
 		await recordRun(v, config, STATUS.completed, [{ path: A, status: STATUS.completed, trace: { ...traceOf(v, A), used } }], 1000);
 		expect((await recordedIn(v))?.features[0]?.trace.used).toEqual(used);
+	});
+
+	it("states each source where a feature used more of them than a page states of a record's edges, and is superseded as any other", async () => {
+		const { dir, config } = aCheckout(["features/a.feature"]);
+		const v = await verifiedIn(dir, config);
+		const sources = Object.fromEntries(Array.from({ length: OUTGOING_EDGE_LIMIT + 1 }, (_, at) => [`bundle ${at}`, `digest-${at}`]));
+		const wide: TFeatureRun = { ...ran(v, A), trace: { ...traceOf(v, A), sources } };
+		await recordRun(v, config, STATUS.completed, [wide], 1000);
+		await recordRun(v, config, STATUS.completed, [wide], 2000);
+		const [feature] = (await recordedIn(v))?.features ?? [];
+		expect({ source: feature?.trace.source, sources: feature?.trace.sources }).toEqual({ source: v.sources[A], sources });
+		expect(await recordsOf(v, STORE_READ_LABEL), "the reads of the later record alone").toHaveLength(READS.length);
 	});
 
 	it("is superseded by a run under other conditions, whose evidence then states no trace of the feature, and isn't by another config's feature at the same path", async () => {

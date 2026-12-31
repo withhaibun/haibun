@@ -16,8 +16,8 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import type { TResolveOrigin } from "../../domains/declared-at.js";
-import { equalTo, readOneOver, readUpTo, recordsNamed } from "../../records/pipelines/record-reads.js";
-import { curieOf, keptLevel, referencedIds } from "../../records/domains/unit.js";
+import { equalTo, readOneOver, readUpTo } from "../../records/pipelines/record-reads.js";
+import { keptLevel, referencedIds } from "../../records/domains/unit.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { FEATURE_SEPARATOR, SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "../domains/seq-path.js";
 import { ExternalSchema, OUTSIDE_STORE, WrittenSchema, type TExternal, type TFeatureTrace, type TWritten } from "../domains/feature-trace.js";
@@ -137,6 +137,13 @@ export class RecordedEvidence {
 		).map((read) => StoreReadSchema.parse(read));
 	}
 
+	/** Reads each version of a source that the feature whose level record is `level` used. They are read by the record that uses them, since a page of level records states at most
+	 *  `OUTGOING_EDGE_LIMIT` edges of each. */
+	private async versionsUsedBy(level: string): Promise<z.infer<typeof SourceVersionSchema>[]> {
+		const referencedBy = { label: SEQ_PATH_LABEL, id: level, via: [SEQ_PATH_EDGE.used] };
+		return (await readUpTo(this.store, { referencedBy, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS)).map((version) => SourceVersionSchema.parse(version));
+	}
+
 	/** Reads the traced features of the actuality whose own record states `actuality`, each with its trace, in the order it ran them. */
 	private async tracedFeaturesOf(actuality: string): Promise<TRecordedFeature[]> {
 		const prefix = levelsOf(actuality);
@@ -148,23 +155,11 @@ export class RecordedEvidence {
 		);
 		const traced = levels.filter((level) => level[SEQ_PATH_FIELD.generatedKeys] !== undefined);
 		if (traced.length === 0) return [];
-		const versions = await recordsNamed(
-			this.store,
-			traced.flatMap((level) => referencedIds(level[SEQ_PATH_EDGE.used]).map((id) => ({ label: SOURCE_VERSION_LABEL, id }))),
-			AccessQuery.all,
-		);
-		const reads = new Map<string, TStoreRead[]>();
-		for (const level of traced) reads.set(String(level[SEQ_PATH_FIELD.id]), await this.storeReadsOf(String(level[SEQ_PATH_FIELD.id])));
-		return traced
-			.map((level) => ({ level, record: FeatureLevelSchema.parse(level) }))
-			.sort((a, b) => featureNumOf(a.record[SEQ_PATH_FIELD.actuality]) - featureNumOf(b.record[SEQ_PATH_FIELD.actuality]))
-			.map(({ level, record }) => {
+		const records = traced.map((level) => FeatureLevelSchema.parse(level)).sort((a, b) => featureNumOf(a[SEQ_PATH_FIELD.actuality]) - featureNumOf(b[SEQ_PATH_FIELD.actuality]));
+		return Promise.all(
+			records.map(async (record) => {
 				const path = record[SEQ_PATH_FIELD.path];
-				const used = referencedIds(level[SEQ_PATH_EDGE.used]).map((id) => {
-					const version = versions.get(curieOf({ label: SOURCE_VERSION_LABEL, id }));
-					if (version === undefined) throw new Error(`the feature ${path} used the source version ${id}, which the store doesn't hold`);
-					return SourceVersionSchema.parse(version);
-				});
+				const [reads, used] = await Promise.all([this.storeReadsOf(record[SEQ_PATH_FIELD.id]), this.versionsUsedBy(record[SEQ_PATH_FIELD.id])]);
 				const own = used.find(({ source }) => source === path);
 				const line = record[SEQ_PATH_FIELD.untestedLine];
 				const why = record[SEQ_PATH_FIELD.untestedWhy];
@@ -174,13 +169,14 @@ export class RecordedEvidence {
 					passed: status === RECORDED_STATUS.completed,
 					source: own?.digest,
 					sources: Object.fromEntries(used.filter((version) => version !== own).map(({ source, digest }) => [source, digest])),
-					used: Object.fromEntries((reads.get(record[SEQ_PATH_FIELD.id]) ?? []).map((read) => [read.key, writtenIn(read.writtenBy)])),
+					used: Object.fromEntries(reads.map((read) => [read.key, writtenIn(read.writtenBy)])),
 					generated: writtenIn(record[SEQ_PATH_FIELD.generatedKeys]),
 					untested: line === undefined || why === undefined ? undefined : { line, why },
 				};
 				const tookMs = Date.parse(record[SEQ_PATH_FIELD.endedAtTime]) - Date.parse(record[SEQ_PATH_FIELD.generatedAtTime]);
 				return { trace, names: [record[SEQ_PATH_FIELD.stepText]], status, steps: record[SEQ_PATH_FIELD.steps], tookMs };
-			});
+			}),
+		);
 	}
 
 	/** Returns a config's evidence under `key` as the store holds it, or undefined where its latest actuality didn't end, its digests were
@@ -325,15 +321,8 @@ export class RecordedEvidence {
 			for (const feature of features) {
 				const path = feature[SEQ_PATH_FIELD.path];
 				if (typeof path !== "string" || !selects(path)) continue;
-				const used = referencedIds(feature[SEQ_PATH_EDGE.used]);
-				const versions = await recordsNamed(
-					this.store,
-					used.map((id) => ({ label: SOURCE_VERSION_LABEL, id })),
-					AccessQuery.all,
-				);
-				const own = used.filter((id) => SourceVersionSchema.parse(versions.get(curieOf({ label: SOURCE_VERSION_LABEL, id }))).source === path);
 				const id = String(feature[SEQ_PATH_FIELD.id]);
-				for (const version of own)
+				for (const { id: version } of (await this.versionsUsedBy(id)).filter(({ source }) => source === path))
 					await runEngineWrite(() => this.store.remove({ label: SEQ_PATH_LABEL, id, edge: { rel: LinkRelations.USED.rel, to: { label: SOURCE_VERSION_LABEL, id: version } } }));
 			}
 		}
