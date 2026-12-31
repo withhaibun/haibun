@@ -115,7 +115,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 		repeatStatement: {
 			gwta: `repeating every {interval: ${DOMAIN_DURATION}}, {${REPEATED}: ${DOMAIN_STATEMENT}}`,
 			description:
-				"Proves the statement, and then proves it again at each interval while the feature runs, such as an import of a file that another program writes. It returns the id of the urakata that repeats it, which stops it. It fails, and repeats nothing, where the first proof fails. A later proof that fails is logged once, until one holds again. The proofs hold the actions that the statement requires, and the records they write name the urakata's work, since actuality doesn't record the steps of each proof.",
+				"Proves the statement, and then proves it again at each interval while the feature runs, such as an import of a document that another program changes. It returns the id of the urakata that repeats it, which stops it. It fails, and repeats nothing, where the first proof fails. A later proof that fails is logged once, until one holds again. The proofs hold the actions that the statement requires, and the records they write name the urakata's work, since actuality doesn't record the steps of each proof.",
 			contract: { products: { id: URAKATA_ID_DOMAIN }, changes: [recordChange(URAKATA_LABEL)] },
 			action: async ({ interval, statement }: { interval: number; statement: TFeatureStep[] }, featureStep: TFeatureStep) => {
 				const world = this.getWorld();
