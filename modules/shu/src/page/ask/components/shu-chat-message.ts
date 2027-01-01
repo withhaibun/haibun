@@ -63,7 +63,6 @@ export const chatMessageStyles = css`
 		display: flex; flex-direction: column; align-items: center; gap: var(--shu-space-2);
 		padding-block: var(--shu-space-3); user-select: text;
 	}
-	shu-chat-message .msg-label button { width: 100%; padding-inline: 0; }
 	shu-chat-message[data-role="user"] { background: var(--shu-bg-elevated); border-top: var(--shu-border-w) solid var(--shu-border); }
 	shu-chat-message[data-role="llm"] { background: var(--shu-bg-soft); }
 	shu-chat-message .msg-content { display: flex; flex-direction: column; gap: var(--shu-space-2); min-width: 0; padding-block: var(--shu-space-3); }

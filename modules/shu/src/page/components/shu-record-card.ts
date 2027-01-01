@@ -112,8 +112,6 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			.card-body { color: var(--shu-fg-muted); user-select: text; }
 			.relations, .summary { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
 			.card-footer { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); ${unsafeCSS(SHU_METADATA_CSS)} font-variant-numeric: tabular-nums; }
-			.card-footer button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
-			.card-footer button:hover { color: var(--shu-fg); text-decoration: underline; }
 			.card-footer shu-record-steps { flex-basis: 100%; }
 			.depth { color: var(--shu-fg-faded); }
 			.thread { display: flex; }
@@ -265,7 +263,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const branch =
 			place === undefined || !place.hasChildren
 				? nothing
-				: html`<button type="button" class="shu-disclosure-marker" data-concern=${SHU_CONCERNS["card-branch"]} data-concern-key=${model.address.id} ${controlState(ARIA_PARTS.expanded, !place.collapsed)} @click=${this.#toggleBranch}>
+				: html`<button type="button" class="link shu-disclosure-marker" data-concern=${SHU_CONCERNS["card-branch"]} data-concern-key=${model.address.id} ${controlState(ARIA_PARTS.expanded, !place.collapsed)} @click=${this.#toggleBranch}>
 						${statedCount(REPLIES_TALLY_LABEL, place.descendantCount)}
 					</button>`;
 		const deeper = place === undefined || place.overflowDepth === 0 ? nothing : html`<span class="depth">depth ${place.visualDepth + place.overflowDepth}</span>`;

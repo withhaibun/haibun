@@ -9,7 +9,7 @@
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
-import { html, css, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
+import { html, css, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
 import { ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
@@ -29,7 +29,7 @@ import { refusalOf } from "../derivations/refusal.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
-import { disclosure, iconToggle, SHU_SOFT_SELECTION_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { disclosure, iconToggle, shuBaseStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
 import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
 import { saveFile, showFile } from "../controllers/file-controller.js";
@@ -76,18 +76,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 
 	static styles = [
 		shuBaseStyles,
-		shuIconButtonStyles,
 		css`
 			:host { display: block; margin: var(--shu-space-2) 0; }
 			.record-steps-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2); }
-			.record-step-btn {
-				display: inline-flex; align-items: center; gap: var(--shu-space-2); padding: var(--shu-space-1) var(--shu-space-4); font-size: var(--shu-font-sm);
-				background: var(--shu-bg-input); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border-strong);
-				border-radius: var(--shu-radius); cursor: pointer; text-decoration: none;
-			}
-			.record-step-btn:hover { background: var(--shu-bg-hover); }
-			.record-step-btn.act { border-color: var(--shu-accent); font-weight: 500; }
-			.record-step-btn.active { ${unsafeCSS(SHU_SOFT_SELECTION_CSS)} }
 			.record-steps-bar > .shu-disclosure { border: 0; padding: 0; margin: 0; }
 			.record-steps-bar > .shu-disclosure[open] { flex-basis: 100%; }
 			.more-popup { display: flex; flex-direction: column; gap: var(--shu-space-1); padding-block-start: var(--shu-space-2); }
@@ -209,11 +200,12 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		return html`
 			<button
 				type="button"
-				class="record-step-btn entity-step ${step.asks} ${active ? "active" : ""}"
+				class="entity-step ${step.asks}"
 				data-concern=${SHU_CONCERNS["record-step"]}
 				data-concern-key=${normalized}
 				data-step=${normalized}
 				${controlState(ARIA_PARTS.busy, this.#runs(key))}
+				${active ? controlState(ARIA_PARTS.expanded, true) : nothing}
 				${stepControl(this.#offered.offer(step), { title: step.summary }, () => this.#choose(step))}
 			>
 				<span class="btn-text">${this.#labelOf(step)}</span>

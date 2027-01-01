@@ -65,7 +65,7 @@ export class ShuSearchSummary extends ShuElement<typeof EmptyStateSchema> {
 	};
 
 	render(): TemplateResult {
-		return html`<button class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${this.onDismiss}>${SHU_SYMBOLS.close.glyph}</button><span ${decorative()}>${SHU_SYMBOLS.search.glyph} </span><span class="search-summary-text">${this.query ? describeSearch(this.query) : ""}</span>`;
+		return html`<button class="pane-icon dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${this.onDismiss}>${SHU_SYMBOLS.close.glyph}</button><span ${decorative()}>${SHU_SYMBOLS.search.glyph} </span><span class="search-summary-text">${this.query ? describeSearch(this.query) : ""}</span>`;
 	}
 }
 

@@ -13,8 +13,8 @@ type TComponentElement = keyof typeof COMPONENT_ELEMENTS;
 export const handBuiltSaid = (element: TComponentElement): string => `writes an <${element}> element by hand, which ${COMPONENT_ELEMENTS[element]} renders`;
 /** A test module, whose templates state what a page shows rather than render it. */
 const TEST_SOURCE = /\.test\.ts$/;
-/** The roots of a repository's views, and the files that are the components of each element, where it renders a page. */
-export type TViewComponents = { readonly views: readonly string[]; readonly homes: Readonly<Record<TComponentElement, readonly string[]>> };
+/** The roots of a repository's views, the files that are the components of each element, where it renders a page, and the file that states the looks of a button. */
+export type TViewComponents = { readonly views: readonly string[]; readonly homes: Readonly<Record<TComponentElement, readonly string[]>>; readonly buttonLooks?: string };
 
 /** Whether a file is the source of a view: it is under one of the roots `views` lists and isn't a test. */
 export const isView = (file: string, views: readonly string[]): boolean => views.some((root) => file.startsWith(`${root}/`)) && !TEST_SOURCE.test(file);
@@ -67,6 +67,80 @@ export function viewFindings(sources: TSources, { views }: TViewComponents): TFo
 			.map(({ index }) => ({ file, finding: BOUNDS_ITS_HOST, line: source.getLineAndCharacterOfPosition(index).line + 1 })),
 		...(COMPONENT.test(file) ? matches(file, source, CALLS_THE_SITE, COMPONENT_CALLS) : []),
 	]);
+}
+
+export const STATES_A_BUTTONS_LOOK = "states the look of a button, which the class of one of shuButtonCss's looks states";
+/** The finding of a word of a control that a constant or another control states too. */
+export const retypesAWord = (word: string): string => `writes the control's word "${word}" by hand, which another control or a label's constant states too`;
+/** A rule of a style, its selector and its declarations, with the constants its template writes into them. */
+const STYLE_RULE = /(?<=^|[`{};]|\*\/)(?<selector>[^`{};]*)\{(?<declared>(?:\$\{[^}]*\}|[^{}])*)\}/g;
+/** A property that states how a button looks, which its place in a layout doesn't. */
+const LOOK = /(?:^|[;\s])(?:all|color|background(?:-color)?|border(?:-[a-z-]+)?|padding(?:-[a-z-]+)?|font(?:-[a-z]+)?|cursor|box-shadow|filter|text-decoration)\s*:/;
+/** The class a view's template gives a native button: its words, and the expressions that state more of them. */
+const BUTTON_CLASS = /<button\b[^>]*?\bclass=(?<stated>"(?:\$\{[^}]*\}|[^"$])*"|\$\{[^}]*\})/g;
+/** An expression in a class, whose strings and constants state its words. */
+const CLASS_EXPRESSION = /\$\{(?<expression>[^}]*)\}/g;
+/** A string of an expression, or the last name of a constant it reads. */
+const STATED_WORDS = /"(?<written>[^"]*)"|\b[A-Z]\w*\.(?<constant>\w+)/g;
+/** The last part of a selector, which selects the element that the rule is of. */
+const SUBJECT = /[^\s>+~]+$/;
+/** The word a button shows, where its template writes it. */
+const BUTTON_WORD = />\s*(?<word>[A-Za-z][^<>{}$]*?)\s*<\/button>/g;
+/** The constant of a label. */
+const LABEL_CONSTANT = /_LABEL$/;
+
+/** Each class that `source` gives a native button, where it writes the class or reads it from a constant of its own. */
+function buttonClassesOf(source: ts.SourceFile): string[] {
+	const constants = new Map(
+		nodesOf(source).flatMap((node) => (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.initializer) ? [[node.name.getText(source), node.initializer.text] as const] : [])),
+	);
+	const expressed = (expression: string) => [...expression.matchAll(STATED_WORDS)].map(({ groups }) => groups?.written ?? constants.get(groups?.constant ?? "") ?? "");
+	return [...source.text.matchAll(BUTTON_CLASS)].flatMap(({ groups }) => {
+		const stated = groups?.stated ?? "";
+		const words = [stated.replaceAll(CLASS_EXPRESSION, " "), ...[...stated.matchAll(CLASS_EXPRESSION)].flatMap(({ groups: read }) => expressed(read?.expression ?? ""))];
+		return words.flatMap((text) => text.match(/[\w-]+/g) ?? []);
+	});
+}
+
+/** Each rule of a view's style that states the look of a native button, which it selects by its element or by a class that a view gives one. The looks are one list, so
+ *  two controls of one kind look alike, and a style of a view places a button alone. A view's styles may stand in another file than its template, so the classes are those of every view. */
+export function buttonLookFindings(sources: TSources, { views, buttonLooks }: TViewComponents): TFound[] {
+	const classes = [...new Set(viewsIn(sources, views).flatMap(([, source]) => buttonClassesOf(source)))];
+	return viewsIn(sources, views)
+		.filter(([file]) => file !== buttonLooks)
+		.flatMap(([file, source]) => {
+			const isOfAButton = (selector: string): boolean => {
+				const subject = SUBJECT.exec(selector.trim())?.[0] ?? "";
+				if (/^(?!button\b)[a-z]/.test(subject)) return false;
+				return /(?:^|\()button\b/.test(subject) || classes.some((name) => new RegExp(`\\.${RegExp.escape(name)}(?![\\w-])`).test(subject));
+			};
+			return [...source.text.matchAll(STYLE_RULE)]
+				.filter(({ groups }) => LOOK.test(groups?.declared ?? "") && (groups?.selector ?? "").split(",").some(isOfAButton))
+				.map(({ index, 0: rule }) => ({
+					file,
+					finding: STATES_A_BUTTONS_LOOK,
+					line: source.getLineAndCharacterOfPosition(index + rule.length - rule.trimStart().length).line + 1,
+				}));
+		});
+}
+
+/** Each word a view writes into a native button that another button or the constant of a label states too, so one act has one name on the page. */
+export function buttonWordFindings(sources: TSources, { views }: TViewComponents): TFound[] {
+	const written = viewsIn(sources, views).flatMap(([file, source]) =>
+		nodesOf(source).flatMap((node) =>
+			ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateLiteralToken(node)
+				? [...node.text.matchAll(BUTTON_WORD)].flatMap(({ groups }) => (groups?.word === undefined ? [] : [{ file, word: groups.word, line: lineOf(node) }]))
+				: [],
+		),
+	);
+	const labels = [...sources.values()].flatMap((source) =>
+		nodesOf(source).flatMap((node) => {
+			const names = ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && LABEL_CONSTANT.test(node.name.text);
+			return names && node.initializer !== undefined && ts.isStringLiteral(node.initializer) ? [node.initializer.text] : [];
+		}),
+	);
+	const counted = Map.groupBy([...written.map(({ word }) => word), ...new Set(labels.map((label) => label.toLowerCase()))], (word) => word.toLowerCase());
+	return written.filter(({ word }) => (counted.get(word.toLowerCase())?.length ?? 0) > 1).map(({ file, word, line }) => ({ file, finding: retypesAWord(word), line }));
 }
 
 export const MOUNTS_BY_HAND = "mounts a view and waits for its update by hand, which mounted does";

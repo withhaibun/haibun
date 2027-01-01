@@ -58,8 +58,7 @@ export const chipStyles = css`
 	.chip[data-swatch] { color: var(--shu-fg-on-swatch); background: var(--chip-color); }
 	.chip:hover { filter: brightness(0.95); }
 	.chip input[type="checkbox"] { margin: 0; flex-shrink: 0; }
-	.chip button.body { all: unset; display: inline-flex; align-items: center; gap: var(--shu-space-1); cursor: pointer; }
-	.chip button.body:focus-visible { outline: var(--shu-focus-ring, 2px solid currentColor); }
+	.chip button.body { --shu-link: currentColor; display: inline-flex; align-items: center; gap: var(--shu-space-1); min-width: 0; min-height: 0; }
 	.mark, .caret, .narrowed, .count, .state { font-size: var(--shu-font-xs); }
 	/* The count and the words of a chip's states stand in slots of a fixed width, so a chip keeps its width as its state changes; the row
 	   reserves the state slot (data-stated) only where one of its chips states a word. */
@@ -130,7 +129,7 @@ export function renderChip(chip: TChip, { open, panelId, shows }: { open: boolea
 			@change=${(e: Event) => on.toggle(chip, e)}
 		/><button
 			type="button"
-			class="body"
+			class="link body"
 			data-concern=${SHU_CONCERNS["chip-group-body"]}
 			data-concern-key=${chip.label}
 			${accessibleAttributes({ ...parts, ...(open ? { "aria-controls": panelId } : {}) })}

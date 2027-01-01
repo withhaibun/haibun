@@ -178,7 +178,11 @@ export const REMOVE_ROW_LABEL = "Remove this row";
 /** The name of the choice that adds a relation to the record a form states, among the relations its type declares. */
 export const ADD_RELATION_LABEL = "Add a relation";
 
-/** The title and accessible name of the control that removes an entry from the actions bar's history. */
+/** The name of the control that deletes what it stands beside. */
+export const DELETE_LABEL = "Delete";
+/** The name of the control that closes a form or a draft and keeps nothing of it. */
+export const CANCEL_LABEL = "Cancel";
+/** The name of the control that removes an entry, such as one of the actions bar's history or a file of a question. */
 export const DISMISS_LABEL = "Remove";
 
 /** The placeholder of the actions bar's step input, which is its accessible name. */

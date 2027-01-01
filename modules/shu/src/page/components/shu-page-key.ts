@@ -6,6 +6,7 @@
  * it: shown alone while the page doesn't hold a read, and in the permissions panel after.
  */
 import { SHU_TAG } from "../../domains/elements.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
@@ -42,7 +43,7 @@ export class ShuPageKey extends ShuElement<typeof PageKeySchema> {
 		const { controller } = this.state;
 		// The key a delegation names is recorded as the Principal it is, so it opens as that record.
 		return html`<div class="key"><code data-concern=${SHU_CONCERNS["page-key-did"]} data-copy=${controller}>${recordRef(principalAddress(controller), controller)}</code
-				><button type="button" data-concern=${SHU_CONCERNS["page-key-copy"]} @click=${() => void copyText(controller)}>Copy</button></div>`;
+				><button type="button" data-concern=${SHU_CONCERNS["page-key-copy"]} @click=${() => void copyText(controller)}>${SHU_SYMBOLS.copy.label}</button></div>`;
 	}
 }
 

@@ -80,7 +80,7 @@ import { TIME_BASIS, WINDOW_BY, type TTimeWindow } from "@haibun/core/lib/record
 import { SPATIAL_CELL_FIELD } from "@haibun/core/lib/domains/query-surface.js";
 import "./shu-polymorphic-settings.js";
 import { viewHeadCss, viewActions, rotateControls, SETTINGS_GROUP_NAMES } from "./view-head.js";
-import { iconToggle } from "../../components/styles.js";
+import { iconToggle, shuButtonCss } from "../../components/styles.js";
 import { enterTopLayer, leaveTopLayer } from "../../components/top-layer.js";
 import type { TGraphRoom } from "../controllers/graph-scope.js";
 import { frameRole } from "../../components/accessible-attributes.js";
@@ -127,7 +127,8 @@ const FISHEYE_CSS = `
 	shu-polymorphic-graph-view .view-status > * { overflow: hidden; text-overflow: ellipsis; }
 	shu-polymorphic-graph-view #polymorphic-counts, shu-polymorphic-graph-view #polymorphic-no-adapter { flex: 1 1 0; min-width: 0; color: var(--shu-fg-muted); }
 	shu-polymorphic-graph-view #polymorphic-counts { display: flex; gap: var(--shu-space-2); overflow: visible; }
-	shu-polymorphic-graph-view #polymorphic-counts > button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0; border: none; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; user-select: text; }
+	${shuButtonCss("shu-polymorphic-graph-view #polymorphic-counts > button")}
+	shu-polymorphic-graph-view #polymorphic-counts > button { flex: 0 1 auto; min-width: 0; min-height: 0; overflow: hidden; text-overflow: ellipsis; }
 	shu-polymorphic-graph-view #polymorphic-counts > details { flex: 1 1 0; min-width: 0; position: relative; }
 	shu-polymorphic-graph-view #polymorphic-counts summary { overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 	shu-polymorphic-graph-view #polymorphic-counts .counts-rest {
@@ -670,7 +671,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (counts === null) return html`<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]}></span>`;
 		const { omitted, lead, rest } = statedCountParts(counts, this.state.prune, this.#access, this.readInParts);
 		return html`<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${drawing}
-			>${omitted === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["polymorphic-omitted"]} title="Raise the records per class or narrow the query in the filter" @click=${() => this.openGroup("filters")}>${omitted}</button>`}<details
+			>${omitted === undefined ? nothing : html`<button type="button" class="link" data-concern=${SHU_CONCERNS["polymorphic-omitted"]} title="Raise the records per class or narrow the query in the filter" @click=${() => this.openGroup("filters")}>${omitted}</button>`}<details
 				><summary>${lead}</summary><span class="counts-rest">${rest.join(" · ")}</span></details
 			></span
 		>`;

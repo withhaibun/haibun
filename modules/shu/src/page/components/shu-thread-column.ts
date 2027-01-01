@@ -55,7 +55,13 @@ const THREAD_GRAPH = { slot: "thread-graph", scope: "thread" } as const;
 /** The label of each way a thread is shown. */
 const THREAD_MODE_LABEL = { tree: "Tree", graph: "Graph" } as const;
 
-const ThreadColumnSchema = z.object({ label: ShownNameSchema, individualId: ShownNameSchema, mode: z.enum(["tree", "graph"]), depth: z.number(), showControls: z.boolean() });
+const ThreadColumnSchema = z.object({
+	label: ShownNameSchema,
+	individualId: ShownNameSchema,
+	mode: z.enum(["tree", "graph"]).describe("How the thread is shown"),
+	depth: z.number(),
+	showControls: z.boolean(),
+});
 
 /** The rels of the calls a record offers on itself, which aren't edges to another record. */
 const OWN_CALL_RELS: ReadonlySet<string> = new Set(Object.values(RECORD_REL));
@@ -209,10 +215,6 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		return this.thread.find((v) => idOf(v) === this.state.individualId);
 	}
 
-	private onModeClick = (mode: "tree" | "graph") => (): void => {
-		this.setState({ mode });
-	};
-
 	private onDepthChange = (e: Event): void => {
 		const newDepth = parseInt((e.target as HTMLInputElement).value, 10);
 		if (newDepth > 0 && this.#opened !== undefined) void this.open(this.#opened.label, this.#opened.id, newDepth);
@@ -274,9 +276,13 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const { mode, depth } = this.state;
 		return html`
 			<div class="toolbar">
-				${(["tree", ...(graphPresenterTag() ? ["graph" as const] : [])] as const).map(
-					(shown) =>
-						html`<button class=${`mode-btn${mode === shown ? " active" : ""}`} data-concern=${SHU_CONCERNS["thread-mode"]} data-concern-key=${shown} @click=${this.onModeClick(shown)}>${THREAD_MODE_LABEL[shown]}</button>`,
+				${this.segmentedChoice(
+					"mode",
+					(["tree", ...(graphPresenterTag() ? ["graph" as const] : [])] as const).map((value) => ({
+						value,
+						label: THREAD_MODE_LABEL[value],
+						concern: pageConcern("thread-mode", value),
+					})),
 				)}
 				<label>depth <input type="number" .value=${String(depth)} min="1" max="99" style="width:40px" @change=${this.onDepthChange}></label>
 				<span class="count">${this.thread.length} items</span>

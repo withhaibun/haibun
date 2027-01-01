@@ -53,7 +53,7 @@ import { PHRASE } from "../../domains/guide.js";
 import { statementTpl } from "./statement.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { STATED_ENTRY_CSS, statedEntryTpl } from "./stated-entry.js";
-import { disclosure, GRAPH_CONTENT_H, SHU_ACCENT_CONTROL_CSS, SHU_GRAPH_AMONG_TEXT_CSS, SHU_SLOTTED_VIEW_CSS, SHU_PANE_HEIGHT_CSS, shuBaseStyles } from "./styles.js";
+import { disclosure, GRAPH_CONTENT_H, SHU_GRAPH_AMONG_TEXT_CSS, SHU_SLOTTED_VIEW_CSS, SHU_PANE_HEIGHT_CSS, shuBaseStyles } from "./styles.js";
 
 /** The parts of an entry's column in their order, each with its heading, and what the column states where an entry has nothing to state in one. */
 export const ENTRY_PART = {
@@ -123,7 +123,6 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 			.none, .term { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 			:host([${unsafeCSS(FILLED)}]) > :not(.graph-part) { display: none; }
 			:host([${unsafeCSS(FILLED)}]) > .graph-part { flex: 1 1 0; }
-			button.start-path:not(:disabled) { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 			.plan-steps, .composite-fields { margin: var(--shu-space-1) 0 var(--shu-space-1) var(--shu-space-6); padding: 0; }
 			.binding-fact { color: var(--shu-success); }
 			.binding-arg { color: var(--shu-warn); }
@@ -248,7 +247,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 		const subject =
 			this.#lacksToStart(path) !== undefined
 				? pathSaid(index)
-				: html`<button type="button" class="start-path" data-concern=${SHU_CONCERNS["start-path"]} data-concern-key=${key} title=${`Open ${start.method} in the actions bar`} @click=${press}>${startPathSaid(index)}</button>`;
+				: html`<button type="button" class="primary" data-concern=${SHU_CONCERNS["start-path"]} data-concern-key=${key} title=${`Open ${start.method} in the actions bar`} @click=${press}>${startPathSaid(index)}</button>`;
 		return statedEntryTpl({
 			concern: pageConcern("path-card", key),
 			subject,

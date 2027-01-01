@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 import type { Page } from "playwright";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
-import { GRAPH_CONTENT_H, SHU_BASE, SHU_BOUNDED_PARTS_CSS, SHU_GRAPH_AMONG_TEXT_CSS, SHU_ICON_BUTTON, SHU_PANE_HEIGHT_CSS, SHU_TOKENS, SHU_VIEWPORT_CSS } from "./styles.js";
+import { GRAPH_CONTENT_H, SHU_BASE, SHU_BOUNDED_PARTS_CSS, SHU_GRAPH_AMONG_TEXT_CSS, SHU_PANE_HEIGHT_CSS, SHU_TOKENS, SHU_VIEWPORT_CSS } from "./styles.js";
 import { fileURLToPath } from "node:url";
 
 let mounted: TTestPage;
@@ -11,7 +11,7 @@ const showControls = (page: Page): Promise<void> =>
 	page.locator("main").evaluate((host, style) => {
 		const root = host.attachShadow({ mode: "open" });
 		root.innerHTML = `<style>${style}</style><p>Reading</p><code>identifier</code><button class="pane-icon">+</button><input><label id="checkbox-target"><input type="checkbox">Enabled</label><shu-field label="Enabled" trailing id="field-target"><input type="checkbox"></shu-field><select><option>Search</option></select><textarea></textarea>`;
-	}, `${SHU_BASE}${SHU_ICON_BUTTON}`);
+	}, SHU_BASE);
 
 beforeAll(async () => {
 	fieldBundle = await builtEntry(fileURLToPath(new URL("./shu-field.ts", import.meta.url)));
@@ -85,6 +85,30 @@ test("inherits reading typography across a shadow root while retaining monospace
 	expect(sizes.fieldCheckbox.width, "the slotted checkbox stays compact").toBeLessThanOrEqual(20);
 	expect(sizes.fieldCheckbox.height, "the slotted checkbox doesn't expand to the target size").toBeLessThanOrEqual(20);
 	expect(sizes.fieldTargetHeight, "the field name remains a usable pointer target").toBeGreaterThanOrEqual(24);
+});
+
+test("draws a button by its class and its state alone: one fill for each that is pressed, open or its form's action, and a link or a text without a box that keeps its target", async () => {
+	const looks = await mounted.page.evaluate((style) => {
+		const host = document.createElement("section");
+		host.attachShadow({ mode: "open" }).innerHTML = `<style>${style}</style>
+			<button id="plain">a</button><button id="primary" class="primary">a</button><button id="pressed" aria-pressed="true">a</button><button id="open" class="pane-icon" aria-expanded="true">a</button>
+			<button id="off" class="primary" disabled>a</button><button id="link" class="link">a</button><button id="held" class="link" aria-pressed="true">a</button><button id="title" class="text" aria-expanded="true">a</button>`;
+		document.body.append(host);
+		const shown = Object.fromEntries(
+			[...(host.shadowRoot?.querySelectorAll("button") ?? [])].map((button) => {
+				const { backgroundColor, borderTopWidth, fontWeight } = getComputedStyle(button);
+				return [button.id, { fill: backgroundColor, border: borderTopWidth, bold: Number(fontWeight) >= 600, high: button.getBoundingClientRect().height }];
+			}),
+		);
+		host.remove();
+		return shown;
+	}, SHU_BASE);
+	const [plain, filled] = [looks.plain?.fill, looks.primary?.fill];
+	expect(filled).not.toBe(plain);
+	expect([looks.pressed?.fill, looks.open?.fill, looks.off?.fill]).toEqual([filled, filled, plain]);
+	expect([looks.link?.border, looks.link?.bold, looks.held?.bold, looks.held?.fill === looks.link?.fill]).toEqual(["0px", false, true, true]);
+	expect([looks.title?.border, looks.title?.fill === looks.link?.fill], "the title of an open pane reads as its text").toEqual(["0px", true]);
+	expect(Object.values(looks).filter(({ high }) => high < 24)).toEqual([]);
 });
 
 test("keeps pointer targets at least 24 pixels when scaled down and provides 44-pixel targets for touch", async () => {

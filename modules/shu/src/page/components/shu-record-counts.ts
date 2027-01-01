@@ -63,8 +63,6 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 		shuBaseStyles,
 		css`
 			:host { display: contents; }
-			button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
-			button:hover { color: var(--shu-fg); text-decoration: underline; }
 			.count.held { color: var(--shu-accent); font-weight: 600; }
 			.undo { flex-basis: 100%; }
 		`,
@@ -140,7 +138,7 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 			"form" in toggle ? () => void (this.undoing = this.undoing === mineId ? undefined : mineId) : () => void this.#call.call(toggle.call.method, toggle.call.params, ids.concern);
 		return html`<button
 			type="button"
-			class=${countClass(mineId !== undefined)}
+			class=${`link ${countClass(mineId !== undefined)}`}
 			data-concern=${ids.concern.concern}
 			data-concern-key=${ids.concern.key ?? nothing}
 			${controlState(ARIA_PARTS.pressed, mineId !== undefined)}

@@ -16,7 +16,7 @@ import { identityNow } from "../controllers/authority-controller.js";
 import { spanOf, spanSaid } from "../derivations/time-format.js";
 import { accessLabel, accessSaid, type THoldingCounts } from "../derivations/holding-said.js";
 import { pointedAt } from "./pointed.js";
-import { PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
+import { CANCEL_LABEL, PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 import { actualitySpan } from "../client-cache/controllers/actuality-controller.js";
 import { catalog, followCatalog, hasCatalog } from "../controllers/catalog-controller.js";
 import { HOLDINGS_READ } from "./shu-permissions.js";
@@ -363,7 +363,7 @@ export class PageStripCorners implements ReactiveController {
 
 	/** The status on the strip, shown while there is one, which opens its full text. */
 	statusTemplate(): TemplateResult {
-		return html`<button class="status-area" style=${this.#status ? "" : "display:none"} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.STATUS)}
+		return html`<button class="text status-area" style=${this.#status ? "" : "display:none"} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.STATUS)}
 			title="what this shows, in full" data-concern=${SHU_CONCERNS.status} @click=${this.toggle(CORNER.STATUS)}>${this.#status}</button>`;
 	}
 
@@ -385,25 +385,25 @@ export class PageStripCorners implements ReactiveController {
 				expanded: this.#open === CORNER.SETTINGS,
 				press: this.toggleSettings,
 			})}
-			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" ${labelledAs(`${access}: your access`)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
+			<button class="access-indicator" ${labelledAs(`${access}: your access`)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
 				title=${accessSaid(identity, level, this.#held === undefined ? undefined : heldWithOpen(this.#held), awaiting)} ${pointedAt(CORNER.ACCESS, this.#readHeld)} data-concern=${SHU_CONCERNS["access-indicator"]} @click=${this.toggle(CORNER.ACCESS)}>${access}
 				${awaiting > 0 ? html`<span class="awaiting-count">${awaiting}</span>` : nothing}</button>
 
-			<button class="pane-icon corner-toggle time-offset" ${labelledAs(time.name)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}
+			<button class="time-offset" ${labelledAs(time.name)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}
 				title=${time.title} data-concern=${SHU_CONCERNS["time-offset"]} @click=${this.onTimeOffsetClick}>${time.label}</button>
 
 			<span class="tap-actions" data-tap-toolbar>
-				<button class="pane-icon corner-toggle tap-actions-toggle" ${labelledAs(SHU_SYMBOLS.tapActions.label)} title=${SHU_SYMBOLS.tapActions.label} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.TAP_ACTIONS)}
+				<button class="pane-icon tap-actions-toggle" ${labelledAs(SHU_SYMBOLS.tapActions.label)} title=${SHU_SYMBOLS.tapActions.label} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.TAP_ACTIONS)}
 					${controlState(ARIA_PARTS.pressed, primed !== null)} data-concern=${SHU_CONCERNS["tap-actions-drawer"]} @click=${this.toggle(CORNER.TAP_ACTIONS)}>${primed === null ? SHU_SYMBOLS.tapActions.glyph : SHU_SYMBOLS[primed].glyph}</button>
 				${
 					primed === null
 						? nothing
-						: html`<button class="pane-icon corner-toggle tap-cancel" ${labelledAs(`Cancel ${primedLabel}`)} title=${`Cancel ${primedLabel}, or press Escape`} data-concern=${SHU_CONCERNS["tap-action-cancel"]} @click=${(
+						: html`<button class="tap-cancel" ${labelledAs(`Cancel ${primedLabel}`)} title=${`Cancel ${primedLabel}, or press Escape`} data-concern=${SHU_CONCERNS["tap-action-cancel"]} @click=${(
 								e: Event,
 							) => {
 								e.stopPropagation();
 								getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
-							}}>cancel</button>`
+							}}>${CANCEL_LABEL}</button>`
 				}
 				<span class="tap-notice" data-concern=${SHU_CONCERNS["tap-action-notice"]}>${this.#notice.holds(primed === null ? (copied === null ? "" : COPY_NOTICE[copied]) : `${primedLabel}: press a target or focus it and press Enter (Shift repeats)`)}</span>
 			</span>

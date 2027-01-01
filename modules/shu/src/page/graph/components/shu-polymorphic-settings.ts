@@ -12,7 +12,7 @@
  * The orientation group holds only actions (the two head-on aims), so the host renders it directly.
  */
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
-import { SHU_TAG } from "../../../domains/elements.js";
+import { SAVE_LABEL, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
@@ -235,7 +235,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 			</shu-field>
 			<form><shu-field label="save as">
 				<input type="text" data-concern=${SHU_CONCERNS["polymorphic-scene-name"]}>
-				<button type="submit" data-concern=${SHU_CONCERNS["polymorphic-scene-save"]} ${stepControl(this.#offered.named(CREATES_A_RECORD), { title: "Save this view as a scene under the name" }, () => this.saveNamed())}>save</button>
+				<button type="submit" data-concern=${SHU_CONCERNS["polymorphic-scene-save"]} ${stepControl(this.#offered.named(CREATES_A_RECORD), { title: "Save this view as a scene under the name" }, () => this.saveNamed())}>${SAVE_LABEL}</button>
 			</shu-field></form>
 		`;
 	}

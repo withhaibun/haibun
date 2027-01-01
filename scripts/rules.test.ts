@@ -362,6 +362,7 @@ describeRepositoryRules({
 			option: ["modules/shu/src/page/components/option.ts"],
 			"shu-refusal": ["modules/shu/src/page/components/load-renders.ts", "modules/shu/src/page/components/shu-refusal.ts"],
 		},
+		buttonLooks: "modules/shu/src/page/components/styles.ts",
 	},
 	// `readable.ts` decides which records a read returns, and each of the others decides something else.
 	levelComparisons: {

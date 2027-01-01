@@ -11,7 +11,7 @@
  * or the device's copy when the server did not respond.
  */
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../../domains/concern-targets.js";
-import { CLIENT_CACHE_SECTION, SHU_TAG, type TClientCacheSection } from "../../../domains/elements.js";
+import { CLIENT_CACHE_SECTION, DELETE_LABEL, SHU_TAG, type TClientCacheSection } from "../../../domains/elements.js";
 import { ClientCacheColumnSchema } from "../../../domains/schemas.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { html, css, nothing, type TemplateResult } from "lit";
@@ -187,18 +187,6 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 				font-size: var(--shu-font-sm);
 				padding: 0 var(--shu-space-2) var(--shu-space-2);
 			}
-			button.link {
-				font: inherit;
-				color: var(--shu-accent);
-				background: none;
-				border: none;
-				padding: 0;
-				cursor: pointer;
-				text-align: left;
-			}
-			button.link:hover {
-				text-decoration: underline;
-			}
 			tr.reading {
 				background: var(--shu-bg-elevated);
 			}
@@ -310,9 +298,9 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 		const what = actualityRecordsSaid(held.actuality);
 		const [remove, confirming] = [id("delete"), id("confirming")];
 		if (this.#confirming !== held.actuality)
-			return html`<button class="link" data-concern=${remove.concern} data-concern-key=${remove.key ?? nothing} title=${`delete ${what}`} @click=${() => this.#confirm(held.actuality)}>delete</button>`;
+			return html`<button class="link" data-concern=${remove.concern} data-concern-key=${remove.key ?? nothing} title=${`delete ${what}`} @click=${() => this.#confirm(held.actuality)}>${DELETE_LABEL}</button>`;
 		return html`<span data-concern=${confirming.concern} data-concern-key=${confirming.key ?? nothing}
-			>${DELETE_CONFIRM} <button class="link" data-concern=${SHU_CONCERNS["client-cache-delete-confirm"]} ${labelledAs(`delete ${what}`)} @click=${() => void this.#delete(held)}>delete</button>
+			>${DELETE_CONFIRM} <button class="link" data-concern=${SHU_CONCERNS["client-cache-delete-confirm"]} ${labelledAs(`delete ${what}`)} @click=${() => void this.#delete(held)}>${DELETE_LABEL}</button>
 			<button class="link" data-concern=${SHU_CONCERNS["client-cache-delete-cancel"]} ${labelledAs(`keep ${what}`)} @click=${() => this.#confirm(undefined)}>keep</button></span
 		>`;
 	}
@@ -496,7 +484,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 								<th>reading</th>
 								<th>began</th>
 								<th>newest</th>
-								<th>delete</th>
+								<th>${DELETE_LABEL}</th>
 							</tr>
 							${this.#held.map((a) => {
 								const id = (field: string): TPageConcern => cacheId("client-cache-actuality", `${a.actuality}-${field}`);

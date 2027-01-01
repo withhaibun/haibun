@@ -16,13 +16,13 @@
  * settings toggle is the single switch for revealing every settings surface.
  */
 import { SHU_CONCERNS, pageConcern } from "../../../domains/concern-targets.js";
-import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
+import { html, css, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ariaOnControl } from "../../../domains/aria.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { consumeGraphScope, heldGraphScope } from "../controllers/graph-scope.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles, FIELD_ROW_CLASS, SHU_ACCENT_CONTROL_CSS, disclosure } from "../../components/styles.js";
+import { shuBaseStyles, FIELD_ROW_CLASS, disclosure } from "../../components/styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 
@@ -146,12 +146,9 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			.filter-count { display: block; font-weight: normal; }
 			/* What the row's declaration puts at the right end travels in the chip row's trailing slot; the wrapper carries the slot alone, so the control itself is laid out in the row. */
 			[slot="trailing"] { display: contents; }
-			button { min-height: var(--shu-control-target); }
 			.types .type { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 			input[type=range] { width: var(--shu-field-control-width); }
 			.quad-count { color: var(--shu-fg-faded); }
-			.solo { cursor: pointer; background: var(--shu-bg); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); padding: var(--shu-space-1) var(--shu-space-2); line-height: 1; }
-			button.solo[aria-pressed="true"]:not(:disabled) { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 			:host([data-solo-waiting]) shu-chip-group { cursor: crosshair; }
 		`,
 	];
@@ -477,7 +474,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 				<input type="search" data-concern=${SHU_CONCERNS["graph-filter-search"]} .value=${this.state.searchWords} @input=${this.onSearch} />
 				<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-search-count"]}>${this.state.searchCount} found</span>
 			</shu-field>`,
-			showOnly: html`<button type="button" class="solo" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} ${labelledAs(FILTER_TERM.showOnly.label)} ${descriptionOf(FILTER_TERM.showOnly.iri)} title=${FILTER_TERM.showOnly.iri} @click=${this.toggleSolo}>1️⃣</button>`,
+			showOnly: html`<button type="button" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} ${labelledAs(FILTER_TERM.showOnly.label)} ${descriptionOf(FILTER_TERM.showOnly.iri)} title=${FILTER_TERM.showOnly.iri} @click=${this.toggleSolo}>1️⃣</button>`,
 			clearQueries: html`<button type="button" data-concern=${SHU_CONCERNS["graph-filter-queries-clear"]} ?disabled=${!queried} @click=${this.clearQueries}>show every record</button>`,
 			schema: html`<shu-field label=${`${FILTER_TERM.types.label} & ${FILTER_TERM.properties.label}`} trailing>
 				<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />

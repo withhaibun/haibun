@@ -112,6 +112,7 @@ const DIMMED: FocusState = "dimmed";
 const wayTo = (doc: Document, id: string): HTMLButtonElement => {
 	const b = doc.createElement(HTML_BUTTON);
 	b.type = HTML_BUTTON;
+	b.className = "link";
 	b.setAttribute(NODE_ID_ATTR, id);
 	return b;
 };

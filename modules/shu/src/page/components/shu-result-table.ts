@@ -89,12 +89,12 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			.grid-header, .clickable-row { display: grid; grid-template-columns: var(--result-cols, 1fr); align-items: center; }
 			.grid-header { margin-right: var(--shu-scrollbar-w); background: var(--shu-bg-soft); flex-shrink: 0; }
 			.grid-header > .th {
+				--shu-link: currentColor;
 				padding: 3px var(--shu-space-3); font-weight: 500; color: var(--shu-fg-muted); font-size: 0.85em; letter-spacing: 0.3px;
 				cursor: default; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 			}
 			.grid-header > .th.sorted { font-weight: 700; color: var(--shu-fg); }
-			.sort-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
-			.sort-button:hover { color: var(--shu-fg); text-decoration: underline; }
+			.sort-button { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
 			.row-item { width: 100%; }
 			.clickable-row { cursor: pointer; width: 100%; }
 			.clickable-row > .td { padding: 1px var(--shu-space-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -286,7 +286,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		const sorted = sortBy === field;
 		const direction = sorted ? SORT_DIRECTION[sortOrder] : undefined;
 		return html`<span class=${sorted ? "th sorted" : "th"} ${tablePart(TABLE_ROLE.columnheader, { sort: direction === undefined ? "none" : direction.aria })} data-field=${field}
-			><button type="button" class="sort-button" @click=${() => this.#onSort(field)}>${field}${direction === undefined ? nothing : html`<span ${decorative()}> ${direction.mark}</span>`}</button></span
+			><button type="button" class="link sort-button" @click=${() => this.#onSort(field)}>${field}${direction === undefined ? nothing : html`<span ${decorative()}> ${direction.mark}</span>`}</button></span
 		>`;
 	}
 

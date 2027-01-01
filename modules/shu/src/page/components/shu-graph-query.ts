@@ -49,7 +49,7 @@ import type { ConcernType } from "@haibun/core/lib/records/derivations/concern-t
 import { rowTypeOf } from "../derivations/record-fields.js";
 import { idOf } from "../controllers/record-controller.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
-import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS, shuIconButtonStyles } from "./styles.js";
+import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS } from "./styles.js";
 import { emptyState, waitingInLineTpl, waitingTpl } from "./empty-state.js";
 import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
 import type { ShuResultTable } from "./shu-result-table.js";
@@ -110,13 +110,11 @@ type TQueryRead = { key: string; payload: TPageQuery; readAt: TAccessQueryLevel;
 export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static styles = [
 		shuBaseStyles,
-		shuIconButtonStyles,
 		css`
 		:host { height: 100%; overflow: hidden; }
 		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
 		.index-settings { padding: var(--shu-space-1) var(--shu-space-2); }
 		.index-summary { padding: var(--shu-space-1) var(--shu-space-2); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); overflow-wrap: anywhere; }
-		.index-summary .summary-control { font: inherit; color: var(--shu-fg); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline dotted; }
 		.index-summary .count { color: var(--shu-fg); font-weight: 500; }
 		.empty { padding: var(--shu-space-3); display: flex; flex-direction: column; gap: var(--shu-space-3); align-items: flex-start; }
 		.type-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-4); }
@@ -755,7 +753,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	 *  the records and the count. A part a setting changes opens that setting's control. */
 	#summary(): TemplateResult {
 		const control = (text: string, setting: TPageConcern) =>
-			html`<button type="button" class="summary-control" data-concern=${SHU_CONCERNS["query-summary-part"]} data-concern-key=${summaryPartKey(setting)} @click=${() => void this.#openSetting(setting)}>${text}</button>`;
+			html`<button type="button" class="link" data-concern=${SHU_CONCERNS["query-summary-part"]} data-concern-key=${summaryPartKey(setting)} @click=${() => void this.#openSetting(setting)}>${text}</button>`;
 		// U-DECISION: the access the summary states is of the records the index read, its first page, which the count bounds.
 		const counted = this.#counted;
 		const access = counted === null || counted.total === 0 ? [] : [accessScopeText(this.#accessScope)];

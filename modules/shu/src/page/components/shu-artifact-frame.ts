@@ -10,7 +10,7 @@ import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { shownOrReported } from "../controllers/artifact-controller.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
-import { shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS } from "./styles.js";
+import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { shadowHostOf } from "../domains/element-shapes.js";
 import { enterTopLayer, leaveTopLayer } from "./top-layer.js";
 
@@ -63,7 +63,7 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 		return null;
 	}
 
-	static styles = [shuBaseStyles, shuIconButtonStyles, css`${unsafeCSS(STYLES)}`];
+	static styles = [shuBaseStyles, css`${unsafeCSS(STYLES)}`];
 
 	/** The words that name the artifact; a frame without a caption shows a bare bar. */
 	@property() accessor caption = "";

@@ -30,7 +30,7 @@ import { PERMISSION_CHANGE } from "../../../domains/schemas.js";
 import { signerTpl, type TPermissionChange } from "../../components/shu-permission-change.js";
 import { customElementsHtml, safeHTML } from "../../derivations/safe-html.js";
 import { ariaFlag, SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { disclosure, iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
+import { disclosure, iconToggle, shuBaseStyles, SHU_METADATA_CSS } from "../../components/styles.js";
 import { actsInReplyTo } from "../../domains/links.js";
 import { FileDropController } from "../../controllers/file-drop-controller.js";
 import { keepFileBy } from "../../controllers/file-keeping.js";
@@ -96,7 +96,18 @@ import {
 	type TConversationState,
 } from "../controllers/conversation-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import { ALLOWED_SINCE_REFUSAL, ASK_AGAIN_LABEL, ASK_AGAIN_TITLE, allowOrDenyLabel, runOrAllowLabel, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import {
+	ALLOWED_SINCE_REFUSAL,
+	ASK_AGAIN_LABEL,
+	ASK_AGAIN_TITLE,
+	CANCEL_LABEL,
+	DISMISS_LABEL,
+	allowOrDenyLabel,
+	runOrAllowLabel,
+	runRefusedLabel,
+	SHU_ATTR,
+	SHU_TAG,
+} from "../../../domains/elements.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
@@ -219,7 +230,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	static styles = [
 		shuBaseStyles,
-		shuIconButtonStyles,
 		css`
 		:host, .transcript { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 auto; }
 		.input-line {
@@ -252,14 +262,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		.turn-authority p, .turn-authority shu-permission ul, .authority p { margin: 0; }
 		.forking, .turn-given { ${unsafeCSS(SHU_METADATA_CSS)} }
 		.turn-given { flex-basis: 100%; margin: 0; }
-		.send-btn, .stop-btn {
-			padding: var(--shu-space-1) var(--shu-space-4); border: var(--shu-border-w) solid transparent;
-			border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-md);
-			cursor: pointer; flex-shrink: 0; min-height: var(--shu-input-h);
-		}
-		button.send-btn:not(:disabled) { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
-		.stop-btn { background: var(--shu-error); color: var(--shu-accent-fg); border-color: var(--shu-error); }
-		.send-btn:hover, .stop-btn:hover { filter: brightness(1.1); }
+		.send-btn, .stop-btn { flex-shrink: 0; min-height: var(--shu-input-h); }
 	`,
 	];
 	static domainSelector = SHU_TAG.ASK;
@@ -495,8 +498,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				${linkCompletionTemplate(this.#links)}
 				${this.attachTemplate()}
 				${safeHTML(customElementsHtml(uiExtensionTags))}
-				<button type="button" class="send-btn" data-concern=${SHU_CONCERNS["chat-submit"]} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
-				<button type="button" class="stop-btn" style=${running ? "" : "display:none"} @click=${this.onStop}>Stop</button>
+				<button type="button" class="primary send-btn" data-concern=${SHU_CONCERNS["chat-submit"]} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
+				<button type="button" class="primary stop-btn" style=${running ? "" : "display:none"} @click=${this.onStop}>Stop</button>
 				${refusal === undefined ? nothing : refusalTpl(refusal)}
 				${running ? nothing : this.givenTemplate()}
 			</div>
@@ -564,7 +567,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 						?disabled=${writing} ${controlState(ARIA_PARTS.busy, writing)}
 					>Assume otherwise</button>`
 			}
-			<button type="button" @click=${this.onCancelBranch}>Cancel</button>
+			<button type="button" @click=${this.onCancelBranch}>${CANCEL_LABEL}</button>
 			${refused === null ? nothing : refusalTpl(refused, { target: SHU_CONCERNS["chat-assume-refusal"] })}</span
 		>`;
 	}
@@ -608,7 +611,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			${files.map(
 				(file) =>
 					html`<li><span data-concern=${SHU_CONCERNS["ask-file-shown"]}>${file.shown ? html`<img src=${file.shown} alt=${file.name} />` : file.name}</span>
-						<button type="button" ${labelledAs(removeFileLabel(file.name))} @click=${() => this.removeFile(file)}>Remove</button></li>`,
+						<button type="button" ${labelledAs(removeFileLabel(file.name))} @click=${() => this.removeFile(file)}>${DISMISS_LABEL}</button></li>`,
 			)}
 		</ul>`;
 		return html`<div class="ask-files">${disclosure(named, each, this.#filesOpen, { onToggle: this.onFilesToggle })}</div>`;

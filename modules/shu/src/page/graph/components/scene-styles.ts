@@ -1,7 +1,7 @@
 /** The styles of the graph scene's light DOM: its overlays, the canvas, the reading and the library's buttons. The scene renders in the light DOM, which a shadow root's styles don't reach. The scene is a grid: the axis legend and the compass beside it take a row above the canvas, so the legend doesn't cover the drawing, and the reading, where it is shown, takes a column of its own beside them. */
 import { EFFECT_MS } from "../domains/effects.js";
 import { html } from "lit";
-import { REDUCED_MOTION_QUERY } from "../../components/styles.js";
+import { REDUCED_MOTION_QUERY, shuButtonCss } from "../../components/styles.js";
 
 /** The scene's `<style>` element. */
 export const SCENE_STYLES = html`
@@ -23,10 +23,7 @@ export const SCENE_STYLES = html`
 	shu-graph-scene #polymorphic-canvas a-scene, shu-graph-scene #polymorphic-canvas canvas { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; z-index: 0 !important; display: block; }
 	shu-graph-scene { --shu-reading-width: min(36%, 34em); }
 	shu-graph-scene #polymorphic-a11y { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-	shu-graph-scene #polymorphic-a11y button { user-select: text; background: none; border: 0; padding: 0; margin: 0; font: inherit; text-align: left; color: var(--shu-accent); cursor: pointer; }
-	shu-graph-scene #polymorphic-a11y button:hover, shu-graph-scene #polymorphic-a11y button:focus-visible { text-decoration-thickness: 2px; }
-	shu-graph-scene #polymorphic-a11y button[aria-current="true"] { font-weight: 600; }
-	shu-graph-scene #polymorphic-a11y button[aria-disabled="true"] { color: var(--shu-fg); cursor: default; }
+	${shuButtonCss("shu-graph-scene #polymorphic-a11y button")}
 	shu-graph-scene #polymorphic-a11y button[aria-disabled="true"] .reading-label { text-decoration: none; }
 	shu-graph-scene #polymorphic-a11y ol { margin: 0; padding-left: 3em; }
 	shu-graph-scene #polymorphic-a11y ol > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--shu-space-1) var(--shu-space-3); padding: var(--shu-space-1) 0; }
@@ -38,8 +35,7 @@ export const SCENE_STYLES = html`
 	shu-graph-scene #polymorphic-a11y .reading-effort { color: var(--shu-fg-muted); font-size: var(--shu-font-xs); text-decoration: none; white-space: nowrap; }
 	shu-graph-scene #polymorphic-a11y .reading-states { display: inline-flex; flex-wrap: wrap; gap: var(--shu-space-1); flex: none; }
 	shu-graph-scene #polymorphic-a11y .reading-state { display: inline-block; padding: 0 var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); color: var(--shu-fg-muted); font-size: var(--shu-font-xs); text-decoration: none; white-space: nowrap; }
-	shu-graph-scene #polymorphic-a11y .reading-controls { display: inline-flex; flex-wrap: wrap; gap: var(--shu-space-2); }
-	shu-graph-scene #polymorphic-a11y .reading-controls button { padding: var(--shu-space-1) var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); background: var(--shu-bg); color: var(--shu-fg); font-size: var(--shu-font-xs); }
+	shu-graph-scene #polymorphic-a11y .reading-controls { display: inline-flex; flex-wrap: wrap; gap: var(--shu-space-2); font-size: var(--shu-font-xs); }
 	shu-graph-scene #polymorphic-a11y ul { margin: 0 0 var(--shu-space-1); padding-left: var(--shu-space-4); list-style: none; opacity: 0.85; flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
 	shu-graph-scene #polymorphic-a11y > div > ul { padding-left: 0; opacity: 1; }
 	shu-graph-scene #polymorphic-a11y[data-shown] { user-select: text; }

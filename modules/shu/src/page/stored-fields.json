@@ -580,7 +580,8 @@
 				"enum": [
 					"tree",
 					"graph"
-				]
+				],
+				"description": "How the thread is shown"
 			},
 			"depth": {
 				"type": "number"

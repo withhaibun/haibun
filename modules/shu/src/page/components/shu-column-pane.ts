@@ -39,7 +39,7 @@ import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { ACTIVE_PANE_SHARES, INDEX_PANE_KEY, PANE_STATE_ACTIONS, paneStateTitle } from "../../domains/elements.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, labelledAs, setAccessible } from "./accessible-attributes.js";
-import { SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure, WRAPPED_COLUMNS_QUERY } from "./styles.js";
+import { SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, iconToggle, shuBaseStyles, disclosure, WRAPPED_COLUMNS_QUERY } from "./styles.js";
 import { requestPaneFrom } from "../controllers/pane-controller.js";
 import { columnActionsPane, pageDrawer, returnedPlaces } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
@@ -95,7 +95,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 
 	static styles = [
 		shuBaseStyles,
-		shuIconButtonStyles,
 		// A view's own z-index, such as an embedded scene's enter-VR button, stays inside its pane, so it doesn't paint over a
 		// docked pane or press through its controls.
 		// The label runs from the top of the strip and the controls are placed at its bottom. Without this they pack against the
@@ -191,10 +190,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		:host([active]) { box-shadow: inset 0 2px 0 0 var(--shu-accent); }
 		:host([active]:not([collapsed]):not([docked])) { flex-grow: ${unsafeCSS(ACTIVE_PANE_SHARES)}; }
 		.pane-label {
-			font-weight: 500;
 			overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 			flex: 1; min-width: 0;
-			padding: 0; border: 0; background: none; color: inherit; text-align: start; cursor: inherit;
 		}
 		.pane-content { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 		.column-actions { display: flex; flex: none; align-items: center; writing-mode: horizontal-tb; }
@@ -916,7 +913,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 							})}</span>`
 						: nothing
 				}
-				<button type="button" class=${CLASS.LABEL} data-concern=${SHU_CONCERNS["pane-label"]} ${controlState(ARIA_PARTS.expanded, !collapsed)}
+				<button type="button" class="text ${CLASS.LABEL}" data-concern=${SHU_CONCERNS["pane-label"]} ${controlState(ARIA_PARTS.expanded, !collapsed)}
 					title=${stateTitle} @click=${this.onTitlePress}>${paneTitleTpl(label, columnType)}</button>
 				${type === undefined || type === label ? nothing : typeRef(type)}
 				${this.#lacksTpl()}

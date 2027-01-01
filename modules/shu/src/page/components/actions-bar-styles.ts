@@ -4,7 +4,7 @@
  */
 import { css, type CSSResultGroup } from "lit";
 import { chatMessageStyles } from "../ask/components/shu-chat-message.js";
-import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { shuBaseStyles } from "./styles.js";
 
 // The view of its pane: the pane places it, docked along the bottom or as a column, and gives it its size.
 // Inputs/selects style is centralised in SHU_BASE (above). The actions-bar only adds layout.
@@ -35,12 +35,7 @@ const STYLES = css`
 	shu-activity-history .arrived { position: sticky; bottom: 0; align-self: center; }
 	shu-search-summary { display: block; cursor: pointer; padding: var(--shu-space-1) var(--shu-space-3); border-radius: var(--shu-radius); }
 	shu-search-summary:hover { background: var(--shu-bg-elevated); }
-	shu-search-summary .dismiss-btn {
-		float: right; background: none; border: none; color: var(--shu-fg-faded);
-		cursor: pointer; font-size: var(--shu-font-sm);
-		padding: 0 var(--shu-space-2); line-height: 1; width: auto;
-	}
-	shu-search-summary .dismiss-btn:hover { color: var(--shu-error); }
+	shu-search-summary .dismiss-btn { float: right; }
 	.input-line {
 		display: flex; gap: var(--shu-space-2); align-items: stretch;
 		padding: var(--shu-space-3) var(--shu-space-4); flex-shrink: 0;
@@ -49,4 +44,4 @@ const STYLES = css`
 	.step-combo { flex: 1 1 280px; min-width: 12ch; width: auto; }
 `;
 
-export const ACTIONS_BAR_STYLES: CSSResultGroup = [shuBaseStyles, shuIconButtonStyles, chatMessageStyles, STYLES];
+export const ACTIONS_BAR_STYLES: CSSResultGroup = [shuBaseStyles, chatMessageStyles, STYLES];

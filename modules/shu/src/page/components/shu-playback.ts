@@ -13,7 +13,7 @@ import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
-import { iconToggle, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { iconToggle, shuBaseStyles } from "./styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { followRecordedActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -42,12 +42,9 @@ export class ShuPlayback extends ShuElement<typeof StateSchema> {
 
 	static styles = [
 		shuBaseStyles,
-		shuIconButtonStyles,
-		// The look of an icon button and of a select are the base's (shuIconButtonStyles, shuBaseStyles); only the glyph size and
-		// the tighter select padding are this control's own.
+		// The look of a button and of a select are the base's (shuBaseStyles), and the tighter select padding is this control's own.
 		css`
 		:host { display: flex; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-3); font: var(--shu-font-sm) var(--shu-font-family); }
-		button.pane-icon { font-size: var(--shu-font-lg); }
 		select { padding: 0 var(--shu-space-1); }
 	`,
 	];

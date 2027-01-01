@@ -239,9 +239,6 @@ export const listWith = <T>(list: readonly T[], member: T, holds: boolean): T[] 
 /** A line of a record's parts, such as its task states or its links to the graph, each spaced from the next and on one baseline. */
 export const SHU_ROW_LINE_CSS = ".row-line { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; }";
 export const SHU_ACCENT_CSS = "background: var(--shu-accent); color: var(--shu-accent-fg);";
-/** The look of a filled control. A rule that states it selects `button.<class>:not(:disabled)`, since a selector of a class alone gives way
- *  to the base sheet's hover, which would replace the fill beneath the control's light text. */
-export const SHU_ACCENT_CONTROL_CSS = `${SHU_ACCENT_CSS} border-color: var(--shu-accent);`;
 export const SHU_SOFT_SELECTION_CSS = "background: var(--shu-accent-soft); border-color: var(--shu-accent);";
 /** A row of named fields: each field stands further from the next than its name stands from its control, so a name reads with its own.
  *  A component that draws fields of its own, or of its host's, includes these styles and gives the row this class. */
@@ -296,12 +293,12 @@ const softOf = (token: string): string => token.replace(/^--shu-/, "--shu-bg-") 
 const CHIP_CSS =
 	"min-height: auto; min-width: auto; padding: 0 var(--shu-space-2); border-radius: 999px; font-size: var(--shu-font-sm); line-height: 1.6; user-select: text; -webkit-user-select: text;";
 
-/** The styles of a state badge and a chip: a badge is a pill tinted by its state's colour, and a chip is a pill in the muted colours. */
+/** The styles of a state badge: a pill tinted by its state's colour, and the control beside it a pill in the muted colours. */
 export const STATE_BADGE_CSS = `
 	.state-badge { display: inline-flex; align-items: baseline; gap: var(--shu-space-1); }
-	.state-badge button.badge, .state-badge button.badge-discuss, button.chip { ${CHIP_CSS} }
+	.state-badge button.badge, .state-badge button.badge-discuss { ${CHIP_CSS} }
 	.state-badge button.badge { font-weight: 600; }
-	button.chip, .state-badge button.badge-discuss { color: var(--shu-fg-muted); background: var(--shu-bg-elevated); border-color: var(--shu-border); }
+	.state-badge button.badge-discuss { color: var(--shu-fg-muted); background: var(--shu-bg-elevated); border-color: var(--shu-border); }
 	${Object.entries(STATE_TOKEN)
 		.map(([state, token]) => `.state-badge button.badge[data-state="${state}"] { color: var(${token}); background: var(${softOf(token)}); border-color: var(${token}); }`)
 		.join("\n\t")}
@@ -310,13 +307,30 @@ export const STATE_BADGE_CSS = `
 /** The size of a native control: the text of its surroundings, and the least width and height a pointer can press. */
 const CONTROL_SIZE_CSS = "font: inherit; min-width: var(--shu-control-target); min-height: var(--shu-control-target);";
 
-/** The look and size of a native text button that `button` selects: bordered on the elevated background, as the design review's "a native
- *  button with shared styling is already a control" states. A shadow root's base sheet states it for every button, and a page
- *  rendered in the document states it for its own. The icon button's more specific rule keeps its square look. */
+/** The fill of a control that is pressed or open, or that does what its form is for. */
+const FILLED_CSS = `${SHU_ACCENT_CSS} border-color: var(--shu-accent);`;
+
+/** The looks of a native button that `button` selects, which are all the looks a button of the page has. Without a class it is bordered on the elevated background. Its
+ *  class names another look: `primary` is filled, for the action a form is for; `link` reads as a link, in the link colour its surroundings state; `text` reads as the text it
+ *  holds, such as the title that opens and closes its pane; `pane-icon` is a square that holds a symbol; `pill` is a pill beside the text it qualifies. A button that is pressed, or that has open what it opens, is filled, apart from a link, which is bold where it is pressed or current, and a text. A shadow root's
+ *  base sheet states them for every button, and a page rendered in the document states them for its own. A component places a button and states no look of its own. */
 export const shuButtonCss = (button: string): string =>
 	`${button} { ${CONTROL_SIZE_CSS} padding: 0 var(--shu-space-3); color: var(--shu-fg); background: var(--shu-bg-elevated); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius); cursor: pointer; }
-	${button}:hover:not(:disabled) { background: var(--shu-bg-hover); }
-	${button}:disabled { color: var(--shu-fg-faded); cursor: default; }`;
+	${button}.pane-icon {
+		width: var(--shu-icon-btn); height: var(--shu-icon-btn); padding: 0; margin: 0; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; vertical-align: middle;
+		${SHU_METADATA_CSS} line-height: 1; background: var(--shu-bg);
+	}
+	${button}.pill { ${CHIP_CSS} color: var(--shu-fg-muted); border-color: var(--shu-border); }
+	${button}:hover:not(:disabled) { color: var(--shu-fg); background: var(--shu-bg-hover); }
+	${button}:disabled { color: var(--shu-fg-faded); cursor: default; }
+	${button}:is(.primary, [aria-pressed="true"], [aria-expanded="true"]):not(:disabled, .link, .text) { ${FILLED_CSS} }
+	${button}:is(.primary, [aria-pressed="true"], [aria-expanded="true"]):hover:not(:disabled, .link, .text) { filter: brightness(1.1); }
+	${button}:is(.link, .text) { padding: 0; text-align: start; user-select: text; background: none; border: none; }
+	${button}.link:not(:disabled) { color: var(--shu-link); }
+	${button}.text:not(:disabled) { color: inherit; }
+	${button}:is(.link, .text):hover:not(:disabled) { background: none; text-decoration: underline; }
+	${button}.link[aria-disabled="true"] { color: var(--shu-fg); cursor: default; text-decoration: none; }
+	${button}.link:is([aria-pressed="true"], [aria-current="true"]) { font-weight: 600; }`;
 
 /** A choice of one value among a few (`segmentedGroup`): a row of joined buttons, of which that of the chosen value is filled. */
 // C-DECISION: the base sheet states it, since any component can draw the group, and one that left the styles out drew each choice alike.
@@ -327,22 +341,8 @@ const SHU_SEGMENTED_CSS = `
 		border-radius: var(--shu-radius);
 		overflow: hidden;
 	}
-	.segmented > button {
-		padding: var(--shu-space-1) var(--shu-space-3);
-		background: transparent;
-		color: var(--shu-fg-muted);
-		border: none;
-		border-radius: 0;
-		border-left: var(--shu-border-w) solid var(--shu-border);
-		cursor: pointer;
-		font: inherit;
-		font-size: var(--shu-font-sm);
-		min-width: var(--shu-control-target);
-		min-height: var(--shu-control-target);
-	}
-	.segmented > button:first-child { border-left: none; }
-	.segmented > button[aria-pressed="true"] { ${SHU_ACCENT_CSS} }
-	.segmented > button:hover:not([aria-pressed="true"]) { background: var(--shu-bg-hover); color: var(--shu-fg); }
+	.segmented > button { color: var(--shu-fg-muted); background: transparent; border: none; border-radius: 0; font-size: var(--shu-font-sm); }
+	.segmented > button + button { border-left: var(--shu-border-w) solid var(--shu-border); }
 `;
 
 /** Base reset + element defaults reused by every shu component. Tokens must be in scope (i.e. `${SHU_TOKENS}` precedes this in the template). */
@@ -394,44 +394,6 @@ export const SHU_BASE = `
 /** The shared base sheet as a lit `CSSResult`, for `static styles = [shuBaseStyles, css\`…\`]`. One object across all components → lit builds the constructable `CSSStyleSheet` once and adopts it by reference into every shadow root (one parse, N light adoptions). It only consumes tokens and doesn't declare them, so it never blocks the document-level theme cascade. String-injecting shadow roots (manual `innerHTML`, template `<style>`) use the `SHU_BASE` string form instead. */
 export const shuBaseStyles: CSSResult = css`${unsafeCSS(SHU_BASE)}`;
 
-/** The standard small icon button: the column pane's min/max/gear/pin/close controls, and any other control that
- * should look like them (e.g. the actions bar's pin and corner toggles). A square scaled button, bordered, muted;
- * `aria-pressed="true"` (a toggle) or `aria-expanded="true"` (a disclosure/popover control) renders the active accent
- * fill. Shared so an active control shows identically everywhere. */
-export const SHU_ICON_BUTTON = `
-	button.pane-icon {
-		width: var(--shu-icon-btn);
-		height: var(--shu-icon-btn);
-		min-width: var(--shu-control-target);
-		min-height: var(--shu-control-target);
-		padding: 0;
-		margin: 0;
-		display: inline-flex;
-		align-items: center; justify-content: center;
-		font: inherit;
-		${SHU_METADATA_CSS}
-		line-height: 1;
-		background: var(--shu-bg);
-		border: var(--shu-border-w) solid var(--shu-border-strong);
-		border-radius: var(--shu-radius);
-		cursor: pointer;
-		flex-shrink: 0;
-		vertical-align: middle;
-	}
-	button.pane-icon:hover {
-		color: var(--shu-fg);
-		background: var(--shu-bg-hover);
-		border-color: var(--shu-border-strong);
-	}
-	button.pane-icon[aria-pressed="true"],
-	button.pane-icon[aria-expanded="true"] {
-		${SHU_ACCENT_CONTROL_CSS}
-	}
-	button.pane-icon[aria-pressed="true"]:hover,
-	button.pane-icon[aria-expanded="true"]:hover { filter: brightness(1.1); }
-`;
-export const shuIconButtonStyles: CSSResult = css`${unsafeCSS(SHU_ICON_BUTTON)}`;
-
 /** What a control shows: its symbol, whose title states what a press does where `title` doesn't state more, with a word beside it where
  *  `label` states one, or a word alone, which its title describes. */
 type TControlFace = { symbol: TSymbol; label?: string; title?: string } | { symbol?: undefined; label: string; title: string };
@@ -444,7 +406,7 @@ export function iconToggle(
 		on?: boolean;
 		expanded?: boolean;
 		disabled?: boolean;
-		chip?: boolean;
+		pill?: boolean;
 		/** The step a press calls. Where the page lacks its action, the control shows the lock and the action, and a press opens the pane's access. */
 		offered?: OfferedStep;
 		press: (event: MouseEvent) => void;
@@ -454,7 +416,7 @@ export function iconToggle(
 	const name = b.name ?? said;
 	// The lock takes the place of the symbol, so a row of toggles keeps its width.
 	const face = [b.offered?.lacks === undefined ? b.symbol?.glyph : undefined, b.label].filter((part) => part !== undefined).join(" ");
-	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : b.chip === true ? "chip" : ""} data-concern=${b.concern?.concern ?? nothing} data-concern-key=${b.concern?.key ?? nothing} ?disabled=${b.disabled === true}
+	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : b.pill === true ? "pill" : ""} data-concern=${b.concern?.concern ?? nothing} data-concern-key=${b.concern?.key ?? nothing} ?disabled=${b.disabled === true}
 		${stepControl(b.offered, { title: said, name: b.label === undefined ? name : `${b.label}: ${name}` }, (event) => b.press(event as MouseEvent))}
 		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded}>
 		${face}

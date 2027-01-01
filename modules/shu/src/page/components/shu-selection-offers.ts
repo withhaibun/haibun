@@ -118,8 +118,6 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 				box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); font-size: var(--shu-font-sm);
 			}
 			[popover]:popover-open { display: flex; }
-			.offers button { font: inherit; color: var(--shu-accent); background: none; border: none; padding: 0 var(--shu-space-1); cursor: pointer; white-space: nowrap; }
-			.offers button:hover { text-decoration: underline; }
 			.compose input { font: inherit; font-size: var(--shu-font-md); min-inline-size: 18ch; }
 		`,
 	];
@@ -282,7 +280,7 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 						@keydown=${this.onNoteKeydown}
 					/>`
 					: html`<button
-						type="button"
+						type="button" class="link"
 						data-concern=${SHU_CONCERNS["selection-ask"]}
 						data-record-label=${label ?? nothing}
 						data-record-id=${id ?? nothing}
@@ -296,7 +294,7 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 						annotates === undefined
 							? nothing
 							: html`<button
-								type="button"
+								type="button" class="link"
 								data-concern=${SHU_CONCERNS["selection-annotate"]}
 								data-record-label=${label ?? nothing}
 								data-record-id=${id ?? nothing}

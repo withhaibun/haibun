@@ -136,7 +136,7 @@ import {
 	variableReadFindings,
 	routeSurfaceFindings,
 } from "./surface-rules.js";
-import { handBuiltFindings, viewFindings, viewTestFindings, type TViewComponents } from "./view-rules.js";
+import { buttonLookFindings, buttonWordFindings, handBuiltFindings, viewFindings, viewTestFindings, type TViewComponents } from "./view-rules.js";
 
 /** What a repository's rules read, each path from its root. */
 export type TRepositoryRules = {
@@ -392,6 +392,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				it("shows a view's text in its template, bounds a host's height with its overflow, and calls the site from a pipeline", () => {
 					const fix = "write the text in the template, state the host's overflow or a shared layout of the views' styles, and call the site from a pipeline a controller runs";
 					expect(described(viewFindings(sources, viewComponents)), fix).toEqual([]);
+				});
+			if (viewComponents !== undefined)
+				it("draws every button by one of the page's looks, and writes a word that two controls share as one constant", () => {
+					expect(described(buttonLookFindings(sources, viewComponents)), "give the button the class of one of shuButtonCss's looks, and state its place alone").toEqual([]);
+					expect(described(buttonWordFindings(sources, viewComponents)), "read the label's constant, or state one that each control reads").toEqual([]);
 				});
 			it("sets a page up and mounts a view in a test through the test kit", () => {
 				expect(described(viewTestFindings(testSources())), "use setupShuTest and mounted, of shu's test/setup.ts").toEqual([]);

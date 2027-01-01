@@ -4,13 +4,17 @@ import type { TFound } from "./baseline.js";
 import type { TSources } from "./repository-files.js";
 import {
 	BOUNDS_ITS_HOST,
+	buttonLookFindings,
+	buttonWordFindings,
 	COMPONENT_CALLS,
 	DRAWS_ITS_TOOLTIP,
 	DRAWS_TEXT_IN_A_STYLE,
 	handBuiltFindings,
 	handBuiltSaid,
 	MOUNTS_BY_HAND,
+	retypesAWord,
 	SETS_UP_BY_HAND,
+	STATES_A_BUTTONS_LOOK,
 	viewFindings,
 	viewTestFindings,
 	type TViewComponents,
@@ -46,6 +50,41 @@ describe("the elements a view writes by hand", () => {
 			`views/section.ts: ${handBuiltSaid("details")}`,
 			`views/select.ts: ${handBuiltSaid("option")}`,
 			`views/failure.ts: ${handBuiltSaid("shu-refusal")}`,
+		]);
+	});
+});
+
+describe("the controls a view draws", () => {
+	it("finds a style that states the look of a button, by its element or its class, and not one that places it or that states the looks", () => {
+		const sources = sourcesOf({
+			"views/own.ts": "const styles = css`.bar button { color: red; }`;",
+			"views/named.ts": 'const styles = css`.send:hover { ${FILLED} background: red; }`; const shown = html`<button type="button" class="link send">${word}</button>`;',
+			"views/placed.ts": 'const styles = css`.send { float: right; } button > span { color: red; }`; const shown = html`<button class="send">${word}</button>`;',
+			"views/looks.ts": "const styles = css`button { color: red; }`;",
+			"views/head.ts":
+				'const CLASS = { LABEL: "head-label" } as const; const styles = css`.head-label { padding: 0; }`; const shown = html`<button class=${CLASS.LABEL}>${word}</button>`;',
+			"views/strip.ts": 'const shown = html`<button class="status ${open ? "wide" : ""}">${word}</button>`;',
+			"views/strip-styles.ts": "const styles = css`.status { background: none; } .wide { color: red; }`;",
+		});
+		expect(stated(buttonLookFindings(sources, { ...VIEWS, buttonLooks: "views/looks.ts" }))).toEqual([
+			`views/own.ts: ${STATES_A_BUTTONS_LOOK}`,
+			`views/named.ts: ${STATES_A_BUTTONS_LOOK}`,
+			`views/head.ts: ${STATES_A_BUTTONS_LOOK}`,
+			`views/strip-styles.ts: ${STATES_A_BUTTONS_LOOK}`,
+			`views/strip-styles.ts: ${STATES_A_BUTTONS_LOOK}`,
+		]);
+	});
+
+	it("finds a word that two buttons write, or that a label's constant states, whatever its case, and not a word one button writes alone", () => {
+		const sources = sourcesOf({
+			"domains/labels.ts": 'export const SAVE_LABEL = "Save";',
+			"views/form.ts": "const shown = html`<button @click=${() => close()}>Cancel</button><button>${SAVE_LABEL}</button>`;",
+			"views/draft.ts": 'const shown = html`<button type="button">cancel</button><button>save</button><button>Send</button>`;',
+		});
+		expect(stated(buttonWordFindings(sources, VIEWS))).toEqual([
+			`views/form.ts: ${retypesAWord("Cancel")}`,
+			`views/draft.ts: ${retypesAWord("cancel")}`,
+			`views/draft.ts: ${retypesAWord("save")}`,
 		]);
 	});
 });

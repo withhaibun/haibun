@@ -128,7 +128,6 @@ const MODIFIED_HIGHLIGHT: THighlightStyle = { fill: "transparent", underlineStyl
  *    the text and its cards stack in the flow, in passage order, so a narrow column keeps the text its width. */
 const ANNOTATED_BODY_STYLE = `
 .annotations-stale { padding: var(--shu-space-2) 0; ${SHU_METADATA_CSS} }
-.annotations-stale .state-badge .badge, shu-annotated-body .annotation-card-modified .state-badge .badge { font-weight: 600; color: var(--shu-warn); }
 	shu-annotated-body .annotation-card-modified { ${SHU_METADATA_CSS} margin-bottom: var(--shu-space-1); }
 	.r6o-annotatable { position: relative; -webkit-tap-highlight-color: transparent; }
 	.r6o-annotatable:focus, .r6o-annotatable:focus-visible { outline: none; }
@@ -147,19 +146,17 @@ const ANNOTATED_BODY_STYLE = `
 	shu-annotated-body .annotation-rail { flex: 0 0 ${RAIL_WIDTH}px; width: ${RAIL_WIDTH}px; position: relative; align-self: stretch; }
 	shu-annotated-body .annotation-card { position: absolute; left: 0; width: 100%; box-sizing: border-box; padding: var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-border); border-left: calc(3 * var(--shu-border-w)) solid var(--shu-accent); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); font-size: var(--shu-font-sm); cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s; }
 	shu-annotated-body .annotation-card:hover, shu-annotated-body .annotation-card.selected { box-shadow: 0 var(--shu-border-w) var(--shu-space-3) var(--shu-shadow); border-left-color: var(--shu-link); }
-	shu-annotated-body .annotation-card-quote, shu-annotated-body .annotation-card-link { font: inherit; text-align: start; background: none; border: 0; padding: 0; min-height: var(--shu-control-target); cursor: pointer; }
-	shu-annotated-body .annotation-card-quote { display: block; width: 100%; color: var(--shu-fg-muted); font-style: italic; margin-bottom: var(--shu-space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	shu-annotated-body .annotation-card-quote { --shu-link: var(--shu-fg-muted); display: block; width: 100%; margin-bottom: var(--shu-space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	shu-annotated-body .annotation-card-body { color: var(--shu-fg); }
 	shu-annotated-body .annotation-record dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--shu-space-2); margin: var(--shu-space-1) 0; }
 	shu-annotated-body .annotation-record dt { color: var(--shu-fg-muted); }
 	shu-annotated-body .annotation-record dd { margin: 0; overflow-wrap: anywhere; }
 	shu-annotated-body .annotation-card-author { color: var(--shu-fg-faded); margin-top: var(--shu-space-1); }
-	shu-annotated-body .annotation-card-link { display: inline-block; margin-top: var(--shu-space-1); color: var(--shu-link); cursor: pointer; }
+	shu-annotated-body .annotation-card-link { display: inline-block; margin-top: var(--shu-space-1); }
 	shu-annotated-body .annotated-content .quote-selected { background: var(--shu-bg-warn-soft); }
 	shu-annotated-body .annotated-content .quote-selected:focus { outline: var(--shu-space-1) solid var(--shu-accent); outline-offset: var(--shu-space-1); }
 	shu-annotated-body .annotation-glyph-rail { flex: 0 0 auto; align-self: stretch; }
 	shu-annotated-body .annotation-preparing { position: absolute; top: 0; left: 0; right: 0; padding: var(--shu-space-3); color: var(--shu-fg-muted); font-style: italic; text-align: center; z-index: 2; }
-	shu-annotated-body .annotation-add { position: absolute; margin-top: var(--shu-space-1); padding: var(--shu-space-1) var(--shu-space-2); min-height: var(--shu-control-target); font: inherit; font-size: var(--shu-font-sm); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); color: var(--shu-accent); cursor: pointer; z-index: 3; box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); white-space: nowrap; }
 	@container (width < ${MARGIN_RAIL_MIN_WIDTH}px) {
 		shu-annotated-body .annotated-layout { flex-direction: column; align-items: stretch; }
 		shu-annotated-body .annotation-rail { flex: 0 0 auto; width: auto; }
@@ -167,9 +164,7 @@ const ANNOTATED_BODY_STYLE = `
 	}
 	shu-annotated-body .annotation-compose { position: absolute; margin-top: var(--shu-space-1); z-index: 3; }
 	shu-annotated-body .annotation-affordances { position: absolute; display: flex; gap: var(--shu-space-1); z-index: 3; }
-	shu-annotated-body .annotation-affordances .annotation-add { position: static; }
 	shu-annotated-body .annotation-tag { display: inline-flex; align-items: center; gap: var(--shu-space-1); padding: 0 var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); }
-	shu-annotated-body .annotation-tag button { font: inherit; color: var(--shu-fg-muted); background: none; border: none; padding: 0; cursor: pointer; min-height: var(--shu-control-target); }
 	shu-annotated-body .annotation-compose input { width: 30ch; min-height: var(--shu-control-target); box-sizing: border-box; padding: var(--shu-space-1) var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-sm); background: var(--shu-bg-elevated); color: var(--shu-fg); box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); }
 `;
 
@@ -716,14 +711,14 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 							style="top: ${Math.round(top)}px"
 							@click=${() => this.selectCard(annotationKey(a))}
 						>
-							<button type="button" class="annotation-card-quote">“${a.exact}”</button>
+							<button type="button" class="link annotation-card-quote">“${a.exact}”</button>
 							${this.#staleIds.has(annotationKey(a)) ? this.modifiedMark(a) : nothing}
 							${this.#renderAnnotating(a)}
 							${a.body ? html`<div class="annotation-card-body">${safeHTML(renderContentHtml(a.body, MEDIA_TYPE.markdown, refContext))}</div>` : html``}
 							${cardAuthor(a)}
 							${(a.links ?? []).map(
 								(link) => html`<button
-										type="button" class="annotation-card-link" data-concern=${SHU_CONCERNS["annotation-card-link"]}
+										type="button" class="link annotation-card-link" data-concern=${SHU_CONCERNS["annotation-card-link"]}
 										@click=${(e: Event) => {
 											e.stopPropagation();
 											this.revealQuote(link);
@@ -882,10 +877,10 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		};
 		const annotates = this.#offered.named(ANNOTATES_A_PASSAGE);
 		return html`<div class="annotation-affordances" style="${pos}">
-			<button type="button" class="annotation-add" @mousedown=${keepSelection} ${stepControl(annotates, { title: ANNOTATE_TITLE }, compose(undefined))}>${SHU_SYMBOLS.add.glyph} Annotate</button>
+			<button type="button" class="primary" @mousedown=${keepSelection} ${stepControl(annotates, { title: ANNOTATE_TITLE }, compose(undefined))}>${SHU_SYMBOLS.add.glyph} Annotate</button>
 			${this.#passageCalls().map(
 				([rel, { summary, requires }]) => html`<button
-					type="button" class="annotation-add" data-concern=${SHU_CONCERNS["annotation-passage-call"]}
+					type="button" class="primary" data-concern=${SHU_CONCERNS["annotation-passage-call"]}
 					data-rel=${rel}
 					?disabled=${this.#call.calling}
 					@mousedown=${keepSelection}

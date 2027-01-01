@@ -36,7 +36,19 @@ import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { refusalOf } from "../derivations/refusal.js";
 import { TRACE_SEQ_PATH, TracedSchema, VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { ADD_RELATION_LABEL, ADD_ROW_LABEL, CALL_OUTCOME, DISMISS_LABEL, REMOVE_ROW_LABEL, RERUN_LABEL, RUN_LABEL, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import {
+	ADD_RELATION_LABEL,
+	ADD_ROW_LABEL,
+	CALL_OUTCOME,
+	CANCEL_LABEL,
+	DISMISS_LABEL,
+	REMOVE_ROW_LABEL,
+	RERUN_LABEL,
+	RUN_LABEL,
+	SHU_ATTR,
+	SHU_EVENT,
+	SHU_TAG,
+} from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { catalog } from "../controllers/catalog-controller.js";
 import { RecordOptionsController } from "../controllers/record-options-controller.js";
@@ -76,7 +88,7 @@ import { revealInDocument } from "./reveal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { ariaFlag, ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { jsonTpl } from "./json-disclosure.js";
-import { SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS, disclosure, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { SHU_METADATA_CSS, disclosure, shuBaseStyles } from "./styles.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { fieldRef, recordRef, typeRef } from "./shu-ref.js";
 import { productsViewOf } from "../derivations/step-products.js";
@@ -172,9 +184,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	static styles = [
 		shuBaseStyles,
-		shuIconButtonStyles,
 		css`
-			button.pane-icon.run-inline { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 			.products { display: grid; gap: var(--shu-space-2); }
 			.description { margin: 0; ${unsafeCSS(SHU_METADATA_CSS)} }
 			.products-heading { margin: 0; font-size: var(--shu-font-md); color: var(--shu-fg); }
@@ -715,7 +725,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const runLabel = executed ? RERUN_LABEL : RUN_LABEL;
 		const described = describedWithContract(desc);
 		return html`<form class="step-form step-sentence" title=${described} ${descriptionOf(described)}>${parts}
-			<button type="submit" class=${executed ? "pane-icon run-inline rerun" : "pane-icon run-inline"} ${stepControl(this.#offered.offer(desc), { title: runLabel, name: `${runLabel} ${desc.method}` }, ({ target }) => void this.callStep(this.#valuesOf(target as HTMLFormElement)))} ?disabled=${calling} ${controlState(ARIA_PARTS.busy, calling)} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${SHU_SYMBOLS.run.glyph}</button></form>`;
+			<button type="submit" class=${executed ? "pane-icon primary rerun" : "pane-icon primary"} ${stepControl(this.#offered.offer(desc), { title: runLabel, name: `${runLabel} ${desc.method}` }, ({ target }) => void this.callStep(this.#valuesOf(target as HTMLFormElement)))} ?disabled=${calling} ${controlState(ARIA_PARTS.busy, calling)} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${SHU_SYMBOLS.run.glyph}</button></form>`;
 	}
 
 	/** The step's one open input in place, with its send control and its cancel. */
@@ -725,7 +735,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		return html`<form class="inline" @keydown=${this.#onInlineKey}>
 			${this.#inlineField(desc, name)}
 			<div class="inline-controls">
-				<button type="button" @click=${this.#cancel}>Cancel</button>
+				<button type="button" @click=${this.#cancel}>${CANCEL_LABEL}</button>
 				<button type="submit" ${stepControl(this.#offered.offer(desc), { title: this.verb }, this.#onInlineSubmit)} data-concern=${SHU_CONCERNS["step-inline-send"]} data-concern-key=${this.#concernKey()} ?disabled=${busy} ${controlState(ARIA_PARTS.busy, busy)}>${this.verb}</button>
 			</div>
 		</form>`;
@@ -837,7 +847,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		else this.removeAttribute(SHU_ATTR.CALL_OUTCOME);
 		ariaFlag(this, SHU_ATTR.ARIA_BUSY, call.calling);
 		return html`<div class="step-caller">
-			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} data-concern=${SHU_CONCERNS["step-dismiss"]} data-concern-key=${this.#concernKey()} @click=${() => this.remove()}>${SHU_SYMBOLS.close.glyph}</button>` : nothing}
+			${call.executed ? html`<button type="button" class="pane-icon dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} data-concern=${SHU_CONCERNS["step-dismiss"]} data-concern-key=${this.#concernKey()} @click=${() => this.remove()}>${SHU_SYMBOLS.close.glyph}</button>` : nothing}
 			${this.auto ? nothing : this.inline ? this.#renderInline(desc) : this.#renderForm(desc)}
 			${this.#entailmentTpl()}
 			${call.calling ? html`<div data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>${waitingInLineTpl(html`Running ${this.step}…`)}</div>` : nothing}

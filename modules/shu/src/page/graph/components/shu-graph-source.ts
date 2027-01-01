@@ -34,17 +34,7 @@ import { refusalAmong } from "../../domains/refusal.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import {
-	disclosure,
-	iconToggle,
-	listWith,
-	shuBaseStyles,
-	shuIconButtonStyles,
-	SHU_ACCENT_CSS,
-	SHU_BOUNDED_PARTS_CSS,
-	SHU_METADATA_CSS,
-	SHU_VIEWPORT_CSS,
-} from "../../components/styles.js";
+import { disclosure, iconToggle, listWith, shuBaseStyles, SHU_ACCENT_CSS, SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, SHU_VIEWPORT_CSS } from "../../components/styles.js";
 import { revealInDocument } from "../../components/reveal.js";
 import { linkTpl } from "../../components/ref-navigation.js";
 import { paneHref } from "../../derivations/pane-kinds.js";
@@ -268,7 +258,6 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 
 	static styles = [
 		shuBaseStyles,
-		shuIconButtonStyles,
 		css`
 			:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} background: var(--shu-bg); }
 			${unsafeCSS(SHU_BOUNDED_PARTS_CSS)}
