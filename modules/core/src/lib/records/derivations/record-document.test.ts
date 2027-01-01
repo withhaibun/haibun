@@ -5,11 +5,15 @@ import { HYPERMEDIA, VERDICT } from "../../domains/protocol.js";
 import { readingDomainDefinition } from "../../domains/resource-domains.js";
 import { Access, isPersisted, NOTE_LABEL, READING_LABEL, noteDomainDefinition } from "../../domains/resources.js";
 import { CORRECTED_FIELD, DERIVATION_UNREAD, MODEL_DERIVED_FIELD, STALE_FIELD, correctionRead, stalenessRead } from "../domains/individual-with-edges.js";
+import { buildConcernCatalog } from "../../domains/hypermedia.js";
+import { contextDocumentAddress, HAIBUN_NS } from "../../domains/resource-identity.js";
+import { ConcernCatalogModel } from "./concern-type.js";
 import { referenceTo } from "../domains/unit.js";
-import { documentNode, partsOfDomains, recordDocument } from "./record-document.js";
+import { documentNode, partsOfDomains, recordDocument, recordsDocument } from "./record-document.js";
 import { recordIri } from "./record-iri.js";
 
-const partOf = partsOfDomains(mapDefinitionsToDomains([readingDomainDefinition, noteDomainDefinition], resolveOrigin));
+const domains = mapDefinitionsToDomains([readingDomainDefinition, noteDomainDefinition], resolveOrigin);
+const partOf = partsOfDomains(domains);
 const reading = { "@type": READING_LABEL, id: "reading-1", accessLevel: Access.confidential, generatedAtTime: "2026-07-01T00:00:00.000Z", stated: ["one"] };
 const LINKS = { self: { method: "Stepper-read", params: { id: reading.id } } };
 
@@ -32,6 +36,17 @@ describe("documentNode", () => {
 		const about = referenceTo(NOTE_LABEL, "https://example.org/a note");
 		const named = { "@id": recordIri(NOTE_LABEL, "https://example.org/a note") };
 		expect(documentNode(partOf)({ ...reading, about: [about], hasBody: { "@type": "Body", id: "b", about } })).toMatchObject({ about: [named], hasBody: { about: named } });
+	});
+});
+
+describe("recordsDocument", () => {
+	it("states the same nodes from the catalog a page reads as from the domains a store declares, under the address of their context", () => {
+		const note = { "@id": recordIri(NOTE_LABEL, "n"), "@type": NOTE_LABEL, id: "n", attributedTo: "did:key:zWriter", inReplyTo: [referenceTo(NOTE_LABEL, "m")] };
+		const catalog = new ConcernCatalogModel(buildConcernCatalog(domains, []));
+		const context = contextDocumentAddress(HAIBUN_NS);
+		const copied = recordsDocument((label) => catalog.type(label)?.asNode, context, [note, reading]);
+		expect(copied).toEqual(recordsDocument(partOf, context, [note, reading]));
+		expect(copied).toMatchObject({ "@context": context, "@graph": [{ inReplyTo: [{ "@id": recordIri(NOTE_LABEL, "m") }] }, reading] });
 	});
 });
 

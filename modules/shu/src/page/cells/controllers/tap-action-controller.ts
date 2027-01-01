@@ -12,10 +12,10 @@ export const getPageTapAction = (): Machine<TTapActionState, TTapActionEvent> =>
 /** Copies what a view copies, its text or its text and HTML, once it is computed, to the page's clipboard, and states what the copy did on
  *  the tap action machine. */
 export const copyToClipboard = (content: string | TCopied | null | Promise<TCopied | null>): void => {
-	const copied = (result: TCopyResult) => getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.COPIED, copied: result });
+	const copied = (result: TCopyResult, of?: string) => getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.COPIED, copied: result, of });
 	void Promise.resolve(content).then((held) => {
 		const copy = typeof held === "string" ? { text: held } : held;
 		if (copy === null || copy.text === "") return copied(COPY_RESULT.empty);
-		return copyContent(copy).then((taken) => copied(taken ? COPY_RESULT.copied : COPY_RESULT.refused));
+		return copyContent(copy).then((taken) => (taken ? copied(COPY_RESULT.copied, copy.of) : copied(COPY_RESULT.refused)));
 	});
 };

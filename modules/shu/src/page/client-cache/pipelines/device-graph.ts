@@ -28,6 +28,7 @@ import { levelsOf } from "../derivations/quads.js";
 import {
 	curieOf,
 	NODE_KEY,
+	marksReference,
 	REFERENCE_MARK,
 	takenValues,
 	WRITE_VERB,
@@ -48,8 +49,6 @@ import { RecordVersions } from "@haibun/core/lib/records/pipelines/record-versio
 import { leveledUnit, SERVED_LEVELS } from "@haibun/core/lib/records/derivations/write-levels.js";
 import type { TDeviceChange } from "../ports.js";
 
-/** Whether a quad marks its subject as a reference, which a read doesn't return. */
-const marksReference = (quad: Pick<TQuad, "predicate">): boolean => quad.predicate === REFERENCE_MARK;
 /** Returns the quads that state facts, without the mark of a reference. */
 const facts = (quads: readonly TQuad[]): TQuad[] => quads.filter((q) => !marksReference(q));
 

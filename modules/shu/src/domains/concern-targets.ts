@@ -28,6 +28,7 @@ export const {
 	"tap-action-pin": plain("The tap action that pins a pane"),
 	"tap-action-position": plain("The tap action that moves a pane to another position"),
 	"tap-action-copy": plain("The tap action that copies what a pane shows"),
+	"tap-action-jsonld": plain("The tap action that copies the records a pane shows as JSON-LD"),
 	"tap-action-inspect": plain("The tap action that shows a pane's declaration"),
 	"tap-action-graph": plain("The tap action that shows what a pane shows in the graph"),
 	"tap-actions-drawer": plain("The strip's control that opens the drawer holding the tap actions"),

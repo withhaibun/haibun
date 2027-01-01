@@ -29,8 +29,8 @@ import { threadQuads } from "../graph/derivations/thread-quads.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { isSubPropertyOf, LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { extractBodyLiterals, idOf, recordOf, recordsOfRows, threadRowKey } from "../controllers/record-controller.js";
-import { MAX_PAGE_ROWS, RECORD_REL, validTimeOf } from "@haibun/core/lib/domains/hypermedia.js";
+import { extractBodyLiterals, idOf, recordOf, recordsOfRows, threadRowKey, type TShownRecords } from "../controllers/record-controller.js";
+import { counted, MAX_PAGE_ROWS, RECORD_REL, validTimeOf } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
 import { persistedTypeOf } from "@haibun/core/lib/records/derivations/concern-type.js";
@@ -119,6 +119,10 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	/** The records of the thread, each of its own type or the thread's. */
 	override presents(): readonly TRecordName[] {
 		return recordsOfRows(this.thread.slice(0, MAX_PAGE_ROWS), this.state.label);
+	}
+
+	override shownRecords(): TShownRecords {
+		return { of: counted(this.thread.length), label: this.state.label, rows: () => this.thread };
 	}
 
 	static styles = [

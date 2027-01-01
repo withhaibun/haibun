@@ -43,7 +43,7 @@ import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
 import { refusalOf } from "../../derivations/refusal.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
-import type { TCopied } from "../../ports.js";
+import type { TShownRecords } from "../../controllers/record-controller.js";
 
 /** The name the trailing paint of a cursor burst is held under. */
 const CURSOR_PAINT = "cursor-paint";
@@ -179,9 +179,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return held === undefined ? null : held;
 	}
 
-	/** A copy takes the graph's JSON-LD as the scene states it. */
-	override copied(): Promise<TCopied> {
-		return Promise.resolve({ text: this.mountedScene.graphCopyText() });
+	override shownRecords(): TShownRecords {
+		return this.scene?.shownRecords() ?? super.shownRecords();
 	}
 
 	protected override get copyable(): boolean {

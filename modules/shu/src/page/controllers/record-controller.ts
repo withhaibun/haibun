@@ -3,7 +3,10 @@
  * (`page/derivations/record-fields.ts`), read through the relations its type declares. A read of a type throws before the page reads actuality's steps.
  */
 import { persistedTypeOf, RecordEntity } from "@haibun/core/lib/records/derivations/concern-type.js";
-import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { NODE_KEY, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { recordFieldsOf } from "@haibun/core/lib/quad-types.js";
+import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import * as Fields from "../derivations/record-fields.js";
 import type { TThreadRow } from "../derivations/spanning-forest.js";
 import { titlesForReader } from "./authority-controller.js";
@@ -36,6 +39,17 @@ export const recordsOfRows = (rows: readonly TRow[], fallback?: string): TRecord
 	rows.flatMap((row) => {
 		const label = persistedTypeOf(row) ?? fallback;
 		return label === undefined ? [] : [{ label, id: recordOf(row, label).id }];
+	});
+
+/** The records a view shows, as it holds them: `of` is how many there are, and `rows` reads those it holds, each of the type it states or else of `label`. */
+export type TShownRecords = { readonly of: TCounted; readonly label?: string | undefined; rows(): readonly TRow[] };
+
+/** Returns the records of `shown`, each as a read states it, with its `@id` and its `@type` and without what the read states beside its fields. A row that isn't a record is left out. */
+export const recordNodesOf = ({ rows, label: fallback }: TShownRecords): Record<string, unknown>[] =>
+	rows().flatMap((row) => {
+		const { name, type } = recordOf(row, persistedTypeOf(row) ?? fallback);
+		if (name === undefined || type === undefined) return [];
+		return [{ ...recordFieldsOf(row), [type.idField]: name.id, [NODE_KEY.id]: recordIri(type.label, name.id), [NODE_KEY.type]: type.label }];
 	});
 
 /** Returns what names the record a thread's row shows, by which the row's element stays with it as rows move. */

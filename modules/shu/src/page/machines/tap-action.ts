@@ -8,7 +8,8 @@ import { RPC_METHOD, SHU_EVENT, type TTapAction } from "../../domains/elements.j
 export const COPY_RESULT = { copied: "copied", empty: "empty", refused: "refused" } as const;
 export type TCopyResult = (typeof COPY_RESULT)[keyof typeof COPY_RESULT];
 
-export type TTapActionState = { primed: TTapAction | null; copied: TCopyResult | null; keepWhileShift: boolean };
+/** `of` is what the clipboard holds of the last copy, where the copy states it. */
+export type TTapActionState = { primed: TTapAction | null; copied: TCopyResult | null; keepWhileShift: boolean; of?: string | undefined };
 
 export const TAP_ACTION_EVENT = { TOGGLE: "toggle", APPLY: "apply", RELEASE_SHIFT: "release-shift", CLEAR: "clear", COPIED: "copied" } as const;
 
@@ -28,6 +29,7 @@ export const TAP_ACTION_RUNS: Readonly<Record<TTapAction, TTapActionRun>> = {
 	pin: { event: SHU_EVENT.STATE_CHANGE },
 	position: { event: SHU_EVENT.COLUMN_DOCK },
 	copy: { event: TAP_ACTION_EVENT.COPIED },
+	jsonld: { event: TAP_ACTION_EVENT.COPIED },
 	inspect: { event: SHU_EVENT.PANE_OPEN, step: RPC_METHOD.SHOW_AXIOMS },
 	graph: { event: SHU_EVENT.PANE_OPEN },
 };
@@ -37,7 +39,7 @@ export type TTapActionEvent =
 	| { type: typeof TAP_ACTION_EVENT.APPLY; shiftKey: boolean }
 	| { type: typeof TAP_ACTION_EVENT.RELEASE_SHIFT }
 	| { type: typeof TAP_ACTION_EVENT.CLEAR }
-	| { type: typeof TAP_ACTION_EVENT.COPIED; copied: TCopyResult };
+	| { type: typeof TAP_ACTION_EVENT.COPIED; copied: TCopyResult; of?: string | undefined };
 
 export const INITIAL_TAP_ACTION: TTapActionState = { primed: null, copied: null, keepWhileShift: false };
 
@@ -53,6 +55,6 @@ export function tapActionTransition(state: TTapActionState, event: TTapActionEve
 	if (event.type === TAP_ACTION_EVENT.RELEASE_SHIFT) {
 		return state.keepWhileShift ? { ...state, primed: null, keepWhileShift: false } : state;
 	}
-	if (event.type === TAP_ACTION_EVENT.COPIED) return { ...state, copied: event.copied };
+	if (event.type === TAP_ACTION_EVENT.COPIED) return { ...state, copied: event.copied, of: event.of };
 	return { primed: state.primed === event.action ? null : event.action, copied: null, keepWhileShift: false };
 }

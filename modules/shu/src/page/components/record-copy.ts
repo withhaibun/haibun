@@ -8,11 +8,15 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { CallLinksSchema, RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
 import { MODIFIER } from "@haibun/core/lib/domains/modifiers.js";
 import { FramedIndividualSchema } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { recordsDocument } from "@haibun/core/lib/records/derivations/record-document.js";
+import { contextDocumentAddress, HAIBUN_NS, haibunNsForHost } from "@haibun/core/lib/domains/resources.js";
+import { statedRecords } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { catalog, refContext } from "../controllers/catalog-controller.js";
 import { followCall, readOutcome } from "../controllers/read-controller.js";
-import { pageAddress } from "../controllers/route-controller.js";
-import { recordOf } from "../controllers/record-controller.js";
+import { pageAddress, pageOrigin } from "../controllers/route-controller.js";
+import { isOffline } from "../controllers/hydration-controller.js";
+import { recordNodesOf, recordOf, type TShownRecords } from "../controllers/record-controller.js";
 import { copiedLinkMarkup, refHref } from "./ref-navigation.js";
 import { paneHref } from "../derivations/pane-kinds.js";
 import { recordCopied } from "../derivations/markdown-render.js";
@@ -34,6 +38,22 @@ async function alternateText(links: unknown): Promise<{ mediaType: string; text:
 	const mediaType = String(alternate.params?.[MODIFIER.as.slot]);
 	const read = await readOutcome(() => followCall(alternate, `the record as ${mediaType}`, StatedInFormatSchema));
 	return { mediaType, text: read.ok ? read.value.statements : read.refusal.error };
+}
+
+/** Returns the JSON-LD document of the records a view shows, as its copy states them: with the address of the context that states each term, in the form an import reads, and how many of the view's
+ *  records it holds. Null where the view holds none. */
+export function recordsCopy(shown: TShownRecords): TCopied | null {
+	const records = recordNodesOf(shown);
+	if (records.length === 0) return null;
+	const context = contextDocumentAddress(isOffline() ? HAIBUN_NS : haibunNsForHost(pageOrigin()));
+	return {
+		text: JSON.stringify(
+			recordsDocument((label) => catalog().type(label)?.asNode, context, records),
+			null,
+			2,
+		),
+		of: statedRecords(shown.of, records.length),
+	};
 }
 
 /** Returns the copy of the record `record`, whose view states it as `shown`. */

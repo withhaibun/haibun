@@ -24,7 +24,7 @@ import { pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { CORRECTED_FIELD, DERIVATION_UNREAD, MODEL_DERIVED_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
+import { Access, contextDocumentAddress, haibunNsForHost } from "@haibun/core/lib/domains/resources.js";
 import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { TASK_UNRESOLVED_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
@@ -64,6 +64,24 @@ describe("shu-result-table", () => {
 		await rowsDrawn(el);
 		const headers = q(el, ".grid-header .th").map((h) => h.textContent.trim());
 		expect(headers).toEqual(["age", "name"]); // @id/@type hidden, remaining keys sorted
+	});
+
+	it("copies its records as one JSON-LD document an import reads: each by its IRI, under the address of the context, without the calls a read offers, and how many of those there are it holds", async () => {
+		const el = await mount();
+		const [first, second] = [itemAt(rows(2), 0), itemAt(rows(2), 1)];
+		el.setSource({ ...arrayWindowedSource([{ ...first, knows: referenceTo("Person", "1"), _links: {} }, second], []), stated: () => ({ total: 40, saturated: false }) });
+		await rowsDrawn(el);
+		const copied = await el.copiedRecords();
+		const context = contextDocumentAddress(haibunNsForHost(window.location.origin));
+		expect(JSON.parse(copied?.text ?? "")).toEqual({
+			"@context": context,
+			"@graph": [
+				{ ...first, id: "0", knows: { "@id": recordIri("Person", "1") } },
+				{ ...second, id: "1" },
+			],
+		});
+		expect(copied?.of).toBe("2 of 40 records");
+		expect(await el.copied(), "a copy of several records takes the same document").toEqual(copied);
 	});
 
 	it("renders one row per result with query-row-first on the first and query-row on the rest", async () => {

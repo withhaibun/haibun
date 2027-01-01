@@ -80,7 +80,7 @@ import {
 	type TRegisteredDomain,
 	declaredEdgeRel,
 } from "../../domains/resources.js";
-import { recordWriterOf, type TSignsAs, type TWrittenByEngine } from "../../domains/domain-topology.js";
+import { idNamesNode, recordWriterOf, type TSignsAs, type TWrittenByEngine } from "../../domains/domain-topology.js";
 import { classFieldOf, type TClassField } from "../../domains/context-terms.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { readIdOf, recordIri } from "./record-iri.js";
@@ -164,7 +164,7 @@ export type TReadDeclaration = {
 	collection?: true;
 	/** The content field whose text names each record, where the type states it. */
 	nameFrom?: string;
-	/** Set where a published context the type conforms to (`standardContexts`) names the record by the type's id field, as the W3C's does by `id`. */
+	/** Set where a published context names the record by the type's id field (`idNamesNode`). */
 	idNamesNode?: true;
 	/** The field that states the classes of a record beside the type's own, where the type declares one. */
 	classes?: TClassField;
@@ -237,9 +237,6 @@ const createdIn = (rels: Readonly<Record<string, string>>): string | undefined =
 /** The read declarations derived from a set of domains, and the count of registrations into the domains when they were derived. */
 const declarationsFor = new WeakMap<Record<string, TRegisteredDomain>, { registration: number; declarations: TReadDeclarations }>();
 
-/** The key by which the published contexts of standards name a node, as JSON-LD's `@id` does (JSON-LD 1.1 §4.1.2). */
-const STANDARD_ID = "id";
-
 /** Returns the read declarations of the persisted types among `domains`. A type's declaration is derived once, where a read
  *  first names it, and the declarations are derived again where a domain was registered since. */
 export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): TReadDeclarations {
@@ -251,7 +248,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 	const declarationOf = (label: string): TReadDeclaration | undefined => {
 		const domain = persistedDomainOf(domains, label);
 		if (!domain) return undefined;
-		const { id, heldBy, digests, identity, claim, links, observesActuality, keepsRevisions, writtenOnce, nameFrom, standardContexts = [] } = domain.topology;
+		const { id, heldBy, digests, identity, claim, links, observesActuality, keepsRevisions, writtenOnce, nameFrom } = domain.topology;
 		const writer = recordWriterOf(domain.topology);
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
@@ -303,7 +300,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			...(writtenOnce === undefined ? {} : { writtenOnce }),
 			...(isCollection(domain.topology) ? { collection: true as const } : {}),
 			...(nameFrom === undefined ? {} : { nameFrom }),
-			...(standardContexts.length > 0 && id === STANDARD_ID ? { idNamesNode: true as const } : {}),
+			...(idNamesNode(domain.topology) ? { idNamesNode: true as const } : {}),
 			...(classes === undefined ? {} : { classes }),
 		};
 	};

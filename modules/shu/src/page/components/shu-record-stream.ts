@@ -28,7 +28,7 @@ import { arrayWindowedSource, residentRows, statedCountOf, unmarked, type Window
 import { cardModel, cardOf, type TCardModel } from "../derivations/card-model.js";
 import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TForestNode, type TThreadRow } from "../derivations/spanning-forest.js";
 import type { ConcernType } from "@haibun/core/lib/records/derivations/concern-type.js";
-import { idOf, recordOf, recordsOfRows, threadRowKey } from "../controllers/record-controller.js";
+import { idOf, recordOf, recordsOfRows, threadRowKey, type TShownRecords } from "../controllers/record-controller.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 
@@ -115,6 +115,10 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 	/** The records of the stream, each of its own type or the stream's. */
 	override presents(): readonly TRecordName[] {
 		return recordsOfRows(residentRows(this.#source, MAX_PAGE_ROWS), this.type?.label);
+	}
+
+	override shownRecords(): TShownRecords {
+		return { of: statedCountOf(this.#source), label: this.type?.label, rows: () => residentRows(this.#source, Number.POSITIVE_INFINITY) };
 	}
 
 	/** Threads the records again where the layout or the type changes, since the threads are of the type's records in this layout, and

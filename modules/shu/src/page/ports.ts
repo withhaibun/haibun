@@ -207,8 +207,8 @@ export type TClipboard = {
 	/** Copies a copy's text, and its HTML where it states one, to the clipboard, and returns whether the clipboard holds them. */
 	copy(copied: TCopied): Promise<boolean>;
 };
-/** What a copy puts on the clipboard: its text, and the HTML of the same content where a view renders one. */
-export type TCopied = { readonly text: string; readonly html?: string };
+/** What a copy puts on the clipboard: its text, and the HTML of the same content where a view renders one. `of` states what the text holds, where the view holds more than it. */
+export type TCopied = { readonly text: string; readonly html?: string; readonly of?: string };
 
 /** The page's custom elements. */
 export type TElements = {

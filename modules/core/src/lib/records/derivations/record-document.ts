@@ -8,10 +8,10 @@ import type { TRegisteredDomain } from "../../domains/resources.js";
 import { isRecord } from "../../domains/json-text.js";
 import { CORRECTED_FIELD, MODEL_DERIVED_FIELD, STALE_FIELD, type TIndividualWithEdges } from "../domains/individual-with-edges.js";
 import { NODE_KEY, referencedName } from "../domains/unit.js";
-import type { TPartDeclaration } from "./edge-declarations.js";
+import type { TEdgeDeclaration, TPartDeclaration } from "./edge-declarations.js";
 import { readDeclarationsOf } from "./read-records.js";
 import { recordIri } from "./record-iri.js";
-import { edgeFieldOf, namedByField, partDeclarationIn } from "./unit-parts.js";
+import { edgeFieldOf, namedByField, partDeclarationIn, type TEdgeFields } from "./unit-parts.js";
 
 /** Returns what a write reads of the declaration of a type, by its label, or undefined for a type the domains don't persist. */
 export type TPartOf = (label: string) => TPartDeclaration | undefined;
@@ -21,6 +21,11 @@ export const partsOfDomains = (domains: Record<string, TRegisteredDomain>): TPar
 	const declarations = readDeclarationsOf(domains);
 	return (label) => partDeclarationIn(declarations, label);
 };
+
+/** What a node of a document reads of a type's declaration, which a store's declaration and the one a page reads both state. */
+export type TNodeDeclaration = Pick<TPartDeclaration, "id" | "idNamesNode" | "classes"> & TEdgeFields<Pick<TEdgeDeclaration, "ranges">>;
+/** Returns what a node reads of the declaration of a type, by its label, or undefined for a type its reader doesn't declare. */
+export type TNodeDeclarationOf = (label: string) => TNodeDeclaration | undefined;
 
 /** A reference to a record by its record IRI, as a node states an edge's target. */
 const iriReference = ({ label, id }: { label: string; id: string }): { "@id": string } => ({ "@id": recordIri(label, id) });
@@ -34,7 +39,7 @@ const iriReference = ({ label, id }: { label: string; id: string }): { "@id": st
  * by its id field, the node states its `@id` alone, since a JSON-LD processor refuses a node named twice.
  */
 export const documentNode =
-	(partOf: TPartOf) =>
+	(partOf: TNodeDeclarationOf) =>
 	(record: Record<string, unknown>): Record<string, unknown> => {
 		const label = record["@type"];
 		const declaration = typeof label === "string" ? partOf(label) : undefined;
@@ -50,6 +55,14 @@ export const documentNode =
 		const fields = Object.entries(record).filter(([key]) => key !== HYPERMEDIA.LINKS && !(named && key === declaration.id));
 		return Object.fromEntries(fields.map(([key, value]) => [key, Array.isArray(value) ? value.map((one) => stated(key, one)) : stated(key, value)]));
 	};
+
+/** Returns the JSON-LD document that states `records`, each a record a read states with its `@id` and its `@type`, as nodes under `@graph`, with its `@context` by the address of the context
+ *  document. An export writes this form and an import reads it. */
+export const recordsDocument = (partOf: TNodeDeclarationOf, context: string, records: readonly Record<string, unknown>[]): TRecordsDocument => ({
+	"@context": context,
+	"@graph": records.map(documentNode(partOf)),
+});
+export type TRecordsDocument = { "@context": string; "@graph": Record<string, unknown>[] };
 
 /**
  * Returns the JSON-LD document of a record a read dereferenced: its node under the context the read names, with the links its reader may

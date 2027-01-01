@@ -22,6 +22,7 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TGraphShown } from "./graph-shown.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { catalog } from "../controllers/catalog-controller.js";
+import type { TShownRecords } from "../controllers/record-controller.js";
 
 export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -39,6 +40,10 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 
 	override presents(): readonly TRecordName[] {
 		return this.hostedView?.presents() ?? [];
+	}
+
+	override shownRecords(): TShownRecords {
+		return this.hostedView?.shownRecords() ?? super.shownRecords();
 	}
 
 	override graphShown(): TGraphShown | undefined {

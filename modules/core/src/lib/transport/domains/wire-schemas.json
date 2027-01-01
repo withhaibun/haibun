@@ -4084,6 +4084,10 @@
 						"idField": {
 							"type": "string"
 						},
+						"idNamesNode": {
+							"type": "boolean",
+							"const": true
+						},
 						"identity": {
 							"readOnly": true,
 							"type": "array",

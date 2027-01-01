@@ -38,6 +38,7 @@ import { ellipsize } from "../../domains/util.js";
 import { curieOf, type TRecordName } from "../domains/unit.js";
 import { bodyIdOf, formsByKind, type TReading } from "./bodies.js";
 import { offeredLinksOf } from "./read-records.js";
+import type { TNodeDeclaration } from "./record-document.js";
 import { recordOfIri } from "./record-iri.js";
 
 /** The relations in the order a view shows a type's fields, from `LinkRelations`' declaration order. */
@@ -86,6 +87,17 @@ export class ConcernType {
 	/** The field of a record's valid time, undefined for a type whose records state no time. */
 	get validTimeField(): string | undefined {
 		return this.declared.validTimeField;
+	}
+	/** What a node of a document reads of the type (`documentNode`). */
+	get asNode(): TNodeDeclaration {
+		const { idField: id, idNamesNode, classes, edges, jsonSchema } = this.declared;
+		return {
+			id,
+			...(idNamesNode === undefined ? {} : { idNamesNode }),
+			...(classes === undefined ? {} : { classes }),
+			fields: new Set(Object.keys(jsonSchema.properties ?? {})),
+			edges: Object.fromEntries(Object.entries(edges).map(([edge, { targets, open }]) => [edge, { ranges: open ? [] : targets }])),
+		};
 	}
 	/** The fields a query of the type filters by. */
 	get queryable(): readonly string[] {

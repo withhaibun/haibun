@@ -29,7 +29,7 @@ import { heldOutsideAudience, outsideAudience, outsideNamedRecords, widenedInAud
 import { fieldsRead, namedByEdges, requiredReferencesOf, typesNamedBy } from "../../records/derivations/named-records.js";
 import { ownedEdges, recordsOfQuads, returnedFields, type THeldRecord, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
-import { curieOf, NotUnique, recordKey, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
+import { curieOf, marksReference, NotUnique, recordKey, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
 import {
 	heldContentOf,
 	partDeclarationIn,
@@ -92,9 +92,6 @@ export const holding = (quad: Omit<TQuad, "timestamp">, replaces: (held: TQuad) 
 
 /** Doesn't select a quad, for a change that only adds one. */
 const keepsEvery = (): boolean => false;
-
-/** Whether a quad marks its subject as a reference. A read doesn't return it, and a write of the record removes it. */
-export const marksReference = (quad: Pick<TQuad, "predicate">): boolean => quad.predicate === REFERENCE_MARK;
 
 export abstract class OwnLayerStore extends RecordStore {
 	protected readonly quads: IQuadLayer;

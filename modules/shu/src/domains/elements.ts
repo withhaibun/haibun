@@ -89,7 +89,7 @@ export const DEEP_LINK_PREFIX = "#?";
 
 /** The actions offered by the lower-right toolbar of the page strip. `explain` opens the axioms of the records a view presents,
  *  and `details` shows what a pane holds beyond its reading: its declaration, and what its view states of its subject. */
-export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pin", "position", "copy", "inspect", "graph"] as const;
+export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pin", "position", "copy", "jsonld", "inspect", "graph"] as const;
 export const TapActionSchema = z.enum(SHU_TAP_ACTIONS);
 export type TTapAction = z.infer<typeof TapActionSchema>;
 
@@ -479,6 +479,7 @@ export const TAP_ACTION_STATE: Readonly<Record<TTapAction, string>> = {
 	pin: SHU_ATTR.PINNED,
 	position: SHU_ATTR.DOCKED,
 	copy: "copied",
+	jsonld: "copied as JSON-LD",
 	inspect: "inspected",
 	graph: "shown in the graph",
 };

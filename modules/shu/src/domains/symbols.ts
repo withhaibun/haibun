@@ -16,6 +16,7 @@ export const SHU_SYMBOLS = {
 	pin: { glyph: "📌", label: "Pin", title: "Keep it open while other panes open" },
 	position: { glyph: "⬓", label: "Position", title: "Dock it along the bottom of the page" },
 	copy: { glyph: "⧉", label: "Copy", title: "Copy what it shows" },
+	jsonld: { glyph: "{}", label: "Copy as JSON-LD", title: "Copy its records as JSON-LD, which another instance can import" },
 	inspect: { glyph: "ⓘ", label: "Inspect", title: "Show its declaration and where it is written" },
 	graph: { glyph: "🕸", label: "Show in graph", title: "Show it in the graph" },
 	// The drawers and disclosures.

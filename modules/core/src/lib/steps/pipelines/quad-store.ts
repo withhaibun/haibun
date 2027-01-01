@@ -86,6 +86,7 @@ import {
 	type TUnitWritten,
 	type TStoredRecord,
 	type TWrittenRecord,
+	marksReference,
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import {
@@ -106,7 +107,7 @@ import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
 import { influenceParts, influencesOfWrite } from "../../records/derivations/provenance.js";
 import { heldPart, RecordChanges, type TOwner } from "../../records/derivations/record-changes.js";
 import { ACCESS_SCOPE, STORE_ACCESS_FIELD, storeAccessId, type THeldAccess, type TRecentAccessOpts } from "../../records/domains/access-ring.js";
-import { marksReference, OwnLayerStore, type TStoreChain } from "./own-layer-store.js";
+import { OwnLayerStore, type TStoreChain } from "./own-layer-store.js";
 
 export { newStoreChain } from "./own-layer-store.js";
 

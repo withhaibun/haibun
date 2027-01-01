@@ -45,10 +45,11 @@ import { SignalWatcher } from "@lit-labs/signals";
 import * as z from "zod";
 import { SHU_TAG, SHU_ATTR, SHU_EVENT, SPINE_SLOT, SHU_TAP_ACTIONS, TapActionSchema, logicViewLabel, tapUndoLabel, tapUndoTitle, type TTapAction } from "../../domains/elements.js";
 import type { TCopied } from "../ports.js";
+import type { TShownRecords } from "../controllers/record-controller.js";
 import { copyToClipboard, getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import { SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
-import type { TLinkedData, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
+import { counted, type TLinkedData, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { openAxiomsPane } from "./axioms-pane.js";
 import { graphOfRecord, graphOfTypes } from "../controllers/catalog-controller.js";
@@ -575,6 +576,14 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return [];
 	}
 
+	/** The records this view shows, as it holds them, which a copy of them takes: those its items view shows, else the one record it is on. A view that holds records of its own declares them. */
+	shownRecords(): TShownRecords {
+		const subject = this.subjectRecord();
+		return (
+			this.itemsView()?.shownRecords() ?? { of: counted(subject === undefined ? 0 : 1), label: this.presents()[0]?.label, rows: () => (subject === undefined ? [] : [subject]) }
+		);
+	}
+
 	/** The view that shows this view's items, where it holds one, such as a type column's table; undefined by default. */
 	protected itemsView(): TAnyShuElement | undefined {
 		return undefined;
@@ -742,6 +751,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return {
 			...(settings && { settings }),
 			...(this.copyable && { copy: { applied: () => false, apply: () => copyToClipboard(this.copied()) } }),
+			...(this.copyable && this.shownRecords().of.total > 0 && { jsonld: { applied: () => false, apply: () => copyToClipboard(this.copiedRecords()) } }),
 			...(!this.#isHosted && this.presents().length > 0 && { inspect: { applied: () => false, apply: () => this.explain() } }),
 			...(graph !== undefined && { graph: { applied: () => false, apply: () => showInGraph(this, graph) } }),
 		};
@@ -777,13 +787,23 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	}
 
 	/** Returns what a copy of this view takes, or null when it doesn't hold any: a view that shows one record copies the record as the
-	 *  view shows it, as markdown and HTML (`recordCopy`), and another view copies its summary as JSON. */
-	copied(): Promise<TCopied | null> {
+	 *  view shows it, as markdown and HTML (`recordCopy`), a view of several copies them as JSON-LD, and a view of none copies its summary as JSON. */
+	async copied(): Promise<TCopied | null> {
+		const [record, another] = this.presents();
+		if (record !== undefined && another === undefined) {
+			const shown = this.subjectRecord() ?? this.shownRecords().rows()[0] ?? this.summarizeForContext();
+			return shown === null ? null : (await import("./record-copy.js")).recordCopy(record, shown);
+		}
+		const records = await this.copiedRecords();
+		if (records !== null) return records;
 		const summary = this.summarizeForContext();
-		if (summary === null) return Promise.resolve(null);
-		const [record] = this.presents();
-		if (record === undefined || this.presents().length > 1) return Promise.resolve(copiedData(summary));
-		return import("./record-copy.js").then(({ recordCopy }) => recordCopy(record, this.subjectRecord() ?? summary));
+		return summary === null ? null : copiedData(summary);
+	}
+
+	/** Returns the records this view shows as one JSON-LD document (`recordsCopy`), or null where it holds none. */
+	async copiedRecords(): Promise<TCopied | null> {
+		const shown = this.shownRecords();
+		return shown.of.total === 0 ? null : (await import("./record-copy.js")).recordsCopy(shown);
 	}
 
 	/** Returns the text a copy of the value this element marks `key` with `data-copy` takes. A key is its own text. */

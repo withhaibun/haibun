@@ -42,7 +42,11 @@ import { configureLabelFonts, drawnMeasure, type TLabelFonts } from "./troika-la
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { doPageAgain, type TPageRefusal } from "../../domains/refusal.js";
 import { FULL_BURN, glowColorAt, RESTING_INTENSITY } from "../derivations/highlight.js";
-import { PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
+import { counted, PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
+import { recordsOfQuads } from "@haibun/core/lib/records/derivations/read-records.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { heldNodeOf } from "@haibun/core/lib/records/derivations/unit-parts.js";
+import type { TShownRecords } from "../../controllers/record-controller.js";
 import { type GroupKeyMode, groupKeyOf, groupRecords } from "../derivations/grouping.js";
 import { FollowedTitles } from "../../controllers/record-titles-controller.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
@@ -57,7 +61,7 @@ import { CameraController } from "../controllers/camera-controller.js";
 import { PickController, type TPicked, type TPickThree } from "../controllers/pick-controller.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
 import { OffscreenObjects, type OffscreenThree, type TOffscreenObjectsDeps, type TOffscreenShown } from "./offscreen-objects.js";
-import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
+import { marksReference, NODE_KEY, REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
 import { searchNodeOf, type TDrawnMark } from "../derivations/search-node.js";
 import type { TDrawnLabel } from "../derivations/readable-labels.js";
@@ -2170,15 +2174,21 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return this.cameraCtl.capturePose();
 	}
 
-	/** The visible graph as one JSON-LD node, which a copy and `summarizeForContext` both read. */
+	/** The records the visible graph draws, which a copy of the graph takes: those its quads describe, of every record the store holds of the types it shows. */
+	shownRecords(): TShownRecords {
+		const hidden = new Set(this.model.hiddenGraphs);
+		const total = this.model.clusters.reduce((sum, { type, totalCount }) => sum + (hidden.has(type) ? 0 : totalCount), 0);
+		const drawn = () => recordsOfQuads(this.model.visibleQuads.filter((quad) => !hidden.has(quad.namedGraph) && !marksReference(quad)));
+		return {
+			of: counted(total),
+			rows: () => drawn().map(({ label, id, fields, edges, level }) => ({ ...heldNodeOf(label, fields, edges, level), [NODE_KEY.id]: recordIri(label, id) })),
+		};
+	}
+
+	/** The visible graph as one JSON-LD node, which `summarizeForContext` reads. */
 	graphJsonLd(): TVisibleGraphLd {
 		const { nodes, edges } = this.visibleModel();
 		return visibleGraphLd({ nodes: nodes.length, edges: edges.length }, this.model);
-	}
-
-	/** The JSON-LD a model reads, pretty-printed, which a copy of the graph takes. */
-	graphCopyText(): string {
-		return JSON.stringify(this.graphJsonLd(), null, 2);
 	}
 
 	/** What a reader is looking at, for a reader who is not looking at it: the statements about the node they are on

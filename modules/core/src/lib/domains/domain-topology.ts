@@ -212,6 +212,12 @@ export function fieldIri(
 /** The ontology's name of a type's field or edge as a property: the type and the field. */
 export const fieldPropertyId = (persistedAs: string, field: string): string => `${persistedAs}.${field}`;
 
+/** The key by which the published contexts of standards name a node, as JSON-LD's `@id` does (JSON-LD 1.1 §4.1.2). */
+const STANDARD_ID = "id";
+
+/** Whether a published context the type conforms to (`standardContexts`) names a record by the type's id field, as the W3C's does by `id`. A document then states the id as `@id` alone. */
+export const idNamesNode = ({ id, standardContexts = [] }: Pick<THypermediaTopology, "id" | "standardContexts">): boolean => standardContexts.length > 0 && id === STANDARD_ID;
+
 /** Returns the types an edge's range lists. */
 export const edgeRanges = (edge: { range: string | string[] }): string[] => (Array.isArray(edge.range) ? edge.range : [edge.range]);
 

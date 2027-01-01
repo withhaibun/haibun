@@ -33,7 +33,7 @@ import { TimelineViewController } from "../controllers/timeline-view-controller.
 import { countRef } from "./shu-ref.js";
 import { recordAccessTpl } from "./shu-access-level.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { idOf, isVisibleKey, recordOf, recordsOfRows } from "../controllers/record-controller.js";
+import { idOf, isVisibleKey, recordOf, recordsOfRows, type TShownRecords } from "../controllers/record-controller.js";
 import { persistedTypeOf } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { fieldValue } from "./field-value.js";
 import { selectedAfter } from "../derivations/row-selection.js";
@@ -132,6 +132,10 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	/** The records of the rows the table holds, each a typed row; a row of an ad-hoc result doesn't name a record. */
 	override presents(): readonly TRecordName[] {
 		return recordsOfRows(this.#residentSample(MAX_PAGE_ROWS));
+	}
+
+	override shownRecords(): TShownRecords {
+		return { of: statedCountOf(this.#source), label: this.persistedAs, rows: () => this.#residentSample(Number.POSITIVE_INFINITY) };
 	}
 
 	private allProperties: string[] = [];

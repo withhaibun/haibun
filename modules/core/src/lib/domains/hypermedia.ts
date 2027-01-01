@@ -127,6 +127,7 @@ import {
 	contentFieldsOf,
 	edgeReach,
 	hostOnlyFieldsOf,
+	idNamesNode,
 	PROPERTY_HOLDS,
 	isOpenRange,
 	type TEdgeDef,
@@ -410,6 +411,8 @@ const HypermediaConcernSchema = z.object({
 	domainKey: z.string(),
 	label: z.string(),
 	idField: z.string(),
+	/** Set where a published context the type conforms to names a record by its id field, so a document states the id as `@id` alone. */
+	idNamesNode: z.literal(true).optional(),
 	/** What identifies a record of the type, as its topology declares it. A create that states the fields of a form writes the record under the id they give. */
 	identity: z.tuple([IdentityFormSchema], IdentityFormSchema).readonly(),
 	/** ActivityStreams @type  e.g. "as:Note" */
@@ -603,6 +606,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			domainKey,
 			label,
 			idField: topology.id,
+			...(idNamesNode(topology) ? { idNamesNode: true } : {}),
 			identity: topology.identity,
 			...(topology.type ? { asType: topology.type } : {}),
 			subClassOf: topology.subClassOf === undefined ? [] : [topology.subClassOf].flat(),

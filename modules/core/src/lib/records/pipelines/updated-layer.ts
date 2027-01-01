@@ -1,6 +1,5 @@
 /** Updates the records of a layer of quads that is kept from one process to the next, such as a SQLite file, to the shapes this version declares, before anything else reads it. */
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
-import { marksReference } from "../../steps/pipelines/own-layer-store.js";
 import { LinkRelations, type TRegisteredDomain } from "../../domains/resources.js";
 import { runEngineCopy, runEngineWrite } from "../domains/engine-writes.js";
 import {
@@ -15,7 +14,7 @@ import {
 	type TStartingUpdate,
 	type TUpdateRun,
 } from "../domains/record-updates.js";
-import { curieOf, NODE_KEY, type TNode, type TRecordName } from "../domains/unit.js";
+import { curieOf, marksReference, NODE_KEY, type TNode, type TRecordName } from "../domains/unit.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
 import { canReach, edgesReaching, identifiesBy } from "../derivations/edge-declarations.js";
 import { readDeclarationsOf, recordsOfQuads, type TReadDeclarations } from "../derivations/read-records.js";

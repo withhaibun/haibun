@@ -617,6 +617,7 @@ describe("the page strip's corners", () => {
 			[SHU_TARGETS["tap-action-pin"], `Pin (${TAP_ACTION_EVENT.TOGGLE} → ${SHU_EVENT.STATE_CHANGE})`],
 			[SHU_TARGETS["tap-action-position"], `Position (${TAP_ACTION_EVENT.TOGGLE} → ${SHU_EVENT.COLUMN_DOCK})`],
 			[SHU_TARGETS["tap-action-copy"], `Copy (${TAP_ACTION_EVENT.TOGGLE} → ${TAP_ACTION_EVENT.COPIED})`],
+			[SHU_TARGETS["tap-action-jsonld"], `${SHU_SYMBOLS.jsonld.label} (${TAP_ACTION_EVENT.TOGGLE} → ${TAP_ACTION_EVENT.COPIED})`],
 		];
 		for (const [target, title] of effects) expect(drawer.querySelector<HTMLButtonElement>(targetSelector(target))?.title).toBe(title);
 	});

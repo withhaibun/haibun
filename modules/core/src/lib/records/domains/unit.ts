@@ -104,6 +104,9 @@ export const namesOf = (name: TRecordName): string[] => [name.id, curieOf(name)]
  *  then reaches the record. Only an edge declared a reference reaches a reference; one that requires a held target refuses it. */
 export const REFERENCE_MARK = "_reference";
 
+/** Whether a quad marks its subject as a reference. A read doesn't return it, and a write of the record removes it. */
+export const marksReference = ({ predicate }: { readonly predicate: string }): boolean => predicate === REFERENCE_MARK;
+
 /** What `remove` removes: the record a name names with what it owns, or its edge of a relation to the record `to` names, which
  *  keeps both records. `reference` removes the record only where the store holds it as a reference that no edge reaches, so a record
  *  a write replaced the reference with, and a reference another record still reaches, stay. */

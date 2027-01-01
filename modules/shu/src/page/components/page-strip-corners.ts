@@ -54,6 +54,7 @@ const actionTitle = (named: string, action: TTapAction, primes: boolean): string
 };
 /** What the toolbar's notice states after a copy. */
 const COPY_NOTICE: Readonly<Record<TCopyResult, string>> = { copied: "Copied", empty: "There was no text to copy", refused: "The text couldn't be copied to the clipboard" };
+const copiedNotice = (copied: TCopyResult, of: string | undefined): string => (of === undefined ? COPY_NOTICE[copied] : `${COPY_NOTICE[copied]} ${of}`);
 
 export const CORNERS = Object.values(CORNER).filter((corner) => corner !== CORNER.COLUMN_ACTIONS && corner !== CORNER.VIEW_SETTINGS);
 type TCorner = TPageDrawer;
@@ -370,7 +371,7 @@ export class PageStripCorners implements ReactiveController {
 		const access = accessLabel(identity, level);
 		const awaiting = this.#awaiting.count;
 		const time = timeStated(this.#timeOffset);
-		const { primed, copied } = getPageTapAction().state.get();
+		const { primed, copied, of } = getPageTapAction().state.get();
 		const primedLabel = primed === null ? undefined : SHU_SYMBOLS[primed].label;
 		return html`<span class="corner-controls" data-tap-toolbar>
 			${iconToggle({
@@ -400,7 +401,7 @@ export class PageStripCorners implements ReactiveController {
 								getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
 							}}>${CANCEL_LABEL}</button>`
 				}
-				<span class="tap-notice" data-concern=${SHU_CONCERNS["tap-action-notice"]}>${this.#notice.holds(primed === null ? (copied === null ? "" : COPY_NOTICE[copied]) : `${primedLabel}: press a target or focus it and press Enter (Shift repeats)`)}</span>
+				<span class="tap-notice" data-concern=${SHU_CONCERNS["tap-action-notice"]}>${this.#notice.holds(primed === null ? (copied === null ? "" : copiedNotice(copied, of)) : `${primedLabel}: press a target or focus it and press Enter (Shift repeats)`)}</span>
 			</span>
 		</span>`;
 	}

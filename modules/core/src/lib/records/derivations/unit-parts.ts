@@ -296,7 +296,7 @@ function idOf(
 }
 
 /** Returns the edge the type itself declares under `key`. A key such as `constructor`, which every object inherits, names none. */
-const ownEdge = (declaration: TPartDeclaration | undefined, key: string): TEdgeDeclaration | undefined =>
+const ownEdge = <E>(declaration: { readonly edges: Readonly<Record<string, E>> } | undefined, key: string): E | undefined =>
 	declaration !== undefined && Object.hasOwn(declaration.edges, key) ? declaration.edges[key] : undefined;
 
 /** Returns the edge a node's key states: the edge the type declares under it, or a vocabulary edge where the vocabulary holds the key
@@ -315,19 +315,22 @@ function referencedBy(label: string, rel: string, declared: TEdgeDeclaration, re
 	throw refusalError(fieldRefusal(rel, EDGE_RANGE_ISSUE), referenceNotTypedRefusal(label, rel, declared.ranges, reference[NODE_KEY.id]));
 }
 
+/** What finds a type's edge fields: its schema's fields, and its edges with the types each reaches. */
+export type TEdgeFields<E extends Pick<TEdgeDeclaration, "ranges">> = { readonly fields: ReadonlySet<string> | undefined; readonly edges: Readonly<Record<string, E>> };
+
 /** Returns the edge of a type's edge field: a key that names both a field of the type's schema and an edge that reaches declared
  *  types, so each literal it holds is the id of a record of the edge's range (`namedByField`). Returns undefined for a key that is a
  *  field alone or an edge alone. */
 // X-DECISION: a literal under a declared field of an open-range edge (no single target type) is an IRI the field keeps as its value, a
 // string or a list as the schema declares it, and isn't the id of a record. Only a closed edge resolves each literal to its range's record.
-export function edgeFieldOf(declaration: TPartDeclaration | undefined, key: string): TEdgeDeclaration | undefined {
+export function edgeFieldOf<E extends Pick<TEdgeDeclaration, "ranges">>(declaration: TEdgeFields<E> | undefined, key: string): E | undefined {
 	const declared = ownEdge(declaration, key);
 	return declared !== undefined && declared.ranges.length > 0 && declaration?.fields?.has(key) === true ? declared : undefined;
 }
 
 /** Returns the record an edge field's literal names: the record of the edge's one range whose id the literal states. Throws where
  *  the literal isn't an id, or the edge reaches several types, so the literal doesn't name its target's type. */
-export function namedByField(label: string, field: string, { ranges }: TEdgeDeclaration, literal: unknown): TRecordName {
+export function namedByField(label: string, field: string, { ranges }: Pick<TEdgeDeclaration, "ranges">, literal: unknown): TRecordName {
 	const [range, ...others] = ranges;
 	if (typeof literal === "string" && literal.trim() !== "" && range !== undefined && others.length === 0) return { label: range, id: literal };
 	throw new Error(namedByFieldRefusal(label, field, ranges, literal));

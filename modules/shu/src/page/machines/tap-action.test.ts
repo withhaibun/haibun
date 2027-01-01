@@ -20,6 +20,12 @@ describe("tap action machine", () => {
 		["leaves a non-Shift primed action active when Shift is released", at("close"), releaseShift, at("close")],
 		["clears a primed action and keeps the copy's result", at("copy", COPY_RESULT.empty), { type: TAP_ACTION_EVENT.CLEAR }, at(null, COPY_RESULT.empty)],
 		["states what a copy did", at(null), { type: TAP_ACTION_EVENT.COPIED, copied: COPY_RESULT.refused }, at(null, COPY_RESULT.refused)],
+		[
+			"states what the clipboard holds of a copy",
+			at(null),
+			{ type: TAP_ACTION_EVENT.COPIED, copied: COPY_RESULT.copied, of: "2 of 40 records" },
+			{ ...at(null, COPY_RESULT.copied), of: "2 of 40 records" },
+		],
 	] as const)("%s", (_name, state, event, next) => {
 		expect(tapActionTransition(state, event)).toEqual(next);
 	});
