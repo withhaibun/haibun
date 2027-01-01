@@ -10,6 +10,9 @@ const pageDelegation = (): PageDelegation => new PageDelegation(authorityScope()
 /** Signs a delegation the page gives from one it holds. */
 export const delegateFromPage = (to: TDelegationTo): Promise<Record<string, unknown>> => pageDelegation().delegate(to);
 
+/** When a delegation the page gives ends where it states no expiry, or undefined where the page can't give it. */
+export const delegationEndsFromPage = (to: Pick<TDelegationTo, "wanted" | "target">): string | undefined => pageDelegation().endsOf(to);
+
 /** Signs the delegation a delegate remedy states, whose parent the page's key controls, with the page's key. */
 export const signDelegationRemedy = (remedy: TDelegate): Promise<Record<string, unknown>> => pageDelegation().signRemedied(remedy);
 

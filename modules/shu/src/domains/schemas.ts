@@ -9,9 +9,6 @@ import { EarlOutcomeSchema } from "@haibun/core/lib/domains/earl.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { ContextQuerySchema } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
-import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
-import { CalledSchema } from "@haibun/core/lib/domains/called.js";
 import { CLIENT_CACHE_SECTION } from "./elements.js";
 import { aria } from "./aria.js";
 
@@ -153,38 +150,8 @@ export const BreadcrumbSchema = z.object({ queryLabel: z.string(), columns: z.ar
 /** The permissions view's open sections. */
 export const PermissionsSchema = z.object({ opened: z.array(z.enum(HOLDINGS_IN_ORDER)).describe("The categories of what the page holds that a reader opened") });
 
-/** The changes a reader makes to what a turn's page allows its later turns. */
-export const PERMISSION_CHANGE = { allow: "allow", deny: "deny", withdraw: "withdraw" } as const;
-
-/** A reader's decision on a turn's authority, as it was made: the turn it was made on, the actions and the step the turn requested. */
-export const PermissionDecisionSchema = z.object({
-	turn: z.string(),
-	change: z.enum(PERMISSION_CHANGE),
-	actions: z.array(ActionSchema).min(1),
-	request: z.object({ step: StepMethodSchema, reason: z.string() }).optional(),
-	decidedAtTime: z.iso.datetime(),
-});
-export type TPermissionDecision = z.infer<typeof PermissionDecisionSchema>;
-
-/** A signed delegation the page sent with a turn: the id of its `Capability` record, the turn's key it delegates to, what it states,
- *  when it expires, and the conversation it is over, where it isn't over the instance. */
-export const TurnDelegationSchema = z.object({
-	turn: z.string(),
-	capability: z.string(),
-	controller: z.string(),
-	actions: z.array(ActionSchema),
-	expires: z.iso.datetime(),
-	sentAtTime: z.iso.datetime(),
-	conversation: z.string().optional(),
-});
-export type TTurnDelegation = z.infer<typeof TurnDelegationSchema>;
-
-/** A decision with the evidence of it: the delegations that state its actions, and for each the turns that carried it and the agents
- *  that acted in them. For an allow, those sent after it. For a withdrawal, those sent before it that hadn't expired. */
-export const DecisionEvidenceSchema = PermissionDecisionSchema.extend({
-	delegations: z.array(z.object({ capability: z.string(), signedAtTime: z.iso.datetime(), expires: z.iso.datetime(), agents: z.array(CalledSchema.shape.performer) })),
-});
-export type TDecisionEvidence = z.infer<typeof DecisionEvidenceSchema>;
+/** What a reader decides of a step an agent asked for or was refused. A grant is withdrawn in its own record's column. */
+export const PERMISSION_CHANGE = { allow: "allow", deny: "deny" } as const;
 
 /** The part of a response a reader has open: the context it sent, the calls it made, its authority, or none. One is open at a time. */
 export const ChatMessageViewSchema = z.object({ openPart: z.enum(["context", "calls", "authority", ""]) });

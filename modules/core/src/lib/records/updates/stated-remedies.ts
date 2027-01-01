@@ -2,6 +2,7 @@
 import * as z from "zod";
 import { CallAgainSchema, InstructSchema, RemedySchema } from "../../transport/domains/rpc-wire.js";
 import { INVALIDATION_DOMAINS } from "../domains/invalidation.js";
+import { UnnamedStepSchema } from "./refused-step.js";
 import type { TRecordUpdate, TStoredDeclaration } from "../domains/record-updates.js";
 
 const [first, ...rest] = RemedySchema.options;
@@ -15,7 +16,7 @@ export const statedRemediesUpdate = (
 	declared: (schema: z.ZodObject) => z.ZodType = (schema) => schema,
 ): TRecordUpdate => ({
 	outcome: "A queued record's remedy can call a failed step again, or state what a person does where no call does it",
-	from: { topology, schema: declared(queued.safeExtend({ remedy: EarlierRemedySchema.optional() })) },
+	from: { topology, schema: declared(queued.safeExtend({ refused: UnnamedStepSchema.optional(), remedy: EarlierRemedySchema.optional() })) },
 	next: (record) => record,
 });
 

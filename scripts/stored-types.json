@@ -915,6 +915,10 @@
 							"action": {
 								"type": "string",
 								"minLength": 1
+							},
+							"step": {
+								"type": "string",
+								"minLength": 1
 							}
 						},
 						"required": [
@@ -3517,6 +3521,10 @@
 								"const": "lacks-action"
 							},
 							"action": {
+								"type": "string",
+								"minLength": 1
+							},
+							"step": {
 								"type": "string",
 								"minLength": 1
 							}

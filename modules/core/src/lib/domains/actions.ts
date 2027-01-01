@@ -886,16 +886,17 @@ export function attenuationOf(delegation: TDelegation): TAttenuation {
  * action in `to.wanted` at the target at the time `to.now`. The new delegation lists the parent's action that allows each requested action,
  * since zcap-LD narrows a delegation by the exact actions its parent lists, and states an `ActionCaveat` of the requested actions where
  * one of them isn't itself an action it lists, so it holds the requested actions and nothing else its parent lists. The new delegation
- * ends at `to.expires`, or at the parent's expiry where that is earlier. Where every held delegation lacks one of the actions, returns
+ * ends at `to.expires`, or at the parent's expiry where that is earlier or `to` states none. Where every held delegation lacks one of the actions, returns
  * the refusal of the first requested action that no held delegation allows, or else of the first one the first held delegation lacks.
  */
-export function narrowing(held: TDelegation[], to: { wanted: string[]; expires: string; target: string; now: number }): TNarrowing | TWidening {
+export function narrowing(held: TDelegation[], to: { wanted: string[]; expires?: string; target: string; now: number }): TNarrowing | TWidening {
 	const under = (parent: TDelegation) => to.wanted.map((action) => actionUnder(parent, action, to.target, to.now));
 	for (const parent of held) {
 		const listed = under(parent);
 		if (listed.some((action) => action === undefined)) continue;
 		const parentEnds = typeof parent.expires === "string" ? parent.expires : undefined;
-		const expires = parentEnds && Date.parse(parentEnds) < Date.parse(to.expires) ? parentEnds : to.expires;
+		const expires = parentEnds !== undefined && (to.expires === undefined || Date.parse(parentEnds) < Date.parse(to.expires)) ? parentEnds : to.expires;
+		if (expires === undefined) throw new Error(`a delegation from ${String(parent.id)}, which doesn't end, must state when it ends`);
 		const allowedAction = [...new Set(listed as string[])];
 		const actionCaveat = to.wanted.every((action) => allowedAction.includes(action))
 			? LISTED_ALONE

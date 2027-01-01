@@ -10,13 +10,13 @@ import { documentActions, isWidening, listedActions, narrowing, newProofNonce, t
 import { refusalError, CausedRefusal, type TDelegate, type TSign } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
 import { delegationIdOf, type TDelegated } from "@haibun/core/lib/records/derivations/delegation-id.js";
-import { HOLDER_KIND, holderCaveat, restatedCaveatsOf } from "@haibun/core/lib/domains/caveats.js";
+import { HOLDER_KIND, holderCaveat, restatedCaveatsOf, type TUseCaveat } from "@haibun/core/lib/domains/caveats.js";
 import { pageAuthority, pageAuthorityReady, pageSigner, type TAuthorityScope } from "../../pipelines/page-authority.js";
 import type { TSigningKey } from "../../ports.js";
 import type { TDelegationSigner } from "../ports.js";
 
-/** What a delegation names: the key that receives it, the requested actions, its expiry and the address of its target. */
-export type TDelegationTo = { controller: string; wanted: string[]; expires: string; target: string };
+/** What a delegation names: the key that receives it, the requested actions, the address of its target, its expiry, without which it ends with its parent, and what limits its use, where something does. */
+export type TDelegationTo = { controller: string; wanted: string[]; expires?: string; target: string; limits?: readonly TUseCaveat[] };
 
 /** The field of a delegation that names the key that controls it. */
 const CONTROLLER_FIELD = "controller";
@@ -46,9 +46,15 @@ export class PageDelegation {
 			parentCapability: String(parent.id),
 			invocationTarget: to.target,
 			expires,
-			...documentActions(narrowed, [...restatedCaveatsOf(parent), holderCaveat(HOLDER_KIND.agent)]),
+			...documentActions(narrowed, [...restatedCaveatsOf(parent), ...(to.limits ?? []), holderCaveat(HOLDER_KIND.agent)]),
 		};
 		return await this.signedBy(key, parent, delegation, narrowed.allowedAction);
+	}
+
+	/** When a delegation of `wanted` at `target` that states no expiry would end, or undefined where the page can't give it. */
+	endsOf({ wanted, target }: Pick<TDelegationTo, "wanted" | "target">): string | undefined {
+		const narrowed = narrowing(pageAuthority(this.scope)?.delegations ?? [], { wanted, target, now: Date.now() });
+		return isWidening(narrowed) ? undefined : narrowed.expires;
 	}
 
 	/** Signs the delegation a delegate remedy states as a child of its parent with the page's key, as zcap-LD has a capability's controller sign

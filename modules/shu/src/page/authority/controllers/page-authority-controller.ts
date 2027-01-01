@@ -54,9 +54,6 @@ export const forgetPageAuthority = (): void => Authority.forgetPageAuthority(aut
 /** Returns the headers that prove `request` as a call of what its step requires, or undefined where the page doesn't hold a delegation that allows the step's action. */
 export const signedHeaders = (request: TProvedRequest & { step: TRequirements }): Promise<Record<string, string> | undefined> => Authority.signedHeaders(authorityScope(), request);
 
-/** Returns what the page keeps beside its key under `name`, or undefined where it doesn't keep anything there. */
-export const readKept = (name: string): Promise<unknown> => pageKeyStore().read(name);
-
 /** Keeps `value` beside the page's key under `name`. */
 export const keep = (name: string, value: unknown): Promise<void> => pageKeyStore().keep(name, value);
 

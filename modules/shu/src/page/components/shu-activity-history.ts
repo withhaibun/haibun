@@ -29,9 +29,7 @@ import { arrivedStatement, AT_END_PX } from "../domains/scroll-follow.js";
 import { SignalController } from "../controllers/signal-controller.js";
 import { SubjectController } from "../controllers/subject-controller.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
-import { nextQuestion, conversationState, transcript, turnDecisions, readTurnDecisions, turnDelegations, readTurnDelegations } from "../ask/controllers/conversation-controller.js";
-import { reportToRun } from "../controllers/client-log-controller.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { nextQuestion, conversationState, transcript } from "../ask/controllers/conversation-controller.js";
 import { currentSubject } from "../derivations/current-subject.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 
@@ -68,8 +66,6 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 	/** The entries in the order they arrived, and the control after them. The scroller lays its children out from its end, so it holds this one alone. */
 	#entries = this.#entriesHeld();
 	#conversation = new SignalController(this, conversationState, () => this.syncTranscript());
-	#decisions = new SignalController(this, turnDecisions, () => this.syncTranscript());
-	#delegations = new SignalController(this, turnDelegations, () => this.syncTranscript());
 	/** The current message is the active record, and the branch shown ends at the turn to which the next question replies. */
 	#subject = new SubjectController(
 		this,
@@ -87,9 +83,6 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 
 	protected onConnected(): void {
 		if (this.#entries.parentNode !== this) this.appendChild(this.#entries);
-		Promise.all([readTurnDecisions(), readTurnDelegations()]).catch((err: unknown) =>
-			reportToRun("error", SHU_TAG.ACTIVITY_HISTORY, `the decisions on turns' authority and their delegations were not read: ${errorDetail(err)}`),
-		);
 		// The end is at zero, and each place above it is less than zero.
 		this.autoListen(this, "scroll", () => this.#follow.setAtBottom(-this.scrollTop <= AT_END_PX), { passive: true });
 		this.autoListen(this, "click", (e) => {
@@ -187,7 +180,7 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 	/** Place the transcript's messages: remove the ones it no longer holds, update the ones that changed, and append new
 	 *  ones. What arrived after the reader's place is read again. */
 	private syncTranscript(): void {
-		const entries = transcript(this.#conversation.state, nextQuestion(this.#subject.state).repliesTo?.turn, appAccessLevel(), this.#decisions.state, this.#delegations.state);
+		const entries = transcript(this.#conversation.state, nextQuestion(this.#subject.state).repliesTo?.turn, appAccessLevel());
 		const keys = new Set(entries.map(({ message }) => message.id));
 		for (const [key, held] of this.#messages) {
 			if (keys.has(key)) continue;

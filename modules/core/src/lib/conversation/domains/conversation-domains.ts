@@ -7,7 +7,7 @@ import { listOf } from "../../domains/lists.js";
 import { IndividualAddressSchema } from "../../domains/references.js";
 import type { TDomainDefinition } from "../../domains/resources.js";
 import { CONVERSATION_DOMAIN } from "./conversation-names.js";
-import { SessionListSchema, SessionReadSchema, TurnKeySchema } from "./conversation.js";
+import { StatedGrantsSchema, SessionListSchema, SessionReadSchema, TurnAgentSchema } from "./conversation.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { conversationRecordDefinition } from "./conversation-record.js";
 
@@ -37,7 +37,16 @@ export const conversationDomainDefinitions: TDomainDefinition[] = [
 		list: listOf(SessionListSchema, "sessions", { time: "generatedAtTime" }),
 		description: "The sessions of conversations a store holds",
 	}),
-	declareDomain({ selectors: [CONVERSATION_DOMAIN.TURN_KEY], schema: TurnKeySchema, description: "A key made for an asker's turns, and what a turn takes beyond its read" }),
+	declareDomain({
+		selectors: [CONVERSATION_DOMAIN.AGENT],
+		schema: TurnAgentSchema,
+		description: "An agent that a question may name, with the principal that a grant to it names, what a turn takes beyond its read, and the caller's grants to it",
+	}),
+	declareDomain({
+		selectors: [CONVERSATION_DOMAIN.GRANTS],
+		schema: StatedGrantsSchema,
+		description: "A delegation that the asker signed to an agent for what they allow it, or a list of them",
+	}),
 	questionFileDomainDefinition,
 	conversationRecordDefinition,
 ];

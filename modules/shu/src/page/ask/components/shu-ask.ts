@@ -14,20 +14,20 @@ import { namesItsConversations, targetTypes } from "../derivations/ask-steps.js"
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { ActionSchema, CAPABILITY_LABEL } from "@haibun/core/lib/domains/actions.js";
 import { CONVERSATION_LABEL } from "@haibun/core/lib/domains/record-labels.js";
-import { HOST_IS_SENT, PHRASE, TURN_READS } from "../../../domains/guide.js";
+import { HOST_IS_SENT, PHRASE, TURN_READS, WHILE_IT_RESPONDS_HERE } from "../../../domains/guide.js";
 import { phraseTpl, saidTpl } from "../../components/phrase.js";
 import { assumingLink, otherOutcome } from "../../derivations/assume-otherwise.js";
 import { writeAssumedOtherwise } from "../../controllers/assume-otherwise-controller.js";
 import { followLink } from "../../controllers/read-controller.js";
 import { CONVERSATION_DOMAIN } from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { TurnEnvelopeSchema, type TTurnEnvelope } from "@haibun/core/lib/conversation/domains/conversation.js";
 import type { ShuActivityHistory } from "../../components/shu-activity-history.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import * as z from "zod";
-import type { TRefusedCall, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
+import type { TRefusedCall, TStepAllowed, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
 import { nothing, html, css, unsafeCSS, type TemplateResult } from "lit";
 import { PERMISSION_CHANGE } from "../../../domains/schemas.js";
-import { signerTpl, type TPermissionChange } from "../../components/shu-permission-change.js";
+import { grantRef, signerTpl, type TPermissionChange } from "../../components/shu-permission-change.js";
 import { customElementsHtml, safeHTML } from "../../derivations/safe-html.js";
 import { ariaFlag, SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, iconToggle, shuBaseStyles, SHU_METADATA_CSS } from "../../components/styles.js";
@@ -42,7 +42,7 @@ import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
 import { pageRefusal, refusalOf } from "../../derivations/refusal.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps } from "../../controllers/registry-controller.js";
-import { instantNow } from "../../controllers/clock-controller.js";
+import { instantSaid } from "../../controllers/clock-controller.js";
 import { OfferedSteps } from "../../controllers/pane-access-controller.js";
 import { CREATES_A_RECORD } from "../../domains/entity.js";
 import { stepControl } from "../../components/step-control.js";
@@ -63,18 +63,15 @@ import {
 	startTurn,
 	takenFrom,
 	withoutRecord,
-	allowForTurns,
-	readTurnAllowance,
-	turnAllowance,
-	withdrawFromTurns,
-	keepDecision,
-	readTurnDecisions,
-	turnDecisions,
+	agentGrantsInForce,
+	agentsRead,
+	allowAgent,
 	conversationTarget,
 	givenNow,
-	readTurnDelegations,
+	grantAllowing,
+	readAgent,
+	scopesFor,
 	targetHost,
-	turnDelegations,
 } from "../controllers/conversation-controller.js";
 import { CARRIES_NOTHING, type TAddedFile, type TQuestionCarries } from "../domains/question-draft.js";
 import {
@@ -97,6 +94,7 @@ import {
 } from "../controllers/conversation-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
 import {
+	ALLOWED_BY_SAID,
 	ALLOWED_SINCE_REFUSAL,
 	ASK_AGAIN_LABEL,
 	ASK_AGAIN_TITLE,
@@ -107,6 +105,7 @@ import {
 	runRefusedLabel,
 	SHU_ATTR,
 	SHU_TAG,
+	SEE_GRANT_SAID,
 } from "../../../domains/elements.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -115,7 +114,7 @@ import { reportToRun } from "../../controllers/client-log-controller.js";
 import { embeddedPageView } from "../../controllers/page-cell-controller.js";
 import { embeddedViewLd } from "../../derivations/embedding.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { formatCount, formatInstant, readerZone } from "../../derivations/time-format.js";
+import { formatCount, readerZone } from "../../derivations/time-format.js";
 import { lastCounted, tokensOf, type TRequestCalled } from "../derivations/turn-calls.js";
 import { sessionLabel } from "../derivations/session-label.js";
 import { providerOf, type TTargetHost } from "../derivations/target-provider.js";
@@ -125,6 +124,8 @@ import { LinkCompletionController } from "../../controllers/link-completion-cont
 import { linkVocabulary, searchLinkTargets } from "../../controllers/read-controller.js";
 import { joined } from "../../components/joined.js";
 import { AUTHORITY_LABEL } from "./shu-chat-message.js";
+import { recordAtAddress } from "../../controllers/record-address-controller.js";
+import type { TStatedGrant } from "@haibun/core/lib/domains/stated-grant.js";
 import { emptyState, waitingTpl } from "../../components/empty-state.js";
 import { linkCompletionTemplate } from "../../components/link-completion.js";
 import "../../components/shu-field.js";
@@ -184,6 +185,9 @@ const ChatSchema = z.object({
 	showControls: z.boolean(),
 	showAgent: z.boolean(),
 });
+
+/** What the agent's settings state of an agent the reader allows nothing yet. */
+export const NOTHING_ALLOWED_YET = "This agent is allowed nothing yet, and your first question in a conversation permits it what the line beside Send states.";
 
 /** What an empty transcript states, and the label of its control that shows the earlier conversations. */
 export const NO_QUESTION_YET = "This conversation doesn't hold a question yet.";
@@ -309,6 +313,25 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			if (!outcome.ok) reportToRun("error", "shu-ask", `the host of the model was not read: ${outcome.refusal.error}`);
 		},
 	);
+	/** The agent the next question goes to, with what the reader allows it, which each render reads from `agentsRead`. It is read again as the reader chooses another and as any page records or withdraws a grant. */
+	readonly #agentRead = new LoadController<void>(
+		this,
+		() =>
+			readOutcome(async () => {
+				const target = conversationTarget.get();
+				// The steps that read an agent are found among the steps the page reads first.
+				await getAvailableSteps();
+				if (target !== null) await readAgent(target.id);
+			}),
+		(outcome) => {
+			if (!outcome.ok) reportToRun("error", "shu-ask", `the agent and what it is allowed were not read: ${outcome.refusal.error}`);
+		},
+	);
+	readonly #grantChanges = new TypeChangesController(
+		this,
+		() => new Set([CAPABILITY_LABEL]),
+		() => this.#agentRead.reread(),
+	);
 	/** The sessions actuality lists, as data: what each is called is derived where it renders, so what a session gained goes as soon as this
 	 *  page reads it. A failed read leaves the selector as it was, under why it failed: which sessions exist is beside the conversation,
 	 *  which continues whether or not the list came back. */
@@ -362,6 +385,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	protected override onConnected(): void {
 		void this.#catalog.run();
 		void this.#host.run();
+		void this.#agentRead.run();
 		void this.#sessions.run();
 		// What each question may use is stated to the views that preview one.
 		contextLimit.set(this.state.contextLimit ?? null);
@@ -370,15 +394,13 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		this.autoTeardown(followReportedTurns(() => this.#sessions.reread()));
 		// What this page has read of a session sets what the list shows each gained, so opening one states the list again.
 		this.watchSignal(sessionsRead);
-		this.watchSignal(turnAllowance);
-		this.watchSignal(turnDecisions);
-		this.watchSignal(turnDelegations);
-		this.watchSignal(conversationTarget, () => void this.#host.refresh());
-		readTurnDelegations().catch((err: unknown) => reportToRun("error", "shu-ask", `the delegations of this page's turns were not read: ${errorDetail(err)}`));
-		readTurnDecisions().catch((err: unknown) => reportToRun("error", "shu-ask", `the decisions on this page's turns were not read: ${errorDetail(err)}`));
+		this.watchSignal(agentsRead);
+		this.watchSignal(conversationTarget, () => {
+			void this.#host.refresh();
+			void this.#agentRead.refresh();
+		});
 		this.watchSignal(askCarries);
 		this.watchSignal(embeddedPageView);
-		readTurnAllowance().catch((err: unknown) => reportToRun("error", "shu-ask", `what this page allows its turns was not read: ${errorDetail(err)}`));
 	}
 
 	/** What the instance listed of its sessions. */
@@ -473,7 +495,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	});
 
 	// U-DECISION: up front the ask keeps the draft, Send or Stop, the attach icon, the context line its extensions render, a refused
-	// call's one line and a fork's one line; the session and the turns' authority are question settings, and the model and its limits are
+	// call's one line and a fork's one line; the session is a question setting, and the model, what the reader allows it and its limits are
 	// the agent's, which the agent's symbol opens in the input line and on each response.
 	render(): TemplateResult {
 		const conversation = this.#conversation.state;
@@ -504,18 +526,17 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		`;
 	}
 
-	/** What sending the question gives its turn, for how long, and the host that is sent what the turn reads, stated before the question is sent. */
+	/** What sending the question permits the agent in this conversation, and the host that is sent what the agent reads, stated before the question is sent. */
 	private givenTemplate(): TemplateResult | typeof nothing {
 		const host = this.#host.page;
-		if (host === undefined) return nothing;
-		const { turn } = this.#listed;
-		const given = turn === undefined ? undefined : givenNow({ readLevel: appAccessLevel(), receives: host.receives }, turn.actions);
+		const target = conversationTarget.get();
+		if (host === undefined || target === null) return nothing;
+		const given = givenNow(target.id, { readLevel: appAccessLevel(), receives: host.receives });
 		const sent = html`${recordRef(host.record, host.said)} ${HOST_IS_SENT}.`;
-		if (turn === undefined || given === undefined) return html`<p class="turn-given" data-concern=${SHU_CONCERNS["turn-given"]}>${sent}</p>`;
+		if (given === undefined) return html`<p class="turn-given" data-concern=${SHU_CONCERNS["turn-given"]}>${sent}</p>`;
 		const uses = given.uses.map((action) => actionRef(ActionSchema.parse(action)));
 		const reads = [saidTpl(TURN_READS[given.reads]), ...(given.conversation ? [phraseTpl("turnConversation")] : [])];
-		const minutes = formatCount(Math.ceil(turn.lifetimeMs / 60_000), readerZone().locale);
-		return html`<p class="turn-given" data-concern=${SHU_CONCERNS["turn-given"]}>${phraseTpl("turnPermission")} to use ${joined(uses)} and to read ${joined(reads, " and ")}, for at most ${minutes} minutes. ${sent}</p>`;
+		return html`<p class="turn-given" data-concern=${SHU_CONCERNS["turn-given"]}>${phraseTpl("agentPermission")} to use ${joined(uses)} and to read ${joined(reads, " and ")}, ${WHILE_IT_RESPONDS_HERE}. ${sent}</p>`;
 	}
 
 	/** The host `target` is sent its questions by, undefined where the page hasn't chosen a target. */
@@ -623,41 +644,48 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	// U-DECISION: a refused call stays up front as one line naming its step and the action it lacked, with its arguments, Run, Allow
 	// and the control that shows this key behind its disclosure; the key is linked as its record (`signerTpl`).
-	/** Each step the last turn requested, and each call it was refused, as one line, with the control that changes what later turns are allowed.
-	 *  A request the reader answered isn't listed again, since the response states the decision. */
+	/** Each step the last turn requested, and each call it was refused, as one line, with the grant that allows it or the control that allows it. */
 	private refusedCallsTemplate(asked: TAskedTurn | null): TemplateResult | typeof nothing {
-		if (asked === null) return nothing;
-		const decisions = turnDecisions.get().filter((decision) => decision.turn === asked.askId);
-		const allowed = turnAllowance.get();
-		const requested = asked.requested.filter(
-			(request) =>
-				!(decisions.some((decision) => decision.request?.step === request.step) && (request.denied === true || request.actions.every((action) => allowed.includes(action)))),
-		);
-		if (asked.refused.length === 0 && requested.length === 0) return nothing;
-		const ended = !inFlight(asked.status);
+		if (asked === null || (asked.refused.length === 0 && asked.requested.length === 0)) return nothing;
 		return html`<ul class="turn-authority">
-			${requested.map(
+			${asked.requested.map(
 				(request) => html`<li data-concern=${SHU_CONCERNS["turn-request"]}>
-				<p>The turn requested ${stepRef(request.step)}, which requires ${joined(request.actions.map((action) => actionRef(action)))}, because ${request.reason}.</p>
-				<shu-permission-change .label=${allowOrDenyLabel(request.step)} .concern=${pageConcern("turn-review")} .actions=${request.actions} .allowance=${turnAllowance.get()} .delegated=${asked.delegated} .ended=${ended} .deniable=${true} .denied=${request.denied === true}
-					@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, asked.askId, request)}></shu-permission-change>
+				<p>${request.agent === undefined ? "The turn" : recordRef(request.agent)} requested ${stepRef(request.step)}, which requires ${joined(request.actions.map((action) => actionRef(action)))}, because ${request.reason}.</p>
+				${this.permissionTemplate(asked, request, { label: allowOrDenyLabel(request.step), request })}
 			</li>`,
 			)}
-			${asked.refused.map((call) => {
-				const { step, action, args } = call;
-				const key = asked.askId === null ? undefined : runKey(asked.askId, call);
-				const ran = key === undefined ? undefined : this.#ran.get(key);
-				const runs = ended && key !== undefined && mayRun(ran) ? this.#offered.named(step) : undefined;
-				const run = html`<p>${Object.keys(args).length === 0 ? "No inputs." : html`Inputs: <code>${JSON.stringify(args)}</code>`}</p>
-					${runs === undefined || key === undefined ? nothing : html`<p>Run it yourself now, and its result goes with your next question.</p><button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run ${step} once</button>`}
-					${this.ranTemplate(ran)}`;
-				return html`<li>
-					<p>${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.${allowed.includes(action) ? html` ${ALLOWED_SINCE_REFUSAL} ${this.askAgainTemplate(asked)}` : nothing}</p>
-					<shu-permission-change .label=${runOrAllowLabel(step, action, allowed.includes(action))} .concern=${pageConcern("turn-review")} .actions=${[action]} .allowance=${allowed} .listed=${decisions.some((decision) => decision.actions.includes(action))} .ended=${ended} .lead=${run}
-						@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, asked.askId)}></shu-permission-change>
-				</li>`;
-			})}
+			${asked.refused.map((call) => this.refusedCallTemplate(asked, call))}
 		</ul>`;
+	}
+
+	/** One call the turn was refused, with the control that runs it with the page's key. */
+	private refusedCallTemplate(asked: TAskedTurn, call: TRefusedCall): TemplateResult {
+		const { step, action, args, requires } = call;
+		const key = asked.askId === null ? undefined : runKey(asked.askId, call);
+		const ran = key === undefined ? undefined : this.#ran.get(key);
+		const runs = !inFlight(asked.status) && key !== undefined && mayRun(ran) ? this.#offered.named(step) : undefined;
+		const lead = html`<p>${Object.keys(args).length === 0 ? "No inputs." : html`Inputs: <code>${JSON.stringify(args)}</code>`}</p>
+			${runs === undefined || key === undefined ? nothing : html`<p>Run it yourself now, and its result goes with your next question.</p><button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run ${step} once</button>`}
+			${this.ranTemplate(ran)}`;
+		const beneath = requires.step === step ? nothing : html` It calls ${stepRef(requires.step)}, which requires it.`;
+		return html`<li>
+			<p>${stepRef(step)} was refused because no permission of ${requires.agent === undefined ? "this agent" : recordRef(requires.agent)} allows ${actionRef(action)}.${beneath}</p>
+			${this.permissionTemplate(asked, requires, { label: runOrAllowLabel(step, grantAllowing(asked, requires) !== undefined), lead })}
+		</li>`;
+	}
+
+	/** The grant that allows the agent of the turn `asked` the step `allowed`, with the control that sends the question again, and the control that allows the step where none does. */
+	private permissionTemplate(asked: TAskedTurn, allowed: TStepAllowed, of: { label: string; lead?: TemplateResult; request?: TStepRequest & { denied?: true } }): TemplateResult {
+		const grant = grantAllowing(asked, allowed);
+		const ended = !inFlight(asked.status);
+		return html`${
+			grant === undefined
+				? nothing
+				: html`<p data-concern=${SHU_CONCERNS["turn-allowed"]}>${grantRef(grant, ALLOWED_BY_SAID)} ${this.grantScopeTemplate(grant)}.${ended ? html` ${ALLOWED_SINCE_REFUSAL} ${this.askAgainTemplate(asked)}` : nothing}</p>`
+		}
+			<shu-permission-change .label=${of.label} .concern=${pageConcern("turn-review")} .step=${allowed.step} .actions=${allowed.actions} .scopes=${scopesFor(asked, allowed)} .grant=${grant}
+				.lead=${of.lead ?? nothing} .deniable=${of.request !== undefined} .denied=${of.request?.denied === true}
+				@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, asked, allowed, of.request)}></shu-permission-change>`;
 	}
 
 	/** The control that sends the question of the ended turn `asked` again, to the model the next question goes to, where the session holds the turn. */
@@ -682,62 +710,47 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		return html`<p>You ran it, and it was refused:</p>${refusalTpl(ran.refusal, { target: SHU_CONCERNS["turn-run-refusal"] })}`;
 	}
 
-	/**
-	 * What the next turns may do, in the question settings under Authority: what the reader allowed, each with the control that withdraws it. Each turn's
-	 * message states what that turn was delegated and refused.
-	 */
+	/** What the reader allows the agent that questions go to, in its settings under Authority: each grant in force, linked to the record that withdraws it. Each turn's message states the grants its calls ran under. */
 	private authorityTemplate(): TemplateResult {
-		const allowed = turnAllowance.get();
+		const target = conversationTarget.get();
+		const grants = target === null ? [] : agentGrantsInForce(target.id);
 		return html`<shu-field label=${AUTHORITY_LABEL}>
 			<div class="authority">
 				${
-					allowed.length > 0
-						? html`<p>These turns are also allowed:</p>
-							<ul>
-								${allowed.map(
-									(action) => html`<li>${actionRef(action)}
-										<shu-permission-change .label=${"What it allows"} .actions=${[action]} .allowance=${allowed} .listed=${true}
-											@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, this.#conversation.state.turns.at(-1)?.askId ?? null)}></shu-permission-change></li>`,
-								)}
-							</ul>`
-						: html`<p>These turns can use the actions that ${signerTpl()} delegates to them.</p>`
+					target === null || grants.length === 0
+						? html`<p>${NOTHING_ALLOWED_YET} Signed by ${signerTpl()}.</p>`
+						: html`<p>${recordRef(target)} may use, signed by ${signerTpl()}:</p>
+							<ul>${grants.map((grant) => html`<li data-concern=${SHU_CONCERNS["agent-grant"]}>${this.grantTemplate(grant)}</li>`)}</ul>`
 				}
-				${this.conversationDelegationsTemplate()}
 			</div>
 		</shu-field>`;
 	}
 
-	/** Each delegation that lets the turns of a conversation read it and hasn't expired, by the conversation's name. Its record states its terms, and offers the step that revokes it. */
-	private conversationDelegationsTemplate(): TemplateResult | typeof nothing {
-		const now = instantNow();
-		const given = new Map(
-			turnDelegations
-				.get()
-				.flatMap(({ conversation, capability, expires }) => (conversation === undefined || expires <= now ? [] : [[capability, { conversation, expires }] as const])),
-		);
-		if (given.size === 0) return nothing;
-		const nameOf = (id: string): string => this.#listed.sessions.find(({ session }) => session === id)?.label ?? id;
-		return html`<p>${phraseTpl("delegation", "Delegations")} that let a conversation's turns read it:</p>
-			<ul>
-				${[...given].map(
-					([id, { conversation, expires }]) =>
-						html`<li data-concern=${SHU_CONCERNS["conversation-delegation"]}>${recordRef({ persistedAs: CAPABILITY_LABEL, id }, nameOf(conversation))}, until ${formatInstant(expires, new Date(now), readerZone())}</li>`,
-				)}
-			</ul>`;
+	/** One grant: what it allows, where, until when, and the record that withdraws it. */
+	private grantTemplate(grant: TStatedGrant): TemplateResult {
+		const over = recordAtAddress(grant.target);
+		const actions = joined(grant.actions.map((action) => actionRef(action)));
+		const allows = grant.steps === undefined ? actions : html`${joined(grant.steps.map((step) => stepRef(StepMethodSchema.parse(step))))} with ${actions}`;
+		return html`${allows}${over === undefined ? nothing : html` over ${this.namedTemplate(over)}`} ${this.grantScopeTemplate(grant)}, ${grantRef(grant, SEE_GRANT_SAID)}`;
 	}
 
-	/** Apply a change of what later turns are allowed, and keep the decision on `turn`, whose response states it with its evidence.
-	 *  Allowing doesn't run the refused turn again; the reader runs its call, or asks again. */
-	private onPermissionChange(change: TPermissionChange, turn: string | null, request?: TStepRequest): void {
+	/** Where a grant is used and until when. */
+	private grantScopeTemplate({ partOf = [], expires }: TStatedGrant): TemplateResult {
+		const wholes = partOf.flatMap((address) => recordAtAddress(address) ?? []);
+		const where = wholes.length === 0 ? "in any conversation" : html`in ${joined(wholes.map((whole) => this.namedTemplate(whole)))}`;
+		return html`${where}, until <time datetime=${expires}>${instantSaid(expires)}</time>`;
+	}
+
+	/** A record as its link, a conversation by the name its instance lists it under. */
+	private namedTemplate(record: TIndividualAddress): TemplateResult {
+		return recordRef(record, record.persistedAs === CONVERSATION_LABEL ? this.#listed.sessions.find(({ session }) => session === record.id)?.label : undefined);
+	}
+
+	/** Allows the agent the step, or denies what it requested. Allowing doesn't run the refused turn again; the reader runs its call, or asks again. */
+	private onPermissionChange(change: TPermissionChange, asked: TAskedTurn, allowed: TStepAllowed, request?: TStepRequest): void {
 		void this.showingRefusal(async () => {
-			if (change.change === PERMISSION_CHANGE.deny) {
-				if (request === undefined) return;
-				dispatchConversationEvent({ type: "deny-request", request });
-			} else await (change.change === PERMISSION_CHANGE.allow ? allowForTurns : withdrawFromTurns)(change.action);
-			if (turn === null) return;
-			const actions = change.change === PERMISSION_CHANGE.deny ? (request?.actions ?? []) : [change.action];
-			const stated = request === undefined ? {} : { request: { step: request.step, reason: request.reason } };
-			await keepDecision({ turn, change: change.change, actions, ...stated, decidedAtTime: instantNow() });
+			if (change.change === PERMISSION_CHANGE.allow) await allowAgent(asked, allowed, change.scope);
+			else if (request !== undefined) dispatchConversationEvent({ type: "deny-request", request });
 		});
 	}
 
@@ -807,18 +820,17 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		}
 	}
 
-	/** What the reader states about the conversation: the session the questions join, and what its turns may do. */
+	/** What the reader states about the conversation: the session the questions join. */
 	private settingsTemplate(conversation: TConversationState): TemplateResult {
 		return html`
 			${loadRefusalTpl(this.#sessions)}
 			<shu-field label=${SESSION_LABEL}>
 				<shu-combobox class="session-select" concern=${SHU_CONCERNS["session-select"]} label=${SESSION_LABEL} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
 			</shu-field>
-			${this.authorityTemplate()}
 		`;
 	}
 
-	/** The agent: which model questions go to, what the shown agent can do and how much of its window its last request took, and the limits
+	/** The agent: which model questions go to, what the shown agent can do and how much of its window its last request took, what the reader allows it, and the limits
 	 *  the reader sets for the next questions. */
 	private agentTemplate(conversation: TConversationState): TemplateResult {
 		return html`
@@ -832,6 +844,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			}
 			${this.providersWithoutTemplate()}
 			${this.shownAgentTemplate(conversation)}
+			${this.authorityTemplate()}
 			<shu-field phrase="contextLimit">
 				<input class="context-limit" type="number" min=${CONTEXT_LIMIT_MIN} step="1" placeholder="the model's window" .value=${this.state.contextLimit === undefined ? "" : String(this.state.contextLimit)} data-concern=${SHU_CONCERNS["context-limit"]} @change=${this.onContextLimitChange}>
 			</shu-field>

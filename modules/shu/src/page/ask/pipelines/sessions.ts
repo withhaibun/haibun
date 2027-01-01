@@ -20,8 +20,8 @@ import type { TConversationScope } from "../ports.js";
 import { EVENT_KIND, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 
-/** The sessions a conversation lists, and what its instance gives a turn, where its turns act under a key. */
-export type TListedSessions = Pick<TSessionList, "sessions" | "turn">;
+/** The sessions a conversation lists. */
+export type TListedSessions = Pick<TSessionList, "sessions">;
 
 /** The sessions of the page's conversation, over what the page reads and writes of it. */
 export class ConversationSessions {

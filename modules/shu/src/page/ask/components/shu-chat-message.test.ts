@@ -17,14 +17,14 @@ import { SCOPE } from "../../domains/current-subject.js";
 import { paneHref } from "../../derivations/pane-kinds.js";
 import { stubViews } from "../../../test/pane-strip.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
-import { AUTHORITY_LABEL, ChatMessageSchema, ShuChatMessage } from "./shu-chat-message.js";
+import { AUTHORITY_LABEL, ChatMessageSchema, grantUsedSaid, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
 import { SHU_TAG, SHU_VIEW_TITLE } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
 import { LinkRelations, NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, CAPABILITY_LABEL } from "@haibun/core/lib/domains/actions.js";
 import { expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
+import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { markdownRef } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { followPaneRequests } from "../../../test/pane-requests.js";
 import { liveCallsIn, pagePreferences, shownLinks } from "../../root.js";
@@ -42,15 +42,21 @@ const MODEL = { persistedAs: "Kihan", id: "openai:a-model" };
 const READER_KEY = { persistedAs: PRINCIPAL_LABEL, id: "did:key:z6MkReader" };
 const BUNDLE = { patterns: [anIndividual("Email", "a@test.com"), aType("Email")], accessLevel: Access.confidential };
 
+/** A call of a turn that ran under `grant`. */
+const callUnder = (grant: TIndividualAddress | undefined, id = "tcall-1") => ({
+	name: GET_INDIVIDUAL,
+	ok: true,
+	record: { persistedAs: "ToolCall", id },
+	performer: MODEL,
+	...(grant === undefined ? {} : { grant }),
+});
+
 /** A message's fields that a case doesn't vary: a settled message without text, context or calls, that carries an empty bundle. */
 const SETTLED = {
 	text: "",
 	context: [],
 	calls: [],
-	delegated: [],
-	turnKeys: [],
 	refused: [],
-	decisions: [],
 	spinnerStatus: "",
 	spinnerVisible: false,
 	spinnerSpinning: false,
@@ -141,42 +147,38 @@ describe("the order a chat message reads in", () => {
 		expect(called?.compareDocumentPosition(answer as Node) ?? 0, "they precede the response").toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	});
 
-	it("states what the turn was delegated and refused, each action and step a link, and nothing where it was neither", async () => {
-		const [held, lacked] = [ActionSchema.parse(`Read:${Access.confidential}`), ActionSchema.parse("Example:act")];
-		const el = await rendered({ id: "m1", role: "llm", text: "an answer", delegated: [held], refused: [{ step: GET_INDIVIDUAL, action: lacked }] });
+	it("states each grant the turn's calls ran under once, with how many, and each call it was refused, each a link, and nothing where it has neither", async () => {
+		const lacked = ActionSchema.parse("Example:act");
+		const [first, second] = ["urn:grant:1", "urn:grant:2"].map((id) => ({ persistedAs: CAPABILITY_LABEL, id }));
+		const calls = [first, second, first, undefined].map((grant, at) => callUnder(grant, `call-${at}`));
+		const el = await rendered({ id: "m1", role: "llm", text: "an answer", calls, refused: [{ step: GET_INDIVIDUAL, action: lacked }] });
 		const authority = el.querySelector(targetSelector(SHU_TARGETS["turn-held"]));
-		expect(authority?.querySelector("summary")?.textContent).toBe(`${AUTHORITY_LABEL} (2) refused ${GET_INDIVIDUAL}`);
+		expect(authority?.querySelector("summary")?.textContent).toBe(`${AUTHORITY_LABEL} (3) refused ${GET_INDIVIDUAL}`);
 		expect([...(authority?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
-			{ action: held },
+			first,
+			second,
 			{ method: GET_INDIVIDUAL },
 			{ action: lacked },
+		]);
+		expect([...(authority?.querySelectorAll(targetSelector(SHU_TARGETS["turn-grant"])) ?? [])].map((line) => line.querySelector(SHU_TAG.REF)?.textContent)).toEqual([
+			grantUsedSaid(2),
+			grantUsedSaid(1),
 		]);
 		expect((await rendered({ id: "m2", role: "llm", text: "an answer" })).querySelector(targetSelector(SHU_TARGETS["turn-held"]))).toBeNull();
 	});
 
-	it("links each key the turn acted under to the graph of what was given it", async () => {
+	it("links each grant to the graph of who gave it", async () => {
 		onTestFinished(setupShuTest({ may: () => true }).teardown);
 		declareDelegations();
-		const [first, second] = ["did:key:zFirst", "did:key:zSecond"];
-		const el = await rendered({ id: "m1", role: "llm", text: "an answer", delegated: [readAction(Access.confidential)], turnKeys: [first, second] });
-		expect(authorityLinks(el, "turn")).toEqual(
-			[first, second].map((id) => ({ said: AUTHORITY_SAID.turn, shown: { scene: BUILT_IN_SCENE.authority, focus: { label: PRINCIPAL_LABEL, id } } })),
-		);
+		const el = await rendered({ id: "m1", role: "llm", text: "an answer", calls: [callUnder({ persistedAs: CAPABILITY_LABEL, id: "urn:grant:1" })] });
+		expect(authorityLinks(el, "turn")).toEqual([{ said: AUTHORITY_SAID.turn, shown: { scene: BUILT_IN_SCENE.authority, focus: { label: CAPABILITY_LABEL, id: "urn:grant:1" } } }]);
 	});
 
 	it.each(["chat-context", "chat-calls", "turn-held"] as const)(
 		"keeps a message's %s disclosure open after an update and remount without opening another message's",
 		async (disclosure) => {
-			const calls = [{ name: GET_INDIVIDUAL, ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: MODEL }];
-			const message = {
-				id: "disclosure-turn:say",
-				turn: "disclosure-turn",
-				role: "llm",
-				text: "First response",
-				context: ["A source"],
-				calls,
-				delegated: [`Read:${Access.confidential}`],
-			};
+			const calls = [callUnder({ persistedAs: CAPABILITY_LABEL, id: "urn:grant:1" })];
+			const message = { id: "disclosure-turn:say", turn: "disclosure-turn", role: "llm", text: "First response", context: ["A source"], calls };
 			const target = targetSelector(SHU_TARGETS[disclosure]);
 			const el = await rendered(message);
 			const shown = el.querySelector<HTMLDetailsElement>(target);

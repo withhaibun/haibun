@@ -25,7 +25,19 @@ import type { TWorld } from "../actuality/domains/world.js";
 import { CausedRefusal, PROVE_KEY, requestRemedy } from "../transport/domains/rpc-wire.js";
 import { AUTHORITY_CAPABILITIES, capabilityAllows } from "./actions.js";
 import type { TDelegatedBy, TPartyAction } from "./authority-types.js";
-import { attributedAgentOf, callInForce, inCall, isAnothersText, isOwnWork, isServedHere, runInCall, runReadingAsTheInstance, type TCallContext } from "./capability-context.js";
+import {
+	attributedAgentOf,
+	callInForce,
+	inCall,
+	isAnothersText,
+	isOwnStatement,
+	isOwnWork,
+	isServedHere,
+	qualifiedBy,
+	runInCall,
+	runReadingAsTheInstance,
+	type TCallContext,
+} from "./capability-context.js";
 import { signerFieldsOf } from "./domain-topology.js";
 import { persistedDomainOf } from "./domains.js";
 import { activeSitePrincipal } from "./host-id.js";
@@ -46,29 +58,43 @@ export type TPartyWorld = Pick<TWorld, "runtime" | "domains" | "shared">;
 /** The person whose key's delegation `call` rests on, where its chain rests on one. */
 const personOf = ({ restsOn }: TCallContext): string | undefined => (restsOn !== undefined && "person" in restsOn ? restsOn.person : undefined);
 
-/** Whether `call` is a statement of this instance's own feature. */
-// C-DECISION: a feature's author names the party in a statement. In a ticker, a hook or a route the DID comes from data that a caller may have written, so work outside a statement is this
-// instance's own identity alone, and takes another party from a record.
-const isStatement = (call: TCallContext | undefined): boolean => isOwnWork(call) && call?.step !== undefined && call.startedHolding === undefined;
-
 /** Whether `call` signs a request of another's text, not a model's, that this instance runs within a `signing as` that names `did`. */
 const isSignedAround = (call: TCallContext | undefined, { did, action }: TPartyAction): boolean =>
-	call?.outside !== true && call?.anothersText === true && attributedAgentOf(call) === undefined && call.signer === did && action === AUTHORITY_CAPABILITIES.signRequest;
+	call?.outside !== true &&
+	call?.anothersText === true &&
+	attributedAgentOf(call) === undefined &&
+	call.qualified?.signingAs === did &&
+	action === AUTHORITY_CAPABILITIES.signRequest;
 
-/** The keys that a party delegates to for `call` to act as it. A feature's statement acts as this instance's own identity, and this instance's other work names none. A call attributed to an agent acts under a delegation that names the agent alone, since the agent's
- *  text names the party. Any other acts under one to the key it proved, the person that key's delegation rests on, or the component whose delegation it is. */
-function delegatesOf({ runtime }: TPartyWorld, call: TCallContext | undefined): string[] {
-	if (isStatement(call)) return [activeSitePrincipal({ runtime })];
+/** The principal that a delegation to the agent of `call` names, or undefined where no verifier is registered, which then reads no delegation, or where the call isn't attributed to an agent. */
+async function agentPrincipalOf({ runtime }: Pick<TPartyWorld, "runtime">, call: TCallContext | undefined): Promise<string | undefined> {
 	const agent = attributedAgentOf(call);
-	if (agent !== undefined) return [agent];
+	return agent === undefined ? undefined : await getAuthority(runtime)?.agentPrincipal(agent);
+}
+
+/** The keys that a party delegates to for `call` to act as it. A feature's statement acts as this instance's own identity, and this instance's other work names none. A call attributed to an agent acts under a delegation that names the agent's principal alone, since the agent's
+ *  text names the party. Any other acts under one to the key it proved, the person that key's delegation rests on, or the component whose delegation it is. */
+async function delegatesOf({ runtime }: TPartyWorld, call: TCallContext | undefined): Promise<string[]> {
+	if (isOwnStatement(call)) return [activeSitePrincipal({ runtime })];
+	if (attributedAgentOf(call) !== undefined) return [await agentPrincipalOf({ runtime }, call)].filter((key) => key !== undefined);
 	return call === undefined ? [] : [...new Set([call.principal, personOf(call), call.restsOn?.controllers.at(-1)].filter((key) => key !== undefined))];
 }
 
-/** Returns who controls a party that the call in progress creates: the agent the call is attributed to, the person whose key's delegation it rests on, or the key it proved. Returns undefined where this
- *  instance creates the party, and controls it as it does its own. Throws for a caller from outside that proved no key, since nobody could act as the party then. */
-export function creatorInCall(): string | undefined {
+/** The refusal of a party that an agent creates where no verifier is registered. */
+export const agentWithoutPrincipalRefusal = (agent: string): string =>
+	`no verifier of delegations is registered, so the agent ${agent} has no principal to control the party that it creates. Load the stepper that verifies delegations`;
+
+/** Returns who controls a party that the call in progress creates: the principal of the agent the call is attributed to, the person whose key's delegation it rests on, or the key it proved. Returns undefined where this
+ *  instance creates the party, and controls it as it does its own. Throws for a caller from outside that proved no key, since nobody could act as the party then, and for an agent where no verifier is registered. */
+export async function creatorInCall(world: Pick<TPartyWorld, "runtime">): Promise<string | undefined> {
 	const call = inCall();
-	const creator = attributedAgentOf(call) ?? (call && (personOf(call) ?? call.principal));
+	const agent = attributedAgentOf(call);
+	if (agent !== undefined) {
+		const principal = await agentPrincipalOf(world, call);
+		if (principal === undefined) throw new Error(agentWithoutPrincipalRefusal(agent));
+		return principal;
+	}
+	const creator = call && (personOf(call) ?? call.principal);
 	if (creator === undefined && call?.outside === true)
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.unproven },
@@ -106,9 +132,9 @@ async function actsAs(world: TPartyWorld, call: TCallContext | undefined, { did,
 	// The call acts as itself where the text is its own. Another's text, a model's or a saved line's, acts as a party only under a delegation of the action.
 	if (!isAnothersText(call) && (call?.principal === did || (isOwnWork(call) && isInstance))) return true;
 	if (action !== undefined && call !== undefined && isDelegated(call) && holdsOver(world, call, did, action)) return true;
-	const stated = signedAround || isStatement(call);
+	const stated = signedAround || isOwnStatement(call);
 	if (action === undefined && !stated) return undefined;
-	const delegated = await getAuthority(runtime)?.delegatedBy({ did, action }, signedAround ? [activeSitePrincipal({ runtime })] : delegatesOf(world, call));
+	const delegated = await getAuthority(runtime)?.delegatedBy({ did, action }, signedAround ? [activeSitePrincipal({ runtime })] : await delegatesOf(world, call));
 	// Without a verifier no caller proves a key, so each party is the feature's own.
 	return delegated === true || (stated && (delegated === undefined || delegated.unrooted === true)) ? true : delegated;
 }
@@ -159,16 +185,17 @@ export async function actingParty(world: TPartyWorld, source: TPartySource): Pro
 	const { did, action } = source;
 	const held = await actsAs(world, call, source);
 	if (held === true) return did;
-	const [caller] = delegatesOf(world, call);
+	const [caller] = await delegatesOf(world, call);
 	// A caller from outside isn't told that the party has a controller, since the refusal would then say which parties exist.
-	const controlledBy = isStatement(call) ? held?.controlledBy : undefined;
+	const controlledBy = isOwnStatement(call) ? held?.controlledBy : undefined;
 	if (caller === undefined && call?.outside === true)
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.unproven },
 			PROVE_KEY,
 			`this call didn't prove a key, so nothing is signed as ${did}. Sign the call with the key of ${did}${action === undefined ? "" : `, or with one that ${did} delegated ${action} to`}`,
 		);
-	const who = caller ?? "this work, which isn't a statement of this instance acting as itself,";
+	const agent = attributedAgentOf(call);
+	const who = (agent !== undefined && !isOwnStatement(call) ? `the agent ${agent}` : caller) ?? "this work, which isn't a statement of this instance acting as itself,";
 	const by = held === undefined ? "" : ` with the step "${held.delegatingStep}"`;
 	const remedied =
 		action === undefined ? `Only ${did} itself signs this` : `${controlledBy ?? `Whoever controls ${did}`} can delegate ${action} over ${did} to ${caller ?? "a key"}${by}`;
@@ -191,5 +218,5 @@ export const stepAction = (): string | undefined => inCall()?.step?.action;
  *  doesn't add one, so it grants no authority the process doesn't hold. */
 export async function runSigningAs<T>(world: TPartyWorld, source: TPartySource, within: () => Promise<T>): Promise<T> {
 	const signer = await actingParty(world, source);
-	return await runInCall({ ...callInForce(), signer }, within);
+	return await runInCall(qualifiedBy(callInForce(), { signingAs: signer }), within);
 }

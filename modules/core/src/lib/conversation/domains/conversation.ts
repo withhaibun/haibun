@@ -9,7 +9,8 @@ import * as z from "zod";
 import { CountedFields } from "../../domains/hypermedia.js";
 import { ChatStatusSchema } from "./turn-status.js";
 import { aType, ContextQuerySchema, type TContextPattern } from "./context-patterns.js";
-import { parseJsonText } from "../../domains/json-text.js";
+import { fromJsonText, parseJsonText } from "../../domains/json-text.js";
+import { productData } from "../../domains/protocol.js";
 import { AccessQuery, type AccessQueryLevel, type TDomainDefinition, VisibilitySchema, visibilityOf } from "../../domains/resources.js";
 import { CONVERSATION_DOMAIN } from "./conversation-names.js";
 import { CalledSchema } from "../../domains/called.js";
@@ -69,11 +70,8 @@ export type TSessionTurn = z.infer<typeof SessionTurnSchema>;
 /** A session's turns as the store reads them back, in the order they were sent, so the last is the latest. A step's
  *  products carry the step that produced them beside what the step declares, so the read is not strict; each turn is. */
 export const SessionReadSchema = z.object({ turns: z.array(SessionTurnSchema), ...CountedFields });
-/** What an instance gives a turn that acts under a key: the actions it names for a turn, beside its read, and how long the key lasts at most. */
-const TurnTermsSchema = z.object({ actions: z.array(z.string()), lifetimeMs: z.number().int().positive() });
-
 /** The sessions the store holds, each named by its Conversation, newest first, with the count of sessions to
- *  the ceiling, and what a turn is given, which a page states before it sends a question. */
+ *  the ceiling. */
 export const SessionListSchema = z.object({
 	...CountedFields,
 	sessions: z.array(
@@ -86,7 +84,6 @@ export const SessionListSchema = z.object({
 			})
 			.strict(),
 	),
-	turn: TurnTermsSchema.optional(),
 });
 export type TSessionList = z.infer<typeof SessionListSchema>;
 
@@ -108,8 +105,6 @@ export const TurnEnvelopeSchema = z
 		readingAt: VisibilitySchema.optional(),
 		session: z.string().min(1).optional().describe("Session"),
 		inReplyTo: z.string().optional(),
-		/** The delegations the asker signed to the turn's key, which an ask from a key carries: what the turn may do, and the conversation whose confidential records it reads. */
-		delegations: z.array(z.record(z.string(), z.unknown())).min(1).optional(),
 	})
 	.strict()
 	.refine((envelope) => envelope.inReplyTo === undefined || envelope.session !== undefined, { message: REPLY_WITHOUT_SESSION, path: ["session"] });
@@ -178,12 +173,19 @@ export const questionDomainDefinition: TDomainDefinition = declareDomain({
 declare module "../../domains/domains.js" {
 	interface DomainTypes {
 		[CONVERSATION_DOMAIN.QUESTION]: z.output<typeof TurnContextSchema>;
+		[CONVERSATION_DOMAIN.GRANTS]: z.output<typeof GrantsSchema>;
 	}
 	interface DomainInputTypes {
 		[CONVERSATION_DOMAIN.QUESTION]: z.input<typeof TurnEnvelopeSchema>;
+		[CONVERSATION_DOMAIN.GRANTS]: z.input<typeof GrantsSchema>;
 	}
 }
 
-/** A key made for an asker's turns: its did:key, when a delegation to it must end, and the actions a turn takes beyond its read. */
-export const TurnKeySchema = z.object({ controller: z.string(), expires: z.string(), actions: z.array(z.string()) });
-export type TTurnKey = z.infer<typeof TurnKeySchema>;
+/** The delegations that an asker signed to an agent, as documents. */
+export const GrantsSchema = z.array(z.record(z.string(), z.unknown()));
+/** The grants a line states: a list of signed documents, or the one that a step returned, without what dispatch adds to a step's products, which its signature doesn't cover. */
+export const StatedGrantsSchema = fromJsonText(z.union([GrantsSchema.min(1), GrantsSchema.element.transform((grant) => [productData(grant)])]));
+
+/** An agent that a question may name: its id, the principal that a grant to it names as its controller, the actions a turn takes beyond its read, and the grants to it in force that the caller's own key signed. */
+export const TurnAgentSchema = z.object({ agent: z.string(), controller: z.string(), actions: z.array(z.string()), grants: GrantsSchema });
+export type TTurnAgent = z.infer<typeof TurnAgentSchema>;

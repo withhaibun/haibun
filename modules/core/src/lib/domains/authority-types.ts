@@ -230,6 +230,8 @@ export interface IAuthorityVerifier {
 	/** Returns whether one of the keys `delegates` controls the party `asked` names, or holds its action over the party by a recorded chain from the root its controller controls, which verifies
 	 *  now, each of its capabilities unexpired and unrevoked. Without an action, only the controller does. */
 	delegatedBy(asked: TPartyAction, delegates: readonly string[]): Promise<TDelegatedBy>;
+	/** Returns the principal that a delegation to the agent `agent` names as its controller, which is the same each time. */
+	agentPrincipal(agent: string): Promise<string>;
 }
 
 /** The principal of an authority act. It is the root where the caller holds every action, or else the key the caller
@@ -306,6 +308,8 @@ export interface IAuthority {
 	revoke(capabilityId: string): Promise<TAuthorityAct>;
 	/** Returns what the registered verifier's `delegatedBy` returns, which reads as the instance, or undefined without a verifier. */
 	delegatedBy(asked: TPartyAction, delegates: readonly string[]): Promise<TDelegatedBy | undefined>;
+	/** Returns what the registered verifier's `agentPrincipal` returns, or undefined without a verifier. */
+	agentPrincipal(agent: string): Promise<string | undefined>;
 	/** Reports that a capability was revoked, so every call held open on it ends. Each code path that records a revocation calls this. */
 	revoked(capabilityId: string): void;
 	/** Returns a signal that aborts with the reason once a held call's `restsOn` lapses. It lapses where a capability it

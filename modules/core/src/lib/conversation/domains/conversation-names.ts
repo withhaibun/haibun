@@ -7,7 +7,7 @@ import { hbnTerm } from "../../domains/vocabularies.js";
 
 /** The domains of a conversation's steps. */
 export const CONVERSATION_DOMAIN = {
-	/** What a turn sends beside its words: the envelope of its records, view, session and delegations. */
+	/** What a turn sends beside its words: the envelope of its records, view and session. */
 	QUESTION: "conversation-question",
 	/** A model's response, which a turn streams. */
 	RESPONSE: "conversation-response",
@@ -15,14 +15,18 @@ export const CONVERSATION_DOMAIN = {
 	SESSION: "conversation-session",
 	/** The sessions a store holds. */
 	SESSIONS: "conversation-sessions",
-	/** A key made for an asker's turns, and what a turn takes beyond its read. */
-	TURN_KEY: "conversation-turn-key",
+	/** An agent that a question may name, with the principal that a grant to it names. */
+	AGENT: "conversation-agent",
+	/** The delegations that the asker signed to an agent, each for what they allow it. */
+	GRANTS: "conversation-grants",
 	/** The record a file a person adds to a question is kept as. */
 	FILE: "conversation-file",
 } as const;
 
 /** The parameters of the step that sends a turn: the model, the words, and the question. The question states the level its records are read at, within the level of its call. */
 export const ASK_PARAM = { model: "target", prompt: "prompt", question: "context" } as const;
+/** The parameter of the step that records the grants the asker signed to an agent, beside the model that names the agent. */
+export const GRANTS_PARAM = "grants";
 /** The parameter of the step that reads a session: the session, named by its Conversation. */
 export const SESSION_PARAM = "session";
 /** The parameters of the step that keeps a question's file: its bytes as a data: URL, and its name. */

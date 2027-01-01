@@ -16,16 +16,8 @@ import { EVERY_ACTION, invokedUnheldRefusal, readAction, widening } from "../dom
 import { AUTHORITY_CAPABILITIES } from "../domains/actions.js";
 import { Access, LinkRelations } from "../domains/resources.js";
 import { REFUSAL_CAUSE, RELOAD } from "../domains/refusal-terms.js";
-import {
-	COMPONENTS_PATH,
-	componentPath,
-	type IAuthorityVerifier,
-	type TActingFor,
-	type TAuthorityEvidence,
-	type TOutgoingRequest,
-	type TVerdict,
-} from "../domains/authority-types.js";
-import { FAKE_UNDELEGATED, stubVerifier } from "../test/fake-authority.js";
+import { COMPONENTS_PATH, componentPath, type TActingFor, type TAuthorityEvidence, type TOutgoingRequest, type TVerdict } from "../domains/authority-types.js";
+import { stubVerifier } from "../test/fake-authority.js";
 import { actualityClock } from "../actuality/root.js";
 import { callOfTest, getDefaultWorld } from "../test/lib.js";
 import { RECORDS_PATH } from "../domains/resource-identity.js";
@@ -139,16 +131,13 @@ describe("SessionAuthority", () => {
 		/** A verifier that records each act with its principal and its read level. */
 		const recording = () => {
 			const acts: Array<{ act: string; by: TActingFor; readAt: unknown }> = [];
-			const verifier: IAuthorityVerifier = {
+			const verifier = stubVerifier({
 				verify: async () => ({ ok: true, allowedAction: [EVERY_ACTION] }),
-				delegationsTo: async () => ({ delegations: [] }),
 				record: async (document, by) => (
 					acts.push({ act: `record ${String(document.id)}`, by, readAt: readingAt() ?? "unbounded" }), { ok: true, id: String(document.id), at: AT }
 				),
 				revoke: async (id, by) => (acts.push({ act: `revoke ${id}`, by, readAt: readingAt() ?? "unbounded" }), { ok: true, id, at: AT }),
-				revokedIn: async () => undefined,
-				delegatedBy: async () => FAKE_UNDELEGATED,
-			};
+			});
 			const authority = new SessionAuthority(actualityClock());
 			authority.registerVerifier(verifier);
 			return { authority, acts };

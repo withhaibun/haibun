@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { AUTHORITY_CAPABILITIES } from "../lib/domains/actions.js";
 import { SIGNER_FIELD, unheldSignerRefusal } from "../lib/domains/authority-types.js";
-import { requestInCall, runAsInstance, runInCall, verifiedCallerAt } from "../lib/domains/capability-context.js";
+import { enclosedBy, laterCall, requestInCall, runAsInstance, runInCall, verifiedCallerAt } from "../lib/domains/capability-context.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { REMEDY } from "../lib/domains/refusal-terms.js";
 import { PRINCIPAL_LABEL } from "../lib/domains/resources.js";
@@ -15,6 +15,7 @@ import { heldAuthority } from "../lib/domains/session-authority.js";
 import { inTestStep } from "../lib/test/declared-types.js";
 import { FakeInvoker } from "../lib/test/fake-authority.js";
 import { refusalCarried, requestRemedy } from "../lib/transport/domains/rpc-wire.js";
+import type { TStepContext } from "../lib/steps/domains/stepper.js";
 import AuthorityStepper from "./authority-stepper.js";
 
 const HELD = "did:key:held.test";
@@ -39,6 +40,15 @@ describe("AuthorityStepper signingAs", () => {
 		const within = (await itself(() => opened(stepper, HELD))) as (run: () => unknown) => unknown;
 		expect(requestInCall(), "no key is named outside the step").toEqual({ signer: undefined });
 		expect(await itself(() => within(() => requestInCall()))).toEqual({ signer: HELD });
+	});
+
+	it("signs each later proof of a statement with the key that its first proof signs with", async () => {
+		const stepper = await steppedWithInvoker(HELD);
+		const later = await itself(async () => {
+			const within = (await opened(stepper, HELD)) as TStepContext;
+			return await enclosedBy(async () => (await opened(stepper, HELD)) as TStepContext, within)(async () => laterCall(["Widget:read"]));
+		});
+		expect(await runAsInstance(() => inTestStep("2", () => later(async () => requestInCall())))).toEqual({ signer: HELD });
 	});
 
 	it("refuses a key signers() doesn't state, with unheld and an edit remedy naming key", async () => {

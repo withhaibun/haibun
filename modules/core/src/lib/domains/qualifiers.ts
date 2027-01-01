@@ -4,6 +4,8 @@
  * pattern from here, no other step takes the qualifier's domain or restates its phrase, and a step that requires a qualifier is
  * refused as it loads where no qualifier of that name encloses it.
  */
+import type { AccessLevel } from "./access-levels.js";
+import type { TAsOf } from "./value-schemas.js";
 import { AUTHORITY_STEPPER, HAIBUN_STEPPER } from "../steps/domains/stepper-names.js";
 import {
 	DOMAIN_ACCESS_LEVEL,
@@ -108,8 +110,11 @@ export const QUALIFIER = {
 
 export type TQualifierName = keyof typeof QUALIFIER;
 
+/** The value a call holds of each qualifier stated around it. A qualifier that isn't among them limits what the call may do or read, or sends its statement to another host. */
+export type TQualifiedBy = { asOf?: TAsOf; atAccess?: AccessLevel; atStore?: string; signingAs?: string; bearing?: string };
+
 /** A qualifier a step may require: one whose value the call in force holds, so dispatch reads whether the call states it. */
-export type TRequirableQualifier = Extract<TQualifierName, "asOf" | "atAccess" | "atStore" | "signingAs">;
+export type TRequirableQualifier = keyof TQualifiedBy;
 
 /** The pattern of a qualifier's step: its phrase, the slot of its value in its domain, and the slot of the statement it wraps. */
 export const qualifierPattern = <Q extends TQualifier>({

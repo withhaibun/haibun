@@ -3,8 +3,9 @@ import * as z from "zod";
 import { AccessLevelSchema, visibilityOf } from "../../domains/access-levels.js";
 import { isRecord } from "../../domains/json-text.js";
 import { ReaderLimitSchema } from "../../domains/readable.js";
-import { RefusalCauseSchema, SendsAboveCauseSchema } from "../../domains/refusal.js";
+import { SendsAboveCauseSchema } from "../../domains/refusal.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
+import { UNNAMED_STEP_CAUSES } from "./refused-step.js";
 import { EarlierRemedySchema } from "./stated-remedies.js";
 import { INVALIDATION_DOMAINS } from "../domains/invalidation.js";
 import type { TRecordUpdate, TStoredDeclaration } from "../domains/record-updates.js";
@@ -13,10 +14,10 @@ import type { TRecordUpdate, TStoredDeclaration } from "../domains/record-update
 const LevelLimitSchema = ReaderLimitSchema.extend({ ceiling: AccessLevelSchema });
 /** The causes the shape before this one held, from which an earlier update takes its own. */
 export const LEVEL_LIMIT_CAUSES = [
-	RefusalCauseSchema.options[0],
-	...RefusalCauseSchema.options
-		.slice(1)
-		.map((option) => (option === SendsAboveCauseSchema ? SendsAboveCauseSchema.extend({ receives: LevelLimitSchema, turn: LevelLimitSchema }) : option)),
+	UNNAMED_STEP_CAUSES[0],
+	...UNNAMED_STEP_CAUSES.slice(1).map((option) =>
+		option === SendsAboveCauseSchema ? SendsAboveCauseSchema.extend({ receives: LevelLimitSchema, turn: LevelLimitSchema }) : option,
+	),
 ] as const;
 
 /** Returns the update of a type that waits in a queue, from its shape where a refusal's cause was `cause`: its topology, its schema, which spreads `QueuedFields`, and the form its declaration

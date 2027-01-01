@@ -53,6 +53,16 @@ async function inForce(world: TWorld, held: THeldGrants): Promise<THeldGrants> {
 	return { ...held, grants: held.grants.filter((_, at) => lapsed[at] === undefined), ...(held.within === undefined ? {} : { within: await inForce(world, held.within) }) };
 }
 
+/** Returns `call`, which holds grants, without the confidential records that only its lapsed grants name, so that a step under another grant reads none of them. `held` states the grants in force. */
+function withoutLapsed(call: TCallContext, grants: THeldGrants, held: THeldGrants): TCallContext {
+	const recordsOf = (of: THeldGrants) => recordGrantsOf(of).flatMap(({ records = [] }) => records);
+	const named = recordsOf(held);
+	const lapsed = recordsOf(grants).filter((record) => !namesRecord(named, record));
+	const scope = call.grantScope;
+	if (lapsed.length === 0 || scope?.records === undefined) return call;
+	return { ...call, grantScope: { ...scope, records: scope.records.filter((record) => !namesRecord(lapsed, record)) } };
+}
+
 /** Returns the call in force as the step `step`, which `featureStep` calls, runs in it: under one of its caller's grants where the caller is an agent, and otherwise as it is. */
 export async function grantedCall(world: TWorld, featureStep: TFeatureStep, step: TGrantedStep): Promise<TCallContext | undefined> {
 	const call = inCall();
@@ -60,7 +70,7 @@ export async function grantedCall(world: TWorld, featureStep: TFeatureStep, step
 	const held = await inForce(world, call.grants);
 	const overRecords = grantOf(held, step) === undefined ? recordGrantsOf(held) : [];
 	const covering = overRecords.length === 0 ? new Set<THeldGrant>() : await coveringOf(world, overRecords, await statedRecords(world, featureStep));
-	const granted = underGrant(call, grantOf(held, step, (grant) => covering.has(grant)) ?? { lacks: askedFor(held, step) });
+	const granted = underGrant(withoutLapsed(call, call.grants, held), grantOf(held, step, (grant) => covering.has(grant)) ?? { lacks: askedFor(held, step) });
 	if (isRefusal(granted)) throw new Error(granted.refused);
 	return granted;
 }

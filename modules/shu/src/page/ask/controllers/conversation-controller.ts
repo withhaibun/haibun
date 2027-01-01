@@ -1,6 +1,6 @@
 /**
  * The conversation as the views and a deployment's views read it: the conversation's state and its events, the sessions,
- * a turn, the transcript, and what the page allows its turns. Each call reads the page through the scopes this controller
+ * a turn, the transcript, and what the page allows its agents. Each call reads the page through the scopes this controller
  * builds, and the page follows its conversation from the moment a bundle loads this module.
  */
 import { CONVERSATION_PARAM } from "../../../domains/elements.js";
@@ -15,9 +15,9 @@ import { HISTORY, navigate, pageOrigin } from "../../controllers/route-controlle
 import { deploymentVerifiesDelegations } from "../../controllers/hydration-controller.js";
 import { pageHolds, pageMay } from "../../authority/controllers/page-authority-controller.js";
 import { delegateFromPage } from "../../authority/delegation/controllers/delegation-controller.js";
-import { allowanceScope, conversationMachine, heldTurns, sessionsRead, turnAllowance } from "../root.js";
-import type { TConversationScope, TTurnScope } from "../ports.js";
-import type { TAskedTurn, TConversationEvent, TConversationState } from "../domains/conversation.js";
+import { agentsRead, conversationMachine, sessionsRead } from "../root.js";
+import type { TConversationScope, TGrantScope, TTurnScope } from "../ports.js";
+import { inFlight, type TAskedTurn, type TConversationEvent, type TConversationState } from "../domains/conversation.js";
 import { ConversationSessions, type TListedSessions } from "../pipelines/sessions.js";
 import * as Turn from "../pipelines/start-turn.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -27,17 +27,19 @@ import { targetHost as readTargetHost } from "../pipelines/target-host.js";
 import type { TTargetHost } from "../derivations/target-provider.js";
 import type { TGivenToTurn } from "../derivations/given-to-turn.js";
 import { noteLiveCall } from "../../controllers/shown-link-controller.js";
-import * as Allowance from "../pipelines/turn-allowance.js";
+import { AgentGrants, type TGrantUse } from "../pipelines/agent-grants.js";
+import { delegationEndsFromPage } from "../../authority/delegation/controllers/delegation-controller.js";
+import { scopesOffered, type TGrantScopeName } from "../../../domains/grant-scope.js";
+import type { TStatedGrant } from "@haibun/core/lib/domains/stated-grant.js";
+import type { TStepAllowed } from "@haibun/core/lib/step-stream-context.js";
 
 export { contextLimit, conversationTarget } from "../../root.js";
-export { askCarries, askDraft, sessionsRead, turnAllowance, turnDecisions, turnDelegations } from "../root.js";
-import type { TPermissionDecision, TTurnDelegation } from "../../../domains/schemas.js";
+export { agentsRead, askCarries, askDraft, sessionsRead } from "../root.js";
 export { STOPPED_BY_THE_READER, inFlight, turnEnded, type TAskedTurn, type TConversationState } from "../domains/conversation.js";
 export { CLOSED_CONVERSATION, askRefusal } from "../machines/conversation.js";
 export { transcript } from "../derivations/transcript.js";
 export { nextQuestion } from "../derivations/next-question.js";
 export { putBack, questionStates, takenFrom, withoutRecord } from "../derivations/question-draft.js";
-export { TURN_ALLOWANCE_KEPT_AS } from "../pipelines/turn-allowance.js";
 export type { TTurnRequest } from "../pipelines/start-turn.js";
 
 /** The source the conversation reports under. */
@@ -63,20 +65,24 @@ const conversationScope = (): TConversationScope => ({
 /** The sessions of this page's conversation. */
 const sessions = new ConversationSessions(conversationScope());
 
-/** What sending a turn reads and writes on this page. */
-const turnScope = (): TTurnScope => ({
-	...conversationScope(),
+/** What reading and allowing an agent reads and writes on this page. */
+const grantScope = (): TGrantScope => ({
+	chosen: chosenConversation,
+	conduit,
 	verifiesDelegations: deploymentVerifiesDelegations,
 	delegate: delegateFromPage,
 	holds: pageHolds,
 	may: pageMay,
-	allowance: () => Allowance.readTurnAllowance(allowanceScope()),
 	origin: pageOrigin,
 	clock: pageClock(),
-	held: heldTurns(),
-	called: noteLiveCall,
-	keepDelegation: (delegation) => Allowance.keepDelegation(allowanceScope(), delegation),
+	agents: agentsRead,
 });
+
+/** What sending a turn reads and writes on this page. */
+const turnScope = (): TTurnScope => ({ ...conversationScope(), ...grantScope(), called: noteLiveCall });
+
+/** What this page allows its agents. */
+const agentGrants = (): AgentGrants => new AgentGrants(grantScope());
 
 /** The conversation's state, which a view reads as a signal. */
 export const conversationState = conversationMachine.state;
@@ -84,7 +90,7 @@ export const conversationState = conversationMachine.state;
 /** Moves the conversation, and returns its state after the move. */
 export const dispatchConversationEvent = (event: TConversationEvent): TConversationState => conversationMachine.dispatch(event);
 
-/** Reads the sessions the page's conversation lists, the newest first, with what its instance gives a turn. */
+/** Reads the sessions the page's conversation lists, the newest first. */
 export const listSessions = (signal: AbortSignal): Promise<TListedSessions> => sessions.list(signal);
 
 /** Opens the conversation on a session and reads its turns back. */
@@ -105,30 +111,51 @@ export const gainedSince = (session: string, turns: number): number => sessions.
 /** The host a question to `target` is sent to, and the records that host is sent. */
 export const targetHost = (target: TIndividualAddress): Promise<TTargetHost> => readTargetHost(catalog(), rowsOnSite, target);
 
-/** What a question sent now gives its turn, of what the instance names for a turn. Undefined where the page reads nothing, or its turns act under no delegation of its own. */
-export const givenNow = (asking: Pick<Turn.TTurnRequest, "readLevel" | "receives">, turnActions: readonly string[]): TGivenToTurn | undefined =>
-	Turn.givenBy(turnScope(), asking, [...turnActions, ...turnAllowance.get()]);
+/** What a question sent to `target` now gives its turn. Undefined until the page read the target's agent, where the page reads nothing, and where its turns act under no grant. */
+export function givenNow(target: string, asking: Pick<Turn.TTurnRequest, "readLevel" | "receives">): TGivenToTurn | undefined {
+	const agent = agentsRead.get()[target];
+	return agent === undefined ? undefined : agentGrants().givenBy(asking, agent.actions);
+}
 
 /** Sends a turn's question, and returns the turn's final state. */
 export const startTurn = (request: Turn.TTurnRequest): Promise<TAskedTurn> => Turn.startTurn(turnScope(), request);
 
-/** What this page allows its turns, read from its store once per page. */
-export const readTurnAllowance = (): Promise<readonly string[]> => Allowance.readTurnAllowance(allowanceScope());
+/** Reads the agent that `target` names, with the grants to it in force, into `agentsRead`. */
+export async function readAgent(target: string): Promise<void> {
+	await agentGrants().read(target);
+}
 
-/** The reader's decisions on turns' authority, read from the page's store once per page. */
-export const readTurnDecisions = (): Promise<readonly TPermissionDecision[]> => Allowance.readTurnDecisions(allowanceScope());
+/** The grants to the agent of `target` in force, as the page last read them. */
+export const agentGrantsInForce = (target: string): TStatedGrant[] => agentGrants().inForce(target);
 
-/** Keeps a reader's decision on a turn's authority, which the turn's response states. */
-export const keepDecision = (decision: TPermissionDecision): Promise<void> => Allowance.keepDecision(allowanceScope(), decision);
+/** Where the grants of the page's turn `asked` are used: its conversation, and the turn itself while it runs. Undefined until the turn has a conversation. */
+function useOf({ session, started, askId, status }: TAskedTurn): TGrantUse | undefined {
+	const conversation = session ?? started;
+	return conversation === undefined ? undefined : { session: conversation, runs: askId !== null && inFlight(status) ? askId : undefined };
+}
 
-/** The delegations the page's turns carried, read from the page's store once per page. */
-export const readTurnDelegations = (): Promise<readonly TTurnDelegation[]> => Allowance.readTurnDelegations(allowanceScope());
+/** The agent that `allowed` is for: the one a call of the turn `asked` asked, where that one lacks it, and otherwise the turn's own. */
+const agentOf = (asked: TAskedTurn, { agent }: TStepAllowed): string => agent?.id ?? asked.target;
 
-/** Allows `action` for the turns this page sends. */
-export const allowForTurns = (action: string): Promise<void> => Allowance.allowForTurns(allowanceScope(), action);
+/** The grant that allows the agent the step `allowed` of the page's turn `asked` where its next call is made, or undefined where none does. */
+export function grantAllowing(asked: TAskedTurn, allowed: TStepAllowed): TStatedGrant | undefined {
+	const use = useOf(asked);
+	return use === undefined ? undefined : agentGrants().allowedBy(agentOf(asked, allowed), allowed, use);
+}
 
-/** Withdraws `action` from what the turns this page sends are given. */
-export const withdrawFromTurns = (action: string): Promise<void> => Allowance.withdrawFromTurns(allowanceScope(), action);
+/** The scopes a reader may allow the step `allowed` for, in the page's turn `asked`: none where the page may not delegate each of its actions. */
+export function scopesFor(asked: TAskedTurn, { actions }: TStepAllowed): TGrantScopeName[] {
+	const use = useOf(asked);
+	const endsAt = use === undefined ? undefined : delegationEndsFromPage({ wanted: [...actions], target: pageOrigin() });
+	return use === undefined || endsAt === undefined ? [] : scopesOffered({ running: use.runs !== undefined, endsAt: Date.parse(endsAt), now: pageClock().now() });
+}
+
+/** Allows the agent the step `allowed` of the page's turn `asked`, for the scope `scope`. */
+export async function allowAgent(asked: TAskedTurn, allowed: TStepAllowed, scope: TGrantScopeName): Promise<void> {
+	const use = useOf(asked);
+	if (use === undefined) throw new Error(`${allowed.step} can't be allowed yet, since the turn's conversation isn't recorded`);
+	await agentGrants().allow(agentOf(asked, allowed), allowed, scope, use);
+}
 
 // The page follows its conversation as soon as a bundle loads the ask: the actions bar's scope holds the conversation's
 // newest record, and the page's route names its session.

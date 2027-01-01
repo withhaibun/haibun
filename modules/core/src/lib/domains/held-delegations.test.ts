@@ -1,7 +1,7 @@
 /** Several delegations of one caller: what a step may do is read from one of them, and none states a read of every confidential record where its target names records. */
 import { describe, expect, it } from "vitest";
 import { Access } from "./access-levels.js";
-import { ActionSchema, CAPABILITY_LABEL, capabilityAllows, EVERY_ACTION, mayReadAt, readAction, readCeilingOf } from "./actions.js";
+import { ActionSchema, CAPABILITY_LABEL, capabilityAllows, EVERY_ACTION, mayReadAt, readAction, readCeilingOf, writeAction } from "./actions.js";
 import {
 	accessBound,
 	callerAt,
@@ -15,7 +15,18 @@ import {
 	runReadingAt,
 	type TCallContext,
 } from "./capability-context.js";
-import { askedFor, confinedToRecords, grantOf, grantsWithin, readsNamed, turnRecords, type TGrantedStep, type THeldDelegation, type THeldGrant } from "./held-delegations.js";
+import {
+	actionsToAllow,
+	askedFor,
+	confinedToRecords,
+	grantOf,
+	grantsWithin,
+	readsNamed,
+	turnRecords,
+	type TGrantedStep,
+	type THeldDelegation,
+	type THeldGrant,
+} from "./held-delegations.js";
 
 const [PUBLIC, PRIVATE] = [readAction(Access.unrestricted), readAction(Access.confidential)];
 const SAVE = "Saving:save";
@@ -109,7 +120,7 @@ describe("the delegations of a turn", () => {
 });
 
 describe("the grants of an agent", () => {
-	const DELETE = "Deleting:delete";
+	const [DELETE, AGENT] = ["Deleting:delete", "did:key:an-agent"];
 	const grant = (own: THeldDelegation, steps?: string[]): THeldGrant => ({
 		...own,
 		delegation: { label: CAPABILITY_LABEL, id: "urn:cap:an-agent" },
@@ -123,7 +134,7 @@ describe("the grants of an agent", () => {
 	const covering = () => true;
 
 	it("allow a step by one of them, which holds nothing of another", () => {
-		const held = { grants: [saving, deleting] };
+		const held = { holder: AGENT, grants: [saving, deleting] };
 		expect(grantOf(held, step(SAVE))).toBe(saving);
 		expect(grantOf(held, step(DELETE))).toBe(deleting);
 		expect(capabilityAllows(grantOf(held, step(DELETE))?.held, SAVE)).toBe(false);
@@ -131,7 +142,7 @@ describe("the grants of an agent", () => {
 	});
 
 	it("allow a step at a record only where the grant covers each record it names, and one over the instance first", () => {
-		const held = { grants: [overConversation, saving] };
+		const held = { holder: AGENT, grants: [overConversation, saving] };
 		expect(grantOf(held, step(DELETE))).toBeUndefined();
 		expect(grantOf(held, step(DELETE), covering)).toBe(overConversation);
 		expect(grantOf(held, step(PUBLIC), covering)).toBe(saving);
@@ -139,26 +150,33 @@ describe("the grants of an agent", () => {
 	});
 
 	it("allow the steps that a grant names and no other step of the same action", () => {
-		const held = { grants: [grant(whole(SAVE), ["Saving-one"])] };
+		const held = { holder: AGENT, grants: [grant(whole(SAVE), ["Saving-one"])] };
 		expect(grantOf(held, step(SAVE, "Saving-one"))).toBe(held.grants[0]);
 		expect(grantOf(held, step(SAVE, "Saving-all"))).toBeUndefined();
 		expect(askedFor(held, step(SAVE, "Saving-all")), "the action of a step that no grant is for").toBe(SAVE);
 	});
 
 	it("allow nothing that the turn which called the agent isn't allowed, and ask for what that turn lacks", () => {
-		const held = { grants: [saving, deleting], within: { grants: [saving] } };
+		const held = { holder: AGENT, grants: [saving, deleting], within: { holder: AGENT, grants: [saving] } };
 		expect(grantOf(held, step(SAVE))).toBe(saving);
 		expect(grantOf(held, step(DELETE))).toBeUndefined();
 		expect(askedFor(held, step(DELETE))).toBe(DELETE);
 	});
 
 	it("ask for the action that the grant nearest to allowing the step lacks", () => {
-		const held = { grants: [deleting, saving] };
+		const held = { holder: AGENT, grants: [deleting, saving] };
 		expect(askedFor(held, step(SAVE, "Any-step", Access.confidential))).toBe(PRIVATE);
 	});
 
+	it("of a step states the read its agent already holds, which the step's own actions don't, and no broader one", () => {
+		expect(actionsToAllow(requires(SAVE), [PRIVATE, "Model:ask"])).toEqual([SAVE, PRIVATE]);
+		expect(actionsToAllow(requires(SAVE), [PUBLIC], ActionSchema.parse(writeAction(Access.unrestricted)))).toEqual([SAVE, writeAction(Access.unrestricted), PUBLIC]);
+		expect(actionsToAllow(requires(SAVE), ["Model:ask"]), "an agent that reads nothing").toEqual([SAVE]);
+		expect(actionsToAllow(requires(SAVE, Access.confidential), [PUBLIC]), "a step that requires a broader read than the agent holds").toEqual([SAVE, PRIVATE]);
+	});
+
 	it("each hold what a statement that holds fewer actions names, those of the turn above among them", () => {
-		const narrowed = grantsWithin({ grants: [saving, deleting], within: { grants: [deleting] } }, [SAVE]);
+		const narrowed = grantsWithin({ holder: AGENT, grants: [saving, deleting], within: { holder: AGENT, grants: [deleting] } }, [SAVE]);
 		expect(narrowed.grants.map(({ held }) => held)).toEqual([[SAVE], []]);
 		expect(narrowed.within?.grants.map(({ held }) => held)).toEqual([[]]);
 	});

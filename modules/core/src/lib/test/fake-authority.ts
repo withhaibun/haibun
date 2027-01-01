@@ -75,6 +75,9 @@ const restingOn = (capability: string, controller: string): TRestsOn => ({
 	holder: HOLDER_KIND.agent,
 });
 
+/** Returns the principal of an agent, as the stand-in and a stub name it. */
+export const fakeAgentPrincipal = (agent: string): string => `did:example:agent:${encodeURIComponent(agent)}`;
+
 /** The act of actuality itself, with the key the invoker selects, as a call that names no key makes a request. */
 export const SIGNING_AS_ITSELF: TRequestFor = { signer: undefined };
 
@@ -147,6 +150,10 @@ class FakeVerifier implements IAuthorityVerifier {
 		return Promise.resolve(FAKE_UNDELEGATED);
 	}
 
+	agentPrincipal(agent: string): Promise<string> {
+		return Promise.resolve(fakeAgentPrincipal(agent));
+	}
+
 	/** Reads a holder's grant as revoked once a test withdrew it. */
 	revokedIn(capabilities: readonly string[]): Promise<string | undefined> {
 		const withdrawn = capabilities.find((capability) => capability.startsWith(fakeGrant("")) && !this.grants.has(capability.slice(fakeGrant("").length)));
@@ -162,6 +169,7 @@ export const stubVerifier = (stated: Pick<IAuthorityVerifier, "verify"> & Partia
 	revoke: () => Promise.resolve({ ok: false, error: "the stub verifier doesn't revoke a capability" }),
 	revokedIn: () => Promise.resolve(undefined),
 	delegatedBy: () => Promise.resolve(FAKE_UNDELEGATED),
+	agentPrincipal: (agent) => Promise.resolve(fakeAgentPrincipal(agent)),
 	...stated,
 });
 

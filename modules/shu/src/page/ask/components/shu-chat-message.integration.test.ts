@@ -27,10 +27,7 @@ const RESPONSE = {
 	status: "completed",
 	context: ["the first line", "a line of what the turn sent ".repeat(20)],
 	calls: [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: NOTE_LABEL, id: "call-1" }, performer: { persistedAs: NOTE_LABEL, id: "agent" } }],
-	delegated: [`Read:${Access.confidential}`],
-	turnKeys: [],
-	refused: [],
-	decisions: [],
+	refused: [{ step: "GraphStepper-createTyped", action: "Graph:write" }],
 	spinnerStatus: "",
 	spinnerVisible: false,
 	spinnerSpinning: false,
@@ -174,7 +171,7 @@ test("keep the part a reader opened after the message is removed and shown again
 });
 
 test("hold each part's place, and the open part, as another part arrives while the reply streams", async () => {
-	const streaming = { ...RESPONSE, id: "m2", turn: "turn-2", status: "running", text: "", calls: [], delegated: [] };
+	const streaming = { ...RESPONSE, id: "m2", turn: "turn-2", status: "running", text: "", calls: [], refused: [] };
 	await shows(streaming, "streaming");
 	expect(await openParts()).toEqual([false, null, null]);
 	await opened.page.click(`${PARTS[0]} > summary`);
@@ -190,7 +187,7 @@ test("hold each part's place, and the open part, as another part arrives while t
 	expect(calls?.left, "the calls' line is beside it").toBeGreaterThanOrEqual(context?.right ?? 0);
 	await opened.page.evaluate(({ tag, message }) => Object.assign(document.querySelector(tag) ?? {}, { message }), {
 		tag: SHU_TAG.CHAT_MESSAGE,
-		message: { ...streaming, calls: RESPONSE.calls, delegated: RESPONSE.delegated },
+		message: { ...streaming, calls: RESPONSE.calls, refused: RESPONSE.refused },
 	});
 	await opened.page.waitForSelector(PARTS[2] ?? "");
 	expect((await linesAt(1000)).slice(0, 2), "and both hold as the authority arrives").toEqual([context, calls]);

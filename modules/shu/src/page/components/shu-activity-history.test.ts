@@ -108,7 +108,7 @@ describe("the actions bar's history", () => {
 
 	it("holds the place of a reader who scrolls up while their question is in flight at that question, once its record states when it was sent", async () => {
 		const history = await aHistory(1);
-		dispatchConversationEvent({ type: "ask", prompt: "Explain the graph", patterns: [], session: SESSION, inReplyTo: SESSION, delegated: [] });
+		dispatchConversationEvent({ type: "ask", prompt: "Explain the graph", patterns: [], session: SESSION, inReplyTo: SESSION, target: "openai:a-model" });
 		dispatchConversationEvent({ type: "started" });
 		dispatchConversationEvent({ type: "recorded", record: { label: NOTE_LABEL, id: question("0.1.2") } });
 		await history.updateComplete;
@@ -128,7 +128,7 @@ describe("the actions bar's history", () => {
 
 	it("holds the place at a question in flight where the reader shows another branch and scrolls up in it, before the question's record is read", async () => {
 		const history = await aHistory(2);
-		dispatchConversationEvent({ type: "ask", prompt: "Explain the first", patterns: [], session: SESSION, inReplyTo: SESSION, delegated: [] });
+		dispatchConversationEvent({ type: "ask", prompt: "Explain the first", patterns: [], session: SESSION, inReplyTo: SESSION, target: "openai:a-model" });
 		dispatchConversationEvent({ type: "started" });
 		dispatchConversationEvent({ type: "recorded", record: { label: NOTE_LABEL, id: question("0.1.3") } });
 		showsBranchOf("0.1.2");

@@ -4,8 +4,7 @@
  */
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
-import { recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
-import { recordOfAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { recordAtAddress } from "../../controllers/record-address-controller.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { windowAt } from "../../derivations/page-window.js";
 import { pageClock, pageConduit, registryScope } from "../../root.js";
@@ -16,7 +15,6 @@ import { INCOMING_LIMIT, neighbourhoodOf } from "../derivations/neighbourhood.js
 import { mergeAt } from "../derivations/snapshot-merge.js";
 import { DEFAULT_PER_TYPE_LIMIT, type TDrawnPart, type TGraphSnapshot, type TNarrowing, type TReadSnapshot } from "../domains/snapshot.js";
 import { catalog } from "../../controllers/catalog-controller.js";
-import { pageOrigin } from "../../controllers/route-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
 import { incomingEdges, readIndividual, readsIncoming, heldSelectedRecords } from "../../controllers/read-controller.js";
 import { cachedGraph } from "../../client-cache/controllers/device-controller.js";
@@ -26,9 +24,8 @@ import { appAccessLevel } from "../../controllers/view-query-controller.js";
 
 /** Returns the record that `address` is of, where this page's instance serves it and the catalog declares its type. */
 function recordAt(address: string): TRecordName | undefined {
-	const named = recordOfAddress(recordsAt(pageOrigin()), address);
-	const label = named === undefined ? undefined : catalog().labels.find((each) => each.toLowerCase() === named.lowerLabel);
-	return named === undefined || label === undefined ? undefined : { label, id: named.id };
+	const named = recordAtAddress(address);
+	return named === undefined ? undefined : { label: named.persistedAs, id: named.id };
 }
 
 const model = (perTypeLimit: number): QuadGraphModel =>

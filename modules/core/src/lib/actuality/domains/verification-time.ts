@@ -29,14 +29,14 @@ export function verificationTimeOf(term: string, world: Pick<TWorld, "clock">): 
 	if (named === null) return undefined;
 	const [, period] = named;
 	if (period !== undefined && timeAfter(0, period) === undefined) throw new Error(notPeriodRefusal(period));
-	const stated = inCall()?.asOf;
+	const stated = inCall()?.qualified?.asOf;
 	if (stated !== undefined && typeof stated !== "string") throw refusalError(fieldRefusal(QUALIFIER.asOf.slot, stepNotTimeRefusal));
 	return { at: stated === undefined ? recordTime(world) : new Date(stated).toISOString(), ...(period === undefined ? {} : { period }) };
 }
 
 /** Returns the step of actuality `as of` states around a read, or undefined where none does. Throws where it states a time. */
 export function stepAsOf(): readonly number[] | undefined {
-	const stated = inCall()?.asOf;
+	const stated = inCall()?.qualified?.asOf;
 	if (typeof stated === "string") throw refusalError(fieldRefusal(QUALIFIER.asOf.slot, timeNotStepRefusal));
 	return stated;
 }
@@ -52,7 +52,7 @@ export function endOf(start: Date, { period }: TVerificationTime): Date {
  *  verdict read under one doesn't end. */
 export function stateEnd(ends: Date, { at }: TVerificationTime): void {
 	const call = inCall();
-	if (call?.asOf === undefined && ends.getTime() >= Date.parse(at)) call?.step?.ends.push(ends.toISOString());
+	if (call?.qualified?.asOf === undefined && ends.getTime() >= Date.parse(at)) call?.step?.ends.push(ends.toISOString());
 }
 
 /** The refusal of a statement that a period has ended, where it ends at `ends`, after the time of verification. */

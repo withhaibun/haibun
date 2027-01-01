@@ -1,7 +1,8 @@
-import { REPLY_WITHOUT_SESSION, TurnContextSchema, unreadKeysSaid } from "./conversation.js";
+import { REPLY_WITHOUT_SESSION, StatedGrantsSchema, TurnContextSchema, unreadKeysSaid } from "./conversation.js";
 import { describe, it, expect } from "vitest";
 
 import { anIndividual, aType } from "./context-patterns.js";
+import { TRACE_SEQ_PATH } from "../../domains/protocol.js";
 import { NOT_JSON_TEXT_SAID } from "../../domains/json-text.js";
 
 describe("the context a turn takes", () => {
@@ -36,5 +37,15 @@ describe("the context a turn takes", () => {
 
 	it("takes a quoted type name, which is how a feature line writes one", () => {
 		expect(read('"TestRun"').patterns).toEqual([aType("TestRun")]);
+	});
+});
+
+describe("the grants a line states", () => {
+	const SIGNED = { id: "urn:zcap:one", proof: { type: "DataIntegrityProof" } };
+
+	it("are a list of signed documents, or the one a step returned as it was signed, and never none", () => {
+		expect(StatedGrantsSchema.parse([SIGNED, SIGNED])).toEqual([SIGNED, SIGNED]);
+		expect(StatedGrantsSchema.parse(JSON.stringify({ ...SIGNED, [TRACE_SEQ_PATH]: [1, 2] })), "the trace isn't part of what was signed").toEqual([SIGNED]);
+		expect(StatedGrantsSchema.safeParse([]).success).toBe(false);
 	});
 });

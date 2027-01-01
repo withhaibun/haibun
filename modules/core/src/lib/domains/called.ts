@@ -21,5 +21,7 @@ export const CalledSchema = z.object({
 	record: IndividualAddressSchema,
 	performer: IndividualAddressSchema,
 	request: SentRequestSchema.optional(),
+	/** The delegation that the call ran under, where it ran under one. */
+	grant: IndividualAddressSchema.optional(),
 });
 export type TCalled = z.infer<typeof CalledSchema>;

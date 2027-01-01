@@ -8,7 +8,7 @@
  * position: the keys of the applications above it, across the proofs that nest it, and how many waypoint sessions enclose it.
  */
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
-import { refusedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { refusalError, refusedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { StatedRecords, unreadRefusal } from "@haibun/core/lib/steps/pipelines/judged-records.js";
 import { IndividualAddressSchema } from "@haibun/core/lib/domains/references.js";
 import { domainOfTerm, normalizeDomainKey, refTargetOf } from "@haibun/core/lib/domains/domains.js";
@@ -16,7 +16,7 @@ import { textOfValue } from "@haibun/core/lib/steps/domains/value-text.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { dispatchStep, nextSeqPath, proveStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
-import { readingAsStated, resumingCall, runBefore, runNested } from "@haibun/core/lib/domains/capability-context.js";
+import { enclosedBy, readingAsStated, resumingCall, runBefore, runNested } from "@haibun/core/lib/domains/capability-context.js";
 import { isSafe } from "@haibun/core/lib/domains/actions.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ACTUALITY_PRINCIPAL } from "@haibun/core/lib/steps/domains/contract.js";
@@ -449,8 +449,12 @@ class Proof {
 		if ("refused" in read) return read;
 		const { context } = node.step.action.step;
 		if (context === undefined) return { context: (run) => run(), args: read.args };
-		const opened = await context(read.args, step);
-		return "refused" in opened ? opened : { context: opened, args: read.args };
+		const open = async (): Promise<TStepContext> => {
+			const opened = await context(read.args, step);
+			if ("refused" in opened) throw contextError(opened);
+			return opened;
+		};
+		return { context: enclosedBy(open, await open()), args: read.args };
 	}
 
 	/** The arguments the node at a position read when it opened. */
@@ -832,6 +836,9 @@ function contextThrew(caught: unknown): TContextRefusal {
 	const { refused, remedy } = carriedRefusal(caught);
 	return refused === undefined || remedy === undefined ? { refused: errorDetail(caught) } : { refused, remedy };
 }
+
+/** The error of a context that didn't open, which `contextThrew` reads as the same refusal. */
+const contextError = (opening: TContextRefusal): Error => ("remedy" in opening ? refusalError(opening) : new Error(opening.refused));
 
 /** The failed result of a step whose context didn't open: its refusal, with its cause and remedy where it states them. Its statements don't run, so its verdict is unknown. */
 const contextRefused = (opening: TContextRefusal): TActionResult => ("remedy" in opening ? refusedResult(opening) : actionNotOK(opening.refused));

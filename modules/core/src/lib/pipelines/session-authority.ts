@@ -177,6 +177,10 @@ export class SessionAuthority implements IAuthority {
 		return runReadingAsTheInstance(async () => await this.verifier?.delegatedBy(asked, delegates));
 	}
 
+	async agentPrincipal(agent: string): Promise<string | undefined> {
+		return await this.verifier?.agentPrincipal(agent);
+	}
+
 	verifyEvidence(evidence: TAuthorityEvidence): Promise<TVerdict> {
 		const verifier = this.verifier;
 		if (!verifier) return Promise.resolve({ ok: false, error: NO_VERIFIER_TO_VERIFY_EVIDENCE });

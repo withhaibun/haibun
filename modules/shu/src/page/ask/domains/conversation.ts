@@ -9,7 +9,6 @@
  * stream carries the running turn's text, its status lines and the notes it records. The turn ends as completed,
  * failed or stopped. One turn of this page is in flight at a time, whatever conversation is open.
  */
-import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TStepRequest, TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import { type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
@@ -22,17 +21,10 @@ import type { TRecord } from "../../domains/current-subject.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 
 /** What the page holds of a turn that its records don't. `progress` holds its latest status line, and its spinner shows that line. `context` holds the
- *  lines it sent, `delegated` the actions the page delegated to it, and `refused` each call it was refused, once by its step and its arguments. `refusal` holds
+ *  lines it sent, and `refused` each call it was refused, once by its step and its arguments. `refusal` holds
  *  the refusal that ended it, with its cause and its remedy, where its request was refused. */
-type TTurnStated = {
-	progress: string;
-	context: string[];
-	delegated: TAction[];
-	refused: TRefusedCall[];
-	requested: Array<TStepRequest & { denied?: true }>;
-	refusal?: TPageRefusal;
-};
-export const NOTHING_STATED: TTurnStated = { progress: "", context: [], delegated: [], refused: [], requested: [] };
+type TTurnStated = { progress: string; context: string[]; refused: TRefusedCall[]; requested: Array<TStepRequest & { denied?: true }>; refusal?: TPageRefusal };
+export const NOTHING_STATED: TTurnStated = { progress: "", context: [], refused: [], requested: [] };
 
 /** A turn as the store reads it back or as this page sends it, with what it emitted while it ran, and the assertion set it reads
  *  under, which is null where it reads none. Its question's record names it. A turn this page sends has a null `askId` until actuality records its question. The store's read states the
@@ -40,9 +32,9 @@ export const NOTHING_STATED: TTurnStated = { progress: "", context: [], delegate
  *  turn replaces them. */
 export type TTurn = Omit<TSessionTurn, "askId"> & { askId: string | null; assuming: TIndividualAddress | null } & TTurnStated;
 
-/** The turn this page sends. It adds the turn's session, the id the page made for the session it starts, and the reason a reader gave to stop it. The session is
+/** The turn this page sends. It adds the turn's session, the id the page made for the session it starts, the target it asks, which names its agent, and the reason a reader gave to stop it. The session is
  *  null for a first turn until actuality records its question. */
-export type TAskedTurn = TTurn & { session: string | null; started?: string; stoppedBy: string };
+export type TAskedTurn = TTurn & { session: string | null; started?: string; target: string; stoppedBy: string };
 
 export type TConversationState = {
 	status: "closed" | "opening" | "open";
@@ -57,7 +49,7 @@ export type TConversationEvent =
 	| { type: "read"; session: string; turns: TSessionTurn[] }
 	| { type: "failed"; session: string }
 	| { type: "close" }
-	| { type: "ask"; prompt: string; patterns: TContextPattern[]; session?: string; started?: string | undefined; inReplyTo?: string; delegated: TAction[] }
+	| { type: "ask"; prompt: string; patterns: TContextPattern[]; session?: string; started?: string | undefined; inReplyTo?: string; target: string }
 	| { type: "started" }
 	| { type: "text"; piece: string }
 	| { type: "status"; line: string }

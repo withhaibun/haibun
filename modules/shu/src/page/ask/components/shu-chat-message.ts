@@ -23,12 +23,13 @@ import { authorityLinkTpl } from "../../components/authority-link.js";
 import { linkTpl } from "../../components/ref-navigation.js";
 import { actionRef, patternRef, recordRef, relationRef, stepRef } from "../../components/shu-ref.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
-import { LinkRelations, principalAddress } from "@haibun/core/lib/domains/resources.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { CalledSchema, type TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
-import { BundleSchema, ChatMessageViewSchema, DecisionEvidenceSchema, type TBundle, type TDecisionEvidence, type TTurnPart } from "../../../domains/schemas.js";
-import "../../components/shu-permission-decision.js";
+import { BundleSchema, ChatMessageViewSchema, type TBundle, type TTurnPart } from "../../../domains/schemas.js";
+import { grantRef } from "../../components/shu-permission-change.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { safeHTML } from "../../derivations/safe-html.js";
 import type { TCopied } from "../../ports.js";
@@ -89,10 +90,6 @@ export const chatMessageStyles = css`
 	shu-chat-message .turn-parts > .shu-disclosure::details-content { grid-row: 2; grid-column: 1 / -1; min-width: 0; }
 	/* A closed part's content box would otherwise stretch over the open one and take its presses. */
 	shu-chat-message .turn-parts > .shu-disclosure:not([open])::details-content { display: none; }
-	shu-chat-message .turn-decisions { ${unsafeCSS(SHU_METADATA_CSS)} list-style: none; margin: 0; padding: 0; border-top: var(--shu-border-w) solid var(--shu-border); }
-	shu-chat-message .turn-decisions > li { padding-top: var(--shu-space-2); }
-	shu-chat-message .turn-decisions p, shu-chat-message .turn-decisions ul { margin: 0; }
-	shu-chat-message .turn-decisions ul { padding-inline-start: var(--shu-space-5); }
 	shu-chat-message .shu-disclosure li { white-space: pre-wrap; overflow-wrap: anywhere; }
 `;
 
@@ -108,14 +105,8 @@ export const ChatMessageSchema = z.object({
 	context: z.array(z.string()),
 	/** The calls the turn made, each with the record of the call. */
 	calls: z.array(CalledSchema),
-	/** The actions the page delegated to the turn. */
-	delegated: z.array(ActionSchema),
-	/** The keys the page delegated to for the turn, which the turn acted under. */
-	turnKeys: z.array(z.string()),
 	/** The calls the turn was refused, each with the action it lacked. */
 	refused: z.array(z.object({ step: StepMethodSchema, action: ActionSchema })),
-	/** The reader's decisions on the turn's authority, in the order made. */
-	decisions: z.array(DecisionEvidenceSchema),
 	spinnerVisible: z.boolean(),
 	spinnerSpinning: z.boolean(),
 	/** Why the turn failed or stopped; unset for a turn that hasn't failed. */
@@ -138,8 +129,11 @@ export const ChatMessageSchema = z.object({
 });
 export type TChatMessage = z.infer<typeof ChatMessageSchema>;
 
-/** The label of what a turn may do: in the question settings for the next turns, and in a message for the turn it responds in. */
+/** The label of what an agent may do: in its settings for the next turns, and in a message for the turn it responds in. */
 export const AUTHORITY_LABEL = "Authority";
+
+/** What the link to a grant states of the calls of a turn that ran under it. */
+export const grantUsedSaid = (calls: number): string => (calls === 1 ? "permission for 1 call" : `permission for ${calls} calls`);
 
 /** What the message of each role is, which names the link to its record. */
 const ROLE_SAID: Record<TChatRole, string> = { user: SHU_SYMBOLS.reader.label, llm: "response" };
@@ -284,15 +278,16 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 	}
 
 	/** What the turn was made of, each part on a line that states the latest of what it holds: the context it sent, the calls it made and
-	 *  what it was delegated and refused. They read before the response, since a reader weighing the response reads them first. */
+	 *  the grants they ran under and the calls it was refused. They read before the response, since a reader weighing the response reads them first. */
 	private partsTemplate(): TemplateResult | string {
 		const m = this.shown;
 		const renderer = this.#markdown.renderer;
 		const sent = m.context.at(-1);
 		const called = m.calls.at(-1);
 		const refused = m.refused.at(-1);
-		const delegated = m.delegated.at(-1);
-		const latest = refused === undefined ? delegated && `delegated ${delegated}` : `refused ${refused.step}`;
+		const grants = this.grantsUsed();
+		const under = grants.at(-1);
+		const latest = refused === undefined ? under && grantUsedSaid(under.calls) : `refused ${refused.step}`;
 		const parts = [
 			sent !== undefined &&
 				this.turnPart(
@@ -311,8 +306,8 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 				this.turnPart(
 					"authority",
 					AUTHORITY_LABEL,
-					html`<ol>${m.delegated.map((action) => html`<li>delegated ${actionRef(action)}</li>`)}${m.refused.map(({ step, action }) => html`<li>refused ${stepRef(step)}, which requires ${actionRef(action)}</li>`)}</ol>${m.turnKeys.map((key) => html`<p>${authorityLinkTpl("turn", principalAddress(key))}</p>`)}`,
-					{ count: m.delegated.length + m.refused.length, latest, concern: pageConcern("turn-held") },
+					html`<ol>${grants.map(({ grant, calls }) => html`<li data-concern=${SHU_CONCERNS["turn-grant"]}>${grantRef(grant, grantUsedSaid(calls))} ${authorityLinkTpl("turn", grant)}</li>`)}${m.refused.map(({ step, action }) => html`<li>refused ${stepRef(step)}, which requires ${actionRef(action)}</li>`)}</ol>`,
+					{ count: grants.length + m.refused.length, latest, concern: pageConcern("turn-held") },
 				),
 		];
 		return parts.some(Boolean)
@@ -320,9 +315,11 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 			: "";
 	}
 
-	/** A reader's decision on the turn's authority, with the evidence of it. */
-	private decisionTemplate(decision: TDecisionEvidence): TemplateResult {
-		return html`<li data-concern=${SHU_CONCERNS["turn-decision"]}><shu-permission-decision .evidence=${decision}></shu-permission-decision></li>`;
+	/** Each grant the turn's calls ran under, in the order first used, with how many ran under it. */
+	private grantsUsed(): { grant: TIndividualAddress; calls: number }[] {
+		const used = new Map<string, { grant: TIndividualAddress; calls: number }>();
+		for (const { grant } of this.shown.calls) if (grant !== undefined) used.set(grant.id, { grant, calls: (used.get(grant.id)?.calls ?? 0) + 1 });
+		return [...used.values()];
 	}
 
 	/** What a question carries and the turn it replies to. */
@@ -361,7 +358,6 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 					${m.role === "llm" && m.text ? html`<div class="chat-text" data-concern=${SHU_CONCERNS["chat-text"]}>${renderer === undefined ? m.text : safeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
 					${m.error === undefined ? "" : m.status === STATUS.stopped ? html`<div class="chat-stopped">${m.error}</div>` : refusalTpl(m.refusal ?? { error: m.error, remedy: SEND_AGAIN })}
 					${m.unverified !== undefined && m.unverified.length > 0 ? html`<div class="chat-unverified">${UNVERIFIED_TURN}: ${m.unverified.join(", ")}</div>` : ""}
-					${m.decisions.length > 0 ? html`<ul class="turn-decisions">${m.decisions.map((decision) => this.decisionTemplate(decision))}</ul>` : ""}
 					${
 						m.otherBranch
 							? html`<button class="other-branch" data-concern=${SHU_CONCERNS["chat-other-branch"]} @click=${this.onOtherBranch}>

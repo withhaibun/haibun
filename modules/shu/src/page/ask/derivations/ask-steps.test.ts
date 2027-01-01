@@ -10,6 +10,7 @@ import {
 	CONVERSATION_LINK,
 	CONVERSATION_MODEL_CLASS,
 	FILE_PARAM,
+	GRANTS_PARAM,
 	SESSION_PARAM,
 } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { DOMAIN_FILE_DATA } from "@haibun/core/lib/domains/media-object.js";
@@ -100,6 +101,21 @@ describe("the conversations a page offers", () => {
 		const remote = conversationSteps("GroupStepper").map((step) => ({ ...step, method: hostScopedMethodName(12, step.method) }));
 		const list = listHeld(stepsShown([...conversationSteps("GroupStepper"), ...remote], CHAT_DOMAINS, catalog));
 		expect(conversationsOf(list, new ConcernCatalogModel(catalog)).map(({ steps }) => [steps.ask.method, steps.session?.method])).toEqual([[ASK, SESSION_METHOD]]);
+	});
+
+	it("tells the step that reads an agent from the one that records grants to it, which returns the agent too", () => {
+		const returnsAgent = (stepName: string, paramDomains: Record<string, string>) => ({
+			method: stepMethodName("ModelStepper", stepName),
+			stepperName: "ModelStepper",
+			stepName,
+			pattern: stepName,
+			paramDomains,
+			contract: { read: false, products: CONVERSATION_DOMAIN.AGENT },
+		});
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Model", "ModelStepper")], resolveOrigin), []);
+		const agentSteps = [returnsAgent("grant", { [ASK_PARAM.model]: "text", [GRANTS_PARAM]: CONVERSATION_DOMAIN.GRANTS }), returnsAgent("agent", { [ASK_PARAM.model]: "text" })];
+		const list = listHeld(stepsShown([...conversationSteps("ModelStepper"), ...agentSteps], CHAT_DOMAINS, catalog));
+		expect(conversationsOf(list, new ConcernCatalogModel(catalog)).map(({ steps }) => [steps.agent?.stepName, steps.grant?.stepName])).toEqual([["agent", "grant"]]);
 	});
 
 	it("leaves out a target type whose step the page doesn't hold", () => {

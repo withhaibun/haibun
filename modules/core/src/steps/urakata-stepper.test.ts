@@ -1,6 +1,10 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { READING } from "../lib/steps/domains/stepper.js";
+import { DOMAIN_STATEMENT, DOMAIN_TEXT } from "../lib/domains/domains.js";
+import WayfareStepper from "./wayfare-stepper.js";
 import { activityInFlight } from "../lib/actuality/domains/step-in-flight.js";
 import { actualityFeatureOf, formatRecordName } from "../lib/actuality/domains/seq-path.js";
-import { EVERY_ACTION, READS_NOTHING_ITSELF } from "../lib/domains/actions.js";
+import { actionsOf, capabilityAllows, EVERY_ACTION, READS_NOTHING_ITSELF, type TAccessBound } from "../lib/domains/actions.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS, warmSteppers } from "../lib/test/lib.js";
 import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
@@ -9,6 +13,10 @@ import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import UrakataStepper from "./urakata-stepper.js";
+import { accessBound, callInForce, callWriteLevel, confirmingOf } from "../lib/domains/capability-context.js";
+import { QUALIFIER } from "../lib/domains/qualifiers.js";
+import AuthorityStepper from "./authority-stepper.js";
+import { Access } from "../lib/domains/access-levels.js";
 import { AStepper, CycleWhen, declareSteps, type IHasCycles, type IStepperCycles, type TStartFeature } from "../lib/steps/domains/stepper.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
 import { actionNotOK, actionOK, actionOKWithProducts } from "../lib/domains/util.js";
@@ -68,11 +76,19 @@ const failingFrom = (failsFrom: number) =>
 		});
 	};
 
+const PROVED_THRICE = "a proof is counted three times";
+/** The line that waits until the `count a proof` step has been proved three times. */
+const UNTIL_THRICE = `until ${PROVED_THRICE} within "5 s"`;
+
 /** The `count a proof` step counts its proofs, states the work each ran in, and fails from the proof `failsFrom` on. */
 class CountingStepper extends AStepper {
 	description = "Counts the proofs of its step.";
 	proofs = 0;
 	readonly activities: string[] = [];
+	readonly levels: unknown[] = [];
+	readonly enclosures: unknown[] = [];
+	/** What limits the call of each proof: the level it reads at most, the actions it holds and the actions a person confirms. */
+	readonly limits: { bound: TAccessBound; confirming: readonly string[] }[] = [];
 	actuality = "";
 	steps = declareSteps({
 		countProof: {
@@ -81,12 +97,40 @@ class CountingStepper extends AStepper {
 			contract: { changes: [recordChange(URAKATA_LABEL)] },
 			action: () => {
 				this.proofs++;
+				this.levels.push(callWriteLevel());
+				this.enclosures.push(enclosed.getStore());
+				this.limits.push({ bound: accessBound(), confirming: confirmingOf(callInForce()) });
 				this.actuality = actualityFeatureOf(this.getWorld().tag);
 				this.activities.push(activityInFlight(this.actuality));
 				return actionOK();
 			},
 		},
+		provedThrice: {
+			capability: READS_NOTHING_ITSELF,
+			description: TEST_STEP,
+			exact: PROVED_THRICE,
+			contract: { changes: [] },
+			action: () => (this.proofs > 2 ? actionOK() : actionNotOK(`${this.proofs} proofs`)),
+		},
 		refuseProof: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "refuse a proof", contract: { changes: [] }, action: () => actionNotOK("no proof") },
+	});
+}
+
+/** What encloses the call in progress, as `EnclosingStepper` states it. */
+const enclosed = new AsyncLocalStorage<string>();
+
+/** A stepper of a statement that encloses another in a context which only this stepper knows of. */
+class EnclosingStepper extends AStepper {
+	description = "Encloses a statement.";
+	steps = declareSteps({
+		enclosing: {
+			capability: READS_NOTHING_ITSELF,
+			description: TEST_STEP,
+			gwta: `enclosed by {name: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_STATEMENT}}`,
+			contract: { changes: [] },
+			reading: READING.within,
+			context: ({ name }) => Promise.resolve(<T>(run: () => Promise<T>) => enclosed.run(name, run)),
+		},
 	});
 }
 
@@ -142,16 +186,56 @@ describe("a ticker a stepper declares", () => {
 
 describe("a statement that repeats", () => {
 	const ran = (lines: string[]) =>
-		passWithDefaults([{ path: "/features/main.feature", content: lines.join("\n") }], [VariablesStepper, Haibun, UrakataStepper, CountingStepper, LogicStepper], {
-			options: TEST_BASE_OPTIONS,
-			moduleOptions: {},
-		});
+		passWithDefaults(
+			[{ path: "/features/main.feature", content: lines.join("\n") }],
+			[VariablesStepper, Haibun, UrakataStepper, CountingStepper, LogicStepper, AuthorityStepper, WayfareStepper, EnclosingStepper],
+			{ options: TEST_BASE_OPTIONS, moduleOptions: {} },
+		);
 	const counter = ({ world }: Awaited<ReturnType<typeof ran>>) => itemAt(world.runtime.steppers?.filter((s): s is CountingStepper => s instanceof CountingStepper) ?? [], 0);
 
 	it("is proved at once and again at each interval until its urakata stops", async () => {
 		const result = await ran(['given watch as repeating every "5 ms", count a proof', 'pause for "60 ms"', "stop urakata watch.id", "not that urakata is running watch.id"]);
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
 		expect(counter(result).proofs).toBeGreaterThan(2);
+	});
+
+	it.each([`at access ${Access.confidential}, repeating every "5 ms", count a proof`, `repeating every "5 ms", at access ${Access.confidential}, count a proof`])(
+		"writes at the level stated at each proof: %s",
+		async (line) => {
+			const result = await ran([line, UNTIL_THRICE]);
+			expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+			const { levels } = counter(result);
+			expect(levels.length).toBeGreaterThan(2);
+			expect(new Set(levels)).toEqual(new Set([Access.confidential]));
+		},
+	);
+
+	it.each([
+		`${QUALIFIER.readingAt.phrase} ${Access.unrestricted}`,
+		`${QUALIFIER.confirming.phrase} "UrakataStepper:stopUrakata"`,
+		`${QUALIFIER.holdingOnly.phrase} "UrakataStepper:repeatStatement, CountingStepper:countProof, Read:${Access.unrestricted}"`,
+	])("limits each later proof as the statement around the repetition does: %s", async (limit) => {
+		const result = await ran([`${limit}, repeating every "5 ms", count a proof`, UNTIL_THRICE]);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+		const [first, ...later] = counter(result).limits;
+		expect(later.length).toBeGreaterThan(1);
+		for (const { bound, confirming } of later) {
+			expect({ ceiling: bound.ceiling, confirming }).toEqual({ ceiling: first?.bound.ceiling, confirming: first?.confirming });
+			expect(actionsOf(bound.held).filter((action) => !capabilityAllows(first?.bound.held, action))).toEqual([]);
+		}
+	});
+
+	it.each([
+		['repeating every "5 ms", count a proof', UNTIL_THRICE],
+		["after every Haibun, count a proof", 'pause for "1 ms"', 'pause for "1 ms"', 'pause for "1 ms"'],
+	])("is proved each time inside every statement around it, which any stepper may declare: %s", async (statement, ...lines) => {
+		const result = await ran([`enclosed by "a stepper of its own", at access ${Access.confidential}, reading at ${Access.unrestricted}, ${statement}`, ...lines]);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+		const { enclosures, levels, limits } = counter(result);
+		expect(enclosures.length).toBeGreaterThan(2);
+		expect(new Set(enclosures)).toEqual(new Set(["a stepper of its own"]));
+		expect(new Set(levels)).toEqual(new Set([Access.confidential]));
+		expect(new Set(limits.map(({ bound }) => bound.ceiling))).toEqual(new Set([Access.unrestricted]));
 	});
 
 	it("records the first proof's step alone, and what a later proof writes names the urakata's work", async () => {

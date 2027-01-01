@@ -34,9 +34,10 @@ import {
 	type TAction,
 	type TWriteBound,
 	type TRequirements,
+	writeAction,
 } from "./actions.js";
 import type { TTypeLevels } from "./domain-topology.js";
-import { QUALIFIER, type TRequirableQualifier } from "./qualifiers.js";
+import { QUALIFIER, type TQualifiedBy, type TRequirableQualifier } from "./qualifiers.js";
 import { stepMethodName } from "../steps/domains/step-method.js";
 import type { TAsOf } from "./value-schemas.js";
 import { RestsOnChainSchema, RestsOnSchema, SignedRequestSchema, type TActingFor, type TRestsOn, type TSignedRequest } from "./authority-types.js";
@@ -110,6 +111,11 @@ export type TReadScope = ({ ceiling: AccessCeiling | undefined } | { refusal: TR
  *  which it reads with the records they own. */
 type TConfinement = { audience?: string; reads?: readonly string[]; records?: readonly TNamedRecord[] };
 
+/** Runs a call inside a context, and returns what the call returns. */
+type TCallWrapper = <T>(within: () => Promise<T>) => Promise<T>;
+/** Opens the context that a statement states around its statements, from the arguments the statement read, or throws the refusal of one that doesn't open. */
+export type TEnclosing = () => Promise<TCallWrapper>;
+
 /**
  * The record of one call.
  * - `capabilityAction` is the action the call names, and `held` the actions its caller holds. A step dispatched beneath another
@@ -119,8 +125,7 @@ type TConfinement = { audience?: string; reads?: readonly string[]; records?: re
  * - `callerKind` states how the call was made (`CALLER_KIND`).
  * - `delegation` names the record of the delegation under which the call was made, and `attributedTo` the agent to which the
  *   call is attributed, such as the model whose turn made it. A call derived from it keeps the agent.
- * - `readScope` bounds what the call reads. `stated` holds the read scope of the statement a dispatch states, and `asOf`
- *   the path of the step whose actuality a read reads, or the time a comparison reads as the time of verification.
+ * - `readScope` bounds what the call reads. `stated` holds the read scope of the statement a dispatch states.
  * - `turn` is the model's turn that makes the call, on this instance or on another one: what it opened at bounds what the call sends
  *   outside, and its agents derived what the call writes (`turnBound`). `ask` is the id of the question that turn replies to, where this instance holds it; `repliesTo` the
  *   question a caller outside actuality states its call replies to, as a reader runs a call its turn was refused, which the dispatch of the
@@ -142,15 +147,14 @@ const CallContextSchema = z
 		stated: z.object({ scope: z.custom<TReadScope>().optional() }).optional(),
 		/** The read scope of the author of a statement a qualifier narrows the reads of: each statement dispatched inside the qualifier reads its arguments in it. */
 		argumentsScope: z.object({ scope: z.custom<TReadScope>().optional() }).optional(),
-		asOf: z.custom<TAsOf>().optional(),
-		/** The level each record the call writes is stored at where the write doesn't state one and the store doesn't hold the record. */
-		writeLevel: AccessLevelSchema.optional(),
+		/** What the qualifiers around the call state, each by its name (`QUALIFIER`): `asOf` the step or the time it reads at, `atAccess` the level it writes a record at where the write states none and the store
+		 *  doesn't hold the record, `atStore` its store, `signingAs` the controller of the held key its requests to other hosts are signed with, and `bearing` the bearer token its HTTP requests send. Work that it
+		 *  starts for later doesn't hold them. */
+		qualified: z.custom<TQualifiedBy>().optional(),
 		/** The level at which another instance read the values that the call's arguments hold, as the call's envelope states it. */
 		argumentsAt: AccessLevelSchema.optional(),
 		/** The time the `until` around the call ends at, in the clock's milliseconds, which a step that waits for an event waits until at most. */
 		deadline: z.number().optional(),
-		/** The named store targeted by `at store {store}, {statement}` for the duration of the call. */
-		storeName: z.string().min(1).optional(),
 		ask: z.string().optional(),
 		turn: CallTurnSchema.optional(),
 		repliesTo: z.string().optional(),
@@ -188,12 +192,12 @@ const CallContextSchema = z
 		 *  as a party but under a delegation of the action, and no request of it is signed as this instance. A line that `holding only` narrows holds less too, and is its feature's own text, so its requests are
 		 *  this instance's. */
 		anothersText: z.literal(true).optional(),
-		/** The controller of the held key each request the call sends to another host is signed with (`runSigningAs`). */
-		signer: z.string().min(1).optional(),
-		/** The bearer token each HTTP request of the statement in progress sends (`runBearing`). Work the call starts for later and a model's turn it opens don't hold it. */
-		bearer: z.string().min(1).optional(),
 		/** The actions with which this instance started the work, as its own and for later (`startedCall`). While the call holds that list, no statement narrowed the work (`isOwnWork`). */
 		startedHolding: ActionsSchema,
+		/** Set where the call proves a statement of this instance's own feature later (`laterCall`), so it names a party as the statement does (`isOwnStatement`). A ticker's or a hook's own work isn't one. */
+		provesStatement: z.literal(true).optional(),
+		/** Each statement that encloses the one in progress and opens a context for it, outermost first, which a later proof of the statement opens again (`laterCall`). */
+		enclosing: z.custom<readonly TEnclosing[]>().optional(),
 	})
 	.strict();
 export type TCallContext = z.infer<typeof CallContextSchema>;
@@ -207,18 +211,38 @@ export const callInForce = (): TCallContext => inCall() ?? ACTUALITY_CALL;
 
 /** The level the call in progress writes its records at, where a combinator states it (`at {accessLevel}, {statement}`), or undefined
  *  where it doesn't. */
-export const callWriteLevel = (): AccessLevel | undefined => inCall()?.writeLevel;
-
-/** The value a call holds of each qualifier a step may require. */
-const QUALIFIER_VALUE: Record<TRequirableQualifier, (call: TCallContext) => unknown> = {
-	asOf: ({ asOf }) => asOf,
-	atAccess: ({ writeLevel }) => writeLevel,
-	atStore: ({ storeName }) => storeName,
-	signingAs: ({ signer }) => signer,
-};
+export const callWriteLevel = (): AccessLevel | undefined => inCall()?.qualified?.atAccess;
 
 /** Whether the qualifier `name` is stated for `call`, by a statement that encloses it or by the envelope that carried it. */
-export const callStates = (call: TCallContext | undefined, name: TRequirableQualifier): boolean => call !== undefined && QUALIFIER_VALUE[name](call) !== undefined;
+export const callStates = (call: TCallContext | undefined, name: TRequirableQualifier): boolean => call?.qualified?.[name] !== undefined;
+
+/** Returns `call` with what `stated` states, in place of what a qualifier further out states of the same name. */
+export const qualifiedBy = (call: TCallContext, stated: TQualifiedBy): TCallContext => ({ ...call, qualified: { ...call.qualified, ...stated } });
+
+/** Returns `context`, which a statement opened around its statements with `open`, as one that each call inside it states. */
+export const enclosedBy =
+	(open: TEnclosing, context: TCallWrapper): TCallWrapper =>
+	(within) =>
+		context(() => {
+			const call = callInForce();
+			return runInCall({ ...call, enclosing: [...(call.enclosing ?? []), open] }, within);
+		});
+
+/** Runs `within` inside each statement of `enclosing`, outermost first, whose contexts open now. */
+async function runEnclosed<T>([open, ...inner]: readonly TEnclosing[], within: () => Promise<T>): Promise<T> {
+	return open === undefined ? await within() : await enclosedBy(open, await open())(() => runEnclosed(inner, within));
+}
+
+// C-DECISION: what encloses a statement is opened again at each later proof, and not copied from the call, so every statement that opens a context encloses a later proof as it does the first, one that a stepper
+// declares later too. A capability that lapsed, or a key that the call may no longer sign with, refuses the proof.
+/** Returns the wrapper of each later proof of a statement of the call in force, such as one that repeats: a call of its own that holds `held` and what limits the call in force (`startedCall`), inside each statement that
+ *  encloses it. The proof is part of the step in progress where it runs. */
+export function laterCall(held: string[]): TCallWrapper {
+	const starter = inCall();
+	const started = startedCall(starter, held);
+	const proves = isOwnStatement(starter) ? { provesStatement: true as const } : {};
+	return (within) => runInCall({ ...started, ...proves, step: inCall()?.step }, () => runEnclosed(starter?.enclosing ?? [], within));
+}
 
 /** Returns the level a writer states on a record of `declared`'s type where the writer's input doesn't state one: the level the call
  *  writes at, where a combinator states it (`at access`), else the type's level within the writer's bound (`writtenAt`). */
@@ -236,21 +260,21 @@ export function returnedLevel<L extends AccessLevel>(reads: L): L | typeof Acces
 }
 
 /** The named store targeted by `at store {store}, {statement}`, or undefined when using the default store. */
-export const callStoreName = (): string | undefined => inCall()?.storeName;
+export const callStoreName = (): string | undefined => inCall()?.qualified?.atStore;
 
 /** Runs `within` with `world.shared.getStore()` resolving to the named store `name`. */
 export function runAtStore<T>(name: string | undefined, within: () => T): T {
 	if (name === undefined) return within();
 	const call = inCall();
 	if (call === undefined) throw new Error(`a step at the store ${name} was started outside a call, so no caller's actions limit it. Run it inside a call`);
-	return runInCall({ ...call, storeName: name }, within);
+	return runInCall(qualifiedBy(call, { atStore: name }), within);
 }
 
 /** The bearer token that `bearing {token}, {statement}` states for the call in progress, which a step sends with each HTTP request it makes, or undefined where none encloses it. */
-export const callBearer = (): string | undefined => inCall()?.bearer;
+export const callBearer = (): string | undefined => inCall()?.qualified?.bearing;
 
 /** Runs `within` with each HTTP request its steps make sending `token` as a bearer token (RFC 6750). */
-export const runBearing = <T>(token: string, within: () => T): T => runInCall({ ...callInForce(), bearer: token }, within);
+export const runBearing = <T>(token: string, within: () => T): T => runInCall(qualifiedBy(callInForce(), { bearing: token }), within);
 
 /** Runs `within` with `level` as the level its call writes at, where a combinator or a call's envelope states one; outside that, in the
  *  call in force. A writer whose input doesn't state a record's level states this level (`callLevelOf`), within the type's levels and
@@ -259,7 +283,7 @@ export function runWritingAt<T>(level: AccessLevel | undefined, within: () => T)
 	if (level === undefined) return within();
 	const call = inCall();
 	if (call === undefined) throw new Error(`a write at ${level} was started outside a call, so no caller's actions limit it. Run it inside a call`);
-	return runInCall({ ...call, writeLevel: level }, within);
+	return runInCall(qualifiedBy(call, { atAccess: level }), within);
 }
 
 /** The levels a call's envelope states: the level the caller reads at, the level a combinator around the call states for its writes, and the level at
@@ -456,8 +480,8 @@ const SIGNING_AS = { do: REMEDY.call, step: stepMethodName(QUALIFIER.signingAs.s
 export function requestInCall(): TRequestFor {
 	const call = inCall();
 	const agent = attributedAgentOf(call);
-	if (agent !== undefined) return { agent, signer: call?.signer };
-	if (call?.signer !== undefined) return { signer: call.signer };
+	if (agent !== undefined) return { agent, signer: call?.qualified?.signingAs };
+	if (call?.qualified?.signingAs !== undefined) return { signer: call.qualified.signingAs };
 	if (call?.outside !== true) {
 		if (isAnothersText(call)) throw new RefusedCall({ error: ANOTHERS_REQUEST_REFUSAL, remedy: SIGNING_AS, verdict: VERDICT.unknown });
 		return { signer: undefined };
@@ -500,17 +524,15 @@ export function startedCall(starter: TCallContext | undefined, held: string[]): 
 		ask: _ask,
 		askedIn: _askedIn,
 		repliesTo: _repliesTo,
-		asOf: _asOf,
 		deadline: _deadline,
-		writeLevel: _writeLevel,
-		storeName: _storeName,
-		signer: _signer,
-		bearer: _bearer,
 		signedRequest: _signedRequest,
 		invokedBy: _invokedBy,
 		unrecorded: _unrecorded,
 		hostFields: _hostFields,
 		startedHolding: _startedHolding,
+		enclosing: _enclosing,
+		qualified: _qualified,
+		provesStatement: _provesStatement,
 		...kept
 	} = starter ?? ACTUALITY_CALL;
 	return {
@@ -592,6 +614,12 @@ export const isOwnWork = (call: TCallContext | undefined): boolean =>
 		call.invokedBy === undefined &&
 		(actsAsItself(call) || (call.outside !== true && call.startedHolding !== undefined && call.startedHolding === call.held)));
 
+/** Whether `call` is a statement of this instance's own feature. */
+// C-DECISION: a feature's author names the party in a statement. In a ticker, a hook or a route the DID comes from data that a caller may have written, so work outside a statement is this
+// instance's own identity alone, and takes another party from a record.
+export const isOwnStatement = (call: TCallContext | undefined): boolean =>
+	isOwnWork(call) && call?.step !== undefined && (call.startedHolding === undefined || call.provesStatement === true);
+
 /**
  * Runs `within` with `capability` as the authorization of every step it dispatches in this process. `capability` is both
  * what the call invokes and what it holds. A delegation holder invokes the held action that allows each step, so what
@@ -615,6 +643,9 @@ export function readsHeld(): TAction[] {
 	const reads = readableBy(accessBound(), AccessQuery.all);
 	return VISIBILITIES.filter((level) => isReadable(reads, { level }, () => false)).map(readAction);
 }
+
+/** Returns each write action that the call in force holds. A call writes at the level it reads at without one (`mayWriteAt`), so that one isn't among them where the call lacks it. */
+export const writeActionsHeld = (): string[] => VISIBILITIES.map(writeAction).filter((action) => capabilityAllows(inCall()?.held, action));
 
 /** The authority that actuality's own features hold. Actuality acts for the instance itself, so a step that its features
  *  state is the instance's own act. A statement that narrows the authority for part of a feature states the narrower one. */
@@ -857,19 +888,21 @@ export function confinedCall(call: TCallContext | undefined, { held, audience, r
 		: { ...confined, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), ...narrowed, ...recordsFields(own.records) } };
 }
 
-/** Returns `call`, whose caller is an agent, holding `grants` beside each other and nothing else. What it does outside a step, such as a read of what a step returned, holds the reads of those over the instance. */
-export function holdingGrants(call: TCallContext, grants: THeldGrants): TCallContext {
-	const reads = readCeilingOf(grants.grants.flatMap(({ held, records }) => (records === undefined ? held : [])));
-	const held = reads === undefined ? [] : [readAction(reads)];
+/** Returns `scope` naming `records` as the confidential records it reads, in place of any it names, or leaving them unconfined where `records` is undefined. */
+function readingRecords(scope: TReadScope | undefined, records: readonly TNamedRecord[] | undefined): TReadScope {
+	const { records: _named, ...rest } = scope ?? { ceiling: undefined };
+	return { ...rest, ...recordsFields(records) };
+}
+
+/** Returns `call`, whose caller is an agent, holding `grants` beside each other and nothing else. What it does outside a step, such as a read of what a step returned, holds the reads of those over the instance. `reads`, where it
+ *  is stated, is the confidential records that the steps read by name now, in place of those that the call states: each is the agent's own conversation or one that a grant names. */
+// X-DECISION: a grant made while a turn runs can name a record that the turn's call didn't state as it began. Its chain shows that the person who signed it reads that record, so the turn reads it from its next call.
+export function holdingGrants(call: TCallContext, grants: THeldGrants, reads?: { records?: readonly TNamedRecord[] }): TCallContext {
+	const ceiling = readCeilingOf(grants.grants.flatMap(({ held, records }) => (records === undefined ? held : [])));
+	const held = ceiling === undefined ? [] : [readAction(ceiling)];
+	const grantScope = reads === undefined ? call.readScope : readingRecords(call.readScope, reads.records);
 	const caveats = call.caveats === undefined ? {} : { caveats: call.caveats };
-	return {
-		...call,
-		capabilityAction: held,
-		held,
-		readScope: heldScope(call.readScope, held),
-		grants: { ...grants, ...caveats },
-		...(call.readScope === undefined ? {} : { grantScope: call.readScope }),
-	};
+	return { ...call, capabilityAction: held, held, readScope: heldScope(grantScope, held), grants: { ...grants, ...caveats }, ...(grantScope === undefined ? {} : { grantScope }) };
 }
 
 /** Returns `call`, which holds grants, as a step of it runs under `grant`: with the actions, the caveats, the reads and the records of that grant alone, or with no action where none allows the step. Its grants stay beside it, for
@@ -888,9 +921,8 @@ export function underGrant(call: TCallContext, grant: THeldGrant | { lacks: TAct
 	};
 }
 
-/** Returns each action that the call in force holds: under any of its grants, where it holds them. */
-export const actionsHeld = (): string[] => {
-	const call = inCall();
+/** Returns each action that `call`, or else the call in force, holds: under any of its grants, where it holds them. */
+export const actionsHeld = (call = inCall()): string[] => {
 	return call?.grants === undefined ? actionsOf(call?.held) : [...new Set(call.grants.grants.flatMap(({ held }) => held))];
 };
 
@@ -989,7 +1021,7 @@ export function runAttributedTo<T>(agent: string, within: () => T): T {
 
 /** Runs `within` as of the step of actuality `asOf`, so each read of actuality at a step reads it at that step. */
 export function runAsOf<T>(asOf: Exclude<TAsOf, string>, within: () => T): T {
-	return runInCall({ ...callInForce(), asOf }, within);
+	return runInCall(qualifiedBy(callInForce(), { asOf }), within);
 }
 
 /** Returns the call in force as a caller that holds the actions `held` alone, at the caller's ceiling. */
@@ -1001,7 +1033,7 @@ const holdingAlone = (held: readonly string[]): TCallContext => {
 /** Runs `within` as of the time `asOf`, an ISO time, so each comparison with the time of verification compares with it, as a caller that holds the actions `held` alone: those its
  *  statements read through, so a caller that states a time doesn't write by it. */
 export function runAsOfTime<T>(asOf: string, held: readonly string[], within: () => T): T {
-	return runInCall({ ...holdingAlone(held), asOf }, within);
+	return runInCall(qualifiedBy(holdingAlone(held), { asOf }), within);
 }
 
 /** The field of a call's record that states the hypothesis, and the placeholders of `assuming {set}, {statements}`, which a refusal
@@ -1103,8 +1135,9 @@ export const runConfirming = <T>(actions: readonly TAction[], within: () => T): 
 // which is stored confidential and which its host was sent. A turn that a call of such a turn opens keeps the records that turn holds. A caller whose delegation names records opens a turn that
 // holds those of `records` that the delegation names: the delegation is the caller's, and it gives the turn's host no other record.
 export function runInTurn<T>({ agent, ask, opensAt, records }: { agent: string; ask?: string; opensAt?: Visibility; records?: readonly TNamedRecord[] }, within: () => T): T {
-	// X-DECISION: a turn's calls are its model's statements and name their own hosts, so a turn opened inside `bearing` doesn't hold the token that the statement around it states.
-	const { bearer: _bearer, ...call } = callInForce();
+	// X-DECISION: a turn's calls are its model's statements and name their own hosts, so a turn opened inside `bearing` doesn't hold the token that the statement around it states, and what it leaves for
+	// later isn't proved inside the statements around the turn. It keeps what limits the turn.
+	const { enclosing: _enclosing, ...call } = qualifiedBy(callInForce(), { bearing: undefined });
 	const turn: TCallTurn = { ...(call.turn ?? { ceiling: readCeilingWithin(opensAt), ...audienceOf(call.readScope) }), agents: [agent] };
 	call.step?.turns.push(turn);
 	const named = call.readScope?.records;

@@ -129,8 +129,15 @@ export const logicViewLabel = (subject: string): string => `${LOGIC_VIEW.name}: 
 /** The accessible name of the control that runs a refused call of `step` with the page's key, which names the step, so a reader
  *  with several refused calls tells their controls apart. */
 export const runRefusedLabel = (step: string): string => `Run ${step} once with this page's key`;
-/** The summary of a refused call's disclosure, which names the step its control runs and the action its control allows for later turns. */
-export const runOrAllowLabel = (step: string, action: string, allowed = false): string => `Run ${step} once, or ${allowed ? "withdraw" : "allow"} ${action}`;
+/** The summary of a refused call's disclosure, which names the step its controls run and, where no grant allows it yet, allow. */
+export const runOrAllowLabel = (step: string, allowed: boolean): string => (allowed ? `Run ${step} once` : `Run or allow ${step}`);
+/** The name of the control that allows an agent a step, and what precedes the choice of what the grant is for. */
+export const allowStepLabel = (step: string): string => `Allow ${step}`;
+export const GRANT_SCOPE_LABEL = "Allow it";
+/** What the line of a requested step states once the reader denied it. */
+export const DENIED_SAID = "Denied.";
+/** What the link to the record of a grant reads as, where an agent's grants are listed. */
+export const SEE_GRANT_SAID = "see or withdraw it";
 /** The name of the control that keeps the text a person edits, by what a press does to its record: `Save` writes the text to the record, and `Fork` makes a new record of it where the
  *  record was sent. */
 export const SAVE_LABEL = "Save";
@@ -143,9 +150,11 @@ export const REQUEST_FROM_SAID = "which you can request";
 /** What the change states of the requested actions that this page's key may not delegate. */
 export const undelegableSaid = (actions: readonly string[]): string =>
 	`This key can't delegate ${actions.join(", ")} until an authority delegates ${actions.length === 1 ? "it" : "them"} to this key.`;
-/** What a refused call's line states once its action is allowed: the allowance is for later turns, and the refused call itself wasn't run. */
-export const ALLOWED_SINCE_REFUSAL = "Allowed for later turns, and nothing ran: send your question again.";
-/** The summary of a requested step's disclosure, which names the step whose actions its controls allow or deny. */
+/** What a requested step's or a refused call's line states beside the grant that allows it: the refused call itself wasn't run. */
+export const ALLOWED_SINCE_REFUSAL = "Nothing ran: send your question again.";
+/** What a grant that allows a step is called where its step is named beside it. */
+export const ALLOWED_BY_SAID = "Allowed by a permission";
+/** The summary of a requested step's disclosure, which names the step which its controls allow or deny. */
 export const allowOrDenyLabel = (step: string): string => `Allow or deny ${step}`;
 
 /** The title and accessible name of the control that runs a step's form, and of the one that runs it again once it has run. */
@@ -349,7 +358,6 @@ export const SHU_TAG = {
 	ACTION_COLUMN: "shu-action-column",
 	PERMISSION: "shu-permission",
 	PERMISSION_CHANGE: "shu-permission-change",
-	PERMISSION_DECISION: "shu-permission-decision",
 	SOURCE_COLUMN: "shu-source-column",
 	INDEX_SUMMARY: "shu-index-summary",
 	PLAYBACK: "shu-playback",

@@ -390,6 +390,7 @@ describe("step-dispatch", () => {
 			expect(refusalOf(every, { ...quorum, actions: [] }), "an action the quorum doesn't list").toBeUndefined();
 			expect(refusalOf({ capabilityAction: "Other:*", held: "Other:*", callerKind: CALLER_KIND.agent }, quorum)?.refused).toEqual({
 				cause: REFUSAL_CAUSE.lacksAction,
+				step: tool.method,
 				action: tool.capability,
 			});
 		});

@@ -2,7 +2,7 @@
  * The conversations a page offers, found through core's conversation contract rather than by the names a stepper gives its methods:
  * each type that states itself a conversation target (`CONVERSATION_MODEL_CLASS`) names, by its `converse` link, the step that sends its
  * records a turn, which takes a question and returns a response; and the steps of that step's stepper that return a session, the
- * sessions and a turn's key are that conversation's, on its host. A question's file is the question's, whichever target it is sent to, so
+ * sessions and an agent, and that record grants to one, are that conversation's, on its host. A question's file is the question's, whichever target it is sent to, so
  * the one step of the conversation's host that keeps a file is each conversation's. A deployment offers one conversation for each target type, a model's
  * and a group's among them.
  */
@@ -15,16 +15,16 @@ import { hostOfMethodName } from "@haibun/core/lib/steps/domains/step-method.js"
 import type { TStepList } from "../../machines/registry.js";
 import { stepsJoining } from "../../derivations/steps.js";
 
-/** The steps of a conversation: the one that sends a turn, and those that read a session, list the sessions, open a turn's
- *  key and keep a question's file, where its stepper declares them. */
-export type TAskSteps = { ask: TStepDefinition; session?: TStepDefinition; sessions?: TStepDefinition; turnKey?: TStepDefinition; file?: TStepDefinition };
+/** The steps of a conversation: the one that sends a turn, and those that read a session, list the sessions, read the agent
+ *  a target names, record grants to it and keep a question's file, where its stepper declares them. */
+export type TAskSteps = { ask: TStepDefinition; session?: TStepDefinition; sessions?: TStepDefinition; agent?: TStepDefinition; grant?: TStepDefinition; file?: TStepDefinition };
 
 /** A conversation a page offers: the type of its targets, its steps, and the types whose records a write beside its turns changes
  *  its sessions with, as its `converse` link states them. */
 export type TConversation = { targetType: string; steps: TAskSteps; changedBy: readonly string[] };
 
-/** Whether the page makes the id of each session of `conversation`, whose turns act under a key: the session is a Conversation record, and one of another conversation is its first record. */
-export const namesItsConversations = (conversation: TConversation | undefined): boolean => conversation?.steps.turnKey !== undefined;
+/** Whether the page makes the id of each session of `conversation`, whose turns act under grants to an agent: the session is a Conversation record, and one of another conversation is its first record. */
+export const namesItsConversations = (conversation: TConversation | undefined): boolean => conversation?.steps.agent !== undefined;
 
 /** Returns the one step of `steps`, or undefined where `steps` is empty. Throws where it holds more than one. */
 function onePage(steps: TStepDefinition[], what: string): TStepDefinition | undefined {
@@ -67,9 +67,26 @@ function conversationOf(list: TStepList, targetType: string, link: TOfferedCall)
 	const returning = (domain: string): TStepDefinition | undefined => onePage(stepsJoining(list, domain).returning.filter(ofAsk), `return ${domain}`);
 	const session = returning(CONVERSATION_DOMAIN.SESSION);
 	const sessions = returning(CONVERSATION_DOMAIN.SESSIONS);
-	const turnKey = returning(CONVERSATION_DOMAIN.TURN_KEY);
+	// The step that records grants returns the agent too, so the step that reads one is the one that takes none.
+	const granting = stepsJoining(list, CONVERSATION_DOMAIN.GRANTS).taking;
+	const ofAgent = stepsJoining(list, CONVERSATION_DOMAIN.AGENT).returning.filter(ofAsk);
+	const agent = onePage(
+		ofAgent.filter((step) => !granting.includes(step)),
+		`return ${CONVERSATION_DOMAIN.AGENT}`,
+	);
+	const grant = onePage(
+		ofAgent.filter((step) => granting.includes(step)),
+		`record ${CONVERSATION_DOMAIN.GRANTS}`,
+	);
 	const file = fileStepOf(list, onHost);
-	const steps: TAskSteps = { ask, ...(session ? { session } : {}), ...(sessions ? { sessions } : {}), ...(turnKey ? { turnKey } : {}), ...(file ? { file } : {}) };
+	const steps: TAskSteps = {
+		ask,
+		...(session ? { session } : {}),
+		...(sessions ? { sessions } : {}),
+		...(agent ? { agent } : {}),
+		...(grant ? { grant } : {}),
+		...(file ? { file } : {}),
+	};
 	return { targetType, steps, changedBy: link.changedBy === undefined ? [] : link.changedBy };
 }
 

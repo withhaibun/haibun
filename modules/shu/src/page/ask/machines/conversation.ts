@@ -15,7 +15,7 @@ import {
 	type TRequestEvent,
 	type TTurn,
 } from "../domains/conversation.js";
-import type { TRefusedCall, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
+import type { TRefusedCall, TStepAllowed, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
 import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -39,8 +39,9 @@ export function asksIn(conversation: TConversationState): boolean {
 }
 
 /** Whether two refused calls are one call: the same step with the same arguments. */
-const sameCall = (a: TRefusedCall, b: TRefusedCall): boolean => a.step === b.step && JSON.stringify(a.args) === JSON.stringify(b.args);
-const sameRequest = (a: TStepRequest, b: TStepRequest): boolean => a.step === b.step && a.reason === b.reason;
+const sameAgent = (a: TStepAllowed, b: TStepAllowed): boolean => a.agent?.id === b.agent?.id;
+const sameCall = (a: TRefusedCall, b: TRefusedCall): boolean => sameAgent(a.requires, b.requires) && a.step === b.step && JSON.stringify(a.args) === JSON.stringify(b.args);
+const sameRequest = (a: TStepRequest, b: TStepRequest): boolean => sameAgent(a, b) && a.step === b.step && a.reason === b.reason;
 
 /** `calls` with each of `reported`: a call reported again, as when it ends, takes the place of its earlier report, by its record. */
 function withCalls(calls: readonly TCalled[], reported: readonly TCalled[]): TCalled[] {
@@ -49,7 +50,7 @@ function withCalls(calls: readonly TCalled[], reported: readonly TCalled[]): TCa
 }
 
 /** The turn as the conversation holds it, without what only the page's request holds. */
-export function turnOf({ session: _session, started: _started, stoppedBy: _stoppedBy, ...turn }: TAskedTurn): TTurn {
+export function turnOf({ session: _session, started: _started, target: _target, stoppedBy: _stoppedBy, ...turn }: TAskedTurn): TTurn {
 	return turn;
 }
 
@@ -129,11 +130,11 @@ export function transition(conversation: TConversationState, event: TConversatio
 			const assuming = new Map<string, TIndividualAddress | null>();
 			const turns = event.turns.map((turn) => {
 				// The response records the context lines its turn sent, so a turn whose response isn't written yet keeps the lines the page held.
-				const { context: sent, delegated, refused, requested } = held.get(turn.askId) ?? NOTHING_STATED;
+				const { context: sent, refused, requested } = held.get(turn.askId) ?? NOTHING_STATED;
 				const context = turn.context.length === 0 ? sent : turn.context;
 				const reads = assumingOf(turn.bundle, assuming.get(turn.inReplyTo ?? "") ?? null);
 				assuming.set(turn.askId, reads);
-				return { ...turn, progress: "", context, delegated, refused, requested, assuming: reads };
+				return { ...turn, progress: "", context, refused, requested, assuming: reads };
 			});
 			const read = { ...conversation, status: "open" as const, turns };
 			// The store's copy of the page's turn is newer once the turn has ended. Until then the page's copy is newer.
@@ -144,7 +145,7 @@ export function transition(conversation: TConversationState, event: TConversatio
 		case "close":
 			return conversation.status === "closed" ? conversation : { ...CLOSED_CONVERSATION, asked };
 		case "deny-request": {
-			if (!asked || inFlight(asked.status)) return conversation;
+			if (!asked) return conversation;
 			const requested = asked.requested.map((request) => (sameRequest(request, event.request) ? { ...request, denied: true as const } : request));
 			return withAsked({ ...conversation, asked: { ...asked, requested } });
 		}
@@ -166,8 +167,8 @@ export function transition(conversation: TConversationState, event: TConversatio
 				calls: [],
 				session: event.session ?? null,
 				...(event.started === undefined ? {} : { started: event.started }),
+				target: event.target,
 				stoppedBy: "",
-				delegated: event.delegated,
 			};
 			const opened = conversation.status === "closed" ? { status: "open" as const, session: null } : {};
 			return withAsked({ ...conversation, ...opened, turns: conversation.turns.filter((turn) => turn.askId !== null), asked: next });

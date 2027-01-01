@@ -47,7 +47,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 68;
+export const RPC_PROTOCOL = 69;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -340,7 +340,7 @@ export const refusalSaid = (refused: TRefusalCause, remedy: TRemedy): string => 
 
 /** The refusal of a call of `method` whose caller doesn't hold `action`, the action the step requires, with the request of that action as its remedy. */
 export const lacksActionCallRefused = (method: string, action: string, delegator?: string): TRpcRefusal => ({
-	...callRefused(method, { cause: REFUSAL_CAUSE.lacksAction, action }, requestRemedy(action)),
+	...callRefused(method, { cause: REFUSAL_CAUSE.lacksAction, action, step: method }, requestRemedy(action)),
 	...(delegator === undefined ? {} : { delegator }),
 });
 /** Whom to request a lacked action from, in words. */

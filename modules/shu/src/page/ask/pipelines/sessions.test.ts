@@ -122,7 +122,7 @@ describe("the page follows actuality's turns in the open conversation", () => {
 			entry: { record: { id: answer("0.1.2"), label: NOTE_LABEL }, turn: removed, bundle: { patterns: [], accessLevel: Access.confidential } },
 		});
 		const unheld = (id: string) => dispatchConversationEvent({ type: "erred", refusal: pageRefusal(unheldRefusal({ label: NOTE_LABEL, id })) });
-		const ask = (inReplyTo: string) => dispatchConversationEvent({ type: "ask", prompt: "and then", patterns: [], session: SESSION, inReplyTo, delegated: [] });
+		const ask = (inReplyTo: string) => dispatchConversationEvent({ type: "ask", prompt: "and then", patterns: [], session: SESSION, inReplyTo, target: "openai:a-model" });
 		ask(removed);
 		unheld(removed);
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.turn, "the next question replies to the turn before the removed one").toBe(SESSION);

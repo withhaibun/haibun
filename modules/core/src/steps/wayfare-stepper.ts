@@ -29,6 +29,7 @@ import {
 	type TResolvedFeature,
 	type TAfterStepResult,
 	declareSteps,
+	type TStepContext,
 } from "../lib/steps/domains/stepper.js";
 import { runSteppers, type TWorld } from "../lib/actuality/domains/world.js";
 import { recordTime } from "../lib/actuality/domains/record-time.js";
@@ -66,7 +67,7 @@ import {
 	waypointRelations,
 	writeUnheldFeatureWaypoints,
 } from "../lib/actuality/pipelines/feature-chain.js";
-import { actionsApart, savedLinesContext, STATEMENTS_FIELD } from "../lib/actuality/pipelines/saved-lines.js";
+import { actionsApart, provedLater, savedLinesContext, STATEMENTS_FIELD } from "../lib/actuality/pipelines/saved-lines.js";
 import { featureWaypointsDomainDefinition } from "../lib/actuality/domains/feature-waypoints.js";
 import { WaypointQueries } from "../lib/actuality/pipelines/waypoint-queries.js";
 import { STANDING_QUERY_LABEL, standingQueryDomainDefinition } from "../lib/records/domains/invalidation.js";
@@ -160,6 +161,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	/** Each rule a waypoint states, as it states it. A feature's rule applies in that feature, and a background's or a saved one in every
 	 *  feature. Each is read through its parsed lines (`parsedRule`). */
 	private rules: TStatedRule[] = [];
+	/** How the statement of each `after every` rule is proved after a step, by the rule. */
+	private readonly laterProofs = new WeakMap<TStatedRule, TStepContext>();
 	/** The feature whose lines resolve or run, whose rules apply. */
 	private feature = "";
 	/** Whether the saved waypoints' rules are stated. The first feature's start states them from their records, and a waypoint
@@ -217,11 +220,15 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			const world = this.getWorld();
 			const gated = await this.gateAfter(featureStep);
 			if (gated !== undefined) return gated;
-			const proofs = this.inScope().flatMap((rule) => (rule.after === stepperName ? parsedRule(this.steps.afterEvery, rule).proof : []));
-			const statements = heldToDomains(this.steppers, proofs).filter((step) => step.action.actionName !== actionName);
-			if (statements.length === 0) return undefined;
-			const proved = await proveStatements(stepperContext(world, this.steppers), featureStep, statements);
-			return proved.ok ? undefined : { failed: `${afterEveryFailedStart(stepperName)}: ${proved.errorMessage}` };
+			for (const rule of this.inScope()) {
+				const within = this.laterProofs.get(rule);
+				if (rule.after !== stepperName || within === undefined) continue;
+				const statements = heldToDomains(this.steppers, parsedRule(this.steps.afterEvery, rule).proof).filter((step) => step.action.actionName !== actionName);
+				if (statements.length === 0) continue;
+				const proved = await within(() => proveStatements(stepperContext(world, this.steppers), featureStep, statements));
+				if (!proved.ok) return { failed: `${afterEveryFailedStart(stepperName)}: ${proved.errorMessage}` };
+			}
+			return undefined;
 		},
 	};
 	cyclesWhen = { startFeature: CycleWhen.LAST };
@@ -319,7 +326,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			afterEvery: {
 				gwta: `after every {stepperName: ${DOMAIN_STEPPER_NAME}}, {statement: ${DOMAIN_STATEMENT}}`,
 				description:
-					"States a rule over step records: after each step of the stepper that a feature's line states, the statement is proved under that step, apart from a step of the statement's own action.",
+					"States a rule over step records: after each step of the stepper that a feature's line states, the statement is proved under that step, apart from a step of the statement's own action. It is proved inside each statement around the rule, such as one that states the level its records are stored at, and holds the actions that it requires.",
 				contract: { changes: [] },
 				action: ({ stepperName }, featureStep) => {
 					const statement = getStepTerm(featureStep, "statement");
@@ -337,7 +344,10 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 						after: stepperName,
 					};
 					// The rule's proof is the statement the line holds, parsed as its feature loaded.
-					if (this.state(rule) === rule) holdParsedRule(this.steps.afterEvery, rule, parsedStatement(featureStep, "statement"), []);
+					const proof = parsedStatement(featureStep, "statement");
+					const held = this.state(rule);
+					if (held === rule) holdParsedRule(this.steps.afterEvery, rule, proof, []);
+					this.laterProofs.set(held, provedLater(rule.outcome, "statement", proof, this.getWorld().runtime.quorum).within);
 					return OK;
 				},
 			},

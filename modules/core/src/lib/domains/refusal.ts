@@ -89,10 +89,12 @@ export const CorrectedCauseSchema = z
 /** A call of a model's turn sends to a receiver that doesn't receive what the turn reads: the receiver, what it receives and what the turn opened at. */
 export const SendsAboveCauseSchema = z.object({ cause: z.literal(REFUSAL_CAUSE.sendsAbove), to: z.string().min(1), receives: ReaderLimitSchema, turn: ReaderLimitSchema }).strict();
 
+/** The caller doesn't hold the action the step requires. `step` names the step that requires it, which can be one beneath the step called, where a step refused it. */
+export const LacksActionCauseSchema = z.object({ cause: z.literal(REFUSAL_CAUSE.lacksAction), action: z.string().min(1), step: z.string().min(1).optional() }).strict();
+
 /** Why a step or a call was refused. */
 export const RefusalCauseSchema = z.discriminatedUnion("cause", [
-	/** The caller doesn't hold the action the step requires. */
-	z.object({ cause: z.literal(REFUSAL_CAUSE.lacksAction), action: z.string().min(1) }).strict(),
+	LacksActionCauseSchema,
 	/** The call or the attempt exceeds a stated bound: the bound, the value the call or the attempt states and the value the bound holds.
 	 *  The bound is the authority's a call presents, or one a pipeline states for a set it reads or writes, such as the dependents one
 	 *  invalidation flags. */

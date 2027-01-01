@@ -123,9 +123,6 @@ export function chosenConversation(): TConversation | undefined {
 /** Returns the steps this page may call whose required action `action` allows. */
 export const stepsAllowedBy = (action: string): TStepDefinition[] => declaredStepsAllowedBy(action).filter(readList(`the steps ${action} allows`).mayCall);
 
-/** Returns how many declared steps `action` allows, or undefined until the page read the steps, so a control states how much it allows. */
-export const stepCountAllowedBy = (action: string): number | undefined => (heldList() === undefined ? undefined : declaredStepsAllowedBy(action).length);
-
 /** Returns every step actuality declares whose required action `action` allows, whether or not this page may call it. */
 export const declaredStepsAllowedBy = (action: string): TStepDefinition[] => Steps.stepsAllowedBy(readList(`the steps ${action} allows`).steps, action);
 

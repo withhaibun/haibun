@@ -10,7 +10,7 @@ import { declareDomain } from "../../domains/declared-at.js";
 import { wayfareHeading } from "../../domains/feature-headings.js";
 import { confinedToRecords, type THeldGrant, type THeldGrants } from "../../domains/held-delegations.js";
 import { LinkRelations } from "../../domains/link-relations.js";
-import type { TNamedRecord } from "../../domains/readable.js";
+import { recordsFields, type TNamedRecord } from "../../domains/readable.js";
 import { MADE_HERE } from "../../domains/record-identity.js";
 import { DOMAIN_PERSISTED_TYPE } from "../../domains/domain-topology.js";
 import { DOMAIN_RECORD_ID } from "../../domains/domains.js";
@@ -31,6 +31,7 @@ import { lacksActionCallRefused } from "../../transport/domains/rpc-wire.js";
 
 const [FOLDER, PAPER] = ["TestFolder", "TestPaper"];
 const [STAMP, SHRED, COUNT] = ["Papers:stamp", "Papers:shred", "Papers:count"];
+const AGENT = "did:key:an-agent";
 const IN_FOLDER = { label: FOLDER, id: "taxes" };
 /** A paper in the folder, and one that isn't in it. */
 const [FILED, LOOSE] = ["receipt", "letter"];
@@ -44,12 +45,16 @@ const named = (label: string, type = {}) =>
 	});
 
 /** The grants the next feature's agent holds, the capabilities that are revoked, and the grant each step that ran was under. */
-let held: THeldGrants = { grants: [] };
+let held: THeldGrants = { holder: AGENT, grants: [] };
 const revoked = new Set<string>();
-let ran: { step: string; under: string | undefined; holds: unknown; reads: ReturnType<typeof accessBound>["ceiling"] | undefined }[] = [];
+/** The confidential records that the next feature's agent reads by name, where it states them. */
+let scoped: TNamedRecord[] | undefined;
+let ran: { step: string; under: string | undefined; holds: unknown; reads: ReturnType<typeof accessBound>["ceiling"] | undefined; named?: readonly TNamedRecord[] | undefined }[] =
+	[];
 afterEach(() => {
 	revoked.clear();
 	ran = [];
+	scoped = undefined;
 });
 
 const grant = (name: string, actions: string[], { record, ...limits }: { record?: TNamedRecord; steps?: string[]; expires?: string } = {}): THeldGrant => {
@@ -78,7 +83,7 @@ class PapersStepper extends AStepper {
 	};
 	private ran(step: string) {
 		const call = inCall();
-		ran.push({ step, under: call?.delegation?.id, holds: call?.held, reads: callReadsRecords() ? accessBound().ceiling : undefined });
+		ran.push({ step, under: call?.delegation?.id, holds: call?.held, reads: callReadsRecords() ? accessBound().ceiling : undefined, named: call?.readScope?.records });
 		return Promise.resolve(actionOK());
 	}
 	steps = declareSteps({
@@ -89,7 +94,9 @@ class PapersStepper extends AStepper {
 			contract: { products: { of: "what" }, changes: [] },
 			reading: READING.within,
 			context: () =>
-				Promise.resolve(<T>(run: () => Promise<T>) => runInCall(holdingGrants(callerAt({ held: [readAction(Access.confidential)], principal: "did:key:an-agent" }), held), run)),
+				Promise.resolve(<T>(run: () => Promise<T>) =>
+					runInCall(holdingGrants(callerAt({ held: [readAction(Access.confidential)], principal: AGENT, ...recordsFields(scoped) }), held), run),
+				),
 		},
 		stamp: {
 			description: TEST_STEP,
@@ -128,7 +135,7 @@ const refuses = async (line: string, step: string, lacks: string, before = "") =
 
 describe("the grants an agent holds beside each other", () => {
 	it("run each step under the one that allows it, and that step holds nothing of the others", async () => {
-		held = { grants: [grant("stamping", [STAMP]), grant("counting", [COUNT])] };
+		held = { holder: AGENT, grants: [grant("stamping", [STAMP]), grant("counting", [COUNT])] };
 		await passes("count the papers");
 		await passes(stamps(LOOSE));
 		expect(ran).toEqual([
@@ -139,28 +146,28 @@ describe("the grants an agent holds beside each other", () => {
 	});
 
 	it("allow one step of an action and not another of the same action, where a grant names the step", async () => {
-		held = { grants: [grant("one-step", [COUNT], { steps: [stepMethodName(PapersStepper.name, "count")] })] };
+		held = { holder: AGENT, grants: [grant("one-step", [COUNT], { steps: [stepMethodName(PapersStepper.name, "count")] })] };
 		await passes("count the papers");
 		await refuses("recount the papers", "recount", COUNT);
 	});
 
 	it("allow nothing under a grant that was revoked or that expired", async () => {
-		held = { grants: [grant("counting", [COUNT])] };
+		held = { holder: AGENT, grants: [grant("counting", [COUNT])] };
 		revoked.add("counting");
 		await refuses("count the papers", "count", COUNT);
-		held = { grants: [grant("earlier", [COUNT], { expires: "2020-01-01T00:00:00.000Z" })] };
+		held = { holder: AGENT, grants: [grant("earlier", [COUNT], { expires: "2020-01-01T00:00:00.000Z" })] };
 		await refuses("count the papers", "count", COUNT);
 		expect(ran).toEqual([]);
 	});
 
 	it("allow nothing that the turn which called the agent isn't allowed", async () => {
-		held = { grants: [grant("counting", [COUNT]), grant("stamping", [STAMP])], within: { grants: [grant("above", [STAMP])] } };
+		held = { holder: AGENT, grants: [grant("counting", [COUNT]), grant("stamping", [STAMP])], within: { holder: AGENT, grants: [grant("above", [STAMP])] } };
 		await passes(stamps(LOOSE));
 		await refuses("count the papers", "count", COUNT);
 	});
 
 	it("each hold fewer actions in a statement that holds fewer", async () => {
-		held = { grants: [grant("both", [COUNT, STAMP]), reads()] };
+		held = { holder: AGENT, grants: [grant("both", [COUNT, STAMP]), reads()] };
 		await passes(`holding only "${COUNT}", count the papers`);
 		await refuses(`holding only "${COUNT}", ${stamps(LOOSE)}`, "stamp", STAMP);
 	});
@@ -170,7 +177,7 @@ describe("a grant over a record", () => {
 	const ofFolder = () => grant("folder", [STAMP, readAction(Access.confidential)], { record: IN_FOLDER });
 
 	it("allows a step on that record and on a record in its collection, and on no other", async () => {
-		held = { grants: [ofFolder()] };
+		held = { holder: AGENT, grants: [ofFolder()] };
 		await passes(stamps(IN_FOLDER.id, FOLDER));
 		await passes(stamps(FILED));
 		expect(ran.map(({ under }) => under)).toEqual(["folder", "folder"]);
@@ -178,13 +185,22 @@ describe("a grant over a record", () => {
 		await refuses(stamps("no-such-paper"), "stamp", STAMP);
 	});
 
+	it("leaves its records out of what a step under another grant reads, once it is revoked", async () => {
+		held = { holder: AGENT, grants: [ofFolder(), grant("counting", [COUNT, readAction(Access.unrestricted)])] };
+		scoped = [IN_FOLDER];
+		await passes("count the papers");
+		revoked.add("folder");
+		await passes("count the papers");
+		expect(ran.map(({ named }) => named)).toEqual([[IN_FOLDER], []]);
+	});
+
 	it("allows no step that names its record by a variable, since the variable can hold another record when the step reads it", async () => {
-		held = { grants: [ofFolder()] };
+		held = { holder: AGENT, grants: [ofFolder()] };
 		await refuses(`stamp "${PAPER}" paper`, "stamp", STAMP, `given paper as "${FILED}"`);
 	});
 
 	it("allows no step that names no record", async () => {
-		held = { grants: [grant("folder", [COUNT], { record: IN_FOLDER })] };
+		held = { holder: AGENT, grants: [grant("folder", [COUNT], { record: IN_FOLDER })] };
 		await refuses("count the papers", "count", COUNT);
 	});
 });
@@ -193,7 +209,7 @@ describe("a waypoint that an agent asks for", () => {
 	const ensures = () => grant("ensuring", ["WayfareStepper:ensure", "WayfareStepper:applyWaypoint", readAction(Access.unrestricted)]);
 	it("runs each of its lines under its own grant, and stops at a line that no grant allows", async () => {
 		const wayfare = [wayfareHeading("Ready the papers"), stamps(LOOSE), "waypoint Papers are ready with a paper was stamped"].join("\n");
-		held = { grants: [ensures(), grant("counting", [COUNT, readAction(Access.confidential)]), grant("stamping", [STAMP])] };
+		held = { holder: AGENT, grants: [ensures(), grant("counting", [COUNT, readAction(Access.confidential)]), grant("stamping", [STAMP])] };
 		await passes("ensure Papers are ready", wayfare);
 		expect(
 			ran.map(({ step, under, reads }) => [step, under, reads]),
@@ -206,7 +222,7 @@ describe("a waypoint that an agent asks for", () => {
 		await passes(`reading at ${Access.unrestricted}, ensure Papers are ready`, wayfare);
 		expect(ran.at(-1)?.reads, "a statement around the lines bounds each of them").toBe(Access.unrestricted);
 		ran = [];
-		held = { grants: [ensures(), grant("counting", [COUNT])] };
+		held = { holder: AGENT, grants: [ensures(), grant("counting", [COUNT])] };
 		await refuses("ensure Papers are ready", "stamp", STAMP, wayfare);
 	});
 });

@@ -349,7 +349,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 				await doStepperCycle(steppers, "beforeStep", <TBeforeStep>{ featureStep });
 				// The handler validates the step's products against the step's domain. A tool of another host or process
 				// validates them where it runs.
-				actionResult = await (perform === undefined ? tool.handler(featureStep, world) : perform());
+				actionResult = lackingAt(method, await (perform === undefined ? tool.handler(featureStep, world) : perform()));
 				// A failure can quote its line or what a service states, which its record, its log, its caller and the failure of the step that holds it read.
 				if (!actionResult.ok) actionResult = { ...actionResult, errorMessage: obscuredText(actionResult.errorMessage, secrets()) };
 				if (actionResult.ok) {
@@ -440,6 +440,10 @@ async function refuseAnothersQuestion(world: TWorld, call: TCallContext | undefi
 	const ref = { persistedAs: NOTE_LABEL, id: repliesTo };
 	throw new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref, holder: principal }, { do: REMEDY.edit, field: SEQ_PATH_EDGE.askedIn });
 }
+
+/** Returns `result`, with the step `method` named in a refusal for lack of an action that names no step, as the refusal of a record's write does. */
+const lackingAt = (method: string, result: TActionResult): TActionResult =>
+	!result.ok && result.refused?.cause === REFUSAL_CAUSE.lacksAction && result.refused.step === undefined ? { ...result, refused: { ...result.refused, step: method } } : result;
 
 /** Returns the error `authorize` throws, or undefined where it doesn't throw. Throws what isn't an Error, since a refusal is one. */
 async function refusalOf(authorize: () => Promise<void>): Promise<Error | undefined> {

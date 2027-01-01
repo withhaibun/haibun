@@ -54,10 +54,10 @@ export const PHRASE = {
 			"Each delegation as a link from the one it was made from, back to the instance's own key, with who holds it, who gave it, and what it allows less than the one before it. It shows only the delegations that you can read.",
 		term: PROV_DELEGATION,
 	},
-	turnPermission: {
-		said: "Sending permits its turn",
+	agentPermission: {
+		said: "Sending permits the agent",
 		means:
-			"A question gives its turn a permission of its own, which your key signs as you send it: the steps the turn may use, the records it may read, and when that ends. The turn does nothing else in your name, and it ends by itself. You can revoke it before then, in the delegation's own record.",
+			"The agent is the model that you ask. The first question that you send it in a conversation gives it a permission there, which your key signs: the steps it may use and the records it may read while it responds in that conversation. Your later questions there use the same permission. The agent does nothing else in your name, and the permission's own record withdraws it.",
 		term: PROV_DELEGATION,
 	},
 	turnConversation: {
@@ -66,10 +66,10 @@ export const PHRASE = {
 			"The questions, the responses and the records that a conversation's turns made, confidential ones too. A turn reads those of its own conversation and no confidential record of another.",
 		term: AS_COLLECTION,
 	},
-	laterTurns: {
-		said: "Allow for later turns",
+	allowingAgent: {
+		said: "Allow a step",
 		means:
-			"Each later question that this browser sends, to any model, gives its turn this permission too, until you withdraw it in the question settings. A permission that was signed before you withdrew it still works until it ends.",
+			"Your key signs a permission for that one step, to that one agent, for as long as you choose. An agent that is responding can use it from its next call, and no other model gets it. Each permission in force is listed in the agent's settings. Its own record withdraws it, and the agent's next step then goes without it.",
 		term: PROV_DELEGATION,
 	},
 	contextLimit: {
@@ -198,9 +198,9 @@ export const GUIDE: readonly TGuideSection[] = [
 		heading: ASKING_SAID,
 		says: "A question is sent to a model by its host, which can be this computer or another company's service. The line beside Send names the host, and says what the question's turn may do and read, before you send it.",
 		phrases: [
-			{ key: "turnPermission" },
+			{ key: "agentPermission" },
 			{ key: "turnConversation", more: "A host that isn't sent confidential records is still sent this conversation, since your question is in it." },
-			{ key: "laterTurns", more: "The permission is signed again after the page reloads, when what it allows changes, and once half of the last one's time has passed." },
+			{ key: "allowingAgent", more: "A permission that you don't set a time for ends at the latest when what this browser was given ends." },
 			{ key: "contextLimit" },
 			{ key: "toolRounds" },
 		],
@@ -242,6 +242,8 @@ export const GUIDE: readonly TGuideSection[] = [
 export const DEED = { signIn: "Sign in now", askForAccess: "Show this browser's key" } as const satisfies Partial<Record<TPhraseKey, string>>;
 export type TDeed = keyof typeof DEED;
 
+/** How long what a question permits lasts, which ends the sentence beside Send. */
+export const WHILE_IT_RESPONDS_HERE = "while it responds here";
 /** What each link to the graph of permissions says, by what the graph it opens is about. */
 export const AUTHORITY_SAID = {
 	key: "See where your permissions come from",

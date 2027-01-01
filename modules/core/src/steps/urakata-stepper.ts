@@ -21,9 +21,8 @@ import {
 	urakataTaskDomainDefinition,
 } from "../lib/domains/urakata.js";
 import { DOMAIN_DURATION, DOMAIN_STATEMENT } from "../lib/domains/domains.js";
-import { accessBound, runAsPart } from "../lib/domains/capability-context.js";
-import { writesHeld } from "../lib/domains/actions.js";
-import { actionsApart, linesWrite } from "../lib/actuality/pipelines/saved-lines.js";
+import { runAsPart } from "../lib/domains/capability-context.js";
+import { linesWrite, provedLater } from "../lib/actuality/pipelines/saved-lines.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import type { TFeatureStep } from "../lib/steps/domains/stepper.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
@@ -120,12 +119,12 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 		repeatStatement: {
 			gwta: `repeating every {interval: ${DOMAIN_DURATION}}, {${REPEATED}: ${DOMAIN_STATEMENT}}`,
 			description:
-				"Proves the statement, and then proves it again at each interval while the feature runs, such as an import of a document that another program changes. It returns the id of the urakata that repeats it, which stops it. It fails, and repeats nothing, where the first proof fails. A later proof that fails is logged once, until one holds again. The proofs hold the actions that the statement requires, and the records they write name the urakata's work, since actuality doesn't record the steps of each proof.",
+				"Proves the statement, and then proves it again at each interval while the feature runs, such as an import of a document that another program changes. It returns the id of the urakata that repeats it, which stops it. It fails, and repeats nothing, where the first proof fails. A later proof that fails is logged once, until one holds again. Each proof is proved inside each statement around the repetition, such as one that states the level its records are stored at. The proofs hold the actions that the statement requires, and the records they write name the urakata's work, since actuality doesn't record the steps of each proof.",
 			contract: { products: { id: URAKATA_ID_DOMAIN }, changes: [recordChange(URAKATA_LABEL)] },
 			action: async ({ interval, statement }: { interval: number; statement: TFeatureStep[] }, featureStep: TFeatureStep) => {
 				const world = this.getWorld();
 				const context = stepperContext(world, [...this.steppers]);
-				const needs = [...actionsApart("a repeated statement", REPEATED, statement, world.runtime.quorum), ...writesHeld(accessBound())];
+				const { needs, within } = provedLater("a repeated statement", REPEATED, statement, world.runtime.quorum);
 				const first = await proveStatements(context, featureStep, statement);
 				if (!first.ok) return first;
 				const { id } = this.urakata().register({
@@ -135,7 +134,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 					intervalMs: interval,
 					needs,
 					tick: async ({ seqPath }) => {
-						const proved = await runAsPart(() => proveStatements(context, { ...featureStep, seqPath }, statement));
+						const proved = await within(() => runAsPart(() => proveStatements(context, { ...featureStep, seqPath }, statement)));
 						if (!proved.ok) throw new Error(proved.errorMessage);
 					},
 				});

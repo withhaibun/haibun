@@ -161,7 +161,7 @@ describe("the actions bar reads the page's state", () => {
 
 	it("stops the running turn with /stop, as the ask pane's Stop control does", async () => {
 		const bar = await openBar();
-		dispatchConversationEvent({ type: "ask", prompt: "what is this?", patterns: [], delegated: [] });
+		dispatchConversationEvent({ type: "ask", prompt: "what is this?", patterns: [], target: "openai:a-model" });
 		pressEnterWith(searchLine(bar), "/stop");
 		expect(conversationState.get().asked?.stoppedBy).toBe(STOPPED_BY_THE_READER);
 	});

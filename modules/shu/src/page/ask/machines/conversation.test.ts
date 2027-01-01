@@ -39,7 +39,7 @@ import { pageRefusal } from "../../derivations/refusal.js";
 import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { assertTable, pickWith, runSequences, staying as stayingOn } from "@haibun/core/lib/test/machine-table.js";
-import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
@@ -55,9 +55,14 @@ const ANSWER: TRecord = { id: answer("0.1.2"), label: NOTE_LABEL };
 /** A turn of the session as the store returns it. Its bundle names the email. */
 const readBack = (turn: string, inReplyTo?: string): TSessionTurn => aReadBack(turn, inReplyTo, [EMAIL]);
 
-/** The actions the page delegates to its turn, and a refused call whose action the delegation doesn't hold. */
-const DELEGATED = [ActionSchema.parse(`Read:${Access.confidential}`), ActionSchema.parse("Example:ask")];
-const REFUSED: TRefusedCall = { step: stepMethodName("Example", "act"), action: ActionSchema.parse("Example:act"), args: { target: "a" } };
+/** The target the page's turn asks, and a call it was refused, with what allowing it takes. */
+const TARGET = "openai:a-model";
+const REFUSED: TRefusedCall = {
+	step: stepMethodName("Example", "act"),
+	action: ActionSchema.parse("Example:act"),
+	args: { target: "a" },
+	requires: { step: stepMethodName("Example", "act"), actions: [ActionSchema.parse("Example:act")] },
+};
 const REQUEST: TStepRequest = { step: REFUSED.step, actions: [REFUSED.action], reason: "to act" };
 /** A call the page's turn made and the record that call wrote. */
 const CALL: TCalled = {
@@ -73,7 +78,7 @@ const EVENT: Record<TConversationEventType, TConversationEvent> = {
 	read: { type: "read", session: SESSION, turns: [readBack(FIRST)] },
 	failed: { type: "failed", session: SESSION },
 	close: { type: "close" },
-	ask: { type: "ask", prompt: "what does this say", patterns: [EMAIL], session: SESSION, inReplyTo: SESSION, delegated: DELEGATED },
+	ask: { type: "ask", prompt: "what does this say", patterns: [EMAIL], session: SESSION, inReplyTo: SESSION, target: TARGET },
 	started: { type: "started" },
 	text: { type: "text", piece: "an answer" },
 	status: { type: "status", line: "generating" },
@@ -184,7 +189,7 @@ describe("each move of the conversation", () => {
 				{ ...readBack("0.1.2", FIRST), response: "the store's answer", calls: [stored] },
 			],
 		});
-		const kept = { progress: "", context: ["context sent"], delegated: DELEGATED, refused: [REFUSED] };
+		const kept = { progress: "", context: ["context sent"], refused: [REFUSED] };
 		expect(read.turns.at(-1)).toMatchObject({ askId: question("0.1.2"), response: "the store's answer", calls: [stored], ...kept });
 		expect(read.turns.at(0), "a turn another page sent shows the context and calls its records state").toMatchObject({
 			askId: question(FIRST),
@@ -229,7 +234,7 @@ describe("each move of the conversation", () => {
 });
 
 describe("each move of the page's turn", () => {
-	it("`ask` starts a turn from its prompt, patterns, session, `inReplyTo` and delegated actions, and doesn't keep a field of the previous turn", () => {
+	it("`ask` starts a turn from its prompt, patterns, session, `inReplyTo` and target, and doesn't keep a field of the previous turn", () => {
 		expect(transition(TURN_AT.completed, EVENT.ask).asked).toEqual({
 			askId: null,
 			prompt: "what does this say",
@@ -245,7 +250,7 @@ describe("each move of the page's turn", () => {
 			calls: [],
 			session: SESSION,
 			stoppedBy: "",
-			delegated: DELEGATED,
+			target: TARGET,
 			refused: [],
 			requested: [],
 		});
@@ -324,7 +329,7 @@ describe("each move of the page's turn", () => {
 		const two = after(
 			on("open"),
 			{ type: "read", session: SESSION, turns: [readBack(FIRST), readBack("0.1.2", FIRST)] },
-			{ type: "ask", prompt: "and then", patterns: [], session: SESSION, inReplyTo: second, delegated: DELEGATED },
+			{ type: "ask", prompt: "and then", patterns: [], session: SESSION, inReplyTo: second, target: TARGET },
 			EVENT.started,
 		);
 		const turnRemoved = transition(two, unheld(second));
@@ -484,50 +489,6 @@ describe("the transcript", () => {
 		const firstShown = entries.find((entry) => entry.shown && entry.message.role === "user")?.message;
 		expect(firstShown?.otherBranch, "and the shown first question offers the other first question's branch").toMatchObject({ turn: SESSION, count: 1 });
 		expect(shownTurns(transcript(again, SESSION, LEVEL)), "setting `onTurn` to the other first question shows its branch").toEqual([SESSION]);
-	});
-
-	it("states each decision with the delegations that carried its action, and the agents that acted under them", () => {
-		const action = ActionSchema.parse("Example:act");
-		const at = (minute: number) => `2026-01-01T00:0${minute}:00.000Z`;
-		const straight = run(EVENT.open, {
-			type: "read",
-			session: SESSION,
-			turns: [readBack(FIRST), { ...readBack("0.1.2", FIRST), calls: [{ ...CALL, request: { method: "POST", path: "/v1/messages", shape: "{}" } }] }],
-		});
-		const delegation = (turn: string, capability: string, sent: number) => ({
-			turn,
-			capability,
-			controller: "did:key:zTurn",
-			actions: [action],
-			expires: at(9),
-			sentAtTime: at(sent),
-		});
-		const decision = { turn: SESSION, actions: [action], decidedAtTime: at(2) };
-		const decisions = [
-			{ ...decision, change: "allow" as const },
-			{ ...decision, change: "withdraw" as const },
-			{ ...decision, change: "deny" as const },
-		];
-		const entries = transcript(straight, question("0.1.2"), LEVEL, decisions, [delegation(SESSION, "urn:before", 1), delegation(question("0.1.2"), "urn:after", 3)]);
-		const [allow, withdraw, deny] = answerIn(entries, SESSION)?.decisions ?? [];
-		expect(allow?.delegations).toEqual([{ capability: "urn:after", signedAtTime: at(3), expires: at(9), agents: [CALL.performer] }]);
-		expect(withdraw?.delegations.map((stated) => stated.capability)).toEqual(["urn:before"]);
-		expect(deny?.delegations).toEqual([]);
-	});
-
-	it("states each key a turn acted under once, however many delegations it carried", () => {
-		const straight = run(EVENT.open, { type: "read", session: SESSION, turns: [readBack(FIRST), readBack("0.1.2", FIRST)] });
-		const carried = (turn: string, capability: string, controller: string) => ({
-			turn,
-			capability,
-			controller,
-			actions: [readAction(Access.confidential)],
-			expires: "2026-01-01T00:09:00.000Z",
-			sentAtTime: "2026-01-01T00:01:00.000Z",
-		});
-		const entries = transcript(straight, question("0.1.2"), LEVEL, [], [carried(SESSION, "urn:one", "did:key:zTurn"), carried(SESSION, "urn:two", "did:key:zTurn")]);
-		expect(answerIn(entries, SESSION)?.turnKeys).toEqual(["did:key:zTurn"]);
-		expect(answerIn(entries, question("0.1.2"))?.turnKeys).toEqual([]);
 	});
 
 	it("shows every turn of a conversation that never branched and doesn't offer another branch, and doesn't show an entry for a conversation without turns", () => {

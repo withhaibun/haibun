@@ -6,7 +6,19 @@
  * A list of actions states what its holder may do over the instance. So where a delegation names records, its read of confidential records is stated by those records (`TReadBound`) and the list
  * states the unrestricted read in its place: a gate, a ceiling, a returned value, a subscription or a request to another host that reads the list doesn't take it for a read of every confidential record.
  */
-import { actionsWithin, lackedAction, lackedActions, namesRecord, narrowedRecords, readAction, readCeilingOf, type TAction, type TRequirements } from "./actions.js";
+import {
+	actionsRequired,
+	actionsWithin,
+	lackedAction,
+	lackedActions,
+	mayCall,
+	namesRecord,
+	narrowedRecords,
+	readAction,
+	readCeilingOf,
+	type TAction,
+	type TRequirements,
+} from "./actions.js";
 import { Access } from "./access-levels.js";
 import type { TChain, TRestsOn } from "./authority-types.js";
 import { recordsFields, type TNamedRecord } from "./readable.js";
@@ -35,9 +47,9 @@ export type THeldDelegation = TConfinedActions & { readonly audience?: string; r
 
 /** A delegation that the gate reads beside others: its record, the chain it rests on, and the steps it is for, where it names them. */
 export type THeldGrant = THeldDelegation & { readonly delegation: TRestsOn["delegation"]; readonly chain: TChain; readonly steps?: readonly string[] };
-/** The grants that a call holds beside each other. `within` states those of the turn that called the one that holds these, each of which allows a step too, and `caveats` those of the call itself, which bound a step
- *  under any of them. */
-export type THeldGrants = { readonly grants: readonly THeldGrant[]; readonly within?: THeldGrants; readonly caveats?: TOpeningCaveat[] };
+/** The grants that a call holds beside each other, each to `holder`, the principal of the agent that makes the call. `within` states those of the turn that called the one that holds these, each of which allows a step
+ *  too, and `caveats` those of the call itself, which bound a step under any of them. */
+export type THeldGrants = { readonly holder: string; readonly grants: readonly THeldGrant[]; readonly within?: THeldGrants; readonly caveats?: TOpeningCaveat[] };
 /** A step as a grant is read for it: what a call of it requires, and its method. */
 export type TGrantedStep = TRequirements & { readonly method: string };
 
@@ -60,6 +72,18 @@ export function askedFor({ grants, within }: THeldGrants, step: TGrantedStep): T
 	const [fewest] = lacking;
 	if (fewest?.length === 0 && within !== undefined) return askedFor(within, step);
 	return fewest?.[0] ?? step.capability;
+}
+
+/** Returns the actions of a grant that allows an agent `step`: each a call of it requires, `lacked`, one that a call of it lacked as it ran, and the read that `held`, what the agent holds under its grants together, states. */
+// C-DECISION: a step runs under one grant, and a step that writes may read the record it writes, which its declaration doesn't state. So a grant of a step states the read that the agent already holds, for that step alone,
+// and the person who allows it is shown it. It gives the agent no record that the agent doesn't read already.
+export function actionsToAllow(step: TRequirements, held: readonly string[], lacked?: TAction): TAction[] {
+	const reads = readCeilingOf([...held]);
+	const needed = [...new Set([...actionsRequired(step), ...(lacked === undefined ? [] : [lacked])])];
+	if (reads === undefined) return needed;
+	const read = readAction(reads);
+	if (needed.some((action) => mayCall(action, { capability: read }))) return needed;
+	return [...needed.filter((action) => !mayCall(read, { capability: action })), read];
 }
 
 /** Returns each grant over a record that `step` may run under, of `held` and of each turn above. */

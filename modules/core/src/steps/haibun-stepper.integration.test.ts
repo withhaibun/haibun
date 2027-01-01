@@ -268,7 +268,12 @@ describe("show steps", () => {
 		class ReadsAsOf extends AStepper {
 			description = "Records the step whose actuality a read reads.";
 			steps = declareSteps({
-				readsAsOf: { description: TEST_STEP, gwta: "read as of the step", readsQualifiers: ["asOf"], action: () => (read.push(inCall()?.asOf), Promise.resolve(actionOK())) },
+				readsAsOf: {
+					description: TEST_STEP,
+					gwta: "read as of the step",
+					readsQualifiers: ["asOf"],
+					action: () => (read.push(inCall()?.qualified?.asOf), Promise.resolve(actionOK())),
+				},
 			});
 		}
 		const result = await passWithDefaults("as of 0.1, read as of the step\nread as of the step", [Haibun, ReadsAsOf, LogicStepper]);

@@ -38,6 +38,8 @@ import {
 	readingAt,
 	WITHOUT_READ_REFUSAL,
 	runAnothersText,
+	laterCall,
+	type TEnclosing,
 	startedCall,
 	callBearer,
 	runBearing,
@@ -578,7 +580,7 @@ describe("actuality acting as itself", () => {
 			expect(await within(() => [isOwnWork(inCall()), isOwnWork(nestedOf(inCall()))])).toEqual([false, false]);
 			await expect(within(requestInCall)).rejects.toMatchObject({ refusal: { error: ANOTHERS_REQUEST_REFUSAL, remedy: { do: REMEDY.call, step: "AuthorityStepper-signingAs" } } });
 		}
-		expect(runInCall({ ...own, anothersText: true, signer: "did:b" }, requestInCall), "a statement around it that names a key").toEqual({ signer: "did:b" });
+		expect(runInCall({ ...own, anothersText: true, qualified: { signingAs: "did:b" } }, requestInCall), "a statement around it that names a key").toEqual({ signer: "did:b" });
 		expect(runInCall({ ...callerAt({ held: ["*"], principal: "did:a" }), anothersText: true }, requestInCall), "under the caller's own delegation").toEqual({ delegator: "did:a" });
 	});
 
@@ -586,7 +588,7 @@ describe("actuality acting as itself", () => {
 		expect(runInCall({ held: ["*"], callerKind: CALLER_KIND.instance }, requestInCall)).toEqual({ signer: undefined });
 		const outside = callerAt({ held: ["*"], principal: "did:a" });
 		expect(runInCall(outside, requestInCall)).toEqual({ delegator: "did:a" });
-		expect(runInCall({ ...outside, signer: "did:b" }, requestInCall), "a statement of the caller that names a key").toEqual({ signer: "did:b" });
+		expect(runInCall({ ...outside, qualified: { signingAs: "did:b" } }, requestInCall), "a statement of the caller that names a key").toEqual({ signer: "did:b" });
 		expect(runInCall({ held: [readAction(Access.confidential)], callerKind: CALLER_KIND.instance }, requestInCall), "a statement of its own that holds less").toEqual({
 			signer: undefined,
 		});
@@ -603,7 +605,7 @@ describe("a model's turn", () => {
 		const asked = (call: TCallContext) => runInCall(attributedCall(call, MODEL), requestInCall);
 		expect(asked({ held: ["*"], callerKind: CALLER_KIND.instance })).toEqual({ agent: MODEL, signer: undefined });
 		expect(asked(outside)).toEqual({ agent: MODEL, signer: undefined });
-		expect(asked({ ...outside, signer: "did:b" })).toEqual({ agent: MODEL, signer: "did:b" });
+		expect(asked({ ...outside, qualified: { signingAs: "did:b" } })).toEqual({ agent: MODEL, signer: "did:b" });
 	});
 });
 
@@ -712,6 +714,31 @@ describe("the bearer token a statement states for its HTTP requests", () => {
 	});
 	it("isn't held by a model's turn the statement opens, nor by work the statement starts for later", () => {
 		expect(runInCall(own, () => runBearing("a-token", () => runInTurn({ agent: TURN_MODEL }, callBearer)))).toBeUndefined();
-		expect(runInCall(own, () => runBearing("a-token", () => startedCall(inCall(), ["*"]).bearer))).toBeUndefined();
+		expect(runInCall(own, () => runBearing("a-token", () => startedCall(inCall(), ["*"]).qualified))).toBeUndefined();
+	});
+});
+
+describe("a later proof of a statement", () => {
+	const wrapping =
+		(mark: string): TEnclosing =>
+		async () =>
+		(within) =>
+			runInCall({ ...inCall(), ask: [inCall()?.ask, mark].filter(Boolean).join(" in ") } as TCallContext, within);
+	const around = { ...callerAt({ held: [EVERY_ACTION], principal: "did:key:zCaller" }), enclosing: [wrapping("outer"), wrapping("inner")] };
+
+	it("is proved inside each statement around it, outermost first, and holds the actions of its own call alone", async () => {
+		const later = await runInCall(around, () => laterCall(["Widget:read"]))(async () => inCall());
+		expect(later).toMatchObject({ ask: "outer in inner", held: ["Widget:read"], principal: "did:key:zCaller" });
+		expect(later?.enclosing, "a proof that it leaves for later too is inside them").toHaveLength(2);
+	});
+
+	it("is refused where a statement around it no longer opens", async () => {
+		const lapsed: TEnclosing = () => Promise.reject(new Error("the capability lapsed"));
+		await expect(runInCall({ ...around, enclosing: [lapsed] }, () => laterCall([]))(async () => inCall())).rejects.toThrow("the capability lapsed");
+	});
+
+	it("isn't inside the statements around a model's turn, where the turn leaves it", async () => {
+		const turned = await runInCall(around, () => runInTurn({ agent: TURN_MODEL }, () => laterCall([])))(async () => inCall());
+		expect(turned?.ask).toBeUndefined();
 	});
 });

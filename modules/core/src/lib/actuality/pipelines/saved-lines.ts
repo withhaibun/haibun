@@ -3,7 +3,7 @@
  * its writer could and no more than its caller may, however the waypoint is reached. The list is data of the record, apart from who runs the lines and when, so work kept for later runs under the same bound.
  */
 import { actionsRequired, capabilityAllows, EVERY_ACTION, stepRequirements, widening, type TAction, type TRequirements } from "../../domains/actions.js";
-import { admitApart, inCall, mayRun, readsHeld, runAnothersText } from "../../domains/capability-context.js";
+import { admitApart, inCall, laterCall, mayRun, readsHeld, runAnothersText, writeActionsHeld } from "../../domains/capability-context.js";
 import type { TDeclaredQuorum } from "../../domains/quorum.js";
 import { SAVE_DECLARATION_METHOD } from "../../domains/saved-declaration.js";
 import { fieldRefusal, type TCausedRefusal } from "../../domains/refusal-terms.js";
@@ -49,6 +49,13 @@ export function actionsApart(what: string, field: string, lines: readonly TFeatu
 		throw refusalError(fieldRefusal(field, `a line requires every action, which only a feature's own line holds. State that line in the feature instead of in ${what}`));
 	admitApart(what, actions);
 	return [...new Set([...actions, ...argumentActionsHeld(quorum), ...readsHeld()])];
+}
+
+/** Returns how `statement`, which `what` proves apart from the call in force and later than it, is proved each time: under `needs`, the actions it requires with the reads and the writes that the call in force holds, and
+ *  inside each statement that encloses it. Throws as `actionsApart` does. */
+export function provedLater(what: string, field: string, statement: readonly TFeatureStep[], quorum: TDeclaredQuorum | undefined): { needs: string[]; within: TStepContext } {
+	const needs = [...new Set([...actionsApart(what, field, statement, quorum), ...writeActionsHeld()])];
+	return { needs, within: laterCall(needs) };
 }
 
 /** Returns the context that runs text which another party wrote under `allowed`, the actions that a record keeps for the text, of which it holds those that the call in force holds. */

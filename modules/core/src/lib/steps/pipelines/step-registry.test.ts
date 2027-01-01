@@ -284,7 +284,7 @@ describe("the refusal a caller from outside actuality receives", () => {
 	it("names the action a caller with a proven key lacks with its request as the remedy, or states that the step doesn't exist", () => {
 		const remedy = { do: "request", action: "Pool:drain" } as const;
 		expect(refusal("Pool-drain", "Pool:drain", { delegate: "did:key:zSwimmer" })).toEqual({
-			refused: { cause: REFUSAL_CAUSE.lacksAction, action: "Pool:drain" },
+			refused: { cause: REFUSAL_CAUSE.lacksAction, action: "Pool:drain", step: "Pool-drain" },
 			remedy,
 			error: `Pool-drain: ${refusalSaid({ cause: REFUSAL_CAUSE.lacksAction, action: "Pool:drain" }, remedy)}`,
 			verdict: VERDICT.unknown,

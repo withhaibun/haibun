@@ -19,6 +19,7 @@ import {
 	CONVERSATION_LINK,
 	CONVERSATION_MODEL_CLASS,
 	FILE_PARAM,
+	GRANTS_PARAM,
 	SESSION_PARAM,
 } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { DOMAIN_FILE_DATA } from "@haibun/core/lib/domains/media-object.js";
@@ -73,8 +74,8 @@ export const CHAT_STEP = { ask: "putQuestion", keepFile: "holdQuestionFile", ses
 /** The step that reads one record with its edges, which the pane finds by this name. A case that reads a record lists it among the steps. */
 export const RECORD_READ_STEP = "getIndividualWithEdges";
 
-/** The step that opens a turn's key, which a case lists among the steps where its turns act under one. */
-export const OPEN_TURN_STEP = "openTurnKey";
+/** The steps that read an agent and record grants to it, which a case lists among the steps where its turns act under grants. */
+export const AGENT_STEP = { read: "readAgent", grant: "allowAgent" } as const;
 
 /** The domain of the model an ask names, as the consumer declares it. */
 const MODEL_DOMAIN = "asking-model";
@@ -88,7 +89,11 @@ export const CHAT_DECLARED: Record<string, { paramDomains: Record<string, string
 	[CHAT_STEP.sessions]: { paramDomains: {}, contract: { read: false, products: CONVERSATION_DOMAIN.SESSIONS } },
 	[CHAT_STEP.session]: { paramDomains: { [SESSION_PARAM]: "text" }, contract: { read: false, products: CONVERSATION_DOMAIN.SESSION } },
 	[CHAT_STEP.catalog]: { paramDomains: {} },
-	[OPEN_TURN_STEP]: { paramDomains: {}, contract: { read: false, products: CONVERSATION_DOMAIN.TURN_KEY } },
+	[AGENT_STEP.read]: { paramDomains: { [ASK_PARAM.model]: MODEL_DOMAIN }, contract: { read: false, products: CONVERSATION_DOMAIN.AGENT } },
+	[AGENT_STEP.grant]: {
+		paramDomains: { [ASK_PARAM.model]: MODEL_DOMAIN, [GRANTS_PARAM]: CONVERSATION_DOMAIN.GRANTS },
+		contract: { read: false, products: CONVERSATION_DOMAIN.AGENT },
+	},
 	[RECORD_READ_STEP]: { paramDomains: { label: "text", id: "text", accessLevel: "text" } },
 };
 /** The type the consumer's models are records of, which states itself a conversation model. */
