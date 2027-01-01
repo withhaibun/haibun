@@ -264,3 +264,6 @@ export const endpointDomainDefinition: TDomainDefinition = declareDomain({
 		sortColumns: { url: "TEXT" },
 	},
 });
+
+/** The address that states whether the instance can serve, for a supervisor and a proxy. It asks for no sign-in. */
+export const HEALTH_ROUTE = "/health";

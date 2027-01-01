@@ -12,12 +12,15 @@ import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { ServedWrites } from "@haibun/core/lib/pipelines/served-writes.js";
 import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/store-protocol.js";
 import { basicAuthPasswords, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
+import { servesFrom } from "@haibun/core/lib/steps/domains/serves-from.js";
 import { wholeValue } from "@haibun/core/lib/steps/domains/secrets.js";
 import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
 import {
 	DEFAULT_PORT,
 	endpointDomainDefinition,
+	HEALTH_ROUTE,
+	ROUTE,
 	originsParsed,
 	ORIGINS_HOLD,
 	PAGE_ORIGINS_HOLD,
@@ -28,6 +31,7 @@ import {
 import { FOLLOWER_WRITES_IN_FLIGHT } from "./machines/follower.js";
 import { capabilityVerifier, largeBodyRefusal } from "./pipelines/capability-verifier.js";
 import { SSETransport } from "./pipelines/event-stream.js";
+import { Health, SERVES_NOT_SAID, SERVES_SAID } from "./pipelines/health.js";
 import { provedRead } from "./pipelines/proved-read.js";
 import { serveRpc } from "./pipelines/serve-rpc.js";
 import { servedFolderGates } from "./pipelines/served-folder.js";
@@ -63,6 +67,9 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 			{ description: "Store methods for another instance that is delegated to keep its records in this instance's store" },
 			storeMethods(() => wss.getWorld().shared.getStore(), wss.servedWrites.run),
 		);
+		webserver.addRoute(ROUTE.get, HEALTH_ROUTE, { description: "Whether this instance can serve, for a supervisor and a proxy", service: true }, async (c) =>
+			(await wss.health.serves()) ? c.text(SERVES_SAID, 200, UNKEPT) : c.text(SERVES_NOT_SAID, 503, UNKEPT),
+		);
 		holdServer(runtime, webserver);
 		const transport = wss.eventStream(webserver);
 		runtime[TRANSPORT] = transport;
@@ -96,6 +103,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	webserver: IWebServer | undefined;
 	readonly servedWrites = new ServedWrites(() => this.getWorld());
 	steppers: AStepper[] = [];
+	readonly health = new Health(() => this.steppers.filter(servesFrom), { now: () => this.getWorld().clock.now(), after: (...wait) => this.getWorld().clock.after(...wait) });
 	stepRegistry: StepRegistry | undefined;
 	cycles: IStepperCycles = cycles(this);
 
@@ -294,6 +302,9 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		await this.webserver.listen(why, this.port, this.hostname);
 	}
 }
+
+/** The headers of a response that no cache keeps. */
+const UNKEPT = { "cache-control": "no-store" };
 
 /** The purpose of a folder of files a step serves. */
 const filesFrom = (loc: string): TRoutePurpose => ({ description: `Files from ${loc}` });

@@ -33,6 +33,7 @@ import {
 	REQUEST_HEADERS_LIMIT_BYTES,
 	ROUTE_READS,
 	UNPROVED_BODY_LIMIT_BYTES,
+	HEALTH_ROUTE,
 } from "../domains/web-server.js";
 import type { Context } from "../ports.js";
 import type { TServing } from "../pipelines/server-settings.js";
@@ -261,13 +262,14 @@ describe("ServerHono", () => {
 		expect((await server.app.request("/stop", { method: "POST" })).status).toBe(404);
 	});
 
-	it("states when it last served a request from outside, which the handshake a supervisor reads isn't", async () => {
+	it("states when it last served a request from outside, which the handshake and the health address that a supervisor reads aren't", async () => {
 		const AT = Date.UTC(2026, 11, 6);
 		const timed = serverOfTest(store, { clock: { ...systemClock, now: () => AT } });
-		timed.addRoute("get", "/test", P, (c) => c.text("ok"));
+		for (const path of ["/test", HEALTH_ROUTE]) timed.addRoute("get", path, P, (c) => c.text("ok"));
 		expect(timed.lastRequestAt).toBeNull();
 		await timed.app.request(`${RPC_ROUTE}${ACTION_BEGIN}`, { method: "POST" });
-		expect(timed.lastRequestAt, "the handshake isn't counted").toBeNull();
+		await timed.app.request(HEALTH_ROUTE);
+		expect(timed.lastRequestAt, "neither is counted").toBeNull();
 		await timed.app.request("/test");
 		expect(timed.lastRequestAt).toBe(new Date(AT).toISOString());
 		await timed.close();
@@ -558,6 +560,13 @@ describe("a server that admits people by basic auth", () => {
 		expect((await serving().request("/held")).status).toBe(401);
 		expect((await serving().request("/a-route-a-later-feature-adds")).status).toBe(401);
 		expect((await serving().request("/held", { headers: signIn("reader:another-password") })).status).toBe(401);
+	});
+
+	it("states whether the server can serve to a supervisor that doesn't sign in, at that address alone", async () => {
+		const server = serverOfTest(new QuadStore(newStoreChain()), { serving: { origins: [SITE], admitted: basicAuthUsers(ADMITTED) } });
+		server.addRoute("get", HEALTH_ROUTE, { description: "whether the server can serve" }, (c) => c.text("it can"));
+		expect(await (await server.app.request(HEALTH_ROUTE)).text()).toBe("it can");
+		for (const other of [`${HEALTH_ROUTE}/held`, `/held${HEALTH_ROUTE}`]) expect((await server.app.request(other)).status, other).toBe(401);
 	});
 
 	it("serves a request that signs in", async () => {

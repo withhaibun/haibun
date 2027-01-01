@@ -14,7 +14,7 @@ import { Hono } from "hono";
 import { LinearRouter } from "hono/router/linear-router";
 import { bodyLimit } from "hono/body-limit";
 import { basicAuth } from "hono/basic-auth";
-import { every } from "hono/combine";
+import { every, except } from "hono/combine";
 import { serve, type ServerType } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -46,6 +46,7 @@ import {
 	UNPROVED_BODY_LIMIT_BYTES,
 	ROUTE_READS,
 	isLoopback,
+	HEALTH_ROUTE,
 } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import type { Context, IWebServer, MiddlewareHandler, TRouteCalls, TRouteMap, TRoutePurpose, TRequestHandler, TFindsWithin } from "../ports.js";
@@ -88,6 +89,9 @@ const TOO_LARGE = 413;
 const MISDIRECTED = 421;
 /** Whether a request arrived over a connection: the Node server states its incoming message, and a request this process sends to the app directly states none. */
 const hasConnection = (c: Context): boolean => "incoming" in Object(c.env);
+
+/** Whether a request at `path` is a supervisor's reading of this server, and not a request the server serves for someone. */
+const supervises = (path: string): boolean => path.endsWith(`${RPC_ROUTE}${ACTION_BEGIN}`) || path === HEALTH_ROUTE;
 
 /** The remedy a refused port's message states: free the port, or state another for this server. */
 const PORT_REMEDY = `. Stop the process that is using the port, or set ${WEB_SERVER_PORT_OPTION} to another port`;
@@ -160,14 +164,14 @@ export class ServerHono implements IWebServer {
 			const maxSize = provesALargeBody ? REQUEST_BODY_LIMIT_BYTES : UNPROVED_BODY_LIMIT_BYTES;
 			return await bodyLimit({ maxSize, onError: (refused) => refused.text(`A request's body holds at most ${maxSize} bytes, and this one holds more.`, TOO_LARGE) })(c, next);
 		});
-		// The server states when it last served a request from outside. A supervisor reads the handshake to read that time, so the
-		// handshake isn't such a request.
+		// The server states when it last served a request from outside. A supervisor reads the handshake to read that time and the health address to read
+		// whether the server serves, so neither is such a request.
 		this._app.use("*", async (c, next) => {
 			await next();
-			if (!new URL(c.req.url).pathname.endsWith(`${RPC_ROUTE}${ACTION_BEGIN}`)) this.#lastRequestAt = recordTime({ clock: this.clock });
+			if (!supervises(c.req.path)) this.#lastRequestAt = recordTime({ clock: this.clock });
 		});
 		const [first, ...others] = this.serving.admitted;
-		if (first) this._app.use("*", basicAuth(first, ...others));
+		if (first) this._app.use("*", except(HEALTH_ROUTE, basicAuth(first, ...others)));
 	}
 
 	get lastRequestAt(): string | null {
@@ -181,7 +185,7 @@ export class ServerHono implements IWebServer {
 	/** Counts `response` among the requests in flight until its response ends, which for a live stream the server holds open is when the
 	 *  stream ends. A handshake is the supervisor reading this server, not a request it serves, so it isn't counted. */
 	private countRequest(request: IncomingMessage, response: ServerResponse): void {
-		if (request.url === undefined || request.url.endsWith(`${RPC_ROUTE}${ACTION_BEGIN}`)) return;
+		if (request.url === undefined || supervises(request.url)) return;
 		this.#requestsInFlight += 1;
 		let serving = true;
 		const served = () => {
