@@ -54,10 +54,11 @@ export type TLoads = "opened" | "keyed";
 /** The script of a served page, which loads the page's bundle. `root` is the path from the page's address to the root the server's assets stand under. */
 // C-DECISION: the script adds an element that loads the bundle. A policy that allows the script by its hash allows the scripts it adds (`'strict-dynamic'`), and not a module that it imports.
 // C-DECISION: the script states that the page opens, since nothing of the page's code can until it has arrived, and since a browser that runs no script opens no page.
+// C-DECISION: a page that opens the app states that it opens in place of its links, which are for a browser that runs no script. A page that states a record keeps the record until the app replaces it.
 // C-DECISION: a page at the address of a record states the record, so a browser without a key reads it there and requests nothing else of the instance, and links the app. A browser that keeps a key may
 // read more than the page states, and a cache holds one page for both.
 export function pageLoader(root: string, loads: TLoads): string {
-	const states = `const opens = Object.assign(document.createElement("div"), { id: "${OPENING_ID}", textContent: "${OPENING_SAID}" }); document.getElementById("${MAIN_ID}").prepend(opens)`;
+	const states = `const opens = Object.assign(document.createElement("div"), { id: "${OPENING_ID}", textContent: "${OPENING_SAID}" }); document.getElementById("${MAIN_ID}").${loads === "opened" ? "replaceChildren" : "prepend"}(opens)`;
 	const requests = `document.head.append(Object.assign(document.createElement("script"), { type: "module", src: "${root}${PAGE_BUNDLE_JS_RELATIVE}", onerror: () => { opens.textContent = "${CODE_UNLOADED_SAID}"; } }))`;
 	const load = `(() => { ${states}; ${requests}; })()`;
 	return loads === "opened" ? `${load};` : `globalThis.indexedDB?.databases().then((kept) => kept.some(({ name }) => name === "${PAGE_KEY_DB}") && ${load});`;

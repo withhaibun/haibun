@@ -7,15 +7,16 @@ import type { TDomainDefinition } from "@haibun/core/lib/domains/domain-definiti
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { PersistedVertexSchema } from "@haibun/core/lib/domains/resource-identity.js";
 import { GeneratedAtTimeTextSchema } from "@haibun/core/lib/domains/resources.js";
 import { SKOS_CONCEPT_SCHEME } from "@haibun/core/lib/domains/vocabularies.js";
 
 export const GUIDE_LABEL = "Guide";
-/** What the guide's type states it presents, by which a view finds the type in the catalog. */
-export const GUIDE_PRESENTS = "guide";
 /** The id of the one guide an instance holds. */
 export const GUIDE_ID = "how-this-works";
+/** The guide, as a link names it. */
+export const GUIDE_RECORD: TIndividualAddress = { persistedAs: GUIDE_LABEL, id: GUIDE_ID };
 /** The one level the guide is written at, so each reader of an instance reads it. */
 export const GUIDE_LEVEL = Access.unrestricted;
 
@@ -26,7 +27,6 @@ export const guideDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: ["guide"],
 	schema: GuideSchema,
 	description: "How the instance works, for a person who is new to it, with a glossary of the terms it uses. The instance writes it as it starts.",
-	ui: { presents: GUIDE_PRESENTS },
 	topology: {
 		persistedAs: GUIDE_LABEL,
 		identity: MADE_HERE,

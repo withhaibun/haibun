@@ -20,9 +20,9 @@ describe("the loader of a served page", () => {
 		new Function(script)();
 	};
 
-	it("states that the page opens above what the server wrote, before the page's code arrives, and states that the code didn't load where it didn't", () => {
+	it("states that the page opens, in place of the links for a browser without scripts, before the page's code arrives, and states that the code didn't load where it didn't", () => {
 		runs(pageLoader("", "opened"));
-		expect(document.getElementById(MAIN_ID)?.textContent).toBe(`${OPENING_SAID}the record`);
+		expect(document.getElementById(MAIN_ID)?.textContent).toBe(OPENING_SAID);
 		document.head.querySelector("script")?.dispatchEvent(new Event("error"));
 		expect(opening()).toBe(CODE_UNLOADED_SAID);
 	});

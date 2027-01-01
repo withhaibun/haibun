@@ -15,8 +15,6 @@ import { LinkRelations, noteDomainDefinition } from "@haibun/core/lib/domains/re
 import { DOMAIN_STRING, registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { Origin } from "@haibun/core/lib/domains/protocol.js";
 import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
-import { GUIDE_POLICY } from "./derivations/guide-html.js";
-import { GUIDE_ROUTE } from "./domains/guide.js";
 import ShuStepper, { MOUNT_PATH_LEADING_SLASH, VIEW_READS_NO_RECORD, VIEW_UNDECLARED, viewUndeclaredSaid } from "./shu-stepper.js";
 import { COLUMN_PARAM, GRAPH_ABOUT, GRAPH_PARAM, INITIAL_ROUTE, SCENE_PARAM, type TRouteParam, type TRoutePatch } from "./page/domains/route.js";
 import { malformedCause, statedBy, statedByQuery } from "./page/derivations/address.js";
@@ -121,14 +119,6 @@ describe("the app a deployment serves", () => {
 		stepper.serveApp(server, "/spa");
 		expect(await servedAt("/monitor")).toContain(`"viewHash":"${OPENS_AT}"`);
 		expect(await servedAt("/spa"), "a page served without one opens as its reader or actuality arranges").not.toContain('"viewHash"');
-	});
-
-	it("serves the guide that explains the page's phrases beside every page, under a policy that runs no script", async () => {
-		stepper.serveApp(world.runtime[WEBSERVER] as Parameters<ShuStepper["serveApp"]>[0], "/spa");
-		const { headers } = await respondedAt(addRoute, GUIDE_ROUTE);
-		expect(headers.get(POLICY_HEADER)).toBe(GUIDE_POLICY);
-		expect(GUIDE_POLICY).toContain("default-src 'none'");
-		expect(GUIDE_POLICY).not.toContain("script-src");
 	});
 
 	it("sends the page what the deployment allows without a delegation, and whether a delegation verifies here, as each page is served", async () => {

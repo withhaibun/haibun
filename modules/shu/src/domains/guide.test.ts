@@ -2,10 +2,13 @@
 import { describe, expect, it } from "vitest";
 import { TERM } from "@haibun/core/lib/domains/glossary.js";
 import { NAMESPACE, termPage } from "@haibun/core/lib/domains/vocabularies.js";
-import { guideHtml } from "../derivations/guide-html.js";
+import { HEADING_ANCHOR_ATTRIBUTE, markdownOf } from "@haibun/core/lib/domains/markdown-parser.js";
+import { guideText, type TDeedAddresses } from "../derivations/guide-text.js";
 import { DEED, GUIDE, guideAnchor, PHRASE, type TPhrase, type TPhraseKey } from "./guide.js";
 
 const DEEDS = { signIn: "./enter", askForAccess: "./app" };
+/** The guide as a pane shows its text, with the anchor of each heading. */
+const guideHtml = (deeds: TDeedAddresses): string => markdownOf("answer").render(guideText(deeds));
 const page = guideHtml(DEEDS);
 const linksOf = (shown: string): string[] => [...shown.matchAll(/href="([^"]*)"/g)].map(([, address]) => address ?? "");
 
@@ -13,14 +16,14 @@ describe("the guide", () => {
 	it("explains each phrase and each term once, at the address its links name, by one name", () => {
 		const keys = Object.keys(PHRASE) as TPhraseKey[];
 		expect(GUIDE.flatMap(({ phrases }) => phrases.map(({ key }) => key)).sort()).toEqual([...keys].sort());
-		for (const key of keys) expect(page.split(`id="${guideAnchor(key)}"`), key).toHaveLength(2);
+		for (const key of keys) expect(page.split(`${HEADING_ANCHOR_ATTRIBUTE}="${guideAnchor(key)}"`), key).toHaveLength(2);
 	});
 
 	it("links each term it uses to its paragraph, and each standard term by an absolute address", () => {
 		const links = linksOf(page);
 		const within = links.filter((address) => address.startsWith("#"));
 		expect(within.length).toBeGreaterThan(Object.keys(TERM).length);
-		expect(within.filter((address) => !page.includes(`id="${address.slice(1)}"`))).toEqual([]);
+		expect(within.filter((address) => !page.includes(`${HEADING_ANCHOR_ATTRIBUTE}="${address.slice(1)}"`))).toEqual([]);
 		const standard = Object.values<TPhrase>(PHRASE).filter(({ term }) => term !== undefined);
 		const pages = links.filter((address) => URL.canParse(address));
 		expect(pages).toHaveLength(standard.length);

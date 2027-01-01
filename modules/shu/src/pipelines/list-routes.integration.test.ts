@@ -22,7 +22,6 @@ import { WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION } from "@haibun/web-server-h
 import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/test/serving-instance.js";
 import { ROBOTS_ROUTE, SITEMAP_ROUTE } from "../derivations/sitemap.js";
 import { HYDRATION_ID, SERVED_RECORD_ID } from "../domains/elements.js";
-import { GUIDE_ROUTE } from "../domains/guide.js";
 import { HydrationSchema } from "../domains/hydration.js";
 import GraphSourceStepper from "../graph-source-stepper.js";
 import { routeHash } from "../page/derivations/address.js";
@@ -155,12 +154,11 @@ describe("the lists of an instance that allows every caller the unrestricted rea
 			const response = await read(at, MEDIA_TYPE.html);
 			expect(response.status, at).toBe(200);
 			const page = new DOMParser().parseFromString(await response.text(), "text/html");
-			const links = linksFrom(at, page.body).filter((href) => href.startsWith(`${instance.origin}${RECORD_TYPES_ROUTE}`) || href === `${instance.origin}${GUIDE_ROUTE}`);
+			const links = linksFrom(at, page.body).filter((href) => href.startsWith(`${instance.origin}${RECORD_TYPES_ROUTE}`));
 			waiting.push(...links);
 		}
 		const letters = [...reached].filter((at) => at.startsWith(`${list}/`));
 		expect(new Set(letters)).toEqual(new Set(Array.from({ length: LETTERS }, (_, at) => record(letterAt(at)))));
-		expect([...reached]).toContain(`${instance.origin}${GUIDE_ROUTE}`);
 	}, 60_000);
 
 	it("states a title as text in its page", async () => {

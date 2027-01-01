@@ -156,8 +156,6 @@ export const TURN_READS: Readonly<Record<Visibility, string>> = { [Access.confid
 export const HOST_IS_SENT = "is sent what the turn reads";
 /** The title of the guide. */
 export const GUIDE_TITLE = "How this works";
-/** The path an instance serves the guide at, for every reader. */
-export const GUIDE_ROUTE = "/guide";
 
 /** The guide, in the order a new person needs it, and then its glossary, by name. */
 export const GUIDE: readonly TGuideSection[] = [
@@ -276,5 +274,3 @@ export type TReadersLeftOut = keyof typeof READERS_LEFT_OUT;
 
 /** Returns the anchor of the paragraph that explains the phrase of `key`: the one its heading has in the guide's text. */
 export const guideAnchor = (key: TPhraseKey): string => headingAnchor(PHRASE[key].said);
-/** Returns the address of that paragraph on the page of the guide, under the prefix that serves the page. */
-export const guideAddress = (under: string, key: TPhraseKey): string => `${under}${GUIDE_ROUTE}#${guideAnchor(key)}`;

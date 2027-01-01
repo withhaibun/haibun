@@ -10,7 +10,7 @@ import { pathSegment } from "@haibun/core/lib/domains/web-address.js";
 import { hasRecordAddress, recordAddress, recordListAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { SERVED_RECORD_ID } from "../domains/elements.js";
-import { GUIDE_TITLE, guideAddress, PHRASE } from "../domains/guide.js";
+import { PHRASE } from "../domains/guide.js";
 
 /** The names a list's address states its query by. */
 export const LIST_PARAM = { search: "search", from: "from", to: "to", page: "page" } as const;
@@ -111,14 +111,13 @@ export function typesHtml(groups: readonly { readonly heading?: string; readonly
 			return `${heading === undefined ? "" : `<h2>${esc(heading)}</h2>\n`}<ul>${items}</ul>`;
 		});
 	return `<article id="${SERVED_RECORD_ID}">
-<h1>${link(guideAddress(".", "recordLists"), PHRASE.recordLists.said)}</h1>
+<h1>${PHRASE.recordLists.said}</h1>
 ${searches ? `${narrowingHtml("./records", {}, searches)}\n` : ""}${lists.length === 0 ? `<p>${LIST_SAID.none}</p>` : lists.join("\n")}
 </article>`;
 }
 
-/** Returns what the page an app opens at says to a reader without scripts: where its records are listed, where every reader may read them, and the guide. `root` is the path from the page's address to the root. */
-export const startHtml = (root: string, listed: boolean): string =>
-	`<p>${listed ? `${link(`${root}records`, PHRASE.recordLists.said)} ` : ""}${link(`${root}guide`, GUIDE_TITLE)}</p>`;
+/** Returns what the page an app opens at says to a reader without scripts: where its records are listed, where every reader may read them. `root` is the path from the page's address to the root. */
+export const startHtml = (root: string, listed: boolean): string => (listed ? `<p>${link(`${root}records`, PHRASE.recordLists.said)}</p>` : "");
 
 /** Returns the link from what an address states to the app, which opens it at `href`. */
 export const openInAppHtml = (href: string): string => `\n<p>${link(href, PHRASE.openInApp.said)}</p>`;

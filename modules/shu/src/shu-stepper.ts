@@ -34,7 +34,6 @@ import { serveNamespaceRoutes } from "./pipelines/namespace-routes.js";
 import { pairingAddress } from "./domains/pairing-address.js";
 import { guideDomainDefinition } from "./domains/guide-record.js";
 import { writeGuide } from "./pipelines/guide-write.js";
-import { serveGuideRoute } from "./pipelines/guide-route.js";
 import { serveSourceRoute } from "./pipelines/source-routes.js";
 import { LABEL_FONT, LABEL_FONT_FALLBACK_ROUTES, LABEL_FONT_FALLBACKS, PAGE_ASSETS, PAGE_CHUNKS, POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
 import { GraphSource } from "./pipelines/graph-source.js";
@@ -378,6 +377,5 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		mountPublic(addresses, CONTEXT_DOCUMENT.wellKnown, "JSON-LD @context for haibun domain vocabulary", jsonLdHandler);
 		mountPublic(addresses, CONTEXT_DOCUMENT.namespace, "JSON-LD @context (namespace alias of haibun-context.jsonld)", jsonLdHandler);
 		serveNamespaceRoutes(addresses);
-		serveGuideRoute(addresses, path);
 	}
 }
