@@ -13,9 +13,10 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { Access, ceilingFor, withinAccess, type AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { activePane } from "../../controllers/page-cell-controller.js";
 import { paneKeyOf } from "../../derivations/pane-kinds.js";
-import { PAGE_TERMS, ViewCollectionSchema, viewCollection, type TLinkedData, type TViewCollection } from "@haibun/core/lib/domains/hypermedia.js";
+import { typesHeldOf, type TShownRecords } from "../../controllers/record-controller.js";
+import { PAGE_TERMS, ViewCollectionSchema, viewCollection, type TLinkedData, type TTypeHeld, type TViewCollection } from "@haibun/core/lib/domains/hypermedia.js";
 
-type TSummarizes = Element & { summarizeForContext(): TLinkedData | null; readonly summaryLevel?: AccessQueryLevel };
+type TSummarizes = Element & { summarizeForContext(): TLinkedData | null; shownRecords?(): TShownRecords; readonly summaryLevel?: AccessQueryLevel };
 
 /** The name a manifest gives a pane: its label, or its key where the pane doesn't state a label. */
 function paneName(pane: HTMLElement): string {
@@ -34,13 +35,7 @@ function componentOf(pane: HTMLElement): string {
 
 const summarizes = (el: Element): el is TSummarizes => typeof (el as Partial<TSummarizes>).summarizeForContext === "function";
 
-/**
- * The most members of a view's collection that a page carries. It bounds the payload size, not what a model's window holds.
- * Without the bound, a view of a graph of twenty thousand statements serializes megabytes into one step argument, and a
- * model's window holds kilobytes of it. The turn selects what its window holds of the members that arrive. It states the
- * members the window held out and the call that reads them. The view's count and address accompany the members that
- * arrive, so a reader can read the members the page leaves out by paging the view.
- */
+/** The most members of a view's collection that a page carries, which bounds the payload and not what a model's window holds. */
 export const HARVEST_MEMBERS = 200;
 
 /** The statement that a view's summary with `items` doesn't match the collection schema, which names the schema. */
@@ -58,22 +53,18 @@ export const activePaneNotOpenRefusal = (activeKey: string | null, keys: readonl
 	`harvestChatViewLd: activePane is ${JSON.stringify(activeKey)}, which isn't one of the ${keys.length} open pane(s): [${keys.map((key) => JSON.stringify(key)).join(", ")}]. The pane router is the only writer of activePane. Check where the router sets it.`;
 
 /**
- * Returns a view's summary with at most `holds` members.
+ * Returns a view's summary with how many records of each type it shows, and with its members where it holds them all and they are at most `holds`. The members of a longer view aren't carried, since a first part of them
+ * reads as the whole: the summary states how many there are, and a reader reads the records themselves by a call.
  *
- * A view states its members under `items`. A summary that states `items` must conform to `ViewCollectionSchema`, else
- * this function throws. A summary within the bound is returned unchanged. A bounded summary keeps the view's stated count,
- * so a reader reads how many members the view holds and not how many arrived. Where the view doesn't state a count, the
- * bounded summary states the number of members the view holds. `partOf` names the view the members came from, since the
- * page that carries them doesn't have an address of its own. A summary without `items` is returned unchanged and isn't
- * bounded. A view of that shape holds what it projects, as `shu-graph` holds the nodes and edges of one domain chain.
+ * A view states its members under `items`. A summary that states `items` must conform to `ViewCollectionSchema`, else this function throws. A summary without `items` is returned unchanged.
  */
-export function harvested(summary: TLinkedData, holds: number): TLinkedData {
+export function harvested(summary: TLinkedData, holds: number, typesHeld: readonly TTypeHeld[] = []): TLinkedData {
 	if (!Array.isArray(summary.items)) return summary;
 	const collection = ViewCollectionSchema.safeParse(summary);
 	if (!collection.success) throw new Error(`${SUMMARY_MISMATCH_SAID}: ${collection.error.message}. Return a view collection from summarizeForContext.`);
-	const { items, totalItems } = collection.data;
-	if (items.length <= holds) return summary;
-	return { ...summary, items: items.slice(0, holds), [PAGE_TERMS.partOf]: collection.data["@id"], totalItems: totalItems ?? items.length };
+	const { items, totalItems = items.length } = collection.data;
+	const stated = { ...(typesHeld.length === 0 ? {} : { [PAGE_TERMS.typesHeld]: typesHeld }), ...summary };
+	return items.length <= holds && items.length >= totalItems ? stated : { ...stated, items: undefined, totalItems };
 }
 
 type TPaneManifestEntry = { name: string; component: string; active: boolean };
@@ -115,7 +106,8 @@ export function harvestChatViewLd(root: ParentNode, turn: AccessQueryLevel): TLi
 			continue;
 		}
 		try {
-			blocks.push(harvested(summary, HARVEST_MEMBERS));
+			const shown = el.shownRecords?.();
+			blocks.push(harvested(summary, HARVEST_MEMBERS, shown === undefined ? [] : typesHeldOf(shown)));
 		} catch (err) {
 			// A summary that ViewCollectionSchema rejects is a fault in its view. The error names the view's tag, so a
 			// developer can find the view.

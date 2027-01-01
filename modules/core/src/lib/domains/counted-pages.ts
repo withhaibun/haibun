@@ -14,7 +14,7 @@ import { itemAt } from "./item-at.js";
  * order the view states for reading, and `totalItems` states how many the view holds.
  *
  * A collection built through `viewCollection` states its `name` and its count. A page's summary of a view states its
- * members under `items` and may state a name or a count. A page that carries fewer members states the page terms.
+ * members under `items` and may state a name or a count. A page that carries none of them states the page terms.
  */
 export const ViewCollectionSchema = z.looseObject({
 	"@id": z.string().min(1),
@@ -24,9 +24,11 @@ export const ViewCollectionSchema = z.looseObject({
 });
 export type TViewCollection = z.infer<typeof ViewCollectionSchema>;
 
-/** The terms a page of a view states beside the members it carries. `partOf` names the source view of the members.
- *  `next` holds the call that reads the members the page doesn't carry. */
-export const PAGE_TERMS = { partOf: "partOf", next: "next" } as const;
+/** The terms a page's summary of a view states beside its members. `typesHeld` states how many records of each type there are and how many the view draws, which a reader has where the members
+ *  aren't carried, and `next` holds the call that reads them. */
+export const PAGE_TERMS = { typesHeld: "typesHeld", next: "next" } as const;
+/** How many records of a type a view draws, and how many there are, where the view counts them by type. */
+export type TTypeHeld = { readonly type: string; readonly held?: number; readonly drawn: number };
 
 /**
  * The fields that hold a read's count: how many records it found, and whether it stopped at a ceiling rather than

@@ -5,7 +5,7 @@
 import { persistedTypeOf, RecordEntity } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { NODE_KEY, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { recordFieldsOf } from "@haibun/core/lib/quad-types.js";
-import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TCounted, TTypeHeld } from "@haibun/core/lib/domains/hypermedia.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import * as Fields from "../derivations/record-fields.js";
 import type { TThreadRow } from "../derivations/spanning-forest.js";
@@ -51,6 +51,12 @@ export const recordNodesOf = ({ rows, label: fallback }: TShownRecords): Record<
 		if (name === undefined || type === undefined) return [];
 		return [{ ...recordFieldsOf(row), [type.idField]: name.id, [NODE_KEY.id]: recordIri(type.label, name.id), [NODE_KEY.type]: type.label }];
 	});
+
+/** Returns how many records of each type a view shows, and how many there are where it shows one type. */
+export function typesHeldOf(shown: TShownRecords): TTypeHeld[] {
+	const drawn = Map.groupBy(shown.rows(), (row) => persistedTypeOf(row) ?? shown.label);
+	return [...drawn].flatMap(([type, rows]) => (type === undefined ? [] : [{ type, drawn: rows.length, ...(drawn.size === 1 ? { held: shown.of.total } : {}) }]));
+}
 
 /** Returns what names the record a thread's row shows, by which the row's element stays with it as rows move. */
 export const threadRowKey = ({ item }: Pick<TThreadRow<Record<string, unknown>>, "item">): string | undefined => recordOf(item).key;

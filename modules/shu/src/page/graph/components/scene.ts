@@ -31,7 +31,7 @@ import { REDUCED_MOTION_QUERY } from "../../components/styles.js";
 import type { OfferedStep } from "../../controllers/pane-access-controller.js";
 import { SITE_KEY, type GraphModel } from "../../../domains/graph-model.js";
 import { omittedOf } from "../../../derivations/graph-model.js";
-import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd, type TVisibleGraphLd } from "../derivations/summary.js";
+import { latestStep, readsEveryStatement, visibleGraphLd } from "../derivations/summary.js";
 import { DEFAULT_CONFIG, DEFAULT_MODEL, type GraphSceneChangedDetail, type GraphSceneConfig, type GraphSceneModel, type RescheduleUpdate } from "../domains/scene-model.js";
 import type { ISceneMode, TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
 import type { FGInstance, TForcegraphElement, TSceneElement, TSceneRenderer } from "../adapters/force-graph.js";
@@ -2185,22 +2185,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		};
 	}
 
-	/** The visible graph as one JSON-LD node, which `summarizeForContext` reads. */
-	graphJsonLd(): TVisibleGraphLd {
-		const { nodes, edges } = this.visibleModel();
-		return visibleGraphLd({ nodes: nodes.length, edges: edges.length }, this.model);
-	}
-
-	/** What a reader is looking at, for a reader who is not looking at it: the statements about the node they are on
-	 *  first, and the call that reads every one. What travels and what a window holds keep what arrives first. */
+	/** What a reader is looking at, for a reader who is not looking at it: how much the graph draws of each type, the statements about the node they are on, and the call that reads every one. */
 	summarizeForContext(): TLinkedData | null {
-		const whole = this.graphJsonLd();
+		const { nodes, edges } = this.visibleModel();
 		const description = this.#spatial.summary;
 		return {
-			...whole,
+			...visibleGraphLd({ nodes: nodes.length, edges: edges.length }, this.model, this.activeSubject),
 			...(description === undefined ? {} : { description }),
 			[PAGE_TERMS.next]: readsEveryStatement({ perTypeLimit: this.model.perTypeLimit, accessLevel: appAccessLevel(), window: this.model.window }),
-			items: statedAboutFirst(whole.items, this.activeSubject),
 		};
 	}
 }

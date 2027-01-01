@@ -47,7 +47,7 @@ test("states each type's records held and drawn, and a hidden type doesn't draw 
 				timeCursor: null,
 			});
 			const { of, rows } = el.scene.shownRecords();
-			return { ...(el.scene.summarizeForContext() as { typesHeld: unknown[]; items: Array<{ namedGraph: string }> }), shown: { of, rows: rows() } };
+			return { ...(el.scene.summarizeForContext() as { typesHeld: unknown[]; items: unknown[] }), shown: { of, rows: rows() } };
 		},
 		{ quads, clusters: [cluster(DRAWN, ["e-1", "e-2"], 40), cluster(HIDDEN, ["l-1"], 7)], hidden: HIDDEN },
 	);
@@ -55,10 +55,7 @@ test("states each type's records held and drawn, and a hidden type doesn't draw 
 		{ type: DRAWN, held: 40, drawn: 2 },
 		{ type: HIDDEN, held: 7, drawn: 0 },
 	]);
-	expect(
-		summary.items.every((item) => item.namedGraph === DRAWN),
-		"the hidden type's statements are not among what the view draws",
-	).toBe(true);
+	expect(summary.items, "the reader is on no node").toEqual([]);
 	const drawn = (id: string) => ({ "@id": recordIri(DRAWN, id), "@type": DRAWN, name: id, accessLevel: Access.confidential });
 	expect(summary.shown, "a copy takes each record the view draws, of those the store holds of the types it shows").toEqual({
 		of: { total: 40, saturated: false },

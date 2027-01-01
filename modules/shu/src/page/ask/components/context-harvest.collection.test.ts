@@ -31,16 +31,14 @@ const view = (tag: string, summary: unknown | null): TView => {
 const collection = (count: number) => ({ "@id": "view:graph", totalItems: count, items: Array.from({ length: count }, (_, at) => ({ at })) });
 
 describe("what a page sends of a view that states many members", () => {
-	it("carries the view's first members in the view's order, and states the page terms", () => {
-		const carried = harvested(collection(HARVEST_MEMBERS + 50), HARVEST_MEMBERS) as Record<string, unknown>;
-		expect(carried.partOf, "the page doesn't have an address of its own: it pages the collection at the view's address").toBe("view:graph");
-		expect(
-			(carried.items as Array<{ at: number }>).map((m) => m.at),
-			"the page keeps the members in the order the view states",
-		).toEqual(Array.from({ length: HARVEST_MEMBERS }, (_, at) => at));
-		expect(carried.totalItems, "the page keeps the count the view stated, so a reader reads how many members the view holds").toBe(HARVEST_MEMBERS + 50);
-		expect("membersCarried" in carried, "items holds the members that arrived, and totalItems beside it states the whole count").toBe(false);
-		expect(carried["@type"], "a context payload doesn't state a resource type; the boundary that persists or serves a resource states it").toBeUndefined();
+	it("states the types and their counts alone of a view longer than a page carries, since a first part of its members reads as the whole", () => {
+		const typesHeld = [{ type: "Email", held: HARVEST_MEMBERS + 50, drawn: HARVEST_MEMBERS + 50 }];
+		expect(harvested(collection(HARVEST_MEMBERS + 50), HARVEST_MEMBERS, typesHeld)).toEqual({ "@id": "view:graph", totalItems: HARVEST_MEMBERS + 50, typesHeld });
+		expect(harvested({ ...collection(3), totalItems: 40 }, HARVEST_MEMBERS, typesHeld), "nor a window of a longer list").toEqual({
+			"@id": "view:graph",
+			totalItems: 40,
+			typesHeld,
+		});
 	});
 
 	it("states the number of members the view holds as the count when the view doesn't state a count", () => {
@@ -48,9 +46,10 @@ describe("what a page sends of a view that states many members", () => {
 		expect(harvested(unstated, HARVEST_MEMBERS).totalItems).toBe(HARVEST_MEMBERS + 1);
 	});
 
-	it("carries a view unchanged when a page holds all of its members", () => {
+	it("carries a view with its members when a page holds them all, and the types it shows", () => {
 		const whole = collection(3);
-		expect(harvested(whole, HARVEST_MEMBERS)).toBe(whole);
+		const typesHeld = [{ type: "Email", held: 3, drawn: 3 }];
+		expect(harvested(whole, HARVEST_MEMBERS, typesHeld)).toEqual({ ...whole, typesHeld });
 	});
 
 	it("sends a view unchanged when it states two member sets under their own names", () => {
@@ -106,12 +105,21 @@ describe("the harvest rejects a non-conformant summary with an error that names 
 		);
 	});
 
-	it("bounds the members a view sends in the harvest to the members a page carries", () => {
+	it("states how many records of each type a view of many shows, by the records the view states", () => {
+		const count = HARVEST_MEMBERS + 10;
+		const rows = Array.from({ length: count }, (_, at) => ({ "@type": at === 0 ? "Note" : "Email" }));
 		const strip = document.createElement(SHU_TAG.COLUMN_STRIP);
-		strip.appendChild(pane("only", view(SHU_TAG.POLYMORPHIC_GRAPH_VIEW, collection(HARVEST_MEMBERS + 10))));
+		const shown = { of: { total: count, saturated: false }, rows: () => rows };
+		strip.appendChild(pane("only", Object.assign(view(SHU_TAG.POLYMORPHIC_GRAPH_VIEW, collection(count)), { shownRecords: () => shown })));
 		document.body.appendChild(strip);
 		activePane.set("only");
-		const block = itemAt(harvestChatViewLd(document, Access.confidential) as Array<{ items: unknown[] }>, 0);
-		expect(block.items).toHaveLength(HARVEST_MEMBERS);
+		expect(itemAt(harvestChatViewLd(document, Access.confidential), 0)).toEqual({
+			"@id": "view:graph",
+			totalItems: count,
+			typesHeld: [
+				{ type: "Note", drawn: 1 },
+				{ type: "Email", drawn: count - 1 },
+			],
+		});
 	});
 });
