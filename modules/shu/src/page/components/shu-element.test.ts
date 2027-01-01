@@ -822,3 +822,27 @@ describe("a view that fails as it draws", () => {
 		expect(el.shadowRoot?.textContent).not.toContain("drawn");
 	});
 });
+
+describe("a view whose items view's module hasn't loaded", () => {
+	class HoldsItemsProbe extends ShuElement<typeof EmptyStateSchema> {
+		constructor() {
+			super(EmptyStateSchema, {});
+		}
+		protected override itemsView(): Element {
+			return document.createElement("shu-module-not-loaded");
+		}
+		summarizeForContext(): TLinkedData | null {
+			return null;
+		}
+		render(): TemplateResult {
+			return html``;
+		}
+	}
+	customElements.define("shu-holds-items-probe", HoldsItemsProbe);
+
+	it("shows no items and no records until it loads", () => {
+		const view = new HoldsItemsProbe();
+		expect(view.items()).toEqual([]);
+		expect(view.shownRecords().of.total).toBe(0);
+	});
+});

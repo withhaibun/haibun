@@ -19,7 +19,7 @@ import type { TComboboxOption } from "../../domains/schemas.js";
 import { defineElement, loadedOnFirstUse, refusalShown } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
-import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element.js";
+import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import {
 	CountedSchema,
 	MAX_PAGE_ROWS,
@@ -664,7 +664,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		}
 	}
 
-	protected override itemsView(): TAnyShuElement | undefined {
+	protected override itemsView(): Element | undefined {
 		return this.#stream.value ?? this.#table.value;
 	}
 

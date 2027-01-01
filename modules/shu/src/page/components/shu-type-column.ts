@@ -11,7 +11,7 @@ import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/conc
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { createRef, ref } from "lit/directives/ref.js";
 import * as z from "zod";
-import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element.js";
+import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles, SHU_METADATA_CSS, SHU_PANE_HEIGHT_CSS } from "./styles.js";
 import { recordsOfRows } from "../controllers/record-controller.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -205,7 +205,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		return this.state.persistedAs === undefined ? null : [aType(this.state.persistedAs)];
 	}
 
-	protected override itemsView(): TAnyShuElement | undefined {
+	protected override itemsView(): Element | undefined {
 		return this.tableRef.value;
 	}
 

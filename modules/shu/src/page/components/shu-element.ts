@@ -580,26 +580,36 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	shownRecords(): TShownRecords {
 		const subject = this.subjectRecord();
 		return (
-			this.itemsView()?.shownRecords() ?? { of: counted(subject === undefined ? 0 : 1), label: this.presents()[0]?.label, rows: () => (subject === undefined ? [] : [subject]) }
+			this.#loadedItemsView()?.shownRecords() ?? {
+				of: counted(subject === undefined ? 0 : 1),
+				label: this.presents()[0]?.label,
+				rows: () => (subject === undefined ? [] : [subject]),
+			}
 		);
 	}
 
-	/** The view that shows this view's items, where it holds one, such as a type column's table; undefined by default. */
-	protected itemsView(): TAnyShuElement | undefined {
+	/** The element that shows this view's items, where it holds one, such as a type column's table; undefined by default. Its module may load after this view renders it. */
+	protected itemsView(): Element | undefined {
 		return undefined;
+	}
+
+	/** The items view once its module has loaded, which answers what it shows. */
+	#loadedItemsView(): TAnyShuElement | undefined {
+		const view = this.itemsView();
+		return view instanceof ShuElement ? view : undefined;
 	}
 
 	/** The items this view shows, which a column's keys move among (review A3): each the link to one record's pane, rendered with
 	 *  `tabindex="-1"` so the column takes one tab stop. A view that shows records declares them; the default is its items view's. */
 	items(): readonly HTMLElement[] {
-		const inner = this.itemsView();
+		const inner = this.#loadedItemsView();
 		return inner === undefined ? [] : inner.items();
 	}
 
 	/** The item `key` moves the reader on `item` to, among `items()`: a step down or up, or to the first or the last. A view that
 	 *  draws a window of its items overrides it, to draw the item reached. */
 	itemAfterKey(item: HTMLElement, key: string): Promise<HTMLElement | undefined> {
-		const inner = this.itemsView();
+		const inner = this.#loadedItemsView();
 		if (inner !== undefined) return inner.itemAfterKey(item, key);
 		const items = this.items();
 		const at = indexAfterKey(items.indexOf(item), items.length, key);
