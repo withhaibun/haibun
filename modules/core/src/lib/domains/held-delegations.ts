@@ -6,8 +6,9 @@
  * A list of actions states what its holder may do over the instance. So where a delegation names records, its read of confidential records is stated by those records (`TReadBound`) and the list
  * states the unrestricted read in its place: a gate, a ceiling, a returned value, a subscription or a request to another host that reads the list doesn't take it for a read of every confidential record.
  */
-import { capabilityAllows, lackedAction, namesRecord, narrowedRecords, readAction, readCeilingOf, type TRequirements } from "./actions.js";
+import { actionsWithin, lackedAction, lackedActions, namesRecord, narrowedRecords, readAction, readCeilingOf, type TAction, type TRequirements } from "./actions.js";
 import { Access } from "./access-levels.js";
+import type { TChain, TRestsOn } from "./authority-types.js";
 import { recordsFields, type TNamedRecord } from "./readable.js";
 import type { TOpeningCaveat } from "./caveats.js";
 
@@ -32,14 +33,47 @@ export function confinedToRecords({ held, records }: TConfinedActions, presented
 /** One delegation that a caller holds, as its verdict states it: what it allows, what confines that, and the caveats that bound what a step of it opens. */
 export type THeldDelegation = TConfinedActions & { readonly audience?: string; readonly caveats?: TOpeningCaveat[] };
 
-/** Returns the one delegation of `delegations` that a call of `step` is made under: the first that allows the step whole, and otherwise the first that allows its action, of those over the instance
- *  where the caller holds one, and else of those that name records. Returns undefined where none allows the action. */
-// X-DECISION: a call that reads the named records is still made under one delegation, so the actions of a delegation over a record don't count for a step over the instance.
-export function stepDelegation<D extends THeldDelegation>(delegations: readonly D[], step: TRequirements): D | undefined {
-	const whole = delegations.filter(({ records }) => records === undefined);
-	const reached = whole.length > 0 ? whole : delegations;
-	return reached.find(({ held }) => lackedAction(held, step) === undefined) ?? reached.find(({ held }) => capabilityAllows(held, step.capability));
+/** A delegation that the gate reads beside others: its record, the chain it rests on, and the steps it is for, where it names them. */
+export type THeldGrant = THeldDelegation & { readonly delegation: TRestsOn["delegation"]; readonly chain: TChain; readonly steps?: readonly string[] };
+/** The grants that a call holds beside each other. `within` states those of the turn that called the one that holds these, each of which allows a step too, and `caveats` those of the call itself, which bound a step
+ *  under any of them. */
+export type THeldGrants = { readonly grants: readonly THeldGrant[]; readonly within?: THeldGrants; readonly caveats?: TOpeningCaveat[] };
+/** A step as a grant is read for it: what a call of it requires, and its method. */
+export type TGrantedStep = TRequirements & { readonly method: string };
+
+/** Returns the grant of `held` that the step `step` runs under: the first over the instance that allows the step whole, and else the first over a record for which `covers` holds, which states whether that grant's records
+ *  cover each record the step names. Returns undefined where none allows it, or where the grants of a turn above don't. */
+// X-DECISION: a step runs under one grant, so the actions of a grant over a record never count for a step over the instance, and those of two grants never count together.
+export function grantOf({ grants, within }: THeldGrants, step: TGrantedStep, covers: (grant: THeldGrant) => boolean = () => false): THeldGrant | undefined {
+	if (within !== undefined && grantOf(within, step, covers) === undefined) return undefined;
+	const allowing = grants.filter(({ held, steps }) => (steps === undefined || steps.includes(step.method)) && lackedAction(held, step) === undefined);
+	return allowing.find(({ records }) => records === undefined) ?? allowing.find((grant) => grant.records !== undefined && covers(grant));
 }
+
+/** Returns the action that a caller holding `held` asks for to run `step`, which no grant of it allows: the first that the grant over the instance which lacks the fewest lacks, of the grants for that step, and the step's own
+ *  action where there is none. */
+export function askedFor({ grants, within }: THeldGrants, step: TGrantedStep): TAction {
+	const lacking = grants
+		.filter(({ steps, records }) => records === undefined && (steps === undefined || steps.includes(step.method)))
+		.map(({ held }) => lackedActions(held, step))
+		.sort((one, other) => one.length - other.length);
+	const [fewest] = lacking;
+	if (fewest?.length === 0 && within !== undefined) return askedFor(within, step);
+	return fewest?.[0] ?? step.capability;
+}
+
+/** Returns each grant over a record that `step` may run under, of `held` and of each turn above. */
+export const recordGrantsOf = ({ grants, within }: THeldGrants): THeldGrant[] => [
+	...grants.filter(({ records }) => records !== undefined),
+	...(within === undefined ? [] : recordGrantsOf(within)),
+];
+
+/** Returns `held` with each grant holding what `actions` and the grant both allow. */
+export const grantsWithin = (held: THeldGrants, actions: readonly string[]): THeldGrants => ({
+	...held,
+	grants: held.grants.map((grant) => ({ ...grant, held: actionsWithin(grant.held, actions) })),
+	...(held.within === undefined ? {} : { within: grantsWithin(held.within, actions) }),
+});
 
 /** Whether a caller that holds `delegations` reads each confidential record that its reads are confined to by no record's name. A caller that states no delegation, as this instance's own, does. */
 const readsWhole = (delegations: readonly THeldDelegation[] | undefined): boolean =>

@@ -5,9 +5,11 @@
  * A refusal of a lacked action carries the request of that action as its remedy.
  */
 import { VERDICT } from "../../domains/protocol.js";
-import { confirmingOf, inCall, mayRun, unreadIn, type TCallContext } from "../../domains/capability-context.js";
+import { confirmingOf, inCall, mayRun, underGrant, unreadIn, type TCallContext } from "../../domains/capability-context.js";
 import { callRefused, CausedRefusal, lacksActionCallRefused, RefusedCall, REMEDY, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import { fieldRefusal, REFUSAL_CAUSE, type TAccessVerdict, type TCausedRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
+import { askedFor, grantOf } from "../../domains/held-delegations.js";
+import { isRefusal } from "../../domains/util.js";
 import { invokedOnly, type TDeclaredQuorum } from "../../domains/quorum.js";
 import type { TRestsOn } from "../../domains/authority-types.js";
 import { actionsRequired, capabilityAllows, delegatorAllowing, widening, type TAction, type TRequirements } from "../../domains/actions.js";
@@ -41,6 +43,14 @@ function actionRefusal(action: TAction, call: TCallContext | undefined, quorum: 
  *  where the call's scope doesn't reach it. The gate decides by it, and a proof reads it as a premise, so a step is listed as one a caller may call by the decision that its call meets. */
 // C-DECISION: the verdict leaves out the one action that a request from outside invokes, which bounds that request alone and not the calls that its caller makes next.
 export function accessVerdict(step: TGatedStep, call: TCallContext | undefined, quorum: TDeclaredQuorum | undefined): TAccessVerdict {
+	if (call?.grants === undefined) return verdictUnder(step, call, quorum);
+	// A grant over a record allows the step on that record, so the step is one that the caller may call.
+	const under = underGrant(call, grantOf(call.grants, step, () => true) ?? { lacks: askedFor(call.grants, step) });
+	return isRefusal(under) ? { asked: step.method, lacks: [widening(step.capability)] } : verdictUnder(step, under, quorum);
+}
+
+/** Returns the verdict of `step` under what `call` holds now. */
+function verdictUnder(step: TGatedStep, call: TCallContext | undefined, quorum: TDeclaredQuorum | undefined): TAccessVerdict {
 	const required = actionsRequired(step).flatMap((action) => actionRefusal(action, call, quorum) ?? []);
 	const unread = unreadIn(call, step);
 	return { asked: step.method, lacks: unread === undefined ? required : [...required, widening(unread)] };
@@ -51,7 +61,7 @@ export function authorizeToolCapability(step: TGatedStep, call: TCallContext | u
 	const lacked = mayRun(call, step);
 	// U-DECISION: the refusal states the action the caller lacks as its cause; the actions the caller holds stay in the call's record.
 	if (lacked) throw new RefusedCall(lacksActionCallRefused(step.method, lacked));
-	const [first] = accessVerdict(step, call, quorum).lacks;
+	const [first] = verdictUnder(step, call, quorum).lacks;
 	if (first !== undefined) throw new RefusedCall(callRefused(step.method, first.refused, first.remedy));
 }
 

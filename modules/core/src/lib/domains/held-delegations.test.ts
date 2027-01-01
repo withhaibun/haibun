@@ -1,7 +1,7 @@
 /** Several delegations of one caller: what a step may do is read from one of them, and none states a read of every confidential record where its target names records. */
 import { describe, expect, it } from "vitest";
 import { Access } from "./access-levels.js";
-import { ActionSchema, capabilityAllows, EVERY_ACTION, mayReadAt, readAction, readCeilingOf } from "./actions.js";
+import { ActionSchema, CAPABILITY_LABEL, capabilityAllows, EVERY_ACTION, mayReadAt, readAction, readCeilingOf } from "./actions.js";
 import {
 	accessBound,
 	callerAt,
@@ -15,7 +15,7 @@ import {
 	runReadingAt,
 	type TCallContext,
 } from "./capability-context.js";
-import { confinedToRecords, readsNamed, stepDelegation, turnRecords, type THeldDelegation } from "./held-delegations.js";
+import { askedFor, confinedToRecords, grantOf, grantsWithin, readsNamed, turnRecords, type TGrantedStep, type THeldDelegation, type THeldGrant } from "./held-delegations.js";
 
 const [PUBLIC, PRIVATE] = [readAction(Access.unrestricted), readAction(Access.confidential)];
 const SAVE = "Saving:save";
@@ -91,17 +91,6 @@ describe("the delegations of a turn", () => {
 	const instance = whole(PUBLIC, SAVE);
 	const conversation = over([PRIVATE, "Deleting:delete"], CONVERSATION);
 
-	it("allow a step by one of them, that over the instance where the turn holds one, and never by an action held at a record", () => {
-		expect(stepDelegation([conversation, instance], requires(SAVE))).toBe(instance);
-		expect(stepDelegation([conversation, instance], requires("Deleting:delete"))).toBeUndefined();
-		expect(stepDelegation([conversation, instance], requires(PRIVATE))).toBeUndefined();
-		expect(stepDelegation([conversation], requires(PUBLIC))).toBe(conversation);
-		const another = whole("Deleting:delete");
-		const both = stepDelegation([instance, another], requires("Deleting:delete"));
-		expect(both, "of two over the instance, the one that allows it").toBe(another);
-		expect(capabilityAllows(both?.held as string[], SAVE), "which holds nothing of the other").toBe(false);
-	});
-
 	it("read the confidential records that each names, with the conversation where one of them reads confidential records whole", () => {
 		expect(turnRecords([instance, conversation], CONVERSATION, true)).toEqual({ records: [CONVERSATION] });
 		expect(turnRecords([instance, over([PRIVATE], OTHER), conversation], CONVERSATION, false), "the conversation first").toEqual({ records: [CONVERSATION, OTHER] });
@@ -116,5 +105,61 @@ describe("the delegations of a turn", () => {
 		expect(readsNamed([instance, conversation], OTHER)).toBe(false);
 		expect(readsNamed([instance], CONVERSATION)).toBe(false);
 		expect(readsNamed([whole(PRIVATE)], OTHER)).toBe(true);
+	});
+});
+
+describe("the grants of an agent", () => {
+	const DELETE = "Deleting:delete";
+	const grant = (own: THeldDelegation, steps?: string[]): THeldGrant => ({
+		...own,
+		delegation: { label: CAPABILITY_LABEL, id: "urn:cap:an-agent" },
+		chain: { capabilities: ["urn:cap:an-agent"] },
+		...(steps === undefined ? {} : { steps }),
+	});
+	const step = (action: string, method = "Any-step", readsRecordsAt?: typeof Access.confidential): TGrantedStep => ({ ...requires(action, readsRecordsAt), method });
+	const saving = grant(whole(PUBLIC, SAVE));
+	const deleting = grant(whole(DELETE));
+	const overConversation = grant(over([PRIVATE, DELETE], CONVERSATION));
+	const covering = () => true;
+
+	it("allow a step by one of them, which holds nothing of another", () => {
+		const held = { grants: [saving, deleting] };
+		expect(grantOf(held, step(SAVE))).toBe(saving);
+		expect(grantOf(held, step(DELETE))).toBe(deleting);
+		expect(capabilityAllows(grantOf(held, step(DELETE))?.held, SAVE)).toBe(false);
+		expect(grantOf(held, step(SAVE, "Any-step", Access.confidential)), "a step that requires two actions of two grants").toBeUndefined();
+	});
+
+	it("allow a step at a record only where the grant covers each record it names, and one over the instance first", () => {
+		const held = { grants: [overConversation, saving] };
+		expect(grantOf(held, step(DELETE))).toBeUndefined();
+		expect(grantOf(held, step(DELETE), covering)).toBe(overConversation);
+		expect(grantOf(held, step(PUBLIC), covering)).toBe(saving);
+		expect(grantOf(held, step(PRIVATE), covering), "a read of every confidential record").toBeUndefined();
+	});
+
+	it("allow the steps that a grant names and no other step of the same action", () => {
+		const held = { grants: [grant(whole(SAVE), ["Saving-one"])] };
+		expect(grantOf(held, step(SAVE, "Saving-one"))).toBe(held.grants[0]);
+		expect(grantOf(held, step(SAVE, "Saving-all"))).toBeUndefined();
+		expect(askedFor(held, step(SAVE, "Saving-all")), "the action of a step that no grant is for").toBe(SAVE);
+	});
+
+	it("allow nothing that the turn which called the agent isn't allowed, and ask for what that turn lacks", () => {
+		const held = { grants: [saving, deleting], within: { grants: [saving] } };
+		expect(grantOf(held, step(SAVE))).toBe(saving);
+		expect(grantOf(held, step(DELETE))).toBeUndefined();
+		expect(askedFor(held, step(DELETE))).toBe(DELETE);
+	});
+
+	it("ask for the action that the grant nearest to allowing the step lacks", () => {
+		const held = { grants: [deleting, saving] };
+		expect(askedFor(held, step(SAVE, "Any-step", Access.confidential))).toBe(PRIVATE);
+	});
+
+	it("each hold what a statement that holds fewer actions names, those of the turn above among them", () => {
+		const narrowed = grantsWithin({ grants: [saving, deleting], within: { grants: [deleting] } }, [SAVE]);
+		expect(narrowed.grants.map(({ held }) => held)).toEqual([[SAVE], []]);
+		expect(narrowed.within?.grants.map(({ held }) => held)).toEqual([[]]);
 	});
 });

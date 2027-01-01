@@ -11,9 +11,10 @@ import {
 	exercises,
 	HOLDER_KIND,
 	holderCaveat,
-	openingCaveatsOf,
+	restatedCaveatsOf,
 	provenByOf,
 	refusingCaveat,
+	useLimitsOf,
 	type TCaveat,
 	type TOpeningCaveat,
 	type TPresenceRead,
@@ -105,6 +106,31 @@ describe("a caveat of a capability (review C2)", () => {
 	});
 });
 
+describe("a caveat that limits a use", () => {
+	const steps = (...step: string[]) => ({ type: CAVEAT_TYPE.step, step });
+	const partOf = (whole: string) => ({ type: CAVEAT_TYPE.partOf, partOf: whole });
+	const [READS, WRITES, LISTS] = ["Notes-read", "Notes-write", "Notes-list"];
+	const [CONVERSATION, TURN] = ["https://own.example/records/Conversation/c1", "https://own.example/records/Turn/t1"];
+
+	it("leaves the steps that every step caveat of the chain names, and each whole that a use is part of", () => {
+		expect(useLimitsOf([])).toBeUndefined();
+		expect(useLimitsOf([steps(READS, WRITES), steps(WRITES, LISTS)])).toEqual({ steps: [WRITES] });
+		expect(useLimitsOf([steps(READS), steps(WRITES)]), "two that name no step in common allow none").toEqual({ steps: [] });
+		expect(useLimitsOf([partOf(CONVERSATION), partOf(TURN), partOf(CONVERSATION)])).toEqual({ partOf: [CONVERSATION, TURN] });
+	});
+
+	it("bears on every action, and a delegation restates it with the caveats of what a step opens", () => {
+		for (const type of [CAVEAT_TYPE.step, CAVEAT_TYPE.partOf]) expect(exercises(["read"], type), type).toBe(true);
+		const caveat = [steps(READS), LOOPBACK, holderCaveat(HOLDER_KIND.agent), partOf(TURN)];
+		expect(restatedCaveatsOf({ caveat })).toEqual([steps(READS), LOOPBACK, partOf(TURN)]);
+	});
+
+	it("is refused where it names no step or no whole", () => {
+		expect(CaveatsSchema.safeParse(steps()).success).toBe(false);
+		expect(CaveatsSchema.safeParse(partOf("")).success).toBe(false);
+	});
+});
+
 describe("the kind of agent that holds a chain", () => {
 	const PASSKEY = "did:key:zDnaePasskey";
 	const PAGE = "did:key:zDnaePage";
@@ -159,8 +185,8 @@ describe("the kind of agent that holds a chain", () => {
 	});
 
 	it("restates no caveat of a capability that has none, and refuses one with a caveat this module can't read", () => {
-		expect(openingCaveatsOf({})).toEqual([]);
-		expect(() => openingCaveatsOf({ caveat: [LOOPBACK, { type: "ValidWhileTrue" }] })).toThrow();
+		expect(restatedCaveatsOf({})).toEqual([]);
+		expect(() => restatedCaveatsOf({ caveat: [LOOPBACK, { type: "ValidWhileTrue" }] })).toThrow();
 	});
 
 	it("reads a holder's caveat under every action, and refuses a person without the proof of an assertion", () => {
@@ -172,7 +198,7 @@ describe("the kind of agent that holds a chain", () => {
 				{ type: CAVEAT_TYPE.host, host: ["a.example"] },
 			],
 		};
-		expect(openingCaveatsOf(stated), "and it isn't a caveat of what a step opens, so a delegation doesn't restate it as one").toEqual([
+		expect(restatedCaveatsOf(stated), "and it isn't a caveat of what a step opens, so a delegation doesn't restate it as one").toEqual([
 			{ type: CAVEAT_TYPE.host, host: ["a.example"] },
 		]);
 		expect(Object.keys(CAVEAT_CLASS_OF).sort(), "each type of caveat states its class").toEqual(Object.values(CAVEAT_TYPE).sort());

@@ -5,7 +5,7 @@
  * or verification.
  */
 import { proverOf, type TWorld } from "../actuality/domains/world.js";
-import { attributedFor, inCall } from "../domains/capability-context.js";
+import { actionsHeld, attributedFor, inCall } from "../domains/capability-context.js";
 import { activeSitePrincipal } from "../domains/host-id.js";
 import { writerOf } from "../records/derivations/recall.js";
 
@@ -53,7 +53,6 @@ export const performingPrincipal = (world: TWorld): string => writingPrincipal(w
 /** Returns the actions of `listed` that the call in force holds, which the reasoner proves, so a statement that states them holds less than
  *  its caller and never more. A call that doesn't hold an action holds none of `listed`. */
 export async function heldOfCall(world: TWorld, listed: readonly string[]): Promise<string[]> {
-	const held = inCall()?.held;
-	const beyond = await proverOf(world).exceeding({ actions: [...listed] }, { actions: held === undefined ? [] : [held].flat() });
+	const beyond = await proverOf(world).exceeding({ actions: [...listed] }, { actions: actionsHeld() });
 	return listed.filter((action) => !beyond.some(({ value }) => value === action));
 }

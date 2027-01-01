@@ -4,7 +4,7 @@ import { AccessLevelSchema, PRINCIPAL_LABEL } from "./resources.js";
 import { ActionSchema, DelegatorSchema } from "./actions.js";
 import type { TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import type { TCallContext, TRequestFor } from "./capability-context.js";
-import { HOLDER_KIND, type TOpeningCaveat } from "./caveats.js";
+import { HOLDER_KIND, type TOpeningCaveat, type TUseLimits } from "./caveats.js";
 import { REFUSAL_CAUSE } from "./refusal.js";
 import { REMEDY, type TCausedRefusal } from "./refusal-terms.js";
 import type { TNamedRecord } from "./readable.js";
@@ -28,7 +28,8 @@ import type { TNamedRecord } from "./readable.js";
  * action. The verifier registered for the evidence's specification reads it, and the framework doesn't read inside it.
  */
 export type TAuthorityEvidence =
-	| { kind: "document"; document: Record<string, unknown>; action?: string; target: string; presenter: TActingFor }
+	/** `readsLimits` states that whoever asks gives the verdict's limits to the gate. A chain that limits its use is refused without it (`unreadLimitsRefusal`). */
+	| { kind: "document"; document: Record<string, unknown>; action?: string; target: string; presenter: TActingFor; readsLimits?: true }
 	| { kind: "request"; method: string; url: string; headers: Record<string, string | undefined>; body?: string }
 	| { kind: typeof OPENING_REQUEST; method: string; url: string; headers: Record<string, string | undefined> }
 	| { kind: typeof STORED_REQUEST; request: TSignedRequest };
@@ -180,7 +181,7 @@ export type TChain = Pick<TRestsOn, "capabilities" | "expires">;
  *  scope names, such as a group, and its holder then reads that audience's confidential records only. It states `records` where that target is under
  *  the path the instance serves its records at: the one record whose address the target is, which its holder reads at confidential with the records it owns, and no other confidential record. A target
  *  narrowed to another path states neither. A verifier states `caveats` where the chain's capabilities state them, each of which narrows what a step
- *  opens (review C2); a verdict without them isn't attenuated. A verdict that isn't `ok` states why the verifier refused the evidence. */
+ *  opens (review C2); a verdict without them isn't attenuated. It states `limits` where they limit a use to the steps or the whole they name. A verdict that isn't `ok` states why the verifier refused the evidence. */
 export type TVerdict =
 	| {
 			ok: true;
@@ -192,6 +193,7 @@ export type TVerdict =
 			audience?: string;
 			records?: readonly TNamedRecord[];
 			caveats?: TOpeningCaveat[];
+			limits?: TUseLimits;
 	  }
 	| { ok: false; error: string }
 	/** Evidence refused for a cause the verifier states as data, with the remedy the presenter takes. */

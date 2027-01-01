@@ -34,6 +34,7 @@ import { errorDetail, isRefusal } from "../domains/util.js";
 import { itemAt } from "../domains/item-at.js";
 import { LinkRelations } from "../domains/link-relations.js";
 import { LONGEST_TIMER_MS } from "../domains/timers.js";
+import type { TUseLimits } from "../domains/caveats.js";
 import { recordsFields, type TNamedRecord } from "../domains/readable.js";
 import { confinedToRecords } from "../domains/held-delegations.js";
 import { RECORDS_PATH } from "../domains/resource-identity.js";
@@ -62,6 +63,10 @@ function statingActions(verdict: TVerdict): TVerdict {
 		remedy: RELOAD.authority,
 	};
 }
+
+/** The refusal of a chain that limits its use, `limits`, to whoever asks for its verdict and doesn't state that the gate reads them. ZCAP-LD refuses a caveat that its verifier doesn't enforce. */
+export const unreadLimitsRefusal = ({ steps = [], partOf = [] }: TUseLimits): string =>
+	`the capability is only for ${[...(steps.length === 0 ? [] : [`the steps ${steps.join(", ")}`]), ...partOf.map((whole) => `what is part of ${whole}`)].join(" and ")}, which isn't checked where it was presented, so it is refused there. An agent's turn checks it`;
 
 /** The event a held call's signal dispatches as the call ends. */
 const ABORT_EVENT = "abort";
@@ -178,6 +183,8 @@ export class SessionAuthority implements IAuthority {
 		// The verifier checks a chain against the instance's records without the read ceiling of the presenting call.
 		return runReadingAsTheInstance(async () => {
 			const verdict = statingActions(await verifier.verify(evidence));
+			if (verdict.ok && verdict.limits !== undefined && !("readsLimits" in evidence && evidence.readsLimits === true))
+				return { ok: false, error: unreadLimitsRefusal(verdict.limits) };
 			if (!verdict.ok || verdict.invocationTarget === undefined) return verdict;
 			const own = confinedToRecords({ held: verdict.allowedAction }, this.recordsOf(verdict.invocationTarget));
 			if (isRefusal(own)) return { ok: false, error: own.refused };

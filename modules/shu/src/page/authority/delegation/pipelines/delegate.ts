@@ -10,7 +10,7 @@ import { documentActions, isWidening, listedActions, narrowing, newProofNonce, t
 import { refusalError, CausedRefusal, type TDelegate, type TSign } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
 import { delegationIdOf, type TDelegated } from "@haibun/core/lib/records/derivations/delegation-id.js";
-import { HOLDER_KIND, holderCaveat, openingCaveatsOf } from "@haibun/core/lib/domains/caveats.js";
+import { HOLDER_KIND, holderCaveat, restatedCaveatsOf } from "@haibun/core/lib/domains/caveats.js";
 import { pageAuthority, pageAuthorityReady, pageSigner, type TAuthorityScope } from "../../pipelines/page-authority.js";
 import type { TSigningKey } from "../../ports.js";
 import type { TDelegationSigner } from "../ports.js";
@@ -46,7 +46,7 @@ export class PageDelegation {
 			parentCapability: String(parent.id),
 			invocationTarget: to.target,
 			expires,
-			...documentActions(narrowed, [...openingCaveatsOf(parent), holderCaveat(HOLDER_KIND.agent)]),
+			...documentActions(narrowed, [...restatedCaveatsOf(parent), holderCaveat(HOLDER_KIND.agent)]),
 		};
 		return await this.signedBy(key, parent, delegation, narrowed.allowedAction);
 	}

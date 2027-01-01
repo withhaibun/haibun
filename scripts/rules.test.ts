@@ -267,7 +267,8 @@ describeRepositoryRules({
 	// staleness engine's evaluation of a standing query, which holds a read and the actions of the combinators its read statement reads through.
 	callPrimitives: {
 		runInCall: {
-			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts": "reads the levels of a statement's values in the call nested beneath the step in flight",
+			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts":
+				"runs a step under the one grant of its caller that allows it, and reads the levels of a statement's values in the call nested beneath the step in flight",
 			"modules/core/src/lib/domains/acting-party.ts": "runs the caller's own call, with the party that signs its requests stated on it",
 			"modules/core/src/lib/pipelines/urakata.ts": "runs a tick as whoever started its ticker, apart from what the step that started it held",
 			"modules/core/src/lib/records/root.ts": "evaluates a standing query as a reader at its level, which holds the actions its read statement reads through",
@@ -301,7 +302,10 @@ describeRepositoryRules({
 			"modules/core/src/lib/records/pipelines/discourse-writes.ts": "reads which text writes a record, so a writer doesn't take over a record another text declares",
 			"modules/core/src/lib/records/pipelines/influences.ts": "reads which records link an influence, and the caller is given the influences it reads alone",
 			"modules/core/src/lib/records/root.ts": "reads who wrote a record, and the caller is given the activity alone where it asks for it",
+			"modules/core/src/lib/steps/pipelines/granted-call.ts":
+				"reads which collection holds a record a step names, and the caller is told the same whether the record is held or not",
 		},
+		holdingGrants: {},
 		recordingTheCall: {
 			"modules/core/src/lib/actuality/pipelines/recorded-request.ts": "writes the record of a request to another host",
 			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts": "writes a step's record and asserts its products",

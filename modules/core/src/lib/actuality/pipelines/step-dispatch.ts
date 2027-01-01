@@ -52,6 +52,7 @@ import type { TStepLevel } from "../machines/step-levels.js";
 import { stepMethodName, hostScopedMethodName } from "../../steps/domains/step-method.js";
 import { StepArguments } from "../../steps/pipelines/populate-action-args.js";
 import { authorizeToolCapability } from "../../steps/pipelines/gate.js";
+import { grantedCall } from "../../steps/pipelines/granted-call.js";
 import { augmentViewHypermedia, isViewOnlyDomain, productsRetained } from "../../steps/derivations/step-hypermedia.js";
 import { RESULTS_READ_IN_FULL, afterStepOutcome, endedProducts, foldStep, retainedProducts, stepResultOf } from "../derivations/step-results.js";
 import {
@@ -151,14 +152,23 @@ type TPerform = () => Promise<TActionResult>;
 /** Proves a step: a feature's line, a statement a step states, or a call a transport carries. Every surface calls it. */
 export const proveStep = (ctx: DispatchContext, featureStep: TFeatureStep): Promise<TStepResult> => proverOf(ctx.world).prove(ctx, featureStep);
 
+/** Returns the method of the step that `featureStep` calls, on the host it names. */
+function calledMethod({ action, targetHostId }: TFeatureStep): string {
+	const method = stepMethodName(action.stepperName, action.actionName);
+	return targetHostId === undefined ? method : hostScopedMethodName(targetHostId, method);
+}
+
 /**
  * Dispatches one call of a proof. It applies capability authorization, the beforeStep and afterStep cycles, event logging
  * and result tracking. A built-in's call performs the step's action. A node of a proof, such as a negation or a waypoint,
  * performs `perform`, whose result is the node's verdict.
  */
 export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureStep, perform?: TPerform): Promise<TStepResult> {
+	const granted = ctx.registry.get(calledMethod(featureStep));
 	try {
-		return await dispatched(ctx, featureStep, perform);
+		const call = granted === undefined ? inCall() : await grantedCall(ctx.world, featureStep, granted.descriptor);
+		const run = () => dispatched(ctx, featureStep, perform);
+		return await (call === undefined ? run() : runInCall(call, run));
 	} finally {
 		ctx.world.runtime.stepLevels.end(featureStep.seqPath);
 	}
@@ -240,8 +250,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 		return result;
 	};
 
-	const bareMethod = stepMethodName(action.stepperName, action.actionName);
-	const method = featureStep.targetHostId !== undefined ? hostScopedMethodName(featureStep.targetHostId, bareMethod) : bareMethod;
+	const method = calledMethod(featureStep);
 	const tool = registry.get(method);
 	if (!tool) {
 		// The refusal for a step the registry doesn't hold includes the step's description, as the refusal for an unresolved

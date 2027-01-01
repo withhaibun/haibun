@@ -443,12 +443,16 @@ export const CAVEAT_TERMS = {
 	ExecutableCaveat: "hbn:ExecutableCaveat",
 	HolderCaveat: "hbn:HolderCaveat",
 	ActionCaveat: "hbn:ActionCaveat",
+	StepCaveat: "hbn:StepCaveat",
+	PartOfCaveat: "hbn:PartOfCaveat",
 	host: "hbn:caveatHost",
 	from: "hbn:caveatPortFrom",
 	to: "hbn:caveatPortTo",
 	executable: "hbn:caveatExecutable",
 	holder: "hbn:caveatHolder",
 	action: "hbn:caveatAction",
+	step: "hbn:caveatStep",
+	partOf: "hbn:caveatPartOf",
 	/** The record of the verified WebAuthn assertion that proves a holder is a person: a sub-property of `prov:wasDerivedFrom`, since no
 	 *  standard term states the proof of an agent's kind. */
 	provenBy: "hbn:provenBy",

@@ -19,6 +19,7 @@ import * as z from "zod";
 import { Access, AccessLevelSchema, narrowerAccess, narrowerCeiling, readMoreWidely, type AccessCeiling, type AccessLevel, VISIBILITIES, type Visibility } from "./resources.js";
 import {
 	AllowedActionsSchema,
+	actionsOf,
 	capabilityAllows,
 	EVERY_ACTION,
 	audienceFields,
@@ -48,7 +49,7 @@ import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
 import { isReadable, readableBy, readsEveryRecord, recordsFields, type TNamedRecord, type TReaderLimit } from "./readable.js";
-import { confinedToRecords, type THeldDelegation } from "./held-delegations.js";
+import { confinedToRecords, grantsWithin, type THeldDelegation, type THeldGrant, type THeldGrants } from "./held-delegations.js";
 import { AccessQuery } from "./access-levels.js";
 import { callTurnOf, CallTurnSchema, confirmingAll, ConfirmingSchema, turnOfAll, type TCallTurn, type TTurn } from "./turn.js";
 import { isWebAddress } from "./web-address.js";
@@ -159,6 +160,13 @@ const CallContextSchema = z
 		/** The caveats of the capability the call rests on, each of which narrows what a step of the call opens (review C2). A call
 		 *  without them isn't attenuated. */
 		caveats: z.array(OpeningCaveatSchema).optional(),
+		/** The grants the call holds beside each other, where its caller is an agent. Each step it dispatches runs under one of them (`underGrant`), whose actions `held` then states. */
+		grants: z.custom<THeldGrants>().optional(),
+		/** What bounds the reads of each step of a call that holds grants, before the grant it runs under bounds them too: the scope of the call and of the statements around the step. So a step reads under its own
+		 *  grant and not also under that of the step above it. */
+		grantScope: z.custom<TReadScope>().optional(),
+		/** The action that the call's caller asks for, where none of its grants allows the step the call is for, which then holds no action. */
+		lacks: z.string().optional(),
 		/** Set within a read from outside, which isn't recorded as actuality's step. Each step it runs beneath it, such as a waypoint's
 		 *  proof the read evaluates, is part of the read, so it isn't recorded or announced either, and its verdict is the same. */
 		unrecorded: z.literal(true).optional(),
@@ -315,6 +323,14 @@ function heldScope(scope: TReadScope | undefined, held: TActions): TReadScope {
 	return { ceiling: narrowerCeiling(scope?.ceiling, reads), from: held, ...confinementOf(scope) };
 }
 
+/** Returns `call` holding `held` alone, with each of its grants holding what the grant and `held` both allow, so a statement that holds fewer actions narrows every grant a step beneath it may run under. */
+const holding = (call: TCallContext, held: TActions): TCallContext => ({
+	...call,
+	capabilityAction: held,
+	held,
+	...(call.grants === undefined ? {} : { grants: grantsWithin(call.grants, actionsOf(held)) }),
+});
+
 /** The functions of this module that set or widen what a call holds, reads or writes, or restore a call: its authority, the writes
  *  its step's contract allows, the scope of its statement, its turn, its attribution and the step at which it reads actuality, and the one that
  *  admits a connection which its turn doesn't bound. A repository's
@@ -344,6 +360,7 @@ export const CALL_PRIMITIVES = [
 	"runAsOfTime",
 	"runInTurn",
 	"runAsInstance",
+	"holdingGrants",
 	"runAssuming",
 	"runInvoked",
 	"verifiedCallerAt",
@@ -497,9 +514,7 @@ export function startedCall(starter: TCallContext | undefined, held: string[]): 
 		...kept
 	} = starter ?? ACTUALITY_CALL;
 	return {
-		...kept,
-		capabilityAction: held,
-		held,
+		...holding(kept, held),
 		callerKind: kept.callerKind === CALLER_KIND.direct ? CALLER_KIND.agent : kept.callerKind,
 		...(kept.principal === undefined ? {} : { outside: true }),
 		...(isOwnWork(starter) ? { startedHolding: held } : {}),
@@ -549,6 +564,7 @@ export const isNested = (call: TCallContext | undefined): boolean => call?.capab
  * reads in is compared last (`unreadIn`), as a statement or the audience of a capability narrows it below what the caller holds.
  */
 export function mayRun(call: TCallContext | undefined, step: TRequirements): string | undefined {
+	if (call?.lacks !== undefined) return call.lacks;
 	if (!isNested(call) && !capabilityAllows(call?.capabilityAction, step.capability)) return step.capability;
 	return lackedAction(call?.held, step) ?? unreadIn(call, step);
 }
@@ -583,13 +599,13 @@ export const isOwnWork = (call: TCallContext | undefined): boolean =>
  * such holders.
  */
 export function runAuthorizedWith<T>(capability: TActions, within: () => Promise<T>): Promise<T> {
-	return runInCall({ ...callInForce(), capabilityAction: capability, held: capability }, within);
+	return runInCall(holding(callInForce(), capability), within);
 }
 
 /** Runs `within`, text that another party wrote, holding `held` alone, those of the actions recorded for the text that the call in force holds. Its arguments are its writer's, so they are read as widely as `held` reads. */
 export function runAnothersText<T>(held: string[], within: () => Promise<T>): Promise<T> {
 	const { argumentsScope: _author, ...call } = callInForce();
-	return runInCall({ ...call, capabilityAction: held, held, anothersText: true, readScope: heldScope(call.readScope, held) }, within);
+	return runInCall({ ...holding(call, held), anothersText: true, readScope: heldScope(call.readScope, held) }, within);
 }
 
 /** Returns a read action at each level whose records the call in force reads whole. A call that an audience or a list of types confines reads the records that every reader does, since an action states neither. */
@@ -690,10 +706,10 @@ export const outlivedFeature = (): void => inCall()?.step?.outlived?.();
  * inside a call whose caller doesn't hold a read action keeps that call's refusal.
  */
 export function runReadingAt<T>(ceiling: Visibility | undefined, within: () => Promise<T>): Promise<T> {
-	const call = inCall();
-	const scope = call?.readScope;
-	if (scope !== undefined && "refusal" in scope) return within();
-	return runInCall({ ...callInForce(), readScope: { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: scope?.from, ...confinementOf(scope) } }, within);
+	const call = callInForce();
+	const narrowed = (scope: TReadScope | undefined): TReadScope =>
+		scope !== undefined && "refusal" in scope ? scope : { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: scope?.from, ...confinementOf(scope) };
+	return runInCall({ ...call, readScope: narrowed(call.readScope), ...(call.grants === undefined ? {} : { grantScope: narrowed(call.grantScope) }) }, within);
 }
 
 /**
@@ -834,16 +850,49 @@ export function confinedCall(call: TCallContext | undefined, { held, audience, r
 	const own = confinedToRecords({ held, ...recordsFields(records) }, named.records);
 	if (isRefusal(own)) return own;
 	const scope = call?.readScope;
-	const confined = {
-		...(call ?? ACTUALITY_CALL),
-		capabilityAction: own.held,
-		held: own.held,
-		...(caveats === undefined ? {} : { caveats: [...(call?.caveats ?? []), ...caveats] }),
-	};
+	const { grants: _grants, grantScope: _grantScope, ...kept } = call ?? ACTUALITY_CALL;
+	const confined = { ...kept, capabilityAction: own.held, held: own.held, ...(caveats === undefined ? {} : { caveats: [...(call?.caveats ?? []), ...caveats] }) };
 	return narrowed.audience === undefined && own.records === undefined
 		? confined
 		: { ...confined, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), ...narrowed, ...recordsFields(own.records) } };
 }
+
+/** Returns `call`, whose caller is an agent, holding `grants` beside each other and nothing else. What it does outside a step, such as a read of what a step returned, holds the reads of those over the instance. */
+export function holdingGrants(call: TCallContext, grants: THeldGrants): TCallContext {
+	const reads = readCeilingOf(grants.grants.flatMap(({ held, records }) => (records === undefined ? held : [])));
+	const held = reads === undefined ? [] : [readAction(reads)];
+	const caveats = call.caveats === undefined ? {} : { caveats: call.caveats };
+	return {
+		...call,
+		capabilityAction: held,
+		held,
+		readScope: heldScope(call.readScope, held),
+		grants: { ...grants, ...caveats },
+		...(call.readScope === undefined ? {} : { grantScope: call.readScope }),
+	};
+}
+
+/** Returns `call`, which holds grants, as a step of it runs under `grant`: with the actions, the caveats, the reads and the records of that grant alone, or with no action where none allows the step. Its grants stay beside it, for
+ *  the steps beneath. A grant over the instance leaves the confidential records that the call names as they are. */
+export function underGrant(call: TCallContext, grant: THeldGrant | { lacks: TAction }): TCallContext | { refused: string } {
+	const { caveats: _caveats, delegation: _delegation, lacks: _lacks, readScope: _readScope, grants, grantScope, ...kept } = call;
+	const asked = { ...kept, ...(grants?.caveats === undefined ? {} : { caveats: grants.caveats }), ...(grantScope === undefined ? {} : { readScope: grantScope }) };
+	const confined = confinedCall(asked, "lacks" in grant ? { held: [] } : { ...grant, ...recordsFields(grant.records ?? grantScope?.records) });
+	if (isRefusal(confined)) return confined;
+	return {
+		...confined,
+		readScope: heldScope(confined.readScope, confined.held),
+		...(grants === undefined ? {} : { grants }),
+		...(grantScope === undefined ? {} : { grantScope }),
+		...("lacks" in grant ? { lacks: grant.lacks } : { delegation: grant.delegation }),
+	};
+}
+
+/** Returns each action that the call in force holds: under any of its grants, where it holds them. */
+export const actionsHeld = (): string[] => {
+	const call = inCall();
+	return call?.grants === undefined ? actionsOf(call?.held) : [...new Set(call.grants.grants.flatMap(({ held }) => held))];
+};
 
 /** A request as a server receives it: it holds an empty list of actions, acts as an unnamed principal outside any step, and
  *  is refused each read of records. Node serves a request in the async context in which its server began listening, so a
@@ -946,7 +995,7 @@ export function runAsOf<T>(asOf: Exclude<TAsOf, string>, within: () => T): T {
 /** Returns the call in force as a caller that holds the actions `held` alone, at the caller's ceiling. */
 const holdingAlone = (held: readonly string[]): TCallContext => {
 	const actions = [...held];
-	return { ...callInForce(), capabilityAction: actions, held: actions, readScope: heldScope(inCall()?.readScope, actions) };
+	return { ...holding(callInForce(), actions), readScope: heldScope(inCall()?.readScope, actions) };
 };
 
 /** Runs `within` as of the time `asOf`, an ISO time, so each comparison with the time of verification compares with it, as a caller that holds the actions `held` alone: those its

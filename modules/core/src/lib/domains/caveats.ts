@@ -1,6 +1,6 @@
 /**
  * The caveats of a ZCAP-LD capability (review C2): what a step that binds, starts a process or connects out may open under a
- * capability, the kind of agent that holds it, and the actions its holder may take. A caveat only narrows: a chain without one isn't
+ * capability, the kind of agent that holds it, the actions and the steps its holder may take, and the turns or the conversation it is for. A caveat only narrows: a chain without one isn't
  * attenuated, and each caveat in a chain applies. A caveat of a type outside these, or of a kind its capability's actions can't exercise,
  * refuses the chain. Each type states its class once (`CAVEAT_CLASS_OF`), which every reader of a caveat's kind reads.
  *
@@ -16,13 +16,21 @@ import { namesHost } from "./read-hosts.js";
 import { HAIBUN_NS, HAIBUN_PREFIX } from "./resource-identity.js";
 import { CAVEAT_TERMS, NAMESPACE, PROV_PERSON, PROV_SOFTWARE_AGENT } from "./vocabularies.js";
 
-export const CAVEAT_TYPE = { host: "HostCaveat", portRange: "PortRangeCaveat", executable: "ExecutableCaveat", holder: "HolderCaveat", action: ACTION_CAVEAT } as const;
+export const CAVEAT_TYPE = {
+	host: "HostCaveat",
+	portRange: "PortRangeCaveat",
+	executable: "ExecutableCaveat",
+	holder: "HolderCaveat",
+	action: ACTION_CAVEAT,
+	step: "StepCaveat",
+	partOf: "PartOfCaveat",
+} as const;
 export type TCaveatType = (typeof CAVEAT_TYPE)[keyof typeof CAVEAT_TYPE];
 
-/** The classes of caveat: one that narrows what a step opens, which only the actions that open it exercise and which a delegation restates
- *  from its parent; one that states the kind of agent that holds a capability; and one that states the actions a holder may take. The last
- *  two bear on every action. */
-export const CAVEAT_CLASS = { opening: "opening", holder: "holder", action: "action" } as const;
+/** The classes of caveat: one that narrows what a step opens, which only the actions that open it exercise; one that states the kind of agent that
+ *  holds a capability; one that states the actions a holder may take; and one that limits a use, to the steps it names or to what the call is part
+ *  of. Each but the first bears on every action. A delegation restates from its parent those of the first class and the last. */
+export const CAVEAT_CLASS = { opening: "opening", holder: "holder", action: "action", use: "use" } as const;
 export type TCaveatClass = (typeof CAVEAT_CLASS)[keyof typeof CAVEAT_CLASS];
 
 /** The class of each type of caveat. */
@@ -32,6 +40,8 @@ export const CAVEAT_CLASS_OF: Readonly<Record<TCaveatType, TCaveatClass>> = {
 	[CAVEAT_TYPE.executable]: CAVEAT_CLASS.opening,
 	[CAVEAT_TYPE.holder]: CAVEAT_CLASS.holder,
 	[CAVEAT_TYPE.action]: CAVEAT_CLASS.action,
+	[CAVEAT_TYPE.step]: CAVEAT_CLASS.use,
+	[CAVEAT_TYPE.partOf]: CAVEAT_CLASS.use,
 };
 
 /** The most a port is, which a port range's ends stay within. */
@@ -43,6 +53,11 @@ export const PortRangeCaveatSchema = z
 	.object({ type: z.literal(CAVEAT_TYPE.portRange), from: PortSchema, to: PortSchema })
 	.refine(({ from, to }) => from <= to, { message: "a port range's from must not be greater than its to" });
 export const ExecutableCaveatSchema = z.object({ type: z.literal(CAVEAT_TYPE.executable), executable: z.array(z.string().min(1)).min(1) });
+
+/** The steps a use of the capability calls, each by its method: no other step of the same actions. */
+export const StepCaveatSchema = z.object({ type: z.literal(CAVEAT_TYPE.step), step: z.array(z.string().min(1)).min(1) });
+/** What a use of the capability is part of (schema:isPartOf): the address of a turn or of a conversation. */
+export const PartOfCaveatSchema = z.object({ type: z.literal(CAVEAT_TYPE.partOf), partOf: z.string().min(1) });
 
 /** The kinds of agent a delegation states holds it, as PROV names them: a person, or software. */
 export const HOLDER_KIND = { person: PROV_PERSON, agent: PROV_SOFTWARE_AGENT } as const;
@@ -71,18 +86,46 @@ export const holderCaveat = (holder: THolderStatement): THolderCaveat =>
 /** A caveat that narrows what a step opens, which a call states as its caveats. */
 export const OpeningCaveatSchema = z.discriminatedUnion("type", [HostCaveatSchema, PortRangeCaveatSchema, ExecutableCaveatSchema]);
 export type TOpeningCaveat = z.infer<typeof OpeningCaveatSchema>;
-export const CaveatSchema = z.discriminatedUnion("type", [HostCaveatSchema, PortRangeCaveatSchema, ExecutableCaveatSchema, HolderCaveatSchema, ActionCaveatSchema]);
+/** A caveat that limits a use of its capability, which the gate reads for each step. */
+export const UseCaveatSchema = z.discriminatedUnion("type", [StepCaveatSchema, PartOfCaveatSchema]);
+export type TUseCaveat = z.infer<typeof UseCaveatSchema>;
+/** A caveat that a delegation restates from its parent, kept or narrowed. */
+export type TRestatedCaveat = TOpeningCaveat | TUseCaveat;
+export const CaveatSchema = z.discriminatedUnion("type", [
+	HostCaveatSchema,
+	PortRangeCaveatSchema,
+	ExecutableCaveatSchema,
+	HolderCaveatSchema,
+	ActionCaveatSchema,
+	StepCaveatSchema,
+	PartOfCaveatSchema,
+]);
 export type TCaveat = z.infer<typeof CaveatSchema>;
 /** Whether `caveat` narrows what a step opens, as its type's class states. */
 export const isOpeningCaveat = (caveat: TCaveat): caveat is TOpeningCaveat => CAVEAT_CLASS_OF[caveat.type] === CAVEAT_CLASS.opening;
+/** Whether `caveat` limits a use, as its type's class states. */
+export const isUseCaveat = (caveat: TCaveat): caveat is TUseCaveat => CAVEAT_CLASS_OF[caveat.type] === CAVEAT_CLASS.use;
+/** Whether a delegation restates `caveat` from its parent. */
+export const isRestatedCaveat = (caveat: TCaveat): caveat is TRestatedCaveat => isOpeningCaveat(caveat) || isUseCaveat(caveat);
 /** A capability's `caveat`: one caveat or a list of them, as JSON-LD states a property's values. */
 export const CaveatsSchema = z.union([CaveatSchema, z.array(CaveatSchema)]).transform((stated) => (Array.isArray(stated) ? stated : [stated]));
 
-/** The caveats of `capability` that narrow what a step opens, which a delegation from it restates, kept or narrowed: a child that leaves one
+/** The caveats of `capability` that narrow what a step opens and those that limit a use, which a delegation from it restates, kept or narrowed: a child that leaves one
  *  out or widens it is refused when it is recorded. A capability that states no caveat restates none, and one with a caveat this module doesn't read is
  *  refused. */
-export function openingCaveatsOf(capability: Record<string, unknown>): TOpeningCaveat[] {
-	return CaveatsSchema.parse(ZCAP_CAVEAT in capability ? capability[ZCAP_CAVEAT] : []).filter(isOpeningCaveat);
+export function restatedCaveatsOf(capability: Record<string, unknown>): TRestatedCaveat[] {
+	return CaveatsSchema.parse(ZCAP_CAVEAT in capability ? capability[ZCAP_CAVEAT] : []).filter(isRestatedCaveat);
+}
+
+/** What the caveats of a verified chain limit its use to: `steps`, those that each `StepCaveat` of the chain names, where it states one, and `partOf`, each address that a use is part of. */
+export type TUseLimits = { readonly steps?: readonly string[]; readonly partOf?: readonly string[] };
+/** Returns the limits that `caveats`, those of a chain, state together, or undefined where they state none. Each caveat applies, so the steps are those that every one of them names. */
+export function useLimitsOf(caveats: readonly TUseCaveat[]): TUseLimits | undefined {
+	const steps = caveats.flatMap((caveat) => (caveat.type === CAVEAT_TYPE.step ? [caveat.step] : []));
+	const partOf = [...new Set(caveats.flatMap((caveat) => (caveat.type === CAVEAT_TYPE.partOf ? [caveat.partOf] : [])))];
+	if (steps.length === 0 && partOf.length === 0) return undefined;
+	const [first, ...others] = steps;
+	return { ...(first === undefined ? {} : { steps: first.filter((step) => others.every((named) => named.includes(step))) }), ...(partOf.length === 0 ? {} : { partOf }) };
 }
 
 /** The kind of agent a capability document states holds it: a person where each holder its caveats state is a person, and a software
@@ -131,6 +174,8 @@ export const CAVEAT_CONTEXT = {
 			"@context": { "@protected": true, holder: { "@id": CAVEAT_TERMS.holder, "@type": "@id" }, provenBy: { "@id": CAVEAT_TERMS.provenBy, "@type": "@id" } },
 		},
 		[CAVEAT_TYPE.action]: { "@id": CAVEAT_TERMS.ActionCaveat, "@context": { "@protected": true, action: { "@id": CAVEAT_TERMS.action, "@container": "@set" } } },
+		[CAVEAT_TYPE.step]: { "@id": CAVEAT_TERMS.StepCaveat, "@context": { "@protected": true, step: { "@id": CAVEAT_TERMS.step, "@container": "@set" } } },
+		[CAVEAT_TYPE.partOf]: { "@id": CAVEAT_TERMS.PartOfCaveat, "@context": { "@protected": true, partOf: { "@id": CAVEAT_TERMS.partOf, "@type": "@id" } } },
 	},
 };
 

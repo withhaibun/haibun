@@ -7,6 +7,7 @@ import {
 	audienceScopeReservedRefusal,
 	invalidHoldExpiryRefusal,
 	noSignerRefusal,
+	unreadLimitsRefusal,
 } from "./session-authority.js";
 import { readingAt, requestInCall, runAuthorizedWith, runAsInstance, runInCall, runReadingAt } from "../domains/capability-context.js";
 import { activeSitePrincipal } from "../domains/host-id.js";
@@ -44,6 +45,16 @@ describe("SessionAuthority", () => {
 			authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true, allowedAction: [EVERY_ACTION], principal: "did:example:holder" }) }));
 			const result = await authority.verifyEvidence(evidence);
 			expect(result).toEqual({ ok: true, allowedAction: [EVERY_ACTION], principal: "did:example:holder" });
+		});
+
+		it("refuses a chain that limits its use to whoever doesn't state that the gate reads its limits, and returns the limits to whoever does", async () => {
+			const authority = new SessionAuthority(actualityClock());
+			for (const limits of [{ steps: ["Notes-read"] }, { partOf: ["https://a.example/records/Turn/t1"] }]) {
+				authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true, allowedAction: [EVERY_ACTION], limits }) }));
+				expect(await authority.verifyEvidence(evidence)).toEqual({ ok: false, error: unreadLimitsRefusal(limits) });
+				expect(await authority.verifyEvidence({ kind: "request", method: "POST", url: "https://a.example/rpc", headers: {} }), "a signed request").toMatchObject({ ok: false });
+				expect(await authority.verifyEvidence({ ...evidence, readsLimits: true })).toMatchObject({ ok: true, limits });
+			}
 		});
 
 		it("refuses a verdict that doesn't list the actions its chain allows, or lists none, with a typed cause and a reload of authority as the remedy", async () => {
