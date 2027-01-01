@@ -59,6 +59,10 @@ describe("the fields a graph snapshot states", () => {
 		expect(graphSnapshotFields("Permit", { ...TASK, rels })).toEqual(expect.arrayContaining(["expiresAt", "revoked"]));
 	});
 
+	it("states what a permission is over, whatever its type names the field, since a graph links it to the record whose address it is", () => {
+		expect(graphSnapshotFields("Permit", { ...TASK, rels: { ...TASK.rels, over: LinkRelations.INVOCATION_TARGET.rel } })).toContain("over");
+	});
+
 	it("states the field a read orders the type's records by as the time that places the node", () => {
 		expect(graphSnapshotFields("Person", { ...TASK, validTime: "email" })).toContain("email");
 	});

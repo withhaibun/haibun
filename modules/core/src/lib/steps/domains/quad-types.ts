@@ -600,6 +600,7 @@ export const GRAPH_SNAPSHOT_RELS = [
 	LinkRelations.ACTION_STATUS.rel,
 	LinkRelations.EXPIRES.rel,
 	LinkRelations.REVOKED.rel,
+	LinkRelations.INVOCATION_TARGET.rel,
 	LinkRelations.LATITUDE.rel,
 	LinkRelations.LONGITUDE.rel,
 	LinkRelations.AS_WKT.rel,

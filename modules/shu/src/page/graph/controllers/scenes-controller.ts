@@ -28,7 +28,7 @@ import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { typeRecords } from "../../controllers/read-controller.js";
 import { getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
 import { CREATES_A_RECORD } from "../../domains/entity.js";
-import { EARL_TEST_CRITERION, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
+import { AS_COLLECTION, EARL_TEST_CRITERION, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
@@ -322,7 +322,7 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 		}),
 	},
 	// A capability states both what it allows and where (`sec:allowedAction`, `sec:invocationTarget`), so the scene shows the types that state both. With them it shows
-	// what a permission links to: the key that holds it, the key that gave it, and the credential it was granted by. A part a permission owns, such as its signed document, is read in
+	// what a permission links to: the key that holds it, the key that gave it, the credential it was granted by, and the collection it is over, as a conversation is. A part a permission owns, such as its signed document, is read in
 	// its record. It is laid out flat, as a tree from the root on the left.
 	// X-DECISION: a permission is given by the key that holds the one it was made from, and a key acts for the key that gave it its permission, so the lines of both repeat a way the graph
 	// draws already. The scene opens with those lines put away, and every record they lead to is drawn.
@@ -330,7 +330,7 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 		viewType: VIEW.treeLr,
 		among: holdsAuthority,
 		seeds: [[{ relation: LinkRelations.ALLOWED_ACTION }, { relation: LinkRelations.INVOCATION_TARGET }]],
-		reach: { out: (_edge, rel) => rel !== LinkRelations.HAS_BODY.rel },
+		reach: { out: (_edge, rel) => rel !== LinkRelations.HAS_BODY.rel, kindOf: AS_COLLECTION },
 		state: (types) => ({
 			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: {
 				nodeLabels: true,

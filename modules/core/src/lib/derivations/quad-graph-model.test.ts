@@ -29,6 +29,40 @@ const noRels = (): undefined => undefined;
 const noTitles = (): undefined => undefined;
 const noOwned = (): ReadonlySet<string> => new Set();
 
+describe("a field that holds the address of one of the instance's records", () => {
+	const TARGET = { conversation: "https://harbour.example/records/conversation/tides", elsewhere: "https://harbour.example/rpc" };
+	const fields = { invocationTarget: LinkRelations.INVOCATION_TARGET.rel, note: LinkRelations.DESCRIPTION.rel };
+	const recordAt = (address: string) => (address === TARGET.conversation ? { label: "Conversation", id: "tides" } : undefined);
+	const model = () => new QuadGraphModel(10, () => fields, noTitles, noOwned, recordAt);
+	const ends = (m: QuadGraphModel) => m.quads.map(({ subject, object, objectType }) => [subject, object, objectType]);
+	const stated = [
+		q("p1", "invocationTarget", TARGET.conversation, "Permit"),
+		q("p2", "invocationTarget", TARGET.elsewhere, "Permit"),
+		q("p3", "note", TARGET.conversation, "Permit"),
+	];
+	const linked = [
+		["p1", "tides", "Conversation"],
+		["p2", TARGET.elsewhere, undefined],
+		["p3", TARGET.conversation, undefined],
+	];
+
+	it("is a link to that record, and another address or a text that holds the address is a field's value", () => {
+		const merged = model();
+		merged.merge(stated);
+		expect(ends(merged)).toEqual(linked);
+		const read = model();
+		read.extend({ quads: stated, clusters: [] });
+		expect(ends(read)).toEqual(linked);
+	});
+
+	it("is one link where it arrives again", () => {
+		const m = model();
+		m.merge(stated);
+		m.merge(stated);
+		expect(ends(m)).toEqual(linked);
+	});
+});
+
 describe("QuadGraphModel", () => {
 	it("admits subjects under the per-type limit and clusters them", () => {
 		const m = new QuadGraphModel(2, noRels, noTitles, noOwned);

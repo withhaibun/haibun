@@ -7,7 +7,7 @@ import { NAMESPACE, termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { type TCatalogSpec, declareSpec } from "../../../test/catalog-fixture.js";
 import { beforeEach, describe, it, expect } from "vitest";
-import { EARL_TEST_CRITERION, PROV_AGENT } from "@haibun/core/lib/domains/vocabularies.js";
+import { EARL_TEST_CRITERION, AS_COLLECTION, PROV_AGENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { catalog } from "../../controllers/catalog-controller.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
@@ -445,10 +445,10 @@ describe("the proof scene every deployment whose records conform to tests has", 
 
 describe("the authority scene every deployment with authority or assertion records has", () => {
 	const authoritySite = {
-		types: ["Grant", "Assertion", "Principal", "Credential", "Passkey", "DIDDocument", "Person", "Actor", "Anchor", "Proof", "SeqPath", "Email", "Note"],
+		types: ["Grant", "Assertion", "Principal", "Credential", "Passkey", "DIDDocument", "Person", "Actor", "Anchor", "Proof", "SeqPath", "Email", "Note", "Folder"],
 		instrumentationTypes: ["SeqPath"],
 		configurationTypes: ["Grant"],
-		subClassOf: { Person: [PROV_AGENT] },
+		subClassOf: { Person: [PROV_AGENT], Folder: [AS_COLLECTION] },
 		rels: {
 			Grant: {
 				allowedAction: LinkRelations.ALLOWED_ACTION.rel,
@@ -467,6 +467,7 @@ describe("the authority scene every deployment with authority or assertion recor
 			SeqPath: { allowedAction: LinkRelations.ALLOWED_ACTION.rel },
 			Email: { subject: "name" },
 			Note: { content: "content" },
+			Folder: { name: LinkRelations.NAME.rel },
 		},
 		edgeRanges: {
 			Grant: { controller: ["Principal"], delegator: ["Principal"], grantedBy: ["Credential"], parentGrant: ["Grant"] },
@@ -481,9 +482,9 @@ describe("the authority scene every deployment with authority or assertion recor
 		ui: {},
 	} as unknown as TCatalogSpec;
 
-	it("shows the types that state both what they allow and where, with each type they link, and nothing else that states an action", () => {
+	it("shows the types that state both what they allow and where, with each type they link and each collection, which a permission can be over, and nothing else that states an action", () => {
 		declareSpec(authoritySite);
-		expect(typesOf(BUILT_IN_SCENE.authority)).toEqual(["Credential", "Grant", "Principal"]);
+		expect(typesOf(BUILT_IN_SCENE.authority)).toEqual(["Credential", "Folder", "Grant", "Principal"]);
 	});
 
 	it("offers the scene as a tree with labels and pruning enabled and the scene per-type limit", () => {
@@ -509,6 +510,7 @@ describe("the authority scene every deployment with authority or assertion recor
 				Credential: true,
 				DIDDocument: false,
 				Email: false,
+				Folder: true,
 				Grant: true,
 				Note: false,
 				Passkey: false,

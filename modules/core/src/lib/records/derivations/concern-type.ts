@@ -336,9 +336,9 @@ export class ConcernCatalogModel {
 	record(data: Readonly<Record<string, unknown>>, label: string | undefined = persistedTypeOf(data)): RecordEntity {
 		return new RecordEntity(() => this.type(label), data);
 	}
-	/** Returns the types declared as a kind of the class `iri`. */
+	/** Returns the types whose class is `iri`, or is declared beneath it. */
 	typesOfClass(iri: string): string[] {
-		return this.types.flatMap(({ label, declared }) => (declared.subClassOf.includes(iri) ? [label] : []));
+		return this.types.flatMap(({ label, declared }) => (declared.asType === iri || declared.subClassOf.includes(iri) ? [label] : []));
 	}
 	/** Returns the types the edge `edge` may point at: from the type `source`, which declares none by a name it gives a property, else from the
 	 *  last type that declares an edge of that name. */

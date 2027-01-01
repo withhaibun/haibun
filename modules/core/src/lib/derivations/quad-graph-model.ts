@@ -14,7 +14,8 @@
  */
 import { subjectKey, type TCluster, type TClusteredQuads, type TQuad } from "../steps/domains/quad-types.js";
 import { displayLabelForQuads, type TDeclaredTitle, type TTitledBy } from "../domains/hypermedia.js";
-import { LinkRelations } from "../domains/resources.js";
+import { getRelRange, LinkRelations, REL_RANGE } from "../domains/resources.js";
+import type { TRecordName } from "../records/domains/unit.js";
 
 // A scalar property quad (without objectType) keys by named graph, subject and predicate. A later value for the same fact
 // replaces it in place, such as an updated `subject`, a rescheduled gantt `startedAtTime` or an `accessLevel` change. An
@@ -48,6 +49,9 @@ type OwnedEdgesProvider = (type: string) => ReadonlySet<string>;
 /** Returns the body preview text for a body subject. The client reads in-memory body quads by default, and the server reads SQL previews. */
 type BodyContentProvider = (subject: string) => string | undefined;
 
+/** Returns the record of the instance that an address is of, or undefined where it is the address of none. */
+type RecordAtProvider = (address: string) => TRecordName | undefined;
+
 type MergeOptions = {
 	/** Each type's total from the store's own count. totalCount counts the distinct merged subjects where this is absent. */
 	totalCounts?: Map<string, number>;
@@ -70,6 +74,7 @@ export class QuadGraphModel {
 		private readonly relsFor: RelsProvider,
 		private readonly titledByFor: TitledByProvider,
 		private readonly ownedEdgesFor: OwnedEdgesProvider,
+		private readonly recordAt: RecordAtProvider = () => undefined,
 	) {}
 
 	get snapshot(): TClusteredQuads {
@@ -89,7 +94,7 @@ export class QuadGraphModel {
 		// The stable wrapper holds the responding instance's site principal. Merges extend the quads and clusters and don't change the site.
 		this.stableSnapshot.site = part.site;
 		const before = this.quads.length;
-		for (const q of part.quads) this.hold(q);
+		for (const q of part.quads) this.hold(this.linked(q));
 		const clusters = new Map(this.clusters.map((c) => [c.type, c]));
 		for (const c of part.clusters) {
 			const held = clusters.get(c.type);
@@ -100,6 +105,16 @@ export class QuadGraphModel {
 			}
 		}
 		return this.quads.length > before;
+	}
+
+	/** Returns a quad whose field holds an address, by the relation its type declares, as a link to the record whose address that is, and any other quad as it is. */
+	// X-DECISION: the link is derived as the graph reads the field, and no store holds it, since the field states it already. It reads one rule for every type, so what a permission is over is
+	// drawn as each other record it links to is.
+	private linked(q: TQuad): TQuad {
+		const record = q.objectType === undefined && typeof q.object === "string" ? this.recordAt(q.object) : undefined;
+		if (record === undefined) return q;
+		const rel = this.relsFor(q.namedGraph)?.[q.predicate];
+		return rel !== undefined && getRelRange(rel) === REL_RANGE.address ? { ...q, object: record.id, objectType: record.label } : q;
 	}
 
 	/** Holds a quad in place of the one with its key, or after the others. */
@@ -138,7 +153,8 @@ export class QuadGraphModel {
 		// Count each new subject once per call even when it arrives as several quads. Its later omitted quads would
 		// otherwise increment totalCount again.
 		const countedThisCall = new Set<string>();
-		for (const q of quads) {
+		for (const stated of quads) {
+			const q = this.linked(stated);
 			// The stream can emit the same fact twice: a property quad of a record's write and the edge quad of its unit.
 			// Replacing in place keeps the later quad.
 			if (this.quadIndex.has(quadKey(q))) {

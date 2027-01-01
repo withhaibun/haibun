@@ -9,6 +9,7 @@ import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { buildConcernCatalog } from "../../domains/hypermedia.js";
 import { namedByItself } from "../../domains/record-identity.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
+import { AS_COLLECTION, AS_ORDERED_COLLECTION } from "../../domains/vocabularies.js";
 import { Access, LinkRelations, RESOURCE_LABEL, type TDomainDefinition, type THypermediaTopology } from "../../domains/resources.js";
 import { seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
 import { ConcernCatalogModel, EMPTY_TYPE_REFUSAL, NO_RECORD_ID_REFUSAL, persistedTypeOf, RecordEntity, typeNotDeclaredRefusal } from "./concern-type.js";
@@ -138,6 +139,13 @@ describe("a record with its type", () => {
 	it("isn't dated where its type or the record states no time", () => {
 		expect(catalog.record({ "@type": "Ghost", generatedAtTime: MADE }).madeAt).toBeNull();
 		expect(catalog.record({ "@type": TASK }).madeAt).toBeNull();
+	});
+});
+
+describe("the types of a class", () => {
+	it("are those whose own class it is and those declared beneath it, as a class is a kind of itself", () => {
+		const classed = catalogOf(typed("Folder", { type: AS_COLLECTION }), typed("Album", { type: AS_ORDERED_COLLECTION, subClassOf: [AS_COLLECTION] }), typed(TOPIC, {}));
+		expect(classed.typesOfClass(AS_COLLECTION).sort()).toEqual(["Album", "Folder"]);
 	});
 });
 
