@@ -2,6 +2,7 @@
  * ShuStepper: serves the @haibun/shu hypermedia SPA.
  * Any application that loads this stepper gets a UI driven entirely by stepper concerns.
  */
+import { activeSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { SHU_TARGET_DECLARATIONS } from "./domains/concern-targets.js";
 import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
@@ -317,6 +318,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			settings: {
 				...settings,
 				build: servedBuild(this.pageBundles, servedVersion),
+				sitePrincipal: activeSitePrincipal(this.getWorld()),
 				allowedWithoutDelegation: [...webserver.allowedWithoutDelegation],
 				verifiesDelegations: getAuthority(this.getWorld().runtime)?.hasVerifier() === true,
 			},

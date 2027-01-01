@@ -17,6 +17,7 @@ import {
 	operationLabel,
 	selectionUnexpectedRefusal,
 	selectionUnstatedRefusal,
+	startsAtLevel,
 	stepVerb,
 	waypointCallUnstatedRefusal,
 } from "./record-steps.js";
@@ -89,6 +90,44 @@ describe("the steps a viewport shows a record", () => {
 			[stepMethodName("Permits", "renewPermit"), "renew until …", "act", false, 1, undefined],
 		]);
 		expect(steps[0]).toMatchObject({ params: { permit: { id: "permit-1" } }, summary: "Revokes a permit.", capability: "Permits:revokePermit" });
+	});
+});
+
+describe("startsAtLevel", () => {
+	const [EDIT, PROPOSE, CREATE] = [stepMethodName("Permits", "editPermit"), stepMethodName("Permits", "proposeEdit"), stepMethodName("Permits", "createPermit")];
+	const typed = {
+		paramDomains: { label: DOMAIN_PERSISTED_TYPE, id: DOMAIN_RECORD_ID, data: "json" },
+		recordData: { data: "label" },
+		pattern: "write {label} {data}",
+		description: "Writes a permit.",
+	};
+	const steps = listHeld(
+		stepsShown(
+			[
+				{ ...stepNames("Permits", "editPermit"), ...typed, recordIds: { id: "label" } },
+				{ ...stepNames("Permits", "createPermit"), ...typed },
+				{
+					...stepNames("Permits", "proposeEdit"),
+					pattern: "propose {step} {args}",
+					description: "Proposes a call.",
+					paramDomains: { step: "step-method", args: "json" },
+					stepArgs: { args: "step" },
+				},
+			],
+			{},
+			catalog,
+		),
+	);
+	const params = { label: PERMIT, id: "permit-1" };
+	const starts = (method: string, given: Record<string, unknown>, level: unknown = Access.confidential, fields?: string[]) =>
+		startsAtLevel(steps, { method, params: given, fields }, level);
+
+	it("starts the form of an edit of a record, or of its proposal, at the record's level, and no other form", () => {
+		const data = { accessLevel: Access.confidential };
+		expect(starts(EDIT, params)).toEqual({ data: JSON.stringify(data) });
+		expect(starts(PROPOSE, { step: EDIT, args: params })).toEqual({ args: JSON.stringify({ data }) });
+		expect([starts(CREATE, { label: PERMIT }), starts(PROPOSE, { step: CREATE, args: {} })], "a record that doesn't exist has no level").toEqual([{}, {}]);
+		expect([starts(EDIT, params, null), starts(EDIT, params, Access.confidential, ["name"])], "no level stated, or none that the call can state").toEqual([{}, {}]);
 	});
 });
 

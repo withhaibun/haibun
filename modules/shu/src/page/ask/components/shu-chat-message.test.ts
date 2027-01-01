@@ -3,7 +3,7 @@
  * A chat message reads in the order its turn was made: what the response was made of comes before the response. A question
  * links to the records it carries, so a reader opens what was asked about from the message itself.
  */
-import { mounted, refusalsIn, setupShuTest } from "../../../test/setup.js";
+import { mounted, refusalsIn, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 import { authorityLinks, declareDelegations } from "../../../test/authority-fixture.js";
 import { AUTHORITY_SAID } from "../../../domains/guide.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
@@ -73,12 +73,17 @@ const carried = (el: HTMLElement) =>
 		target: JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 	}));
 
+let page: TShuTestHandle;
 beforeEach(() => {
+	page = setupShuTest();
 	currentSubjectState.set(INITIAL_SUBJECT);
 	declareSpec({ types: [NOTE_LABEL] });
 	document.addEventListener("click", followPaneLink, { capture: true });
 });
-afterEach(() => document.removeEventListener("click", followPaneLink, { capture: true }));
+afterEach(() => {
+	document.removeEventListener("click", followPaneLink, { capture: true });
+	page.teardown();
+});
 
 /** A request a turn sent its model, running where `ok` is unset. */
 const aRequest = (ok?: boolean) => ({

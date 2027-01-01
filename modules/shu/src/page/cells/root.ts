@@ -12,6 +12,7 @@ import { INITIAL_ROUTE, type TRouteState } from "../domains/route.js";
 import type { TPageContext } from "../../domains/schemas.js";
 import type { TEmbeddedPageView } from "../../domains/embedding.js";
 import type { TPageDrawer } from "../domains/settings.js";
+import type { TTitleHeld } from "../domains/page-state.js";
 import { NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
 import type { TSelectOption } from "../derivations/catalog.js";
 
@@ -44,6 +45,7 @@ declare global {
 		givenDelegation: TDelegation | null;
 		conversationTarget: TIndividualAddress | null;
 		contextLimit: number | null;
+		recordTitles: Readonly<Record<string, TTitleHeld>>;
 	}
 }
 
@@ -105,6 +107,9 @@ export const conversationTarget = new SharedCell("conversationTarget", null);
 
 /** The most tokens of its model's window the reader lets a question use, or null where the model's window alone limits it. */
 export const contextLimit = new SharedCell("contextLimit", null);
+
+/** The titles of the records the page names and doesn't show, by their keys. `controllers/record-titles-controller.ts` alone sets it. */
+export const recordTitles = new SharedCell("recordTitles", {});
 
 /** Returns the page's primed tap action machine. */
 export const pageTapAction = (): Machine<TTapActionState, TTapActionEvent> => pagePinned(TAP_ACTION_KEY, () => machine(INITIAL_TAP_ACTION, tapActionTransition));

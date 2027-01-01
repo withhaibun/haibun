@@ -9,6 +9,7 @@ import { EARL_ASSERTION_EDGE, EARL_LABEL, earlDomainDefinitions } from "@haibun/
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { DOMAIN_PERSISTED_TYPE, LinkRelations, PRINCIPAL_LABEL, RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { principalDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { persistedTypeDefinition } from "../../test/setup.js";
 import { formSchemaOf, undeclaredTypeRefusal, type TFormStated } from "./form-schema.js";
 import { INPUT_KIND, inputKindOf, itemsOf, propertiesOf, takesJson, type TInputProperty } from "./step-form.js";
@@ -16,6 +17,7 @@ import { INPUT_KIND, inputKindOf, itemsOf, propertiesOf, takesJson, type TInputP
 const [POST, PERSON] = ["Post", "Person"];
 const DEFINITIONS = [
 	...earlDomainDefinitions,
+	principalDomainDefinition,
 	persistedTypeDefinition(PERSON),
 	persistedTypeDefinition(POST, {
 		fields: { author: z.string(), readers: z.array(z.string()).optional() },
@@ -78,6 +80,11 @@ describe("formSchemaOf", () => {
 		const data = dataOf(EARL_LABEL.assertion);
 		const { assertedBy, result, assumedIn, wasStatedBy } = EARL_ASSERTION_EDGE;
 		expect([assertedBy, result, assumedIn, wasStatedBy].filter((relation) => data[relation] !== undefined)).toEqual([]);
+	});
+
+	it("asks for a party's name, and for no field that its type marks as written by the engine alone", () => {
+		const { name, publicKey, provenBy } = dataOf(PRINCIPAL_LABEL);
+		expect([name?.type, publicKey, provenBy]).toEqual(["string", undefined, undefined]);
 	});
 
 	it("takes each field its data starts with, as JSON where the form asks for none by that name", () => {

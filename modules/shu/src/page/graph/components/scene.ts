@@ -44,7 +44,7 @@ import { doPageAgain, type TPageRefusal } from "../../domains/refusal.js";
 import { FULL_BURN, glowColorAt, RESTING_INTENSITY } from "../derivations/highlight.js";
 import { PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
 import { type GroupKeyMode, groupKeyOf, groupRecords } from "../derivations/grouping.js";
-import { GroupTitlesController } from "../controllers/group-titles-controller.js";
+import { FollowedTitles } from "../../controllers/record-titles-controller.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
 import { sameNotes, withNotes } from "../derivations/edge-notes.js";
@@ -94,7 +94,8 @@ import type { GlobeThree } from "./globe-overlay.js";
 import type { TSpatialCatalog } from "../derivations/spatial-placement.js";
 import { readRecordFile } from "../../controllers/file-controller.js";
 import { decodePicture, releaseTexture, type TPictureInput } from "./picture-planes.js";
-import { PictureStore, READ_PICTURES_AGAIN, onReaderAuthorityChanged } from "../controllers/picture-store.js";
+import { PictureStore, READ_PICTURES_AGAIN } from "../controllers/picture-store.js";
+import { onReaderAuthorityChanged } from "../../controllers/authority-controller.js";
 import { placedDepictions } from "../derivations/placed-depictions.js";
 import { READ_AUDIO_AGAIN, VisitedAudio } from "../controllers/visited-audio.js";
 import { recordAudio } from "../derivations/record-audio.js";
@@ -363,10 +364,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return this.effective.grouped;
 	}
 	/** The titles of the records the groups name that the view doesn't draw, which a read brings in and a layout then draws. */
-	readonly #groupTitles = new GroupTitlesController(() => this.relayout());
+	readonly #groupTitles = new FollowedTitles(() => this.relayout());
 	/** Reads the titles of the records the groups name, where the reader groups the graph. */
 	private readGroupTitles(): void {
-		if (this.config.grouped) this.#groupTitles.read(groupRecords(this.visibleModel().nodes, this.model.quads, this.groupBy, [...catalog().roleEdges]));
+		if (this.config.grouped) this.#groupTitles.follow(groupRecords(this.visibleModel().nodes, this.model.quads, this.groupBy, [...catalog().roleEdges]));
 	}
 	private drawsGroups(): boolean {
 		return drawsGroups(this.groupingActive(), this.pipeline.intervals?.ruler ?? null);
@@ -1076,6 +1077,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.pointer.clearGrace();
 			for (const marks of this.#offscreenMarks) marks.hideImmediate();
 			this.#spatial.clear();
+			this.#groupTitles.end();
 			this.#pictures.dispose();
 			this.#audio.visit(undefined);
 			this.marks.dispose();

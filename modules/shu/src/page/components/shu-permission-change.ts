@@ -118,10 +118,10 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 	}
 }
 
-/** The key that signs, named as every view names it: this page's key as the record of its principal, named by the end of its did:key, with the control that opens what it holds. */
+/** The key that signs, as the record of its principal, by its name, with the control that opens what it holds. */
 export function signerTpl(): TemplateResult {
 	const key = pageKey();
-	const named = key === undefined ? html`this page's key` : recordRef(principalAddress(key), `this page's key …${key.slice(-6)}`);
+	const named = key === undefined ? html`this page's key` : recordRef(principalAddress(key));
 	return html`${named} (<button type="button" @click=${openAuthority}>what it holds</button>)`;
 }
 

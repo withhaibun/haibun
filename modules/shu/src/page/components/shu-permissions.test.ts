@@ -58,6 +58,10 @@ beforeEach(() => {
 });
 afterEach(() => handle.teardown());
 
+/** The read of the titles of the parties the panel names. */
+const queried = vi.hoisted(() => vi.fn());
+vi.mock("../controllers/read-controller.js", async (original) => ({ ...(await original<typeof import("../controllers/read-controller.js")>()), queryRead: queried }));
+
 /** The records this view offers a way to, by the name each is shown under. */
 const refTexts = (el: ShuPermissions, kind?: string): string[] =>
 	Array.from(el.shadowRoot?.querySelectorAll(kind ? `${SHU_TAG.REF}[kind="${kind}"]` : SHU_TAG.REF) ?? []).map((r) => r.getAttribute("text") ?? "");
@@ -68,6 +72,7 @@ const headsOf = (el: ShuPermissions) => groupsOf(el).map((group) => group.queryS
 async function panel(authority = held, shown: THoldings | null = HOLDINGS, reads: unknown[] = []) {
 	pageHolding(authority);
 	declareRegistry(stepsShown([HOLDINGS_STEP], { note: { persistedAs: NOTE_LABEL } }));
+	queried.mockResolvedValue({ ok: true, value: { vertices: [] } });
 	if (shown === null) pageLacksStep(HOLDINGS_STEP.method);
 	handle.answers((method, params) => {
 		if (method !== RPC_METHOD.SHOW_HOLDINGS || shown === null) throw new Error(`the panel calls ${method}`);

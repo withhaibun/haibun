@@ -132,6 +132,7 @@ import {
 	type TEdgeDef,
 	type TMaker,
 	type TPropertyDef,
+	engineFieldsOf,
 } from "./domain-topology.js";
 export { edgeReach, isOpenRange } from "./domain-topology.js";
 
@@ -365,7 +366,17 @@ export const RelSchema = z.enum(relValues);
 /** A field of a type: its term, its relation, and, where it holds a text, the text's media type and the kind of the Body that holds it, unless that is the default one. */
 /** Who states the party a field names, where it names one (`TMaker`): a view shows the source of one that a source states beside it. */
 const MakerSchema = z.enum(MAKER).optional();
-const PropertyConcernSchema = z.object({ term: z.string(), rel: RelSchema, mediaType: z.string().optional(), kind: z.string().optional(), maker: MakerSchema });
+/** Whether the instance alone states a property or an edge as it writes or reads a record, so a form doesn't offer it: one its type marks `writtenByEngine`, and of the edges,
+ *  the activity that wrote the record's first version and its latest, the record's writer, what actuality observed, and an edge a read composes. */
+const InstanceStatesSchema = z.literal(true).optional();
+const PropertyConcernSchema = z.object({
+	term: z.string(),
+	rel: RelSchema,
+	mediaType: z.string().optional(),
+	kind: z.string().optional(),
+	instanceStates: InstanceStatesSchema,
+	maker: MakerSchema,
+});
 type TPropertyConcern = z.infer<typeof PropertyConcernSchema>;
 
 /** An outgoing edge with its vocabulary term, classifying rel, and target persisted label. A consumer-declared edge
@@ -389,9 +400,7 @@ const EdgeConcernSchema = z.object({
 	owns: z.literal(true).optional(),
 	reference: z.boolean().optional(),
 	functional: z.literal(true).optional(),
-	/** Whether the instance states the edge as it writes or reads a record, so a form doesn't offer it: the activity that wrote the
-	 *  record's first version and its latest, the record's writer, what actuality observed, and an edge a read composes. */
-	instanceStates: z.literal(true).optional(),
+	instanceStates: InstanceStatesSchema,
 	maker: MakerSchema,
 });
 export type TEdgeConcern = z.infer<typeof EdgeConcernSchema>;
@@ -483,7 +492,7 @@ export type TConcernCatalog = z.infer<typeof ConcernCatalogSchema>;
 /** Returns who states the party a property or an edge names, as a concern states it. */
 const makerOf = (def: TPropertyDef | TEdgeDef): { maker?: TMaker } => (typeof def === "object" && "maker" in def && def.maker !== undefined ? { maker: def.maker } : {});
 
-/** Whether the instance states an edge of a type itself (`EdgeConcernSchema.instanceStates`), as it states the principal that writes a record. A writer of another type, such as an actor, states itself. */
+/** Whether the instance states an edge of a type itself (`InstanceStatesSchema`), as it states the principal that writes a record. A writer of another type, such as an actor, states itself. */
 const instanceStates = ({ composed, maker, observesActuality, range }: TEdgeDef, rel: string): boolean =>
 	composed === true ||
 	(maker === MAKER.writer && [range].flat().some((label) => label === PRINCIPAL_LABEL || isOpenRange(label))) ||
@@ -536,6 +545,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		assertTagUnclaimed(label, domainKey, topology);
 		assertGeneratedField(domainKey, topology, propertiesByRel.get(LinkRelations.GENERATED_AT_TIME.rel) ?? [], shape);
 
+		const engineFields = engineFieldsOf(topology) ?? {};
 		const properties: Record<string, TPropertyConcern> = {};
 		for (const [field, propDef] of Object.entries(topology.properties)) {
 			const rel = relOf(propDef);
@@ -547,6 +557,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 				rel,
 				...(mediaType === undefined ? {} : { mediaType }),
 				...(content?.kind === undefined ? {} : { kind: content.kind }),
+				...(field in engineFields ? { instanceStates: true } : {}),
 				...makerOf(propDef),
 			};
 		}
@@ -566,7 +577,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 				...(edgeDef.owns === undefined ? {} : { owns: edgeDef.owns }),
 				...(edgeDef.reference === undefined ? {} : { reference: edgeDef.reference }),
 				...(edgeDef.functional === undefined ? {} : { functional: edgeDef.functional }),
-				...(instanceStates(edgeDef, rel) ? { instanceStates: true } : {}),
+				...(edgeField in engineFields || instanceStates(edgeDef, rel) ? { instanceStates: true } : {}),
 				...makerOf(edgeDef),
 			};
 		}

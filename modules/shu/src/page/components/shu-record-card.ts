@@ -269,7 +269,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const deeper = place === undefined || place.overflowDepth === 0 ? nothing : html`<span class="depth">depth ${place.visualDepth + place.overflowDepth}</span>`;
 		// A selected card offers the record's calls beside its counts, as its column does.
 		const steps = this.selected
-			? html`<shu-record-steps compact label=${model.address.persistedAs} record-id=${model.address.id} .links=${model.links}></shu-record-steps>`
+			? html`<shu-record-steps compact label=${model.address.persistedAs} record-id=${model.address.id} .links=${model.links} .level=${model.access.level}></shu-record-steps>`
 			: nothing;
 		if (counts === nothing && branch === nothing && deeper === nothing && steps === nothing) return nothing;
 		return html`<footer class="card-footer">${counts}${deeper}${branch}${steps}</footer>`;

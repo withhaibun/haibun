@@ -53,26 +53,20 @@ export const containerLabelOf = (key: string, axis: GroupKeyMode, labelById: Rea
 	return label === undefined ? key : label;
 };
 
-/** A record a group names that the view doesn't draw, with the latest time a quad of it was stated, or 0 where the view holds none,
- *  so a title read of it is read again once a later quad states it. */
-export type TGroupRecord = TRecordName & { stated: number };
-
 /** Returns the records the groups of `nodes` under `axis` name and `nodes` don't hold: under an edge's axis the record at the end of
  *  each such edge, typed as the edge states, under the role axis the records the `roleRels` edges reach, and under the site axis each
  *  site's principal. The type axis names types, and no record. */
-export function groupRecords(nodes: readonly (TGroupable & { id: string })[], quads: readonly TQuad[], axis: GroupKeyMode, roleRels: readonly string[]): TGroupRecord[] {
+export function groupRecords(nodes: readonly (TGroupable & { id: string })[], quads: readonly TQuad[], axis: GroupKeyMode, roleRels: readonly string[]): TRecordName[] {
 	if (axis === "type") return [];
 	const drawn = new Set(nodes.map((n) => n.id));
 	const keys = new Set(nodes.map((n) => groupKeyOf(n, axis)).filter((key) => key !== UNATTRIBUTED_ROLE && !drawn.has(key)));
 	if (keys.size === 0) return [];
 	const rels = new Set(axis === "role" ? roleRels : [axis]);
 	const typed = new Map<string, string>(axis === SITE_KEY ? [...keys].map((key) => [key, PRINCIPAL_LABEL]) : []);
-	const stated = new Map<string, number>();
 	for (const q of quads) {
-		if (keys.has(q.subject)) stated.set(q.subject, Math.max(q.timestamp, stated.get(q.subject) ?? 0));
 		if (rels.has(q.predicate) && isEdgeQuad(q) && keys.has(String(q.object))) typed.set(String(q.object), String(q.objectType));
 	}
-	return [...typed].map(([id, label]) => ({ label, id, stated: stated.get(id) ?? 0 }));
+	return [...typed].map(([id, label]) => ({ label, id }));
 }
 
 /** A node as a group's title reads it: its id, type, name and the role rel by which others attribute to it. */

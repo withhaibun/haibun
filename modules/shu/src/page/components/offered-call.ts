@@ -1,6 +1,6 @@
 /**
  * The forms of the calls a read offers, each the step's own form (`<shu-step-caller>`). The form of a call a record offers holds what the link
- * fills, and a reader states its one input in place, as the reason of a recall is. Each view that offers such a call opens this one form.
+ * fills, and starts with the `values` a reader may change, and a reader states its one input in place, as the reason of a recall is. Each view that offers such a call opens this one form.
  * The form of the call a refusal's remedy names holds the values the remedy states, which a reader completes.
  */
 import { html, type TemplateResult } from "lit";
@@ -15,12 +15,13 @@ import "./shu-step-caller.js";
 export const offeredCallForm = (
 	link: Pick<TCallLink, "method" | "params" | "invoke" | "waypointFills" | "fields">,
 	verb: string,
-	{ succeeded, cancelled }: { succeeded: (e: CustomEvent<unknown>) => void; cancelled: () => void },
+	{ succeeded, cancelled, values = {} }: { succeeded: (e: CustomEvent<unknown>) => void; cancelled: () => void; values?: Record<string, string> },
 ): TemplateResult => html`<shu-step-caller
 	step=${link.method}
 	params=${JSON.stringify(link.params === undefined ? {} : link.params)}
 	?inline=${link.invoke === CALL_INVOKE.inline}
 	verb=${verb}
+	.values=${values}
 	.fills=${link.waypointFills}
 	.fields=${link.fields}
 	@step-success=${succeeded}

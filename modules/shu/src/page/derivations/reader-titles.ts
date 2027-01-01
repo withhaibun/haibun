@@ -4,6 +4,7 @@
 import { CAPABILITY_LABEL, EVERY_ACTION, readAction, writeAction } from "@haibun/core/lib/domains/actions.js";
 import { VISIBILITIES } from "@haibun/core/lib/domains/access-levels.js";
 import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { everythingSaid } from "../../domains/guide.js";
 
@@ -25,15 +26,17 @@ function listTitle(members: readonly string[]): string {
 export type TStatedTitle = string | readonly string[];
 
 // X-DECISION: whoever writes a Principal's record states its name, so that name alone doesn't say whose key it is, and the end of the key is stated beside it.
-/** Returns the titles that the page's reader knows records by, as every surface shows them, where `knownKeys` names the keys they know. A key they know is titled by whose it is, and another
- *  key's name has the end of the key beside it. A permission is titled by the levels it reads and writes at before the steps it allows, or in words where it allows every action. Any other
- *  record is titled as it states itself, by `stated`, a list by its first members and the count of the rest. */
+/** Returns the titles that the page's reader knows records by, as every surface shows them, where `knownKeys` names the keys they know. A key they know is titled by whose it is, which
+ *  stands beside the name its record states, and another key's name has the end of the key beside it. A permission is titled by the levels it reads and writes at before the steps it allows, or
+ *  in words where it allows every action. Any other record is titled as it states itself, by `stated`, a list by its first members and the count of the rest. */
 export function readerTitles(knownKeys: () => ReadonlyMap<string, string>): (record: TRecordName, stated: TStatedTitle) => string {
 	let known: ReadonlyMap<string, string> | undefined;
 	return ({ label, id }, stated) => {
 		if (label === PRINCIPAL_LABEL) {
 			known ??= knownKeys();
-			return known.get(id) ?? (stated === id ? id : `${[stated].flat().join(", ")} (${id.slice(-KEY_TAIL)})`);
+			const [whose, name] = [known.get(id), stated === id ? undefined : [stated].flat().join(", ")];
+			if (name === undefined || name === whose) return whose ?? id;
+			return `${name} (${whose ?? id.slice(-KEY_TAIL)})`;
 		}
 		const members = typeof stated === "string" ? [stated] : stated;
 		if (label === CAPABILITY_LABEL && members.includes(EVERY_ACTION)) return everythingSaid;
@@ -41,3 +44,7 @@ export function readerTitles(knownKeys: () => ReadonlyMap<string, string>): (rec
 		return listTitle(label === CAPABILITY_LABEL ? [...members].sort((a, b) => Number(LEVEL_ACTIONS.has(b)) - Number(LEVEL_ACTIONS.has(a))) : members);
 	};
 }
+
+// X-DECISION: a name is a statement of whoever wrote the party's record, so a link that reads as one has the whole DID as its title, and no check of authority reads it.
+/** Whether a link to the record at `address`, which its view gives the words `text`, reads as the record's title: a party's does where those are its DID, which tells a reader nothing. */
+export const readsByTitle = ({ persistedAs, id }: TIndividualAddress, text: string): boolean => persistedAs === PRINCIPAL_LABEL && text === id;

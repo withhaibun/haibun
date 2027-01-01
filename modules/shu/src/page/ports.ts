@@ -194,6 +194,8 @@ export type THydrationRead = {
 	carriedProducts(method: string): unknown;
 	/** Returns the font of the labels the page carries, or undefined for a page a site serves, which reads the site's font. */
 	labelFont(): TCarriedLabelFont | undefined;
+	/** Returns what the deployment set for the page it served, or undefined for a page no instance served, as the extension's panel isn't. */
+	servedSettings(): TDeploymentSettings | undefined;
 	/** Returns what the deployment set for the page it served. Throws for a page a site didn't serve with them. */
 	settings(): TDeploymentSettings;
 	/** Returns the rounds of tool calls an ask starts with, or undefined where the deployment doesn't set them or a site

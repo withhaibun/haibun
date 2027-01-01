@@ -5,7 +5,7 @@
  * is its text.
  */
 import { type TCatalogSpec, declareSpec } from "../../test/catalog-fixture.js";
-import { newPage } from "../../test/setup.js";
+import { newPage, serveThePage } from "../../test/setup.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { render } from "lit";
 import { LinkRelations, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -37,6 +37,7 @@ const refsIn = (root: ParentNode) => [...root.querySelectorAll(SHU_TAG.REF)].map
 
 beforeEach(() => {
 	newPage();
+	serveThePage();
 	declareSpec(META);
 });
 

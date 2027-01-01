@@ -41,8 +41,8 @@ export class ShuPageKey extends ShuElement<typeof PageKeySchema> {
 
 	render(): TemplateResult {
 		const { controller } = this.state;
-		// The key a delegation names is recorded as the Principal it is, so it opens as that record.
-		return html`<div class="key"><code data-concern=${SHU_CONCERNS["page-key-did"]} data-copy=${controller}>${recordRef(principalAddress(controller), controller)}</code
+		// The key a delegation names is recorded as the Principal it is, so its name opens that record, where a person names it. A holder delegates to the DID, which is beside it whole.
+		return html`${recordRef(principalAddress(controller))}<div class="key"><code data-concern=${SHU_CONCERNS["page-key-did"]} data-copy=${controller}>${controller}</code
 				><button type="button" data-concern=${SHU_CONCERNS["page-key-copy"]} @click=${() => void copyText(controller)}>${SHU_SYMBOLS.copy.label}</button></div>`;
 	}
 }

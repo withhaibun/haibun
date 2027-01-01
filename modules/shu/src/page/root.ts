@@ -27,6 +27,7 @@ export {
 	selectValues,
 	stripPanes,
 	embeddedPageView,
+	recordTitles,
 	givenDelegation,
 	conversationTarget,
 	contextLimit,

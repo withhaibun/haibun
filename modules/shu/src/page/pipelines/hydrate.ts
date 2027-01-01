@@ -40,6 +40,7 @@ export function readHydration(element: THydrationElement): THydrationRead {
 		named: () => hydration?.named,
 		carriedProducts: (method) => hydration?.viewProducts?.[method],
 		labelFont: () => hydration?.labelFont,
+		servedSettings: () => hydration?.settings,
 		settings: served,
 	};
 }

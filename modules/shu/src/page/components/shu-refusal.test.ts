@@ -41,6 +41,7 @@ describe("<shu-refusal>", () => {
 	let reloads = 0;
 	beforeEach(() => {
 		newPage();
+		serveThePage();
 		reloads = 0;
 		installRemedies({ reloadPage: () => reloads++ });
 	});

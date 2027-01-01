@@ -431,7 +431,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		const dispatchText = dispatch ? html`${dispatch.via}${dispatch.on ? html` ${originLink(dispatch.on)}` : ""}${tookMs === undefined ? "" : ` ${tookMs}ms`}` : "";
 		const allowed = r.line?.action?.allowed;
 		const holder = r.line?.action?.holder;
-		const capability = allowed ? html`${SYMBOLS.allowed.glyph} ${actionRef(allowed)}${holder ? html` ${recordRef(principalAddress(holder), holder)}` : ""}` : "";
+		const capability = allowed ? html`${SYMBOLS.allowed.glyph} ${actionRef(allowed)}${holder ? html` ${recordRef(principalAddress(holder))}` : ""}` : "";
 		// What the step produced, beside its words: the row of the step a reader sees is where a screenshot taken during it
 		// is shown, and pressing one opens the image itself.
 		const produced = r.produced?.length

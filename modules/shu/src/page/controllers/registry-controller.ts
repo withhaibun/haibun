@@ -18,7 +18,7 @@ import { heldSteps } from "../pipelines/held-catalog.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import { REGISTRY_EVENT, REGISTRY_STATUS, type TRegistryOrigin, type TStepList } from "../machines/registry.js";
 import * as Steps from "../derivations/steps.js";
-import { recordSteps as deriveRecordSteps } from "../derivations/record-steps.js";
+import { recordSteps as deriveRecordSteps, startsAtLevel as deriveStartsAtLevel } from "../derivations/record-steps.js";
 import { catalogOf } from "../derivations/catalog.js";
 import { conversationsOf, fileStepOf, type TConversation } from "../ask/derivations/ask-steps.js";
 import { isOffline } from "./hydration-controller.js";
@@ -151,6 +151,9 @@ export const concernedTypes = (concerning: Steps.TConcerning): Steps.TConcernedT
 /** Returns the links to the steps a record of a type takes, as a viewport shows them. */
 export const recordSteps = (label: string, id: string, recordLinks?: Record<string, TCallLink>): TRecordStep[] =>
 	deriveRecordSteps(readList(`the steps of ${label}`), label, id, recordLinks);
+
+/** Returns the values that the form of `step` starts with where a record that states `level` as its level offers it. */
+export const startsAtLevel = (step: TRecordStep, level: unknown): Record<string, string> => deriveStartsAtLevel(readList(`the form of ${step.method}`), step, level);
 
 /** Returns the domain options a type selector offers. */
 export const domainOptions = async (): Promise<Steps.TDomainOption[]> => {

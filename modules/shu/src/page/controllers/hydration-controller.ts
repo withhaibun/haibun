@@ -36,6 +36,9 @@ export function pageBuild(): string {
 	return `haibun ${build.version}, page code built ${build.builtAt}`;
 }
 
+/** Returns the identity this instance writes its own records under, or undefined on a page no instance serves, such as one that carries a record of actuality or an extension's panel. */
+export const deploymentPrincipal = (): string | undefined => pageHydration().servedSettings()?.sitePrincipal;
+
 /** Returns what every reader holds here without presenting anything. */
 export const deploymentAllowedWithoutDelegation = (): string[] => pageHydration().settings().allowedWithoutDelegation;
 
@@ -47,6 +50,9 @@ export const deploymentAskToolLimit = (): number => pageHydration().settings().a
 export const deploymentEmbedderOrigin = (): string | undefined => pageHydration().settings().embedderOrigin;
 /** The path of the page this site serves that pairs the page's key, where the deployment names one. */
 export const deploymentPairingPage = (): string | undefined => pageHydration().settings().pairingPage;
+
+/** Whether a deployment served this page, whose settings it reads. */
+export const pageIsServed = (): boolean => pageHydration().servedSettings() !== undefined;
 
 /** Whether this deployment verifies a delegation. */
 export const deploymentVerifiesDelegations = (): boolean => pageHydration().settings().verifiesDelegations;

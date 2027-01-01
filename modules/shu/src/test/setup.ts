@@ -325,6 +325,7 @@ export function stepsShown(
 			contract?: TStatedContract;
 			recordData?: Record<string, string>;
 			recordIds?: Record<string, string>;
+			stepArgs?: Record<string, string>;
 			inputSchema?: TStepDefinition["inputSchema"];
 			outputSchema?: Record<string, unknown>;
 		} & TStepReads
@@ -534,6 +535,7 @@ export const SERVED_SETTINGS: TDeploymentSettings = {
 	streamReconnectAfterMs: RECONNECT_DELAY_MS,
 	askToolLimit: ASK_TOOL_LIMIT,
 	allowedWithoutDelegation: [],
+	sitePrincipal: "did:site:test",
 	verifiesDelegations: false,
 	build: { version: "test", builtAt: "2026-01-01T00:00:00.000Z" },
 };

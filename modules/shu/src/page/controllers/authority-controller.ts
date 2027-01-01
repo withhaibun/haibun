@@ -8,7 +8,7 @@ import { capabilityAllows, delegatedActions, delegatorKeyOf, recordReadAction, Z
 import { HOLDER_SAID } from "../../domains/guide.js";
 import { pageOrigin } from "./route-controller.js";
 import { conduit } from "./conduit-controller.js";
-import { deploymentAllowedWithoutDelegation, deploymentVerifiesDelegations } from "./hydration-controller.js";
+import { deploymentAllowedWithoutDelegation, deploymentPrincipal, deploymentVerifiesDelegations, pageIsServed } from "./hydration-controller.js";
 import { declaredStep, getAvailableSteps, onStepsHeld, StepsChangedController } from "./registry-controller.js";
 import { DELEGATIONS_READ_METHOD, DelegationsSchema } from "@haibun/core/lib/domains/authority-types.js";
 import { lackedOf } from "../domains/page-calls.js";
@@ -24,6 +24,9 @@ export const pageMay = (action: string): boolean => pageAuthorityPort().may(acti
 
 /** Whether the page may read a record of `type` at each level the type is recorded at. */
 export const pageReadsEvery = (type: ConcernType): boolean => type.declared.accessLevels.every((accessLevel) => pageMay(recordReadAction({ accessLevel })));
+
+/** Whether the page may read a record of `type` at one of the levels the type is recorded at. */
+export const pageReadsSome = (type: ConcernType): boolean => type.declared.accessLevels.some((accessLevel) => pageMay(recordReadAction({ accessLevel })));
 
 /** The did:key of the key this page signs with, or undefined until the page read what it holds. */
 export const pageKey = (): string | undefined => pageAuthorityPort().held()?.controller;
@@ -64,22 +67,25 @@ export async function callableStep(method: string): Promise<TStepDefinition> {
 /** Whether the page's key proves a delegation of this instance, which a refusal the page states reads as a site's refusal does. */
 export const pageProvesDelegation = (): boolean => pageAuthorityPort().provesDelegation();
 
+/** Calls `listener` each time the reader's authority changes. Returns the call that stops it. */
+export const onReaderAuthorityChanged = (listener: () => void): (() => void) => pageAuthorityPort().changed(listener);
+
 const pageAuthorityReady = () => pageAuthorityPort().ready();
 
-/** Returns who the instance takes this page for now, or undefined where the page hasn't read what it holds, as a page that carries a record of actuality doesn't. */
+/** Returns who the instance takes this page for now, or undefined where the page hasn't read what it holds, as a page that carries a record of actuality doesn't, or where no instance served the page. */
 export function identityNow(): TIdentity | undefined {
 	const authority = pageAuthorityPort().held();
-	return authority === undefined ? undefined : identityOf(authority, deploymentVerifiesDelegations(), pageClock().now());
+	return authority === undefined || !pageIsServed() ? undefined : identityOf(authority, deploymentVerifiesDelegations(), pageClock().now());
 }
 
-/** Returns the names a reader knows keys by, each by its key: this instance's own, which signed what the page holds from the root over this site, the person the page is signed in as, and the
+/** Returns the names a reader knows keys by, each by its key: this instance's own, the one it writes its records under and the one that signed what the page holds from the root over this site, the person the page is signed in as, and the
  *  page's own. */
 function knownKeys(): ReadonlyMap<string, string> {
 	const held = pageAuthorityPort().held();
 	const root = `${ZCAP_ROOT_PREFIX}${encodeURIComponent(pageOrigin())}`;
 	const issuers = (held?.delegations ?? []).filter(({ parentCapability }) => parentCapability === root).map(delegatorKeyOf);
 	const known = [
-		...issuers.map((key) => [key, HOLDER_SAID.instance] as const),
+		...[deploymentPrincipal(), ...issuers].map((key) => [key, HOLDER_SAID.instance] as const),
 		[identityNow()?.person, HOLDER_SAID.you] as const,
 		[held?.controller, HOLDER_SAID.browser] as const,
 	];

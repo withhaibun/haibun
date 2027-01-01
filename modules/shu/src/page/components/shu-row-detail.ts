@@ -11,6 +11,7 @@ import { property } from "lit/decorators.js";
 import * as z from "zod";
 import { IN_READ_FIELD, InReadSchema, TASK_STATES_FIELD, TaskStateSchema } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -67,7 +68,7 @@ export class ShuRowDetail extends ShuElement<typeof EmptyStateSchema> {
 		const states = RowStatesSchema.parse(this.row[TASK_STATES_FIELD]);
 		const links = (this.row as { _links?: Record<string, TCallLink> })._links;
 		// U-DECISION: the steps stand under the record's own line, above what it links, so what a press came to shows beside the record and the control pressed.
-		return html`${states === undefined ? nothing : html`<div class="row-line">${taskStatesTpl(states, InReadSchema.optional().parse(this.row[IN_READ_FIELD]))}</div>`}<shu-record-steps compact label=${record.label} record-id=${record.id} .links=${links}></shu-record-steps>
+		return html`${states === undefined ? nothing : html`<div class="row-line">${taskStatesTpl(states, InReadSchema.optional().parse(this.row[IN_READ_FIELD]))}</div>`}<shu-record-steps compact label=${record.label} record-id=${record.id} .links=${links} .level=${this.row[LinkRelations.ACCESS_LEVEL.rel]}></shu-record-steps>
 			${layoutLinksTpl([record.label])}${this.#outcomesTpl(record)}`;
 	}
 

@@ -185,6 +185,6 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 const writersTpl = ({ writers }: TDraftView): TemplateResult | typeof nothing =>
 	writers.length === 0
 		? nothing
-		: html`<span data-concern=${SHU_CONCERNS["draft-writers"]}>Written by ${writers.map((writer, at) => html`${at === 0 ? nothing : ", "}${recordRef(principalAddress(writer), writer)}`)}</span>`;
+		: html`<span data-concern=${SHU_CONCERNS["draft-writers"]}>Written by ${writers.map((writer, at) => html`${at === 0 ? nothing : ", "}${recordRef(principalAddress(writer))}`)}</span>`;
 
 defineElement(SHU_TAG.TEXT_EDITOR, ShuTextEditor);

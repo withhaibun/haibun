@@ -16,7 +16,7 @@ import { ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.
 import { RecordStepsStateSchema } from "../../domains/schemas.js";
 import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { recordSteps } from "../controllers/registry-controller.js";
+import { recordSteps, startsAtLevel } from "../controllers/registry-controller.js";
 import { stepControl } from "./step-control.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
@@ -100,6 +100,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	@property({ attribute: false }) accessor fragment: TFragment | null = null;
 	/** The part of a file of a media type at which a link the record offers opens it: the named part, or the page of a revealed passage. */
 	@property({ attribute: false }) accessor fileAt: ((mediaType: string) => TFragment | undefined) | undefined = undefined;
+
+	/** What the record states as its level, which the form of an edit of the record starts at. */
+	@property({ attribute: false }) accessor level: unknown = undefined;
 
 	/** What a person opened or pressed, with the record they did so on. */
 	@state() private accessor held: TStepsHeld = { of: "" };
@@ -317,6 +320,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 						this.#onStepSuccess(step, e.detail, of);
 					},
 					cancelled: close,
+					values: startsAtLevel(step, this.level),
 				})}
 			</div>
 		`;

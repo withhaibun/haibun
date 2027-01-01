@@ -38,6 +38,8 @@ const DeploymentSettingsSchema = z
 		responseTimeoutMs: MillisecondsSchema,
 		/** What every reader holds here without presenting anything, as the web server declares it. */
 		allowedWithoutDelegation: z.array(z.string()),
+		/** The identity this instance writes its own records under, which the page names as this instance. */
+		sitePrincipal: z.string().min(1),
 		/** Whether the deployment verifies a delegation, so the page reads what was delegated to its key: a key's proof sent
 		 *  where the deployment can't check it is refused. */
 		verifiesDelegations: z.boolean(),

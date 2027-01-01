@@ -50,11 +50,12 @@ import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import type { TAskedTurn } from "../domains/conversation.js";
 import { ActionSchema, EVERY_ACTION, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { pageDrawer } from "../../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../../domains/settings.js";
 import { AUTHORITY_LABEL } from "./shu-chat-message.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
-import { HOST_IS_SENT, PHRASE, TURN_READS } from "../../../domains/guide.js";
+import { HOLDER_SAID, HOST_IS_SENT, PHRASE, TURN_READS } from "../../../domains/guide.js";
 import { hydrateFromDom } from "../../controllers/hydration-controller.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
@@ -122,6 +123,7 @@ async function anAsk(settings: boolean): Promise<ShuAsk> {
 	await el.updateComplete;
 	// Each permission change is its own element, which draws after the pane does.
 	await Promise.all([...(el.shadowRoot?.querySelectorAll<ShuPermissionChange>(SHU_TAG.PERMISSION_CHANGE) ?? [])].map((change) => change.updateComplete));
+	await nextTask();
 	return el;
 }
 
@@ -144,7 +146,8 @@ describe("a refused call", () => {
 		expect(behind.matches(targetSelector(SHU_TARGETS["turn-review"])), "a feature opens the disclosure by its target").toBe(true);
 		expect(within(behind, targetSelector(SHU_TARGETS["turn-run"])).getAttribute("aria-label")).toBe(runRefusedLabel(STEP));
 		expect(within(behind, targetSelector(SHU_TARGETS["turn-allow"])).textContent).toBe(`Allow ${LACKED} for later turns`);
-		expect(behind.textContent, "the key that signs is named this page's key, as every view names it").toContain("Signed by this page's key");
+		expect(behind.textContent).toContain("Signed by");
+		expect(namesOf(behind), "the key that signs is named as every view names it").toContain(HOLDER_SAID.browser);
 		pageDrawer.set(null);
 		[...behind.querySelectorAll("button")].find((button) => button.textContent === "what it holds")?.click();
 		expect(pageDrawer.get(), "what it holds opens the page's authority").toBe(PAGE_DRAWER.ACCESS);
@@ -172,6 +175,10 @@ describe("a refused call", () => {
 		await withdrawFromTurns(LACKED);
 	});
 });
+
+/** What the links to records under `root` read as. */
+const namesOf = (root: ParentNode): (string | undefined)[] =>
+	[...root.querySelectorAll(`${SHU_TAG.REF}[kind="${REF_DENOTES.individual}"]`)].map((ref) => ref.shadowRoot?.querySelector("code")?.textContent);
 
 /** A turn's request for the step `STEP`, which requires `action`. */
 const requestFor = (action: TAction, reason = "to create the note") => ({ step: STEP, actions: [action], reason });
@@ -267,7 +274,8 @@ describe("the turns' authority", () => {
 		const el = await anAsk(true);
 		expect(el.shadowRoot?.querySelector(".turn-authority"), "the turn wasn't refused a call, so the authority isn't up front").toBeNull();
 		const authority = within(drawer.root, `${SHU_TAG.FIELD}[label="${AUTHORITY_LABEL}"]`);
-		expect(authority.textContent.replace(/\s+/g, " "), "the key is named as every view names it").toMatch(/this page's key.*\(what it holds\) delegates to them/);
+		expect(authority.textContent.replace(/\s+/g, " ")).toMatch(/\(what it holds\) delegates to them/);
+		expect(namesOf(authority), "the key is named as every view names it").toContain(HOLDER_SAID.browser);
 	});
 });
 

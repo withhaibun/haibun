@@ -4524,6 +4524,10 @@
 									"kind": {
 										"type": "string"
 									},
+									"instanceStates": {
+										"type": "boolean",
+										"const": true
+									},
 									"maker": {
 										"type": "string",
 										"enum": [

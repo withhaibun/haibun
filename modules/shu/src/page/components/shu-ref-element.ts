@@ -32,6 +32,7 @@ import { loadRefusalTpl } from "./load-renders.js";
 import { isRasterImage } from "@haibun/core/lib/domains/media-types.js";
 import { playableAudio } from "../derivations/playable-audio.js";
 import { LoadController } from "../controllers/load-controller.js";
+import { linkTextOf } from "../controllers/record-titles-controller.js";
 import { readOutcome } from "../controllers/read-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { SHU_LINK_CSS } from "./link-styles.js";
@@ -95,10 +96,10 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		return ref?.kind === REF_DENOTES.individual && this.#record.value?.unheld.has(recordKey({ label: ref.target.persistedAs, id: ref.target.id })) === true;
 	}
 
-	/** The identifier of what the reference names, where its words don't state it. */
-	#title(ref: TRef | undefined): string | undefined {
+	/** The identifier of what the reference names, where the words it shows don't state it. */
+	#title(ref: TRef | undefined, shown: string): string | undefined {
 		const identifier = ref === undefined ? undefined : refIdentifier(ref);
-		return identifier === this.text ? undefined : identifier;
+		return identifier === shown ? undefined : identifier;
 	}
 
 	/** Shows `media`, and lets go of the bytes of what it replaces. */
@@ -160,7 +161,8 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		const element = ref === undefined ? undefined : elementOf(ref);
 		const external = ref === undefined ? undefined : externalOf(ref);
 		const unresolved = ref === undefined ? undefined : unresolvedOf(ref);
-		const words = html`<code>${this.text}</code>`;
+		const shown = ref?.kind === REF_DENOTES.individual ? linkTextOf(ref.target, this.text) : this.text;
+		const words = html`<code>${shown}</code>`;
 		const link =
 			element !== undefined
 				? elementLinkTpl(element, words)
@@ -168,7 +170,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 					? externalLinkTpl(external, words)
 					: unresolved !== undefined
 						? html`<span class="unresolved" title=${unresolved} ${labelledAs(`${this.text}: ${unresolved}`)}>${words}</span>`
-						: linkTpl(ref === undefined ? undefined : refHref(ref), words, { title: this.#title(ref), unheld: this.#unheld(ref) });
+						: linkTpl(ref === undefined ? undefined : refHref(ref), words, { title: this.#title(ref, shown), unheld: this.#unheld(ref) });
 		if (!this.inlineFile || this.#media === undefined) return link;
 		const file = this.#shown === undefined ? nothing : mediaTpl(this.#shown, this.text);
 		const refusal = loadRefusalTpl(this.#media);

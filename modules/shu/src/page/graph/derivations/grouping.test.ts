@@ -97,10 +97,10 @@ describe("the group of a record the view doesn't draw", () => {
 		expect(groupTitles([task("t1", { [HYPERMEDIA_ROLE_KEY]: WORKER })], "role", () => undefined, named).get(WORKER)).toBe("local/1");
 	});
 
-	it("names the record its edge reaches, typed as the edge states, with the latest time a quad of that record was stated", () => {
+	it("names the record its edge reaches, typed as the edge states", () => {
 		const nodes = [task("t1", { agent: WORKER }), task("t2", {})];
 		const quads = [edge("t1", "agent", WORKER, "Agent"), { ...edge(WORKER, "name", "local/1", "", 7), objectType: undefined, namedGraph: "Agent" }];
-		expect(groupRecords(nodes, quads, "agent", [])).toEqual([{ label: "Agent", id: WORKER, stated: 7 }]);
+		expect(groupRecords(nodes, quads, "agent", [])).toEqual([{ label: "Agent", id: WORKER }]);
 	});
 
 	it("names no record the view draws, none under the type axis, and under the role axis the records the role edges reach", () => {
@@ -108,11 +108,11 @@ describe("the group of a record the view doesn't draw", () => {
 		const quads = [edge("t1", "agent", "t2", "Action"), edge("t1", "made", WORKER, "Agent")];
 		expect(groupRecords(drawn, quads, "agent", [])).toEqual([]);
 		expect(groupRecords(drawn, quads, "type", [])).toEqual([]);
-		expect(groupRecords(drawn, quads, "role", ["made"])).toEqual([{ label: "Agent", id: WORKER, stated: 0 }]);
+		expect(groupRecords(drawn, quads, "role", ["made"])).toEqual([{ label: "Agent", id: WORKER }]);
 	});
 
 	it("names each site's principal under the site axis", () => {
-		expect(groupRecords([task("t1", { [SITE_KEY]: "did:site:a" })], [], SITE_KEY, [])).toEqual([{ label: PRINCIPAL_LABEL, id: "did:site:a", stated: 0 }]);
+		expect(groupRecords([task("t1", { [SITE_KEY]: "did:site:a" })], [], SITE_KEY, [])).toEqual([{ label: PRINCIPAL_LABEL, id: "did:site:a" }]);
 	});
 });
 

@@ -378,6 +378,7 @@ describeRepositoryRules({
 		"modules/core/src/lib/steps/pipelines/own-layer-store.ts": "whether a store's own layer holds a confidential part of a record",
 		"modules/shu/src/page/ask/components/context-harvest.ts": "whether a turn carries a view",
 		"modules/shu/src/page/ask/derivations/given-to-turn.ts": "whether a page gives a turn the read of its own conversation",
+		"modules/shu/src/page/controllers/record-titles-controller.ts": "whether a page shows a title it holds at the level its reader chose",
 		"modules/shu/src/pipelines/record-routes.ts": "whether a cache may keep a record's response",
 		"modules/web-server-hono/src/pipelines/server-settings.ts": "whether a server that other hosts reach allows a confidential read without a sign-in",
 	},

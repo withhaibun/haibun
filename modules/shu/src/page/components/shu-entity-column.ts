@@ -66,6 +66,7 @@ import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import type { TDraftedText } from "../drafts/domains/draft-session.js";
 import { FollowedReadController } from "../controllers/followed-read-controller.js";
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
+import { linkTextOf } from "../controllers/record-titles-controller.js";
 import { LEVEL_AND_WINDOW } from "../controllers/selection-controller.js";
 import { countAt, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
@@ -642,7 +643,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			: nothing;
 		const recordStepsBar =
 			address !== undefined
-				? html`<shu-record-steps label=${address.persistedAs} record-id=${address.id} .links=${this.vertex._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#readAgain}></shu-record-steps>`
+				? html`<shu-record-steps label=${address.persistedAs} record-id=${address.id} .links=${this.vertex._links} .level=${this.vertex[LinkRelations.ACCESS_LEVEL.rel]} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#readAgain}></shu-record-steps>`
 				: nothing;
 
 		// U-DECISION: a record reads in one order whether or not its details show: its identity, its primary actions, why it failed
@@ -654,14 +655,18 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** The field that shows the record's id as a link to the record, and the id field where another field shows it. A record whose id field and
-	 *  another field hold one value, as a Person's id and its mailbox do, shows the value once, in the other field. Set as each render begins. */
+	 *  another field hold one value, as a Person's id and its mailbox do, shows the value once, in the other field. An edge isn't that field, since it
+	 *  reads as its target's title. Set as each render begins. */
 	#idShownIn: string | undefined = undefined;
 	#idHidden: string | undefined = undefined;
 
 	#identifiedByField(persistedAs: string | undefined, fields: Record<string, string | string[]>): void {
 		const idField = catalog().type(persistedAs)?.idField;
 		const id = idField === undefined ? "" : copyTextOf(fields[idField]);
-		const twin = id === "" ? undefined : this.#primaryFields(persistedAs, fields).find((k) => k !== idField && copyTextOf(fields[k]) === id);
+		const twin =
+			id === ""
+				? undefined
+				: this.#primaryFields(persistedAs, fields).find((k) => k !== idField && catalog().targetsOf(k, persistedAs) === undefined && copyTextOf(fields[k]) === id);
 		[this.#idShownIn, this.#idHidden] = twin === undefined ? [idField, undefined] : [twin, idField];
 	}
 
@@ -861,7 +866,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const address = this.edgeTargetAddress(edgeType, target);
 		if (address === undefined) return text;
 		const unheld = this.#unheld.has(recordKey({ label: address.persistedAs, id: address.id }));
-		return linkTpl(refHref({ kind: REF_DENOTES.individual, target: address }), text, { concern, unheld });
+		const said = linkTextOf(address, text);
+		return linkTpl(refHref({ kind: REF_DENOTES.individual, target: address }), said, { concern, unheld, ...(said === address.id ? {} : { title: address.id }) });
 	}
 
 	/** Plain-language names for the roles CORE's own general rels name. A consumer edge's phrase comes from its declared

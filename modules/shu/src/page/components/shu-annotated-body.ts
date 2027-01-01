@@ -185,7 +185,7 @@ type PlacedCard = { annotation: TAnnotationView; idealTop: number; top: number }
 /** The line of a card that names the annotation's author, where its record names one. */
 const cardAuthor = (a: TAnnotationView) => {
 	const author = annotationAuthor(a);
-	return author === undefined ? html`` : html`<div class="annotation-card-author">${recordRef(principalAddress(author), author)}</div>`;
+	return author === undefined ? html`` : html`<div class="annotation-card-author">${recordRef(principalAddress(author))}</div>`;
 };
 
 export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {

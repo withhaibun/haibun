@@ -71,7 +71,7 @@ function identityTpl(identity: TIdentity, controller: string | undefined): Templ
 		<h2>${phraseTpl(kind)}</h2>
 		<p>${saidTpl(PHRASE[kind].means)}</p>
 		<dl>
-			${person === undefined ? nothing : html`<dt>Recorded as</dt><dd>${recordRef(principalAddress(person), person)}</dd>`}
+			${person === undefined ? nothing : html`<dt>Recorded as</dt><dd>${recordRef(principalAddress(person))}</dd>`}
 			${allowsTpl("You can read", reads.length === 0 ? "nothing" : `${reads.join(", ")} records`)}
 			${unread.length === 0 ? nothing : allowsTpl("Hidden from you", `${unread.join(", ")} records`)}
 			${allowsTpl("You can run", everyStep ? "every step" : "the steps that your permissions below allow")}

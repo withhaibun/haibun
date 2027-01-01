@@ -9,10 +9,11 @@ import { Access, NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/re
 import { everythingSaid, HOLDER_SAID } from "../../domains/guide.js";
 import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
-import { setupShuTest, stepNames, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { hydrate, PAGE_ACTUALITY, SERVED_SETTINGS, setupShuTest, stepNames, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { holdGiven, openPageAuthority } from "../authority/controllers/page-authority-controller.js";
 import { outcomeOf } from "../pipelines/call-step.js";
-import { callableStep, pageLacks, titlesForReader } from "./authority-controller.js";
+import { callableStep, identityNow, pageLacks, titlesForReader } from "./authority-controller.js";
+import { hydrateFromDom } from "./hydration-controller.js";
 import { getAvailableSteps, requiredActionOf } from "./registry-controller.js";
 
 const COPY = ActionSchema.parse("Page:copy");
@@ -33,20 +34,32 @@ describe("the title a reader knows a record by", () => {
 	});
 	const key = (id: string) => ({ label: PRINCIPAL_LABEL, id });
 
-	it("is whose key it is, for the page's own and for the one that signed from this site's root, whatever name the key's record states", async () => {
+	it("is whose key it is, for the page's own, for the one that signed from this site's root and for the identity the site writes its records under, beside the name the key's record states", async () => {
 		page = setupShuTest();
 		const { controller } = await openPageAuthority(undefined, []);
 		holdGiven(given(controller, "did:key:zInstance", window.location.origin), undefined);
 		holdGiven(given(controller, "did:key:zParty", "https://other.example"), undefined);
 		const titled = titlesForReader();
-		expect(titled(key(controller), "Harbour")).toBe(HOLDER_SAID.browser);
+		expect(titled(key(controller), controller)).toBe(HOLDER_SAID.browser);
+		expect(titled(key(controller), "Harbour")).toBe(`Harbour (${HOLDER_SAID.browser})`);
+		expect(titled(key(SERVED_SETTINGS.sitePrincipal), SERVED_SETTINGS.sitePrincipal)).toBe(HOLDER_SAID.instance);
 		expect(titled(key("did:key:zInstance"), "did:key:zInstance")).toBe(HOLDER_SAID.instance);
 		expect(titled(key("did:key:zParty"), "did:key:zParty"), "a root over another target isn't this instance's").toBe("did:key:zParty");
 	});
 
+	it("is whose key it is on a page no instance serves, which has no identity of an instance to name", async () => {
+		page = setupShuTest();
+		hydrate({ actualityId: PAGE_ACTUALITY });
+		hydrateFromDom();
+		const { controller } = await openPageAuthority(undefined, []);
+		expect([titlesForReader()(key(controller), controller), identityNow()]).toEqual([HOLDER_SAID.browser, undefined]);
+	});
+
 	it("has the end of the key beside a name its record states, since whoever writes the record states the name", () => {
 		page = setupShuTest();
-		expect(titlesForReader()(key("did:key:zAbcdef"), HOLDER_SAID.you)).toBe(`${HOLDER_SAID.you} (Abcdef)`);
+		const titled = titlesForReader();
+		expect(titled(key("did:key:zAbcdef"), HOLDER_SAID.you)).toBe(`${HOLDER_SAID.you} (Abcdef)`);
+		expect(titled(key("did:key:zGhijkl"), HOLDER_SAID.you), "two parties of one name are told apart").toBe(`${HOLDER_SAID.you} (Ghijkl)`);
 	});
 
 	it("is every action in words for a permission that allows them all, and what any other record states of itself", () => {

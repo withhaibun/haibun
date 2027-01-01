@@ -5,7 +5,8 @@
 import { stepOfMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { invokeOf, STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
-import { CALL_INVOKE, DOMAIN_PERSISTED_TYPE } from "@haibun/core/lib/domains/resources.js";
+import { AccessLevelSchema, CALL_INVOKE, DOMAIN_PERSISTED_TYPE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { RecordSchema } from "@haibun/core/lib/domains/json-text.js";
 import { DOMAIN_RECORD_ID, DOMAIN_STRING } from "@haibun/core/lib/domains/domains.js";
 import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TStepList } from "../machines/registry.js";
@@ -208,6 +209,26 @@ function undeclaredStep(link: TCallLink & { method: string }, rel: string): TRec
 		...(link.waypointFills === undefined ? {} : { waypointFills: link.waypointFills }),
 		...(link.primary === undefined ? {} : { primary: link.primary }),
 	};
+}
+
+/** Returns the values that the form of `link` starts with where a record that states `level` as its level offers it, by parameter, as JSON. A step that takes the data of a record that exists writes the record at the level the
+ *  data states, so its form states the level the record has, which a person may change. The form of a call that proposes such a step states it among that step's arguments. */
+export function startsAtLevel(list: TStepList, { method, params = {}, fields }: Pick<TRecordStep, "method" | "params" | "fields">, level: unknown): Record<string, string> {
+	const startOf = (name: string, given: Readonly<Record<string, unknown>>): Record<string, unknown> => {
+		const { recordData = {}, recordIds = {}, stepArgs = {} } = stepNamed(list, name) ?? {};
+		const held = new Set(Object.values(recordIds));
+		const data = Object.entries(recordData).flatMap(([param, type]) =>
+			held.has(type) && !(param in given) ? [[param, { [LinkRelations.ACCESS_LEVEL.rel]: level }] as const] : [],
+		);
+		const args = Object.entries(stepArgs).flatMap(([param, step]) => {
+			const named = given[step];
+			const start = typeof named === "string" ? startOf(named, RecordSchema.catch({}).parse(given[param])) : {};
+			return Object.keys(start).length === 0 ? [] : [[param, start] as const];
+		});
+		return Object.fromEntries([...data, ...args]);
+	};
+	if (!AccessLevelSchema.safeParse(level).success || (fields !== undefined && !fields.includes(LinkRelations.ACCESS_LEVEL.rel))) return {};
+	return Object.fromEntries(Object.entries(startOf(method, params)).map(([param, start]) => [param, JSON.stringify(start)]));
 }
 
 /** The relations of a record's links that the page follows to show or copy the record, so it doesn't offer them as steps. */

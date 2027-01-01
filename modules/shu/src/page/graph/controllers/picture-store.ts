@@ -9,7 +9,6 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { fieldRefusal, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { carriedRefusal, refusalError } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { pageAuthorityPort } from "../../root.js";
 
 /** The most Files read at one time. */
 export const PICTURES_READ_AT_ONCE = 4;
@@ -34,9 +33,6 @@ export type TPicturePorts = {
 	changed: () => void;
 };
 export type TPictureStatus = { status: "reading" } | { status: "held"; bitmap: ImageBitmap } | ({ status: "refused"; error: string } & Partial<TCausedRefusal>);
-
-/** Calls `listener` each time the reader's authority changes. Returns the call that stops it. */
-export const onReaderAuthorityChanged = (listener: () => void): (() => void) => pageAuthorityPort().changed(listener);
 
 type TEntry = { readonly source: TPictureSource; state: TPictureStatus };
 
