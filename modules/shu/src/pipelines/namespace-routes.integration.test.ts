@@ -7,7 +7,6 @@ import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { CAVEAT_CONTEXT } from "@haibun/core/lib/domains/caveats.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { HAIBUN_NS_PATH, haibunNsForHost } from "@haibun/core/lib/domains/resource-identity.js";
 import { RDF, RDFS, SH } from "@haibun/core/lib/domains/vocabularies.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -18,7 +17,7 @@ import StorageFS from "@haibun/storage-fs/storage-fs-stepper.js";
 import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/test/serving-instance.js";
 import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
-import { CAVEAT_CONTEXT_ROUTE, NO_TERM_SAID } from "./namespace-routes.js";
+import { CAVEAT_CONTEXT_ROUTE, NO_TERM } from "./namespace-routes.js";
 
 describe("the haibun namespace of a served instance", () => {
 	let served: TServingInstance;
@@ -65,7 +64,7 @@ describe("the haibun namespace of a served instance", () => {
 
 	it("refuses a name that isn't a term, and a format it doesn't serve", async () => {
 		const absent = await read("Elephant");
-		expect([absent.status, await absent.json()]).toEqual([404, { error: NO_TERM_SAID, verdict: VERDICT.refuted }]);
+		expect([absent.status, await absent.json()]).toEqual([404, NO_TERM]);
 		expect((await read(SEQ_PATH_LABEL, MEDIA_TYPE.calendar)).status).toBe(406);
 	});
 });

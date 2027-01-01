@@ -5,6 +5,7 @@
  * dispatch is honoured, emit reaches eventStream subscribers, and teardown
  * un-installs.
  */
+import { RELOAD } from "@haibun/core/lib/rpc-wire.js";
 import * as z from "zod";
 import { describe, it, expect, beforeEach } from "vitest";
 import { acts } from "./domains/links.js";
@@ -75,7 +76,7 @@ describe("setupShuTest", () => {
 		const page = setupShuTest({ site: (method, params) => rpcAnswer({ method, params }, 200) });
 		const answered = z.object({ method: z.string(), params: z.object({ n: z.number() }) });
 		expect(await conduit().follow(acts(CONFIGURED, { n: 1 }), "test", answered)).toEqual({ method: CONFIGURED, params: { n: 1 } });
-		page.siteAnswers(() => rpcAnswer({ error: "boom", verdict: VERDICT.refuted }, 422));
+		page.siteAnswers(() => rpcAnswer({ error: "boom", remedy: RELOAD.client, verdict: VERDICT.refuted }, 422));
 		await expect(conduit().follow(acts(CONFIGURED), "test", answered)).rejects.toThrow("boom");
 		page.teardown();
 		expect(globalThis.fetch).toBe(before);

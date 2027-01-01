@@ -1,3 +1,4 @@
+import { PAGE_AGAIN } from "../../domains/refusal.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
@@ -50,7 +51,7 @@ describe("writeReschedule", () => {
 	});
 
 	it("refuses a record whose read is refused, with the read's refusal", async () => {
-		const { scope } = scopeOf({ ok: false, refusal: { error: "not held at this level" } });
+		const { scope } = scopeOf({ ok: false, refusal: { error: "not held at this level", remedy: PAGE_AGAIN } });
 		await expect(writeReschedule(scope, [{ label: "Task", id: "t1", data: SHIFTED }])).rejects.toThrow(unreadRescheduleRefusal("Task", "t1", "not held at this level"));
 	});
 });

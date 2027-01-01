@@ -1,8 +1,9 @@
+import { PAGE_AGAIN } from "../domains/refusal.js";
 import { describe, expect, it } from "vitest";
 import { INITIAL_LOAD, LOAD_EVENT, LOAD_STATUS, type TLoadEvent, type TLoadState } from "../domains/load.js";
 import { loadTransition } from "./load.js";
 
-const REFUSAL = { error: "the site refused the read" };
+const REFUSAL = { error: "the site refused the read", remedy: PAGE_AGAIN };
 const after = (...events: TLoadEvent<string>[]): TLoadState<string> => events.reduce<TLoadState<string>>(loadTransition, INITIAL_LOAD);
 
 describe("the load machine's table", () => {

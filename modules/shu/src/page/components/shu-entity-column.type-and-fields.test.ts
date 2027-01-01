@@ -136,7 +136,7 @@ describe("shu-entity-column type and fields", () => {
 		document.body.appendChild(el);
 		el.openProducts({ _type: "Widget", id: "x1", name: "Example", error: "the nonce does not match (W3C Data Integrity): challenge=abc" });
 		await el.updateComplete;
-		expect(refusalsIn(el)).toEqual([{ error: "the nonce does not match" }]);
+		expect(refusalsIn(el)).toMatchObject([{ error: "the nonce does not match" }]);
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("error")))?.textContent).toContain("challenge=abc");
 	});
 

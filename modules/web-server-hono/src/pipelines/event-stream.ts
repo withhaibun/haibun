@@ -15,12 +15,19 @@ import { streamContext, streamOver, type TStreamChunk } from "@haibun/core/lib/s
 import {
 	ACTUALITY_HEADER,
 	actualityRefusal,
+	actualityUnstated,
 	authorityFailed,
+	callAgain,
+	callFailed,
+	CORRECT_REQUEST,
+	responseTooLarge,
+	rpcRefusalSaid,
 	REFUSED_CALL_STATUS,
 	REFUSED_INVOCATION,
 	SSE_ROUTE,
 	RpcRefusalSchema,
 	RpcEnvelopeSchema,
+	type TRpcRefusal,
 } from "@haibun/core/lib/rpc-wire.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import type { THaibunEvent, TLogEvent } from "@haibun/core/lib/domains/protocol.js";
@@ -31,6 +38,8 @@ import { pathParam } from "../domains/web-server.js";
 import type { IWebServer, TAuthorizedRequest, TCapabilityVerifier } from "../ports.js";
 import { audienceScopeOf, type IStepTransport, type ITransport, type TCallScope, type TMessageHandler } from "../domains/transport.js";
 import type { Context } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { RECORD_ROUTE } from "@haibun/core/lib/domains/resource-identity.js";
 import { ROUTE } from "../domains/web-server.js";
 import type { TRoutePurpose } from "../ports.js";
@@ -50,6 +59,9 @@ const resultRefusal = (result: unknown) => RpcRefusalSchema.safeParse(result).da
 
 /** Payload Too Large: a result too long to serialize. */
 const TOO_LARGE = 413;
+const SERVICE_UNAVAILABLE = 503;
+/** The refusal of a call that arrived while the instance serves none: before its steps are registered, or as it closes. */
+const unserved = (method: string): TRpcRefusal => callFailed(method, "this instance isn't serving calls, since it's starting or closing", callAgain(method));
 
 /** What an event stream reads: the server that mounts its routes, the events hub that logs it, actuality's runtime, the
  *  verifier of each request's authority, and how many writes may be in flight to one follower before it ends. */
@@ -77,7 +89,7 @@ export class SSETransport implements ITransport, IStepTransport {
 			const { held, audience } = authority;
 			// A follower states the actuality it follows, and the stream ends once this instance holds another.
 			const following = c.req.header(ACTUALITY_HEADER);
-			if (!following) return c.json({ error: `The event stream request has no ${ACTUALITY_HEADER} header naming the actuality to follow.` }, 400);
+			if (!following) return c.json(actualityUnstated, 400);
 			const notFollowing = actualityRefusal(following, runtime.actualityId);
 			if (notFollowing) return c.json(notFollowing, 400);
 			eventLogger.debug("SSE Client connected");
@@ -147,16 +159,13 @@ export class SSETransport implements ITransport, IStepTransport {
 			data = JSON.parse(body);
 			envelope = RpcRouteSchema.parse(data);
 		} catch (e) {
-			const error = `${method}: the request's body isn't a JSON-RPC call: ${errorDetail(e)}. Send the envelope rpcEnvelope builds.`;
-			eventLogger.error(error);
-			return c.json({ ok: false, error }, 400);
+			return this.refuse(c, callFailed(method, `the request's body isn't a JSON-RPC call: ${errorDetail(e)}`, CORRECT_REQUEST), 400);
 		}
 		// The path names the method a proof covers and a guard holds, and the body names the method dispatched, so a call whose two differ
 		// is refused: otherwise a call proved and guarded under one method would run another.
 		if (envelope.method !== method) {
-			const error = `${method}: the request's body calls ${envelope.method}, but the request's path names ${method}. Call the same method in both.`;
-			eventLogger.error(error);
-			return c.json({ ok: false, error }, 400);
+			const mismatch = `the request's body calls ${envelope.method}, but the request's path names ${method}`;
+			return this.refuse(c, callFailed(method, mismatch, instructed("call the same method in the request's path and in its body")), 400);
 		}
 		const request: TAuthorizedRequest = { headers: c.req.header(), method: c.req.method, url: c.req.url, body };
 		const audience = scope === undefined ? undefined : scope.audience(c.req.param());
@@ -173,7 +182,7 @@ export class SSETransport implements ITransport, IStepTransport {
 			return stream(c, async (s) => {
 				const stopped = new AbortController();
 				s.onAbort(() => stopped.abort());
-				const writeChunk = async (chunk: TStreamChunk | Record<string, unknown>) => {
+				const writeChunk = async (chunk: TStreamChunk | TRpcRefusal) => {
 					await s.write(new TextEncoder().encode(`${JSON.stringify(chunk)}\n`));
 				};
 				// Hono's stream keeps the order of the NDJSON writes; an action's synchronous emit doesn't carry the stream's
@@ -181,7 +190,7 @@ export class SSETransport implements ITransport, IStepTransport {
 				const emit = (chunk: TStreamChunk) => void writeChunk(chunk);
 				await streamContext.run(streamOver(emit, stopped), async () => {
 					const result = await this.handleMessage(data, request, audience);
-					if (result === undefined) return await writeChunk({ error: `RPC method ${method} doesn't have a handler` });
+					if (result === undefined) return await writeChunk(unserved(method));
 					// A dispatch that succeeded sent its content through the stream already, so its products aren't sent again. A
 					// refusal ends the stream as its last record, whole, so its reader holds its cause and its remedy; the lifecycle events carry the
 					// canonical record on the seqPath.
@@ -195,7 +204,7 @@ export class SSETransport implements ITransport, IStepTransport {
 		// announcement.
 		if (!this.servesARead(method, envelope.asks)) eventLogger.debug(`RPC: ${JSON.stringify(truncateForLog(data, 0))}`);
 		const result = await this.handleMessage(data, request, audience);
-		if (result === undefined) return c.json({ ok: false, error: `RPC method ${method} doesn't have a handler` }, 404);
+		if (result === undefined) return this.refuse(c, unserved(method), SERVICE_UNAVAILABLE);
 		// A request whose presented authority failed is refused as forbidden, which differs from a call refused for lack of
 		// a capability it didn't present.
 		const refused = resultRefusal(result);
@@ -205,9 +214,7 @@ export class SSETransport implements ITransport, IStepTransport {
 		} catch (serializeErr) {
 			// V8 raises RangeError where JSON.stringify would build a string longer than about 512MB. A structured error
 			// takes the place of an unhandled throw, which would stall the client's fetch.
-			const reason = errorDetail(serializeErr);
-			eventLogger.error(`RPC ${method} response too large to serialize: ${reason}`);
-			return c.json({ ok: false, error: `${method}: response too large to serialize (${reason}). Narrow the query or return a summary.` }, TOO_LARGE);
+			return this.refuse(c, responseTooLarge(method, errorDetail(serializeErr)), TOO_LARGE);
 		}
 	}
 
@@ -258,6 +265,12 @@ export class SSETransport implements ITransport, IStepTransport {
 	/** Clears the handlers as the server closes. */
 	detach(): void {
 		this.messageHandlers = [];
+	}
+
+	/** Responds with a refusal the transport makes itself, which no dispatch logged. */
+	private refuse(c: Context, refusal: TRpcRefusal, status: ContentfulStatusCode): Response {
+		this.parts.eventLogger.error(rpcRefusalSaid(refusal));
+		return c.json(refusal, status);
 	}
 
 	private async handleMessage(data: unknown, request: TAuthorizedRequest, audience: string | undefined): Promise<unknown> {

@@ -3,6 +3,7 @@
  * Every view draws a read through `loadTpl`, or its refusal alone through `loadRefusalTpl`, so each view states the same of a wait, of a refusal,
  * and of a read again that was refused: a reader is told that what the view still shows is what an earlier read returned, and why.
  */
+import { PAGE_AGAIN } from "../domains/refusal.js";
 import { html, LitElement, render, type TemplateResult } from "lit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -43,7 +44,7 @@ describe("what a view draws of a read", () => {
 		reading.resolve({ ok: true, value: RETURNED });
 		await read;
 		expect(drawn()).toEqual([RETURNED, ""]);
-		outcome = Promise.resolve({ ok: false, refusal: { error: REFUSED } });
+		outcome = Promise.resolve({ ok: false, refusal: { error: REFUSED, remedy: PAGE_AGAIN } });
 		await load.run();
 		expect(drawn()).toEqual([REFUSED, REFUSED]);
 	});
@@ -51,7 +52,7 @@ describe("what a view draws of a read", () => {
 	it("states a refused read again above what an earlier read returned, until a read again completes", async () => {
 		outcome = Promise.resolve({ ok: true, value: RETURNED });
 		await load.run();
-		outcome = Promise.resolve({ ok: false, refusal: { error: REFUSED } });
+		outcome = Promise.resolve({ ok: false, refusal: { error: REFUSED, remedy: PAGE_AGAIN } });
 		await load.refresh();
 		expect(drawn()).toEqual([`${READ_EARLIER} ${REFUSED}${RETURNED}`, `${READ_EARLIER} ${REFUSED}`]);
 		outcome = Promise.resolve({ ok: true, value: RETURNED });

@@ -284,7 +284,7 @@ describe("a page's session of a draft", () => {
 		const paired = new Page(instance, text, ADA, kept, { ...calls, record }, () => Promise.resolve(writer));
 		await paired.session.open();
 		expect(paired.text).toBe("Text");
-		expect(paired.view).toMatchObject({ status: DRAFT_STATUS.stopped, refusal: { error: otherWriterRefusal(ADA, BEN) } });
+		expect(paired.view).toMatchObject({ status: DRAFT_STATUS.stopped, refusal: otherWriterRefusal(ADA, BEN) });
 		expect(await reopened(instance, text, kept), "her next session of the text").toBe("hers Text");
 	});
 
@@ -463,7 +463,7 @@ describe("a page's session of a draft", () => {
 		}
 		await ada.session.again();
 		await ada.send("more ", "A ");
-		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.refused, unsent: true, refusal: { error: MOST_CHANGES } });
+		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.refused, unsent: true, refusal: MOST_CHANGES });
 		expect(await ada.session.save()).toBe(true);
 		expect(await instance.textOf(text)).toContain("A more ");
 		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.following, unsent: false });

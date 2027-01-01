@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { mounted } from "../../test/setup.js";
 import { describe, expect, it } from "vitest";
 import "./shu-live-region.js";
@@ -44,7 +45,7 @@ describe("the page's live regions (review A5)", () => {
 
 	it("speak a refusal at once as the page shows it", async () => {
 		const { assertive } = await regions();
-		await mounted(document.createElement(SHU_TAG.REFUSAL) as ShuRefusal, { refusal: { error: "the site refused the read" } });
+		await mounted(document.createElement(SHU_TAG.REFUSAL) as ShuRefusal, { refusal: { error: "the site refused the read", remedy: instructed("sign in") } });
 		await assertive.updateComplete;
 		expect(assertive.state.text).toBe("the site refused the read");
 	});

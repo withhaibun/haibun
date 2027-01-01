@@ -5,9 +5,9 @@
  * before a view reads actuality, since a site sends the events after a page connects, and follows the running turns. A
  * reader whose address doesn't name a view is shown the views actuality showed.
  */
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { isServerUnreachable, RELOAD } from "@haibun/core/lib/rpc-wire.js";
+import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import type { TPageAuthority } from "../authority/pipelines/page-authority.js";
+import { refusalWithoutPanes } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { PAGE_OPENING } from "../domains/page-opening.js";
 
@@ -35,6 +35,12 @@ export type TOpenPageScope = {
 	pageBuild: () => string;
 };
 
+/** The refusal of a page that didn't start, for the reason `err` states. */
+function notStarted(err: unknown): TPageRefusal {
+	const { error, remedy } = refusalWithoutPanes(err);
+	return { error: `This page didn't start. ${error}`, remedy };
+}
+
 /** Opens the page. A page that carries a record of actuality and doesn't carry the site's registry reads without it. */
 export async function openPage(scope: TOpenPageScope): Promise<TPageOpening> {
 	try {
@@ -45,8 +51,7 @@ export async function openPage(scope: TOpenPageScope): Promise<TPageOpening> {
 		}
 		await scope.readSteps();
 	} catch (err) {
-		if (!scope.carried || !isServerUnreachable(err))
-			return { status: PAGE_OPENING.failed, refusal: { error: `This page didn't start. ${errorDetail(err)}`, remedy: RELOAD.client }, build: scope.pageBuild() };
+		if (!scope.carried || !isServerUnreachable(err)) return { status: PAGE_OPENING.failed, refusal: notStarted(err), build: scope.pageBuild() };
 	}
 	if (!scope.carried) {
 		scope.connect();

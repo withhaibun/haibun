@@ -130,7 +130,7 @@ describe("a view's session of a text", () => {
 		await time.idle();
 		const written = () => Promise.all([TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL].map((label) => instance.records(label)));
 		expect(await written()).toEqual([[], []]);
-		const stopped = { status: DRAFT_STATUS.stopped, held: false, unsent: true, refusal: { error: otherWriterRefusal(ADA, BEN) } };
+		const stopped = { status: DRAFT_STATUS.stopped, held: false, unsent: true, refusal: otherWriterRefusal(ADA, BEN) };
 		expect(session.view.get()).toMatchObject(stopped);
 		expect(await session.save(), "a save is a write too").toBe(false);
 		expect(session.view.get()).toMatchObject(stopped);

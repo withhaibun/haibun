@@ -139,7 +139,7 @@ export class ActionsBarSteps {
 			const validation = StepValidationSchema.parse(outcome.value);
 			if (validation.valid) return this.pick(validation.method, { values: validation.values, entailment: validation.entailment });
 			const { error, remedy } = validation;
-			this.#statement.refuseInput(VALIDATE_STEP_METHOD, STATEMENT_CONCERN, { error, ...(remedy === undefined ? {} : { remedy }) });
+			this.#statement.refuseInput(VALIDATE_STEP_METHOD, STATEMENT_CONCERN, { error, remedy });
 		});
 		new StepsChangedController(host, () => this.load());
 	}

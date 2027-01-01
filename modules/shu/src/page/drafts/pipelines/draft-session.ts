@@ -6,13 +6,14 @@
  * The session makes one call after another, so a read never applies to a state that another call is changing. What the person types
  * meanwhile goes into the document at once, and into the next update.
  */
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import * as Y from "yjs";
 import { base64url } from "@haibun/core/lib/domains/base64.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { TEXT_DRAFT_UPDATE_CHANGES, TEXT_DRAFT_UPDATE_OCTETS } from "@haibun/core/lib/domains/text-draft.js";
 import { draftChangeIn, draftClientOf } from "@haibun/core/lib/domains/draft-change.js";
 import { Cell, type ICell } from "@haibun/core/lib/machines/cell.js";
-import type { TPageRefusal } from "../../domains/refusal.js";
+import { PAGE_AGAIN, type TPageRefusal } from "../../domains/refusal.js";
 import type { TClock } from "../../ports.js";
 import {
 	carryInto,
@@ -63,15 +64,23 @@ export type TDraftSessionPorts = {
 const OPENING: TDraftView = { status: DRAFT_STATUS.opening, held: false, writers: [], unsent: false, unsaved: false, unreadable: [], othersWait: false, incomplete: false };
 
 /** The refusal of a draft that holds the most changes a page adds to. The words stay on the device until a person saves the text. */
-export const MOST_CHANGES = `this draft holds ${SENT_CHANGES} changes, the most before its text is saved. Save the text, and the words you typed are sent`;
+export const MOST_CHANGES: TPageRefusal = {
+	error: `this draft holds ${SENT_CHANGES} changes, the most before its text is saved`,
+	remedy: instructed("save the text, and the words you typed are sent"),
+};
 /** The refusal of a change that holds more octets than an update may. */
-export const MOST_OCTETS = `this change of the draft holds more than ${TEXT_DRAFT_UPDATE_OCTETS} bytes, the most an update may. Copy the text, and write it in parts`;
+export const MOST_OCTETS: TPageRefusal = {
+	error: `this change of the draft holds more than ${TEXT_DRAFT_UPDATE_OCTETS} bytes, the most an update may`,
+	remedy: instructed("copy the text, and write it in parts"),
+};
 /** The refusal of a text whose draft changed with each call the page made. */
-export const CHANGED_EACH_TIME = `the text changed each of the ${MOST_CALLS} times this page wrote to it. Try again`;
+export const CHANGED_EACH_TIME: TPageRefusal = { error: `the text changed each of the ${MOST_CALLS} times this page wrote to it`, remedy: instructed("save the text again") };
 
 /** The refusal of a write of a session that `typed` typed in, on a page that writes as `now`. */
-export const otherWriterRefusal = (typed: string, now: string): string =>
-	`this text was opened by ${typed} and the page now writes as ${now}, so what was typed isn't sent. This device keeps it for ${typed}, who can pair this browser again and open the text`;
+export const otherWriterRefusal = (typed: string, now: string): TPageRefusal => ({
+	error: `this text was opened by ${typed} and the page now writes as ${now}, so what was typed isn't sent. This device keeps it for ${typed}`,
+	remedy: instructed(`pair this browser with ${typed} again, and open the text`),
+});
 
 /** What the page read of the draft, with the state it computed of it, and that state's octets. */
 type TFollowed = { readonly read: TDraftRead; readonly state: TSharedState; readonly octets: Uint8Array };
@@ -204,7 +213,7 @@ export class DraftSession {
 	async #compareWriters(): Promise<TPageRefusal | undefined> {
 		const [typed, now] = await Promise.all([this.ports.kept.writer, this.ports.writer()]);
 		const was = this.#stopped;
-		this.#stopped = typed === now ? undefined : { error: otherWriterRefusal(typed, now) };
+		this.#stopped = typed === now ? undefined : otherWriterRefusal(typed, now);
 		if (was?.error !== this.#stopped?.error) this.#show({ status: DRAFT_STATUS.following, refusal: undefined });
 		return this.#stopped;
 	}
@@ -254,7 +263,7 @@ export class DraftSession {
 	#follow(read: TDraftRead): TReached<void> {
 		const added = this.#added(read);
 		const state = added === undefined ? sharedState(read.texts, [...this.#updates.values()]) : added;
-		if ("refused" in state) return refusedHere(state.refused);
+		if ("refused" in state) return refusedHere({ error: state.refused, remedy: PAGE_AGAIN });
 		const [octets, before] = [Y.encodeStateAsUpdate(state.shown), this.#shared];
 		this.#followed = { read, state, octets };
 		if (before === undefined || holdsChangesOf(octets, before)) this.#apply(octets);
@@ -452,8 +461,8 @@ function changesIn({ id, change }: TTypedWords): number {
 	return stated.changes;
 }
 
-/** The refusal of a call the page doesn't make, for the reason `error` states. */
-const refusedHere = (error: string): TNotTaken => ({ ok: false, reached: true, refusal: { error } });
+/** The refusal of a call the page doesn't make, for the reason `refusal` states. */
+const refusedHere = (refusal: TPageRefusal): TNotTaken => ({ ok: false, reached: true, refusal });
 
 /** Whether two reads found the same texts and the same drafts of them, so a call that the first read made wasn't refused for a change between them. */
 const sameText = (one: TDraftRead, other: TDraftRead | undefined): boolean =>

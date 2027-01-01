@@ -3,6 +3,7 @@
  * an assertion set, and the set written through the create call the assertion's read states; each part the read doesn't state is
  * refused with the remedy that opens the assertion.
  */
+import { PAGE_AGAIN } from "../domains/refusal.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it, vi } from "vitest";
 import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
@@ -57,7 +58,7 @@ describe("a hypothesis of an assertion's other outcome", () => {
 	});
 
 	it("returns the refusal of the assertion's read and of the set's write", async () => {
-		const unread = { error: "the caller doesn't read the assertion" };
+		const unread = { error: "the caller doesn't read the assertion", remedy: PAGE_AGAIN };
 		const reading = scopeOf({ read: vi.fn(async () => ({ ok: false as const, refusal: unread })) });
 		expect(await assumeOtherwise(reading, CORRECTION)).toEqual({ ok: false, refusal: unread });
 		expect(reading.write).not.toHaveBeenCalled();

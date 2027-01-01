@@ -21,11 +21,11 @@ import {
 	type TPaneContext,
 } from "./pane-kinds.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import type { TPageRefusal } from "../domains/refusal.js";
+import { PAGE_AGAIN, type TPageRefusal } from "../domains/refusal.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /** The refusal a test context states of an entry, by why it opens no pane. */
-const refusedFor = (error: string): TPageRefusal => ({ error });
+const refusedFor = (error: string): TPageRefusal => ({ error, remedy: PAGE_AGAIN });
 /** A context whose catalog doesn't declare a record component, and whose page has the module's own components, each titled by its tag. */
 const CONTEXT: TPaneContext = { recordComponent: () => undefined, componentTitle: (tag) => (Object.values<string>(SHU_TAG).includes(tag) ? tag : undefined), refused: refusedFor };
 

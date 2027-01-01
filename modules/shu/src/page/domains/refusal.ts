@@ -28,6 +28,12 @@ export const FORGET_CACHED = "forget-cached";
 /** A read that failed states the read it re-calls, so its reader presses a control that names what it performs. */
 export const READ_AGAIN_DO = "read-again";
 
+/** The remedy of a failure that states none of its own, as an error of the page's code does: the page starts again, and reads again what it shows. A view that
+ *  failed to read what it shows offers that read in its place (`refusedRead`). */
+export const READ_PAGE = "read-page";
+/** The remedy `READ_PAGE`, as a refusal holds it. */
+export const PAGE_AGAIN = { do: READ_PAGE } as const;
+
 /** The failed call a read again names: the step's method and the parameters the read called it with. */
 export const FailedReadCallSchema = z.object({ method: StepMethodSchema, params: z.record(z.string(), z.unknown()) });
 export type TReadAgainCall = z.infer<typeof FailedReadCallSchema>;
@@ -49,6 +55,7 @@ export const PageRemedySchema = z.union([
 	ReadAgainSchema,
 	z.object({ do: z.literal(OPEN_ADDRESS), addresses: z.array(RemedyAddressSchema).min(1) }),
 	z.object({ do: z.literal(FORGET_CACHED) }),
+	z.object({ do: z.literal(READ_PAGE) }),
 ]);
 export type TPageRemedy = z.infer<typeof PageRemedySchema>;
 
@@ -59,12 +66,12 @@ const VERDICT_WHERE_STATED = { verdict: true } as const;
 const UNRUN = { unrun: z.array(ActionSchema).optional() };
 export const PageRefusalSchema = z.union([
 	StructuredRefusalSchema.partial(VERDICT_WHERE_STATED).extend(UNRUN),
-	FailedCallSchema.partial(VERDICT_WHERE_STATED).extend({ remedy: PageRemedySchema.optional(), ...UNRUN }),
+	FailedCallSchema.partial(VERDICT_WHERE_STATED).extend({ remedy: PageRemedySchema, ...UNRUN }),
 ]);
 export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
 
 /** The remedies a page performs without a site: it opens an address or a reference of its own, or a declaration's source, names a field, or names a time. */
-const NEEDS_NO_SITE: ReadonlySet<TPageRemedy["do"]> = new Set([OPEN_ADDRESS, OPEN_DECLARATION, REMEDY.edit, REMEDY.wait, OPEN_REF]);
+const NEEDS_NO_SITE: ReadonlySet<TPageRemedy["do"]> = new Set([OPEN_ADDRESS, OPEN_DECLARATION, REMEDY.edit, REMEDY.wait, REMEDY.instruct, OPEN_REF]);
 
 /** Whether `remedy` calls a site, or signs in at it or loads from it, which a page that carries a record of actuality has none of. The page's own read, which
  *  names no call, reads what the page holds. */
@@ -92,17 +99,20 @@ export const doPageAgain = (does: string, again: () => void): TReadAgainRemedy =
 // it fails with rather than every view wiring its control to its own read.
 /** Notes that `again` performs the read-again remedy of `refusal`, where it has one. Returns `refusal`, so a read notes its refusal as it builds one. */
 export function noteReadAgain<R extends TPageRefusal>(refusal: R, again: () => void): R {
-	if (refusal.remedy?.do === READ_AGAIN_DO) performedBy(refusal.remedy, again);
+	if (refusal.remedy.do === READ_AGAIN_DO) performedBy(refusal.remedy, again);
 	return refusal;
 }
 
 /** What the read again of a failed read reads, where the failure names no call and no read of its own. */
 export const WHAT_A_VIEW_SHOWS = "what this view shows";
 
-/** Returns the refusal of a view's read with a remedy: the one it states, or the read again where it states none, as a read that threw does. `again`
+/** Whether `refusal` states no remedy of its own: its remedy starts the page again, or calls the step that failed again. */
+export const isUnexplained = ({ remedy }: TPageRefusal): boolean => remedy.do === READ_PAGE || remedy.do === REMEDY.again;
+
+/** Returns the refusal of a view's read with the remedy it states, or with the read again where the failure states none of its own or another call of its step. `again`
  *  makes the read, so a failed write, which its control would repeat under the name of a read, isn't passed here. */
 export const refusedRead = (refusal: TPageRefusal, again: () => void): TPageRefusal =>
-	refusal.remedy === undefined ? { ...refusal, remedy: readPageAgain(WHAT_A_VIEW_SHOWS, again) } : noteReadAgain(refusal, again);
+	isUnexplained(refusal) ? { ...refusal, remedy: readPageAgain(WHAT_A_VIEW_SHOWS, again) } : noteReadAgain(refusal, again);
 
 /** Returns the refusal of the first of `reads` that was refused, whose remedy `again` performs, or undefined where none was, for a view that shows what
  *  several reads returned and the refusal of one of them beside it. */

@@ -5,6 +5,7 @@
  * loopback addresses, the origins a server is reached at and the hosts it serves, and the headers of a request that
  * presents authority.
  */
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { namedByItself } from "@haibun/core/lib/domains/record-identity.js";
 import * as z from "zod";
 import type { Context } from "hono";
@@ -167,6 +168,7 @@ export const WEB_SERVER_CAPABILITIES = { stop: "WebServer:stop" } as const;
  */
 export const notARead = (method: string): TRpcRefusal => ({
 	error: `${method} was called as a read, but its step isn't declared as one. A step is a read only when its contract declares no writes and no action type other than ReadAction.`,
+	remedy: instructed(`call ${method} as an action`),
 	verdict: VERDICT.unknown,
 });
 

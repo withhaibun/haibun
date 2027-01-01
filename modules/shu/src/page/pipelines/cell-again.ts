@@ -11,6 +11,7 @@ import { TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import type { TNote } from "@haibun/core/lib/domains/resources.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { PROVE_KEY } from "@haibun/core/lib/rpc-wire.js";
 import type { StepValidationSchema } from "@haibun/core/lib/step-discovery.js";
 import type { TStatedStatement } from "@haibun/core/lib/steps/domains/statement-value.js";
 import { actsInReplyTo, type TLink } from "../domains/links.js";
@@ -39,7 +40,7 @@ async function stepOf(scope: TCellAgainScope, statement: TStatedStatement): Prom
 	const resolved = await scope.resolve(statement.line);
 	if (!resolved.ok) return resolved;
 	const validation = resolved.value;
-	if (!validation.valid) return { ok: false, refusal: { error: validation.error, ...(validation.remedy === undefined ? {} : { remedy: validation.remedy }) } };
+	if (!validation.valid) return { ok: false, refusal: { error: validation.error, remedy: validation.remedy } };
 	return { ok: true, value: { method: validation.method, values: validation.values } };
 }
 
@@ -57,7 +58,7 @@ export async function dispatchCellAgain(scope: TCellAgainScope, { cell, statemen
 		const proved = await scope.prove(assumingLink(assuming, step.value.method, step.value.values));
 		return proved.ok ? { ok: true, value: { assuming } } : proved;
 	}
-	if (edit === undefined) return { ok: false, refusal: { error: withoutEditRefusal(cell) } };
+	if (edit === undefined) return { ok: false, refusal: { error: withoutEditRefusal(cell), remedy: PROVE_KEY } };
 	const step = await stepOf(scope, statement);
 	if (!step.ok) return step;
 	const ran = await scope.dispatch(actsInReplyTo(step.value.method, step.value.values, cell.id));

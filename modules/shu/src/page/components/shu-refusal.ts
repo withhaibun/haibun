@@ -13,8 +13,8 @@ import { html, css, nothing, type PropertyValues, type TemplateResult } from "li
 import { property } from "lit/decorators.js";
 import { PHRASE } from "../../domains/guide.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
-import { FORGET_CACHED, needsSite, OPEN_ADDRESS, READ_AGAIN_DO, readAgainOf, type TPageRefusal, type TPageRemedy, type TReadAgainRemedy } from "../domains/refusal.js";
-import { APPROVE_CALL_LABEL, OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { FORGET_CACHED, needsSite, OPEN_ADDRESS, READ_AGAIN_DO, READ_PAGE, readAgainOf, type TPageRefusal, type TPageRemedy, type TReadAgainRemedy } from "../domains/refusal.js";
+import { ACTION_BEGIN, APPROVE_CALL_LABEL, OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { chooseRemedyCall } from "../controllers/step-choice.js";
 import { isOffline } from "../controllers/hydration-controller.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -30,6 +30,7 @@ import { linkTpl } from "./ref-navigation.js";
 import { reloadTpl } from "./reload-control.js";
 import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { OPEN_REF } from "@haibun/core/lib/domains/references.js";
 import { whyTpl } from "./why.js";
 import { disclosure, shuBaseStyles } from "./styles.js";
 import { pageMay } from "../controllers/authority-controller.js";
@@ -56,6 +57,8 @@ const againSaid = (reads: TReadAgainRemedy["reads"]): string =>
 	"ref" in reads ? callAgainSaid(reads.ref.target.method) : "said" in reads ? readAgainSaid(reads.said) : reads.does;
 /** The refusal of a remedy that does the page's own read or work again, whose control reads `label`, without the function that does it, since no link opens it. */
 export const unnotedReadRefusal = (label: string): string => `<shu-refusal> can't offer "${label}": no function that does it was given`;
+/** An instruction as a sentence of its own, which a remedy states from its verb. */
+export const instructionSaid = (instruction: string): string => `${instruction.charAt(0).toUpperCase()}${instruction.slice(1)}.`;
 /** The detail that names the statement which refused a call, the party that decided it, and the remedy it gives. */
 export const refusedByStatement = (statement: string, decidedBy: string, remedy: string): string => `Refused by ${statement}, determined by ${decidedBy}: ${remedy}`;
 
@@ -128,6 +131,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		if (remedy.do === OPEN_ADDRESS) return html`${remedy.addresses.map(({ label, href, concern }) => linkTpl(href, label, { concern, linkClass: "" }))}`;
 		if (remedy.do === "sign-in") return linkTpl(remedy.at, SIGN_IN_LABEL, { concern, linkClass: "" });
 		if (remedy.do === "reload") return reloadTpl(remedy.what);
+		if (remedy.do === READ_PAGE) return reloadTpl();
 		if (remedy.do === FORGET_CACHED) return html`<button type="button" data-concern=${concern.concern} @click=${() => void forgetCached()}>${FORGET_CACHED_LABEL}</button>`;
 		if (remedy.do === READ_AGAIN_DO) return this.readAgainControl(remedy, concern);
 		if (remedy.do === "request") return requestRef(ActionSchema.parse(remedy.action), concern);
@@ -143,6 +147,10 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		// A step form signs a delegate or sign remedy's document and calls its step itself, so a refusal that offers the remedy links its step.
 		if (remedy.do === REMEDY.call || remedy.do === REMEDY.delegate || remedy.do === REMEDY.sign)
 			return refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, callStepSaid(remedy.step), concern);
+		// The handshake is a call of no step, which the page's start makes.
+		if (remedy.do === REMEDY.again)
+			return remedy.step === ACTION_BEGIN ? reloadTpl() : refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, callAgainSaid(remedy.step), concern);
+		if (remedy.do === REMEDY.instruct) return html`<span data-concern=${concern.concern}>${instructionSaid(remedy.instruction)}</span>`;
 		// U-DECISION: an edit remedy names the input field the person corrects, which the form that sent the call holds, so the
 		// refusal states the field rather than a control of its own.
 		if (remedy.do === REMEDY.edit) return html`<span data-concern=${concern.concern}>Correct ${remedy.field}</span>`;
@@ -173,11 +181,14 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	/** The remedy and the statement that refused the call, in words, which a reader opens on demand. A read again and the page's
-	 *  addresses are the page's own remedies, which state themselves on their controls. */
+	 *  addresses are the page's own remedies, which state themselves on their controls, as an instruction does. */
 	// U-DECISION: the detail reads core's `remedySaid`, the text a log states for the same remedy, so the page doesn't hold a
 	// second wording of a remedy.
 	private detailTpl({ remedy, statement }: TPageRefusal): TemplateResult | typeof nothing {
-		const said = remedy === undefined || remedy.do === READ_AGAIN_DO || remedy.do === OPEN_ADDRESS || remedy.do === FORGET_CACHED ? undefined : remedySaid(remedy);
+		const said =
+			remedy.do === READ_AGAIN_DO || remedy.do === OPEN_ADDRESS || remedy.do === FORGET_CACHED || remedy.do === READ_PAGE || remedy.do === REMEDY.instruct
+				? undefined
+				: remedySaid(remedy);
 		if (said === undefined && statement === undefined) return nothing;
 		return html`<div class="detail">${disclosure(
 			"Detail",
@@ -191,7 +202,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	// remedy opens a reference, a declaration or a step, and the refusal shows the statement in its detail alone otherwise.
 	/** The badge of the statement that refused the call, described by the statement's sentence, which opens the derivation of the
 	 *  refused step, or the refusal's remedy where it doesn't name a step. */
-	private statusTpl({ statement, verdict }: TStatementRefusal, { step, remedy }: TPageRefusal): TemplateResult | typeof nothing {
+	private statusTpl({ statement, verdict }: TStatementRefusal, step: string | undefined, remedy: TPageRemedy | undefined): TemplateResult | typeof nothing {
 		const opened = BadgeDerivationSchema.safeParse(remedy);
 		const derivation = step === undefined ? (opened.success ? opened.data : undefined) : stepDerivation(step);
 		if (derivation === undefined) return nothing;
@@ -202,7 +213,9 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		const { refusal } = this;
 		if (refusal === undefined) throw new Error("<shu-refusal> has no refusal to render. Set its refusal property.");
 		// C-DECISION: a saved report has no site to call, so it draws no control for a remedy that needs one. The remedy stays in the refusal's detail, in words.
-		const offered: TPageRefusal = refusal.remedy !== undefined && isOffline() && needsSite(refusal.remedy) ? { ...refusal, remedy: undefined } : refusal;
+		// A failure whose remedy opens the record of its own step is led on from by the control that opens why the step was refused.
+		const opensItsStep = refusal.remedy.do === OPEN_REF && "id" in refusal.remedy.ref.target && refusal.remedy.ref.target.id === refusal.step;
+		const offered = (needsSite(refusal.remedy) && isOffline()) || opensItsStep ? undefined : refusal.remedy;
 		// A call its caller isn't allowed was judged by no check, so its refusal states what the caller lacks and no verdict. An act refused before its step ran states
 		// that it changed nothing, so a person doesn't read its unknown verdict as doubt over whether the act happened.
 		const { unrun } = refusal;
@@ -219,11 +232,11 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		// The mark is part of the line, so a reader hears it and a copy of the cause takes it with the cause.
 		const line = `${mark.glyph} ${cause}`;
 		return html`<div class="refusal" data-state=${verdict ?? nothing}>
-			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement, offered)}
+			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement, refusal.step, offered)}
 			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${line}><span class="symbol" title=${mark.title}>${mark.glyph}</span> ${this.#said.holds(cause)}</span>
-			${offered.remedy === undefined ? nothing : this.remedyControl(offered.remedy)}
+			${offered === undefined ? nothing : this.remedyControl(offered)}
 			${delegator === undefined ? nothing : delegatorTpl(delegator)}
-			${unrun === undefined || isOffline() ? nothing : this.unrunTpl(lacked, offered.remedy)}
+			${unrun === undefined || isOffline() ? nothing : this.unrunTpl(lacked, offered)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
 			${this.detailTpl(refusal)}
 		</div>`;

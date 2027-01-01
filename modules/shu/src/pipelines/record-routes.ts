@@ -4,6 +4,8 @@
  * the same reader and keeps no reading of its own. A record that isn't held and a record its reader may not read have one response, in
  * each format, so a request doesn't show which of them it named.
  */
+import type { TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { SERVED_REL, linkHeader } from "../derivations/link-header.js";
 import { contentCallOf, recordHtml } from "../derivations/record-html.js";
 import { columnEntryOf } from "../page/derivations/pane-kinds.js";
@@ -122,6 +124,9 @@ async function recordResponse(routes: TAddressRoutes, c: Context, request: TReco
 	});
 }
 
+/** The refusal of the content of a record that holds no file its reader is sent, the same whether it holds none or the reader isn't sent it. */
+const NO_CONTENT: TRpcRefusal = { error: NO_CONTENT_SAID, remedy: instructed("open the record at its own address, which states what it holds"), verdict: VERDICT.refuted };
+
 /** Returns the file a record holds, by the call its type links as its content. A browser shows a file it draws without running it, and
  *  saves another, since the file's sender chose its type. */
 async function contentResponse(routes: TAddressRoutes, c: Context, request: TRecordRequest): Promise<Response> {
@@ -131,10 +136,10 @@ async function contentResponse(routes: TAddressRoutes, c: Context, request: TRec
 		const read = await readNamed(routes, request);
 		if (read === undefined || named === undefined) return noRecord(routes, c, request, { mediaType: MEDIA_TYPE.json, as: MEDIA_TYPE.json });
 		const call = contentCallOf(read);
-		if (call === undefined) return refusalResponse(c, 404, { error: NO_CONTENT_SAID, verdict: VERDICT.refuted });
+		if (call === undefined) return refusalResponse(c, 404, NO_CONTENT);
 		if (!isRead(runRegistry(routes.getWorld()).named(call.method).descriptor)) throw new Error(contentNotReadRefusal(named.label, call.method));
 		const sent = await callAsReader(routes, call.method, call.params ?? {}, "id");
-		if (sent === undefined) return refusalResponse(c, 404, { error: NO_CONTENT_SAID, verdict: VERDICT.refuted });
+		if (sent === undefined) return refusalResponse(c, 404, NO_CONTENT);
 		const { name, file } = SentFileSchema.parse(sent);
 		const { encodingFormat, base64 } = fileDataParts(file);
 		const { etag } = routes.bundles.derived(file);

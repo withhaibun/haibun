@@ -7,12 +7,12 @@ import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
-import { calledParts, factSeqPath } from "@haibun/core/lib/seq-path.js";
+import { calledMethod, factSeqPath } from "@haibun/core/lib/seq-path.js";
 import { DENOTES, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { persistedTypeOf } from "../controllers/registry-controller.js";
 import { catalog, nameMediaOf } from "../controllers/catalog-controller.js";
-import { stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
+import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import { featureAddress } from "../derivations/feature-address.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
@@ -112,10 +112,7 @@ export const actionRef = (action: TAction, concern?: TPageConcern): TemplateResu
 export const requestRef = (action: TAction, concern: TPageConcern): TemplateResult => refTpl({ kind: "action", target: { action } }, `Request ${action}`, concern);
 
 /** What a step's record names it called, as a link to that step. */
-export const calledRef = (called: string): TemplateResult => {
-	const { stepperName, actionName } = calledParts(called);
-	return stepRef(stepMethodName(stepperName, actionName), called);
-};
+export const calledRef = (called: string): TemplateResult => stepRef(calledMethod(called), called);
 
 /** The link to what a context pattern names: its individual, or its type. */
 export const patternRef = (pattern: TContextPattern): TemplateResult =>

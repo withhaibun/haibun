@@ -94,7 +94,7 @@ export class RpcCallFailed extends Error {
 }
 
 /** Whether a host refused a call because it restarted after the handshake whose actualityId the call states. */
-const refusedByRestart = (refusal: TRpcRefusal | undefined): boolean => refusal?.remedy?.do === RELOAD.actuality.do && refusal.remedy.what === RELOAD.actuality.what;
+const refusedByRestart = (refusal: TRpcRefusal | undefined): boolean => refusal?.remedy.do === RELOAD.actuality.do && refusal.remedy.what === RELOAD.actuality.what;
 
 /** The event an AbortSignal dispatches as it aborts. */
 const ABORT = "abort";

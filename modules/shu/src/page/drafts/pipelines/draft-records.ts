@@ -4,6 +4,7 @@
  * update is removed through the call its type declares. The page reads them from the instance alone, since the page's own copy may lack an update
  * and holds a long value cut.
  */
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import * as z from "zod";
 import { recordTimeMs } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { bodyDigestOf, formsOfBody, keptBodyFields } from "@haibun/core/lib/records/derivations/bodies.js";
@@ -17,7 +18,7 @@ import { MODIFIER } from "@haibun/core/lib/domains/modifiers.js";
 import { MAX_REACHING_RECORDS, pageBound, recordFieldsOf } from "@haibun/core/lib/quad-types.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { EDGES_FIELD, type TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
+import { isServerUnreachable, PROVE_KEY } from "@haibun/core/lib/rpc-wire.js";
 import { CREATE_PARAM } from "../../domains/claims.js";
 import { PageRefused } from "../../domains/refusal.js";
 import { callsAmongLinksOf } from "../../derivations/card-model.js";
@@ -134,7 +135,8 @@ export class DraftRecords implements TDraftRecordsPort {
 
 	fork(text: string): Promise<TReached<void>> {
 		return reached(async () => {
-			if (this.forks === undefined) throw new PageRefused({ error: `saving an edit of a ${this.text.record.label} changes it in place, so no fork of it is made` });
+			if (this.forks === undefined)
+				throw new PageRefused({ error: `saving an edit of a ${this.text.record.label} changes it in place, so no fork of it is made`, remedy: instructed("save the edit") });
 			await this.forks(text);
 		});
 	}
@@ -142,7 +144,7 @@ export class DraftRecords implements TDraftRecordsPort {
 	remove(id: string): Promise<TReached<void>> {
 		return reached(async () => {
 			const remove = this.calls.offered(TEXT_DRAFT_LABEL, id, RECORD_REL.remove);
-			if (remove === undefined) throw new PageRefused({ error: unofferedRefusal(RECORD_REL.remove, { label: TEXT_DRAFT_LABEL, id }) });
+			if (remove === undefined) throw new PageRefused({ error: unofferedRefusal(RECORD_REL.remove, { label: TEXT_DRAFT_LABEL, id }), remedy: PROVE_KEY });
 			await this.calls.write(remove);
 		});
 	}
@@ -160,7 +162,7 @@ export class DraftRecords implements TDraftRecordsPort {
 	async #readBody(): Promise<TBodyRead> {
 		const { vertex } = await this.calls.record({ label: BODY_LABEL, id: this.text.body });
 		const [fields, text] = [recordFieldsOf(vertex), this.#textIn(vertex)];
-		if (text === undefined) throw new PageRefused({ error: withoutTextRefusal(this.text.body, this.calls.mediaType) });
+		if (text === undefined) throw new PageRefused({ error: withoutTextRefusal(this.text.body, this.calls.mediaType), remedy: PROVE_KEY });
 		this.#body = { fields, text, accessLevel: statedLevel(vertex[LinkRelations.ACCESS_LEVEL.rel]) };
 		return this.#body;
 	}
@@ -196,7 +198,7 @@ export class DraftRecords implements TDraftRecordsPort {
 	/** Returns the fields of every record that `query` names. */
 	async #every(query: Omit<TPageQuery, "bound" | "skipCount"> & { label: string }): Promise<Record<string, unknown>[]> {
 		const rows = await this.calls.rows({ ...query, skipCount: true, bound: pageBound(MAX_PAGE_ROWS) });
-		if (rows.length >= MAX_PAGE_ROWS) throw new PageRefused({ error: tooManyRefusal(query.label, this.text.body) });
+		if (rows.length >= MAX_PAGE_ROWS) throw new PageRefused({ error: tooManyRefusal(query.label, this.text.body), remedy: instructed("save the text, which ends its drafts") });
 		return rows.map(recordFieldsOf);
 	}
 
@@ -233,7 +235,7 @@ export class DraftRecords implements TDraftRecordsPort {
 	async #call(rel: string): Promise<TCallLink> {
 		this.#offered ??= callsAmongLinksOf((await this.calls.record(this.text.record)).vertex);
 		const call = this.#offered[rel];
-		if (call === undefined) throw new PageRefused({ error: unofferedRefusal(rel, this.text.record) });
+		if (call === undefined) throw new PageRefused({ error: unofferedRefusal(rel, this.text.record), remedy: PROVE_KEY });
 		return call;
 	}
 }

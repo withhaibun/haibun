@@ -62,7 +62,7 @@ export const StepValidationSchema = z.discriminatedUnion("valid", [
 		readings: z.record(z.string(), z.string()),
 		entailment: EntailmentSchema.optional(),
 	}),
-	z.object({ valid: z.literal(false), error: z.string(), completions: z.array(z.string()), remedy: RemedySchema.optional() }),
+	z.object({ valid: z.literal(false), error: z.string(), completions: z.array(z.string()), remedy: RemedySchema }),
 ]);
 
 /** The product domains of the reads of actuality's declarations. Each holds a list, which the list combinators read. */

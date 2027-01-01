@@ -160,7 +160,7 @@ describe("the key a page controls", () => {
 		vi.stubGlobal("crypto", {});
 		try {
 			const { browserKeyStore } = await import("../adapters/key-store.js");
-			await expect(browserKeyStore().keyPair()).rejects.toThrow(insecureContextRefusal("location" in globalThis ? globalThis.location.origin : undefined));
+			await expect(browserKeyStore().keyPair()).rejects.toThrow(insecureContextRefusal("location" in globalThis ? globalThis.location.origin : undefined).error);
 		} finally {
 			vi.unstubAllGlobals();
 			Object.defineProperty(globalThis, "CryptoKey", declared);
@@ -171,7 +171,7 @@ describe("the key a page controls", () => {
 		const held = globalThis.crypto;
 		Object.defineProperty(globalThis, "crypto", { value: {}, configurable: true });
 		try {
-			await expect(opened([])).rejects.toThrow(insecureContextRefusal("location" in globalThis ? globalThis.location.origin : undefined));
+			await expect(opened([])).rejects.toThrow(insecureContextRefusal("location" in globalThis ? globalThis.location.origin : undefined).error);
 		} finally {
 			Object.defineProperty(globalThis, "crypto", { value: held, configurable: true });
 		}

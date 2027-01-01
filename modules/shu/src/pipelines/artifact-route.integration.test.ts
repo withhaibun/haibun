@@ -24,7 +24,7 @@ import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/
 import GraphSourceStepper from "../graph-source-stepper.js";
 import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
-import { READ_FAILED_SAID } from "./address-reads.js";
+import { READ_FAILED_SAID, READ_LOG } from "./address-reads.js";
 import { pastTheEndRefusal } from "./artifact-route.js";
 import { CACHED } from "./served-asset.js";
 
@@ -145,6 +145,6 @@ describe("an artifact at its address", () => {
 
 	it("doesn't serve a file outside the artifact directory that a record names", async () => {
 		const response = await readAs(READER, OUTSIDE);
-		expect([response.status, await response.json()]).toEqual([500, { error: READ_FAILED_SAID, verdict: VERDICT.unknown }]);
+		expect([response.status, await response.json()]).toEqual([500, { error: READ_FAILED_SAID, remedy: READ_LOG, verdict: VERDICT.unknown }]);
 	});
 });

@@ -11,6 +11,7 @@ import { VERDICT } from "../../domains/protocol.js";
 import { LINT_FINDING, type TLintFinding } from "../../domains/goal-resolution.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
+import { instructed } from "../../domains/refusal-terms.js";
 import { SAVED_DECLARATION_LABEL } from "../../domains/saved-declaration.js";
 import type { TDeclaredLine, TSourceLink } from "../../domains/source-link.js";
 import { OPEN_DECLARATION, type TRemedy, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
@@ -111,13 +112,15 @@ export type TLinkLine = (line: TDeclaredLine) => TSourceLink | undefined;
 // under the base SOURCE_BASES states, as a step's definition links its source. A saved waypoint doesn't state a line, so a cycle of
 // saved waypoints alone opens the collection that lists them.
 /** The remedy of a refusal of `rules`: the source link of the first rule whose line `link` links, the collection of saved waypoints
- *  where only a saved rule is among them, or undefined where `link` doesn't link a rule's line. */
-export function rulesRemedy(rules: readonly TWaypointRule[], link: TLinkLine): TRemedy | undefined {
+ *  where only a saved rule is among them, or the instruction to correct what they state where `link` doesn't link a rule's line. */
+export function rulesRemedy(rules: readonly TWaypointRule[], link: TLinkLine): TRemedy {
 	for (const { source } of rules) {
 		const linked = source.lineNumber === undefined ? undefined : link({ path: source.path, lineNumber: source.lineNumber });
 		if (linked !== undefined) return { do: OPEN_DECLARATION, source: linked };
 	}
-	return rules.some(({ savedUnder }) => savedUnder !== undefined) ? typeCollectionRemedy(SAVED_DECLARATION_LABEL) : undefined;
+	return rules.some(({ savedUnder }) => savedUnder !== undefined)
+		? typeCollectionRemedy(SAVED_DECLARATION_LABEL)
+		: instructed(`correct what is stated at ${rules.map(ruleStatedAt).join(", ")}`);
 }
 
 /** The statement of a cycle of waypoints: each waypoint of it with where it is stated, each applying the next. */
@@ -129,8 +132,7 @@ export const cycleStated = (cycle: readonly Pick<TWaypointRule, "outcome" | "sou
 export function waypointCycleRefusal(cycles: readonly (readonly TWaypointRule[])[], link: TLinkLine): TRpcRefusal {
 	const stated = cycles.map((cycle) => cycleStated([...cycle, itemAt(cycle, 0)]));
 	const error = `Waypoint cycle: ${stated.join("; ")}. Proving a waypoint of a cycle applies it again below itself. Remove the line of a proof or a wayfare that applies the next waypoint, or state the lines both waypoints read as a waypoint of their own.`;
-	const remedy = rulesRemedy(cycles.flat(), link);
-	return remedy === undefined ? { error, verdict: VERDICT.refuted } : { error, remedy, verdict: VERDICT.refuted };
+	return { error, remedy: rulesRemedy(cycles.flat(), link), verdict: VERDICT.refuted };
 }
 
 /** The `unreached-waypoint` finding of each line of the feature at `path` that ensures a statement that isn't a waypoint's outcome. */

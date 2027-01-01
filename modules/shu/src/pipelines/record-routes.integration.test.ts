@@ -47,7 +47,7 @@ import GraphSourceStepper from "../graph-source-stepper.js";
 import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
 import { pairingAddress } from "../domains/pairing-address.js";
-import { READ_FAILED_SAID, notServedAsRefusal } from "./address-reads.js";
+import { READ_FAILED_SAID, READ_LOG, notServedAsRefusal } from "./address-reads.js";
 import { NO_RECORD_SAID } from "./record-routes.js";
 import { NO_SOURCE_SAID } from "./source-routes.js";
 import { CACHED } from "./served-asset.js";
@@ -243,7 +243,7 @@ describe("a record and a source at their addresses", () => {
 		const formats = [MEDIA_TYPE.jsonld, MEDIA_TYPE.html, MEDIA_TYPE.json];
 		for (const id of [PLAIN, PRIVATE, NEVER_HELD]) {
 			const response = await read(address(id), as("image/png"));
-			expect([response.status, await response.json()], id).toEqual([406, { error: notServedAsRefusal("image/png", formats), formats }]);
+			expect([response.status, await response.json()], id).toEqual([406, notServedAsRefusal("image/png", formats)]);
 		}
 	});
 
@@ -290,7 +290,7 @@ describe("a record and a source at their addresses", () => {
 
 	it("doesn't call a content link whose step isn't a read, and says the server failed without its reason", async () => {
 		const response = await read(`${address(PLAIN, WRITES_ON_OPENING)}/content`);
-		expect([response.status, await response.json()]).toEqual([500, { error: READ_FAILED_SAID, verdict: VERDICT.unknown }]);
+		expect([response.status, await response.json()]).toEqual([500, { error: READ_FAILED_SAID, remedy: READ_LOG, verdict: VERDICT.unknown }]);
 		const letters = runSteppers(served.world).find((stepper) => stepper instanceof LettersStepper);
 		expect(letters?.opened).toBe(0);
 	});

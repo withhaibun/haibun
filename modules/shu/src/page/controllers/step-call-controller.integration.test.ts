@@ -6,7 +6,7 @@ import "fake-indexeddb/auto";
  * never reached actuality states that instead of a refusal; a call that returned states nothing.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RefusedCall, requestRemedy, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
+import { RefusedCall, RELOAD, requestRemedy, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -18,7 +18,7 @@ import { pageConcern } from "../../domains/concern-targets.js";
 import { aControllerHost } from "../components/controller-host.test-fake.js";
 import { openReportingPage, reportingTo, pageLacksStep, setupShuTest, stepsShown, type TReportedToRun, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { FIELD_REQUIRED, unfilledSaid } from "../derivations/step-input.js";
-import { readAgain, readAgainOf, type TReadAgainRemedy } from "../domains/refusal.js";
+import { PAGE_AGAIN, readAgain, readAgainOf, type TReadAgainRemedy } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const STEP = stepMethodName("Absent", "step");
@@ -63,7 +63,7 @@ describe("the log of a step call's end", () => {
 	it("states a refused call: its concern, the step it called, and the refusal's cause", async () => {
 		const reported: TReportedToRun[] = [];
 		const controller = await aPage(() => {
-			throw new RefusedCall({ error: REFUSED, verdict: VERDICT.refuted });
+			throw new RefusedCall({ error: REFUSED, remedy: RELOAD.client, verdict: VERDICT.refuted });
 		}, reported);
 		await controller.call(GREET.method, { name: "" }, CALL);
 		expect(controller.refusal?.error).toBe(REFUSED);
@@ -102,7 +102,7 @@ describe("the log of a step call's end", () => {
 		const reported: TReportedToRun[] = [];
 		const controller = await aPage(() => ({ greeted: "world" }), reported);
 		const cause = unfilledSaid(["name"]);
-		controller.refuseInput(GREET.method, CALL, { error: cause }, { name: FIELD_REQUIRED });
+		controller.refuseInput(GREET.method, CALL, { error: cause, remedy: PAGE_AGAIN }, { name: FIELD_REQUIRED });
 		expect(controller.refusal?.error).toBe(cause);
 		await vi.waitFor(() => expect(reported).toEqual([{ level: "warn", source: "step-call", message: stepCallReport(CALL, GREET.method, REFUSED_SAID, cause) }]));
 	});
@@ -113,7 +113,7 @@ describe("the log of a step call's end", () => {
 		const controller = await aPage(() => new Promise((resolve) => (settle = resolve)), reported);
 		const underWay = controller.call(GREET.method, { name: "world" }, CALL);
 		await vi.waitFor(() => expect(settle, "the call reached its dispatch").toBeDefined());
-		controller.refuseInput(GREET.method, CALL, { error: "invalid input: fill name" }, { name: "required" });
+		controller.refuseInput(GREET.method, CALL, { error: "invalid input: fill name", remedy: PAGE_AGAIN }, { name: "required" });
 		expect(controller.refusal, "the machine keeps the call's state while the call is under way").toBeUndefined();
 		settle?.({ greeted: "world" });
 		await underWay;

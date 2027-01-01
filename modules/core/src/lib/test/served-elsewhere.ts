@@ -7,7 +7,7 @@ import { readDeclarationsOf } from "../records/derivations/read-records.js";
 import { newStoreChain, QuadStore } from "../steps/pipelines/quad-store.js";
 import type { TStoreLevels } from "../steps/ports.js";
 import { RemoteQuadStore } from "../transport/adapters/remote-quad-store.js";
-import { ACTION_BEGIN, callFailed, callRefused, carriedRefusal } from "../transport/domains/rpc-wire.js";
+import { ACTION_BEGIN, callAgain, callFailed, callRefused, carriedRefusal } from "../transport/domains/rpc-wire.js";
 import { testServedWrite } from "./declared-types.js";
 import { FakeInvoker } from "./fake-authority.js";
 import { hostHandshake, rpcAnswer } from "./rpc-answer.js";
@@ -27,7 +27,10 @@ function servedBy(store: QuadStore): typeof fetch {
 			return rpcAnswer(await runInCall({ ...callInForce(), hostFields: undefined, step: undefined }, () => handleStoreCall(store, method, params, testServedWrite)), 200);
 		} catch (err) {
 			const { refused, remedy } = carriedRefusal(err);
-			return rpcAnswer(refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, errorDetail(err)), CALL_FAILED_STATUS);
+			return rpcAnswer(
+				refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, errorDetail(err), remedy ?? callAgain(method)),
+				CALL_FAILED_STATUS,
+			);
 		}
 	}) as unknown as typeof fetch;
 }

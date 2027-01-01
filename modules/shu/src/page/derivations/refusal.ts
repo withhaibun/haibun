@@ -1,11 +1,11 @@
 /** A failure as the page's refusal (CA4F4): the site's refusal as the site stated it, a read again where the page didn't
- *  reach the site, and any other failure's cause without a remedy. */
+ *  reach the site, and for any other failure its cause, with a remedy that starts the page again. */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { authorityFailed, carriedRefusal, isServerUnreachable, refusalCarried, refusalSaid, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { authorityFailed, carriedRefusal, isServerUnreachable, refusalCarried, refusalSaid, RELOAD, REMEDY, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { actionsRequired, type TAction, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import { causeSaid, REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
-import { failedReadOf, PageRefused, readAgain, type TPageRefusal } from "../domains/refusal.js";
+import { failedReadOf, PAGE_AGAIN, PageRefused, readAgain, type TPageRefusal } from "../domains/refusal.js";
 
 /** Returns the refusal `refused` states with its remedy, as a view draws it. */
 export const pageRefusal = ({ refused, remedy }: TCausedRefusal): TPageRefusal => ({ refused, remedy, error: refusalSaid(refused, remedy) });
@@ -16,9 +16,15 @@ export function refusalOf(err: unknown, again?: () => void): TPageRefusal {
 	if (carried !== undefined) return carried;
 	const { refused, remedy } = carriedRefusal(err);
 	if (refused !== undefined && remedy !== undefined) return pageRefusal({ refused, remedy }); // the page's own refusal, with its cause and remedy
-	if (!isServerUnreachable(err)) return { error: errorDetail(err) };
-	const call = failedReadOf(err);
-	return call === undefined ? { error: errorDetail(err) } : { error: errorDetail(err), remedy: readAgain(call, again) };
+	const call = isServerUnreachable(err) ? failedReadOf(err) : undefined;
+	return { error: errorDetail(err), remedy: call === undefined ? PAGE_AGAIN : readAgain(call, again) };
+}
+
+/** Returns the refusal of `err` on a page that draws no pane a remedy's link opens, as a page that didn't start does: in words, with the failure's own remedy where a person
+ *  performs it without one, such as an address to open the page at, and a reload otherwise. */
+export function refusalWithoutPanes(err: unknown): TPageRefusal {
+	const { remedy } = refusalOf(err);
+	return { error: errorDetail(err), remedy: remedy.do === REMEDY.instruct || remedy.do === "sign-in" ? remedy : RELOAD.client };
 }
 
 /** Returns the actions a call of `step` requires, where `refusal` refused the call before the step ran, or undefined where the step may have run. A call is refused

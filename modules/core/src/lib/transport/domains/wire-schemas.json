@@ -339,7 +339,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 67
+				"const": 68
 			},
 			"hostId": {
 				"type": "number"
@@ -1672,6 +1672,40 @@
 								"properties": {
 									"do": {
 										"type": "string",
+										"const": "again"
+									},
+									"step": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"required": [
+									"do",
+									"step"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"do": {
+										"type": "string",
+										"const": "instruct"
+									},
+									"instruction": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"required": [
+									"do",
+									"instruction"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"do": {
+										"type": "string",
 										"const": "edit"
 									},
 									"field": {
@@ -2154,6 +2188,40 @@
 								"properties": {
 									"do": {
 										"type": "string",
+										"const": "again"
+									},
+									"step": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"required": [
+									"do",
+									"step"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"do": {
+										"type": "string",
+										"const": "instruct"
+									},
+									"instruction": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"required": [
+									"do",
+									"instruction"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"do": {
+										"type": "string",
 										"const": "edit"
 									},
 									"field": {
@@ -2189,7 +2257,8 @@
 				},
 				"required": [
 					"verdict",
-					"error"
+					"error",
+					"remedy"
 				]
 			}
 		]
@@ -6538,6 +6607,40 @@
 														"properties": {
 															"do": {
 																"type": "string",
+																"const": "again"
+															},
+															"step": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"do",
+															"step"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
+																"const": "instruct"
+															},
+															"instruction": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"do",
+															"instruction"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
 																"const": "edit"
 															},
 															"field": {
@@ -8305,6 +8408,40 @@
 													"step",
 													"credential",
 													"nonce"
+												]
+											},
+											{
+												"type": "object",
+												"properties": {
+													"do": {
+														"type": "string",
+														"const": "again"
+													},
+													"step": {
+														"type": "string",
+														"minLength": 1
+													}
+												},
+												"required": [
+													"do",
+													"step"
+												]
+											},
+											{
+												"type": "object",
+												"properties": {
+													"do": {
+														"type": "string",
+														"const": "instruct"
+													},
+													"instruction": {
+														"type": "string",
+														"minLength": 1
+													}
+												},
+												"required": [
+													"do",
+													"instruction"
 												]
 											},
 											{

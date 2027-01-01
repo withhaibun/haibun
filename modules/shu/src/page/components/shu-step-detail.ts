@@ -7,6 +7,8 @@
  * The read is a load controller's, so opening another step ends the earlier read without showing it, and a refused read
  * shows the refusal and its remedy.
  */
+import { callAgain } from "@haibun/core/lib/rpc-wire.js";
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { PROV_ACTIVITY } from "@haibun/core/lib/domains/vocabularies.js";
 import { recordJson } from "./json-disclosure.js";
@@ -19,7 +21,7 @@ import { shuBaseStyles } from "./styles.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import { variablesOf, type TVariableSet } from "../derivations/step-variables.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { calledParts, CONTRACT_STATE, formatSeqPath, parseRecordName, SEQ_PATH_FIELD, stepLine, type TStepLine } from "@haibun/core/lib/seq-path.js";
+import { calledMethod, calledParts, CONTRACT_STATE, formatSeqPath, parseRecordName, SEQ_PATH_FIELD, stepLine, type TStepLine } from "@haibun/core/lib/seq-path.js";
 import { statusSymbol, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -59,6 +61,9 @@ const StateSchema = z.object({ record: z.object({ persistedAs: z.string(), id: z
 
 /** The step's record, the variables of it the pane lists, and how many it set. */
 type TStepData = { step?: Record<string, unknown>; variablesSet: TVariableSet[]; variableCount: number };
+
+/** The remedy of a step that failed and whose record states no method to call again. */
+const WITHOUT_METHOD = instructed("run the feature that holds the step again");
 
 export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 	/** One step as a prov:Activity: its record, and the variables it set. */
@@ -176,7 +181,7 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 		return html`
 			<div class="field"><span class="label">Step:</span> <span class="value">${line.text}</span></div>
 			<div class="field"><span class="label">Action:</span> <span class="value"><span title=${outcome.title}>${outcome.glyph}</span> ${line.called === undefined ? "" : calledRef(line.called)}</span></div>
-			${line.error === undefined ? "" : html`<div class="field"><span class="label">Error:</span> ${refusalTpl({ error: line.error })}</div>`}
+			${line.error === undefined ? "" : html`<div class="field"><span class="label">Error:</span> ${refusalTpl({ error: line.error, remedy: line.called === undefined ? WITHOUT_METHOD : callAgain(calledMethod(line.called)) })}</div>`}
 			${line.contract === undefined ? "" : html`<div class="field" data-concern=${SHU_CONCERNS["step-contract"]}><span class="label">Contract:</span> <span class="value">${this.contractTpl(line.contract, record)} contract ${line.contract}</span></div>`}
 			<div class="section"><span class="label">Ran:</span> <span class="value">${dispatch === undefined ? "" : dispatch.via}${dispatch?.on === undefined ? "" : html` ${originLink(dispatch.on)}`}${line.tookMs === undefined ? "" : ` ${line.tookMs}ms`}</span></div>
 			${action === undefined ? "" : html`<div class="field"><span class="label">Capability:</span> <span class="value">${action.presented === undefined ? "allowed within its call" : html`presented ${actionRef(action.presented)}`}${action.allowed === undefined ? "" : html` allowed by ${actionRef(action.allowed)}`}</span></div>`}`;

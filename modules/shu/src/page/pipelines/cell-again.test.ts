@@ -3,6 +3,7 @@
  * cell written at its level with the step's record through its edit call; each part's refusal stops the parts after it. A cell that states an assertion
  * set is proved under the set and isn't written.
  */
+import { PAGE_AGAIN } from "../domains/refusal.js";
 import { describe, expect, it, vi } from "vitest";
 import { NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
@@ -56,7 +57,7 @@ describe("a step cell dispatched again", () => {
 		const unresolved = scopeOf({ resolve: vi.fn(async () => ({ ok: true as const, value: { valid: false as const, error: "no step", completions: [], remedy } })) });
 		expect(await dispatchCellAgain(unresolved, DISPATCHED)).toEqual({ ok: false, refusal: { error: "no step", remedy } });
 		expect(unresolved.dispatch).not.toHaveBeenCalled();
-		const refusal = { error: "the call lacks the action GraphStepper:updateVertex" };
+		const refusal = { error: "the call lacks the action GraphStepper:updateVertex", remedy: PAGE_AGAIN };
 		const refused = scopeOf({ dispatch: vi.fn(async () => ({ ok: false as const, refusal })) });
 		expect(await dispatchCellAgain(refused, DISPATCHED)).toEqual({ ok: false, refusal });
 		expect(refused.write).not.toHaveBeenCalled();
@@ -77,7 +78,7 @@ describe("a step cell dispatched again", () => {
 	});
 
 	it("returns the refusal of a proof under a set, as of a statement that writes", async () => {
-		const refusal = { error: "the statement isn't a read" };
+		const refusal = { error: "the statement isn't a read", remedy: PAGE_AGAIN };
 		const refused = scopeOf({ prove: vi.fn(async () => ({ ok: false as const, refusal })) });
 		expect(await dispatchCellAgain(refused, { ...DISPATCHED, assuming: SET })).toEqual({ ok: false, refusal });
 		expect(refused.write).not.toHaveBeenCalled();

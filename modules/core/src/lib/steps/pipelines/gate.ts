@@ -12,6 +12,7 @@ import { invokedOnly, type TDeclaredQuorum } from "../../domains/quorum.js";
 import type { TRestsOn } from "../../domains/authority-types.js";
 import { actionsRequired, capabilityAllows, delegatorAllowing, widening, type TAction, type TRequirements } from "../../domains/actions.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
+import { SHOW_STEPS_METHOD } from "../domains/step-discovery.js";
 import { nearest } from "../../domains/nearest-name.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 
@@ -99,5 +100,5 @@ export function refusal(method: string, required: string | undefined, { delegate
 	if (delegate === undefined) return unprovenRefusal(method);
 	return required
 		? lacksActionCallRefused(method, required, restsOn && delegatorAllowing(restsOn.delegators, required))
-		: { error: `${method}: actuality doesn't register a step of this method; show steps lists the methods it registers`, verdict: VERDICT.unknown };
+		: { error: `${method}: actuality doesn't register a step of this method`, remedy: { do: REMEDY.call, step: SHOW_STEPS_METHOD }, verdict: VERDICT.unknown };
 }

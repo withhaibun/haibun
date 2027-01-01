@@ -19,7 +19,7 @@ import type { TWorld } from "../actuality/domains/world.js";
 import { SITE_DID_PREFIX } from "../domains/host-id.js";
 import { DOMAIN_STRING, DOMAIN_JSON_OBJECT, DOMAIN_TEXT, unionDomainKey } from "../domains/domains.js";
 import { OK, Origin } from "../domains/protocol.js";
-import { ACTION_BEGIN, ANSWERED_WITHOUT_PRODUCTS, callFailed } from "./domains/rpc-wire.js";
+import { ACTION_BEGIN, ANSWERED_WITHOUT_PRODUCTS, callAgain, callFailed, rpcRefusalSaid } from "./domains/rpc-wire.js";
 import { hostHandshake } from "../test/rpc-answer.js";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
@@ -129,9 +129,9 @@ describe("RemoteStepperProxy", () => {
 				// The host grants the proxy every step it serves, so the proxy is shown every step and may call every step.
 				const result = await runAuthorizedWith(RUN_AUTHORITY, () => tool.handler(featureStep, world));
 				if (result.ok) return c.json(result.products ?? ANSWERED_WITHOUT_PRODUCTS);
-				return c.json(callFailed(data.method, result.errorMessage), 422);
+				return c.json(callFailed(data.method, result.errorMessage, callAgain(data.method)), 422);
 			} catch (err) {
-				return c.json(callFailed(data.method, errorDetail(err)), 422);
+				return c.json(callFailed(data.method, errorDetail(err), callAgain(data.method)), 422);
 			}
 		});
 
@@ -215,10 +215,11 @@ describe("RemoteStepperProxy", () => {
 		expect(result.products).toMatchObject({ echoed: "alpha" });
 	});
 
-	it("states a step's failure on the host as the host states it and names the step once", async () => {
+	it("states a step's failure on the host as the host states it, with its remedy", async () => {
 		const tool = await hostTool("refuses");
+		const method = stepMethodName(EchoStepper.name, "refuses");
 		const result = await tool.handler(buildFeatureStepForTransport(tool, {}, [0, 1]), world);
-		expect(result.ok ? undefined : result.errorMessage).toBe(callFailed(stepMethodName(EchoStepper.name, "refuses"), REFUSED).error);
+		expect(result.ok ? undefined : result.errorMessage).toBe(rpcRefusalSaid(callFailed(method, REFUSED, callAgain(method))));
 	});
 
 	it("preserves capability metadata from the remote host", async () => {

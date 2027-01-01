@@ -6,6 +6,7 @@
  * persists across a reload; this module carries scenes to and from the graph through the ordinary step RPC, the same
  * gate that carries every other write.
  */
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import {
 	AccessLevelSchema,
@@ -400,7 +401,7 @@ export function sceneTerms(rule: TSceneRule): { states: string; terms: string[] 
 /** The refusal of a scene the page doesn't offer under `name`: a built-in one states what its types state and links each term's definition. */
 export function sceneUnoffered(name: string): TPageRefusal {
 	const rule = Object.entries(BUILT_IN_RULES).find(([id]) => id === name)?.[1];
-	if (rule === undefined) return { error: `no scene is saved under the name "${name}"` };
+	if (rule === undefined) return { error: `no scene is saved under the name "${name}"`, remedy: instructed("choose a scene that the graph lists") };
 	const { states, terms } = sceneTerms(rule);
 	const served = namespacesOfType({});
 	const addresses = terms.map((term) => ({ label: term, href: termPage(iriIn(served, term)), concern: pageConcern("term-definition", term) }));

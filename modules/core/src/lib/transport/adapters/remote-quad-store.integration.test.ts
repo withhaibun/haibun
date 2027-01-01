@@ -1,5 +1,5 @@
 import { MADE_HERE } from "../../domains/record-identity.js";
-import { ACTION_BEGIN, callFailed } from "../domains/rpc-wire.js";
+import { ACTION_BEGIN, callAgain, callFailed } from "../domains/rpc-wire.js";
 import { hostHandshake } from "../../test/rpc-answer.js";
 import { describe, expect, it } from "vitest";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
@@ -61,12 +61,12 @@ function servingPeer(store: QuadStore) {
 		calls.push({ method: body.method, params: body.params, invoked: headers["capability-invocation"]?.match(/action="([^"]+)"/)?.[1], turn: body.turn });
 		const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
 		if (body.method === ACTION_BEGIN) return json(hostHandshake(7, "did:site:main"));
-		if (!isStoreMethod(body.method)) return json(callFailed(body.method, "unexpected"), 422);
+		if (!isStoreMethod(body.method)) return json(callFailed(body.method, "unexpected", callAgain(body.method)), 422);
 		try {
 			// A serving instance runs each store call as the caller its boundary verified, outside the client's call and step.
 			return json(await runInCall(SERVED_CALLER, () => handleStoreCall(store, body.method, body.params, testServedWrite)));
 		} catch (err) {
-			return json(callFailed(body.method, String(err)), 422);
+			return json(callFailed(body.method, String(err), callAgain(body.method)), 422);
 		}
 	};
 	return { calls, fetchImpl: fetchImpl as typeof fetch };
@@ -186,7 +186,7 @@ describe("RemoteQuadStore", () => {
 			const body = JSON.parse(String(init?.body)) as { method: string };
 			const json = (v: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } }));
 			if (body.method === ACTION_BEGIN) return json(hostHandshake(7, "did:site:main"));
-			return json(callFailed(body.method, "capability store.write required"), 422);
+			return json(callFailed(body.method, "capability store.write required", callAgain(body.method)), 422);
 		}) as typeof fetch;
 		const denied = mounting(denyingFetch);
 		await denied.connect();

@@ -8,6 +8,7 @@
  * turn once. The transcript cases read a session that branches. The transcript shows the branch from the first turn through
  * `onTurn` to the newest leaf below `onTurn`. It offers the newest other branch at each turn where other branches leave.
  */
+import { PAGE_AGAIN } from "../../domains/refusal.js";
 import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import type { TRefusedCall, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
 import { describe, expect, it } from "vitest";
@@ -84,7 +85,7 @@ const EVENT: Record<TConversationEventType, TConversationEvent> = {
 	"deny-request": { type: "deny-request", request: REQUEST },
 	stop: { type: "stop", reason: "you stopped it" },
 	ended: { type: "ended" },
-	erred: { type: "erred", refusal: { error: "connection reset" } },
+	erred: { type: "erred", refusal: { error: "connection reset", remedy: PAGE_AGAIN } },
 };
 
 const after = (conversation: TConversationState, ...events: TConversationEvent[]): TConversationState => events.reduce(transition, conversation);

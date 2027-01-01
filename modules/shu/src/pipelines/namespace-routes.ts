@@ -3,6 +3,8 @@
  * the ontology, an index, and the context that signed delegations name. What they state is what the loaded types declare, which every reader may
  * read, so a request states no proof. The `@context` has its own route, which is mounted first.
  */
+import type { TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import type { TAddressRoutes } from "./address-reads.js";
 import { inAcceptedFormat, orFailure, refusalResponse, type TServedFormat } from "./address-reads.js";
 import { assetResponse } from "./served-asset.js";
@@ -24,8 +26,13 @@ import { ROUTE, ROUTE_READS } from "@haibun/web-server-hono/domains/web-server.j
 export const NAMESPACE_ROUTE = `${HAIBUN_NS_PATH}:name`;
 /** The route of the context that signed delegations name. */
 export const CAVEAT_CONTEXT_ROUTE = `${HAIBUN_NS_PATH}${CAVEAT_CONTEXT_URL.slice(HAIBUN_NS.length)}`;
-/** What a response says of a name the namespace doesn't have. */
-export const NO_TERM_SAID = "This instance's namespace has no term of this name. Its index lists the names it has.";
+
+/** The refusal of a name the namespace doesn't have. */
+export const NO_TERM: TRpcRefusal = {
+	error: "This instance's namespace has no term of this name",
+	remedy: instructed(`open ${HAIBUN_NS_PATH}, which lists each term`),
+	verdict: VERDICT.refuted,
+};
 
 // C-DECISION: a term's address serves Turtle where the request prefers no format, as a processor that dereferences a term reads it, and a page to a
 // browser, whose Accept header prefers HTML.
@@ -71,7 +78,7 @@ export function serveNamespaceRoutes(routes: TAddressRoutes): void {
 			const documents = await documentsFor(c);
 			const name = routeParameters(NAMESPACE_ROUTE, new URL(c.req.url).pathname)?.name;
 			const stated = name === undefined ? undefined : documents.about(name);
-			if (name === undefined || stated === undefined) return refusalResponse(c, 404, { error: NO_TERM_SAID, verdict: VERDICT.refuted });
+			if (name === undefined || stated === undefined) return refusalResponse(c, 404, NO_TERM);
 			return respond(
 				c,
 				mediaType === MEDIA_TYPE.html ? namespaceTermHtml(documents, name, stated, SERVED_PAGES) : rdfText(stated, MEDIA_TYPE.turtle, documents.prefixes),

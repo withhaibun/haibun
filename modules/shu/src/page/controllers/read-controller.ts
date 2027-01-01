@@ -39,7 +39,7 @@ import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.
 import * as Reads from "../pipelines/read-records.js";
 import * as CallStep from "../pipelines/call-step.js";
 import type { TLink } from "../domains/links.js";
-import { noteFailedRead } from "../domains/refusal.js";
+import { noteFailedRead, PAGE_AGAIN } from "../domains/refusal.js";
 import type { TConduit } from "../ports.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TApproveCall } from "@haibun/core/lib/rpc-wire.js";
@@ -194,7 +194,7 @@ export async function typeRecords(types: readonly string[], words: string, why: 
 	);
 	if (!searched.ok) return { ok: false, refusal: { ...searched.refusal, error: `${why}: ${searched.refusal.error}` } };
 	const found = searched.value;
-	if ("unread" in found) return { ok: false, refusal: { error: `${why}: ${found.unread}` } };
+	if ("unread" in found) return { ok: false, refusal: { error: `${why}: ${found.unread}`, remedy: PAGE_AGAIN } };
 	const records = found.hits.map(({ persistedAs, id }) => {
 		const idField = vocab.typeOf(persistedAs)?.id;
 		const row = rows.find((read) => read["@type"] === persistedAs && idField !== undefined && String(read[idField]) === id);

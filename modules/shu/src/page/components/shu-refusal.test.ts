@@ -2,18 +2,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./shu-refusal.js"; // the module defines the element
 import { callAgainSaid, callStepSaid, FORGET_CACHED_LABEL, readAgainSaid, refusedByStatement, unnotedReadRefusal, type ShuRefusal } from "./shu-refusal.js";
+import { RELOAD_SAID } from "./reload-control.js";
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { installRemedies } from "../root.js";
 import { carryAnActuality, newPage, mounted, serveThePage, setupShuTest } from "../../test/setup.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { StepChoiceSchema } from "../../domains/schemas.js";
 import { ActionSchema, EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
-import { CachedRecordRefused, OPEN_ADDRESS, READ_AGAIN_DO, readAgain, readPageAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
+import { CachedRecordRefused, OPEN_ADDRESS, PAGE_AGAIN, READ_AGAIN_DO, readAgain, readPageAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { UNRUN_SAID } from "../derivations/refusal.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGET_DECLARATIONS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { OPEN_DECLARATION, PROVE_KEY, RELOAD, REMEDY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { ACTION_BEGIN, hostStarting, OPEN_DECLARATION, PROVE_KEY, RELOAD, REMEDY, remedySaid, unexplainedRemedy, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
@@ -43,13 +45,31 @@ describe("<shu-refusal>", () => {
 		installRemedies({ reloadPage: () => reloads++ });
 	});
 
-	it("shows the cause after the mark of a refusal, which a copy of the cause takes with it, for a refusal without a remedy", async () => {
-		const view = await shown({ error: "the record isn't held here" });
+	it("shows the cause after the mark of a refusal, which a copy of the cause takes with it, and starts the page again for a failure that states no remedy of its own", async () => {
+		const view = await shown({ error: "the record isn't held here", remedy: PAGE_AGAIN });
 		const cause = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]));
 		const line = `${SHU_SYMBOLS.refused.glyph} the record isn't held here`;
 		expect([cause?.textContent, cause?.getAttribute("data-copy"), view.copyOf(cause?.getAttribute("data-copy") ?? "")]).toEqual([line, line, line]);
 		expect(cause?.querySelector("[aria-hidden]"), "the mark is part of the line, so a reader hears it").toBeNull();
-		expect(remedyOf(view)).toBeNull();
+		remedyOf(view)?.click();
+		expect([remedyOf(view)?.textContent, reloads]).toEqual([RELOAD_SAID.client, 1]);
+	});
+
+	it("states an instruction as a sentence, and offers no control, since a person performs it outside the page", async () => {
+		const view = await shown({ error: "this page isn't in a secure context", remedy: instructed("open the page over https") });
+		expect([remedyOf(view)?.tagName, remedyOf(view)?.textContent]).toEqual(["SPAN", "Open the page over https."]);
+		expect(view.shadowRoot?.querySelector("button, details")).toBeNull();
+	});
+
+	it("starts the page again where the handshake failed, since its start makes the handshake", async () => {
+		expect(remedyOf(await shown(hostStarting(ACTION_BEGIN, 1)))?.textContent).toBe(RELOAD_SAID.client);
+	});
+
+	it("leads on from a failed step by its step's call, or by why it failed where the step was recorded, and not by both", async () => {
+		const method = stepMethodName("Pool", "drain");
+		expect(remedyOf(await shown({ error: "no water", remedy: unexplainedRemedy(method, undefined) }))?.textContent.trim()).toBe(callAgainSaid(method));
+		const recorded = await shown({ error: "no water", step: "f.0.1", remedy: unexplainedRemedy(method, "f.0.1") });
+		expect([remedyOf(recorded), recorded.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS.why)).length]).toEqual([null, 1]);
 	});
 
 	it("states why the proof of an act was refused where the page holds each action of its step, and names no action as lacked", async () => {
@@ -77,7 +97,7 @@ describe("<shu-refusal>", () => {
 
 	it("shows the status of the statement that refused the call as its word and its mark, described by its sentence", async () => {
 		const statement = { statement: "not that capability is revoked", verdict: VERDICT.refuted, decidedBy: "t", remedy: "r" };
-		const status = (await shown({ error: "refused", statement, step: "f.0.1" })).shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-status"]));
+		const status = (await shown({ error: "refused", remedy: PAGE_AGAIN, statement, step: "f.0.1" })).shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-status"]));
 		expect([status?.textContent.trim(), status?.getAttribute("aria-label")]).toEqual([`${SYMBOLS.refuted.glyph} refuted`, `${VERDICT.refuted}: not that capability is revoked`]);
 	});
 
@@ -90,8 +110,8 @@ describe("<shu-refusal>", () => {
 			return [root?.querySelector(".refusal")?.getAttribute("data-state"), cause?.textContent, cause?.querySelector(".symbol")?.getAttribute("title")];
 		};
 		for (const verdict of Object.values(VERDICT))
-			expect(await lineOf({ error, verdict, step: "f.0.1" })).toEqual([verdict, `${SYMBOLS[verdict].glyph} ${verdict}: ${error}`, SYMBOLS[verdict].title]);
-		expect(await lineOf({ error, step: "f.0.1" })).toEqual([null, `${SHU_SYMBOLS.refused.glyph} ${error}`, SHU_SYMBOLS.refused.title]);
+			expect(await lineOf({ error, remedy: PAGE_AGAIN, verdict, step: "f.0.1" })).toEqual([verdict, `${SYMBOLS[verdict].glyph} ${verdict}: ${error}`, SYMBOLS[verdict].title]);
+		expect(await lineOf({ error, remedy: PAGE_AGAIN, step: "f.0.1" })).toEqual([null, `${SHU_SYMBOLS.refused.glyph} ${error}`, SHU_SYMBOLS.refused.title]);
 	});
 
 	it("offers a sign-in as a link to where the reader signs in", async () => {
@@ -233,10 +253,10 @@ describe("<shu-refusal>", () => {
 
 	it("discloses the statement that refused the call, and doesn't offer a detail for a cause alone or a read again", async () => {
 		const statement = { statement: "not that capability is revoked", verdict: VERDICT.refuted, decidedBy: "cap revoked true", remedy: "delegate again" };
-		expect((await shown({ error: "refused", statement })).shadowRoot?.querySelector("details")?.textContent).toContain(
+		expect((await shown({ error: "refused", remedy: PAGE_AGAIN, statement })).shadowRoot?.querySelector("details")?.textContent).toContain(
 			refusedByStatement("not that capability is revoked", "cap revoked true", "delegate again"),
 		);
-		expect((await shown({ error: "the record isn't held here" })).shadowRoot?.querySelector("details")).toBeNull();
+		expect((await shown({ error: "the record isn't held here", remedy: PAGE_AGAIN })).shadowRoot?.querySelector("details")).toBeNull();
 		expect((await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL, () => undefined) })).shadowRoot?.querySelector("details")).toBeNull();
 	});
 

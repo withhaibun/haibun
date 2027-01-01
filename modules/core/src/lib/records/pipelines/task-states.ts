@@ -50,8 +50,7 @@ import { holdsTaskStates, taskStates, testStates, toldStates, verdictOfEach } fr
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 import { ACTION_STATUS } from "../../domains/action-status.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
-import { calledParts, SEQ_PATH_FIELD, SeqPathSchema } from "../../actuality/domains/seq-path.js";
-import { stepMethodName } from "../../steps/domains/step-method.js";
+import { calledMethod, SEQ_PATH_FIELD, SeqPathSchema } from "../../actuality/domains/seq-path.js";
 import type { TStatingCall } from "../../domains/goal-resolution.js";
 
 /** What the read runs with: the store's read function, a read as the instance, and the domains whose declarations it reads. */
@@ -141,8 +140,7 @@ export async function readStatingCalls(ports: TTaskStatesPorts, ids: readonly st
 				vertex,
 			);
 			if (called === undefined) return [];
-			const { stepperName, actionName } = calledParts(called);
-			return [[address.id, { method: stepMethodName(stepperName, actionName), line }] as const];
+			return [[address.id, { method: calledMethod(called), line }] as const];
 		}),
 	);
 }

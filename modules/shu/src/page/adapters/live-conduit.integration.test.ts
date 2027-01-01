@@ -9,7 +9,7 @@ import { TRACE_SEQ_PATH, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import * as z from "zod";
 import { heldOwnRootActions, requirementsOfCall } from "../controllers/registry-controller.js";
 import "fake-indexeddb/auto";
-import { ACTION_BEGIN, authorityRefusal, notFromActuality, REFUSED_INVOCATION, refusalCarried, refusalSaid } from "@haibun/core/lib/rpc-wire.js";
+import { ACTION_BEGIN, authorityRefusal, callAgain, notFromActuality, REFUSED_INVOCATION, refusalCarried, refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { openPageAuthority, pageMay } from "../authority/controllers/page-authority-controller.js";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { reads, acts, atLevel, type TLink } from "../domains/links.js";
@@ -204,7 +204,7 @@ describe("a server that does not respond", () => {
 			await expect(installServedConduit("", requirementsOfCall, heldOwnRootActions).follow(reads(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow(
 				notFromActuality(SHOW_STEPS_METHOD, 404, "text/plain; charset=UTF-8", "404 Not Found").error,
 			);
-			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: "no such step", verdict: VERDICT.refuted }, 422));
+			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: "no such step", remedy: callAgain(SHOW_STEPS_METHOD), verdict: VERDICT.refuted }, 422));
 			await expect(installServedConduit("", requirementsOfCall, heldOwnRootActions).follow(reads(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow("no such step");
 		} finally {
 			globalThis.fetch = fetchWas;
@@ -251,7 +251,7 @@ describe("a server that does not respond", () => {
 			newPage();
 			serveThePage();
 			// An error the server returns still counts as a response, so a reader sees that the page reached the server.
-			globalThis.fetch = () => Promise.resolve(rpcAnswer({ error: "no such step", verdict: VERDICT.refuted }, 422));
+			globalThis.fetch = () => Promise.resolve(rpcAnswer({ error: "no such step", remedy: callAgain(SHOW_STEPS_METHOD), verdict: VERDICT.refuted }, 422));
 			const before = Date.now();
 			await expect(installServedConduit("", requirementsOfCall, heldOwnRootActions).follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow();
 			expect(serverLastRespondedAt() ?? 0).toBeGreaterThanOrEqual(before);
@@ -531,7 +531,7 @@ describe("a server that does not respond", () => {
 
 	it("an error the server returns isn't unreachability", async () => {
 		const fetchWas = globalThis.fetch;
-		globalThis.fetch = () => Promise.resolve(rpcAnswer({ error: "no such step", verdict: VERDICT.refuted }, 422));
+		globalThis.fetch = () => Promise.resolve(rpcAnswer({ error: "no such step", remedy: callAgain(SHOW_STEPS_METHOD), verdict: VERDICT.refuted }, 422));
 		try {
 			const err = await installServedConduit("", requirementsOfCall, heldOwnRootActions)
 				.follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())

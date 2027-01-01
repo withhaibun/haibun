@@ -48,7 +48,7 @@ import { requestSigner } from "../lib/domains/session-authority.js";
 import { STEP_DEFINITIONS_LIST, STEP_SUMMARIES_LIST, stepDefinitions, stepSummaries } from "../lib/steps/pipelines/discover-steps.js";
 import { runRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { stepMethodName } from "../lib/steps/domains/step-method.js";
-import { WAYPOINTS_AMONG_STEPS } from "../lib/steps/domains/step-discovery.js";
+import { SHOW_STEPS_METHOD, WAYPOINTS_AMONG_STEPS } from "../lib/steps/domains/step-discovery.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
 import { UNITS_GIVEN } from "../lib/steps/domains/contract.js";
 import {
@@ -98,8 +98,8 @@ import {
 } from "../lib/domains/capability-context.js";
 import { readAction, READS_NOTHING_ITSELF, requiredAction } from "../lib/domains/actions.js";
 import type { TAsOf } from "../lib/domains/value-schemas.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress } from "../lib/domains/references.js";
-import { actionRefused, lacksActionRefused } from "../lib/transport/domains/rpc-wire.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress, typeCollectionRemedy } from "../lib/domains/references.js";
+import { actionRefused, lacksActionRefused, requestRemedy } from "../lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, REMEDY } from "../lib/domains/refusal.js";
 import { assumedSetOf } from "../lib/records/pipelines/assertion-sets.js";
 import type { TStepContext } from "../lib/steps/domains/stepper.js";
@@ -514,8 +514,10 @@ class Haibun extends AStepper implements IHasCycles {
 				if ("error" in validation) {
 					const complete = validation.refused === undefined ? undefined : domains[validation.refused.domain]?.completions;
 					const completions = complete === undefined || validation.refused === undefined ? [] : complete(validation.refused.term);
-					const remedy = validation.lacks === undefined ? {} : { remedy: { do: "request", action: validation.lacks } as const };
-					return actionOKWithProducts({ valid: false, error: validation.error, completions, ...remedy });
+					// A term that a domain refuses opens the domain, which states the values it takes, and a line that no step matches leads to the list of steps.
+					const unresolved = validation.refused === undefined ? { do: REMEDY.call, step: SHOW_STEPS_METHOD } : typeCollectionRemedy(validation.refused.domain);
+					const remedy = validation.lacks === undefined ? unresolved : requestRemedy(validation.lacks);
+					return actionOKWithProducts({ valid: false, error: validation.error, completions, remedy });
 				}
 				const { stepperName, actionName, stepValuesMap, step } = validation.action;
 				// A line that states a waypoint's outcome is ensured by that outcome, since a call of `apply` by name doesn't hold the line that picks its rule.

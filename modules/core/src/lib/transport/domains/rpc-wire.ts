@@ -10,15 +10,15 @@
  */
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import * as z from "zod";
-import { AccessLevelSchema, VisibilitySchema } from "../../domains/resources.js";
+import { AccessLevelSchema, SEQ_PATH_LABEL, VisibilitySchema } from "../../domains/resources.js";
 import { CallTurnSchema, ConfirmingSchema } from "../../domains/turn.js";
 import { VERDICT, type TActionResult, type TArtifactEvent, type TContractRefusal, type TStatedRefusal, type TVerdict } from "../../domains/protocol.js";
 import { ActionSchema, type TAction } from "../../domains/actions.js";
 import type { TProveRequest } from "../ports.js";
 import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
-import { OPEN_REF, OpenedRefSchema, openedRefSaid } from "../../domains/references.js";
+import { individualRemedy, OPEN_REF, OpenedRefSchema, openedRefSaid } from "../../domains/references.js";
 import { CAUSED_REFUSAL, causeSaid, parseIssueOf, REFUSAL_CAUSE, RefusalCauseSchema, RefusalError, RELOAD, REMEDY, type TRefusalCause } from "../../domains/refusal.js";
-import { fieldRefusal, type TCausedRefusal } from "../../domains/refusal-terms.js";
+import { fieldRefusal, instructed, type TCausedRefusal } from "../../domains/refusal-terms.js";
 import { NamedRecordSchema } from "../../domains/readable.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
@@ -47,7 +47,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 67;
+export const RPC_PROTOCOL = 68;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -142,6 +142,10 @@ export const OpenRefSchema = z.object({ do: z.literal(OPEN_REF), ref: OpenedRefS
 export type TOpenRef = z.infer<typeof OpenRefSchema>;
 /** The remedy that names the step that reads further or acts next, by its method, with the parameters the refusal states of the call, if any. */
 export const CallStepSchema = z.object({ do: z.literal(REMEDY.call), step: z.string().min(1), params: z.record(z.string(), z.unknown()).optional() });
+/** The remedy of a call that failed for a cause that another call of its step may not meet, such as an instance that was starting: the step, by its method. */
+export const CallAgainSchema = z.object({ do: z.literal(REMEDY.again), step: z.string().min(1) });
+/** The remedy that a person performs where no call and no control of a page does, such as an address to open the page at, or a setting of the deployment. */
+export const InstructSchema = z.object({ do: z.literal(REMEDY.instruct), instruction: z.string().min(1) });
 /** The remedy of a call that holds only with the person's verification of that very request. The caller signs the call again without
  *  sending it, and calls `step` with the signed request as its `request` parameter. The step holds the request under a challenge and
  *  returns the challenge. The person then opens `page` at the challenge (`approvalAddress`), reviews the request the challenge binds, and
@@ -191,7 +195,8 @@ export const CREDENTIAL_PARAM = "credential";
  *  of a refused declaration, which opens the file and line that state it. `call` names the step that reads further or acts next, by
  *  its method, such as the step that examines a failed test run, with the parameters the refusal states of the call, such as the id of a
  *  record to create. `approve` holds a call for the person's approval of that very request.
- *  `delegate` names a delegation the caller signs with its own key, and `sign` a credential it signs with its own key. `edit` names the input field the person corrects. */
+ *  `delegate` names a delegation the caller signs with its own key, and `sign` a credential it signs with its own key. `edit` names the input field the person corrects.
+ *  `again` names the failed step where another call of it may succeed, and `instruct` states in words what a person does where no call does it. */
 export const RemedySchema = z.discriminatedUnion("do", [
 	z.object({ do: z.literal("sign-in"), at: z.url() }),
 	z.object({ do: z.literal("reload"), what: z.enum(["client", "actuality", "authority"]) }),
@@ -203,6 +208,8 @@ export const RemedySchema = z.discriminatedUnion("do", [
 	ApproveCallSchema,
 	DelegateSchema,
 	SignSchema,
+	CallAgainSchema,
+	InstructSchema,
 	z.object({ do: z.literal(REMEDY.edit), field: z.string().min(1) }),
 	z.object({ do: z.literal(REMEDY.wait), until: z.iso.datetime() }),
 ]);
@@ -229,6 +236,9 @@ export const CLIENT_OLDER_THAN_INSTANCE = "This client is older than the instanc
 /** The first sentence of a protocol refusal where the instance is the older side. */
 export const INSTANCE_OLDER_THAN_CLIENT = "The instance is older than this client";
 
+/** The remedy of an instance that is older than its client, which whoever runs the instance performs. */
+export const UPDATE_INSTANCE = instructed("update this instance to the client's version and restart it, or call it with a client of its own version");
+
 /** The message of a protocol refusal: which side is older, then the version each side states. */
 export const protocolMismatchSaid = (older: string, client: unknown, instance: unknown): string =>
 	`${older}. The client's RPC protocol is ${versionSaid(client)}. The instance's RPC protocol is ${versionSaid(instance)}.`;
@@ -241,7 +251,7 @@ export function protocolRefusal(client: unknown, instance: unknown): TRpcRefusal
 	if (client === instance) return undefined;
 	const clientOlder = typeof client !== "number" || (typeof instance === "number" && client < instance);
 	const older = clientOlder ? CLIENT_OLDER_THAN_INSTANCE : INSTANCE_OLDER_THAN_CLIENT;
-	return { error: protocolMismatchSaid(older, client, instance), remedy: clientOlder ? RELOAD.client : undefined, verdict: VERDICT.unknown };
+	return { error: protocolMismatchSaid(older, client, instance), remedy: clientOlder ? RELOAD.client : UPDATE_INSTANCE, verdict: VERDICT.unknown };
 }
 
 /** Returns a host's refusal of a call that reads actuality `stated`. The host holds actuality `held`. Returns undefined
@@ -294,8 +304,8 @@ export const StructuredRefusalSchema = RefusalContextSchema.extend({
 	error: z.string().min(1),
 	delegator: z.string().min(1).describe("The key that can delegate the action the caller lacks, as the caller's own delegation states it").optional(),
 });
-/** A call that failed without a refusal's cause: its message, and a remedy where one exists. */
-export const FailedCallSchema = RefusalContextSchema.extend({ error: z.string().min(1), remedy: RemedySchema.optional() });
+/** A call that failed without a refusal's cause: its message, and its remedy. */
+export const FailedCallSchema = RefusalContextSchema.extend({ error: z.string().min(1), remedy: RemedySchema });
 export const RpcRefusalSchema = z.union([StructuredRefusalSchema, FailedCallSchema]);
 export type TRpcRefusal = z.infer<typeof RpcRefusalSchema>;
 
@@ -311,6 +321,8 @@ export function remedySaid(remedy: TRemedy): string {
 	if (remedy.do === OPEN_REF) return `open ${openedRefSaid(remedy.ref)}`;
 	if (remedy.do === OPEN_DECLARATION) return `open the declaration ${sourceLinkSaid(remedy.source)} at ${remedy.source.href}`;
 	if (remedy.do === REMEDY.call) return `call ${remedy.step}`;
+	if (remedy.do === REMEDY.again) return `call ${remedy.step} again`;
+	if (remedy.do === REMEDY.instruct) return remedy.instruction;
 	if (remedy.do === REMEDY.edit) return `correct ${remedy.field}`;
 	if (remedy.do === REMEDY.wait) return `prove it again after ${remedy.until}`;
 	if (remedy.do === REMEDY.approve)
@@ -336,8 +348,7 @@ export const delegatorSaid = (delegator: string): string => `The key ${delegator
 
 /** A host's refusal as a place that can't offer its remedy as a control states it: a refusal's text, which states its remedy, or a
  *  failure's message, then its remedy in words. */
-export const rpcRefusalSaid = (refusal: TRpcRefusal): string =>
-	"refused" in refusal || refusal.remedy === undefined ? refusal.error : `${refusal.error} (${remedySaid(refusal.remedy)})`;
+export const rpcRefusalSaid = (refusal: TRpcRefusal): string => ("refused" in refusal ? refusal.error : `${refusal.error} (${remedySaid(refusal.remedy)})`);
 
 const REFUSED_CALL = "RefusedCall";
 
@@ -391,11 +402,11 @@ export function carriedRefusal(err: unknown): { refused?: TRefusalCause; remedy?
 	const refusal = refusalCarried(err);
 	if (refusal === undefined) return {};
 	if ("refused" in refusal) return { refused: refusal.refused, remedy: refusal.remedy };
-	return refusal.remedy === undefined ? {} : { remedy: refusal.remedy };
+	return { remedy: refusal.remedy };
 }
 
 /** Whether a refusal reports presented authority that failed verification. */
-export const authorityFailed = (refusal: TRpcRefusal | undefined): boolean => refusal?.remedy?.do === "reload" && refusal.remedy.what === RELOAD.authority.what;
+export const authorityFailed = (refusal: TRpcRefusal | undefined): boolean => refusal?.remedy.do === "reload" && refusal.remedy.what === RELOAD.authority.what;
 
 /** The HTTP status of a refused request whose presented authority fails verification. It is 403 because a 401 requests
  *  HTTP authentication (RFC 9110 §15.5.2). A browser that receives a 401 drops the sign-in it sent for the site. That
@@ -465,35 +476,50 @@ export const requestRemedy = (action: string): TRemedy => ({ do: "request", acti
 /** The result of a step refused for an action its caller doesn't hold, with the request of that action as its remedy. */
 export const lacksActionRefused = (action: string): TActionResult => actionRefused({ cause: REFUSAL_CAUSE.lacksAction, action }, requestRemedy(action));
 
+/** The remedy that calls the step `method` again. */
+export const callAgain = (method: string): TRemedy => ({ do: REMEDY.again, step: method });
+
+/** The remedy of a call that failed without stating one: the record of the step, which holds its proof, or another call of it where none was recorded. */
+export const unexplainedRemedy = (method: string, step: string | undefined): TRemedy =>
+	step === undefined ? callAgain(method) : individualRemedy({ persistedAs: SEQ_PATH_LABEL, id: step });
+
 /** Returns the refusal of a call that failed. The error names the method, so a page shows which call failed, `step` names the
  *  failed step's record where actuality recorded the step, and `statement` the contract's statement that refused the call. */
-export const callFailed = (method: string, failure: string, remedy?: TRemedy, step?: string, statement?: TStatementRefusal, verdict: TVerdict = VERDICT.unknown): TRpcRefusal => ({
+export const callFailed = (method: string, failure: string, remedy: TRemedy, step?: string, statement?: TStatementRefusal, verdict: TVerdict = VERDICT.unknown): TRpcRefusal => ({
 	error: `${method}: ${failure}`,
 	verdict,
-	...(remedy === undefined ? {} : { remedy }),
+	remedy,
 	...(step === undefined ? {} : { step }),
 	...(statement === undefined ? {} : { statement }),
 });
 
+/** The refusal of a call whose response is longer than the host serializes, for the `reason` the serializer stated. The step ran. */
+export const responseTooLarge = (method: string, reason: string): TRpcRefusal =>
+	callFailed(method, `the response is too large to serialize: ${reason}`, instructed(`call ${method} with arguments that return less`));
+
 /** The refusal of a call to a host that didn't serve it within the call's time, since it was starting: the host said to send it again
  *  after `seconds`. The call didn't run. */
 export const hostStarting = (method: string, seconds: number): TRpcRefusal =>
-	callFailed(method, `the instance is starting, and it didn't serve the call within the call's time. It said to send the call again after ${seconds} seconds.`);
+	callFailed(method, `the instance is starting, and it didn't serve the call within the call's time. It said to send the call again after ${seconds} seconds.`, callAgain(method));
 
 /** The refusal of a call whose host restarted after an earlier send of it ended without a response. The step may have run before the
  *  restart, so the call isn't sent to the restarted host, which would run it as a new call. */
 export const mayHaveRunRefusal = (method: string): TRpcRefusal =>
 	callFailed(
 		method,
-		"the host restarted after an earlier send of this call ended without a response, so the call may have run before the restart. Read what the host holds, then make the call again where it didn't run.",
+		"the host restarted after an earlier send of this call ended without a response, so the call may have run before the restart",
+		instructed(`read what the host holds, and call ${method} again where the call didn't run`),
 	);
+
+/** The remedy of a call that a server in front of actuality served itself. */
+const REACH_ACTUALITY = instructed("check that the instance runs, and that the proxy or the server in front of it sends this address to it");
 
 /** Returns the refusal of a call whose response didn't come from actuality. Actuality responds to every call with JSON, so
  *  a response of another media type came from a proxy or server in front of it. The remedy of a 401 or 407 status signs
  *  in at `site` where the caller passes it. */
 export function notFromActuality(method: string, status: number, mediaType: string, answered: string, site?: string): TRpcRefusal {
 	const error = `${method}: this call didn't reach actuality. A proxy or server in front of actuality responded with ${status} (${mediaType}): ${answered.trim()}.`;
-	return { error, verdict: VERDICT.unknown, remedy: site && (status === 401 || status === 407) ? { do: "sign-in", at: site } : undefined };
+	return { error, verdict: VERDICT.unknown, remedy: site && (status === 401 || status === 407) ? { do: "sign-in", at: site } : REACH_ACTUALITY };
 }
 
 /** How a refusal names the media type of a response whose headers don't state one. */
@@ -544,6 +570,9 @@ export const StatedSchema = z.object({ method: z.unknown(), actualityId: z.unkno
  *  version is refused for its version. */
 export const StatedProtocolSchema = z.object({ protocol: z.unknown() }).partial().loose();
 
+/** The remedy of a request that isn't one the host parses. */
+export const CORRECT_REQUEST = instructed("correct the fields of the request that the refusal names, and send it again");
+
 /** Parses an incoming RPC request for a host that holds actuality `actualityId`. Returns the request, or a refusal with
  *  its remedy where one exists. */
 export function parseRpcRequest(raw: unknown, actualityId: TActualityId): { success: true; data: TRpcRequest } | { success: false; refusal: TRpcRefusal } {
@@ -555,7 +584,7 @@ export function parseRpcRequest(raw: unknown, actualityId: TActualityId): { succ
 	const notHeld = stated?.method === ACTION_BEGIN ? undefined : actualityRefusal(stated?.actualityId, actualityId);
 	if (notHeld) return { success: false, refusal: notHeld };
 	if (stated?.method !== ACTION_BEGIN && stated?.actualityId === undefined) return { success: false, refusal: actualityUnstated };
-	return { success: false, refusal: { error: z.prettifyError(parsed.error), verdict: VERDICT.unknown } };
+	return { success: false, refusal: { error: z.prettifyError(parsed.error), remedy: CORRECT_REQUEST, verdict: VERDICT.unknown } };
 }
 let held: { actualityId: TActualityId; schema: TRpcRequestSchema } | undefined;
 

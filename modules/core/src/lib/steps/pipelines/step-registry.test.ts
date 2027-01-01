@@ -10,6 +10,7 @@ import { stepDefinitions, stepSummaries, steppersOf } from "./discover-steps.js"
 import { hostScopedMethodName } from "../domains/step-method.js";
 import { AStepper, type TFeatureStep } from "../domains/stepper.js";
 import { StatedRefusalError, actionNotOK, actionOK } from "../../domains/util.js";
+import { SHOW_STEPS_METHOD } from "../domains/step-discovery.js";
 import { PROVE_KEY, RefusedCall, refusalSaid, rpcRefusalSaid, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import { unrepresentableFieldRefusal } from "../../domains/json-schema-of.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
@@ -21,7 +22,7 @@ import { RUN_AUTHORITY } from "../../domains/capability-context.js";
 import { ActionSchema, EVERY_ACTION } from "../../domains/actions.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../domains/stepper.js";
-import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { matchingItems } from "../../domains/lists.js";
 import { Access } from "../../domains/access-levels.js";
@@ -289,7 +290,8 @@ describe("the refusal a caller from outside actuality receives", () => {
 			verdict: VERDICT.unknown,
 		});
 		expect(refusal("Pool-nowhere", undefined, { delegate: "did:key:zSwimmer" })).toEqual({
-			error: "Pool-nowhere: actuality doesn't register a step of this method; show steps lists the methods it registers",
+			error: "Pool-nowhere: actuality doesn't register a step of this method",
+			remedy: { do: REMEDY.call, step: SHOW_STEPS_METHOD },
 			verdict: VERDICT.unknown,
 		});
 	});

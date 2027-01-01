@@ -34,7 +34,12 @@ import {
 	CLIENT_OLDER_THAN_INSTANCE,
 	INSTANCE_OLDER_THAN_CLIENT,
 	protocolMismatchSaid,
+	type TRpcRefusal,
+	unexplainedRemedy,
+	UPDATE_INSTANCE,
 } from "./rpc-wire.js";
+import { instructed } from "../../domains/refusal-terms.js";
+import { SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { individualRemedy, REF_DENOTES, unheldRefusal } from "../../domains/references.js";
 import type { TProveRequest } from "../ports.js";
 import { CALL_TIMEOUT_MS, fromThisProcess, handshakeAt, holdSignIn, HostCalls, releaseSignIn } from "../adapters/rpc-call.js";
@@ -116,8 +121,8 @@ describe("a call a host parses", () => {
 		expect(refusal({})?.error).toBe(actualityUnstated.error);
 	});
 
-	it("is refused for another reason without a remedy where it states the actuality the host holds", () => {
-		expect(refusal({ actualityId: held, params: "not an object" })?.remedy).toBeUndefined();
+	it("is refused for another reason, with the correction of its fields as the remedy, where it states the actuality the host holds", () => {
+		expect(refusal({ actualityId: held, params: "not an object" })?.remedy.do).toBe(REMEDY.instruct);
 	});
 
 	it("reads the refusal a refused call's stream ends with, and none from a stream the host ended with a reason alone", () => {
@@ -148,7 +153,16 @@ describe("a call a host parses", () => {
 			remedy: { do: "request", action: "Pool:get" },
 			verdict: VERDICT.unknown,
 		});
-		expect(callFailed("Pool-get", "not held"), "a failure without a remedy doesn't state one").toEqual({ error: "Pool-get: not held", verdict: VERDICT.unknown });
+		expect(unexplainedRemedy("Pool-get", undefined), "a failure that recorded no step leads to another call of it").toEqual({ do: REMEDY.again, step: "Pool-get" });
+		expect(unexplainedRemedy("Pool-get", "f.0.1"), "a recorded one leads to the step's record").toEqual(individualRemedy({ persistedAs: SEQ_PATH_LABEL, id: "f.0.1" }));
+		expect(remedySaid(instructed("open the page over https")), "an instruction states itself").toBe("open the page over https");
+	});
+
+	it("doesn't parse a failure or a refusal that states no remedy, so a caller is always told what resolves one", () => {
+		expect(RpcRefusalSchema.safeParse({ error: "Pool-get: not held", verdict: VERDICT.unknown }).success).toBe(false);
+		// @ts-expect-error a failed call states its remedy
+		const without: TRpcRefusal = { error: "Pool-get: not held", verdict: VERDICT.unknown };
+		expect(without).toBeDefined();
 	});
 
 	it("carries its refusal when thrown, and its message includes the remedy as text", () => {
@@ -235,6 +249,7 @@ const WIRE_AT: Record<number, string> = {
 	65: "2387adb545c5733f",
 	66: "0f05fa8da01b09dc",
 	67: "84fec33a570cd9a7",
+	68: "b968dd0bd209c846",
 };
 const wireShape = (): string =>
 	createHash("sha256")
@@ -250,7 +265,7 @@ describe("the RPC protocol", () => {
 	it("states which of a client and an instance is older, and offers a reload to an older client", () => {
 		expect(protocolRefusal(RPC_PROTOCOL, RPC_PROTOCOL)).toBeUndefined();
 		expect(protocolRefusal(undefined, 2)).toEqual({ error: protocolMismatchSaid(CLIENT_OLDER_THAN_INSTANCE, undefined, 2), remedy: RELOAD.client, verdict: VERDICT.unknown });
-		expect(protocolRefusal(2, 1)).toEqual({ error: protocolMismatchSaid(INSTANCE_OLDER_THAN_CLIENT, 2, 1), remedy: undefined, verdict: VERDICT.unknown });
+		expect(protocolRefusal(2, 1)).toEqual({ error: protocolMismatchSaid(INSTANCE_OLDER_THAN_CLIENT, 2, 1), remedy: UPDATE_INSTANCE, verdict: VERDICT.unknown });
 	});
 
 	it("refuses a handshake response from an instance at another version", async () => {

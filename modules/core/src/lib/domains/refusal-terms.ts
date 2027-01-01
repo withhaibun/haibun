@@ -28,14 +28,16 @@ export const REFUSAL_CAUSE = {
 /** The name of a refusal's cause. */
 export type TRefusalCauseName = (typeof REFUSAL_CAUSE)[keyof typeof REFUSAL_CAUSE];
 
-/** The remedies that name a step to call, an input field to correct, a call the person approves on the instance's approval page, a
- *  delegation the caller signs with its own key, and a time to wait until. */
-export const REMEDY = { call: "call", edit: "edit", approve: "approve", delegate: "delegate", sign: "sign", wait: "wait" } as const;
+/** The remedies that name a step to call, a step to call again, an input field to correct, a call the person approves on the instance's approval page, a
+ *  delegation the caller signs with its own key, a time to wait until, and what a person does where no call and no control of a page does it. */
+export const REMEDY = { call: "call", again: "again", instruct: "instruct", edit: "edit", approve: "approve", delegate: "delegate", sign: "sign", wait: "wait" } as const;
 
 /** A refusal as data: its cause and its remedy. */
 export type TCausedRefusal = { refused: TRefusalCause; remedy: TRemedy };
 /** The verdict of an access decision: what was asked, and the refusal of each premise it lacks, such as an action, a read at a level or the attestations of a quorum. It holds where it lacks none. */
 export type TAccessVerdict = { readonly asked: string; readonly lacks: readonly TCausedRefusal[] };
+/** Returns the remedy a person performs outside a call, such as a setting of the deployment: `instruction`, which reads after "to resolve it," and so starts with its verb. */
+export const instructed = (instruction: string): Extract<TRemedy, { do: typeof REMEDY.instruct }> => ({ do: REMEDY.instruct, instruction });
 /** The refusal of a field's value. */
 export type TFieldRefusal = { refused: Extract<TRefusalCause, { cause: typeof REFUSAL_CAUSE.invalid }>; remedy: TRemedy };
 /** Returns the refusal of the value `field` states, with the issue it has, which correcting the field remedies. */

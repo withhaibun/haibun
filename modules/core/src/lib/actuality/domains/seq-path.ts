@@ -35,6 +35,7 @@ import {
 	type TDomainDefinition,
 } from "../../domains/resources.js";
 import { declareDomain } from "../../domains/declared-at.js";
+import { stepMethodName, type TStepMethod } from "../../steps/domains/step-method.js";
 
 const SEQ_PATH_DOMAIN = "seq-path";
 
@@ -72,6 +73,12 @@ export function calledParts(called: string): { stepperName: string; actionName: 
 	const at = called.indexOf(".");
 	if (at < 1 || at === called.length - 1) throw new Error(`"${called}" isn't a stepper name and an action name joined by a dot, such as StepperName.actionName`);
 	return { stepperName: called.slice(0, at), actionName: called.slice(at + 1) };
+}
+
+/** Returns the method that calls the step the `called` value of a step's record names. */
+export function calledMethod(called: string): TStepMethod {
+	const { stepperName, actionName } = calledParts(called);
+	return stepMethodName(stepperName, actionName);
 }
 
 /** Separates a fact's seqPath from the product field in a fact's id. A fact's id names a field where the step's

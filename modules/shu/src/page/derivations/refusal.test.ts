@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { causeLineOf } from "./refusal.js";
+import { PAGE_AGAIN } from "../domains/refusal.js";
 import { CausedRefusal, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
 
@@ -19,7 +20,7 @@ describe("causeLineOf", () => {
 	});
 
 	it("states a failure's message as its cause", () => {
-		expect(causeLineOf({ error: "the site didn't respond" })).toBe("the site didn't respond");
+		expect(causeLineOf({ error: "the site didn't respond", remedy: PAGE_AGAIN })).toBe("the site didn't respond");
 	});
 
 	it("states the cause of a refusal a throw carries", () => {

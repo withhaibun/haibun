@@ -13,6 +13,8 @@ import {
 	actualityRefusal,
 	hostStarting,
 	mayHaveRunRefusal,
+	RELOAD,
+	REMEDY,
 } from "../domains/rpc-wire.js";
 import { RETRY_AFTER } from "../../domains/retry-after.js";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
@@ -201,14 +203,15 @@ describe("RpcClient.call", () => {
 		const fetchImpl: typeof fetch = () => Promise.resolve(new Response("404 Not Found", { status: 404, headers: { "Content-Type": "text/plain" } }));
 		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl: answeringTheHandshake(fetchImpl) });
 		const notFound = notFromActuality("Stepper-echo", 404, "text/plain", "404 Not Found");
-		await expect(client.call("Stepper-echo", {}, z.unknown(), [0])).rejects.toThrow(new RpcCallFailed("Stepper-echo", "http://host", notFound.error, true, notFound));
+		await expect(client.call("Stepper-echo", {}, z.unknown(), [0])).rejects.toThrow(new RpcCallFailed("Stepper-echo", "http://host", rpcRefusalSaid(notFound), true, notFound));
 	});
 
+	const FOO_REQUIRED = { error: "capability Foo required", remedy: RELOAD.client, verdict: VERDICT.refuted };
 	it("throws an application error (HTTP 422 with an error body) unchanged", async () => {
-		const { fetchImpl } = makeFakeFetch([{ ok: false, status: 422, bodyText: JSON.stringify({ error: "capability Foo required", verdict: VERDICT.refuted }) }]);
+		const { fetchImpl } = makeFakeFetch([{ ok: false, status: 422, bodyText: JSON.stringify(FOO_REQUIRED) }]);
 		const client = new RpcClient({ baseUrl: "http://host", timing: { ...HOST_CALL_TIMING, maxAttempts: 1 }, fetchImpl });
 		const refused = client.call("m", {}, z.unknown(), [0]);
-		await expect(refused).rejects.toThrow(new RpcCallFailed("m", "http://host", "capability Foo required", true, { error: "capability Foo required", verdict: VERDICT.refuted }));
+		await expect(refused).rejects.toThrow(new RpcCallFailed("m", "http://host", rpcRefusalSaid(FOO_REQUIRED), true, FOO_REQUIRED));
 		await expect(refused, "the host responded with the refusal").rejects.toMatchObject({ answered: true });
 	});
 
@@ -322,9 +325,12 @@ describe("the refusal of a call whose response didn't come from actuality", () =
 			remedy: { do: "sign-in", at: "https://site.example" },
 			verdict: VERDICT.unknown,
 		});
-		expect(notFromActuality("Stepper-echo", 401, "text/plain", "401 Unauthorized").remedy, "the sign-in isn't offered where the caller doesn't pass the site").toBeUndefined();
+		expect(notFromActuality("Stepper-echo", 401, "text/plain", "401 Unauthorized").remedy, "the sign-in isn't offered where the caller doesn't pass the site").toMatchObject({
+			do: REMEDY.instruct,
+		});
 		expect(notFromActuality("Stepper-echo", 502, "text/html", "Bad Gateway", "https://site.example")).toEqual({
 			error: "Stepper-echo: this call didn't reach actuality. A proxy or server in front of actuality responded with 502 (text/html): Bad Gateway.",
+			remedy: { do: REMEDY.instruct, instruction: expect.stringContaining("the instance runs") },
 			verdict: VERDICT.unknown,
 		});
 	});
@@ -424,7 +430,7 @@ describe("a call to a host that doesn't serve yet", () => {
 	it("is refused once its time ends while the host still starts, saying when the host said to send it again", async () => {
 		const { fetchImpl, urls } = scripted([handshakeAnswer, () => starting(60)]);
 		const refused = clientOver(fetchImpl, { timeoutMs: 20 }).call("Stepper-one", {}, RESULT, undefined);
-		await expect(refused).rejects.toMatchObject({ answered: true, reason: hostStarting("Stepper-one", 60).error });
+		await expect(refused).rejects.toMatchObject({ answered: true, refusal: hostStarting("Stepper-one", 60) });
 		expect(urls, "the stated time isn't over, so the call isn't sent again").toHaveLength(2);
 	});
 

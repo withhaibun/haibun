@@ -2,6 +2,8 @@
  * The page's key store: an ECDSA P-256 key pair the browser keeps in IndexedDB, whose private half isn't readable, so the
  * key outlasts a reload and a delegation to it holds. The store keeps what the page keeps beside its key.
  */
+import { PageRefused, type TPageRefusal } from "../../domains/refusal.js";
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import * as z from "zod";
 import type { TKeyPair, TKeyStore } from "../ports.js";
 import { ownOrigin } from "../../adapters/browser-address.js";
@@ -14,8 +16,10 @@ const PAGE_KEY = "page";
 const keyPairSchema = () => z.object({ publicKey: z.instanceof(CryptoKey), privateKey: z.instanceof(CryptoKey) }) satisfies z.ZodType<CryptoKeyPair>;
 
 /** The refusal of a page that can't make its signing key outside a secure context, which names the origin it runs at. */
-export const insecureContextRefusal = (origin: string | undefined): string =>
-	`this page can't make a signing key because it isn't in a secure context: it runs at ${origin === undefined ? "a context without a location" : origin}, and the browser provides its key store only over https or on localhost. Open the page over https or on localhost.`;
+export const insecureContextRefusal = (origin: string | undefined): TPageRefusal => ({
+	error: `this page can't make a signing key because it isn't in a secure context: it runs at ${origin === undefined ? "a context without a location" : origin}, and the browser provides its key store only over https or on localhost`,
+	remedy: instructed("open the page over https, or on localhost on the computer that runs the instance"),
+});
 
 /** Returns the key store of the page, or of the browser extension's worker. Each call reads the context's `crypto.subtle`
  *  and `indexedDB`, which a browser holds in a secure context, and throws where the context doesn't hold either, and names
@@ -25,8 +29,12 @@ export function browserKeyStore(): TKeyStore {
 		// The declarations don't state that a page outside a secure context lacks `crypto.subtle`, or that a context may lack IndexedDB.
 		const subtle = "subtle" in globalThis.crypto ? globalThis.crypto.subtle : undefined;
 		const indexedDB = "indexedDB" in globalThis ? globalThis.indexedDB : undefined;
-		if (subtle === undefined) throw new Error(insecureContextRefusal(ownOrigin()));
-		if (indexedDB === undefined) throw new Error("this page can't store its signing key because the browser doesn't provide IndexedDB here");
+		if (subtle === undefined) throw new PageRefused(insecureContextRefusal(ownOrigin()));
+		if (indexedDB === undefined)
+			throw new PageRefused({
+				error: "this page can't store its signing key because the browser doesn't provide IndexedDB here",
+				remedy: instructed("allow this site to store data in the browser's settings, and open the page outside a private window"),
+			});
 		return { subtle, indexedDB };
 	};
 	const request = <T>(asked: IDBRequest<T>): Promise<T> =>

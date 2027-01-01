@@ -1,4 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { LEVEL_ALONE, SelectionController } from "./selection-controller.js";
@@ -104,7 +105,8 @@ export class EntityController implements ReactiveController {
 
 	/** Writes a note anchored in a passage of the open record, then reads its notes again so the note shows anchored. */
 	annotate(draft: TAnnotationDraft): Promise<TWritten> {
-		if (this.#opened === undefined) return Promise.resolve({ ok: false as const, refusal: { error: "a record isn't open to annotate" } });
+		if (this.#opened === undefined)
+			return Promise.resolve({ ok: false as const, refusal: { error: "a record isn't open to annotate", remedy: instructed("open the record, and select the passage again") } });
 		return annotatePassage(this.#opened.label, this.#opened.id, draft);
 	}
 

@@ -36,7 +36,7 @@ export const stepCallReport = (concern: TPageConcern, method: string, said: stri
  *  holds the cause the person reads beside the form. A call the page never reached actuality with states that instead of a refusal, since
  *  `read-again` is the remedy only the page gives, for a call that outwaits the response or finds the server unreachable. */
 function reportRefusedCall(concern: TPageConcern, method: string, refusal: TPageRefusal): void {
-	const said = refusal.remedy?.do === READ_AGAIN_DO ? UNREACHED_SAID : REFUSED_SAID;
+	const said = refusal.remedy.do === READ_AGAIN_DO ? UNREACHED_SAID : REFUSED_SAID;
 	reportToRun("warn", STEP_CALL_SOURCE, stepCallReport(concern, method, said, refusal.error));
 }
 
@@ -114,7 +114,7 @@ export class StepCallController {
 		}
 		const remedy = outcome.refusal.remedy;
 		// A call that holds only with the person's approval of the whole signed request is signed again, unsent, and held for the approval page.
-		const held = remedy?.do === REMEDY.approve ? await outcomeOf(() => heldForApproval(link, remedy)) : undefined;
+		const held = remedy.do === REMEDY.approve ? await outcomeOf(() => heldForApproval(link, remedy)) : undefined;
 		if (held?.ok === true) this.approval = held.value;
 		const refusal = noteReadAgain(held?.ok === false ? held.refusal : outcome.refusal, () => void this.call(method, params, concern));
 		this.#machine.dispatch({ type: STEP_CALL_EVENT.FAIL, refusal });

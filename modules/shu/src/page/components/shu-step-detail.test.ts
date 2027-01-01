@@ -23,6 +23,7 @@ import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { READ_AGAIN_DO } from "../domains/refusal.js";
+import { callAgain } from "@haibun/core/lib/rpc-wire.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
@@ -99,7 +100,9 @@ describe("shu-step-detail", () => {
 		};
 		expect(await contractOf("0.3")).toBe(`Contract: ${SYMBOLS.proved.glyph} ${VERDICT.proved} contract holds`);
 		expect(await contractOf("0.4")).toBe(`Contract: ${SYMBOLS.refuted.glyph} ${VERDICT.refuted} contract refused`);
-		expect(refusalsIn(el), "the step's error is drawn as every refusal is").toEqual([{ error: "The call is refused before its action runs" }]);
+		expect(refusalsIn(el), "the step's error is drawn as every refusal is").toEqual([
+			{ error: "The call is refused before its action runs", remedy: callAgain(stepMethodName("S", "does")) },
+		]);
 		expect(await contractOf("0.1"), "a step without a contract doesn't state one").toBeUndefined();
 	});
 

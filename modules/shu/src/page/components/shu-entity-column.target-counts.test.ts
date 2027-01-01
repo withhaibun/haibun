@@ -6,7 +6,7 @@ import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
+import { RefusedCall, RELOAD } from "@haibun/core/lib/rpc-wire.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { clearStoredFields, makeEntityDispatch, setupShuTest, type TShuTestHandle, stepNames, movedPageClock, type TManualClock } from "../../test/setup.js";
@@ -49,7 +49,7 @@ describe("the records a ticker works over, in its view", () => {
 		handle = setupShuTest({
 			dispatch: (method, params, link) => {
 				if (method !== DENSITY.method) return dispatch(method, params, link);
-				if ((params.query as { label: string }).label === INVOICE) throw new RefusedCall({ error: REFUSED, verdict: VERDICT.refuted });
+				if ((params.query as { label: string }).label === INVOICE) throw new RefusedCall({ error: REFUSED, remedy: RELOAD.client, verdict: VERDICT.refuted });
 				return { buckets: [{ [ACTION_STATUS.potential]: 3 }] };
 			},
 		});

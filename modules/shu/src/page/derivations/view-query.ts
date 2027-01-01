@@ -1,7 +1,8 @@
 /**
  * The query the page's route states, and the page's refusal of a route that names a type actuality doesn't hold.
  */
-import { unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { REMEDY, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { OPEN_ADDRESS, type TPageRefusal, type TRemedyAddress } from "../domains/refusal.js";
 import type { TRouteState } from "../domains/route.js";
 import { ViewQuerySchema, type TViewQuery } from "../domains/view-query.js";
@@ -21,5 +22,5 @@ export const typeNotHeldCause = (label: string): string => `The address names th
 export function typeNotHeldRefusal(label: string, held: readonly TRemedyAddress[], reads: boolean): TPageRefusal {
 	if (!reads) return unprovenRefusal(`The address names the type ${label}`);
 	const error = typeNotHeldCause(label);
-	return held.length === 0 ? { error } : { error, remedy: { do: OPEN_ADDRESS, addresses: [...held] } };
+	return { error, remedy: held.length === 0 ? { do: REMEDY.call, step: SHOW_STEPS_METHOD } : { do: OPEN_ADDRESS, addresses: [...held] } };
 }

@@ -7,7 +7,7 @@
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { RpcRefusalSchema, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { RpcRefusalSchema, type TRpcRefusal, unexplainedRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { REQUIRED_ISSUE } from "@haibun/core/lib/tool-validation.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -142,11 +142,12 @@ describe("a call that its step's contract refuses", () => {
 		expect(refusal?.error, "the second sentence is the remedy the verdict determines").toContain(refusal?.statement?.remedy);
 		expect(refusal?.statement?.verdict).toBe(VERDICT.refuted);
 		expect(refusal?.statement?.decidedBy).toContain("revoked_grant");
-		expect(refusal?.step, "a refused call names the record of its step").toBeTruthy();
+		for (const { step, remedy } of [refusal, toolRefusals[0]].filter((one) => one !== undefined))
+			expect(remedy, "a refused call names the record of its step, which its remedy opens").toEqual(unexplainedRemedy(METHOD, z.string().parse(step)));
 		expect(unstated, "a call whose input doesn't validate states the field to correct").toMatchObject(fieldRefusal("grant", REQUIRED_ISSUE));
 		expect(
-			toolRefusals.map((one, at) => ({ ...one, step: refusals[at]?.step })),
-			"a tool call reads the same record as an RPC call, beside the record of its own step",
+			toolRefusals.map((one, at) => (one.step === undefined ? one : { ...one, step: refusals[at]?.step, remedy: refusals[at]?.remedy })),
+			"a tool call reads the same record as an RPC call, beside the record of its own step, which its remedy opens",
 		).toEqual(refusals);
 	});
 });

@@ -41,7 +41,7 @@ import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { CONCERN_ATTRIBUTE, attributeSelector, concernOfElement, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
-import { VIEW } from "@haibun/shu/page/graph/domains/views.js";
+import { FORM_CONTROLS, VIEW } from "@haibun/shu/page/graph/domains/views.js";
 import { featureNodeId, waypointNodeId } from "@haibun/shu/page/derivations/project-domain-chain.js";
 import { columnEntryOf } from "@haibun/shu/page/derivations/pane-kinds.js";
 import { ENTRY_RELATION, GOALS } from "@haibun/shu/page/derivations/unification-entries.js";
@@ -385,9 +385,18 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "The graph view draws its records as each lane layout" }),
 
-		"The gantt places each task on a linear calendar, the calendar places each task on the day of its week, and the sequence places each record against the actor it names, all from one interval model of the records the view draws. The spine places the records along the order they were made. Each layout comes to rest, and a screenshot then captures it. The view returns to the force layout the later scenarios read.",
-		...[VIEW.gantt, VIEW.calendar, VIEW.sequence, VIEW.spine, VIEW.force].flatMap((view) => [
-			inElement({ container: PANES.GRAPH, what: setValue({ what: quotedTerm(view), field: T["polymorphic-view-type"] }) }),
+		"The gantt places each task on a linear calendar, the calendar places each task on the day of its week, and the sequence places each record against the actor it names, all from one interval model of the records the view draws. The spine, a type of the force diagram, places the records along the order they were made. Each layout comes to rest, and a screenshot then captures it. The view returns to the free force layout the later scenarios read.",
+		...(
+			[
+				[VIEW.gantt, FORM_CONTROLS.diagram],
+				[VIEW.calendar, FORM_CONTROLS.diagram],
+				[VIEW.sequence, FORM_CONTROLS.diagram],
+				[VIEW.force, FORM_CONTROLS.diagram],
+				[VIEW.spine, FORM_CONTROLS.type],
+				["free", FORM_CONTROLS.type],
+			] as const
+		).flatMap(([choice, { target }]) => [
+			inElement({ container: PANES.GRAPH, what: setValue({ what: quotedTerm(choice), field: T[target] }) }),
 			views.graphIsAtRest(PANES.GRAPH),
 			"take a screenshot",
 		]),

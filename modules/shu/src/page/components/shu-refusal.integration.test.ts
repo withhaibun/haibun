@@ -34,7 +34,7 @@ test("wraps a long address a refusal quotes, so a narrow page that lays it out i
 	const width = await mounted.page.evaluate(
 		async ({ tag, error }) => {
 			const view = document.createElement(tag) as ShuRefusal;
-			view.refusal = { error };
+			view.refusal = { error, remedy: { do: "instruct", instruction: "ask a holder for the action again" } };
 			document.querySelector("main")?.append(view);
 			await view.updateComplete;
 			return document.documentElement.scrollWidth;

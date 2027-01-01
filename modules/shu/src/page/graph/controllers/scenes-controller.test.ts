@@ -306,7 +306,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(refusal.error).toBe(
 			"the tasks-gantt scene shows the types that declare a relation beneath time:intervalAfter, or a relation beneath schema:startTime and a relation beneath schema:endTime, and none of the types this page loaded declares any of these",
 		);
-		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label, href }) => [label, href]) : []).toEqual([
+		expect(refusal.remedy.do === "open-address" ? refusal.remedy.addresses.map(({ label, href }) => [label, href]) : []).toEqual([
 			["time:intervalAfter", termPage(`${NAMESPACE.time}intervalAfter`)],
 			["schema:startTime", "https://schema.org/startTime"],
 			["schema:endTime", "https://schema.org/endTime"],
@@ -444,7 +444,7 @@ describe("the proof scene every deployment whose records conform to tests has", 
 		expect(refusal.error).toBe(
 			"the proof scene shows the types that declare a relation beneath dcterms:conformsTo to a record, and none of the types this page loaded declares any of these",
 		);
-		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label }) => label) : []).toEqual(["dcterms:conformsTo"]);
+		expect(refusal.remedy.do === "open-address" ? refusal.remedy.addresses.map(({ label }) => label) : []).toEqual(["dcterms:conformsTo"]);
 	});
 });
 
@@ -542,7 +542,7 @@ describe("the authority scene every deployment with authority or assertion recor
 		expect(refusal.error).toBe(
 			`the ${BUILT_IN_SCENE.authority} scene shows the types that declare a relation beneath ${LinkRelations.ALLOWED_ACTION.uri} and a relation beneath ${LinkRelations.INVOCATION_TARGET.uri}, and none of the types this page loaded declares any of these`,
 		);
-		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label }) => label) : []).toEqual([
+		expect(refusal.remedy.do === "open-address" ? refusal.remedy.addresses.map(({ label }) => label) : []).toEqual([
 			LinkRelations.ALLOWED_ACTION.uri,
 			LinkRelations.INVOCATION_TARGET.uri,
 		]);

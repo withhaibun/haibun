@@ -15,6 +15,7 @@ import {
 	authorityRefusal,
 	lacksActionCallRefused,
 	RefusedCall,
+	RELOAD,
 	REMEDY,
 	RpcCallSchema,
 	unprovenRefusal,
@@ -84,7 +85,7 @@ describe("an act the gate refuses", () => {
 		expect(await unrunOf(WRITE.method, { ...unprovenRefusal(WRITE.method), step: record }), "a refusal of a step within it").toBeUndefined();
 		expect(await unrunOf(WRITE.method, { ...lacksActionCallRefused(WRITE.method, WRITES), step: record }), "a step within it that lacks the same action").toBeUndefined();
 		expect(await unrunOf(WRITE.method, lacksActionCallRefused(WRITE.method, "Files:open")), "an action only its arguments require").toBeUndefined();
-		expect(await unrunOf(WRITE.method, { error: "the oven is cold", verdict: VERDICT.refuted })).toBeUndefined();
+		expect(await unrunOf(WRITE.method, { error: "the oven is cold", remedy: RELOAD.client, verdict: VERDICT.refuted })).toBeUndefined();
 		expect(await unrunOf(READ.method, unprovenRefusal(READ.method)), "a read changes nothing in any case").toBeUndefined();
 	});
 });

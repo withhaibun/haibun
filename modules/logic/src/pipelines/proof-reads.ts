@@ -54,5 +54,5 @@ export function impureProofsRefusal(lines: readonly TUnreadLine[], link: TLinkLi
 		lines.map(({ rule }) => rule),
 		link,
 	);
-	return remedy === undefined ? { error, verdict: VERDICT.refuted } : { error, remedy, verdict: VERDICT.refuted };
+	return { error, remedy, verdict: VERDICT.refuted };
 }

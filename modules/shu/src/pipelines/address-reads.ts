@@ -3,6 +3,7 @@
  * the responses of an address that serves its reader nothing. A thing that isn't held and one its reader may not read have one response, in
  * each format, so a request doesn't show which of them it named.
  */
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { noRecordHtml } from "../derivations/record-html.js";
 import { CACHED } from "./served-asset.js";
 import { rootFrom } from "./served-page.js";
@@ -13,7 +14,7 @@ import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refu
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { requestBaseIri, runWithRequestContext } from "@haibun/core/lib/request-context.js";
 import { StepCalls } from "@haibun/core/lib/steps/pipelines/call-step.js";
-import { carriedRefusal, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { carriedRefusal, PROVE_KEY, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { runSteppers, type TWorld } from "@haibun/core/lib/world.js";
 import type { Context, IWebServer } from "@haibun/web-server-hono/defs.js";
 import { negotiated } from "@haibun/web-server-hono/derivations/negotiation.js";
@@ -22,7 +23,12 @@ import { PRESENTED_REQUEST_HEADERS, ROUTE, ROUTE_READS } from "@haibun/web-serve
 /** What a response says of a read the server failed to make, whose reason it logs. */
 export const READ_FAILED_SAID = "The server failed to read what this address names. Its log states why.";
 /** The refusal of a request that accepts none of the formats its address is served in. */
-export const notServedAsRefusal = (accept: string, formats: readonly string[]): string => `This address isn't served as ${accept}. Request it as ${formats.join(", ")}.`;
+export const notServedAsRefusal = (accept: string, formats: readonly string[]): TRpcRefusal & { formats: readonly string[] } => ({
+	error: `This address isn't served as ${accept}`,
+	remedy: instructed(`request it as ${formats.join(", ")}`),
+	verdict: VERDICT.refuted,
+	formats,
+});
 
 /** The headers the response of an address depends on: the format the request accepts, and the proof of who asks. */
 export const ADDRESS_VARIES = ["Accept", ...PRESENTED_REQUEST_HEADERS];
@@ -89,9 +95,18 @@ export async function inAcceptedFormat(
 	const format = negotiated(accept, formats);
 	c.header("Vary", ADDRESS_VARIES.join(", "));
 	if (format !== undefined) return await orFailure(routes, c, () => respond(format));
-	const served = formats.map(({ mediaType }) => mediaType);
-	return c.json({ error: notServedAsRefusal(String(accept), served), formats: served }, 406);
+	return refusalResponse(
+		c,
+		406,
+		notServedAsRefusal(
+			String(accept),
+			formats.map(({ mediaType }) => mediaType),
+		),
+	);
 }
+
+/** The remedy of a read that failed for a reason its reader isn't sent. */
+export const READ_LOG = instructed("request the address again, or ask whoever runs the instance to read the reason in its log");
 
 /** Returns the response `respond` makes, or the statement that the server failed, whose reason is logged rather than sent. */
 export async function orFailure({ getWorld }: Pick<TAddressRoutes, "getWorld">, c: Context, respond: () => Promise<Response>): Promise<Response> {
@@ -99,12 +114,12 @@ export async function orFailure({ getWorld }: Pick<TAddressRoutes, "getWorld">, 
 		return await respond();
 	} catch (err) {
 		getWorld().eventLogger.error(`${new URL(c.req.url).pathname}: ${errorDetail(err)}`);
-		return refusalResponse(c, 500, { error: READ_FAILED_SAID, verdict: VERDICT.unknown });
+		return refusalResponse(c, 500, { error: READ_FAILED_SAID, remedy: READ_LOG, verdict: VERDICT.unknown });
 	}
 }
 
 /** Returns a refusal in the shape a call's refusal has, which no cache keeps. */
-export function refusalResponse(c: Context, status: 404 | 416 | 500, refusal: TRpcRefusal): Response {
+export function refusalResponse(c: Context, status: 404 | 406 | 416 | 500, refusal: TRpcRefusal): Response {
 	c.header("Cache-Control", CACHED.unkept);
 	return c.json(refusal, status);
 }
@@ -120,6 +135,6 @@ export function unreachedResponse({ page, pairingPage }: TAddressRoutes, c: Cont
 		const pairing = pairingPage === undefined ? undefined : `${rootFrom(c.req.url)}${pairingPage.slice(1)}`;
 		return c.html(page(c, opensAt, noRecordHtml(said, pairing)), 404);
 	}
-	const remedy = pairingPage === undefined || baseIri === undefined ? {} : { remedy: { do: "sign-in" as const, at: `${baseIri}${pairingPage}` } };
-	return refusalResponse(c, 404, { error: said, verdict: VERDICT.refuted, ...remedy });
+	const remedy = pairingPage === undefined || baseIri === undefined ? PROVE_KEY : { do: "sign-in" as const, at: `${baseIri}${pairingPage}` };
+	return refusalResponse(c, 404, { error: said, remedy, verdict: VERDICT.refuted });
 }

@@ -3,6 +3,7 @@
  * another view states beside the panes, such as the chat's place, leaves the panes and the active pane as they are, so the record a reader selected
  * stays selected.
  */
+import { PAGE_AGAIN } from "../domains/refusal.js";
 import { describe, expect, it, vi } from "vitest";
 import { machine } from "@haibun/core/lib/machines/machine.js";
 import { Cell } from "@haibun/core/lib/machines/cell.js";
@@ -51,7 +52,7 @@ function panesAt(stated: TRoutePatch, hooks: { load?: (tag: string) => Promise<v
 		active,
 		minimizedBefore: () => false,
 		layout: { read: () => persisted, write: (panes) => void (persisted = panes) },
-		kinds: { recordComponent: () => SHU_TAG.ENTITY_COLUMN, componentTitle: (tag) => tag, refused: (error) => ({ error }) },
+		kinds: { recordComponent: () => SHU_TAG.ENTITY_COLUMN, componentTitle: (tag) => tag, refused: (error) => ({ error, remedy: PAGE_AGAIN }) },
 	};
 	openStrip(scope, strip, { load: hooks.load ?? (() => Promise.resolve()), attach: hooks.entity === undefined ? {} : { entity: hooks.entity } }, [
 		{ paneType: "component", tag: ACTIONS, label: "Actions", docked: true },

@@ -3,7 +3,7 @@
  * flight is kept and receives every event, and a follower that stops reading past the count is ended (CP7R4).
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ACTUALITY_HEADER, SSE_ROUTE } from "@haibun/core/lib/rpc-wire.js";
+import { ACTUALITY_HEADER, RpcRefusalSchema, SSE_ROUTE } from "@haibun/core/lib/rpc-wire.js";
 import { FOLLOWS_THE_RUN, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { LogEvent } from "@haibun/core/lib/domains/protocol.js";
@@ -194,6 +194,22 @@ describe("the calls served under a scoped path", () => {
 			dispatched.map(({ audience }) => audience),
 			"the path of a record names no audience",
 		).toEqual([undefined, undefined]);
+	});
+
+	it("states a remedy in each refusal it makes itself, before or after the call is dispatched", async () => {
+		const sent = (body: string) => server.app.request("/rpc/GroupStepper-post", { method: "POST", body });
+		const post = JSON.stringify({ method: "GroupStepper-post", params: {} });
+		const notJson = await sent("not JSON");
+		const otherMethod = await sent(JSON.stringify({ method: "GroupStepper-leave", params: {} }));
+		transport.detach();
+		const closing = await sent(post);
+		// A bigint is a value JSON doesn't serialize, as a text past the engine's limit is.
+		transport.onMessage(() => Promise.resolve({ length: 1n }));
+		const tooLarge = await sent(post);
+		const unfollowed = await server.app.request(SSE_ROUTE);
+		const refusals = [notJson, otherMethod, closing, tooLarge, unfollowed];
+		expect(refusals.map(({ status }) => status)).toEqual([400, 400, 503, 413, 400]);
+		for (const refusal of refusals) expect(RpcRefusalSchema.safeParse(await refusal.json()).error).toBeUndefined();
 	});
 
 	it("refuses a call whose body names another method than its path, so a guard and a proof hold the method dispatched", async () => {

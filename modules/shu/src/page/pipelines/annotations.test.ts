@@ -1,4 +1,5 @@
 /** The notes anchored in a record: parsed from the site's annotations step, or walked from the quads the page holds. */
+import { PAGE_AGAIN } from "../domains/refusal.js";
 import { describe, expect, it } from "vitest";
 import { matchesQuadPattern, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -62,7 +63,7 @@ function holding(quads: TQuad[], call: TAnnotationScope["call"]): TAnnotationSco
 		properties: (label): Record<string, string> => (label === NOTE_LABEL ? { [NOTE_AUTHOR_FIELD]: LinkRelations.ATTRIBUTED_TO.rel } : { confidence: LinkRelations.TAG.rel }),
 	};
 }
-const refusing: TAnnotationScope["call"] = () => Promise.resolve({ ok: false, refusal: { error: "the site refuses" } });
+const refusing: TAnnotationScope["call"] = () => Promise.resolve({ ok: false, refusal: { error: "the site refuses", remedy: PAGE_AGAIN } });
 
 describe("the notes anchored in a record", () => {
 	it("walks the quads the page holds to each note on the record, with its quote, author, body and linked sections", async () => {
@@ -154,7 +155,7 @@ describe("the notes anchored in a record", () => {
 		const note = noteAnnotation("c-1", { specificResourceId: "sr-1", exact: "a passage", source: "m-1-body", sourceDigest: "digest-1" });
 		const site: TAnnotationScope["call"] = (_step, _params, _why, schema) => Promise.resolve({ ok: true as const, value: schema.parse(annotationListOf([note])) });
 		expect(await annotationsOnSite(holding([], site), "Email", "m-1")).toEqual({ ok: true, value: [note] });
-		expect(await annotationsOnSite(holding([], refusing), "Email", "m-1")).toEqual({ ok: false, refusal: { error: "the site refuses" } });
+		expect(await annotationsOnSite(holding([], refusing), "Email", "m-1")).toEqual({ ok: false, refusal: { error: "the site refuses", remedy: PAGE_AGAIN } });
 	});
 
 	it("refuses a site's notes that don't match the annotations step's products", async () => {

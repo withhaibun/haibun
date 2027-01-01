@@ -3,6 +3,7 @@
  * Fetches individual+edges via RPC on open. Renders once per navigation.
  * HATEOAS rel-based links, each addressing the pane it opens. Fully type-agnostic, driven by schema metadata.
  */
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { taskStatesOfReadTpl } from "./task-states-mark.js";
 import type { TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -50,7 +51,7 @@ import { linkTpl, revealNamedElement, openRef, refHref } from "./ref-navigation.
 import { addressWithoutTypeRefusal, paneHref } from "../derivations/pane-kinds.js";
 import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
-import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { individualRemedy, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { pageAddress } from "../controllers/route-controller.js";
 import { counted, RECORD_REL, statedTotal, type TCallLink, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { isJsonMedia, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -171,6 +172,9 @@ export function foldedTargets(targets: readonly TShown[], more: (content: Templa
 /** The refusal of products of `domain` about the column's record, where the column holds no presenter for that domain. */
 export const noPresenterRefusal = (domain: string): string =>
 	`<shu-entity-column> can't show products of the domain ${domain} about its record: it has no presenter for that domain`;
+
+/** The remedy of products that list a body without its text, and state no record to read it from. */
+export const READ_WITH_TEXT = instructed("read the body by a step that returns its text");
 
 /** The statement of a record whose copy lists a body in `media` and doesn't hold its text, as a graph view's sample of the record doesn't. */
 export const bodyWithoutTextRefusal = (media: string): string => `this copy of the record doesn't hold the text of its ${media} body`;
@@ -485,7 +489,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const reason = Object.entries(fields).find(([k]) => catalog().type(label)?.fields[k] === LinkRelations.ERROR.rel)?.[1];
 		if (typeof reason !== "string" || reason === "") return undefined;
 		const generating = this.edges.find((e) => catalog().relationOf(e.type, label) === LinkRelations.WAS_GENERATED_BY.rel);
-		return { error: itemAt(reason.split(REASON_DETAIL, 1), 0), step: generating === undefined ? undefined : idOf(generating.target) };
+		const error = itemAt(reason.split(REASON_DETAIL, 1), 0);
+		if (generating === undefined) return { error, remedy: instructed("read the whole reason in the record's fields") };
+		const step = idOf(generating.target);
+		return { error, step, remedy: individualRemedy({ persistedAs: SEQ_PATH_LABEL, id: step }) };
 	}
 
 	/** The open record's title, by the title of a record its edges point at where its type is titled by an edge. */
@@ -576,7 +583,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (loading) return waitingTpl(html`Reading ${persistedAs} ${individualId}…`);
 		const refusal = this.#refusal;
 		const reference = referenceCauseOf(refusal);
-		if (reference !== undefined) return html`${referenceTpl(reference)}${refusal?.remedy?.do === REMEDY.call ? remedyCallForm(refusal.remedy, this.#readAgain) : nothing}`;
+		if (reference !== undefined) return html`${referenceTpl(reference)}${refusal?.remedy.do === REMEDY.call ? remedyCallForm(refusal.remedy, this.#readAgain) : nothing}`;
 		if (refusal !== undefined) return html`${refusalTpl(refusal)}${pairingForRefusalTpl(refusal)}`;
 		if (!this.vertex) {
 			if (individualId === undefined) return waitingTpl(nothing);
@@ -1049,11 +1056,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** The refusal of a body in `media` whose text the copy shown doesn't hold, with the read of the record as its remedy. Products that don't state a
-	 *  record have no read, so their refusal offers none. */
+	 *  record have no read, so a step that returns their text is the remedy. */
 	#withoutText(media: string): TPageRefusal {
 		const error = bodyWithoutTextRefusal(media);
 		const address = this.#address;
-		return address === undefined ? { error } : { error, remedy: readPageAgain(`${address.persistedAs} ${address.id}`, () => void this.#readAgain()) };
+		return address === undefined ? { error, remedy: READ_WITH_TEXT } : { error, remedy: readPageAgain(`${address.persistedAs} ${address.id}`, () => void this.#readAgain()) };
 	}
 
 	/** The reading the reader is shown: the one the reader switched to, where this

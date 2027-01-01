@@ -5,6 +5,7 @@
  * identity across updates via the `data-key` attribute so its inner DOM
  * survives.
  */
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { graphShownTpl, type TGraphShown } from "./graph-shown.js";
@@ -55,7 +56,10 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 
 	/** The read the column opened at: its rows, as a windowed source that reads each later window. */
 	#readPage: () => Promise<TCallOutcome<WindowedSource<VertexData>>> = () =>
-		Promise.resolve({ ok: false, refusal: { error: "This column was opened without a filter, so it has no records to list." } });
+		Promise.resolve({
+			ok: false,
+			refusal: { error: "This column was opened without a filter, so it has no records to list.", remedy: instructed("open the column from the filter whose records it lists") },
+		});
 	readonly #page = new LoadController<WindowedSource<VertexData>>(
 		this,
 		() => this.#readPage(),

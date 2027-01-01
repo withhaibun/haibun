@@ -7,7 +7,17 @@
 import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { verdictOf, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import type { TReturnedResult } from "@haibun/core/lib/actuality/derivations/step-records.js";
-import { ACTION_BEGIN, callFailed, callRefused, carriedRefusal, refusalCarried, type TRpcRefusal, type TRpcRequest, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import {
+	ACTION_BEGIN,
+	callFailed,
+	callRefused,
+	carriedRefusal,
+	refusalCarried,
+	type TRpcRefusal,
+	type TRpcRequest,
+	type TStatementRefusal,
+	unexplainedRemedy,
+} from "@haibun/core/lib/rpc-wire.js";
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
 import { StepCalls, validatedFeatureStep } from "@haibun/core/lib/call-step.js";
@@ -125,7 +135,7 @@ async function recordedRefusal(within: DispatchContext, caller: TCaller, { refus
 	return { ...refused, step: stepRecordOf(within.world.tag, gated.seqPath) };
 }
 
-/** The refusal of a call of `method` that states the cause and the remedy of `stated`, or else `failure`, its message. */
+/** The refusal of a call of `method` that states the cause and the remedy of `stated`, or else `failure`, its message, with the remedy of a failure that states none. */
 const refusalStating = (
 	method: string,
 	{ refused, remedy }: ReturnType<typeof carriedRefusal>,
@@ -134,7 +144,9 @@ const refusalStating = (
 	statement?: TStatementRefusal,
 	verdict?: TVerdict,
 ): TRpcRefusal =>
-	refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy, step, statement, verdict) : callFailed(method, failure, remedy, step, statement, verdict);
+	refused !== undefined && remedy !== undefined
+		? callRefused(method, refused, remedy, step, statement, verdict)
+		: callFailed(method, failure, remedy ?? unexplainedRemedy(method, step), step, statement, verdict);
 
 /** The refusal of a call whose step returned that it didn't succeed, or that passed and whose values its caller isn't returned (`withheld`), which states the read the caller lacks as the gate's
  *  refusal of that read does. Undefined for a call that is returned its products. A call that leaves its step's record names it, from which a reader reads why it was refused. */

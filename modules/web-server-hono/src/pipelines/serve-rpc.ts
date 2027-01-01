@@ -6,6 +6,7 @@
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { TRACE_RECORD, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import type { AStepper } from "@haibun/core/lib/astepper.js";
@@ -134,7 +135,11 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 
 /** The refusal of a later send of a streamed call this instance took. */
 export const streamServedRefusal = (method: string): TRpcRefusal =>
-	callFailed(method, "this instance took an earlier send of this streamed call, and sent its chunks to that one. Read what the call recorded, or make a new call.");
+	callFailed(
+		method,
+		"this instance took an earlier send of this streamed call, and sent its chunks to that one",
+		instructed(`read what the call recorded, or make a new call of ${method}`),
+	);
 
 /** What names one call for the outcomes this instance holds: the key its verified caller proved, where a caller that proved no key is
  *  named by that fact, the id the call states in the bytes its proof covers, and the digest of every other field the call stated: its

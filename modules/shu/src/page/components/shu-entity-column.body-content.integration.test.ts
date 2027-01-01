@@ -7,7 +7,7 @@ import { catalogOf, declareRegistry, declareSpec } from "../../test/catalog-fixt
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { bodyWithoutTextRefusal, noPresenterRefusal, ShuEntityColumn } from "./shu-entity-column.js";
+import { bodyWithoutTextRefusal, READ_WITH_TEXT, noPresenterRefusal, ShuEntityColumn } from "./shu-entity-column.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -139,8 +139,7 @@ describe("the reading a record shows, chosen from a listing that doesn't carry t
 
 	it("offers no read of products that don't state a record, as those of a type the catalog doesn't declare", async () => {
 		const [refusal] = refusalsIn(await openListing());
-		expect(refusal).toMatchObject({ error: bodyWithoutTextRefusal("text/markdown") });
-		expect(refusal, "a read again would have no record to read").not.toHaveProperty("remedy");
+		expect(refusal, "a read again would have no record to read").toEqual({ error: bodyWithoutTextRefusal("text/markdown"), remedy: READ_WITH_TEXT });
 	});
 
 	it("anchors a record's annotations on the reading shown, where the store lists plain text before markdown", async () => {

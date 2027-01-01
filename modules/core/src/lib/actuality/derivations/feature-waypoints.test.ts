@@ -3,6 +3,7 @@
  * waypoint and the waypoints a proof names, closed over the proofs and ending where an outcome repeats; what it defines; and what it
  * establishes, a waypoint whose rule it states without a wayfare. A line that ensures a statement that isn't a waypoint's outcome is stated as unreached.
  */
+import { REMEDY } from "../../domains/refusal-terms.js";
 import { VERDICT } from "../../domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { Resolver } from "../pipelines/resolver.js";
@@ -174,7 +175,7 @@ describe("a cycle of waypoints", () => {
 		expect(waypointCycleRefusal(cycles, onlySecond).remedy, "a line that doesn't link is passed over").toEqual({ do: OPEN_DECLARATION, source: linkOf({ path, lineNumber: 3 }) });
 		expect(
 			waypointCycleRefusal(cycles, () => undefined),
-			"a feature a package doesn't hold doesn't link a declaration",
-		).toEqual({ error: refusal.error, verdict: VERDICT.refuted });
+			"a feature a package doesn't hold doesn't link a declaration, so the remedy names where each rule is stated",
+		).toMatchObject({ error: refusal.error, remedy: { do: REMEDY.instruct, instruction: expect.stringContaining(path) }, verdict: VERDICT.refuted });
 	});
 });

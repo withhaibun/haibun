@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { VERDICT, verdictOf, type TActionResult, type TVerdict } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { actionNotOK } from "../../domains/util.js";
-import { authorityRefusal, callFailed, callRefused, lacksActionCallRefused, RpcRefusalSchema } from "../domains/rpc-wire.js";
+import { authorityRefusal, callAgain, callFailed, callRefused, lacksActionCallRefused, RpcRefusalSchema } from "../domains/rpc-wire.js";
 import { individualRemedy } from "../../domains/references.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { unserved } from "./remote-host.js";
@@ -13,7 +13,7 @@ const record = { persistedAs: SEQ_PATH_LABEL, id: "0.1" };
 const readAt = (verdict: TVerdict, refused: boolean): TActionResult => {
 	const sent = refused
 		? callRefused("Haibun-statesOutcome", { cause: REFUSAL_CAUSE.lifecycle, record, state: "closed", requires: ["open"] }, individualRemedy(record), undefined, undefined, verdict)
-		: callFailed("Haibun-statesOutcome", "said", undefined, undefined, undefined, verdict);
+		: callFailed("Haibun-statesOutcome", "said", callAgain("Haibun-statesOutcome"), undefined, undefined, verdict);
 	const refusal = RpcRefusalSchema.parse(JSON.parse(JSON.stringify(sent)));
 	return unserved({ reason: refusal.error, refusal });
 };

@@ -1,4 +1,5 @@
 import { refusalTpl } from "../../components/load-renders.js";
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { PageRefusalSchema } from "../../domains/refusal.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../../domains/concern-targets.js";
 import { css, html, nothing, unsafeCSS, type TemplateResult } from "lit";
@@ -163,6 +164,9 @@ function activatesNested(e: Event): boolean {
 function activateRecord(label: string, id: string, turn: string, bundle: TBundle): void {
 	dispatchSubjectEvent({ type: "activate", scope: SCOPE.actionsBar, entry: { record: { id, label }, turn, bundle } });
 }
+
+/** The remedy of a turn that failed and states no refusal, as a turn read from its record does. */
+const SEND_AGAIN = instructed("send the question again");
 
 export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 	static override persistFields = ["openPart"];
@@ -356,7 +360,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 					${m.role === "llm" && m.spinnerVisible ? html`<shu-spinner .status=${renderer === undefined ? m.spinnerStatus : renderer.proseText(m.spinnerStatus, refContext)} .visible=${true} .spinning=${m.spinnerSpinning}></shu-spinner>` : ""}
 					${this.partsTemplate()}
 					${m.role === "llm" && m.text ? html`<div class="chat-text" data-concern=${SHU_CONCERNS["chat-text"]}>${renderer === undefined ? m.text : safeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
-					${m.error === undefined ? "" : m.status === STATUS.stopped ? html`<div class="chat-stopped">${m.error}</div>` : refusalTpl(m.refusal ?? { error: m.error })}
+					${m.error === undefined ? "" : m.status === STATUS.stopped ? html`<div class="chat-stopped">${m.error}</div>` : refusalTpl(m.refusal ?? { error: m.error, remedy: SEND_AGAIN })}
 					${m.unverified !== undefined && m.unverified.length > 0 ? html`<div class="chat-unverified">${UNVERIFIED_TURN}: ${m.unverified.join(", ")}</div>` : ""}
 					${m.decisions.length > 0 ? html`<ul class="turn-decisions">${m.decisions.map((decision) => this.decisionTemplate(decision))}</ul>` : ""}
 					${

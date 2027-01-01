@@ -5,6 +5,7 @@ import { isRecord } from "../../domains/json-text.js";
 import { ReaderLimitSchema } from "../../domains/readable.js";
 import { RefusalCauseSchema, SendsAboveCauseSchema } from "../../domains/refusal.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
+import { EarlierRemedySchema } from "./stated-remedies.js";
 import { INVALIDATION_DOMAINS } from "../domains/invalidation.js";
 import type { TRecordUpdate, TStoredDeclaration } from "../domains/record-updates.js";
 
@@ -24,7 +25,7 @@ export const queuedCauseUpdate =
 	(outcome: string, cause: z.ZodType, next: TRecordUpdate["next"] = (record) => record) =>
 	(topology: TStoredDeclaration["topology"], queued: z.ZodObject, declared: (schema: z.ZodObject) => z.ZodType = (schema) => schema): TRecordUpdate => ({
 		outcome,
-		from: { topology, schema: declared(queued.safeExtend({ refused: cause.optional() })) },
+		from: { topology, schema: declared(queued.safeExtend({ refused: cause.optional(), remedy: EarlierRemedySchema.optional() })) },
 		next,
 	});
 

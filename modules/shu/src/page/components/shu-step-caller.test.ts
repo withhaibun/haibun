@@ -4,6 +4,7 @@
  * type is chosen, page target keys that carry the caller's number, and a call's outcome. A value that doesn't parse refuses the
  * form's values without a call, a step the site refuses shows the site's refusal, and a result's rows read as one table.
  */
+import { RELOAD, responseTooLarge } from "@haibun/core/lib/rpc-wire.js";
 import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ADD_RELATION_LABEL, ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
@@ -578,7 +579,7 @@ describe("shu-step-caller", () => {
 		for (const key of ["ensure-0-outcome-name", "ensure-0-outcome-day"])
 			expect(caller.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-input"](key))), key).not.toBeNull();
 		await called(caller, { "outcome.name": "Ada" });
-		expect(refusalsIn(caller), "a placeholder left empty").toEqual([{ error: unfilledSaid(["outcome.day"]) }]);
+		expect(refusalsIn(caller), "a placeholder left empty").toMatchObject([{ error: unfilledSaid(["outcome.day"]) }]);
 		expect(sent, "the step isn't called").toEqual([]);
 		await called(caller, { "outcome.name": "Ada", "outcome.day": "Monday" });
 		expect(sent).toEqual([{ outcome: 'greet "Ada" on "Monday"' }]);
@@ -586,7 +587,9 @@ describe("shu-step-caller", () => {
 
 	it("shows the site's refusal of a call, and stops showing that it calls", async () => {
 		const REFUSED = 'OrderStepper-createOrder: "type" must include `PurchaseOrder`.';
-		page.siteAnswers((method) => (method === stepMethodName("OrderStepper", "createOrder") ? rpcAnswer({ error: REFUSED, verdict: VERDICT.refuted }, 422) : rpcAnswer({}, 200)));
+		page.siteAnswers((method) =>
+			method === stepMethodName("OrderStepper", "createOrder") ? rpcAnswer({ error: REFUSED, remedy: RELOAD.client, verdict: VERDICT.refuted }, 422) : rpcAnswer({}, 200),
+		);
 		const caller = await aCaller({
 			...stepNames("OrderStepper", "createOrder"),
 			pattern: "create order {order}",
@@ -628,12 +631,7 @@ describe("shu-step-caller", () => {
 	});
 
 	it("shows a refusal of a response too large to serialize, rather than calling without end", async () => {
-		page.siteAnswers(() =>
-			rpcAnswer(
-				{ ok: false, error: "GraphStepper-graphQuery: response too large to serialize (Invalid string length). Narrow the query or return a summary.", verdict: VERDICT.refuted },
-				413,
-			),
-		);
+		page.siteAnswers(() => rpcAnswer(responseTooLarge("GraphStepper-graphQuery", "Invalid string length"), 413));
 		const caller = await aCaller({
 			...stepNames("GraphStepper", "graphQuery"),
 			pattern: "graph query {query}",
@@ -641,7 +639,7 @@ describe("shu-step-caller", () => {
 			inputSchema: { type: "object", properties: { query: { type: "object" } }, required: ["query"] },
 		});
 		await called(caller, { query: JSON.stringify({ all: true }) });
-		expect(refusalsIn(caller)).toMatchObject([{ error: expect.stringContaining("response too large") }]);
+		expect(refusalsIn(caller)).toMatchObject([{ error: expect.stringContaining("too large to serialize") }]);
 		expect(shown(caller), "the wait of the call").not.toContain(SHU_CONCERNS["step-loading"]);
 	});
 
@@ -874,7 +872,7 @@ describe("shu-step-caller", () => {
 				const { textQuery, idPrefix, bound, accessLevel } = params.query as { textQuery?: string; idPrefix?: string; bound: { limit: number }; accessLevel: string };
 				levels.push(accessLevel);
 				if (textQuery !== undefined) searches.push(textQuery);
-				if (refusing && textQuery !== undefined) return rpcAnswer({ error: "the store is closed", verdict: VERDICT.refuted }, 422);
+				if (refusing && textQuery !== undefined) return rpcAnswer({ error: "the store is closed", remedy: RELOAD.client, verdict: VERDICT.refuted }, 422);
 				const matching = held.filter((record) =>
 					textQuery === undefined ? idPrefix === undefined || record.id.startsWith(idPrefix) : record.title.toLowerCase().includes(textQuery.toLowerCase()),
 				);

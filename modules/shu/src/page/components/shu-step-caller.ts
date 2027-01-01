@@ -18,6 +18,7 @@
  * type's schema states, and the relations its type declares beside them as a reader adds each. A refusal whose remedy is an edit of one of the
  * form's inputs marks that input and focuses it.
  */
+import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { pageConcern, SHU_CONCERNS, stepCallKey } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, liveStatus, descriptionOf, labelledAs, roleOf } from "./accessible-attributes.js";
@@ -412,7 +413,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	#refuseInput(method: string, error: string, fieldErrors: Record<string, string>): void {
 		if (this.#call.calling) return;
-		const refusal: TPageRefusal = { error };
+		const refusal: TPageRefusal = { error, remedy: instructed("correct the values of the form, and call the step again") };
 		this.#call.refuseInput(method, pageConcern("step-call", this.#concernKey()), refusal, fieldErrors);
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: refusal }));
 	}
