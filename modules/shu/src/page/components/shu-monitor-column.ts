@@ -14,7 +14,7 @@ import type { TEventMarkerStyle } from "../derivations/status-mark.js";
 import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
 import { HAIBUN_LOG_LEVELS, RECORDED_STATUS, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import "./shu-virtual-column.js";
-import { STAGES_FIGURE_CSS, stagesFigureTpl } from "./stages-figure.js";
+import { STAGE_MARK_CSS, stageMarkTpl } from "./stages-figure.js";
 import { STAGE_STATUS } from "../domains/stage.js";
 import { virtualColumnCss } from "./shu-virtual-column.js";
 import { atLiveEdge, ActualityController, type ActualitySource, type TEventRecord } from "../client-cache/controllers/actuality-controller.js";
@@ -215,7 +215,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		.log-row .produced img { height: var(--shu-font-lg); width: auto; border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); display: block; }
 		.log-row .dispatch, .log-row .capability { color: var(--shu-fg-muted); font-size: var(--shu-font-xs); margin-left: var(--shu-space-2); }
 		.log-row .time, .log-row .seqpath, .log-row .dispatch, .log-row .capability { font-family: var(--shu-font-family); }
-		${unsafeCSS(STAGES_FIGURE_CSS)}
+		${unsafeCSS(STAGE_MARK_CSS)}
 		.log-row .step { color: var(--shu-fg); font-weight: 500; }
 		.log-row .msg { color: var(--shu-fg-muted); }
 		.log-row.error { background: var(--shu-bg-error-soft); }
@@ -447,7 +447,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 				: "";
 		return html`<div class="log-row${cls}" data-concern=${concern}>
 			<span class="time-group" data-concern=${SHU_CONCERNS["moment"]} @click=${this.onTimeClick(r.timestamp)}>${stepPath}<span class="time">${r.time}</span></span>
-			<span class="row-content" @click=${this.onRowClick(r)}>${r.status === RECORDED_STATUS.running ? stagesFigureTpl([{ what: r.step, status: STAGE_STATUS.running, after: [] }], { named: false }) : html`<span class="icon" title=${r.symbol.title}>${r.symbol.glyph}</span>`} <span class="step">${r.step}</span> <span class="msg">${r.message}</span>${dispatchText ? html` <span class="dispatch">${dispatchText}</span>` : ""}${capability ? html` <span class="capability" title="the held action that allowed this step">${capability}</span>` : ""}${produced}</span>
+			<span class="row-content" @click=${this.onRowClick(r)}>${r.status === RECORDED_STATUS.running ? stageMarkTpl({ what: r.step, status: STAGE_STATUS.running, after: [] }) : html`<span class="icon" title=${r.symbol.title}>${r.symbol.glyph}</span>`} <span class="step">${r.step}</span> <span class="msg">${r.message}</span>${dispatchText ? html` <span class="dispatch">${dispatchText}</span>` : ""}${capability ? html` <span class="capability" title="the held action that allowed this step">${capability}</span>` : ""}${produced}</span>
 		</div>`;
 	};
 }

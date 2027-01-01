@@ -26,9 +26,9 @@ export class TypeRecordsController implements ReactiveController {
 	constructor(host: ReactiveControllerHost, types: () => readonly string[], why: string) {
 		host.addController(this);
 		this.#clock = new ClockController(host);
-		this.read = new LoadController(host, () => {
+		this.read = new LoadController(host, (signal) => {
 			this.#readTypes = types();
-			return typeRecords(this.#readTypes, this.#words, `${why} of ${this.#readTypes.join(", ")}`);
+			return typeRecords(this.#readTypes, this.#words, `${why} of ${this.#readTypes.join(", ")}`, signal);
 		});
 		// The records of a configuration or instrumentation type are written by the reads themselves, so following one would read again for each read.
 		new TypeChangesController(

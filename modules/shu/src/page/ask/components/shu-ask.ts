@@ -287,7 +287,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  rather than making another, and a read that fails is left for the next question to make again. */
 	readonly #catalog = new LoadController<TAskCatalog>(
 		this,
-		() => readOutcome(() => this.readCatalog()),
+		(signal) => readOutcome(() => this.readCatalog(signal)),
 		(outcome) => (outcome.ok ? this.#settleModel() : reportToRun("error", "shu-ask", `the model catalog was not read: ${outcome.refusal.error}`)),
 	);
 	/** Actuality's models are the records of its model type, which discovery and a new profile write, and discovery records each provider it
@@ -303,7 +303,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** The host the next question is sent to, read again as the reader chooses another model and as discovery records the providers. */
 	readonly #host = new LoadController<TTargetHost | undefined>(
 		this,
-		() => readOutcome(async () => this.#hostOf(conversationTarget.get())),
+		(signal) => readOutcome(async () => this.#hostOf(conversationTarget.get(), signal)),
 		(outcome) => {
 			if (!outcome.ok) reportToRun("error", "shu-ask", `the host of the model was not read: ${outcome.refusal.error}`);
 		},
@@ -432,22 +432,22 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	}
 
 	/** Every target actuality offers, of each conversation target type, with the type of each and the providers whose models actuality didn't register. */
-	private async readCatalog(): Promise<TAskCatalog> {
+	private async readCatalog(signal: AbortSignal): Promise<TAskCatalog> {
 		const callable = await getAvailableSteps();
 		const types = targetTypes(catalog());
 		if (types.length === 0 || !callable.some((step) => step === findStep(READS_A_TYPE))) return EMPTY_CATALOG;
-		const targets = await Promise.all(types.map(async (type) => ({ type, models: await recordsOnSite(type, ConversationModelSchema) })));
+		const targets = await Promise.all(types.map(async (type) => ({ type, models: await recordsOnSite(type, ConversationModelSchema, signal) })));
 		return {
 			models: targets.flatMap(({ models }) => models),
 			targetTypeOf: new Map(targets.flatMap(({ type, models }) => models.map((model) => [model.id, type] as const))),
-			providersWithout: (await Promise.all(types.map((type) => this.readProvidersWithout(type)))).flatMap((without) => (without === undefined ? [] : [without])),
+			providersWithout: (await Promise.all(types.map((type) => this.readProvidersWithout(type, signal)))).flatMap((without) => (without === undefined ? [] : [without])),
 		};
 	}
 
 	/** The providers whose models actuality didn't register, read from the records of the type its models are grouped under. */
-	private async readProvidersWithout(models: string): Promise<{ type: string; providers: TConversationProvider[] } | undefined> {
+	private async readProvidersWithout(models: string, signal: AbortSignal): Promise<{ type: string; providers: TConversationProvider[] } | undefined> {
 		const type = providerOf(catalog(), models)?.type;
-		return type ? { type, providers: (await recordsOnSite(type, ConversationProviderSchema)).filter(({ models }) => models === 0) } : undefined;
+		return type ? { type, providers: (await recordsOnSite(type, ConversationProviderSchema, signal)).filter(({ models }) => models === 0) } : undefined;
 	}
 
 	/** The providers whose models actuality didn't register, each linked to its record, with why. */
@@ -547,10 +547,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	}
 
 	/** The host `target` is sent its questions by, undefined where the page hasn't chosen a target. */
-	async #hostOf(target: TIndividualAddress | null): Promise<TTargetHost | undefined> {
+	async #hostOf(target: TIndividualAddress | null, signal?: AbortSignal): Promise<TTargetHost | undefined> {
 		// The type of the target is declared in the catalog, which the page reads with the steps.
 		await getAvailableSteps();
-		return target === null ? undefined : await targetHost(target);
+		return target === null ? undefined : await targetHost(target, signal);
 	}
 
 	/** What the transcript states while it doesn't hold a question: that its turns are being read, else the step a question is sent through and,

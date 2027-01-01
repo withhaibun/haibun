@@ -11,6 +11,8 @@ import { catalog, getSelectValues, hasSelectValues, subSearchFields } from "../c
 import { searchExpression, subSearchesOf, type TSubSearches } from "../derivations/index-query.js";
 import { fieldLabel } from "../../domains/aria.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
+import { decorative, roleOf } from "./accessible-attributes.js";
+import { FIELD_ROW_CLASS } from "./styles.js";
 import "./shu-field.js";
 import "./shu-choices.js";
 
@@ -59,6 +61,51 @@ export function subSearchSelects(label: string | undefined, x: string | null, co
 			></shu-choices></shu-field
 		>`,
 	);
+}
+
+/** The word of the control that ends what the queries select. */
+export const EVERY_RECORD = "show every record";
+
+/** The class expression each type's records are selected by, for the types that state one. */
+export type TTypeQueries = Readonly<Record<string, string>>;
+/** How a surface offers the queries of several types: the concerns of its sub-searches, of their options and of its written expressions, each keyed by its type. */
+export type TTypeQueryConcerns = { readonly subSearch: string; readonly option: string; readonly expression: string };
+
+/** Returns `queries` with that of `type` set to `x`, or without it where `x` is null. */
+const withQueryOf = (queries: TTypeQueries, type: string, x: string | null): TTypeQueries => {
+	const { [type]: _, ...others } = queries;
+	return x === null ? others : { ...others, [type]: x };
+};
+
+/** Returns what narrows the records of `types` by `queries`: each sub-search and each written expression, with its value. Each field is named with its type where there are several. */
+export const narrowedBy = (types: readonly string[], queries: TTypeQueries): { field: string; value: string }[] =>
+	types.flatMap((type) => {
+		const { selected, written } = subSearchesOfType(type, queries[type] ?? null);
+		const narrowing = [
+			...Object.entries(selected).map(([field, values]) => ({ field, value: values.join(" or ") })),
+			...(written === undefined ? [] : [{ field: expressionLabel(), value: written }]),
+		];
+		return narrowing.map(({ field, value }) => ({ field: types.length > 1 ? `${type} ${field}` : field, value }));
+	});
+
+/** The controls of the query of each of `types`: the sub-searches of the fields that offer values and the expression that states the query, which a reader reads and changes. Each type's
+ *  controls stand in a group named by its type, which is shown beside them where there are several. Each sub-search is keyed by the type, a hyphen and the field. `change` takes every query as the reader changed it. */
+export function typeQueriesTpl(
+	types: readonly string[],
+	queries: TTypeQueries,
+	{ subSearch, option, expression }: TTypeQueryConcerns,
+	change: (queries: TTypeQueries) => void,
+): TemplateResult[] {
+	return types.map((type) => {
+		const x = queries[type] ?? null;
+		const states = (next: string | null): void => change(withQueryOf(queries, type, next));
+		const controls: TSubSearchControls = { control: subSearch, option, keyOf: (field) => `${type}-${field}`, nameOf: plainField };
+		return html`<span class="types ${FIELD_ROW_CLASS}" ${roleOf("group", type)}>
+			${types.length > 1 ? html`<span class="type" ${decorative()}>${type}</span>` : nothing}
+			${subSearchSelects(type, x, controls, (field, values) => states(withSubSearch(type, x, field, values)))}
+			${writtenExpressionField(type, x, expression, type, (written) => states(withWritten(type, x, written)))}
+		</span>`;
+	});
 }
 
 /** The label of the field a reader writes a class expression in. */

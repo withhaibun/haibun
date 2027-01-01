@@ -13,7 +13,7 @@ export { loadedOnFirstUse, refusalShown, scriptLoaded, unloadedPart, viewScript 
 export const partRead =
 	(what: string, load: () => Promise<unknown>): TLoadRead<void> =>
 	async (signal) => {
-		await pageLoads().noted(what, signal, load, []);
+		await pageLoads().noted({ what }, signal, load);
 		return { ok: true, value: undefined };
 	};
 

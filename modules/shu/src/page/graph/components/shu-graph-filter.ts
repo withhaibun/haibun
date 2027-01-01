@@ -22,7 +22,7 @@ import { ariaOnControl } from "../../../domains/aria.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { consumeGraphScope, heldGraphScope } from "../controllers/graph-scope.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles, FIELD_ROW_CLASS, disclosure } from "../../components/styles.js";
+import { shuBaseStyles, disclosure } from "../../components/styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 
@@ -30,23 +30,14 @@ import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { limitStops, raisedLimit } from "../derivations/limit-stops.js";
 import { colorForType } from "../derivations/type-colors.js";
 import { readStoredFields } from "../../controllers/setting-controller.js";
-import { catalog, hasUsableSelectValues, setSelectValues } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { projectFilterClusters, offeredTypes, subjectScopedOverrides, derivePredicates, explicitlyHidden } from "../derivations/graph-filter.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { FILTER_TERM, predicateTerm } from "../../../domains/filter-terms.js";
-import { decorative, descriptionOf, labelledAs, roleOf, valuedAs } from "../../components/accessible-attributes.js";
-import {
-	expressionLabel,
-	subSearchSelects,
-	subSearchesOfType,
-	withSubSearch,
-	withWritten,
-	writtenExpressionField,
-	type TSubSearchControls,
-} from "../../components/sub-search-selects.js";
-import { selectValuesFor } from "../../controllers/read-controller.js";
-import { reportToRun } from "../../controllers/client-log-controller.js";
+import { descriptionOf, labelledAs, valuedAs } from "../../components/accessible-attributes.js";
+import { EVERY_RECORD, narrowedBy, typeQueriesTpl, type TTypeQueryConcerns } from "../../components/sub-search-selects.js";
+import { SubSearchValuesController } from "../../controllers/sub-search-values-controller.js";
 import "../../components/shu-chip-group.js";
 import { aboutRow, FILTER_CHIPS, FILTER_ROW, FILTER_ROW_CONTROLS, FILTER_ROWS, FILTER_VIEW_ROW, SELECTED_FOLLOWS, type TFilterRow } from "../domains/filter-rows.js";
 import { TYPE_GROUP_ABOUT } from "@haibun/core/lib/domains/type-groups.js";
@@ -59,17 +50,14 @@ import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { pageWindowStated } from "../../controllers/page-window-controller.js";
 import { itemAt } from "@haibun/core/lib/util/item-at.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CHIP_COUNT_HEAD } from "../../../domains/chip-states.js";
 
-/** The filter's sub-search controls of `type`: keyed by the type, a hyphen and the field, since one group's panel holds several types', and
- *  named by the field alone, since the panel that holds them is headed by the type. */
-const subSearchesOfFilter = (type: string): TSubSearchControls => ({
-	control: SHU_CONCERNS["graph-filter-query"],
+/** The page targets of the filter's queries. */
+const FILTER_QUERIES: TTypeQueryConcerns = {
+	subSearch: SHU_CONCERNS["graph-filter-query"],
 	option: SHU_CONCERNS["graph-filter-query-option"],
-	keyOf: (field) => `${type}-${field}`,
-	nameOf: (field) => field,
-});
+	expression: SHU_CONCERNS["graph-filter-expression"],
+};
 
 const StateSchema = z.object({
 	// The user's EXPLICIT per-type visibility choices (true = shown, false = hidden). A type absent here follows the
@@ -178,7 +166,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	}
 
 	private knownClusters = new Map<string, TCluster>();
-	private valuesRequested = new Set<string>();
+	readonly #values = new SubSearchValuesController(this);
 	private quads: TQuad[] = [];
 	/** Whether the host read its records in the page's window of time, so the filter states every one it holds, and not those before the time cursor alone. */
 	private takesWindow = false;
@@ -334,13 +322,6 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		this.dispatchChange();
 	}
 
-	/** States the query of `type`, the class expression that selects the records its sample draws, or draws it whole where `x` is null. */
-	private setQueryOf(type: string, x: string | null): void {
-		const { [type]: _, ...others } = this.state.queries;
-		this.setState({ queries: x === null ? others : { ...others, [type]: x } });
-		this.dispatchChange();
-	}
-
 	/** Narrows the samples to `queries`, each type's class expression, as a link that opens the graph on a field's value states them. */
 	setQueries(queries: Record<string, string>): void {
 		this.setState({ queries });
@@ -359,32 +340,12 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	 *  written expression with its value. A chip that stands for several types names each field by its type, since the chip's own label doesn't. */
 	private controlsOf(types: readonly string[]): { controls?: TChipControls } {
 		if (types.length === 0) return {};
-		const several = types.length > 1;
-		return {
-			controls: {
-				narrowedBy: types.flatMap((type) => {
-					const { selected, written } = subSearchesOfType(type, this.state.queries[type] ?? null);
-					const narrowing = [...Object.entries(selected).map(([field, values]) => [field, values.join(" or ")]), ...(written === undefined ? [] : [[expressionLabel(), written]])];
-					return narrowing.map(([field, value]) => ({ field: several ? `${type} ${field}` : String(field), value: String(value) }));
-				}),
-			},
-		};
+		return { controls: { narrowedBy: narrowedBy(types, this.state.queries) } };
 	}
 
-	/** The open chip's panel: for each of the `types` it stands for, the sub-searches of the fields that offer values and the expression that
-	 *  states the query the type is drawn by, which a reader reads and changes. Each type's controls stand in a group named by its type, which
-	 *  the panel shows beside them only where it holds more than one type, since its heading already names the one. */
+	/** The open chip's panel: the controls of the query of each of the `types` it stands for, which its heading names where there is one. */
 	private panelOf(types: readonly string[]): TemplateResult | typeof nothing {
-		if (types.length === 0) return nothing;
-		const several = types.length > 1;
-		return html`${types.map((type) => {
-			const x = this.state.queries[type] ?? null;
-			return html`<span class="types ${FIELD_ROW_CLASS}" ${roleOf("group", type)}>
-				${several ? html`<span class="type" ${decorative()}>${type}</span>` : nothing}
-				${subSearchSelects(type, x, subSearchesOfFilter(type), (field, values) => this.setQueryOf(type, withSubSearch(type, x, field, values)))}
-				${writtenExpressionField(type, x, SHU_CONCERNS["graph-filter-expression"], type, (written) => this.setQueryOf(type, withWritten(type, x, written)))}
-			</span>`;
-		})}`;
+		return types.length === 0 ? nothing : html`${typeQueriesTpl(types, this.state.queries, FILTER_QUERIES, (queries) => this.setQueries(queries))}`;
 	}
 
 	/** Draws every record of each type's sample: the queries are cleared. */
@@ -392,23 +353,6 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		this.setState({ queries: {} });
 		this.dispatchChange();
 	};
-
-	/** Reads the values the fields of `type` take, which its sub-searches offer, once for each type the filter draws. */
-	private loadSubSearchValues(types: readonly string[]): void {
-		for (const type of types) {
-			if (this.valuesRequested.has(type) || hasUsableSelectValues(type)) continue;
-			this.valuesRequested.add(type);
-			void Promise.resolve()
-				.then(() => selectValuesFor(type))
-				.then(
-					(values) => {
-						setSelectValues(type, values);
-						this.requestUpdate();
-					},
-					(err: unknown) => reportToRun("warn", SHU_TAG.GRAPH_FILTER, "the sub-searches' values were not read", { error: errorDetail(err) }),
-				);
-		}
-	}
 
 	/** The "solo" tool: press it, then a type or property chip, and only that one shows (the rest hide). */
 	private toggleSolo = (): void => {
@@ -462,7 +406,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			const { label, iri } = predicateTerm(p.predicate, (predicate) => catalog().predicateIri(predicate));
 			return { id: p.predicate, label, checked: !hiddenPreds.has(p.predicate), count: counted(p.count), ...(iri === undefined ? {} : { description: iri }) };
 		});
-		if (this.state.showControls) this.loadSubSearchValues(offered.drawn);
+		if (this.state.showControls) this.#values.offer(offered.drawn);
 		const queried = Object.keys(this.state.queries).length > 0;
 		this.#limits = limitStops(
 			clusters.filter(({ type }) => !hiddenTypes.has(type)).map(({ totalCount }) => totalCount),
@@ -475,7 +419,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 				<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-search-count"]}>${this.state.searchCount} found</span>
 			</shu-field>`,
 			showOnly: html`<button type="button" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} ${labelledAs(FILTER_TERM.showOnly.label)} ${descriptionOf(FILTER_TERM.showOnly.iri)} title=${FILTER_TERM.showOnly.iri} @click=${this.toggleSolo}>1️⃣</button>`,
-			clearQueries: html`<button type="button" data-concern=${SHU_CONCERNS["graph-filter-queries-clear"]} ?disabled=${!queried} @click=${this.clearQueries}>show every record</button>`,
+			clearQueries: html`<button type="button" data-concern=${SHU_CONCERNS["graph-filter-queries-clear"]} ?disabled=${!queried} @click=${this.clearQueries}>${EVERY_RECORD}</button>`,
 			schema: html`<shu-field label=${`${FILTER_TERM.types.label} & ${FILTER_TERM.properties.label}`} trailing>
 				<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />
 			</shu-field>`,

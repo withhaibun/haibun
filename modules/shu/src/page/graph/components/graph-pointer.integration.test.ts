@@ -72,6 +72,28 @@ test("a node the pointer returns to from an edge is stated again", { timeout: 60
 	await expect.poll(info).toContain(LINKED[0]);
 });
 
+test("a node under the pointer marks each link of the page to its record, and the marks go with the hover", { timeout: 60_000 }, async () => {
+	const marked = (): Promise<string[]> =>
+		mounted.page.evaluate(() =>
+			[...document.querySelectorAll("shu-ref")].filter((ref) => getComputedStyle(ref.shadowRoot?.querySelector("a") as Element).outlineStyle === "solid").map(({ id }) => id),
+		);
+	await mounted.page.evaluate(
+		(ids) => {
+			for (const [i, id] of [...ids, ...ids].entries()) {
+				const ref = Object.assign(document.createElement("shu-ref"), { id: `${id} ${i}`, kind: "entity", linkTarget: JSON.stringify({ persistedAs: "Email", id }), text: id });
+				document.body.append(ref);
+			}
+		},
+		LINKED.slice(0, 2),
+	);
+	await mounted.atRest();
+	const node = await mounted.projection(LINKED[0] as string);
+	await mounted.page.mouse.move(node.x + 3, node.y + 3);
+	await expect.poll(marked).toEqual([`${LINKED[0]} 0`, `${LINKED[0]} 2`]);
+	await mounted.page.mouse.move(1100, 5);
+	await expect.poll(marked).toEqual([]);
+});
+
 test("a mark at the picture's edge is what the pointer states, over an edge's line drawn beneath it", { timeout: 90_000 }, async () => {
 	await mounted.select(SELECTED);
 	await mounted.page.evaluate(

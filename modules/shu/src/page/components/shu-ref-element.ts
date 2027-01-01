@@ -35,7 +35,7 @@ import { LoadController } from "../controllers/load-controller.js";
 import { linkTextOf } from "../controllers/record-titles-controller.js";
 import { readOutcome } from "../controllers/read-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
-import { SHU_LINK_CSS } from "./link-styles.js";
+import { MARKED_LINK_STYLES, SHU_LINK_CSS } from "./link-styles.js";
 import { loadedOnFirstUse } from "../controllers/element-controller.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
@@ -62,7 +62,9 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		return null;
 	}
 
-	static styles = css`
+	static styles = [
+		MARKED_LINK_STYLES,
+		css`
 		:host { display: inline; }
 		:host([inline-file]) { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-2); margin: var(--shu-space-2) 0; }
 		.ref-line { display: inline-flex; align-items: center; gap: var(--shu-space-2); }
@@ -72,7 +74,8 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		code { font-family: var(--shu-ref-font, var(--shu-font-family)); font-size: var(--shu-ref-font-size, var(--shu-font-sm)); }
 		.ref-inline-audio { display: block; max-width: min(100%, 45ch); }
 		.ref-inline-image { max-width: min(100%, 45ch); max-height: 20lh; border-radius: var(--shu-radius); border: var(--shu-border-w) solid var(--shu-border); object-fit: contain; }
-	`;
+	`,
+	];
 
 	@property() accessor kind = "";
 	@property({ attribute: "linktarget" }) accessor linkTarget = "";

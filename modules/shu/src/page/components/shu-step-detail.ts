@@ -99,11 +99,11 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 	}
 
 	/** The step's record and the first `LISTED_VARIABLES` variables it set. */
-	readonly #load = new LoadController<TStepData>(this, async () => {
+	readonly #load = new LoadController<TStepData>(this, async (signal) => {
 		const { record } = this.state;
 		if (record === undefined) return { ok: true, value: { variablesSet: [], variableCount: 0 } };
 		// One record, read by the name it carries: a step is a record a reader opens, not a query they run.
-		const [read, set] = await Promise.all([recordRead(record.persistedAs, record.id), variablesSetByRead(record.persistedAs, record.id, LISTED_VARIABLES)]);
+		const [read, set] = await Promise.all([recordRead(record.persistedAs, record.id, signal), variablesSetByRead(record.persistedAs, record.id, LISTED_VARIABLES, signal)]);
 		if (!read.ok) return read;
 		if (!set.ok) return set;
 		return { ok: true, value: { step: read.value.vertex, variablesSet: variablesOf(set.value.vertices), variableCount: set.value.total } };

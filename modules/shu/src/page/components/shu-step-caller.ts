@@ -850,7 +850,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			${call.executed ? html`<button type="button" class="pane-icon dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} data-concern=${SHU_CONCERNS["step-dismiss"]} data-concern-key=${this.#concernKey()} @click=${() => this.remove()}>${SHU_SYMBOLS.close.glyph}</button>` : nothing}
 			${this.auto ? nothing : this.inline ? this.#renderInline(desc) : this.#renderForm(desc)}
 			${this.#entailmentTpl()}
-			${call.calling ? html`<div data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>${waitingInLineTpl(html`Running ${this.step}…`)}</div>` : nothing}
+			${call.calling ? html`<div data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>${waitingInLineTpl(html`Running ${this.step}…`, call.reading)}</div>` : nothing}
 			${returned === undefined ? nothing : html`<div>${this.#renderOutput(desc, returned.result)}</div>${this.#why(returned.result)}`}
 			${callRefusalTpl(call)}
 		</div>`;

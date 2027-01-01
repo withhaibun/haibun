@@ -63,6 +63,9 @@ export class StepCallController {
 		return callableStep(method);
 	}
 
+	/** What a wait for the call under way names its loads by. */
+	reading: AbortSignal | undefined;
+
 	/** Whether a call is under way. */
 	get calling(): boolean {
 		return this.#state.status === STEP_CALL_STATUS.CALLING;
@@ -105,8 +108,10 @@ export class StepCallController {
 	async call(method: string, params: Record<string, unknown>, concern: TPageConcern): Promise<void> {
 		if (this.calling) return;
 		this.approval = undefined;
+		const { signal } = new AbortController();
+		this.reading = signal;
 		this.#machine.dispatch({ type: STEP_CALL_EVENT.CALL });
-		const { link, outcome } = await followed({ method, params });
+		const { link, outcome } = await followed({ method, params }, signal);
 		if (outcome.ok) {
 			this.#machine.dispatch({ type: STEP_CALL_EVENT.RETURN, result: outcome.value });
 			this.#ended?.(outcome);
@@ -127,8 +132,8 @@ export class StepCallController {
  *  which the result's view reads by its shape. A delegation the instance doesn't sign, since the page's key controls its parent, is signed
  *  here with the page's key and recorded by the remedy's step (passkey pairing, decision 13), so the call that ended is that step's. A credential the
  *  instance doesn't sign, since the caller issues it, is signed with the page's key and recorded by the sign remedy's step in the same way. */
-async function followed(link: TCallLink): Promise<{ link: TCallLink; outcome: TCallOutcome<unknown> }> {
-	const outcome = await outcomeOf(() => followCall(link, `a call of ${link.method} from its form`, z.unknown()));
+async function followed(link: TCallLink, signal: AbortSignal): Promise<{ link: TCallLink; outcome: TCallOutcome<unknown> }> {
+	const outcome = await outcomeOf(() => followCall(link, `a call of ${link.method} from its form`, z.unknown(), signal));
 	const remedy = outcome.ok ? undefined : outcome.refusal.remedy;
 	const signing =
 		remedy?.do === REMEDY.delegate ? () => recordingCall(remedy, signDelegationRemedy) : remedy?.do === REMEDY.sign ? () => issuingCall(remedy, signCredentialRemedy) : undefined;
@@ -136,5 +141,5 @@ async function followed(link: TCallLink): Promise<{ link: TCallLink; outcome: TC
 	const recording = await outcomeOf(signing);
 	if (!recording.ok) return { link, outcome: recording };
 	const why = `the record of what the page signed for ${link.method}`;
-	return { link: recording.value, outcome: await outcomeOf(() => followCall(recording.value, why, z.unknown())) };
+	return { link: recording.value, outcome: await outcomeOf(() => followCall(recording.value, why, z.unknown(), signal)) };
 }

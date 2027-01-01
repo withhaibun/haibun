@@ -29,6 +29,7 @@ import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { REDUCED_MOTION_QUERY } from "../../components/styles.js";
+import { markLinksTo } from "../../components/ref-navigation.js";
 import type { OfferedStep } from "../../controllers/pane-access-controller.js";
 import { SITE_KEY, type GraphModel } from "../../../domains/graph-model.js";
 import { omittedOf } from "../../../derivations/graph-model.js";
@@ -1084,6 +1085,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.cameraCtl.end();
 			this.ganttOverlay.dispose();
 			this.pointer.clearGrace();
+			markLinksTo(undefined);
 			for (const marks of this.#offscreenMarks) marks.hideImmediate();
 			this.#spatial.clear();
 			this.#groupTitles.end();
@@ -1331,8 +1333,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const name of ["link", "charge", "center"]) this.graph?.d3Force(name, null);
 	}
 
-	/** Essentials for the node or the edge under the pointer, overlaid above the controls, and the cursor of a control over one that a press opens. */
+	/** Essentials for the node or the edge under the pointer, overlaid above the controls, the mark of each link of the page to the node, and the cursor of a control over one that a press opens. */
 	private statePointed({ node, edge }: TPicked): void {
+		markLinksTo(node);
 		const nowhere = node && nowhereSaid(node, this.model.quads);
 		if (this.fgCanvas) this.fgCanvas.style.cursor = edge !== undefined || (node !== undefined && nowhere === undefined) ? "pointer" : "";
 		if (edge !== undefined) return this.showInfo(linkText(edge, (id) => this.nodeMap.get(id)?.name));

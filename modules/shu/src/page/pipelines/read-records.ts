@@ -162,29 +162,29 @@ async function heldNarrowing(scope: TReadScope, expression: TClassExpression | s
 }
 
 /** Reads the rows `query` names from the site, as `rows` reads them. */
-const siteRows = <S extends z.ZodType>(scope: TReadScope, list: TStepList, query: { label?: string | undefined }, rows: S): Promise<z.output<S>> =>
-	scope.conduit().follow(reads(Steps.methodOf(list, "graphQuery"), { query }), `query: ${query.label === undefined ? "(any)" : query.label}`, rows);
+const siteRows = <S extends z.ZodType>(scope: TReadScope, list: TStepList, query: { label?: string | undefined }, rows: S, signal?: AbortSignal): Promise<z.output<S>> =>
+	scope.conduit().follow(reads(Steps.methodOf(list, "graphQuery"), { query }), `query: ${query.label === undefined ? "(any)" : query.label}`, rows, signal);
 
 /** Returns the records that `query` names of those the site holds, each as `record` reads it. The graph the page holds isn't read, since it may lack a record
  *  the site holds, and holds a long value cut. */
-export async function rowsOnSite<T>(scope: TReadScope, query: Omit<TPageQuery, "expression">, record: z.ZodType<T>): Promise<T[]> {
-	return (await siteRows(scope, await scope.steps(), query, GraphQueryResultSchema.extend({ vertices: z.array(record) }))).vertices;
+export async function rowsOnSite<T>(scope: TReadScope, query: Omit<TPageQuery, "expression">, record: z.ZodType<T>, signal?: AbortSignal): Promise<T[]> {
+	return (await siteRows(scope, await scope.steps(), query, GraphQueryResultSchema.extend({ vertices: z.array(record) }), signal)).vertices;
 }
 
 /** Returns every record of the type `label` that the site holds and the caller reads (`rowsOnSite`). */
-export const recordsOnSite = <T>(scope: TReadScope, label: string, record: z.ZodType<T>): Promise<T[]> =>
-	rowsOnSite(scope, { label, accessLevel: AccessQuery.all, bound: pageBound(MAX_PAGE_ROWS) }, record);
+export const recordsOnSite = <T>(scope: TReadScope, label: string, record: z.ZodType<T>, signal?: AbortSignal): Promise<T[]> =>
+	rowsOnSite(scope, { label, accessLevel: AccessQuery.all, bound: pageBound(MAX_PAGE_ROWS) }, record, signal);
 
 /** Returns the rows a graph query names. The site reads its expression in Manchester syntax. The graph the page holds reads an
  *  expression whose parts its index runs, and refuses one with a part the reasoner entails. */
-export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraphQueryResult> {
+export function queryGraph(scope: TReadScope, query: TPageQuery, signal?: AbortSignal): Promise<TGraphQueryResult> {
 	const { expression, ...stated } = query;
 	const { label } = stated;
 	return askElseHeld(
 		scope,
 		(list) => {
 			const read = expression === undefined ? stated : { ...stated, expression: writtenFor(expression) };
-			return siteRows(scope, list, read, PRODUCTS_OF.rows);
+			return siteRows(scope, list, read, PRODUCTS_OF.rows, signal);
 		},
 		async () => {
 			if (label !== undefined && !declares(scope, label)) return undefined;
@@ -217,8 +217,8 @@ export function heldSelectedRecords(
 }
 
 /** Reads a record with its edges from the site alone, as a reader limited to `accessLevel` reads it. */
-const individualOn = (scope: TReadScope, list: TStepList, label: string, id: string, accessLevel: AccessQueryLevel) =>
-	scope.conduit().follow(atLevel(reads(Steps.methodOf(list, RECORD_READ), { label, id }), accessLevel), `read ${label}:${id}`, PRODUCTS_OF.individual);
+const individualOn = (scope: TReadScope, list: TStepList, label: string, id: string, accessLevel: AccessQueryLevel, signal?: AbortSignal) =>
+	scope.conduit().follow(atLevel(reads(Steps.methodOf(list, RECORD_READ), { label, id }), accessLevel), `read ${label}:${id}`, PRODUCTS_OF.individual, signal);
 
 /** Returns a record with its edges as the site holds it. The graph the page holds isn't read, for the reason `rowsOnSite` states. */
 export const recordOnSite = async (scope: TReadScope, { label, id }: TRecordName): Promise<TIndividualWithEdges> =>
@@ -226,10 +226,10 @@ export const recordOnSite = async (scope: TReadScope, { label, id }: TRecordName
 
 /** Returns a record with its edges as a reader limited to `accessLevel` reads it, which the call states where it is narrower than every level its
  *  reader reads. The record is named and not selected, so a record of another level within the limit is read. */
-export const readIndividual = (scope: TReadScope, label: string, id: string, accessLevel: AccessQueryLevel): Promise<TIndividualWithEdges> =>
+export const readIndividual = (scope: TReadScope, label: string, id: string, accessLevel: AccessQueryLevel, signal?: AbortSignal): Promise<TIndividualWithEdges> =>
 	askElseHeld(
 		scope,
-		(list) => individualOn(scope, list, label, id, accessLevel),
+		(list) => individualOn(scope, list, label, id, accessLevel, signal),
 		async () => {
 			const held = await recordWithEdges(scope.held().within(ceilingFor(accessLevel)), label, id, AccessQuery.all);
 			return held === undefined ? undefined : { ...held, stale: HELD_STALENESS, corrected: HELD_CORRECTION, modelDerived: HELD_DERIVATION, taskStates: HELD_TASK_STATES };
@@ -243,13 +243,20 @@ export const readsIncoming = async (scope: TReadScope): Promise<boolean> => !sco
 
 /** Returns the edges that reach a record, in `window`. The page reads the window before it reads a record, so a hub reads a
  *  window of its edges rather than each of them. */
-export const incomingEdges = (scope: TReadScope, label: string, id: string, accessLevel: AccessQueryLevel, window: TReachingWindow): Promise<TIncomingEdges> =>
+export const incomingEdges = (
+	scope: TReadScope,
+	label: string,
+	id: string,
+	accessLevel: AccessQueryLevel,
+	window: TReachingWindow,
+	signal?: AbortSignal,
+): Promise<TIncomingEdges> =>
 	askElseHeld(
 		scope,
 		(list) => {
 			const read = { method: Steps.methodOf(list, INCOMING_READ), params: { label, id } };
 			const windowed = { count: window.bound.limit, statement: { method: SKIPPING_METHOD, params: { count: window.offset, statement: read } } };
-			return scope.conduit().follow(atLevel(reads(LIMITED_TO_METHOD, windowed), accessLevel), `what points at ${label}:${id}`, PRODUCTS_OF.incoming);
+			return scope.conduit().follow(atLevel(reads(LIMITED_TO_METHOD, windowed), accessLevel), `what points at ${label}:${id}`, PRODUCTS_OF.incoming, signal);
 		},
 		async () => (declares(scope, label) ? await incomingEdgesHeld(scope.held().within(ceilingFor(accessLevel)), label, id, window, AccessQuery.all) : undefined),
 	);

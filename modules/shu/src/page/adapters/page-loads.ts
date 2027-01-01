@@ -7,7 +7,7 @@ import type { ICell } from "@haibun/core/lib/machines/cell.js";
 import { DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
-import { LOAD_SAID, type TStage } from "../domains/stage.js";
+import { LOAD_SAID, STAGE_STATUS, type TStage } from "../domains/stage.js";
 import type { TClock, TConduit } from "../ports.js";
 
 /** A load the page made: its stage, when it started and when it ended, on the page's clock. */
@@ -31,10 +31,10 @@ export class PageLoads {
 		readonly changed: ICell<number>,
 	) {}
 
-	/** Returns what `load` returns, and states it as the load `what` while it is under way and as it ends: a call of a step, or a part of the page's code where `after` states that it waits for none. */
-	async noted<T>(what: string, signal: AbortSignal | undefined, load: () => Promise<T>, after: readonly string[] = [SHOW_STEP_DEFINITIONS_METHOD]): Promise<T> {
+	/** Returns what `load` returns, and states it as the load `what`, made for the reason `why`, while it is under way and as it ends: a call of a step, or a part of the page's code. */
+	async noted<T>({ what, why }: Pick<TStage, "what" | "why">, signal: AbortSignal | undefined, load: () => Promise<T>): Promise<T> {
 		const held = this.#heldFor(what, signal);
-		const started: TPageLoad = { what, after, ...AWAITED_BY_ALL.get(what), status: STATUS.running, at: this.clock().elapsed() };
+		const started: TPageLoad = { what, why, after: [], ...AWAITED_BY_ALL.get(what), status: STATUS.running, at: this.clock().elapsed() };
 		const place = held.push(started) - 1;
 		const states = (load: TPageLoad): void => {
 			held[place] = load;
@@ -53,10 +53,24 @@ export class PageLoads {
 		}
 	}
 
-	/** Returns the loads of the read that `signal` stops, after the loads that every call waits for, in the order they started. */
-	of(signal: AbortSignal | undefined): readonly TStage[] {
-		const loads = [...this.#awaited.values(), ...(signal === undefined ? [] : (this.#ofSignal.get(signal) ?? []))];
-		return loads.map(({ at, ended, ...stage }) => ({ ...stage, lasted: (ended ?? this.clock().elapsed()) - at }));
+	/** Returns the loads that every call waits for, in turn, from the first that the page made: one that follows it and hasn't started waits. */
+	needed(): readonly TStage[] {
+		const all = [...AWAITED_BY_ALL];
+		const first = all.findIndex(([what]) => this.#awaited.has(what));
+		if (first === -1) return [];
+		return all.slice(first).map(([what, stated]) => {
+			const load = this.#awaited.get(what);
+			return load === undefined ? { what, ...stated, status: STAGE_STATUS.pending } : this.#stageOf(load);
+		});
+	}
+
+	/** Returns the loads of the read that `signal` stops, in the order they started. */
+	of(signal: AbortSignal): readonly TStage[] {
+		return (this.#ofSignal.get(signal) ?? []).map((load) => this.#stageOf(load));
+	}
+
+	#stageOf({ at, ended, ...stage }: TPageLoad): TStage {
+		return { ...stage, lasted: (ended ?? this.clock().elapsed()) - at };
 	}
 
 	/** The list that holds the load `what`: its view's, or one of its own, where every call waits for it or it states no view. */
@@ -70,8 +84,8 @@ export class PageLoads {
 
 /** Returns `conduit`, which states each call it makes as a load of `loads`. */
 export const notingLoads = (conduit: TConduit, loads: PageLoads): TConduit => ({
-	follow: (link, why, schema, signal) => loads.noted(link.method, signal, () => conduit.follow(link, why, schema, signal)),
-	followStream: (link, onChunk, opts) => loads.noted(link.method, opts.signal, () => conduit.followStream(link, onChunk, opts)),
+	follow: (link, why, schema, signal) => loads.noted({ what: link.method, why }, signal, () => conduit.follow(link, why, schema, signal)),
+	followStream: (link, onChunk, opts) => loads.noted({ what: link.method, why: opts.why }, opts.signal, () => conduit.followStream(link, onChunk, opts)),
 	group: (why, fn) => conduit.group(why, (g) => fn(notingLoads(g, loads))),
 	sign: (link) => conduit.sign(link),
 });

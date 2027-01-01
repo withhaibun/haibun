@@ -98,7 +98,8 @@ export const callStep = <S extends z.ZodType>(
 export const readOutcome = <T>(read: () => Promise<T>): Promise<CallStep.TCallOutcome<T>> => CallStep.outcomeOf(read);
 
 /** Follows a call a record links, and returns what the call returned, parsed by `schema`. Throws the call's failure. */
-export const followCall = <S extends z.ZodType>(link: TCallLink, why: string, schema: S): Promise<z.output<S>> => CallStep.followCall(callScope(), link, why, schema);
+export const followCall = <S extends z.ZodType>(link: TCallLink, why: string, schema: S, signal?: AbortSignal): Promise<z.output<S>> =>
+	CallStep.followCall(callScope(), link, why, schema, signal);
 
 /** Signs the call `link` names without sending it, holds it under the challenge an approve remedy's step issues, and returns the address
  *  of the approval page on it. */
@@ -128,8 +129,8 @@ export const heldSelectedRecords = (ask: Parameters<typeof Reads.heldSelectedRec
 
 /** Returns the first `limit` variables the step `id` set, by the edge each variable's record holds to the steps that set it, and how many
  *  there are, or the refusal. */
-export const variablesSetByRead = (persistedAs: string, id: string, limit: number): Promise<CallStep.TCallOutcome<TGraphQueryResult>> =>
-	queryRead({ ...variablesSetBy({ label: persistedAs, id }), accessLevel: appAccessLevel(), bound: pageBound(limit), offset: 0 });
+export const variablesSetByRead = (persistedAs: string, id: string, limit: number, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TGraphQueryResult>> =>
+	queryRead({ ...variablesSetBy({ label: persistedAs, id }), accessLevel: appAccessLevel(), bound: pageBound(limit), offset: 0 }, signal);
 
 /** The step that reads the records related to a record. */
 const RELATED_STEP = "getRelated";
@@ -138,16 +139,17 @@ const RELATED_STEP = "getRelated";
 const LIST_LIMIT = 100;
 
 /** Returns the rows a graph query names. */
-export const queryGraph = (query: Reads.TPageQuery): Promise<TGraphQueryResult> => Reads.queryGraph(scope(), query);
+export const queryGraph = (query: Reads.TPageQuery, signal?: AbortSignal): Promise<TGraphQueryResult> => Reads.queryGraph(scope(), query, signal);
 
 /** Returns the records `query` names of those the site holds, each as `record` reads it. The page's own copy isn't read. */
-export const rowsOnSite = <T>(query: Omit<Reads.TPageQuery, "expression">, record: z.ZodType<T>): Promise<T[]> => Reads.rowsOnSite(scope(), query, record);
+export const rowsOnSite = <T>(query: Omit<Reads.TPageQuery, "expression">, record: z.ZodType<T>, signal?: AbortSignal): Promise<T[]> =>
+	Reads.rowsOnSite(scope(), query, record, signal);
 
 /** Returns a record with its edges as the site holds it. The page's own copy isn't read. */
 export const recordOnSite = (name: TRecordName): Promise<TIndividualWithEdges> => Reads.recordOnSite(scope(), name);
 
 /** Returns every record of the type `label` the site holds, each as `record` reads it. The page's own copy isn't read. */
-export const recordsOnSite = <T>(label: string, record: z.ZodType<T>): Promise<T[]> => Reads.recordsOnSite(scope(), label, record);
+export const recordsOnSite = <T>(label: string, record: z.ZodType<T>, signal?: AbortSignal): Promise<T[]> => Reads.recordsOnSite(scope(), label, record, signal);
 
 /** The link grammar's vocabulary as the page's catalog states it. */
 export const linkVocabulary = (): TLinkVocabulary => catalogVocabulary(scope().catalog());
@@ -171,9 +173,9 @@ export type TTypeRecords = { readonly records: readonly TTypedRecord[]; readonly
 
 /** Returns the records of `types` a reader is offered at the page's access level, or the refusal: without `words` the first window of each type, and with words what the
  *  store finds for them, by link completion's search limited to the types. `why` states the read. */
-export async function typeRecords(types: readonly string[], words: string, why: string): Promise<CallStep.TCallOutcome<TTypeRecords>> {
+export async function typeRecords(types: readonly string[], words: string, why: string, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TTypeRecords>> {
 	if (words === "") {
-		const listed = await Promise.all(types.map(async (type) => ({ type, read: await listRecords(type, why) })));
+		const listed = await Promise.all(types.map(async (type) => ({ type, read: await listRecords(type, why, signal) })));
 		const records: TTypedRecord[] = [];
 		let matched = 0;
 		for (const { type, read } of listed) {
@@ -187,7 +189,7 @@ export async function typeRecords(types: readonly string[], words: string, why: 
 	const vocab = linkVocabulary();
 	const searched = await CallStep.outcomeOf(() =>
 		searchedLinkTargets({ from: 0, words, rel: LinkRelations.MENTIONS.rel, types }, vocab, appAccessLevel(), async (query) => {
-			const page = await queryGraph(query);
+			const page = await queryGraph(query, signal);
 			rows.push(...page.vertices);
 			return page;
 		}),
@@ -205,23 +207,25 @@ export async function typeRecords(types: readonly string[], words: string, why: 
 }
 
 /** Returns a record with its edges, at `accessLevel`. */
-export const readIndividual = (label: string, id: string, accessLevel: TAccessQueryLevel): Promise<TIndividualWithEdges> => Reads.readIndividual(scope(), label, id, accessLevel);
+export const readIndividual = (label: string, id: string, accessLevel: TAccessQueryLevel, signal?: AbortSignal): Promise<TIndividualWithEdges> =>
+	Reads.readIndividual(scope(), label, id, accessLevel, signal);
 
 /** Returns a record with its edges, at `accessLevel`, or the refusal. */
-export const recordReadAt = (label: string, id: string, accessLevel: TAccessQueryLevel): Promise<CallStep.TCallOutcome<TIndividualWithEdges>> =>
-	CallStep.outcomeOf(() => readIndividual(label, id, accessLevel));
+export const recordReadAt = (label: string, id: string, accessLevel: TAccessQueryLevel, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TIndividualWithEdges>> =>
+	CallStep.outcomeOf(() => readIndividual(label, id, accessLevel, signal));
 
 /** Returns a record with its edges, at the page's access level, or the refusal. */
-export const recordRead = (label: string, id: string): Promise<CallStep.TCallOutcome<TIndividualWithEdges>> => recordReadAt(label, id, appAccessLevel());
+export const recordRead = (label: string, id: string, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TIndividualWithEdges>> =>
+	recordReadAt(label, id, appAccessLevel(), signal);
 
 /** Returns the rows a graph query names, or the refusal. */
-export const queryRead = (query: Reads.TPageQuery): Promise<CallStep.TCallOutcome<TGraphQueryResult>> => CallStep.outcomeOf(() => queryGraph(query));
+export const queryRead = (query: Reads.TPageQuery, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TGraphQueryResult>> => CallStep.outcomeOf(() => queryGraph(query, signal));
 
 /** Returns the rows `query` names from its offset, of the records the page selects (`pageSelection`), as a source that reads each later window of rows of the
  *  same records as a table reaches it, or the refusal. */
-export async function queryWindowRead(query: Reads.TWindowQuery): Promise<CallStep.TCallOutcome<WindowedSource<Record<string, unknown>>>> {
+export async function queryWindowRead(query: Reads.TWindowQuery, signal?: AbortSignal): Promise<CallStep.TCallOutcome<WindowedSource<Record<string, unknown>>>> {
 	const selecting = { ...query, ...pageSelection() };
-	const first = await queryRead(selecting);
+	const first = await queryRead(selecting, signal);
 	if (!first.ok) return first;
 	return { ok: true, value: querySource(selecting, first.value, query.bound.limit) };
 }
@@ -243,14 +247,15 @@ export function querySource(query: Reads.TPageQuery & { offset: number }, held: 
 }
 
 /** Returns the edges that reach a record, in `window`, at the page's access level, or the refusal. */
-export const incomingRead = (label: string, id: string, window: TReachingWindow): Promise<CallStep.TCallOutcome<TIncomingEdges>> =>
-	CallStep.outcomeOf(() => incomingEdges(label, id, window));
+export const incomingRead = (label: string, id: string, window: TReachingWindow, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TIncomingEdges>> =>
+	CallStep.outcomeOf(() => incomingEdges(label, id, window, signal));
 
 /** Whether the page can read the edges that reach a record. */
 export const readsIncoming = (): Promise<boolean> => Reads.readsIncoming(scope());
 
 /** Returns the edges that reach a record, in `window`, at the page's access level. */
-export const incomingEdges = (label: string, id: string, window: TReachingWindow): Promise<TIncomingEdges> => Reads.incomingEdges(scope(), label, id, appAccessLevel(), window);
+export const incomingEdges = (label: string, id: string, window: TReachingWindow, signal?: AbortSignal): Promise<TIncomingEdges> =>
+	Reads.incomingEdges(scope(), label, id, appAccessLevel(), window, signal);
 
 /** The records an EARL assertion's edges reach that the page reads of a claim: its test case's sentence, and its result. */
 const ClaimTestSchema = TestCaseSchema.pick({ name: true });
@@ -342,8 +347,8 @@ export const selectValuesFor = (label: string) => Reads.selectValuesFor(scope(),
 export const densityOf = (query: Reads.TPageDensity): Promise<TDensityResult> => Reads.densityOf(scope(), query);
 
 /** Returns a bounded list of a type's records at the page's access level, or the refusal. `why` states the read. */
-async function listRecords(label: string, why: string): Promise<CallStep.TCallOutcome<TGraphQueryResult>> {
-	const listed = await CallStep.outcomeOf(() => queryGraph({ label, accessLevel: appAccessLevel(), bound: pageBound(LIST_LIMIT) }));
+async function listRecords(label: string, why: string, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TGraphQueryResult>> {
+	const listed = await CallStep.outcomeOf(() => queryGraph({ label, accessLevel: appAccessLevel(), bound: pageBound(LIST_LIMIT) }, signal));
 	return listed.ok ? listed : { ok: false, refusal: { ...listed.refusal, error: `${why}: ${listed.refusal.error}` } };
 }
 

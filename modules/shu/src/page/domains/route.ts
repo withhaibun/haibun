@@ -44,7 +44,7 @@ export const RouteStateSchema = z.object({
 	[SCENE_PARAM]: text("The graph's scene"),
 	[GRAPH_PARAM.LAYOUT]: z.enum(VIEW_TYPES).nullable().default(null).describe("The graph's layout"),
 	[GRAPH_PARAM.TYPES]: z.array(z.string().min(1)).default([]).describe("The types the graph draws"),
-	[GRAPH_PARAM.QUERIES]: z.array(ofType).default([]).describe("The class expression that selects the records of a type the graph draws"),
+	[GRAPH_PARAM.QUERIES]: z.array(ofType).default([]).describe("The class expression that selects the records of a type the graph draws and the Unification view lists"),
 	[GRAPH_PARAM.FOCUS]: ofType.nullable().default(null).describe("The record the graph marks"),
 	[GRAPH_PARAM.ABOUT]: z.enum(GRAPH_ABOUT).nullable().default(null).describe("What the graph shows about the record it marks: who may read it"),
 	[CHAINING_PARAM]: z.enum(CHAINING).default(CHAINING.backward).describe("The direction the Unification view reasons in"),

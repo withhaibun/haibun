@@ -582,7 +582,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const { loading, persistedAs, individualId } = this.state;
 		this.predicateLinkCount = 0;
 
-		if (loading) return waitingTpl(html`Reading ${persistedAs} ${individualId}…`);
+		if (loading) return waitingTpl(html`Reading ${persistedAs} ${individualId}…`, this.entity.view.reading);
 		const refusal = this.#refusal;
 		const reference = referenceCauseOf(refusal);
 		if (reference !== undefined) return html`${referenceTpl(reference)}${refusal?.remedy.do === REMEDY.call ? remedyCallForm(refusal.remedy, this.#readAgain) : nothing}`;

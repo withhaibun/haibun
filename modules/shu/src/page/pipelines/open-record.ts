@@ -58,7 +58,7 @@ export type TOpenScope = {
 	offline: boolean;
 	subscribe: ((follow: { onQuads: (quads: TQuad[]) => void; onReconnect: () => void }) => () => void) | undefined;
 	live: TLiveReads;
-	readAt: (label: string, id: string, accessLevel: AccessQueryLevel) => Promise<TCallOutcome<TIndividualWithEdges>>;
+	readAt: (label: string, id: string, accessLevel: AccessQueryLevel, signal?: AbortSignal) => Promise<TCallOutcome<TIndividualWithEdges>>;
 	annotations: TAnnotationScope;
 	report: (message: string) => void;
 };
@@ -200,14 +200,23 @@ function onReconnect(scope: TOpenScope): void {
  * Only the newest read writes, so a read of an earlier open can't replace a later one's. Where the record changed during the read, one live read
  * follows it. A superseded read resolves with the newest, so a caller awaits the record as the newest read returns it.
  */
-function readRecordInto(scope: TOpenScope, entry: TEntry): Promise<void> {
+function readRecordInto(scope: TOpenScope, entry: TEntry, signal?: AbortSignal): Promise<void> {
 	const readAt = entry.accessLevel;
 	entry.changed = false;
 	scope.live.withdraw(entry.readAgain);
-	const reading: Promise<void> = scope.readAt(entry.label, entry.id, readAt).then((read) => {
+	const reading: Promise<void> = scope.readAt(entry.label, entry.id, readAt, signal).then((read) => {
 		if (entry.reading !== reading) return entry.reading;
 		entry.reading = undefined;
-		if (read.ok) entry.view = { ...entry.view, status: LOAD_STATUS.COMPLETED, provenance: scope.offline ? "offline" : "live", entity: read.value, readAt, refusal: undefined };
+		if (read.ok)
+			entry.view = {
+				...entry.view,
+				reading: undefined,
+				status: LOAD_STATUS.COMPLETED,
+				provenance: scope.offline ? "offline" : "live",
+				entity: read.value,
+				readAt,
+				refusal: undefined,
+			};
 		else if (entry.view.entity !== undefined) entry.view = { ...entry.view, refusal: read.refusal };
 		else entry.view = { status: LOAD_STATUS.FAILED, annotations: [], refusal: read.refusal };
 		notify(scope, entry);
@@ -245,9 +254,10 @@ async function readAnnotationsInto(scope: TOpenScope, entry: TEntry): Promise<vo
 export async function openRecord(scope: TOpenScope, label: string, id: string, accessLevel: AccessQueryLevel): Promise<void> {
 	followQuads(scope);
 	const entry = entryOf(scope, label, id, accessLevel);
-	entry.view = entry.view.entity === undefined ? unreadView(LOAD_STATUS.RUNNING) : { ...entry.view, status: LOAD_STATUS.COMPLETED, provenance: "cache" };
+	const { signal } = new AbortController();
+	entry.view = entry.view.entity === undefined ? unreadView(LOAD_STATUS.RUNNING, signal) : { ...entry.view, status: LOAD_STATUS.COMPLETED, provenance: "cache" };
 	notify(scope, entry);
-	await readRecordInto(scope, entry);
+	await readRecordInto(scope, entry, signal);
 	if (entry.view.entity === undefined) return;
 	await readAnnotationsInto(scope, entry);
 	notify(scope, entry);

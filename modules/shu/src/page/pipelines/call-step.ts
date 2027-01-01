@@ -89,9 +89,9 @@ export const readStep = <S extends z.ZodType>(
 
 /** Follows a call a record links, as its link names it, and returns what the call returned, parsed by `schema`. Throws the call's
  *  failure, so the reader that followed it states it. */
-export async function followCall<S extends z.ZodType>(scope: TCallScope, link: TCallLink, why: string, schema: S): Promise<z.output<S>> {
+export async function followCall<S extends z.ZodType>(scope: TCallScope, link: TCallLink, why: string, schema: S, signal?: AbortSignal): Promise<z.output<S>> {
 	const list = await scope.steps();
-	return await sent(scope, list, Steps.linkOf(list, link.method, link.params, link.summary), why, schema);
+	return await sent(scope, list, Steps.linkOf(list, link.method, link.params, link.summary), why, schema, signal);
 }
 
 /** Signs the call `link` names without sending it, calls the step of the approve remedy `remedy` with the signed request, which the

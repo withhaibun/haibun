@@ -54,14 +54,14 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	];
 
 	/** The read the column opened at: its rows, as a windowed source that reads each later window. */
-	#readPage: () => Promise<TCallOutcome<WindowedSource<VertexData>>> = () =>
+	#readPage: (signal: AbortSignal) => Promise<TCallOutcome<WindowedSource<VertexData>>> = () =>
 		Promise.resolve({
 			ok: false,
 			refusal: { error: "This column was opened without a filter, so it has no records to list.", remedy: instructed("open the column from the filter whose records it lists") },
 		});
 	readonly #page = new LoadController<WindowedSource<VertexData>>(
 		this,
-		() => this.#readPage(),
+		(signal) => this.#readPage(signal),
 		undefined,
 		() => this.#query !== undefined,
 	);
@@ -115,8 +115,8 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	/** Reads the records whose edges reach `id`, a window of `limit` from `offset`, and each later window as the table reaches it. */
 	private async fetchIncoming(label: string, id: string, limit: number, offset: number): Promise<void> {
 		this.#query = undefined;
-		this.#readPage = async () => {
-			const read = await incomingRead(label, id, { bound: pageBound(limit), offset });
+		this.#readPage = async (signal) => {
+			const read = await incomingRead(label, id, { bound: pageBound(limit), offset }, signal);
 			if (!read.ok) return read;
 			const targets = read.value.edges.map((e) => e.target as VertexData);
 			const source = readWindowedSource<VertexData>({
@@ -138,7 +138,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	/** Reads the rows `query` names, and each later window as the table reaches it. */
 	private async fetchResults(query: TWindowQuery): Promise<void> {
 		this.#query = query;
-		this.#readPage = () => queryWindowRead(query);
+		this.#readPage = (signal) => queryWindowRead(query, signal);
 		await this.#page.run();
 	}
 

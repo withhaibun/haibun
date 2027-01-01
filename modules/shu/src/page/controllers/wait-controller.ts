@@ -57,8 +57,8 @@ export class WaitController implements ReactiveController {
 		return pageClock().elapsed() - this.#began;
 	}
 
-	/** Returns the loads of the read that `reading` stops, after those that every read waits for. */
-	stages(reading: AbortSignal | undefined): readonly TStage[] {
-		return pageLoads().of(reading);
+	/** Returns the loads that every read of the page waits for, and those of the read that `reading` stops. */
+	stages(reading: AbortSignal | undefined): { needed: readonly TStage[]; made: readonly TStage[] } {
+		return { needed: pageLoads().needed(), made: reading === undefined ? [] : pageLoads().of(reading) };
 	}
 }

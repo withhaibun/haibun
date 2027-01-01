@@ -79,7 +79,7 @@ describe("ShuElement observedAttributes → finalize contract", () => {
 		void FinalizeProbe.observedAttributes;
 		expect(Object.hasOwn(FinalizeProbe, "elementStyles")).toBe(true);
 		const elementStyles = (FinalizeProbe as unknown as { elementStyles: unknown[] }).elementStyles;
-		expect(elementStyles.length).toBe(2);
+		expect(elementStyles.length, "the styles of every component and its own").toBe([shuBaseStyles].flat(2).length + 1);
 	});
 });
 

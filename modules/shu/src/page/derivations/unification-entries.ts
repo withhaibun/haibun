@@ -50,10 +50,9 @@ import { projectWholeFeature } from "./project-whole-feature.js";
 import { projectGoalPaths } from "./project-goal-paths.js";
 import { factSaid, recordSaid } from "./record-said.js";
 import { invalidationDerivation } from "./state-badge.js";
-import { actionStatusWord, taskStateMark, type TActionStatusWord } from "./status-mark.js";
+import { taskStateMark } from "./status-mark.js";
 import { inReadSaid } from "./task-states.js";
-import type { TInRead, TUnjudged } from "@haibun/core/lib/records/domains/task-state.js";
-import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
+import type { TInRead } from "@haibun/core/lib/records/domains/task-state.js";
 
 /** The section of the whole feature, before the criteria's, whose one entry has this as its address. */
 export const WHOLE = "whole-feature";
@@ -102,8 +101,6 @@ export type TEntry = {
 	readonly state: TBadgeState;
 	/** Why the entry holds its state, in one line. */
 	readonly why: string;
-	/** How far the work of the entry is, where its record states its schema.org ActionStatusType. */
-	readonly work?: TActionStatusWord;
 	/** What the entry's badge opens. */
 	readonly derivation: TBadgeDerivation;
 	/** The record a discussion of the entry's state is about, or null where it is about a statement alone. */
@@ -128,12 +125,7 @@ export type TSection = {
 	readonly term?: string;
 	readonly holds: string;
 	readonly entries: readonly TEntry[];
-	/** The records of its types that it doesn't list, since they conform to no test. */
-	readonly unjudged?: readonly TUnjudgedType[];
 };
-
-/** The records of a type that name no test: how many, and how many of them each status of work holds. */
-export type TUnjudgedType = { readonly type: string; readonly total: number; readonly work: readonly string[] };
 
 /** What the entries read of the page beside the unification: the type a domain persists as, what its declaration states, and the steps actuality declares, those the page may not call
  *  included, so a path that starts with one names the action the page lacks. */
@@ -194,7 +186,7 @@ const STATE_RANK: Record<TBadgeState, number> = {
 };
 
 /** The tally of `states`, each state once with its count, in the order the states first occur. */
-export const stateTally = (states: readonly string[]): string => [...new Set(states)].map((state) => `${states.filter((held) => held === state).length} ${state}`).join(", ");
+export const stateTally = (states: readonly TBadgeState[]): string => [...new Set(states)].map((state) => `${states.filter((held) => held === state).length} ${state}`).join(", ");
 
 export const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
 
@@ -223,8 +215,7 @@ const ownEntriesOf = (u: TUnification, { waypoints }: TRunSources): TOwnEntries 
 });
 
 /** What each kind of entry states beyond what every criterion does. */
-type TOwn = Pick<TEntry, "why" | "states"> &
-	Partial<Pick<TEntry, "derivation" | "about" | "group" | "work">> & { readonly relations: readonly TEntryRelation[]; readonly apart?: string };
+type TOwn = Pick<TEntry, "why" | "states"> & Partial<Pick<TEntry, "derivation" | "about" | "group">> & { readonly relations: readonly TEntryRelation[]; readonly apart?: string };
 
 function waypointOwn(w: TWaypointEntry): TOwn {
 	const { evaluatedBy, standingQuery, method, readRefusal } = w;
@@ -275,7 +266,7 @@ const testCaseOwn = ({ generatedBy, inRead }: TCriterion): TOwn => ({
 
 /** The entry of the requirement `criterion`, in the group of the requirement `whole` it is placed beneath, else in that of its type where the unification lists requirements of several types. */
 function requirementOwn(criterion: TCriterion, record: TIndividualAddress, { criteria, waypoints }: TRunSources, whole: TCriterion | undefined, severalTypes: boolean): TOwn {
-	const { tests, targets, parts, wholes, taskStates, actionStatus, inRead } = criterion;
+	const { tests, targets, parts, wholes, taskStates, inRead } = criterion;
 	const at = (address: string): TCriterion => {
 		const related = criteria.get(address);
 		if (related === undefined) throw new Error(`the requirement ${criterion.address} relates ${address}, which the unification doesn't list among its criteria`);
@@ -290,13 +281,9 @@ function requirementOwn(criterion: TCriterion, record: TIndividualAddress, { cri
 		return waypoint === undefined || waypoint.verdict === VERDICT.proved ? [] : [waypoint.cause];
 	});
 	const task = taskStateMark(taskStates ?? []);
-	const work = actionStatusWord(actionStatus);
-	// A task that is open states so, and one whose work has started or ended states that first.
-	const stands = [...(work === undefined || actionStatus === ACTION_STATUS.potential ? [] : [work]), ...(task === undefined ? [] : [task.words])].join(", ");
 	return {
-		why: [...(stands === "" ? [] : [stands]), ...withinRead(inRead), judged, ...causes].join("; "),
+		why: [...(task === undefined ? [] : [task.words]), ...withinRead(inRead), judged, ...causes].join("; "),
 		derivation: requirementDerivation(record),
-		...(work === undefined ? {} : { work }),
 		states: relating({
 			relation: ENTRY_RELATION.targets,
 			term: LinkRelations.CONFORMS_TO.uri,
@@ -353,7 +340,6 @@ function criterionEntries(u: TUnification, { steps }: TEntrySources): TNamed[] {
 			derivation,
 			about = record,
 			group,
-			work,
 			apart = facetOf(criterion) === TEST_CASE_KIND.waypoint ? TEST_CASE_KIND.waypoint : recordSaid(record) === name ? record.persistedAs : recordSaid(record),
 		} = ownOf(criterion, record);
 		return {
@@ -373,7 +359,6 @@ function criterionEntries(u: TUnification, { steps }: TEntrySources): TNamed[] {
 				...relations,
 			),
 			...(group === undefined ? {} : { group }),
-			...(work === undefined ? {} : { work }),
 			reach: (links): TEntryReach => {
 				const runs = runsToward(criterion, sources, steps);
 				const paths = runs.map(({ method: stated, args, said }): TEntryPath => {
@@ -534,27 +519,22 @@ const notationOf = (key: TEntrySection): { readonly notation: string; readonly t
 	return key === CRITERION_CLASS.requirement ? NOTATION.requirement : NOTATION.testCase;
 };
 
-/** Returns how many records of each type name no test, with the status of their work in words. */
-const unjudgedTypes = (unjudged: readonly TUnjudged[]): TUnjudgedType[] =>
-	[...Map.groupBy(unjudged, ({ persistedAs }) => persistedAs)].map(([type, held]) => ({
-		type,
-		total: held.reduce((sum, { count }) => sum + count, 0),
-		work: held.flatMap(({ actionStatus, count }) => [actionStatusWord(actionStatus)].flatMap((word) => (word === undefined ? [] : [`${count} ${word}`]))),
-	}));
-
 /** Returns the sections of `u` that hold an entry of `entries`: the whole feature, the criteria's facets in the order `CRITERION_FACETS` states, then the goals. */
-export const sectionsOf = ({ requirementClasses, unjudged }: Pick<TUnification, "requirementClasses" | "unjudged">, entries: readonly TEntry[]): TSection[] =>
+export const sectionsOf = ({ requirementClasses }: Pick<TUnification, "requirementClasses">, entries: readonly TEntry[]): TSection[] =>
 	([WHOLE, ...CRITERION_FACETS, GOALS] as const)
 		.map((key) => ({
 			key,
 			label: UNIFICATION_SECTION[key],
 			types: key === CRITERION_CLASS.requirement ? requirementClasses : [],
-			...(key === CRITERION_CLASS.requirement ? { unjudged: unjudgedTypes(unjudged) } : {}),
 			...notationOf(key),
 			holds: key === GOALS ? GOAL_HOLDS : key === WHOLE ? WHOLE_HOLDS : FACET_HOLDS[key],
 			entries: entries.filter(({ section }) => section === key).sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state]),
 		}))
 		.filter(({ entries: held }) => held.length > 0);
+
+/** Returns `sections` with the entries `listed` keeps, without a section it leaves empty. */
+export const sectionsListing = (sections: readonly TSection[], listed: (entry: TEntry) => boolean): TSection[] =>
+	sections.map((section) => ({ ...section, entries: section.entries.filter(listed) })).filter(({ entries }) => entries.length > 0);
 
 /** The entry an address names: the entry of that address, or else, where it is a record's typed CURIE, the goal of the record's type. */
 export const entryAt = (entries: readonly TEntry[], address: string, typeOf: (domain: string) => string, typeOfAddress: (address: string) => string): TEntry | undefined =>

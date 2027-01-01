@@ -124,7 +124,7 @@ describe("design-token cascade", () => {
 	});
 
 	test("shuBaseStyles, the CSSResult components adopt into their shadow root, must NOT re-declare tokens. A `:host { --shu-bg: <default> }` rule inside a shadow tree dams the document-level theme cascade.", () => {
-		const cssText = shuBaseStyles.cssText;
+		const cssText = [shuBaseStyles].flat(2).map(String).join("\n");
 		expect(cssText).not.toMatch(/--shu-bg:\s*#/);
 		expect(cssText).not.toMatch(/:root\[data-theme=/);
 		expect(cssText).toContain("var(--shu-bg");

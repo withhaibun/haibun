@@ -22,8 +22,8 @@
  */
 
 import type { TPageConcern } from "../../domains/concern-targets.js";
-import { css, html, nothing, unsafeCSS, type CSSResult, type TemplateResult } from "lit";
-import { SHU_LINK_CSS } from "./link-styles.js";
+import { css, html, nothing, unsafeCSS, type CSSResult, type CSSResultGroup, type TemplateResult } from "lit";
+import { MARKED_LINK_STYLES, SHU_LINK_CSS } from "./link-styles.js";
 import { FONT_PX, FONT_STACK } from "../../domains/typography.js";
 import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
 import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
@@ -390,8 +390,8 @@ export const SHU_BASE = `
 	${SHU_REDUCED_MOTION_CSS}
 `;
 
-/** The shared base sheet as a lit `CSSResult`, for `static styles = [shuBaseStyles, css\`…\`]`. One object across all components → lit builds the constructable `CSSStyleSheet` once and adopts it by reference into every shadow root (one parse, N light adoptions). It only consumes tokens and doesn't declare them, so it never blocks the document-level theme cascade. String-injecting shadow roots (manual `innerHTML`, template `<style>`) use the `SHU_BASE` string form instead. */
-export const shuBaseStyles: CSSResult = css`${unsafeCSS(SHU_BASE)}`;
+/** The shared base sheet, with the sheet of the links a graph marks, as lit `CSSResult`s, for `static styles = [shuBaseStyles, css\`…\`]`. One object of each across all components → lit builds the constructable `CSSStyleSheet` once and adopts it by reference into every shadow root (one parse, N light adoptions). It only consumes tokens and doesn't declare them, so it never blocks the document-level theme cascade. String-injecting shadow roots (manual `innerHTML`, template `<style>`) use the `SHU_BASE` string form instead. */
+export const shuBaseStyles: CSSResultGroup = [css`${unsafeCSS(SHU_BASE)}`, MARKED_LINK_STYLES];
 
 /** What a control shows: its symbol, whose title states what a press does where `title` doesn't state more, with a word beside it where
  *  `label` states one, or a word alone, which its title describes. */

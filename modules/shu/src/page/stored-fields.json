@@ -616,14 +616,6 @@
 					"type": "string"
 				},
 				"description": "The sections and the groups a reader closed, each by its key"
-			},
-			"verdict": {
-				"description": "Verdict",
-				"type": "string"
-			},
-			"work": {
-				"description": "Work",
-				"type": "string"
 			}
 		},
 		"required": [

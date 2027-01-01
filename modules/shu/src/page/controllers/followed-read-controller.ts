@@ -15,8 +15,8 @@ export class FollowedReadController<F, T> extends LoadController<T | undefined> 
 
 	/** `read` reads about what the view follows, `ended` is what the view does as each read ends, and `takesWindow` whether the read selects by the
 	 *  page's window of time, as `LoadController` states them. */
-	constructor(host: ReactiveControllerHost, read: (followed: F) => Promise<TCallOutcome<T>>, ended?: () => void, takesWindow?: TTakesWindow) {
-		super(host, async () => (this.#followed === undefined ? { ok: true, value: undefined } : await read(this.#followed)), ended, takesWindow);
+	constructor(host: ReactiveControllerHost, read: (followed: F, signal: AbortSignal) => Promise<TCallOutcome<T>>, ended?: () => void, takesWindow?: TTakesWindow) {
+		super(host, async (signal) => (this.#followed === undefined ? { ok: true, value: undefined } : await read(this.#followed, signal)), ended, takesWindow);
 	}
 
 	/** Follows `followed`, or nothing where it is undefined, and reads about it where the view didn't follow it. `from` is the read that returned what

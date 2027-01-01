@@ -112,7 +112,8 @@ export const followRunningTurns = (): (() => void) => sessions.followRunningTurn
 export const gainedSince = (session: string, turns: number): number => sessions.gainedSince(session, turns);
 
 /** The host a question to `target` is sent to, and the records that host is sent. */
-export const targetHost = (target: TIndividualAddress): Promise<TTargetHost> => readTargetHost(catalog(), rowsOnSite, target);
+export const targetHost = (target: TIndividualAddress, signal?: AbortSignal): Promise<TTargetHost> =>
+	readTargetHost(catalog(), (query, record) => rowsOnSite(query, record, signal), target);
 
 /** What a question sent to `target` now, in the conversation `session`, has the page sign. Undefined where it signs nothing: until the page read the target's agent, where the page reads nothing, where its turns act under no grant, and
  *  where the agent is allowed it all there already. */

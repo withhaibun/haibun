@@ -14,29 +14,29 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { EARL, EARL_TEST_CASE, EARL_TEST_REQUIREMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import type { TCriteriaLinks } from "@haibun/core/lib/records/derivations/criteria.js";
 import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
-import { TASK_STATE, type TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
+import { type TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { PHRASE } from "../../domains/guide.js";
-import { RPC_METHOD, SHU_EVENT, SHU_TAG, UNIFICATION_SECTION } from "../../domains/elements.js";
+import { RPC_METHOD, SHU_ATTR, SHU_EVENT, SHU_TAG, UNIFICATION_SECTION } from "../../domains/elements.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 import { declareFakeGraphPresenter } from "../../graph-presenter.test-fake.js";
-import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
+import { declareGraphSpec, declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
 import { arriveAt, clearStoredFields, mounted, movedPageClock, nextTask, refusalsIn, pageLacksStep, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { dispatchMarkers, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { hashWithColumns } from "../derivations/address.js";
-import { FORWARD, NOTHING_JUDGES, WHOLE } from "../derivations/unification-entries.js";
-import { EVERY } from "../derivations/entry-filter.js";
-import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
+import { FORWARD, WHOLE } from "../derivations/unification-entries.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { MEANING_SAID } from "./phrase.js";
 import { lackingSaid, READY, reachableSaid } from "../derivations/forward-sections.js";
-import { graphRoute } from "../derivations/graph-shown.js";
+import { graphRoute, graphShownBy } from "../derivations/graph-shown.js";
+import { route } from "../controllers/route-controller.js";
 import { entryHref } from "../derivations/node-links.js";
-import { CHAINING, CHAINING_PARAM } from "../domains/route.js";
+import { CHAINING, CHAINING_PARAM, GRAPH_PARAM } from "../domains/route.js";
 import { VIEW } from "../graph/domains/views.js";
 import type { TEvent } from "../ports.js";
 import { layoutLinkSaid } from "./layout-links.js";
@@ -159,32 +159,38 @@ describe("shu-unification", () => {
 		expect(holds).toEqual([FACET_HOLDS.TestRequirement, FACET_HOLDS[TEST_CASE_KIND.waypoint], GOAL_HOLDS].map((said) => `${said} ${MEANING_SAID}`));
 	});
 
-	it("states how far the work of each requirement is beside its verdict, lists those a reader chooses, and counts the records that name no test with a link to them", async () => {
-		const requirements = [
-			requirement("done", { actionStatus: ACTION_STATUS.completed, taskStates: [] }),
-			requirement("to do", { actionStatus: ACTION_STATUS.potential, taskStates: [TASK_STATE.open] }),
-		];
-		const unjudged = [
-			{ persistedAs: REQUIREMENT_TYPE, actionStatus: ACTION_STATUS.completed, count: 2 },
-			{ persistedAs: REQUIREMENT_TYPE, actionStatus: ACTION_STATUS.potential, count: 3 },
-		];
-		const panel = await offeredPanel({ requirementClasses: [REQUIREMENT_TYPE], unjudged }, { requirements, tests: [] });
-		const section = () => sectionOf(panel, CRITERION_CLASS.requirement);
-		const beside = () => panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-unjudged"]));
-		expect(headOf(section())).toBe(`${PHRASE.requirement.said} (2): 1 completed, 1 potential; 2 unknown`);
-		expect(rowOf(panel, addressOf("done"))?.querySelector(".stated-said")?.textContent).toBe(`completed; ${NOTHING_JUDGES}`);
-		expect(rowOf(panel, addressOf("to do"))?.querySelector(".stated-said")?.textContent).toBe(`${TASK_STATE.open}; ${NOTHING_JUDGES}`);
-		expect(beside()?.textContent.replace(/\s+/g, " ").trim()).toBe("5 more Action records name no test, so nothing judges them: 2 completed, 3 potential.");
-		expect(JSON.parse(beside()?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "{}")).toEqual({ domain: REQUIREMENT_TYPE });
-		const choose = async (word: string) => {
-			panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-facet-choice"](`work/${word}`)))?.click();
-			await panel.updateComplete;
-		};
-		await choose("completed");
-		expect([rowOf(panel, addressOf("done")), rowOf(panel, addressOf("to do"))].map((row) => row !== null)).toEqual([true, false]);
-		expect(beside(), "the count is of every record").toBeNull();
-		await choose(EVERY);
-		expect(rowOf(panel, addressOf("to do"))).not.toBeNull();
+	it("lists the records that the page's queries select, whatever types and fields they name, and each record of a type without a query", async () => {
+		handle.teardown();
+		const [PLANET, MOON] = ["Planet", "Moon"];
+		const asked: unknown[] = [];
+		handle = setupShuTest({
+			dispatch: (_, { query }) => {
+				// The other call reads the values that the settings offer.
+				if (query !== undefined) asked.push(query);
+				return { vertices: [{ "@id": recordIri(PLANET, "mars"), "@type": PLANET, id: "mars", colour: "red" }], total: 1, saturated: false };
+			},
+		});
+		declareGraphSpec({ types: [PLANET, MOON], rels: { [PLANET]: { colour: "tag" } }, queryable: { [PLANET]: ["colour"] } });
+		const named = (persistedAs: string, id: string) => requirement(id, { persistedAs });
+		const panel = await offeredPanel({ requirementClasses: [PLANET, MOON] }, { requirements: [named(PLANET, "mars"), named(PLANET, "venus"), named(MOON, "io")], tests: [] });
+		const listed = () =>
+			[named(PLANET, "mars"), named(PLANET, "venus"), named(MOON, "io")].filter((record) => rowOf(panel, recordCriterionAddress(record)) !== null).map(({ id }) => id);
+		expect(listed()).toEqual(["mars", "venus", "io"]);
+		expect(asked, "a page without a query reads no selection").toEqual([]);
+
+		panel.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
+		await panel.updateComplete;
+		const expression = panel.shadowRoot?.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["unification-expression"](PLANET)));
+		if (expression === null || expression === undefined) throw new Error("the settings offer no expression for a listed type");
+		expression.value = 'colour value "red"';
+		expression.dispatchEvent(new Event("change"));
+		await vi.waitFor(() => expect(listed()).toEqual(["mars", "io"]));
+		expect(asked).toEqual([expect.objectContaining({ label: PLANET, expression: 'colour value "red"', named: ["mars", "venus"] })]);
+		expect(graphShownBy(route()).queries, "the graph draws by the same query").toEqual({ [PLANET]: 'colour value "red"' });
+
+		panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-queries-clear"]))?.click();
+		await vi.waitFor(() => expect(listed()).toEqual(["mars", "venus", "io"]));
+		expect(route()[GRAPH_PARAM.QUERIES]).toEqual([]);
 	});
 
 	it("lists the whole feature as one row, without a section of its own name around it", async () => {

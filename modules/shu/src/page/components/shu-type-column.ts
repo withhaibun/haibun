@@ -93,8 +93,8 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 	];
 
 	/** What the column reads of the type's individuals: each page the reader reaches, read as the table reaches it. */
-	#readInstances: () => Promise<TCallOutcome<WindowedSource<VertexData>>> = () => Promise.resolve({ ok: true, value: arrayWindowedSource<VertexData>([], []) });
-	readonly #instancesRead = new LoadController<WindowedSource<VertexData>>(this, () => this.#readInstances(), undefined, LEVEL_AND_WINDOW);
+	#readInstances: (signal: AbortSignal) => Promise<TCallOutcome<WindowedSource<VertexData>>> = () => Promise.resolve({ ok: true, value: arrayWindowedSource<VertexData>([], []) });
+	readonly #instancesRead = new LoadController<WindowedSource<VertexData>>(this, (signal) => this.#readInstances(signal), undefined, LEVEL_AND_WINDOW);
 
 	/** The type's individuals the column holds, or an empty source before its read completes. */
 	get #instances(): WindowedSource<VertexData> {
@@ -142,7 +142,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 
 	async #readQuery(query: TWindowQuery): Promise<void> {
 		this.#query = query;
-		this.#readInstances = () => queryWindowRead(query);
+		this.#readInstances = (signal) => queryWindowRead(query, signal);
 		await this.#instancesRead.run();
 	}
 

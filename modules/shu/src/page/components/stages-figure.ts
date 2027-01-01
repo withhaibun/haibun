@@ -1,18 +1,19 @@
 /**
- * The figure of stages, as an SVG in a line of text: each stage a mark with its name beside it, and a line from each to those that waited for it, laid out as the page's layered graphs are. A mark's shape states
- * where its stage is, so colour isn't its only signal: a ring waits, a half-filled ring is under way, a disc is done and a cross failed. Nothing in it moves by itself. It changes as a stage does.
+ * The figure of a wait, as a small graph in a line of text: what the view waits for in its centre, what every read of the page needs before it on one side, and what is read for it on the other. Each stage
+ * is a node with a line to the one that waited for it. A mark's shape states where its stage is, so colour isn't its only signal: a ring waits, a half-filled ring is under way, a disc is done and a cross
+ * failed. A stage that isn't done states its name, which links to the step it calls, and one that is done keeps its mark alone, so the figure stays as small as what is still awaited. Nothing in it moves by
+ * itself: it changes as a stage does.
  */
 import { html, nothing, svg, type SVGTemplateResult, type TemplateResult } from "lit";
-import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
-import { layeredLayout } from "../graph/derivations/layered-layout.js";
-import { stageSaid } from "../derivations/stages.js";
+import { stepOfMethod, StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { pageConcern } from "../../domains/concern-targets.js";
+import { stageSaid, stageTree, type TStageNode } from "../derivations/stages.js";
 import { STAGE_STATUS, type TStage, type TStageStatus } from "../domains/stage.js";
 import { roleOf } from "./accessible-attributes.js";
+import { linkTpl, refHref } from "./ref-navigation.js";
 
-/** The size of a mark and the gaps between marks, in pixels: three stages that wait for one stand within two lines of text. */
-const MARK = { r: 5, stroke: 1.5, layerGap: 14, siblingGap: 2 } as const;
-/** The text of a stage's name, in pixels: its size, the width that the layout keeps for each character, and the gap between the mark and the name. */
-const NAME = { size: 12, perChar: 7, gap: 4 } as const;
+/** The size of a mark and the length of the line to it, in pixels. */
+const MARK = { r: 5, stroke: 1.5, line: 14 } as const;
 const BOX = 2 * MARK.r + MARK.stroke;
 
 /** What the ring of a mark holds, by its stage's status. */
@@ -31,44 +32,53 @@ const TOKEN: Readonly<Record<TStageStatus, string>> = {
 	[STAGE_STATUS.failed]: "--shu-error",
 };
 
-/** The styles of the figure, for the view that draws it. */
-export const STAGES_FIGURE_CSS = `
-	.stages { display: inline-block; vertical-align: middle; overflow: visible; max-width: 100%; }
-	.stages :is(circle, path, line) { fill: none; stroke: currentColor; stroke-width: ${MARK.stroke}; }
-	.stages line { stroke: var(--shu-border-strong); }
-	.stages .fill { fill: currentColor; }
-	.stages text { fill: var(--shu-fg-muted); font-size: ${NAME.size}px; dominant-baseline: central; }
+/** The styles of a mark, for a view that draws one alone. */
+export const STAGE_MARK_CSS = `
+	.stage-mark { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: ${MARK.stroke}; }
+	.stage-mark .fill { fill: currentColor; }
 	${Object.entries(TOKEN)
-		.map(([status, token]) => `.stages [data-status="${status}"] { color: var(${token}); }`)
+		.map(([status, token]) => `.stage-mark[data-status="${status}"] { color: var(${token}); }`)
 		.join("\n\t")}
 `;
 
-/** Returns the figure of `stages`, in the order they started, each with its name unless the text beside the figure states it. A stage waited for the latest earlier stage of each name it states, since a step may be called more than once. */
-export function stagesFigureTpl(stages: readonly TStage[], { named = true }: { named?: boolean } = {}): TemplateResult {
-	const names = stages.map(({ what, said = what }) => (named ? said : ""));
-	const widthOf = (name: string): number => (name === "" ? BOX : BOX + NAME.gap + name.length * NAME.perChar);
-	const ids = stages.map((_, at) => String(at));
-	const edges = stages.flatMap(({ after }, to) =>
-		after.flatMap((awaited) => {
-			const from = stages.map(({ what }) => what).lastIndexOf(awaited, to - 1);
-			return to === 0 || from === -1 ? [] : [{ from: itemAt(ids, from), to: itemAt(ids, to) }];
-		}),
-	);
-	const laid = layeredLayout(
-		{ nodes: ids.map((id, at) => ({ id, label: itemAt(names, at) })), edges },
-		{ node: (_, name) => ({ w: widthOf(name), h: name === "" ? BOX : Math.max(BOX, NAME.size + NAME.gap) }), layerGap: MARK.layerGap, siblingGap: MARK.siblingGap },
-	);
-	const centre = (id: string) => {
-		const { x, y, w, h } = valueAt(laid.nodes, id, "the laid out stages");
-		return { x: x + BOX / 2, y: y + h / 2, end: x + w };
-	};
-	const lines = edges.map(({ from, to }) => {
-		const [a, b] = [centre(from), centre(to)];
-		return svg`<line x1=${a.end} y1=${a.y} x2=${b.x - BOX / 2} y2=${b.y}></line>`;
-	});
-	const marks = stages.map((stage, at) => {
-		const { x, y } = centre(itemAt(ids, at));
-		return svg`<g data-status=${stage.status} transform="translate(${x} ${y})"><title>${stageSaid(stage)}</title><circle r=${MARK.r}></circle>${WITHIN[stage.status]}${named ? svg`<text x=${BOX / 2 + NAME.gap}>${itemAt(names, at)}</text>` : nothing}</g>`;
-	});
-	return html`<svg class="stages" width=${laid.width} height=${laid.height} viewBox="0 0 ${laid.width} ${laid.height}" ${roleOf("img", stages.map(stageSaid).join(", "))}>${lines}${marks}</svg>`;
-}
+/** The styles of the figure. Each line is a border of the node it leads to, so the lines follow the nodes as their names wrap. */
+export const STAGES_FIGURE_CSS = `
+	${STAGE_MARK_CSS}
+	.figure, .needs, .stage { display: inline-flex; align-items: center; min-width: 0; }
+	.figure { max-width: 100%; vertical-align: middle; }
+	.needs { flex: none; }
+	.needs .stage::after { content: ""; width: ${MARK.line}px; border-top: 1px solid var(--shu-border-strong); }
+	.focus { border: 1px solid var(--shu-info); border-radius: var(--shu-radius); padding: var(--shu-space-1) var(--shu-space-2); min-width: 0; }
+	.branch { display: inline-flex; flex-direction: column; min-width: 0; }
+	.branch > .stage { position: relative; padding-inline-start: ${MARK.line}px; }
+	.branch > .stage::before { content: ""; position: absolute; inset-inline-start: 0; top: 50%; width: ${MARK.line}px; border-top: 1px solid var(--shu-border-strong); }
+	.branch > .stage:not(:only-child)::after { content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; border-inline-start: 1px solid var(--shu-border-strong); }
+	.branch > .stage:first-child::after { top: 50%; }
+	.branch > .stage:last-child::after { bottom: 50%; }
+	.stage-name { margin-inline: var(--shu-space-1); overflow-wrap: anywhere; color: var(--shu-fg-muted); }
+`;
+
+/** The mark of `stage`, which states what the stage does and where it is. */
+export const stageMarkTpl = (stage: TStage): TemplateResult =>
+	html`<svg class="stage-mark" data-status=${stage.status} width=${BOX} height=${BOX} viewBox="${-BOX / 2} ${-BOX / 2} ${BOX} ${BOX}" ${roleOf("img", stageSaid(stage))}><title>${stageSaid(stage)}</title><circle r=${MARK.r}></circle>${WITHIN[stage.status]}</svg>`;
+
+/** The name of a stage that isn't done, as a link to its step where it calls one, which the link's title states with why it is called. */
+// C-DECISION: the link is written by the link function and not by the reference element, whose module draws waits itself, so this module's styles would be read before they are set.
+const nameTpl = (stage: TStage): TemplateResult | typeof nothing => {
+	const { what, said, status } = stage;
+	if (status === STAGE_STATUS.completed) return nothing;
+	const method = StepMethodSchema.safeParse(what);
+	if (!method.success) return html`<span class="stage-name">${said ?? what}</span>`;
+	const title = `${stageSaid(stage)} (${what})`;
+	return html`<span class="stage-name">${linkTpl(refHref({ kind: "step", target: { method: method.data } }), said ?? stepOfMethod(what).stepName, { concern: pageConcern("wait-stage", what), title, label: title })}</span>`;
+};
+
+const stageTpl = (stage: TStage, then: TemplateResult | typeof nothing = nothing): TemplateResult =>
+	html`<span class="stage">${stageMarkTpl(stage)}${nameTpl(stage)}${then}</span>`;
+
+const branchTpl = (nodes: readonly TStageNode[]): TemplateResult | typeof nothing =>
+	nodes.length === 0 ? nothing : html`<span class="branch">${nodes.map(({ stage, then }) => stageTpl(stage, branchTpl(then)))}</span>`;
+
+/** The figure of a wait for `focus`: the stages `needed` before any read, in turn, and those `made` for it, each under the one it waited for. */
+export const stagesFigureTpl = (focus: TemplateResult, { needed, made }: { needed: readonly TStage[]; made: readonly TStage[] }): TemplateResult =>
+	html`<span class="figure">${needed.length === 0 ? nothing : html`<span class="needs">${needed.map((stage) => stageTpl(stage))}</span>`}<span class="focus">${focus}</span>${branchTpl(stageTree(made))}</span>`;

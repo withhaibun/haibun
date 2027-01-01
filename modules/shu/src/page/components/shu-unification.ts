@@ -1,7 +1,7 @@
 /**
  * ShuUnification: the Unification view, which lists the entries of the unification, each requirement, test case and goal, in one section for each kind, each
  * section stating what its entries are, in words and in the notation of their logic. Every entry is one row: the badge of its verdict, its name, which links to the entry's own column,
- * and why it holds its verdict. What a section's entries are is behind its own disclosure, and a reader lists the entries of one verdict, or of one status of their work, by a press on its count. The column states what the entry states and relates to, and how to reach it. An entry that stands in a group, as a
+ * and why it holds its verdict. What a section's entries are is behind its own disclosure. The column states what the entry states and relates to, and how to reach it. An entry that stands in a group, as a
  * requirement in the one it is part of or a feature in the config that runs it, is listed beneath that group.
  *
  * The view reasons in one of two directions, which the page's address states. Backward, it lists each criterion and goal. Forward, it lists the steps the page may call now, the goals
@@ -13,7 +13,8 @@ import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { ShownUnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
-import { css, html, nothing, unsafeCSS, type TemplateResult } from "lit";
+import { css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { repeat } from "lit/directives/repeat.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -22,15 +23,19 @@ import { UnificationViewSchema } from "../../domains/schemas.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { HoldingsController } from "../controllers/holdings-controller.js";
 import { HISTORY, navigate, route, routeCell } from "../controllers/route-controller.js";
+import { pageQueries, SelectedRecordsController } from "../controllers/selected-records-controller.js";
+import { SubSearchValuesController } from "../controllers/sub-search-values-controller.js";
+import { graphRoute } from "../derivations/graph-shown.js";
+import { paneHref } from "../derivations/pane-kinds.js";
+import { EVERY_RECORD, narrowedBy, typeQueriesTpl, type TTypeQueries, type TTypeQueryConcerns } from "./sub-search-selects.js";
 import { SignalController } from "../controllers/signal-controller.js";
 import { openPlan, UnificationController } from "../controllers/unification-controller.js";
-import { EVERY, facetChoices, filteredSections, type TEntryFacet } from "../derivations/entry-filter.js";
 import { forwardSectionsOf, READY, readyStepsOf, sectionPhrase, type TReadySteps } from "../derivations/forward-sections.js";
 import { entryHref } from "../derivations/node-links.js";
 import { safeHTML } from "../derivations/safe-html.js";
-import { stateTally, type TEntry, type TSection, type TUnjudgedType } from "../derivations/unification-entries.js";
+import { sectionsListing, stateTally, type TEntry, type TSection } from "../derivations/unification-entries.js";
 import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";
-import { CHAINING, CHAINING_PARAM, type TChaining } from "../domains/route.js";
+import { CHAINING, CHAINING_PARAM, GRAPH_PARAM, type TChaining } from "../domains/route.js";
 import { layoutsDrawing } from "../graph/controllers/scenes-controller.js";
 import { VIEW } from "../graph/domains/views.js";
 import { emptyState } from "./empty-state.js";
@@ -43,11 +48,11 @@ import { linkTpl } from "./ref-navigation.js";
 import { resolvedOverTpl } from "./resolved-over.js";
 import { revealInDocument } from "./reveal.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
-import { ShuElement, type TLinkedData } from "./shu-element.js";
+import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { stepRef, termRef, typeRef } from "./shu-ref.js";
 import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
 import { STATED_ENTRY_CSS, statedEntryTpl } from "./stated-entry.js";
-import { disclosure, listWith, SHU_METADATA_CSS, SHU_NARROW_CONTAINER, SHU_ROW_LINE_CSS, shuBaseStyles } from "./styles.js";
+import { disclosure, listWith, SHU_METADATA_CSS, SHU_NARROW_CONTAINER, SHU_ROW_LINE_CSS, shuBaseStyles, shuFieldRowStyles } from "./styles.js";
 
 /** The most entries a section or a group opens with before a reader opens or closes it: a longer one stays closed until a reader opens it or
  *  opens the column of one of its entries. */
@@ -61,9 +66,6 @@ const DIRECTIONS: readonly TSegmentedChoice<TChaining>[] = [
 /** What the forward direction states where no step leads anywhere from what the page holds. */
 export const NOTHING_REACHED = "No step leads further from what you have now.";
 
-/** What the view states where no entry is of the verdict and the work the reader chose. */
-export const NONE_CHOSEN = "No entry has the verdict and the work you chose.";
-
 /** The notation of what a section's entries are: its types, the symbol of the logic it holds under, and the term of its class. */
 const notationTpl = ({ types, notation, term, key }: TSection): TemplateResult | typeof nothing =>
 	notation === undefined
@@ -76,27 +78,37 @@ const meaningTpl = (key: string): TemplateResult | string | typeof nothing => {
 	return phrase === undefined ? nothing : phraseTpl(phrase, MEANING_SAID);
 };
 
+/** The page targets of the view's queries. */
+const QUERY_CONCERNS: TTypeQueryConcerns = {
+	subSearch: SHU_CONCERNS["unification-query"],
+	option: SHU_CONCERNS["unification-query-option"],
+	expression: SHU_CONCERNS["unification-expression"],
+};
+
 /** The fields of the view that the page stores across reloads. */
-const STORED = { opened: "opened", closed: "closed", verdict: "verdict", work: "work" } as const;
+const STORED = { opened: "opened", closed: "closed" } as const;
 
 /** The name of the disclosure that states what a section's entries are. */
 export const ABOUT_SECTION = "what these are";
-/** The name of each facet the view lists entries by. */
-const FACET_SAID: Record<TEntryFacet, string> = { verdict: "Verdict", work: "Work" };
 
 export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	static override persistFields = Object.values(STORED);
+	static attributeFields = SHOW_CONTROLS_FIELD;
 	static observedHtmlAttributes = ["as-of"];
 
 	/** The unification the view shows: read from actuality, or given as a step's products. */
 	readonly #unification = new UnificationController(this, () => this.getAttribute("as-of") ?? undefined);
 	/** What the page holds and reaches, read once the view reasons forward. */
 	readonly #holdings = new HoldingsController(this);
+	/** The records the view lists that the page's queries select. */
+	readonly #selected = new SelectedRecordsController(this);
+	/** The values that the sub-searches of the view's settings offer. */
+	readonly #values = new SubSearchValuesController(this);
 	/** The entry whose row the view last brought into view. */
 	#revealed: string | undefined;
 
 	constructor() {
-		super(UnificationViewSchema, { opened: [], closed: [] });
+		super(UnificationViewSchema, { opened: [], closed: [], showControls: false });
 		new SignalController(
 			this,
 			routeCell(),
@@ -110,11 +122,14 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	/** Layout only: an entry's colours come from its state, through the shared entry's styles. */
 	static styles = [
 		shuBaseStyles,
+		shuFieldRowStyles,
 		css`
 		:host { display: block; padding: var(--shu-space-3) var(--shu-space-4); }
 		${unsafeCSS(STATED_ENTRY_CSS)}
 		.head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2) var(--shu-space-4); margin-bottom: var(--shu-space-3); }
-		.holds, .unjudged { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; }
+		.holds, .others, .narrowed { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; }
+		.queries { display: flex; flex-direction: column; gap: var(--shu-space-2); margin-bottom: var(--shu-space-3); }
+		.queries .type { font-weight: 600; }
 		.about { ${unsafeCSS(SHU_METADATA_CSS)} margin: 0 0 var(--shu-space-2) var(--shu-space-3); }
 		/* Each verdict, name and reason stands in its column, so a reader scans one of them down the list. */
 		.entries { container-type: inline-size; display: flex; flex-direction: column; }
@@ -135,7 +150,9 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	/** The graph in the proof scene, left to right, which draws each criterion with what it conforms to and what it is part of, where the page offers that
 	 *  scene and it draws the record of a criterion. */
 	override graphShown(): TGraphShown | undefined {
-		return layoutsDrawing(this.#criteriaTypes()).some(({ id }) => id === BUILT_IN_SCENE.proof) ? { scene: BUILT_IN_SCENE.proof, layout: VIEW.lr } : undefined;
+		return layoutsDrawing(this.#criteriaTypes()).some(({ id }) => id === BUILT_IN_SCENE.proof)
+			? { scene: BUILT_IN_SCENE.proof, layout: VIEW.lr, ...(Object.keys(pageQueries()).length === 0 ? {} : { queries: pageQueries() }) }
+			: undefined;
 	}
 
 	/** Whether the view reasons forward, from what the page holds. */
@@ -144,14 +161,13 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return !this.hasAttribute("as-of") && route()[CHAINING_PARAM] === CHAINING.forward;
 	}
 
-	/** Whether the reader chose to list some of the entries alone. */
-	get #filtered(): boolean {
-		return this.state.verdict !== undefined || this.state.work !== undefined;
-	}
-
-	/** The sections the view lists, with the entries the reader chose. */
+	/** The sections the view lists, with each entry whose record the page's queries select and each that isn't a record. */
 	get #sections(): readonly TSection[] {
-		return filteredSections(this.#everySection, this.state);
+		const recordAt = new Map((this.#unification.page?.criteria ?? []).map(({ address, record }) => [address, record]));
+		return sectionsListing(this.#everySection, ({ address }) => {
+			const record = recordAt.get(address);
+			return record === undefined || this.#selected.selects(record);
+		});
 	}
 
 	/** Every section: those of the criteria and goals, or of what the page reaches, none before that is read. */
@@ -174,7 +190,12 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	/** The type of each criterion's record. */
 	#criteriaTypes(): string[] {
-		return this.#unification.page?.criteria.flatMap(({ record }) => (record === undefined ? [] : [record.persistedAs])) ?? [];
+		return [...new Set(this.#records.map(({ persistedAs }) => persistedAs))];
+	}
+
+	/** The record of each criterion that is one. */
+	get #records(): readonly TIndividualAddress[] {
+		return this.#unification.page?.criteria.flatMap(({ record }) => record ?? []) ?? [];
 	}
 
 	/** The steps on offer, and each entry with its verdict and why. The served vocabulary terms don't type this composite, so it doesn't carry a type. */
@@ -225,7 +246,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						concern: pageConcern("unification-empty"),
 					}),
 			})}
-			${u === undefined ? nothing : html`<div class="head">${this.#directionTpl()}${this.#facetTpl("verdict")}${this.#facetTpl("work")}${this.#forward ? nothing : layoutLinksTpl(this.#criteriaTypes(), 2)}</div>`}
+			${u === undefined ? nothing : html`<div class="head">${this.#directionTpl()}${this.#forward ? nothing : layoutLinksTpl(this.#criteriaTypes(), 2)}</div>${this.#queriesTpl()}`}
 			${
 				u === undefined
 					? nothing
@@ -253,21 +274,25 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return segmentedGroup("The direction the view reasons in", DIRECTIONS, route()[CHAINING_PARAM], choose, pageConcern("unification-chaining"));
 	}
 
-	/** The choice of the entries the view lists by what they state of `facet`, each with its count, where they state more than one word of it. */
-	#facetTpl(facet: TEntryFacet): TemplateResult | typeof nothing {
-		const choices = facetChoices(this.#everySection, this.state, facet);
-		if (choices.length === 0) return nothing;
-		const options = choices.map(({ value, count }) => ({ value, label: `${value} (${count})`, concern: pageConcern("unification-facet-choice", `${facet}/${value}`) }));
-		const choose = (value: string): void => this.setState({ [facet]: value === EVERY ? undefined : value });
-		return html`<span class="row-line"><span class="section-label">${FACET_SAID[facet]}</span>${segmentedGroup(`${FACET_SAID[facet]} of the entries listed`, options, this.state[facet] ?? EVERY, choose, pageConcern("unification-facet", facet))}</span>`;
+	/** What narrows the entries: the page's queries of the types of their records, which the view's settings change as the graph's filter does, and the read of what they select. */
+	#queriesTpl(): TemplateResult {
+		const types = this.#criteriaTypes();
+		const narrowed = narrowedBy(types, pageQueries());
+		const states = (queries: TTypeQueries): void => navigate({ [GRAPH_PARAM.QUERIES]: graphRoute({ queries })[GRAPH_PARAM.QUERIES] }, { history: HISTORY.push });
+		const every = (): void => states(Object.fromEntries(Object.entries(pageQueries()).filter(([type]) => !types.includes(type))));
+		return html`${this.showControls ? html`<div class="queries">${typeQueriesTpl(types, pageQueries(), QUERY_CONCERNS, states)}</div>` : nothing}
+			${narrowed.length === 0 ? nothing : html`<div class="narrowed">${narrowed.map(({ field, value }) => `${field}: ${value}`).join(" · ")} <button type="button" data-concern=${SHU_CONCERNS["unification-queries-clear"]} @click=${every}>${EVERY_RECORD}</button></div>`}
+			${loadTpl(this.#selected, html`Reading which records these select`, () => nothing, { pending: () => nothing, inLine: true })}`;
 	}
 
-	/** How many records of a section's types it doesn't list, with the status of their work and a link to each type's records. */
-	#unjudgedTpl({ unjudged = [] }: TSection): TemplateResult | typeof nothing {
-		if (unjudged.length === 0) return nothing;
-		const said = ({ type, total, work }: TUnjudgedType): TemplateResult =>
-			html`${total} more ${typeRef(type)} ${total === 1 ? "record names" : "records name"} no test, so nothing judges ${total === 1 ? "it" : "them"}${work.length === 0 ? nothing : `: ${work.join(", ")}`}.`;
-		return html`<div class="unjudged" data-concern=${SHU_CONCERNS["unification-unjudged"]}>${unjudged.map((held) => html`<div>${said(held)}</div>`)}</div>`;
+	/** Every record of each of a section's types, of which the section lists those that are criteria: each type's own list, by the page's query of it. */
+	#othersTpl({ types }: TSection): TemplateResult | typeof nothing {
+		const queries = pageQueries();
+		const listTpl = (type: string): TemplateResult => {
+			const { [type]: expression } = queries;
+			return expression === undefined ? typeRef(type) : linkTpl(paneHref({ paneType: "filter-query", persistedAs: type, expression }), `${type} (${expression})`);
+		};
+		return types.length === 0 ? nothing : html`<div class="others">Every record of these types: ${types.map((type) => html`${listTpl(type)} `)}</div>`;
 	}
 
 	/** What a section's entries are, in words and in the notation of their logic, where a reader opens it. */
@@ -278,9 +303,9 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	}
 
 	/** The sections the view lists, or `none` where no section holds an entry. */
-	#sectionsTpl(none: TemplateResult): TemplateResult {
+	#sectionsTpl(none: TemplateResult): TemplateResult | typeof nothing {
 		const sections = this.#sections;
-		if (sections.length === 0) return this.#filtered ? emptyState({ message: NONE_CHOSEN, next: html`Choose ${EVERY} above to list every entry.` }) : none;
+		if (sections.length === 0) return this.#everySection.length === 0 ? none : nothing;
 		const current = this.#openEntry()?.address;
 		return html`${sections.map((section) => this.#sectionTpl(section, current))}`;
 	}
@@ -313,7 +338,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			entries,
 			pageConcern("unification-section", key),
 			() =>
-				html`${this.#aboutTpl(key, holds, notationTpl(section))}<div class="entries" data-copy=${JSON.stringify(entries, null, 2)}>${rowsTpl(under.get(undefined) ?? [])}${headed.map(groupTpl)}</div>${this.#filtered ? nothing : this.#unjudgedTpl(section)}`,
+				html`${this.#aboutTpl(key, holds, notationTpl(section))}<div class="entries" data-copy=${JSON.stringify(entries, null, 2)}>${rowsTpl(under.get(undefined) ?? [])}${headed.map(groupTpl)}</div>${this.#othersTpl(section)}`,
 		);
 	}
 
@@ -332,10 +357,9 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		);
 	}
 
-	/** A section or a group of `entries`, with their count, the tally of how far their work is where they state it, and the tally of their verdicts. */
+	/** A section or a group of `entries`, with their count and the tally of their states. */
 	#listTpl(key: string, name: TemplateResult | string, entries: readonly TEntry[], concern: TPageConcern, body: () => TemplateResult): TemplateResult {
-		const tallies = [entries.flatMap(({ work }) => work ?? []), entries.map(({ state }) => state)].map(stateTally).filter((tally) => tally !== "");
-		return this.#disclosedTpl(key, name, { count: entries.length, tally: tallies.join("; ") }, concern, body);
+		return this.#disclosedTpl(key, name, { count: entries.length, tally: stateTally(entries.map(({ state }) => state)) }, concern, body);
 	}
 
 	/** A list the view opens where it is short, and else where a reader opens it. */
@@ -358,6 +382,12 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			said: why,
 			selected: current,
 		});
+	}
+
+	protected override willUpdate(changed: PropertyValues): void {
+		super.willUpdate(changed);
+		if (this.showControls) this.#values.offer(this.#criteriaTypes());
+		void this.#selected.select(this.#records, this.#unification.page);
 	}
 
 	/** Opens the lists that hold the entry whose column the page comes to show, and brings its row into view. A list a reader closes later stays closed. */

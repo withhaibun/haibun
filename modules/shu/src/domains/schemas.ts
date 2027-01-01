@@ -159,8 +159,7 @@ export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(C
 export const UnificationViewSchema = z.object({
 	opened: z.array(z.string()).describe("The sections and the groups a reader opened, each by its key"),
 	closed: z.array(z.string()).describe("The sections and the groups a reader closed, each by its key"),
-	verdict: z.string().optional().describe("Verdict"),
-	work: z.string().optional().describe("Work"),
+	showControls: z.boolean().describe("Whether the view shows its settings"),
 });
 
 export const PageKeySchema = z.object({

@@ -218,13 +218,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** The read of the query's page, which a read of the same query under way serves, and whose end the view applies. */
 	readonly #page = new LoadController<TGraphQueryResult>(
 		this,
-		() =>
+		(signal) =>
 			readOutcome(() => {
 				const reading = this.#reading;
 				if (reading === undefined) throw new Error("<shu-graph-query> started a read before its query was set");
 				// A window that ends now moves with the time, so each read of the page states it anew, and the rows past the page are read in the same one.
 				reading.payload = { ...reading.payload, window: pageWindow() };
-				return this.#query.run(reading.payload);
+				return this.#query.run(reading.payload, signal);
 			}),
 		(outcome) => this.#applyRead(outcome),
 		LEVEL_AND_WINDOW,
@@ -762,7 +762,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const shown = this.#reading?.threaded === true ? this.results.length : undefined;
 		// A count no read has stated is pending, as every view's wait is. An address that holds no query and a refused read have no count
 		// to wait for: the list of types and the refusal are what shows.
-		const awaited = this.holdsQuery && this.#refusal === undefined ? [waitingInLineTpl(html`Reading the records…`)] : [];
+		const awaited = this.holdsQuery && this.#refusal === undefined ? [waitingInLineTpl(html`Reading the records…`, this.#page.signal)] : [];
 		const count = counted === null ? awaited : [foundRef(counted, shown)];
 		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery(), control), ...access, ...count])}</div>`;
 	}

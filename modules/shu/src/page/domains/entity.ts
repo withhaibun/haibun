@@ -20,6 +20,8 @@ export type TProvenance = "live" | "cache" | "offline";
  *  states. */
 export type TEntityView = {
 	status: TLoadStatus;
+	/** The signal of the first read while it is under way, by which a wait for the record states the loads of it. */
+	reading?: AbortSignal;
 	provenance?: TProvenance;
 	entity?: TEntityResult;
 	annotations: TAnnotationView[];
@@ -36,7 +38,11 @@ export type TAnnotationDraft = { exact: string; prefix?: string; suffix?: string
 
 /** Returns a new view of a record the page hasn't read: pending before its read starts, or running while it reads. Each call
  *  returns a new view, so one view can't change another view's copy. */
-export const unreadView = (status: typeof LOAD_STATUS.PENDING | typeof LOAD_STATUS.RUNNING): TEntityView => ({ status, annotations: [] });
+export const unreadView = (status: typeof LOAD_STATUS.PENDING | typeof LOAD_STATUS.RUNNING, reading?: AbortSignal): TEntityView => ({
+	status,
+	annotations: [],
+	...(reading === undefined ? {} : { reading }),
+});
 
 /** Returns whether a view's record is still to read: its read is pending or running. */
 export const unread = (view: TEntityView): boolean => view.status === LOAD_STATUS.PENDING || view.status === LOAD_STATUS.RUNNING;

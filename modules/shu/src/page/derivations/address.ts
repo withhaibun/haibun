@@ -19,7 +19,7 @@ import {
 const OPEN_PARAM = "open";
 
 /** What starts a hash of the page. An address whose hash states no parameter ends with it, and an address without a hash states no route. */
-const HASH_START = "#?";
+export const HASH_START = "#?";
 
 /** The values a patch states of `name`, each as its text. */
 const textsOf = (patch: TRoutePatch, name: TRouteParam): string[] => {
@@ -40,6 +40,9 @@ export function routeHash(patch: TRoutePatch): string {
 
 /** Returns the hash that names `columns` in their order, with the parameters `state` states. */
 export const hashWithColumns = (columns: readonly string[], state?: TRoutePatch): string => routeHash({ ...state, [COLUMN_PARAM]: [...columns] });
+
+/** Returns the text by which an address states the column `entry`. */
+export const columnTextOf = (entry: string): string => new URLSearchParams([[COLUMN_PARAM, entry]]).toString();
 
 /** Returns the parameters of `hash`. A leading `#?` or `#` is optional. */
 const hashParams = (hash: string): URLSearchParams => new URLSearchParams(hash.replace(/^#?\??/, ""));

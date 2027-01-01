@@ -19,7 +19,7 @@ export class QueryController implements ReactiveController {
 
 	/** Run the `graphQuery` step: a graph store's rich query where present, else the inherent one, and without a server
 	 *  the same query over the graph the page caches. */
-	run(query: TPageQuery): Promise<TGraphQueryResult> {
-		return queryGraph(query);
+	run(query: TPageQuery, signal: AbortSignal): Promise<TGraphQueryResult> {
+		return queryGraph(query, signal);
 	}
 }

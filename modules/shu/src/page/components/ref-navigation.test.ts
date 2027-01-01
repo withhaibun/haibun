@@ -9,7 +9,7 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { StepMethodSchema, stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
-import { desiredPaneFor, followPaneLink, followPointedLinks, refHref } from "./ref-navigation.js";
+import { desiredPaneFor, followPaneLink, followPointedLinks, linksNaming, refHref } from "./ref-navigation.js";
 import { pointedRecord } from "../controllers/page-cell-controller.js";
 import { deepLinkOf } from "../controllers/pane-controller.js";
 import { refOf } from "../derivations/markdown.js";
@@ -22,6 +22,7 @@ import { addsToSelection, type DesiredPane, paneHref } from "../derivations/pane
 import { followPaneRequests } from "../../test/pane-requests.js";
 import { stubViews } from "../../test/pane-strip.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { GRAPH_PARAM } from "../domains/route.js";
 
 const S = stepMethodName("S", "s");
 
@@ -127,6 +128,49 @@ describe("a link to a pane", () => {
 			page.dispatchEvent(new Event("pointerleave"));
 			expect(pointedRecord.get(), "the pointer left the page").toBeNull();
 		});
+	});
+
+	it("names the links to a record by the rule that reads what a link names, whatever part or state the address adds", () => {
+		const naming = (persistedAs: string, id: string): string[] => {
+			const pane = { paneType: "entity", persistedAs, id } as const;
+			return [
+				paneHref(pane),
+				paneHref({ ...pane, selector: { exact: "quoted text" } }),
+				paneHref(pane, { [GRAPH_PARAM.QUERIES]: [`${persistedAs}:a`] }),
+				entryHref(`${persistedAs}:${id}`),
+			];
+		};
+		const records = [
+			["Email", "m-1"],
+			["Email", "m-10"],
+			["Issue", "m-1"],
+			["Email", 'a "b" \\ & c#d:e'],
+		] as const;
+		const hrefs = [
+			...records.flatMap(([type, id]) => naming(type, id)),
+			...["Email", "m-1"].map((domain) => refHref({ kind: REF_DENOTES.type, target: { domain } }) ?? ""),
+			"#section-2",
+			"https://example.com/",
+		];
+		const links = hrefs.map((href) => Object.assign(document.createElement("a"), { href }));
+		const named = (link: HTMLAnchorElement) => {
+			const end = followPointedLinks(link);
+			link.dispatchEvent(new Event("pointermove", { bubbles: true, composed: true }));
+			const at = pointedRecord.get();
+			end();
+			return at;
+		};
+		for (const [type, id] of records) {
+			const expected = links.filter((link) => {
+				const at = named(link);
+				return at?.id === id && (at.type === undefined || at.type === type);
+			});
+			expect(expected.length, id).toBeGreaterThanOrEqual(4);
+			expect(
+				links.filter((link) => link.matches(linksNaming({ id, type }).join(", "))).map(({ href }) => href),
+				id,
+			).toEqual(expected.map(({ href }) => href));
+		}
 	});
 
 	describe("clicked", () => {

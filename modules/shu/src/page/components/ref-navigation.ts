@@ -15,17 +15,19 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { DirectiveResult } from "lit/directive.js";
 import { elementOf, externalOf, stepPathOf, unresolvedOf, type TNamedRef, type TRef, type TRefTarget } from "../derivations/markdown.js";
 import { deepLinkOf, followDeepLink, requestPaneFrom } from "../controllers/pane-controller.js";
-import { addsToSelection, paneHref, type DesiredPane } from "../derivations/pane-kinds.js";
+import { addsToSelection, columnEntryOf, paneHref, type DesiredPane } from "../derivations/pane-kinds.js";
 import { catalog } from "../controllers/catalog-controller.js";
 import type { TEvidence } from "../domains/claims.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
 import { revealInDocument } from "./reveal.js";
+import { PART_DIRECTIVE } from "@haibun/core/lib/mdld/domains/typed-links.js";
+import { HASH_START, columnTextOf } from "../derivations/address.js";
 import { HEADING_ANCHOR_ATTRIBUTE } from "@haibun/core/lib/domains/markdown-parser.js";
-import { UNHELD_LINK } from "./link-styles.js";
+import { UNHELD_LINK, markLinks } from "./link-styles.js";
 import { unheldMark } from "./unheld-mark.js";
 import { onPointed } from "./pointed.js";
-import { recordOfCurie } from "@haibun/core/lib/records/domains/unit.js";
+import { curieOf, recordOfCurie } from "@haibun/core/lib/records/domains/unit.js";
 import { pointedRecord } from "../controllers/page-cell-controller.js";
 import type { TPointedRecord } from "../domains/page-state.js";
 
@@ -70,6 +72,9 @@ export function refHref(ref: TRef): string | undefined {
 /** The link in an event's path, or undefined where it came through none. */
 const linkOf = (e: Event): HTMLAnchorElement | undefined => e.composedPath().find((target): target is HTMLAnchorElement => target instanceof HTMLAnchorElement);
 
+/** The selector of a link to an address of the page. */
+const PANE_LINK = `a[href^="${HASH_START}"]`;
+
 /** What a graph may draw of the pane a link opens: its record, the record of its criterion, or its type. */
 function pointedBy(link: HTMLAnchorElement | null | undefined): TPointedRecord | null {
 	const pane = deepLinkOf(link?.getAttribute("href") ?? "")?.pane;
@@ -78,6 +83,19 @@ function pointedBy(link: HTMLAnchorElement | null | undefined): TPointedRecord |
 	if (judged !== undefined) return { id: judged.id, type: judged.label };
 	return pane?.paneType === "type" ? { id: pane.persistedAs } : null;
 }
+
+/** Returns the selectors of the links that `pointedBy` reads as `record`. An address ends with its pane (`RouteStateSchema`), so the view's state before it is any, and a part of the record may follow the record. */
+export function linksNaming({ id, type }: TPointedRecord): string[] {
+	const ending = (pane: DesiredPane): string => `[href$=${JSON.stringify(columnTextOf(columnEntryOf(pane)))}]`;
+	const ofType = ending({ paneType: "type", persistedAs: id });
+	if (type === undefined) return [`${PANE_LINK}${ofType}`];
+	const record: DesiredPane = { paneType: "entity", persistedAs: type, id };
+	const inPart = `[href*=${JSON.stringify(columnTextOf(`${columnEntryOf(record)}${PART_DIRECTIVE}`))}]`;
+	return [ofType, ending(record), ending({ paneType: "path", plan: curieOf({ label: type, id }) }), inPart].map((address) => `${PANE_LINK}${address}`);
+}
+
+/** Marks each link of the page that names `record`, whichever pane holds it, as a graph hovers it, or none. */
+export const markLinksTo = (record: TPointedRecord | undefined): void => markLinks(record === undefined ? [] : linksNaming(record));
 
 /** States what the link that a reader points at within `page` names, by the pointer or the keyboard focus, which each graph of the page hovers. Every link of a view is an anchor to a pane's address, so each is read here, whichever view wrote it. Returns what ends it. */
 export const followPointedLinks = (page: Element): (() => void) =>

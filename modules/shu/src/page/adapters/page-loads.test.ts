@@ -8,10 +8,11 @@ import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { reads } from "../domains/links.js";
 import type { TConduit } from "../ports.js";
 import { manualClock, TestConduit } from "../../test/setup.js";
+import type { TStage } from "../domains/stage.js";
 import { notingLoads, PageLoads } from "./page-loads.js";
 
 const READS = "Pool-showLanes";
-const ofWait = (loads: PageLoads, signal: AbortSignal) => loads.of(signal).map(({ what, status, after }) => ({ what, status, after }));
+const statuses = (stages: readonly TStage[]) => stages.map(({ what, status }) => ({ what, status }));
 
 describe("the page's loads", () => {
 	const started = (respond: (method: string) => unknown) => {
@@ -21,22 +22,24 @@ describe("the page's loads", () => {
 		return { time, loads, read: (method: string, signal?: AbortSignal) => conduit.follow(reads(method), "a test's read", z.unknown(), signal) };
 	};
 
-	it("state the permissions, the steps that wait for them, and the view's own read that waits for the steps", async () => {
+	it("state the permissions and the steps that every read needs, each waiting until it starts, and the view's own read by why it is made", async () => {
 		const response = Promise.withResolvers<unknown>();
 		const { loads, read } = started((method) => (method === READS ? response.promise : {}));
+		expect(loads.needed()).toEqual([]);
 		await read(DELEGATIONS_READ_METHOD);
+		expect(statuses(loads.needed())).toEqual([
+			{ what: DELEGATIONS_READ_METHOD, status: STATUS.completed },
+			{ what: SHOW_STEP_DEFINITIONS_METHOD, status: STATUS.pending },
+		]);
 		await read(SHOW_STEP_DEFINITIONS_METHOD);
 		const { signal } = new AbortController();
 		const ended = read(READS, signal);
-		expect(ofWait(loads, signal)).toEqual([
-			{ what: DELEGATIONS_READ_METHOD, status: STATUS.completed, after: [] },
-			{ what: SHOW_STEP_DEFINITIONS_METHOD, status: STATUS.completed, after: [DELEGATIONS_READ_METHOD] },
-			{ what: READS, status: STATUS.running, after: [SHOW_STEP_DEFINITIONS_METHOD] },
-		]);
+		expect(statuses(loads.needed()).map(({ status }) => status)).toEqual([STATUS.completed, STATUS.completed]);
+		expect(loads.of(signal)).toMatchObject([{ what: READS, why: "a test's read", status: STATUS.running }]);
 		response.resolve({});
 		await ended;
-		expect(ofWait(loads, signal).at(-1)?.status).toBe(STATUS.completed);
-		expect(ofWait(loads, new AbortController().signal), "a read that another view made isn't this one's").toHaveLength(2);
+		expect(loads.of(signal).at(-1)?.status).toBe(STATUS.completed);
+		expect(loads.of(new AbortController().signal), "a read that another view made isn't this one's").toEqual([]);
 	});
 
 	it("state a load that failed, which still fails for its caller, and how long each took", async () => {
