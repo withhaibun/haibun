@@ -14,7 +14,7 @@ const SUMMARIZES = ["summarizeForContext"] as const;
 /** The methods a graph presenter offers its host. */
 const PRESENTER_METHODS = ["setQuads", "selectNode", "previewNodes", ...SUMMARIZES] as const;
 /** The methods a pane offers the strip. */
-const PANE_METHODS = ["setMinimized", "setMaximized", "setDocked", "setPinned", "close"] as const;
+const PANE_METHODS = ["awaitView", "setMinimized", "setMaximized", "setDocked", "setPinned", "close"] as const;
 
 /** Whether an element is a graph presenter: an element that offers each method a host calls. */
 export const isGraphPresenter = (element: Element): element is TGraphPresenter => element instanceof HTMLElement && holdsMethods(element, PRESENTER_METHODS);
@@ -28,6 +28,13 @@ export const shadowHostOf = (node: Node): Element | null => {
 	const root = node.getRootNode();
 	return root instanceof ShadowRoot ? root.host : null;
 };
+
+/** Returns each component around `element`, from the nearest out, through each shadow root between them. */
+export function componentsAround(element: Element): Element[] {
+	const around: Element[] = [];
+	for (let at = element.parentElement ?? shadowHostOf(element); at !== null; at = at.parentElement ?? shadowHostOf(at)) if (at.localName.includes("-")) around.push(at);
+	return around;
+}
 
 /** Returns the nearest element that `selector` matches, from `element` out through each shadow root that holds it, where
  *  `closest` stops at the first shadow root. */

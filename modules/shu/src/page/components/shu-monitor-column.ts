@@ -447,7 +447,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 				: "";
 		return html`<div class="log-row${cls}" data-concern=${concern}>
 			<span class="time-group" data-concern=${SHU_CONCERNS["moment"]} @click=${this.onTimeClick(r.timestamp)}>${stepPath}<span class="time">${r.time}</span></span>
-			<span class="row-content" @click=${this.onRowClick(r)}>${r.status === RECORDED_STATUS.running ? stagesFigureTpl([{ what: r.step, status: STAGE_STATUS.running, after: [] }]) : html`<span class="icon" title=${r.symbol.title}>${r.symbol.glyph}</span>`} <span class="step">${r.step}</span> <span class="msg">${r.message}</span>${dispatchText ? html` <span class="dispatch">${dispatchText}</span>` : ""}${capability ? html` <span class="capability" title="the held action that allowed this step">${capability}</span>` : ""}${produced}</span>
+			<span class="row-content" @click=${this.onRowClick(r)}>${r.status === RECORDED_STATUS.running ? stagesFigureTpl([{ what: r.step, status: STAGE_STATUS.running, after: [] }], { named: false }) : html`<span class="icon" title=${r.symbol.title}>${r.symbol.glyph}</span>`} <span class="step">${r.step}</span> <span class="msg">${r.message}</span>${dispatchText ? html` <span class="dispatch">${dispatchText}</span>` : ""}${capability ? html` <span class="capability" title="the held action that allowed this step">${capability}</span>` : ""}${produced}</span>
 		</div>`;
 	};
 }

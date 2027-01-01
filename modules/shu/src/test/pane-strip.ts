@@ -10,6 +10,9 @@ class TestPane extends HTMLElement implements TPaneElement {
 	get docked(): boolean {
 		return this.hasAttribute(PANE_IS.docked);
 	}
+	awaitView(): void {
+		/* a test's pane states no wait */
+	}
 	setMinimized(minimized: boolean): void {
 		this.toggleAttribute(PANE_IS.minimized, minimized);
 	}

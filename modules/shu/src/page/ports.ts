@@ -292,6 +292,8 @@ export type TConduit = {
 /** A pane element of the strip, as the pane strip drives it. */
 export type TPaneElement = HTMLElement & {
 	readonly docked: boolean;
+	/** States the wait for the load of the pane's view, `loading`, until the view stands, or the refusal of a load that failed. */
+	awaitView(loading: Promise<unknown>): void;
 	setMinimized(minimized: boolean): void;
 	setMaximized(maximized: boolean): void;
 	setDocked(docked: boolean): void;
@@ -324,8 +326,18 @@ export type TPaneMarks = {
 };
 
 /** A pane element as the pane strip makes it: its id, label and column type, whether it closes, where it stands, and its view.
- *  `seed` gives the view what it shows before it attaches. */
-export type TPaneSpec = { id: string; label: string; columnType: string; closable: boolean; docked: boolean; minimized: boolean; viewTag: string; seed(view: HTMLElement): void };
+ *  `load` loads the view's module, and `seed` gives the view what it shows before it attaches. */
+export type TPaneSpec = {
+	id: string;
+	label: string;
+	columnType: string;
+	closable: boolean;
+	docked: boolean;
+	minimized: boolean;
+	viewTag: string;
+	load(): Promise<void>;
+	seed(view: HTMLElement): void;
+};
 
 /** A change a pane's own control makes: its flag, or where it stands. */
 export type TPaneControl = { flag: "min" | "max" | undefined } | { docked: boolean };
@@ -343,8 +355,8 @@ export type TPaneStrip = {
 	label(id: string, label: string): void;
 	/** Sets a pane's label, minimize and placement. Returns whether its placement changed. */
 	update(id: string, label: string, minimized: boolean, docked: boolean): boolean;
-	/** Makes a pane and its view, and resolves the view once its element is defined. Resolves undefined where the strip
-	 *  holds a pane of that id, which a request made during the view's load made. */
+	/** Makes a pane, which stands at once and states the wait for its view, then loads the view and resolves it once its element is defined. Resolves undefined where the strip
+	 *  holds a pane of that id, where the load failed, which the pane states, or where the pane left the strip during the load. */
 	open(spec: TPaneSpec): Promise<HTMLElement | undefined>;
 	/** Lays the strip out once its panes match the machine: its columns' widths where a placement changed, then the pane
 	 *  `maximized` maximized and the others not, then its accordion and its active pane. */

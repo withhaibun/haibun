@@ -2,19 +2,7 @@
  * The page's element registry, as a view defines its own element (CA4D18) and mounts a component a concern declares.
  */
 import type { TLoadRead } from "./load-controller.js";
-import {
-	loadedOnFirstUse,
-	refusalShown,
-	scriptLoaded,
-	unloadedPart,
-	UnloadedPartError,
-	pageElements,
-	pageLoads,
-	pageLog,
-	pageRegistry,
-	pageViewLoader,
-	viewScript,
-} from "../root.js";
+import { loadedOnFirstUse, refusalShown, scriptLoaded, unloadedPart, pageElements, pageLoads, pageLog, pageRegistry, pageViewLoader, viewScript } from "../root.js";
 import { loadDeclaredComponent } from "../pipelines/declared-component.js";
 import { heldCatalog } from "../pipelines/held-catalog.js";
 
@@ -40,11 +28,6 @@ export const isDefined = (tag: string): boolean => pageElements().isDefined(tag)
 export const loadComponent = async (tag: string): Promise<void> => {
 	// A view of the page's own loads where a pane first shows it; a component a concern declares loads its script.
 	const loader = pageViewLoader(tag);
-	try {
-		if (loader === undefined) return await loadDeclaredComponent(pageElements(), () => heldCatalog(pageRegistry(), `the component ${tag}`), tag, pageLog);
-		await loader();
-	} catch (error) {
-		// The page shows the refusal of the part that didn't load, and the component's pane has no content.
-		if (!(error instanceof UnloadedPartError)) throw error;
-	}
+	if (loader === undefined) await loadDeclaredComponent(pageElements(), () => heldCatalog(pageRegistry(), `the component ${tag}`), tag, pageLog);
+	else await loader();
 };

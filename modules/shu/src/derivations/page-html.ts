@@ -8,6 +8,7 @@ import { POLICY_HEADER, REFERRER_POLICY, reachPolicy } from "@haibun/core/lib/do
 import { SHU_CONCERNS } from "../domains/concern-targets.js";
 import { esc } from "@haibun/core/lib/domains/document-content.js";
 import { CODE_UNLOADED_SAID, DOCUMENTS_ID, HYDRATION_ID, MAIN_ID, OPENING_ID, OPENING_SAID, PAGE_KEY_DB } from "../domains/elements.js";
+import { FONT_STACK } from "../domains/typography.js";
 import type { TServedContent } from "../domains/served-content.js";
 import { READING_STYLE } from "./reading-style.js";
 import type { TServedHydration } from "../domains/hydration.js";
@@ -28,7 +29,8 @@ function spaDocument({ title, html }: TServedContent, scriptsHtml: string, heldT
     html, body { height: 100%; margin: 0; overflow: hidden; }
     /* The reader's own fonts, through the page's type tokens: an app over confidential records doesn't call a font service,
        and a page served here renders the same without a network at all. */
-    body { font-family: var(--shu-font-reading); }
+    body { font-family: var(--shu-font-reading, ${FONT_STACK.reading}); }
+    #${OPENING_ID} { padding: 1rem; }
     code, pre, table, td, th { font-family: var(--shu-font-family); }
     main > article, main > p { ${READING_STYLE} }
     article dt { font-weight: bold; } article dd { margin: 0 0 0.5rem; overflow-wrap: anywhere; } article pre { overflow-x: auto; }

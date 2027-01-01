@@ -62,7 +62,7 @@ class ReadsView extends ShuClusteredGraphView<typeof ReadsStateSchema> {
 		return null;
 	}
 	override render(): TemplateResult {
-		return this.readRefusalsTpl();
+		return this.readStatesTpl();
 	}
 }
 customElements.define("reads-view", ReadsView);
@@ -183,6 +183,15 @@ describe("a graph view's reads", () => {
 		expect(await givenAfter("Memo", "Email")).toEqual([null]);
 		held.resolve();
 		await vi.waitFor(() => expect(drawn.given.at(-1)).toBe("arrange"));
+	});
+
+	it("states that it reads its records from when it opens until its first read returns", async () => {
+		const held = Promise.withResolvers<void>();
+		sampled = held.promise;
+		const opened = await mounted(document.createElement("reads-view") as ReadsView);
+		expect(opened.hasAttribute(SHU_ATTR.LOADING)).toBe(true);
+		held.resolve();
+		await vi.waitFor(() => expect(opened.hasAttribute(SHU_ATTR.LOADING)).toBe(false));
 	});
 
 	it("names no type as the view opens, and the types it shows after that", async () => {

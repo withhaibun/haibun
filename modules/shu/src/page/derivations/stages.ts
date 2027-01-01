@@ -10,4 +10,4 @@ export const inTurn = (stages: readonly Omit<TStage, "after">[]): TStage[] =>
 	stages.map((stage, at) => ({ ...stage, after: stages.slice(Math.max(at - 1, 0), at).map(({ what }) => what) }));
 
 /** Returns what `stage` does and where it is, and how long it has lasted from its first second. */
-export const stageSaid = ({ what, status, lasted = 0 }: TStage): string => `${what}: ${STAGE_SAID[status]}${lasted < SAID_FROM_MS ? "" : `, ${spanSaid(lasted)}`}`;
+export const stageSaid = ({ what, said = what, status, lasted = 0 }: TStage): string => `${said}: ${STAGE_SAID[status]}${lasted < SAID_FROM_MS ? "" : `, ${spanSaid(lasted)}`}`;

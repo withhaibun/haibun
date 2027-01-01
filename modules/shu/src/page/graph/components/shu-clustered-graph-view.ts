@@ -39,7 +39,7 @@ import { pageWindow, pageWindowStated } from "../../controllers/page-window-cont
 import { ClockController } from "../../controllers/clock-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
-import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
+import { loadTpl, refusalTpl } from "../../components/load-renders.js";
 import { refusalOf } from "../../derivations/refusal.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
@@ -519,13 +519,14 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** Whether a record the reader revealed is drawn without the edges that reach it, which the site offers no step to read. */
 	#incomingUnserved = false;
 
-	/** The refusals of the view's reads, each with its remedy, and what the site doesn't serve, which a host draws where it states how its graph stands. */
-	protected readRefusalsTpl(): TemplateResult {
+	/** The wait for the view's first read of its records, the refusals of its reads, each with its remedy, and what the site doesn't serve, which a host draws where it states how its graph stands. */
+	protected readStatesTpl(): TemplateResult {
+		const read = this.usesExternalData ? nothing : loadTpl(this.snapshot, html`Reading the records this graph shows`, () => nothing, { inLine: true });
 		const unread =
 			this.#markedUnread === undefined || this.#states(this.#markedUnread.subject)
 				? nothing
 				: refusalTpl(this.#markedUnread.refusal, { target: SHU_CONCERNS["graph-marked-unread"] });
-		return html`${loadRefusalTpl(this.snapshot)}${unread}${this.#incomingUnserved ? html`<span data-concern=${SHU_CONCERNS["graph-unserved"]}>${INCOMING_UNSERVED_SAID}</span>` : nothing}`;
+		return html`${read}${unread}${this.#incomingUnserved ? html`<span data-concern=${SHU_CONCERNS["graph-unserved"]}>${INCOMING_UNSERVED_SAID}</span>` : nothing}`;
 	}
 
 	/** Draw `snap` with the edges its task states derive, with the `extra` fields a caller sets beside it. */

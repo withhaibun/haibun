@@ -340,6 +340,6 @@ describe("the records a message names", () => {
 		expect(refs(within(SHU_TARGETS["chat-context"]))).toEqual([[REF_DENOTES.individual, { persistedAs: NOTE_LABEL, id: "ask-1" }]]);
 		const waiting = el.querySelector<ShuWaiting>(SHU_TAG.WAITING);
 		expect(waiting?.textContent).toBe(CALLED);
-		expect(waiting?.stages?.map(({ status }) => status)).toEqual([STAGE_STATUS.completed, STAGE_STATUS.failed, STAGE_STATUS.running]);
+		expect(waiting?.stages?.map(({ status }) => status)).toEqual([STAGE_STATUS.completed, STAGE_STATUS.failed]);
 	});
 });

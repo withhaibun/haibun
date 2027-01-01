@@ -749,7 +749,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				<div class="view-refusals">
 					${loadRefusalTpl(this.#axioms)}
 					${this.#readsCells ? loadRefusalTpl(this.#cells) : nothing}
-					${this.readRefusalsTpl()}
+					${this.readStatesTpl()}
 					${this.#about === undefined ? nothing : loadRefusalTpl(this.#delegations.readers)}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}

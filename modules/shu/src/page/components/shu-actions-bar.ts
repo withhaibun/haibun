@@ -136,10 +136,9 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 
 	/** The ask pane, opened in the ask mode, for `why`. Fails where actuality doesn't offer an ask step. */
 	private async openedAsk(why: string): Promise<ShuAsk> {
-		await this.#askCode.settled();
 		this.setState({ mode: "ask" });
 		await this.openedPane();
-		await this.updateComplete;
+		await this.#rendered("ask");
 		const pane = this.renderRoot.querySelector<ShuAsk>(SHU_TAG.ASK);
 		if (!pane) this.failFast(`${why} needs an ask step, and actuality doesn't offer one`);
 		return pane;
@@ -238,10 +237,10 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		await opened;
 	}
 
-	/** Loads the ask pane's code where the bar first shows its ask mode. */
+	/** Loads the ask pane's code as the bar first opens where the site offers an ask, so it is under way before a reader chooses the ask mode. */
 	protected override willUpdate(changed: PropertyValues): void {
 		super.willUpdate(changed);
-		if (this.state.mode === "ask" && this.isOpen && this.#askCode.pending) void this.#askCode.run();
+		if ((this.state.mode === "ask" || this.#steps.offersAsk) && this.isOpen && this.#askCode.pending) void this.#askCode.run();
 	}
 
 	/** The bar opens or closes with its pane, which renders the bar again. */
@@ -265,12 +264,17 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		// The question pane contains the transcript and input line. The Index settings hold the search's filters.
 		const body = expanded
 			? waits
-				? html`${this._history}${waitingTpl(html`Reading the steps this site offers…`)}`
+				? html`${this._history}${waitingTpl(html`Reading the steps this site offers…`)}${this.#modeLineTemplate(true)}`
 				: mode === "ask"
 					? this.askModeTemplate(hasAsk)
 					: html`${this._history}${this.uiExtensionsTemplate()}${mode === "step" ? this.#steps.template(this.modeToggleTemplate(hasAsk)) : this.#query.template(this.modeToggleTemplate(hasAsk))}`
 			: nothing;
 		return html`<div class=${classMap({ "actions-bar": true, collapsed: !expanded })}>${body}</div>`;
+	}
+
+	/** The input line of a mode that still waits, which holds the mode control alone. */
+	#modeLineTemplate(hasAsk: boolean): TemplateResult {
+		return html`<div class="input-line">${this.modeToggleTemplate(hasAsk)}</div>`;
 	}
 
 	private modeToggleTemplate(hasAsk: boolean, slot?: string): TemplateResult {
@@ -288,7 +292,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	/** The ask holds the transcript, so its settings stand above it and its input line below it. The pane's settings
 	 *  control reaches the chat's settings through this view, which holds that control's state. */
 	private askModeTemplate(hasAsk: boolean): TemplateResult {
-		if (!this.#askCode.completed) return html`${this._history}${loadTpl(this.#askCode, html`Loading the Ask view`, () => nothing)}`;
+		if (!this.#askCode.completed) return html`${this._history}${loadTpl(this.#askCode, html`Loading the Ask view`, () => nothing)}${this.#modeLineTemplate(hasAsk)}`;
 		return html`<shu-ask ?data-show-controls=${this.showControls} @state-change=${this.#onAskState}
 			>${this.modeToggleTemplate(hasAsk, "mode-toggle")}${this._history}</shu-ask
 		>`;
@@ -310,11 +314,18 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		void this.#showMode((e.target as HTMLSelectElement).value as TBarMode).then((line) => line.focus());
 	};
 
-	/** Selects `mode`, loading the ask pane on its first use, and returns the mode's input line once the bar renders it. */
-	async #showMode(mode: TBarMode): Promise<TInputLine> {
-		if (mode === "ask") await this.#askCode.settled();
-		this.setState({ mode });
+	/** Settles once the bar renders `mode`, which for the ask mode is once its code has loaded. */
+	async #rendered(mode: TBarMode): Promise<void> {
 		await this.updateComplete;
+		if (mode !== "ask") return;
+		await this.#askCode.settled();
+		await this.updateComplete;
+	}
+
+	/** Selects `mode`, and returns the mode's input line once the bar renders it. The bar changes its mode first, so it states what a reader waits for. */
+	async #showMode(mode: TBarMode): Promise<TInputLine> {
+		this.setState({ mode });
+		await this.#rendered(mode);
 		return this.#inputLine(mode);
 	}
 

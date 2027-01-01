@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** A wait names what it waits for, draws the loads of its view's read and those they waited for, and states how long it has lasted. */
+/** A wait names what it waits for, draws by name the loads it still waits for, and states how long it has lasted. */
 import { html, render } from "lit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -10,9 +10,8 @@ import { movedPageClock, newPage, setupShuTest, type TManualClock, type TShuTest
 import { conduit } from "../controllers/conduit-controller.js";
 import { reads } from "../domains/links.js";
 import { stageSaid } from "../derivations/stages.js";
-import { STAGE_STATUS, type TStage } from "../domains/stage.js";
+import { LOAD_SAID, STAGE_STATUS, type TStage } from "../domains/stage.js";
 import { waitingTpl } from "./empty-state.js";
-import { FIGURE_AFTER_MS } from "../controllers/wait-controller.js";
 import type { ShuWaiting } from "./shu-waiting.js";
 
 const READS = "Pool-showLanes";
@@ -21,10 +20,13 @@ const [WORDS, LANES] = ["Reading the lanes of <a@b>…", new Promise<never>(() =
 describe("<shu-waiting>", () => {
 	let time: TManualClock;
 	let handle: TShuTestHandle;
+	/** Whether the read of the permissions stays under way. */
+	let held = false;
 	beforeEach(() => {
+		held = false;
 		newPage();
 		time = movedPageClock();
-		handle = setupShuTest({ dispatch: (method) => (method === READS ? LANES : {}) });
+		handle = setupShuTest({ dispatch: (method) => (method === READS || (held && method === DELEGATIONS_READ_METHOD) ? LANES : {}) });
 	});
 	afterEach(() => handle.teardown());
 
@@ -42,31 +44,33 @@ describe("<shu-waiting>", () => {
 		await waiting.updateComplete;
 	};
 	const marks = (waiting: ShuWaiting): string[] => [...(waiting.shadowRoot?.querySelectorAll("title") ?? [])].map(({ textContent }) => textContent);
+	const names = (waiting: ShuWaiting): string[] => [...(waiting.shadowRoot?.querySelectorAll("text") ?? [])].map(({ textContent }) => textContent);
 	const said = (what: string, status: TStage["status"]): string => stageSaid({ what, status, after: [] });
 
-	it("states its words at once as text, and its figure once it has lasted", async () => {
+	it("states its words as text, and draws no figure while the page makes no load for it", async () => {
 		const waiting = await wait();
 		expect(waiting.textContent).toBe(WORDS);
 		expect(waiting.children).toHaveLength(0);
-		expect(waiting.shadowRoot?.querySelector("svg")).toBeNull();
-		await after(waiting, FIGURE_AFTER_MS);
-		expect(marks(waiting)).toEqual([said(WORDS, STAGE_STATUS.running)]);
+		expect(marks(waiting)).toEqual([]);
 	});
 
-	it("draws the loads of its view's read after those that every read waits for, each with where it is", async () => {
+	it("draws the load of its view's read once those that every read waits for are done, by its name, and no load of another view", async () => {
 		await read(DELEGATIONS_READ_METHOD);
 		await read(SHOW_STEP_DEFINITIONS_METHOD);
 		const { signal } = new AbortController();
 		void read(READS, signal);
 		void read(READS, new AbortController().signal);
 		const waiting = await wait(signal);
-		await after(waiting, FIGURE_AFTER_MS);
-		expect(marks(waiting)).toEqual([
-			said(DELEGATIONS_READ_METHOD, STAGE_STATUS.completed),
-			said(SHOW_STEP_DEFINITIONS_METHOD, STAGE_STATUS.completed),
-			said(READS, STAGE_STATUS.running),
-		]);
-		expect(waiting.shadowRoot?.querySelectorAll("line"), "a line from each to what waited for it").toHaveLength(2);
+		expect(marks(waiting)).toEqual([said(READS, STAGE_STATUS.running)]);
+		expect(names(waiting)).toEqual([READS]);
+	});
+
+	it("names the load that every read waits for in words while it is under way, and not by its step", async () => {
+		held = true;
+		void read(DELEGATIONS_READ_METHOD);
+		const waiting = await wait();
+		expect(names(waiting)).toEqual([LOAD_SAID.permissions]);
+		expect(waiting.shadowRoot?.textContent).not.toContain(DELEGATIONS_READ_METHOD);
 	});
 
 	it("states how long it has lasted from its first second", async () => {
@@ -80,7 +84,6 @@ describe("<shu-waiting>", () => {
 
 	it("moves nothing by itself", async () => {
 		const waiting = await wait();
-		await after(waiting, FIGURE_AFTER_MS);
 		const styles = [...(waiting.shadowRoot?.adoptedStyleSheets ?? [])].flatMap(({ cssRules }) => [...cssRules].map(({ cssText }) => cssText)).join("\n");
 		expect(styles).not.toMatch(/@keyframes|animation: (?!none)/);
 	});

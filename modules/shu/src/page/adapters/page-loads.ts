@@ -7,17 +7,17 @@ import type { ICell } from "@haibun/core/lib/machines/cell.js";
 import { DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
-import type { TStage } from "../domains/stage.js";
+import { LOAD_SAID, type TStage } from "../domains/stage.js";
 import type { TClock, TConduit } from "../ports.js";
 
 /** A load the page made: its stage, when it started and when it ended, on the page's clock. */
 type TPageLoad = Omit<TStage, "lasted"> & { readonly at: number; readonly ended?: number };
 
-/** The loads that the page makes once and every later call waits for, each with the loads it waits for: a call is signed with the delegations the page holds, and is built from the
+/** The loads that the page makes once and every later call waits for, each with its words and the loads it waits for: a call is signed with the delegations the page holds, and is built from the
  *  declaration of its step. */
-const AWAITED_BY_ALL: ReadonlyMap<string, readonly string[]> = new Map([
-	[DELEGATIONS_READ_METHOD, []],
-	[SHOW_STEP_DEFINITIONS_METHOD, [DELEGATIONS_READ_METHOD]],
+const AWAITED_BY_ALL: ReadonlyMap<string, Pick<TStage, "after" | "said">> = new Map([
+	[DELEGATIONS_READ_METHOD, { said: LOAD_SAID.permissions, after: [] }],
+	[SHOW_STEP_DEFINITIONS_METHOD, { said: LOAD_SAID.steps, after: [DELEGATIONS_READ_METHOD] }],
 ]);
 
 export class PageLoads {
@@ -32,9 +32,9 @@ export class PageLoads {
 	) {}
 
 	/** Returns what `load` returns, and states it as the load `what` while it is under way and as it ends: a call of a step, or a part of the page's code where `after` states that it waits for none. */
-	async noted<T>(what: string, signal: AbortSignal | undefined, load: () => Promise<T>, after = AWAITED_BY_ALL.get(what) ?? [SHOW_STEP_DEFINITIONS_METHOD]): Promise<T> {
+	async noted<T>(what: string, signal: AbortSignal | undefined, load: () => Promise<T>, after: readonly string[] = [SHOW_STEP_DEFINITIONS_METHOD]): Promise<T> {
 		const held = this.#heldFor(what, signal);
-		const started: TPageLoad = { what, after, status: STATUS.running, at: this.clock().elapsed() };
+		const started: TPageLoad = { what, after, ...AWAITED_BY_ALL.get(what), status: STATUS.running, at: this.clock().elapsed() };
 		const place = held.push(started) - 1;
 		const states = (load: TPageLoad): void => {
 			held[place] = load;

@@ -294,7 +294,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			</div>
 			<shu-graph-filter class=${graphHidden ? "hidden" : ""} ?data-show-controls=${this.showControls} data-schema-only></shu-graph-filter>
 			<!-- The scene is mounted only on a graph tab (not CSS-hidden) so its render loop never runs on a text tab. -->
-			${graphHidden ? "" : this.readRefusalsTpl()}
+			${graphHidden ? "" : this.readStatesTpl()}
 			${!graphHidden ? this.sceneTpl() : ""}
 			${typeView === undefined ? "" : this.focusType === undefined ? typeChoiceTpl(NO_TYPE_CHOSEN_SAID) : typeView(this.focusType)}
 			${mode === "steps" ? stepDomainsTpl(this.#steps, { open: this.state.findingsOpen, toggle: (opened) => this.setState({ findingsOpen: opened }) }) : ""}

@@ -11,4 +11,4 @@ import { arriveAt, setupShuTest } from "./setup.js";
 setupShuTest({ dispatch: () => ({}) });
 declareSpec({ types: ["Note"] });
 arriveAt("#?access=Confidential");
-document.querySelector(concernSelector({ concern: SHU_CONCERNS.main }))?.append(Object.assign(new ShuPage(), { opening: { status: PAGE_OPENING.opened, shown: [] } }));
+document.querySelector(concernSelector({ concern: SHU_CONCERNS.main }))?.replaceChildren(Object.assign(new ShuPage(), { opening: { status: PAGE_OPENING.opened, shown: [] } }));

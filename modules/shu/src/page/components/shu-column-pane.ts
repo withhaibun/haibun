@@ -34,7 +34,9 @@ import { callsAmongLinksOf } from "../derivations/card-model.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
 import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, DRAG_THRESHOLD_PX, TapActionSchema, LOGIC_VIEW, RPC_METHOD } from "../../domains/elements.js";
-import { defineElement } from "../controllers/element-controller.js";
+import { defineElement, partRead } from "../controllers/element-controller.js";
+import { LoadController } from "../controllers/load-controller.js";
+import { loadTpl } from "./load-renders.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { ACTIVE_PANE_SHARES, INDEX_PANE_KEY, PANE_STATE_ACTIONS, paneStateTitle } from "../../domains/elements.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
@@ -345,6 +347,18 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	);
 	/** The steps the pane itself offers. */
 	readonly #offered = new OfferedSteps(this, () => this);
+	/** The load of the pane's view that the strip gave it. */
+	#loading: Promise<unknown> = Promise.resolve();
+	/** The wait for that load, which the pane states where its view will stand. */
+	readonly #view = new LoadController(
+		this,
+		partRead("the code of this view", () => this.#loading),
+	);
+
+	awaitView(loading: Promise<unknown>): void {
+		this.#loading = loading;
+		void this.#view.run();
+	}
 
 	/** The declaration that names the element of `view`, where the catalog holds one. */
 	#declarationOf(view: Element | undefined): ReturnType<ReturnType<typeof catalog>["uiOfComponent"]> {
@@ -919,7 +933,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 				${this.#lacksTpl()}
 				${this.showsViewControls ? this.renderTapUndoButtons() : nothing}
 			</div>
-			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}${this.recordStepsTpl(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}
+			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}${this.recordStepsTpl(view)}${view === undefined && !this.#view.pending ? loadTpl(this.#view, html`Loading the view of ${label}`, () => nothing) : nothing}<slot @slotchange=${this.onSlotChange}></slot></div>`}
 			<div class=${CLASS.RESIZE} @pointerdown=${this.onResizeDown}></div>
 		`;
 	}

@@ -81,7 +81,7 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 			return moves;
 		},
 		open: async (spec: TPaneSpec) => {
-			// One pane for each id. A request during the view's load can open the same id, and two panes of one id are panes
+			// One pane for each id: two panes of one id are panes
 			// the pipeline can't distinguish.
 			if (strip.panes.some((pane) => pane.dataset.columnKey === spec.id)) return undefined;
 			const pane = doc.createElement(marks.paneTag);
@@ -95,10 +95,18 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 			if (spec.docked) pane.setDocked(true);
 			if (spec.minimized) pane.setMinimized(true);
 			changed(() => strip.addPane(pane));
+			pane.setMinimized(spec.minimized);
+			const loading = spec.load();
+			pane.awaitView(loading);
+			// The pane states the refusal of a load that failed, so there is no view to return.
+			const loaded = await loading.then(
+				() => true,
+				() => false,
+			);
+			if (!loaded || !strip.panes.includes(pane)) return undefined;
 			const view = doc.createElement(spec.viewTag);
 			spec.seed(view);
 			pane.appendChild(view);
-			pane.setMinimized(spec.minimized);
 			// A view's methods exist once its element upgrades to its definition. The definition arrives on a later task than
 			// its load, and the upgrade of an element made before it is a reaction that hasn't always run when the wait resolves.
 			await elements.whenDefined(spec.viewTag);

@@ -323,13 +323,13 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		return [...used.values()];
 	}
 
-	/** What the turn under way does now, `doing`, after each call it made, in turn. */
+	/** What the turn under way does now, `doing`, with the calls it made, in turn. */
 	private doingTemplate(calls: readonly TCalled[], doing: string): TemplateResult {
 		const stages: Omit<TStage, "after">[] = calls.map(({ name, ok }) => ({
 			what: name,
 			status: ok === undefined ? STAGE_STATUS.running : ok ? STAGE_STATUS.completed : STAGE_STATUS.failed,
 		}));
-		return waitingStagesTpl(doing, inTurn([...stages, { what: doing, status: STAGE_STATUS.running }]));
+		return waitingStagesTpl(doing, inTurn(stages));
 	}
 
 	/** What a question carries and the turn it replies to. */

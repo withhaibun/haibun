@@ -10,10 +10,9 @@
  * mounted subtree document-reachable wherever the product view is embedded.
  */
 import { SHU_TAG, SHU_ATTR } from "../../domains/elements.js";
-import { defineElement, isDefined, loadComponent } from "../controllers/element-controller.js";
-import { refusalOf } from "../derivations/refusal.js";
-import type { TPageRefusal } from "../domains/refusal.js";
-import { refusalTpl } from "./load-renders.js";
+import { defineElement, isDefined, loadComponent, partRead } from "../controllers/element-controller.js";
+import { LoadController } from "../controllers/load-controller.js";
+import { loadTpl } from "./load-renders.js";
 import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
 import { instantSaid } from "../controllers/clock-controller.js";
 import { html, css, nothing, type TemplateResult, unsafeCSS } from "lit";
@@ -58,8 +57,10 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	`,
 	];
 
-	/** Why the product's component isn't mounted, where it didn't load. */
-	#unmounted: TPageRefusal | undefined = undefined;
+	/** The component the product is shown by, where the page loads it first. */
+	#component = "";
+	/** The load of that component, which the view states until the component mounts. */
+	readonly #load = new LoadController(this, (signal) => partRead("the code of this view", () => loadComponent(this.#component))(signal));
 
 	/** The moment of actuality the product is shown at, where it is one, in epoch milliseconds. */
 	#moment: number | undefined = undefined;
@@ -74,17 +75,13 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	 * loaded the bundle already. */
 	openProducts(products: Record<string, unknown>, snapshotTime?: number): void {
 		this.replaceChildren();
-		this.#unmounted = undefined;
 		this.#moment = snapshotTime;
 		this.requestUpdate();
 		const tag = catalog().resolveUi(products).component;
 		if (!isDefined(tag)) {
-			void loadComponent(tag)
-				.then(() => this.mountProduct(tag, products, snapshotTime))
-				.catch((err: unknown) => {
-					this.#unmounted = refusalOf(err);
-					this.requestUpdate();
-				});
+			this.#component = tag;
+			// The view states a load that fails, so its caller has nothing more to do.
+			void this.#load.run().then(() => this.#load.completed && this.#component === tag && this.mountProduct(tag, products, snapshotTime));
 			return;
 		}
 		this.mountProduct(tag, products, snapshotTime);
@@ -109,7 +106,7 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	}
 
 	render(): TemplateResult {
-		if (this.#unmounted !== undefined) return refusalTpl(this.#unmounted);
+		if (this.firstElementChild === null && !this.#load.pending) return loadTpl(this.#load, html`Loading this view`, () => html`<slot></slot>`);
 		const moment = this.#moment;
 		const notice = moment === undefined ? nothing : scopeNoticeTpl(SCOPE_NOTICE.moment, html`This view shows actuality as of ${instantSaid(moment)}.`);
 		return html`${notice}<slot></slot>`;

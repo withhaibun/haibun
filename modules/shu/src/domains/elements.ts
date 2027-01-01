@@ -488,6 +488,8 @@ export const SHU_ATTR = {
 	ARIA_VALUE_NOW: "aria-valuenow",
 	/** The WAI-ARIA state of an element whose content is changing, such as a step's form while its call runs. */
 	ARIA_BUSY: "aria-busy",
+	/** On each component around a wait (`<shu-waiting>`), its view, its pane and the page among them, for as long as the wait stands: what it waits for. */
+	LOADING: "data-loading",
 } as const;
 
 /** The state a view holds once a tap action applies to it, which the undo's tooltip and a pane's title state. */

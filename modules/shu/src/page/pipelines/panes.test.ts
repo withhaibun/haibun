@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { machine } from "@haibun/core/lib/machines/machine.js";
 import { Cell } from "@haibun/core/lib/machines/cell.js";
 import { INITIAL_PANES, panesTransition } from "../machines/panes.js";
-import type { TPaneControl, TPaneStrip } from "../ports.js";
+import type { TPaneControl, TPaneSpec, TPaneStrip } from "../ports.js";
 import { dismiss, openStrip, request, type TPanesScope } from "./panes.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { patched } from "../derivations/address.js";
@@ -30,7 +30,13 @@ function panesAt(stated: TRoutePatch, hooks: { load?: (tag: string) => Promise<v
 		paneOf: () => undefined,
 		update: () => false,
 		remove: (id: string) => void opened.splice(opened.indexOf(id), 1),
-		open: ({ id }: { id: string }) => Promise.resolve(opened.push(id) && ({} as HTMLElement)),
+		open: ({ id, load }: Pick<TPaneSpec, "id" | "load">) => {
+			opened.push(id);
+			return load().then(
+				() => ({}) as HTMLElement,
+				() => undefined,
+			);
+		},
 		settle: () => undefined,
 		onControl: (fn: typeof press) => void (press = fn),
 	} as unknown as TPaneStrip;
@@ -91,13 +97,13 @@ describe("the panes and the page's route", () => {
 		expect([page.opened, page.active.get(), page.writes]).toEqual([[ACTIONS, GRAPH], GRAPH, []]);
 	});
 
-	it("write a request, with what it states beside the panes, and a dismissal in one entry each, before the panes' views load", async () => {
+	it("write a request, with what it states beside the panes, and a dismissal in one entry each, and the pane stands before its view loads", async () => {
 		const loading = Promise.withResolvers<void>();
 		const page = panesAt({}, { load: (tag) => (tag === GRAPH ? loading.promise : Promise.resolve()) });
 		await page.settled();
 		page.show(GRAPH, { scene: "proof" });
 		await vi.waitFor(() => expect(page.writes).toEqual([[HISTORY.push, { scene: "proof", col: [GRAPH], active: GRAPH }]]));
-		expect(page.opened, "the view is still loading").not.toContain(GRAPH);
+		expect(page.opened, "the view is still loading").toContain(GRAPH);
 		loading.resolve();
 		await page.settled();
 		page.close(GRAPH);
@@ -153,19 +159,12 @@ describe("the panes a pass opens", () => {
 		reading.resolve();
 	});
 
-	it("stand beside a pane whose view doesn't load, whose failure reaches the page, and a pane requested after it stands", async () => {
-		const faults: string[] = [];
-		const onFault = (err: unknown) => void faults.push(String(err));
-		process.on("unhandledRejection", onFault);
-		try {
-			const { opened, show } = panesAt({}, { load: (tag) => (tag === MISSING ? Promise.reject(new Error(NO_SCRIPT)) : Promise.resolve()) });
-			await vi.waitFor(() => expect(opened).toEqual([ACTIONS]));
-			show(MISSING);
-			await vi.waitFor(() => expect(faults.join()).toContain(NO_SCRIPT));
-			show(SHU_TAG.UNIFICATION);
-			await vi.waitFor(() => expect(opened).toEqual([ACTIONS, SHU_TAG.UNIFICATION]));
-		} finally {
-			process.off("unhandledRejection", onFault);
-		}
+	it("stand beside a pane whose view doesn't load, and a pane requested after it stands", async () => {
+		const { opened, show } = panesAt({}, { load: (tag) => (tag === MISSING ? Promise.reject(new Error(NO_SCRIPT)) : Promise.resolve()) });
+		await vi.waitFor(() => expect(opened).toEqual([ACTIONS]));
+		show(MISSING);
+		await vi.waitFor(() => expect(opened).toEqual([ACTIONS, MISSING]));
+		show(SHU_TAG.UNIFICATION);
+		await vi.waitFor(() => expect(opened).toEqual([ACTIONS, MISSING, SHU_TAG.UNIFICATION]));
 	});
 });
