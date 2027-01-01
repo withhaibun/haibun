@@ -147,9 +147,11 @@ export function misdirected(origins: readonly string[], host: string | undefined
 	return `This server only serves requests addressed to ${served.join(", ")}, and this request is addressed to ${addressed}. Open it at one of those addresses, or add this address to ${WEB_SERVER_ORIGINS_OPTION}.`;
 }
 
-/** Whose reads a route's handler makes: every reader's, or those of the reader who sent the request, as the request's proof states them, which
- *  are every reader's where it has none. */
-export const ROUTE_READS = { public: Access.unrestricted, proved: "proved" } as const;
+/** Whose reads a route's handler makes: every reader's (`public`), those of the reader who sent the request, as the request's proof states them and every reader's beside them (`proved`), or what
+ *  that reader may call a step for: what the proof states, or else what the deployment allows without a delegation (`called`). */
+// C-DECISION: an address names one record, and whoever has the address of an unrestricted record reads it. A list names each record there is, so it is read as a call of its step is, and a deployment that
+// allows no read without a delegation lists nothing to a visitor.
+export const ROUTE_READS = { public: Access.unrestricted, proved: "proved", called: "called" } as const;
 export type TRouteReads = (typeof ROUTE_READS)[keyof typeof ROUTE_READS];
 
 /** The record a mounted route is persisted as, so an observed HTTP request can edge to the endpoint it reached.
@@ -159,8 +161,8 @@ const EndpointSchema = PersistedVertexSchema.extend({
 	method: z.string(),
 	description: z.string(),
 	endpointClass: z.enum([ENDPOINT_CLASS.route, ENDPOINT_CLASS.service]).optional(),
-	/** Whose reads the route's handler makes, where it reads records. */
-	reads: z.enum(ROUTE_READS).optional(),
+	/** Whose reads the route's handler makes, where it reads records: every reader's, or those of the reader who sent the request. */
+	reads: z.enum([ROUTE_READS.public, ROUTE_READS.proved]).optional(),
 	/** The component whose delegation a route of a component runs under. */
 	component: z.string().optional(),
 	generatedAtTime: z.coerce.date(),

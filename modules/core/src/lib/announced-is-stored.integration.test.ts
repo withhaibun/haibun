@@ -15,8 +15,12 @@ const REPOSITORY = fileURLToPath(new URL("../../../../", import.meta.url));
 
 describe("a graph observation is announced by what writes it", () => {
 	// The one place that defines the announcement, and the one that writes a variable's quad and announces that same
-	// quad. A store announces its own writes, which is the store's to declare (topology.announceWrites).
-	const ANNOUNCE = ["modules/core/src/lib/actuality/pipelines/feature-variables.ts", "modules/core/src/lib/steps/domains/quad-types.ts"];
+	// quad. A declaration announces the record the store derives from it. A store announces its own writes, which is the store's to declare (topology.announceWrites).
+	const ANNOUNCE = [
+		"modules/core/src/lib/actuality/pipelines/declared-types.ts",
+		"modules/core/src/lib/actuality/pipelines/feature-variables.ts",
+		"modules/core/src/lib/steps/domains/quad-types.ts",
+	];
 
 	it("is announced only where the same fact is written", () => {
 		const sources = sourceFiles(REPOSITORY, Object.values(workspacePackages(REPOSITORY, "modules")).map(sourceDirectoryOf));

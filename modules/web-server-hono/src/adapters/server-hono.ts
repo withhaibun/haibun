@@ -433,7 +433,7 @@ export class ServerHono implements IWebServer {
 	 *  the request's own call, which holds nothing. */
 	private callOf({ reads, component }: TRoutePurpose): ((c: Context) => TCallContext | Promise<TCallContext | Response>) | undefined {
 		if (component !== undefined) return () => this.calls.component(component);
-		if (reads === ROUTE_READS.proved) return (c) => this.calls.proved(c);
+		if (reads === ROUTE_READS.proved || reads === ROUTE_READS.called) return (c) => this.calls[reads](c);
 		return reads === undefined ? undefined : () => readerAt(reads);
 	}
 
@@ -470,7 +470,7 @@ export class ServerHono implements IWebServer {
 				method: type.toUpperCase(),
 				description: purpose.description,
 				endpointClass: purpose.service ? ENDPOINT_CLASS.service : ENDPOINT_CLASS.route,
-				reads: purpose.reads,
+				reads: purpose.reads === ROUTE_READS.called ? ROUTE_READS.proved : purpose.reads,
 				component: purpose.component,
 				generatedAtTime: recordTime({ clock: this.clock }),
 			}),

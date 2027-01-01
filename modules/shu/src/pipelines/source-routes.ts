@@ -28,7 +28,7 @@ export const serveSourceRoute = (routes: TAddressRoutes): void =>
 			const read = named === undefined ? undefined : await callAsReader(routes, SHOW_SOURCE_METHOD, named, "path");
 			if (read === undefined) return unreachedResponse(routes, c, { said: NO_SOURCE_SAID, opensAt, baseIri }, format);
 			const source = SourceFileSchema.parse(read);
-			if (format.mediaType === MEDIA_TYPE.html) return await pageResponse(c, routes, routes.page(c, opensAt, sourceHtml(source)), keeps(undefined));
+			if (format.mediaType === MEDIA_TYPE.html) return await pageResponse(c, routes, routes.page(c, opensAt, { title: source.path, html: sourceHtml(source) }), keeps(undefined));
 			return await assetResponse(c, routes.bundles.derived(source.text), MEDIA_TYPE.plain, { cached: keeps(undefined), varies: ADDRESS_VARIES });
 		});
 	});

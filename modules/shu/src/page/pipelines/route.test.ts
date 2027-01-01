@@ -172,6 +172,20 @@ describe("the route a page opens at", () => {
 	});
 });
 
+describe("the route of a page served at the address of a list", () => {
+	const LIST = "/records/letter";
+	const LISTED = { hash: routeHash({ label: "Letter" }), root: "../spa/" };
+
+	it("is the list's, at its path while the page lists those records, and at the application's root once it lists others", () => {
+		const page = aPage(LIST);
+		expect([page.open(LISTED), page.route().label, page.at()]).toEqual([true, "Letter", `${LIST}${LISTED.hash}`]);
+		page.navigate({ col: [NOTE] }, { history: HISTORY.push });
+		expect(page.at()).toBe(`${LIST}${routeHash({ label: "Letter", col: [NOTE] })}`);
+		page.navigate({ label: "Email" }, { history: HISTORY.push });
+		expect(page.at()).toBe(`/spa/${routeHash({ label: "Email", col: [NOTE] })}`);
+	});
+});
+
 describe("an address that states a name the site doesn't declare", () => {
 	const HELD = "#?label=Email&g-type=Email";
 	const UNDECLARED = "#?label=Email&g-type=Email&g-type=Ghost";

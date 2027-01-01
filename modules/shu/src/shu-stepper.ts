@@ -26,6 +26,8 @@ import { DOMAIN_ROUTE } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { assetResponse } from "./pipelines/served-asset.js";
 import { labelFontResponse, rootFrom, servedBuild, servedPage } from "./pipelines/served-page.js";
+import type { TServedContent } from "./domains/served-content.js";
+import { serveListRoutes, startContent } from "./pipelines/list-routes.js";
 import { serveRecordRoutes } from "./pipelines/record-routes.js";
 import { mountPublic, pageResponse, publicRoute } from "./pipelines/address-reads.js";
 import { serveNamespaceRoutes } from "./pipelines/namespace-routes.js";
@@ -326,16 +328,21 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			},
 			...(opensAt ? { viewHash: opensAt } : {}),
 		});
-		/** The page at the address of a request, which opens what the hash `names` names where the address is a record's or a source's, with `content` until its scripts run. It holds nothing of who asks, and states
-		 *  its policy on the response. */
-		const page = (c: Context, names?: string, content?: string): string => {
+		/** The page at the address of a request, which opens what the hash `names` names where the address is a record's, a list's or a source's, with `content` until its scripts run. It holds nothing of who
+		 *  asks, and states its policy on the response. */
+		const page = (c: Context, names: string | undefined, content: TServedContent): string => {
 			const named = names === undefined ? {} : { named: { hash: names, root: `${rootFrom(c.req.url)}${path.slice(1)}` } };
 			const { html, policy } = servedPage(c.req.url, { ...hydration(), ...named }, content);
 			c.header(POLICY_HEADER, policy);
 			return html;
 		};
 		const addresses = { getWorld: () => this.getWorld(), webserver, bundles: servedBundles, page, pairingPage: settings.pairingPage };
-		webserver.addRoute("get", path, ...publicRoute(webserver, `Shu SPA mounted at ${path}`, (c, cached) => pageResponse(c, addresses, page(c), cached)));
+		webserver.addRoute(
+			"get",
+			path,
+			...publicRoute(webserver, `Shu SPA mounted at ${path}`, (c, cached) => pageResponse(c, addresses, page(c, undefined, startContent(c, webserver)), cached)),
+		);
+		serveListRoutes(addresses);
 		serveRecordRoutes(addresses);
 		serveSourceRoute(addresses);
 		// The context is built from the domains as they stand, so a type declared after the page was served is in it, and for

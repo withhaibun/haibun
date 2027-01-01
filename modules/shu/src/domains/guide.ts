@@ -86,6 +86,17 @@ export const PHRASE = {
 		said: "What this pane needs",
 		means: "The permissions that the steps of this pane require, those you lack first. A permission that a call here was refused for is listed too. Open one to see who has it.",
 	},
+	openInApp: {
+		said: "Open in the app",
+		means:
+			"The address of a record, a list or a source shows what it names as plain text, without a key and without scripts. The app shows it with its links, its graph and what you can do with it. A browser that has opened the app shows it there from then on.",
+	},
+	recordLists: {
+		said: "Records by type",
+		means:
+			"The types this instance holds records of, each with the list of those you can read. It lists them to everyone only where whoever runs it lets everyone read its unrestricted records. A list and each of its records have addresses, which open without a key and without scripts.",
+		term: AS_COLLECTION,
+	},
 	sharedCaches: {
 		said: "Shared caches",
 		means:
@@ -197,7 +208,16 @@ export const GUIDE: readonly TGuideSection[] = [
 	{
 		heading: "What you have here",
 		says: "What the instance keeps for you are records. You can open each one in a pane, follow its links, and write an annotation or a note on it, this guide included.",
-		phrases: [{ key: "identities" }, { key: "records" }, { key: "sharedCaches" }, { key: "copiesElsewhere" }, { key: "openWork" }, { key: "needsChecking" }],
+		phrases: [
+			{ key: "identities" },
+			{ key: "records" },
+			{ key: "recordLists" },
+			{ key: "openInApp" },
+			{ key: "sharedCaches" },
+			{ key: "copiesElsewhere" },
+			{ key: "openWork" },
+			{ key: "needsChecking" },
+		],
 	},
 	{
 		heading: "What the page shows, and when",

@@ -9,10 +9,11 @@ import { RECORD_REL, type TCallLinks } from "@haibun/core/lib/domains/call-links
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { webOriginOf } from "@haibun/core/lib/domains/web-address.js";
 import { RECORD_PREFIX, type TRecordNamespace } from "@haibun/core/lib/domains/resource-identity.js";
-import { contentAddressOf, hasRecordAddress, readIdOf, recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { contentAddressOf, hasRecordAddress, readIdOf, recordAddress, recordListAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { PHRASE } from "../domains/guide.js";
+import { listOfSaid } from "./record-list.js";
 import { PAIR_READS_SAID, SERVED_RECORD_ID } from "../domains/elements.js";
 
 /** The namespace of the records beside a record, relative to its address, `/records/<type>/<id>`. */
@@ -39,8 +40,12 @@ const recordLinkHtml = ({ label, id }: TRecordName): string => (hasRecordAddress
 /** Returns the call that reads the file a record holds, as its links state it, or undefined for a record that holds none. */
 export const contentCallOf = ({ vertex }: Pick<TIndividualWithEdges, "vertex">) => (vertex[HYPERMEDIA.LINKS] as TCallLinks | undefined)?.[RECORD_REL.content];
 
-/** Returns the record `named` a read returned, with its links to `formats`, each a media type its address serves, and to the file it holds. */
-export function recordHtml({ label, id }: TRecordName, { vertex, edges }: Pick<TIndividualWithEdges, "vertex" | "edges">, type: string, formats: readonly string[]): string {
+/** Returns the record `named` a read returned, under its `title`, with its links to `formats`, each a media type its address serves, to the file it holds, and to the list of its type where the instance has `listed` it to every reader. */
+export function recordHtml(
+	{ label, id }: TRecordName,
+	{ vertex, edges }: Pick<TIndividualWithEdges, "vertex" | "edges">,
+	{ title, type, formats, listed }: { title: string; type: string; formats: readonly string[]; listed: boolean },
+): string {
 	const fields = Object.entries(vertex).filter(([key, value]) => !NOT_FIELDS.includes(key) && value !== undefined && value !== null);
 	const reached = edges.flatMap(({ type: rel, direction, target }) => {
 		const targetLabel = target["@type"];
@@ -52,9 +57,10 @@ export function recordHtml({ label, id }: TRecordName, { vertex, edges }: Pick<T
 	];
 	const alternates = formats.map((mediaType) => link("", mediaType, ` rel="alternate" type="${esc(mediaType)}"`));
 	const file = contentCallOf({ vertex }) === undefined ? "" : `\n<p>${link(contentAddressOf(recordAddress(BESIDE, label, id)), FILE_SAID, ' rel="enclosure"')}</p>`;
+	const list = listed ? `\n<p>${link(recordListAddress(BESIDE, label), listOfSaid(label), ' rel="collection"')}</p>` : "";
 	return `<article id="${SERVED_RECORD_ID}">
-<h1>${esc(id)}</h1>
-<p>A record of the type ${link(type, label, ' rel="type"')}. This address also serves it as ${alternates.join(", ")}, by the request's Accept header.</p>${file}
+<h1>${esc(title)}</h1>
+<p>A record of the type ${link(type, label, ' rel="type"')}. This address also serves it as ${alternates.join(", ")}, by the request's Accept header.</p>${file}${list}
 <dl>${stated.join("\n")}</dl>
 </article>`;
 }

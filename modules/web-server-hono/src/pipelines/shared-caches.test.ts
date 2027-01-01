@@ -2,11 +2,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { CLASS_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { DOMAIN_LABEL } from "@haibun/core/lib/records/domains/domain-record.js";
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { inStep, readerAt, runInCall, verifiedCallerAt, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
-import { MOST_GROUPS, groupsOfRecords, recordGroup, typeGroup } from "@haibun/core/lib/records/derivations/cache-groups.js";
-import { quadObservations, removalObservation, type TQuad } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { DECLARED_GROUP, droppedByQuads, MOST_GROUPS, groupsOfRecords, recordGroup, TYPES_GROUP, typeGroup } from "@haibun/core/lib/records/derivations/cache-groups.js";
+import { CHANGES_ANNOUNCED, quadObservations, removalObservation, type TQuad } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import { CACHED, CACHE_FIELD, KEPT_BY_SHARED_CACHES, SERVED_WITHOUT_INSTANCE_S, SHARED_LIFETIME_S, groupsField } from "../domains/cache-fields.js";
@@ -125,9 +127,9 @@ describe("what a shared cache may keep", () => {
 	it("drops what states a changed record, what lists its type and what it newly links, and nothing where no cache holds a response of it", async () => {
 		await stepThat(() => change(quad({})));
 		expect(drops, "nothing was kept").toEqual([]);
-		for (const groups of [[recordGroup(LETTER)], [typeGroup(LETTER.label)], [recordGroup(OTHER)]]) await respond(groups);
+		for (const groups of [[recordGroup(LETTER)], [typeGroup(LETTER.label)], [TYPES_GROUP], [recordGroup(OTHER)]]) await respond(groups);
 		await stepThat(() => change(quad({ predicate: "inReplyTo", object: OTHER.id, objectType: OTHER.label })));
-		expect(drops).toEqual([groupsField([recordGroup(LETTER), typeGroup(LETTER.label), recordGroup(OTHER)])]);
+		expect(drops).toEqual([groupsField([recordGroup(LETTER), typeGroup(LETTER.label), TYPES_GROUP, recordGroup(OTHER)])]);
 		await stepThat(() => change(quad({})));
 		expect(drops.length, "what was dropped isn't dropped again").toBe(1);
 		await respond(LETTERS_GROUP);
@@ -204,12 +206,21 @@ describe("what a shared cache may keep", () => {
 });
 
 describe("the groups of a response", () => {
-	const always = () => true;
+	const always = () => CHANGES_ANNOUNCED.each;
 	const letters = (count: number) => Array.from({ length: count }, (_, at) => ({ label: "Letter", id: `l-${at}` }));
 	it("names each record and the type of a list, and none where a type's changes aren't announced or the response states more than it may name", () => {
 		expect(groupsOfRecords([LETTER, LETTER, OTHER], always)).toEqual([recordGroup(LETTER), recordGroup(OTHER)]);
-		expect(groupsOfRecords([LETTER], always, "Letter")).toEqual([typeGroup("Letter"), recordGroup(LETTER)]);
+		expect(groupsOfRecords([LETTER], always, { listed: "Letter" })).toEqual([typeGroup("Letter"), recordGroup(LETTER)]);
 		expect(groupsOfRecords(letters(MOST_GROUPS + 1), always)).toBeUndefined();
-		expect(groupsOfRecords([LETTER, { label: "Log", id: "1" }], (label) => label !== "Log")).toBeUndefined();
+		expect(groupsOfRecords([LETTER, { label: "Log", id: "1" }], (label) => (label === "Log" ? undefined : always()))).toBeUndefined();
+	});
+
+	it("names the records derived from the declarations as one group, beside that of the record the response is of, which a declaration drops", () => {
+		const classes = letters(MOST_GROUPS + 1).map(({ id }) => ({ label: CLASS_LABEL, id }));
+		const declaring = () => CHANGES_ANNOUNCED.declaring;
+		expect(groupsOfRecords(classes, declaring, { listed: CLASS_LABEL })).toEqual([DECLARED_GROUP]);
+		expect(groupsOfRecords(classes, declaring, { of: classes[0] })).toEqual([recordGroup({ label: CLASS_LABEL, id: "l-0" }), DECLARED_GROUP]);
+		const declared = { subject: "recipe", predicate: LinkRelations.NAME.rel, object: "recipe", namedGraph: DOMAIN_LABEL, accessLevel: Access.unrestricted, timestamp: 0 };
+		expect(droppedByQuads([declared]).groups.has(DECLARED_GROUP)).toBe(true);
 	});
 });

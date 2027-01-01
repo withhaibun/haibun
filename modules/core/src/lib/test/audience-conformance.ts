@@ -223,7 +223,7 @@ const ledgersRead = async <M extends TReadAtLevel>(read: M, store: IQuadStore, a
 	IDS_RETURNED[read](await READS_AT[read](store, LEDGERS, accessLevel));
 
 /** The store's reads that state no level, each of which reads every record its caller does. */
-type TReadOfCaller = Exclude<keyof IQuadStore, keyof TWritePort | TReadAtLevel | "clear" | "close" | "isRemote" | "announcesChanges">;
+type TReadOfCaller = Exclude<keyof IQuadStore, keyof TWritePort | TReadAtLevel | "clear" | "close" | "isRemote" | "changesAnnounced" | "searchedTypes">;
 /** Each read of the store that states no level, of the records named. A read the port gains is stated here before the suite compiles. */
 const READS: { [M in TReadOfCaller]: (store: IQuadStore, named: TNamedRecords) => Promise<unknown[]> } = {
 	versionOf: (store, { label, ids }) => Promise.all(ids.map((id) => store.versionOf({ label, id }))),

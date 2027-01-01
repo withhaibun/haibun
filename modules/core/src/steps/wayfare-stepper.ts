@@ -14,7 +14,7 @@ import { DeclarationOriginSchema, ORIGIN_IN, originSaid, originSource, type TDec
 import { refusalError, CausedRefusal, refusedResult } from "../lib/transport/domains/rpc-wire.js";
 import { fieldRefusal } from "../lib/domains/refusal-terms.js";
 import { unheldRefusal } from "../lib/domains/references.js";
-import { declareType, originOf, UnwrittenDeclarations } from "../lib/actuality/pipelines/declared-types.js";
+import { TypeDeclarations, UnwrittenDeclarations } from "../lib/actuality/pipelines/declared-types.js";
 import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
 import {
 	AStepper,
@@ -258,7 +258,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				capability: WAYFARE_ACTIONS.saveDeclaration,
 				contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
 				onWritten: (products) => this.#unwritten.apply(products),
-				action: async ({ statements }, featureStep) => actionOKWithProducts(await this.saveDeclaration(statements, originOf(this.getWorld(), featureStep))),
+				action: async ({ statements }, featureStep) => actionOKWithProducts(await this.saveDeclaration(statements, new TypeDeclarations(this.getWorld()).originOf(featureStep))),
 			},
 			removeSavedDeclaration: {
 				description:
@@ -586,7 +586,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		const [types, waypoints] = [resolved.filter(({ steps }) => this.declaresType(steps)), resolved.filter(({ steps }) => !this.declaresType(steps))];
 		for (const { declaration, steps } of types) {
 			const values = itemAt(steps, 0).action.stepValuesMap;
-			const declared = await declareType(world, String(values?.domain?.term), String(values?.spec?.term), declaration.origin);
+			const declared = await new TypeDeclarations(world).declare(String(values?.domain?.term), String(values?.spec?.term), declaration.origin);
 			if (!declared.ok) unapplied(declaration, declared.errorMessage);
 		}
 		const byLine = new Map(saved.flatMap(({ statements, origin }) => statements.map((one) => [one.line, { one, origin }] as const)));

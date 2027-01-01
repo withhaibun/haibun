@@ -25,3 +25,10 @@ export const PageWindowSchema = z.object({
 	basis: z.enum(TIME_BASIS).default(TIME_BASIS.generated).describe("The time by which a record is written in the page's window of time"),
 });
 export type TPageWindow = z.infer<typeof PageWindowSchema>;
+
+/** Returns the window of the page that holds the records written between `from` and `to`. One without an end ends at `now`, as the page's own does, and one without a beginning holds all before its end. */
+export const windowBetween = ({ from, to, basis }: { from?: string | undefined; to?: string | undefined; basis: TPageWindow["basis"] }, now: Date): Partial<TPageWindow> => ({
+	basis,
+	...(to === undefined ? {} : { at: to }),
+	...(from === undefined ? {} : { span: `${Math.max(1, Math.ceil(((to === undefined ? now.getTime() : Date.parse(to)) - Date.parse(from)) / SECOND_MS))}s` }),
+});

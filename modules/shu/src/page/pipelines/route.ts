@@ -43,8 +43,8 @@ export class PageRoute {
 	readonly #address: TBrowserAddress;
 	readonly #places: TRoutePorts["places"];
 	readonly #declared: TDeclaredNames;
-	/** The pane the address the page was served at names, that address's path, and the path of the application's root. */
-	#served: { pane: string; path: string; root: string } | undefined;
+	/** Whether a route shows what the address the page was served at names, that address's path, and the path of the application's root. */
+	#served: { shown: (route: TRouteState) => boolean; path: string; root: string } | undefined;
 	#unfollow: (() => void) | undefined;
 
 	constructor({ address, places, state, declared }: TRoutePorts) {
@@ -104,9 +104,11 @@ export class PageRoute {
 		const states = at.hash.length > 1 && line === undefined;
 		if (named !== undefined) {
 			const [entry] = patch[COLUMN_PARAM] ?? [];
-			if (entry === undefined) throw new Error(`the page was served at an address that names ${named.hash}, which names no pane`);
-			this.#served = { pane: paneIdOfEntry(entry), path: at.pathname, root: new URL(named.root, at).pathname };
-			if (line !== undefined) patch[COLUMN_PARAM] = [atLine(entry, line)];
+			const pane = entry === undefined ? undefined : paneIdOfEntry(entry);
+			const lists = ({ label, q }: TRouteState): boolean => label === (patch.label ?? null) && q === (patch.q ?? null);
+			const shown = pane === undefined ? lists : (route: TRouteState): boolean => route[COLUMN_PARAM].some((each) => paneIdOfEntry(each) === pane);
+			this.#served = { shown, path: at.pathname, root: new URL(named.root, at).pathname };
+			if (entry !== undefined && line !== undefined) patch[COLUMN_PARAM] = [atLine(entry, line)];
 		}
 		if (states) {
 			// The path names the record the page was served at while the route shows it, which is known from here.
@@ -117,13 +119,13 @@ export class PageRoute {
 		return named !== undefined;
 	}
 
-	/** Returns the address that states `route`: its hash, on the path the page is served at. A page served at the address a record names is at that address
-	 *  while it shows the record, and at the application's root otherwise. */
+	/** Returns the address that states `route`: its hash, on the path the page is served at. A page served at the address of a record or of a list is at that address
+	 *  while it shows the record or lists those records, and at the application's root otherwise. */
 	#addressOf(route: TRouteState): string {
 		const hash = routeHash(route);
 		const served = this.#served;
 		if (served === undefined) return hash;
-		return `${route[COLUMN_PARAM].some((entry) => paneIdOfEntry(entry) === served.pane) ? served.path : served.root}${hash}`;
+		return `${served.shown(route) ? served.path : served.root}${hash}`;
 	}
 
 	/** Reads the route of the address the page arrived at, and writes the address in its canonical form in place of the arrival's. An address without a hash

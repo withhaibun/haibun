@@ -104,6 +104,7 @@ const NAMING_HOSTS: ReadonlySet<string> = new Set([
 	"w3c-cg.github.io",
 	"www.dublincore.org",
 	"w3c-ccg.github.io",
+	"www.sitemaps.org",
 ]);
 /** An IRI that ends at its fragment's sign names a vocabulary: a request doesn't carry a fragment, so an address isn't written so. */
 const NAMESPACE_IRI = /#$/;

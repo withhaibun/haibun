@@ -25,8 +25,11 @@ export function segmentText(segment: string): string | undefined {
 /** The URL schemes a link on a page may use. A `javascript:` URL runs script, so the set excludes it. */
 const WEB_SCHEMES = new Set(["http:", "https:"]);
 
-/** Returns whether a value is a URL whose scheme is in WEB_SCHEMES. */
-export const isWebAddress = (value: string): boolean => URL.canParse(value) && WEB_SCHEMES.has(new URL(value).protocol);
+/** What follows the scheme of an address that names a host (RFC 3986, section 3.2). A term of a vocabulary whose prefix is spelled as a web scheme, as the W3C's `http:Request` is, names none. */
+const NAMES_A_HOST = /^[a-z]+:\/\//i;
+
+/** Returns whether a value is a URL of a host whose scheme is in WEB_SCHEMES. */
+export const isWebAddress = (value: string): boolean => NAMES_A_HOST.test(value) && URL.canParse(value) && WEB_SCHEMES.has(new URL(value).protocol);
 
 /** The URL scheme of a file on the computer that reads it. */
 const FILE_SCHEME = "file:";

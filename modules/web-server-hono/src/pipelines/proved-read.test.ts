@@ -12,7 +12,7 @@ import { REFUSED_INVOCATION } from "@haibun/core/lib/rpc-wire.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import type { TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import { authorityFailedVerification } from "./capability-verifier.js";
-import { provedRead } from "./proved-read.js";
+import { calledRead, provedRead } from "./proved-read.js";
 
 const READER = "did:key:zReader";
 const CIRCLE = "https://site.test/federation/actors/circle";
@@ -24,13 +24,13 @@ const PRIVATE = readAction(Access.confidential);
 type TReads = { level: string | undefined; held: string | string[]; principal?: string; audience?: string; unrecorded: boolean | undefined };
 
 /** Returns what the reader of a request with `headers` reads, where the request's proof has `verdict`, or the refusing response. */
-async function readsOf(headers: Record<string, string>, verdict: TVerdict, allowedWithoutDelegation: string[] = []): Promise<TReads | Response> {
+async function readsOf(headers: Record<string, string>, verdict: TVerdict, allowedWithoutDelegation: string[] = [], calls = provedRead): Promise<TReads | Response> {
 	const { runtime } = getDefaultWorld();
 	const authority = new SessionAuthority(actualityClock());
 	authority.registerVerifier(stubVerifier({ verify: () => Promise.resolve(verdict) }));
 	let call: TCallContext | Response | undefined;
 	const app = new Hono().get("/records/:type/:id", async (c) => {
-		call = await provedRead(c, { ...runtime, keys: { ...runtime.keys, [AUTHORITY_KEY]: authority } }, { allowedWithoutDelegation, origins: [], originalUrlSecret: undefined });
+		call = await calls(c, { ...runtime, keys: { ...runtime.keys, [AUTHORITY_KEY]: authority } }, { allowedWithoutDelegation, origins: [], originalUrlSecret: undefined });
 		return call instanceof Response ? call : c.text("read");
 	});
 	const response = await app.request(AT, { headers });
@@ -68,6 +68,12 @@ describe("the call of a request's reader", () => {
 
 	it("reads the unrestricted records where the proof is of an action that isn't a read", async () => {
 		expect(await readsOf(proof("Note:post"), proves("Note:post"))).toMatchObject({ level: Access.unrestricted, principal: READER });
+	});
+
+	it("holds, at a route that lists records, what the request states alone: nothing where the deployment allows nothing without a delegation", async () => {
+		await expect(readsOf({}, NO_PROOF, [], calledRead)).rejects.toThrow(PUBLIC);
+		expect(await readsOf({}, NO_PROOF, [PUBLIC], calledRead)).toEqual({ level: Access.unrestricted, held: [PUBLIC], unrecorded: true });
+		expect(await readsOf(proof(PRIVATE), proves(PRIVATE), [], calledRead)).toMatchObject({ level: Access.confidential, held: [PRIVATE], principal: READER });
 	});
 
 	it("is refused where the proof doesn't verify, before anything is read", async () => {

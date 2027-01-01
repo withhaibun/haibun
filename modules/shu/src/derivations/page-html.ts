@@ -6,21 +6,23 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
 import { POLICY_HEADER, REFERRER_POLICY, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
 import { SHU_CONCERNS } from "../domains/concern-targets.js";
-import { DOCUMENTS_ID, HYDRATION_ID } from "../domains/elements.js";
+import { esc } from "@haibun/core/lib/domains/document-content.js";
+import { DOCUMENTS_ID, HYDRATION_ID, PAGE_KEY_DB } from "../domains/elements.js";
+import type { TServedContent } from "../domains/served-content.js";
+import { READING_STYLE } from "./reading-style.js";
 import type { TServedHydration } from "../domains/hydration.js";
 import { PAGE_BUNDLE_JS_RELATIVE } from "../domains/serving.js";
 import { nonceSource, scriptSources } from "./content-security-policy.js";
 import { scriptJson } from "./script-json.js";
 
-/** The document around the page's scripts: the app's mount point, into which the bundle renders, with `content`, markup the server escaped,
- *  which a reader reads until then. `heldTo` is the markup that holds the document to what it may reach, where no response's headers do. */
-function spaDocument(content: string, scriptsHtml: string, heldTo = ""): string {
+/** The document around the page's scripts: the app's mount point, into which the bundle renders, with the content that a reader reads until then. `heldTo` is the markup that holds the document to what it may reach, where no response's headers do. */
+function spaDocument({ title, html }: TServedContent, scriptsHtml: string, heldTo = ""): string {
 	return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">${heldTo}
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Haibun</title>
+  <title>${title === undefined ? "" : `${esc(title)} · `}Haibun</title>
   <style>
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; overflow: hidden; }
@@ -28,13 +30,15 @@ function spaDocument(content: string, scriptsHtml: string, heldTo = ""): string 
        and a page served here renders the same without a network at all. */
     body { font-family: var(--shu-font-reading); }
     code, pre, table, td, th { font-family: var(--shu-font-family); }
+    main > article, main > p { ${READING_STYLE} }
+    article dt { font-weight: bold; } article dd { margin: 0 0 0.5rem; overflow-wrap: anywhere; } article pre { overflow-x: auto; }
   </style>
 </head>
 <body>
   <div data-concern="${SHU_CONCERNS["page-root"]}" style="height:100%;">
     <span data-concern="${SHU_CONCERNS.header}" style="position:absolute;width:1px;height:1px;overflow:hidden;">&nbsp;</span>
     <main id="shu-main" data-concern="${SHU_CONCERNS.main}" style="height:100%;overflow:auto;">
-${content}
+${html}
     </main>
   </div>
 ${scriptsHtml}
@@ -42,15 +46,25 @@ ${scriptsHtml}
 </html>`;
 }
 
+/** When a served page loads its bundle: as it opens, or, at the address of what it states itself, only in a browser that keeps the page's key (`PAGE_KEY_DB`), as one that opened the app does. */
+export type TLoads = "opened" | "keyed";
+
 /** The script of a served page, which loads the page's bundle. `root` is the path from the page's address to the root the server's assets stand under. */
 // C-DECISION: the script adds an element that loads the bundle. A policy that allows the script by its hash allows the scripts it adds (`'strict-dynamic'`), and not a module that it imports.
-export const pageLoader = (root: string): string =>
-	`document.head.append(Object.assign(document.createElement("script"), { type: "module", src: "${root}${PAGE_BUNDLE_JS_RELATIVE}" }));`;
+// C-DECISION: a page at the address of a record states the record, so a browser without a key reads it there and requests nothing else of the instance, and links the app. A browser that keeps a key may
+// read more than the page states, and a cache holds one page for both.
+export function pageLoader(root: string, loads: TLoads): string {
+	const load = `document.head.append(Object.assign(document.createElement("script"), { type: "module", src: "${root}${PAGE_BUNDLE_JS_RELATIVE}" }))`;
+	return loads === "opened" ? `${load};` : `globalThis.indexedDB?.databases().then((kept) => kept.some(({ name }) => name === "${PAGE_KEY_DB}") && ${load});`;
+}
 
-/** The page a server serves: its hydration element, and the script that loads its bundle. `root` is the path from the page's address to the root the server's assets stand under, and `content` is
- *  markup the server escaped. Each response of an address has one text, whoever asks. */
-export function buildSpaHtml(hydration: TServedHydration, { root = "", content = "" }: { root?: string; content?: string } = {}): string {
-	const scripts = `  <script type="${MEDIA_TYPE.json}" id="${HYDRATION_ID}">${scriptJson(JSON.stringify(hydration))}</script>\n\n  <script>${pageLoader(root)}</script>`;
+/** The page a server serves: its hydration element, and the script that loads its bundle. `root` is the path from the page's address to the root the server's assets stand under. Each response of an
+ *  address has one text, whoever asks. */
+export function buildSpaHtml(
+	hydration: TServedHydration,
+	{ root = "", content = { html: "" }, loads = "opened" }: { root?: string; content?: TServedContent; loads?: TLoads } = {},
+): string {
+	const scripts = `  <script type="${MEDIA_TYPE.json}" id="${HYDRATION_ID}">${scriptJson(JSON.stringify(hydration))}</script>\n\n  <script>${pageLoader(root, loads)}</script>`;
 	return spaDocument(content, scripts);
 }
 
@@ -87,5 +101,5 @@ export function buildReportHtml(payload: { gzipped: string } | { plain: string }
     ${inject}
   })();
   </script>`;
-	return spaDocument("", loader, heldTo);
+	return spaDocument({ html: "" }, loader, heldTo);
 }

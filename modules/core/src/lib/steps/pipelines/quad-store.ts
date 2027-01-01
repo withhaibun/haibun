@@ -33,6 +33,8 @@ import {
 	type TQuadPattern,
 	type TRecordsPage,
 	type TRecordType,
+	CHANGES_ANNOUNCED,
+	type TChangesAnnounced,
 } from "../domains/quad-types.js";
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import { OBSERVED, STORE_WIDE, type TStoreObserver } from "../../actuality/domains/feature-trace.js";
@@ -667,9 +669,14 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return this.levels?.writeBound().readsRecords !== false && this.holds(name, this.seen(AccessQuery.all));
 	}
 
-	/** Whether the backing store of the type announces each change of its records. This store's own layer doesn't. */
-	announcesChanges(label: string): boolean {
-		return this.storeFor(label)?.announcesChanges?.(label) === true;
+	/** Returns what the events announce of a type's records: each declaration where they are derived from the declarations, or what the backing store of the type announces. This store's own layer announces none. */
+	changesAnnounced(label: string): TChangesAnnounced | undefined {
+		return this.derivedReaderOf(label) === undefined ? this.storeFor(label)?.changesAnnounced?.(label) : CHANGES_ANNOUNCED.declaring;
+	}
+
+	/** Returns the types that the stores that hold this actuality's records search. This store's own layer searches none. */
+	searchedTypes(): string[] {
+		return this.allStores.flatMap((store) => store.searchedTypes?.() ?? []);
 	}
 
 	/** Returns the version of a record's fields: in the backing store of its type, or in this store's own layer, where the caller reads it. */

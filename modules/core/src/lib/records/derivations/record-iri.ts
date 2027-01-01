@@ -22,6 +22,9 @@ export const recordIri = (label: string, id: string): string => `${RECORD_CURIE}
 /** Returns the address the instance whose records are `records` serves a record at, which its IRI expands to. */
 export const recordAddress = (records: TRecordNamespace, label: string, id: string): string => `${records.namespace}${recordPath(label, id)}`;
 
+/** Returns the address the instance whose records are `records` lists the records of a type at, which each of their addresses is below. */
+export const recordListAddress = (records: TRecordNamespace, label: string): string => `${records.namespace}${pathSegment(label.toLowerCase())}`;
+
 /** Whether a type's records link the file they hold, which an instance serves below each record's address. */
 export const linksContent = ({ links }: Pick<THypermediaTopology, "links">): boolean => links?.[RECORD_REL.content] !== undefined;
 

@@ -5,7 +5,8 @@
 import { Access, visibilityOf } from "../../domains/access-levels.js";
 import { contentHash } from "../../domains/content-address.js";
 import { LinkRelations } from "../../domains/link-relations.js";
-import type { TQuad, TQuadEdge, TRemoved } from "../../steps/domains/quad-types.js";
+import { CHANGES_ANNOUNCED, type TChangesAnnounced, type TQuad, type TQuadEdge, type TRemoved } from "../../steps/domains/quad-types.js";
+import { DOMAIN_LABEL } from "../domains/domain-record.js";
 import { curieOf, type TRecordName } from "../domains/unit.js";
 import { readIdOf } from "./record-iri.js";
 
@@ -20,15 +21,32 @@ export const recordGroup = (name: TRecordName): string => groupOf("record", curi
 /** The group of the responses that list the records of the type `label`. */
 export const typeGroup = (label: string): string => groupOf("type", label);
 
+/** The group of the responses that state which types have a record that every reader reads. */
+export const TYPES_GROUP = groupOf("types", "");
+
+/** The group of the responses that state a record derived from the declarations. */
+export const DECLARED_GROUP = groupOf("declared", "");
+
 /** The group of every response that the instance at `origin` lets a shared cache keep. */
 export const instanceGroup = (origin: string): string => groupOf("instance", origin);
 
-/** Returns the groups of a response that states `records`, and that lists the records of the type `listed` where it names one, or undefined where no groups cover it: a change of one of its
- *  types isn't announced, as `announces` states, or it states more records than a response may name. */
-export function groupsOfRecords(records: readonly TRecordName[], announces: (label: string) => boolean, listed?: string): string[] | undefined {
-	if (records.some(({ label }) => !announces(label)) || (listed !== undefined && !announces(listed))) return undefined;
-	const groups = [...new Set([...(listed === undefined ? [] : [typeGroup(listed)]), ...records.map(recordGroup)])];
-	return groups.length <= MOST_GROUPS ? groups : undefined;
+/** Returns the groups of a response that states `records`, and that is of the record `of` or lists the records of the type `listed` where it names one, or undefined where no groups cover it: the events don't announce
+ *  each change of one of its types, as `announced` states, or it states more records than a response may name. */
+// C-DECISION: one group names every record derived from the declarations, since a declaration changes records beside the one it adds: a property states each type that declares it. The record a response is of has its
+// own group too, which the change of a stored record that links it drops.
+export function groupsOfRecords(
+	records: readonly TRecordName[],
+	announced: (label: string) => TChangesAnnounced | undefined,
+	{ of, listed }: { of?: TRecordName; listed?: string } = {},
+): string[] | undefined {
+	const groups = new Set(of === undefined ? [] : [recordGroup(of)]);
+	const named = [...(listed === undefined ? [] : [{ label: listed, group: typeGroup(listed) }]), ...records.map((record) => ({ label: record.label, group: recordGroup(record) }))];
+	for (const { label, group } of named) {
+		const by = announced(label);
+		if (by === undefined) return undefined;
+		groups.add(by === CHANGES_ANNOUNCED.each ? group : DECLARED_GROUP);
+	}
+	return groups.size <= MOST_GROUPS ? [...groups] : undefined;
 }
 
 /** Returns the records that a read of `name` with its `edges` states: the record, and each that an edge reaches. */
@@ -40,7 +58,7 @@ export const recordsStated = (name: TRecordName, edges: readonly TQuadEdge[]): T
 /** What a change drops: the groups it changes, and whether a reader of a kept response could no longer read what it states. */
 export type TDropped = { readonly groups: ReadonlySet<string>; readonly withdraws: boolean };
 
-/** Returns what the change that `quads` state drops: each record they state that every reader may read, the lists of its type and each record its edges reach, and each record they make confidential. */
+/** Returns what the change that `quads` state drops: each record they state that every reader may read, the lists of its type, the list of types and each record its edges reach, each response of derived records where they state a declared domain, and each record they make confidential. */
 // C-DECISION: a change of a confidential record drops no list. A kept response doesn't state such a record, and a list that the cache asks for again would tell every reader when one changed. A
 // record made confidential drops each response that named it, a list too, since a list names each record it states.
 export function droppedByQuads(quads: readonly TQuad[]): TDropped {
@@ -51,6 +69,8 @@ export function droppedByQuads(quads: readonly TQuad[]): TDropped {
 		...readByAll.flatMap(({ subject, namedGraph, object, objectType }) => [
 			recordGroup({ label: namedGraph, id: subject }),
 			typeGroup(namedGraph),
+			TYPES_GROUP,
+			...(namedGraph === DOMAIN_LABEL ? [DECLARED_GROUP] : []),
 			...(objectType === undefined ? [] : [recordGroup({ label: objectType, id: String(object) })]),
 		]),
 	];

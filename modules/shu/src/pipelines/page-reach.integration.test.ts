@@ -8,16 +8,20 @@ import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { listenOn } from "@haibun/core/lib/adapters/listen.js";
+import { RECORDS_PATH } from "@haibun/core/lib/domains/resource-identity.js";
 import { PAGE_ORIGINS_OPTION } from "@haibun/core/lib/domains/page-reach.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
+import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { launchHeld } from "@haibun/web-playwright/adapters/launching.js";
 import { isLoopback } from "@haibun/web-server-hono/domains/web-server.js";
 import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/test/serving-instance.js";
-import { SHU_TAG } from "../domains/elements.js";
+import { PAGE_KEY_DB, SHU_TAG } from "../domains/elements.js";
+import { PHRASE } from "../domains/guide.js";
 import { buildReportHtml } from "../derivations/page-html.js";
 import { bodyFrameSource } from "../page/derivations/body-frame.js";
+import GraphSourceStepper from "../graph-source-stepper.js";
 import ShuStepper from "../shu-stepper.js";
 
 const LOOPBACK = "127.0.0.1";
@@ -94,7 +98,7 @@ beforeAll(async () => {
 	stated = await elsewhere(() => `${other.origin}/redirected`);
 	browser = await launchHeld("chromium", [], {}, (held) => chromium.launch(held));
 	served = await servingInstance({
-		steppers: [Haibun, LogicStepper, ShuStepper, AuthorityStepper],
+		steppers: [Haibun, ResourcesStepper, LogicStepper, ShuStepper, AuthorityStepper, GraphSourceStepper],
 		options: { [PAGE_ORIGINS_OPTION]: stated.origin },
 		lines: ['serve shu app at "/app"'],
 	});
@@ -130,6 +134,26 @@ describe("what a page of an instance reaches", () => {
 		await page.waitForFunction(`globalThis.${REFUSED}.length > 0`);
 		expect(await page.evaluate<string[]>(`globalThis.${REFUSED}`)).toEqual(["inline"]);
 		expect(await page.evaluate("globalThis.ranInline")).toBeUndefined();
+	});
+
+	it("is its own document alone at the address of a record, a list or a source, until the browser opens the app, which the document links", async () => {
+		const context = await browser.newContext();
+		try {
+			const page = await context.newPage();
+			const requested: string[] = [];
+			page.on("request", (request) => requested.push(new URL(request.url()).pathname));
+			const address = `${served.origin}${RECORDS_PATH}note/absent`;
+			await page.goto(address, { waitUntil: "networkidle" });
+			expect(requested.filter((path) => path !== "/favicon.ico")).toEqual([new URL(address).pathname]);
+			await page.getByText(PHRASE.openInApp.said).click();
+			await page.waitForFunction((tag) => customElements.get(tag) !== undefined, SHU_TAG.PAGE_STRIP);
+			expect(new URL(page.url()).pathname).toBe("/app");
+			await page.waitForFunction((name) => indexedDB.databases().then((kept) => kept.some((each) => each.name === name)), PAGE_KEY_DB);
+			await page.goto(address);
+			await page.waitForFunction((tag) => customElements.get(tag) !== undefined, SHU_TAG.PAGE_STRIP);
+		} finally {
+			await context.close();
+		}
 	});
 
 	it("includes an origin the deployment states, for what a page reads and neither a script nor a socket, and not where that origin redirects to another", async () => {

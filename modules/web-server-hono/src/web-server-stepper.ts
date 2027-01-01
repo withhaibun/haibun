@@ -34,7 +34,7 @@ import { FOLLOWER_WRITES_IN_FLIGHT } from "./machines/follower.js";
 import { capabilityVerifier, largeBodyRefusal } from "./pipelines/capability-verifier.js";
 import { SSETransport } from "./pipelines/event-stream.js";
 import { Health, SERVES_NOT_SAID, SERVES_SAID } from "./pipelines/health.js";
-import { provedRead } from "./pipelines/proved-read.js";
+import { calledRead, provedRead } from "./pipelines/proved-read.js";
 import { serveRpc } from "./pipelines/serve-rpc.js";
 import { servedFolderGates } from "./pipelines/served-folder.js";
 import { serverSettings, type TServing } from "./pipelines/server-settings.js";
@@ -276,7 +276,11 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		return newServer(
 			world,
 			this.serving,
-			{ proved: (c) => provedRead(c, world.runtime, this.serving), largeBody: (c) => largeBodyRefusal(c, world.runtime, this.serving) },
+			{
+				proved: (c) => provedRead(c, world.runtime, this.serving),
+				called: (c) => calledRead(c, world.runtime, this.serving),
+				largeBody: (c) => largeBodyRefusal(c, world.runtime, this.serving),
+			},
 			this.caches,
 		);
 	}

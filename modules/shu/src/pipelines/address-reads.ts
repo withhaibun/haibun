@@ -3,23 +3,26 @@
  * the responses of an address that serves its reader nothing. A thing that isn't held and one its reader may not read have one response, in
  * each format, so a request doesn't show which of them it named.
  */
+import { readCeilingOf } from "@haibun/core/lib/domains/actions.js";
 import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { noRecordHtml } from "../derivations/record-html.js";
 import { assetResponse } from "./served-asset.js";
 import { rootFrom } from "./served-page.js";
+import type { TServedContent } from "../domains/served-content.js";
 import type { TBundleFile } from "../ports.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { requestBaseIri, runWithRequestContext } from "@haibun/core/lib/request-context.js";
+import { DECLARED_GROUP } from "@haibun/core/lib/records/derivations/cache-groups.js";
 import { StepCalls } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { carriedRefusal, PROVE_KEY, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { runSteppers, type TWorld } from "@haibun/core/lib/world.js";
 import type { Context, IWebServer, TKeeps, TRoutePurpose } from "@haibun/web-server-hono/defs.js";
 import { CACHED, CACHE_FIELD } from "@haibun/web-server-hono/domains/cache-fields.js";
 import { negotiated } from "@haibun/web-server-hono/derivations/negotiation.js";
-import { PRESENTED_REQUEST_HEADERS, ROUTE, ROUTE_READS } from "@haibun/web-server-hono/domains/web-server.js";
+import { PRESENTED_REQUEST_HEADERS, ROUTE, ROUTE_READS, type TRouteReads } from "@haibun/web-server-hono/domains/web-server.js";
 
 /** What a response says of a read the server failed to make, whose reason it logs. */
 export const READ_FAILED_SAID = "The server failed to read what this address names. Its log states why.";
@@ -46,31 +49,35 @@ export type TAddressRoutes = {
 	getWorld: () => TWorld;
 	webserver: IWebServer;
 	bundles: Pick<TBundleFile, "derived">;
-	page: (c: Context, opensAt: string | undefined, body: string) => string;
+	page: (c: Context, opensAt: string | undefined, content: TServedContent) => string;
 	pairingPage: string | undefined;
 };
 
-/** Mounts a route that reads as the reader its request proves. `respond` receives the origin the request arrived on, and what states the fields of a response a cache may keep. */
+/** Mounts a route that reads as the reader its request proves, who reads what every reader of an address does too unless `reads` states otherwise. `respond` receives the origin the request arrived on, and what states the fields of a response a cache may keep. */
 export function mountAddress(
 	{ webserver }: Pick<TAddressRoutes, "webserver">,
 	route: string,
 	description: string,
 	respond: (c: Context, baseIri: string | undefined, keeps: TKeeps) => Response | Promise<Response>,
+	reads: TRouteReads = ROUTE_READS.proved,
 ): void {
-	webserver.addRouteIfAbsent(ROUTE.get, route, { description, reads: ROUTE_READS.proved }, async (c) => {
+	webserver.addRouteIfAbsent(ROUTE.get, route, { description, reads }, async (c) => {
 		const baseIri = requestBaseIri(c.req.header(), webserver.origins);
 		c.header("X-Content-Type-Options", "nosniff");
 		return await runWithRequestContext({ baseIri }, async () => await webserver.keeping(c, async (keeps) => await respond(c, baseIri, keeps)));
 	});
 }
 
-/** What makes the response of a route that reads no record and responds alike to every reader, such as a file of the page's build. `cached` states what a cache keeps of it, which a start of the instance drops. */
+/** Whether a deployment lists its unrestricted records to a visitor. */
+export const listsToEveryone = ({ allowedWithoutDelegation }: Pick<IWebServer, "allowedWithoutDelegation">): boolean => readCeilingOf([...allowedWithoutDelegation]) !== undefined;
+
+/** What makes the response of a route that reads no record and responds alike to every reader, such as a file of the page's build. `cached` states what a cache keeps of it. */
 type TPublicResponse = (c: Context, cached: Readonly<Record<string, string>>) => Response | Promise<Response>;
 /** Returns the purpose and the handler of such a route. */
-// C-DECISION: what such a route states changes as the instance starts again, or as a type is declared. A response kept from before a declaration is served for its lifetime alone.
+// C-DECISION: what such a route states changes only as the instance starts again, or as a type is declared, so it is in the group that a declaration drops.
 export const publicRoute = (webserver: IWebServer, description: string, respond: TPublicResponse): [TRoutePurpose, (c: Context) => Promise<Response>] => [
 	{ description, reads: ROUTE_READS.public },
-	(c) => webserver.keeping(c, async (keeps) => await respond(c, keeps([]))),
+	(c) => webserver.keeping(c, async (keeps) => await respond(c, keeps([DECLARED_GROUP]))),
 ];
 
 /** Mounts such a route where no other is mounted at its path, since what every app of a server shares is served once. */
@@ -140,7 +147,7 @@ export async function orFailure({ getWorld }: Pick<TAddressRoutes, "getWorld">, 
 }
 
 /** Returns a refusal in the shape a call's refusal has, which no cache keeps. */
-export function refusalResponse(c: Context, status: 404 | 406 | 416 | 500, refusal: TRpcRefusal): Response {
+export function refusalResponse(c: Context, status: 400 | 404 | 406 | 416 | 500, refusal: TRpcRefusal): Response {
 	c.header(CACHE_FIELD.control, CACHED.unkept);
 	return c.json(refusal, status);
 }
@@ -155,7 +162,7 @@ export function unreachedResponse({ page, pairingPage }: TAddressRoutes, c: Cont
 	if (mediaType === MEDIA_TYPE.html) {
 		const pairing = pairingPage === undefined ? undefined : `${rootFrom(c.req.url)}${pairingPage.slice(1)}`;
 		c.header(CACHE_FIELD.control, CACHED.unkept);
-		return c.html(page(c, opensAt, noRecordHtml(said, pairing)), 404);
+		return c.html(page(c, opensAt, { title: said, html: noRecordHtml(said, pairing) }), 404);
 	}
 	const remedy = pairingPage === undefined || baseIri === undefined ? PROVE_KEY : { do: "sign-in" as const, at: `${baseIri}${pairingPage}` };
 	return refusalResponse(c, 404, { error: said, remedy, verdict: VERDICT.refuted });

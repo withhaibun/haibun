@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { generateDocumentMarkdown, headingAnchor, stepAncestors } from "./document-content.js";
 import { isResourceAddress, isWebAddress, pathSegment, segmentText, webOriginOf } from "./web-address.js";
 import type { THaibunEvent } from "./protocol.js";
+import { HTTP_REQUEST } from "./vocabularies.js";
 import { FEATURE_START, LOG_LEVEL_INFO, LifecycleEvent, PROSE_ACTION, SCENARIO_START } from "./protocol.js";
 import { itemAt } from "./item-at.js";
 
@@ -154,6 +155,10 @@ describe("isWebAddress", () => {
 			false,
 			false,
 		]);
+	});
+
+	it("isn't a term of a vocabulary whose prefix is spelled as a web scheme", () => {
+		expect([HTTP_REQUEST, "https:Request"].map(isWebAddress)).toEqual([false, false]);
 	});
 });
 

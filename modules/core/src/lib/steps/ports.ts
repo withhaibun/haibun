@@ -18,6 +18,7 @@ import type {
 	TQuadPattern,
 	TRecordsPage,
 	TRecordType,
+	TChangesAnnounced,
 } from "./domains/quad-types.js";
 import type { TReadVersion, TRecordName, TWritePort } from "../records/domains/unit.js";
 import type { THeldAccess, TRecentAccessOpts } from "../records/domains/access-ring.js";
@@ -107,9 +108,11 @@ export interface IQuadStore extends TWritePort {
 	/** True for a store that another instance serves (RemoteQuadStore). A read scoped `"own"` reads what this instance is
 	 *  authoritative for, so it skips such a store: its records are the serving instance's own, in that instance's report. */
 	readonly isRemote?: boolean;
-	/** Whether the store that holds the records of the type `label` announces each change and each removal of one as an event. A store without it doesn't. A shared cache keeps
+	/** Returns what the events announce of a change of the records of the type `label`, or undefined where they don't announce each. A store without it announces none. A shared cache keeps
 	 *  no response made from such records, since no event drops it. */
-	announcesChanges?(label: string): boolean;
+	changesAnnounced?(label: string): TChangesAnnounced | undefined;
+	/** Returns the types a text search reads. A store without it searches none. */
+	searchedTypes?(): string[];
 
 	/** Returns the version of the fields of the record `name` names, at the levels the reader reads, or null where the store
 	 *  doesn't hold the record. An update that states the version is refused where the fields changed since. `readVersioned` reads

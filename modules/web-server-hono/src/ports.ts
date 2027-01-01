@@ -32,7 +32,8 @@ export type TRoutePurpose = {
 	| {
 			/** Set on a route that serves records. `unrestricted` serves what every reader may read, such as a DID document: its handler runs as an
 			 *  unrestricted reader. `proved` serves what the request's own reader may read, such as a record at its address: its handler runs as whoever
-			 *  the request's proof states, or as an unrestricted reader where it has none. A request otherwise holds only what its route states. */
+			 *  the request's proof states, or as an unrestricted reader where it has none. `called` serves what that
+			 *  reader may call a step for, such as a list of records. A request otherwise holds only what its route states. */
 			reads?: TRouteReads;
 			component?: never;
 	  }
@@ -50,6 +51,8 @@ export type TRouteCalls = {
 	component: (component: string) => TCallContext;
 	/** Returns the call of the reader who sent a request, or the response that refuses a proof that doesn't verify. */
 	proved: (c: Context) => Promise<TCallContext | Response>;
+	/** Returns the same call without the unrestricted read that `proved` adds. */
+	called: (c: Context) => Promise<TCallContext | Response>;
 	/** Returns the response that refuses a request whose large body isn't read, since the proof its headers present doesn't verify, or
 	 *  undefined where it does. */
 	largeBody: (c: Context) => Promise<Response | undefined>;

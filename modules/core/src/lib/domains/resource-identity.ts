@@ -32,6 +32,9 @@ export const RECORD_PREFIX = "record";
 export const RECORDS_PATH = "/records/";
 /** The route of a record's address. An instance serves the record there, and its calls below it (`/rpc`, the MCP endpoint), which a capability whose target is that address reaches. */
 export const RECORD_ROUTE = `${RECORDS_PATH}:type/:id`;
+/** The route of the list of a type's records, and that of the types an instance lists. */
+export const RECORD_LIST_ROUTE = `${RECORDS_PATH}:type`;
+export const RECORD_TYPES_ROUTE = RECORDS_PATH.slice(0, -1);
 
 /** The namespace the records' prefix stands for in a served context and in RDF: `<origin>/records/`, where the instance serves each record. */
 export type TRecordNamespace = { readonly prefix: typeof RECORD_PREFIX; readonly namespace: string };

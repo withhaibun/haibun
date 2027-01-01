@@ -11,6 +11,9 @@ export const MEDIA_TYPE = {
 	csv: "text/csv",
 	json: "application/json",
 	jsonld: "application/ld+json",
+	/** An ActivityStreams document, which is JSON-LD in its compacted form (ActivityStreams 2.0). */
+	activity: "application/activity+json",
+	xml: "application/xml",
 	/** Notation3, as the reasoner reads and writes it (W3C Team Submission, Notation3). */
 	n3: "text/n3",
 	turtle: "text/turtle",

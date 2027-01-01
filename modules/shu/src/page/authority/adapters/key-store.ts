@@ -6,9 +6,9 @@ import { PageRefused, type TPageRefusal } from "../../domains/refusal.js";
 import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import * as z from "zod";
 import type { TKeyPair, TKeyStore } from "../ports.js";
+import { PAGE_KEY_DB } from "../../../domains/elements.js";
 import { ownOrigin } from "../../adapters/browser-address.js";
 
-const KEY_DB = "haibun-page-key";
 const KEY_STORE = "keys";
 const PAGE_KEY = "page";
 /** Returns the schema of the key pair as IndexedDB gives it back: the browser's own keys, structured-cloned. A page outside a secure context has no `CryptoKey`, so the schema is made
@@ -45,7 +45,7 @@ export function browserKeyStore(): TKeyStore {
 	// The connection closes once used, since what it read is usable without it, and a connection the page holds open slows
 	// each other store it reads.
 	const withDb = async <T>(use: (db: IDBDatabase) => Promise<T>): Promise<T> => {
-		const opening = held().indexedDB.open(KEY_DB, 1);
+		const opening = held().indexedDB.open(PAGE_KEY_DB, 1);
 		opening.onupgradeneeded = () => opening.result.createObjectStore(KEY_STORE);
 		const db = await request(opening);
 		try {

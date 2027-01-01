@@ -16,6 +16,10 @@ import { TaskStatesReadSchema } from "./task-state.js";
 
 /** The name every stepper that reads a record with its edges gives the step. */
 export const RECORD_READ = "getIndividualWithEdges";
+/** The name every stepper that reads a page of records gives the step. */
+export const RECORDS_READ = "graphQuery";
+/** The name of the step that reads a sample of the records of each type, and how many records each type has. */
+export const SAMPLE_READ = "getClusteredQuads";
 
 /** The key under which a record of a page carries its staleness. A view reads it as a projection key, so it isn't a field of the record. */
 export const STALE_FIELD = "_stale";

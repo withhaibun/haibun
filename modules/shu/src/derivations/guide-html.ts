@@ -2,10 +2,10 @@
 import { createHash } from "node:crypto";
 import { HEADING_ANCHOR_ATTRIBUTE, markdownOf } from "@haibun/core/lib/domains/markdown-parser.js";
 import { GUIDE_TITLE } from "../domains/guide.js";
+import { READING_STYLE } from "./reading-style.js";
 import { guideText, type TDeedAddresses } from "./guide-text.js";
 
-const STYLE =
-	":root { color-scheme: light dark; } body { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui, sans-serif; } h3 { margin-bottom: 0; } h3 + p { margin-top: 0; } h3:target { background: Mark; color: MarkText; }";
+const STYLE = `:root { color-scheme: light dark; } body { ${READING_STYLE} } h3 { margin-bottom: 0; } h3 + p { margin-top: 0; } h3:target { background: Mark; color: MarkText; }`;
 /** What the guide's page may load: its own style, and nothing else. */
 export const GUIDE_POLICY = `default-src 'none'; style-src 'sha256-${createHash("sha256").update(STYLE).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 

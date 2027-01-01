@@ -681,7 +681,13 @@ export const AS_TERM = {
 	application: "Application",
 	service: "Service",
 	hashtag: "Hashtag",
+	orderedCollection: "OrderedCollection",
+	orderedCollectionPage: "OrderedCollectionPage",
 } as const;
+/** The namespace of the elements of a sitemap (sitemaps.org protocol 0.9). */
+export const SITEMAP_NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9";
+/** The context document that defines the terms of `AS_TERM`. */
+export const AS_CONTEXT_DOCUMENT = "https://www.w3.org/ns/activitystreams" as const;
 
 /** The Data Integrity context document that W3C Verifiable Credential Data Integrity 1.0 and FEP-8b32 state, and the compact terms it
  *  binds that a proof states: its type, the cryptosuite of an Ed25519 proof over a document's canonical JSON (eddsa-jcs-2022), and the

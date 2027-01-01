@@ -15,6 +15,7 @@ import {
 	ADDRESS_VARIES,
 	callAsReader,
 	inAcceptedFormat,
+	listsToEveryone,
 	mountAddress,
 	pageResponse,
 	orFailure,
@@ -34,12 +35,14 @@ import { MEDIA_TYPE, viewedInBrowser } from "@haibun/core/lib/domains/media-type
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { pathSegment } from "@haibun/core/lib/domains/web-address.js";
 import { groupsOfRecords, recordsStated } from "@haibun/core/lib/records/derivations/cache-groups.js";
+import { ConcernCatalogModel, RecordEntity } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { contentAddressOf, recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHAPE_SUFFIX } from "@haibun/core/lib/records/derivations/shapes.js";
 import { FramedIndividualSchema, RECORD_READ, type TFramedIndividual } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { stepsByName } from "@haibun/core/lib/steps/derivations/step-names.js";
 import type { TStepDescriptor } from "@haibun/core/lib/steps/domains/step-discovery.js";
+import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { runRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import type { Context, TKeeps } from "@haibun/web-server-hono/defs.js";
 import { routeParameters } from "@haibun/web-server-hono/domains/transport.js";
@@ -102,7 +105,7 @@ async function readNamed(routes: TAddressRoutes, { named, reads }: TRecordReques
 /** Returns the groups of a response made from what `read` states of the record `named`, or undefined where no groups cover it. */
 function groupsOf({ getWorld }: TAddressRoutes, named: TRecordName, { edges }: TFramedIndividual): string[] | undefined {
 	const store = getWorld().shared.getStore();
-	return groupsOfRecords(recordsStated(named, edges), (label) => store.announcesChanges?.(label) === true);
+	return groupsOfRecords(recordsStated(named, edges), (label) => store.changesAnnounced?.(label), { of: named });
 }
 
 /** Returns the response of a record, in the format its request prefers. The format is chosen before anything is read, so a refusal of the
@@ -119,7 +122,10 @@ async function recordResponse(routes: TAddressRoutes, c: Context, request: TReco
 		// record at its address.
 		if (format.as === undefined) {
 			const served = formats.map(({ mediaType }) => mediaType).filter((mediaType) => mediaType !== MEDIA_TYPE.html && mediaType !== MEDIA_TYPE.json);
-			return await pageResponse(c, routes, routes.page(c, recordHash(named), recordHtml(named, read, typeIri(request, named.topology), served)), kept);
+			const catalog = new ConcernCatalogModel(concernCatalogOf(routes.getWorld()));
+			const title = new RecordEntity(() => catalog.type(named.label), read.vertex).titled();
+			const html = recordHtml(named, read, { title, type: typeIri(request, named.topology), formats: served, listed: listsToEveryone(routes.webserver) });
+			return await pageResponse(c, routes, routes.page(c, recordHash(named), { title, html }), kept);
 		}
 		if (read.statements === undefined) throw new Error(`${reads.method} declares ${format.as} among its formats and returned no text in it`);
 		return await assetResponse(c, routes.bundles.derived(read.statements), format.mediaType, { cached: kept, varies: ADDRESS_VARIES });
@@ -162,7 +168,7 @@ const noRecord = (routes: TAddressRoutes, c: Context, { named, baseIri }: TRecor
 const recordHash = ({ label, id }: TRecordName): string => hashWithColumns([columnEntryOf({ paneType: "entity", persistedAs: label, id })]);
 
 /** The IRI of a type under the namespace of the request's host, as the context that host serves expands its term. */
-const typeIri = ({ baseIri }: TRecordRequest, topology: THypermediaTopology): string =>
+export const typeIri = ({ baseIri }: Pick<TRecordRequest, "baseIri">, topology: THypermediaTopology): string =>
 	iriIn({ ...namespacesOfType(topology), [HAIBUN_PREFIX]: haibunNsForHost(baseIri) }, topology.type ?? topology.persistedAs);
 
 /** The links of a served record: its canonical address, each other format its address serves, its type, the file it holds, and the shape its fields hold to. */

@@ -20,8 +20,8 @@ import { startRecordingRelay, type TRecordingRelay } from "./adapters/recording-
 export const servedVersion = currentVersion;
 
 /** A server of this instance: it serves its store at the origins the settings name, and admits whom they name. A route
- *  that serves its reader's own reads runs in the call `proved` returns for the request, and `largeBody` refuses a large body its sender doesn't prove. */
-export function newServer(world: TWorld, serving: TServing, requests: Pick<TRouteCalls, "proved" | "largeBody">, caches: TSharedCaches): IWebServer {
+ *  that serves its reader's own reads runs in the call `proved` or `called` returns for the request, and `largeBody` refuses a large body its sender doesn't prove. */
+export function newServer(world: TWorld, serving: TServing, requests: Pick<TRouteCalls, "proved" | "called" | "largeBody">, caches: TSharedCaches): IWebServer {
 	const component = (name: string) => heldAuthority(world.runtime, `a route of ${name}`).componentCall(name, undefined);
 	return new ServerHono(
 		world.eventLogger,

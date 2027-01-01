@@ -132,6 +132,8 @@ describe("a record and a source at their addresses", () => {
 	let address: (id: string, label?: string) => string;
 	const read = (at: string, headers: Record<string, string> = {}, method = "GET") => fetch(at, { method, headers });
 	const as = (accept: string) => ({ accept });
+	/** The hash that opens the pane of a letter. */
+	const opens = (id: string): string => hashWithColumns([columnEntryOf({ paneType: "entity", persistedAs: LETTER, id })]);
 	/** The document of the page `at` serves, whose scripts don't run. */
 	const pageAt = async (at: string): Promise<Document> => new DOMParser().parseFromString(await (await read(at, as(MEDIA_TYPE.html))).text(), "text/html");
 	/** The address each link of `within` reaches from the page at `at`. */
@@ -223,7 +225,10 @@ describe("a record and a source at their addresses", () => {
 		expect(refused).toEqual({ error: NO_RECORD_SAID, verdict: VERDICT.refuted, remedy: { do: "sign-in", at: pairing } });
 		const page = await pageAt(address(PRIVATE));
 		expect(page.body.textContent).toContain(PHRASE.signIn.said);
-		expect(linksFrom(address(PRIVATE), page), "the page links the pairing page from below the records' path").toEqual([pairing]);
+		expect(linksFrom(address(PRIVATE), page), "the page links the pairing page and the app from below the records' path").toEqual([
+			pairing,
+			`${served.origin}/app${opens(PRIVATE)}`,
+		]);
 
 		const signed = await readSigned(address(PRIVATE), as(MEDIA_TYPE.jsonld));
 		expect([signed.status, signed.headers.get("cache-control")]).toEqual([200, CACHED.unkept]);
@@ -262,7 +267,7 @@ describe("a record and a source at their addresses", () => {
 	it("writes the record into its page as HTML that states each field as text, links the records it reaches, and opens the page at the record", async () => {
 		const id = itemAt(IDS_WITH_DELIMITERS, 0);
 		const record = (await pageAt(address(id))).getElementById(SERVED_RECORD_ID);
-		expect(record?.querySelector("h1")?.textContent).toBe(id);
+		expect(record?.querySelector("h1")?.textContent).toBe(`letter ${id}`);
 		expect(linksFrom(address(id), record?.querySelector("dl"))).toContain(address(PLAIN));
 		const stated = (await pageAt(address(PLAIN))).getElementById(SERVED_RECORD_ID);
 		expect(stated?.textContent, "the field's text is shown").toContain(HOSTILE);
@@ -271,7 +276,7 @@ describe("a record and a source at their addresses", () => {
 		const opened = [...(stated?.querySelectorAll("p a") ?? [])].find(({ textContent }) => textContent === FILE_SAID);
 		expect(new URL(String(opened?.getAttribute("href")), address(PLAIN)).href, "the page links the file the record holds").toBe(contentAddressOf(address(PLAIN)));
 		const opening = HydrationSchema.parse(JSON.parse(String((await pageAt(address(PLAIN))).getElementById(HYDRATION_ID)?.textContent)));
-		expect(opening).toMatchObject({ named: { hash: hashWithColumns([columnEntryOf({ paneType: "entity", persistedAs: LETTER, id: PLAIN })]) } });
+		expect(opening).toMatchObject({ named: { hash: opens(PLAIN) } });
 	});
 
 	it("shows a file a browser draws in place, and sends one a browser would run as a file to save", async () => {

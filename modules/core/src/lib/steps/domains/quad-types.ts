@@ -624,6 +624,10 @@ function observedQuad(quad: TQuad): TQuad {
 	return { ...quad, object: ellipsize(quad.object, OBSERVATION_VALUE_MAX), properties: { ...quad.properties, preview: true } };
 }
 
+/** What the events announce of the records of a type: each change and each removal of one, or the declaration of a type or a set, which alone changes the records derived from the declarations. */
+export const CHANGES_ANNOUNCED = { each: "each", declaring: "declaring" } as const;
+export type TChangesAnnounced = (typeof CHANGES_ANNOUNCED)[keyof typeof CHANGES_ANNOUNCED];
+
 /** The quadObservation event of `quads` a unit a store committed changed, the canonical envelope for all quad emissions, at the time of the
  *  commit. It is at the level whose readers read every quad it holds, so a follower isn't sent a quad above its read level. */
 export function quadObservation(id: string, timestamp: number, quads: readonly TQuad[]): TJsonArtifact {

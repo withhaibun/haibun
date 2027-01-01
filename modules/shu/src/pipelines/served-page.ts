@@ -4,7 +4,9 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { TPageBuild, TServedHydration } from "../domains/hydration.js";
-import { buildSpaHtml, pageLoader } from "../derivations/page-html.js";
+import type { TServedContent } from "../domains/served-content.js";
+import { buildSpaHtml, pageLoader, type TLoads } from "../derivations/page-html.js";
+import { openInAppHtml } from "../derivations/record-list.js";
 import { pagePolicy } from "../derivations/content-security-policy.js";
 import type { TBundleFile } from "../ports.js";
 import { BUNDLE_NAMES, bundleFileName } from "../domains/bundle-files.js";
@@ -24,12 +26,14 @@ export const servedBuild = (bundles: TBundleFile, version: string): TPageBuild =
  *  the first. An address below that root by a proxy's prefix reaches the same root. */
 export const rootFrom = (url: string): string => "../".repeat(Math.max(0, new URL(url).pathname.split("/").length - 2));
 
-/** The page served to the request for `url`, with `content`, markup the server escaped, in its main element, and the
- *  Content-Security-Policy its response carries. */
-export function servedPage(url: string, hydration: TServedHydration, content = ""): { html: string; policy: string } {
+/** The page served to the request for `url`, with `content` in its main element, which links the app where the address names what the page opens, and the Content-Security-Policy its response carries. */
+export function servedPage(url: string, hydration: TServedHydration, content: TServedContent): { html: string; policy: string } {
+	const { named } = hydration;
+	const loads: TLoads = named === undefined ? "opened" : "keyed";
+	const html = named === undefined ? content.html : `${content.html}${openInAppHtml(`${named.root}${named.hash}`)}`;
 	const root = rootFrom(url);
-	const loader = `sha256-${createHash("sha256").update(pageLoader(root)).digest("base64")}`;
-	return { html: buildSpaHtml(hydration, { root, content }), policy: pagePolicy(hydration.settings.embedderOrigin, loader) };
+	const loader = `sha256-${createHash("sha256").update(pageLoader(root, loads)).digest("base64")}`;
+	return { html: buildSpaHtml(hydration, { root, content: { ...content, html }, loads }), policy: pagePolicy(hydration.settings.embedderOrigin, loader) };
 }
 
 /** The response to a request of troika's lookup of fallback label fonts at `path`, below the fallback address: an index or

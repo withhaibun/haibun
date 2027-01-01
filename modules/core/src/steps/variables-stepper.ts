@@ -52,7 +52,6 @@ import {
 	normalizeDomainKey,
 	createEnumDomainDefinition,
 	globSource,
-	registerDomains,
 	registeredDomain,
 } from "../lib/domains/domains.js";
 import { DOMAIN_URL_PARTS, ParsedUrlSchema, UrlPartsSchema } from "../lib/domains/url-parts.js";
@@ -69,7 +68,7 @@ import {
 	sameDeclaration,
 	savedDeclarationDomainDefinition,
 } from "../lib/domains/saved-declaration.js";
-import { DECLARE_FIELD, checkedType, originOf, declaredTypeKey, registeredRefusal, unparsedRefusal, UnwrittenDeclarations } from "../lib/actuality/pipelines/declared-types.js";
+import { DECLARE_FIELD, TypeDeclarations, declaredTypeKey, unparsedRefusal, UnwrittenDeclarations } from "../lib/actuality/pipelines/declared-types.js";
 import { statementOf } from "../lib/steps/pipelines/statement-asts.js";
 import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { endOf, stateEnd, unelapsedRefusal, VerificationTimeSchema, type TVerificationTime } from "../lib/actuality/domains/verification-time.js";
@@ -550,14 +549,14 @@ class VariablesStepper extends AStepper implements IHasCycles {
 
 	/** Registers the set `domain` with the members its line states, or with those of the declared sets its line names, each once. */
 	private declareSet(domain: string, members: TSetMembers, featureStep: TFeatureStep): TActionResult {
-		const world = this.getWorld();
+		const declarations = new TypeDeclarations(this.getWorld());
 		try {
 			const domainKey = normalizeDomainKey(domain);
-			const registered = registeredRefusal(world, domainKey);
+			const registered = declarations.registeredRefusal(domainKey);
 			if (registered !== undefined) return registered;
 			const values = "values" in members ? [...members.values] : [...new Set(members.sets.flatMap((name) => this.declaredMembers(name, domainKey)))];
 			const definition = createEnumDomainDefinition({ name: domainKey, values, ordered: statedOptions(featureStep.action).includes(ORDERED) });
-			registerDomains(world, [[{ ...definition, origin: originOf(world, featureStep) }]]);
+			declarations.define({ ...definition, origin: declarations.originOf(featureStep) });
 			return OK;
 		} catch (error) {
 			return unparsedRefusal(DECLARE_FIELD.members, error);
@@ -579,15 +578,16 @@ class VariablesStepper extends AStepper implements IHasCycles {
 	 *  step states the same line at the same origin, and returns the held record. */
 	private async declareSavedType(domain: string, spec: string, featureStep: TFeatureStep): Promise<TActionResult> {
 		const world = this.getWorld();
-		const origin = originOf(this.getWorld(), featureStep);
+		const declarations = new TypeDeclarations(world);
+		const origin = declarations.originOf(featureStep);
 		const statements = [{ statement: statementOf(featureStep, world.domains), line: featureStep.in }];
 		const id = declaredTypeKey(domain);
 		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, id, AccessQuery.all);
 		if (held !== undefined && world.domains[id] !== undefined && sameDeclaration(held, { origin, statements })) return actionOKWithProducts(held);
-		const checked = await checkedType(world, domain, spec, origin);
+		const checked = await declarations.checked(domain, spec, origin);
 		if ("ok" in checked) return checked;
 		const declaration = { id, statements, origin, ...originSource(origin), generatedAtTime: recordTime(world), accessLevel: SAVED_DECLARATION_LEVEL };
-		return actionOKWithProducts(this.#unwritten.hold(declaration, () => registerDomains(world, [[checked.definition]])));
+		return actionOKWithProducts(this.#unwritten.hold(declaration, () => declarations.define(checked.definition)));
 	}
 }
 

@@ -292,6 +292,8 @@ export const PERMISSIONS_SLOT = "permissions";
 /** The element that holds a page's hydration: its settings, and the actuality a record of the page carries. */
 export const HYDRATION_ID = "shu-hydration";
 
+/** The database in which a browser keeps the page's key, which it makes as the app first opens there. */
+export const PAGE_KEY_DB = "haibun-page-key";
 /** The element that holds a record or a source as plain HTML in the page its address serves, until the page shows it itself. */
 export const SERVED_RECORD_ID = "shu-served-record";
 

@@ -229,7 +229,7 @@ describe("the app a deployment serves", () => {
 		const page = await first.text();
 		expect([await second.text(), second.headers.get(POLICY_HEADER)]).toEqual([page, first.headers.get(POLICY_HEADER)]);
 		const script = /<script>(.*?)<\/script>/.exec(page)?.[1] ?? "";
-		expect(script).toBe(pageLoader(""));
+		expect(script).toBe(pageLoader("", "opened"));
 		expect(script, "its address carries whatever prefix serves the page").toContain(`src: "${PAGE_BUNDLE_JS_RELATIVE}"`);
 		expect(first.headers.get(POLICY_HEADER)).toContain(`script-src 'sha256-${createHash("sha256").update(script).digest("base64")}'`);
 	});

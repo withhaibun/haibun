@@ -716,6 +716,25 @@ Every store runs `describeAudience` (`modules/core/src/lib/test/audience-conform
 store's port. A read added to the port compiles once it has one. The suite reads as an unrestricted caller before and after the store holds a
 confidential record, by each entry, and the two outcomes are equal, refusals included. A record that names the confidential one then doesn't name it.
 
+## The site of an instance
+
+The records that a reader may read are a site: each page has an address, links the next ones, and is complete without scripts. The routes are those of `modules/shu/src/pipelines/list-routes.ts` and
+`record-routes.ts`, and each calls the instance's own step as the reader of the request, so a page states what the step returns to that reader.
+
+| Address | What it states |
+| --- | --- |
+| `/records` | The types that have a record the reader reads, or, with a query, a search of them all |
+| `/records/<type>` | The records of a type, the latest first, as an ActivityStreams collection in pages and as HTML |
+| `/records/<type>/<id>` | A record, in each format it is served in |
+| `/sitemap.xml`, `/robots.txt` | The addresses of the lists and the records, for a crawler (sitemaps.org, RFC 9309) |
+
+A list is narrowed by `search`, `from`, `to` and `page`. It offers a search where the store indexes the text of the type, and refuses one elsewhere.
+
+- **Who reads a list.** A record's address serves an unrestricted record to anyone who has the address. A list names records to a reader who has none, so it is served as its caller reads: to a visitor only
+  where the deployment allows `Read:unrestricted` without a delegation, which is the setting that lets the app's own lists do so.
+- **The app.** A page at the address of a record, a list or a source states what it is of and links the app. Its script starts the app there only in a browser that has opened the app before, which it finds by the
+  page's key. A visitor's browser then requests the document alone, which a shared cache can keep.
+
 ## What a shared cache keeps
 
 A shared cache, such as Varnish in front of a public site, serves one response to many readers. The instance decides which responses it may keep, in one
@@ -726,6 +745,8 @@ place, and states it in each response: `SharedCaches` (`modules/web-server-hono/
 - **Served while the instance is stopped.** A cache serves a response for 60 seconds (RFC 9213), and for an hour after that only where the instance doesn't respond, as while it starts again (RFC 5861).
 - **Named.** A response names each record it states, each record its links reach, and the type of a list, by HTTP Cache Groups (RFC 9875). A group is a hash, so it
   doesn't tell a cache which record it is of. `modules/core/src/lib/records/derivations/cache-groups.ts` derives the groups of a response and those of a change.
+- **Derived.** The records core derives from the declarations, such as each Class and Property, have one group together, since a type declared while the instance runs changes records beside its own.
+  Its declaration is announced as a change of a record is (`declareDefinition` in `modules/core/src/lib/actuality/pipelines/declared-types.ts`).
 - **Dropped.** A change drops its groups, by the events that keep an open page current. The step that made the change waits for each cache to confirm. Where the change made
   a record confidential and a cache didn't confirm, the step fails and names the cache. The instance then lets no cache keep a response until the cache has confirmed, and asks it again
   as a reader reads. So the 60 seconds bound a missed drop, and the hour as well where the instance stops before it could ask again.
