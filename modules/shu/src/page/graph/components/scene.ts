@@ -863,7 +863,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.#restateEdges();
 			this.#drawReading();
 		}
-		if (!sameNotes(was.nodeNotes, model.nodeNotes)) this.nodeRebuildPending = true; // a chip draws the lines of its note, so its text changes
 		this.revealEmbedScope();
 		this.readTasksWhole();
 	}

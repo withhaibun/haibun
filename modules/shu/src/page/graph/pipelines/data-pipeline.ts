@@ -39,7 +39,7 @@ const degreeOf = (degrees: ReadonlyMap<string, number>, id: string): number => {
 
 /** Accessors the component supplies; every getter is read at CALL time (per-repaint component fields stay current). */
 export type DataPipelineDeps = {
-	mode: () => Pick<ISceneMode, "placesByRecord" | "elkLayout" | "model" | "placeOf" | "depthOf" | "pinOf" | "seedsGroups">; // the active mode, whose one place for a node both the force and the depth read
+	mode: () => Pick<ISceneMode, "placesByRecord" | "onLanes" | "elkLayout" | "model" | "placeOf" | "depthOf" | "pinOf" | "seedsGroups">; // the active mode, whose one place for a node both the force and the depth read
 	flatten: () => boolean;
 	grouped: () => boolean;
 	groupBy: () => GroupKeyMode;
@@ -245,6 +245,8 @@ export class DataPipeline {
 			}
 		}
 		const boxed = mode.elkLayout !== undefined;
+		/** What a node's chip reads: a mark on a lane doesn't draw its note. */
+		const drawn = (name: string, note: FGNode["note"]): string => chipText(name, mode.onLanes ? undefined : note);
 		this.#boxesChanged = false;
 		for (const n of nodes) {
 			const label = truncateLabel(n.displayLabel ?? n.id); // bound a long base64 id so the chip can't render hundreds of units wide
@@ -284,7 +286,8 @@ export class DataPipeline {
 			};
 			if (boxed && (existing === undefined || !sameChipSize(chipText(existing.name, existing.note), chipText(name, n.note)))) this.#boxesChanged = true;
 			let fgNode: FGNode;
-			if (existing && existing.name === name && existing.type === n.type) {
+			// The library makes the object of a node it holds once, so a node whose chip reads another way is another node to it, and every other node keeps its object.
+			if (existing && existing.type === n.type && drawn(existing.name, existing.note) === drawn(name, n.note)) {
 				fgNode = existing;
 				pinAt(fgNode);
 				if (!pin && groupSeed && (refreshScale || fgNode.x === undefined || fgNode.y === undefined)) seedAt(fgNode, groupSeed);

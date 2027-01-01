@@ -41,6 +41,7 @@ export function hashModel(nodes: HashNode[], links: HashLink[], placeOf: ((id: s
 		for (const n of nodes) {
 			mix(n.id);
 			mix(chipText(n.name, n.note));
+			for (const { whole } of n.note?.lines ?? []) mix(whole); // the accessible reading states it
 			if (placeOf === undefined) continue;
 			const place = placeOf(n.id); // the place a record states is part of the model, and an unplaced node differs from one at 0
 			mix(place === undefined ? "" : [place.x, place.y, place.z ?? 0].map(Math.round).join(" "));

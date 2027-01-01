@@ -91,6 +91,7 @@ describe("polymorphic valid-time placement from snapshot quads", () => {
 /** A mode that leaves each node to the force, at the depth its time gives it. */
 const FREE: ReturnType<DataPipelineDeps["mode"]> = {
 	placesByRecord: false,
+	onLanes: false,
 	model: () => undefined,
 	placeOf: () => undefined,
 	depthOf: (_id, recorded) => recorded,

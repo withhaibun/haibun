@@ -948,6 +948,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		const allowing = this.#delegations.allowing;
 		const visibleQuads = allowing === undefined ? this.visibleQuads : [...this.visibleQuads, ...allowing.quads];
 		const about = this.#about;
+		// A record of a type the graph doesn't show has no node to state a note on, so its arrival leaves the scene's inputs as they were.
+		const hidden = new Set(this.cgState.hiddenGraphs);
 		return {
 			quads: this.cgState.quads,
 			visibleQuads,
@@ -963,7 +965,10 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			references: taskStatesShown(this.taskStatesRead).unresolved,
 			about: about === undefined ? undefined : { id: about.id, ...(allowing === undefined ? {} : { readers: allowing.readers.map(({ delegation }) => delegation) }) },
 			edgeNotes: allowing?.notes ?? new Map(),
-			nodeNotes: this.#notes.of(visibleQuads, this.knownClusters.values()),
+			nodeNotes: this.#notes.of(
+				visibleQuads.filter(({ namedGraph }) => !hidden.has(namedGraph)),
+				[...this.knownClusters.values()].filter(({ type }) => !hidden.has(type)),
+			),
 		};
 	}
 
