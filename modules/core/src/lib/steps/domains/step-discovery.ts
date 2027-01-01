@@ -256,7 +256,7 @@ export const statesObject = (schema: TStepDescriptor["outputSchema"]): schema is
  *  stepper from its step. */
 export const stepperStepsLink = (stepper: string) => matchingLink(`${stepper}-`, SHOW_STEPS_LINE);
 /** The read of the definitions of the steps whose definitions hold a text. */
-const definitionLink = (text: string) => matchingLink(text, SHOW_STEP_DEFINITIONS_LINE);
+export const definitionLink = (text: string) => matchingLink(text, SHOW_STEP_DEFINITIONS_LINE);
 
 /** A step as a summary states it, with whether its caller may call it. */
 export const stepSummary = ({ kind, method, stepperName, pattern, description, ...step }: TStepDescriptor, callable: boolean): TStepSummaries["steps"][number] => ({

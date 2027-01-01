@@ -28,7 +28,7 @@ import "../src/page/components/shu-theme-switch.js";
 import { servedUnder, setPageBundleUrl } from "../src/page/domains/view-script.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { CONVERSATION_PARAM, SERVED_RECORD_ID, SHU_TAG } from "../src/domains/elements.js";
+import { CONVERSATION_PARAM, MAIN_ID, OPENING_ID, OPENING_SAID, SERVED_RECORD_ID, SHU_TAG } from "../src/domains/elements.js";
 import {
 	embeddedPageView,
 	givenDelegation,
@@ -92,9 +92,6 @@ const VIEWS_LOADED_ON_OPEN = {
 	[SHU_TAG.ACTION_COLUMN]: loadedOnFirstUse(() => import("../src/page/components/shu-action-column.js").then(() => undefined)),
 };
 
-/** The id of the served document's main element, which holds the page. */
-const MAIN_ID = "shu-main";
-
 /** What a page opens at beside what its address states: the views actuality `shown`, and for a reader whose address states nothing, `bare`, what the page was
  *  served or written to open at, else the type the catalog lands on where no view is shown. */
 function openingAt(shown: string[], bare: boolean): TRoutePatch {
@@ -113,10 +110,11 @@ async function start(): Promise<void> {
 	installViewLoaders(VIEWS_LOADED_ON_OPEN);
 	const main = document.getElementById(MAIN_ID);
 	if (main === null) throw new Error(`the served document doesn't hold its main element, #${MAIN_ID}`);
-	// The page states what it reads to open, above the record the server wrote, until the page replaces both.
-	const opens = document.createElement("div");
+	// The page states what it reads to open, above the record the server wrote, until the page replaces both. A served page's loader wrote the element; a report has none.
+	const opens = document.getElementById(OPENING_ID) ?? document.createElement("div");
+	opens.replaceChildren();
 	main.prepend(opens);
-	render(waitingTpl(html`Opening this page…`), opens);
+	render(waitingTpl(html`${OPENING_SAID}`), opens);
 	// The Ask view's code loads beside those reads where the address names a conversation, which the page opens at.
 	if (route()[CONVERSATION_PARAM] !== null) void askPane();
 	invokesWithOwnRoot(heldOwnRootActions);

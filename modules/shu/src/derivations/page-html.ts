@@ -7,7 +7,7 @@ import { INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
 import { POLICY_HEADER, REFERRER_POLICY, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
 import { SHU_CONCERNS } from "../domains/concern-targets.js";
 import { esc } from "@haibun/core/lib/domains/document-content.js";
-import { DOCUMENTS_ID, HYDRATION_ID, PAGE_KEY_DB } from "../domains/elements.js";
+import { CODE_UNLOADED_SAID, DOCUMENTS_ID, HYDRATION_ID, MAIN_ID, OPENING_ID, OPENING_SAID, PAGE_KEY_DB } from "../domains/elements.js";
 import type { TServedContent } from "../domains/served-content.js";
 import { READING_STYLE } from "./reading-style.js";
 import type { TServedHydration } from "../domains/hydration.js";
@@ -37,7 +37,7 @@ function spaDocument({ title, html }: TServedContent, scriptsHtml: string, heldT
 <body>
   <div data-concern="${SHU_CONCERNS["page-root"]}" style="height:100%;">
     <span data-concern="${SHU_CONCERNS.header}" style="position:absolute;width:1px;height:1px;overflow:hidden;">&nbsp;</span>
-    <main id="shu-main" data-concern="${SHU_CONCERNS.main}" style="height:100%;overflow:auto;">
+    <main id="${MAIN_ID}" data-concern="${SHU_CONCERNS.main}" style="height:100%;overflow:auto;">
 ${html}
     </main>
   </div>
@@ -51,10 +51,13 @@ export type TLoads = "opened" | "keyed";
 
 /** The script of a served page, which loads the page's bundle. `root` is the path from the page's address to the root the server's assets stand under. */
 // C-DECISION: the script adds an element that loads the bundle. A policy that allows the script by its hash allows the scripts it adds (`'strict-dynamic'`), and not a module that it imports.
+// C-DECISION: the script states that the page opens, since nothing of the page's code can until it has arrived, and since a browser that runs no script opens no page.
 // C-DECISION: a page at the address of a record states the record, so a browser without a key reads it there and requests nothing else of the instance, and links the app. A browser that keeps a key may
 // read more than the page states, and a cache holds one page for both.
 export function pageLoader(root: string, loads: TLoads): string {
-	const load = `document.head.append(Object.assign(document.createElement("script"), { type: "module", src: "${root}${PAGE_BUNDLE_JS_RELATIVE}" }))`;
+	const states = `const opens = Object.assign(document.createElement("div"), { id: "${OPENING_ID}", textContent: "${OPENING_SAID}" }); document.getElementById("${MAIN_ID}").prepend(opens)`;
+	const requests = `document.head.append(Object.assign(document.createElement("script"), { type: "module", src: "${root}${PAGE_BUNDLE_JS_RELATIVE}", onerror: () => { opens.textContent = "${CODE_UNLOADED_SAID}"; } }))`;
+	const load = `(() => { ${states}; ${requests}; })()`;
 	return loads === "opened" ? `${load};` : `globalThis.indexedDB?.databases().then((kept) => kept.some(({ name }) => name === "${PAGE_KEY_DB}") && ${load});`;
 }
 

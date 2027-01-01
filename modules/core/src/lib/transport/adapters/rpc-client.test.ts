@@ -21,6 +21,7 @@ import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { remoteSteps } from "../root.js";
 import { CALL_TIMEOUT_MS, fromThisProcess, getFromSite, HostCalls, postBuilt } from "./rpc-call.js";
 import * as z from "zod";
+import { definitionLink } from "../../steps/domains/step-discovery.js";
 import { HOST_CALL_TIMING, RpcCallFailed, RpcClient, rpcFailedAfterRefusal, streamHttpStatusRefusal, unsignedActionRefusal, type TCallTiming } from "./rpc-client.js";
 import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-types.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -476,6 +477,17 @@ describe("HostCalls", () => {
 		}
 		expect(sent).toHaveLength(1);
 		expect(itemAt(sent, 0)).toBeInstanceOf(AbortSignal);
+	});
+});
+
+describe("HostCalls.shownStep", () => {
+	it("reads the definitions of the steps that hold the step's name alone, and refuses a call of a step the host doesn't show", async () => {
+		const none = { steps: [], steppers: [], domains: {}, concerns: { persisted: {}, references: {}, targets: {} }, predicates: [], total: 0, saturated: false };
+		const { fetchImpl, calls } = makeFakeFetch([{ bodyText: JSON.stringify(none) }]);
+		const signs: TRequestSigner = () => Promise.resolve({});
+		const answer = await new HostCalls("http://host", newActualityId(), fetchImpl).shownStep("Stepper-one", ([step]) => step, {}, signs);
+		expect(answer).toMatchObject({ kind: "refused", error: expect.stringContaining("Stepper-one") });
+		expect(calls.map(({ init }) => JSON.parse(String(init?.body)))).toMatchObject([definitionLink("Stepper-one")]);
 	});
 });
 

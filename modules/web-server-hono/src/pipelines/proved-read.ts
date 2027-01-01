@@ -6,11 +6,10 @@
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { verifiedCallerAt, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import type { Context, TServed } from "../ports.js";
-import { delegateOf, grantedCapabilityForRequest, refuseInvocation } from "./capability-verifier.js";
-import { boundaryCaller } from "./dispatch-call.js";
+import { capabilityVerifier, refuseInvocation } from "./capability-verifier.js";
+import { callerOf } from "./dispatch-call.js";
 
 /** The read every reader holds. */
 const PUBLIC_READ = readAction(Access.unrestricted);
@@ -24,9 +23,8 @@ type TReaderCall = (c: Context, runtime: TRuntime, served: TServed) => Promise<T
 const callHolding =
 	(holds: (held: string[]) => string[]): TReaderCall =>
 	async (c, runtime, served) => {
-		const authority = await grantedCapabilityForRequest({ method: c.req.method, url: c.req.url, headers: c.req.header() }, runtime, served);
-		const caller = boundaryCaller({ delegateOf: (proved) => delegateOf(proved, served) }, authority);
-		if (isRefusal(caller)) return refuseInvocation(c, `${c.req.path}: ${caller.refused}`);
+		const caller = await callerOf(capabilityVerifier(runtime, served), { method: c.req.method, url: c.req.url, headers: c.req.header() }, c.req.path);
+		if ("refused" in caller) return refuseInvocation(c, caller.refused);
 		return { ...verifiedCallerAt({ ...caller, capabilityAction: holds(caller.capabilityAction), held: holds(caller.held) }), unrecorded: true };
 	};
 

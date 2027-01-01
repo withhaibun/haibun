@@ -9,6 +9,7 @@ import { verdictOf, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import type { TReturnedResult } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import {
 	ACTION_BEGIN,
+	authorityRefusal,
 	callFailed,
 	callRefused,
 	carriedRefusal,
@@ -33,7 +34,8 @@ import { confinedToRecords } from "@haibun/core/lib/domains/held-delegations.js"
 import { recordsFields } from "@haibun/core/lib/domains/readable.js";
 import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { z } from "zod";
-import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
+import type { TAuthorizedRequest, TCapabilityVerifier, TRequestAuthority } from "../ports.js";
+import { proofRefusal } from "./capability-verifier.js";
 
 /** Who a call is, as the context of its call states it, with the actions it presents and `delegate`, the key a remedy names as the one to
  *  delegate to. */
@@ -80,6 +82,21 @@ export function boundaryCaller(
 		...(confirming === undefined ? {} : { confirming }),
 		...(askedIn === undefined ? {} : { repliesTo: askedIn }),
 	} as TCaller;
+}
+
+/** Returns the caller who sent `request` for `requested`, a method or a path, from the proof the request presents, or the refusal of the request. This is the one way from a request to a caller: each
+ *  transport and each route that reads records for its caller runs what the caller returned here may do. */
+export async function callerOf(
+	verifier: Pick<TCapabilityVerifier, "authorityOf" | "delegateOf">,
+	request: TAuthorizedRequest | undefined,
+	requested: string,
+	pathAudience?: string,
+	envelope?: Parameters<typeof boundaryCaller>[3],
+): Promise<TCaller | { refused: TRpcRefusal }> {
+	const authority = await verifier.authorityOf(request);
+	if (authority.refused !== undefined) return { refused: proofRefusal(requested, { ...authority, refused: authority.refused }) };
+	const caller = boundaryCaller(verifier, authority, pathAudience, envelope);
+	return isRefusal(caller) ? { refused: authorityRefusal(`${requested}: ${caller.refused}`) } : caller;
 }
 
 /** A call as its transport states it: the method, its arguments, whether it requests a read, and the path of the step it acts under, or

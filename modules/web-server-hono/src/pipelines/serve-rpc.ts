@@ -7,7 +7,7 @@ import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { TRACE_RECORD, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
-import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import type { AStepper } from "@haibun/core/lib/astepper.js";
 import {
@@ -15,9 +15,7 @@ import {
 	ANSWERED_WITHOUT_PRODUCTS,
 	OF_FEATURE_ACTION,
 	parseRpcRequest,
-	authorityRefusal,
 	callFailed,
-	callRefused,
 	RPC_PROTOCOL,
 	type THandshake,
 	type TRpcRefusal,
@@ -35,7 +33,7 @@ import { inCall, REQUEST_CALL, verifiedCallerAt, runAtLevels, runInCall } from "
 import type { IWebServer, TCapabilityVerifier } from "../ports.js";
 import type { IStepTransport, ITransport } from "../domains/transport.js";
 import { notARead } from "../domains/web-server.js";
-import { boundaryCaller, NOT_RUN, returnedCall, thrownRefusal, type TCaller } from "./dispatch-call.js";
+import { callerOf, NOT_RUN, returnedCall, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import { servedOutcomes } from "../machines/served-outcomes.js";
 
 /** What serving `/rpc` reads: actuality's world and steppers, the server and its transport, and the verifier of each
@@ -62,13 +60,10 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		// the gate admitted. An action's path is allocated by its first admitted call, which states ACTION_BEGIN as the step it acts under.
 		if (method === ACTION_BEGIN) return handshakeOf(world, webserver.lastRequestAt, webserver.requestsInFlight);
 
-		const authority = await verifier.authorityOf(request);
-		// A proof the verifier refused for a cause it states as data is refused with that cause and its remedy.
-		if (authority.cause !== undefined) return callRefused(method, authority.cause.refused, authority.cause.remedy);
 		// The path and the envelope can each state an audience beside the capability's. The envelope states one for a confined caller on
 		// another instance, the types a component there reads, and `ask` for a model's turn there, which the call's posts are checked against.
-		const caller = boundaryCaller(verifier, authority, audience, msg);
-		if (isRefusal(caller)) return authorityRefusal(`${method}: ${caller.refused}`);
+		const caller = await callerOf(verifier, request, method, audience, msg);
+		if ("refused" in caller) return caller.refused;
 		/** The call of a caller whose proof passed the gate: its reply, its served method or its step, and the outcome or refusal it returns. */
 		const servedCall = async (): Promise<unknown> => {
 			const { capabilityAction: allowedAction, restsOn } = caller;

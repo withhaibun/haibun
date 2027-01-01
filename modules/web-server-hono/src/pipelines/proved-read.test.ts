@@ -8,8 +8,9 @@ import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.j
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { inCall, readingAt, runInCall, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
-import { REFUSED_INVOCATION } from "@haibun/core/lib/rpc-wire.js";
+import { callRefused, REFUSED_INVOCATION, requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
 import type { TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import { authorityFailedVerification } from "./capability-verifier.js";
 import { calledRead, provedRead } from "./proved-read.js";
@@ -81,5 +82,13 @@ describe("the call of a request's reader", () => {
 		if (!(refused instanceof Response)) throw new Error("the request wasn't refused");
 		expect(refused.status).toBe(REFUSED_INVOCATION);
 		expect(await refused.json()).toMatchObject({ error: `${new URL(AT).pathname}: ${authorityFailedVerification("the capability expired")}` });
+	});
+
+	it("is refused with the cause and the remedy of a proof whose verifier states them", async () => {
+		const stated = { refused: { cause: REFUSAL_CAUSE.lacksAction, action: PRIVATE }, remedy: requestRemedy(PRIVATE) } as const;
+		const refused = await readsOf(proof(PRIVATE), { ok: false, error: "the key doesn't hold the read", ...stated });
+		if (!(refused instanceof Response)) throw new Error("the request wasn't refused");
+		expect(refused.status).toBe(REFUSED_INVOCATION);
+		expect(await refused.json()).toEqual(callRefused(new URL(AT).pathname, stated.refused, stated.remedy));
 	});
 });

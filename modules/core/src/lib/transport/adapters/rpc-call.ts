@@ -28,7 +28,7 @@ import {
 	type TRpcAnswer,
 	type TRpcEnvelope,
 } from "../domains/rpc-wire.js";
-import { readStepDefinitions, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, type TStepDefinition } from "../../steps/domains/step-discovery.js";
+import { definitionLink, readStepDefinitions, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, type TStepDefinition } from "../../steps/domains/step-discovery.js";
 import { VERDICT } from "../../domains/protocol.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
 import type { TProveRequest } from "../ports.js";
@@ -191,15 +191,16 @@ export class HostCalls {
 		return this.sent(call, prove, stream === undefined ? AbortSignal.timeout(CALL_TIMEOUT_MS) : stream.signal);
 	}
 
-	/** Calls the step `pick` chooses among the steps the host shows, proved by `sign` for the action the step requires: the host's step
-	 *  definitions, then the call. Where the host shows no such step, the call is refused as the step `wanted`. */
+	/** Calls the step `pick` chooses among the steps the host shows, proved by `sign` for the action the step requires: the definitions of the host's steps that hold the text
+	 *  `wanted`, then the call. Where the host shows no such step, the call is refused as the step `wanted`. */
 	async shownStep(
 		wanted: string,
 		pick: (steps: readonly TStepDefinition[]) => TStepDefinition | undefined,
 		params: Record<string, unknown>,
 		sign: TRequestSigner,
 	): Promise<TRpcAnswer> {
-		const shown = await readRpcAnswer(SHOW_STEP_DEFINITIONS_METHOD, await this.post(SHOW_STEP_DEFINITIONS_METHOD, {}, (request) => sign(request, SHOW_STEPS_ACTION)));
+		const { method, params: matched } = definitionLink(wanted);
+		const shown = await readRpcAnswer(method, await this.post(method, matched, (request) => sign(request, SHOW_STEPS_ACTION)));
 		if (shown.kind === "refused") return shown;
 		const step = pick(readStepDefinitions(shown.body).steps);
 		if (step === undefined)

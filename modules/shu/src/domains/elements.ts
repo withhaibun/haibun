@@ -301,6 +301,15 @@ export const PERMISSIONS_SLOT = "permissions";
 /** The element that holds a page's hydration: its settings, and the actuality a record of the page carries. */
 export const HYDRATION_ID = "shu-hydration";
 
+/** The served document's main element, which holds the page. */
+export const MAIN_ID = "shu-main";
+/** The element in which a page states that it opens, which its loader writes as it requests the page's code, and in which that code then states what the page reads. */
+export const OPENING_ID = "shu-opening";
+/** What a page states while it opens. */
+export const OPENING_SAID = "Opening this page…";
+/** What a page states whose code the browser couldn't load. */
+export const CODE_UNLOADED_SAID = "This page's code didn't load, so the page can't open. Reload the page to request the code again.";
+
 /** The database in which a browser keeps the page's key, which it makes as the app first opens there. */
 export const PAGE_KEY_DB = "haibun-page-key";
 /** The element that holds a record or a source as plain HTML in the page its address serves, until the page shows it itself. */

@@ -5,7 +5,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { MiddlewareHandler } from "hono";
-import { authorityRefusal, REFUSED_INVOCATION, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { authorityRefusal, callRefused, REFUSED_INVOCATION, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { sentByAnotherSite } from "@haibun/core/lib/request-context.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import { actionsWithin, audienceFields, capabilityAllows, mayReadAt, readAction } from "@haibun/core/lib/domains/actions.js";
@@ -13,6 +13,7 @@ import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { getAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { OPENING_REQUEST, provesDelegation, type TAuthorityEvidence, type TRestsOn, type TVerdict } from "@haibun/core/lib/domains/authority-types.js";
+import type { TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { isStoreClosing } from "@haibun/core/lib/domains/store-closing.js";
 import { carriedSignature, SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
@@ -104,13 +105,27 @@ async function presentedVerdict(
 	}
 }
 
+/** A presented proof that failed: why, with the cause and the remedy where its verifier states them as data. */
+type TFailedProof = { refused: string; cause?: TCausedRefusal };
+
+/** Returns what a verdict that refuses a proof states of it. */
+const failedProof = (verdict: Extract<TVerdict, { ok: false }>): TFailedProof => ({
+	refused: authorityFailedVerification(verdict.error),
+	...("refused" in verdict ? { cause: { refused: verdict.refused, remedy: verdict.remedy } } : {}),
+});
+
+/** The refusal of a request for `requested`, a method or a path, whose proof failed: the cause and the remedy that its verifier states, or else why it failed, with the remedy that reads again what
+ *  the key holds. Every transport and route refuses a failed proof with it. */
+export const proofRefusal = (requested: string, { refused, cause }: TFailedProof): TRpcRefusal =>
+	cause === undefined ? authorityRefusal(`${requested}: ${refused}`) : callRefused(requested, cause.refused, cause.remedy);
+
 /** The response that refuses a request whose body is past what an unproved caller may send, where the proof its headers present doesn't
  *  verify, or undefined where it does. The body isn't read, and the request is verified whole as its route reads it. */
 export async function largeBodyRefusal(c: Context, runtime: TRuntime, { originalUrlSecret }: TServed): Promise<Response | undefined> {
 	const request = { method: c.req.method, url: c.req.url, headers: c.req.header() };
 	const presented = await presentedVerdict(request, runtime, originalUrlSecret, (opening) => ({ kind: OPENING_REQUEST, ...opening }));
-	const refused = "refused" in presented ? presented.refused : presented.verdict.ok ? undefined : authorityFailedVerification(presented.verdict.error);
-	return refused === undefined ? undefined : refuseInvocation(c, `${c.req.path}: ${refused}`);
+	const failed = "refused" in presented ? presented : presented.verdict.ok ? undefined : failedProof(presented.verdict);
+	return failed === undefined ? undefined : refuseInvocation(c, proofRefusal(c.req.path, failed));
 }
 
 export async function grantedCapabilityForRequest(request: TAuthorizedRequest | undefined, runtime: TRuntime, served: TServed): Promise<TRequestAuthority> {
@@ -129,10 +144,7 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 	const presented = await presentedVerdict({ ...request, headers }, runtime, originalUrlSecret, (opening) => ({ kind: "request", ...opening, body }));
 	if ("refused" in presented) return { allowedAction: [], held: [], refused: presented.refused };
 	const { verdict, method, url } = presented;
-	if (!verdict.ok) {
-		const cause = "refused" in verdict ? { cause: { refused: verdict.refused, remedy: verdict.remedy } } : {};
-		return { allowedAction: [], held: [], refused: authorityFailedVerification(verdict.error), ...cause };
-	}
+	if (!verdict.ok) return { allowedAction: [], held: [], ...failedProof(verdict) };
 	if (!verdict.invoked) return { allowedAction: [], held: [], refused: "the request's proof verified, but it doesn't name the action it invokes" };
 	// X-DECISION: the request an attestation stores as its proof keeps only the headers its signature covers, so a proxy's Authorization,
 	// a cookie or another credential that admitted the request isn't written to a record a reader of the change request reads.
@@ -164,9 +176,8 @@ export function delegateOf({ held, principal }: Pick<TRequestAuthority, "held" |
 	return provesDelegation(held, served.allowedWithoutDelegation) ? principal : undefined;
 }
 
-/** The response to a request whose presented authority failed verification, naming why, with the remedy that reads again
- *  what the key holds. */
-export const refuseInvocation = (c: Context, error: string): Response => c.json(authorityRefusal(error), REFUSED_INVOCATION);
+/** The response to a request whose caller is refused before its route or its call runs. */
+export const refuseInvocation = (c: Context, refused: TRpcRefusal): Response => c.json(refused, REFUSED_INVOCATION);
 
 /** The refusal of a request at `path` whose authority doesn't allow the route's action. */
 type TLacking = (path: string, authority: TRequestAuthority) => TRpcRefusal;
@@ -181,7 +192,7 @@ const lackingAction =
  *  authority doesn't allow the action, each naming why: a failed proof as itself, and a lacked action as `lacking` states it. */
 async function authorityElse(c: Context, action: string, runtime: TRuntime, served: TServed, lacking: TLacking): Promise<TRequestAuthority | Response> {
 	const authority = await grantedCapabilityForRequest({ method: c.req.method, url: c.req.url, headers: c.req.header() }, runtime, served);
-	if (authority.refused) return refuseInvocation(c, `${c.req.path}: ${authority.refused}`);
+	if (authority.refused !== undefined) return refuseInvocation(c, proofRefusal(c.req.path, { ...authority, refused: authority.refused }));
 	if (!capabilityAllows(authority.allowedAction, action)) return c.json(lacking(c.req.path, authority), REFUSED_INVOCATION);
 	return authority;
 }
