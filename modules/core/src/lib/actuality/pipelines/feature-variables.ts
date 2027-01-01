@@ -11,6 +11,7 @@ import {
 	DOMAIN_JSON,
 	DOMAIN_NUMBER,
 	DOMAIN_STRING,
+	DOMAIN_VARIABLE_NAME,
 	DOMAIN_UNION,
 	DOMAIN_VERIFICATION_TIME,
 	domainKeyOfLabel,
@@ -31,7 +32,7 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { OBSCURED_VALUE, isSecretName, soughtTexts, textsOfSecret } from "../../steps/domains/secrets.js";
 import { isWithinQuotes, textOfQuotedTerm } from "../../steps/domains/quoted-term.js";
 import type { TSecrets } from "../../steps/ports.js";
-import { bracedName, templateParts, unfilledText } from "../../steps/domains/names.js";
+import { bracedName, namesInBraces, templateParts, unfilledText } from "../../steps/domains/names.js";
 import { isJsonTemplate } from "../../steps/domains/binding.js";
 import { WRITES_VALUE, type TValueWriter } from "../../steps/domains/value-text.js";
 import { namesReadIn } from "../../steps/derivations/block-names.js";
@@ -161,6 +162,10 @@ export const fieldMissingSaid = (where: string, missing: string, has: readonly s
 
 /** The refusal of a template whose placeholder `name` names no variable that is set. */
 export const placeholderUnsetSaid = (name: string): string => `the template's placeholder {${name}} names no variable that is set`;
+
+/** The refusal of `name`, which a line reads and whose filled text is the name of an environment variable. */
+export const filledEnvironmentRefusal = (name: string): string =>
+	`${name} is filled to the name of an environment variable, which a line names itself and no value does. Write the variable's whole name in the line`;
 
 export class FeatureVariables {
 	private store: QuadStore;
@@ -428,6 +433,14 @@ export class FeatureVariables {
 		return { value, secret };
 	}
 
+	/** The name of what a line reads, with each `{name}` in it filled. Throws where the filled name is an environment variable's, which the line alone names: a stored variable is a record, read at its
+	 *  caller's level, and an environment variable belongs to the deployment, so no value chooses which one a line reads. */
+	private async filledReadName(name: string, featureStep?: TFeatureStep): Promise<string> {
+		const filled = await this.filledName(name, featureStep);
+		if (namesInBraces(name).length > 0 && this.world.options.envVariables?.[filled] !== undefined) throw new Error(filledEnvironmentRefusal(name));
+		return filled;
+	}
+
 	/** A variable's name as a line writes it, with each `{name}` in it filled. */
 	private async filledName(name: string, featureStep?: TFeatureStep): Promise<string> {
 		return (await this.interpolate(name, featureStep, WRITES_VALUE.name)).value;
@@ -452,7 +465,9 @@ export class FeatureVariables {
 		const takesTerm = declared?.written === true && !(declared.readsVariable === true && input.origin === Origin.var);
 		if (takesTerm) {
 			const unfilled = input.origin === Origin.quoted ? unfilledText(input.term) : input.term;
-			resolved.value = declared.filled ? await this.filledName(input.term, featureStep) : unfilled;
+			resolved.value = declared.filled
+				? await (input.domain === DOMAIN_VARIABLE_NAME ? this.filledReadName(input.term, featureStep) : this.filledName(input.term, featureStep))
+				: unfilled;
 			resolved.domain = input.domain;
 		} else if (termOrigin === Origin.env) {
 			resolved.value = this.environmentVariable(lookupTerm);
@@ -460,10 +475,10 @@ export class FeatureVariables {
 			resolved.origin = Origin.env;
 			resolved.secret = this.isSecret(lookupTerm);
 		} else if (termOrigin === Origin.var) {
-			const name = await this.filledName(input.term, featureStep);
+			const name = await this.filledReadName(input.term, featureStep);
 			Object.assign(resolved, argument(name) ?? (await this.lookupVariable(name, featureStep)));
 		} else if (termOrigin === Origin.defined) {
-			const filled = await this.filledName(lookupTerm, featureStep);
+			const filled = await this.filledReadName(lookupTerm, featureStep);
 			// The words are read before a variable's name, so no variable a line binds takes the place of the time of verification.
 			const verified = verificationTimeOf(filled, this.world);
 			const argued = argument(filled);
