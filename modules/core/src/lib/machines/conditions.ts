@@ -41,6 +41,11 @@ export class Conditions {
 		return held;
 	}
 
+	/** What the condition `key` holds, or undefined where it doesn't hold. */
+	held(key: string): THeldCondition | undefined {
+		return this.#held.get(key);
+	}
+
 	/** How many conditions hold. */
 	get size(): number {
 		return this.#held.size;

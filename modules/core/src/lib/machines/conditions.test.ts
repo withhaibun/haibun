@@ -7,6 +7,7 @@ describe("conditions that repeat", () => {
 		expect(conditions.occurs("poll/Review", "Command failed", 1)).toBe(true);
 		expect(conditions.occurs("poll/Review", "Command failed", 2)).toBe(false);
 		expect(conditions.occurs("poll/Review", "Connection reset", 3)).toBe(false);
+		expect(conditions.held("poll/Review")?.latest, "a read of a condition doesn't end it").toBe("Connection reset");
 		expect(conditions.ends("poll/Review")).toEqual({ first: "Command failed", latest: "Connection reset", since: 1, occurrences: 3 });
 		expect(conditions.ends("poll/Review"), "an ended condition doesn't end twice").toBeUndefined();
 		expect(conditions.occurs("poll/Review", "Command failed", 4), "a later occurrence starts it again").toBe(true);

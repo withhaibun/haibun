@@ -222,6 +222,18 @@ describe("the entries of the unification", () => {
 		expect(entries.map(({ why }) => why)).toEqual([`${inReadSaid(inRead)}; ${NOTHING_JUDGES}`, `${inReadSaid(inRead)}; ${NOT_ASSERTED}`]);
 	});
 
+	it("states of a requirement the cause of a waypoint that isn't proved, and stands it in the group of its type where there are several types", () => {
+		const unmet = waypoint("backup", { verdict: VERDICT.refuted, cause: "the last backup is too old" });
+		const test = { ...waypointTestCase("backup"), name: "backup", kind: TEST_CASE_KIND.waypoint, verdict: VERDICT.refuted, stale: false };
+		const required = { ...requirement("backup", { verdict: VERDICT.refuted, tests: [waypointTestCase("backup")] }), persistedAs: "DeploymentRequirement" };
+		const requirementsOf = (...requirements: TCriteriaVerdicts["requirements"]) =>
+			entriesIn({ waypoints: [unmet] }, { requirements, tests: [test] }).filter(({ section }) => section === CRITERION_CLASS.requirement);
+		const [alone] = requirementsOf(required);
+		expect(alone?.why).toBe(`judged by 1 test: 1 ${VERDICT.refuted}; the last backup is too old`);
+		expect(alone?.group).toBeUndefined();
+		expect(requirementsOf(required, requirement("build")).map(({ group }) => group?.name)).toEqual(expect.arrayContaining(["DeploymentRequirement", address("build").persistedAs]));
+	});
+
 	it("stands a requirement only a cycle of parts reaches in no group, so each is listed", () => {
 		const looped = (id: string, other: string) => requirement(id, { parts: [address(other)], wholes: [address(other)] });
 		const [a, b] = entriesIn({}, { requirements: [looped("a", "b"), looped("b", "a")], tests: [] });

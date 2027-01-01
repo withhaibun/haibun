@@ -68,7 +68,7 @@ export function criteriaOf({ waypoints, watched, features, calls }: TCriteriaSou
 		};
 	};
 	const listed: TCriterion[] = [
-		...read.requirements.map(({ persistedAs, id, name, tests, targets, parts, wholes, verdict, stale, inRead, taskStates }): TCriterion => {
+		...read.requirements.map(({ persistedAs, id, name, tests, targets, parts, wholes, verdict, stale, inRead, taskStates, outdated }): TCriterion => {
 			const record = { persistedAs, id };
 			const linked = targets.map((target) => {
 				const source = links.target(target);
@@ -87,6 +87,7 @@ export function criteriaOf({ waypoints, watched, features, calls }: TCriteriaSou
 				wholes: wholes.map(recordCriterionAddress),
 				...(taskStates === undefined ? {} : { taskStates: [...taskStates] }),
 				...(inRead === undefined ? {} : { inRead }),
+				...(outdated === undefined ? {} : { outdated }),
 			};
 		}),
 		...waypoints.map(({ outcome, verdict }) => testCase(waypointTestCase(outcome).id, TEST_CASE_KIND.waypoint, outcome, verdict)),

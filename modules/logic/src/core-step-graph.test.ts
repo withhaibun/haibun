@@ -12,6 +12,7 @@ import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import ConsoleMonitorStepper from "@haibun/core/steps/console-monitor-stepper.js";
 import DebuggerStepper from "@haibun/core/steps/debugger-stepper.js";
+import DeploymentStepper from "@haibun/core/steps/deployment-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import Narrator from "@haibun/core/steps/narrator-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
@@ -28,6 +29,7 @@ describe("the typed step graph of core's steppers", () => {
 				BlipsStepper,
 				ConsoleMonitorStepper,
 				DebuggerStepper,
+				DeploymentStepper,
 				Haibun,
 				Narrator,
 				ResourcesStepper,

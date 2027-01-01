@@ -139,6 +139,8 @@ export interface IUrakataRegistry {
 	register(spec: IUrakataTicker): TUrakata;
 	list(): readonly TUrakata[];
 	get(id: string): TUrakata;
+	/** Each urakata that doesn't tick as it was started to, with why: its latest tick failed, or it stopped for a reason that no step gave. */
+	failures(): readonly string[];
 	stop(id: string): Promise<void>;
 	forget(id: string): Promise<void>;
 	stopAll(): Promise<void>;

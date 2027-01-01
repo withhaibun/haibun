@@ -163,9 +163,10 @@ describeRepositoryRules({
 	},
 	privateModules: {
 		// Every verdict is written through this module, so each importer states what it found itself: how a feature or a waypoint of a run ended, or how the source of a feature is recorded to have
-		// ended, the claims an assumed step's contract proved, a standing query's evaluation, a recall by the call's principal, and axe's results for a page.
+		// ended, the claims an assumed step's contract proved, a standing query's evaluation, the verdict of a waypoint the deployment requires, a recall by the call's principal, and axe's results for a page.
 		"modules/core/src/lib/records/pipelines/earl-assertions.ts": [
 			"modules/cli/src/pipelines/run-records.ts",
+			"modules/core/src/lib/actuality/pipelines/deployment-requirements.ts",
 			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",
 			"modules/core/src/lib/records/pipelines/staleness.ts",
 			"modules/core/src/steps/resources-stepper.ts",
@@ -177,6 +178,7 @@ describeRepositoryRules({
 			"modules/core/src/lib/actuality/pipelines/recorded-request.ts",
 			"modules/cli/src/pipelines/run-records.ts",
 			"modules/core/src/lib/actuality/pipelines/background-lines.ts",
+			"modules/core/src/lib/actuality/pipelines/deployment-requirements.ts",
 			"modules/core/src/lib/actuality/pipelines/executor.ts",
 			"modules/core/src/lib/actuality/pipelines/feature-variables.ts",
 			"modules/core/src/lib/actuality/pipelines/move-actuality.ts",
@@ -303,7 +305,10 @@ describeRepositoryRules({
 			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts": "writes a step's record and asserts its products",
 		},
 		runUnrecorded: { "modules/shu/src/pipelines/monitor-report.ts": "reads for a saved report, whose reads aren't steps of the feature it reports" },
-		runAsPart: { "modules/core/src/steps/urakata-stepper.ts": "runs a tick of a repeated statement as part of its ticker's work, which has one record" },
+		runAsPart: {
+			"modules/core/src/steps/deployment-stepper.ts": "proves a requirement as part of its ticker's work, which has one record",
+			"modules/core/src/steps/urakata-stepper.ts": "runs a tick of a repeated statement as part of its ticker's work, which has one record",
+		},
 		runReadingHostFields: {},
 		runReadingEveryTypeAt: {
 			"modules/core/src/lib/records/pipelines/corrections.ts": "reads the corrections of a claim a store is asked to write, whatever types the writer reads",
@@ -339,6 +344,8 @@ describeRepositoryRules({
 		runAsInstance: {
 			"modules/cli/src/instance-stepper.ts": "writes the records of a run that the supervisor started, from its events",
 			"modules/cli/src/pipelines/run-records.ts": "writes the records of a direct run, from its own events",
+			"modules/core/src/lib/actuality/pipelines/deployment-requirements.ts":
+				"writes the verdict of a waypoint the deployment requires with the instance's declared assertor, whichever step applied it",
 			"modules/core/src/lib/records/pipelines/staleness.ts": "writes a waypoint's assertion with the instance's declared assertor",
 		},
 		verifiedCallerAt: {

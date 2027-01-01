@@ -86,8 +86,8 @@ export type TTestCaseKind = (typeof TEST_CASE_KIND)[keyof typeof TEST_CASE_KIND]
 // read as that principal's, and states no verdict of the test case.
 /** The kinds of test case that this instance alone tests. */
 export const INSTANCE_TESTED_KINDS: ReadonlySet<unknown> = new Set([TEST_CASE_KIND.waypoint, TEST_CASE_KIND.watchedStatement, TEST_CASE_KIND.feature]);
-/** The assertors this instance names as itself: actuality, its reasoner and its staleness engine. */
-export const INSTANCE_ASSERTORS: ReadonlySet<string> = new Set([HAIBUN_URN.actuality, HAIBUN_URN.reasoner, HAIBUN_URN.stalenessEngine]);
+/** The assertors this instance names as itself: actuality, its reasoner, its staleness engine, and what proves the requirements of its deployment. */
+export const INSTANCE_ASSERTORS: ReadonlySet<string> = new Set([HAIBUN_URN.actuality, HAIBUN_URN.reasoner, HAIBUN_URN.stalenessEngine, HAIBUN_URN.deployment]);
 
 /** What the test cases of each kind are, in EARL's terms, as a view's section of them states it in one line. */
 export const TEST_CASE_KIND_HOLDS: Record<TTestCaseKind, string> = {
@@ -524,13 +524,16 @@ export const verdictAssertions = (
 	results: [{ test: { ...test, accessLevel: testCaseLevel }, result: { outcome: OUTCOME_OF_VERDICT[verdict], info }, used }],
 });
 
+/** What the test case of the waypoint `outcome` states of itself. */
+export const waypointTest = (outcome: string): TNamedTest => ({ id: waypointTestCase(outcome).id, name: outcome, kind: TEST_CASE_KIND.waypoint });
+
 /** Returns the assertion `assertor` states of `subject`: the verdict of a waypoint's proof, against the waypoint's test case. A
  *  supervisor's assertion of a run states a waypoint's verdict through it. */
 export const waypointAssertions = (
 	assertor: TEarlAssertions["assertor"],
 	subject: TEarlAssertions["subject"],
 	{ outcome, ...asserted }: TVerdictAsserted & { outcome: string },
-): TEarlAssertions => verdictAssertions(assertor, subject, { id: waypointTestCase(outcome).id, name: outcome, kind: TEST_CASE_KIND.waypoint }, asserted);
+): TEarlAssertions => verdictAssertions(assertor, subject, waypointTest(outcome), asserted);
 
 /** Whether a principal attested a record: a principal that attested it doesn't attest it again. */
 export const ATTESTATION_STATE = { attested: "attested", unattested: "unattested" } as const;

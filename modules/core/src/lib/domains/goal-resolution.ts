@@ -202,6 +202,8 @@ export const CriterionSchema = z
 		generatedBy: z.string().min(1).optional(),
 		statedBy: StatingCallSchema.optional(),
 		invalidation: InvalidationSchema.optional(),
+		/** When the evidence of a requirement that states how long it is valid stopped being valid, where it has. */
+		outdated: z.iso.datetime().optional(),
 	})
 	.strict();
 export type TCriterion = z.infer<typeof CriterionSchema>;

@@ -11,6 +11,7 @@ import { SAVED_DECLARATION_LABEL } from "../domains/saved-declaration.js";
 import { sourcePathOf } from "../domains/source-link.js";
 import { calledOf, stepRecordOf } from "../actuality/domains/seq-path.js";
 import { bodyDigestOf } from "../records/derivations/bodies.js";
+import { DEPLOYMENT_REQUIREMENT_LABEL } from "../records/domains/deployment-requirement.js";
 import { featureTestId } from "../records/domains/suite.js";
 import { updateWriting } from "./draft-changes.js";
 import type { TStatedFields } from "./every-type.js";
@@ -40,6 +41,7 @@ const WAYPOINT = waypointTestCase("Every type is written").id;
 
 export const HAIBUN_STATED: TStatedFields = {
 	BackgroundLines: { config: CONFIG },
+	[DEPLOYMENT_REQUIREMENT_LABEL]: { validFor: "P1D" },
 	FeatureWaypoints: { sourcePath: EVERY_TYPE_SOURCE, uses: [WAYPOINT], defines: [WAYPOINT], establishes: [WAYPOINT] },
 	Instance: { site: EVERY_TYPE_WRITER, directory: "/repository" },
 	Plan: { owner: EVERY_TYPE_WRITER },

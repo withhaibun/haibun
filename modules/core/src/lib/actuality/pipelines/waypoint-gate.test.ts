@@ -32,6 +32,10 @@ describe("the rules a feature's gate reads", () => {
 		const stated = rule("Outside");
 		expect(gatedRules([applying(stated), applying(stated)])).toEqual([stated]);
 	});
+	it("doesn't read a rule that a line judges, since the line states the waypoint's verdict whatever it is", () => {
+		const line = applying(rule("Outside"));
+		expect(gatedRules([{ ...line, action: { step: { ...line.action.step, judges: true } } } as unknown as TFeatureStep])).toEqual([]);
+	});
 	it("doesn't read a rule whose outcome takes an argument", () => {
 		expect(gatedRules([applying(rule("{item} is ready", { pattern: "{item} is ready" }))])).toEqual([]);
 	});

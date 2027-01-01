@@ -50,6 +50,7 @@ import { holdsTaskStates, taskStates, testStates, toldStates, verdictOfEach } fr
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 import { ACTION_STATUS } from "../../domains/action-status.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
+import { recordTimeMs, timeAfter } from "../../actuality/domains/record-time.js";
 import { calledMethod, SEQ_PATH_FIELD, SeqPathSchema } from "../../actuality/domains/seq-path.js";
 import type { TStatingCall } from "../../domains/goal-resolution.js";
 
@@ -58,6 +59,8 @@ export type TTaskStatesPorts = TStaleRecordsPorts & {
 	/** The files a record names by path, where the instance holds its declared sources: a record that isn't a test case names a file by
 	 *  its path from the working directory, and a test states the source of its file. */
 	readonly files: TDeclaredFiles | undefined;
+	/** The time on actuality's clock, in ms since the epoch, which the age of an assertion is read against. */
+	readonly now: () => number;
 };
 
 /** The source of a file, as a test states it: `path` returns the source path of the file at a path from the working directory, or undefined
@@ -259,10 +262,24 @@ export async function readCriteria(ports: TTaskStatesPorts, types: readonly stri
 		};
 	});
 	const nameOf = new Map(getPersistedDomains(ports.domains).map(({ topology }) => [topology.persistedAs, topology.displayLabel]));
-	const requirements = reads.map(({ address, vertex }): TRequirementRecord => {
+	const validForOf = fieldsUnder(ports.domains, LinkRelations.VALID_FOR.rel);
+	const targetsOf = Map.groupBy(conformsTo, ({ subject }) => addressKey(subject));
+	/** When the evidence of the requirement `read` stopped being valid, where it has: the earliest end of the validity of its tests' latest assertions. */
+	const outdatedOf = ({ address, vertex }: TRead): string | undefined => {
+		const field = validForOf.get(address.persistedAs);
+		const validFor = field === undefined ? undefined : vertex[field];
+		if (typeof validFor !== "string") return undefined;
+		const asserted = (targetsOf.get(addressKey(address)) ?? []).flatMap(({ object }) => tested.testsOf.get(addressKey(object)) ?? []).flatMap((id) => tested.latest.get(id) ?? []);
+		const ends = asserted.flatMap(({ at }) => timeAfter(recordTimeMs(at), validFor) ?? []);
+		const earliest = Math.min(...ends);
+		return earliest < ports.now() ? new Date(earliest).toISOString() : undefined;
+	};
+	const requirements = reads.map((read): TRequirementRecord => {
+		const { address, vertex } = read;
 		const field = nameOf.get(address.persistedAs);
 		const named = field === undefined ? undefined : vertex[field];
-		return { ...address, name: typeof named === "string" ? named : address.id };
+		const outdated = outdatedOf(read);
+		return { ...address, name: typeof named === "string" ? named : address.id, ...(outdated === undefined ? {} : { outdated }) };
 	});
 	return { requirements, conformsTo, partOf, definedBy, tests, partial: !callReadsEveryRecord() };
 }

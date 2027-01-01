@@ -6,7 +6,7 @@
 # that no test case is part of, so requirements that are part of each other and reach no test case are gaps. A requirement is told
 # true where it has a part and no gap is part of it, and told false where a test case told false is part of it, so each part must be
 # told true and one told false is enough. It is stale where an invalidation flags the latest assertion of a test case that is part of
-# it. The facts are complete, so a rule reads an absence among them through scoped negation.
+# it, or where the evidence of it, or of a requirement that is part of it, is older than it states its evidence to be valid for. The facts are complete, so a rule reads an absence among them through scoped negation.
 @prefix h: <urn:haibun:> .
 @prefix log: <http://www.w3.org/2000/10/swap/log#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
@@ -30,4 +30,4 @@
 
 { ?r h:criterion true . ?scope log:notIncludes { ?r h:reachesGap true } } => { ?r h:hasTrue true } .
 { ?c a earl:TestCase ; h:hasFalse true ; h:partOf ?r . ?r a earl:TestRequirement } => { ?r h:hasFalse true } .
-{ ?c a earl:TestCase ; h:stale true ; h:partOf ?r . ?r a earl:TestRequirement } => { ?r h:stale true } .
+{ ?p h:stale true ; h:partOf ?r . ?r a earl:TestRequirement } => { ?r h:stale true } .

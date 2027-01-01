@@ -38,6 +38,10 @@ const DOMAIN_URAKATA_LIST = "urakata-list";
 const URAKATA_ID_ATTRIBUTE = "haibun.urakata.id";
 const UrakataListSchema = z.object({ urakata: z.array(UrakataSchema), ...CountedFields });
 
+/** The refusal of a feature whose urakata don't all tick, naming each that doesn't. */
+export const urakataFailingRefusal = (failures: readonly string[]): string =>
+	`these urakata don't tick: ${failures.join("; ")}. Correct what each one states, and its next tick clears it; start a stopped one again.`;
+
 class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 	description = "Steps that run outside the feature flow: tickers, with introspection and clean shutdown";
 
@@ -63,6 +67,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 				stopUrakata: "stop urakata",
 				forgetUrakata: "forget urakata",
 				urakataIsRunning: "urakata is running",
+				everyUrakataTicks: "every urakata ticks",
 			},
 			domains: [
 				urakataIdDomainDefinition,
@@ -179,6 +184,19 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 			action: ({ id }) => {
 				const u = this.urakata().get(id);
 				return u.stoppedAt === undefined ? actionOK() : actionRefuted(`urakata "${id}" was stopped at ${u.stoppedAt}, not running`);
+			},
+		},
+
+		everyUrakataTicks: {
+			gwta: "every urakata ticks",
+			description:
+				"Checks that the latest tick of each urakata of the feature succeeded, and that none stopped for a reason of its own, such as a permission that ended. An urakata that a step stopped isn't counted. When one fails, the message gives its id and its error.",
+			refutedByRead: true,
+			readsAt: Access.confidential,
+			contract: {},
+			action: () => {
+				const failures = this.urakata().failures();
+				return failures.length === 0 ? actionOK() : actionRefuted(urakataFailingRefusal(failures));
 			},
 		},
 	});

@@ -136,7 +136,11 @@ export const incompleteSaid = (incomplete: readonly TIncompleteTask[]): string =
 	`it requires ${incomplete.map(({ prerequisite, actionStatus }) => `${curieOf({ label: prerequisite.persistedAs, id: prerequisite.id })}, ${actionStatus === undefined ? "which the store doesn't hold as a task" : `whose actionStatus is ${actionStatus}`}`).join(", and ")}`;
 
 /** A requirement as the criteria read states it: its address and its name. */
-export type TRequirementRecord = TIndividualAddress & { readonly name: string };
+export type TRequirementRecord = TIndividualAddress & {
+	readonly name: string;
+	/** When its evidence stopped being valid (`schema:validFor`), where it has: the requirement is stale from then until its test is asserted again. */
+	readonly outdated?: string;
+};
 
 /** An edge between two records the criteria read states: its subject and its object. */
 export type TCriteriaEdge = { readonly subject: TIndividualAddress; readonly object: TIndividualAddress };

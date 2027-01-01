@@ -532,7 +532,7 @@ describe("a suite's records read by the unification", () => {
 				);
 			}),
 		);
-		const read = await readSuiteRuns({ ...staleRecordsPorts(store, world.domains), files: undefined });
+		const read = await readSuiteRuns({ ...staleRecordsPorts(store, world.domains), files: undefined, now: () => world.clock.now() });
 		expect(read).toMatchObject({ refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records }, remedy: expect.anything() });
 		layer.close();
 	}, 120_000);

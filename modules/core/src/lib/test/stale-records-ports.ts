@@ -12,4 +12,5 @@ export const directStaleRecordsPorts = (store: TTaskStatesPorts["store"], domain
 	domains,
 	asInstance: (read) => read(),
 	files: undefined,
+	now: () => Date.now(),
 });

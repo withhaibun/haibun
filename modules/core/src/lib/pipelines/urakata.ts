@@ -299,6 +299,14 @@ export class UrakataRegistry implements IUrakataRegistry {
 		return [...this.entries.values()].map((e) => ({ ...e.urakata }));
 	}
 
+	failures(): readonly string[] {
+		return this.list().flatMap(({ id, stopReason }) => {
+			const failing = this.failing.held(id);
+			if (failing !== undefined) return [`"${id}" failed ${failing.occurrences} times since ${new Date(failing.since).toISOString()}, the latest with: ${failing.latest}`];
+			return stopReason === undefined ? [] : [`"${id}" stopped: ${stopReason}`];
+		});
+	}
+
 	get(id: string): TUrakata {
 		const e = this.entries.get(id);
 		if (!e) throw new Error(urakataNotRegisteredRefusal(id));

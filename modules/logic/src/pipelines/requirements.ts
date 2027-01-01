@@ -52,6 +52,10 @@ export const notRequirementSaid = (requirement: string, types: readonly string[]
 export const notCriterionSaid = (requirement: string): string =>
 	`${requirement} conforms to no test, directly or through a requirement that is part of it, so no verdict is derived for it. State the test it conforms to with conformsTo.`;
 
+/** Why a requirement is stale: its evidence stopped being valid at `outdated`, or what shows it, or a part of it, isn't current. */
+const staleSaid = (outdated: string | undefined): string =>
+	outdated === undefined ? "the assertion of a test beneath it isn't current" : `its latest evidence was valid until ${outdated}, and nothing has shown it since`;
+
 /** The test requirements of a store, as `reasoner` derives them, with the derivations `held` for it. */
 export class TestRequirements {
 	constructor(
@@ -186,7 +190,7 @@ export class TestRequirements {
 		const causes = [
 			...(verdict === VERDICT.proved || named.length === 0 ? [] : [`${named.join(", ")}, part of ${key}, ${named.length === 1 ? "isn't" : "aren't"} told true`]),
 			...(inRead === undefined ? [] : [PARTIAL_READ_SAID]),
-			...(stale ? ["an invalidation flags the assertion of a test beneath it"] : []),
+			...(stale ? [staleSaid(read.requirements.find((one) => keyOf(one) === key)?.outdated)] : []),
 		];
 		return DerivationSchema.parse({
 			text: frames.map(({ manchester }) => manchester).join(BETWEEN_FRAMES),

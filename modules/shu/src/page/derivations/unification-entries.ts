@@ -137,6 +137,8 @@ export type TEntrySources = {
 
 /** What an entry states where an invalidation flags its latest assertion or a part's. */
 export const STALE_SAID = "an invalidation flags its latest assertion";
+/** What an entry states where the evidence of a requirement is older than the requirement states it to be valid for. */
+export const outdatedSaid = (outdated: string): string => `its latest evidence was valid until ${outdated}`;
 /** What a feature states of its cause where its run recorded none. */
 export const NO_CAUSE_RECORDED = "its run recorded no cause";
 /** Why a watched statement is unknown before its first evaluation, and why it is proved after one. */
@@ -262,7 +264,8 @@ const testCaseOwn = ({ generatedBy, inRead }: TCriterion): TOwn => ({
 	relations: [],
 });
 
-function requirementOwn(criterion: TCriterion, record: TIndividualAddress, { criteria }: TRunSources, whole: TCriterion | undefined): TOwn {
+/** The entry of the requirement `criterion`, in the group of the requirement `whole` it is placed beneath, else in that of its type where the unification lists requirements of several types. */
+function requirementOwn(criterion: TCriterion, record: TIndividualAddress, { criteria, waypoints }: TRunSources, whole: TCriterion | undefined, severalTypes: boolean): TOwn {
 	const { tests, targets, parts, wholes, taskStates, inRead } = criterion;
 	const at = (address: string): TCriterion => {
 		const related = criteria.get(address);
@@ -272,9 +275,14 @@ function requirementOwn(criterion: TCriterion, record: TIndividualAddress, { cri
 	const linked = (addresses: readonly string[]): TRelated[] => addresses.map((address) => ({ entry: address, name: at(address).name }));
 	const judges = [...(tests.length === 0 ? [] : [counted(tests.length, "test")]), ...(parts.length === 0 ? [] : [counted(parts.length, "part")])];
 	const judged = judges.length === 0 ? NOTHING_JUDGES : `judged by ${judges.join(" and ")}: ${stateTally([...tests, ...parts].map((address) => criterionState(at(address))))}`;
+	// What an unproved waypoint states of its cause names what resolves it, so the requirement states it too.
+	const causes = tests.flatMap((address) => {
+		const waypoint = waypoints.get(address);
+		return waypoint === undefined || waypoint.verdict === VERDICT.proved ? [] : [waypoint.cause];
+	});
 	const task = taskStateMark(taskStates ?? []);
 	return {
-		why: [...(task === undefined ? [] : [task.words]), ...withinRead(inRead), judged].join("; "),
+		why: [...(task === undefined ? [] : [task.words]), ...withinRead(inRead), judged, ...causes].join("; "),
 		derivation: requirementDerivation(record),
 		states: relating({
 			relation: ENTRY_RELATION.targets,
@@ -287,7 +295,7 @@ function requirementOwn(criterion: TCriterion, record: TIndividualAddress, { cri
 			{ relation: ENTRY_RELATION.wholes, term: LinkRelations.PART_OF.uri, to: linked(wholes) },
 			{ relation: ENTRY_RELATION.parts, term: SCHEMA_HAS_PART, to: linked(parts) },
 		],
-		...(whole === undefined ? {} : { group: { key: whole.address, name: whole.name } }),
+		...(whole !== undefined ? { group: { key: whole.address, name: whole.name } } : severalTypes ? { group: { key: record.persistedAs, name: record.persistedAs } } : {}),
 	};
 }
 
@@ -311,17 +319,19 @@ function placementsOf(requirements: readonly TCriterion[]): ReadonlyMap<string, 
 function criterionEntries(u: TUnification, { steps }: TEntrySources): TNamed[] {
 	const sources = runSourcesOf(u);
 	const own = ownEntriesOf(u, sources);
-	const placed = placementsOf(u.criteria.filter((criterion) => criterion.class === CRITERION_CLASS.requirement));
+	const requirements = u.criteria.filter((criterion) => criterion.class === CRITERION_CLASS.requirement);
+	const placed = placementsOf(requirements);
+	const severalTypes = new Set(requirements.map(({ record }) => record?.persistedAs)).size > 1;
 	const ownOf = (criterion: TCriterion, record: TIndividualAddress): TOwn => {
 		const { address } = criterion;
-		if (criterion.class === CRITERION_CLASS.requirement) return requirementOwn(criterion, record, sources, placed.get(address));
+		if (criterion.class === CRITERION_CLASS.requirement) return requirementOwn(criterion, record, sources, placed.get(address), severalTypes);
 		const [waypoint, watched, feature] = [own.waypoints.get(address), own.watched.get(address), own.features.get(address)];
 		if (waypoint !== undefined) return waypointOwn(waypoint);
 		if (watched !== undefined) return watchedOwn(watched);
 		return feature === undefined ? testCaseOwn(criterion) : featureOwn(feature);
 	};
 	return u.criteria.map((criterion) => {
-		const { address, name, record, stale, invalidation, generatedBy, source, subject } = criterion;
+		const { address, name, record, stale, outdated, invalidation, generatedBy, source, subject } = criterion;
 		if (record === undefined) throw new Error(`the criterion ${address} names no record`);
 		const {
 			why,
@@ -330,7 +340,7 @@ function criterionEntries(u: TUnification, { steps }: TEntrySources): TNamed[] {
 			derivation,
 			about = record,
 			group,
-			apart = facetOf(criterion) === TEST_CASE_KIND.waypoint ? TEST_CASE_KIND.waypoint : recordSaid(record),
+			apart = facetOf(criterion) === TEST_CASE_KIND.waypoint ? TEST_CASE_KIND.waypoint : recordSaid(record) === name ? record.persistedAs : recordSaid(record),
 		} = ownOf(criterion, record);
 		return {
 			address,
@@ -338,7 +348,7 @@ function criterionEntries(u: TUnification, { steps }: TEntrySources): TNamed[] {
 			name,
 			apart,
 			state: criterionState(criterion),
-			why: stale ? `${STALE_SAID}; ${why}` : why,
+			why: stale ? `${outdated === undefined ? STALE_SAID : outdatedSaid(outdated)}; ${why}` : why,
 			derivation:
 				invalidation !== undefined ? invalidationDerivation(invalidation) : (derivation ?? (generatedBy === undefined ? individualRemedy(record) : stepDerivation(generatedBy))),
 			about,

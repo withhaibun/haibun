@@ -46,6 +46,7 @@ export function earlFacts(read: TCriteriaRead, types: readonly string[], terms: 
 	return [
 		...types.map((type) => pattern(terms.classIri(type), RDFS.subClassOf, EARL.TestRequirement)),
 		...read.requirements.map((requirement) => pattern(at(requirement), RDF.type, terms.classIri(requirement.persistedAs))),
+		...read.requirements.flatMap((requirement) => (requirement.outdated === undefined ? [] : [pattern(at(requirement), EARL_TERM.stale, yes)])),
 		...edges(read.conformsTo, DCTERMS.conformsTo),
 		...edges(read.partOf, SCHEMA.isPartOf),
 		...edges(read.definedBy, RDFS.isDefinedBy),

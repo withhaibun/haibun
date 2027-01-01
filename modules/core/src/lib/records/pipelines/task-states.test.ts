@@ -107,7 +107,7 @@ const DOMAINS = [
 	}),
 	declareDomain({
 		selectors: ["row"],
-		schema: Identified.extend({ name: z.string() }),
+		schema: Identified.extend({ name: z.string(), validFor: z.string().optional() }),
 		description: "A row of a plan, a requirement whose verdict its parts state.",
 		topology: {
 			persistedAs: ROW,
@@ -115,7 +115,7 @@ const DOMAINS = [
 			id: "id",
 			subClassOf: EARL_TEST_REQUIREMENT,
 			accessLevel: [Access.confidential, Access.unrestricted],
-			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
+			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, validFor: LinkRelations.VALID_FOR.rel },
 			displayLabel: "name",
 			edges: {
 				[LinkRelations.PART_OF.rel]: { rel: LinkRelations.PART_OF.rel, range: ROW, reference: true },
@@ -690,6 +690,22 @@ describe("readCriteria", () => {
 		await ofConfig(store, CONFIG, own, EARL_OUTCOME.passed, "2026-12-06T00:01:00.000Z");
 		await ofConfig(store, "q/suite/config.json", other, EARL_OUTCOME.failed, "2026-12-06T00:02:00.000Z");
 		expect(await read(ports)).toEqual([{ id: "released", conformsTo: [RELEASE_FROM_WORKING], partOf: [], tests: [[own.id, EARL_OUTCOME.passed]] }]);
+	});
+
+	it("reads when the evidence of a requirement stopped being valid, from its test's latest assertion and how long the requirement states it is valid", async () => {
+		const { store, ports } = storeWithPorts();
+		const conforms = { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) };
+		for (const [id, stated] of Object.entries({ "of an hour": { validFor: "PT1H" }, "of a day": { validFor: "P1D" }, always: {} }))
+			await store.merge(row(id, { ...conforms, ...stated }));
+		await store.merge(row("never shown", { validFor: "PT1H", [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, FEATURE_TEST) }));
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed), AT));
+		const outdatedAt = async (now: string) => {
+			const criteria = await readCriteria({ ...ports, now: () => Date.parse(now) }, [ROW]);
+			if ("refused" in criteria) throw new Error(`the criteria read was refused: ${JSON.stringify(criteria)}`);
+			return Object.fromEntries(criteria.requirements.flatMap(({ id, outdated }) => (outdated === undefined ? [] : [[id, outdated]])));
+		};
+		expect(await outdatedAt("2026-12-06T00:59:00.000Z")).toEqual({});
+		expect(await outdatedAt("2026-12-06T02:00:00.000Z")).toEqual({ "of an hour": "2026-12-06T01:00:00.000Z" });
 	});
 
 	it("refuses a requirement type past its bound, with a remedy that opens the type's collection", async () => {

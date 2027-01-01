@@ -14,7 +14,7 @@ import type { DispatchContext } from "./step-dispatch.js";
 
 /** The rules `steps` apply, each once, that the gate reads: stated outside any feature, without a wayfare and without arguments, with a proof to read. */
 export const gatedRules = (steps: readonly TFeatureStep[]): TWaypointRule[] => {
-	const found = new Map(applied(steps).applied.map(([, rule]) => [rule.outcome, rule]));
+	const found = new Map(applied(steps.filter(({ action }) => action.step.judges !== true)).applied.map(([, rule]) => [rule.outcome, rule]));
 	return [...found.values()].filter((rule) => rule.scope === undefined && rule.wayfare.length === 0 && rule.proof.length > 0 && phraseParts(rule.pattern).length === 0);
 };
 

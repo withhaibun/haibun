@@ -63,6 +63,7 @@ export const HAIBUN_URN = {
 	actuality: "urn:haibun:actuality",
 	reasoner: "urn:haibun:reasoner",
 	stalenessEngine: "urn:haibun:staleness-engine",
+	deployment: "urn:haibun:deployment",
 	individual: "urn:haibun:individual:",
 	relation: "urn:haibun:relation:",
 	field: "urn:haibun:field:",
@@ -573,6 +574,7 @@ export const SCHEMA_DAYS_OF_WEEK = ["schema:Monday", "schema:Tuesday", "schema:W
 export const SCHEMA_DIGITAL_DOCUMENT = "schema:DigitalDocument" as const;
 export const SCHEMA_DOMAIN_INCLUDES = "schema:domainIncludes" as const;
 export const SCHEMA_DURATION = "schema:duration" as const;
+export const SCHEMA_VALID_FOR = "schema:validFor" as const;
 export const SCHEMA_EMAIL_MESSAGE = "schema:EmailMessage" as const;
 /** The work that a media object holds a form of. */
 export const SCHEMA_ENCODES_CREATIVE_WORK = "schema:encodesCreativeWork" as const;

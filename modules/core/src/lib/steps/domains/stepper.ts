@@ -323,6 +323,9 @@ type TStepperStepBase = TStepReads & {
 	/** A step that proves its statements under a hypothesis, as `assuming {set}, {statements}` does. A read statement doesn't hold it, so
 	 *  no standing query evaluates under a hypothesis. */
 	assumes?: true;
+	/** A step that states the verdict of the waypoint it names, whatever it is, as `deployment requires {outcome}` does. A feature that states one doesn't rely on the waypoint, so its gate
+	 *  doesn't read it. */
+	judges?: true;
 	gwta?: string;
 	exact?: string;
 	/** Each rule whose outcome a line unifies with resolves the line to this step. The pattern of the rule's outcome parses the line,

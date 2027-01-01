@@ -52,6 +52,22 @@ class TickHarnessStepper extends AStepper {
 	});
 }
 
+/** A stepper whose step fails from its proof `failsFrom` on. */
+const failingFrom = (failsFrom: number) =>
+	class FailingStepper extends AStepper {
+		description = "Fails from one of its proofs on.";
+		proofs = 0;
+		steps = declareSteps({
+			proveUntil: {
+				capability: READS_NOTHING_ITSELF,
+				description: TEST_STEP,
+				gwta: "prove until it fails",
+				contract: { changes: [] },
+				action: () => (++this.proofs < failsFrom ? actionOK() : actionNotOK("the watched file is gone")),
+			},
+		});
+	};
+
 /** The `count a proof` step counts its proofs, states the work each ran in, and fails from the proof `failsFrom` on. */
 class CountingStepper extends AStepper {
 	description = "Counts the proofs of its step.";
@@ -157,6 +173,31 @@ describe("a statement that repeats", () => {
 	it("doesn't repeat a statement whose first proof fails", async () => {
 		const result = await ran(['not that repeating every "5 ms", refuse a proof', "show urakata"]);
 		expect(JSON.stringify(result.world.runtime.stepResults)).not.toContain("actionStatus");
+	});
+});
+
+describe("whether every urakata ticks", () => {
+	const ran = (failsFrom: number, lines: string[]) =>
+		passWithDefaults([{ path: "/features/main.feature", content: lines.join("\n") }], [VariablesStepper, Haibun, UrakataStepper, failingFrom(failsFrom), LogicStepper], {
+			options: TEST_BASE_OPTIONS,
+			moduleOptions: {},
+		});
+
+	it("holds where each one's latest tick succeeded, and where a step stopped one", async () => {
+		const result = await ran(Number.POSITIVE_INFINITY, [
+			'given watch as repeating every "5 ms", prove until it fails',
+			'pause for "30 ms"',
+			"every urakata ticks",
+			"stop urakata watch.id",
+			"every urakata ticks",
+		]);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+	});
+
+	it("is refuted where the latest tick of one failed", async () => {
+		const result = await ran(2, ['repeating every "5 ms", prove until it fails', 'pause for "60 ms"', "every urakata ticks"]);
+		expect(result.ok).toBe(false);
+		expect(JSON.stringify(result.failure)).toContain("the latest with: the watched file is gone");
 	});
 });
 

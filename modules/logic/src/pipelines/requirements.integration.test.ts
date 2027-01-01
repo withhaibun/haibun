@@ -117,9 +117,26 @@ describe("verdictsOf", () => {
 	const flagged = test("flagged", latest("flagged", EARL_OUTCOME.passed, FLAGGING));
 	const unasserted = test("unasserted");
 	const READ: TCriteriaRead = {
-		requirements: ["one", "both", "file", "bare file", "parent", "gapped", "child", "loop a", "loop b", "stale", "unasserted", "unread", "dead parent", "dead a", "dead b"].map(
-			row,
-		),
+		requirements: [
+			"one",
+			"both",
+			"file",
+			"bare file",
+			"parent",
+			"gapped",
+			"child",
+			"loop a",
+			"loop b",
+			"stale",
+			"unasserted",
+			"unread",
+			"dead parent",
+			"dead a",
+			"dead b",
+			"old parent",
+		]
+			.map((id): TCriteriaRead["requirements"][number] => row(id))
+			.concat({ ...row("old"), outdated: AT }),
 		conformsTo: [
 			edge(row("one"), passed),
 			edge(row("both"), passed),
@@ -131,6 +148,7 @@ describe("verdictsOf", () => {
 			edge(row("unasserted"), unasserted),
 			edge(row("unread"), testCase("unread")),
 			edge(row("dead parent"), passed),
+			edge(row("old"), passed),
 		],
 		partOf: [
 			edge(row("one"), row("parent")),
@@ -142,6 +160,7 @@ describe("verdictsOf", () => {
 			edge(row("dead a"), row("dead parent")),
 			edge(row("dead a"), row("dead b")),
 			edge(row("dead b"), row("dead a")),
+			edge(row("old"), row("old parent")),
 		],
 		definedBy: [edge(passed, document("release.feature"))],
 		tests: [passed, failed, flagged, unasserted],
@@ -197,6 +216,15 @@ describe("verdictsOf", () => {
 		const listed = new Set(tests.map(({ id }) => id));
 		expect(requirements.flatMap((requirement) => requirement.tests).filter(({ id }) => !listed.has(id))).toEqual([]);
 		expect(requirements.find(({ id }) => id === "unread")).toMatchObject({ targets: [testCase("unread")], verdict: VERDICT.unknown });
+	});
+
+	it("states a requirement stale where its evidence is no longer valid, and each requirement it is part of", async () => {
+		const { requirements, tests } = await verdicts();
+		expect([requirements.get("old"), requirements.get("old parent")]).toEqual([
+			{ verdict: VERDICT.proved, stale: true },
+			{ verdict: VERDICT.proved, stale: true },
+		]);
+		expect(tests.get("passed"), "the test itself states its own verdict").toBe(VERDICT.proved);
 	});
 
 	it("states a requirement stale where an invalidation flags the assertion of a test beneath it, and each test's own verdict", async () => {

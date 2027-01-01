@@ -83,6 +83,7 @@ import {
 	SCHEMA_AUTHOR,
 	SCHEMA_DOMAIN_INCLUDES,
 	SCHEMA_DURATION,
+	SCHEMA_VALID_FOR,
 	SCHEMA_ERROR,
 	SCHEMA_AUDIO,
 	SCHEMA_IMAGE,
@@ -368,6 +369,8 @@ export const LinkRelations = {
 	END_TIME: { rel: PARENT_REL.endTime, uri: SCHEMA_END_TIME, range: REL_RANGE.literal },
 	/** How long a thing lasts, an ISO 8601 duration (https://schema.org/duration): the span a calendar places a record for where it states no end. */
 	DURATION: { rel: "duration", uri: SCHEMA_DURATION, range: REL_RANGE.literal },
+	/** How long what shows a thing holds after it was shown, an ISO 8601 duration (https://schema.org/validFor): a requirement whose latest assertion is older is stale. */
+	VALID_FOR: { rel: "validFor", uri: SCHEMA_VALID_FOR, range: REL_RANGE.literal },
 	/** What a record derives from, as its writer states it in text, such as the review that asked for a task. */
 	SOURCE: { rel: "source", uri: DC_SOURCE, range: REL_RANGE.literal },
 	/** How long a task is estimated to take to complete, an ISO 8601 duration: iCalendar's ESTIMATED-DURATION (https://www.rfc-editor.org/rfc/rfc10051.html#section-10.1),

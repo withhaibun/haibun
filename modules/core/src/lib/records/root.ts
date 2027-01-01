@@ -21,7 +21,11 @@ export const staleRecordsPorts = (store: TStaleRecordsPorts["store"], domains: T
 });
 
 /** The ports of the read of task states over the store of `world`, with the declared sources it reads the files of a task's plan through. */
-export const taskStatesPorts: TRecordStatesPorts = (world) => ({ ...staleRecordsPorts(world.shared.getStore(), world.domains), files: world.runtime.declaredSources });
+export const taskStatesPorts: TRecordStatesPorts = (world) => ({
+	...staleRecordsPorts(world.shared.getStore(), world.domains),
+	files: world.runtime.declaredSources,
+	now: () => world.clock.now(),
+});
 
 /** Returns the engine's ports over the store that states itself as the staleness store of `world`, whose standing queries `evaluate`
  *  evaluates and whose step cells `redispatch` dispatches again. A read of dependents runs as the instance, and a reader at a level runs
