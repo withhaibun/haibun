@@ -41,6 +41,7 @@ import { StepMethodSchema, stepMethodName, type TStepMethod } from "@haibun/core
 import type { TDomainDiscoveryInfo, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { UNIFICATION_SECTION } from "../../domains/elements.js";
 import type { TGraph } from "../domains/graph.js";
+import { accessNeeded } from "./access-needed.js";
 import { configShown, runSourcesOf, runsToward, type TRunSources } from "./criterion-runs.js";
 import { featureAddress } from "./feature-address.js";
 import { projectCriterionPath } from "./project-criterion-path.js";
@@ -393,7 +394,11 @@ function wholeEntry({ wholeFeature, criteria, findings }: TUnification, { typeOf
 }
 
 /** Why a goal is unknown that no step the page may call returns, or whose proof needs a domain that none returns. */
-const notReturnedSaid = (lacking: string, goal: string): string => `no step this page may call returns ${lacking === goal ? "it" : `${lacking}, which it needs`}`;
+const notReturnedSaid = (lacking: string, goal: string, steps: TGoal["resolution"]["lacking"] = []): string =>
+	[
+		`no step this page may call returns ${lacking === goal ? "it" : `${lacking}, which it needs`}`,
+		...steps.map(({ stepName, lacks }) => `${stepName} does, and ${accessNeeded(lacks)}`),
+	].join("; ");
 /** What a goal's column states where no declared step returns what it lacks. */
 export const noStepReturnsSaid = (lacking: string): string => `No step this instance declares returns ${lacking}. Declare one that does.`;
 
@@ -428,7 +433,7 @@ function goalEntry({ domain, description, resolution }: TGoal, { typeOf, declare
 					? `no fact holds of it, and ${counted(plans.length, "plan")} would prove it`
 					: cyclic
 						? unmet
-						: notReturnedSaid(lacking, domain),
+						: notReturnedSaid(lacking, domain, resolution.lacking),
 		derivation: typeCollectionRemedy(typeOf(domain)),
 		about: null,
 		states: name === description ? [] : [{ text: description, media: declaredOf(domain)?.descriptionMedia }],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dotenvAddresses } from "./dotenv-addresses.js";
+import { dotenvAddresses, outcomeWithout } from "./dotenv-addresses.js";
 
 describe("the addresses of a .env file", () => {
 	it("are those of other hosts, and neither loopback ones nor plain values", () => {
@@ -28,5 +28,13 @@ describe("the addresses of a .env file", () => {
 		expect(addresses).not.toContain("localhost");
 		expect(addresses).not.toContain("http://[::1]:4000");
 		expect(addresses).not.toContain("gpt-4");
+	});
+
+	it("leaves the addresses within a range out of an outcome, and keeps a loopback address and one outside the range", () => {
+		const addresses = dotenvAddresses({ HAIBUN_READS_HOSTS: "10.20.0.0/16, [2001:db8::/32], 127.0.0.0/8" });
+		const text = "no answer from 10.20.3.4:5432, address:10.20.3.5, http://10.20.3.6/, [2001:db8::8]:443, 2001:db8::7 or 10.21.0.1 at 12:30:45, and 127.0.0.1 refused";
+		const outcome = outcomeWithout([], addresses, text);
+		for (const within of ["10.20.3.4", "10.20.3.5", "10.20.3.6", "2001:db8::7", "2001:db8::8"]) expect(outcome).not.toContain(within);
+		for (const kept of ["10.21.0.1", "12:30:45", "127.0.0.1"]) expect(outcome).toContain(kept);
 	});
 });

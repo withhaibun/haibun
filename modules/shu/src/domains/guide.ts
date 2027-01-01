@@ -59,7 +59,10 @@ export const PHRASE = {
 	needsChecking: { said: "Needs checking", means: "Records whose verdict isn't settled, for example because something they depend on changed after the last check." },
 	ready: { said: "Steps you can run now", means: "You have what these need, and permission to run them. Open a step to run it." },
 	reachable: { said: "Results you can reach", means: "Running one step, or a few in order, would produce these. The nearest come first. Nothing has been run yet." },
-	lacking: { said: "Results that need one more permission", means: "Each of these needs one permission that you don't have. Open one to see which, and to ask for it." },
+	lacking: {
+		said: "Results that need permission",
+		means: "Each of these needs one permission that you don't have, or a change request that others grant. Open one to see which, and to ask for it.",
+	},
 } as const satisfies Record<string, TPhrase>;
 export type TPhraseKey = keyof typeof PHRASE;
 

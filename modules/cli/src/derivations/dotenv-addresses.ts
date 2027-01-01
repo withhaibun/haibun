@@ -3,17 +3,19 @@
  * preserves its cause.
  */
 import { BASE_PREFIX, OPERATOR_HOSTS, READS_HOSTS } from "@haibun/core/lib/domains/protocol.js";
-import { LOOPBACK_HOSTS, namesHost, readHost } from "@haibun/core/lib/domains/read-hosts.js";
+import { addressesNamed, LOOPBACK_HOSTS, namesHost, readHost } from "@haibun/core/lib/domains/read-hosts.js";
+import { obscuredText } from "@haibun/core/lib/steps/derivations/obscured.js";
 
 const REDACTED_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "ws:", "wss:", "postgres:", "postgresql:"]);
 const ADDRESS_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 /** Returns each non-loopback address held in `entries`, with its origin and its host name, and each host its READS_HOSTS and its OPERATOR_HOSTS state, as `readHost` reads it. A wildcard is
- *  left out as the name its hosts end with. An address within a range isn't, since the range alone is stated. */
+ *  left out as the name its hosts end with. A range is returned as its entry too, by which `outcomeWithout` finds the addresses within it. */
 export function dotenvAddresses(entries: Readonly<Record<string, string | undefined>>): string[] {
 	const hosts = [READS_HOSTS, OPERATOR_HOSTS]
 		.flatMap((option) => (entries[`${BASE_PREFIX}${option}`] ?? "").split(","))
-		.map((entry) => readHost(entry.trim().replace(/:\d+$/, "").replace(/^\*\./, "")));
+		.map((entry) => entry.trim().replace(/:\d+$/, ""))
+		.flatMap((entry) => [readHost(entry.replace(/^\*\./, "")), ...(entry.includes("/") ? [entry] : [])]);
 	const found = new Set<string>(hosts.filter((host) => host !== "" && !namesHost(LOOPBACK_HOSTS, host)));
 	for (const raw of Object.values(entries)) {
 		if (raw === undefined) continue;
@@ -34,3 +36,7 @@ export function dotenvAddresses(entries: Readonly<Record<string, string | undefi
 	}
 	return [...found];
 }
+
+/** Returns `text`, which an outcome persists, with each of `secrets` and of `addresses` obscured, and each address within a range that `addresses` state. */
+export const outcomeWithout = (secrets: readonly string[], addresses: readonly string[], text: string): string =>
+	obscuredText(text, [...new Set([...secrets, ...addresses, ...addressesNamed(addresses, text)])]);

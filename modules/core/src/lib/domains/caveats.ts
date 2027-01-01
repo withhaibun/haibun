@@ -11,7 +11,8 @@
  */
 import * as z from "zod";
 import { ACTION_CAVEAT, ActionCaveatSchema, ZCAP_CAVEAT } from "./actions.js";
-import { connectedHost, connectionOf } from "./egress.js";
+import { connectionOf } from "./egress.js";
+import { namesHost } from "./read-hosts.js";
 import { HAIBUN_NS, HAIBUN_PREFIX } from "./resource-identity.js";
 import { CAVEAT_TERMS, NAMESPACE, PROV_PERSON, PROV_SOFTWARE_AGENT } from "./vocabularies.js";
 
@@ -140,14 +141,14 @@ export type TOpening = { action: TCaveatedAction; what: string; host?: string; p
 /** The name of an executable without its directory, as an `ExecutableCaveat` lists it. */
 const executableName = (executable: string): string => executable.split(/[\\/]/).at(-1) ?? executable;
 
-/** The host a `HostCaveat`'s entry names, and its port where the entry is an address: the port it states, or its scheme's default port. An entry
- *  that isn't an address names each port of the host it is. */
-const namedBy = (entry: string): { host: string; port?: number } => (URL.parse(entry)?.host ? connectionOf(entry) : { host: connectedHost(entry) });
-
-/** Whether a `HostCaveat`'s entry, a host or an origin, names `host` at `port`. */
-function namesHost(entry: string, host: string, port: number | undefined): boolean {
-	const named = namedBy(entry);
-	return named.host === connectedHost(host) && (named.port === undefined || port === undefined || named.port === port);
+/** An IPv6 address stated without its brackets, which holds two colons or more. */
+const UNBRACKETED_IPV6 = /^[^[\]/]*:[^[\]/]*:[^[\]/]*$/;
+const bracketed = (host: string): string => (UNBRACKETED_IPV6.test(host) ? `[${host}]` : host);
+/** Returns a `HostCaveat`'s entry as `namesHost` reads it: an origin as its host and its port, which is its scheme's default where it states none, and another entry as it is. */
+function hostEntryOf(entry: string): string {
+	if (!URL.parse(entry)?.host) return bracketed(entry);
+	const { host, port } = connectionOf(entry);
+	return `${bracketed(host)}:${port}`;
 }
 
 /** What an opening states that a caveat doesn't admit, and what the caveat holds, as the refusal's cause states them. */
@@ -156,7 +157,7 @@ export type TOutsideCaveat = { stated: string; held: string };
 /** What `opening` states that `caveat` doesn't admit, or undefined where the caveat admits it. A caveat checks only what the opening names. */
 function outsideCaveat(caveat: TOpeningCaveat, { host, port, executable }: TOpening): TOutsideCaveat | undefined {
 	if (caveat.type === CAVEAT_TYPE.host) {
-		if (host === undefined || caveat.host.some((entry) => namesHost(entry, host, port))) return undefined;
+		if (host === undefined || namesHost(caveat.host.map(hostEntryOf), host, port)) return undefined;
 		return { stated: port === undefined ? host : `${host}:${port}`, held: caveat.host.join(", ") };
 	}
 	if (caveat.type === CAVEAT_TYPE.portRange) {

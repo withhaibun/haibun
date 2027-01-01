@@ -9,6 +9,7 @@ import { expectStepGraphAsRecorded } from "./test/step-graph-baseline.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
 import { stepSignatures, goalFactsOf } from "./derivations/goals.js";
+import { verdictsHeld } from "./test/verdicts-held.js";
 import { domainIri, goalFacts, stepIri } from "./derivations/goal-rules.js";
 import { listItems, quadsOf } from "./derivations/n3.js";
 import { REASONER_NAMESPACE } from "./domains/reasoning.js";
@@ -28,7 +29,7 @@ describe("the typed step graph of the logic module's stepper", () => {
 
 	it("states each step's rule from its signature: the domains it takes, and itself among the producers of each domain it returns", () => {
 		const signatures = stepSignatures([new LogicStepper(), new Haibun()]);
-		const quads = quadsOf(goalFacts(goalFactsOf(signatures, {}, EVERY_ACTION, [], [])));
+		const quads = quadsOf(goalFacts(goalFactsOf(signatures, {}, verdictsHeld(EVERY_ACTION), [], [])));
 		const objectOf = (subject: string, predicate: string) =>
 			quads.find((quad) => quad.subject.value === subject && quad.predicate.value === `${REASONER_NAMESPACE}${predicate}`)?.object;
 		const itemsOf = (subject: string, predicate: string): string[] => {

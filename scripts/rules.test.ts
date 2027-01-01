@@ -261,85 +261,92 @@ describeRepositoryRules({
 	// delegation, a ticker's hold, actuality's own features, a statement that narrows what it holds, step dispatch's records, and the
 	// staleness engine's evaluation of a standing query, which holds a read and the actions of the combinators its read statement reads through.
 	callPrimitives: {
-		runInCall: [
-			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",
-			// The call that `signing as` narrows is the caller's own, with the party that signs its requests stated on it.
-			"modules/core/src/lib/domains/acting-party.ts",
-			"modules/core/src/lib/pipelines/urakata.ts",
-			"modules/core/src/lib/records/root.ts",
-			"modules/core/src/lib/steps/pipelines/component-calls.ts",
-			"modules/core/src/steps/authority-stepper.ts",
-			"modules/web-server-hono/src/adapters/server-hono.ts",
-			"modules/web-server-hono/src/pipelines/dispatch-call.ts",
-			"modules/web-server-hono/src/pipelines/mcp.ts",
-			"modules/web-server-hono/src/pipelines/serve-rpc.ts",
-		],
-		callerAt: ["modules/core/src/lib/pipelines/session-authority.ts", "modules/core/src/lib/records/root.ts"],
-		// A ticker's tick runs as whoever started the ticker.
-		startedCall: ["modules/core/src/lib/pipelines/urakata.ts"],
-		runAuthorizedWith: ["modules/core/src/lib/actuality/pipelines/executor.ts", "modules/core/src/steps/authority-stepper.ts"],
-		runAnothersText: ["modules/core/src/lib/actuality/pipelines/saved-lines.ts"],
-		readerAt: ["modules/core/src/lib/records/root.ts", "modules/web-server-hono/src/adapters/server-hono.ts"],
-		runReadingAsTheInstance: [
-			"modules/core/src/lib/actuality/pipelines/feature-variables.ts",
-			// Who signs from a record is read whatever the caller reads, and a refusal states the same words for a record that isn't held.
-			"modules/core/src/lib/domains/acting-party.ts",
-			"modules/core/src/lib/pipelines/session-authority.ts",
-			"modules/core/src/lib/records/pipelines/discourse-writes.ts",
-			// Which records link an influence is read whatever the caller reads, and the caller is given the influences it reads alone.
-			"modules/core/src/lib/records/pipelines/influences.ts",
-			// Who wrote a record is read whatever the caller reads, and the caller is given the activity alone where it asks for it.
-			"modules/core/src/lib/records/root.ts",
-		],
-		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/recorded-request.ts", "modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],
-		runUnrecorded: ["modules/shu/src/pipelines/monitor-report.ts"],
-		// A tick of a repeated statement is part of its ticker's work, which has one record.
-		runAsPart: ["modules/core/src/steps/urakata-stepper.ts"],
-		runReadingHostFields: [],
-		// A store reads the corrections of a claim it is asked to write, whatever types the writer reads.
-		runReadingEveryTypeAt: ["modules/core/src/lib/records/pipelines/corrections.ts"],
-		runWritingIn: ["modules/core/src/lib/steps/pipelines/step-registry.ts"],
-		// A cycle writes beside the step in flight within the changes its own list names.
-		writingAsCycle: ["modules/core/src/lib/records/staleness-stepper.ts"],
-		runDelegatedWrites: ["modules/core/src/lib/pipelines/served-writes.ts"],
-		// The end of a step's record, and of a ticker's, states each turn its work opened, once the work ended, and a write to a store another process serves states each turn its step opened before it.
-		runAsTaken: [
-			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",
-			"modules/core/src/lib/pipelines/urakata.ts",
-			"modules/core/src/lib/transport/adapters/remote-quad-store.ts",
-		],
-		readingAsStated: [
-			"modules/core/src/lib/actuality/pipelines/feature-variables.ts",
-			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",
-			// A watch is registered at a level the line's author reads at, whatever `reading at` narrows the call to.
-			"modules/core/src/lib/records/pipelines/staleness.ts",
-			"modules/logic/src/pipelines/prove.ts",
-		],
-		// A proof performs a line's work, and the monitor writes a saved report again as its feature ends, each in the call that began it.
-		resumingCall: ["modules/logic/src/pipelines/prove.ts", "modules/shu/src/monitor-stepper.ts"],
-		// The step that mounts another instance's store, and the one that merges a peer's graph into this instance's, each into a store that bounds its caller.
-		mountedStore: ["modules/core/src/steps/haibun-stepper.ts", "modules/shu/src/pipelines/graph-source.ts"],
-		runAttributedTo: ["modules/cli/src/test-runner-stepper.ts"],
-		runAsOf: ["modules/core/src/steps/haibun-stepper.ts"],
-		// A stated time runs its statements as a reader that holds the actions they read through.
-		runAsOfTime: ["modules/core/src/steps/haibun-stepper.ts"],
-		// A hypothesis runs its statements as a reader under its assertion set.
-		runAssuming: ["modules/core/src/steps/haibun-stepper.ts"],
-		runInTurn: [],
-		// An invoked change request's call is stated by the pipeline that calls the granted step by name.
-		runInvoked: ["modules/core/src/lib/steps/pipelines/call-step.ts"],
-		// The instance acts as itself: a run's records are written from its events, by a supervisor for a run it started and by a direct
-		// run for its own, and the staleness engine writes a waypoint's assertion with the instance's declared assertor.
-		runAsInstance: ["modules/cli/src/instance-stepper.ts", "modules/cli/src/pipelines/run-records.ts", "modules/core/src/lib/records/pipelines/staleness.ts"],
-		// The request-verification boundaries alone state a call `direct`, from a verified request its caller's own key signed.
-		verifiedCallerAt: [
-			"modules/web-server-hono/src/pipelines/dispatch-call.ts",
-			"modules/web-server-hono/src/pipelines/mcp.ts",
-			"modules/web-server-hono/src/pipelines/serve-rpc.ts",
-			"modules/web-server-hono/src/pipelines/proved-read.ts",
-		],
-		// Each address a step of haibun connects to is one its arguments state, which `admitConnection` admits.
-		admitNamedConnection: [],
+		runInCall: {
+			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts": "reads the levels of a statement's values in the call nested beneath the step in flight",
+			"modules/core/src/lib/domains/acting-party.ts": "runs the caller's own call, with the party that signs its requests stated on it",
+			"modules/core/src/lib/pipelines/urakata.ts": "runs a tick as whoever started its ticker, apart from what the step that started it held",
+			"modules/core/src/lib/records/root.ts": "evaluates a standing query as a reader at its level, which holds the actions its read statement reads through",
+			"modules/core/src/lib/steps/pipelines/component-calls.ts": "runs a component under the delegation the instance recorded to it",
+			"modules/core/src/steps/authority-stepper.ts": "runs a statement as the key whose presented chain was verified",
+			"modules/web-server-hono/src/adapters/server-hono.ts": "runs each request apart from the step that started the server, as its route states",
+			"modules/web-server-hono/src/pipelines/dispatch-call.ts": "runs a dispatched call as the caller its request proved",
+			"modules/web-server-hono/src/pipelines/mcp.ts": "serves an MCP request as the caller it proved",
+			"modules/web-server-hono/src/pipelines/serve-rpc.ts": "runs a served family's method as the caller its request proved",
+		},
+		callerAt: {
+			"modules/core/src/lib/pipelines/session-authority.ts": "states a component's call, by the actions and the types its grant declares",
+			"modules/core/src/lib/records/root.ts": "states the reader of a standing query, by the read and the actions its read statement reads through",
+		},
+		startedCall: { "modules/core/src/lib/pipelines/urakata.ts": "states a ticker's tick as the call of whoever started the ticker" },
+		runAuthorizedWith: {
+			"modules/core/src/lib/actuality/pipelines/executor.ts": "runs actuality's own features, which hold every action",
+			"modules/core/src/steps/authority-stepper.ts": "runs a statement under the actions it names, of those its caller holds",
+		},
+		runAnothersText: {
+			"modules/core/src/lib/actuality/pipelines/saved-lines.ts": "runs lines another party saved, under the actions the record keeps for them and the call in force holds",
+		},
+		readerAt: {
+			"modules/core/src/lib/records/root.ts": "reads for a subscriber at the level its subscription states",
+			"modules/web-server-hono/src/adapters/server-hono.ts": "serves a route at the level the route declares, whoever requests it",
+		},
+		runReadingAsTheInstance: {
+			"modules/core/src/lib/actuality/pipelines/feature-variables.ts": "gives the store the instance's read, by which it checks a write against the records the write names",
+			"modules/core/src/lib/domains/acting-party.ts": "reads who signs from a record, and a refusal states the same words for a record that isn't held",
+			"modules/core/src/lib/pipelines/session-authority.ts": "verifies a chain, and returns a key its own delegations, whatever the presenter reads",
+			"modules/core/src/lib/records/pipelines/discourse-writes.ts": "reads which text writes a record, so a writer doesn't take over a record another text declares",
+			"modules/core/src/lib/records/pipelines/influences.ts": "reads which records link an influence, and the caller is given the influences it reads alone",
+			"modules/core/src/lib/records/root.ts": "reads who wrote a record, and the caller is given the activity alone where it asks for it",
+		},
+		recordingTheCall: {
+			"modules/core/src/lib/actuality/pipelines/recorded-request.ts": "writes the record of a request to another host",
+			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts": "writes a step's record and asserts its products",
+		},
+		runUnrecorded: { "modules/shu/src/pipelines/monitor-report.ts": "reads for a saved report, whose reads aren't steps of the feature it reports" },
+		runAsPart: { "modules/core/src/steps/urakata-stepper.ts": "runs a tick of a repeated statement as part of its ticker's work, which has one record" },
+		runReadingHostFields: {},
+		runReadingEveryTypeAt: {
+			"modules/core/src/lib/records/pipelines/corrections.ts": "reads the corrections of a claim a store is asked to write, whatever types the writer reads",
+		},
+		runWritingIn: { "modules/core/src/lib/steps/pipelines/step-registry.ts": "narrows a step's writes to the type its argument names" },
+		writingAsCycle: { "modules/core/src/lib/records/staleness-stepper.ts": "writes beside the step in flight, within the changes the cycle's own list names" },
+		runDelegatedWrites: { "modules/core/src/lib/pipelines/served-writes.ts": "writes what another process sends to the store, within the writes its caller states" },
+		runAsTaken: {
+			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts": "states at the end of a step's record each turn its work opened",
+			"modules/core/src/lib/pipelines/urakata.ts": "states at the end of a ticker's record each turn its work opened",
+			"modules/core/src/lib/transport/adapters/remote-quad-store.ts": "states each turn a step opened before its write to a store another process serves",
+		},
+		readingAsStated: {
+			"modules/core/src/lib/actuality/pipelines/feature-variables.ts": "reads a statement's terms at the ceiling its author stated it at",
+			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts": "reads the levels of a statement's values at the ceiling its author stated it at",
+			"modules/core/src/lib/records/pipelines/staleness.ts": "registers a watch at a level its author reads at, whatever `reading at` narrows the call to",
+			"modules/logic/src/pipelines/prove.ts": "reads the levels of a statement's values at the ceiling its author stated it at",
+		},
+		resumingCall: {
+			"modules/logic/src/pipelines/prove.ts": "performs a line's work in the call that began its proof",
+			"modules/shu/src/monitor-stepper.ts": "writes a saved report again as its feature ends, in the call that began it",
+		},
+		mountedStore: {
+			"modules/core/src/steps/haibun-stepper.ts": "mounts another instance's store, which bounds its caller",
+			"modules/shu/src/pipelines/graph-source.ts": "merges a peer's graph into this instance's, in a store that bounds its caller",
+		},
+		runAttributedTo: { "modules/cli/src/test-runner-stepper.ts": "attributes a run that a caller without a key starts to the test runner" },
+		runAsOf: { "modules/core/src/steps/haibun-stepper.ts": "runs the statements of `as of` at the step it names" },
+		runAsOfTime: { "modules/core/src/steps/haibun-stepper.ts": "runs the statements of a stated time as a reader that holds the actions they read through" },
+		runAssuming: { "modules/core/src/steps/haibun-stepper.ts": "runs the statements of a hypothesis as a reader under its assertion set" },
+		runInTurn: {},
+		runInvoked: { "modules/core/src/lib/steps/pipelines/call-step.ts": "calls the step that a granted change request names, as its invoked call" },
+		runAsInstance: {
+			"modules/cli/src/instance-stepper.ts": "writes the records of a run that the supervisor started, from its events",
+			"modules/cli/src/pipelines/run-records.ts": "writes the records of a direct run, from its own events",
+			"modules/core/src/lib/records/pipelines/staleness.ts": "writes a waypoint's assertion with the instance's declared assertor",
+		},
+		verifiedCallerAt: {
+			"modules/web-server-hono/src/pipelines/dispatch-call.ts": "states the caller of a dispatched call, from its verified request",
+			"modules/web-server-hono/src/pipelines/mcp.ts": "states the caller of an MCP request, from its verified request",
+			"modules/web-server-hono/src/pipelines/serve-rpc.ts": "states the caller of a served family's method, from its verified request",
+			"modules/web-server-hono/src/pipelines/proved-read.ts": "states the caller of a read of an address, from its verified request",
+		},
+		admitNamedConnection: {},
 	},
 	// The composition root and the module that holds the environment for every other reader, and a build tool, which runs in a process of
 	// its own that builds core, so it reads the environment its shell gave it (review C19).
@@ -356,18 +363,23 @@ describeRepositoryRules({
 			"shu-refusal": ["modules/shu/src/page/components/load-renders.ts", "modules/shu/src/page/components/shu-refusal.ts"],
 		},
 	},
-	// `readable.ts` decides which records a read returns. The others decide something else: which levels a model may be sent, which standing
-	// query a write makes due, whether a caller's limit reaches a step's declared level, whether a graph was read whole, and whether a turn
-	// carries a view.
-	levelComparisons: [
-		"modules/core/src/lib/conversation/domains/egress-ceiling.ts",
-		"modules/core/src/lib/domains/access-levels.ts",
-		"modules/core/src/lib/domains/readable.ts",
-		"modules/core/src/lib/records/derivations/dependencies.ts",
-		"modules/core/src/lib/steps/pipelines/gate.ts",
-		"modules/logic/src/pipelines/reason.ts",
-		"modules/shu/src/page/ask/components/context-harvest.ts",
-	],
+	// `readable.ts` decides which records a read returns, and each of the others decides something else.
+	levelComparisons: {
+		"modules/core/src/lib/actuality/pipelines/step-dispatch.ts": "whether a step's call reads a confidential record by its name, which its record then states",
+		"modules/core/src/lib/conversation/domains/egress-ceiling.ts": "which levels a model may be sent",
+		"modules/core/src/lib/domains/access-levels.ts": "how two levels compare, which every other comparison reads",
+		"modules/core/src/lib/domains/held-delegations.ts": "whether a delegation reads each confidential record, or those it names alone",
+		"modules/core/src/lib/domains/readable.ts": "which records a read returns",
+		"modules/core/src/lib/records/derivations/audience-writes.ts": "whether a write opens a confidential record",
+		"modules/core/src/lib/records/derivations/dependencies.ts": "which standing query a write makes due",
+		"modules/core/src/lib/records/derivations/write-levels.ts": "whether a write states that a record was confidential",
+		"modules/core/src/lib/records/pipelines/staleness.ts": "whether a step's record leaves its end out, since a step beneath it is confidential",
+		"modules/core/src/lib/steps/pipelines/own-layer-store.ts": "whether a store's own layer holds a confidential part of a record",
+		"modules/shu/src/page/ask/components/context-harvest.ts": "whether a turn carries a view",
+		"modules/shu/src/page/ask/derivations/given-to-turn.ts": "whether a page gives a turn the read of its own conversation",
+		"modules/shu/src/pipelines/record-routes.ts": "whether a cache may keep a record's response",
+		"modules/web-server-hono/src/pipelines/server-settings.ts": "whether a server that other hosts reach allows a confidential read without a sign-in",
+	},
 	envReaders: ["modules/cli/src/cli.ts", "modules/core/src/lib/actuality/domains/held-module-options.ts", "modules/tooling/src/adapters/bundles.ts"],
 	// The one read and the base options' read of the environment; the command line and the supervisor, which read each declared option of the steppers a run loads; and the web
 	// server's own settings, which a browser's stepper and a relay read to reach the server.

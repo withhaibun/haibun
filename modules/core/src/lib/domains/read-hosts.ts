@@ -172,6 +172,12 @@ export function namesHost(entries: readonly string[], host: string, port?: numbe
 	});
 }
 
+/** An IP address within a text, apart from the digits and the letters around it. An IPv4 address may stand between a label's colon and a port's. */
+const ADDRESS_IN_TEXT = new RegExp(`(?<![0-9A-Za-z:.])${IPV6}(?![0-9A-Za-z:])|(?<![0-9A-Za-z.])${IPV4}(?![0-9A-Za-z]|\\.[0-9])`, "g");
+/** Returns each IP address of another host that `text` states and that `entries` name, such as an address within a range, once each. */
+export const addressesNamed = (entries: readonly string[], text: string): string[] =>
+	[...new Set(text.match(ADDRESS_IN_TEXT))].filter((address) => namesHost(entries, address) && !namesHost(LOOPBACK_HOSTS, address));
+
 /** The name a lookup of `host` asks the resolver for: `localhost` for a name below it, and otherwise the name itself. */
 // C-DECISION: RFC 6761 (§6.3) has a name resolution API return the loopback address for each name below `localhost` without a query. The C library that Node looks a name up through leaves
 // that to the host's configuration, so an instance reached at such a name works on every host only where the lookup itself states the rule.

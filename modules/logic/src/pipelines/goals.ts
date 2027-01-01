@@ -38,7 +38,20 @@ import {
 	type TGoalResolution,
 	type TLintFinding,
 } from "@haibun/core/lib/domains/goal-resolution.js";
-import { compositeRanges, forwardOf, goalDomains, goalFactsOf, planOf, stepGraph, stepSignatures, suppliesOf, unmetReason, type THeld } from "../derivations/goals.js";
+import {
+	compositeRanges,
+	forwardOf,
+	goalDomains,
+	goalFactsOf,
+	lackingProducers,
+	planOf,
+	stepGraph,
+	stepSignatures,
+	suppliesOf,
+	unmetReason,
+	type THeld,
+	type TVerdictOf,
+} from "../derivations/goals.js";
 import { goalFacts, goalProofsOf, type TGoalFacts } from "../derivations/goal-rules.js";
 import { lintFacts, lintFindingsOf } from "../derivations/lint-rules.js";
 import { RULE_SET } from "../domains/reasoning.js";
@@ -53,7 +66,7 @@ import { PLAN_FIELD, PLAN_LABEL, PlanRecordSchema, type TPlanRecord } from "../d
 
 /** What a goal's proof reads: the context whose steps and domains state the rules and whose store holds the facts, the reasoner,
  *  what the caller holds, and the name of the logic engine's stepper, whose steps a proof calls. */
-export type TGoalScope = { ctx: DispatchContext; reasoner: TReasoner; held: string | string[] | undefined; stepper: string };
+export type TGoalScope = { ctx: DispatchContext; reasoner: TReasoner; held: string | string[] | undefined; verdictOf: TVerdictOf; stepper: string };
 
 /** Returns each goal's proof over the producer rules `facts` state: its fact, its plans and its gap. */
 export const goalProofs = async (reasoner: TReasoner, facts: TGoalFacts, held?: THeldDerivations): Promise<TGoalProof[]> =>
@@ -68,12 +81,14 @@ async function resolutions(scope: TGoalScope, goals: readonly string[], from: TH
 	const byMethod = new Map(signatures.map((one) => [one.method, one]));
 	const byDomain = Map.groupBy(from.facts, (fact) => fact.domain);
 	const supplies = suppliesOf(from, world.domains);
-	const proofs = await goalProofs(scope.reasoner, goalFactsOf(signatures, world.domains, scope.held, supplies.keys(), goals), heldDerivations(scope.ctx.registry));
+	const proofs = await goalProofs(scope.reasoner, goalFactsOf(signatures, world.domains, scope.verdictOf, supplies.keys(), goals), heldDerivations(scope.ctx.registry));
 	return proofs.map((proof) => {
 		const plans = proof.plans.map((plan) => planOf(plan, byMethod, supplies));
 		const verdict = proof.held ? VERDICT.proved : VERDICT.unknown;
 		const unplanned = !proof.held && plans.length === 0;
-		const unmet = unplanned ? { unmet: unmetReason(proof), unmetChain: proof.unmet.map((node) => ("do" in node ? node.domain : node.unmet)) } : {};
+		const unmetChain = unplanned ? proof.unmet.map((node) => ("do" in node ? node.domain : node.unmet)) : [];
+		const lacking = lackingProducers(signatures, unmetChain.at(-1), scope.verdictOf);
+		const unmet = unplanned ? { unmet: unmetReason(proof, lacking), unmetChain, ...(lacking.length === 0 ? {} : { lacking }) } : {};
 		const supply = proof.held ? valueAt(supplies, proof.goal, "what supplies a goal the engine holds") : undefined;
 		const factIds = (byDomain.get(proof.goal) ?? []).map((fact) => fact.id);
 		return GoalResolutionSchema.parse({ goal: proof.goal, verdict, factIds, ...(supply?.kind === "record" ? { record: supply.record } : {}), plans, ...unmet });
@@ -229,7 +244,7 @@ async function snapshotOf(scope: TGoalScope, read: TFactsRead) {
 		return { domain: resolution.goal, description, resolution };
 	});
 	return {
-		forward: forwardOf(signatures, ready, scope.held),
+		forward: forwardOf(signatures, ready, scope.verdictOf),
 		goals: goalsOf,
 		satisfiedDomains: from.held.toSorted(),
 		satisfiedFacts: Object.fromEntries([...Map.groupBy(held.facts, (fact) => fact.domain)].map(([domain, facts]) => [domain, facts.map((fact) => fact.id)])),

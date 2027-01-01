@@ -5,19 +5,18 @@
  * A refusal of a lacked action carries the request of that action as its remedy.
  */
 import { VERDICT } from "../../domains/protocol.js";
-import { confirmingOf, inCall, mayRun, type TCallContext } from "../../domains/capability-context.js";
+import { confirmingOf, inCall, mayRun, unreadIn, type TCallContext } from "../../domains/capability-context.js";
 import { callRefused, CausedRefusal, lacksActionCallRefused, RefusedCall, REMEDY, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
-import { fieldRefusal, REFUSAL_CAUSE, type TCausedRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
+import { fieldRefusal, REFUSAL_CAUSE, type TAccessVerdict, type TCausedRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
 import { invokedOnly, type TDeclaredQuorum } from "../../domains/quorum.js";
-import type { TStepDescriptor } from "../domains/step-discovery.js";
 import type { TRestsOn } from "../../domains/authority-types.js";
 import { actionsRequired, capabilityAllows, delegatorAllowing, widening, type TAction, type TRequirements } from "../../domains/actions.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
 import { nearest } from "../../domains/nearest-name.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 
-/** A step as the gate reads it: its method, which a refusal names, and what a call of it requires. */
-type TGatedStep = Pick<TStepDescriptor, "method"> & TRequirements;
+/** A step, or a method of a served family, as the gate reads it: its method, which a refusal names, and what a call of it requires. */
+type TGatedStep = { readonly method: string } & TRequirements;
 
 /** Returns why `call` may not do what `action` names, or undefined where it may: its caller doesn't hold the action, or `quorum` lists it as one
  *  that runs only as an invoked change request's call, and the call isn't the invocation of a change request granted for that action. That refusal
@@ -37,16 +36,22 @@ function actionRefusal(action: TAction, call: TCallContext | undefined, quorum: 
 	return { refused: { cause: REFUSAL_CAUSE.uninvoked, requires: quorum.invokeStep }, remedy: { do: REMEDY.call, step: quorum.proposeStep } };
 }
 
-/** Refuses a call that its caller may not make, as `mayRun` determines, and then one that requires an action `actionRefusal` refuses under the
- *  quorum the instance declares. */
+/** Returns the verdict of `step` called under `call`: each action it requires that the call doesn't hold, each that runs only as an invoked change request's call, and the read of what the step reads
+ *  where the call's scope doesn't reach it. The gate decides by it, and a proof reads it as a premise, so a step is listed as one a caller may call by the decision that its call meets. */
+// C-DECISION: the verdict leaves out the one action that a request from outside invokes, which bounds that request alone and not the calls that its caller makes next.
+export function accessVerdict(step: TGatedStep, call: TCallContext | undefined, quorum: TDeclaredQuorum | undefined): TAccessVerdict {
+	const required = actionsRequired(step).flatMap((action) => actionRefusal(action, call, quorum) ?? []);
+	const unread = unreadIn(call, step);
+	return { asked: step.method, lacks: unread === undefined ? required : [...required, widening(unread)] };
+}
+
+/** Refuses a call that its caller may not make, as `mayRun` determines, and then one whose verdict lacks a premise, under the quorum the instance declares. */
 export function authorizeToolCapability(step: TGatedStep, call: TCallContext | undefined, quorum: TDeclaredQuorum | undefined): void {
 	const lacked = mayRun(call, step);
 	// U-DECISION: the refusal states the action the caller lacks as its cause; the actions the caller holds stay in the call's record.
 	if (lacked) throw new RefusedCall(lacksActionCallRefused(step.method, lacked));
-	for (const action of actionsRequired(step)) {
-		const refusal = actionRefusal(action, call, quorum);
-		if (refusal !== undefined) throw new RefusedCall(callRefused(step.method, refusal.refused, refusal.remedy));
-	}
+	const [first] = accessVerdict(step, call, quorum).lacks;
+	if (first !== undefined) throw new RefusedCall(callRefused(step.method, first.refused, first.remedy));
 }
 
 /** The actions that only an argument of a call determines, which `requireHeld` checks. */

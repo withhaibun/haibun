@@ -550,12 +550,13 @@ export const isNested = (call: TCallContext | undefined): boolean => call?.capab
  */
 export function mayRun(call: TCallContext | undefined, step: TRequirements): string | undefined {
 	if (!isNested(call) && !capabilityAllows(call?.capabilityAction, step.capability)) return step.capability;
-	return lackedAction(call?.held, step) ?? unreadIn(call?.readScope, step);
+	return lackedAction(call?.held, step) ?? unreadIn(call, step);
 }
 
-/** Returns the read action that a call whose reads `scope` bounds lacks for what `step` reads, or undefined where the scope reaches it. What the instance itself holds has a level and no
+/** Returns the read action that `call` lacks, by the scope that bounds its reads, for what `step` reads, or undefined where its scope reaches it. What the instance itself holds has a level and no
  *  audience, so a scope confined to an audience or to types reaches it at the levels that every reader within its ceiling reads. The store confines the records the step reads. */
-function unreadIn(scope: TReadScope | undefined, { readsAt, readsRecordsAt }: TRequirements): string | undefined {
+export function unreadIn(call: TCallContext | undefined, { readsAt, readsRecordsAt }: TRequirements): TAction | undefined {
+	const scope = call?.readScope;
 	if (scope === undefined) return undefined;
 	// A scope that names records reads those alone, so a step that reads confidential records of the whole store is past it.
 	const reaches = (level: AccessLevel, within: TConfinement): boolean =>

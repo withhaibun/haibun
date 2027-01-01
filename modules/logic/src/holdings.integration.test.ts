@@ -10,7 +10,8 @@ import { AStepper, declareSteps, type IHasCycles, type TFeatureStep } from "@hai
 import { EVERY_ACTION, requestsRead } from "@haibun/core/lib/domains/actions.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { HOLDING, HOLDINGS_IN_ORDER, UNSETTLED, type THolding } from "@haibun/core/lib/domains/holding.js";
-import { DOMAIN_HOLDINGS, LACK, OUTCOME, outcomeAddress, REACHABLE, type THoldings } from "@haibun/core/lib/domains/holdings.js";
+import { DOMAIN_HOLDINGS, OUTCOME, outcomeAddress, REACHABLE, type THoldings } from "@haibun/core/lib/domains/holdings.js";
+import { LACK } from "@haibun/core/lib/domains/lacks.js";
 import { SOFTWARE_AGENT_KIND } from "@haibun/core/lib/domains/principal-record.js";
 import { DOMAIN_UNIFICATION, recordCriterionAddress, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { EARL_LABEL, TEST_CASE_KIND, verdictAssertions, waypointTestCase } from "@haibun/core/lib/domains/earl.js";

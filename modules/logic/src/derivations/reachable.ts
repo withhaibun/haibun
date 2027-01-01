@@ -1,19 +1,19 @@
 /**
  * What a caller reaches from the domains it holds: the producer rules a goal's proof reads backward, read forward by `src/rules/reachable.n3`. The derivation states the steps, the
  * domains and the rounds as the engine's terms, and reads the closure back as each step that is ready to call, each reached outcome with the path of steps that reaches it, and each
- * step that leads on but for one action.
+ * step that leads on but for one premise of its access: an action, or the attestations that grant a change request.
  */
 import type { NamedNode, Quad, Term } from "@rdfjs/types";
 import { DataFactory } from "n3";
-import { lackedActions } from "@haibun/core/lib/domains/actions.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
-import { LACK, OUTCOME, outcomeAddress, REACHABLE, type TLack, type TLacking, type TPathStep, type TReachable, type TReachedOutcome } from "@haibun/core/lib/domains/holdings.js";
+import { OUTCOME, outcomeAddress, REACHABLE, type TLacking, type TPathStep, type TReachable, type TReachedOutcome } from "@haibun/core/lib/domains/holdings.js";
+import { LACK, lacksOf, type TLack } from "@haibun/core/lib/domains/lacks.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { RDF } from "@haibun/core/lib/domains/vocabularies.js";
 import { DIFFERENT_BUILDS } from "../domains/logic.js";
 import { REASONER_NAMESPACE } from "../domains/reasoning.js";
 import { domainIri, domainOf, GOAL_TERM, stepIri, stepOf, type TCompositeField } from "./goal-rules.js";
-import type { TStepSignature } from "./goals.js";
+import type { TStepSignature, TVerdictOf } from "./goals.js";
 import { listItems, literalOf, pattern, patternText, termIn, type TN3Pattern } from "./n3.js";
 
 const h = termIn(REASONER_NAMESPACE);
@@ -40,10 +40,10 @@ export const MOST_REACHED = 200;
 /** A step as the closure reads it: its signature, and for a waypoint the address of the criterion that a call of it proves, which it returns as a step returns a domain. */
 export type TClosureStep = TStepSignature & { readonly proves?: string };
 
-/** What the closure reads: each step, the actions its caller holds, each composite domain's fields, the domain each reference names a record of, and the domains the caller holds. */
+/** What the closure reads: each step, the verdict of its caller's call of one, each composite domain's fields, the domain each reference names a record of, and the domains the caller holds. */
 export type TReachFrom = {
 	readonly signatures: readonly TClosureStep[];
-	readonly actions: string | string[] | undefined;
+	readonly verdictOf: TVerdictOf;
 	readonly composites: Readonly<Record<string, readonly TCompositeField[]>>;
 	readonly references: Readonly<Record<string, string>>;
 	readonly held: readonly string[];
@@ -73,18 +73,18 @@ const roundOf = (term: Term, rounds: number): number => {
 	return round;
 };
 
-/** Returns the closure's facts as N3: the rounds in order, each step that takes a domain or returns an outcome with those and whether its caller may call it or lacks one action, each domain a step
- *  returns and each domain held. A step that lacks more than one action isn't stated, since one request doesn't lead on by it. */
-export function reachableFacts({ signatures, actions, held, rounds }: TReachFrom): string {
+/** Returns the closure's facts as N3: the rounds in order, each step that takes a domain or returns an outcome with those and whether its caller may call it or lacks one premise of its access, each domain a step
+ *  returns and each domain held. A step that lacks more than one isn't stated, since one request doesn't lead on by it. */
+export function reachableFacts({ signatures, verdictOf, held, rounds }: TReachFrom): string {
 	const steps = signatures.flatMap((step): TN3Pattern[] => {
-		const [lacked, ...others] = lackedActions(actions, step);
+		const [lacked, ...others] = lacksOf(verdictOf(step));
 		const returned = outcomesOf(step);
 		if (others.length > 0 || step.inputDomains.length + returned.length === 0) return [];
 		const iri = stepIri(step.method);
 		return [
 			pattern(iri, T.takes, { list: step.inputDomains.map(domainIri) }),
 			...returned.map((outcome) => pattern(iri, T.returns, outcomeIri(outcome))),
-			lacked === undefined ? pattern(iri, T.callable, literalOf(true)) : pattern(iri, T.lacks, literalOf(lacked)),
+			lacked === undefined ? pattern(iri, T.callable, literalOf(true)) : pattern(iri, T.lacks, literalOf(lacked.kind)),
 		];
 	});
 	return [
@@ -155,12 +155,12 @@ class Closure {
 	}
 
 	/** A step called at `round`, with what it takes from what is held or reached before it and what it lacks. */
-	private called({ method, stepperName, stepName, inputDomains, ...step }: TClosureStep, round: number): TPathStep {
+	private called(step: TClosureStep, round: number): TPathStep {
+		const { method, stepperName, stepName, inputDomains } = step;
 		const read = inputDomains.map((input) => ({ input, sources: this.sources(input, round) }));
 		const from = [...new Set(read.flatMap(({ sources }) => sources ?? []))].map((source) => DomainKeySchema.parse(source));
-		const actions = lackedActions(this.from.actions, step).map((action): TLack => ({ kind: LACK.action, action }));
 		const supplied = read.flatMap(({ input, sources }): TLack[] => (sources === undefined ? [{ kind: LACK.domain, domain: input }] : []));
-		return { method, stepperName, stepName, from, lacks: [...actions, ...supplied] };
+		return { method, stepperName, stepName, from, lacks: [...lacksOf(this.from.verdictOf(step)), ...supplied] };
 	}
 
 	/** The path that ends with `last`: before each step, the first of those that reach each domain it takes, once each. */
@@ -201,7 +201,7 @@ class Closure {
 		return { total: outcomes.length, saturated: false, outcomes: listed };
 	}
 
-	/** The steps that lead on to an outcome nothing reaches but for one action, the nearest first. */
+	/** The steps that lead on to an outcome nothing reaches but for one premise of their access, the nearest first. */
 	lacking(): TLacking {
 		const stated = this.stated(T.lacking, 2)
 			.map(({ step, items: [outcome, round] }): TReaching => ({ step, outcome: outcomeOf(outcome as Term), round: roundOf(round as Term, this.from.rounds) }))
@@ -215,7 +215,7 @@ class Closure {
 	}
 }
 
-/** What a closure derives: each step that is ready to call, each outcome that steps reach, and each step that leads on but for one action. */
+/** What a closure derives: each step that is ready to call, each outcome that steps reach, and each step that leads on but for one premise of its access. */
 export type TReached = { readonly ready: readonly TPathStep[]; readonly reachable: TReachable; readonly lacking: TLacking };
 
 /** Returns what the closure `quads` derived of `from`, or undefined where its last round reaches an outcome, so more rounds can reach others. */

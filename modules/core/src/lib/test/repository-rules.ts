@@ -131,6 +131,9 @@ import {
 	callPrimitiveFindings,
 	levelComparisonFindings,
 	type TCallPrimitives,
+	type TListedFiles,
+	type TVariableReaders,
+	variableReadFindings,
 	routeSurfaceFindings,
 } from "./surface-rules.js";
 import { handBuiltFindings, viewFindings, viewTestFindings, type TViewComponents } from "./view-rules.js";
@@ -152,10 +155,12 @@ export type TRepositoryRules = {
 	/** The source files that read or write a module option by its name in the environment: the one read, the command line, which builds the options, and each file that reads an
 	 *  option of a stepper it doesn't hold, such as the port another stepper listens on. */
 	optionReaders: readonly string[];
-	/** The source files that import each call primitive, which sets or widens a call's authority: the boundaries of a call. */
+	/** The source files that import each call primitive, which sets or widens a call's authority: the boundaries of a call, each with what it calls the primitive for. */
 	callPrimitives: TCallPrimitives;
-	/** The source files that compare a level with a limit for a decision other than which records a read returns, which `readableBy` alone makes. */
-	levelComparisons: readonly string[];
+	/** The source files that compare a level for a decision other than which records a read returns, which `readableBy` alone makes, each with what it decides. */
+	levelComparisons: TListedFiles;
+	/** The environment variables that the functions of one source file read for every caller, each by the constant that names it. */
+	variableReaders?: TVariableReaders;
 	/** The directory that holds the baselines and the prose allowance file. */
 	baselines: string;
 	/** The roots of the code the code rules read: the source, the libraries of waypoints and the scripts. */
@@ -348,19 +353,28 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				});
 			const { routeMounters, envReaders, callPrimitives, levelComparisons } = rules;
 			it("imports each call primitive only in the boundaries its callPrimitives entry lists", () => {
-				expectListed(Object.values(callPrimitives).flat(), "each callPrimitives entry");
+				expectListed(
+					Object.values(callPrimitives).flatMap((listed) => Object.keys(listed)),
+					"each callPrimitives entry",
+				);
 				expect(
 					described(callPrimitiveFindings(sources, callPrimitives)),
 					"take a call's authority from a verdict at a listed boundary, and run the work beneath through the narrow helpers",
 				).toEqual([]);
 				expect(described(callerKindFindings(sources)), "derive a call from the call in force, which keeps or narrows its kind, and never state the kind").toEqual([]);
 			});
-			it("compares a level with a limit only in the files levelComparisons lists", () => {
-				expectListed(levelComparisons, "each levelComparisons entry");
+			it("compares a level only in the files levelComparisons lists, each with what it decides", () => {
+				expectListed(Object.keys(levelComparisons), "each levelComparisons entry");
 				expect(described(levelComparisonFindings(sources, levelComparisons)), "decide which records a read returns with readableBy(accessBound(), level) and isReadable").toEqual(
 					[],
 				);
 			});
+			const { variableReaders } = rules;
+			if (variableReaders !== undefined)
+				it("reads each variable that variableReaders states through the functions of the one file it states", () => {
+					expectListed(Object.values(variableReaders), "each variableReaders entry");
+					expect(described(variableReadFindings(sources, variableReaders)), "call a function of the file that reads the variable").toEqual([]);
+				});
 			it("builds the refusal of a count past its bound with boundRefusal", () => {
 				expect(described(boundRefusalFindings(sources)), "return boundRefusal(bound, stated, held, remedy)").toEqual([]);
 			});

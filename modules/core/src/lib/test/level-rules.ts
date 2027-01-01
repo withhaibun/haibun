@@ -28,7 +28,7 @@ export const COMPARES_WITH_UNRESTRICTED = `compares a level with ${Access.unrest
 /** The module that declares each level's constant, whose literals are the constants' values. */
 const DECLARES_LEVELS = /(?:^|\/)lib\/domains\/access-levels\.ts$/;
 /** A test, a suite that tests share, or what stands in for a party in one. */
-const OF_A_TEST = /\.test(?:-fake)?\.ts$|\/test\/|(?:^|\/)tests[^/]*\//;
+export const OF_A_TEST = /\.test(?:-fake)?\.ts$|\/test\/|(?:^|\/)tests[^/]*\//;
 const LEVEL = `(?:${AccessLevelSchema.options.join("|")})`;
 /** A text that is a level's word alone, or a list of them that commas join. */
 const LEVEL_LIST = new RegExp(`^${LEVEL}(?:, ?${LEVEL})*$`);

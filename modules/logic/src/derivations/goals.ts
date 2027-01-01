@@ -10,7 +10,9 @@ import { isPersisted } from "@haibun/core/lib/domains/resources.js";
 import type { TFact } from "@haibun/core/lib/records/domains/facts.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { DomainKeySchema, domainParts, fieldRangesOf, isPrimitiveDomain, isWrittenByCaller, normalizeDomainKey, refTargetOf } from "@haibun/core/lib/domains/domains.js";
-import { mayCall, stepRequirements } from "@haibun/core/lib/domains/actions.js";
+import { stepRequirements, type TRequirements } from "@haibun/core/lib/domains/actions.js";
+import { LACK, lacksOf } from "@haibun/core/lib/domains/lacks.js";
+import type { TAccessVerdict } from "@haibun/core/lib/domains/refusal-terms.js";
 import { declaredSteps } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import { stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -23,6 +25,7 @@ import {
 	type TCompositeRanges,
 	type TFieldBinding,
 	type TForwardAffordance,
+	type TGoalResolution,
 	type TPlan,
 	type TSupply,
 } from "@haibun/core/lib/domains/goal-resolution.js";
@@ -37,6 +40,10 @@ export type THeldFact = Pick<TFact, "id" | "domain">;
 
 /** A step's signature: its method, the domains it takes other than primitives, the domains it returns, and what a call of it requires. */
 export type TStepSignature = Omit<TForwardAffordance, "readyToRun">;
+/** Returns the verdict of a call of a step that the caller makes, by which the gate decides (`accessVerdict`). */
+export type TVerdictOf = (step: Pick<TStepSignature, "method"> & TRequirements) => TAccessVerdict;
+/** Returns whether the caller may call `step`, whose verdict then lacks nothing. */
+const mayCall = (verdictOf: TVerdictOf, step: TStepSignature): boolean => verdictOf(step).lacks.length === 0;
 
 /** A record the reader holds, which supplies the domain of its type. */
 export type THeldIndividual = { readonly domain: string; readonly record: TIndividualAddress };
@@ -114,17 +121,13 @@ export const referencesOf = (domains: TDomains): Record<string, string> =>
 		}),
 	);
 
-/** What a proof of `goals` reads for a caller that holds the actions `held`: the producer rules of the steps it may call, each domain a step
+/** What a proof of `goals` reads for the caller whose calls `verdictOf` decides: the producer rules of the steps it may call, each domain a step
  *  returns, each composite's fields, and the domains `supplied` to it. A proof reads the domains and not what supplies them, so its size follows the
  *  domains. */
-export function goalFactsOf(
-	signatures: readonly TStepSignature[],
-	domains: TDomains,
-	held: string | string[] | undefined,
-	supplied: Iterable<string>,
-	goals: readonly string[],
-): TGoalFacts {
-	const producers = signatures.filter((one) => mayCall(held, one)).flatMap((one) => one.outputDomains.map((output) => ({ method: one.method, output, inputs: one.inputDomains })));
+export function goalFactsOf(signatures: readonly TStepSignature[], domains: TDomains, verdictOf: TVerdictOf, supplied: Iterable<string>, goals: readonly string[]): TGoalFacts {
+	const producers = signatures
+		.filter((one) => mayCall(verdictOf, one))
+		.flatMap((one) => one.outputDomains.map((output) => ({ method: one.method, output, inputs: one.inputDomains })));
 	return { producers, produced: [...new Set(signatures.flatMap((one) => one.outputDomains))], composites: compositesOf(domains), held: [...supplied], goals };
 }
 
@@ -162,9 +165,9 @@ export const compositeRanges = (domains: TDomains): TCompositeRanges =>
 	);
 
 /** The steps on offer: each step the caller may call that takes or returns a domain, ready where it is among `ready`, which the closure of steps derives (`reachedFrom`). */
-export function forwardOf(signatures: readonly TStepSignature[], ready: readonly Pick<TStepSignature, "method">[], held: string | string[] | undefined): TForwardAffordance[] {
+export function forwardOf(signatures: readonly TStepSignature[], ready: readonly Pick<TStepSignature, "method">[], verdictOf: TVerdictOf): TForwardAffordance[] {
 	const now = new Set(ready.map(({ method }) => method));
-	return signatures.filter((one) => mayCall(held, one) && one.inputDomains.length + one.outputDomains.length > 0).map((one) => ({ ...one, readyToRun: now.has(one.method) }));
+	return signatures.filter((one) => mayCall(verdictOf, one) && one.inputDomains.length + one.outputDomains.length > 0).map((one) => ({ ...one, readyToRun: now.has(one.method) }));
 }
 
 type TFlat = { steps: TPlan["steps"]; bindings: TBinding[] };
@@ -196,20 +199,35 @@ export function planOf(proof: TProofNode, byMethod: ReadonlyMap<string, TStepSig
 	return flat(proof);
 }
 
-/** The refusal of a sub-goal over `domain` that no step the caller may call returns. */
-export const noProducerRefusal = (domain: string): string =>
-	`none of the steps the caller may call returns ${domain}. Declare a step that returns it, or request the action of a step that does.`;
+/** A step that returns what a goal's proof needs and that the caller may not call, with what its access lacks. */
+export type TLackingProducer = NonNullable<TGoalResolution["lacking"]>[number];
+/** Returns the steps that return `domain` and that the caller may not call, each with what its access lacks. */
+export const lackingProducers = (signatures: readonly TStepSignature[], domain: string | undefined, verdictOf: TVerdictOf): TLackingProducer[] =>
+	signatures.flatMap((step) => {
+		if (!step.outputDomains.some((output) => output === domain)) return [];
+		const [first, ...others] = lacksOf(verdictOf(step));
+		return first === undefined ? [] : [{ method: step.method, stepName: step.stepName, lacks: [first, ...others] }];
+	});
+
+/** What makes a call of `producer` one the caller may make, as the remedy of a refusal. */
+const remedyOf = ({ method, lacks }: TLackingProducer): string => {
+	const needed = lacks.map((lack) => (lack.kind === LACK.action ? `the action ${lack.action}` : "a granted change request"));
+	return `${method} returns it and needs ${needed.join(" and ")}`;
+};
+/** The refusal of a sub-goal over `domain` that no step the caller may call returns, with each step of `lacking` that returns it and what the caller lacks for it. */
+export const noProducerRefusal = (domain: string, lacking: readonly TLackingProducer[]): string =>
+	`none of the steps the caller may call returns ${domain}. ${lacking.length === 0 ? "Declare a step that returns it." : `${lacking.map(remedyOf).join("; ")}.`}`;
 
 /** The refusal of a sub-goal over `domain` that requires `domain` itself, a cycle. */
 export const cycleRefusal = (domain: string): string => `proving ${domain} requires ${domain} itself, which is a cycle. Declare a step that returns it from other domains.`;
 
 /** Why a goal's proof failed: the sub-goal it couldn't prove, why the engine couldn't prove it, and what proves it. */
-export function unmetReason(proof: TGoalProof): string {
+export function unmetReason(proof: TGoalProof, lacking: readonly TLackingProducer[]): string {
 	const last = proof.unmet.at(-1);
 	if (last === undefined || !("why" in last))
 		throw new Error(`The reasoner left the goal ${proof.goal} without a plan and without the goal it couldn't prove. ${DIFFERENT_BUILDS}`);
 	const { unmet: domain, why } = last;
-	if (why === UNMET_WHY.noProducer) return noProducerRefusal(domain);
+	if (why === UNMET_WHY.noProducer) return noProducerRefusal(domain, lacking);
 	if (why === UNMET_WHY.cycle) return cycleRefusal(domain);
 	throw new Error(`The reasoner left the goal ${proof.goal} without a plan for a reason the TypeScript prover doesn't read. ${DIFFERENT_BUILDS}`);
 }

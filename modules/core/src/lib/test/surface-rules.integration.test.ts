@@ -22,6 +22,8 @@ import {
 	callPrimitiveFindings,
 	COMPARES_LEVELS,
 	levelComparisonFindings,
+	LISTED_UNUSED,
+	variableReadFindings,
 	STATES_CALLER_KIND,
 	type TCallPrimitives,
 	IMPORTS_CALL_CONTEXT_WHOLE,
@@ -68,36 +70,36 @@ describe("the rules over a repository's text", () => {
 			"src/boundary.ts": `import { callerAt, runInCall } from "${CONTEXT}"; runInCall(callerAt({ held, principal }), run);`,
 		};
 		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.parseSource(file, text)]));
-		const boundary = ["src/boundary.ts"];
+		const boundary = { "src/boundary.ts": "the boundary of a call", "src/narrows.ts": "imports the type of it alone" };
 		const allowed: TCallPrimitives = {
 			runInCall: boundary,
 			callerAt: boundary,
-			runAuthorizedWith: [],
-			runAnothersText: [],
-			readerAt: [],
-			runReadingAsTheInstance: [],
-			recordingTheCall: [],
-			runUnrecorded: [],
-			runAsPart: [],
-			runReadingHostFields: [],
-			runReadingEveryTypeAt: [],
-			startedCall: [],
-			runWritingIn: [],
-			writingAsCycle: [],
-			runDelegatedWrites: [],
-			runAsTaken: [],
-			readingAsStated: [],
-			resumingCall: [],
-			runAttributedTo: [],
-			runAsOf: [],
-			runAsOfTime: [],
-			runInTurn: [],
-			runAsInstance: [],
-			runAssuming: [],
-			runInvoked: [],
-			verifiedCallerAt: [],
-			admitNamedConnection: [],
-			mountedStore: [],
+			runAuthorizedWith: {},
+			runAnothersText: {},
+			readerAt: {},
+			runReadingAsTheInstance: {},
+			recordingTheCall: {},
+			runUnrecorded: {},
+			runAsPart: {},
+			runReadingHostFields: {},
+			runReadingEveryTypeAt: {},
+			startedCall: {},
+			runWritingIn: {},
+			writingAsCycle: {},
+			runDelegatedWrites: {},
+			runAsTaken: {},
+			readingAsStated: {},
+			resumingCall: {},
+			runAttributedTo: {},
+			runAsOf: {},
+			runAsOfTime: {},
+			runInTurn: {},
+			runAsInstance: {},
+			runAssuming: {},
+			runInvoked: {},
+			verifiedCallerAt: {},
+			admitNamedConnection: {},
+			mountedStore: {},
 		};
 		expect(callPrimitiveFindings(sources, allowed).map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
 			`src/builds.ts: ${IMPORTS_CALL_PRIMITIVE}: callerAt`,
@@ -108,6 +110,8 @@ describe("the rules over a repository's text", () => {
 			`src/whole.ts: ${IMPORTS_CALL_CONTEXT_WHOLE}`,
 			`src/re-exports.ts: ${RE_EXPORTS_CALL_CONTEXT}`,
 			...["runUnrecorded", "runWritingIn", "runDelegatedWrites", "readingAsStated"].map((primitive) => `src/writes.ts: ${IMPORTS_CALL_PRIMITIVE}: ${primitive}`),
+			`src/narrows.ts: ${LISTED_UNUSED}: runInCall`,
+			`src/narrows.ts: ${LISTED_UNUSED}: callerAt`,
 		]);
 	});
 
@@ -253,12 +257,33 @@ describe("the rules over a repository's text", () => {
 			"src/named.ts": 'import { levelsWithin } from "@haibun/core/lib/resources.js";',
 			"src/whole.ts": 'import * as resources from "@haibun/core/lib/resources.js"; export const reads = resources.withinAccess(level, limit);',
 			"src/decides.ts": 'import { isReadable, readableBy } from "@haibun/core/lib/resources.js"; export const reads = isReadable(readableBy(bound, level), record, posted);',
+			"src/equals.ts": 'import { Access } from "@haibun/core/lib/resources.js"; export const isOpen = (record) => record.accessLevel !== Access.confidential;',
+			"src/states.ts": 'import { Access } from "@haibun/core/lib/resources.js"; export const level = Access.confidential;',
+			"src/compares.test.ts": 'import { Access } from "@haibun/core/lib/resources.js"; expect(level === Access.confidential).toBe(true);',
 		};
 		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.parseSource(file, text)]));
-		expect(levelComparisonFindings(sources, ["src/listed.ts"]).map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
+		expect(
+			levelComparisonFindings(sources, { "src/listed.ts": "which view a turn carries", "src/states.ts": "nothing" }).map(({ file, finding }) => `${file}: ${finding}`),
+		).toEqual([
 			`src/named.ts: ${COMPARES_LEVELS}: levelsWithin`,
 			`src/whole.ts: ${COMPARES_LEVELS}: withinAccess`,
+			`src/equals.ts: ${COMPARES_LEVELS}: Access.confidential`,
+			`src/states.ts: ${LISTED_UNUSED}: a comparison of levels`,
 		]);
+	});
+
+	it("finds a read of a variable outside the one file whose functions read it, and leaves a statement of its name", () => {
+		const texts: Record<string, string> = {
+			"src/reader.ts": 'export const OWNERS = "OWNERS"; export const owners = (env) => env[OWNERS];',
+			"src/indexes.ts": 'import { OWNERS } from "./reader.js"; const held = heldEnvironment()[OWNERS];',
+			"src/named.ts": "const held = env.OWNERS;",
+			"src/quoted.ts": 'const held = env["OWNERS"];',
+			"src/binds.ts": "const { [OWNERS]: held, ...rest } = env;",
+			"src/says.ts": "export const refusal = `${OWNERS} isn't set`;",
+			"src/reads.test.ts": "const held = env[OWNERS];",
+		};
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.parseSource(file, text)]));
+		expect(variableReadFindings(sources, { OWNERS: "src/reader.ts" }).map(({ file }) => file)).toEqual(["src/indexes.ts", "src/named.ts", "src/quoted.ts", "src/binds.ts"]);
 	});
 
 	it("allows process.env reads only in envReaders and refuses mutations anywhere", () => {

@@ -4,7 +4,7 @@
  * (one read). A stepper's name has one constant, and a class's name one reader (stepper names). A file doesn't name an application built on the repository (downstream names), or state a safety check over a
  * class expression as an absence (positive checks).
  */
-import { levelsWithin, withinAccess } from "../domains/access-levels.js";
+import { AccessLevelSchema, levelsWithin, withinAccess } from "../domains/access-levels.js";
 import { CALL_PRIMITIVES, type TCallPrimitive } from "../domains/capability-context.js";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -13,6 +13,7 @@ import * as ts from "../adapters/typescript-source.js";
 import type { TFound } from "./baseline.js";
 import { filesUnder } from "./prose-rules.js";
 import { declaredKeys, unfollowedTarget } from "../mdld/derivations/link-resolution.js";
+import { OF_A_TEST } from "./level-rules.js";
 import { lineOf, nodesOf, type TSources } from "./repository-files.js";
 import { gitEnv } from "../adapters/listed-files.js";
 
@@ -269,11 +270,18 @@ export const IMPORTS_CALL_PRIMITIVE = "imports a call primitive outside the boun
 export const IMPORTS_CALL_CONTEXT_WHOLE = "imports the call context's namespace or default, or loads it at run time, which holds every call primitive";
 export const RE_EXPORTS_CALL_CONTEXT = "re-exports the call context, which hands its call primitives to files the callPrimitives rule doesn't list";
 
-/** The files that may import each call primitive: the boundaries of a call. */
-export type TCallPrimitives = Readonly<Record<TCallPrimitive, readonly string[]>>;
+/** Each file a rule lets do what it refuses elsewhere, with why that file does. */
+export type TListedFiles = Readonly<Record<string, string>>;
+export const LISTED_UNUSED = "is listed by a rule as a file that does what the rule refuses elsewhere, and it doesn't";
+/** Returns each file that `listed` names, that is a source and that isn't in `using`. */
+const unusedOf = (sources: TSources, listed: TListedFiles, using: ReadonlySet<string>, what: string): TFound[] =>
+	Object.keys(listed).flatMap((file) => (sources.has(file) && !using.has(file) ? [{ file, finding: `${LISTED_UNUSED}: ${what}` }] : []));
+
+/** The files that may import each call primitive, the boundaries of a call, each with what the file calls it for. */
+export type TCallPrimitives = Readonly<Record<TCallPrimitive, TListedFiles>>;
 
 /**
- * Returns each import of a call primitive in a file that its `allowed` entry doesn't list, and each namespace or default import, run-time
+ * Returns each import of a call primitive in a file that its `allowed` entry doesn't list, each file an entry lists that doesn't import it, and each namespace or default import, run-time
  * load or re-export of the call context, which reaches every primitive. A call's authority comes from a verified verdict at a boundary,
  * and the work beneath runs through the call context's narrow helpers, so what a file can't import, it can't set.
  */
@@ -281,7 +289,8 @@ export function callPrimitiveFindings(sources: TSources, allowed: TCallPrimitive
 	const primitives = new Set<string>(CALL_PRIMITIVES);
 	const isPrimitive = (name: string): name is TCallPrimitive => primitives.has(name);
 	const isCallContext = (specifier: ts.Expression | undefined): boolean => specifier !== undefined && ts.isStringLiteralLike(specifier) && CALL_CONTEXT_MODULE.test(specifier.text);
-	return [...sources].flatMap(([file, source]) => {
+	const importing = new Map<TCallPrimitive, Set<string>>(CALL_PRIMITIVES.map((primitive) => [primitive, new Set()]));
+	const outside = [...sources].flatMap(([file, source]) => {
 		const found: TFound[] = [];
 		for (const node of nodesOf(source)) {
 			if (ts.isImportDeclaration(node) && isCallContext(node.moduleSpecifier) && node.importClause !== undefined && !ts.isTypeOnlyClause(node.importClause)) {
@@ -291,7 +300,9 @@ export function callPrimitiveFindings(sources: TSources, allowed: TCallPrimitive
 				const named = namedBindings !== undefined && ts.isNamedImports(namedBindings) ? namedBindings.elements.filter((element) => !element.isTypeOnly) : [];
 				for (const element of named) {
 					const imported = (element.propertyName ?? element.name).text;
-					if (isPrimitive(imported) && !allowed[imported].includes(file)) found.push({ file, finding: `${IMPORTS_CALL_PRIMITIVE}: ${imported}`, line: lineOf(element) });
+					if (!isPrimitive(imported)) continue;
+					importing.get(imported)?.add(file);
+					if (allowed[imported][file] === undefined) found.push({ file, finding: `${IMPORTS_CALL_PRIMITIVE}: ${imported}`, line: lineOf(element) });
 				}
 			} else if (ts.isExportDeclaration(node) && isCallContext(node.moduleSpecifier)) {
 				found.push({ file, finding: RE_EXPORTS_CALL_CONTEXT, line: lineOf(node) });
@@ -301,26 +312,65 @@ export function callPrimitiveFindings(sources: TSources, allowed: TCallPrimitive
 		}
 		return found;
 	});
+	return [...outside, ...[...importing].flatMap(([primitive, files]) => unusedOf(sources, allowed[primitive], files, primitive))];
 }
 
 /** The functions that compare a level with a limit. */
 const LEVEL_COMPARISONS: ReadonlySet<string> = new Set([withinAccess.name, levelsWithin.name]);
 export const COMPARES_LEVELS = "compares a level with a limit outside the files its levelComparisons entry lists";
 
+/** The constant of a level, as a source writes it. A read of every level states none, so `AccessQuery.all` isn't one. */
+const LEVEL_CONSTANT = new RegExp(`^Access(?:Query)?\\.(?:${AccessLevelSchema.options.join("|")})$`);
+const EQUALITY: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken]);
+/** How `node` compares a level: by a function that compares one with a limit, or by an equality with a level's constant. Undefined where it doesn't. */
+function comparisonIn(node: ts.Node): string | undefined {
+	if (ts.isIdentifier(node)) return LEVEL_COMPARISONS.has(node.text) ? node.text : undefined;
+	if (!ts.isBinaryExpression(node) || !EQUALITY.has(node.operatorToken.kind)) return undefined;
+	return [node.left, node.right].map((side) => side.getText()).find((text) => LEVEL_CONSTANT.test(text));
+}
+
 /**
- * Returns each use of a function that compares a level with a limit in a file that `allowed` doesn't list. `readableBy` alone decides which
+ * Returns each comparison of a level in a file that `allowed` doesn't list, and each file it lists that compares none. `readableBy` alone decides which
  * records a read returns, from everything that bounds its caller, so a file that compares levels itself could decide it again and leave out
- * the caller's audience or types.
+ * the caller's audience or types. A test compares the levels it wrote, so the rule doesn't read one.
  */
-export const levelComparisonFindings = (sources: TSources, allowed: readonly string[]): TFound[] =>
-	[...sources].flatMap(([file, source]) => {
-		if (allowed.includes(file)) return [];
-		const found: TFound[] = [];
-		for (const node of nodesOf(source)) {
-			if (ts.isIdentifier(node) && LEVEL_COMPARISONS.has(node.text)) found.push({ file, finding: `${COMPARES_LEVELS}: ${node.text}`, line: lineOf(node) });
-		}
-		return found;
-	});
+export function levelComparisonFindings(sources: TSources, allowed: TListedFiles): TFound[] {
+	const compared = [...sources].flatMap(([file, source]) =>
+		OF_A_TEST.test(file)
+			? []
+			: nodesOf(source).flatMap((node) => {
+					const comparison = comparisonIn(node);
+					return comparison === undefined ? [] : [{ file, finding: `${COMPARES_LEVELS}: ${comparison}`, line: lineOf(node) }];
+				}),
+	);
+	return [...compared.filter(({ file }) => allowed[file] === undefined), ...unusedOf(sources, allowed, new Set(compared.map(({ file }) => file)), "a comparison of levels")];
+}
+
+export const READS_VARIABLE = "reads an environment variable that another file's functions read for every caller";
+/** The environment variables that one file reads, each by the constant that names it, with that file. */
+export type TVariableReaders = Readonly<Record<string, string>>;
+/**
+ * Returns each read of a variable that `readers` states, in a file other than the one it states: an index or a destructuring by the constant that names the variable, or a field of its name. A test
+ * states an environment of its own, so the rule doesn't read one.
+ */
+export function variableReadFindings(sources: TSources, readers: TVariableReaders): TFound[] {
+	const readBy = (node: ts.Node): string | undefined => {
+		if (ts.isElementAccessExpression(node)) return node.argumentExpression.getText().replace(/^["'`]|["'`]$/g, "");
+		if (ts.isPropertyAccessExpression(node)) return node.name.text;
+		if (ts.isBindingElement(node) && node.propertyName !== undefined)
+			return ts.isComputedPropertyName(node.propertyName) ? node.propertyName.expression.getText() : node.propertyName.getText();
+		return undefined;
+	};
+	return [...sources].flatMap(([file, source]) =>
+		OF_A_TEST.test(file)
+			? []
+			: nodesOf(source).flatMap((node) => {
+					const variable = readBy(node);
+					const reader = variable !== undefined && Object.hasOwn(readers, variable) ? readers[variable] : undefined;
+					return reader === undefined || reader === file ? [] : [{ file, finding: `${READS_VARIABLE}: ${variable}, which ${reader} reads`, line: lineOf(node) }];
+				}),
+	);
+}
 
 /** The field of a call's record that states how the call was made, and the module that alone states it. */
 const CALLER_KIND_FIELD = "callerKind";

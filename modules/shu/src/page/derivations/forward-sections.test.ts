@@ -1,12 +1,14 @@
 /** The forward direction's sections: why a domain is listed in one, in a sentence, and what a section states where the read lists the nearest alone. */
 import { describe, expect, it } from "vitest";
-import { LACK, LackingSchema, OUTCOME, outcomeAddress, REACHABLE, ReachableSchema, type TReachedOutcome } from "@haibun/core/lib/domains/holdings.js";
+import { LackingSchema, OUTCOME, outcomeAddress, REACHABLE, ReachableSchema, type TReachedOutcome } from "@haibun/core/lib/domains/holdings.js";
+import { LACK } from "@haibun/core/lib/domains/lacks.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { UnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
 import { holdingsShown } from "../../test/holdings-fixture.js";
 import { offeredSteps, unknownGoal } from "../../test/unification-fixture.js";
+import { accessNeeded } from "./access-needed.js";
 import { forwardSectionsOf, reachableSaid } from "./forward-sections.js";
 import { entriesOf, FORWARD, goalDeclared, type TEntrySources } from "./unification-entries.js";
 
@@ -83,6 +85,10 @@ describe("the sections of the forward direction", () => {
 		expect(forwardSectionsOf(held, entryOf, asDomain).map(({ key, entries: listed }) => [key, listed.map(({ why }) => why)])).toEqual([
 			[FORWARD.lacking, ["needs the permission Acts:sign; then run sign", "needs the permission Acts:seal; then run seal"]],
 		]);
+	});
+
+	it("say of a step whose call a quorum decides that it needs a granted change request", () => {
+		expect(accessNeeded([{ kind: LACK.attestations, invokedBy: stepMethodName("Autonomic", "invokeGranted") }])).toBe("needs a change request that is granted");
 	});
 
 	it("state how many more there are where the read lists the nearest alone", () => {

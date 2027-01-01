@@ -7,8 +7,11 @@ import * as z from "zod";
 import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { DomainKeySchema, mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
+import { DeclaredQuorumSchema, type TDeclaredQuorum } from "@haibun/core/lib/domains/quorum.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
-import { LACK, OUTCOME, outcomeAddress, REACHABLE, type TLack } from "@haibun/core/lib/domains/holdings.js";
+import { OUTCOME, outcomeAddress, REACHABLE } from "@haibun/core/lib/domains/holdings.js";
+import { LACK, type TLack } from "@haibun/core/lib/domains/lacks.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
@@ -16,6 +19,7 @@ import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { compositesOf, goalFactsOf, referencesOf, stepSignatures } from "../derivations/goals.js";
 import { FIRST_ROUNDS, MOST_REACHED, reachableFacts } from "../derivations/reachable.js";
 import { RULE_SET } from "../domains/reasoning.js";
+import { verdictsHeld } from "../test/verdicts-held.js";
 import { reasoner } from "../root.js";
 import { goalProofs } from "./goals.js";
 import { derivedOf } from "./held-derivations.js";
@@ -66,9 +70,9 @@ class WideStepper extends AStepper {
 }
 
 const EVERY_STEP = "*";
-const from = (stepper: AStepper, held: readonly string[], actions: string | string[] = EVERY_STEP) => ({
+const from = (stepper: AStepper, held: readonly string[], actions: string | string[] = EVERY_STEP, quorum?: TDeclaredQuorum) => ({
 	signatures: stepSignatures([stepper]),
-	actions,
+	verdictOf: verdictsHeld(actions, quorum),
 	composites: compositesOf(domains),
 	references: referencesOf(domains),
 	held,
@@ -120,6 +124,21 @@ describe("what a caller reaches from the domains it holds", { timeout: 60_000 },
 		});
 	});
 
+	it("states a step whose action the quorum lists as one that leads on but for a granted change request, as the gate refuses its call to a caller that holds every action", async () => {
+		const quorum = DeclaredQuorumSchema.parse({
+			required: 2,
+			attesterKinds: [HOLDER_KIND.person],
+			agentKeys: [],
+			actions: ["ShopStepper:refund"],
+			invokeStep: "Autonomic-invokeGranted",
+			proposeStep: "Autonomic-proposeChange",
+		});
+		const { ready, lacking } = await reachedFrom(reasoner(), from(shop, ["receipt"], EVERY_STEP, quorum));
+		expect(ready.map(({ stepName }) => stepName)).not.toContain("refund");
+		const refund = called("refund", ["receipt"], [{ kind: LACK.attestations, invokedBy: quorum.invokeStep }]);
+		expect(lacking.steps).toEqual([{ ...refund, round: 1, outcomes: [returned("refund")], path: [refund] }]);
+	});
+
 	it("states as callable now each step it may call whose domains are held or supplied by its caller, also where it reaches nothing further", async () => {
 		const ready = async (held: string[], actions?: string[]) => (await reachedFrom(reasoner(), from(shop, held, actions))).ready.map(({ method }) => method);
 		expect((await ready(["cart"])).sort()).toEqual(["ShopStepper-order", "ShopStepper-ship"]);
@@ -158,7 +177,7 @@ describe("what a caller reaches from the domains it holds", { timeout: 60_000 },
 	it("reaches a domain only where a goal of it has a plan from the same domains", async () => {
 		const { reachable } = await reachedFrom(reasoner(), from(shop, ["cart"]));
 		const goals = Object.keys(domains);
-		const proofs = await goalProofs(reasoner(), goalFactsOf(stepSignatures([shop]), domains, EVERY_STEP, ["cart"], goals));
+		const proofs = await goalProofs(reasoner(), goalFactsOf(stepSignatures([shop]), domains, verdictsHeld(EVERY_STEP), ["cart"], goals));
 		const planned = proofs.filter(({ held, plans }) => !held && plans.length > 0).map(({ goal }) => goal);
 		expect(reachable.outcomes.map(({ outcome }) => outcomeAddress(outcome)).sort()).toEqual(planned.sort());
 	});

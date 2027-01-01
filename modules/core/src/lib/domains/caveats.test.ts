@@ -63,7 +63,12 @@ describe("a caveat of a capability (review C2)", () => {
 			[8080, 80].map((port) => admitted("Peer.example", "peer.example", port)),
 			"a host names each of its ports",
 		).toEqual([true, true]);
-		expect(admitted("peer.example:8080", "peer.example", 8080), "a host with a port isn't an address").toBe(false);
+		expect(
+			[8080, 80].map((port) => admitted("peer.example:8080", "peer.example", port)),
+			"a host with a port names that port, as an entry of READS_HOSTS does",
+		).toEqual([true, false]);
+		expect([admitted("10.0.0.0/8", "10.1.2.3", 80), admitted("10.0.0.0/8", "11.1.2.3", 80)], "a range names the addresses within it").toEqual([true, false]);
+		expect(admitted("not a host", "peer.example", 80), "an entry that isn't a host names none").toBe(false);
 	});
 
 	it("reads one caveat or a list, refuses an unknown type or a range whose ends cross, and states which kinds an action exercises", () => {

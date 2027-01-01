@@ -75,6 +75,8 @@ import { listenHttpOn } from "@haibun/core/lib/adapters/listen.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { DeclaredQuorumSchema, declareQuorum } from "@haibun/core/lib/domains/quorum.js";
+import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
@@ -90,6 +92,15 @@ const provesKeyLacked = ({ refused, remedy }: { refused?: unknown; remedy?: unkn
 const SIGN_IN_CHECK_METHOD = stepMethodName(constructorName(new WebServerStepper()), "asksToSignIn");
 const [PROBE_PREFIX, PROBE_NAME, PROBE_ACTION] = ["probe.", "held", "Probe:held"];
 const PROBE_METHOD = `${PROBE_PREFIX}${PROBE_NAME}`;
+/** A quorum that lists the action of the probe family's method, which then runs only as an invoked change request's call. */
+const PROBE_QUORUM = DeclaredQuorumSchema.parse({
+	required: 2,
+	attesterKinds: [HOLDER_KIND.person],
+	agentKeys: [],
+	actions: [PROBE_ACTION],
+	invokeStep: "Autonomic-invokeGranted",
+	proposeStep: "Autonomic-proposeChange",
+});
 
 /** The step a reader's call runs as a reply to a question, and the action it requires. */
 const REPLIES_METHOD = "PingStepper-repliesTo";
@@ -150,6 +161,14 @@ class PingStepper extends AStepper {
 					{ description: "returns what a call holds" },
 					{ [PROBE_NAME]: { action: ActionSchema.parse(PROBE_ACTION), handle: async () => ({ held: inCall()?.capabilityAction, at: readingAt() ?? "unbounded" }) } },
 				);
+				return OK;
+			},
+		},
+		listProbeInQuorum: {
+			description: TEST_STEP,
+			gwta: "the quorum lists the probe action",
+			action: () => {
+				declareQuorum(this.getWorld().runtime, PROBE_QUORUM);
 				return OK;
 			},
 		},
@@ -563,6 +582,21 @@ class RpcVerifyStepper extends AStepper {
 				const answered = (await (await postRpc(String(url), PROBE_METHOD)).json()) as { held?: unknown; at?: string };
 				const held = [answered.held].flat();
 				return held.includes(PROBE_ACTION) && answered.at === String(level) ? OK : actionNotOK(`held ${JSON.stringify(answered)}`);
+			},
+		},
+		probeUninvoked: {
+			description: TEST_STEP,
+			gwta: `probe family at {url: ${DOMAIN_LINK}} is refused outside an invoked change request`,
+			action: async ({ url }) => {
+				// Its own id makes it another call than the one served before the quorum listed the action, whose outcome a repeated send reads.
+				const body = await rpcBody(String(url), { id: "uninvoked", method: PROBE_METHOD, under: [0, 1, 1, 1] });
+				const answered = (await (await fetch(String(url), { method: "POST", headers: { "content-type": "application/json" }, body })).json()) as {
+					refused?: unknown;
+					remedy?: unknown;
+				};
+				const { refused, remedy } = answered;
+				const uninvoked = { refused: { cause: REFUSAL_CAUSE.uninvoked, requires: PROBE_QUORUM.invokeStep }, remedy: { do: REMEDY.call, step: PROBE_QUORUM.proposeStep } };
+				return isDeepStrictEqual({ refused, remedy }, uninvoked) ? OK : actionNotOK(`the quorum doesn't govern the method: ${JSON.stringify(answered)}`);
 			},
 		},
 		probeNotARead: {
@@ -1096,6 +1130,8 @@ webserver is listening for "rpc-family-authority"
 serve the probe family
 probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" presenting nothing holds what is allowed and reads at "unrestricted"
 probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" refuses a read
+the quorum lists the probe action
+probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" is refused outside an invoked change request
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, `${PROBE_ACTION},Read:${Access.unrestricted}`));

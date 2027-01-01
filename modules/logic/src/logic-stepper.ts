@@ -39,6 +39,8 @@ import { stepAsOf } from "@haibun/core/lib/actuality/domains/verification-time.j
 import { declaredLineLink } from "@haibun/core/lib/actuality/pipelines/waypoint-cycles.js";
 import { refusedResult, RefusedCall } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { stepMembers } from "./pipelines/reads.js";
+import { accessVerdict } from "@haibun/core/lib/steps/pipelines/gate.js";
+import type { TVerdictOf } from "./derivations/goals.js";
 import { unificationAt, ensured, planAdvanced, planBegun, resolved, type TGoalScope } from "./pipelines/goals.js";
 import { TestRequirements } from "./pipelines/requirements.js";
 import { heldDerivations } from "./pipelines/held-derivations.js";
@@ -227,7 +229,9 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 
 	/** What a goal's proof reads, under the caller's authority. */
 	private goalScope(): TGoalScope {
-		return { ctx: stepperContext(this.getWorld(), this.steppers), reasoner: reasoner(), held: inCall()?.held, stepper: constructorName(this) };
+		const [world, call] = [this.getWorld(), inCall()];
+		const verdictOf: TVerdictOf = (step) => accessVerdict(step, call, world.runtime.quorum);
+		return { ctx: stepperContext(world, this.steppers), reasoner: reasoner(), held: call?.held, verdictOf, stepper: constructorName(this) };
 	}
 
 	steps = declareSteps({

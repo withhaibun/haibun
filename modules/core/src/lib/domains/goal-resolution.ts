@@ -10,6 +10,7 @@ import type { TDomainDefinition } from "./resources.js";
 import { VERDICT, shownIn } from "./protocol.js";
 import { DomainKeySchema, NameSchema, type TDomainKey } from "./domains.js";
 import { ActionSchema, RequirementFields } from "./actions.js";
+import { LackSchema } from "./lacks.js";
 import { StepMethodSchema } from "../steps/domains/step-method.js";
 import { ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
 import { declareDomain } from "./declared-at.js";
@@ -82,6 +83,8 @@ export const GoalResolutionSchema = z
 		plans: z.array(PlanSchema),
 		unmet: z.string().optional(),
 		unmetChain: z.array(DomainKeySchema).optional(),
+		/** The steps that return the sub-goal it couldn't prove and that the caller may not call, each with what its access lacks. */
+		lacking: z.array(z.strictObject({ method: StepMethodSchema, stepName: z.string(), lacks: z.array(LackSchema).nonempty() })).optional(),
 		/** A proved goal's proof as statements in proof order: the line that asserted its fact, then the goal's statement. */
 		statements: z.array(z.string()).optional(),
 	})

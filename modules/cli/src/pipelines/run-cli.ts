@@ -39,7 +39,7 @@ import { Runner } from "@haibun/core/lib/pipelines/runner.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { FeatureVariables, secretsOf } from "@haibun/core/lib/feature-variables.js";
 import { settingSecrets } from "@haibun/core/lib/steps/derivations/setting-secrets.js";
-import { obscuredText } from "@haibun/core/lib/steps/derivations/obscured.js";
+import { outcomeWithout } from "../derivations/dotenv-addresses.js";
 import { Prompter } from "@haibun/core/lib/prompts/pipelines/prompter.js";
 import { getCoreDomains } from "@haibun/core/lib/pipelines/core-domains.js";
 import { EventLogger } from "@haibun/core/lib/EventLogger.js";
@@ -286,9 +286,9 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		// Otherwise the file holds each feature's duration, and the commit holds the file, so its history holds the durations at each commit.
 		if (verification && result.featureResults.length > 0) {
 			// The launcher that handed the verification over reads the dependencies again once this process ends, and removes the record where one changed.
-			const redactions = [...new Set([...world.shared.secretTexts(), ...start.addresses])];
+			const secrets = world.shared.secretTexts();
 			const left = Object.entries(world.runtime.featureCauses).flatMap(([at, { kind }]) => (kind === CAUSE.unchanged ? [at] : []));
-			ports.actualities.recordActuality(verification, result, world.runtime.levels, left, (text) => obscuredText(text, redactions));
+			ports.actualities.recordActuality(verification, result, world.runtime.levels, left, (text) => outcomeWithout(secrets, start.addresses, text));
 		}
 
 		return await reported(result, world, protoOptions, ports, loop);

@@ -13,9 +13,11 @@ import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { RUN_AUTHORITY } from "@haibun/core/lib/domains/capability-context.js";
 import { LINT_FINDING, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
-import { cycleRefusal, goalFactsOf, noProducerRefusal, planOf, stepSignatures, suppliesOf, unmetReason } from "../derivations/goals.js";
+import { cycleRefusal, goalFactsOf, lackingProducers, planOf, stepSignatures, suppliesOf, unmetReason } from "../derivations/goals.js";
 import { goalFacts } from "../derivations/goal-rules.js";
 import { reasoner } from "../root.js";
+import { verdictsHeld } from "../test/verdicts-held.js";
+import { LACK } from "@haibun/core/lib/domains/lacks.js";
 import { goalProofs, lintFindings, planTakesRefusal, WINDOW_AS_OF } from "./goals.js";
 import { heldDerivations } from "./held-derivations.js";
 import type { TReasoner } from "../ports.js";
@@ -83,7 +85,7 @@ const signatures = stepSignatures([new Shop()]);
 const byMethod = new Map(signatures.map((one) => [one.method, one]));
 /** Proves a goal where a fact holds of each domain given. */
 const prove = async (goal: string, domainsHeld: string[], held: string[]) => {
-	const [proof] = await goalProofs(reasoner(), goalFactsOf(signatures, domains, held, domainsHeld, [goal]));
+	const [proof] = await goalProofs(reasoner(), goalFactsOf(signatures, domains, verdictsHeld(held), domainsHeld, [goal]));
 	if (proof === undefined) throw new Error(`the reasoner didn't return a proof of ${goal}`);
 	return proof;
 };
@@ -110,7 +112,9 @@ describe("goals over producer rules", () => {
 		// The outputs `productsDomain`, `productsDomains` and `productsOf` gave the same steps: the domain, each field's domain, and an empty list.
 		const before = after.map((one, at) => ({ ...one, outputDomains: ([["cart"], ["order", "receipt"], []][at] ?? []).map((key) => DomainKeySchema.parse(key)) }));
 		expect(after.map((one) => one.outputDomains)).toEqual(before.map((one) => one.outputDomains));
-		expect(goalFacts(goalFactsOf(after, domains, RUN_AUTHORITY, [], ["receipt"]))).toBe(goalFacts(goalFactsOf(before, domains, RUN_AUTHORITY, [], ["receipt"])));
+		expect(goalFacts(goalFactsOf(after, domains, verdictsHeld(RUN_AUTHORITY), [], ["receipt"]))).toBe(
+			goalFacts(goalFactsOf(before, domains, verdictsHeld(RUN_AUTHORITY), [], ["receipt"])),
+		);
 	});
 
 	it("leaves a plan of the steps a goal takes, in the order their products are taken", async () => {
@@ -138,7 +142,7 @@ describe("goals over producer rules", () => {
 
 	it("proves a goal where a composite domain's key holds a character its IRI encodes", async () => {
 		const proof = await prove("receipt", [], RUN_AUTHORITY);
-		expect(goalFacts(goalFactsOf(signatures, domains, RUN_AUTHORITY, [], ["receipt"]))).toContain(encodeURIComponent(SLASHED));
+		expect(goalFacts(goalFactsOf(signatures, domains, verdictsHeld(RUN_AUTHORITY), [], ["receipt"]))).toContain(encodeURIComponent(SLASHED));
 		expect(stepsOf(proof)).toEqual([["fillCart", "placeOrder", "printReceipt"]]);
 	});
 
@@ -147,15 +151,18 @@ describe("goals over producer rules", () => {
 	});
 
 	it("leaves a goal unknown where its producer's input has a producer the caller may not call, naming the sub-goal", async () => {
-		const proof = await prove("receipt", [], ["Shop:printReceipt", "Shop:placeOrder"]);
+		const held = ["Shop:printReceipt", "Shop:placeOrder"];
+		const proof = await prove("receipt", [], held);
 		expect(proof.plans).toEqual([]);
-		expect(unmetReason(proof)).toContain(noProducerRefusal("cart"));
+		const lacking = lackingProducers(signatures, "cart", verdictsHeld(held));
+		expect(lacking).toContainEqual({ method: "Shop-fillCart", stepName: "fillCart", lacks: [{ kind: LACK.action, action: "Shop:fillCart" }] });
+		expect(unmetReason(proof, lacking), "the step that returns it, and the action the caller lacks").toContain("Shop-fillCart returns it and needs the action Shop:fillCart");
 	});
 
 	it("leaves a goal unknown where its own proof takes it again, naming the chain", async () => {
 		const proof = await prove("loop-a", [], RUN_AUTHORITY);
 		expect(proof.unmet.map((node) => ("do" in node ? node.domain : node.unmet))).toEqual(["loop-a", "loop-b", "loop-a"]);
-		expect(unmetReason(proof)).toContain(cycleRefusal("loop-a"));
+		expect(unmetReason(proof, [])).toContain(cycleRefusal("loop-a"));
 	});
 
 	it("lints a record type that a step takes and doesn't return, and a domain that a step doesn't take or return", async () => {

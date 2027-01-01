@@ -24,13 +24,13 @@ import {
 } from "@haibun/core/lib/rpc-wire.js";
 import { runWithRequestContext, requestBaseIri } from "@haibun/core/lib/request-context.js";
 import { canonicalJson, contentHash } from "@haibun/core/lib/domains/content-address.js";
-import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
+import { authorizeToolCapability, refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { runRegistry, type StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { recordsCall, mayCall } from "@haibun/core/lib/domains/actions.js";
 import { activeSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { SERVING } from "@haibun/core/lib/domains/serving.js";
 import { streamContext } from "@haibun/core/lib/step-stream-context.js";
-import { REQUEST_CALL, verifiedCallerAt, runAtLevels, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { inCall, REQUEST_CALL, verifiedCallerAt, runAtLevels, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import type { IWebServer, TCapabilityVerifier } from "../ports.js";
 import type { IStepTransport, ITransport } from "../domains/transport.js";
 import { notARead } from "../domains/web-server.js";
@@ -75,8 +75,8 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 			const stream = streamContext.getStore();
 			if (stream) verifier.endWhenLapsed(restsOn, stream.signal, stream.end);
 
-			// A method of a served family is gated by the action it declares, verified as a step's capability is, without an
-			// ungated default.
+			// A method of a served family passes the gate that a step's call passes, by the action it declares. A request invokes one action, so the method's is
+			// that one, and a caller that lacks it is told the key to request it from.
 			const served = webserver.rpcMethod(method);
 			if (served) {
 				if (!mayCall(allowedAction, { capability: served.action })) return refusal(method, served.action, caller);
@@ -85,7 +85,10 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 					// Whoever proved themselves at this boundary acts inside it, holding what it presented and reading within the
 					// read it holds, or the narrower level it requested, as in a dispatched step. A caller that doesn't
 					// hold a read action is refused each read and write of records.
-					return await runInCall(verifiedCallerAt(caller), () => runAtLevels(msg, () => served.handle(params)));
+					return await runInCall(verifiedCallerAt(caller), () => {
+						authorizeToolCapability({ method, capability: served.action }, inCall(), world.runtime.quorum);
+						return runAtLevels(msg, () => served.handle(params));
+					});
 				} catch (err) {
 					return thrownRefusal(method, err, "the served method failed");
 				}

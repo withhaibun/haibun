@@ -484,11 +484,12 @@ describe("examining a finished test run", () => {
 			const { goalFactsOf, stepSignatures } = await import("@haibun/logic/derivations/goals.js");
 			const { reasoner } = await import("@haibun/logic/root.js");
 			const { goalProofs } = await import("@haibun/logic/pipelines/goals.js");
+			const { verdictsHeld } = await import("@haibun/logic/test/verdicts-held.js");
 			const domains = mapDefinitionsToDomains(runDomainDefinitions, resolveOrigin);
 			const signatures = stepSignatures([new TestRunnerStepper() as never]);
 			const producers = signatures.filter((one) => one.outputDomains.includes(DomainKeySchema.parse(RUN_DOMAIN.started))).map((one) => one.stepName);
 			expect(producers, "both steps that start a test run produce the record").toEqual(expect.arrayContaining(["runTest", "runAllTests"]));
-			const proofs = await goalProofs(reasoner(), goalFactsOf(signatures, domains, ["Instance:run"], [], [RUN_DOMAIN.started]));
+			const proofs = await goalProofs(reasoner(), goalFactsOf(signatures, domains, verdictsHeld(["Instance:run"]), [], [RUN_DOMAIN.started]));
 			expect(
 				proofs.flatMap((proof) => proof.plans.map((plan) => ("do" in plan ? plan.do : ""))),
 				"the reasoner proves the goal with a plan",

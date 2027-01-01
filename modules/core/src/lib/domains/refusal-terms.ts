@@ -34,6 +34,8 @@ export const REMEDY = { call: "call", edit: "edit", approve: "approve", delegate
 
 /** A refusal as data: its cause and its remedy. */
 export type TCausedRefusal = { refused: TRefusalCause; remedy: TRemedy };
+/** The verdict of an access decision: what was asked, and the refusal of each premise it lacks, such as an action, a read at a level or the attestations of a quorum. It holds where it lacks none. */
+export type TAccessVerdict = { readonly asked: string; readonly lacks: readonly TCausedRefusal[] };
 /** The refusal of a field's value. */
 export type TFieldRefusal = { refused: Extract<TRefusalCause, { cause: typeof REFUSAL_CAUSE.invalid }>; remedy: TRemedy };
 /** Returns the refusal of the value `field` states, with the issue it has, which correcting the field remedies. */

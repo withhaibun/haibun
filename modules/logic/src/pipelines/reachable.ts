@@ -26,10 +26,10 @@ const waypointSteps = (registry: StepRegistry): TClosureStep[] =>
 	});
 
 /** Returns what the closure of the caller of `scope` starts from, where it holds `held`. */
-export function forwardFrom({ ctx: { registry, steppers, world }, held: actions }: TGoalScope, held: THeld): TForwardFrom {
+export function forwardFrom({ ctx: { registry, steppers, world }, verdictOf }: TGoalScope, held: THeld): TForwardFrom {
 	const { domains } = world;
 	const signatures = [...stepSignatures(steppers), ...waypointSteps(registry)];
-	return { signatures, actions, composites: compositesOf(domains), references: referencesOf(domains), held: [...suppliesOf(held, domains).keys()] };
+	return { signatures, verdictOf, composites: compositesOf(domains), references: referencesOf(domains), held: [...suppliesOf(held, domains).keys()] };
 }
 
 /** Returns the steps a caller may call now from what it holds, what it reaches over the steps it may call, and the steps that lead on but for one action it lacks. */

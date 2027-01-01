@@ -1,24 +1,16 @@
 /**
- * What the Unification view's forward direction lists: the steps the page may call now, then in sections each goal and each criterion of a waypoint that steps lead to from what the page holds, and each that they would lead to with one action the page lacks. An
+ * What the Unification view's forward direction lists: the steps the page may call now, then in sections each goal and each criterion of a waypoint that steps lead to from what the page holds, and each that they would lead to with one permission the page lacks, or with a granted change request. An
  * entry is the goal's or the criterion's own (`unification-entries.ts`), with why it is listed here in place of why it holds its verdict, so its row and its column are those of every other entry.
  */
-import {
-	LACK,
-	outcomeAddress,
-	type THoldings,
-	type TLack,
-	type TLacking,
-	type TPathStep,
-	type TReachable,
-	type TReachedOutcome,
-	type TReady,
-} from "@haibun/core/lib/domains/holdings.js";
+import { outcomeAddress, type THoldings, type TLacking, type TPathStep, type TReachable, type TReachedOutcome, type TReady } from "@haibun/core/lib/domains/holdings.js";
+import { LACK, type TLack } from "@haibun/core/lib/domains/lacks.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { CRITERION_CLASS } from "@haibun/core/lib/domains/goal-resolution.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { UNIFICATION_SECTION } from "../../domains/elements.js";
 import { PHRASE, type TPhraseKey } from "../../domains/guide.js";
+import { accessNeeded, listed } from "./access-needed.js";
 import { counted, FORWARD, GOALS, type TEntry, type TForwardSection, type TSection } from "./unification-entries.js";
 
 /** The key of the list of the steps the page may call now, which precedes the sections. */
@@ -34,9 +26,6 @@ const SECTION_PHRASE: Readonly<Record<string, TPhraseKey>> = {
 };
 /** Returns the phrase of the guide that explains the section `key`, or undefined where the guide has none. */
 export const sectionPhrase = (key: string): TPhraseKey | undefined => SECTION_PHRASE[key];
-
-/** Returns the names joined as a sentence lists them. */
-const listed = (names: readonly string[]): string => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 type TNameOf = (domain: string) => string;
 /** What the steps of a path lack of one kind, each once, in the order the path calls them. */
@@ -61,9 +50,8 @@ export function reachableSaid({ path, by }: Pick<TReachable["outcomes"][number],
 	const others = by.length === 1 ? "" : `. ${counted(by.length - 1, "other step")} ${by.length === 2 ? "produces" : "produce"} it too`;
 	return `${counted(path.length, "step")} away: ${pathSaid(path, nameOf)}${others}`;
 }
-/** What an outcome needs: the permission its last step requires, and the steps that would then reach it. */
-export const lackingSaid = ({ path }: TLacking["steps"][number], nameOf: TNameOf): string =>
-	`needs the permission ${listed(lackedOf(path, LACK.action).map(({ action }) => action))}; then ${pathSaid(path, nameOf)}`;
+/** What an outcome needs: what the access of its last step lacks, and the steps that would then reach it. */
+export const lackingSaid = ({ path }: TLacking["steps"][number], nameOf: TNameOf): string => `${accessNeeded(itemAt(path, path.length - 1).lacks)}; then ${pathSaid(path, nameOf)}`;
 
 /** The list of the steps the page may call now, each with what it takes, as the view draws it. */
 export type TReadySteps = Pick<TSection, "label" | "holds"> & { readonly total: number; readonly steps: readonly { readonly method: TStepMethod; readonly takes: string }[] };

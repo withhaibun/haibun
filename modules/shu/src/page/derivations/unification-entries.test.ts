@@ -4,6 +4,8 @@ import { FEATURE_WAYPOINTS_LABEL } from "@haibun/core/lib/actuality/domains/feat
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, type TEarlOutcome, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { REACHED } from "@haibun/core/lib/domains/whole-feature.js";
 import { CRITERION_CLASS, LINT_FINDING, recordCriterionAddress, UnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { LACK } from "@haibun/core/lib/domains/lacks.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { individualRemedy, typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
@@ -267,6 +269,13 @@ describe("the entries of the unification", () => {
 		expect([ofRecord.why, relation(ofRecord, ENTRY_RELATION.provedBy)?.to]).toEqual([RECORD_HELD, [{ record, name: "r1" }]]);
 		const lacking = only({ goals: [goal({ unmet: "no step makes a key", unmetChain: ["report-vertex", "key-vertex"] })] });
 		expect([lacking.name, lacking.why]).toEqual(["report", "no step this page may call returns key-vertex, which it needs"]);
+		const grantable: NonNullable<TOffered["goals"][number]["resolution"]["lacking"]>[number] = {
+			method: stepMethodName("Acts", "sign"),
+			stepName: "sign",
+			lacks: [{ kind: LACK.action, action: ActionSchema.parse("Acts:sign") }],
+		};
+		const grants = only({ goals: [goal({ unmet: "no step", unmetChain: ["report-vertex"], lacking: [grantable] })] });
+		expect(grants.why, "the step that returns it, and what its access lacks").toBe("no step this page may call returns it; sign does, and needs the permission Acts:sign");
 		expect(lacking.reach(nodeLinks({ goals: new Set(), typeOf, stepShownAs: () => "Step" }))).toMatchObject({ paths: [], none: noStepReturnsSaid("key-vertex") });
 		expect(relation(lacking, ENTRY_RELATION.lacks)?.to).toEqual([{ type: "key", name: "key" }]);
 		const steps = [{ stepperName: "Issue", stepName: "issueReport", gwta: "issue a report", produces: "report" }];
