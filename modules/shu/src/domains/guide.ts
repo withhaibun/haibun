@@ -86,6 +86,16 @@ export const PHRASE = {
 		said: "What this pane needs",
 		means: "The permissions that the steps of this pane require, those you lack first. A permission that a call here was refused for is listed too. Open one to see who has it.",
 	},
+	sharedCaches: {
+		said: "Shared caches",
+		means:
+			"A shared cache in front of this instance keeps copies of what everyone may read, and serves them without asking the instance. When a record changes, the instance has the caches drop their copies. A cache never keeps a confidential record.",
+	},
+	copiesElsewhere: {
+		said: "Copies elsewhere aren't recalled",
+		means:
+			"When you make a record confidential, this instance stops serving it to everyone, and has its shared caches drop it before it reports the change as done. A copy that another person, site or search engine already has stays where it is.",
+	},
 	timeWindow: {
 		said: "Window of time",
 		means: "The span of time whose records the page shows. Every list, search, count and graph of the page keeps to it, so you can look back at what was recorded then.",
@@ -187,7 +197,7 @@ export const GUIDE: readonly TGuideSection[] = [
 	{
 		heading: "What you have here",
 		says: "What the instance keeps for you are records. You can open each one in a pane, follow its links, and write an annotation or a note on it, this guide included.",
-		phrases: [{ key: "identities" }, { key: "records" }, { key: "openWork" }, { key: "needsChecking" }],
+		phrases: [{ key: "identities" }, { key: "records" }, { key: "sharedCaches" }, { key: "copiesElsewhere" }, { key: "openWork" }, { key: "needsChecking" }],
 	},
 	{
 		heading: "What the page shows, and when",

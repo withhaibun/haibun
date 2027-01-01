@@ -43,6 +43,8 @@ const DeploymentSettingsSchema = z
 		/** Whether the deployment verifies a delegation, so the page reads what was delegated to its key: a key's proof sent
 		 *  where the deployment can't check it is refused. */
 		verifiesDelegations: z.boolean(),
+		/** Whether the deployment names shared caches, which keep copies of what every reader may read. */
+		sharedCaches: z.boolean(),
 		/** The build that produced the page's code. */
 		build: PageBuildSchema,
 		/** How long after the stream breaks the page opens it again. */

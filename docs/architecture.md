@@ -716,6 +716,40 @@ Every store runs `describeAudience` (`modules/core/src/lib/test/audience-conform
 store's port. A read added to the port compiles once it has one. The suite reads as an unrestricted caller before and after the store holds a
 confidential record, by each entry, and the two outcomes are equal, refusals included. A record that names the confidential one then doesn't name it.
 
+## What a shared cache keeps
+
+A shared cache, such as Varnish in front of a public site, serves one response to many readers. The instance decides which responses it may keep, in one
+place, and states it in each response: `SharedCaches` (`modules/web-server-hono/src/pipelines/shared-caches.ts`), which every address calls. A cache holds no rule of access.
+
+- **Kept.** A response may be kept where its request proved nothing, its reader is bounded to unrestricted records, and it names what it was made from. Every other
+  response states `private, no-store`, or has a cache ask the instance before each use.
+- **Named.** A response names each record it states, each record its links reach, and the type of a list, by HTTP Cache Groups (RFC 9875). A group is a hash, so it
+  doesn't tell a cache which record it is of. `modules/core/src/lib/records/derivations/cache-groups.ts` derives the groups of a response and those of a change.
+- **Dropped.** A change drops its groups, by the events that keep an open page current. The step that made the change waits for each cache to confirm. Where the change made
+  a record confidential and a cache didn't confirm, the step fails and names the cache. A lifetime of 60 seconds (RFC 9213) bounds a missed drop.
+
+```mermaid
+sequenceDiagram
+    participant Anyone as Reader without a proof
+    participant Cache as Shared cache
+    participant Instance
+    participant Writer
+    Anyone->>Cache: GET /records/letter/l-1
+    Cache->>Instance: GET /records/letter/l-1
+    Instance-->>Cache: the record, CDN-Cache-Control: max-age=60, Cache-Groups
+    Cache-->>Anyone: the record, Cache-Status: fwd=miss, stored
+    Writer->>Instance: make the record confidential, with a proof
+    Instance->>Instance: store the change
+    Instance->>Cache: PURGE, Cache-Group-Invalidation
+    Cache-->>Instance: 204, the responses of the groups are dropped
+    Instance-->>Writer: the step is done
+    Anyone->>Cache: GET /records/letter/l-1
+    Cache->>Instance: GET /records/letter/l-1
+    Instance-->>Anyone: 404, as for a record it doesn't hold
+```
+
+The `CACHES` option of the web server names the address where each cache takes drops. Where it is unset, no shared cache is told to keep a response.
+
 ## A window of time
 
 A page of records, a count and a graph's sample each take a `window` (`modules/core/src/lib/records/domains/time-window.ts`), which narrows what they return

@@ -537,6 +537,7 @@ export const SERVED_SETTINGS: TDeploymentSettings = {
 	allowedWithoutDelegation: [],
 	sitePrincipal: "did:site:test",
 	verifiesDelegations: false,
+	sharedCaches: false,
 	build: { version: "test", builtAt: "2026-01-01T00:00:00.000Z" },
 };
 

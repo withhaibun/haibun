@@ -26,7 +26,7 @@ import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
 import { READ_FAILED_SAID, READ_LOG } from "./address-reads.js";
 import { pastTheEndRefusal } from "./artifact-route.js";
-import { CACHED } from "./served-asset.js";
+import { CACHED } from "@haibun/web-server-hono/domains/cache-fields.js";
 
 const [READER, MEMBER] = ["reader", "member"];
 const PAGE = "<script>document.title = 'ran'</script>";

@@ -7,6 +7,7 @@ import { HostFiles } from "@haibun/core/lib/steps/domains/host-files.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { eventHubOfTest } from "@haibun/core/lib/test/lib.js";
 import { ServerHono } from "../adapters/server-hono.js";
+import { SharedCaches } from "../pipelines/shared-caches.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import type { TRouteCalls } from "../ports.js";
 
@@ -40,4 +41,5 @@ export const serverOfTest = (store: IQuadStore, { clock = systemClock, serving, 
 		{ ...OPEN_SERVING, ...serving },
 		{ ...UNSTATED_CALLS, ...calls },
 		(folder) => OPENS_ALL.within(folder),
+		new SharedCaches([], () => Promise.resolve(undefined), clock, eventHubOfTest(), "http://localhost"),
 	);

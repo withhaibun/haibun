@@ -55,6 +55,18 @@ export type TRouteCalls = {
 	largeBody: (c: Context) => Promise<Response | undefined>;
 };
 
+/** Returns the fields that state what a cache keeps of a response made from the records and types of `groups`, or from what no groups name. */
+export type TKeeps = (groups: readonly string[] | undefined) => Readonly<Record<string, string>>;
+/** Asks the cache at the origin `cache` to drop what it holds in the groups `field` lists. Returns why it didn't confirm, or undefined where it did. */
+export type TSendsDrop = (cache: string, field: string) => Promise<string | undefined>;
+/** What decides which responses a shared cache may keep. */
+export type TSharedCaches = {
+	/** Whether the deployment names any. */
+	readonly named: boolean;
+	/** Runs `respond`, which makes the response of a request, with what states the fields of that response. `sent` resolves once the response is sent. */
+	serving(c: Context, sent: (c: Context) => Promise<void>, respond: (keeps: TKeeps) => Promise<Response>): Promise<Response>;
+};
+
 /** Returns what finds the file to open for a name in the folder at `folder`, or undefined where the instance doesn't open one by that name. */
 export type TFindsWithin = (folder: string) => (name: string) => string | undefined;
 
@@ -79,6 +91,10 @@ export interface IWebServer extends IRouteRegistry {
 	addRpcMethods(prefix: string, purpose: TRoutePurpose, methods: Record<string, TRpcMethod>): void;
 	/** The method of a served family that an `/rpc` call names, if any. */
 	rpcMethod(method: string): TRpcMethod | undefined;
+	/** Whether the deployment names shared caches, which keep copies of what every reader may read. */
+	readonly hasSharedCaches: boolean;
+	/** Runs `respond`, which makes a response from records, with the one decision of which cache may keep it. */
+	keeping(c: Context, respond: (keeps: TKeeps) => Promise<Response>): Promise<Response>;
 	clearMounted(): void;
 	/** The actions every caller may take without a delegation, beside what it proves: an empty list, unless the deployment states one. */
 	readonly allowedWithoutDelegation: readonly string[];

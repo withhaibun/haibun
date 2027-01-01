@@ -6,7 +6,8 @@ import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import type { TWorld, TRuntime } from "@haibun/core/lib/world.js";
 import type { TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import { WEBSERVER } from "./domains/web-server.js";
-import type { IWebServer, TRouteCalls } from "./ports.js";
+import { sendsDrop } from "./adapters/cache-drops.js";
+import type { IWebServer, TRouteCalls, TSharedCaches } from "./ports.js";
 import { hostFilesOf } from "@haibun/core/lib/steps/domains/host-files.js";
 import { ServerHono } from "./adapters/server-hono.js";
 import { currentVersion } from "@haibun/core/lib/adapters/current-version.js";
@@ -20,7 +21,7 @@ export const servedVersion = currentVersion;
 
 /** A server of this instance: it serves its store at the origins the settings name, and admits whom they name. A route
  *  that serves its reader's own reads runs in the call `proved` returns for the request, and `largeBody` refuses a large body its sender doesn't prove. */
-export function newServer(world: TWorld, serving: TServing, requests: Pick<TRouteCalls, "proved" | "largeBody">): IWebServer {
+export function newServer(world: TWorld, serving: TServing, requests: Pick<TRouteCalls, "proved" | "largeBody">, caches: TSharedCaches): IWebServer {
 	const component = (name: string) => heldAuthority(world.runtime, `a route of ${name}`).componentCall(name, undefined);
 	return new ServerHono(
 		world.eventLogger,
@@ -29,6 +30,7 @@ export function newServer(world: TWorld, serving: TServing, requests: Pick<TRout
 		serving,
 		{ component, ...requests },
 		(folder) => hostFilesOf(world).within(folder),
+		caches,
 	);
 }
 
@@ -44,6 +46,9 @@ export function heldServer(runtime: TRuntime, stepper: string): IWebServer {
 	if (server === undefined) throw new Error(`${stepper}: no web server is available. Add the WebServerStepper to the configuration before ${stepper}.`);
 	return server;
 }
+
+/** Asks a shared cache the deployment names to drop what it holds of the groups a field lists. */
+export { sendsDrop };
 
 /** The ports this process listens on, each with why. */
 export const listeningPorts = (): ReadonlyMap<number, string> => ServerHono.listeningPorts;

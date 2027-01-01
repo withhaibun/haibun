@@ -667,6 +667,11 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return this.levels?.writeBound().readsRecords !== false && this.holds(name, this.seen(AccessQuery.all));
 	}
 
+	/** Whether the backing store of the type announces each change of its records. This store's own layer doesn't. */
+	announcesChanges(label: string): boolean {
+		return this.storeFor(label)?.announcesChanges?.(label) === true;
+	}
+
 	/** Returns the version of a record's fields: in the backing store of its type, or in this store's own layer, where the caller reads it. */
 	async versionOf(name: TRecordName): Promise<TReadVersion> {
 		this.refuseDerived(name.label);

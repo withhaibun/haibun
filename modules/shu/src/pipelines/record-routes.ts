@@ -10,7 +10,7 @@ import { SERVED_REL, linkHeader } from "../derivations/link-header.js";
 import { contentCallOf, recordHtml } from "../derivations/record-html.js";
 import { columnEntryOf } from "../page/derivations/pane-kinds.js";
 import { hashWithColumns } from "../page/derivations/address.js";
-import { CACHED, assetResponse } from "./served-asset.js";
+import { assetResponse } from "./served-asset.js";
 import {
 	ADDRESS_VARIES,
 	callAsReader,
@@ -24,7 +24,6 @@ import {
 } from "./address-reads.js";
 import { isRead } from "@haibun/core/lib/domains/actions.js";
 import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
-import { inCall } from "@haibun/core/lib/domains/capability-context.js";
 import { HAIBUN_PREFIX, RECORD_ROUTE, haibunNsForHost } from "@haibun/core/lib/domains/resource-identity.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
 import type { THypermediaTopology } from "@haibun/core/lib/domains/domain-topology.js";
@@ -32,8 +31,8 @@ import { getPersistedDomains, registeredDomain } from "@haibun/core/lib/domains/
 import { SentFileSchema, fileDataParts } from "@haibun/core/lib/domains/media-object.js";
 import { MEDIA_TYPE, viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
 import { pathSegment } from "@haibun/core/lib/domains/web-address.js";
+import { groupsOfRecords, recordsStated } from "@haibun/core/lib/records/derivations/cache-groups.js";
 import { contentAddressOf, recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHAPE_SUFFIX } from "@haibun/core/lib/records/derivations/shapes.js";
 import { FramedIndividualSchema, RECORD_READ, type TFramedIndividual } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -41,7 +40,7 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { stepsByName } from "@haibun/core/lib/steps/derivations/step-names.js";
 import type { TStepDescriptor } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { runRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
-import type { Context } from "@haibun/web-server-hono/defs.js";
+import type { Context, TKeeps } from "@haibun/web-server-hono/defs.js";
 import { routeParameters } from "@haibun/web-server-hono/domains/transport.js";
 import { PRESENTED_REQUEST_HEADERS } from "@haibun/web-server-hono/domains/web-server.js";
 
@@ -69,15 +68,16 @@ function servedFormats({ formats = [] }: Pick<TStepDescriptor, "formats">, label
 /** Mounts the routes of the instance's records on its server. */
 export function serveRecordRoutes(routes: TAddressRoutes): void {
 	const mount = (route: string, description: string, respond: (c: Context, request: TRecordRequest) => Promise<Response>): void =>
-		mountAddress(routes, route, description, (c, baseIri) => respond(c, requestOf(routes, route, c, baseIri)));
+		mountAddress(routes, route, description, (c, baseIri, keeps) => respond(c, { ...requestOf(routes, route, c, baseIri), keeps }));
 	mount(RECORD_ROUTE, "A record at its address, in the format the request accepts", (c, request) => recordResponse(routes, c, request));
 	mount(RECORD_CONTENT_ROUTE, "The file a record holds", (c, request) => contentResponse(routes, c, request));
 }
 
-/** What a request asks for: the record its path names, where it names a declared type, that type's topology, and the origin it arrived on. */
-type TRecordRequest = { named: (TRecordName & { topology: THypermediaTopology }) | undefined; baseIri: string | undefined; reads: TStepDescriptor };
+/** What a request asks for: the record its path names, where it names a declared type, that type's topology, the origin it arrived on, and what states the
+ *  fields of a response a cache may keep. */
+type TRecordRequest = { named: (TRecordName & { topology: THypermediaTopology }) | undefined; baseIri: string | undefined; reads: TStepDescriptor; keeps: TKeeps };
 
-function requestOf({ getWorld }: TAddressRoutes, route: string, c: Context, baseIri: string | undefined): TRecordRequest {
+function requestOf({ getWorld }: TAddressRoutes, route: string, c: Context, baseIri: string | undefined): Omit<TRecordRequest, "keeps"> {
 	const world = getWorld();
 	const reads = stepsByName(runRegistry(world).descriptors()).get(RECORD_READ);
 	if (reads === undefined) throw new Error(NO_RECORD_READ);
@@ -98,11 +98,11 @@ async function readNamed(routes: TAddressRoutes, { named, reads }: TRecordReques
 	return products === undefined ? undefined : FramedIndividualSchema.parse(products);
 }
 
-/** Returns what a cache keeps of a record's response. A record that everyone reads, read without a proof, is kept and revalidated. Another response is
- *  kept for no later request. */
-// C-DECISION: the response to a signed request isn't kept, even of an unrestricted record, since its links and edges are those its signer may
-// follow and read.
-const cachedAs = ({ vertex }: TFramedIndividual) => (inCall()?.principal === undefined && vertex.accessLevel !== Access.confidential ? CACHED.revalidated : CACHED.unkept);
+/** Returns the groups of a response made from what `read` states of the record `named`, or undefined where no groups cover it. */
+function groupsOf({ getWorld }: TAddressRoutes, named: TRecordName, { edges }: TFramedIndividual): string[] | undefined {
+	const store = getWorld().shared.getStore();
+	return groupsOfRecords(recordsStated(named, edges), (label) => store.announcesChanges?.(label) === true);
+}
 
 /** Returns the response of a record, in the format its request prefers. The format is chosen before anything is read, so a refusal of the
  *  request's formats states nothing of the record. */
@@ -120,7 +120,7 @@ async function recordResponse(routes: TAddressRoutes, c: Context, request: TReco
 			return c.html(routes.page(c, recordHash(named), recordHtml(named, read, typeIri(request, named.topology), served)), 200);
 		}
 		if (read.statements === undefined) throw new Error(`${reads.method} declares ${format.as} among its formats and returned no text in it`);
-		return await assetResponse(c, routes.bundles.derived(read.statements), format.mediaType, { cached: cachedAs(read), varies: ADDRESS_VARIES });
+		return await assetResponse(c, routes.bundles.derived(read.statements), format.mediaType, { cached: request.keeps(groupsOf(routes, named, read)), varies: ADDRESS_VARIES });
 	});
 }
 
@@ -144,7 +144,7 @@ async function contentResponse(routes: TAddressRoutes, c: Context, request: TRec
 		const { encodingFormat, base64 } = fileDataParts(file);
 		const { etag } = routes.bundles.derived(file);
 		c.header("ETag", etag);
-		c.header("Cache-Control", cachedAs(read));
+		for (const [field, value] of Object.entries(request.keeps(groupsOf(routes, named, read)))) c.header(field, value);
 		if (c.req.header("if-none-match") === etag) return c.body(null, 304);
 		c.header("Content-Type", encodingFormat);
 		c.header("Content-Disposition", `${viewedInBrowser(encodingFormat) ? "inline" : "attachment"}; filename*=UTF-8''${pathSegment(name)}`);

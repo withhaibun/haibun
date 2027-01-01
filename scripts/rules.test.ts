@@ -228,6 +228,8 @@ describeRepositoryRules({
 			"the address, the headers and the body a request step's line states, which admitConnection refuses to a model's turn that reads above unrestricted, and a delegation's caveat bounds by address",
 		"modules/web-server-hono/src/adapters/auth.ts":
 			"the address a sign-in check states, which admitConnection refuses to a model's turn that reads above unrestricted, requested without a sign-in",
+		"modules/web-server-hono/src/adapters/cache-drops.ts":
+			"the hashes that name the groups a change drops, which a response of unrestricted records stated before, to each shared cache the CACHES option names",
 		"modules/web-server-hono/src/adapters/recording-relay.ts": "a test's exchanges, as it received them, to the instance the relay stands before",
 	},
 	prose: { roots: [...sources, ...features, "e2e-tests", "docs", "scripts"], exclude: [] },
@@ -380,6 +382,7 @@ describeRepositoryRules({
 		"modules/core/src/lib/domains/held-delegations.ts": "whether a delegation reads each confidential record, or those it names alone",
 		"modules/core/src/lib/domains/readable.ts": "which records a read returns",
 		"modules/core/src/lib/records/derivations/audience-writes.ts": "whether a write opens a confidential record",
+		"modules/core/src/lib/records/derivations/cache-groups.ts": "whether a change makes confidential a record that a shared cache may hold",
 		"modules/core/src/lib/records/derivations/dependencies.ts": "which standing query a write makes due",
 		"modules/core/src/lib/records/derivations/write-levels.ts": "whether a write states that a record was confidential",
 		"modules/core/src/lib/records/pipelines/staleness.ts": "whether a step's record leaves its end out, since a step beneath it is confidential",
@@ -387,7 +390,7 @@ describeRepositoryRules({
 		"modules/shu/src/page/ask/components/context-harvest.ts": "whether a turn carries a view",
 		"modules/shu/src/page/ask/derivations/given-to-turn.ts": "whether a page gives a turn the read of its own conversation",
 		"modules/shu/src/page/controllers/record-titles-controller.ts": "whether a page shows a title it holds at the level its reader chose",
-		"modules/shu/src/pipelines/record-routes.ts": "whether a cache may keep a record's response",
+		"modules/web-server-hono/src/pipelines/shared-caches.ts": "whether a shared cache may keep a response",
 		"modules/web-server-hono/src/pipelines/server-settings.ts": "whether a server that other hosts reach allows a confidential read without a sign-in",
 	},
 	envReaders: ["modules/cli/src/cli.ts", "modules/core/src/lib/actuality/domains/held-module-options.ts", "modules/tooling/src/adapters/bundles.ts"],

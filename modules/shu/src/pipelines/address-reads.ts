@@ -5,7 +5,6 @@
  */
 import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { noRecordHtml } from "../derivations/record-html.js";
-import { CACHED } from "./served-asset.js";
 import { rootFrom } from "./served-page.js";
 import type { TBundleFile } from "../ports.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -16,7 +15,8 @@ import { requestBaseIri, runWithRequestContext } from "@haibun/core/lib/request-
 import { StepCalls } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { carriedRefusal, PROVE_KEY, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { runSteppers, type TWorld } from "@haibun/core/lib/world.js";
-import type { Context, IWebServer } from "@haibun/web-server-hono/defs.js";
+import type { Context, IWebServer, TKeeps } from "@haibun/web-server-hono/defs.js";
+import { CACHED, CACHE_FIELD } from "@haibun/web-server-hono/domains/cache-fields.js";
 import { negotiated } from "@haibun/web-server-hono/derivations/negotiation.js";
 import { PRESENTED_REQUEST_HEADERS, ROUTE, ROUTE_READS } from "@haibun/web-server-hono/domains/web-server.js";
 
@@ -46,17 +46,17 @@ export type TAddressRoutes = {
 	pairingPage: string | undefined;
 };
 
-/** Mounts a route that reads as the reader its request proves. `respond` receives the origin the request arrived on. */
+/** Mounts a route that reads as the reader its request proves. `respond` receives the origin the request arrived on, and what states the fields of a response a cache may keep. */
 export function mountAddress(
 	{ webserver }: Pick<TAddressRoutes, "webserver">,
 	route: string,
 	description: string,
-	respond: (c: Context, baseIri: string | undefined) => Response | Promise<Response>,
+	respond: (c: Context, baseIri: string | undefined, keeps: TKeeps) => Response | Promise<Response>,
 ): void {
 	webserver.addRouteIfAbsent(ROUTE.get, route, { description, reads: ROUTE_READS.proved }, async (c) => {
 		const baseIri = requestBaseIri(c.req.header(), webserver.origins);
 		c.header("X-Content-Type-Options", "nosniff");
-		return await runWithRequestContext({ baseIri }, async () => await respond(c, baseIri));
+		return await runWithRequestContext({ baseIri }, async () => await webserver.keeping(c, async (keeps) => await respond(c, baseIri, keeps)));
 	});
 }
 
@@ -120,7 +120,7 @@ export async function orFailure({ getWorld }: Pick<TAddressRoutes, "getWorld">, 
 
 /** Returns a refusal in the shape a call's refusal has, which no cache keeps. */
 export function refusalResponse(c: Context, status: 404 | 406 | 416 | 500, refusal: TRpcRefusal): Response {
-	c.header("Cache-Control", CACHED.unkept);
+	c.header(CACHE_FIELD.control, CACHED.unkept);
 	return c.json(refusal, status);
 }
 

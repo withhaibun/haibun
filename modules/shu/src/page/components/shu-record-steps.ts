@@ -17,6 +17,8 @@ import { RecordStepsStateSchema } from "../../domains/schemas.js";
 import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { recordSteps, startsAtLevel } from "../controllers/registry-controller.js";
+import { phraseTpl } from "./phrase.js";
+import { readByEveryone } from "./shu-access-level.js";
 import { stepControl } from "./step-control.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
@@ -85,6 +87,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			.group-title { font-size: var(--shu-font-xs); text-transform: uppercase; color: var(--shu-fg-muted); }
 			.group-btns { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
 			.record-step-caller-box { margin-top: var(--shu-space-3); padding: var(--shu-space-3); background: var(--shu-bg-soft); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); }
+			.copies-elsewhere { margin: 0 0 var(--shu-space-2); font-size: var(--shu-font-sm); }
 			.record-step-outcome {
 				display: flex; align-items: center; justify-content: space-between; gap: var(--shu-space-4); margin-top: var(--shu-space-2);
 				padding: var(--shu-space-1) var(--shu-space-4); font-size: var(--shu-font-sm); background: var(--shu-bg-info-soft); border: var(--shu-border-w) solid var(--shu-border-info);
@@ -310,8 +313,10 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 
 		const of = this.#recordKey();
 		const close = (): void => this.#hold({ activeStep: undefined }, of);
+		const values = startsAtLevel(step, this.level);
 		return html`
 			<div class="record-step-caller-box">
+				${Object.keys(values).length > 0 && readByEveryone(this.level) ? html`<p class="copies-elsewhere">${phraseTpl("copiesElsewhere")}</p>` : nothing}
 				${offeredCallForm(step, step.verb, {
 					succeeded: (e) => {
 						// The record's steps report each success once, in their own event, whether a form or a press made the call.
@@ -320,7 +325,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 						this.#onStepSuccess(step, e.detail, of);
 					},
 					cancelled: close,
-					values: startsAtLevel(step, this.level),
+					values,
 				})}
 			</div>
 		`;

@@ -12,7 +12,9 @@ import { catalogOf } from "../../test/catalog-fixture.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { ARIA_PART } from "../../domains/aria.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
+import { Access, DOMAIN_PERSISTED_TYPE, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { DOMAIN_RECORD_ID } from "@haibun/core/lib/domains/domains.js";
+import { PHRASE } from "../../domains/guide.js";
 import { recordSteps, requiredActionOf } from "../controllers/registry-controller.js";
 import { RefusedCall, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -177,6 +179,34 @@ describe("<shu-record-steps>", () => {
 		expect(outcome?.textContent).not.toContain("succeeded");
 		const legacyFinished = ["c", "o", "m", "p", "l", "e", "t", "e", "d"].join("");
 		expect(outcome?.textContent).not.toContain(legacyFinished);
+	});
+
+	it("states that copies elsewhere aren't recalled in the form that may make a record confidential, before the change, where everyone may read the record", async () => {
+		const concerns = catalogOf({ types: [PERMIT] });
+		const paramDomains = { label: DOMAIN_PERSISTED_TYPE, id: DOMAIN_RECORD_ID, data: "json" };
+		const edits = {
+			...stepNames("Permits", "editPermit"),
+			pattern: "edit {label} {id} {data}",
+			description: "Edits a permit.",
+			paramDomains,
+			recordData: { data: "label" },
+			recordIds: { id: "label" },
+		};
+		const { steps, domains } = stepsShown([edits], {}, concerns);
+		declareRegistry({ steps, domains, concerns, predicates: [] });
+		const stated = async (level: AccessLevel): Promise<boolean> => {
+			const el = new ShuRecordSteps();
+			el.setAttribute("label", PERMIT);
+			el.setAttribute("record-id", "permit-100");
+			el.links = { edit: { method: stepMethodName("Permits", "editPermit"), params: { label: PERMIT, id: "permit-100" } } };
+			el.level = level;
+			await mounted(el);
+			el.offers().forEach(({ act }) => act());
+			await el.updateComplete;
+			expect(callFormIn(el), "the form is open").not.toBeNull();
+			return String(el.shadowRoot?.textContent).includes(PHRASE.copiesElsewhere.said);
+		};
+		expect([await stated(Access.unrestricted), await stated(Access.disclosed), await stated(Access.confidential)]).toEqual([true, true, false]);
 	});
 
 	/** Mounts the steps of a permit whose record offers `links`, compact where `compact` holds, and holds each call they follow. */

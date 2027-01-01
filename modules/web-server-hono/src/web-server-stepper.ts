@@ -23,6 +23,8 @@ import {
 	ROUTE,
 	originsParsed,
 	ORIGINS_HOLD,
+	CACHES_HOLD,
+	statedCaches,
 	PAGE_ORIGINS_HOLD,
 	servedOrigins,
 	WEB_SERVER_CAPABILITIES,
@@ -36,7 +38,9 @@ import { provedRead } from "./pipelines/proved-read.js";
 import { serveRpc } from "./pipelines/serve-rpc.js";
 import { servedFolderGates } from "./pipelines/served-folder.js";
 import { serverSettings, type TServing } from "./pipelines/server-settings.js";
-import { heldServer, holdServer, listeningPorts, newServer, stopProcess, asksToSignIn } from "./root.js";
+import { CACHED, CACHE_FIELD } from "./domains/cache-fields.js";
+import { SharedCaches } from "./pipelines/shared-caches.js";
+import { heldServer, holdServer, listeningPorts, sendsDrop, newServer, stopProcess, asksToSignIn } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
@@ -74,7 +78,12 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 		const transport = wss.eventStream(webserver);
 		runtime[TRANSPORT] = transport;
 		if (wss.rpc) wss.stepRegistry = wss.serveRpc(webserver, transport);
-		await Promise.resolve();
+		await wss.caches.start();
+	},
+	// A step ends once the caches confirm that they dropped what it changed, so what a reader is served afterwards states the change.
+	async afterStep() {
+		const unconfirmed = await wss.caches.confirmed();
+		return unconfirmed === undefined ? undefined : { failed: unconfirmed };
 	},
 	// A server that lasts the whole of actuality closes as it ends, unless actuality stays.
 	async endActuality({ stays }: TEndActuality) {
@@ -89,6 +98,7 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 		if (!shouldClose) return;
 		for (const s of wss.steppers) if ("detach" in s && typeof s.detach === "function") s.detach();
 		wss.stepRegistry = undefined;
+		wss.caches.stop();
 		await wss.webserver?.close();
 		wss.webserver = undefined;
 	},
@@ -131,6 +141,11 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			desc: "The other origins a page of this server may read from, with their schemes, separated by commas, such as https://tiles.example.org for the tiles of a map. A page reads images, fonts, media, frames and data from them, and doesn't run a script from them. When unset, a page reaches only this server",
 			parse: originsParsed("PAGE_ORIGINS", PAGE_ORIGINS_HOLD),
 		},
+		CACHES: {
+			base: OPTION_CATEGORY.hosts,
+			desc: "The address at which each shared cache in front of this server, such as Varnish, takes drops, separated by commas, such as http://cache:8081. The server then states that these caches may keep what every reader may read, and drops what a change made out of date. When unset, a shared cache asks the server before each use of what it holds",
+			parse: originsParsed("CACHES", CACHES_HOLD),
+		},
 		ALLOW_WITHOUT_DELEGATION: {
 			base: OPTION_CATEGORY.run,
 			desc: `Actions every caller may take without a delegation, separated by commas, in addition to what the caller's delegation allows. For example, Read:${Access.unrestricted} makes a site anyone may read. When unset, a caller may take only the actions its proof allows, and a caller that proves no key may call only steps that require no action`,
@@ -165,6 +180,8 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	hostname: string = LOOPBACK_INTERFACE;
 	/** The origins each feature's server is reached at, what every caller may do without a delegation, and whom every route admits by HTTP basic auth. */
 	serving: TServing = { origins: [], pageOrigins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined };
+	/** What decides which responses a shared cache may keep. */
+	caches!: SharedCaches;
 	/** Whether each feature's server serves RPC calls to actuality's steps. */
 	rpc = false;
 
@@ -179,6 +196,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		// A record's address is under the first origin the server is reached at, whichever of its origins a reader reaches it at.
 		const servedAt = servedOrigins(world.moduleOptions);
 		world.runtime.servedAt = servedAt;
+		this.caches = new SharedCaches(statedCaches(world.moduleOptions), sendsDrop, world.clock, world.eventLogger, servedAt[0]);
 		world.runtime.records = recordsAt(servedAt[0]);
 		// Each feature's server serves RPC calls to actuality's steps where the option states it.
 		this.servesStepCalls = settings.rpc;
@@ -255,7 +273,12 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	/** A server for this instance: its files, its store, and who it admits, as every server of this instance has them. */
 	newServer(): IWebServer {
 		const world = this.getWorld();
-		return newServer(world, this.serving, { proved: (c) => provedRead(c, world.runtime, this.serving), largeBody: (c) => largeBodyRefusal(c, world.runtime, this.serving) });
+		return newServer(
+			world,
+			this.serving,
+			{ proved: (c) => provedRead(c, world.runtime, this.serving), largeBody: (c) => largeBodyRefusal(c, world.runtime, this.serving) },
+			this.caches,
+		);
 	}
 
 	/** The event stream of `server`, and the `/rpc` calls it carries, each request verified through actuality's authority. */
@@ -304,7 +327,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 }
 
 /** The headers of a response that no cache keeps. */
-const UNKEPT = { "cache-control": "no-store" };
+const UNKEPT = { [CACHE_FIELD.control]: CACHED.unkept };
 
 /** The purpose of a folder of files a step serves. */
 const filesFrom = (loc: string): TRoutePurpose => ({ description: `Files from ${loc}` });

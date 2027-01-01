@@ -107,6 +107,9 @@ export interface IQuadStore extends TWritePort {
 	/** True for a store that another instance serves (RemoteQuadStore). A read scoped `"own"` reads what this instance is
 	 *  authoritative for, so it skips such a store: its records are the serving instance's own, in that instance's report. */
 	readonly isRemote?: boolean;
+	/** Whether the store that holds the records of the type `label` announces each change and each removal of one as an event. A store without it doesn't. A shared cache keeps
+	 *  no response made from such records, since no event drops it. */
+	announcesChanges?(label: string): boolean;
 
 	/** Returns the version of the fields of the record `name` names, at the levels the reader reads, or null where the store
 	 *  doesn't hold the record. An update that states the version is refused where the fields changed since. `readVersioned` reads

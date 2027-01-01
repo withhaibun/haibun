@@ -15,7 +15,7 @@ import { LinearRouter } from "hono/router/linear-router";
 import { bodyLimit } from "hono/body-limit";
 import { basicAuth } from "hono/basic-auth";
 import { every, except } from "hono/combine";
-import { serve, type ServerType } from "@hono/node-server";
+import { serve, type HttpBindings, type ServerType } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { existsSync, statSync } from "fs";
@@ -49,7 +49,7 @@ import {
 	HEALTH_ROUTE,
 } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
-import type { Context, IWebServer, MiddlewareHandler, TRouteCalls, TRouteMap, TRoutePurpose, TRequestHandler, TFindsWithin } from "../ports.js";
+import type { Context, IWebServer, MiddlewareHandler, TRouteCalls, TRouteMap, TRoutePurpose, TRequestHandler, TFindsWithin, TKeeps, TSharedCaches } from "../ports.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 
@@ -90,6 +90,15 @@ const MISDIRECTED = 421;
 /** Whether a request arrived over a connection: the Node server states its incoming message, and a request this process sends to the app directly states none. */
 const hasConnection = (c: Context): boolean => "incoming" in Object(c.env);
 
+/** Resolves once the response to a request has been sent or its connection has closed, or at once where this process sent the request to the app directly. */
+const responseSent = (c: Context): Promise<void> =>
+	hasConnection(c)
+		? new Promise((resolve) => {
+				const { outgoing }: HttpBindings = c.env;
+				for (const ended of ["finish", "close"]) outgoing.once(ended, () => resolve());
+			})
+		: Promise.resolve();
+
 /** Whether a request at `path` is a supervisor's reading of this server, and not a request the server serves for someone. */
 const supervises = (path: string): boolean => path.endsWith(`${RPC_ROUTE}${ACTION_BEGIN}`) || path === HEALTH_ROUTE;
 
@@ -125,6 +134,7 @@ export class ServerHono implements IWebServer {
 		/** The call of a route of a component, and of a route that serves its reader's own reads. */
 		private readonly calls: TRouteCalls,
 		private readonly within: TFindsWithin,
+		private readonly caches: TSharedCaches,
 	) {
 		this.allowedWithoutDelegation = serving.allowedWithoutDelegation;
 		this.origins = serving.origins;
@@ -205,6 +215,14 @@ export class ServerHono implements IWebServer {
 		if (said === HEADERS_TOO_LARGE_SAID) this.eventLogger.warn(said);
 		else this.eventLogger.debug(`${said} (${error.message})`);
 		socket.end(`HTTP/1.1 ${status}\r\nContent-Type: ${MEDIA_TYPE.plain}; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(said)}\r\nConnection: close\r\n\r\n${said}`);
+	}
+
+	get hasSharedCaches(): boolean {
+		return this.caches.named;
+	}
+
+	keeping(c: Context, respond: (keeps: TKeeps) => Promise<Response>): Promise<Response> {
+		return this.caches.serving(c, responseSent, respond);
 	}
 
 	get app(): Hono {

@@ -4,7 +4,7 @@
 import * as z from "zod";
 import { isStepEnd } from "../../domains/protocol.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { QuadSchema, type TQuad } from "../domains/quad-types.js";
+import { QuadSchema, RemovalObservationFieldsSchema, type TQuad, type TRemoved } from "../domains/quad-types.js";
 
 /** A quad observation event: a json artifact whose json holds the quads of the fields and edges one unit a store committed changed. */
 const QuadObservationSchema = z.object({
@@ -24,6 +24,17 @@ export function extractQuadsFromEvents(events: Record<string, unknown>[]): TQuad
 	return events.flatMap((event) => {
 		const observed = QuadObservationSchema.safeParse(event);
 		return observed.success ? observed.data.json.quadObservation.quads : [];
+	});
+}
+
+/** A removal event: a json artifact whose json names what one removal took from a store. */
+const RemovalObservationSchema = z.object({ kind: z.literal("artifact"), artifactType: z.literal("json"), json: z.object({ removalObservation: RemovalObservationFieldsSchema }) });
+
+/** The records and edges a batch of events states as removed, in the order of the events. */
+export function extractRemovalsFromEvents(events: Record<string, unknown>[]): TRemoved[] {
+	return events.flatMap((event) => {
+		const observed = RemovalObservationSchema.safeParse(event);
+		return observed.success ? observed.data.json.removalObservation.removed : [];
 	});
 }
 

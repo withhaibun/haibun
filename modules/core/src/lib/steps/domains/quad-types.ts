@@ -645,6 +645,27 @@ export function quadObservation(id: string, timestamp: number, quads: readonly T
 export const quadObservations = (id: string, timestamp: number, quads: readonly TQuad[]): TJsonArtifact[] =>
 	[...Map.groupBy(quads, ({ accessLevel }) => accessLevel)].map(([accessLevel, changed]) => quadObservation(`${id}-${accessLevel}`, timestamp, changed));
 
+const RemovedNameSchema = z.object({ label: z.string().min(1), id: z.string().min(1) }).strict();
+/** What a removal took from a store: a record by its type and its id, or the edge that the record had to another. */
+const RemovedSchema = RemovedNameSchema.extend({ edge: RemovedNameSchema.extend({ rel: z.string().min(1) }).optional() });
+export type TRemoved = z.infer<typeof RemovedSchema>;
+/** What a removal event states: each record and each edge that left the store. */
+export const RemovalObservationFieldsSchema = z.object({ removed: z.array(RemovedSchema).min(1) }).strict();
+
+/** The event of a removal a store committed. */
+// C-DECISION: it is at confidential whatever levels the records had, since a removal doesn't read them, so a follower that reads less isn't told that a record it couldn't read existed.
+export const removalObservation = (id: string, timestamp: number, removed: readonly TRemoved[]): TJsonArtifact => ({
+	id,
+	timestamp,
+	source: "haibun",
+	level: "debug",
+	accessLevel: Access.confidential,
+	kind: "artifact",
+	artifactType: "json",
+	mimetype: MEDIA_TYPE.json,
+	json: { removalObservation: { removed } },
+});
+
 /** Compares two held values. Numbers compare as numbers where both are numbers, and other values compare as text, which
  *  orders an ISO instant by time. A value a record doesn't hold sorts before one it holds. */
 export function compareHeld(a: unknown, b: unknown): number {

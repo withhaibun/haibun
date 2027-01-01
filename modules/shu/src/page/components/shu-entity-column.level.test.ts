@@ -4,7 +4,7 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { Access, AccessQuery, PRINCIPAL_LABEL, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, LinkRelations, PRINCIPAL_LABEL, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { authorityLinks, delegationsCatalog } from "../../test/authority-fixture.js";
 import { hydrate, makeEntityDispatch, mounted, PAGE_ACTUALITY, refusalsIn, servedWith, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
@@ -13,6 +13,9 @@ import { hydrateFromDom } from "../controllers/hydration-controller.js";
 import { selectAccessLevel } from "../controllers/view-query-controller.js";
 import { GRAPH_ABOUT } from "../domains/route.js";
 import { READ_EARLIER } from "./load-renders.js";
+import { SHU_ATTR } from "../../domains/elements.js";
+import { PHRASE } from "../../domains/guide.js";
+import { SHARED_CACHES_KEEP, SHARED_CACHES_KEEP_NONE } from "./shu-access-level.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 
 const PRIVATE_WORDS = "a confidential title";
@@ -22,16 +25,19 @@ describe("shu-entity-column at the page's access level", () => {
 	let handle: TShuTestHandle;
 	/** The level of each read of the record. */
 	let readAt: AccessQueryLevel[];
+	/** What the record states beside its title and its note. */
+	let stated: Record<string, unknown>;
 	beforeEach(() => {
 		endPage();
 		readAt = [];
+		stated = {};
 		let reading: AccessQueryLevel = AccessQuery.all;
 		const dispatch = makeEntityDispatch({
 			entity: () => {
 				readAt.push(reading);
 				if (reading === Access.unrestricted) throw new Error(REFUSED);
 				return {
-					vertex: { "@id": "t1", title: PRIVATE_WORDS, note: "x" },
+					vertex: { "@id": "t1", title: PRIVATE_WORDS, note: "x", ...stated },
 					edges: [],
 					incomingCount: { total: 0, saturated: false },
 					stale: { invalidation: null },
@@ -66,6 +72,26 @@ describe("shu-entity-column at the page's access level", () => {
 		selectAccessLevel(AccessQuery.all);
 		await vi.waitFor(() => expect(refusals(el)).toEqual([]));
 		expect(text(el)).not.toContain(READ_EARLIER);
+	});
+
+	it.each([
+		[Access.disclosed, SHARED_CACHES_KEEP],
+		[Access.confidential, SHARED_CACHES_KEEP_NONE],
+	])("states in the access of a %s record whether shared caches may keep a copy, where the deployment names some", async (level, said) => {
+		const caches = async (sharedCaches: boolean): Promise<string | undefined> => {
+			hydrate({ actualityId: PAGE_ACTUALITY, settings: servedWith({ sharedCaches }) });
+			hydrateFromDom();
+			const el = await mounted(new ShuEntityColumn());
+			el.toggleAttribute(SHU_ATTR.SHOW_DETAILS, true);
+			stated = { [LinkRelations.ACCESS_LEVEL.rel]: level };
+			await el.open("t1", "Task");
+			await el.updateComplete;
+			return [...(el.shadowRoot?.querySelectorAll(`${targetSelector(SHU_TARGETS["entity-governance"])} tr`) ?? [])]
+				.map((row) => String(row.textContent))
+				.find((row) => row.includes(PHRASE.sharedCaches.said));
+		};
+		expect(await caches(true)).toContain(said);
+		expect(await caches(false)).toBeUndefined();
 	});
 
 	it("reads a record that was refused at one level again where a reader chooses another", async () => {

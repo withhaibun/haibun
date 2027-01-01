@@ -369,8 +369,10 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 				const totals = { types: types.size, followed: 0, unheld: 0, outside: 0, left: 0 };
 				/** A record of each type that a narrower reader isn't served, by its type. */
 				const unserved = new Map<string, string>();
-				// Two readers that are served the records of one level at their addresses are served alike there, so one of them walks.
-				const walking = [...new Map(this.readers().map((each) => [each.readsAtAddress, each])).values()];
+				// Two readers that are served the records of one level at their addresses are served alike there, so one of them walks: the first, which proves the least, so what it is served may come from a
+				// shared cache.
+				const readers = this.readers();
+				const walking = readers.filter((reader, at) => readers.findIndex(({ readsAtAddress }) => readsAtAddress === reader.readsAtAddress) === at);
 				for (const [at, reader] of walking.entries()) {
 					// C-DECISION: a reader after the narrowest one reads the records that the one before it isn't served. One decision bounds what each of them is served, and the requests of the records
 					// that a reader isn't served, which each of them makes, show whether it holds for that reader.

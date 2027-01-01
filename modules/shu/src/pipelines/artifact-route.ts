@@ -7,7 +7,7 @@
  */
 import { requestedRange } from "../derivations/byte-range.js";
 import { mountAddress, orFailure, refusalResponse, type TAddressRoutes } from "./address-reads.js";
-import { CACHED } from "./served-asset.js";
+import { CACHED } from "@haibun/web-server-hono/domains/cache-fields.js";
 import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { ARTIFACT_POLICY } from "@haibun/core/lib/domains/run-artifact.js";
 import { ARTIFACTS_PATH } from "@haibun/core/lib/domains/served-paths.js";

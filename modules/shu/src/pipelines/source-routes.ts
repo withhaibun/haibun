@@ -6,7 +6,7 @@
 import { sourceHtml } from "../derivations/source-html.js";
 import { paneHref } from "../page/derivations/pane-kinds.js";
 import { ADDRESS_VARIES, callAsReader, inAcceptedFormat, mountAddress, unreachedResponse, type TAddressRoutes, type TServedFormat } from "./address-reads.js";
-import { CACHED, assetResponse } from "./served-asset.js";
+import { assetResponse } from "./served-asset.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { SOURCES_PATH } from "@haibun/core/lib/domains/served-paths.js";
 import { SourceFileSchema, sourceNamed } from "@haibun/core/lib/domains/source-link.js";
@@ -21,7 +21,7 @@ const SOURCE_FORMATS: readonly TServedFormat[] = [{ mediaType: MEDIA_TYPE.plain,
 
 /** Mounts the route of the instance's sources on its server. */
 export const serveSourceRoute = (routes: TAddressRoutes): void =>
-	mountAddress(routes, SOURCE_ROUTE, "A source file a declaration links, as text or as a page", (c, baseIri) => {
+	mountAddress(routes, SOURCE_ROUTE, "A source file a declaration links, as text or as a page", (c, baseIri, keeps) => {
 		const named = sourceNamed(new URL(c.req.url).pathname.slice(SOURCES_PATH.length));
 		const opensAt = named === undefined ? undefined : paneHref({ paneType: "source", ...named });
 		return inAcceptedFormat(routes, c, SOURCE_FORMATS, async (format) => {
@@ -29,6 +29,6 @@ export const serveSourceRoute = (routes: TAddressRoutes): void =>
 			if (read === undefined) return unreachedResponse(routes, c, { said: NO_SOURCE_SAID, opensAt, baseIri }, format);
 			const source = SourceFileSchema.parse(read);
 			if (format.mediaType === MEDIA_TYPE.html) return c.html(routes.page(c, opensAt, sourceHtml(source)));
-			return await assetResponse(c, routes.bundles.derived(source.text), MEDIA_TYPE.plain, { cached: CACHED.unkept, varies: ADDRESS_VARIES });
+			return await assetResponse(c, routes.bundles.derived(source.text), MEDIA_TYPE.plain, { cached: keeps(undefined), varies: ADDRESS_VARIES });
 		});
 	});

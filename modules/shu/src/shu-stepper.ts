@@ -320,6 +320,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 				build: servedBuild(this.pageBundles, servedVersion),
 				sitePrincipal: activeSitePrincipal(this.getWorld()),
 				allowedWithoutDelegation: [...webserver.allowedWithoutDelegation],
+				sharedCaches: webserver.hasSharedCaches,
 				verifiesDelegations: getAuthority(this.getWorld().runtime)?.hasVerifier() === true,
 			},
 			...(opensAt ? { viewHash: opensAt } : {}),

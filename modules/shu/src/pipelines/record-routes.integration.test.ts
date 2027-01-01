@@ -50,7 +50,7 @@ import { pairingAddress } from "../domains/pairing-address.js";
 import { READ_FAILED_SAID, READ_LOG, notServedAsRefusal } from "./address-reads.js";
 import { NO_RECORD_SAID } from "./record-routes.js";
 import { NO_SOURCE_SAID } from "./source-routes.js";
-import { CACHED } from "./served-asset.js";
+import { CACHED } from "@haibun/web-server-hono/domains/cache-fields.js";
 import { SHOW_SOURCE_METHOD } from "@haibun/core/lib/step-discovery.js";
 
 const [LETTER, WRITES_ON_OPENING] = ["Letter", "WritesOnOpening"];

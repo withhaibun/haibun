@@ -80,7 +80,9 @@ import { IncomingGroupsController } from "../controllers/incoming-groups-control
 import type { TIncomingGroup } from "../derivations/card-model.js";
 import "./shu-record-card.js";
 import { recordLevel } from "@haibun/core/lib/quad-types.js";
-import { recordAccessTpl } from "./shu-access-level.js";
+import { phraseTpl } from "./phrase.js";
+import { deploymentHasSharedCaches } from "../controllers/hydration-controller.js";
+import { readByEveryone, recordAccessTpl, SHARED_CACHES_KEEP, SHARED_CACHES_KEEP_NONE } from "./shu-access-level.js";
 import { readersLinkTpl } from "./authority-link.js";
 import { bodyFrameSource } from "../derivations/body-frame.js";
 import { idOf, linkedTitleOf, recordOf, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields } from "../controllers/record-controller.js";
@@ -1220,7 +1222,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const rows = Object.entries(governanceFields(this.vertex, persistedAs)).map(
 			([k, v]) => html`<tr><td class="field-name">${k}</td><td>${this.fieldValueTpl(v, k)}${this.revokedTpl(persistedAs, k, v)}</td></tr>`,
 		);
-		return rows.length === 0 ? nothing : html`<table class="detail-table fields-table" data-concern=${SHU_CONCERNS["entity-governance"]}>${rows}</table>`;
+		const level = this.vertex[LinkRelations.ACCESS_LEVEL.rel];
+		const copies =
+			deploymentHasSharedCaches() && level !== undefined
+				? html`<tr><td class="field-name">${phraseTpl("sharedCaches")}</td><td>${readByEveryone(level) ? SHARED_CACHES_KEEP : SHARED_CACHES_KEEP_NONE}</td></tr>`
+				: nothing;
+		return rows.length === 0 ? nothing : html`<table class="detail-table fields-table" data-concern=${SHU_CONCERNS["entity-governance"]}>${rows}${copies}</table>`;
 	}
 
 	/** The revoked badge beside the governance field `field` of a `persistedAs` record, where the field states the record's revocation at

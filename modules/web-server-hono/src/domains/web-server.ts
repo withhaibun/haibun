@@ -36,6 +36,8 @@ export const WEB_SERVER_STEPPER = "WebServerStepper";
 export const WEB_SERVER_PORT_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_PORT`;
 /** The web server's ORIGINS option: each address the server is reached at, with its scheme, comma-separated. */
 export const WEB_SERVER_ORIGINS_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_ORIGINS`;
+/** The web server's CACHES option: the address at which each shared cache in front of the server takes drops, comma-separated. */
+export const WEB_SERVER_CACHES_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_CACHES`;
 /** The environment variable that names the actions a caller takes without a delegation, which a deployed service doesn't set. */
 export const WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_ALLOW_WITHOUT_DELEGATION`;
 
@@ -48,6 +50,9 @@ export const ORIGINS_HOLD = `Set ${WEB_SERVER_ORIGINS_OPTION} to each address th
 
 /** What the PAGE_ORIGINS option holds, and an example, which each refusal of its value states. */
 export const PAGE_ORIGINS_HOLD = `Set ${PAGE_ORIGINS_OPTION} to each other origin a page of this server may read from, separated by commas, such as https://tiles.example.org`;
+
+/** What the CACHES option holds, and an example, which each refusal of its value states. */
+export const CACHES_HOLD = `Set ${WEB_SERVER_CACHES_OPTION} to the address at which each shared cache in front of this server takes drops, separated by commas, such as http://cache:8081`;
 
 /** Returns the port the web server listens on, as `moduleOptions` state it, or `DEFAULT_PORT` where its PORT option isn't set. */
 export function statedPort(moduleOptions: Record<string, string | undefined>): number {
@@ -68,6 +73,10 @@ export const statedOrigins = (moduleOptions: Record<string, string | undefined>)
  *  empty list where the option isn't set. */
 export const statedPageOrigins = (moduleOptions: Record<string, string | undefined>): string[] =>
 	originList(moduleOptions[PAGE_ORIGINS_OPTION] ?? "", statedPort(moduleOptions), PAGE_ORIGINS_HOLD);
+
+/** Returns the addresses the web server's CACHES option states in `moduleOptions`, or an empty list where the option isn't set. */
+export const statedCaches = (moduleOptions: Record<string, string | undefined>): string[] =>
+	originList(moduleOptions[WEB_SERVER_CACHES_OPTION] ?? "", statedPort(moduleOptions), CACHES_HOLD);
 
 /** Returns the origins the web server is reached at: those its ORIGINS option states in `moduleOptions`, or its own local origin where the
  *  option isn't set. The instance's records have their addresses under the first one. */

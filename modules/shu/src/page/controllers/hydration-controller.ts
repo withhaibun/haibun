@@ -57,6 +57,9 @@ export const pageIsServed = (): boolean => pageHydration().servedSettings() !== 
 /** Whether this deployment verifies a delegation. */
 export const deploymentVerifiesDelegations = (): boolean => pageHydration().settings().verifiesDelegations;
 
+/** Returns whether shared caches keep copies of what every reader may read here. A page that carries a record of actuality isn't served, so none does. */
+export const deploymentHasSharedCaches = (): boolean => pageHydration().servedSettings()?.sharedCaches === true;
+
 /** Returns how long after the stream breaks the page opens it again. */
 export const deploymentStreamReconnectMs = (): number => pageHydration().settings().streamReconnectAfterMs;
 

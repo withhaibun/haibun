@@ -5,7 +5,8 @@
  */
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
-import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessLevelSchema, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { readMoreWidely } from "@haibun/core/lib/domains/access-levels.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { catalog } from "../controllers/catalog-controller.js";
@@ -18,6 +19,16 @@ export const ACCESS_LEVEL_MEANING: Readonly<Record<AccessLevel, string>> = {
 	[Access.confidential]: "Confidential: only its owner sees it",
 	[Access.unrestricted]: "Unrestricted: everyone sees it",
 	[Access.disclosed]: "Disclosed: it was confidential and was made unrestricted, so everyone sees it",
+};
+
+/** What a record's access states of the copies that shared caches keep. */
+export const SHARED_CACHES_KEEP = "may keep a copy of this record";
+export const SHARED_CACHES_KEEP_NONE = "keep no copy of this record";
+
+/** Returns whether every reader may read a record that states `level`. A record that states no level is read as confidential. */
+export const readByEveryone = (level: unknown): boolean => {
+	const stated = AccessLevelSchema.safeParse(level);
+	return stated.success && readMoreWidely(stated.data, Access.confidential);
 };
 
 /** The text of a mark whose record doesn't state a level the store reads. */
