@@ -340,7 +340,7 @@ export type THypermediaTopology = {
 	 * rdfs:subClassOf: the superclass IRIs of this type. The served JSON-LD states each on the type's class node in
 	 * `@graph`, so the type's class entails them. The single-string `@type` carries only the bare label, one navigable
 	 * type. A second standards class that a node must satisfy is declared here as an RDFS axiom and doesn't make `@type`
-	 * multi-valued. An example is a `sec:Issuer` or `sec:Controller` that is the target of `prov:wasAttributedTo`
+	 * multi-valued. An example is a `Principal` that is the target of `prov:wasAttributedTo`
 	 * (range `prov:Agent`).
 	 */
 	subClassOf?: string | string[];

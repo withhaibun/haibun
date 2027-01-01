@@ -211,6 +211,7 @@ describeRepositoryRules({
 		"modules/cli/src/root.ts": "sends no record: it begins with an instance the supervisor launched on this machine",
 		"modules/core/src/lib/adapters/namespace-publication.ts": "sends no record: it reads the published namespace",
 		"modules/core/src/lib/adapters/port-occupant.ts": "sends no record: it asks what listens at a port of this machine",
+		"modules/core/src/lib/adapters/published-documents.ts": "sends no record: it reads the documents that standards publish",
 		"modules/core/src/lib/transport/adapters/endpoint-fetch.ts": "opens the exit for each file that imports it, which this list states",
 		"modules/core/src/lib/transport/root.ts":
 			"a remote step's arguments, as its line states them, to a host the config names. The envelope states the limit of a model's turn, by which the host refuses what the turn sends on",

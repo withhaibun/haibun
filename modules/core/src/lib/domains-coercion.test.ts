@@ -21,7 +21,6 @@ import { Origin, TStepValue } from "./domains/protocol.js";
 import { FeatureVariables } from "./actuality/pipelines/feature-variables.js";
 import { fromJsonText, NOT_JSON_TEXT_SAID } from "./domains/json-text.js";
 import { DOMAIN_GRAPH_QUERY, PAGE_ROWS, type TGraphQuery, pageBound } from "./steps/domains/quad-types.js";
-import { STRING_TEST_VALUE } from "./domains/vocabularies.js";
 import { declareDomain } from "./domains/declared-at.js";
 import { Access } from "./domains/access-levels.js";
 
@@ -105,7 +104,7 @@ describe("domain coercion", () => {
 
 		it("uses resolved domain context for coercion - string domain", () => {
 			const result = domainOf(asDomainKey(mixed), testWorld).coerce(p("test-value"));
-			expect(result).toBe(STRING_TEST_VALUE);
+			expect(result).toBe("string:test-value");
 		});
 	});
 

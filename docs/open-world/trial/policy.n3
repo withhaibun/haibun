@@ -12,7 +12,7 @@
 sec:invocationTarget owl:equivalentProperty odrl:target .
 sec:allowedAction owl:equivalentProperty odrl:action .
 sec:controller owl:equivalentProperty odrl:assignee .
-sec:expires owl:equivalentProperty t:expires .
+sec:expiration owl:equivalentProperty t:expires .
 { ?p owl:equivalentProperty ?q . ?s ?p ?o } => { ?s ?q ?o } .
 # The parent's controller is the child's assigner.
 { ?c sec:parentCapability ?p . ?p odrl:assignee ?a } => { ?c odrl:assigner ?a } .

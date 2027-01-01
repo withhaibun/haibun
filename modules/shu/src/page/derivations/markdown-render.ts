@@ -5,6 +5,7 @@
  * escaping every view reads (`markdown.ts`).
  */
 import { isJsonMedia, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import { jsonCarried } from "@haibun/core/lib/domains/json-text.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { LINK_TARGET, typedText } from "@haibun/core/lib/mdld/domains/typed-links.js";
@@ -32,13 +33,13 @@ function displayOf({ text, bracketed }: TLinkNode, refs: TRefContext): string | 
 	return definition.icon ? `${definition.icon} ${named}` : named;
 }
 
-/** Returns the reference a link node opens: a record with its part, a type, an element of the text, an address outside the store, or a link that opens nothing. */
+/** Returns the reference a link node opens: a record with its part, a type, an element of the text, an address outside the store, which for a vocabulary's term is the page that explains it, or a link that opens nothing. */
 function refOfNode({ resolved }: TLinkNode): TRef {
 	if (resolved.kind === LINK_TARGET.record)
 		return { kind: REF_DENOTES.individual, target: { ...resolved.address, ...(resolved.anchor === undefined ? {} : { selector: resolved.anchor }) } };
 	if (resolved.kind === LINK_TARGET.type) return { kind: REF_DENOTES.type, target: { domain: resolved.persistedAs } };
 	if (resolved.kind === LINK_TARGET.element) return { kind: LINK_TARGET.element, target: { id: resolved.id } };
-	if (resolved.kind === LINK_TARGET.external) return { kind: LINK_TARGET.external, target: { href: resolved.href } };
+	if (resolved.kind === LINK_TARGET.external) return { kind: LINK_TARGET.external, target: { href: termPage(resolved.href) } };
 	return { kind: LINK_TARGET.unresolved, target: { href: resolved.href, reason: resolved.reason } };
 }
 

@@ -31,7 +31,7 @@ export const MODIFIER = {
 	replacing: { phrase: "replacing", slot: "digest", domain: DOMAIN_TEXT_DIGEST, term: SCHEMA.replacee, narrows: DOMAIN_STRING },
 	because: { phrase: "because", slot: "reason", domain: DOMAIN_REASON, term: LinkRelations.OUTCOME_REASON.uri, narrows: DOMAIN_TEXT },
 	allowing: { phrase: "allowing", slot: "actions", domain: DOMAIN_ALLOWED_ACTIONS, term: SEC.allowedAction, narrows: DOMAIN_ACTIONS },
-	until: { phrase: "until", slot: "expires", domain: DOMAIN_EXPIRY, term: SEC.expires, narrows: DOMAIN_DATE },
+	until: { phrase: "until", slot: "expires", domain: DOMAIN_EXPIRY, term: SEC.expiration, narrows: DOMAIN_DATE },
 	// Core declares no domain of a format's name, so a step that states a format in another domain is read by its slot's name.
 	as: { phrase: "as", slot: "format", domain: DOMAIN_RESULT_FORMAT, term: LinkRelations.MEDIA_TYPE.uri },
 	at: { phrase: "at", slot: "instance", domain: DOMAIN_INSTANCE_ADDRESS, term: SEC.invocationTarget, narrows: DOMAIN_LINK },

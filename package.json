@@ -42,7 +42,8 @@
 		"lint": "biome check . && npm run compile && oxlint",
 		"depcruise": "depcruise -c .dependency-cruiser.cjs -T dot modules | dot -T svg | depcruise-wrap-stream-in-html > dependency-graph.html",
 		"prepare": "haibun-install-hooks",
-		"namespace": "node scripts/namespace.ts"
+		"namespace": "node scripts/namespace.ts",
+		"published-terms": "node scripts/published-terms.ts"
 	},
 	"version": "4.0.0-alpha.3",
 	"repository": { "type": "git", "url": "https://github.com/withhaibun/haibun.git" },

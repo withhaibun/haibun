@@ -18,7 +18,7 @@ import { getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js"
 import { recordTermsOf } from "../pipelines/record-terms.js";
 import { Access, GeneratedAtTimeTextSchema, HAIBUN_NS, HAS_BODY_EDGE, LinkRelations, PROPERTY_HOLDS, recordsAt } from "@haibun/core/lib/domains/resources.js";
 import { createSteppers, setStepperWorldsAndDomains } from "@haibun/core/lib/domains/util.js";
-import { DID_DID_DOCUMENT, DID_SERVICE, DID_VERIFICATION_METHOD, EARL_OUTCOME_PROPERTY, NAMESPACE, RDF, RDF_TYPE_TERM, SEC, XSD } from "@haibun/core/lib/domains/vocabularies.js";
+import { DID_SERVICE, EARL_OUTCOME_PROPERTY, NAMESPACE, RDF, RDF_TYPE_TERM, SEC, XSD } from "@haibun/core/lib/domains/vocabularies.js";
 import { DEF_PROTO_OPTIONS, getTestWorldWithOptions } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "../logic-stepper.js";
 import { equivalenceDifferences, fieldComparisons, STRUCTURED_FORMS, VALUE_FORMS, type TFieldComparison } from "../test/rdf-equivalence.js";
@@ -28,7 +28,7 @@ const RECORDS = recordsAt("https://records.example");
  *  keywords that name a node and state its classes. */
 const STANDARD_CONTEXT = "https://context.example/standard/v1";
 registerContext(STANDARD_CONTEXT, {
-	"@context": { id: "@id", type: "@type", expires: { "@id": SEC.expires, "@type": XSD.dateTime }, controller: { "@id": SEC.controller, "@type": "@id" } },
+	"@context": { id: "@id", type: "@type", expires: { "@id": SEC.expiration, "@type": XSD.dateTime }, controller: { "@id": SEC.controller, "@type": "@id" } },
 });
 /** The vocabulary that a class of a record of the type of each kind is a term of. */
 const CLASSES = "https://classes.example/ns#";
@@ -137,7 +137,7 @@ describe("a record's N3 quads and the quads of its JSON-LD", () => {
 		const domains = mapDefinitionsToDomains([kindsDomain], resolveOrigin);
 		const context = getJsonLdContext(domains, HAIBUN_NS, RECORDS)["@context"];
 		const terms = await recordTermsOf(domains, RECORDS);
-		const [compact, did] = [[DID_SERVICE, DID_DID_DOCUMENT, DID_VERIFICATION_METHOD], "did:key:z6MkHolder"];
+		const [compact, did] = [[DID_SERVICE], "did:key:z6MkHolder"];
 		const expanded = compact.map((term) => iriIn(context, term));
 		expect(expanded).toEqual(compact.map((term) => `${NAMESPACE.didv}${term.slice(term.indexOf(":") + 1)}`));
 		const quads = await jsonld.toRDF({ "@context": context, "@id": VALUE_FORMS.iri, "@type": KINDS, attributedTo: [...compact, did] }, { documentLoader });

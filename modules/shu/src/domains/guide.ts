@@ -12,8 +12,8 @@ import {
 	AS_COLLECTION,
 	PROV_PERSON,
 	PROV_SOFTWARE_AGENT,
-	SEC_CAPABILITY,
-	SEC_CAPABILITY_INVOCATION,
+	PROV_DELEGATION,
+	SEC_CAPABILITY_INVOCATION_METHOD,
 	SEC_VERIFICATION_METHOD,
 	TIME_INTERVAL,
 } from "@haibun/core/lib/domains/vocabularies.js";
@@ -46,19 +46,19 @@ export const PHRASE = {
 	approveCall: {
 		said: "Approve one action",
 		means: "A few important actions ask for your passkey each time you run them. The page shows you exactly what you're approving.",
-		term: SEC_CAPABILITY_INVOCATION,
+		term: SEC_CAPABILITY_INVOCATION_METHOD,
 	},
 	permissionGraph: {
 		said: "Graph of permissions",
 		means:
 			"Each delegation as a link from the one it was made from, back to the instance's own key, with who holds it, who gave it, and what it allows less than the one before it. It shows only the delegations that you can read.",
-		term: SEC_CAPABILITY,
+		term: PROV_DELEGATION,
 	},
 	turnPermission: {
 		said: "Sending permits its turn",
 		means:
 			"A question gives its turn a permission of its own, which your key signs as you send it: the steps the turn may use, the records it may read, and when that ends. The turn does nothing else in your name, and it ends by itself. You can revoke it before then, in the delegation's own record.",
-		term: SEC_CAPABILITY,
+		term: PROV_DELEGATION,
 	},
 	turnConversation: {
 		said: "this conversation",
@@ -70,7 +70,7 @@ export const PHRASE = {
 		said: "Allow for later turns",
 		means:
 			"Each later question that this browser sends, to any model, gives its turn this permission too, until you withdraw it in the question settings. A permission that was signed before you withdrew it still works until it ends.",
-		term: SEC_CAPABILITY,
+		term: PROV_DELEGATION,
 	},
 	contextLimit: {
 		said: "Context limit (tokens)",

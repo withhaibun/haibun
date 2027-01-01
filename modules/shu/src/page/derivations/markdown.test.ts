@@ -2,6 +2,7 @@
 // jsdom: the renderers write the markup of shu-ref, which defines a custom element (extends HTMLElement).
 import { describe, expect, it } from "vitest";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { OWL, termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import type { TRefContext } from "./markdown.js";
 import { recordCopied, renderRefAnswer, renderRefBody, renderRefProse } from "./markdown-render.js";
 
@@ -111,6 +112,12 @@ describe("renderRefAnswer", () => {
 	it("shows a link's words where they start as an address does, and a record named in brackets by the name as written", () => {
 		const html = renderRefAnswer("[Re: the roof](#SiteSurvey:s1), [SiteSurvey:survey-1] and [SiteSurvey:roof].", refs);
 		for (const words of ["Re: the roof", "SiteSurvey:survey-1", "SiteSurvey:roof"]) expect(html).toContain(` text="${words}"`);
+	});
+
+	it("links a term, by its compact IRI or its whole one, to the page that explains it, since a vocabulary's own address can serve data", () => {
+		const page = termPage(OWL.Class);
+		expect(page).not.toBe(OWL.Class);
+		for (const term of ["owl:Class", OWL.Class]) expect(renderRefAnswer(`[a class](${term})`, refs)).toContain(`&quot;href&quot;:&quot;${page}&quot;`);
 	});
 
 	it("leaves a record named in brackets within an external link as its text, so the link doesn't show a record's reference", () => {

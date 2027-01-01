@@ -19,7 +19,7 @@ import {
 	EARL_TEST_CRITERION,
 	EARL_TEST_REQUIREMENT,
 	LOG_IMPLIES,
-	LOG_IS_IMPLIED_BY,
+	LOG_IMPLIED_BY,
 	NAMESPACE,
 	OA_ANNOTATION,
 	PROV_ACTIVITY,
@@ -34,7 +34,7 @@ import {
 	RDFS_RESOURCE,
 	SCHEMA_SOFTWARE_SOURCE_CODE,
 	SEC_ALLOWED_ACTION,
-	SEC_CAPABILITY,
+	PROV_DELEGATION,
 	SEC_VERIFICATION_METHOD,
 	SKOS_CONCEPT,
 	termPage,
@@ -56,7 +56,7 @@ export const TERM = {
 	backwardChaining: {
 		said: "Backward chaining",
 		means: "Start from what you want: each requirement, test and goal, whether it is met, and what would meet it.",
-		term: LOG_IS_IMPLIED_BY,
+		term: LOG_IMPLIED_BY,
 	},
 	background: { said: "Background", means: "A document of declarations that several features share, such as the addresses they open and the waypoints they use.", term: PROV_PLAN },
 	credentials: {
@@ -68,7 +68,7 @@ export const TERM = {
 	delegation: {
 		said: "Delegation",
 		means: "The signed record that gave you a permission. It states who gave it, to which key, for what, and when it ends. It can be withdrawn at any time.",
-		term: SEC_CAPABILITY,
+		term: PROV_DELEGATION,
 	},
 	domain: {
 		said: "Domain",

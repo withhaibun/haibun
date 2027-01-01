@@ -87,7 +87,7 @@ import {
 	RDF_PROPERTY,
 	SCHEMA_AUTHOR,
 	SCHEMA_NAME,
-	SEC_CONTROLLER,
+	SEC_VERIFICATION_METHOD,
 } from "./vocabularies.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 
@@ -353,12 +353,12 @@ describe("getJsonLdContext ontology @graph: each type's own class, with its decl
 	type TOut = { "@context": Record<string, Record<string, unknown>>; "@graph": Array<Record<string, unknown>> };
 
 	it("maps the type's term to its class, and states the declared IRI and each superclass on the class node", () => {
-		const out = getJsonLdContext(domainsOf({ persistedAs: "P", type: SEC_CONTROLLER, subClassOf: PROV_AGENT }), HAIBUN_NS) as TOut;
+		const out = getJsonLdContext(domainsOf({ persistedAs: "P", type: SEC_VERIFICATION_METHOD, subClassOf: PROV_AGENT }), HAIBUN_NS) as TOut;
 		expect(out["@context"].P?.["@id"]).toBe("hbn:P");
 		expect(out["@context"].P).not.toHaveProperty(RDFS_SUB_CLASS_OF); // an ontology keyword would make the term definition invalid
 		const classNode = out["@graph"].find((n) => n["@id"] === "hbn:P");
 		expect(classNode?.["@type"]).toBe(RDFS_CLASS);
-		expect(classNode?.[RDFS_SUB_CLASS_OF]).toEqual([{ "@id": SEC_CONTROLLER }, { "@id": PROV_AGENT }]);
+		expect(classNode?.[RDFS_SUB_CLASS_OF]).toEqual([{ "@id": SEC_VERIFICATION_METHOD }, { "@id": PROV_AGENT }]);
 	});
 
 	it("keeps the axioms of two types that declare one IRI on their own class nodes", () => {
@@ -373,10 +373,10 @@ describe("getJsonLdContext ontology @graph: each type's own class, with its decl
 		expect(out["@graph"].find((n) => n["@id"] === "hbn:A")).not.toHaveProperty(RDFS_SUB_CLASS_OF);
 	});
 
-	it("declares the Principal's class a sec:Controller and a prov:Agent, so the wasAttributedTo target is well-formed", () => {
+	it("declares the Principal's class a prov:Agent, so the wasAttributedTo target is well-formed", () => {
 		const out = getJsonLdContext(mapDefinitionsToDomains([principalDomainDefinition], resolveOrigin), HAIBUN_NS) as TOut;
 		expect(out["@context"][PRINCIPAL_LABEL]?.["@id"]).toBe(`hbn:${PRINCIPAL_LABEL}`);
-		expect(out["@graph"].find((n) => n["@id"] === `hbn:${PRINCIPAL_LABEL}`)?.[RDFS_SUB_CLASS_OF]).toEqual([{ "@id": SEC_CONTROLLER }, { "@id": PROV_AGENT }]);
+		expect(out["@graph"].find((n) => n["@id"] === `hbn:${PRINCIPAL_LABEL}`)?.[RDFS_SUB_CLASS_OF]).toEqual([{ "@id": PROV_AGENT }]);
 	});
 });
 

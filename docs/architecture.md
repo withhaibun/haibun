@@ -347,6 +347,11 @@ workflow publishes to the repository that the variable `NAMESPACE_REPOSITORY` na
 compares the published `@context` with the one the types declare. The description of a type that a person declares in a
 feature or a call isn't stated, since every reader may read these documents.
 
+A type, a field or a rule that names a term of another vocabulary names one that the vocabulary's published document defines. `scripts/published-terms.integration.test.ts`
+compares the terms of `vocabularies.ts` and of the reasoner's rules with the names those documents define, which `scripts/published-terms.json` keeps. `npm run published-terms`
+reads the documents again, and `npm run published-terms -- --pages` opens the page each term's link leads to (`termPage`). A type that no standard defines states no `type`, and is a
+class of haibun's own vocabulary or of the repository that declares it.
+
 `modules/core/src/lib/records/derivations/owl.ts` derives the ontology as OWL 2: each type's class `hbn:<label>` with its
 declared `@type` IRI and its superclasses as superclasses, and each link relation with the union of the classes that declare it
 as its domain and the union of the classes it reaches as its range. `show axioms of {view}` states each term's axioms in DL

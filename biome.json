@@ -10,6 +10,7 @@
 			"!**/scripts/grants.json",
 			"!**/actualities.json",
 			"!**/wire-schemas.json",
+			"!**/published-terms.json",
 			"!**/stored-types.json",
 			"!**/stored-fields.json"
 		]

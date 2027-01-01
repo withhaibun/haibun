@@ -19,7 +19,6 @@ import {
 	PROV_ENTITY,
 	SCHEMA_ADDITIONAL_TYPE,
 	SCHEMA_ENCODING,
-	SEC_CONTROLLER,
 } from "./vocabularies.js";
 import { fromJsonText } from "./json-text.js";
 import {
@@ -83,9 +82,7 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 		persistedAs: PRINCIPAL_LABEL,
 		identity: namedByItself("id"),
 		holding: { category: HOLDING.identity, by: "id" },
-		type: SEC_CONTROLLER,
-		// A Principal is the responsible agent every persisted node is attributed to (prov:wasAttributedTo, range
-		// prov:Agent). Declaring sec:Controller a kind of prov:Agent makes that attribution well-formed against the rel's range.
+		// A Principal is the responsible agent every persisted node is attributed to (prov:wasAttributedTo, range prov:Agent).
 		subClassOf: PROV_AGENT,
 		id: "id",
 		// A published identity is unrestricted. A key that a confidential record names, such as a confidential capability's controller, is

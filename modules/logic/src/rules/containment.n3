@@ -1,6 +1,6 @@
 # A permission's containment in its bound, as ODRL 2.2 reads a ZCAP-LD capability. Alignment axioms give a capability's terms
 # their ODRL meaning: sec:invocationTarget is odrl:target, sec:allowedAction is odrl:action, sec:controller is odrl:assignee, the
-# parent's controller is the assigner, and sec:expires is a constraint on the dateTime of a use. A candidate is contained in its
+# parent's controller is the assigner, and sec:expiration is a constraint on the dateTime of a use. A candidate is contained in its
 # bound where the bound allows each of its actions, covers its target, and ends at or after the candidate's end, or after its
 # use. An entry allows an action where it is the action, or a prefix ending in `*` that begins it, so `*` allows every action; a
 # read at a level allows each narrower level, which the facts state. A target covers itself and each path under it. A candidate
@@ -25,7 +25,7 @@ h:exceedsExpiry rdfs:subPropertyOf h:exceeds .
 { ?p owl:equivalentProperty ?q . ?s ?p ?o } => { ?s ?q ?o } .
 { ?c sec:parentCapability ?p . ?p odrl:assignee ?a } => { ?c odrl:assigner ?a } .
 { ?c sec:parentCapability ?p } => { ?c h:boundedBy ?p } .
-{ ?c sec:expires ?e } => { ?c odrl:constraint _:constraint . _:constraint odrl:leftOperand odrl:dateTime ; odrl:operator odrl:lt ; odrl:rightOperand ?e } .
+{ ?c sec:expiration ?e } => { ?c odrl:constraint _:constraint . _:constraint odrl:leftOperand odrl:dateTime ; odrl:operator odrl:lt ; odrl:rightOperand ?e } .
 
 { ?c h:boundedBy ?b . ?b odrl:action ?held . ?c odrl:action ?a . ?held log:equalTo ?a } => { ?held h:allows ?a } .
 { ?c h:boundedBy ?b . ?b odrl:action ?held . (?held "^(.*)\\*$") string:scrape ?prefix . ?c odrl:action ?a . ?a string:startsWith ?prefix } => { ?held h:allows ?a } .

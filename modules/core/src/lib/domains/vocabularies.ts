@@ -15,6 +15,7 @@ export const NAMESPACE = {
 	cred: "https://www.w3.org/2018/credentials#",
 	log: "http://www.w3.org/2000/10/swap/log#",
 	math: "http://www.w3.org/2000/10/swap/math#",
+	list: "http://www.w3.org/2000/10/swap/list#",
 	string: "http://www.w3.org/2000/10/swap/string#",
 	r: "http://www.w3.org/2000/10/swap/reason#",
 	as: "https://www.w3.org/ns/activitystreams#",
@@ -39,6 +40,8 @@ export const NAMESPACE = {
 	sh: "http://www.w3.org/ns/shacl#",
 	/** The XHTML vocabulary, whose terms name the link relations IANA registers, `next` among them. */
 	xhv: "http://www.w3.org/1999/xhtml/vocab#",
+	/** The link relations IANA registers, each under the address RFC 8288 (appendix A.2) gives a registered relation. */
+	iana: "http://www.iana.org/assignments/relation/",
 	/** LitePub's extensions of ActivityStreams, which Pleroma and Misskey state: an emoji reaction among them. */
 	litepub: "http://litepub.social/ns#",
 	/** shu's vocabulary: the views and page controls of haibun's page, each a concern a page states as `data-concern`. */
@@ -167,7 +170,7 @@ export const STRING = /* @__PURE__ */ termsIn("string", [
 /** The N3 proof vocabulary, which EYE writes where it explains what it derived. */
 export const REASON = /* @__PURE__ */ termsIn("r", ["Proof", "Inference", "Extraction", "gives", "evidence", "rule", "component", "because", "source"]);
 /** ZCAP-LD's terms, as a capability's JSON-LD expands them. */
-export const SEC = /* @__PURE__ */ termsIn("sec", ["allowedAction", "invocationTarget", "controller", "expires", "parentCapability"]);
+export const SEC = /* @__PURE__ */ termsIn("sec", ["allowedAction", "invocationTarget", "controller", "expiration", "parentCapability"]);
 /** ODRL 2.2's terms a capability's meaning reads. */
 export const ODRL = /* @__PURE__ */ termsIn("odrl", ["action", "target", "assignee", "assigner", "constraint", "leftOperand", "operator", "rightOperand", "lt", "dateTime"]);
 /** EARL 1.0's classes and properties a proof's N3 export states. An outcome's IRI is its name in EARL's namespace. */
@@ -198,24 +201,32 @@ export const QUORUM_NAMESPACE = "urn:haibun:quorum:";
 export const PROOF_TERMS = { binding: "urn:haibun:proof#binding", argument: "urn:haibun:proof#argument" } as const;
 
 /** The specification of the capabilities by which an instance states authority. */
-const ZCAP_SPEC = "https://w3c-ccg.github.io/zcap-spec/";
+const ZCAP_SPEC = "https://w3c-ccg.github.io/zcap-spec/latest/";
+/** The specification of the Dublin Core terms. */
+const DCMI_TERMS = "https://www.dublincore.org/specifications/dublin-core/dcmi-terms/";
+/** The specification of N3, whose Community Group publishes it. */
+const N3_SPEC = "https://w3c-cg.github.io/N3/spec/";
 /** The page a person reads a term on, by the prefix of each vocabulary whose namespace serves data that a browser downloads or shows as code, or a page without the term's own place. */
 const TERM_PAGE: Partial<Record<keyof typeof NAMESPACE, (name: string) => string>> = {
 	rdf: (name) => `https://www.w3.org/TR/rdf-schema/#ch_${name.toLowerCase()}`,
 	rdfs: (name) => `https://www.w3.org/TR/rdf-schema/#ch_${name.toLowerCase()}`,
 	oa: (name) => `https://www.w3.org/TR/annotation-vocab/#${name.toLowerCase()}`,
 	earl: (name) => `https://www.w3.org/TR/EARL10-Schema/#${name}`,
-	log: () => "https://w3c.github.io/N3/spec/#n3rules",
-	r: () => "https://w3c.github.io/N3/spec/#n3rulechaining",
+	log: () => `${N3_SPEC}#n3rules`,
+	r: () => `${N3_SPEC}#n3rulechaining`,
 	xsd: (name) => `https://www.w3.org/TR/xmlschema11-2/#${/^(m|p)/.test(name) ? "rf-" : ""}${name}`,
 	owl: (name) => `https://www.w3.org/TR/owl-ref/#${name}-def`,
 	time: (name) => `https://www.w3.org/TR/owl-time/#time:${name}`,
 	http: (name) => `https://www.w3.org/TR/HTTP-in-RDF10/#${name}Class`,
 	ptr: (name) => `https://www.w3.org/TR/Pointers-in-RDF10/#${name}`,
 	geo: () => "https://www.w3.org/2003/01/geo/",
-	// The security vocabulary reserves the names of a capability's parts, and the Authorization Capabilities specification defines them.
-	sec: (name) =>
-		name === "Capability" || name === "capability" ? `${ZCAP_SPEC}#capabilities` : name === "CapabilityInvocation" ? `${ZCAP_SPEC}#invocation` : `${NAMESPACE.sec}${name}`,
+	dcterms: (name) => `${DCMI_TERMS}#${name}`,
+	dc: (name) => `${DCMI_TERMS}#elements11-${name}`,
+	// LitePub's own host no longer serves its vocabulary, and the Fediverse Enhancement Proposal that describes the reaction names its IRI.
+	litepub: () => "https://w3id.org/fep/c0e0",
+	iana: () => "https://www.iana.org/assignments/link-relations/link-relations.xhtml",
+	// The context that the Authorization Capabilities specification publishes names these two under the security namespace, whose page doesn't list them.
+	sec: (name) => (name === "capability" ? `${ZCAP_SPEC}#invocation` : name === "parentCapability" ? `${ZCAP_SPEC}#delegated-capability` : `${NAMESPACE.sec}${name}`),
 };
 const PAGED_NAMESPACES = Object.entries(TERM_PAGE).map(([prefix, page]) => ({ namespace: NAMESPACE[prefix as keyof typeof NAMESPACE], page }));
 
@@ -237,7 +248,7 @@ export const RDFS_CLASS = "rdfs:Class" as const;
 export const RDFS_RESOURCE = "rdfs:Resource" as const;
 /** The terms of N3's reasoning: a rule read from what holds, a rule read from what is wanted, and what a reasoner states of how it derived a statement. */
 export const LOG_IMPLIES = "log:implies" as const;
-export const LOG_IS_IMPLIED_BY = "log:isImpliedBy" as const;
+export const LOG_IMPLIED_BY = "log:impliedBy" as const;
 export const R_PROOF = "r:Proof" as const;
 export const R_INFERENCE = "r:Inference" as const;
 /** A set of values, which a registered domain is. */
@@ -257,6 +268,8 @@ export const PROV_AGENT = "prov:Agent" as const;
 export const PROV_PERSON = "prov:Person" as const;
 /** An agent that is running software, which PROV names among its kinds of agent. */
 export const PROV_SOFTWARE_AGENT = "prov:SoftwareAgent" as const;
+/** An agent's authority given to another to act on its behalf. */
+export const PROV_DELEGATION = "prov:Delegation" as const;
 export const PROV_ENTITY = "prov:Entity" as const;
 /** A named set of provenance descriptions, which an assertion set of a hypothesis is. */
 export const PROV_BUNDLE = "prov:Bundle" as const;
@@ -324,15 +337,10 @@ export const LDP_CONSTRAINED_BY = `${NAMESPACE.ldp}constrainedBy` as const;
 export const AS_INBOX = "inbox" as const;
 export const CITO_CITES = "cito:cites" as const;
 export const CITO_CITES_AS_EVIDENCE = "cito:citesAsEvidence" as const;
-export const CRED_BINDING = "cred:Binding" as const;
-export const CRED_CREDENTIAL_FORMAT = "cred:CredentialFormat" as const;
 export const CRED_CREDENTIAL_STATUS = "cred:credentialStatus" as const;
 export const CRED_CREDENTIAL_SUBJECT = "cred:credentialSubject" as const;
 export const CRED_HOLDER = "cred:holder" as const;
 export const CRED_ISSUER = "cred:issuer" as const;
-export const CRED_READ_BY = "cred:readBy" as const;
-export const CRED_THING = "cred:Thing" as const;
-export const CRED_TOKEN_STATUS_LIST = "cred:TokenStatusList" as const;
 export const CRED_VALID_FROM = "cred:validFrom" as const;
 export const CRED_VALID_UNTIL = "cred:validUntil" as const;
 export const CRED_VERIFIABLE_CREDENTIAL = "cred:VerifiableCredential" as const;
@@ -543,7 +551,7 @@ export const RDFS_SUB_CLASS_OF = "rdfs:subClassOf" as const;
 export const RDFS_SUB_PROPERTY_OF = "rdfs:subPropertyOf" as const;
 export const SCHEMA_ABOUT = "schema:about" as const;
 /** The address a page states as its canonical one, the link relation `canonical` (RFC 6596). */
-export const XHV_CANONICAL = "xhv:canonical" as const;
+export const IANA_CANONICAL = "iana:canonical" as const;
 export const SCHEMA_ACTION = "schema:Action" as const;
 export const SCHEMA_ACTION_STATUS = "schema:actionStatus" as const;
 export const SCHEMA_ACTIVE_ACTION_STATUS = "schema:ActiveActionStatus" as const;
@@ -602,7 +610,6 @@ export const SCHEMA_RECIPIENT = "schema:recipient" as const;
 export const SCHEMA_REPEAT_COUNT = "schema:repeatCount" as const;
 export const SCHEMA_REPEAT_FREQUENCY = "schema:repeatFrequency" as const;
 export const SCHEMA_REPLACEE = "schema:replacee" as const;
-export const SCHEMA_REPLACEMENT = "schema:replacement" as const;
 export const SCHEMA_RESULT = "schema:result" as const;
 export const SCHEMA_SAME_AS = "schema:sameAs" as const;
 export const SCHEMA_SCHEDULE = "schema:Schedule" as const;
@@ -640,11 +647,12 @@ export const OUTSIDE_ACTION = {
 } as const;
 export type TOutsideAction = (typeof OUTSIDE_ACTION)[keyof typeof OUTSIDE_ACTION];
 export const SEC_ALLOWED_ACTION = "sec:allowedAction" as const;
-export const SEC_CAPABILITY = "sec:Capability" as const;
 export const SEC_CAPABILITY_ACTION = "sec:capabilityAction" as const;
-export const SEC_CAPABILITY_INVOCATION = "sec:CapabilityInvocation" as const;
+/** The key an invocation of a capability is signed with. */
+export const SEC_CAPABILITY_INVOCATION_METHOD = "sec:capabilityInvocationMethod" as const;
 export const SEC_CAPABILITY_PROPERTY = "sec:capability" as const;
-export const SEC_CONTROLLER = "sec:Controller" as const;
+/** The document that states the keys of an identifier, which a DID document is (Controlled Identifiers 1.0). */
+export const SEC_CONTROLLED_IDENTIFIER_DOCUMENT = "sec:ControlledIdentifierDocument" as const;
 export const SEC_CONTROLLER_PROPERTY = "sec:controller" as const;
 export const SEC_DATA_INTEGRITY_PROOF = "sec:DataIntegrityProof" as const;
 /** The terms that an activity's JSON states as a `type`, unprefixed under the ActivityStreams 2.0 context or a context the activity
@@ -704,15 +712,14 @@ export const SOSA_MADE_BY_SENSOR = "sosa:madeBySensor" as const;
 export const SOSA_OBSERVED_PROPERTY = "sosa:observedProperty" as const;
 export const SOSA_PHENOMENON_TIME = "sosa:phenomenonTime" as const;
 export const SOSA_RESULT_TIME = "sosa:resultTime" as const;
-export const STRING_TEST_VALUE = "string:test-value" as const;
 export const XSD_MAX_EXCLUSIVE = "xsd:maxExclusive" as const;
 export const XSD_MAX_INCLUSIVE = "xsd:maxInclusive" as const;
 export const XSD_MIN_EXCLUSIVE = "xsd:minExclusive" as const;
 export const XSD_MIN_INCLUSIVE = "xsd:minInclusive" as const;
 export const XSD_PATTERN = "xsd:pattern" as const;
 export const DID_SERVICE = "didv:service" as const;
-export const DID_DID_DOCUMENT = "didv:DIDDocument" as const;
-export const DID_VERIFICATION_METHOD = "didv:verificationMethod" as const;
+/** The property that states a key of an identifier's document, which DID Core takes from the security vocabulary. */
+export const SEC_VERIFICATION_METHOD_PROPERTY = "sec:verificationMethod" as const;
 export const GEO_LAT = "geo:lat" as const;
 export const GEO_LONG = "geo:long" as const;
 export const GEOSPARQL_AS_WKT = "geosparql:asWKT" as const;

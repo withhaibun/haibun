@@ -13,7 +13,7 @@ import { ontologyToQuads } from "./ontology.js";
 import { ontologyOwl } from "./owl.js";
 import { DataFactory, Parser, Store } from "n3";
 import type { NamedNode, Quad_Object, Term } from "@rdfjs/types";
-import { CRED_THING, OWL, PROV_AGENT, PROV_ENTITY, RDF, RDFS } from "../../domains/vocabularies.js";
+import { CRED_VERIFIABLE_CREDENTIAL, OWL, PROV_AGENT, PROV_ENTITY, RDF, RDFS } from "../../domains/vocabularies.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { declareDomain, ORIGIN_IN } from "../../domains/declared-at.js";
 
@@ -80,7 +80,7 @@ describe("ontologyOwl", () => {
 	});
 
 	it("refuses a CURIE whose prefix the context doesn't bind", () => {
-		expect(() => iriIn(context, CRED_THING)).toThrow(unboundPrefixRefusal("cred", CRED_THING));
+		expect(() => iriIn(context, CRED_VERIFIABLE_CREDENTIAL)).toThrow(unboundPrefixRefusal("cred", CRED_VERIFIABLE_CREDENTIAL));
 	});
 
 	it("writes a class the ontology record states a description for as its rdfs:comment, and leaves an undescribed class uncommented", () => {

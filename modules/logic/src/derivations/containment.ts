@@ -43,7 +43,7 @@ export function permissionFacts(subject: NamedNode, { actions, target, expires, 
 	return [
 		...actions.map((action) => quad(subject, namedNode(SEC.allowedAction), literal(action))),
 		...(target === undefined ? [] : [quad(subject, namedNode(SEC.invocationTarget), literal(target))]),
-		...(expires === undefined ? [] : [quad(subject, namedNode(SEC.expires), dateTimeOf(expires))]),
+		...(expires === undefined ? [] : [quad(subject, namedNode(SEC.expiration), dateTimeOf(expires))]),
 		...(usedAt === undefined ? [] : [quad(subject, T.usedAt, dateTimeOf(usedAt))]),
 	];
 }

@@ -93,7 +93,6 @@ import {
 	SCHEMA_OBJECT,
 	SCHEMA_RANGE_INCLUDES,
 	SCHEMA_REPLACEE,
-	SCHEMA_REPLACEMENT,
 	SCHEMA_RESULT,
 	SCHEMA_SAME_AS,
 	SCHEMA_SHA256,
@@ -357,7 +356,6 @@ export const LinkRelations = {
 	// schema.org: the reason an action failed, stated on that action.
 	ERROR: { rel: "error", uri: SCHEMA_ERROR, range: REL_RANGE.literal },
 	REPLACEE: { rel: "replacee", uri: SCHEMA_REPLACEE, range: REL_RANGE.literal },
-	REPLACEMENT: { rel: "replacement", uri: SCHEMA_REPLACEMENT, range: REL_RANGE.literal },
 	ACTION_STATUS: { rel: "actionStatus", uri: SCHEMA_ACTION_STATUS, range: REL_RANGE.literal, presentation: REL_PRESENTATION.summary },
 	TARGET_COLLECTION: { rel: "targetCollection", uri: SCHEMA_TARGET_COLLECTION, range: REL_RANGE.iri },
 	PART_OF: { rel: "isPartOf", uri: SCHEMA_IS_PART_OF, range: REL_RANGE.iri },

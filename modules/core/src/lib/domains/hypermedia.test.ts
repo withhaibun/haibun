@@ -59,7 +59,7 @@ import {
 	PRINCIPAL_LABEL,
 } from "./resources.js";
 import { specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, principalDomainDefinition } from "./resource-domains.js";
-import { CRED_THING, OA_SPECIFIC_RESOURCE, PROV_AGENT, PROV_USED } from "./vocabularies.js";
+import { CRED_VERIFIABLE_CREDENTIAL, OA_SPECIFIC_RESOURCE, PROV_AGENT, PROV_USED } from "./vocabularies.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
 import { classDomainDefinition } from "../records/domains/ontology.js";
@@ -471,7 +471,9 @@ describe("buildConcernCatalog vocabulary binding", () => {
 	});
 
 	it("applies the same rule to a superclass, a property's iri and an edge's iri", () => {
-		expect(() => buildConcernCatalog(domain({ subClassOf: CRED_THING }), [])).toThrow(prefixUnboundRefusal("Thing", "thing", "subClassOf", CRED_THING, "cred"));
+		expect(() => buildConcernCatalog(domain({ subClassOf: CRED_VERIFIABLE_CREDENTIAL }), [])).toThrow(
+			prefixUnboundRefusal("Thing", "thing", "subClassOf", CRED_VERIFIABLE_CREDENTIAL, "cred"),
+		);
 		expect(() =>
 			buildConcernCatalog(
 				domain({ properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, x: { rel: LinkRelations.TAG.rel, iri: "vcstatus:x" } } }),
