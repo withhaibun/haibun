@@ -25,7 +25,22 @@ export type TListedSessions = Pick<TSessionList, "sessions">;
 
 /** The sessions of the page's conversation, over what the page reads and writes of it. */
 export class ConversationSessions {
+	/** What stops the read that opens the conversation, undefined while none does. */
+	#opening: AbortController | undefined;
+
 	constructor(private readonly scope: TConversationScope) {}
+
+	/** What stops the read that opens the conversation, by which a view states the loads of it. */
+	get opening(): AbortSignal | undefined {
+		return this.#opening?.signal;
+	}
+
+	/** Stops the read that opens the conversation, and returns what stops the one that replaces it. */
+	#reopens(next?: AbortController): AbortSignal | undefined {
+		this.#opening?.abort();
+		this.#opening = next;
+		return next?.signal;
+	}
 
 	/** How many turns a session gained since this page last read it, by the turns the page read of each session. */
 	gainedSince(session: string, turns: number): number {
@@ -51,16 +66,18 @@ export class ConversationSessions {
 	 * reader's later selection stays. A read that fails closes the conversation and is reported to actuality.
 	 */
 	async open(session: string, answer: "activate" | "update"): Promise<void> {
+		const signal = this.#reopens(new AbortController());
 		this.scope.conversation.dispatch({ type: "open", session });
 		this.scope.subject({ type: "clear", scope: SCOPE.actionsBar });
 		try {
-			const turns = await this.readSession(session);
+			const turns = await this.readSession(session, signal);
 			this.readTurnsOf(session, turns.length);
 			const before = this.scope.conversation.state.get();
 			const latest = this.latestEntry(this.scope.conversation.dispatch({ type: "read", session, turns }));
 			if (before.status !== "opening" || before.session !== session || !latest) return;
 			this.scope.subject({ type: answer, scope: SCOPE.actionsBar, entry: latest });
 		} catch (err) {
+			if (signal?.aborted) return;
 			this.scope.conversation.dispatch({ type: "failed", session });
 			this.scope.report(`the conversation ${session} was not read back: ${errorDetail(err)}`);
 		}
@@ -68,6 +85,7 @@ export class ConversationSessions {
 
 	/** Closes the conversation, so the next question starts a session. Clears the actions bar's scope. */
 	close(): void {
+		this.#reopens();
 		this.scope.conversation.dispatch({ type: "close" });
 		this.scope.subject({ type: "clear", scope: SCOPE.actionsBar });
 	}
@@ -164,11 +182,11 @@ export class ConversationSessions {
 	}
 
 	/** Reads a session's turns back through the step that returns a session. */
-	private async readSession(session: string): Promise<TSessionTurn[]> {
+	private async readSession(session: string, signal?: AbortSignal): Promise<TSessionTurn[]> {
 		await this.scope.readSteps();
 		const read = this.scope.chosen()?.steps.session;
 		if (read === undefined) throw new Error(`the conversation's session can't be read back because actuality declares no step that returns ${CONVERSATION_DOMAIN.SESSION}`);
-		return (await this.scope.conduit().follow(reads(read.method, { [SESSION_PARAM]: session }), "conversation: read a session back", SessionReadSchema)).turns;
+		return (await this.scope.conduit().follow(reads(read.method, { [SESSION_PARAM]: session }), "conversation: read a session back", SessionReadSchema, signal)).turns;
 	}
 
 	/** The actions bar's entry for a record of the turn `askId` names. Its bundle holds the patterns the turn's question references. */

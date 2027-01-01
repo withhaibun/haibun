@@ -588,7 +588,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (reference !== undefined) return html`${referenceTpl(reference)}${refusal?.remedy.do === REMEDY.call ? remedyCallForm(refusal.remedy, this.#readAgain) : nothing}`;
 		if (refusal !== undefined) return html`${refusalTpl(refusal)}${pairingForRefusalTpl(refusal)}`;
 		if (!this.vertex) {
-			if (individualId === undefined) return waitingTpl(nothing);
+			if (individualId === undefined) return waitingTpl(html`Waiting for the record to show…`);
 			throw new Error(`<shu-entity-column> is set to show ${persistedAs}:${individualId}, but it has no record, no refusal and no read in progress for it`);
 		}
 

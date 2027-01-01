@@ -66,6 +66,7 @@ import {
 	agentGrantsInForce,
 	agentsRead,
 	allowAgent,
+	conversationOpening,
 	conversationTarget,
 	givenNow,
 	grantAllowing,
@@ -552,7 +553,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const conversation = this.#conversation.state;
 		const chosen = chosenConversation();
 		if (chosen === undefined || transcript(conversation, undefined, appAccessLevel()).length > 0) return nothing;
-		if (conversation.status === "opening") return waitingTpl(html`Reading the conversation's turns…`);
+		if (conversation.status === "opening") return waitingTpl(html`Reading the conversation's turns…`, conversationOpening());
 		const { method } = chosen.steps.ask;
 		const earlier =
 			this.#listed.sessions.length === 0 || this.#settings.inPane ? nothing : html` <button type="button" @click=${this.#settings.toggle}>${SHOW_EARLIER_CONVERSATIONS}</button>`;

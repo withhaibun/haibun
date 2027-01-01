@@ -15,7 +15,6 @@ import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-ed
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
 import { pageConcern } from "../../domains/concern-targets.js";
-import { SHU_TAG } from "../../domains/elements.js";
 import { mounted, persistedTypeDefinition, setupShuTest, stepNames, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { endPage } from "../adapters/page-held.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
@@ -58,7 +57,6 @@ describe("the source of a party, in a record's view", () => {
 		page = setupShuTest({
 			site: (method) => rpcAnswer(method === SHOW_STEP_DEFINITIONS_METHOD ? STEPS : method.endsWith(`-${RECORD_READ}`) ? read(edges) : { verdict: VERDICT.proved }, 200),
 		});
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 	});
 	afterEach(() => {
 		endPage();

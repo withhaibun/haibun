@@ -222,6 +222,8 @@ describe("the actions bar's step mode", () => {
 		expect(callers(history)).toHaveLength(3);
 		expect(itemAt(callers(history), 1).getAttribute("params")).toBe(JSON.stringify({ name: "all" }));
 		expect(itemAt(callers(history), 2).hasAttribute("auto")).toBe(true);
+		// The caller run at once ends its call while the page stands.
+		await vi.waitFor(() => expect(itemAt(callers(history), 2).getAttribute(SHU_ATTR.CALL_OUTCOME)).not.toBeNull());
 	});
 
 	it("numbers a new caller past the highest that stands, so each caller keeps its own page target", async () => {

@@ -43,7 +43,6 @@ describe("shu-entity-column the records that reach it", () => {
 		held = CARDS;
 		endPage();
 		queries.length = 0;
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		const inner = makeEntityDispatch({
 			entity: () => ({
 				vertex: { "@id": recordIri("Person", "p1"), id: "p1", name: "Partner" },

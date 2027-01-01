@@ -28,7 +28,6 @@ describe("a task's states in its view", () => {
 	let taskStates: TTaskStatesOfRead;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		const entity = () => ({
 			vertex: { "@id": recordIri(ACTION, TASK.id), id: TASK.id },
 			edges: [],

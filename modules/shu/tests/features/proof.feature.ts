@@ -1,7 +1,10 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
 import WebPlaywright from "@haibun/web-playwright";
+import { DOMAIN_PAGE_ROLE, roleTarget } from "@haibun/web-playwright/domains.js";
+import { PHRASE } from "@haibun/shu/domains/guide.js";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
@@ -44,8 +47,9 @@ export const features: TKirejiExport = {
 		'variable unserved.status is "406"',
 
 		scenario({ scenario: "A copy of the step's pane holds the proof" }),
-		"A person copies the step from its pane, and what they paste holds the record's fields and the proof as N3.",
+		"The record's address states the record as a plain page, which starts the app only in a browser that has opened it, and links the app. A person opens the app there and copies the step from its pane, and what they paste holds the record's fields and the proof as N3.",
 		gotoPage({ name: "conclusion.record" }),
+		click({ target: typedTerm(DOMAIN_PAGE_ROLE, roleTarget("link", PHRASE.openInApp.said, { exactly: true })) }),
 		pageFollowsActuality(),
 		page.waitFor(T["step-detail"]),
 		...activeColumnActions(),

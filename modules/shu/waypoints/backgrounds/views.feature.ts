@@ -222,6 +222,10 @@ const NODE_NAMED = `given ${NODE} as ${typedTerm(DOMAIN_PAGE_LOCATOR, NODE_LOCAT
 const EDGE_NAMED = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_ROLE, roleTarget(ROLE.button, "read edge {predicate} from {source} to {target}", { exactly: true }))}`;
 /** The attribute a graph's reading carries while it is shown. */
 const READING_SHOWN = "data-shown";
+/** The reading of a graph where it shows beside the picture. */
+const READING_IN_PLACE = readAtOnce.present(typedTerm(DOMAIN_PAGE_LOCATOR, `${concernLocator(SHU_CONCERNS["polymorphic-a11y"])}[${READING_SHOWN}]`));
+/** The steps that press a graph's reading control, once the graph has it, where `condition` holds. */
+const pressesReading = (condition: string): string[] => inView(VIEW, `wait for ${T["polymorphic-read"]}`, `if ${condition} then click ${T["polymorphic-read"]}`);
 /** The text a wayfare expects, composed where it holds a placeholder among other words, which a quoted text doesn't fill. */
 const EXPECTED = "shu expected text";
 const expecting = (template: string): string => `given ${EXPECTED} as "${template}"`;
@@ -449,8 +453,8 @@ export const backgrounds: TKirejiExport = {
 		"A graph view reads its graph as a document beside the picture: an entry for each node it draws, which names the node as its chip reads, opens it, and states the node active, dimmed or pinned as the picture shows it, the title of each box it draws around a group, and each lifeline a view built on actors draws. The document is busy while what the graph shows still changes.",
 		...inReading("Read a node of a graph", [NODE_NAMED, `wait for ${NODE}`], views.graphListsNode(VIEW, "{id}"), readAtOnce.present(NODE_IN_PLACE)),
 		...inReading("Read how many nodes a graph draws", [countsAtLeast(T["graph-node-line"], "{count}")], views.graphListsNodes(VIEW, "{count}")),
-		...inReading("Show a graph's reading", [...inView(VIEW, `click ${T["polymorphic-read"]}`), carries(T["polymorphic-a11y"], READING_SHOWN)], views.showGraphReading(VIEW)),
-		...inReading("Put a graph's reading away", [...inView(VIEW, `click ${T["polymorphic-read"]}`), lacks(T["polymorphic-a11y"], READING_SHOWN)], views.putAwayGraphReading(VIEW)),
+		...inReading("Show a graph's reading", [...pressesReading(`not that ${READING_IN_PLACE}`), carries(T["polymorphic-a11y"], READING_SHOWN)], views.showGraphReading(VIEW)),
+		...inReading("Put a graph's reading away", [...pressesReading(READING_IN_PLACE), lacks(T["polymorphic-a11y"], READING_SHOWN)], views.putAwayGraphReading(VIEW)),
 		...inReading("Open a node from a graph's reading", [NODE_NAMED, activate(NODE)], views.openGraphNode(VIEW, "{id}")),
 		...inReading("Open an edge from a graph's reading", [EDGE_NAMED, activate(TARGET)], views.openGraphEdge(VIEW, "{source}", "{predicate}", "{target}")),
 		...inReading("Point at a node from a graph's reading", [NODE_NAMED, `hover over ${NODE}`], views.hoverGraphNode(VIEW, "{id}")),

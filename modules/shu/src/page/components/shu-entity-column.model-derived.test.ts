@@ -27,7 +27,6 @@ describe("whether a model took part in a record, in the record's pane", () => {
 	let modelDerived: TModelDerivation;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		const entity = () => ({
 			vertex: { "@id": recordIri(TAGGING_LABEL, TAGGING.id), id: TAGGING.id, generatedAtTime: "2026-12-07T00:00:00.000Z" },
 			edges: [],

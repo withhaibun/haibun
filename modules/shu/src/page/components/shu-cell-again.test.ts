@@ -47,7 +47,6 @@ describe("a stale cell's control", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		const entity = () => ({
 			vertex: { "@id": recordIri(NOTE_LABEL, CELL.id), id: CELL.id, author: "did:key:z6Mk", generatedAtTime: AT, accessLevel: Access.confidential, statement: STATED },
 			edges: [],

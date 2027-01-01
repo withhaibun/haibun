@@ -96,6 +96,9 @@ export const listSessions = (signal: AbortSignal): Promise<TListedSessions> => s
 /** Opens the conversation on a session and reads its turns back. */
 export const openConversation = (session: string, answer: "activate" | "update"): Promise<void> => sessions.open(session, answer);
 
+/** What stops the read that opens the conversation, by which a view states the loads of it. */
+export const conversationOpening = (): AbortSignal | undefined => sessions.opening;
+
 /** Closes the conversation, so the next question starts a session. */
 export const closeConversation = (): void => sessions.close();
 

@@ -9,7 +9,9 @@ import { guard } from "lit/directives/guard.js";
 import * as z from "zod";
 import { refContext } from "../../controllers/catalog-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import "../../components/shu-spinner.js";
+import { waitingStagesTpl } from "../../components/empty-state.js";
+import { STAGE_STATUS, type TStage } from "../../domains/stage.js";
+import { inTurn } from "../../derivations/stages.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE } from "../../domains/current-subject.js";
 import { SHU_ATTR, SHU_TAG, ChatRoleSchema, type TChatRole } from "../../../domains/elements.js";
@@ -93,22 +95,21 @@ export const chatMessageStyles = css`
 	shu-chat-message .shu-disclosure li { white-space: pre-wrap; overflow-wrap: anywhere; }
 `;
 
-/** One half of a conversation turn. `turn` names the turn by its question's record. `id` is the keyed-render identity (never reused). Spinner/status/error are llm-only UI state. */
+/** One half of a conversation turn. `turn` names the turn by its question's record. `id` is the keyed-render identity (never reused). The wait, the status and the error are of a response alone. */
 export const ChatMessageSchema = z.object({
 	id: z.string(),
 	role: ChatRoleSchema,
 	text: z.string(),
 	status: ChatStatusSchema.optional(),
 	turn: z.string().optional(),
-	spinnerStatus: z.string(),
+	/** What the turn is doing now, in the words it reports; unset for a turn that isn't under way. */
+	doing: z.string().optional(),
 	/** The lines of what the turn sent: its model and window, the records it carried and the context it read. */
 	context: z.array(z.string()),
 	/** The calls the turn made, each with the record of the call. */
 	calls: z.array(CalledSchema),
 	/** The calls the turn was refused, each with the action it lacked. */
 	refused: z.array(z.object({ step: StepMethodSchema, action: ActionSchema })),
-	spinnerVisible: z.boolean(),
-	spinnerSpinning: z.boolean(),
 	/** Why the turn failed or stopped; unset for a turn that hasn't failed. */
 	error: z.string().optional(),
 	/** The refusal that ended the turn, with its cause and its remedy, where the page holds it. */
@@ -322,6 +323,15 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		return [...used.values()];
 	}
 
+	/** What the turn under way does now, `doing`, after each call it made, in turn. */
+	private doingTemplate(calls: readonly TCalled[], doing: string): TemplateResult {
+		const stages: Omit<TStage, "after">[] = calls.map(({ name, ok }) => ({
+			what: name,
+			status: ok === undefined ? STAGE_STATUS.running : ok ? STAGE_STATUS.completed : STAGE_STATUS.failed,
+		}));
+		return waitingStagesTpl(doing, inTurn([...stages, { what: doing, status: STAGE_STATUS.running }]));
+	}
+
 	/** What a question carries and the turn it replies to. */
 	private metaTemplate(): TemplateResult | string {
 		const m = this.shown;
@@ -353,7 +363,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 				<div class="msg-content">
 					${m.role === "user" ? html`<div class="chat-prompt">${m.text}</div>` : ""}
 					${this.metaTemplate()}
-					${m.role === "llm" && m.spinnerVisible ? html`<shu-spinner .status=${renderer === undefined ? m.spinnerStatus : renderer.proseText(m.spinnerStatus, refContext)} .visible=${true} .spinning=${m.spinnerSpinning}></shu-spinner>` : ""}
+					${m.doing === undefined ? "" : this.doingTemplate(m.calls, renderer === undefined ? m.doing : renderer.proseText(m.doing, refContext))}
 					${this.partsTemplate()}
 					${m.role === "llm" && m.text ? html`<div class="chat-text" data-concern=${SHU_CONCERNS["chat-text"]}>${renderer === undefined ? m.text : safeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
 					${m.error === undefined ? "" : m.status === STATUS.stopped ? html`<div class="chat-stopped">${m.error}</div>` : refusalTpl(m.refusal ?? { error: m.error, remedy: SEND_AGAIN })}

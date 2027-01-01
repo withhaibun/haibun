@@ -77,7 +77,7 @@ describe("a type in its browser", () => {
 			expect(browser.querySelector(".empty")?.textContent).toContain(NO_TYPE_CHOSEN_SAID);
 			expect([...browser.querySelectorAll(`.empty ${SHU_TAG.REF}`)].map((ref) => ref.getAttribute("text"))).toEqual(expect.arrayContaining([TYPE, "Ingredient"]));
 			expect(browser.textContent).not.toContain("doesn't declare");
-			expect(browser.querySelector("shu-spinner")).toBeNull();
+			expect(browser.querySelector(SHU_TAG.WAITING)).toBeNull();
 			expect(refusalsIn(browser)).toEqual([]);
 		},
 	);

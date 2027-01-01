@@ -11,7 +11,7 @@ import { fieldLabel } from "../../domains/aria.js";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { classMap } from "lit-html/directives/class-map.js";
 import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
-import type { CSSResultGroup } from "lit";
+import type { CSSResultGroup, PropertyValues } from "lit";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import type { TCopied } from "../ports.js";
@@ -19,7 +19,10 @@ import { ActionsBarSteps } from "./actions-bar-steps.js";
 import { ActionsBarQuery } from "./actions-bar-query.js";
 import { ACTIONS_BAR_STYLES } from "./actions-bar-styles.js";
 import { SHU_EVENT, ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG, CONVERSATION_PARAM } from "../../domains/elements.js";
-import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
+import { defineElement, loadedOnFirstUse, partRead } from "../controllers/element-controller.js";
+import { LoadController } from "../controllers/load-controller.js";
+import { loadTpl } from "./load-renders.js";
+import { waitingTpl } from "./empty-state.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE } from "../domains/current-subject.js";
 import {
@@ -52,9 +55,8 @@ import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { isEntered } from "../domains/keys.js";
 import { optionTpl } from "./option.js";
 
-/** The ask pane and its chat, loaded where the bar first shows its ask mode. The element upgrades once it loads; a call
- *  into the pane waits for the load. */
-const askPane = loadedOnFirstUse(() => import("../ask/components/shu-ask.js").then(() => undefined));
+/** The ask pane and its chat, loaded where the bar first shows its ask mode, and as the page opens at an address that names a conversation. */
+export const askPane = loadedOnFirstUse(() => import("../ask/components/shu-ask.js").then(() => undefined));
 
 export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -77,6 +79,8 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	#query = new ActionsBarQuery(this, { history: this._history, onTrailChange: () => pageTrail.set(this.#query.trailLabel) });
 	/** Step mode: the steps actuality offers, the step input line, and the callers opened in the history. */
 	#steps = new ActionsBarSteps(this, { selectedLabel: () => this.#query.selectedLabel, history: this._history, pane: () => this.pane });
+	/** The load of the ask pane's code, which a call into the pane waits for. */
+	readonly #askCode = new LoadController(this, partRead("the code of the Ask view", askPane));
 	/** The page's context, which the search describes, read wherever the bar is placed. */
 	#context = new SignalController(this, pageContext, (context) => {
 		if (context) this.#query.setContext(context.patterns, context);
@@ -132,7 +136,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 
 	/** The ask pane, opened in the ask mode, for `why`. Fails where actuality doesn't offer an ask step. */
 	private async openedAsk(why: string): Promise<ShuAsk> {
-		await askPane();
+		await this.#askCode.settled();
 		this.setState({ mode: "ask" });
 		await this.openedPane();
 		await this.updateComplete;
@@ -234,6 +238,12 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		await opened;
 	}
 
+	/** Loads the ask pane's code where the bar first shows its ask mode. */
+	protected override willUpdate(changed: PropertyValues): void {
+		super.willUpdate(changed);
+		if (this.state.mode === "ask" && this.isOpen && this.#askCode.pending) void this.#askCode.run();
+	}
+
 	/** The bar opens or closes with its pane, which renders the bar again. */
 	protected updated(): void {
 		this.#raiseScope();
@@ -244,8 +254,9 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		const hasAsk = this.#steps.offersAsk;
 		const expanded = this.isOpen;
 		// Every mode shares ONE output region (this._history, the same node every render) with the mode's input line
-		// beneath: switching modes changes only the input line. The ask mode renders only when an ask-capable step exists, so a
-		// chosen ask mode renders search until the steps load, and on a deployment without an ask-capable step.
+		// beneath: switching modes changes only the input line. A chosen ask mode states its wait while the
+		// steps are unread, and renders search on a deployment without an ask-capable step.
+		const waits = this.state.mode === "ask" && !hasAsk && !this.#steps.read;
 		const mode = this.state.mode === "ask" && !hasAsk ? "search" : this.state.mode;
 		// The input line's own extensions (dictation among them) serve every mode, and the ask pane renders them where it
 		// owns that line; the bar renders them for every other mode. What is about the ask itself rides the ask's slot,
@@ -253,9 +264,11 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		// conversation the reader was not having.
 		// The question pane contains the transcript and input line. The Index settings hold the search's filters.
 		const body = expanded
-			? mode === "ask"
-				? this.askModeTemplate(hasAsk)
-				: html`${this._history}${this.uiExtensionsTemplate()}${mode === "step" ? this.#steps.template(this.modeToggleTemplate(hasAsk)) : this.#query.template(this.modeToggleTemplate(hasAsk))}`
+			? waits
+				? html`${this._history}${waitingTpl(html`Reading the steps this site offers…`)}`
+				: mode === "ask"
+					? this.askModeTemplate(hasAsk)
+					: html`${this._history}${this.uiExtensionsTemplate()}${mode === "step" ? this.#steps.template(this.modeToggleTemplate(hasAsk)) : this.#query.template(this.modeToggleTemplate(hasAsk))}`
 			: nothing;
 		return html`<div class=${classMap({ "actions-bar": true, collapsed: !expanded })}>${body}</div>`;
 	}
@@ -275,7 +288,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	/** The ask holds the transcript, so its settings stand above it and its input line below it. The pane's settings
 	 *  control reaches the chat's settings through this view, which holds that control's state. */
 	private askModeTemplate(hasAsk: boolean): TemplateResult {
-		void askPane();
+		if (!this.#askCode.completed) return html`${this._history}${loadTpl(this.#askCode, html`Loading the Ask view`, () => nothing)}`;
 		return html`<shu-ask ?data-show-controls=${this.showControls} @state-change=${this.#onAskState}
 			>${this.modeToggleTemplate(hasAsk, "mode-toggle")}${this._history}</shu-ask
 		>`;
@@ -299,7 +312,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 
 	/** Selects `mode`, loading the ask pane on its first use, and returns the mode's input line once the bar renders it. */
 	async #showMode(mode: TBarMode): Promise<TInputLine> {
-		if (mode === "ask") await askPane();
+		if (mode === "ask") await this.#askCode.settled();
 		this.setState({ mode });
 		await this.updateComplete;
 		return this.#inputLine(mode);

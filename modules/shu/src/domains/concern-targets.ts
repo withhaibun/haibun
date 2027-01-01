@@ -243,7 +243,6 @@ export const {
 	"party-source": plain("The record that a party beside it was read from, where neither the record's writer nor a signature states the party"),
 	"entity-stub": plain("A record's view before its record has opened"),
 	edge: keyed("The link to an edge's target, by the edge's relation, or by the path of relations to it (`edgePathKey`)"),
-	spinner: plain("The mark of a read in progress"),
 	"annotated-body": plain("A record's body with its annotations"),
 	"annotated-body-selected": plain("The passage the annotated body shows selected, which holds the keyboard's focus"),
 	"annotated-content": plain("The text of the annotated body"),

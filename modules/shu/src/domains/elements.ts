@@ -345,7 +345,8 @@ export const SHU_TAG = {
 	CHAT_MESSAGE: "shu-chat-message",
 	BREADCRUMB: "shu-breadcrumb",
 	COMBOBOX: "shu-combobox",
-	SPINNER: "shu-spinner",
+	/** A wait: what a view waits for, the loads it waits on, and for how long. */
+	WAITING: "shu-waiting",
 	STEP_CALLER: "shu-step-caller",
 	/** The control of a stale cell of a thread that evaluates it again. */
 	CELL_AGAIN: "shu-cell-again",

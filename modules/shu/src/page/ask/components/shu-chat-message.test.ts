@@ -34,6 +34,8 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { STAGE_STATUS } from "../../domains/stage.js";
+import type { ShuWaiting } from "../../components/shu-waiting.js";
 
 const GET_INDIVIDUAL = stepMethodName("GraphStepper", "getIndividual");
 
@@ -52,17 +54,7 @@ const callUnder = (grant: TIndividualAddress | undefined, id = "tcall-1") => ({
 });
 
 /** A message's fields that a case doesn't vary: a settled message without text, context or calls, that carries an empty bundle. */
-const SETTLED = {
-	text: "",
-	context: [],
-	calls: [],
-	refused: [],
-	spinnerStatus: "",
-	spinnerVisible: false,
-	spinnerSpinning: false,
-	bundle: { patterns: [], accessLevel: Access.confidential },
-	recordType: NOTE_LABEL,
-};
+const SETTLED = { text: "", context: [], calls: [], refused: [], bundle: { patterns: [], accessLevel: Access.confidential }, recordType: NOTE_LABEL };
 
 async function rendered(message: Record<string, unknown>): Promise<ShuChatMessage> {
 	const el = await mounted(new ShuChatMessage(), { message: ChatMessageSchema.parse({ ...SETTLED, ...message }) });
@@ -315,11 +307,11 @@ describe("the records a message names", () => {
 		expect(offered()).toEqual([[href, SHU_TAG.MONITOR_COLUMN]]);
 	});
 
-	it("links each call to its record, marked as a handed-out call is, and each context line to what it is about, and its spinner shows the words that name a record", async () => {
+	it("links each call to its record, marked as a handed-out call is, and each context line to what it is about, and states what it does now in the words that name a record, after each call", async () => {
 		const line = markdownRef(CALLED, TOOL_CALL, CALL_ID);
 		const calls = [true, false].map((ok, at) => ({ name: CALLED, ok, record: { persistedAs: TOOL_CALL, id: CALL_ID }, performer: [MODEL, READER_KEY][at] }));
 		const context = [markdownRef("ask-1 -> self -> the question", NOTE_LABEL, "ask-1")];
-		const el = await rendered({ id: "a1", role: "llm", status: "running", context, calls, spinnerStatus: line, spinnerVisible: true });
+		const el = await rendered({ id: "a1", role: "llm", status: "running", context, calls, doing: line });
 		const within = (id: string) => el.querySelector(targetSelector(id)) as ParentNode;
 		expect(refs(within(SHU_TARGETS["chat-calls"]))).toEqual(
 			calls.flatMap(({ performer }) => [
@@ -346,6 +338,8 @@ describe("the records a message names", () => {
 		expect(opened.requested).toEqual([{ paneType: "step", method: CALLED }]);
 		opened.stop();
 		expect(refs(within(SHU_TARGETS["chat-context"]))).toEqual([[REF_DENOTES.individual, { persistedAs: NOTE_LABEL, id: "ask-1" }]]);
-		expect((el.querySelector(SHU_TAG.SPINNER) as HTMLElement & { status?: string }).status).toBe(CALLED);
+		const waiting = el.querySelector<ShuWaiting>(SHU_TAG.WAITING);
+		expect(waiting?.textContent).toBe(CALLED);
+		expect(waiting?.stages?.map(({ status }) => status)).toEqual([STAGE_STATUS.completed, STAGE_STATUS.failed, STAGE_STATUS.running]);
 	});
 });

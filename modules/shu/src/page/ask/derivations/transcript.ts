@@ -83,7 +83,7 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 		const running = inFlight(status);
 		const awaitsTime = askedAt === undefined && (running || askId !== null);
 		const otherBranch = others.get(key);
-		const common = { turn: askId ?? undefined, inReplyTo, bundle: turn.bundle, spinnerSpinning: running, recordType: NOTE_LABEL };
+		const common = { turn: askId ?? undefined, inReplyTo, bundle: turn.bundle, recordType: NOTE_LABEL };
 		return [
 			{
 				shown,
@@ -98,8 +98,6 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 					context: [],
 					calls: [],
 					refused: [],
-					spinnerStatus: "",
-					spinnerVisible: false,
 					// The first question shown carries the branch that another first question starts.
 					...(key === first && otherFirst ? { otherBranch: otherFirst } : {}),
 				},
@@ -118,9 +116,8 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 					context,
 					calls,
 					refused,
-					// The spinner states that the turn is sending until the turn reports its progress.
-					spinnerStatus: progress === "" ? SENDING : progress,
-					spinnerVisible: running,
+					// The turn is being sent until it reports its progress.
+					doing: running ? (progress === "" ? SENDING : progress) : undefined,
 					error: turn.error,
 					refusal: turn.refusal,
 					unverified: turn.unverified,

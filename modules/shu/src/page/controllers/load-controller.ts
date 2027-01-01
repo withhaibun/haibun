@@ -209,6 +209,11 @@ export class LoadController<T> implements ReactiveController {
 		this.#move({ type: LOAD_EVENT.COMPLETE, page });
 	}
 
+	/** What stops the read under way, by which the page knows the loads of it (`PageLoads.of`), undefined between reads. */
+	get signal(): AbortSignal | undefined {
+		return this.#reading?.signal;
+	}
+
 	/** Whether the read hasn't started. */
 	get pending(): boolean {
 		return this.state.status === LOAD_STATUS.PENDING;

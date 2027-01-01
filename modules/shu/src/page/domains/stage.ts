@@ -1,0 +1,17 @@
+/** A stage of what a view waits for: a load of the page, a call of a turn, or a step under way. */
+import { STATUS } from "@haibun/core/lib/domains/protocol.js";
+
+/** What a stage is at: it waits, it is under way, it ended, or it failed. */
+export const STAGE_STATUS = { pending: STATUS.pending, running: STATUS.running, completed: STATUS.completed, failed: STATUS.failed } as const;
+export type TStageStatus = (typeof STAGE_STATUS)[keyof typeof STAGE_STATUS];
+
+/** A stage: what it does, such as the step it calls, where it is, the stages it waited for, and how long it has lasted in milliseconds, where that is measured. */
+export type TStage = { readonly what: string; readonly status: TStageStatus; readonly after: readonly string[]; readonly lasted?: number };
+
+/** What a stage's mark says of it, which a reader who points at it and one who hears it are told alike. */
+export const STAGE_SAID: Readonly<Record<TStageStatus, string>> = {
+	[STAGE_STATUS.pending]: "waits",
+	[STAGE_STATUS.running]: "under way",
+	[STAGE_STATUS.completed]: "done",
+	[STAGE_STATUS.failed]: "failed",
+};

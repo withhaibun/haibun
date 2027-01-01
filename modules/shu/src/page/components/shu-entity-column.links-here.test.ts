@@ -30,7 +30,6 @@ describe("shu-entity-column what links here", () => {
 	beforeEach(() => {
 		written = [];
 		endPage();
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		handle = setupShuTest({
 			dispatch: makeEntityDispatch({
 				concerns: CONCERNS,

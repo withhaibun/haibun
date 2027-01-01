@@ -239,7 +239,7 @@ describe("shu-unification", () => {
 		// The panel's read ends on a later task than its mount.
 		await nextTask();
 		await panel.updateComplete;
-		// Either the actionable empty-state appears, or the panel rendered goals/waypoints lists. The forbidden outcome is only a spinner without a path forward.
+		// Either the actionable empty-state appears, or the panel rendered goals/waypoints lists. The forbidden outcome is only a wait without a path forward.
 		const emptyState = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-empty"]));
 		const goalsList = sectionOf(panel, "goal");
 		const waypointsList = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-section"](TEST_CASE_KIND.waypoint)));

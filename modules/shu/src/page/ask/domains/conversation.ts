@@ -20,7 +20,7 @@ import { DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/refer
 import type { TRecord } from "../../domains/current-subject.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 
-/** What the page holds of a turn that its records don't. `progress` holds its latest status line, and its spinner shows that line. `context` holds the
+/** What the page holds of a turn that its records don't. `progress` holds its latest status line, which its response shows while it runs. `context` holds the
  *  lines it sent, and `refused` each call it was refused, once by its step and its arguments. `refusal` holds
  *  the refusal that ended it, with its cause and its remedy, where its request was refused. */
 type TTurnStated = { progress: string; context: string[]; refused: TRefusedCall[]; requested: Array<TStepRequest & { denied?: true }>; refusal?: TPageRefusal };
@@ -87,8 +87,8 @@ export const TURN_IN_FLIGHT = "a turn is running; wait for its response or stop 
 export const CONVERSATION_OPENING = "the conversation is still opening; ask once its turns are shown";
 /** The error of a turn whose stream ended before actuality started its step. */
 export const NOT_STARTED = "the stream ended before actuality started the turn's step";
-/** What a reply's spinner shows before the turn emits a status line. */
-export const SENDING = "Sending...";
+/** What a response states that its turn does before the turn emits a status line. */
+export const SENDING = "Sending the question…";
 /** The key of a turn whose question actuality hasn't recorded. A new question replaces such a turn, so one key is enough. */
 export const PENDING_TURN = "pending";
 

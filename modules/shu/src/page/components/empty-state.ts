@@ -6,11 +6,12 @@
  *
  * Each control supplies its own `loaded` (e.g. a run source's `loaded`, the clustered base's snapshot-loaded, or a
  * per-view fetch flag); the render is shared so the distinction is made identically everywhere. Uses the shared base
- * sheet's `.empty` presentation and the globally-registered `<shu-spinner>`.
+ * sheet's `.empty` presentation and the one element that states a wait, `<shu-waiting>`.
  */
 import { html, nothing, type TemplateResult } from "lit";
 import type { TPageConcern } from "../../domains/concern-targets.js";
-import "./shu-spinner.js";
+import type { TStage } from "../domains/stage.js";
+import "./shu-waiting.js";
 
 /** The next step a state offers: a reference, a control or a refusal with its remedy. */
 export type TLeadsOn = TemplateResult;
@@ -30,12 +31,15 @@ export const emptyState = stateOf("empty");
 /** The markup of data that is UNAVAILABLE: not cached on this device and a server didn't return it. */
 export const unavailableState = stateOf("empty unavailable");
 
-/** A wait for a read, stating what it reads. */
-export const waitingTpl = (reading: TemplateResult | typeof nothing): TemplateResult => html`<div class="empty"><shu-spinner visible></shu-spinner> ${reading}</div>`;
+/** A wait within a line of text, stating what it waits for. It stays in the line, so the controls under it keep their place. `of` is the signal of the view's read,
+ *  by which the wait states the loads of that read. */
+export const waitingInLineTpl = (reading: TemplateResult, of?: AbortSignal): TemplateResult => html`<shu-waiting .reading=${of}>${reading}</shu-waiting>`;
 
-/** A wait for a read within a line of text, stating what it reads. It stays in the line, so the line keeps its height and the
- *  controls under it keep their place while the read runs. */
-export const waitingInLineTpl = (reading: TemplateResult): TemplateResult => html`<em>${reading}</em>`;
+/** A wait for something other than a read of the page, stating what is done now, `doing`, and the stages of it. */
+export const waitingStagesTpl = (doing: string, stages: readonly TStage[]): TemplateResult => html`<shu-waiting .stages=${stages}>${doing}</shu-waiting>`;
+
+/** A wait for a read, stating what it reads. */
+export const waitingTpl = (reading: TemplateResult, of?: AbortSignal): TemplateResult => html`<div class="empty">${waitingInLineTpl(reading, of)}</div>`;
 
 /** The control that reads again what a view couldn't read. */
 export const readAgainControl = (readAgain: () => void): TLeadsOn => html`<button type="button" @click=${readAgain}>Read again</button>`;

@@ -107,7 +107,7 @@ const DARK_PALETTE = `
  *  track is drawn `--shu-rail-track-w` wide, narrower than the control's own press target. `--shu-fg-on-swatch` is the text
  *  drawn on a type-colour swatch or chip: the palette is light pastels, so it stays dark in both themes, the dark palette
  *  doesn't set it, and it is only for text whose own background is a swatch. The palettes state the colour scheme the browser
- *  paints its own parts in, a scrollbar, a spinner, a date picker and a control's focus ring, so those follow the theme.
+ *  paints its own parts in, a scrollbar, a number field's arrows, a date picker and a control's focus ring, so those follow the theme.
  */
 const TAP_ACTIVE_CSS = "outline: 2px solid var(--shu-accent); outline-offset: -2px; background-color: color-mix(in oklch, var(--shu-accent) 10%, transparent); cursor: crosshair;";
 /** The outline of each element the primed tap action takes, and of the one under the pointer. A shadow root adds the selectors of
@@ -379,7 +379,6 @@ export const SHU_BASE = `
 	dt { color: var(--shu-fg-muted); }
 	dd { margin: 0; overflow-wrap: anywhere; }
 	.empty { color: var(--shu-fg-faded); font-style: italic; font-size: var(--shu-font-sm); padding: var(--shu-space-3) 0; }
-	.empty > shu-spinner { display: inline-block; vertical-align: middle; }
 	.banner { padding: var(--shu-space-3) var(--shu-space-4); border-radius: var(--shu-radius); margin: var(--shu-space-2) 0; font-size: var(--shu-font-sm); display: flex; align-items: center; gap: var(--shu-space-4); }
 	.banner.warn { background: var(--shu-bg-warn-soft); color: var(--shu-warn); border: var(--shu-border-w) solid var(--shu-border-warn); }
 	.future-event { opacity: 0.4; }

@@ -53,7 +53,6 @@ describe("shu-step-detail", () => {
 				return rpcAnswer({ vertices: reached ? [SET_BY_STEP] : [], total: reached ? variableCount : 0, saturated: false }, 200);
 			},
 		});
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		// One step of the actuality feature being read: what it requested, what ran, how it went and where.
 		store = actualityStore();
 		await writeStepRecord(store, STEP, 1000, { called: "S.does", ranVia: "remote", endedAtTime: new Date(1005).toISOString() });

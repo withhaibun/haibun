@@ -150,7 +150,7 @@ describe("a refused read", () => {
 			handle = pageFailingReads(refusing);
 			const view = await rendered(await opened());
 			expect(refusalsIn(view)).toMatchObject([{ error: expect.stringContaining("the site refuses"), remedy: SIGN_IN }]);
-			expect(view.shadowRoot?.querySelector(SHU_TAG.SPINNER), "no wait stands once the read ended").toBeNull();
+			expect(view.shadowRoot?.querySelector(SHU_TAG.WAITING), "no wait stands once the read ended").toBeNull();
 		});
 
 		// A view that reads a type the catalog declares reads the records the page holds where the site doesn't respond, as

@@ -13,7 +13,6 @@ import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { SHU_TAG } from "../../domains/elements.js";
 
 const badge = (el: ShuEntityColumn): string | undefined => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-from-store"]))?.textContent ?? undefined;
 
@@ -24,7 +23,6 @@ describe("shu-entity-column stored-copy indication", () => {
 	beforeEach(() => {
 		endPage();
 		bodies = [];
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		handle = setupShuTest({
 			dispatch: makeEntityDispatch({
 				entity: () => ({

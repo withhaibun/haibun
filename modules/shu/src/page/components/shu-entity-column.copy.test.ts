@@ -14,7 +14,6 @@ import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-ed
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
-import { SHU_TAG } from "../../domains/elements.js";
 
 const BODY = "the body a reader copies";
 const ACTION = "Action";
@@ -26,7 +25,6 @@ describe("shu-entity-column copying its body", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => undefined) }, configurable: true });
 		const alternate = { method: stepMethodName("GraphStepper", RECORD_READ), params: { label: "Task", id: "t1", format: MEDIA_TYPE.n3 } };
 		const task = {

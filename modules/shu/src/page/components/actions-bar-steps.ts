@@ -112,8 +112,10 @@ export class ActionsBarSteps {
 	readonly #deps: TActionsBarStepsDeps;
 	/** Every step actuality declares, those the page may not call among them. */
 	#steps: TStepDefinition[] = [];
-	/** Whether the steps read last declare a step that sends a turn. A mode chosen before the steps are read waits for them. */
+	/** Whether the steps read last declare a step that sends a turn. */
 	#asks = false;
+	/** Whether the first read of the steps ended, with the steps or refused. */
+	#read = false;
 	/** The call that resolves the statement a reader typed to the step it states, which opens that step's caller with the statement's values for the
 	 *  reader to check before the call. The selector's line shows why a statement doesn't resolve to one step. */
 	readonly #statement: StepCallController;
@@ -150,9 +152,19 @@ export class ActionsBarSteps {
 		return this.#asks;
 	}
 
+	/** Whether the first read of the steps ended, until which the bar doesn't hold whether actuality offers the step that sends a turn. */
+	get read(): boolean {
+		return this.#read;
+	}
+
 	/** Read the steps actuality declares, and render with them. */
 	async load(): Promise<void> {
-		this.#steps = await getDeclaredSteps();
+		try {
+			this.#steps = await getDeclaredSteps();
+		} finally {
+			this.#read = true;
+			this.#host.requestUpdate();
+		}
 		this.#concerned = new Map(this.#steps.map((step) => [step.method, concernedTypes(concerningOfStep(step))] as const));
 		// A limit to a type no step concerns any more would leave a choice the select doesn't offer.
 		if (!this.#types().includes(this.#limit)) this.#limit = "";

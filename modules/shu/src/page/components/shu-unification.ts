@@ -45,7 +45,6 @@ import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { stepRef, termRef, typeRef } from "./shu-ref.js";
 import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
-import "./shu-spinner.js";
 import { STATED_ENTRY_CSS, statedEntryTpl } from "./stated-entry.js";
 import { disclosure, listWith, SHU_ROW_LINE_CSS, shuBaseStyles } from "./styles.js";
 

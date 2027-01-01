@@ -65,6 +65,7 @@ import { acts } from "./domains/links.js";
 import { viewScriptAt } from "./domains/view-script.js";
 import type { TPageRefusal } from "./domains/refusal.js";
 import { CLIENT_LOG_ACTION, CLIENT_LOG_METHOD } from "./domains/page-calls.js";
+import { notingLoads, PageLoads } from "./adapters/page-loads.js";
 import { initialConduitHeld, LiveConduit, type TConduitHeld } from "./adapters/live-conduit.js";
 import { carriedConduit } from "./adapters/carried-conduit.js";
 import { browserClock } from "./adapters/clock.js";
@@ -100,6 +101,7 @@ const PRESENTER_MOUNT_KEY = "__SHU_PRESENTER_MOUNT__";
 const BLIPS_KEY = "__SHU_CLIENT_BLIPS__";
 const EVENT_STREAM_KEY = "__SHU_EVENT_STREAM__";
 const LIVE_READS_KEY = "__SHU_LIVE_READS__";
+const LOADS_KEY = "__SHU_LOADS__";
 const STREAM_STATUS_KEY = "__SHU_STREAM_STATUS__";
 const STREAM_REFUSAL_KEY = "__SHU_STREAM_REFUSAL__";
 const CONDUIT_KEY = "__SHU_CONDUIT__";
@@ -129,6 +131,7 @@ declare global {
 		[BLIPS_KEY]: { ring: TBlipRing; sending: TBlipSending };
 		[EVENT_STREAM_KEY]: { stream?: TEventStream };
 		[LIVE_READS_KEY]: LiveReads;
+		[LOADS_KEY]: PageLoads;
 		[STREAM_STATUS_KEY]: Machine<TStreamStatus, TStreamEvent>;
 		[STREAM_REFUSAL_KEY]: ICell<TPageRefusal | null>;
 		[CONDUIT_KEY]: { conduit?: TConduit };
@@ -148,6 +151,9 @@ declare global {
 
 /** Returns the page's clock: the browser's time, timers and frames, or the clock `installClock` installed. */
 export const pageClock = (): TClock => pagePinned(CLOCK_KEY, () => browserClock(window));
+
+/** Returns what the page loads: each call its conduit makes, and the parts of its code that a view waits for. */
+export const pageLoads = (): PageLoads => pagePinned(LOADS_KEY, () => new PageLoads(pageClock, new Cell(0)));
 
 /** Installs `clock` as the page's clock where the page doesn't hold one yet. A test installs a clock it advances. */
 export const installClock = (clock: TClock): TClock => pagePinned(CLOCK_KEY, () => clock);
@@ -364,10 +370,11 @@ export function pageAuthorityPort(): TAuthority {
 
 const installedConduit = () => pagePinned(CONDUIT_KEY, () => ({}));
 
-/** Installs `conduit` as the page's conduit, in place of the conduit the page holds. A test installs its own. */
+/** Installs `conduit` as the page's conduit, whose calls are the page's loads, in place of the conduit the page holds. A test installs its own. */
 export function installConduit(conduit: TConduit): TConduit {
-	installedConduit().conduit = conduit;
-	return conduit;
+	const noting = notingLoads(conduit, pageLoads());
+	installedConduit().conduit = noting;
+	return noting;
 }
 
 /** Installs the conduit that calls the site at `basePath`, signed with the page's authority under a delegation of what `required`

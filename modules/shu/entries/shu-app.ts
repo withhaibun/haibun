@@ -13,11 +13,11 @@ import "../src/page/components/shu-column-pane.js";
 import "../src/page/components/shu-column-strip.js";
 import "../src/page/components/shu-entity-column.js";
 import "../src/page/components/shu-filter-column.js";
-import "../src/page/components/shu-actions-bar.js";
+import { askPane } from "../src/page/components/shu-actions-bar.js";
 import "../src/page/components/shu-page-strip.js";
 import "../src/page/components/shu-breadcrumb.js";
 import "../src/page/components/shu-combobox.js";
-import "../src/page/components/shu-spinner.js";
+import "../src/page/components/shu-waiting.js";
 import "../src/page/components/shu-step-caller.js";
 import "../src/page/components/shu-index-summary.js";
 import "../src/page/components/shu-playback.js";
@@ -28,7 +28,7 @@ import "../src/page/components/shu-theme-switch.js";
 import { servedUnder, setPageBundleUrl } from "../src/page/domains/view-script.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { SERVED_RECORD_ID, SHU_TAG } from "../src/domains/elements.js";
+import { CONVERSATION_PARAM, SERVED_RECORD_ID, SHU_TAG } from "../src/domains/elements.js";
 import {
 	embeddedPageView,
 	givenDelegation,
@@ -46,7 +46,7 @@ import { authorityPort, invokesWithOwnRoot, pageMay } from "../src/page/authorit
 import { holdInvocationSigner } from "../src/page/authority/root.js";
 import { signerLoadedOnFirstUse } from "../src/page/authority/adapters/invocation-signer-loaded.js";
 import { readAuthority } from "../src/page/controllers/authority-controller.js";
-import { HISTORY, navigate, openRoute, statesRoute } from "../src/page/controllers/route-controller.js";
+import { HISTORY, navigate, openRoute, route, statesRoute } from "../src/page/controllers/route-controller.js";
 import { pageBlipChannel } from "../src/page/controllers/blip-controller.js";
 import { statedBy } from "../src/page/derivations/address.js";
 import { COLUMN_PARAM, type TRoutePatch } from "../src/page/domains/route.js";
@@ -55,6 +55,8 @@ import { openColumnsOf } from "../src/page/adapters/open-columns.js";
 import { openPage } from "../src/page/pipelines/open-page.js";
 import { PAGE_OPENING } from "../src/page/domains/page-opening.js";
 import { recordLongFrames, reportPolicyRefusals } from "../src/page/pipelines/page-observations.js";
+import { html, render } from "lit";
+import { waitingTpl } from "../src/page/components/empty-state.js";
 import { installShuTokens } from "../src/page/components/styles.js";
 import { applyStoredTheme } from "../src/page/components/shu-theme-switch.js";
 import type { ShuPage } from "../src/page/components/shu-page.js";
@@ -111,6 +113,12 @@ async function start(): Promise<void> {
 	installViewLoaders(VIEWS_LOADED_ON_OPEN);
 	const main = document.getElementById(MAIN_ID);
 	if (main === null) throw new Error(`the served document doesn't hold its main element, #${MAIN_ID}`);
+	// The page states what it reads to open, above the record the server wrote, until the page replaces both.
+	const opens = document.createElement("div");
+	main.prepend(opens);
+	render(waitingTpl(html`Opening this page…`), opens);
+	// The Ask view's code loads beside those reads where the address names a conversation, which the page opens at.
+	if (route()[CONVERSATION_PARAM] !== null) void askPane();
 	invokesWithOwnRoot(heldOwnRootActions);
 	startPage(authorityPort(), requirementsOfCall, heldOwnRootActions, servedUnder);
 	// The page that embeds shu at the deployment's embedder origin posts the page the reader has open and a delegation to

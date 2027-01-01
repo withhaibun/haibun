@@ -86,7 +86,6 @@ describe("shu-entity-column type and fields", () => {
 				[],
 			),
 		);
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		// The page's one reader of the context document its site serves: every column of this file reads a field's term from it.
 		pagePinned(CONTEXT_DOCUMENT_KEY, () => ({ read: readServedContextDocument }));
 	});

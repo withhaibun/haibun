@@ -1,12 +1,33 @@
 /**
  * The page's element registry, as a view defines its own element (CA4D18) and mounts a component a concern declares.
  */
-import { loadedOnFirstUse, refusalShown, scriptLoaded, unloadedPart, UnloadedPartError, pageElements, pageLog, pageRegistry, pageViewLoader, viewScript } from "../root.js";
+import type { TLoadRead } from "./load-controller.js";
+import {
+	loadedOnFirstUse,
+	refusalShown,
+	scriptLoaded,
+	unloadedPart,
+	UnloadedPartError,
+	pageElements,
+	pageLoads,
+	pageLog,
+	pageRegistry,
+	pageViewLoader,
+	viewScript,
+} from "../root.js";
 import { loadDeclaredComponent } from "../pipelines/declared-component.js";
 import { heldCatalog } from "../pipelines/held-catalog.js";
 
 /** A load made at its first use: a view loads an element it rarely shows where it first shows it. */
 export { loadedOnFirstUse, refusalShown, scriptLoaded, unloadedPart, viewScript };
+
+/** The read of a part of the page's code, `what`, which a view that shows the part makes through its `LoadController`, so the view states the wait for it as it states its other reads. */
+export const partRead =
+	(what: string, load: () => Promise<unknown>): TLoadRead<void> =>
+	async (signal) => {
+		await pageLoads().noted(what, signal, load, []);
+		return { ok: true, value: undefined };
+	};
 
 /** Defines `element` under `tag`, where the page doesn't define the tag yet. A page loads a view's module in more than one
  *  of its bundles, and the first definition holds. */

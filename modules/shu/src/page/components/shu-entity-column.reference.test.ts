@@ -72,7 +72,6 @@ describe("a record held only as a reference, in a record's view", () => {
 				return params.id === OVEN ? oven() : rpcAnswer(read(BAKE, [referenced(OVEN), held(FLOUR)]), 200);
 			},
 		});
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 	});
 	afterEach(() => {
 		endPage();

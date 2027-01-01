@@ -454,14 +454,14 @@ describe("a question not sent", () => {
 });
 
 describe("a turn that ends before its response", () => {
-	it("shows what went wrong on its response, and doesn't leave a spinner running", async () => {
+	it("shows what went wrong on its response, and doesn't state that it is under way", async () => {
 		streamFails = "the model did not answer: connection reset";
 		const { pane, history } = await aPage();
 		await submit(pane, "what do these have in common");
 		const answer = itemAt(answers(history), 0);
 		expect(answer.message.error).toContain("connection reset");
 		expect(answer.message.status).toBe("failed");
-		expect(answer.message.spinnerVisible).toBe(false);
+		expect(answer.message.doing).toBeUndefined();
 	});
 
 	it("names a reader's own stop as theirs, with what ended the stream beside it", async () => {
@@ -540,7 +540,7 @@ describe("the model a question is sent to", () => {
 });
 
 describe("what a turn states about itself", () => {
-	it("keeps the context it sent and the calls it made on its response, each in order, and the spinner shows its latest progress", async () => {
+	it("keeps the context it sent and the calls it made on its response, each in order, and states its latest progress", async () => {
 		const call = {
 			name: stepMethodName("GraphStepper", "graphQuery"),
 			ok: true,
@@ -553,7 +553,7 @@ describe("what a turn states about itself", () => {
 		const { message } = itemAt(answers(history), 0);
 		expect(message.context).toEqual(["Email -> total -> 2"]);
 		expect(message.calls).toEqual([call]);
-		expect(message.spinnerStatus).toBe("generated 40 chars");
+		expect(message.doing).toBe("generated 40 chars");
 	});
 
 	it("moves its response once for the pieces the stream brings within a frame, and keeps what the stream ends on", async () => {
@@ -792,7 +792,7 @@ describe("a conversation", () => {
 		expect(stream.signal?.aborted, "removing the pane does not abort the stream").toBe(false);
 		stream.finish?.();
 		await nextTask();
-		expect(answers(history).map((el) => [el.message.text, el.message.status, el.message.spinnerVisible])).toEqual([["an answer", "completed", false]]);
+		expect(answers(history).map((el) => [el.message.text, el.message.status, el.message.doing])).toEqual([["an answer", "completed", undefined]]);
 		const again = await aPane(); // the bar opened again
 		await submit(again, "and what came of it");
 		expect(sent.at(-1)?.session).toBe(question("0.1.5"));

@@ -1,6 +1,6 @@
 /**
  * <shu-filter-column>: Query results column: the records a query selects, with the query, which a reader changes. Uses lit-html for the stable
- * structure (spinner, error banner, result table) and reactive `state` for
+ * structure (its wait, error banner, result table) and reactive `state` for
  * loading/error transitions. The contained `<shu-result-table>` keeps its
  * identity across updates via the `data-key` attribute so its inner DOM
  * survives.
@@ -33,7 +33,6 @@ import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-e
 import { loadTpl } from "./load-renders.js";
 import { writtenExpressionField } from "./sub-search-selects.js";
 import { requestPaneFrom } from "../controllers/pane-controller.js";
-import "./shu-spinner.js";
 import "./shu-result-table.js";
 
 /** What the filter column's graph control shows: the records its query selects. */

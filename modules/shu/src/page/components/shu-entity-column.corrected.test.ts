@@ -40,7 +40,6 @@ describe("a record's refuted badge", () => {
 	let corrected: TCorrectionRead;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		const entity = () => ({
 			vertex: { "@id": recordIri(TAGGING_LABEL, TAGGING.id), id: TAGGING.id, generatedAtTime: AT },
 			edges: [],

@@ -28,6 +28,7 @@ import { commandList } from "../derivations/step-input.js";
 import { aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { carryAnActuality, persistedTypeDefinition, serveThePage, setupShuTest, mounted, nextTask } from "../../test/setup.js";
 import { CHAT_STEP, MODEL_TYPE_DEFINITION, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
+import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
@@ -108,6 +109,24 @@ describe("the actions bar reads the page's state", () => {
 		await bar.updateComplete;
 		expect(bar.state.mode).toBe("ask");
 		expect(bar.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["mode-select"]))?.value, "the mode control shows the mode").toBe("ask");
+	});
+
+	it("states that it waits for the steps while a chosen ask mode can't show, and shows the mode once they are read", async () => {
+		teardown();
+		let release = (): void => undefined;
+		const released = new Promise<void>((resolve) => (release = resolve));
+		teardown = setupShuTest({
+			dispatch: (method, params, link) => (method === SHOW_STEP_DEFINITIONS_METHOD ? released : Promise.resolve()).then(() => AN_ASK_AND_A_TYPE(method, params, link)),
+		}).teardown;
+		serveThePage();
+		const bar = await openBar();
+		bar.setState({ mode: "ask" });
+		await bar.updateComplete;
+		expect(bar.shadowRoot?.querySelector(SHU_TAG.WAITING)?.textContent).toBe("Reading the steps this site offers…");
+		expect(bar.shadowRoot?.querySelector(SHU_TAG.ASK)).toBeNull();
+		release();
+		await vi.waitFor(() => expect(bar.shadowRoot?.querySelector(SHU_TAG.ASK)).not.toBeNull());
+		expect(bar.shadowRoot?.querySelector(SHU_TAG.WAITING)).toBeNull();
 	});
 
 	it("doesn't offer the ask on a page that carries a record of actuality, which has no deployment to send a turn to", async () => {

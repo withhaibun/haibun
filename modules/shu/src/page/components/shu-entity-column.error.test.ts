@@ -17,7 +17,6 @@ import { pageConcern } from "../../domains/concern-targets.js";
 import { PAGE_BUNDLE_JS } from "../../domains/serving.js";
 import { setPageBundleUrl } from "../domains/view-script.js";
 import { OPEN_ADDRESS } from "../domains/refusal.js";
-import { SHU_TAG } from "../../domains/elements.js";
 
 describe("shu-entity-column error surfacing", () => {
 	let page: TShuTestHandle;
@@ -32,7 +31,6 @@ describe("shu-entity-column error surfacing", () => {
 	const NOT_FOUND = reading({ error: "Issuer not found: did:example:pookie", verdict: VERDICT.refuted }, 422);
 	beforeEach(() => {
 		page = setupShuTest({ site: NOT_FOUND });
-		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 	});
 	afterEach(() => page.teardown());
 

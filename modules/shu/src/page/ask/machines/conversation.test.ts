@@ -454,7 +454,7 @@ describe("the transcript", () => {
 	it("shows the page's turn on its `inReplyTo` branch as sending before actuality records its question, and offers both earlier branches", () => {
 		const entries = transcript(transition(BRANCHED, EVENT.ask), SESSION, LEVEL);
 		expect(shownTurns(entries)).toEqual([SESSION, "pending"]);
-		expect(entries.at(-1)?.message).toMatchObject({ role: "llm", status: "asking", spinnerStatus: SENDING, spinnerVisible: true });
+		expect(entries.at(-1)?.message).toMatchObject({ role: "llm", status: "asking", doing: SENDING });
 		expect(answerIn(entries, SESSION)?.otherBranch?.count).toBe(2);
 	});
 
@@ -479,7 +479,7 @@ describe("the transcript", () => {
 			inReplyTo: question("0.1.5"),
 			bundle: { patterns: [EMAIL], accessLevel: LEVEL },
 		});
-		expect(answered).toMatchObject({ role: "llm", status: "failed", error: "connection reset", recordId: answer("0.1.6"), spinnerVisible: false });
+		expect(answered).toMatchObject({ role: "llm", status: "failed", error: "connection reset", recordId: answer("0.1.6"), doing: undefined });
 	});
 
 	it("forks at the start when a session holds two first questions, and the first question shown offers the other branch", () => {
