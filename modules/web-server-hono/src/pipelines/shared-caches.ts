@@ -12,13 +12,15 @@ import type { IEventLogger } from "@haibun/core/lib/steps/ports.js";
 import { droppedByQuads, droppedByRemoval, instanceGroup, type TDropped } from "@haibun/core/lib/records/derivations/cache-groups.js";
 import { extractQuadsFromEvents, extractRemovalsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import type { Context, TKeeps, TSendsDrop, TSharedCaches } from "../ports.js";
-import { CACHED, CACHE_FIELD, groupsField, SHARED_LIFETIME_S } from "../domains/cache-fields.js";
+import { CACHED, CACHE_FIELD, groupsField, KEPT_BY_SHARED_CACHES, SERVED_WITHOUT_INSTANCE_S, SHARED_LIFETIME_S } from "../domains/cache-fields.js";
 
 /** The most groups one request names, so its field stays well within the length of a header that a server reads. */
 const GROUPS_A_REQUEST = 100;
+/** The most groups the instance remembers that a cache may hold. Past them it asks for the drop of each group that changes. */
+const MOST_REMEMBERED = 100_000;
 
 const unconfirmed = (cache: string, copies: string, why: string): string =>
-	`the cache at ${cache} didn't confirm that it dropped ${copies}: ${why}. It may serve what it holds of them for up to ${SHARED_LIFETIME_S} seconds. Check that the cache runs and that the CACHES option names the address where it takes drops.`;
+	`the cache at ${cache} didn't confirm that it dropped ${copies}: ${why}. It may serve what it holds of them for up to ${SHARED_LIFETIME_S} seconds, and for up to ${SERVED_WITHOUT_INSTANCE_S / 60} minutes more while the instance doesn't respond. The instance asks it again before it lets a cache keep anything else. Check that the cache runs and that the CACHES option names the address where it takes drops.`;
 /** What a step's failure, or the log, says of a cache that didn't confirm the drop of a change. */
 export const unconfirmedDropSaid = (cache: string, why: string): string => `The change is stored, and ${unconfirmed(cache, "the responses made from what changed", why)}`;
 /** What the log says of a cache that didn't confirm the drop of a start, as one that starts after the instance does. */
@@ -31,8 +33,14 @@ type TServing = { readonly changed: Set<string>; kept: ReadonlySet<string>; read
 type TAwaited = { readonly drops: Set<Promise<void>>; readonly unconfirmed: string[] };
 
 export class SharedCaches implements TSharedCaches {
-	/** Until when a cache may hold a response of each group. */
+	/** Until when a cache may hold a response of each group, the earliest first. */
 	readonly #held = new Map<string, number>();
+	/** Until when a cache may hold a response of a group that isn't remembered. */
+	#heldBeside = 0;
+	/** The groups whose drop each cache hasn't confirmed, each with the latest attempt that failed. */
+	readonly #owed = new Map<string, Map<string, number>>();
+	#attempts = 0;
+	#asksAgain: Promise<unknown> | undefined;
 	readonly #serving = new Set<TServing>();
 	/** What each step in progress waits for, by its path. */
 	readonly #awaited = new Map<string, TAwaited>();
@@ -72,8 +80,7 @@ export class SharedCaches implements TSharedCaches {
 		this.#serving.add(serving);
 		// A cache counts the lifetime from when it receives the response, so the groups are held from the end of its sending.
 		const ended = () => {
-			const until = this.clock.now() + SHARED_LIFETIME_S * 1000;
-			for (const group of serving.kept) this.#held.set(group, until);
+			this.#remember(serving.kept);
 			this.#serving.delete(serving);
 			serving.sent.resolve();
 		};
@@ -102,11 +109,31 @@ export class SharedCaches implements TSharedCaches {
 		const proves = inCall()?.principal !== undefined || c.req.header("authorization") !== undefined;
 		if (proves || ceiling === undefined || ceiling === Access.confidential) return { [CACHE_FIELD.control]: CACHED.unkept };
 		const revalidated = { [CACHE_FIELD.control]: CACHED.revalidated };
+		if (this.#owed.size > 0) {
+			this.#asksAgain ??= this.#drop([], unconfirmedDropSaid).finally(() => (this.#asksAgain = undefined));
+			return revalidated;
+		}
 		// A record that changed while the response was made may be stated as it was before.
 		if (!this.named || groups === undefined || groups.some((group) => serving.changed.has(group))) return revalidated;
 		const named = [...groups, this.#instance];
 		serving.kept = new Set(named);
-		return { ...revalidated, [CACHE_FIELD.shared]: `max-age=${SHARED_LIFETIME_S}`, [CACHE_FIELD.groups]: groupsField(named) };
+		return { ...revalidated, [CACHE_FIELD.shared]: KEPT_BY_SHARED_CACHES, [CACHE_FIELD.groups]: groupsField(named) };
+	}
+
+	#remember(groups: ReadonlySet<string>): void {
+		const now = this.clock.now();
+		const until = now + (SHARED_LIFETIME_S + SERVED_WITHOUT_INSTANCE_S) * 1000;
+		for (const group of groups) {
+			this.#held.delete(group);
+			this.#held.set(group, until);
+		}
+		for (const [group, ends] of this.#held) {
+			if (ends > now) break;
+			this.#held.delete(group);
+		}
+		if (this.#held.size <= MOST_REMEMBERED) return;
+		this.#held.clear();
+		this.#heldBeside = until;
 	}
 
 	readonly #follow = (event: THaibunEvent): void => {
@@ -120,11 +147,12 @@ export class SharedCaches implements TSharedCaches {
 		if (groups.size === 0) return;
 		for (const { changed } of this.#serving) for (const group of groups) changed.add(group);
 		const now = this.clock.now();
-		for (const [group, until] of this.#held) if (until <= now) this.#held.delete(group);
+		const mayHold = (group: string): boolean => now < Math.max(this.#held.get(group) ?? 0, this.#heldBeside);
 		// A cache holds a response once it has received it, and a drop that arrives first doesn't reach it.
 		const arriving = [...this.#serving].filter(({ kept }) => !groups.isDisjointFrom(kept));
-		const held = [...groups].filter((group) => this.#held.delete(group) || arriving.some(({ kept }) => kept.has(group)));
+		const held = [...groups].filter((group) => mayHold(group) || arriving.some(({ kept }) => kept.has(group)));
 		if (held.length === 0) return;
+		for (const group of held) this.#held.delete(group);
 		const step = inCall()?.step?.seqPath;
 		const awaited: TAwaited = (step === undefined ? undefined : this.#awaited.get(step)) ?? { drops: new Set(), unconfirmed: [] };
 		if (step !== undefined) this.#awaited.set(step, awaited);
@@ -137,15 +165,30 @@ export class SharedCaches implements TSharedCaches {
 		awaited.drops.add(dropped());
 	}
 
-	/** Asks each cache to drop the responses of `groups`. Returns what `says` states of each request that a cache didn't confirm. */
+	/** Asks each cache to drop the responses of `groups`, and of each group whose drop it hasn't confirmed. Returns what `says` states of each cache that didn't confirm. */
+	// C-DECISION: a drop that a cache didn't confirm is owed until it does, and no response is kept until then. A cache holds no response newer than the drop it missed, and serves an older one only until the
+	// first request after its lifetime, which reaches the instance and has it ask again.
 	async #drop(groups: readonly string[], says: (cache: string, why: string) => string): Promise<string[]> {
-		const requests = Array.from({ length: Math.ceil(groups.length / GROUPS_A_REQUEST) }, (_, at) => groups.slice(at * GROUPS_A_REQUEST, (at + 1) * GROUPS_A_REQUEST));
-		const asked = this.caches.flatMap((cache) =>
-			requests.map(async (each) => {
-				const why = await this.send(cache, groupsField(each)).catch(errorDetail);
-				return why === undefined ? [] : [says(cache, why)];
-			}),
-		);
+		const asked = this.caches.map(async (cache) => {
+			const attempt = ++this.#attempts;
+			const named = [...new Set([...(this.#owed.get(cache)?.keys() ?? []), ...groups])];
+			const requests = Array.from({ length: Math.ceil(named.length / GROUPS_A_REQUEST) }, (_, at) => named.slice(at * GROUPS_A_REQUEST, (at + 1) * GROUPS_A_REQUEST));
+			const refusals = await Promise.all(
+				requests.map(async (each) => {
+					const why = await this.send(cache, groupsField(each)).catch(errorDetail);
+					const owed = this.#owed.get(cache) ?? new Map<string, number>();
+					// A confirmed attempt settles those before it, and not one of a later change that failed meanwhile.
+					for (const group of each) {
+						if (why !== undefined) owed.set(group, attempt);
+						else if ((owed.get(group) ?? 0) < attempt) owed.delete(group);
+					}
+					if (owed.size === 0) this.#owed.delete(cache);
+					else this.#owed.set(cache, owed);
+					return why === undefined ? [] : [says(cache, why)];
+				}),
+			);
+			return refusals.flat().slice(0, 1);
+		});
 		return (await Promise.all(asked)).flat();
 	}
 }

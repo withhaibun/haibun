@@ -8,7 +8,11 @@ export const CACHED = { revalidated: "no-cache", unkept: "private, no-store" } a
 
 /** The fields of a response that state what a cache keeps of it. */
 export const CACHE_FIELD = { control: "Cache-Control", shared: "CDN-Cache-Control", groups: "Cache-Groups", dropped: "Cache-Group-Invalidation" } as const;
-/** How long a shared cache keeps a response, which bounds how long it serves one whose drop it missed. */
+/** How long a shared cache serves a response before it asks the instance again, which bounds how long it serves one whose drop it missed. */
 export const SHARED_LIFETIME_S = 60;
+/** How long after that a shared cache serves a response where the instance doesn't respond, as while it starts again (RFC 5861, section 4). */
+export const SERVED_WITHOUT_INSTANCE_S = 3_600;
+/** How long a shared cache keeps a response, as the response states it to shared caches alone. */
+export const KEPT_BY_SHARED_CACHES = `max-age=${SHARED_LIFETIME_S}, stale-if-error=${SERVED_WITHOUT_INSTANCE_S}`;
 /** Returns groups as a field lists them: a List of Strings (RFC 9651). */
 export const groupsField = (groups: Iterable<string>): string => [...groups].map((group) => `"${group}"`).join(", ");

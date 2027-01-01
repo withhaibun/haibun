@@ -8,7 +8,7 @@ import { inStep, readerAt, runInCall, verifiedCallerAt, type TCallContext } from
 import { MOST_GROUPS, groupsOfRecords, recordGroup, typeGroup } from "@haibun/core/lib/records/derivations/cache-groups.js";
 import { quadObservations, removalObservation, type TQuad } from "@haibun/core/lib/steps/domains/quad-types.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
-import { CACHED, CACHE_FIELD, SHARED_LIFETIME_S, groupsField } from "../domains/cache-fields.js";
+import { CACHED, CACHE_FIELD, KEPT_BY_SHARED_CACHES, SERVED_WITHOUT_INSTANCE_S, SHARED_LIFETIME_S, groupsField } from "../domains/cache-fields.js";
 import { SharedCaches, unconfirmedDropSaid, unconfirmedStartSaid } from "./shared-caches.js";
 
 const CACHE = "http://cache:8081";
@@ -91,11 +91,13 @@ describe("what a shared cache may keep", () => {
 			made();
 			return await caches.confirmed();
 		});
+	/** How long a cache may hold a response, the time it serves one while the instance doesn't respond included. */
+	const HELD_MS = (SHARED_LIFETIME_S + SERVED_WITHOUT_INSTANCE_S) * 1000;
 	const LETTERS_GROUP = [recordGroup(LETTER)];
 
 	it("lets it keep what every reader may read, under the groups it was made from, and asks the reader's own cache to ask again", async () => {
 		const kept = await respond(LETTERS_GROUP);
-		expect(kept).toMatchObject({ [CACHE_FIELD.control]: CACHED.revalidated, [CACHE_FIELD.shared]: `max-age=${SHARED_LIFETIME_S}` });
+		expect(kept).toMatchObject({ [CACHE_FIELD.control]: CACHED.revalidated, [CACHE_FIELD.shared]: KEPT_BY_SHARED_CACHES });
 		expect(kept[CACHE_FIELD.groups]).toContain(groupsField(LETTERS_GROUP));
 	});
 
@@ -122,7 +124,7 @@ describe("what a shared cache may keep", () => {
 		await stepThat(() => change(quad({})));
 		expect(drops.length, "what was dropped isn't dropped again").toBe(1);
 		await respond(LETTERS_GROUP);
-		now += SHARED_LIFETIME_S * 1000;
+		now += HELD_MS;
 		await stepThat(() => change(quad({})));
 		expect(drops.length, "what the cache no longer holds isn't dropped").toBe(1);
 	});
@@ -148,13 +150,13 @@ describe("what a shared cache may keep", () => {
 		expect(drops).toEqual([groupsField(LETTERS_GROUP)]);
 	});
 
-	it("drops a response for its whole lifetime in the cache, which begins as the cache receives it", async () => {
+	it("drops a response for as long as the cache may serve it, which begins as the cache receives it", async () => {
 		sent = Promise.withResolvers();
 		await respond(LETTERS_GROUP);
-		now += SHARED_LIFETIME_S * 1000;
+		now += HELD_MS;
 		sent.resolve();
 		await sent.promise;
-		now += SHARED_LIFETIME_S * 1000 - 1;
+		now += HELD_MS - 1;
 		await stepThat(() => change(quad({})));
 		expect(drops).toEqual([groupsField(LETTERS_GROUP)]);
 	});
@@ -165,8 +167,25 @@ describe("what a shared cache may keep", () => {
 		await respond(LETTERS_GROUP);
 		expect(await stepThat(() => change(quad({})))).toBeUndefined();
 		expect(warned).toEqual([said]);
+	});
+
+	it("lets no cache keep a response while one hasn't confirmed a drop, and asks it again as a reader reads", async () => {
 		await respond(LETTERS_GROUP);
-		expect(await stepThat(withdrawal)).toBe(said);
+		refuses = "it responded 500";
+		expect(await stepThat(withdrawal)).toBe(unconfirmedDropSaid(CACHE, refuses));
+		refuses = undefined;
+		expect(await respond([recordGroup(OTHER)])).toEqual({ [CACHE_FIELD.control]: CACHED.revalidated });
+		expect(drops.at(-1), "the drop is asked for again").toBe(groupsField(LETTERS_GROUP));
+		expect(await respond([recordGroup(OTHER)])).toHaveProperty([CACHE_FIELD.shared]);
+	});
+
+	it("drops no list for a change of a confidential record, since a list asked for again would tell every reader of it, and drops each that named a record made confidential", async () => {
+		const list = [typeGroup(LETTER.label), recordGroup(LETTER)];
+		await respond(list);
+		await stepThat(() => change(quad({ subject: OTHER.id, accessLevel: Access.confidential })));
+		expect(drops).toEqual([]);
+		await stepThat(withdrawal);
+		expect(drops).toEqual([groupsField(LETTERS_GROUP)]);
 	});
 
 	it("drops what an earlier process of the instance sent as it starts, and logs a cache that didn't confirm it", async () => {
@@ -180,9 +199,10 @@ describe("what a shared cache may keep", () => {
 describe("the groups of a response", () => {
 	const always = () => true;
 	const letters = (count: number) => Array.from({ length: count }, (_, at) => ({ label: "Letter", id: `l-${at}` }));
-	it("names each record, the type of those past what a response may name, and none where a type's changes aren't announced", () => {
+	it("names each record and the type of a list, and none where a type's changes aren't announced or the response states more than it may name", () => {
 		expect(groupsOfRecords([LETTER, LETTER, OTHER], always)).toEqual([recordGroup(LETTER), recordGroup(OTHER)]);
-		expect(groupsOfRecords(letters(MOST_GROUPS + 1), always)).toEqual([typeGroup("Letter")]);
+		expect(groupsOfRecords([LETTER], always, "Letter")).toEqual([typeGroup("Letter"), recordGroup(LETTER)]);
+		expect(groupsOfRecords(letters(MOST_GROUPS + 1), always)).toBeUndefined();
 		expect(groupsOfRecords([LETTER, { label: "Log", id: "1" }], (label) => label !== "Log")).toBeUndefined();
 	});
 });

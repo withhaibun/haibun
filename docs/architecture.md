@@ -723,10 +723,13 @@ place, and states it in each response: `SharedCaches` (`modules/web-server-hono/
 
 - **Kept.** A response may be kept where its request proved nothing, its reader is bounded to unrestricted records, and it names what it was made from. Every other
   response states `private, no-store`, or has a cache ask the instance before each use.
+- **Served while the instance is stopped.** A cache serves a response for 60 seconds (RFC 9213), and for an hour after that only where the instance doesn't respond, as while it starts again (RFC 5861).
 - **Named.** A response names each record it states, each record its links reach, and the type of a list, by HTTP Cache Groups (RFC 9875). A group is a hash, so it
   doesn't tell a cache which record it is of. `modules/core/src/lib/records/derivations/cache-groups.ts` derives the groups of a response and those of a change.
 - **Dropped.** A change drops its groups, by the events that keep an open page current. The step that made the change waits for each cache to confirm. Where the change made
-  a record confidential and a cache didn't confirm, the step fails and names the cache. A lifetime of 60 seconds (RFC 9213) bounds a missed drop.
+  a record confidential and a cache didn't confirm, the step fails and names the cache. The instance then lets no cache keep a response until the cache has confirmed, and asks it again
+  as a reader reads. So the 60 seconds bound a missed drop, and the hour as well where the instance stops before it could ask again.
+- **Not dropped.** A change of a confidential record drops no list, since a list that is asked for again would tell every reader when such a record changed.
 
 ```mermaid
 sequenceDiagram
@@ -736,7 +739,7 @@ sequenceDiagram
     participant Writer
     Anyone->>Cache: GET /records/letter/l-1
     Cache->>Instance: GET /records/letter/l-1
-    Instance-->>Cache: the record, CDN-Cache-Control: max-age=60, Cache-Groups
+    Instance-->>Cache: the record, CDN-Cache-Control, Cache-Groups
     Cache-->>Anyone: the record, Cache-Status: fwd=miss, stored
     Writer->>Instance: make the record confidential, with a proof
     Instance->>Instance: store the change
