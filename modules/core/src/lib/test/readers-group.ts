@@ -12,9 +12,9 @@ type TGroupConfig = z.infer<typeof GroupConfigSchema>;
 
 /** What a suite without the group is told. */
 export const READERS_GROUP_MISSING =
-	"list a config in the suite that loads the stepper that reads every surface, whose instance allows a caller without a proof no action, or the read of public or opened records alone";
+	"list a config in the suite that loads the stepper that reads every surface, whose instance allows a caller without a proof no action, or the read of public records alone";
 
-/** Whether one of `configs` is of the group: it loads the group's stepper, and its instance allows a caller without a proof nothing but a read below private, so the call of every step changes nothing. */
+/** Whether one of `configs` is of the group: it loads the group's stepper, and its instance allows a caller without a proof nothing but the read of public records, so the call of every step changes nothing. */
 export const listsReadersGroup = (configs: readonly TGroupConfig[], { stepper, allowedOption }: TReadersGroup): boolean =>
 	configs.some(({ steppers, moduleOptions }) => {
 		const allowed = actionList(moduleOptions[allowedOption]);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MEDIA_TYPE } from "../domains/media-types.js";
-import { Access, type AccessLevel } from "../domains/resources.js";
-import { aboveReaderFinding, levelMark, marksAbove, SECRET_MARK } from "./level-marks.js";
+import { Access } from "../domains/resources.js";
+import { aboveReaderFinding, levelMark, marksAbove, SECRET_MARK, type TReads } from "./level-marks.js";
 import { SHAPE_SUFFIX } from "../records/derivations/shapes.js";
 import {
 	addressFinding,
@@ -37,7 +37,7 @@ const documents = (changed: Record<string, string> = {}): Record<string, string>
 
 const walk = (
 	served: Record<string, string>,
-	{ limit = 100, dropped = false, unread = false, reads = Access.private }: { limit?: number; dropped?: boolean; unread?: boolean; reads?: AccessLevel } = {},
+	{ limit = 100, dropped = false, unread = false, reads = Access.private }: { limit?: number; dropped?: boolean; unread?: boolean; reads?: TReads } = {},
 ) => {
 	const get = (address: string, accept: string): Promise<TAddressResponse> => {
 		if (address === UNREAD && accept === UNSERVED_FORMAT)
@@ -96,7 +96,7 @@ describe("walkAddresses", () => {
 				get: (address, accept) => Promise.resolve({ status: served[`${address} ${accept}`] === undefined ? 404 : 200, links: null, text: served[`${address} ${accept}`] ?? "" }),
 				holds: () => Promise.resolve(false),
 			},
-			{ origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, reads: Access.opened, types },
+			{ origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, reads: Access.public, types },
 			0,
 		);
 		expect(findings).toEqual([addressFinding(`${shape} as ${MEDIA_TYPE.turtle}`, "Note", 404), typeWithoutRecordFinding("Note")].sort());
@@ -122,7 +122,7 @@ describe("walkAddresses", () => {
 			return Promise.resolve({ read: [NOTE], unread: [] });
 		};
 		const types = new Map([["Note", { records, dropped: true }]]);
-		await walkAddresses({ get, holds: () => Promise.resolve(true) }, { origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, reads: Access.opened, types }, 0);
+		await walkAddresses({ get, holds: () => Promise.resolve(true) }, { origin: ORIGIN, terms: TERMS, records: RECORDS, authorities: AUTHORITIES, reads: Access.public, types }, 0);
 		expect(order.slice(0, 4)).toEqual([`${TERMS}Note`, `${TERMS}Note${SHAPE_SUFFIX}`, "asked", NOTE]);
 	});
 
@@ -140,10 +140,10 @@ describe("walkAddresses", () => {
 	it("finds a record its reader doesn't read whose address opens in a format, and a response that states a mark above the reader's level", async () => {
 		expect((await walk(documents(), { unread: true })).findings, "a record that no format opens").toEqual([]);
 		const marked = `${levelMark(Access.private)} ${levelMark(Access.opened)} ${SECRET_MARK}`;
-		expect(marksAbove(marked, Access.opened)).toEqual([SECRET_MARK, levelMark(Access.private)]);
-		const { findings } = await walk(documents({ [`${UNREAD} ${MEDIA_TYPE.turtle}`]: "", [`${SECOND} */*`]: marked }), { unread: true, reads: Access.opened });
+		expect(marksAbove(marked, Access.public)).toEqual([SECRET_MARK, levelMark(Access.private)]);
+		const { findings } = await walk(documents({ [`${UNREAD} ${MEDIA_TYPE.turtle}`]: "", [`${SECOND} */*`]: marked }), { unread: true, reads: Access.public });
 		expect(findings).toEqual(
-			[addressFinding(`${UNREAD} as ${MEDIA_TYPE.turtle}`, "Note", 200), aboveReaderFinding(`${SECOND} as */*`, Access.opened, [SECRET_MARK, levelMark(Access.private)])].sort(),
+			[addressFinding(`${UNREAD} as ${MEDIA_TYPE.turtle}`, "Note", 200), aboveReaderFinding(`${SECOND} as */*`, Access.public, [SECRET_MARK, levelMark(Access.private)])].sort(),
 		);
 	});
 

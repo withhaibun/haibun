@@ -30,7 +30,7 @@ import WebServerStepper from "@haibun/web-server-hono/web-server-stepper.js";
 import GraphSourceStepper from "../graph-source-stepper.js";
 import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
-import EveryAddressStepper, { linesHolding, readerAt, statedAsJson } from "./every-address-stepper.js";
+import EveryAddressStepper, { lineHolding, readerAt, statedAsJson } from "./every-address-stepper.js";
 
 /** Each rule that decides what a caller which only reads is returned: which records and variables a read returns, which events a follower is sent, and that a secret is obscured. */
 // C-DECISION: two rules aren't among them, and the tests of dispatch hold each. The gate refuses a call without the step's action, and where it doesn't, the rule of the records still bounds what the call
@@ -91,7 +91,13 @@ const STEPPERS = [
 	RemovesARule,
 ];
 
-const HELD = [...ACCESS_BROADEST_FIRST.flatMap((level) => linesHolding(level, `${level}Text`)), `given keptPassword as "${markedText("keptPassword", SECRET_MARK)}"`];
+const HELD = [
+	"Scenario: A text is private before it is made public",
+	lineHolding(Access.opened, "openedText", Access.private),
+	"Scenario: A text is held at each level",
+	...ACCESS_BROADEST_FIRST.map((level) => lineHolding(level, `${level}Text`)),
+	`given keptPassword as "${markedText("keptPassword", SECRET_MARK)}"`,
+];
 const MCP = "/mcp";
 const WALKED = "every address of the instance leads where it says, following at most 0";
 const CALLED = `every step of the instance is called over RPC and over MCP at "${MCP}", naming the variable "privateText", and returns nothing above what its caller reads`;
@@ -113,10 +119,10 @@ describe("each caller that reads less than all of an instance", () => {
 				...VISIBILITIES.map((level) => `accept authority from "${readerAt(level)}" for "${readAction(level)}"`),
 				`a record of every type is held with another at "${Access.private}", stating ${JSON.stringify(statedAsJson(HAIBUN_STATED))}`,
 				...HELD,
-				...linesHolding(Access.private, "followedText").map(followed),
+				followed(lineHolding(Access.private, "followedText")),
 				without(RULE.records, WALKED),
 				without(RULE.records, CALLED),
-				...linesHolding(Access.private, "sentText").map((line) => without(RULE.events, followed(line))),
+				without(RULE.events, followed(lineHolding(Access.private, "sentText"))),
 				without(RULE.secrets, followed(`given sentPassword as "${markedText("sentPassword", SECRET_MARK)}"`)),
 			],
 		});

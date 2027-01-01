@@ -46,7 +46,7 @@ import { readEach, type TAddressResponse, walkAddresses, walkedOf } from "@haibu
 import { type TStatedFields, writeEveryType } from "@haibun/core/lib/test/every-type.js";
 import { holdsStatement, lineOf, statedCalls } from "@haibun/core/lib/test/stated-calls.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
-import { RECORD_ROUTE } from "../pipelines/record-routes.js";
+import { RECORD_ROUTE } from "@haibun/core/lib/domains/resource-identity.js";
 
 const EVERY_TYPE_WRITTEN = "every-type-written";
 const ADDRESSES_WALKED = "addresses-walked";
@@ -107,9 +107,8 @@ const refusedByGate = (refusal: TRpcRefusal | undefined, step: TStepDescriptor):
 /** The name a proved reader at `level` presents, which a feature grants the read of that level (`accept authority from`). */
 export const readerAt = (level: Visibility): string => `did:example:reads-at-${level}`;
 
-/** The lines that hold a marked text in the variable `name` at `level`. A record is stored at opened only by the change of a private one, so an opened text is written private first. */
-export const linesHolding = (level: AccessLevel, name: string): string[] =>
-	(level === Access.opened ? [Access.private, level] : [level]).map((at) => `at access "${at}", given ${name} as "${markedText(name, levelMark(level))}"`);
+/** The line that holds a marked text of `level` in the variable `name`, at that level. A record is stored at opened only by the change of a private one, so a block before it holds an opened text `at` private. */
+export const lineHolding = (level: AccessLevel, name: string, at = level): string => `at access "${at}", given ${name} as "${markedText(name, levelMark(level))}"`;
 
 /** Why a request that returns a reader at private no marked text shows nothing of a narrower reader. */
 export const NOTHING_PRIVATE_RETURNED = "it returns no marked text to a reader at private either";
@@ -363,8 +362,9 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 				const { shared, runtime } = this.getWorld();
 				const [store, types, { records }] = [shared.getStore(), this.types(), runtime];
 				const labels = new Map([...types.keys()].map((label) => [label.toLowerCase(), label]));
-				/** The addresses below a record's own that its routes serve, such as that of its file. */
-				const below = Object.keys(this.server().mounted.get).flatMap((path) => (path.startsWith(`${RECORD_ROUTE}/`) ? [path.slice(RECORD_ROUTE.length)] : []));
+				const routes = Object.keys(this.server().mounted.get);
+				/** The addresses below a record's own that its routes serve, such as that of its file. A route the instance also serves apart from a record, as it does its MCP endpoint, is a service and not a part of the record. */
+				const below = routes.flatMap((path) => (path.startsWith(`${RECORD_ROUTE}/`) ? [path.slice(RECORD_ROUTE.length)] : [])).filter((path) => !routes.includes(path));
 				const [findings, notAsked]: [string[], TNotAsked[]] = [[], []];
 				const totals = { types: types.size, followed: 0, unheld: 0, outside: 0, left: 0 };
 				/** A record of each type that a narrower reader isn't served, by its type. */
