@@ -6,7 +6,7 @@
 import type { TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import type { TAddressRoutes } from "./address-reads.js";
-import { inAcceptedFormat, orFailure, refusalResponse, type TServedFormat } from "./address-reads.js";
+import { HTML_TEXT, inAcceptedFormat, mountPublic, orFailure, refusalResponse, type TServedFormat } from "./address-reads.js";
 import { assetResponse } from "./served-asset.js";
 import { CAVEAT_CONTEXT, CAVEAT_CONTEXT_URL } from "@haibun/core/lib/domains/caveats.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -20,7 +20,6 @@ import { ONTOLOGY_NAME, type TNamespaceDocuments } from "@haibun/core/lib/record
 import { namespaceDocuments } from "@haibun/core/lib/records/pipelines/namespace-documents.js";
 import type { Context } from "@haibun/web-server-hono/defs.js";
 import { routeParameters } from "@haibun/web-server-hono/domains/transport.js";
-import { ROUTE, ROUTE_READS } from "@haibun/web-server-hono/domains/web-server.js";
 
 /** The route of a term, a shape, a vocabulary of fragments or the ontology. */
 export const NAMESPACE_ROUTE = `${HAIBUN_NS_PATH}:name`;
@@ -45,21 +44,22 @@ const VARIES = ["Accept"];
 /** Mounts the routes of the namespace on the instance's server. */
 export function serveNamespaceRoutes(routes: TAddressRoutes): void {
 	const { webserver, bundles, getWorld } = routes;
-	const publicly = (description: string) => ({ description, reads: ROUTE_READS.public });
+	type TRespond = (text: string, mediaType: string) => Promise<Response>;
+	/** Mounts a route of the namespace, whose handler receives what responds with a text in a format. */
+	const mount = (route: string, description: string, handle: (c: Context, respond: TRespond) => Promise<Response>): void =>
+		mountPublic(routes, route, description, (c, cached) =>
+			handle(c, (text, mediaType) => {
+				c.header("X-Content-Type-Options", "nosniff");
+				if (mediaType === MEDIA_TYPE.html) c.header(POLICY_HEADER, PAGE_POLICY);
+				return assetResponse(c, bundles.derived(text), mediaType === MEDIA_TYPE.html ? HTML_TEXT : mediaType, { cached, varies: VARIES });
+			}),
+		);
 	const documentsFor = (c: Context): Promise<TNamespaceDocuments> => namespaceDocuments(getWorld(), haibunNsForHost(requestBaseIri(c.req.header(), webserver.origins)));
-	const respond = (c: Context, text: string, mediaType: string): Promise<Response> => {
-		c.header("X-Content-Type-Options", "nosniff");
-		if (mediaType === MEDIA_TYPE.html) c.header(POLICY_HEADER, PAGE_POLICY);
-		return assetResponse(c, bundles.derived(text), mediaType === MEDIA_TYPE.html ? `${mediaType}; charset=utf-8` : mediaType, { varies: VARIES });
-	};
-	webserver.addRouteIfAbsent(ROUTE.get, CAVEAT_CONTEXT_ROUTE, publicly("The JSON-LD @context of a delegation's caveats"), (c) =>
-		respond(c, JSON.stringify(CAVEAT_CONTEXT), MEDIA_TYPE.jsonld),
-	);
-	webserver.addRouteIfAbsent(ROUTE.get, HAIBUN_NS_PATH, publicly("The terms of the haibun namespace, as a page or as the ontology in Turtle"), (c) =>
+	mount(CAVEAT_CONTEXT_ROUTE, "The JSON-LD @context of a delegation's caveats", (c, respond) => respond(JSON.stringify(CAVEAT_CONTEXT), MEDIA_TYPE.jsonld));
+	mount(HAIBUN_NS_PATH, "The terms of the haibun namespace, as a page or as the ontology in Turtle", (c, respond) =>
 		inAcceptedFormat(routes, c, TERM_FORMATS, async ({ mediaType }) => {
 			const documents = await documentsFor(c);
 			return respond(
-				c,
 				mediaType === MEDIA_TYPE.html
 					? namespaceIndexHtml(documents, { ...SERVED_PAGES, turtle: ONTOLOGY_NAME })
 					: rdfText(documents.ontology, MEDIA_TYPE.turtle, documents.prefixes),
@@ -67,23 +67,19 @@ export function serveNamespaceRoutes(routes: TAddressRoutes): void {
 			);
 		}),
 	);
-	webserver.addRouteIfAbsent(ROUTE.get, `${HAIBUN_NS_PATH}${ONTOLOGY_NAME}`, publicly("The ontology of the declared types, as Turtle"), (c) =>
+	mount(`${HAIBUN_NS_PATH}${ONTOLOGY_NAME}`, "The ontology of the declared types, as Turtle", (c, respond) =>
 		orFailure(routes, c, async () => {
 			const { ontology, prefixes } = await documentsFor(c);
-			return respond(c, rdfText(ontology, MEDIA_TYPE.turtle, prefixes), MEDIA_TYPE.turtle);
+			return respond(rdfText(ontology, MEDIA_TYPE.turtle, prefixes), MEDIA_TYPE.turtle);
 		}),
 	);
-	webserver.addRouteIfAbsent(ROUTE.get, NAMESPACE_ROUTE, publicly("A term of the haibun namespace, or a type's SHACL shape, as Turtle or as a page"), (c) =>
+	mount(NAMESPACE_ROUTE, "A term of the haibun namespace, or a type's SHACL shape, as Turtle or as a page", (c, respond) =>
 		inAcceptedFormat(routes, c, TERM_FORMATS, async ({ mediaType }) => {
 			const documents = await documentsFor(c);
 			const name = routeParameters(NAMESPACE_ROUTE, new URL(c.req.url).pathname)?.name;
 			const stated = name === undefined ? undefined : documents.about(name);
 			if (name === undefined || stated === undefined) return refusalResponse(c, 404, NO_TERM);
-			return respond(
-				c,
-				mediaType === MEDIA_TYPE.html ? namespaceTermHtml(documents, name, stated, SERVED_PAGES) : rdfText(stated, MEDIA_TYPE.turtle, documents.prefixes),
-				mediaType,
-			);
+			return respond(mediaType === MEDIA_TYPE.html ? namespaceTermHtml(documents, name, stated, SERVED_PAGES) : rdfText(stated, MEDIA_TYPE.turtle, documents.prefixes), mediaType);
 		}),
 	);
 }

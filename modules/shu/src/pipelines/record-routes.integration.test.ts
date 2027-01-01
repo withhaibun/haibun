@@ -204,8 +204,7 @@ describe("a record and a source at their addresses", () => {
 		const stated = async (id: string, path: string, accept: string) => {
 			const response = await read(`${address(id)}${path}`, as(accept));
 			const headers = Object.fromEntries([...response.headers].filter(([name]) => name !== "date"));
-			const nonce = /'nonce-([^']+)'/.exec(headers["content-security-policy"] ?? "")?.[1];
-			const anonymous = (text: string): string => (nonce === undefined ? text : text.replaceAll(nonce, "NONCE")).replaceAll(encodeURIComponent(id), "ID").replaceAll(id, "ID");
+			const anonymous = (text: string): string => text.replaceAll(encodeURIComponent(id), "ID").replaceAll(id, "ID");
 			return JSON.parse(anonymous(JSON.stringify({ status: response.status, headers: { ...headers, "content-length": undefined }, body: await response.text() })));
 		};
 		for (const [path, accept] of [

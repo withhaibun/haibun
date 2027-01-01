@@ -25,10 +25,14 @@ import { unreadSaid, VIEW_ADDRESS_FIELD, VIEW_ADDRESS_ISSUE } from "./pipelines/
 import { DOMAIN_VIEW_ADDRESS, ViewLinkSchema } from "./domains/view-link.js";
 import { VIEW } from "./page/graph/domains/views.js";
 import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
-import { buildSpaHtml } from "./derivations/page-html.js";
+import { buildSpaHtml, pageLoader } from "./derivations/page-html.js";
 import { mayFrame } from "./derivations/content-security-policy.js";
 import { EMBEDDER_ORIGIN_OPTION, PAGE_ASSETS, PAGE_BUNDLE_JS, PAGE_BUNDLE_JS_RELATIVE } from "./domains/serving.js";
+import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
+import { Hono, type Handler } from "hono";
+import type { Context, TKeeps } from "@haibun/web-server-hono/defs.js";
+import { CACHED, CACHE_FIELD } from "@haibun/web-server-hono/domains/cache-fields.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
@@ -53,9 +57,6 @@ function sampleOf(name: string): string {
 	return sample;
 }
 
-/** A page's script nonce, as a test states one. */
-const NONCE = "a-test-nonce";
-
 /** A route added to a web server: its method, its path, and how it is described and handled. */
 type TAddRoute = Mock<(type: string, path: string, ...rest: unknown[]) => void>;
 
@@ -68,13 +69,18 @@ const fakeServer = (addRoute: TAddRoute, allowedWithoutDelegation: string[]) => 
 	mounted: { get: {} },
 	allowedWithoutDelegation,
 	origins: [],
+	keeping: (_c: Context, respond: (keeps: TKeeps) => Promise<Response>) => respond(() => ({ [CACHE_FIELD.control]: CACHED.revalidated })),
 });
+
+/** Returns the response of the route the stepper added at `route` to a request of `path`. */
+async function respondedAt(routes: TAddRoute, route: string, { path = route, headers = {} }: { path?: string; headers?: Record<string, string> } = {}): Promise<Response> {
+	const handler = routes.mock.calls.find(([, at]) => at === route)?.[3];
+	if (handler === undefined) throw new Error(`the stepper didn't add a route at ${route}`);
+	return await new Hono().get(route, handler as Handler).request(`https://site.test${path}`, { headers });
+}
 
 /** What the server refuses a second mount at one path with. */
 const ALREADY_MOUNTED = "already mounted";
-
-/** The request for an address of the page. */
-const REQUEST = { url: "https://site.test/spa" };
 
 describe("the app a deployment serves", () => {
 	let stepper: ShuStepper;
@@ -107,25 +113,19 @@ describe("the app a deployment serves", () => {
 		expect(() => stepper.steps.serveShuApp.action({ path: "/spa" })).toThrow(ALREADY_MOUNTED);
 	});
 
-	it("serves a page with the address it opens at, where its server states one", () => {
+	it("serves a page with the address it opens at, where its server states one", async () => {
 		const OPENS_AT = "#?col=shu-monitor-column";
-		const servedAt = (path: string): string => {
-			const route = addRoute.mock.calls.find(([, at]) => at === path);
-			if (!route) throw new Error(`the stepper didn't add a route at ${path}`);
-			return (route[3] as (c: unknown) => string)({ req: REQUEST, header: () => undefined, html: (body: string) => body });
-		};
+		const servedAt = async (path: string): Promise<string> => await (await respondedAt(addRoute, path)).text();
 		const server = world.runtime[WEBSERVER] as Parameters<ShuStepper["serveApp"]>[0];
 		stepper.serveApp(server, "/monitor", OPENS_AT);
 		stepper.serveApp(server, "/spa");
-		expect(servedAt("/monitor")).toContain(`"viewHash":"${OPENS_AT}"`);
-		expect(servedAt("/spa"), "a page served without one opens as its reader or actuality arranges").not.toContain('"viewHash"');
+		expect(await servedAt("/monitor")).toContain(`"viewHash":"${OPENS_AT}"`);
+		expect(await servedAt("/spa"), "a page served without one opens as its reader or actuality arranges").not.toContain('"viewHash"');
 	});
 
-	it("serves the guide that explains the page's phrases beside every page, under a policy that runs no script", () => {
+	it("serves the guide that explains the page's phrases beside every page, under a policy that runs no script", async () => {
 		stepper.serveApp(world.runtime[WEBSERVER] as Parameters<ShuStepper["serveApp"]>[0], "/spa");
-		const serve = addRoute.mock.calls.find(([, at]) => at === GUIDE_ROUTE)?.[3] as (c: unknown) => unknown;
-		const headers = new Map<string, string>();
-		serve({ req: { ...REQUEST, header: () => undefined }, header: (name: string, value: string) => headers.set(name, value), body: () => undefined });
+		const { headers } = await respondedAt(addRoute, GUIDE_ROUTE);
 		expect(headers.get(POLICY_HEADER)).toBe(GUIDE_POLICY);
 		expect(GUIDE_POLICY).toContain("default-src 'none'");
 		expect(GUIDE_POLICY).not.toContain("script-src");
@@ -133,22 +133,19 @@ describe("the app a deployment serves", () => {
 
 	it("sends the page what the deployment allows without a delegation, and whether a delegation verifies here, as each page is served", async () => {
 		await stepper.steps.serveShuApp.action({ path: "/spa" });
-		const serve = addRoute.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
-		const served = () => serve({ req: REQUEST, header: () => undefined, html: (body: string) => body });
-		expect(served()).toContain(`"allowedWithoutDelegation":["Read:${Access.unrestricted}"],"verifiesDelegations":false`);
-		expect(served(), "and the build its code is from, so a deployment serving an old page is recognized").toMatch(
+		const served = async () => await (await respondedAt(addRoute, "/spa")).text();
+		expect(await served()).toContain(`"allowedWithoutDelegation":["Read:${Access.unrestricted}"],"verifiesDelegations":false`);
+		expect(await served(), "and the build its code is from, so a deployment serving an old page is recognized").toMatch(
 			new RegExp(`"build":\\{"version":"${currentVersion}","builtAt":"\\d{4}-\\d{2}-\\d{2}T`),
 		);
 		const authority = new SessionAuthority(actualityClock());
 		authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: false as const, error: "the stand-in refuses every proof" }) }));
 		world.runtime.keys[AUTHORITY_KEY] = authority;
-		expect(served(), "a verifier registered after the app was served").toContain('"verifiesDelegations":true');
+		expect(await served(), "a verifier registered after the app was served").toContain('"verifiesDelegations":true');
 	});
 
 	it("serves the JSON-LD context of the domains as they stand, under an ETag of its content, so an unchanged context is 304", async () => {
 		await stepper.steps.serveShuApp.action({ path: "/spa" });
-		const route = addRoute.mock.calls.find(([, path]) => path === CONTEXT_DOCUMENT.wellKnown);
-		if (!route) throw new Error("the stepper didn't serve the JSON-LD context");
 		// A record served to that host states this address as its `@context`, so the route below is where its reader reads it.
 		expect(
 			addRoute.mock.calls.map(([, path]) => path),
@@ -156,22 +153,14 @@ describe("the app a deployment serves", () => {
 		).toContain(new URL(contextDocumentAddress(haibunNsForHost("https://site.test"))).pathname);
 		/** One request of the context, revalidating `etag` where it states one: the response's status, headers and body. */
 		const request = async (etag?: string) => {
-			const headers: Record<string, string> = {};
-			const asked: Record<string, string> = { host: "site.test", ...(etag === undefined ? {} : { "if-none-match": etag }) };
-			const req = { header: (name?: string) => (name === undefined ? asked : asked[name]) };
-			const body = (content: unknown, status?: number) => ({ status: status === undefined ? 200 : status, content: typeof content === "string" ? content : "" });
-			const { status, content } = await (route[3] as (c: unknown) => Promise<{ status: number; content: string }>)({
-				req,
-				header: (name: string, value: string) => (headers[name] = value),
-				body,
-			});
-			return { status, headers, content };
+			const response = await respondedAt(addRoute, CONTEXT_DOCUMENT.wellKnown, { headers: etag === undefined ? {} : { "if-none-match": etag } });
+			return { status: response.status, headers: response.headers, content: await response.text() };
 		};
 		const first = await request();
 		expect(first.status).toBe(200);
-		expect(first.headers["Cache-Control"], "a page revalidates it").toBe("no-cache");
+		expect(first.headers.get(CACHE_FIELD.control), "a page revalidates it").toBe("no-cache");
 		expect(first.content).not.toContain("exv:Declared");
-		const tag = first.headers.ETag;
+		const tag = first.headers.get("etag") ?? undefined;
 		expect(tag, "a strong ETag of its content's hash").toMatch(/^"[0-9a-f]{64}"$/);
 		expect(await request(tag), "an unchanged context isn't sent again").toMatchObject({ status: 304, content: "" });
 		world.domains = {
@@ -184,12 +173,12 @@ describe("the app a deployment serves", () => {
 		const changed = await request(tag);
 		expect(changed.status, "a type declared after the app was served changes the context, and its tag").toBe(200);
 		expect(changed.content).toContain("exv:Declared");
-		expect(changed.headers.ETag).not.toBe(tag);
+		expect(changed.headers.get("etag")).not.toBe(tag);
 	});
 
 	it("lets only this site frame the page, and the embedding page's origin where the deployment names one", async () => {
 		const EMBEDDER = "chrome-extension://abcdefghijklmnop";
-		const headersOf = async (options: Record<string, string>) => {
+		const servedBy = async (options: Record<string, string>) => {
 			const served = new ShuStepper();
 			const w = getDefaultWorld();
 			w.moduleOptions = { ...w.moduleOptions, ...options };
@@ -197,17 +186,15 @@ describe("the app a deployment serves", () => {
 			w.runtime[WEBSERVER] = fakeServer(routes, []);
 			await served.setWorld(w, []);
 			await served.steps.serveShuApp.action({ path: "/spa" });
-			const serve = routes.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
-			const headers: Record<string, string> = {};
-			const page = serve({ req: REQUEST, header: (name: string, value: string) => (headers[name] = value), html: (body: string) => body });
-			return { headers, page };
+			const response = await respondedAt(routes, "/spa");
+			return { policy: response.headers.get(POLICY_HEADER), page: await response.text() };
 		};
-		const own = (await headersOf({})).headers["Content-Security-Policy"];
+		const own = (await servedBy({})).policy;
 		expect(own).toMatch(/^frame-ancestors 'self'; script-src /);
-		expect(mayFrame(own ?? null, EMBEDDER), "a page that embeds shu reads that it may not").toBe(false);
-		const embedded = await headersOf({ [getStepperOptionName(ShuStepper, "EMBEDDER_ORIGIN")]: EMBEDDER });
-		expect(embedded.headers["Content-Security-Policy"]).toMatch(new RegExp(`^frame-ancestors 'self' ${EMBEDDER}; script-src `));
-		expect(mayFrame(embedded.headers["Content-Security-Policy"] ?? null, EMBEDDER), "and reads that it may once the deployment names it").toBe(true);
+		expect(mayFrame(own, EMBEDDER), "a page that embeds shu reads that it may not").toBe(false);
+		const embedded = await servedBy({ [getStepperOptionName(ShuStepper, "EMBEDDER_ORIGIN")]: EMBEDDER });
+		expect(embedded.policy).toMatch(new RegExp(`^frame-ancestors 'self' ${EMBEDDER}; script-src `));
+		expect(mayFrame(embedded.policy, EMBEDDER), "and reads that it may once the deployment names it").toBe(true);
 		expect(embedded.page, "and the page reads the origin to accept messages from").toContain(`"embedderOrigin":"${EMBEDDER}"`);
 		expect(new ShuStepper().options.EMBEDDER_ORIGIN.parse("an origin")).toMatchObject({ parseError: expect.stringMatching(/isn't an origin/) });
 		expect(getStepperOptionName(ShuStepper, "EMBEDDER_ORIGIN"), "a page that can't frame shu names the option").toBe(EMBEDDER_ORIGIN_OPTION);
@@ -221,58 +208,42 @@ describe("the app a deployment serves", () => {
 		w.runtime[WEBSERVER] = fakeServer(routes, []);
 		await served.setWorld(w, []);
 		await served.steps.serveShuApp.action({ path: "/spa" });
-		const serve = routes.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
-		expect(serve({ req: REQUEST, header: () => undefined, html: (body: string) => body })).toContain(`"pairingPage":"${pairingAddress("/passkey")}"`);
+		expect(await (await respondedAt(routes, "/spa")).text()).toContain(`"pairingPage":"${pairingAddress("/passkey")}"`);
 		expect(served.options.PAIRING_PAGE.parse("passkey"), "a path on this site").toMatchObject({ parseError: expect.stringMatching(/isn't a path/) });
 	});
 
 	it("serves the page's bundle with an ETag, gzipped where the request accepts gzip, a 304 for an unchanged one, and a 404 for a file the build didn't write", async () => {
 		await stepper.steps.serveShuApp.action({ path: "/spa" });
-		const serve = addRoute.mock.calls.find(([, path]) => path === `${PAGE_ASSETS}/:file`)?.[3] as (c: unknown) => Promise<Response>;
-		const request = async (file: string, headers: Record<string, string>) => {
-			const sent: Record<string, string> = {};
-			const c = {
-				req: { path: `${PAGE_ASSETS}/${file}`, header: (name: string) => headers[name] },
-				header: (name: string, value: string) => (sent[name] = value),
-				body: (body: unknown, status = 200) => ({ body, status }),
-			};
-			return { answer: (await serve(c)) as unknown as { body: unknown; status: number }, sent };
-		};
+		const request = (file: string, headers: Record<string, string>) => respondedAt(addRoute, `${PAGE_ASSETS}/:file`, { path: `${PAGE_ASSETS}/${file}`, headers });
 		const bundle = PAGE_BUNDLE_JS.slice(PAGE_ASSETS.length + 1);
 		const gzipped = await request(bundle, { "accept-encoding": "gzip, deflate" });
-		expect(gzipped.sent["Content-Encoding"]).toBe("gzip");
-		expect(gunzipSync(gzipped.answer.body as Uint8Array).toString("utf-8")).toBe((await request(bundle, {})).answer.body);
-		expect((await request(bundle, { "if-none-match": gzipped.sent.ETag ?? "" })).answer.status).toBe(304);
-		expect((await request("absent.js", {})).answer.status).toBe(404);
+		expect(gzipped.headers.get("content-encoding")).toBe("gzip");
+		expect(gunzipSync(new Uint8Array(await gzipped.arrayBuffer())).toString("utf-8")).toBe(await (await request(bundle, {})).text());
+		expect((await request(bundle, { "if-none-match": gzipped.headers.get("etag") ?? "" })).status).toBe(304);
+		expect((await request("absent.js", {})).status).toBe(404);
 	});
 
-	it("runs the script it serves with the response's nonce, which the response's policy names, and a nonce of its own for each response", async () => {
+	it("sends each reader the same page, whose one script its policy names by the hash of its text and which loads the bundle beside the page, so a cache can keep it", async () => {
 		await stepper.steps.serveShuApp.action({ path: "/spa" });
-		const serve = addRoute.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
-		const respond = () => {
-			const headers: Record<string, string> = {};
-			const page = serve({ req: REQUEST, header: (name: string, value: string) => (headers[name] = value), html: (body: string) => body });
-			const nonce = /script-src 'nonce-([^']+)'/.exec(headers["Content-Security-Policy"] ?? "")?.[1];
-			return { page, nonce };
-		};
-		const first = respond();
-		expect(first.page, "the page's script names its bundle beside the page, so it carries whatever prefix serves the page").toContain(
-			`<script type="module" nonce="${first.nonce}" src="${PAGE_BUNDLE_JS_RELATIVE}">`,
-		);
-		expect(first.page.match(/ nonce=/g), "and only that script").toHaveLength(1);
-		expect(respond().nonce, "a second response names another").not.toBe(first.nonce);
+		const [first, second] = [await respondedAt(addRoute, "/spa"), await respondedAt(addRoute, "/spa", { headers: { "user-agent": "another" } })];
+		const page = await first.text();
+		expect([await second.text(), second.headers.get(POLICY_HEADER)]).toEqual([page, first.headers.get(POLICY_HEADER)]);
+		const script = /<script>(.*?)<\/script>/.exec(page)?.[1] ?? "";
+		expect(script).toBe(pageLoader(""));
+		expect(script, "its address carries whatever prefix serves the page").toContain(`src: "${PAGE_BUNDLE_JS_RELATIVE}"`);
+		expect(first.headers.get(POLICY_HEADER)).toContain(`script-src 'sha256-${createHash("sha256").update(script).digest("base64")}'`);
 	});
 });
 
 describe("the page a deployment serves", () => {
 	it("carries the timings the deployment set, so the page applies them from its first paint", () => {
-		const page = buildSpaHtml({ actualityId: PAGE_ACTUALITY, settings: servedWith({ streamReconnectAfterMs: 500 }) }, NONCE);
+		const page = buildSpaHtml({ actualityId: PAGE_ACTUALITY, settings: servedWith({ streamReconnectAfterMs: 500 }) });
 		expect(page).toContain(`id="${HYDRATION_ID}"`);
 		expect(page).toContain(JSON.stringify({ actualityId: PAGE_ACTUALITY, settings: servedWith({ streamReconnectAfterMs: 500 }) }));
 	});
 
 	it("doesn't carry a timing where the deployment didn't set one", () => {
-		expect(buildSpaHtml({ actualityId: PAGE_ACTUALITY, settings: SERVED_SETTINGS }, NONCE)).toContain(JSON.stringify({ actualityId: PAGE_ACTUALITY, settings: SERVED_SETTINGS }));
+		expect(buildSpaHtml({ actualityId: PAGE_ACTUALITY, settings: SERVED_SETTINGS })).toContain(JSON.stringify({ actualityId: PAGE_ACTUALITY, settings: SERVED_SETTINGS }));
 	});
 });
 

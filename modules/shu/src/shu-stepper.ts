@@ -27,6 +27,7 @@ import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { assetResponse } from "./pipelines/served-asset.js";
 import { labelFontResponse, rootFrom, servedBuild, servedPage } from "./pipelines/served-page.js";
 import { serveRecordRoutes } from "./pipelines/record-routes.js";
+import { mountPublic, pageResponse, publicRoute } from "./pipelines/address-reads.js";
 import { serveNamespaceRoutes } from "./pipelines/namespace-routes.js";
 import { pairingAddress } from "./domains/pairing-address.js";
 import { guideDomainDefinition } from "./domains/guide-record.js";
@@ -325,52 +326,50 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			},
 			...(opensAt ? { viewHash: opensAt } : {}),
 		});
-		/** The page at the address of a request, which opens what the hash `names` names where the address is a record's or a source's, with `content` until its scripts run. `no-store` forbids a cached copy, since the page carries the
-		 *  hydration of its request. */
+		/** The page at the address of a request, which opens what the hash `names` names where the address is a record's or a source's, with `content` until its scripts run. It holds nothing of who asks, and states
+		 *  its policy on the response. */
 		const page = (c: Context, names?: string, content?: string): string => {
 			const named = names === undefined ? {} : { named: { hash: names, root: `${rootFrom(c.req.url)}${path.slice(1)}` } };
 			const { html, policy } = servedPage(c.req.url, { ...hydration(), ...named }, content);
-			c.header("Cache-Control", "no-store, must-revalidate");
-			c.header("Pragma", "no-cache");
 			c.header(POLICY_HEADER, policy);
 			return html;
 		};
-		webserver.addRoute("get", path, { description: `Shu SPA mounted at ${path}` }, (c: Context) => c.html(page(c)));
 		const addresses = { getWorld: () => this.getWorld(), webserver, bundles: servedBundles, page, pairingPage: settings.pairingPage };
+		webserver.addRoute("get", path, ...publicRoute(webserver, `Shu SPA mounted at ${path}`, (c, cached) => pageResponse(c, addresses, page(c), cached)));
 		serveRecordRoutes(addresses);
 		serveSourceRoute(addresses);
 		// The context is built from the domains as they stand, so a type declared after the page was served is in it, and for
 		// the origin the request arrived on, so the handler doesn't keep anything per host. Its ETag is its content's hash, so a page
 		// revalidates it and fetches it again only once the domains change it.
-		const jsonLdHandler = (c: Context) => {
+		const jsonLdHandler = (c: Context, cached: Readonly<Record<string, string>>) => {
 			const world = this.getWorld();
 			const context = getJsonLdContext(world.domains, haibunNsForHost(requestBaseIri(c.req.header(), webserver.origins)), world.runtime.records);
-			return assetResponse(c, servedBundles.derived(JSON.stringify(context)), MEDIA_TYPE.json);
+			return assetResponse(c, servedBundles.derived(JSON.stringify(context)), MEDIA_TYPE.json, { cached });
 		};
 		// What every app of a server shares is served once per server, however many apps it mounts: the page's bundles with their
 		// chunks and source maps, and the JSON-LD context.
 		for (const route of [`${PAGE_ASSETS}/:file`, `${PAGE_CHUNKS}/:file`])
-			webserver.addRouteIfAbsent("get", route, { description: "The page's bundles, the graph view's among them, their chunks and their source maps" }, (c: Context) => {
+			mountPublic(addresses, route, "The page's bundles, the graph view's among them, their chunks and their source maps", (c, cached) => {
 				const path = c.req.path.slice(PAGE_ASSETS.length + 1);
 				const asset = this.pageBundles.pageFile(path);
 				if (asset === undefined) return c.body(`${path} isn't a file of the page's present build. Reload the page, which names the present build's files.`, 404);
-				return assetResponse(c, asset, assetType(path));
+				return assetResponse(c, asset, assetType(path), { cached });
 			});
-		webserver.addRouteIfAbsent("get", LABEL_FONT, { description: "The font of the graph's labels" }, (c: Context) => {
+		mountPublic(addresses, LABEL_FONT, "The font of the graph's labels", (c) => {
 			c.header("Content-Type", "font/woff");
 			c.header("Cache-Control", "max-age=86400");
 			return c.body(servedBundles.labelFont());
 		});
 		for (const route of LABEL_FONT_FALLBACK_ROUTES)
-			webserver.addRouteIfAbsent("get", `${LABEL_FONT_FALLBACKS}/${route}`, { description: "The fallback fonts of the graph's labels" }, (c: Context) => {
+			mountPublic(addresses, `${LABEL_FONT_FALLBACKS}/${route}`, "The fallback fonts of the graph's labels", (c) => {
 				const response = labelFontResponse(servedBundles, c.req.path.slice(LABEL_FONT_FALLBACKS.length + 1));
 				if (response === undefined) return c.body(null, 404);
 				if ("json" in response) return c.json(response.json);
 				c.header("Content-Type", "font/woff");
 				return c.body(response.font);
 			});
-		webserver.addRouteIfAbsent("get", CONTEXT_DOCUMENT.wellKnown, { description: "JSON-LD @context for haibun domain vocabulary" }, jsonLdHandler);
-		webserver.addRouteIfAbsent("get", CONTEXT_DOCUMENT.namespace, { description: "JSON-LD @context (namespace alias of haibun-context.jsonld)" }, jsonLdHandler);
+		mountPublic(addresses, CONTEXT_DOCUMENT.wellKnown, "JSON-LD @context for haibun domain vocabulary", jsonLdHandler);
+		mountPublic(addresses, CONTEXT_DOCUMENT.namespace, "JSON-LD @context (namespace alias of haibun-context.jsonld)", jsonLdHandler);
 		serveNamespaceRoutes(addresses);
 		serveGuideRoute(addresses, path);
 	}

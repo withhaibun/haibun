@@ -5,6 +5,7 @@
  */
 import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { noRecordHtml } from "../derivations/record-html.js";
+import { assetResponse } from "./served-asset.js";
 import { rootFrom } from "./served-page.js";
 import type { TBundleFile } from "../ports.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -15,7 +16,7 @@ import { requestBaseIri, runWithRequestContext } from "@haibun/core/lib/request-
 import { StepCalls } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { carriedRefusal, PROVE_KEY, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { runSteppers, type TWorld } from "@haibun/core/lib/world.js";
-import type { Context, IWebServer, TKeeps } from "@haibun/web-server-hono/defs.js";
+import type { Context, IWebServer, TKeeps, TRoutePurpose } from "@haibun/web-server-hono/defs.js";
 import { CACHED, CACHE_FIELD } from "@haibun/web-server-hono/domains/cache-fields.js";
 import { negotiated } from "@haibun/web-server-hono/derivations/negotiation.js";
 import { PRESENTED_REQUEST_HEADERS, ROUTE, ROUTE_READS } from "@haibun/web-server-hono/domains/web-server.js";
@@ -33,11 +34,14 @@ export const notServedAsRefusal = (accept: string, formats: readonly string[]): 
 /** The headers the response of an address depends on: the format the request accepts, and the proof of who asks. */
 export const ADDRESS_VARIES = ["Accept", ...PRESENTED_REQUEST_HEADERS];
 
+/** The type of a page's text, as its response states it. */
+export const HTML_TEXT = `${MEDIA_TYPE.html}; charset=utf-8`;
+
 /** A format an address is served in: its media type, and the format its read writes, which HTML has none of. */
 export type TServedFormat = { mediaType: string; as?: string };
 
 /** What the routes serve with: the instance's world, its server, the build's tagged texts, the page at a path that opens at a hash with a
- *  body before its scripts run, and the page that pairs a browser, where the deployment names one. */
+ *  body before its scripts run, whose policy it states on the response, and the page that pairs a browser, where the deployment names one. */
 export type TAddressRoutes = {
 	getWorld: () => TWorld;
 	webserver: IWebServer;
@@ -59,6 +63,23 @@ export function mountAddress(
 		return await runWithRequestContext({ baseIri }, async () => await webserver.keeping(c, async (keeps) => await respond(c, baseIri, keeps)));
 	});
 }
+
+/** What makes the response of a route that reads no record and responds alike to every reader, such as a file of the page's build. `cached` states what a cache keeps of it, which a start of the instance drops. */
+type TPublicResponse = (c: Context, cached: Readonly<Record<string, string>>) => Response | Promise<Response>;
+/** Returns the purpose and the handler of such a route. */
+// C-DECISION: what such a route states changes as the instance starts again, or as a type is declared. A response kept from before a declaration is served for its lifetime alone.
+export const publicRoute = (webserver: IWebServer, description: string, respond: TPublicResponse): [TRoutePurpose, (c: Context) => Promise<Response>] => [
+	{ description, reads: ROUTE_READS.public },
+	(c) => webserver.keeping(c, async (keeps) => await respond(c, keeps([]))),
+];
+
+/** Mounts such a route where no other is mounted at its path, since what every app of a server shares is served once. */
+export const mountPublic = ({ webserver }: Pick<TAddressRoutes, "webserver">, route: string, description: string, respond: TPublicResponse): void =>
+	webserver.addRouteIfAbsent(ROUTE.get, route, ...publicRoute(webserver, description, respond));
+
+/** Returns the response of the page `html`, whose policy the response states already. */
+export const pageResponse = (c: Context, { bundles }: Pick<TAddressRoutes, "bundles">, html: string, cached: Readonly<Record<string, string>>): Promise<Response> =>
+	assetResponse(c, bundles.derived(html), HTML_TEXT, { cached, varies: ADDRESS_VARIES });
 
 /** Whether a refused step states that its caller reaches no such thing: it isn't held to the caller, the record isn't in a state that has it, or the
  *  caller may not call the step that reads it. Another refusal is a failure of the read. */
@@ -133,6 +154,7 @@ type TUnreached = { said: string; opensAt: string | undefined; baseIri: string |
 export function unreachedResponse({ page, pairingPage }: TAddressRoutes, c: Context, { said, opensAt, baseIri }: TUnreached, { mediaType }: TServedFormat): Response {
 	if (mediaType === MEDIA_TYPE.html) {
 		const pairing = pairingPage === undefined ? undefined : `${rootFrom(c.req.url)}${pairingPage.slice(1)}`;
+		c.header(CACHE_FIELD.control, CACHED.unkept);
 		return c.html(page(c, opensAt, noRecordHtml(said, pairing)), 404);
 	}
 	const remedy = pairingPage === undefined || baseIri === undefined ? PROVE_KEY : { do: "sign-in" as const, at: `${baseIri}${pairingPage}` };

@@ -1,10 +1,10 @@
 /**
- * The page a server serves: its hydration, its bundle loaded under a nonce made for the response, and the policy that
- * runs only the scripts that nonce names and the modules they load.
+ * The page a server serves: its hydration, the script that loads its bundle, and the policy that runs only that script, which it names by
+ * its hash, and the modules it loads. The page holds nothing of who asks for it, so a shared cache can keep it.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { TPageBuild, TServedHydration } from "../domains/hydration.js";
-import { buildSpaHtml } from "../derivations/page-html.js";
+import { buildSpaHtml, pageLoader } from "../derivations/page-html.js";
 import { pagePolicy } from "../derivations/content-security-policy.js";
 import type { TBundleFile } from "../ports.js";
 import { BUNDLE_NAMES, bundleFileName } from "../domains/bundle-files.js";
@@ -13,7 +13,7 @@ import { FALLBACK_FONT, labelFontFallback } from "../derivations/label-font-fall
 /** How many random bytes a page's script nonce holds: 128 bits, as CSP3 requires of a nonce. */
 const SCRIPT_NONCE_BYTES = 16;
 
-/** A script nonce: a value a policy names, and each script the document runs states, new for each document. */
+/** A script nonce: a value the policy of a report names, and each script the report runs states, new for each document. */
 export const scriptNonce = (): string => randomBytes(SCRIPT_NONCE_BYTES).toString("base64");
 
 /** The build the served page's code is from: this module's version, and when its bundle was written. A deployment that
@@ -27,8 +27,9 @@ export const rootFrom = (url: string): string => "../".repeat(Math.max(0, new UR
 /** The page served to the request for `url`, with `content`, markup the server escaped, in its main element, and the
  *  Content-Security-Policy its response carries. */
 export function servedPage(url: string, hydration: TServedHydration, content = ""): { html: string; policy: string } {
-	const nonce = scriptNonce();
-	return { html: buildSpaHtml(hydration, nonce, { root: rootFrom(url), content }), policy: pagePolicy(hydration.settings.embedderOrigin, nonce) };
+	const root = rootFrom(url);
+	const loader = `sha256-${createHash("sha256").update(pageLoader(root)).digest("base64")}`;
+	return { html: buildSpaHtml(hydration, { root, content }), policy: pagePolicy(hydration.settings.embedderOrigin, loader) };
 }
 
 /** The response to a request of troika's lookup of fallback label fonts at `path`, below the fallback address: an index or

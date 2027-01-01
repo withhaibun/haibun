@@ -20,7 +20,7 @@ const REFUSAL = targetSelector(SHU_TARGETS["address-refused"]);
 let opened: TTestPage;
 beforeAll(async () => {
 	const entry = await builtEntry(fileURLToPath(new URL("../../test/refused-address-page-entry.ts", import.meta.url)));
-	const html = buildSpaHtml({ actualityId: "a-1", settings: SERVED_SETTINGS }, "nonce");
+	const html = buildSpaHtml({ actualityId: "a-1", settings: SERVED_SETTINGS });
 	opened = await openTestPage(
 		(url, response) => {
 			const [type, body] = url === `/${PAGE_BUNDLE_JS_RELATIVE}` ? [MEDIA_TYPE.javascript, entry] : ["text/html", html];

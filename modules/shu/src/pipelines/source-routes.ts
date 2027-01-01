@@ -5,7 +5,7 @@
  */
 import { sourceHtml } from "../derivations/source-html.js";
 import { paneHref } from "../page/derivations/pane-kinds.js";
-import { ADDRESS_VARIES, callAsReader, inAcceptedFormat, mountAddress, unreachedResponse, type TAddressRoutes, type TServedFormat } from "./address-reads.js";
+import { ADDRESS_VARIES, callAsReader, inAcceptedFormat, mountAddress, pageResponse, unreachedResponse, type TAddressRoutes, type TServedFormat } from "./address-reads.js";
 import { assetResponse } from "./served-asset.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { SOURCES_PATH } from "@haibun/core/lib/domains/served-paths.js";
@@ -28,7 +28,7 @@ export const serveSourceRoute = (routes: TAddressRoutes): void =>
 			const read = named === undefined ? undefined : await callAsReader(routes, SHOW_SOURCE_METHOD, named, "path");
 			if (read === undefined) return unreachedResponse(routes, c, { said: NO_SOURCE_SAID, opensAt, baseIri }, format);
 			const source = SourceFileSchema.parse(read);
-			if (format.mediaType === MEDIA_TYPE.html) return c.html(routes.page(c, opensAt, sourceHtml(source)));
+			if (format.mediaType === MEDIA_TYPE.html) return await pageResponse(c, routes, routes.page(c, opensAt, sourceHtml(source)), keeps(undefined));
 			return await assetResponse(c, routes.bundles.derived(source.text), MEDIA_TYPE.plain, { cached: keeps(undefined), varies: ADDRESS_VARIES });
 		});
 	});

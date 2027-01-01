@@ -7,6 +7,7 @@ import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { inStep, readerAt, runInCall, verifiedCallerAt, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
 import { MOST_GROUPS, groupsOfRecords, recordGroup, typeGroup } from "@haibun/core/lib/records/derivations/cache-groups.js";
 import { quadObservations, removalObservation, type TQuad } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import { CACHED, CACHE_FIELD, KEPT_BY_SHARED_CACHES, SERVED_WITHOUT_INSTANCE_S, SHARED_LIFETIME_S, groupsField } from "../domains/cache-fields.js";
 import { SharedCaches, unconfirmedDropSaid, unconfirmedStartSaid } from "./shared-caches.js";
@@ -113,6 +114,12 @@ describe("what a shared cache may keep", () => {
 		const asksAgain = { [CACHE_FIELD.control]: CACHED.revalidated };
 		expect(await respond(undefined)).toEqual(asksAgain);
 		expect(await respond(LETTERS_GROUP, { from: over([]) })).toEqual(asksAgain);
+	});
+
+	it("has a cache ask again where a proxy's header names another host than the request does, since a cache keeps a response by the request's own host", async () => {
+		const forwarded = (host: string) => ({ headers: { [ORIGIN_HEADER.host]: "example.org", [ORIGIN_HEADER.forwardedHost]: host } });
+		expect(await respond(LETTERS_GROUP, forwarded("other.example"))).toEqual({ [CACHE_FIELD.control]: CACHED.revalidated });
+		expect(await respond(LETTERS_GROUP, forwarded("example.org"))).toHaveProperty([CACHE_FIELD.shared]);
 	});
 
 	it("drops what states a changed record, what lists its type and what it newly links, and nothing where no cache holds a response of it", async () => {

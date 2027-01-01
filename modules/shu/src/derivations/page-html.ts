@@ -9,7 +9,7 @@ import { SHU_CONCERNS } from "../domains/concern-targets.js";
 import { DOCUMENTS_ID, HYDRATION_ID } from "../domains/elements.js";
 import type { TServedHydration } from "../domains/hydration.js";
 import { PAGE_BUNDLE_JS_RELATIVE } from "../domains/serving.js";
-import { scriptSources } from "./content-security-policy.js";
+import { nonceSource, scriptSources } from "./content-security-policy.js";
 import { scriptJson } from "./script-json.js";
 
 /** The document around the page's scripts: the app's mount point, into which the bundle renders, with `content`, markup the server escaped,
@@ -42,10 +42,15 @@ ${scriptsHtml}
 </html>`;
 }
 
-/** The page a server serves: its hydration element, and its bundle loaded as a module under the response's script nonce. `root` is the path
- *  from the page's address to the root the server's assets stand under, and `content` is markup the server escaped. */
-export function buildSpaHtml(hydration: TServedHydration, nonce: string, { root = "", content = "" }: { root?: string; content?: string } = {}): string {
-	const scripts = `  <script type="${MEDIA_TYPE.json}" id="${HYDRATION_ID}">${scriptJson(JSON.stringify(hydration))}</script>\n\n  <script type="module" nonce="${nonce}" src="${root}${PAGE_BUNDLE_JS_RELATIVE}"></script>`;
+/** The script of a served page, which loads the page's bundle. `root` is the path from the page's address to the root the server's assets stand under. */
+// C-DECISION: the script adds an element that loads the bundle. A policy that allows the script by its hash allows the scripts it adds (`'strict-dynamic'`), and not a module that it imports.
+export const pageLoader = (root: string): string =>
+	`document.head.append(Object.assign(document.createElement("script"), { type: "module", src: "${root}${PAGE_BUNDLE_JS_RELATIVE}" }));`;
+
+/** The page a server serves: its hydration element, and the script that loads its bundle. `root` is the path from the page's address to the root the server's assets stand under, and `content` is
+ *  markup the server escaped. Each response of an address has one text, whoever asks. */
+export function buildSpaHtml(hydration: TServedHydration, { root = "", content = "" }: { root?: string; content?: string } = {}): string {
+	const scripts = `  <script type="${MEDIA_TYPE.json}" id="${HYDRATION_ID}">${scriptJson(JSON.stringify(hydration))}</script>\n\n  <script>${pageLoader(root)}</script>`;
 	return spaDocument(content, scripts);
 }
 
@@ -59,7 +64,7 @@ export function buildSpaHtml(hydration: TServedHydration, nonce: string, { root 
  * response to state them: the scripts that run are the loader and the bundle, by `nonce`, and it reaches no other origin.
  */
 export function buildReportHtml(payload: { gzipped: string } | { plain: string }, inlined: string, nonce: string): string {
-	const policies = [scriptSources(nonce), reachPolicy([])].map((policy) => `\n  <meta http-equiv="${POLICY_HEADER}" content="${policy}">`).join("");
+	const policies = [scriptSources(nonceSource(nonce)), reachPolicy([])].map((policy) => `\n  <meta http-equiv="${POLICY_HEADER}" content="${policy}">`).join("");
 	const heldTo = `${policies}\n  <meta name="referrer" content="${REFERRER_POLICY}">`;
 	const holds = `${INLINED_BUNDLES_ATTRIBUTE}="${inlined}"`;
 	const inject = `const h = document.createElement("script"); h.type = "${MEDIA_TYPE.json}"; h.id = "${HYDRATION_ID}"; h.textContent = hydration; document.body.appendChild(h);

@@ -7,6 +7,7 @@ import type { TClock } from "@haibun/core/lib/actuality/ports.js";
 import { accessBound, inCall } from "@haibun/core/lib/domains/capability-context.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import type { IEventLogger } from "@haibun/core/lib/steps/ports.js";
 import { droppedByQuads, droppedByRemoval, instanceGroup, type TDropped } from "@haibun/core/lib/records/derivations/cache-groups.js";
@@ -109,6 +110,9 @@ export class SharedCaches implements TSharedCaches {
 		const proves = inCall()?.principal !== undefined || c.req.header("authorization") !== undefined;
 		if (proves || ceiling === undefined || ceiling === Access.confidential) return { [CACHE_FIELD.control]: CACHED.unkept };
 		const revalidated = { [CACHE_FIELD.control]: CACHED.revalidated };
+		// A cache keeps a response by the host its request names, and a response states the host that a proxy's header names.
+		const [host, forwarded] = [c.req.header(ORIGIN_HEADER.host), c.req.header(ORIGIN_HEADER.forwardedHost)];
+		if (forwarded !== undefined && forwarded !== host) return revalidated;
 		if (this.#owed.size > 0) {
 			this.#asksAgain ??= this.#drop([], unconfirmedDropSaid).finally(() => (this.#asksAgain = undefined));
 			return revalidated;

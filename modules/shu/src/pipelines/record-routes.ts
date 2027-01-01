@@ -16,6 +16,7 @@ import {
 	callAsReader,
 	inAcceptedFormat,
 	mountAddress,
+	pageResponse,
 	orFailure,
 	refusalResponse,
 	unreachedResponse,
@@ -113,14 +114,15 @@ async function recordResponse(routes: TAddressRoutes, c: Context, request: TReco
 		const read = await readNamed(routes, request, format.as);
 		if (read === undefined || named === undefined) return noRecord(routes, c, request, format);
 		c.header("Link", linkHeader(recordLinks(routes, request, named, read, formats, format)));
+		const kept = request.keeps(groupsOf(routes, named, read));
 		// C-DECISION: the page states the record as plain HTML beside its scripts, so a reader without a key, or without scripts, reads an unrestricted
 		// record at its address.
 		if (format.as === undefined) {
 			const served = formats.map(({ mediaType }) => mediaType).filter((mediaType) => mediaType !== MEDIA_TYPE.html && mediaType !== MEDIA_TYPE.json);
-			return c.html(routes.page(c, recordHash(named), recordHtml(named, read, typeIri(request, named.topology), served)), 200);
+			return await pageResponse(c, routes, routes.page(c, recordHash(named), recordHtml(named, read, typeIri(request, named.topology), served)), kept);
 		}
 		if (read.statements === undefined) throw new Error(`${reads.method} declares ${format.as} among its formats and returned no text in it`);
-		return await assetResponse(c, routes.bundles.derived(read.statements), format.mediaType, { cached: request.keeps(groupsOf(routes, named, read)), varies: ADDRESS_VARIES });
+		return await assetResponse(c, routes.bundles.derived(read.statements), format.mediaType, { cached: kept, varies: ADDRESS_VARIES });
 	});
 }
 

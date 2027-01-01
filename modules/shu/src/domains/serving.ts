@@ -25,7 +25,7 @@ export const LABEL_FONT_FALLBACK_ROUTES = ["codepoint-index/:plane/:range", "fon
 export const PAGE_ASSETS = "/assets/page";
 /** The chunks below `PAGE_ASSETS`, in the build's folder for them. */
 export const PAGE_CHUNKS = `${PAGE_ASSETS}/${PAGE_CHUNK_DIR}`;
-/** The page's bundle, which the served page loads as a module under the response's script nonce. */
+/** The page's bundle, which the script of the served page adds. */
 export const PAGE_BUNDLE_JS = `${PAGE_ASSETS}/${bundleFileName(BUNDLE_NAMES.page)}`;
 /** The page's bundle as the page names it: without the leading slash, so it resolves beside the served page and carries
  *  whatever prefix serves the page, which is how the AppAPI gateway reaches it on the app. */

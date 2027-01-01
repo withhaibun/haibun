@@ -15,6 +15,7 @@ import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { launchHeld } from "@haibun/web-playwright/adapters/launching.js";
 import { isLoopback } from "@haibun/web-server-hono/domains/web-server.js";
 import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/test/serving-instance.js";
+import { SHU_TAG } from "../domains/elements.js";
 import { buildReportHtml } from "../derivations/page-html.js";
 import { bodyFrameSource } from "../page/derivations/body-frame.js";
 import ShuStepper from "../shu-stepper.js";
@@ -116,6 +117,19 @@ describe("what a page of an instance reaches", () => {
 			EVERY_WAY.length - 1,
 		);
 		expect(await page.evaluate("fetch(location.href).then(({ ok }) => ok)"), "the page's own origin").toBe(true);
+	});
+
+	it("runs its own bundle, which the script its policy names by a hash loads, and no other script of its document", async () => {
+		const page = await opened(`${served.origin}/app`);
+		await page.waitForFunction((tag) => customElements.get(tag) !== undefined, SHU_TAG.PAGE_STRIP);
+		await page.evaluate(() => {
+			const added = document.createElement("div");
+			added.innerHTML = '<img src="/absent" onerror="globalThis.ranInline = true">';
+			document.body.append(added);
+		});
+		await page.waitForFunction(`globalThis.${REFUSED}.length > 0`);
+		expect(await page.evaluate<string[]>(`globalThis.${REFUSED}`)).toEqual(["inline"]);
+		expect(await page.evaluate("globalThis.ranInline")).toBeUndefined();
 	});
 
 	it("includes an origin the deployment states, for what a page reads and neither a script nor a socket, and not where that origin redirects to another", async () => {
