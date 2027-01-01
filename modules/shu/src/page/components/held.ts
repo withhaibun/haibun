@@ -3,6 +3,7 @@
 import { html, type TemplateResult } from "lit";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { REQUEST_FROM_SAID } from "../../domains/elements.js";
 import type { THolder } from "../controllers/authority-controller.js";
 import { authorityLinkTpl } from "./authority-link.js";
 import { actionRef, recordRef } from "./shu-ref.js";
@@ -21,7 +22,7 @@ export const paneLacksSaid = (lacks: number): string => `This page's key doesn't
 export function holderTpl(action: TAction, { holds, delegation, delegator }: THolder): TemplateResult {
 	if (!holds)
 		return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]} data-copy=${action}>
-			This page's key doesn't hold ${actionRef(action)}. Request it ${delegator === undefined ? html`from a key that delegates it.` : delegatorTpl(delegator)} ${pageKeyControl()}
+			This page's key doesn't hold ${actionRef(action)}, ${REQUEST_FROM_SAID} ${delegator === undefined ? html`from a key that delegates it.` : delegatorTpl(delegator)} ${pageKeyControl()}
 		</p>`;
 	if (delegation === undefined) return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]}>This page's key holds ${actionRef(action)}.</p>`;
 	return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]}>This page's key holds ${actionRef(action)}, delegated by ${recordRef(delegation, "its delegation")}. ${authorityLinkTpl("delegation", delegation)}</p>`;

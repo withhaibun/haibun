@@ -52,7 +52,7 @@ export function axisLegendTpl(legend: TAxisLegend): TemplateResult {
 	if ("cells" in legend) return spatialLegendTpl(legend);
 	if ("repeatsUntil" in legend) {
 		const { day, records } = legend.repeatsUntil;
-		return sentence(html`The repeats of ${linked("repeating", `${records.length} records`, records)} are drawn until ${day}. Narrow the records to draw more of them`);
+		return sentence(html`The repeats of ${linked("repeating", `${records.length} records`, records)} are drawn until ${day}, and further where the page shows fewer records`);
 	}
 	const { from, to, records, effort, undated } = legend;
 	const estimating = effort.ms === 0 ? nothing : html`, estimating ${linked("effort", effortText(effort.ms), effort.records)}`;

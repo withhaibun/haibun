@@ -143,6 +143,61 @@ export function buttonWordFindings(sources: TSources, { views }: TViewComponents
 	return written.filter(({ word }) => (counted.get(word.toLowerCase())?.length ?? 0) > 1).map(({ file, word, line }) => ({ file, finding: retypesAWord(word), line }));
 }
 
+/** The finding of a text of a view that explains, by its first words. */
+export const explainsByHand = (text: string): string => `explains in several sentences what a phrase of the guide explains: "${text}"`;
+/** What stands for an expression of a template in its text. */
+const EXPRESSED = "\uFFFC";
+const SENTENCE_END = /(?<=[\p{L}\d)”"\uFFFC][.?!])\s+(?=[“"]?[\p{Lu}\uFFFC])/u;
+/** A sentence of a text states more than an expression's value does. */
+const STATES_WORDS = /\p{L}{2,}\s+\S*\p{L}{2,}/u;
+/** The words of a tag's attribute that a person reads. */
+const READ_ATTRIBUTE = /\b(?:title|placeholder|aria-label)="([^"]*)"/g;
+/** The name of a constant or a function that states a refusal, whose text gives its cause and then its resolution. */
+const STATES_A_REFUSAL = /refus|mismatch|unset|missing|error/i;
+
+/** Whether `node` is the text of an error or a refusal, which states a cause and then its resolution. */
+function isOfARefusal(node: ts.Node, source: ts.SourceFile): boolean {
+	for (let at = node; !ts.isSourceFile(at); at = at.parent) {
+		if (ts.isThrowStatement(at) || (ts.isNewExpression(at) && /Error$/.test(at.expression.getText(source)))) return true;
+		if ((ts.isVariableDeclaration(at) || ts.isPropertyAssignment(at) || ts.isFunctionDeclaration(at)) && at.name !== undefined && STATES_A_REFUSAL.test(at.name.getText(source)))
+			return true;
+	}
+	return false;
+}
+
+/** The texts a person reads of a string or a template: each run of words between a template's tags, and each attribute that is read. A style holds none. */
+function textsOf(node: ts.Node): string[] {
+	if (ts.isStringLiteral(node)) return [node.text];
+	const tag = ts.isTaggedTemplateExpression(node.parent) ? node.parent.tag.getText() : undefined;
+	if (tag !== undefined && tag !== "html") return [];
+	const text = ts.isNoSubstitutionTemplateLiteral(node)
+		? node.text
+		: ts.isTemplateExpression(node)
+			? [node.head.text, ...node.templateSpans.map(({ literal }) => literal.text)].join(EXPRESSED)
+			: "";
+	if (tag === undefined) return [text];
+	return [...[...text.matchAll(READ_ATTRIBUTE)].map(([, read]) => read ?? ""), ...text.replace(/<!--[\s\S]*?-->/g, "").split(/<[^>]*>/)];
+}
+
+/** A file whose texts a view draws: a component, or the domain of texts it reads. A derivation and a pipeline state refusals, which give a cause and a resolution. */
+const DRAWN = /(?:^|\/)(?:components|domains)\//;
+
+/** Each text that a view draws and that explains in several sentences. What is so here and now takes one sentence, and how something works is a phrase of the guide, which the view links: so it is said one way, and a
+ *  person finds it beside what it belongs to. */
+export function explanationFindings(sources: TSources, { views }: TViewComponents): TFound[] {
+	const drawn = viewsIn(sources, views).filter(([file]) => DRAWN.test(file));
+	return drawn.flatMap(([file, source]) =>
+		nodesOf(source).flatMap((node) =>
+			(ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) && !isOfARefusal(node, source)
+				? textsOf(node)
+						.map((text) => text.replace(/\s+/g, " ").trim())
+						.filter((text) => text.split(SENTENCE_END).filter((sentence) => STATES_WORDS.test(sentence)).length > 1)
+						.map((text) => ({ file, finding: explainsByHand(text.replaceAll(EXPRESSED, "…").slice(0, 80)), line: lineOf(node) }))
+				: [],
+		),
+	);
+}
+
 export const MOUNTS_BY_HAND = "mounts a view and waits for its update by hand, which mounted does";
 export const SETS_UP_BY_HAND = "installs the page's conduit, event stream or authority by hand, which setupShuTest does";
 /** An element added to the document in one statement, whose update the next awaits. */

@@ -386,7 +386,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 				<h1>${phraseTpl("visitor")}</h1>
 				<p>${saidTpl(PHRASE.visitor.means)} Here, that is nothing. ${MORE_ACCESS_SAID}:</p>
 				${accessWaysTpl(false, opening.controller)}
-				<p>The key is for this browser at ${pageOrigin()}. Another browser or another address of this instance has a different one.</p>
+				<p>${phraseTpl("browserKey", "The key")} is for this browser at ${pageOrigin()} alone.</p>
 			</div>`;
 		if (opening.status === PAGE_OPENING.failed)
 			return html`<div>

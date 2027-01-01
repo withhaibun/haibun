@@ -7,17 +7,21 @@
  *
  * A field that states its `term`, the IRI of the declaration its control reads, names the control by a link to it.
  *
+ * A field that states its `phrase`, a phrase of the guide, is named by it, linked to the paragraph that explains it.
+ *
  * It doesn't own the control: the control is the host's, slotted in, keeping its own id, value and events.
  */
 import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import { ARIA_PART } from "../../domains/aria.js";
 import { setAccessible } from "./accessible-attributes.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { PHRASE, type TPhraseKey } from "../../domains/guide.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
+import { phraseTpl } from "./phrase.js";
 import { externalLinkTpl } from "./ref-navigation.js";
 
 export class ShuField extends ShuElement<z.ZodObject> {
@@ -26,10 +30,12 @@ export class ShuField extends ShuElement<z.ZodObject> {
 		return null;
 	}
 
-	static properties = { label: { attribute: true }, term: { attribute: true }, trailing: { attribute: true, type: Boolean } };
+	static properties = { label: { attribute: true }, phrase: { attribute: true }, term: { attribute: true }, trailing: { attribute: true, type: Boolean } };
 
 	/** What the control is called. */
 	declare label: string;
+	/** The phrase of the guide that names the control and describes it. */
+	declare phrase: TPhraseKey | undefined;
 	/** The IRI of the term the control reads, which the name links to and which describes the control. */
 	declare term: string | undefined;
 	/** Put the name after the control: the reading a checkbox takes. */
@@ -61,11 +67,13 @@ export class ShuField extends ShuElement<z.ZodObject> {
 		// The name is a real label for its control: pressing it acts on the control, and assistive tech announces the two
 		// together. A <label for> cannot reach across the shadow boundary to a slotted control, so the association is made
 		// the way that does work: the control carries the name as its accessible name, and the name forwards a press.
-		// The name of a control that reads a declared term is a link to the term, which its press opens.
+		// The name of a control that reads a declared term, or that a phrase of the guide explains, is a link to what states it, which its press opens.
 		const name =
-			this.term === undefined
-				? html`<span class="name" @click=${this.pressControl}>${this.label}</span>`
-				: html`<span class="name">${externalLinkTpl(termPage(this.term), this.label, { title: this.term })}</span>`;
+			this.phrase !== undefined
+				? html`<span class="name">${phraseTpl(this.phrase)}</span>`
+				: this.term === undefined
+					? html`<span class="name" @click=${this.pressControl}>${this.label}</span>`
+					: html`<span class="name">${externalLinkTpl(termPage(this.term), this.label, { title: this.term })}</span>`;
 		return html`${this.trailing ? html`<slot @slotchange=${this.nameControl}></slot>${name}` : html`${name}<slot @slotchange=${this.nameControl}></slot>`}`;
 	}
 
@@ -78,8 +86,10 @@ export class ShuField extends ShuElement<z.ZodObject> {
 	/** Give the control the field's name as its accessible name, unless it already carries one of its own. */
 	private nameControl = (): void => {
 		const control = this.control();
-		if (control && this.label && !control.hasAttribute("aria-label") && !control.hasAttribute("aria-labelledby")) setAccessible(control, { [ARIA_PART.label]: this.label });
-		if (control && this.term !== undefined) setAccessible(control, { [ARIA_PART.description]: this.term });
+		if (control === undefined) return;
+		const { said, means } = this.phrase === undefined ? { said: this.label, means: this.term } : PHRASE[this.phrase];
+		if (said && !control.hasAttribute("aria-label") && !control.hasAttribute("aria-labelledby")) setAccessible(control, { [ARIA_PART.label]: said });
+		if (means !== undefined) setAccessible(control, { [ARIA_PART.description]: means });
 	};
 
 	/** Pressing the name presses the control, as pressing a label does. */

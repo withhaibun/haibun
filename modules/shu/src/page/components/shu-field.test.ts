@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { ShuField } from "./shu-field.js";
+import { PHRASE } from "../../domains/guide.js";
 import { mounted } from "../../test/setup.js";
 import { PROV } from "@haibun/core/lib/domains/vocabularies.js";
 
@@ -38,6 +39,15 @@ describe("shu-field names its control", () => {
 		const link = el.shadowRoot?.querySelector<HTMLAnchorElement>(".name a");
 		expect([link?.href, link?.textContent]).toEqual([PROV.generatedAtTime, "sort"]);
 		expect([select.getAttribute("aria-label"), select.getAttribute("aria-description")]).toEqual(["sort", PROV.generatedAtTime]);
+	});
+
+	it("names a control that a phrase of the guide explains by the phrase, which describes the control", async () => {
+		const input = document.createElement("input");
+		const el = new ShuField();
+		el.append(input);
+		await mounted(el, { phrase: "toolRounds" });
+		expect(el.shadowRoot?.querySelector(".name")?.textContent).toBe(PHRASE.toolRounds.said);
+		expect([input.getAttribute("aria-label"), input.getAttribute("aria-description")]).toEqual([PHRASE.toolRounds.said, PHRASE.toolRounds.means]);
 	});
 
 	it("presses the control when the name is pressed, as a label does", async () => {

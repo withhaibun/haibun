@@ -6,6 +6,8 @@ import {
 	BOUNDS_ITS_HOST,
 	buttonLookFindings,
 	buttonWordFindings,
+	explainsByHand,
+	explanationFindings,
 	COMPONENT_CALLS,
 	DRAWS_ITS_TOOLTIP,
 	DRAWS_TEXT_IN_A_STYLE,
@@ -85,6 +87,25 @@ describe("the controls a view draws", () => {
 			`views/form.ts: ${retypesAWord("Cancel")}`,
 			`views/draft.ts: ${retypesAWord("cancel")}`,
 			`views/draft.ts: ${retypesAWord("save")}`,
+		]);
+	});
+});
+
+describe("what a view explains", () => {
+	it("finds a text of several sentences that a view draws, in its template, a title or a constant, and not one sentence, a refusal or a derivation", () => {
+		const sources = sourcesOf({
+			"views/components/form.ts":
+				'const shown = html`<p>It holds ${count}. A later one <b>replaces</b> it.</p><p>A copy is kept. It can be deleted.</p><input title="The most it takes. Empty, it takes all.">`;',
+			"views/domains/texts.ts":
+				'export const KEPT_SAID = "The site doesn\'t respond. This device keeps it."; export const keptRefusal = "The site doesn\'t respond. Send it again.";',
+			"views/components/plain.ts": 'const shown = html`<p>It holds ${count}.</p><p>A copy is kept, e.g. here.</p>`; if (!shown) throw new Error("It has no copy. Open it again.");',
+			"views/derivations/cause.ts": 'export const why = "The address names no type. Open one that it does.";',
+		});
+		expect(stated(explanationFindings(sources, VIEWS))).toEqual([
+			`views/components/form.ts: ${explainsByHand("The most it takes. Empty, it takes all.")}`,
+			`views/components/form.ts: ${explainsByHand("It holds …. A later one")}`,
+			`views/components/form.ts: ${explainsByHand("A copy is kept. It can be deleted.")}`,
+			`views/domains/texts.ts: ${explainsByHand("The site doesn't respond. This device keeps it.")}`,
 		]);
 	});
 });

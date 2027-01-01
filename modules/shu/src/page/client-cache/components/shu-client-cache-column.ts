@@ -47,6 +47,7 @@ import { renderedAt } from "../derivations/rendered-rows.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import { AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
 import { LoadController } from "../../controllers/load-controller.js";
+import { phraseTpl } from "../../components/phrase.js";
 import { readOutcome } from "../../controllers/read-controller.js";
 import { loadRefusalTpl } from "../../components/load-renders.js";
 
@@ -468,7 +469,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			${this.#section(
 				CLIENT_CACHE_SECTION.held,
 				"Actualities held",
-				html`<p class="note">Found in the ${FEATURES_READ} newest feature records of each database, and listed with their features. A database without a feature record is listed by the actuality it is named by.</p>
+				html`<p class="note">Found in the ${FEATURES_READ} newest feature records of each database, and listed with their features. ${phraseTpl("deviceCopy")}</p>
 			<div>
 				reading
 				<span data-concern=${SHU_CONCERNS["client-cache-reading"]}>${named(reading) === "" ? "not reading an actuality yet" : named(reading)}</span>
@@ -511,7 +512,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			${this.#section(
 				CLIENT_CACHE_SECTION.indexedDb,
 				"IndexedDB",
-				html`<p class="note">This build reads the cache format ${CACHE_SHAPE}. A cache written in another format is cleared when its database opens.</p>
+				html`<p class="note">This build reads the cache format ${CACHE_SHAPE}.</p>
 			${
 				this.#databases.length === 0
 					? emptyOrLoading(this.#deviceRead, "this origin's IndexedDB databases", { message: "This origin has no IndexedDB database.", next: actualityStepsNext() })
@@ -540,7 +541,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			${this.#section(
 				CLIENT_CACHE_SECTION.graph,
 				"Graph",
-				html`<p class="note">Each database stores its graph up to a bound, and deletes its oldest quads once the bound is passed.</p>
+				html`<p class="note">Each database stores its graph up to a bound.</p>
 			${
 				this.#graphs.length === 0
 					? emptyOrLoading(this.#deviceRead, "the graph stored on this device", { message: "No graph is stored on this device.", next: actualityStepsNext() })

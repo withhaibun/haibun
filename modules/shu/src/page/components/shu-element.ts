@@ -542,7 +542,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 			super.update(changed);
 		} catch (error) {
 			if (this.localName !== SHU_TAG.REFUSAL) {
-				const refusal = { error: undrawnSaid(this.localName, errorDetail(error)), remedy: RELOAD.client };
+				const refusal = { error: undrawnRefusal(this.localName, errorDetail(error)), remedy: RELOAD.client };
 				render(ShuElement.refusalTpl?.(refusal) ?? refusal.error, this.renderRoot, this.renderOptions);
 			}
 			throw error;
@@ -855,7 +855,7 @@ export const sealedOverrideRefusal = (tag: string, method: string, hook: string)
 export const stateWriteLead = (tag: string, write: string): string => `<${tag}> rejected the state update ${write}: `;
 
 /** What a view that failed as it drew states: the view, why, and what a reader and a developer each do. */
-export const undrawnSaid = (tag: string, cause: string): string =>
+export const undrawnRefusal = (tag: string, cause: string): string =>
 	`This part of the page (${tag}) stopped as it was drawn: ${cause}${/[.!?]$/.test(cause) ? "" : "."} Reload the page. If it stops again, open the browser's console, which shows where in the page's code it stopped, and report both.`;
 
 /** The refusal of a state write the schema rejects, naming the element, the write and the cause. */

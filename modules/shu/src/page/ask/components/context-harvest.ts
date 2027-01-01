@@ -51,7 +51,7 @@ export const invalidSummaryRefusal = (tag: string): string => `<${tag}> returned
 
 /** What a turn states in place of the summary of a view that shows what was read above the turn's level. */
 export const aboveLevelSaid = (tag: string, level: AccessQueryLevel, turn: AccessQueryLevel): string =>
-	`<${tag}> shows content read at ${level}, and this question is sent at ${turn}, so the content isn't included. The reader can include it by asking at ${level}, or by opening it again at ${turn}.`;
+	`<${tag}> shows content read at ${level}, and this question is sent at ${turn}, so the content isn't included: the reader can include it by asking at ${level}, or by opening it again at ${turn}.`;
 
 /** The message for an active pane that is none of the open panes, which names the signal's value and each open pane's key. */
 export const activePaneNotOpenRefusal = (activeKey: string | null, keys: readonly string[]): string =>

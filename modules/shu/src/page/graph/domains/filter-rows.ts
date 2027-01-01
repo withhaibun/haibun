@@ -25,30 +25,23 @@ export const FILTER_VIEW_ROW: { label: string; about: string } = {
 };
 
 /** The rows in the order a reader reads them, each with the name its name column states, the IRI of the standard term it is named by where
- *  one names it, and what it holds and what its chips' count counts, which its name shows on hover and focus. */
-export const FILTER_ROWS: readonly { row: TFilterRow; label: string; iri?: string; about: string }[] = [
+ *  one names it, what it holds, and what its chips count, which its name shows on hover and focus. */
+export const FILTER_ROWS: readonly { row: TFilterRow; label: string; iri?: string; about: string; counts?: string }[] = [
 	{ row: FILTER_ROW.tools, label: "search", about: "Find records by their words, show one type alone, or clear every field that narrows a type." },
-	{
-		...FILTER_TERM.types,
-		row: FILTER_ROW.types,
-		about: "The classes of the records in the graph. shown/total: how many records of each class the graph shows, out of those it loaded.",
-	},
+	{ ...FILTER_TERM.types, row: FILTER_ROW.types, about: "The classes of the records in the graph.", counts: "records of each class" },
 	{
 		...FILTER_TERM.groups,
 		row: FILTER_ROW.groups,
-		about:
-			"Groups of types that a view hides until a reader shows them. Each type's topology declares its group. shown/total: how many types of each group the graph shows, out of those it loaded.",
+		about: "Groups of types that a view hides until a reader shows them, as each type's topology declares.",
+		counts: "types of each group",
 	},
-	{
-		...FILTER_TERM.properties,
-		row: FILTER_ROW.properties,
-		about: "The predicates of the statements in the graph. shown/total: how many statements of each predicate the graph shows, out of those it loaded.",
-	},
+	{ ...FILTER_TERM.properties, row: FILTER_ROW.properties, about: "The predicates of the statements in the graph.", counts: "statements of each predicate" },
 	{ row: FILTER_ROW.settings, label: "sample", about: "How many records of each class the graph loads." },
 ];
 
-/** Returns what a row's name shows on hover: what the row holds, and the IRI of the standard term it is named by. */
-export const aboutRow = ({ about, iri }: { about: string; iri?: string }): string => (iri === undefined ? about : `${about} ${iri}`);
+/** Returns what a row's name shows on hover: what the row holds, what its chips count, and the IRI of the standard term it is named by. */
+export const aboutRow = ({ about, counts, iri }: { about: string; counts?: string; iri?: string }): string =>
+	[about, ...(counts === undefined ? [] : [`shown/total: how many ${counts} the graph shows, out of those it loaded.`]), ...(iri === undefined ? [] : [iri])].join(" ");
 
 /** What a type chip states as selected: the type of the record the page's shared selection is on, or the type the index states as its subject. */
 export const SELECTED_FOLLOWS = { selection: "selection", subject: "subject" } as const;

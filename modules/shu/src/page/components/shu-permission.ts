@@ -89,7 +89,7 @@ export class ShuPermission extends ShuElement<typeof StateSchema> {
 			"allowed" in shown
 				? html`<p>${actionRef(action)} allows these steps this page may call:</p>
 						${stepList(shown.allowed, pageConcern("action-column-step"))}`
-				: html`<p>${actionRef(action)} doesn't allow a step this page may call. Steps actuality declares that it allows: ${shown.requiring.length}</p>
+				: html`<p>${actionRef(action)} doesn't allow a step this page may call, and actuality declares that it allows this many others: ${shown.requiring.length}</p>
 						${stepList(shown.requiring, pageConcern("action-column-requirer"))}`
 		}${this.state.holder ? holderTpl(action, shown.held) : nothing}`;
 	}

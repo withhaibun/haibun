@@ -10,12 +10,13 @@ import * as z from "zod";
 import { EVERY_ACTION, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { PERMISSION_CHANGE } from "../../domains/schemas.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG, undelegableSaid } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { principalAddress } from "@haibun/core/lib/domains/resources.js";
 import { pageKey, pageMay } from "../controllers/authority-controller.js";
 import { stepCountAllowedBy } from "../controllers/registry-controller.js";
 import { openAuthority } from "../controllers/remedy-controller.js";
+import { MEANING_SAID, phraseTpl } from "./phrase.js";
 import { recordRef } from "./shu-ref.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { disclosure } from "./styles.js";
@@ -80,12 +81,12 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 
 	private changeTemplate(held: readonly TAction[], all: boolean): TemplateResult {
 		return html`${this.lead}
-			${this.lead === nothing || all || !this.ended ? nothing : html`<p>Or let later turns call it. Nothing runs now.</p>`}
+			${this.lead === nothing || all || !this.ended ? nothing : html`<p>Or let later turns call it, without running it now.</p>`}
 			${this.actions.map((action) => this.actionTemplate(action, held))}
 			${this.undelegableTemplate(held)}
 			${this.deniable && this.ended && !all ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-deny"]} @click=${() => this.raise({ change: PERMISSION_CHANGE.deny })}>Deny</button>` : nothing}
 			${this.actions.map((action) => this.allowsTemplate(action))}
-			<p>Signed by ${signerTpl()}. Lasts until withdrawn in the question settings.</p>`;
+			<p>Signed by ${signerTpl()}. ${phraseTpl("laterTurns", MEANING_SAID)}</p>`;
 	}
 
 	private actionTemplate(action: TAction, held: readonly TAction[]): TemplateResult | typeof nothing {
@@ -101,7 +102,7 @@ export class ShuPermissionChange extends ShuElement<z.ZodObject> {
 	private undelegableTemplate(held: readonly TAction[]): TemplateResult | typeof nothing {
 		const undelegable = this.ended ? this.actions.filter((action) => !held.includes(action) && !pageMay(action)) : [];
 		if (undelegable.length === 0) return nothing;
-		return html`<p>This key cannot delegate ${undelegable.join(", ")}. Ask an authority to delegate ${undelegable.length === 1 ? "it" : "them"} to this key.</p>`;
+		return html`<p>${undelegableSaid(undelegable)}</p>`;
 	}
 
 	/** What an action allows, behind a disclosure of its own that reads it when opened; opening one closes the others. */

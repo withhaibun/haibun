@@ -25,10 +25,10 @@ import { state } from "lit/decorators.js";
 import * as z from "zod";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
-import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { shuBaseStyles } from "./styles.js";
-import { barModeLabel } from "../derivations/step-input.js";
+import { askAboutTpl, keepsSelection } from "./passage-controls.js";
 import { annotatePassage } from "../controllers/entity-controller.js";
 import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import { ANNOTATE_TITLE, ANNOTATES_A_PASSAGE } from "../domains/entity.js";
@@ -201,16 +201,6 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 		this.note = "";
 	}
 
-	/** Sends the passage to the actions bar, which opens its ask pane with the passage quoted in the draft, which the column's subject
-	 *  is already the context of. */
-	#ask(): void {
-		const { passage } = this;
-		if (passage === null) return;
-		const quote = passage.text;
-		this.clear();
-		document.dispatchEvent(new CustomEvent(SHU_EVENT.QUOTE_ASK, { detail: { quote } }));
-	}
-
 	/** Writes the reader's note on the passage into the record the passage is of, then lets the record's notes show it. The passage and the
 	 *  note stay at the controls until the write succeeds, so a refusal shows beside the note the reader can correct rather than closing them
 	 *  over a passage that no longer shows them. */
@@ -240,12 +230,6 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 	private onNoteKeydown = (event: KeyboardEvent): void => {
 		if (isEntered(event)) void this.#annotate((event.target as HTMLInputElement).value);
 		else if (event.key === "Escape") this.clear();
-	};
-
-	/** A press on one of the controls must not take the reader's selection from the column, so it keeps it; the control acts on the click
-	 *  that follows, which a press of Enter or Space on it focused also sends. */
-	private keepSelection = (event: MouseEvent): void => {
-		event.preventDefault();
 	};
 
 	/** Shows the controls at the passage as a popover in the top layer. */
@@ -279,27 +263,17 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 						@input=${this.onNoteInput}
 						@keydown=${this.onNoteKeydown}
 					/>`
-					: html`<button
-						type="button" class="link"
-						data-concern=${SHU_CONCERNS["selection-ask"]}
-						data-record-label=${label ?? nothing}
-						data-record-id=${id ?? nothing}
-						data-quote=${passage.text}
-						@mousedown=${this.keepSelection}
-						@click=${() => this.#ask()}
-					>
-						${barModeLabel("ask")}
-					</button>
+					: html`${askAboutTpl(passage.text, passage.record ?? {}, () => this.clear())}
 					${
 						annotates === undefined
 							? nothing
 							: html`<button
-								type="button" class="link"
+								type="button"
 								data-concern=${SHU_CONCERNS["selection-annotate"]}
 								data-record-label=${label ?? nothing}
 								data-record-id=${id ?? nothing}
 								data-quote=${passage.text}
-								@mousedown=${this.keepSelection}
+								@mousedown=${keepsSelection}
 								${stepControl(annotates, { title: ANNOTATE_TITLE }, () => void (this.drafting = true))}
 						  >
 							${SHU_SYMBOLS.add.glyph} Annotate

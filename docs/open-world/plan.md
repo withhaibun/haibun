@@ -64,6 +64,8 @@ haibun is a readable, declarative language over hypermedia and RDF, open world, 
 - `not` (renamed `didn't`) of an `unknown` is `unknown`.
 
 ## Glossary
+A term that a person meets on the page means what [core's glossary](../../modules/core/src/lib/domains/glossary.ts) states, and each instance shows that glossary in its guide. This list states what the design decides of a term beyond that meaning.
+
 Approved by the operator; stage 7 applies the renames as part of its rewrite. Each term has one meaning in haibun, and the standard's term is used where one exists.
 - **waypoint**: a named outcome in readable domain prose, which a feature or a person states. Its proof proves it, evaluated as an N3 backward rule over claims from stage 7; its activity establishes it where the proof doesn't hold. A module publishes its waypoints in its `waypoints` library, and the step input offers them. The outcome, the activity, `ensure`'s check and establish, the library and the waypoint's record in actuality stay haibun's.
 - **goal**: what `ensure {goal}` holds: a waypoint's outcome, stated as a statement, or a domain goal, stated as a quoted domain key (automated planning's goal). A domain goal holds by a fact of its domain, a product of a step, and producer rules state the steps that return it.

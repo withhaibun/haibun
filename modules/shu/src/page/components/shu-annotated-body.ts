@@ -29,6 +29,7 @@ import { html, nothing, type TemplateResult, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { safeHTML, setSafeHtml, type TSafeHtml } from "../derivations/safe-html.js";
 import { createTextAnnotator, W3CTextFormat, type TextAnnotator, type THighlightStyle } from "./recogito.js";
+import { askAboutTpl, keepsSelection } from "./passage-controls.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { noteStaleBadge } from "../derivations/state-badge.js";
 import { alignTexts, renderedQuote, storedRange, type TTextAlignment } from "../derivations/text-alignment.js";
@@ -848,7 +849,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		</section>`;
 	}
 
-	/** The authoring affordances, floating over the content at the selection: an "Annotate" button and a button for each call the record
+	/** The authoring affordances, floating over the content at the selection: the ask about the passage, an "Annotate" button and a button for each call the record
 	 *  offers on a selected passage, once a selection is offered, then the input the chosen one fills. Positioned at the selection's own
 	 *  x/y (not in the rail), so they appear in the same place whether or not the document already has annotations. Present only when
 	 *  the body holds its individual (sourceLabel). */
@@ -868,8 +869,6 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 				}} />
 			</div>`;
 		}
-		// A press on a control keeps the reader's selection, and the control acts on the click that follows, which Enter or Space also sends.
-		const keepSelection = (e: Event) => e.preventDefault();
 		const compose = (draftCall: string | undefined) => () => {
 			this.draftText = "";
 			this.draftCall = draftCall;
@@ -877,13 +876,14 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		};
 		const annotates = this.#offered.named(ANNOTATES_A_PASSAGE);
 		return html`<div class="annotation-affordances" style="${pos}">
-			<button type="button" class="primary" @mousedown=${keepSelection} ${stepControl(annotates, { title: ANNOTATE_TITLE }, compose(undefined))}>${SHU_SYMBOLS.add.glyph} Annotate</button>
+			${askAboutTpl(this.draft.exact, { label: this.sourceLabel, ...(this.sourceId === undefined ? {} : { id: this.sourceId }) }, () => this.#closeDraft())}
+			<button type="button" @mousedown=${keepsSelection} ${stepControl(annotates, { title: ANNOTATE_TITLE }, compose(undefined))}>${SHU_SYMBOLS.add.glyph} Annotate</button>
 			${this.#passageCalls().map(
 				([rel, { summary, requires }]) => html`<button
-					type="button" class="primary" data-concern=${SHU_CONCERNS["annotation-passage-call"]}
+					type="button" data-concern=${SHU_CONCERNS["annotation-passage-call"]}
 					data-rel=${rel}
 					?disabled=${this.#call.calling}
-					@mousedown=${keepSelection}
+					@mousedown=${keepsSelection}
 					${stepControl(this.#offered.offer(requires), { title: summary }, compose(rel))}
 				>${SHU_SYMBOLS.add.glyph} ${summary}</button>`,
 			)}

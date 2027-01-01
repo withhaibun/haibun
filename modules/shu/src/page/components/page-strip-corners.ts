@@ -122,14 +122,9 @@ export const timeOffsetName = (offset: TTimeOffset): string => `${offset.label}:
 /** What the log corner states: the page's window of time where the route states one, whose end the time cursor shares, else the time offset. */
 function timeStated(offset: TTimeOffset): { label: string; name: string; title: string } {
 	const stated = pageWindowSaid();
-	if (stated === undefined)
-		return {
-			label: offset.label,
-			name: timeOffsetName(offset),
-			title: `Actuality's time: ${offset.described}. A press opens the log, whose rail moves the time, and the window of time the page shows.`,
-		};
+	if (stated === undefined) return { label: offset.label, name: timeOffsetName(offset), title: `Actuality's time: ${offset.described}.` };
 	const { label, said } = stated;
-	return { label, name: `${label}: the page shows ${said}`, title: `The page shows ${said}. A press opens the log and the window's controls.` };
+	return { label, name: `${label}: the page shows ${said}`, title: `The page shows ${said}.` };
 }
 
 /** What the corners read from the page strip: where a popover opens and the pane a key names. */

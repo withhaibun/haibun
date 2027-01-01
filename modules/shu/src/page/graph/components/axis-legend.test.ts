@@ -72,7 +72,7 @@ describe("the calendar's axis legend", () => {
 
 	it("states where a calendar stops drawing repeats, and links the records that repeat", () => {
 		expect(rendered({ repeatsUntil: { day: "2027-01-04", records: ["standup", "review"].map(action) } })).toEqual({
-			lines: ["The repeats of 2 records are drawn until 2027-01-04. Narrow the records to draw more of them."],
+			lines: ["The repeats of 2 records are drawn until 2027-01-04, and further where the page shows fewer records."],
 			links: [["repeating", "2 records", ["standup", "review"]]],
 		});
 	});

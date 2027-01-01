@@ -22,7 +22,17 @@ import {
 import "../../components/shu-combobox.js";
 import { ShuAsk } from "./shu-ask.js";
 import type { ShuPermissionChange } from "../../components/shu-permission-change.js";
-import { ALLOWED_SINCE_REFUSAL, ASK_AGAIN_LABEL, ASSUMING_PARAM, RPC_METHOD, runOrAllowLabel, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import {
+	ALLOWED_SINCE_REFUSAL,
+	ASK_AGAIN_LABEL,
+	ASSUMING_PARAM,
+	RPC_METHOD,
+	runOrAllowLabel,
+	runRefusedLabel,
+	undelegableSaid,
+	SHU_ATTR,
+	SHU_TAG,
+} from "../../../domains/elements.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
@@ -196,7 +206,7 @@ describe("a step request", () => {
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-allow"]))).toBeNull();
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-deny"]))).not.toBeNull();
 		expect(el.shadowRoot?.textContent).toContain("This requests every action.");
-		expect(el.shadowRoot?.textContent).toContain(`This key cannot delegate ${EVERY_ACTION}. Ask an authority to delegate it to this key.`);
+		expect(el.shadowRoot?.textContent).toContain(undelegableSaid([EVERY_ACTION]));
 	});
 
 	it("shows the scope of every action even when the page can delegate it", async () => {

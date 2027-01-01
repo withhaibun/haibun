@@ -347,6 +347,8 @@ export const DCTERMS_REFERENCES = "dcterms:references" as const;
 export const DCTERMS_REPLACES = "dcterms:replaces" as const;
 export const DCTERMS_IS_VERSION_OF = "dcterms:isVersionOf" as const;
 export const DCTERMS_REQUIRES = "dcterms:requires" as const;
+/** OWL-Time's interval, a span of time with a beginning and an end (https://www.w3.org/TR/owl-time/#time:Interval). */
+export const TIME_INTERVAL = "time:Interval" as const;
 /** OWL-Time's `intervalAfter`: the subject's interval begins after the object's ends (https://www.w3.org/TR/owl-time/#time:intervalAfter). */
 export const TIME_INTERVAL_AFTER = "time:intervalAfter" as const;
 export const EARL_ASSERTED_BY = "earl:assertedBy" as const;

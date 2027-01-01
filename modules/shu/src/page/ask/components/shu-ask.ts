@@ -14,7 +14,7 @@ import { namesItsConversations, targetTypes } from "../derivations/ask-steps.js"
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { ActionSchema, CAPABILITY_LABEL } from "@haibun/core/lib/domains/actions.js";
 import { CONVERSATION_LABEL } from "@haibun/core/lib/domains/record-labels.js";
-import { HOST_IS_SENT, TURN_READS } from "../../../domains/guide.js";
+import { HOST_IS_SENT, PHRASE, TURN_READS } from "../../../domains/guide.js";
 import { phraseTpl, saidTpl } from "../../components/phrase.js";
 import { assumingLink, otherOutcome } from "../../derivations/assume-otherwise.js";
 import { writeAssumedOtherwise } from "../../controllers/assume-otherwise-controller.js";
@@ -178,9 +178,9 @@ function modelTypes(): string[] {
 const ChatSchema = z.object({
 	/** The model the reader chose; unset until the reader or the catalog names one. */
 	model: z.string().optional().describe("Model"),
-	toolLimit: z.number().int().min(TOOL_LIMIT_MIN).max(ASK_TOOL_LIMIT_MOST).describe("Tool calls"),
+	toolLimit: z.number().int().min(TOOL_LIMIT_MIN).max(ASK_TOOL_LIMIT_MOST).describe(PHRASE.toolRounds.said),
 	/** Unset where the model's window alone limits a question. */
-	contextLimit: z.number().int().min(CONTEXT_LIMIT_MIN).optional().describe("Context limit (tokens)"),
+	contextLimit: z.number().int().min(CONTEXT_LIMIT_MIN).optional().describe(PHRASE.contextLimit.said),
 	showControls: z.boolean(),
 	showAgent: z.boolean(),
 });
@@ -192,8 +192,6 @@ const SHOW_EARLIER_CONVERSATIONS = "Choose an earlier conversation";
 /** The labels of the chat's controls, each its field's description: a question's session, the model, and the tool calls. */
 const SESSION_LABEL = fieldLabel(TurnEnvelopeSchema.shape.session);
 const MODEL_LABEL = fieldLabel(ChatSchema.shape.model);
-const TOOL_CALLS_LABEL = fieldLabel(ChatSchema.shape.toolLimit);
-const CONTEXT_LIMIT_LABEL = fieldLabel(ChatSchema.shape.contextLimit);
 /** What the agent states of its context before it responded in the conversation. */
 export const NO_REQUEST_YET = "It hasn't responded in this conversation yet, so its use isn't known.";
 /** Size a text input to the lines it holds. */
@@ -563,7 +561,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					? nothing
 					: html`<button
 						type="button" data-concern=${SHU_CONCERNS["chat-assume-otherwise"]}
-						${stepControl(assumes, { title: `Records the hypothesis that the assertion's outcome is ${other}. The steps of this branch then run under that hypothesis.` }, () => void this.onAssumeOtherwise())}
+						${stepControl(assumes, { title: `Records the hypothesis that the assertion's outcome is ${other}, under which the steps of this branch then run` }, () => void this.onAssumeOtherwise())}
 						?disabled=${writing} ${controlState(ARIA_PARTS.busy, writing)}
 					>Assume otherwise</button>`
 			}
@@ -651,7 +649,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				const ran = key === undefined ? undefined : this.#ran.get(key);
 				const runs = ended && key !== undefined && mayRun(ran) ? this.#offered.named(step) : undefined;
 				const run = html`<p>${Object.keys(args).length === 0 ? "No inputs." : html`Inputs: <code>${JSON.stringify(args)}</code>`}</p>
-					${runs === undefined || key === undefined ? nothing : html`<p>Run it yourself now. Its result goes with your next question.</p><button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run ${step} once</button>`}
+					${runs === undefined || key === undefined ? nothing : html`<p>Run it yourself now, and its result goes with your next question.</p><button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run ${step} once</button>`}
 					${this.ranTemplate(ran)}`;
 				return html`<li>
 					<p>${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.${allowed.includes(action) ? html` ${ALLOWED_SINCE_REFUSAL} ${this.askAgainTemplate(asked)}` : nothing}</p>
@@ -678,10 +676,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  set of its branch; or its refusal. */
 	private ranTemplate(ran: TRan | undefined): TemplateResult | typeof nothing {
 		if (ran === undefined || "running" in ran) return nothing;
-		if ("record" in ran) return html`<span data-concern=${SHU_CONCERNS["turn-ran"]}>Ran as ${recordRef(ran.record)}. The next question includes this record.</span>`;
+		if ("record" in ran) return html`<span data-concern=${SHU_CONCERNS["turn-ran"]}>Ran as ${recordRef(ran.record)}, which the next question includes.</span>`;
 		if ("assuming" in ran)
-			return html`<span data-concern=${SHU_CONCERNS["turn-proved-assuming"]}>Proved under the assumption ${recordRef(ran.assuming)}. No step was recorded.</span>`;
-		return html`<p>You ran it. It was refused:</p>${refusalTpl(ran.refusal, { target: SHU_CONCERNS["turn-run-refusal"] })}`;
+			return html`<span data-concern=${SHU_CONCERNS["turn-proved-assuming"]}>Proved under the assumption ${recordRef(ran.assuming)}, with no step recorded.</span>`;
+		return html`<p>You ran it, and it was refused:</p>${refusalTpl(ran.refusal, { target: SHU_CONCERNS["turn-run-refusal"] })}`;
 	}
 
 	/**
@@ -834,11 +832,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			}
 			${this.providersWithoutTemplate()}
 			${this.shownAgentTemplate(conversation)}
-			<shu-field label=${CONTEXT_LIMIT_LABEL} title="The most tokens of the model's window that a question, with its conversation, its records and what the page shows, and its response use together. Empty, a question may fill the model's window.">
-				<input class="context-limit" type="number" ${labelledAs(CONTEXT_LIMIT_LABEL)} min=${CONTEXT_LIMIT_MIN} step="1" placeholder="the model's window" .value=${this.state.contextLimit === undefined ? "" : String(this.state.contextLimit)} data-concern=${SHU_CONCERNS["context-limit"]} @change=${this.onContextLimitChange}>
+			<shu-field phrase="contextLimit">
+				<input class="context-limit" type="number" min=${CONTEXT_LIMIT_MIN} step="1" placeholder="the model's window" .value=${this.state.contextLimit === undefined ? "" : String(this.state.contextLimit)} data-concern=${SHU_CONCERNS["context-limit"]} @change=${this.onContextLimitChange}>
 			</shu-field>
-			<shu-field label=${TOOL_CALLS_LABEL} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails. With 0, the model is offered no tools.">
-				<input class="tool-limit" type="number" ${labelledAs(TOOL_CALLS_LABEL)} min=${TOOL_LIMIT_MIN} max=${ASK_TOOL_LIMIT_MOST} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
+			<shu-field phrase="toolRounds">
+				<input class="tool-limit" type="number" min=${TOOL_LIMIT_MIN} max=${ASK_TOOL_LIMIT_MOST} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
 			</shu-field>
 		`;
 	}

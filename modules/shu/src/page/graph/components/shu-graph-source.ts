@@ -282,7 +282,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			pending: () =>
 				emptyState({
 					message: NO_AXIOMS_SHOWN,
-					next: html`${stepRef(StepMethodSchema.parse(RPC_METHOD.SHOW_AXIOMS))} shows a graph view's axioms here, as the view's ${SHU_SYMBOLS.axioms.glyph} control does. A step's why shows its proof here.`,
+					next: html`${stepRef(StepMethodSchema.parse(RPC_METHOD.SHOW_AXIOMS))} shows a graph view's axioms here, as the view's ${SHU_SYMBOLS.axioms.glyph} control does, and a step's why shows its proof here.`,
 				}),
 		});
 	}

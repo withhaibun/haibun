@@ -24,8 +24,8 @@ export type TDraftStatus = (typeof DRAFT_STATUS)[keyof typeof DRAFT_STATUS];
 export const DRAFT_SAID: Readonly<Record<TDraftStatus, string>> = {
 	[DRAFT_STATUS.opening]: "Reading the draft…",
 	[DRAFT_STATUS.following]: "Everyone who edits this text sees each change.",
-	[DRAFT_STATUS.unreachable]: "The site doesn't respond. This device keeps what you type, and sends it once the site responds.",
-	[DRAFT_STATUS.refused]: "The site refused your last change. This device keeps what you typed, and you can copy it from the editor.",
+	[DRAFT_STATUS.unreachable]: "The site doesn't respond, so this device keeps what you type until it does.",
+	[DRAFT_STATUS.refused]: "The site refused your last change, so this device alone keeps what you typed.",
 	[DRAFT_STATUS.stopped]: "Another person writes at this page now, so the words typed here are neither shown nor sent.",
 };
 /** What the editor states where the record holds the draft's text. */

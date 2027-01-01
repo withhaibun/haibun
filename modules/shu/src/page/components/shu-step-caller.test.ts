@@ -27,7 +27,7 @@ import { persistedTypeDefinition, stepsShown, refusalsIn, stepNames, nextTask, p
 import { requiredActionOf, undeclaredStepRefusal } from "../controllers/registry-controller.js";
 import "./shu-step-caller.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
-import type { ShuCombobox } from "./shu-combobox.js";
+import { moreRecordsSaid, type ShuCombobox } from "./shu-combobox.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -898,7 +898,7 @@ describe("shu-step-caller", () => {
 
 		it("states how many records there are, offers the record a reader types the title of, and calls with it", async () => {
 			const { caller, combo } = await picking();
-			expect(stated(combo)).toBe("100 of 150 records are offered. Type the title or the id of another to choose it.");
+			expect(stated(combo)).toBe(moreRecordsSaid(100, 150));
 			expect(titles(combo)).not.toContain(CHOSEN.title);
 			combo.enter(CHOSEN.title);
 			await vi.waitFor(() => expect(titles(combo)).toEqual([CHOSEN.title]));

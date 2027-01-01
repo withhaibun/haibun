@@ -9,11 +9,12 @@ import { isOffline } from "../controllers/hydration-controller.js";
 import type { PaneAccess, TPaneAction } from "../controllers/pane-access-controller.js";
 import { heldTpl } from "./held.js";
 import { refusalTpl } from "./load-renders.js";
+import { phraseTpl } from "./phrase.js";
 import { actionRef, stepRef } from "./shu-ref.js";
 import { pageKeyControl } from "./shu-refusal.js";
 
 /** What a pane states where none of its steps requires an action. */
-export const NO_STEP_SAID = "This pane offers no step. An action that a call here is refused for shows here.";
+export const NO_STEP_SAID = "This pane offers no step.";
 /** What a pane of a page that carries a record of actuality states of its actions. */
 export const CARRIED_SAID = "This page carries a record of actuality and calls no step, so it needs none of these.";
 
@@ -41,7 +42,7 @@ const actionTpl = (required: TPaneAction): TemplateResult => {
 export function paneAccessTpl(access: PaneAccess): TemplateResult {
 	const actions = access.actions();
 	const carried = actions.length > 0 && isOffline();
-	return html`<dt>Access</dt><dd tabindex="-1" data-concern=${SHU_CONCERNS["pane-access"]}>
+	return html`<dt>${phraseTpl("paneAccess", "Access")}</dt><dd tabindex="-1" data-concern=${SHU_CONCERNS["pane-access"]}>
 		${carried ? html`<p>${CARRIED_SAID}</p>` : nothing}
 		${actions.length === 0 ? NO_STEP_SAID : html`<ul>${repeat(actions, ({ action }) => action, actionTpl)}</ul>`}
 		${access.lacks() > 0 ? pageKeyControl() : nothing}

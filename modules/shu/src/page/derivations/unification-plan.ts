@@ -30,7 +30,7 @@ export const NO_PATH_SAID = "Nothing is known to reach it.";
 /** How many paths reach an entry, in words. */
 export const waysToReach = (count: number): string => (count === 1 ? "1 way to reach it" : `${count} ways to reach it`);
 /** What a reader does with the paths of a proved entry, and of one that isn't. */
-export const RUN_AGAIN_SAID = "It is proved. A path runs again what proves it.";
+export const RUN_AGAIN_SAID = "It is proved, and a path runs again what proves it.";
 export const PICK_ONE_SAID = "Start one: its first step opens in the actions bar, which asks for any input.";
 /** The path at `index` as its card names it where the page can't start it. */
 export const pathSaid = (index: number): string => `Path ${index + 1}`;

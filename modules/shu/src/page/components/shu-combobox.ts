@@ -37,6 +37,9 @@ const NEW_ENTRY = "new";
 /** The attributes a holder sets on the control: its placeholder, its accessible name, its value and the page target of its input. */
 const COMBOBOX_ATTR = { placeholder: "placeholder", label: "label", value: "value", concern: "concern", concernKey: "concern-key" } as const;
 
+/** What the list states where more records match than it offers. */
+export const moreRecordsSaid = (offered: number, matched: number): string => `${offered} of ${matched} records are offered, and typing the title or the id of another chooses it.`;
+
 export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
 	summarizeForContext(): TLinkedData | null {
@@ -315,10 +318,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 				${pointedAt(o.value, (pointed) => pointed && (this.pointed = o.value))}><span class="mark" ${decorative()}>${chosen ? SYMBOLS.chosen.glyph : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
 			return [header, option];
 		});
-		const more =
-			this.state.matched > this.state.options.length
-				? `${this.state.options.length} of ${this.state.matched} records are offered. Type the title or the id of another to choose it.`
-				: "";
+		const more = this.state.matched > this.state.options.length ? moreRecordsSaid(this.state.options.length, this.state.matched) : "";
 		return html`<div class="list" popover="manual">
 			<div class="choices"><ul id=${LIST_ID} ${roleOf("listbox")} tabindex="-1" @mousedown=${this.#onPress} @click=${this.#onPress}>${offered.length === 0 ? html`<li class="unmatched">The text doesn't match an option</li>` : items}</ul>
 			<span class="more" ${roleOf("status")} data-concern=${SHU_CONCERNS["combobox-more"]}>${more}</span></div>

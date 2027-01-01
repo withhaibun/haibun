@@ -8,7 +8,15 @@ import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { Access, type Visibility } from "@haibun/core/lib/domains/access-levels.js";
 import { TERM } from "@haibun/core/lib/domains/glossary.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { AS_COLLECTION, PROV_PERSON, PROV_SOFTWARE_AGENT, SEC_CAPABILITY, SEC_CAPABILITY_INVOCATION } from "@haibun/core/lib/domains/vocabularies.js";
+import {
+	AS_COLLECTION,
+	PROV_PERSON,
+	PROV_SOFTWARE_AGENT,
+	SEC_CAPABILITY,
+	SEC_CAPABILITY_INVOCATION,
+	SEC_VERIFICATION_METHOD,
+	TIME_INTERVAL,
+} from "@haibun/core/lib/domains/vocabularies.js";
 
 /** A phrase of the page: its words, what they mean to the person who reads them, and the compact IRI of the standard term it stands for. */
 export type TPhrase = { readonly said: string; readonly means: string; readonly term?: string };
@@ -29,6 +37,11 @@ export const PHRASE = {
 	askForAccess: {
 		said: "Ask for access",
 		means: "The person who runs this instance can give this browser access. Send them its key, which isn't a secret. Once they have given it access, reload the page.",
+	},
+	addPasskey: {
+		said: "Add your passkey",
+		means: "A browser that was given access can add your passkey. After that, the browser's own access ends, and you sign in with the passkey, here or in any browser that has it.",
+		term: SEC_VERIFICATION_METHOD,
 	},
 	approveCall: {
 		said: "Approve one action",
@@ -53,6 +66,49 @@ export const PHRASE = {
 			"The questions, the responses and the records that a conversation's turns made, confidential ones too. A turn reads those of its own conversation and no confidential record of another.",
 		term: AS_COLLECTION,
 	},
+	laterTurns: {
+		said: "Allow for later turns",
+		means:
+			"Each later question that this browser sends, to any model, gives its turn this permission too, until you withdraw it in the question settings. A permission that was signed before you withdrew it still works until it ends.",
+		term: SEC_CAPABILITY,
+	},
+	contextLimit: {
+		said: "Context limit (tokens)",
+		means:
+			"The most tokens of the model's window that a question, with its conversation, its records and what the page shows, and its response use together. Empty, a question may fill the model's window.",
+	},
+	toolRounds: {
+		said: "Tool calls",
+		means:
+			"The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails. With 0, the model is offered no tools.",
+	},
+	paneAccess: {
+		said: "What this pane needs",
+		means: "The permissions that the steps of this pane require, those you lack first. A permission that a call here was refused for is listed too. Open one to see who has it.",
+	},
+	timeWindow: {
+		said: "Window of time",
+		means: "The span of time whose records the page shows. Every list, search, count and graph of the page keeps to it, so you can look back at what was recorded then.",
+		term: TIME_INTERVAL,
+	},
+	validTime: {
+		said: "valid time",
+		means: "When what a record records happened, as its type declares, such as when an email was sent. A record that states no such time is placed by when it was generated.",
+	},
+	deviceCopy: {
+		said: "Kept on this device",
+		means: "This browser keeps a copy of what it reads of an actuality, so it can show one that has ended. Deleting the copy deletes nothing from the instance.",
+	},
+	sharedText: {
+		said: "Editing a text together",
+		means: "Everyone who edits a text sees each change as it is typed. The record keeps its text until someone saves, and a save keeps the text it replaces as a revision.",
+	},
+	unsentWords: {
+		said: "Words the instance doesn't hold yet",
+		means:
+			"While the instance doesn't respond, this device keeps what you type, and sends it once the instance responds. If the instance refuses a change, your words stay here, and you can copy them. Words that another person typed in this browser are shown and sent once that person signs in here again and opens the text.",
+	},
+	fork: { said: "Fork", means: "A record that was sent stays as it was sent. Your edit of it is sent as a new record, which replies where that one did." },
 	identities: { said: "Your identities and groups", means: "The names and keys this instance records you under, and the groups you belong to." },
 	records: { said: "Records you can read", means: "Facts and other records at the access level you chose." },
 	openWork: { said: "Open work", means: "What you have open in this page, and tasks and decisions that aren't finished." },
@@ -102,6 +158,7 @@ export const GUIDE: readonly TGuideSection[] = [
 		phrases: [
 			{ key: "signIn", more: "It works from any browser that has the passkey, and lasts for one session." },
 			{ key: "askForAccess", more: "They can add the key to the instance's list of owners, for example, and start the instance again." },
+			{ key: "addPasskey" },
 			{ key: "approveCall", more: "You don't need to prepare anything." },
 		],
 	},
@@ -112,6 +169,7 @@ export const GUIDE: readonly TGuideSection[] = [
 			{ key: "ready" },
 			{ key: "reachable" },
 			{ key: "lacking" },
+			{ key: "paneAccess" },
 			{ key: "permissionGraph", more: "It opens from each place that uses a permission, and shows the delegations of that place alone." },
 		],
 	},
@@ -121,6 +179,9 @@ export const GUIDE: readonly TGuideSection[] = [
 		phrases: [
 			{ key: "turnPermission" },
 			{ key: "turnConversation", more: "A host that isn't sent confidential records is still sent this conversation, since your question is in it." },
+			{ key: "laterTurns", more: "The permission is signed again after the page reloads, when what it allows changes, and once half of the last one's time has passed." },
+			{ key: "contextLimit" },
+			{ key: "toolRounds" },
 		],
 	},
 	{
@@ -128,6 +189,18 @@ export const GUIDE: readonly TGuideSection[] = [
 		says: "What the instance keeps for you are records. You can open each one in a pane, follow its links, and write an annotation or a note on it, this guide included.",
 		phrases: [{ key: "identities" }, { key: "records" }, { key: "openWork" }, { key: "needsChecking" }],
 	},
+	{
+		heading: "What the page shows, and when",
+		phrases: [
+			{ key: "timeWindow" },
+			{ key: "validTime" },
+			{
+				key: "deviceCopy",
+				more: "The copy of a graph has a bound, and its oldest statements are deleted once it is passed. A copy that an earlier build wrote in another format is deleted when this one opens it.",
+			},
+		],
+	},
+	{ heading: "Writing with others", phrases: [{ key: "sharedText" }, { key: "unsentWords" }, { key: "fork" }] },
 	{
 		heading: "Glossary",
 		says: "The words this system uses in a sense of its own. Each names the term of a published standard that it stands for.",

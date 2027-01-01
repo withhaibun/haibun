@@ -706,7 +706,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		);
 		const listed = listedTypes(catalog().concerns.persisted, shown);
 		return emptyState({
-			message: "The address doesn't name a type or a search. Open a type to list its records.",
+			message: "The address doesn't name a type or a search, so these are the types whose records you can list.",
 			concern: pageConcern("index-types"),
 			next: html`<ul class="type-list">${listed.map((type) => html`<li>${typeRef(type, pageConcern("address-type", type))}</li>`)}</ul>
 				${

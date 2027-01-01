@@ -14,6 +14,7 @@ import { TextEditorSchema } from "../../../domains/schemas.js";
 import { liveStatus } from "../../components/accessible-attributes.js";
 import { refusalTpl } from "../../components/load-renders.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
+import { MEANING_SAID, phraseTpl } from "../../components/phrase.js";
 import { recordRef, typeRef } from "../../components/shu-ref.js";
 import { shuBaseStyles } from "../../components/styles.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -24,24 +25,26 @@ import { DraftController } from "../controllers/draft-controller.js";
 import type { TForksText } from "../pipelines/draft-records.js";
 import { statedLines, type TStatedLine } from "../derivations/text-completions.js";
 import { draftText } from "../derivations/draft-state.js";
-import { DRAFT_SAID, DRAFT_STATUS, NOTHING_UNSAVED, REPLACED_TEXT_LABEL, type TDraftedText, type TDraftView } from "../domains/draft-session.js";
+import { DRAFT_SAID, DRAFT_STATUS, NOTHING_UNSAVED, REPLACED_TEXT_LABEL, type TDraftedText, type TDraftStatus, type TDraftView } from "../domains/draft-session.js";
 import { DraftTextView, type TQuotedRange } from "./draft-text-view.js";
 
 /** What a press of the control that keeps the draft's text does, and the note that states it. */
 const SAVE_TITLE = "Write this text to the record, with the changes of everyone who edited it";
-const FORK_TITLE = "Send this text as a new record that replies where this one did. This record stays as it was sent";
-const SAVE_NOTE = html`A save keeps the text it replaces as a ${typeRef(REPLACED_TEXT_LABEL)}.`;
-const FORK_NOTE = "This record was sent, so it stays as it is. A fork sends your text as a new record.";
+const FORK_TITLE = "Send this text as a new record that replies where this one did";
+const saveNote = (): TemplateResult => html`A save keeps the text it replaces as a ${typeRef(REPLACED_TEXT_LABEL)}. ${phraseTpl("sharedText")}`;
+const forkNote = (): TemplateResult => html`This record was sent, so your text goes out as a ${phraseTpl("fork", "fork")} of it.`;
+
+/** The states in which this device holds words that the site doesn't, which the guide explains. */
+const KEPT_HERE: ReadonlySet<TDraftStatus> = new Set([DRAFT_STATUS.unreachable, DRAFT_STATUS.refused]);
 
 /** What the editor states where some changes of the draft aren't shown. */
 export const INCOMPLETE = "A change of this draft was made on one that the page can't read, so some words aren't shown.";
-export const OTHERS_WAIT =
-	"This device keeps words that another person typed in this text and the site doesn't hold. The page shows and sends them once that person pairs this browser again and opens the text.";
+export const OTHERS_WAIT = "This device keeps words that another person typed in this text, which the site doesn't hold.";
 const unreadableSaid = (ids: readonly string[]): string =>
 	`The page left out ${ids.length} of the draft's updates, since they aren't changes of this text that one writer made: ${ids.join(", ")}.`;
 
 /** What a mark on a quoted passage states. */
-const quotedSaid = ({ type, id }: TAnnotationView): string => `Quoted by ${type} ${id}. A change of this passage leaves the quote stale once the text is saved.`;
+const quotedSaid = ({ type, id }: TAnnotationView): string => `Quoted by ${type} ${id}, whose quote is stale once a change of this passage is saved`;
 
 /** Returns where `text`, a draft of the Body `body`, holds the passages that `annotations` quote of it. */
 const quotedRanges = (annotations: readonly TAnnotationView[], body: string, text: string): TQuotedRange[] =>
@@ -157,6 +160,7 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 		return html`<div class="draft-bar">
 				<button type="button" title=${forks ? FORK_TITLE : SAVE_TITLE} data-concern=${SHU_CONCERNS["draft-save"]} ?disabled=${!unsaved || this.state.saving} @click=${() => void this.#save()}>${forks ? FORK_LABEL : SAVE_LABEL}</button>
 				<span data-concern=${SHU_CONCERNS["draft-status"]} ${liveStatus("draft")}>${said}</span>
+				${KEPT_HERE.has(view.status) ? phraseTpl("unsentWords", MEANING_SAID) : nothing}
 				${writersTpl(view)}
 			</div>
 			${
@@ -169,9 +173,9 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 			}
 			${held ? html`<div class="draft-text" data-concern=${SHU_CONCERNS["draft-text"]}></div>` : nothing}
 			<div class="draft-notes">
-				<p>${forks ? FORK_NOTE : SAVE_NOTE}</p>
+				<p>${forks ? forkNote() : saveNote()}</p>
 				${view.incomplete ? html`<p>${INCOMPLETE}</p>` : nothing}
-				${view.othersWait ? html`<p>${OTHERS_WAIT}</p>` : nothing}
+				${view.othersWait ? html`<p>${OTHERS_WAIT} ${phraseTpl("unsentWords", MEANING_SAID)}</p>` : nothing}
 				${view.unreadable.length > 0 ? html`<p>${unreadableSaid(view.unreadable)}</p>` : nothing}
 			</div>`;
 	}

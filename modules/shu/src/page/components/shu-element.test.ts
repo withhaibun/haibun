@@ -34,7 +34,7 @@ import {
 	ShuElement,
 	sealedOverrideRefusal,
 	stateWriteLead,
-	undrawnSaid,
+	undrawnRefusal,
 	type TLinkedData,
 } from "./shu-element.js";
 import "./load-renders.js";
@@ -818,7 +818,7 @@ describe("a view that fails as it draws", () => {
 		el.broken = true;
 		el.requestUpdate();
 		await expect(el.updateComplete).rejects.toThrow("the lamp is out");
-		expect(refusalsIn(el)).toEqual([{ error: undrawnSaid("shu-undrawn-probe", "the lamp is out"), remedy: RELOAD.client }]);
+		expect(refusalsIn(el)).toEqual([{ error: undrawnRefusal("shu-undrawn-probe", "the lamp is out"), remedy: RELOAD.client }]);
 		expect(el.shadowRoot?.textContent).not.toContain("drawn");
 	});
 });

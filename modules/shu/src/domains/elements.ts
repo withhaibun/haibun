@@ -134,12 +134,17 @@ export const runOrAllowLabel = (step: string, action: string, allowed = false): 
 /** The name of the control that keeps the text a person edits, by what a press does to its record: `Save` writes the text to the record, and `Fork` makes a new record of it where the
  *  record was sent. */
 export const SAVE_LABEL = "Save";
-export const FORK_LABEL = "Fork";
+export const FORK_LABEL = PHRASE.fork.said;
 /** The name of the control that sends a question again, and what a press does. */
 export const ASK_AGAIN_LABEL = "Ask again";
-export const ASK_AGAIN_TITLE = "Send this question again. The new turn replies where the question did";
+export const ASK_AGAIN_TITLE = "Send this question again, in a new turn that replies where the question did";
+/** What precedes the key that can delegate an action which the page's key doesn't hold. */
+export const REQUEST_FROM_SAID = "which you can request";
+/** What the change states of the requested actions that this page's key may not delegate. */
+export const undelegableSaid = (actions: readonly string[]): string =>
+	`This key can't delegate ${actions.join(", ")} until an authority delegates ${actions.length === 1 ? "it" : "them"} to this key.`;
 /** What a refused call's line states once its action is allowed: the allowance is for later turns, and the refused call itself wasn't run. */
-export const ALLOWED_SINCE_REFUSAL = "Allowed for later turns. Nothing ran: send your question again.";
+export const ALLOWED_SINCE_REFUSAL = "Allowed for later turns, and nothing ran: send your question again.";
 /** The summary of a requested step's disclosure, which names the step whose actions its controls allow or deny. */
 export const allowOrDenyLabel = (step: string): string => `Allow or deny ${step}`;
 

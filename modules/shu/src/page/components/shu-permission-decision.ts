@@ -16,14 +16,13 @@ import { instantSaid } from "../controllers/clock-controller.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { actionRef, recordRef, stepRef } from "./shu-ref.js";
 import { joined } from "./joined.js";
+import { MEANING_SAID, phraseTpl } from "./phrase.js";
 import { disclosure } from "./styles.js";
 
 type TStatedDelegation = TDecisionEvidence["delegations"][number];
 
 const instant = (at: string): TemplateResult => html`<time datetime=${at}>${instantSaid(at)}</time>`;
 const VERB = { [PERMISSION_CHANGE.allow]: "Allowed", [PERMISSION_CHANGE.withdraw]: "Withdrew", [PERMISSION_CHANGE.deny]: "Denied" } as const;
-/** Why one decision can be carried by several delegations, as `heldTurnServes` decides. */
-const SIGNED_AGAIN = "A new delegation is signed after the page reloads, when what it allows changes, and once half of the last one's time has passed.";
 
 export class ShuPermissionDecision extends ShuElement<z.ZodObject> {
 	summarizeForContext(): TLinkedData | null {
@@ -60,15 +59,12 @@ export class ShuPermissionDecision extends ShuElement<z.ZodObject> {
 	/** What the decision changes, and the signed delegations that carry it. */
 	private statedTemplate({ change, delegations }: TDecisionEvidence): TemplateResult {
 		if (change === PERMISSION_CHANGE.deny) return html`<p>Nothing was signed.</p>`;
-		const scope =
-			change === PERMISSION_CHANGE.allow
-				? html`<p>Applies to every question this browser sends, to any model, until you withdraw it under Authority in the question settings.</p>`
-				: html`<p>Later questions are no longer delegated it. A delegation signed before still carries it until it expires.</p>`;
+		const scope = html`<p>${change === PERMISSION_CHANGE.allow ? "Later questions carry it until you withdraw it." : "Later questions don't carry it."} ${phraseTpl("laterTurns", MEANING_SAID)}</p>`;
 		const [only, ...more] = delegations;
 		if (only === undefined)
 			return html`${scope}<p>${change === PERMISSION_CHANGE.allow ? "No question has been sent since, so nothing is signed with it yet." : "No unexpired delegation carries it."}</p>`;
 		if (more.length === 0) return html`${scope}<p>Carried by ${this.delegationTemplate(only, "a signed delegation")}.</p>`;
-		return html`${scope}<p>${SIGNED_AGAIN}</p>
+		return html`${scope}
 			<ul>
 				${delegations.map((delegation) => html`<li>${this.delegationTemplate(delegation, `delegation signed ${instantSaid(delegation.signedAtTime)}`)}</li>`)}
 			</ul>`;
