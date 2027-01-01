@@ -24,7 +24,7 @@ import AuthorityStepper from "./authority-stepper.js";
 import ResourcesStepper from "./resources-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
-import { admitOpening, callerAt, runInCall } from "../lib/domains/capability-context.js";
+import { admitOpening, attributedCall, callerAt, inCall, runAnothersText, runInCall } from "../lib/domains/capability-context.js";
 import { PROVE_KEY, requestRemedy } from "../lib/transport/domains/rpc-wire.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "../lib/domains/caveats.js";
 import { actionOK } from "../lib/domains/util.js";
@@ -180,6 +180,23 @@ holding capability cap over "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" w
 			refused: { cause: REFUSAL_CAUSE.mismatch, field: "audience", expected: own, stated: other },
 			remedy: RELOAD.authority,
 		});
+	});
+
+	it("holds no more than the call does where a model or a saved line wrote the statement, and what the capability allows where the caller wrote it", async () => {
+		const world = getDefaultWorld({ HAIBUN_LOG_LEVEL: "none" });
+		const [stepper, logic] = [new AuthorityStepper(), new LogicStepper()];
+		for (const loaded of [stepper, logic]) await loaded.setWorld(world, [stepper, logic]);
+		heldAuthority(world.runtime, "a test's capability").registerVerifier(stubVerifier({ verify: () => Promise.resolve({ ok: true, allowedAction: [EVERY_ACTION] }) }));
+		const held = [readAction(Access.unrestricted)];
+		const holds = async () => {
+			const context = await stepper.steps.holdingCapability.context({ cap: CAP_JSON, target: "urn:res:1", what: undefined } as never, undefined as never);
+			if (typeof context !== "function") throw new Error(JSON.stringify(context));
+			return await context(() => Promise.resolve(inCall()?.held));
+		};
+		const caller = callerAt({ held, principal: SUBKEY_DID });
+		expect(await runInCall(caller, holds), "the caller's own statement").toEqual([EVERY_ACTION]);
+		expect(await runInCall(attributedCall(caller, "a-model"), holds), "a model's").toEqual(held);
+		expect(await runInCall(caller, () => runAnothersText(held, holds)), "a saved line's").toEqual(held);
 	});
 
 	it("fails the step and doesn't write a record when the registered verifier rejects the signed capability", async () => {

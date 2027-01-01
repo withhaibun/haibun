@@ -26,8 +26,10 @@ import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, unheldSignerRefusal, type IAuthority } from "../lib/domains/authority-types.js";
 import { actingParty, runSigningAs } from "../lib/domains/acting-party.js";
 import { DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF, getPersistedDomains } from "../lib/domains/domains.js";
-import { actingFor, confinedCall, inCall, runAuthorizedWith, runConfirming, runInCall, runStatementReadingAt } from "../lib/domains/capability-context.js";
+import { actingFor, confinedCall, inCall, isAnothersText, runAuthorizedWith, runConfirming, runInCall, runStatementReadingAt } from "../lib/domains/capability-context.js";
 import {
+	actionsOf,
+	actionsWithin,
 	AUTHORITY_CAPABILITIES,
 	EXCEEDS,
 	narrowedAudience,
@@ -282,7 +284,9 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		// A capability over one audience confines the statements' reads to that audience, and its caveats bound what they open. The
 		// enclosing call's audience and caveats also apply, so a capability over another audience reaches past the call's.
 		const call = inCall();
-		const confined = confinedCall(call, { held: allowed, ...verified });
+		// C-DECISION: a model's text and a saved line can quote a document that the caller's key controls, so a capability either presents allows no more than the call holds. The caller presents its own in its own text.
+		const held = isAnothersText(call) ? actionsWithin(allowed, actionsOf(call?.held)) : allowed;
+		const confined = confinedCall(call, { ...verified, held });
 		if (isRefusal(confined))
 			return {
 				refused: {
