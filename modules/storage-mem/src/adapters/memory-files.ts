@@ -1,5 +1,6 @@
 /** The files of a storage in a volume in memory, which starts with the files a directory listing names. */
 import { createFsFromVolume, Volume, type IFs, type DirectoryJSON } from "memfs";
+import { freemem } from "os";
 import { dirname } from "path";
 import { CREATE_ONLY } from "@haibun/domain-storage/adapters/write-flags.js";
 import type { IFile, TStorageFiles } from "@haibun/domain-storage/ports.js";
@@ -42,6 +43,8 @@ export function memoryFiles(base: DirectoryJSON): TStorageFiles & { volume: IFs 
 		// A volume in this process's memory has no other user.
 		requirePrivate: () => undefined,
 		rm: (file) => volume.unlinkSync(file),
+		// The volume is in memory, so what may still be written is the memory the host has free.
+		freeBytes: () => freemem(),
 		rmEmptyDirectory(dir) {
 			if (volume.readdirSync(dir).length > 0) return false;
 			volume.rmdirSync(dir);

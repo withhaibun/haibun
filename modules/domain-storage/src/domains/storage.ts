@@ -13,7 +13,7 @@ import type { IFile, TByteRange, TStorageFiles } from "../ports.js";
 import { AStepper, StepperKinds, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionOKWithProducts, actionUnresponsive, actionRefuted } from "@haibun/core/lib/domains/util.js";
 import { READ_FILES_ACTION, STORAGE_FILES, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
-import { DOMAIN_FILE_PATH, DOMAIN_FILE_TREE } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_FILE_PATH, DOMAIN_FILE_TREE, DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -58,10 +58,23 @@ type TLocationOptions = { tag: TTag; options: TBaseOptions; moduleOptions: TModu
  *  states the file's path. */
 export type TArtifactRemoval = { removed: string } | { gone: string } | { refused: string };
 
+/** The bytes of a gigabyte, as a disk's maker counts them. */
+const BYTES_OF_GIGABYTE = 1e9;
+/** The refusal of a disk with less room than is required. */
+export const lowDiskRefusal = (free: number, required: number): string =>
+	`the disk that holds what this instance keeps has ${free.toFixed(1)} GB free, and ${required} GB is required. Remove files from it, or move the folder that STATE_DIRECTORY names to a larger disk.`;
+
 export abstract class AStorage extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
-			phrases: { fileIsHeld: "file is held", createDirectory: "create directory at", listFiles: "list files from", isTheSame: "has the contents of", readFile: "read file" },
+			phrases: {
+				fileIsHeld: "file is held",
+				hasRoom: "disk has room",
+				createDirectory: "create directory at",
+				listFiles: "list files from",
+				isTheSame: "has the contents of",
+				readFile: "read file",
+			},
 			domains: [
 				declareDomain({ selectors: [DOMAIN_FILE_CONTENTS], schema: FileContentsSchema, description: "The contents of a file read from storage" }),
 				declareDomain({ selectors: [DOMAIN_FILE_LIST], schema: FileListSchema, list: listOf(FileListSchema, "files"), description: "The names of the files in a directory" }),
@@ -199,6 +212,19 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			alsoRequires: [READ_FILES_ACTION],
 			contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
 			action: ({ where }) => (this.exists(where) ? OK : actionUnresponsive(noFileRefusal(where))),
+		},
+		hasRoom: {
+			gwta: `disk has {gigabytes: ${DOMAIN_NUMBER}} GB free`,
+			description:
+				"Checks that the disk that holds what this instance keeps, which is its root folder of state, or the directory it runs in where none is set, has at least this many gigabytes free. When it has less, the message gives what is free.",
+			readsAt: Access.confidential,
+			refutedByRead: true,
+			contract: {},
+			action: ({ gigabytes }) => {
+				const kept = this.getWorld().options.STATE_DIRECTORY;
+				const free = this.files.freeBytes(kept !== undefined && this.exists(kept) ? kept : ".") / BYTES_OF_GIGABYTE;
+				return free >= gigabytes ? OK : actionRefuted(lowDiskRefusal(free, gigabytes));
+			},
 		},
 		listFiles: {
 			descriptionMedia: MEDIA_TYPE.markdown,

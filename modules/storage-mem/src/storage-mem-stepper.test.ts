@@ -47,4 +47,12 @@ describe("AStorage steppers", () => {
 		const res = await storageMem.steps.readFile.action({ where: "/test.txt" });
 		expect(res).toEqual({ ok: true, products: { contents: "hello world" } });
 	});
+
+	it("checks the room of the disk that holds what the instance keeps, and gives what is free where there is less than is required", async () => {
+		const storageMem = new StorageMem();
+		await storageMem.setWorld(getDefaultWorld(), []);
+		expect((await storageMem.steps.hasRoom.action({ gigabytes: 0 })).ok).toBe(true);
+		const short = await storageMem.steps.hasRoom.action({ gigabytes: 1e9 });
+		expect(short.ok ? undefined : short.errorMessage).toContain("and 1000000000 GB is required");
+	});
 });

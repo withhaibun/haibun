@@ -22,6 +22,10 @@ export const fileSystemFiles: TStorageFiles = {
 	exists: (path) => fs.existsSync(path),
 	isFile: (path) => fs.statSync(path).isFile(),
 	realpath: (path) => fs.realpathSync(path),
+	freeBytes(path) {
+		const { bavail, bsize } = fs.statfsSync(path);
+		return bavail * bsize;
+	},
 	writeFileBuffer: (file, contents) => fs.writeFileSync(file, new Uint8Array(contents)),
 	lstatToIFile(file) {
 		const l = fs.lstatSync(file);
