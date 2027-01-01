@@ -10,6 +10,7 @@ import * as z from "zod";
 import { RefusalError, type TCausedRefusal } from "../../domains/refusal-terms.js";
 import { AccessLevelSchema, type AccessLevel } from "../../domains/access-levels.js";
 import { isRecord } from "../../domains/json-text.js";
+import { IndividualAddressSchema } from "../../domains/references.js";
 
 /** The JSON-LD keywords a node states: the type of its record, and the id of a record a reference names. */
 export const NODE_KEY = { type: "@type", id: "@id" } as const;
@@ -87,6 +88,23 @@ export function referencedName(value: unknown): TRecordName | undefined {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
 	const keys = Object.keys(value);
 	return keys.length === 1 && keys[0] === NODE_KEY.id ? recordOfCurie((value as TReference)[NODE_KEY.id]) : undefined;
+}
+
+/** The record a value under an edge names, where its caller's words state which: an address as a step returns it, a typed CURIE, or the id of a record of the edge's one range. */
+function meantBy(ranges: readonly string[], value: unknown): TRecordName | undefined {
+	const address = IndividualAddressSchema.strict().safeParse(value);
+	if (address.success) return { label: address.data.persistedAs, id: address.data.id };
+	const [range, ...others] = ranges;
+	if (typeof value !== "string" || value.trim() === "") return undefined;
+	return recordOfCurie(value) ?? (range === undefined || others.length > 0 ? undefined : { label: range, id: value });
+}
+/** The text of each reference that states what `value` names under an edge that reaches `ranges`, which a caller sends in its place, or of the form of one where `value` doesn't name a record the edge reaches. */
+export function referenceSaid(ranges: readonly string[], value: unknown): string {
+	const meant = [value].flat().map((one) => meantBy(ranges, one));
+	const reached = meant.flatMap((name) => (name !== undefined && (ranges.length === 0 || ranges.includes(name.label)) ? [name] : []));
+	const said = (name: TRecordName) => JSON.stringify(referenceTo(name.label, name.id));
+	if (reached.length > 0 && reached.length === meant.length) return reached.map(said).join(", ");
+	return (ranges.length === 0 ? ["Type"] : ranges).map((label) => said({ label, id: "the record's id" })).join(" or ");
 }
 
 /** Returns the id of the record `value` references, or `value` where it isn't a reference, as a store compares an edge by the id it reaches. */

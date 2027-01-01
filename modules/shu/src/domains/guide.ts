@@ -66,6 +66,12 @@ export const PHRASE = {
 			"The questions, the responses and the records that a conversation's turns made, confidential ones too. A turn reads those of its own conversation and no confidential record of another.",
 		term: AS_COLLECTION,
 	},
+	agentInstructions: {
+		said: "its own instructions",
+		means:
+			"The record that this instance keeps of the model, with the instructions that someone wrote for it, where someone did. It is confidential, and the model works on a host that isn't sent confidential records. Your permission names this one record, so that host is sent it.",
+		term: PROV_DELEGATION,
+	},
 	allowingAgent: {
 		said: "Allow a step",
 		means:
@@ -198,6 +204,7 @@ export const GUIDE: readonly TGuideSection[] = [
 		phrases: [
 			{ key: "agentPermission" },
 			{ key: "turnConversation", more: "A host that isn't sent confidential records is still sent this conversation, since your question is in it." },
+			{ key: "agentInstructions" },
 			{ key: "allowingAgent", more: "A permission that you don't set a time for ends at the latest when what this browser was given ends." },
 			{ key: "contextLimit" },
 			{ key: "toolRounds" },

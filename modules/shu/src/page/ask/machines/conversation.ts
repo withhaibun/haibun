@@ -9,13 +9,14 @@ import {
 	CONVERSATION_OPENING,
 	TURN_IN_FLIGHT,
 	inFlight,
+	stepKey,
 	type TAskedTurn,
 	type TConversationEvent,
 	type TConversationState,
 	type TRequestEvent,
 	type TTurn,
 } from "../domains/conversation.js";
-import type { TRefusedCall, TStepAllowed, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
+import type { TRefusedCall, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
 import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -38,10 +39,10 @@ export function asksIn(conversation: TConversationState): boolean {
 	return conversation.status === "open" && conversation.asked !== null && conversation.asked.session === conversation.session;
 }
 
-/** Whether two refused calls are one call: the same step with the same arguments. */
-const sameAgent = (a: TStepAllowed, b: TStepAllowed): boolean => a.agent?.id === b.agent?.id;
-const sameCall = (a: TRefusedCall, b: TRefusedCall): boolean => sameAgent(a.requires, b.requires) && a.step === b.step && JSON.stringify(a.args) === JSON.stringify(b.args);
-const sameRequest = (a: TStepRequest, b: TStepRequest): boolean => sameAgent(a, b) && a.step === b.step && a.reason === b.reason;
+/** Whether two refused calls are one call that lacks one step: the same step with the same arguments. A call of a waypoint can lack several of the steps it runs, one after the other. */
+const sameCall = (a: TRefusedCall, b: TRefusedCall): boolean =>
+	stepKey(a.requires) === stepKey(b.requires) && a.step === b.step && JSON.stringify(a.args) === JSON.stringify(b.args);
+const sameRequest = (a: TStepRequest, b: TStepRequest): boolean => stepKey(a) === stepKey(b) && a.reason === b.reason;
 
 /** `calls` with each of `reported`: a call reported again, as when it ends, takes the place of its earlier report, by its record. */
 function withCalls(calls: readonly TCalled[], reported: readonly TCalled[]): TCalled[] {
@@ -93,8 +94,9 @@ function movedAsked(asked: TAskedTurn, event: TRequestEvent): TAskedTurn {
 			if (!running) return asked;
 			return asked.askId === null ? { ...asked, askId: event.record.id, session: asked.session ?? asked.started ?? event.record.id } : { ...asked, sayId: event.record.id };
 		case "refused":
-			// A reader runs a refused call with its own arguments, so the turn lists each refused call once, by its step and its arguments.
-			return running && !asked.refused.some((refused) => sameCall(refused, event.call)) ? { ...asked, refused: [...asked.refused, event.call] } : asked;
+			// A reader runs a refused call with its own arguments, so the turn lists each refused call once for each step it lacks, as it was last refused: a call that a permission covers can lack
+			// another action as it runs, such as the write of a record that more readers hold.
+			return running ? { ...asked, refused: [...asked.refused.filter((refused) => !sameCall(refused, event.call)), event.call] } : asked;
 		case "requested":
 			return running && !asked.requested.some((request) => sameRequest(request, event.request)) ? { ...asked, requested: [...asked.requested, event.request] } : asked;
 		case "stop":
@@ -130,11 +132,11 @@ export function transition(conversation: TConversationState, event: TConversatio
 			const assuming = new Map<string, TIndividualAddress | null>();
 			const turns = event.turns.map((turn) => {
 				// The response records the context lines its turn sent, so a turn whose response isn't written yet keeps the lines the page held.
-				const { context: sent, refused, requested, denied } = held.get(turn.askId) ?? NOTHING_STATED;
+				const { context: sent, refused, requested, decided } = held.get(turn.askId) ?? NOTHING_STATED;
 				const context = turn.context.length === 0 ? sent : turn.context;
 				const reads = assumingOf(turn.bundle, assuming.get(turn.inReplyTo ?? "") ?? null);
 				assuming.set(turn.askId, reads);
-				return { ...turn, progress: "", context, refused, requested, denied, assuming: reads };
+				return { ...turn, progress: "", context, refused, requested, decided, assuming: reads };
 			});
 			const read = { ...conversation, status: "open" as const, turns };
 			// The store's copy of the page's turn is newer once the turn has ended. Until then the page's copy is newer.
@@ -144,8 +146,8 @@ export function transition(conversation: TConversationState, event: TConversatio
 			return conversation.status === "opening" && conversation.session === event.session ? { ...CLOSED_CONVERSATION, asked } : conversation;
 		case "close":
 			return conversation.status === "closed" ? conversation : { ...CLOSED_CONVERSATION, asked };
-		case "deny":
-			return asked === null ? conversation : withAsked({ ...conversation, asked: { ...asked, denied: [...asked.denied, ...event.steps] } });
+		case "decide":
+			return asked === null ? conversation : withAsked({ ...conversation, asked: { ...asked, decided: [...asked.decided, ...event.decided] } });
 		case "ask": {
 			if (askRefusal(conversation)) return conversation;
 			const { prompt, patterns, inReplyTo } = event;

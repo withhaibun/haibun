@@ -320,11 +320,21 @@ export function createStepUI(wp: WebPlaywright) {
 		return [setValue({ what: `"${prompt}"`, field: T["chat-input"] }), click({ target: T["chat-submit"] }), ...askReplied];
 	}
 
-	/** Allows the agent the steps that the ended turn requested or was refused, in the conversation. The press sends the turn's question again, and the lines wait for its reply. */
+	/** Asks `question`, whose turn needs its reader's permission for a step, and waits until the page asks for it. The turn waits for the decision, so it has no reply yet. */
+	const askNeedsPermission = (question: string): TKirejiStep[] => [
+		setValue({ what: `"${question}"`, field: T["chat-input"] }),
+		click({ target: T["chat-submit"] }),
+		waitFor({ target: T["turn-allow"] }),
+	];
+
+	/** Allows the agent the steps the page asks for, in the conversation. The turn goes on with them, and the lines wait for its reply. */
 	const stepAllowed: TKirejiStep[] = [click({ target: T["turn-allow"] }), ...askReplied];
 
-	/** Asks `question`, whose call needs an action no grant allows the agent, and allows the call's step, which sends the question again. */
-	const askAllowed = (question: string): TKirejiStep[] => [...askExchange(question), ...stepAllowed];
+	/** Allows what the page asks for, after which the turn needs another permission, which the page asks for in turn. */
+	const stepAllowedNeedsAnother: TKirejiStep[] = [click({ target: T["turn-allow"] }), waitFor({ target: T["turn-allow"] })];
+
+	/** Asks `question`, whose call needs an action no grant allows the agent, and allows the call's step, with which the turn goes on. */
+	const askAllowed = (question: string): TKirejiStep[] => [...askNeedsPermission(question), ...stepAllowed];
 
 	/** Wait until the transcript shows exactly `count` turns, the branch the conversation is on: the question that is
 	 *  the nth shown is also the last one shown. */
@@ -507,6 +517,8 @@ export function createStepUI(wp: WebPlaywright) {
 		askExchange,
 		askReplied,
 		stepAllowed,
+		stepAllowedNeedsAnother,
+		askNeedsPermission,
 		askAllowed,
 		askShowsTurns,
 		askStates,

@@ -19,6 +19,7 @@ import {
 	NODE_KEY,
 	isReference,
 	recordOfCurie,
+	referenceSaid,
 	referenceTo,
 	statedVersion,
 	WRITE_VERB,
@@ -37,7 +38,7 @@ import { derivedIdMismatchRefusal, givenId, identifiedBy, identityMissingWriteRe
 import { isRecord } from "../../domains/json-text.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
-import { typeCollectionRemedy } from "../../domains/references.js";
+import { IndividualAddressSchema, typeCollectionRemedy } from "../../domains/references.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { textDigestOf } from "../../domains/body-digest.js";
 import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
@@ -187,9 +188,9 @@ export const EDGE_RANGE_ISSUE = "edge-range";
 /** The refusal of a record embedded under an edge that doesn't reach its type. */
 export const embeddedTypeRefusal = (label: string, rel: string, ranges: readonly string[], toLabel: string): string =>
 	`${label}'s edge ${rel} must point to ${ranges.join(" or ")}, but the record embedded under it is a ${toLabel}. Embed a record of a type the edge reaches.`;
-/** The refusal of a reference whose @id isn't a typed CURIE of a type the edge reaches. */
-export const referenceNotTypedRefusal = (label: string, rel: string, ranges: readonly string[], id: unknown): string =>
-	`${label}'s edge ${rel} must point to ${ranges.length === 0 ? "a record" : ranges.join(" or ")}, written as Type:id, but its reference is ${JSON.stringify(id)}. Build the reference with referenceTo.`;
+/** The refusal of a target that names its record in another form than a reference, or whose reference isn't a typed CURIE of a type the edge reaches. */
+export const referenceNotTypedRefusal = (label: string, rel: string, ranges: readonly string[], stated: unknown): string =>
+	`${label}'s edge ${rel} must point to ${ranges.length === 0 ? "a record" : ranges.join(" or ")}, and it states ${JSON.stringify(stated)}. State the target as ${referenceSaid(ranges, stated)}`;
 /** The refusal of an edge that places a record in a record that isn't a collection. */
 export const notACollectionRefusal = (label: string, rel: string, target: TRecordName): string =>
 	`${label}'s edge ${rel} must point to a collection, and ${target.label} "${target.id}" isn't one. Name the collection the record is in.`;
@@ -198,7 +199,7 @@ export const namedByFieldRefusal = (label: string, field: string, ranges: readon
 	`${label}'s field "${field}" must be the id, as non-empty text, of a record of its edge's single target type. The edge's target types are (${ranges.join(", ")}) and the field's value is ${JSON.stringify(literal)}.`;
 /** The refusal of a text under an edge that no field of the type's schema holds, which would be stored as a field and link nothing. */
 export const edgeNamedAsTextRefusal = (label: string, key: string, ranges: readonly string[], value: unknown): string =>
-	`${label}'s edge ${key} names its target as ${JSON.stringify(value)}, and the type's schema has no field ${key}. State the target as a reference to ${ranges.length === 0 ? "its record" : `a record of ${ranges.join(" or ")}`}.`;
+	`${label}'s edge ${key} names its target as ${JSON.stringify(value)}, and the type's schema has no field ${key}. State the target as ${referenceSaid(ranges, value)}`;
 /** The refusal of a record that is a reference under an edge the type doesn't declare. */
 export const undeclaredEdgeRefusal = (label: string, key: string): string =>
 	`the type ${label} declares no edge named ${key}, and this record has a reference under ${key}. Declare the edge in the type's topology, or use an edge the type declares.`;
@@ -393,6 +394,8 @@ function refuseKeys({ node, label, declaration }: TStatedNode, provenance: TStat
 		if (provenance?.leavesWriterOut(label, key) === true) continue;
 		const [targets, declared] = [[value].flat(), edgeOf(declaration, key, value)];
 		if (declared?.composed === true && value !== null) throw composedEdgeRefusal(label, key);
+		const address = declared === undefined ? undefined : targets.find((target) => IndividualAddressSchema.strict().safeParse(target).success);
+		if (declared !== undefined && address !== undefined) throw refusalError(fieldRefusal(key, EDGE_RANGE_ISSUE), referenceNotTypedRefusal(label, key, declared.ranges, address));
 		if (declared !== undefined && (targets.some(isRecord) || (targets.length === 0 && declaration?.lists.has(key) !== true))) continue;
 		if (targets.some(isReference)) throw new Error(undeclaredEdgeRefusal(label, key));
 		if (declaration?.fields?.has(key) !== false) continue;

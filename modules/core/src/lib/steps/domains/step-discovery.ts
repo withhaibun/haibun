@@ -344,7 +344,9 @@ export const stepperLine = (stepper: string, steps: number, description: string)
 
 /** Returns `ask` with each stepper of the steps the caller holds, with its name, what it does and how many of its steps it holds. */
 const withSteppers = (ask: string, steppers: TStepperSummary[]): string =>
-	steppers.length === 0 ? ask : `${ask}\n\nSteppers whose steps you hold:\n${steppers.map((entry) => stepperLine(entry.stepper, entry.steps, entry.description)).join("\n")}`;
+	steppers.length === 0
+		? ask
+		: `${ask}\n\nSteppers, each with how many of its steps you may look up:\n${steppers.map((entry) => stepperLine(entry.stepper, entry.steps, entry.description)).join("\n")}`;
 
 /** The instructions a caller receives before its first request. They name the step that reads actuality's declarations.
  *  They list each stepper of the steps the caller holds, with its name, what it does and how many of its steps the caller

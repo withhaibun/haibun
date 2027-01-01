@@ -10,9 +10,18 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, GeneratedAtTimeSchema, GeneratedAtTimeTextSchema, UNSERVED_RECORDS, LinkRelations, openWorld, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { actionOK } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOK } from "@haibun/core/lib/domains/util.js";
+import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { readAction, writeAction } from "@haibun/core/lib/domains/actions.js";
+import { NOTE_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { referencedIds } from "@haibun/core/lib/records/domains/unit.js";
+import { nextSeqPath, proveStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
+import { validatedFeatureStep } from "@haibun/core/lib/steps/pipelines/call-step.js";
+import { StepRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { field } from "@haibun/core/lib/steps/domains/contract.js";
 import { AStepper, declareSteps, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/steps/domains/stepper.js";
 import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
@@ -29,7 +38,7 @@ import { queryBasis } from "./members.js";
 import { RULE_SET } from "../domains/reasoning.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
 import { checkFrames } from "./contract-checks.js";
-import { FOAF_MBOX, PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
+import { HAIBUN_URN, FOAF_MBOX, PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -269,9 +278,16 @@ const WIDGET = {
 	},
 };
 
-/** Reads a widget from outside input, so its products are assumed, and writes it without the name every widget has. */
+/** Reads a widget from outside input, so its products are assumed, and writes it without the name every widget has. Its second step calls the first as an agent whose delegation confines
+ *  it to the records of one note. */
 class ReadsWidgets extends AStepper implements IHasCycles {
 	description = "Reads a widget from outside input into a Widget record.";
+	private steppers: AStepper[] = [];
+	private read = 0;
+	override async setWorld(world: TWorld, steppers: AStepper[]) {
+		await super.setWorld(world, steppers);
+		this.steppers = steppers;
+	}
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [declareDomain({ selectors: ["assumed-widget"], ...WIDGET, topology: { ...WIDGET.topology, required: WIDGET.required }, description: "A widget" })],
@@ -284,8 +300,23 @@ class ReadsWidgets extends AStepper implements IHasCycles {
 			contract: { assumed: true, changes: [field(WIDGET, "colour")] },
 			action: async () => {
 				const world = this.getWorld();
-				await world.shared.getStore().merge({ accessLevel: Access.confidential, "@type": "Widget", id: "w-1", colour: "red", generatedAtTime: recordTime(world) });
+				await world.shared.getStore().merge({ accessLevel: Access.confidential, "@type": "Widget", id: `w-${++this.read}`, colour: "red", generatedAtTime: recordTime(world) });
 				return actionOK();
+			},
+		},
+		readConfined: {
+			description: TEST_STEP,
+			gwta: "read a widget as an agent confined to a note",
+			action: async (_args, featureStep) => {
+				const world = this.getWorld();
+				const registry = new StepRegistry(this.steppers, world);
+				const tool = registry.get(stepMethodName(ReadsWidgets, "read"));
+				if (tool === undefined) throw new Error("the step that reads a widget isn't registered");
+				const held = [writeAction(Access.confidential), readAction(Access.unrestricted), tool.descriptor.capability];
+				const agent = callerAt({ held, principal: "did:key:zAgent", records: [{ label: NOTE_LABEL, id: "a-note" }] });
+				const line = validatedFeatureStep(tool, {}, nextSeqPath(world, featureStep.seqPath), world, this.steppers);
+				const result = await runInCall(agent, () => proveStep({ registry, world, steppers: this.steppers }, line));
+				return result.ok ? actionOK() : actionNotOK(result.errorMessage);
 			},
 		},
 	});
@@ -303,5 +334,17 @@ describe("the EARL assertions of an assumed step's claims", () => {
 		const results = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
 		expect(results.map(({ outcome }) => outcome).sort(), "each claim's verdict is its EARL outcome").toEqual([EARL_OUTCOME.cantTell, EARL_OUTCOME.passed]);
 		expect(await recordOf(store, EARL_LABEL.testSubject, "Widget:w-1", AccessQuery.all), "the subject is the record by its typed CURIE").toBeDefined();
+	});
+
+	it("are the instance's own, so an agent that writes into the records its delegation names alone makes them beside those of the calls before it", {
+		timeout: 60_000,
+	}, async () => {
+		const result = await passWithDefaults("read a widget\nread a widget as an agent confined to a note\n", [ReadsWidgets, LogicStepper]);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+		const assertions = await readUpTo(result.world.shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.assertion }, MAX_PAGE_ROWS);
+		expect(
+			assertions.map((assertion) => referencedIds(assertion[EARL_ASSERTION_EDGE.assertedBy])),
+			"the reasoner asserts each, whoever called the step",
+		).toEqual(Array.from({ length: 4 }, () => [HAIBUN_URN.reasoner]));
 	});
 });

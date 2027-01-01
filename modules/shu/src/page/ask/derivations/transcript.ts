@@ -5,6 +5,8 @@
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { NOTE_LABEL, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TChatMessage } from "../components/shu-chat-message.js";
+import { CAPABILITY_LABEL } from "@haibun/core/lib/domains/actions.js";
+import { stepsNeeded } from "./steps-needed.js";
 import type { TBundle } from "../../../domains/schemas.js";
 import { PENDING_TURN, SENDING, inFlight, type TConversationState, type TTurn } from "../domains/conversation.js";
 
@@ -69,14 +71,15 @@ type TTranscriptEntry = { message: TChatMessage; shown: boolean; askedAt: number
  * Returns the transcript's messages in order: each turn's question and response, keyed by the turn. Every turn's
  * messages are listed, so a view keeps each message where it first appeared. Turns off the branch that contains
  * `onTurn` aren't shown. The response where another branch leaves carries that branch. The first question shown
- * carries the branch that another first question of the session starts.
+ * carries the branch that another first question of the session starts. A response states each step its turn needed
+ * and what its reader decided of it.
  */
 export function transcript(conversation: TConversationState, onTurn: string | undefined, accessLevel: AccessQueryLevel): TTranscriptEntry[] {
 	const turns = conversation.turns.map((turn) => ({ ...turn, key: turn.askId === null ? PENDING_TURN : turn.askId, bundle: { patterns: turn.bundle, accessLevel } }));
 	const { onPath, first, others } = branch(turns, onTurn);
 	const otherFirst = others.get(START);
 	return turns.flatMap((turn): TTranscriptEntry[] => {
-		const { key, askId, inReplyTo, status, progress, context, calls, refused } = turn;
+		const { key, askId, inReplyTo, status, progress, context, calls } = turn;
 		const shown = onPath.has(key);
 		const asked = Date.parse(turn.generatedAtTime);
 		const askedAt = Number.isFinite(asked) ? asked : undefined;
@@ -97,7 +100,7 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 					recordId: askId ?? undefined,
 					context: [],
 					calls: [],
-					refused: [],
+					needed: [],
 					// The first question shown carries the branch that another first question starts.
 					...(key === first && otherFirst ? { otherBranch: otherFirst } : {}),
 				},
@@ -115,7 +118,12 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 					recordId: turn.sayId,
 					context,
 					calls,
-					refused,
+					needed: stepsNeeded(turn).map(({ allowed: { step, actions }, decision }) => ({
+						step,
+						actions,
+						decided: decision !== undefined,
+						...(decision?.grant === undefined ? {} : { grant: { persistedAs: CAPABILITY_LABEL, id: decision.grant.id } }),
+					})),
 					// The turn is being sent until it reports its progress.
 					doing: running ? (progress === "" ? SENDING : progress) : undefined,
 					error: turn.error,

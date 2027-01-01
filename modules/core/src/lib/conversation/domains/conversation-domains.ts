@@ -7,7 +7,7 @@ import { listOf } from "../../domains/lists.js";
 import { IndividualAddressSchema } from "../../domains/references.js";
 import type { TDomainDefinition } from "../../domains/resources.js";
 import { CONVERSATION_DOMAIN } from "./conversation-names.js";
-import { StatedGrantsSchema, SessionListSchema, SessionReadSchema, TurnAgentSchema } from "./conversation.js";
+import { StatedGrantsSchema, StatedStepsSchema, SessionListSchema, SessionReadSchema, TurnAgentSchema } from "./conversation.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { conversationRecordDefinition } from "./conversation-record.js";
 
@@ -46,6 +46,11 @@ export const conversationDomainDefinitions: TDomainDefinition[] = [
 		selectors: [CONVERSATION_DOMAIN.GRANTS],
 		schema: StatedGrantsSchema,
 		description: "A delegation that the asker signed to an agent for what they allow it, or a list of them",
+	}),
+	declareDomain({
+		selectors: [CONVERSATION_DOMAIN.STEPS],
+		schema: StatedStepsSchema,
+		description: 'The methods of one or more steps, as a JSON array, as in ["GraphStepper-createTyped"]',
 	}),
 	questionFileDomainDefinition,
 	conversationRecordDefinition,

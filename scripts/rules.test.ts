@@ -351,6 +351,7 @@ describeRepositoryRules({
 			"modules/cli/src/pipelines/run-records.ts": "writes the records of a direct run, from its own events",
 			"modules/core/src/lib/actuality/pipelines/deployment-requirements.ts":
 				"writes the verdict of a waypoint the deployment requires with the instance's declared assertor, whichever step applied it",
+			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts": "writes what the instance's reasoner asserts of the records that an assumed step wrote, at the step's level",
 			"modules/core/src/lib/records/pipelines/staleness.ts": "writes a waypoint's assertion with the instance's declared assertor",
 		},
 		verifiedCallerAt: {

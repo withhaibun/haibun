@@ -6,15 +6,7 @@
 import { HYDRATION_ID, RPC_METHOD } from "../../domains/elements.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { HYDRATION_MISMATCH_SAID, SETTINGS_NOT_SERVED_REFUSAL } from "./hydrate.js";
-import {
-	deploymentAskToolLimit,
-	deploymentEmbedderOrigin,
-	deploymentStreamReconnectMs,
-	hydrateFromDom,
-	isOffline,
-	responseTimeoutMs,
-	pageBuild,
-} from "../controllers/hydration-controller.js";
+import { deploymentEmbedderOrigin, deploymentStreamReconnectMs, hydrateFromDom, isOffline, responseTimeoutMs, pageBuild } from "../controllers/hydration-controller.js";
 import { hydrate, PAGE_ACTUALITY, SERVED_SETTINGS, servedWith } from "../../test/setup.js";
 import { HydrationSchema, RESPONSE_TIMEOUT_MS } from "../../domains/hydration.js";
 import { CACHE_SHAPE } from "../client-cache/ports.js";
@@ -117,13 +109,12 @@ describe("what a deployment sets", () => {
 	it("returns the timings, the embedding page's origin and the rounds an ask starts with, as the deployment set them", () => {
 		setHydration({
 			actualityId: PAGE_ACTUALITY,
-			settings: servedWith({ streamReconnectAfterMs: 500, responseTimeoutMs: 250, embedderOrigin: "chrome-extension://abcdefghijklmnop", askToolLimit: 7 }),
+			settings: servedWith({ streamReconnectAfterMs: 500, responseTimeoutMs: 250, embedderOrigin: "chrome-extension://abcdefghijklmnop" }),
 		});
 		hydrateFromDom();
 		expect(deploymentStreamReconnectMs()).toBe(500);
 		expect(responseTimeoutMs()).toBe(250);
 		expect(deploymentEmbedderOrigin()).toBe("chrome-extension://abcdefghijklmnop");
-		expect(deploymentAskToolLimit()).toBe(7);
 	});
 
 	it("returns undefined for the embedding page's origin where the deployment doesn't let a page embed shu", () => {

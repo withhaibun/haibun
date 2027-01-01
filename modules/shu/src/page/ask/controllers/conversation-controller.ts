@@ -139,6 +139,9 @@ function useOf({ session, started, askId, status }: TAskedTurn): TGrantUse | und
 /** The agent that `allowed` is for: the one a call of the turn `asked` asked, where that one lacks it, and otherwise the turn's own. */
 const agentOf = (asked: TAskedTurn, { agent }: TStepAllowed): string => agent?.id ?? asked.target;
 
+/** `steps` of the page's turn `asked`, by the agent that needs each. */
+const byAgent = (asked: TAskedTurn, steps: readonly TStepAllowed[]): Map<string, TStepAllowed[]> => Map.groupBy(steps, (allowed) => agentOf(asked, allowed));
+
 /** The grant that allows the agent the step `allowed` of the page's turn `asked` where its next call is made, or undefined where none does. */
 export function grantAllowing(asked: TAskedTurn, allowed: TStepAllowed): TStatedGrant | undefined {
 	const use = useOf(asked);
@@ -156,10 +159,28 @@ export function scopesFor(asked: TAskedTurn, { actions }: TStepAllowed): TGrantS
 export async function allowSteps(asked: TAskedTurn, steps: readonly TStepAllowed[], scope: TGrantScopeName): Promise<void> {
 	const use = useOf(asked);
 	if (use === undefined) throw new Error(`${steps.map(({ step }) => step).join(", ")} can't be allowed yet, since the turn's conversation isn't recorded`);
-	for (const agent of new Set(steps.map((allowed) => agentOf(asked, allowed)))) {
-		const its = steps.filter((allowed) => agentOf(asked, allowed) === agent);
-		await agentGrants().allow(agent, its, scope, use);
-	}
+	for (const [agent, its] of byAgent(asked, steps)) await agentGrants().allow(agent, its, scope, use);
+	// The turn holds the permissions, since one that lasts for the turn allows nothing once the turn has ended.
+	dispatchConversationEvent({
+		type: "decide",
+		decided: steps.flatMap((allowed) => [grantAllowing(asked, allowed)].flatMap((grant) => (grant === undefined ? [] : [{ allowed, grant }]))),
+	});
+}
+
+/** Declines each of `steps` of the page's turn `asked` to the agent that asked for it. */
+export async function declineSteps(asked: TAskedTurn, steps: readonly TStepAllowed[]): Promise<void> {
+	const use = useOf(asked);
+	dispatchConversationEvent({ type: "decide", decided: steps.map((allowed) => ({ allowed })) });
+	// A turn that ended waits for no decision, so the page alone holds what its reader declined.
+	if (use?.runs === undefined) return;
+	const declined = [...byAgent(asked, steps)].map(([agent, its]) =>
+		agentGrants().decline(
+			agent,
+			its.map(({ step }) => step),
+			use.session,
+		),
+	);
+	await Promise.all(declined);
 }
 
 // The page follows its conversation as soon as a bundle loads the ask: the actions bar's scope holds the conversation's

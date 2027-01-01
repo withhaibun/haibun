@@ -17,6 +17,7 @@ import { SCOPE } from "../../domains/current-subject.js";
 import { paneHref } from "../../derivations/pane-kinds.js";
 import { stubViews } from "../../../test/pane-strip.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
+import { allowedBySaid, deniedSaid, needsPermissionSaid } from "../../../domains/elements.js";
 import { AUTHORITY_LABEL, ChatMessageSchema, grantUsedSaid, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
 import { SHU_TAG, SHU_VIEW_TITLE } from "../../../domains/elements.js";
@@ -54,7 +55,7 @@ const callUnder = (grant: TIndividualAddress | undefined, id = "tcall-1") => ({
 });
 
 /** A message's fields that a case doesn't vary: a settled message without text, context or calls, that carries an empty bundle. */
-const SETTLED = { text: "", context: [], calls: [], refused: [], bundle: { patterns: [], accessLevel: Access.confidential }, recordType: NOTE_LABEL };
+const SETTLED = { text: "", context: [], calls: [], needed: [], bundle: { patterns: [], accessLevel: Access.confidential }, recordType: NOTE_LABEL };
 
 async function rendered(message: Record<string, unknown>): Promise<ShuChatMessage> {
 	const el = await mounted(new ShuChatMessage(), { message: ChatMessageSchema.parse({ ...SETTLED, ...message }) });
@@ -139,22 +140,35 @@ describe("the order a chat message reads in", () => {
 		expect(called?.compareDocumentPosition(answer as Node) ?? 0, "they precede the response").toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	});
 
-	it("states each grant the turn's calls ran under once, with how many, and each call it was refused, each a link, and nothing where it has neither", async () => {
+	it("states each grant the turn's calls ran under once, with how many, then what its reader decided of each other step it needed, each a link, and nothing where it has neither", async () => {
 		const lacked = ActionSchema.parse("Example:act");
 		const [first, second] = ["urn:grant:1", "urn:grant:2"].map((id) => ({ persistedAs: CAPABILITY_LABEL, id }));
 		const calls = [first, second, first, undefined].map((grant, at) => callUnder(grant, `call-${at}`));
-		const el = await rendered({ id: "m1", role: "llm", text: "an answer", calls, refused: [{ step: GET_INDIVIDUAL, action: lacked }] });
+		const unused = { persistedAs: CAPABILITY_LABEL, id: "urn:grant:3" };
+		const of = { step: GET_INDIVIDUAL, actions: [lacked] };
+		const needed = [
+			{ ...of, decided: true, grant: first },
+			{ ...of, decided: true, grant: unused },
+			{ ...of, decided: true },
+			{ ...of, decided: false },
+		];
+		const el = await rendered({ id: "m1", role: "llm", text: "an answer", calls, needed });
 		const authority = el.querySelector(targetSelector(SHU_TARGETS["turn-held"]));
-		expect(authority?.querySelector("summary")?.textContent).toBe(`${AUTHORITY_LABEL} (3) refused ${GET_INDIVIDUAL}`);
+		expect(authority?.querySelector("summary")?.textContent).toBe(`${AUTHORITY_LABEL} (5) ${needsPermissionSaid(GET_INDIVIDUAL)}`);
 		expect([...(authority?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
 			first,
 			second,
-			{ method: GET_INDIVIDUAL },
-			{ action: lacked },
+			unused,
+			...[1, 2].flatMap(() => [{ method: GET_INDIVIDUAL }, { action: lacked }]),
 		]);
 		expect([...(authority?.querySelectorAll(targetSelector(SHU_TARGETS["turn-grant"])) ?? [])].map((line) => line.querySelector(SHU_TAG.REF)?.textContent)).toEqual([
 			grantUsedSaid(2),
 			grantUsedSaid(1),
+		]);
+		expect([...(authority?.querySelectorAll(targetSelector(SHU_TARGETS["turn-decision"])) ?? [])].map((line) => line.querySelector(SHU_TAG.REF)?.textContent)).toEqual([
+			allowedBySaid(GET_INDIVIDUAL),
+			deniedSaid(GET_INDIVIDUAL),
+			needsPermissionSaid(GET_INDIVIDUAL),
 		]);
 		expect((await rendered({ id: "m2", role: "llm", text: "an answer" })).querySelector(targetSelector(SHU_TARGETS["turn-held"]))).toBeNull();
 	});

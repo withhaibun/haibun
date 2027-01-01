@@ -9,7 +9,7 @@ import { CAVEAT_TYPE, type TUseCaveat } from "@haibun/core/lib/domains/caveats.j
 import { CONVERSATION_LABEL, NOTE_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
 import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { ASK_PARAM, GRANTS_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import { ASK_PARAM, GRANTS_PARAM, SESSION_PARAM, STEPS_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { TurnAgentSchema, type TTurnAgent } from "@haibun/core/lib/conversation/domains/conversation.js";
 import type { TStepAllowed } from "@haibun/core/lib/step-stream-context.js";
 import { grantLasts, type TGrantScopeName } from "../../../domains/grant-scope.js";
@@ -56,7 +56,7 @@ export class AgentGrants {
 	signedNow(target: string, asking: Pick<TTurnRequest, "readLevel" | "receives">, session: string | null): TGivenToTurn | undefined {
 		const agent = this.scope.agents.get()[target];
 		const given = agent === undefined ? undefined : this.givenBy(asking, agent.actions);
-		return agent === undefined || given === undefined || (session !== null && this.missing(agent, given, session).length === 0) ? undefined : given;
+		return agent === undefined || given === undefined || (session !== null && this.missing(target, agent, given, session).length === 0) ? undefined : given;
 	}
 
 	/** Records what the question `request` of the conversation `session` needs and no grant in force there allows: one grant over the instance, and one over the conversation's address where the page reads confidential records. */
@@ -65,15 +65,16 @@ export class AgentGrants {
 		if (agent === undefined) return;
 		const given = this.givenBy(request, agent.actions);
 		if (given === undefined) throw new Error(READS_NOTHING_REFUSAL);
-		await this.record(request.target, agent, this.missing(agent, given, session), [this.partOf(CONVERSATION_LABEL, session)]);
+		await this.record(request.target, agent, this.missing(request.target, agent, given, session), [this.partOf(CONVERSATION_LABEL, session)]);
 	}
 
 	/** What `given` states and no grant to `agent` in force in the conversation `session` allows. The actions of one grant don't count at the target of the other. */
-	private missing(agent: TTurnAgent, given: TGivenToTurn, session: string): TWanted[] {
+	private missing(target: string, agent: TTurnAgent, given: TGivenToTurn, session: string): TWanted[] {
 		const wanted: TWanted[] = [
 			{ target: this.scope.origin(), actions: [readAction(given.reads), ...given.uses] as TAction[] },
 			...(given.conversation ? [{ target: this.addressOf(CONVERSATION_LABEL, session), actions: [readAction(Access.confidential)] }] : []),
 		];
+		if (given.instructions) wanted.push({ target: this.addressOf(this.agentType, target), actions: [readAction(Access.confidential)] });
 		return wanted.filter((each) => this.allowing(agent, each, { session }) === undefined);
 	}
 
@@ -86,6 +87,13 @@ export class AgentGrants {
 		const whole = name === "conversation" ? [this.partOf(CONVERSATION_LABEL, session)] : name === "turn" ? [this.partOf(NOTE_LABEL, String(runs))] : [];
 		const wanted = steps.map(({ step, actions }) => ({ target: this.scope.origin(), actions, step }));
 		await this.record(target, agent, wanted, whole, grantLasts(name));
+	}
+
+	/** Declines `steps` to the agent of `target` in the conversation `session`, so the calls of its turn that wait for them go on without them. */
+	async decline(target: string, steps: readonly string[], session: string): Promise<void> {
+		const declining = this.scope.chosen()?.steps.decline;
+		if (declining !== undefined)
+			await this.held(target, declining.method, { [STEPS_PARAM]: JSON.stringify(steps), [SESSION_PARAM]: session }, "agent-grants: decline what the agent asked for");
 	}
 
 	/** Returns the grant that allows the agent of `target` the step `allowed.step` where it is used, as the page last read it, or undefined where none does. */
@@ -133,6 +141,13 @@ export class AgentGrants {
 		const agent = await this.scope.conduit().follow(acts(method, { [ASK_PARAM.model]: target, ...params }), why, TurnAgentSchema);
 		this.scope.agents.set({ ...this.scope.agents.get(), [target]: agent });
 		return agent;
+	}
+
+	/** The type of the record that states an agent, which is the type of the chosen conversation's targets. */
+	private get agentType(): string {
+		const type = this.scope.chosen()?.targetType;
+		if (type === undefined) throw new Error("the page has chosen no conversation, so it can't name the record of an agent");
+		return type;
 	}
 
 	private addressOf(label: string, id: string): string {

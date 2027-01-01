@@ -2,7 +2,7 @@
  * The conversations a page offers, found through core's conversation contract rather than by the names a stepper gives its methods:
  * each type that states itself a conversation target (`CONVERSATION_MODEL_CLASS`) names, by its `converse` link, the step that sends its
  * records a turn, which takes a question and returns a response; and the steps of that step's stepper that return a session, the
- * sessions and an agent, and that record grants to one, are that conversation's, on its host. A question's file is the question's, whichever target it is sent to, so
+ * sessions and an agent, and that record grants to one or decline steps it asks for, are that conversation's, on its host. A question's file is the question's, whichever target it is sent to, so
  * the one step of the conversation's host that keeps a file is each conversation's. A deployment offers one conversation for each target type, a model's
  * and a group's among them.
  */
@@ -16,8 +16,16 @@ import type { TStepList } from "../../machines/registry.js";
 import { stepsJoining } from "../../derivations/steps.js";
 
 /** The steps of a conversation: the one that sends a turn, and those that read a session, list the sessions, read the agent
- *  a target names, record grants to it and keep a question's file, where its stepper declares them. */
-export type TAskSteps = { ask: TStepDefinition; session?: TStepDefinition; sessions?: TStepDefinition; agent?: TStepDefinition; grant?: TStepDefinition; file?: TStepDefinition };
+ *  a target names, record grants to it, decline steps it asks for and keep a question's file, where its stepper declares them. */
+export type TAskSteps = {
+	ask: TStepDefinition;
+	session?: TStepDefinition;
+	sessions?: TStepDefinition;
+	agent?: TStepDefinition;
+	grant?: TStepDefinition;
+	decline?: TStepDefinition;
+	file?: TStepDefinition;
+};
 
 /** A conversation a page offers: the type of its targets, its steps, and the types whose records a write beside its turns changes
  *  its sessions with, as its `converse` link states them. */
@@ -67,16 +75,21 @@ function conversationOf(list: TStepList, targetType: string, link: TOfferedCall)
 	const returning = (domain: string): TStepDefinition | undefined => onePage(stepsJoining(list, domain).returning.filter(ofAsk), `return ${domain}`);
 	const session = returning(CONVERSATION_DOMAIN.SESSION);
 	const sessions = returning(CONVERSATION_DOMAIN.SESSIONS);
-	// The step that records grants returns the agent too, so the step that reads one is the one that takes none.
+	// The steps that record grants and decline steps return the agent too, so the step that reads one is the one that takes neither.
 	const granting = stepsJoining(list, CONVERSATION_DOMAIN.GRANTS).taking;
+	const declining = stepsJoining(list, CONVERSATION_DOMAIN.STEPS).taking;
 	const ofAgent = stepsJoining(list, CONVERSATION_DOMAIN.AGENT).returning.filter(ofAsk);
 	const agent = onePage(
-		ofAgent.filter((step) => !granting.includes(step)),
+		ofAgent.filter((step) => !granting.includes(step) && !declining.includes(step)),
 		`return ${CONVERSATION_DOMAIN.AGENT}`,
 	);
 	const grant = onePage(
 		ofAgent.filter((step) => granting.includes(step)),
 		`record ${CONVERSATION_DOMAIN.GRANTS}`,
+	);
+	const decline = onePage(
+		ofAgent.filter((step) => declining.includes(step)),
+		`decline ${CONVERSATION_DOMAIN.STEPS}`,
 	);
 	const file = fileStepOf(list, onHost);
 	const steps: TAskSteps = {
@@ -85,6 +98,7 @@ function conversationOf(list: TStepList, targetType: string, link: TOfferedCall)
 		...(sessions ? { sessions } : {}),
 		...(agent ? { agent } : {}),
 		...(grant ? { grant } : {}),
+		...(decline ? { decline } : {}),
 		...(file ? { file } : {}),
 	};
 	return { targetType, steps, changedBy: link.changedBy === undefined ? [] : link.changedBy };

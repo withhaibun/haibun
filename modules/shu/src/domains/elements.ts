@@ -137,7 +137,9 @@ export const includeStepLabel = (step: string): string => `Include ${step}`;
 export const GRANT_SCOPE_LABEL = "Use it";
 /** What the page states while its key signs a permission, and what the line of a step states once the reader declined it. */
 export const SIGNING_SAID = "Signing your permission…";
-export const DENIED_SAID = "You didn't allow it.";
+export const deniedSaid = (step: string): string => `You didn't allow ${step}`;
+/** What a turn's authority states first of a step that its reader hasn't decided. */
+export const needsPermissionSaid = (step: string): string => `Needs permission for ${step}`;
 /** What the link to the record of a grant reads as, where an agent's grants are listed. */
 export const SEE_GRANT_SAID = "see or withdraw it";
 /** The name of the control that keeps the text a person edits, by what a press does to its record: `Save` writes the text to the record, and `Fork` makes a new record of it where the

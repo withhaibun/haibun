@@ -11,6 +11,7 @@ import { ChatStatusSchema } from "./turn-status.js";
 import { aType, ContextQuerySchema, type TContextPattern } from "./context-patterns.js";
 import { fromJsonText, parseJsonText } from "../../domains/json-text.js";
 import { productData } from "../../domains/protocol.js";
+import { StepMethodSchema } from "../../steps/domains/step-method.js";
 import { AccessQuery, type AccessQueryLevel, type TDomainDefinition, VisibilitySchema, visibilityOf } from "../../domains/resources.js";
 import { CONVERSATION_DOMAIN } from "./conversation-names.js";
 import { CalledSchema } from "../../domains/called.js";
@@ -89,6 +90,9 @@ export type TSessionList = z.infer<typeof SessionListSchema>;
 
 /** The refusal of a reply that names no session, which says to set the session whenever inReplyTo is set. */
 export const REPLY_WITHOUT_SESSION = "a reply must name its session: set session whenever inReplyTo is set";
+
+/** The rounds of tool calls that a turn makes where its asker states no count, and the most an asker may state. A turn looks steps up, reads what a request needs and acts on it, so it takes several. */
+export const TURN_ROUNDS = { usual: 10, most: 99 } as const;
 
 /** What a turn sends beside its words: the patterns of the records it is about, the page's view, how many calls its model
  *  may chain, the session, named by its Conversation, and the turn it replies to, named by its question. Strict, so a
@@ -174,10 +178,12 @@ declare module "../../domains/domains.js" {
 	interface DomainTypes {
 		[CONVERSATION_DOMAIN.QUESTION]: z.output<typeof TurnContextSchema>;
 		[CONVERSATION_DOMAIN.GRANTS]: z.output<typeof GrantsSchema>;
+		[CONVERSATION_DOMAIN.STEPS]: z.output<typeof StepMethodsSchema>;
 	}
 	interface DomainInputTypes {
 		[CONVERSATION_DOMAIN.QUESTION]: z.input<typeof TurnEnvelopeSchema>;
 		[CONVERSATION_DOMAIN.GRANTS]: z.input<typeof GrantsSchema>;
+		[CONVERSATION_DOMAIN.STEPS]: z.input<typeof StepMethodsSchema>;
 	}
 }
 
@@ -185,6 +191,11 @@ declare module "../../domains/domains.js" {
 export const GrantsSchema = z.array(z.record(z.string(), z.unknown()));
 /** The grants a line states: a list of signed documents, or the one that a step returned, without what dispatch adds to a step's products, which its signature doesn't cover. */
 export const StatedGrantsSchema = fromJsonText(z.union([GrantsSchema.min(1), GrantsSchema.element.transform((grant) => [productData(grant)])]));
+
+/** Steps by their methods, at least one. */
+export const StepMethodsSchema = z.array(StepMethodSchema).min(1);
+/** The steps a line states: a JSON array of their methods. */
+export const StatedStepsSchema = fromJsonText(StepMethodsSchema);
 
 /** An agent that a question may name: its id, the principal that a grant to it names as its controller, the actions a turn takes beyond its read, and the grants to it in force that the caller's own key signed. */
 export const TurnAgentSchema = z.object({ agent: z.string(), controller: z.string(), actions: z.array(z.string()), grants: GrantsSchema });

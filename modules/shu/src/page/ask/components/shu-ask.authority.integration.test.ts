@@ -32,7 +32,6 @@ import {
 	undelegableSaid,
 	SHU_ATTR,
 	SHU_TAG,
-	DENIED_SAID,
 	DENY_LABEL,
 	includeStepLabel,
 	SIGNING_SAID,
@@ -89,7 +88,7 @@ const ENDED_TURN: TAskedTurn = {
 	target: MODEL,
 	refused: [{ step: STEP, action: LACKED, args: { label: "Note" }, requires: { step: STEP, actions: [LACKED] } }],
 	requested: [],
-	denied: [],
+	decided: [],
 };
 
 /** The assertion set the branch of a turn runs under, which the turn's question names among its records. */
@@ -261,7 +260,7 @@ describe("what a turn was refused", () => {
 		await el.updateComplete;
 		expect(cardOf(el).textContent, "the press states at once what the page does").toContain(SIGNING_SAID);
 		expect(el.getAttribute(SHU_ATTR.ARIA_BUSY)).toBe("true");
-		const allowed = await vi.waitFor(() => within(cardOf(el), targetSelector(SHU_TARGETS["turn-allowed"])));
+		await vi.waitFor(() => expect(inForce).toHaveLength(1));
 		expect(inForce).toMatchObject([{ controller: AGENT.controller, allowedAction: [LACKED], invocationTarget: pageOrigin(), expires: PAGE_ENDS }]);
 		expect(inForce[0]?.[ZCAP_CAVEAT]).toEqual(
 			expect.arrayContaining([
@@ -269,10 +268,12 @@ describe("what a turn was refused", () => {
 				{ type: CAVEAT_TYPE.partOf, partOf: recordAddress(recordsAt(pageOrigin()), CONVERSATION_LABEL, String(ENDED_TURN.session)) },
 			]),
 		);
-		expect(JSON.parse(within(allowed, SHU_TAG.REF).getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: CAPABILITY_LABEL, id: inForce[0]?.id });
+		await vi.waitFor(() =>
+			expect(conversationState.get().asked?.decided, "the turn states the permission").toMatchObject([{ allowed: { step: STEP }, grant: { id: inForce[0]?.id } }]),
+		);
 		await vi.waitFor(() => expect(again).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ session: ENDED_TURN.session, question: ENDED_TURN.askId, target: MODEL })));
 		await vi.waitFor(() => expect(inCard(el, "turn-ask-again")[0]?.textContent, "a question that wasn't sent can be sent from the card").toBe(ASK_AGAIN_LABEL));
-		expect(inCard(el, "turn-allow"), "nothing is left to allow").toEqual([]);
+		expect([...inCard(el, "turn-allow"), ...inCard(el, "turn-request")], "nothing is left to decide").toEqual([]);
 	});
 
 	it("signs a grant of each step the reader includes, and none of a step they leave out", async () => {
@@ -284,7 +285,7 @@ describe("what a turn was refused", () => {
 		vi.spyOn(el, "askAgain").mockResolvedValue();
 		within<HTMLInputElement>(cardOf(el), `[aria-label="${includeStepLabel(OTHER_STEP)}"]`).click();
 		inCard(el, "turn-allow")[0]?.click();
-		await vi.waitFor(() => expect(inCard(el, "turn-allowed")).toHaveLength(2));
+		await vi.waitFor(() => expect(inCard(el, "turn-request"), "the step they left out is still to decide").toHaveLength(1));
 		const steps = inForce.flatMap((grant) => (grant[ZCAP_CAVEAT] as { step?: string[] }[]).flatMap(({ step }) => (step === undefined ? [] : [step])));
 		expect(steps, "each step has a grant of its own").toEqual([[STEP], [third]]);
 	});
@@ -326,12 +327,12 @@ describe("a step request", () => {
 	const requesting = (action: TAction, of: Partial<TAskedTurn> = {}) =>
 		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [], requested: [requestFor(action)], ...of } });
 
-	it("shows the reason, and is allowed for the turn while the turn runs, for which its line then states the grant", async () => {
+	it("shows the reason, and is allowed for the turn while the turn runs, and is then out of the card", async () => {
 		await grantingPage([LACKED, ASKS]);
 		requesting(LACKED, { status: STATUS.running });
 		const el = await anAsk(false);
 		const [line] = inCard(el, "turn-request");
-		expect(line?.textContent).toContain("to create the note");
+		expect(inCard(el, "turn-reason").map(({ textContent }) => textContent)).toEqual([expect.stringContaining("to create the note")]);
 		expect(line?.querySelector(`${SHU_TAG.REF}[kind="step"]`)?.textContent).toBe(STEP);
 		expect(line?.querySelector(`${SHU_TAG.REF}[kind="action"]`)?.textContent).toBe(LACKED);
 		expect(inCard(el, "turn-run")).toEqual([]);
@@ -339,8 +340,11 @@ describe("a step request", () => {
 		expect(allow?.textContent, "a turn that runs goes on, so its question isn't sent again").toBe(allowLabel(false));
 		within<HTMLSelectElement>(cardOf(el), targetSelector(SHU_TARGETS["turn-allow-scope"])).value = "turn";
 		allow?.click();
-		await vi.waitFor(() => within(cardOf(el), targetSelector(SHU_TARGETS["turn-allowed"])));
-		expect(inCard(el, "turn-ask-again")).toEqual([]);
+		await vi.waitFor(() => expect(cardOf(el).hidden).toBe(true));
+		expect(inCard(el, "turn-ask-again"), "the turn goes on by itself").toEqual([]);
+		conversationState.set({ ...conversationState.get(), asked: { ...ENDED_TURN, ...conversationState.get().asked, status: STATUS.completed } as TAskedTurn });
+		await el.updateComplete;
+		expect(cardOf(el).hidden, "a permission for the turn decided the step, though it ended with the turn").toBe(true);
 		expect(inForce[0]?.[ZCAP_CAVEAT]).toEqual(
 			expect.arrayContaining([{ type: CAVEAT_TYPE.partOf, partOf: recordAddress(recordsAt(pageOrigin()), NOTE_LABEL, String(ENDED_TURN.askId)) }]),
 		);
@@ -362,13 +366,13 @@ describe("a step request", () => {
 		expect((await anAsk(false)).shadowRoot?.textContent).toContain(undelegableSaid([UNGIVEN]));
 	});
 
-	it("is denied without a grant, and its line states so", async () => {
+	it("is declined without a grant, which the turn then states, and the card is gone", async () => {
 		await grantingPage([LACKED, ASKS]);
 		requesting(LACKED);
 		const el = await anAsk(false);
 		within<HTMLButtonElement>(el.shadowRoot, targetSelector(SHU_TARGETS["turn-deny"])).click();
-		await vi.waitFor(() => expect(inCard(el, "turn-request")[0]?.textContent).toContain(DENIED_SAID));
-		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-allow"]))).toBeNull();
+		await vi.waitFor(() => expect(cardOf(el).hidden).toBe(true));
+		expect(conversationState.get().asked?.decided).toEqual([{ allowed: { step: STEP, actions: [LACKED] } }]);
 		expect(inForce).toEqual([]);
 	});
 });
@@ -461,7 +465,7 @@ describe("what a question permits its agent", () => {
 	it("is stated beside Send before the question is sent: what the agent uses and reads, where, and who is sent what it reads", async () => {
 		const said = await statedBy([readAction(Access.confidential), ASKS]);
 		expect(said).toContain(
-			`${PHRASE.agentPermission.said} to use ${ASKS} and to read ${TURN_READS[Access.unrestricted]} and ${PHRASE.turnConversation.said}, ${WHILE_IT_RESPONDS_HERE}.`,
+			`${PHRASE.agentPermission.said} to use ${ASKS} and to read ${TURN_READS[Access.unrestricted]} and ${PHRASE.turnConversation.said} and ${PHRASE.agentInstructions.said}, ${WHILE_IT_RESPONDS_HERE}.`,
 		);
 		expect(said).toContain(`${MODEL} ${HOST_IS_SENT}`);
 	});

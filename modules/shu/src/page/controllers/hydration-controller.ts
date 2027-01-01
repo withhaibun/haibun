@@ -42,10 +42,6 @@ export const deploymentPrincipal = (): string | undefined => pageHydration().ser
 /** Returns what every reader holds here without presenting anything. */
 export const deploymentAllowedWithoutDelegation = (): string[] => pageHydration().settings().allowedWithoutDelegation;
 
-/** Returns the rounds of tool calls an ask starts with, which the deployment states. A page that carries a record of actuality
- *  doesn't offer an ask (`actions-bar-steps.ts`), since it has no deployment. */
-export const deploymentAskToolLimit = (): number => pageHydration().settings().askToolLimit;
-
 /** Returns the origin of the page this deployment lets embed shu, or undefined where it doesn't let one. */
 export const deploymentEmbedderOrigin = (): string | undefined => pageHydration().settings().embedderOrigin;
 /** The path of the page this site serves that pairs the page's key, where the deployment names one. */

@@ -30,7 +30,7 @@ import type { LitElement } from "lit";
 import { HYDRATION_ID, RPC_METHOD, SHU_TAG } from "../domains/elements.js";
 import { pageConcern } from "../domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { ASK_TOOL_LIMIT, RESPONSE_TIMEOUT_MS, type TDeploymentSettings } from "../domains/hydration.js";
+import { RESPONSE_TIMEOUT_MS, type TDeploymentSettings } from "../domains/hydration.js";
 import { RECONNECT_DELAY_MS } from "@haibun/core/lib/domains/pacing.js";
 import {
 	installAuthority,
@@ -533,7 +533,6 @@ export function hydrate(payload: unknown): HTMLScriptElement {
 export const SERVED_SETTINGS: TDeploymentSettings = {
 	responseTimeoutMs: RESPONSE_TIMEOUT_MS,
 	streamReconnectAfterMs: RECONNECT_DELAY_MS,
-	askToolLimit: ASK_TOOL_LIMIT,
 	allowedWithoutDelegation: [],
 	sitePrincipal: "did:site:test",
 	verifiesDelegations: false,

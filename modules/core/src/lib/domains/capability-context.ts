@@ -921,6 +921,11 @@ export function underGrant(call: TCallContext, grant: THeldGrant | { lacks: TAct
 	};
 }
 
+/** Returns the read action that no grant gives `call`, which holds grants, for the step `step`: the step reads past what bounds every grant of the call, such as the records that it reads by name. Returns undefined where a
+ *  grant could give it. */
+export const unreadUnderAnyGrant = (call: TCallContext | undefined, step: TRequirements): TAction | undefined =>
+	call?.grants === undefined || call.grantScope === undefined ? undefined : unreadIn({ ...call, readScope: heldScope(call.grantScope, [readAction(Access.confidential)]) }, step);
+
 /** Returns each action that `call`, or else the call in force, holds: under any of its grants, where it holds them. */
 export const actionsHeld = (call = inCall()): string[] => {
 	return call?.grants === undefined ? actionsOf(call?.held) : [...new Set(call.grants.grants.flatMap(({ held }) => held))];

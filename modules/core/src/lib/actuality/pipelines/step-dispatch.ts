@@ -34,6 +34,7 @@ import {
 	readingAt,
 	recordingTheCall,
 	returnedLevel,
+	runAsInstance,
 	runAsTaken,
 	runInCall,
 	runWritingAt,
@@ -413,18 +414,15 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 		...(quotes() === undefined ? validity : {}),
 	};
 	await runAsTaken(beneath, () => writeStepEnd(world, started, stepEnded));
-	// The claims about the records an assumed step wrote are actuality's EARL assertions, written beside the step's record, as the step that made them.
+	// The claims about the records an assumed step wrote are the instance's own EARL assertions, which its reasoner makes at the level of the call, written beside the step's record, as the step
+	// that made them. What the caller may write doesn't bound them, since they state what the reasoner proved of the records and not what the caller does.
 	const claims = actionResult.ok ? actionResult.contract?.assumed : undefined;
-	if (claims !== undefined)
-		await runInCall(nestedOf(call, { seqPath: step.seqPath, reportsAt: step.reportsAt }), () =>
-			atLevel(narrowed, () =>
-				writeEachEarlAssertions(
-					world.shared.defaultStore(),
-					claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims, callLevelOf(EARL_ASSERTION_LEVELS)),
-					recordTime(world),
-				),
-			),
-		);
+	if (claims !== undefined) {
+		const level = await runInCall(beneath, () => atLevel(narrowed, async () => callLevelOf(EARL_ASSERTION_LEVELS)));
+		const stated = claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims, level);
+		const assert = () => writeEachEarlAssertions(world.shared.defaultStore(), stated, recordTime(world));
+		await runAsInstance(() => runAsTaken(beneath, () => runInCall(nestedOf(inCall(), { seqPath: step.seqPath, reportsAt: step.reportsAt }), assert)));
+	}
 	return lastStepResult;
 }
 

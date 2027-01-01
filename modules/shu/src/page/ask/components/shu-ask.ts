@@ -42,7 +42,6 @@ import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refu
 import { noteReadAgain, PageRefused, unheldRecordOf, type TPageRefusal } from "../../domains/refusal.js";
 import { loadTpl, refusalTpl } from "../../components/load-renders.js";
 import { pageRefusal, refusalOf } from "../../derivations/refusal.js";
-import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps } from "../../controllers/registry-controller.js";
 import { instantSaid } from "../../controllers/clock-controller.js";
 import { OfferedSteps } from "../../controllers/pane-access-controller.js";
@@ -68,6 +67,7 @@ import {
 	agentGrantsInForce,
 	agentsRead,
 	allowSteps,
+	declineSteps,
 	conversationOpening,
 	conversationTarget,
 	signedNow,
@@ -122,7 +122,7 @@ import "../../components/shu-field.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { TypeChangesController } from "../../controllers/type-changes-controller.js";
 import { readOutcome, recordsOnSite } from "../../controllers/read-controller.js";
-import { ASK_TOOL_LIMIT_MOST } from "../../../domains/hydration.js";
+import { TURN_ROUNDS } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { isEntered } from "../../domains/keys.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 
@@ -169,7 +169,7 @@ function modelTypes(): string[] {
 const ChatSchema = z.object({
 	/** The model the reader chose; unset until the reader or the catalog names one. */
 	model: z.string().optional().describe("Model"),
-	toolLimit: z.number().int().min(TOOL_LIMIT_MIN).max(ASK_TOOL_LIMIT_MOST).describe(PHRASE.toolRounds.said),
+	toolLimit: z.number().int().min(TOOL_LIMIT_MIN).max(TURN_ROUNDS.most).describe(PHRASE.toolRounds.said),
 	/** Unset where the model's window alone limits a question. */
 	contextLimit: z.number().int().min(CONTEXT_LIMIT_MIN).optional().describe(PHRASE.contextLimit.said),
 	showControls: z.boolean(),
@@ -246,13 +246,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		.link-completion li[aria-selected="true"], .link-completion li:hover { background: var(--shu-bg-hover); }
 		.link-completion .secondary, .link-unread { font-size: var(--shu-font-sm); color: var(--shu-fg-faded); }
 		.link-unread { flex-basis: 100%; }
-		.turn-authority { flex: 0 0 auto; }
 		.ask-files { flex: 0 0 auto; padding: 0 var(--shu-space-4); margin: 0; ${unsafeCSS(SHU_METADATA_CSS)} }
 		.ask-files > .shu-disclosure > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.ask-files img { max-height: 4rem; }
 		:host([data-drop]) { outline: var(--shu-border-w) dashed var(--shu-accent); outline-offset: calc(-1 * var(--shu-border-w)); }
-		.turn-authority {
-			display: flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-3); max-height: 60%; overflow-y: auto;
+		.turn-authority:not([hidden]) {
+			flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-3); max-height: 60%; overflow-y: auto;
 			margin: 0 var(--shu-space-4); padding: var(--shu-space-3) var(--shu-space-4); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius);
 		}
 		.turn-authority ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--shu-space-3); }
@@ -361,7 +360,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			conversation.asked?.status,
 			conversation.asked?.refused.length,
 			conversation.asked?.requested,
-			conversation.asked?.denied,
+			conversation.asked?.decided,
 			conversation.asked?.calls,
 		],
 	);
@@ -376,7 +375,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	constructor() {
 		// A deployment sets the tool limit an ask starts with, and a limit the reader chose is remembered over it.
-		super(ChatSchema, { toolLimit: deploymentAskToolLimit(), showControls: false, showAgent: false });
+		super(ChatSchema, { toolLimit: TURN_ROUNDS.usual, showControls: false, showAgent: false });
 	}
 
 	protected override onConnected(): void {
@@ -539,7 +538,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const sent = html`${recordRef(host.record, host.said)} ${HOST_IS_SENT}.`;
 		if (signs === undefined) return sent;
 		const uses = signs.uses.map((action) => actionRef(ActionSchema.parse(action)));
-		const reads = [saidTpl(TURN_READS[signs.reads]), ...(signs.conversation ? [phraseTpl("turnConversation")] : [])];
+		const reads = [
+			saidTpl(TURN_READS[signs.reads]),
+			...(signs.conversation ? [phraseTpl("turnConversation")] : []),
+			...(signs.instructions ? [phraseTpl("agentInstructions")] : []),
+		];
 		return html`${phraseTpl("agentPermission")} to use ${joined(uses)} and to read ${joined(reads, " and ")}, ${WHILE_IT_RESPONDS_HERE}. ${sent}`;
 	}
 
@@ -649,15 +652,14 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	};
 
 	// U-DECISION: what a turn needs is one card: each step once, one choice, and one press that allows them and goes on with the question. The refused calls, with their arguments and Run, and the key that signs, are behind its disclosure.
-	/** What the last turn needs its reader's permission for, and what the reader decided of it. */
+	/** What the last turn needs its reader's permission for that the reader hasn't decided. */
 	private permissionTemplate(asked: TAskedTurn | null): TemplateResult | typeof nothing {
 		const needed = asked === null ? [] : stepsNeeded(asked);
 		if (asked === null || needed.length === 0) return nothing;
 		const again = this.againOf(asked);
-		const needs = needed.map((need): TPermissionNeeded => {
-			const grant = grantAllowing(asked, need.allowed);
-			return { ...need, scopes: scopesFor(asked, need.allowed), grant: grant && { record: grant, scope: this.grantScopeTemplate(grant) } };
-		});
+		const needs = needed
+			.filter(({ decision, allowed }) => decision === undefined && grantAllowing(asked, allowed) === undefined)
+			.map((need): TPermissionNeeded => ({ ...need, scopes: scopesFor(asked, need.allowed) }));
 		const allow = (steps: TStepAllowed[], scope: TGrantScopeName): Promise<void> =>
 			this.whileSending(async () => {
 				await allowSteps(asked, steps, scope);
@@ -668,7 +670,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		return html`${keyed(
 			asked.askId,
 			html`<shu-permission-request class="turn-authority" .agent=${type === undefined ? undefined : { persistedAs: type, id: asked.target }} .needs=${needs} .calls=${this.refusedCallsTemplate(asked)}
-				.allow=${allow} .deny=${(steps: TStepAllowed[]) => dispatchConversationEvent({ type: "deny", steps })} .again=${this.#sending > 0 ? undefined : again}></shu-permission-request>`,
+				.allow=${allow} .deny=${(steps: TStepAllowed[]) => declineSteps(asked, steps)} .again=${this.#sending > 0 ? undefined : again}></shu-permission-request>`,
 		)}`;
 	}
 
@@ -846,7 +848,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				<input class="context-limit" type="number" min=${CONTEXT_LIMIT_MIN} step="1" placeholder="the model's window" .value=${this.state.contextLimit === undefined ? "" : String(this.state.contextLimit)} data-concern=${SHU_CONCERNS["context-limit"]} @change=${this.onContextLimitChange}>
 			</shu-field>
 			<shu-field phrase="toolRounds">
-				<input class="tool-limit" type="number" min=${TOOL_LIMIT_MIN} max=${ASK_TOOL_LIMIT_MOST} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
+				<input class="tool-limit" type="number" min=${TOOL_LIMIT_MIN} max=${TURN_ROUNDS.most} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
 			</shu-field>
 		`;
 	}
@@ -891,7 +893,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const el = e.target as HTMLInputElement;
 		const raw = Number.parseInt(el.value, 10);
 		// An entry that isn't a number leaves the limit the reader last stated.
-		const clamped = Number.isFinite(raw) ? Math.max(TOOL_LIMIT_MIN, Math.min(ASK_TOOL_LIMIT_MOST, raw)) : this.state.toolLimit;
+		const clamped = Number.isFinite(raw) ? Math.max(TOOL_LIMIT_MIN, Math.min(TURN_ROUNDS.most, raw)) : this.state.toolLimit;
 		this.setState({ toolLimit: clamped });
 		el.value = String(clamped);
 	};

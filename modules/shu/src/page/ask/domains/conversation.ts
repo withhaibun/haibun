@@ -17,14 +17,18 @@ import { type TContextPattern } from "@haibun/core/lib/conversation/domains/cont
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import type { TStatedGrant } from "@haibun/core/lib/domains/stated-grant.js";
 import type { TRecord } from "../../domains/current-subject.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 
+/** What a reader decided of a step a turn needed: the permission they signed for it, or none where they declined it. */
+export type TStepDecision = { allowed: TStepAllowed; grant?: TStatedGrant };
+
 /** What the page holds of a turn that its records don't. `progress` holds its latest status line, which its response shows while it runs. `context` holds the
- *  lines it sent, and `refused` each call it was refused, once by its step and its arguments, and `denied` each step its reader declined. `refusal` holds
+ *  lines it sent, and `refused` each call it was refused, once by its step and its arguments, and `decided` what its reader decided of each step it needed. `refusal` holds
  *  the refusal that ended it, with its cause and its remedy, where its request was refused. */
-type TTurnStated = { progress: string; context: string[]; refused: TRefusedCall[]; requested: TStepRequest[]; denied: TStepAllowed[]; refusal?: TPageRefusal };
-export const NOTHING_STATED: TTurnStated = { progress: "", context: [], refused: [], requested: [], denied: [] };
+type TTurnStated = { progress: string; context: string[]; refused: TRefusedCall[]; requested: TStepRequest[]; decided: TStepDecision[]; refusal?: TPageRefusal };
+export const NOTHING_STATED: TTurnStated = { progress: "", context: [], refused: [], requested: [], decided: [] };
 
 /** What tells the steps a turn needs apart: the agent, where it isn't the turn's own, and the step. */
 export const stepKey = ({ agent, step }: TStepAllowed): string => `${agent?.id ?? ""} ${step}`;
@@ -61,7 +65,7 @@ export type TConversationEvent =
 	| { type: "recorded"; record: TRecord }
 	| { type: "refused"; call: TRefusedCall }
 	| { type: "requested"; request: TStepRequest }
-	| { type: "deny"; steps: TStepAllowed[] }
+	| { type: "decide"; decided: TStepDecision[] }
 	| { type: "stop"; reason: string }
 	| { type: "ended" }
 	| { type: "erred"; refusal: TPageRefusal };
@@ -82,7 +86,7 @@ export const REQUEST_EVENTS = [
 ] as const satisfies readonly TConversationEventType[];
 export type TRequestEvent = Extract<TConversationEvent, { type: (typeof REQUEST_EVENTS)[number] }>;
 /** Every event: the conversation's own events and its turn's request events. */
-export const CONVERSATION_EVENTS = ["open", "read", "failed", "close", "ask", "deny", ...REQUEST_EVENTS] as const satisfies readonly TConversationEventType[];
+export const CONVERSATION_EVENTS = ["open", "read", "failed", "close", "ask", "decide", ...REQUEST_EVENTS] as const satisfies readonly TConversationEventType[];
 
 /** The refusal of a question sent while a turn is in flight. */
 export const TURN_IN_FLIGHT = "a turn is running; wait for its response or stop it";

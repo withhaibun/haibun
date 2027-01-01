@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { Machine } from "@haibun/core/lib/machines/machine.js";
 import { Cell } from "@haibun/core/lib/machines/cell.js";
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { Access, type Visibility } from "@haibun/core/lib/domains/access-levels.js";
 import { ActionSchema, readAction, type TAction, ZCAP_CAVEAT, ZCAP_ROOT_PREFIX } from "@haibun/core/lib/domains/actions.js";
 import { CAVEAT_TYPE } from "@haibun/core/lib/domains/caveats.js";
 import { ASK_PARAM, GRANTS_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
@@ -27,6 +27,7 @@ const PAGE_ENDS = "2026-01-02T00:00:00.000Z";
 const ASKS = ActionSchema.parse("AskingStepper:ask");
 const WRITES = ActionSchema.parse("Graph:write");
 const TARGET = "openai:a-model";
+const AGENT_TYPE = "AskingModel";
 const AGENT = { agent: TARGET, controller: "did:key:zAgent", actions: [ASKS] };
 const METHOD = { ask: "AskingStepper-ask", agent: "AskingStepper-readAgent", grant: "AskingStepper-allowAgent" };
 const QUESTION_NOTE = "question-1";
@@ -55,7 +56,7 @@ function aPage(holds: readonly TAction[], hasAgent = true): TTurnScope {
 	};
 	const scope: Partial<Record<keyof TTurnScope, unknown>> = {
 		conversation: new Machine<TConversationState, TConversationEvent>(new Cell(CLOSED_CONVERSATION), new Cell(null), transition),
-		chosen: () => ({ targetType: "AskingModel", changedBy: [], steps: { ask: step(METHOD.ask), ...(hasAgent ? { agent: step(METHOD.agent), grant: step(METHOD.grant) } : {}) } }),
+		chosen: () => ({ targetType: AGENT_TYPE, changedBy: [], steps: { ask: step(METHOD.ask), ...(hasAgent ? { agent: step(METHOD.agent), grant: step(METHOD.grant) } : {}) } }),
 		conduit: () => conduit,
 		verifiesDelegations: () => true,
 		delegate: (to: TDelegationTo) => {
@@ -81,12 +82,12 @@ function aPage(holds: readonly TAction[], hasAgent = true): TTurnScope {
 	return scope as unknown as TTurnScope;
 }
 
-const asking = (scope: TTurnScope, session?: string) =>
+const asking = (scope: TTurnScope, session?: string, receives: Visibility = Access.unrestricted) =>
 	startTurn(scope, {
 		prompt: "what is left",
 		envelope: { patterns: [], viewLd: [], ...(session === undefined ? {} : { session }) },
 		target: TARGET,
-		receives: Access.unrestricted,
+		receives,
 		readLevel: Access.confidential,
 	});
 const addressOf = (label: string, id: string | undefined): string => recordAddress(recordsAt(ORIGIN), label, String(id));
@@ -98,18 +99,24 @@ beforeEach(() => {
 });
 
 describe("what a page signs for the agent a question asks", () => {
-	it("is one grant over the instance, which reads unrestricted records alone for a host that is sent no confidential one, and one over the conversation, each for the conversation alone", async () => {
+	it("is one grant over the instance, which reads unrestricted records alone for a host that is sent no confidential one, one over the conversation, and one over the agent's own record, each for the conversation alone", async () => {
 		await asking(aPage(PRIVATE_PAGE));
 		const session = sent[0]?.session;
 		const limits = [within(CONVERSATION_LABEL, session)];
 		expect(signed).toEqual([
 			{ controller: AGENT.controller, target: ORIGIN, wanted: [readAction(Access.unrestricted), ASKS], limits },
 			{ controller: AGENT.controller, target: addressOf(CONVERSATION_LABEL, session), wanted: [readAction(Access.confidential)], limits },
+			{ controller: AGENT.controller, target: addressOf(AGENT_TYPE, TARGET), wanted: [readAction(Access.confidential)], limits },
 		]);
 		expect(
 			inForce.map(({ id }) => id),
-			"both are recorded before the question is sent",
-		).toEqual(["urn:delegation:1", "urn:delegation:2"]);
+			"each is recorded before the question is sent",
+		).toEqual(["urn:delegation:1", "urn:delegation:2", "urn:delegation:3"]);
+	});
+
+	it("doesn't name the agent's own record for a host that is sent confidential records, since the read of the instance holds it", async () => {
+		await asking(aPage(PRIVATE_PAGE), undefined, Access.confidential);
+		expect(signed.map(({ target }) => target)).toEqual([ORIGIN, addressOf(CONVERSATION_LABEL, sent[0]?.session)]);
 	});
 
 	it("names a conversation whose id the page made before its first question, which the conversation takes once actuality records the question", async () => {
@@ -126,13 +133,13 @@ describe("what a page signs for the agent a question asks", () => {
 		await asking(scope);
 		const session = sent[0]?.session;
 		await asking(scope, session);
-		expect(signed, "the conversation's next question").toHaveLength(2);
+		expect(signed, "the conversation's next question").toHaveLength(3);
 		await asking(scope, "another-conversation");
-		expect(signed.at(-1)?.target).toBe(addressOf(CONVERSATION_LABEL, "another-conversation"));
+		expect(signed.slice(3).map(({ target }) => target)).toContain(addressOf(CONVERSATION_LABEL, "another-conversation"));
 		inForce = inForce.filter(({ id }) => id !== "urn:delegation:1");
 		await asking(scope, session);
 		expect(
-			signed.slice(4).map(({ target }) => target),
+			signed.slice(6).map(({ target }) => target),
 			"the withdrawn grant alone",
 		).toEqual([ORIGIN]);
 	});

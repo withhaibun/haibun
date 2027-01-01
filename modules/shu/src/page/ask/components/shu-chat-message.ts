@@ -14,7 +14,7 @@ import { STAGE_STATUS, type TStage } from "../../domains/stage.js";
 import { inTurn } from "../../derivations/stages.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE } from "../../domains/current-subject.js";
-import { SHU_ATTR, SHU_TAG, ChatRoleSchema, type TChatRole } from "../../../domains/elements.js";
+import { allowedBySaid, deniedSaid, needsPermissionSaid, SHU_ATTR, SHU_TAG, ChatRoleSchema, type TChatRole } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { MarkdownRendererController } from "../../controllers/markdown-renderer-controller.js";
 import { labelOf, paneHref } from "../../derivations/pane-kinds.js";
@@ -25,7 +25,8 @@ import { authorityLinkTpl } from "../../components/authority-link.js";
 import { linkTpl } from "../../components/ref-navigation.js";
 import { actionRef, patternRef, recordRef, relationRef, stepRef } from "../../components/shu-ref.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { joined } from "../../components/joined.js";
+import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { CalledSchema, type TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
@@ -108,8 +109,8 @@ export const ChatMessageSchema = z.object({
 	context: z.array(z.string()),
 	/** The calls the turn made, each with the record of the call. */
 	calls: z.array(CalledSchema),
-	/** The calls the turn was refused, each with the action it lacked. */
-	refused: z.array(z.object({ step: StepMethodSchema, action: ActionSchema })),
+	/** Each step the turn needed its reader's permission for, with the actions it requires, whether the reader decided, and the permission they gave, which a declined one lacks. */
+	needed: z.array(z.object({ step: StepMethodSchema, actions: z.array(ActionSchema), decided: z.boolean(), grant: IndividualAddressSchema.optional() })),
 	/** Why the turn failed or stopped; unset for a turn that hasn't failed. */
 	error: z.string().optional(),
 	/** The refusal that ended the turn, with its cause and its remedy, where the page holds it. */
@@ -133,6 +134,17 @@ export type TChatMessage = z.infer<typeof ChatMessageSchema>;
 /** The label of what an agent may do: in its settings for the next turns, and in a message for the turn it responds in. */
 export const AUTHORITY_LABEL = "Authority";
 
+/** A step a turn needed, as its message holds it. */
+type TDecision = TChatMessage["needed"][number];
+/** What a turn's reader decided of a step it needed: that it's allowed, that they declined it, or that it still needs permission. */
+const decisionSaid = ({ step, decided, grant }: TDecision): string => (grant !== undefined ? allowedBySaid : decided ? deniedSaid : needsPermissionSaid)(step);
+/** The line of a step a turn needed: what its reader decided, as the link to the permission where there is one, or as the step with the actions it requires. */
+const decisionTpl = (decision: TDecision): TemplateResult =>
+	html`<li data-concern=${SHU_CONCERNS["turn-decision"]}>${
+		decision.grant === undefined
+			? html`${stepRef(decision.step, decisionSaid(decision))}, which requires ${joined(decision.actions.map((action) => actionRef(action)))}`
+			: html`${grantRef(decision.grant, decisionSaid(decision))} ${authorityLinkTpl("turn", decision.grant)}`
+	}</li>`;
 /** What the link to a grant states of the calls of a turn that ran under it. */
 export const grantUsedSaid = (calls: number): string => (calls === 1 ? "permission for 1 call" : `permission for ${calls} calls`);
 
@@ -279,16 +291,18 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 	}
 
 	/** What the turn was made of, each part on a line that states the latest of what it holds: the context it sent, the calls it made and
-	 *  the grants they ran under and the calls it was refused. They read before the response, since a reader weighing the response reads them first. */
+	 *  the permissions its reader gave, declined or hasn't decided. They read before the response, since a reader weighing the response reads them first. */
 	private partsTemplate(): TemplateResult | string {
 		const m = this.shown;
 		const renderer = this.#markdown.renderer;
 		const sent = m.context.at(-1);
 		const called = m.calls.at(-1);
-		const refused = m.refused.at(-1);
 		const grants = this.grantsUsed();
+		// A permission that a call ran under is stated with its calls.
+		const decisions = m.needed.filter(({ grant }) => !grants.some((used) => used.grant.id === grant?.id));
 		const under = grants.at(-1);
-		const latest = refused === undefined ? under && grantUsedSaid(under.calls) : `refused ${refused.step}`;
+		const decided = decisions.at(-1);
+		const latest = decided === undefined ? under && grantUsedSaid(under.calls) : decisionSaid(decided);
 		const parts = [
 			sent !== undefined &&
 				this.turnPart(
@@ -307,8 +321,8 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 				this.turnPart(
 					"authority",
 					AUTHORITY_LABEL,
-					html`<ol>${grants.map(({ grant, calls }) => html`<li data-concern=${SHU_CONCERNS["turn-grant"]}>${grantRef(grant, grantUsedSaid(calls))} ${authorityLinkTpl("turn", grant)}</li>`)}${m.refused.map(({ step, action }) => html`<li>refused ${stepRef(step)}, which requires ${actionRef(action)}</li>`)}</ol>`,
-					{ count: grants.length + m.refused.length, latest, concern: pageConcern("turn-held") },
+					html`<ol>${grants.map(({ grant, calls }) => html`<li data-concern=${SHU_CONCERNS["turn-grant"]}>${grantRef(grant, grantUsedSaid(calls))} ${authorityLinkTpl("turn", grant)}</li>`)}${decisions.map(decisionTpl)}</ol>`,
+					{ count: grants.length + decisions.length, latest, concern: pageConcern("turn-held") },
 				),
 		];
 		return parts.some(Boolean)

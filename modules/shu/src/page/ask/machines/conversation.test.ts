@@ -39,7 +39,7 @@ import { pageRefusal } from "../../derivations/refusal.js";
 import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { assertTable, pickWith, runSequences, staying as stayingOn } from "@haibun/core/lib/test/machine-table.js";
-import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
@@ -87,7 +87,7 @@ const EVENT: Record<TConversationEventType, TConversationEvent> = {
 	recorded: { type: "recorded", record: QUESTION },
 	refused: { type: "refused", call: REFUSED },
 	requested: { type: "requested", request: REQUEST },
-	deny: { type: "deny", steps: [REQUEST] },
+	decide: { type: "decide", decided: [{ allowed: REQUEST }] },
 	stop: { type: "stop", reason: "you stopped it" },
 	ended: { type: "ended" },
 	erred: { type: "erred", refusal: { error: "connection reset", remedy: PAGE_AGAIN } },
@@ -253,7 +253,7 @@ describe("each move of the page's turn", () => {
 			target: TARGET,
 			refused: [],
 			requested: [],
-			denied: [],
+			decided: [],
 		});
 	});
 
@@ -291,6 +291,10 @@ describe("each move of the page's turn", () => {
 		const otherArgs = { ...REFUSED, args: { target: "b" } };
 		const refused = run(EVENT.open, EVENT.read, EVENT.ask, EVENT.started, EVENT.refused, EVENT.refused, { type: "refused", call: otherArgs });
 		expect(refused.asked?.refused, "a reader runs each call with its own arguments").toEqual([REFUSED, otherArgs]);
+		const further = { ...REFUSED, requires: { ...REFUSED.requires, actions: [...REFUSED.requires.actions, readAction(Access.confidential)] } };
+		expect(transition(refused, { type: "refused", call: further }).asked?.refused, "a call refused again for another action states that one").toEqual([otherArgs, further]);
+		const beneath = { ...REFUSED, requires: { ...REFUSED.requires, step: stepMethodName("Example", "beneath") } };
+		expect(transition(refused, { type: "refused", call: beneath }).asked?.refused, "a call that lacks another step it runs states both").toEqual([REFUSED, otherArgs, beneath]);
 		expect(transition(TURN_AT.asking, EVENT.refused)).toBe(TURN_AT.asking);
 	});
 

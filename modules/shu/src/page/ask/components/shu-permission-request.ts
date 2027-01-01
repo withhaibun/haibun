@@ -1,7 +1,8 @@
 /**
- * <shu-permission-request>: the one place where a turn asks its reader for permission. It lists each step once, however often the agent asked for it or was refused it, with one choice of how long a permission of them lasts, one press
- * that allows what is listed and one that doesn't. Where the turn has ended, the press that allows also sends its question again. A step whose actions this page may not delegate states so on its own line. The calls the turn was refused,
- * and the key that signs, are behind one disclosure. A permission is withdrawn in its own record's column, which its line links. It renders into its host's DOM, so the host's styles apply.
+ * <shu-permission-request>: the one place where a turn asks its reader for permission. It lists each step that is still to decide once, however often the agent asked for it or was refused it, with one choice of how long a permission of
+ * them lasts, one press that allows what is listed and one that doesn't. Where the turn has ended, the press that allows also sends its question again. A step whose actions this page may not delegate states so on its own line. The
+ * calls the turn was refused, and the key that signs, are behind one disclosure. What the reader decided is stated with the turn, under its authority, so this shows nothing once nothing is left to decide. It renders into its host's
+ * DOM, so the host's styles apply.
  */
 import { html, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
@@ -14,10 +15,8 @@ import type { TStepAllowed } from "@haibun/core/lib/step-stream-context.js";
 import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import {
 	allowLabel,
-	allowedBySaid,
 	ASK_AGAIN_LABEL,
 	ASK_AGAIN_TITLE,
-	DENIED_SAID,
 	DENY_LABEL,
 	GRANT_SCOPE_LABEL,
 	includeStepLabel,
@@ -42,28 +41,30 @@ import type { TPageRefusal } from "../../domains/refusal.js";
 import { stepKey } from "../domains/conversation.js";
 import type { TStepNeeded } from "../derivations/steps-needed.js";
 
-/** A step the turn needs, the scopes its reader may allow it for, none where the page may not delegate its actions, and the permission that allows it already with where and until when it does. */
-export type TPermissionNeeded = TStepNeeded & { scopes: readonly TGrantScopeName[]; grant?: { record: TStatedGrant; scope: TemplateResult } | undefined };
+/** A step that is still to decide, and the scopes its reader may allow it for, none where the page may not delegate its actions. */
+export type TPermissionNeeded = Omit<TStepNeeded, "decision"> & { scopes: readonly TGrantScopeName[] };
 
 export class ShuPermissionRequest extends ShuElement<typeof EmptyStateSchema> {
 	summarizeForContext(): TLinkedData | null {
 		return null;
 	}
 
-	/** The agent of the turn, and each step it needs. */
+	/** The agent of the turn, and each step it needs that is still to decide. */
 	@property({ attribute: false }) accessor agent: TIndividualAddress | undefined;
 	@property({ attribute: false }) accessor needs: readonly TPermissionNeeded[] = [];
 	/** The calls the turn was refused, which the disclosure shows. */
 	@property({ attribute: false }) accessor calls: TemplateResult | typeof nothing = nothing;
 	/** Signs a permission of each step for a scope, and declines each step. */
 	@property({ attribute: false }) accessor allow: (steps: TStepAllowed[], scope: TGrantScopeName) => Promise<void> = () => Promise.resolve();
-	@property({ attribute: false }) accessor deny: (steps: TStepAllowed[]) => void = () => undefined;
+	@property({ attribute: false }) accessor deny: (steps: TStepAllowed[]) => Promise<void> = () => Promise.resolve();
 	/** Sends the question of the turn again, where the turn has ended. */
 	@property({ attribute: false }) accessor again: (() => void) | undefined;
 
 	#open = false;
 	#signing = false;
 	#refusal: TPageRefusal | undefined;
+	/** Whether the reader allowed a step once the turn had ended, so its question has to be sent again for the step to be used. */
+	#allowedSinceEnd = false;
 	/** The steps that the reader left out of what the press allows. */
 	readonly #leftOut = new Set<string>();
 
@@ -76,38 +77,35 @@ export class ShuPermissionRequest extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		const open = this.needs.filter(({ grant, denied }) => grant === undefined && !denied);
-		const offered = open.filter(({ scopes }) => scopes.length > 0);
-		return html`${open.length === 0 ? nothing : html`<p>${this.agent === undefined ? "The agent" : recordRef(this.agent)} needs your permission to use:</p>`}
-			<ul>${this.needs.map((need) => this.needTemplate(need, offered.length > 1 && offered.includes(need)))}</ul>
-			${this.#signing ? html`<p>${waitingInLineTpl(html`${SIGNING_SAID}`)}</p>` : this.controlsTemplate(open, offered)}
-			${this.#refusal === undefined ? nothing : refusalTpl(this.#refusal)}
-			${open.length === 0 && this.calls === nothing ? nothing : this.detailsTemplate()}`;
+		const offered = this.needs.filter(({ scopes }) => scopes.length > 0);
+		const controls = this.#signing ? html`<p>${waitingInLineTpl(html`${SIGNING_SAID}`)}</p>` : this.controlsTemplate(offered);
+		const refusal = this.#refusal === undefined ? nothing : refusalTpl(this.#refusal);
+		this.hidden = this.needs.length === 0 && controls === nothing && refusal === nothing;
+		if (this.needs.length === 0) return html`${controls}${refusal}`;
+		// A request of several steps gives one reason for them all, which is stated once.
+		const shared = (this.needs[0]?.reasons ?? []).filter((reason) => this.needs.every(({ reasons }) => reasons.includes(reason)));
+		return html`<p>${this.agent === undefined ? "The agent" : recordRef(this.agent)} needs your permission to use:</p>
+			${shared.map(reasonTpl)}
+			<ul>${this.needs.map((need) => this.needTemplate({ ...need, reasons: need.reasons.filter((reason) => !shared.includes(reason)) }, offered.length > 1 && offered.includes(need)))}</ul>
+			${controls}${refusal}${this.detailsTemplate()}`;
 	}
 
-	/** One step: what it requires, what the agent states of it, and whether it is allowed. `choosable` has the reader include it or leave it out. */
-	private needTemplate({ allowed, reasons, calls, denied, grant, scopes }: TPermissionNeeded, choosable: boolean): TemplateResult {
+	/** One step: what it requires, what the agent states of it, and the actions this page may not delegate. `choosable` has the reader include it or leave it out. */
+	private needTemplate({ allowed, reasons, calls, scopes }: TPermissionNeeded, choosable: boolean): TemplateResult {
 		const { step, actions, agent } = allowed;
 		const key = stepKey(allowed);
 		const callers = [...new Set(calls.map((call) => call.step))].filter((caller) => caller !== step);
 		// The page may hold each action, and no one delegation of them all.
 		const lacked = actions.filter((action) => !pageMay(action));
-		const state =
-			grant !== undefined
-				? html`<p data-concern=${SHU_CONCERNS["turn-allowed"]}>${grantRef(grant.record, allowedBySaid(step))} ${grant.scope}.</p>`
-				: denied
-					? html`<p>${DENIED_SAID}</p>`
-					: scopes.length === 0
-						? html`<p>${undelegableSaid(lacked.length === 0 ? actions : lacked)}</p>`
-						: nothing;
+		const undelegable = scopes.length > 0 ? nothing : html`<p>${undelegableSaid(lacked.length === 0 ? actions : lacked)}</p>`;
 		return html`<li data-concern=${SHU_CONCERNS["turn-request"]}>
 			<p>${choosable ? html`<input type="checkbox" .checked=${!this.#leftOut.has(key)} ${labelledAs(includeStepLabel(step))} @change=${() => this.choose(key)}> ` : nothing}${stepRef(step)}${
 				agent === undefined ? nothing : html` for ${recordRef(agent)}`
 			}${callers.length === 0 ? nothing : html`, which ${joined(callers.map((caller) => stepRef(caller)))} calls`}. It requires ${joined(actions.map((action) => actionRef(action)))}.${
 				actions.includes(EVERY_ACTION as TAction) ? " This requests every action." : nothing
 			}</p>
-			${reasons.map((reason) => html`<p>The agent's reason: <q>${reason}</q></p>`)}
-			${state}
+			${reasons.map(reasonTpl)}
+			${undelegable}
 		</li>`;
 	}
 
@@ -122,10 +120,10 @@ export class ShuPermissionRequest extends ShuElement<typeof EmptyStateSchema> {
 		this.requestUpdate();
 	}
 
-	/** The choice of the scope, the press that allows the steps of `offered` which the reader didn't leave out, and the one that declines every step of `open`. */
-	private controlsTemplate(open: readonly TPermissionNeeded[], offered: readonly TPermissionNeeded[]): TemplateResult | typeof nothing {
-		if (open.length === 0) {
-			return this.again === undefined || !this.needs.some(({ grant }) => grant !== undefined)
+	/** The choice of the scope, the press that allows the steps of `offered` which the reader didn't leave out, and the one that declines every step. */
+	private controlsTemplate(offered: readonly TPermissionNeeded[]): TemplateResult | typeof nothing {
+		if (this.needs.length === 0) {
+			return this.again === undefined || !this.#allowedSinceEnd
 				? nothing
 				: html`<button type="button" class="primary" data-concern=${SHU_CONCERNS["turn-ask-again"]} title=${ASK_AGAIN_TITLE} @click=${this.again}>${ASK_AGAIN_LABEL}</button>`;
 		}
@@ -136,7 +134,7 @@ export class ShuPermissionRequest extends ShuElement<typeof EmptyStateSchema> {
 				: html`<label>${GRANT_SCOPE_LABEL} <select data-concern=${SHU_CONCERNS["turn-allow-scope"]}>${scopes.map((name) => optionTpl(name, scopes[0], GRANT_SCOPES[name].said))}</select></label>
 				<button type="button" class="primary" data-concern=${SHU_CONCERNS["turn-allow"]} ?disabled=${this.included(offered).length === 0} @click=${() => void this.sign(this.included(offered), scopes)}>${allowLabel(this.again !== undefined)}</button>`;
 		return html`<div class="row-line">${allow}
-			<button type="button" data-concern=${SHU_CONCERNS["turn-deny"]} @click=${() => this.deny(open.map(({ allowed }) => allowed))}>${DENY_LABEL}</button></div>`;
+			<button type="button" data-concern=${SHU_CONCERNS["turn-deny"]} @click=${() => void this.decide(() => this.deny(this.needs.map(({ allowed }) => allowed)))}>${DENY_LABEL}</button></div>`;
 	}
 
 	private detailsTemplate(): TemplateResult {
@@ -155,11 +153,20 @@ export class ShuPermissionRequest extends ShuElement<typeof EmptyStateSchema> {
 		const chosen = this.querySelector("select")?.value;
 		const scope = scopes.find((name) => name === chosen);
 		if (scope === undefined) throw new Error(`${String(chosen)} isn't a scope this page offers`);
+		const ended = this.again !== undefined;
+		await this.decide(async () => {
+			await this.allow(steps, scope);
+			this.#allowedSinceEnd = ended;
+		});
+	}
+
+	/** Carries out what the reader decided, which the card states meanwhile, and shows why where the instance refuses it. */
+	private async decide(act: () => Promise<void>): Promise<void> {
 		this.#signing = true;
 		this.#refusal = undefined;
 		this.requestUpdate();
 		try {
-			await this.allow(steps, scope);
+			await act();
 		} catch (err) {
 			this.#refusal = refusalOf(err);
 		}
@@ -167,6 +174,9 @@ export class ShuPermissionRequest extends ShuElement<typeof EmptyStateSchema> {
 		this.requestUpdate();
 	}
 }
+
+/** The reason that the agent gave for the steps it asked for. */
+const reasonTpl = (reason: string): TemplateResult => html`<p data-concern=${SHU_CONCERNS["turn-reason"]}>The agent's reason: <q>${reason}</q></p>`;
 
 /** The key that signs, as the record of its principal, by its name, with the control that opens what it holds. */
 export function signerTpl(): TemplateResult {

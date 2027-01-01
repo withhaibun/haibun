@@ -23,10 +23,6 @@ export type TPageBuild = z.infer<typeof PageBuildSchema>;
  */
 export const RESPONSE_TIMEOUT_MS = 20_000;
 
-/** The rounds of tool calls an ask starts with, before the reader chooses, and the most a reader chooses. */
-export const ASK_TOOL_LIMIT = 5;
-export const ASK_TOOL_LIMIT_MOST = 99;
-
 /** A count of milliseconds above zero. */
 const MillisecondsSchema = z.number().positive();
 
@@ -56,7 +52,6 @@ const DeploymentSettingsSchema = z
 		 *  access links. */
 		pairingPage: z.string().startsWith("/").optional(),
 		/** The rounds of tool calls an ask starts with, before the reader chooses. */
-		askToolLimit: z.number().int().min(0).max(ASK_TOOL_LIMIT_MOST),
 	})
 	.strict();
 export type TDeploymentSettings = z.infer<typeof DeploymentSettingsSchema>;

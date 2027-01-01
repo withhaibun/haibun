@@ -19,6 +19,8 @@ export const CONVERSATION_DOMAIN = {
 	AGENT: "conversation-agent",
 	/** The delegations that the asker signed to an agent, each for what they allow it. */
 	GRANTS: "conversation-grants",
+	/** The steps an agent asks its asker for, or that an asker declines to allow it. */
+	STEPS: "conversation-steps",
 	/** The record a file a person adds to a question is kept as. */
 	FILE: "conversation-file",
 } as const;
@@ -27,6 +29,8 @@ export const CONVERSATION_DOMAIN = {
 export const ASK_PARAM = { model: "target", prompt: "prompt", question: "context" } as const;
 /** The parameter of the step that records the grants the asker signed to an agent, beside the model that names the agent. */
 export const GRANTS_PARAM = "grants";
+/** The parameter of the step that declines steps an agent asked for. The model and the session beside it name the agent and the conversation. */
+export const STEPS_PARAM = "steps";
 /** The parameter of the step that reads a session: the session, named by its Conversation. */
 export const SESSION_PARAM = "session";
 /** The parameters of the step that keeps a question's file: its bytes as a data: URL, and its name. */

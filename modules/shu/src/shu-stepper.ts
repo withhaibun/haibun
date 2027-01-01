@@ -11,7 +11,7 @@ import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
 import * as z from "zod";
 import { AStepper, type IHasOptions } from "@haibun/core/lib/astepper.js";
 import { actionOK, actionNotOK, actionOKWithProducts, errorDetail, getFromRuntime, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
-import { ASK_TOOL_LIMIT, RESPONSE_TIMEOUT_MS, type TDeploymentSettings, type TServedHydration } from "./domains/hydration.js";
+import { RESPONSE_TIMEOUT_MS, type TDeploymentSettings, type TServedHydration } from "./domains/hydration.js";
 import { counted, getJsonLdContext } from "@haibun/core/lib/domains/hypermedia.js";
 import { Access, CONTEXT_DOCUMENT, haibunNsForHost } from "@haibun/core/lib/domains/resources.js";
 import { requestBaseIri } from "@haibun/core/lib/request-context.js";
@@ -86,7 +86,7 @@ function addressedViews(domains: TWorld["domains"]): Map<string, TAddressedView 
 }
 
 /** What a deployment sets for the pages a ShuStepper serves, from its options. */
-type TOptionSettings = Pick<TDeploymentSettings, "responseTimeoutMs" | "streamReconnectAfterMs" | "embedderOrigin" | "askToolLimit" | "pairingPage">;
+type TOptionSettings = Pick<TDeploymentSettings, "responseTimeoutMs" | "streamReconnectAfterMs" | "embedderOrigin" | "pairingPage">;
 
 /** The media type of a served bundle file, by its name's extension. */
 const assetType = (path: string): string => (path.endsWith(".map") ? MEDIA_TYPE.json : MEDIA_TYPE.javascript);
@@ -123,7 +123,6 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		this.settings = {
 			responseTimeoutMs: count("RESPONSE_TIMEOUT_MS"),
 			streamReconnectAfterMs: count("STREAM_RECONNECT_AFTER_MS"),
-			askToolLimit: ASK_TOOL_LIMIT,
 			...(embedderOrigin === undefined ? {} : { embedderOrigin }),
 			...(pairingPath === undefined ? {} : { pairingPage: pairingAddress(pairingPath) }),
 		};

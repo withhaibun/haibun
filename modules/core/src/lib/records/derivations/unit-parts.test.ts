@@ -2,7 +2,7 @@ import { derivedId, derivedIdMismatchRefusal, identityMissingRefusal, identityMi
 import { identitySaid, ITSELF, MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { keptLevel, referenceTo, WRITE_VERB, type TKeptLevel } from "../domains/unit.js";
+import { keptLevel, referenceSaid, referenceTo, WRITE_VERB, type TKeptLevel } from "../domains/unit.js";
 import { EDGE_TARGET, edgeDeclarationsOf, type TPartDeclaration } from "./edge-declarations.js";
 import { Access, LinkRelations, RESOURCE_LABEL, SEQ_PATH_LABEL, type AccessLevel, type TRecordIdentity } from "../../domains/resources.js";
 import {
@@ -257,6 +257,7 @@ describe("the parts of a unit", () => {
 	it("refuses a target named by text under an edge the type's schema has no field for, which no reader would follow, and takes a null, which removes it", () => {
 		const writing = (folder: unknown) => unitParts(WRITE_VERB.merge, { accessLevel: Access.confidential, "@type": MESSAGE, id: "m5", folder }, undefined, declarationOf, undefined);
 		expect(() => writing("inbox")).toThrow(edgeNamedAsTextRefusal(MESSAGE, "folder", [FOLDER], "inbox"));
+		expect(() => writing("inbox"), "with the reference to send in its place").toThrow(JSON.stringify(referenceTo(FOLDER, "inbox")));
 		expect(() => writing(null)).not.toThrow();
 	});
 
@@ -264,6 +265,10 @@ describe("the parts of a unit", () => {
 		const writing = (from: unknown) => () =>
 			unitParts(WRITE_VERB.merge, { accessLevel: Access.confidential, "@type": MESSAGE, id: "m6", from }, undefined, declarationOf, undefined);
 		expect(writing({ "@id": "alice" })).toThrow(referenceNotTypedRefusal(MESSAGE, "from", [PERSON], "alice"));
+		const address = { persistedAs: PERSON, id: "alice" };
+		expect(writing(address), "an address as a step returns it").toThrow(referenceNotTypedRefusal(MESSAGE, "from", [PERSON], address));
+		expect(referenceSaid([PERSON], address)).toBe(JSON.stringify(referenceTo(PERSON, "alice")));
+		expect(referenceSaid([PERSON, FOLDER], "alice"), "a text that doesn't say which of two types it names").toContain(" or ");
 		expect(writing({ "@type": PERSON, "@id": "alice" })).toThrow(unownedEmbeddingRefusal(PERSON, MESSAGE, "from"));
 		expect(writing(referenceTo(FOLDER, "alice"))).toThrow(referenceNotTypedRefusal(MESSAGE, "from", [PERSON], `${FOLDER}:alice`));
 	});
