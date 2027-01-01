@@ -38,7 +38,7 @@ class MarkStepper extends AStepper implements IHasCycles {
 					selectors: ["mark"],
 					schema: MarkSchema,
 					description: "A mark.",
-					topology: { persistedAs: MARK, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: "identifier" } },
+					topology: { persistedAs: MARK, identity: MADE_HERE, id: "id", accessLevel: [Access.confidential, Access.unrestricted], properties: { id: "identifier" } },
 				}),
 				declareDomain({ selectors: [MARK_LIST], schema: MarkListSchema, list: listOf(MarkListSchema, "marks"), description: "Marks." }),
 			],
@@ -59,7 +59,7 @@ class MarkStepper extends AStepper implements IHasCycles {
 		listMarks: {
 			description: TEST_STEP,
 			gwta: "list the marks",
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			contract: { products: MARK_LIST },
 			action: async () => {
 				const { vertices } = await this.getWorld()
@@ -68,11 +68,17 @@ class MarkStepper extends AStepper implements IHasCycles {
 				return actionOKWithProducts({ marks: vertices.map(({ id }) => ({ id: String(id) })), ...counted(vertices.length) });
 			},
 		},
-		isRevoked: { description: TEST_STEP, gwta: "a mark is revoked", readsAt: Access.public, contract: {}, action: () => Promise.resolve(actionRefuted("no mark is revoked")) },
+		isRevoked: {
+			description: TEST_STEP,
+			gwta: "a mark is revoked",
+			readsAt: Access.unrestricted,
+			contract: {},
+			action: () => Promise.resolve(actionRefuted("no mark is revoked")),
+		},
 		isNamed: {
 			description: TEST_STEP,
 			gwta: `mark {id: ${DOMAIN_TEXT}} is named {name: ${DOMAIN_TEXT}}`,
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			refutedByRead: true,
 			contract: {},
 			action: ({ id, name }) => Promise.resolve(id === name ? OK : actionRefuted(`the mark is named ${id}`)),
@@ -80,7 +86,7 @@ class MarkStepper extends AStepper implements IHasCycles {
 		isBlue: {
 			description: TEST_STEP,
 			gwta: "the ink is blue",
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			refutedByRead: true,
 			contract: {},
 			action: () => Promise.resolve(actionRefuted("the ink is red")),
@@ -89,8 +95,8 @@ class MarkStepper extends AStepper implements IHasCycles {
 }
 const STEPPERS = [Haibun, VariablesStepper, LogicStepper, AuthorityStepper, MarkStepper];
 
-const SHOWN = `make the mark "shown" at "${Access.public}"\n`;
-const HIDDEN = `make the mark "hidden" at "${Access.private}"\n`;
+const SHOWN = `make the mark "shown" at "${Access.unrestricted}"\n`;
+const HIDDEN = `make the mark "hidden" at "${Access.confidential}"\n`;
 const prove = (made: string, line: string) => passWithDefaults(`${FEATURE_HEADING.scenario}: Prove\n${made}${line}`, STEPPERS);
 
 const UNDECIDED: Record<string, string> = {
@@ -116,15 +122,15 @@ describe("a caller that doesn't read every record", () => {
 		const said: unknown[] = [];
 		for (const made of [SHOWN, `${SHOWN}${HIDDEN}`])
 			for (const line of [statement, `not that ${statement}`]) {
-				const { ok, failure } = await prove(made, `reading at ${Access.public}, unknown whether ${line}`);
+				const { ok, failure } = await prove(made, `reading at ${Access.unrestricted}, unknown whether ${line}`);
 				expect(ok, `${line}: ${JSON.stringify(failure)}`).toBe(true);
 			}
-		for (const made of [SHOWN, `${SHOWN}${HIDDEN}`]) said.push((await prove(made, `reading at ${Access.public}, ${statement}`)).failure?.error.message);
+		for (const made of [SHOWN, `${SHOWN}${HIDDEN}`]) said.push((await prove(made, `reading at ${Access.unrestricted}, ${statement}`)).failure?.error.message);
 		expect(said[0]).toBe(said[1]);
 	});
 
 	it.each(Object.entries(DECIDED))("decides %s", async (_what, statement) => {
-		const { ok, failure } = await prove(`${SHOWN}${HIDDEN}`, `reading at ${Access.public}, ${statement}`);
+		const { ok, failure } = await prove(`${SHOWN}${HIDDEN}`, `reading at ${Access.unrestricted}, ${statement}`);
 		expect(ok, JSON.stringify(failure)).toBe(true);
 	});
 });

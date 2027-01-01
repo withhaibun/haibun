@@ -121,7 +121,7 @@ const EVALUATED_FIELDS = ["verdict", "cause", "readKeys", STANDING_QUERY_EDGE.ev
 /** The fields of an invalidation written at `now`: due at once, and generated then. */
 const generatedAt = (now: Date) => ({ ...dueAt(now), generatedAtTime: now.toISOString() });
 
-/** The invalidation a write of `record` at `atTime` starts: depth 0, private, since the instance reads which records were written, and
+/** The invalidation a write of `record` at `atTime` starts: depth 0, confidential, since the instance reads which records were written, and
  *  due at once. */
 export function rootInvalidation(record: TRecordName, atTime: Date, level: AccessLevel): TNode {
 	const at = atTime.toISOString();
@@ -140,7 +140,7 @@ export function rootInvalidation(record: TRecordName, atTime: Date, level: Acces
 
 /** The invalidation of the step `step`, written at `now`, whose verdict holds until `end`: its own, as a write of its record then would start, due at that time, so what shows the
  *  verdict is flagged once it no longer holds and the engine reads it again. */
-export const endOfVerdict = (step: TRecordName, end: Date, now: Date): TNode => ({ ...rootInvalidation(step, end, Access.private), generatedAtTime: now.toISOString() });
+export const endOfVerdict = (step: TRecordName, end: Date, now: Date): TNode => ({ ...rootInvalidation(step, end, Access.confidential), generatedAtTime: now.toISOString() });
 
 /** The remedy of a set past its bound: it opens `upstream`, the record whose dependents or queries the set holds. */
 const opensUpstream = (upstream: TRecordName): TRemedy => individualRemedy({ persistedAs: upstream.label, id: upstream.id });

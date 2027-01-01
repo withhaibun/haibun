@@ -75,7 +75,7 @@ describe("a repository's test results", () => {
 			{ [PASSED]: { ...failed, present: false }, [FAILED]: failed },
 		]);
 		const { world } = await passWithDefaults(
-			`at access ${Access.public}, import the test results of repository "${dir}"\ngiven unification as show unification`,
+			`at access ${Access.unrestricted}, import the test results of repository "${dir}"\ngiven unification as show unification`,
 			[Haibun, VariablesStepper, WayfareStepper, LogicStepper, ResultsStepper],
 			{ options: reachingFiles({ read: [dir] }), moduleOptions: {} },
 		);
@@ -99,7 +99,7 @@ describe("a repository's test results", () => {
 			)?.verdict;
 		expect([PASSED, FAILED, NOT_RUN].map(verdictOf), "each feature is a criterion of the unification by its verdict").toEqual([VERDICT.proved, VERDICT.refuted, VERDICT.unknown]);
 		const assertions = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.assertion }, MAX_PAGE_ROWS);
-		expect(new Set(assertions.map(({ accessLevel }) => accessLevel)), "an import states its results at the level its line states").toEqual(new Set([Access.public]));
+		expect(new Set(assertions.map(({ accessLevel }) => accessLevel)), "an import states its results at the level its line states").toEqual(new Set([Access.unrestricted]));
 	});
 
 	it("are read where a run named a base this checkout doesn't hold, such as a library linked under the group's directory, which holds no feature here", async () => {

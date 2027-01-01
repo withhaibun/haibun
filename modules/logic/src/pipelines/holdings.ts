@@ -104,7 +104,7 @@ class Holder {
 	}
 
 	/** Returns the records that the latest invalidations the caller reads state stale, those the caller reads now at the level selected alone: an invalidation keeps the level it was written at, so one of a
-	 *  record that was moved to a more private level since, or removed, still names it. */
+	 *  record that was moved to a more confidential level since, or removed, still names it. */
 	private async stale(): Promise<TUnsettledRead> {
 		if (!declaresType(this.world.domains, INVALIDATION_LABEL)) return NONE_UNSETTLED;
 		const page = await this.store.latest(INVALIDATION_LABEL, MAX_PAGE_ROWS, { ...this.selection, accessLevel: AccessQuery.all });

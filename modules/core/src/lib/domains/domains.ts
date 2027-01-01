@@ -150,9 +150,9 @@ export const DOMAIN_SOURCE_PATH = "source-path";
 export const DOMAIN_ROUTE = "route";
 /** A step's place in actuality: its dot-joined sequence path, such as `0.1.5.3`, or an id that begins with one. */
 export const DOMAIN_STEP_PATH = "step-path";
-/** The level a read reaches at most: public, which reaches each opened record too, or private. */
+/** The level a read reaches at most: unrestricted, which reaches each disclosed record too, or confidential. */
 export const DOMAIN_ACCESS_LEVEL = "access-level";
-/** The level a record is written at: public, opened or private. */
+/** The level a record is written at: unrestricted, disclosed or confidential. */
 export const DOMAIN_WRITE_LEVEL = "write-level";
 /** The qualifiers' own domains (`qualifiers.ts`): each is the domain of the one value its qualifier states, and no other step takes it. */
 /** The step of actuality a statement's reads read at, or the time it is verified at, which `as of` states. */

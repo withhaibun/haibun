@@ -18,7 +18,7 @@ const quad = (subject: string, namedGraph: string, predicate: string, object: st
 	predicate,
 	object,
 	timestamp: 0,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 });
 const task = (id: string, start: string, end: string): TQuadFed[] => [
 	quad(id, TASK, LinkRelations.STARTED_AT_TIME.rel, start),

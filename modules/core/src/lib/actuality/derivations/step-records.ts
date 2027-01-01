@@ -195,7 +195,7 @@ export type TStepEnded = {
 	result?: string;
 };
 
-/** The error of a step's record where its reason quotes a value read at `level`, which is more private than the record. */
+/** The error of a step's record where its reason quotes a value read at `level`, which is more confidential than the record. */
 export const quotedReason = (level: AccessLevel): string => `the reason quotes a value read at ${level}, so the record of the step beneath it that read the value states it`;
 
 /** What each value that a step returned states of who reads it: for each value its contract names, the level that a record of a persisted type states, and otherwise what the step states of its
@@ -218,7 +218,7 @@ export function returnedValues(
 	});
 }
 
-/** What the record and the events of a step state of its result `result`: the whole of it, or, where it quotes a value read at the more private level `quotes`, how the step ended and the parts its verdict
+/** What the record and the events of a step state of its result `result`: the whole of it, or, where it quotes a value read at the more confidential level `quotes`, how the step ended and the parts its verdict
  *  is judged by. */
 export function recordedResult(result: TActionResult, quotes: AccessLevel | undefined): TActionResult {
 	if (quotes === undefined) return result;

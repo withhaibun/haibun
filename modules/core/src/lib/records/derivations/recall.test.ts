@@ -57,7 +57,7 @@ describe("who a write is attributed to", () => {
 	/** An edge that names an actor of another server, which a principal isn't. */
 	const ACTOR_DECLARED = { id: "id", edges: { [REL]: { ranges: ["PersonActor"], maker: MAKER.writer, removedByMaker: true } } };
 	/** A node of a record its write creates, whose id the store derives. */
-	const node = { "@type": TAG.label, accessLevel: Access.private };
+	const node = { "@type": TAG.label, accessLevel: Access.confidential };
 	const reader = writerOf({ root: false, controller: READER }, () => undefined);
 	const instance = writerOf({ root: true }, () => "did:example:instance");
 
@@ -149,7 +149,7 @@ describe("who a write is attributed to", () => {
 
 describe("who an EARL assertion is attributed to", () => {
 	const MODEL = "did:example:model";
-	const assertion = { "@type": EARL_LABEL.assertion, id: "a1", accessLevel: Access.private };
+	const assertion = { "@type": EARL_LABEL.assertion, id: "a1", accessLevel: Access.confidential };
 	const byInstance = { ...assertion, [EARL_ASSERTION_EDGE.assertedBy]: referenceTo(EARL_LABEL.assertor, ACTUALITY_PRINCIPAL) };
 	const byReader = referenceTo(PRINCIPAL_LABEL, READER);
 	const reader = writerOf({ root: false, controller: READER }, () => undefined);
@@ -222,7 +222,7 @@ describe("who an EARL assertion is attributed to", () => {
 	});
 
 	it("leaves an update's maker and mode as the store holds them", () => {
-		const update = { "@type": EARL_LABEL.assertion, id: "a1", accessLevel: Access.private, generatedAtTime: "2026-12-06T00:00:00.000Z" };
+		const update = { "@type": EARL_LABEL.assertion, id: "a1", accessLevel: Access.confidential, generatedAtTime: "2026-12-06T00:00:00.000Z" };
 		expect(attributedAssertion(update, WRITE_VERB.update, reader, PERSON)).toEqual(update);
 	});
 });

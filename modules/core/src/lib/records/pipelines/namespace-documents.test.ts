@@ -30,7 +30,7 @@ const topologyOf = (persistedAs: string) => ({
 	identity: MADE_HERE,
 	type: "as:Note",
 	id: "id",
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	properties: { id: LinkRelations.IDENTIFIER.rel, subject: LinkRelations.NAME.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 	edges: {},
 });

@@ -17,11 +17,11 @@ import { SCOPE, entryOf, type TEntry } from "../domains/current-subject.js";
 import { activeEntry, activeScope, currentSubject, scopeEntry } from "../derivations/current-subject.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
-const EMAIL = entryOf([anIndividual("Email", "a@test.com")], Access.private);
-const OTHER = entryOf([anIndividual("Email", "b@test.com")], Access.private);
+const EMAIL = entryOf([anIndividual("Email", "a@test.com")], Access.confidential);
+const OTHER = entryOf([anIndividual("Email", "b@test.com")], Access.confidential);
 const QUESTION: TEntry = { record: { id: "question-0.-1.3", label: NOTE_LABEL }, turn: "question-0.-1.3", bundle: EMAIL.bundle };
 const ANSWER: TEntry = { record: { id: "response-0.-1.3", label: NOTE_LABEL }, turn: "question-0.-1.3", bundle: EMAIL.bundle };
-const NOTHING = entryOf([], Access.private);
+const NOTHING = entryOf([], Access.confidential);
 
 const run = (...events: TSubjectEvent[]): TSubjectState => events.reduce(transition, INITIAL_SUBJECT);
 const activate = (scope: string, entry: TEntry): TSubjectEvent => ({ type: "activate", scope, entry });
@@ -36,11 +36,11 @@ const stampOf = (state: TSubjectState, scope: string): number => {
 
 describe("an entry for a pane's patterns", () => {
 	it("names the record the first pattern names, and carries the patterns as its bundle", () => {
-		expect(EMAIL).toEqual({ record: { id: "a@test.com", label: "Email" }, bundle: { patterns: [anIndividual("Email", "a@test.com")], accessLevel: Access.private } });
+		expect(EMAIL).toEqual({ record: { id: "a@test.com", label: "Email" }, bundle: { patterns: [anIndividual("Email", "a@test.com")], accessLevel: Access.confidential } });
 	});
 
 	it("doesn't name a record for a type, and still bundles it", () => {
-		const typed = entryOf([aType("Email")], Access.private);
+		const typed = entryOf([aType("Email")], Access.confidential);
 		expect(typed.record).toBeNull();
 		expect(typed.bundle.patterns).toEqual([aType("Email")]);
 	});

@@ -27,7 +27,7 @@ const widget = (standardContexts?: string[]) =>
 				topology: {
 					persistedAs: WIDGET,
 					identity: MADE_HERE,
-					accessLevel: Access.private,
+					accessLevel: Access.confidential,
 					id: "id",
 					properties: { id: LinkRelations.IDENTIFIER.rel, size: LinkRelations.TAG.rel },
 					...(standardContexts ? { standardContexts } : {}),

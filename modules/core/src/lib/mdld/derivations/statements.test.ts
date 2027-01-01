@@ -76,7 +76,7 @@ describe("textStatements", () => {
 
 describe("the rows a text declares", () => {
 	const FIELDS: Record<string, string> = { [DECLARED_ROW_TERMS.name]: "name", [DECLARED_ROW_TERMS.description]: "description", [DECLARED_ROW_TERMS.status]: "actionStatus" };
-	const NOTE_TYPE = { levels: [Access.private], id: "id", instrumentation: false, fieldOf: (term: string) => FIELDS[term], rangeOf: () => undefined };
+	const NOTE_TYPE = { levels: [Access.confidential], id: "id", instrumentation: false, fieldOf: (term: string) => FIELDS[term], rangeOf: () => undefined };
 	const declaring: TLinkVocabulary = { ...vocab, typeOf: (name) => (name === "Note" ? NOTE_TYPE : undefined) };
 	const note = (id: string) => ({ persistedAs: "Note", id });
 	const PLAN = [

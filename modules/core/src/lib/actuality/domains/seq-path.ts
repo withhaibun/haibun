@@ -313,7 +313,7 @@ export const SEQ_PATH_FIELD = {
 } as const;
 
 /** The levels of a SeqPath record. A step's record is written at its caller's read ceiling, which can be any level, and actuality's
- *  own step at private. */
+ *  own step at confidential. */
 export const SEQ_PATH_LEVELS: TTypeLevels = { type: SEQ_PATH_LABEL, levels: ACCESS_BROADEST_FIRST };
 
 /** SeqPath edge names. */
@@ -523,7 +523,7 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			[SEQ_PATH_FIELD.external]: { rel: LinkRelations.CONTEXT.rel, iri: TRACE_TERMS.external },
 		},
 		edges: {
-			// A held edge to a record the store doesn't hold is kept as a reference: a public RPC step's record points to a private actuality,
+			// A held edge to a record the store doesn't hold is kept as a reference: an unrestricted RPC step's record points to a confidential actuality,
 			// `precededBy` points to a read step that wrote no record, and a caller's key can call before a record names it.
 			// A step's position, its performer, its ask and its delegation are each one record, so each edge is functional; a step uses many sources.
 			[SEQ_PATH_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, reference: true, functional: true },

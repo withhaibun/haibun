@@ -72,13 +72,13 @@ function aPage(holds: readonly TAction[], opensKeys = true): TTurnScope {
 	return scope as unknown as TTurnScope;
 }
 
-const asking = (scope: TTurnScope, session?: string, receives: typeof Access.private | typeof Access.public = Access.public) =>
+const asking = (scope: TTurnScope, session?: string, receives: typeof Access.confidential | typeof Access.unrestricted = Access.unrestricted) =>
 	startTurn(scope, {
 		prompt: "what is left",
 		envelope: { patterns: [], viewLd: [], ...(session === undefined ? {} : { session }) },
 		target: "openai:a-model",
 		receives,
-		readLevel: Access.private,
+		readLevel: Access.confidential,
 	});
 const addressOf = (session: string | undefined): string => recordAddress(recordsAt(ORIGIN), CONVERSATION_LABEL, String(session));
 
@@ -88,14 +88,14 @@ beforeEach(() => {
 });
 
 describe("the delegations a page signs for a question's turn", () => {
-	const PRIVATE_PAGE = [readAction(Access.private), ASKS];
+	const PRIVATE_PAGE = [readAction(Access.confidential), ASKS];
 
-	it("are one over the instance, which reads public records alone for a host that is sent no private one, and one over the conversation, which reads its private records", async () => {
+	it("are one over the instance, which reads unrestricted records alone for a host that is sent no confidential one, and one over the conversation, which reads its confidential records", async () => {
 		await asking(aPage(PRIVATE_PAGE));
 		const [envelope] = sent;
 		expect(signed.map(({ target, wanted }) => ({ target, wanted }))).toEqual([
-			{ target: ORIGIN, wanted: [readAction(Access.public), ASKS] },
-			{ target: addressOf(envelope?.session), wanted: [readAction(Access.private)] },
+			{ target: ORIGIN, wanted: [readAction(Access.unrestricted), ASKS] },
+			{ target: addressOf(envelope?.session), wanted: [readAction(Access.confidential)] },
 		]);
 		expect(new Set(signed.map(({ controller, expires }) => `${controller} ${expires}`)).size, "both are to the one key, and end when it ends").toBe(1);
 		expect(envelope?.delegations?.map(({ id }) => id)).toEqual(["urn:delegation:1", "urn:delegation:2"]);
@@ -119,17 +119,17 @@ describe("the delegations a page signs for a question's turn", () => {
 		expect(signed.at(-1)?.target).toBe(addressOf("another-conversation"));
 	});
 
-	it("don't include one over the conversation where the page reads no private record", async () => {
-		await asking(aPage([readAction(Access.public), ASKS]));
+	it("don't include one over the conversation where the page reads no confidential record", async () => {
+		await asking(aPage([readAction(Access.unrestricted), ASKS]));
 		expect(signed.map(({ target }) => target)).toEqual([ORIGIN]);
 	});
 
 	it("aren't stated as one list: the turn states what it was given over the instance, and each is kept with the conversation it is over", async () => {
 		const ended = await asking(aPage(PRIVATE_PAGE));
-		expect(ended.delegated, "a private read of the conversation alone isn't a private read of the instance").toEqual([readAction(Access.public), ASKS]);
+		expect(ended.delegated, "a confidential read of the conversation alone isn't a confidential read of the instance").toEqual([readAction(Access.unrestricted), ASKS]);
 		expect(kept.map(({ capability, actions, conversation }) => ({ capability, actions, conversation }))).toEqual([
-			{ capability: "urn:delegation:1", actions: [readAction(Access.public), ASKS], conversation: undefined },
-			{ capability: "urn:delegation:2", actions: [readAction(Access.private)], conversation: sent[0]?.session },
+			{ capability: "urn:delegation:1", actions: [readAction(Access.unrestricted), ASKS], conversation: undefined },
+			{ capability: "urn:delegation:2", actions: [readAction(Access.confidential)], conversation: sent[0]?.session },
 		]);
 	});
 

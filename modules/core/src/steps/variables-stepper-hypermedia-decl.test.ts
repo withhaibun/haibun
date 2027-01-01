@@ -28,8 +28,8 @@ beforeAll(warmPipeline);
 describe("declare type {domain} by, declare a hypermedia domain, which its Domain record states", () => {
 	it("prose form registers a domain with vertex topology", async () => {
 		const res = await passWithDefaults(
-			`declare type Recipe by id, with name, stored at private
-declare type Ingredient by id, with name, used in Recipe, stored at private`,
+			`declare type Recipe by id, with name, stored at confidential
+declare type Ingredient by id, with name, used in Recipe, stored at confidential`,
 			[VariablesStepper, LogicStepper],
 		);
 		expect(res.ok).toBe(true);
@@ -44,10 +44,10 @@ declare type Ingredient by id, with name, used in Recipe, stored at private`,
 		const jsonld = JSON.stringify({
 			"@context": { id: "@id", name: AS_NAME, usedIn: { "@id": SCHEMA_IS_PART_OF, range: "Recipe" } },
 			"@queryable": ["name"],
-			"@accessLevel": Access.private,
+			"@accessLevel": Access.confidential,
 		});
 		const res = await passWithDefaults(
-			`declare type Recipe by id, with name, stored at private
+			`declare type Recipe by id, with name, stored at confidential
 declare type Ingredient by ${jsonld}`,
 			[VariablesStepper, LogicStepper],
 		);
@@ -66,24 +66,24 @@ declare type Ingredient by ${jsonld}`,
 
 	it("states the declared types it doesn't share a record with, and refuses one that isn't declared", async () => {
 		const res = await passWithDefaults(
-			`declare type Recipe by id, with name, stored at private
-declare type Ingredient by id, with name, disjoint with Recipe, stored at private`,
+			`declare type Recipe by id, with name, stored at confidential
+declare type Ingredient by id, with name, disjoint with Recipe, stored at confidential`,
 			[VariablesStepper, LogicStepper],
 		);
 		expect(res.ok).toBe(true);
 		const declared = z.object({ disjointWith: z.array(z.string()) });
 		const record = await res.world.shared.getStore().readRecord({ label: DOMAIN_LABEL, schema: DomainRecordSchema }, "ingredient", AccessQuery.all);
 		expect(declared.parse(record?.topology).disjointWith).toEqual(["Recipe"]);
-		const refused = await passWithDefaults("declare type Ingredient by id, with name, disjoint with Nonesuch, stored at private", [VariablesStepper, LogicStepper]);
+		const refused = await passWithDefaults("declare type Ingredient by id, with name, disjoint with Nonesuch, stored at confidential", [VariablesStepper, LogicStepper]);
 		expect(refused.ok).toBe(false);
 		expect(JSON.stringify(refused.failure)).toContain("@disjointWith is invalid: undeclared-type");
 	});
 
 	it("refuses a name the served context binds, a name another type has and a field the catalog can't state, and the declared types stay as they were", async () => {
-		const recipe = "declare type Recipe by id, with name, stored at private";
-		const spec = (context: object) => JSON.stringify({ "@context": { id: "@id", ...context }, "@accessLevel": Access.private });
+		const recipe = "declare type Recipe by id, with name, stored at confidential";
+		const spec = (context: object) => JSON.stringify({ "@context": { id: "@id", ...context }, "@accessLevel": Access.confidential });
 		for (const [declaration, field, refusal] of [
-			[`declare type ${RECORD_PREFIX} by id, with name, stored at private`, DECLARE_FIELD.domain, prefixNamedRefusal(RECORD_PREFIX, RECORD_PREFIX, [RECORD_PREFIX])],
+			[`declare type ${RECORD_PREFIX} by id, with name, stored at confidential`, DECLARE_FIELD.domain, prefixNamedRefusal(RECORD_PREFIX, RECORD_PREFIX, [RECORD_PREFIX])],
 			[`declare type Dish by ${spec({ [RECORD_PREFIX]: AS_NAME })}`, DECLARE_FIELD.spec, prefixNamedRefusal("Dish", "dish", [RECORD_PREFIX])],
 			[`declare type Dish by ${spec({ name: LinkRelations.TAG.uri })}`, DECLARE_FIELD.spec, tagUnclaimedRefusal("Dish", "dish", "name", LinkRelations.NAME)],
 		] as const) {
@@ -96,8 +96,8 @@ declare type Ingredient by id, with name, disjoint with Recipe, stored at privat
 
 	it("rejects a duplicate declaration", async () => {
 		const res = await passWithDefaults(
-			`declare type Recipe by id, with name, stored at private
-declare type Recipe by id, with name, stored at private`,
+			`declare type Recipe by id, with name, stored at confidential
+declare type Recipe by id, with name, stored at confidential`,
 			[VariablesStepper, LogicStepper],
 		);
 		expect(res.ok).toBe(false);

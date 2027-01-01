@@ -71,7 +71,7 @@ export type TOwnRoot = z.infer<typeof OwnRootSchema>;
  * under the verdict on that delegation, so what a component does rests on a chain that can be read, revoked, and expires. The delegation
  * targets `componentTargetPath`, narrowed from the origin's root as ZCAP-LD attenuates a target. `allows` names the steps of its stepper
  * that the component calls, and the delegation allows the actions each requires, or it names the actions the component holds where it
- * calls a store in place of a step. Its `reads` names each type the component reads, whose private records its calls read, and no other's.
+ * calls a store in place of a step. Its `reads` names each type the component reads, whose confidential records its calls read, and no other's.
  * The target names those types under the component's own path, so the component's root names the component and the target narrows what
  * it reads without a caveat of another kind. `because` states why the instance delegates to the component, which the delegation's record
  * and grants.json hold.
@@ -95,7 +95,7 @@ export const COMPONENTS_PATH = "/components";
 export const componentPath = (component: string): string => `${COMPONENTS_PATH}/${component}`;
 /** The segment under a component's path that names the types a component reads. */
 export const COMPONENT_READS_SEGMENT = "reads";
-// C-DECISION: a component names every type it reads, one that calls steps as one that calls a store does, and an empty list reads no private
+// C-DECISION: a component names every type it reads, one that calls steps as one that calls a store does, and an empty list reads no confidential
 // record. A delegation names several types as one path segment, sorted and joined by commas, so a target states them without a caveat of
 // another kind, and a declaration's order doesn't change the target.
 /** Returns the path under the origin that the delegation to a component targets: the types it reads under its own path, in one order whatever
@@ -177,8 +177,8 @@ export type TChain = Pick<TRestsOn, "capabilities" | "expires">;
 /** A verifier's verdict. An `ok` verdict states the principal that proved the evidence, the actions the chain allows, which it always states, the action an
  *  invocation invoked, and `restsOn`. A verifier states `invocationTarget` when the chain's capability has a narrower target than its
  *  root, as ZCAP-LD attenuates a target by its path. `SessionAuthority` states `audience` where that target is the audience a registered
- *  scope names, such as a group, and its holder then reads that audience's private records only. It states `records` where that target is under
- *  the path the instance serves its records at: the one record whose address the target is, which its holder reads at private with the records it owns, and no other private record. A target
+ *  scope names, such as a group, and its holder then reads that audience's confidential records only. It states `records` where that target is under
+ *  the path the instance serves its records at: the one record whose address the target is, which its holder reads at confidential with the records it owns, and no other confidential record. A target
  *  narrowed to another path states neither. A verifier states `caveats` where the chain's capabilities state them, each of which narrows what a step
  *  opens (review C2); a verdict without them isn't attenuated. A verdict that isn't `ok` states why the verifier refused the evidence. */
 export type TVerdict =

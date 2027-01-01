@@ -548,7 +548,7 @@ describe("the page strip's corners", () => {
 	it.each([
 		["visitor", AccessQuery.all, PHRASE.visitor.said],
 		["person", AccessQuery.all, PHRASE.person.said],
-		["browserKey", Access.public, `${PHRASE.browserKey.said} · ${Access.public}`],
+		["browserKey", Access.unrestricted, `${PHRASE.browserKey.said} · ${Access.unrestricted}`],
 	] as const)("labels the access indicator of a %s at the level %s by who the page is taken for, with a level that filters", (kind, level, label) => {
 		expect(accessLabel({ kind, reads: [], unread: [], everyStep: false }, level)).toBe(label);
 	});

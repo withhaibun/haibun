@@ -20,12 +20,12 @@ const ran: string[] = [];
 class Lamp extends AStepper {
 	description = "Reads of a lamp for a waypoint's proof, and a line that records it ran.";
 	steps = declareSteps({
-		lit: { description: TEST_STEP, exact: "the lamp is lit", readsAt: Access.public, contract: {}, action: () => actionOK() },
-		broken: { description: TEST_STEP, exact: "the lamp is broken", readsAt: Access.public, contract: {}, action: () => actionRefuted("the bulb is out") },
+		lit: { description: TEST_STEP, exact: "the lamp is lit", readsAt: Access.unrestricted, contract: {}, action: () => actionOK() },
+		broken: { description: TEST_STEP, exact: "the lamp is broken", readsAt: Access.unrestricted, contract: {}, action: () => actionRefuted("the bulb is out") },
 		unreachable: {
 			description: TEST_STEP,
 			exact: "the lamp is unreachable",
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			contract: {},
 			action: () => actionUnresponsive("the lamp's service doesn't respond"),
 		},

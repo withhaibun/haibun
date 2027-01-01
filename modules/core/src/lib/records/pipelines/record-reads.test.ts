@@ -39,9 +39,9 @@ const store = () =>
 const NOTE_UNIT = {
 	"@type": NOTE,
 	id: "n-1",
-	accessLevel: Access.private,
-	hasBody: { id: "n-1-body", accessLevel: Access.private, content: "the text", mediaType: MEDIA_TYPE.plain },
-	target: { id: "r-1", accessLevel: Access.private, hasSelector: { id: "s-1", accessLevel: Access.private, exact: "a passage" } },
+	accessLevel: Access.confidential,
+	hasBody: { id: "n-1-body", accessLevel: Access.confidential, content: "the text", mediaType: MEDIA_TYPE.plain },
+	target: { id: "r-1", accessLevel: Access.confidential, hasSelector: { id: "s-1", accessLevel: Access.confidential, exact: "a passage" } },
 };
 
 describe("a read of a unit", () => {
@@ -79,8 +79,8 @@ const watched = (store: TRecordReader): TRecordReader & { reads: TGraphQuery[] }
 describe("a read of a record's outgoing edges", () => {
 	it("reads the edges of the relations it names alone, and no field of the records they reach", async () => {
 		const held = storeDeclaring({ [SOURCE]: { relations: { refers: [TARGET], cites: [TARGET] } }, [TARGET]: {} }, TEST_LEVELS);
-		for (const id of ["t-1", "t-2"]) await held.create({ accessLevel: Access.private, "@type": TARGET, id });
-		await held.create({ accessLevel: Access.private, "@type": SOURCE, id: "s-1", refers: referenceTo(TARGET, "t-1"), cites: referenceTo(TARGET, "t-2") });
+		for (const id of ["t-1", "t-2"]) await held.create({ accessLevel: Access.confidential, "@type": TARGET, id });
+		await held.create({ accessLevel: Access.confidential, "@type": SOURCE, id: "s-1", refers: referenceTo(TARGET, "t-1"), cites: referenceTo(TARGET, "t-2") });
 		const reader = watched(held);
 		const edges = await outgoingEdgesOf(reader, { label: SOURCE, id: "s-1" }, ["refers"], AccessQuery.all);
 		expect(edges.map(({ type, target }) => [type, target.id])).toEqual([["refers", "t-1"]]);
@@ -90,8 +90,8 @@ describe("a read of a record's outgoing edges", () => {
 	it("is refused where the record reaches more records than the read returns, below the count's ceiling", async () => {
 		const held = storeDeclaring({ [SOURCE]: { relations: { refers: [TARGET] } }, [TARGET]: {} }, TEST_LEVELS);
 		const targets = Array.from({ length: 201 }, (_, n) => `t-${n}`);
-		for (const id of targets) await held.create({ accessLevel: Access.private, "@type": TARGET, id });
-		await held.create({ accessLevel: Access.private, "@type": SOURCE, id: "s-1", refers: targets.map((id) => referenceTo(TARGET, id)) });
+		for (const id of targets) await held.create({ accessLevel: Access.confidential, "@type": TARGET, id });
+		await held.create({ accessLevel: Access.confidential, "@type": SOURCE, id: "s-1", refers: targets.map((id) => referenceTo(TARGET, id)) });
 		await expect(outgoingEdgesOf(held, { label: SOURCE, id: "s-1" }, ["refers"], AccessQuery.all)).rejects.toThrow(outgoingEdgeLimitRefusal("Source", "s-1", "201", 200));
 	});
 });
@@ -99,16 +99,16 @@ describe("a read of a record's outgoing edges", () => {
 describe("a read of several records with their edges", () => {
 	const sources = async () => {
 		const held = storeDeclaring({ [SOURCE]: { relations: { refers: [TARGET], cites: [TARGET] } }, [TARGET]: {} }, TEST_LEVELS);
-		for (const id of ["t-1", "t-2"]) await held.create({ accessLevel: Access.private, "@type": TARGET, id });
+		for (const id of ["t-1", "t-2"]) await held.create({ accessLevel: Access.confidential, "@type": TARGET, id });
 		await held.create({
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			"@type": SOURCE,
 			id: "s-1",
 			refers: [referenceTo(TARGET, "t-1"), referenceTo(TARGET, "t-2")],
 			cites: referenceTo(TARGET, "t-1"),
 		});
-		await held.create({ accessLevel: Access.private, "@type": SOURCE, id: "s-2", refers: referenceTo(TARGET, "t-1") });
-		await held.create({ accessLevel: Access.private, "@type": SOURCE, id: "s-3" });
+		await held.create({ accessLevel: Access.confidential, "@type": SOURCE, id: "s-2", refers: referenceTo(TARGET, "t-1") });
+		await held.create({ accessLevel: Access.confidential, "@type": SOURCE, id: "s-3" });
 		return held;
 	};
 	const named = ["s-1", "s-2", "s-3", "absent"].map((id) => ({ label: SOURCE, id }));
@@ -147,7 +147,7 @@ describe("readUpTo", () => {
 	] as const;
 	const memos = async () => {
 		const held = storeDeclaring({ [MEMO]: { filters: ["generatedAtTime"] } }, TEST_LEVELS);
-		for (const [id, minute] of TIMES) await held.create({ accessLevel: Access.private, "@type": MEMO, id, generatedAtTime: `2026-01-01T00:${minute}:00.000Z` });
+		for (const [id, minute] of TIMES) await held.create({ accessLevel: Access.confidential, "@type": MEMO, id, generatedAtTime: `2026-01-01T00:${minute}:00.000Z` });
 		return held;
 	};
 
@@ -181,7 +181,7 @@ describe("requireRecord", () => {
 	const MemoSchema = z.object({ id: z.string() }).passthrough();
 	it("returns the record the store holds, and throws the missing text where it doesn't hold it", async () => {
 		const held = storeDeclaring({ [MEMO]: { schema: MemoSchema } }, TEST_LEVELS);
-		await held.create({ accessLevel: Access.private, "@type": MEMO, id: "m-1" });
+		await held.create({ accessLevel: Access.confidential, "@type": MEMO, id: "m-1" });
 		expect(await requireRecord(held, { label: MEMO, schema: MemoSchema }, "m-1", "m-1 is missing", AccessQuery.all)).toMatchObject({ id: "m-1" });
 		await expect(requireRecord(held, { label: MEMO, schema: MemoSchema }, "m-2", "m-2 is missing", AccessQuery.all)).rejects.toThrow("m-2 is missing");
 	});
@@ -190,14 +190,14 @@ describe("requireRecord", () => {
 describe("the level a store holds a record at", () => {
 	it("is the level the record was written at, which a writer that changes it states, and is absent for a record the store doesn't hold", async () => {
 		const held = storeDeclaring({ [MEMO]: {} }, OPEN_TEST_LEVELS);
-		await mergedAt(held, { "@type": MEMO, id: "m-1" }, Access.opened);
-		expect(await heldLevelOf(held, { label: MEMO, id: "m-1" })).toBe(Access.opened);
+		await mergedAt(held, { "@type": MEMO, id: "m-1" }, Access.disclosed);
+		expect(await heldLevelOf(held, { label: MEMO, id: "m-1" })).toBe(Access.disclosed);
 		expect(
 			await heldLevels(held, [
 				{ label: MEMO, id: "m-1" },
 				{ label: MEMO, id: "m-2" },
 			]),
-		).toEqual(new Map([[curieOf({ label: MEMO, id: "m-1" }), Access.opened]]));
+		).toEqual(new Map([[curieOf({ label: MEMO, id: "m-1" }), Access.disclosed]]));
 		await expect(heldLevelOf(held, { label: MEMO, id: "m-2" })).rejects.toThrow(unreadLevelRefusal({ label: MEMO, id: "m-2" }));
 	});
 });
@@ -207,10 +207,10 @@ describe("bodiesByMediaType", () => {
 		const held = storeDeclaring({ [MESSAGE]: { id: "messageKey", edges: edgeDeclarationsOf({ hasBody: { range: BODY, owns: true } }) }, [BODY]: {} }, TEST_LEVELS);
 		for (const key of ["k-1", "k-2"])
 			await held.create({
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				"@type": MESSAGE,
 				messageKey: key,
-				hasBody: { accessLevel: Access.private, id: `${key}-body`, content: `the text of ${key}`, mediaType: MEDIA_TYPE.plain },
+				hasBody: { accessLevel: Access.confidential, id: `${key}-body`, content: `the text of ${key}`, mediaType: MEDIA_TYPE.plain },
 			});
 		const reader = watched(held);
 		expect(await bodiesByMediaType(reader, MESSAGE, ["k-1", "k-2", "k-3"], MEDIA_TYPE.plain)).toEqual(

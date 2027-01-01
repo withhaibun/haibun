@@ -54,11 +54,11 @@ import { pageBound } from "@haibun/core/lib/quad-types.js";
 import { ACTION_BEGIN, REFUSED_INVOCATION, RPC_ROUTE } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
 const P = { description: "test route" };
-/** The component whose route the suite serves, and the call its delegation holds: a read of private records. */
+/** The component whose route the suite serves, and the call its delegation holds: a read of confidential records. */
 const STATUS_LIST = "status-list";
 const componentCallOf = (component: string) => {
 	if (component !== STATUS_LIST) throw new Error(`${component} doesn't hold its delegation`);
-	return callerAt({ held: [readAction(Access.private)], principal: "did:example:status-list" });
+	return callerAt({ held: [readAction(Access.confidential)], principal: "did:example:status-list" });
 };
 /** The origin of a named server. */
 const NAMED = "https://example.org";
@@ -77,7 +77,7 @@ describe("ServerHono", () => {
 	});
 
 	describe("a request of a page that a model's turn acted on", () => {
-		const TURN = aTurn(Access.private);
+		const TURN = aTurn(Access.confidential);
 		/** Serves a route that reads, a route that acts, and one whose handler runs each call in its turn, and returns what each request of a page of the turn receives. */
 		const requested = async (headers: Record<string, string>) => {
 			const port = await freePort();
@@ -106,15 +106,15 @@ describe("ServerHono", () => {
 			expect((await requested({ [TURN_HEADER]: turnHeader(held) })).opened).toEqual({ "/read": held, "/call": held });
 		});
 
-		it("is served by each route where the turn opened at public, or where the request states none", async () => {
-			const { opened, act } = await requested({ [TURN_HEADER]: turnHeader(aTurn(Access.public)) });
-			expect([act.status, opened["/act"]]).toEqual([200, aTurn(Access.public)]);
+		it("is served by each route where the turn opened at unrestricted, or where the request states none", async () => {
+			const { opened, act } = await requested({ [TURN_HEADER]: turnHeader(aTurn(Access.unrestricted)) });
+			expect([act.status, opened["/act"]]).toEqual([200, aTurn(Access.unrestricted)]);
 		});
 
 		const signed = turnHeader(TURN);
 		const forged = encodeURIComponent(JSON.stringify({ ...TURN, agents: ["example:other"] }));
 		it.each([
-			{ name: "a level", header: Access.private },
+			{ name: "a level", header: Access.confidential },
 			{ name: "a turn without a signature", header: forged },
 			{ name: "another model's turn under the signature of this one", header: `${forged}${signed.slice(signed.lastIndexOf("."))}` },
 		])("is refused where this instance didn't sign what it states, so a caller can't name the model of what it writes: $name", async ({ header }) => {
@@ -389,18 +389,18 @@ describe("ServerHono", () => {
 
 		it("runs a route whose purpose states a read as a reader at that level", async () => {
 			const port = await freePort();
-			server.addRoute("get", "/public", { ...P, reads: Access.public }, (c) => c.json({ read: readingAt(), authorized: inCall()?.held }));
+			server.addRoute("get", "/public", { ...P, reads: Access.unrestricted }, (c) => c.json({ read: readingAt(), authorized: inCall()?.held }));
 			await server.listen("test", port, LOOPBACK_INTERFACE);
-			expect(await (await fetch(`http://127.0.0.1:${port}/public`)).json()).toEqual({ read: Access.public, authorized: [readAction(Access.public)] });
+			expect(await (await fetch(`http://127.0.0.1:${port}/public`)).json()).toEqual({ read: Access.unrestricted, authorized: [readAction(Access.unrestricted)] });
 		});
 
 		it("runs a route that serves its request's reader in the call the request proves, and returns the refusal of a proof without running the route", async () => {
 			const proving = serverOfTest(store, {
-				calls: { proved: async (c) => (c.req.header("authorization") === undefined ? readerAt(Access.public) : c.text("the proof doesn't verify", 403)) },
+				calls: { proved: async (c) => (c.req.header("authorization") === undefined ? readerAt(Access.unrestricted) : c.text("the proof doesn't verify", 403)) },
 			});
 			let served = 0;
 			proving.addRoute("get", "/kept", { ...P, reads: ROUTE_READS.proved }, (c) => c.json({ read: readingAt(), served: ++served }));
-			expect(await (await proving.app.request("/kept")).json()).toEqual({ read: Access.public, served: 1 });
+			expect(await (await proving.app.request("/kept")).json()).toEqual({ read: Access.unrestricted, served: 1 });
 			const refused = await proving.app.request("/kept", { headers: { authorization: "a proof of another request" } });
 			expect([refused.status, await refused.text(), served]).toEqual([403, "the proof doesn't verify", 1]);
 			await proving.close();
@@ -409,7 +409,7 @@ describe("ServerHono", () => {
 
 		it("runs a component's route under the call its delegation holds, refuses it where the component doesn't hold one, and records the component", async () => {
 			server.addRoute("get", "/statuslists/:id", { ...P, component: STATUS_LIST }, (c) => c.json({ read: readingAt(), principal: inCall()?.principal }));
-			expect(await (await server.app.request("/statuslists/1")).json()).toEqual({ read: Access.private, principal: "did:example:status-list" });
+			expect(await (await server.app.request("/statuslists/1")).json()).toEqual({ read: Access.confidential, principal: "did:example:status-list" });
 			expect(() => server.addRoute("get", "/components/status-list", P, (c) => c.text("read")), "a route under the components' targets").toThrow(
 				reservedPathRefusal("/components/status-list"),
 			);

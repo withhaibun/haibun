@@ -43,7 +43,7 @@ const typeOf = (persistedAs: string, type: string) =>
 			identity: MADE_HERE,
 			type,
 			id: "id",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			properties: { id: LinkRelations.IDENTIFIER.rel, content: LinkRelations.CONTENT.rel, kind: LinkRelations.CONTEXT.rel },
 			edges: {
 				about: { rel: LinkRelations.PART_OF.rel, range: STEP },
@@ -68,7 +68,7 @@ const FACTS: [string, string, string, string][] = [
 async function storeWith(): Promise<IQuadStore> {
 	const store = storeOfDomains(definitions);
 	for (const [subject, predicate, object, namedGraph] of FACTS)
-		await store.merge({ "@type": namedGraph, "@id": subject, [predicate]: object, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+		await store.merge({ "@type": namedGraph, "@id": subject, [predicate]: object, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.confidential });
 	return store;
 }
 /** A store that refuses a read of quads without a key, as a store that indexes its records by key does, and serves reads of records. */
@@ -112,7 +112,7 @@ describe("entailedMembers", () => {
 
 	it("returns the records an existential reaches through a reference to a record the store doesn't hold, whose type the reference states", { timeout: 30_000 }, async () => {
 		const store = await storeWith();
-		await store.merge({ "@type": NOTE, "@id": "n2", cites: "unheld", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+		await store.merge({ "@type": NOTE, "@id": "n2", cites: "unheld", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.confidential });
 		const found = foundIn(store);
 		expect(await found(`${LinkRelations.CONFORMS_TO.rel} some Step`)).toEqual(["Note:n2"]);
 		const held = ["Step:s1", "Step:s2"];
@@ -124,7 +124,7 @@ describe("entailedMembers", () => {
 		timeout: 30_000,
 	}, async () => {
 		const store = await storeWith();
-		await store.merge({ "@type": NOTE, "@id": "n2", by: "s1", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+		await store.merge({ "@type": NOTE, "@id": "n2", by: "s1", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.confidential });
 		const found = foundIn(store);
 		expect(await found(`${LinkRelations.FROM_ACTOR.rel} some Step`)).toEqual(["Note:n2"]);
 		expect(await found(`${LinkRelations.WAS_ATTRIBUTED_TO.rel} some Step`), "a term of another vocabulary for whom a record is attributed to").toEqual(["Note:n2"]);
@@ -168,7 +168,7 @@ describe("a record query's expression", () => {
 			["id", "n2"],
 			["kind", "kept"],
 		] as const)
-			await store.merge({ "@type": NOTE, "@id": "n2", [predicate]: object, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+			await store.merge({ "@type": NOTE, "@id": "n2", [predicate]: object, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.confidential });
 		// The query doesn't state taskStates, so the read of task states its ports reach doesn't run.
 		const ports = directStaleRecordsPorts(store, domains);
 		const read = (text: string) =>
@@ -207,7 +207,7 @@ describe("a relation that a type states beside a relation beneath it", () => {
 			["n3", { [beneath]: referenceTo(STEP, "s1") }],
 			["n4", {}],
 		] as const)
-			await store.merge({ "@type": NOTE, "@id": id, ...edge, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+			await store.merge({ "@type": NOTE, "@id": id, ...edge, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.confidential });
 		return store;
 	};
 	const read = async (store: IQuadStore, expression: string) => {
@@ -234,7 +234,7 @@ describe("the classes a class expression names", () => {
 			selectors: ["recipe"],
 			schema: z.object({ id: z.string() }),
 			description: "Recipe",
-			topology: { persistedAs: "Recipe", identity: MADE_HERE, subClassOf: PROV_PLAN, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+			topology: { persistedAs: "Recipe", identity: MADE_HERE, subClassOf: PROV_PLAN, id: "id", accessLevel: Access.confidential, properties: { id: LinkRelations.IDENTIFIER.rel } },
 		});
 		const planned = mapDefinitionsToDomains([recipe], resolveOrigin);
 		expect(expressionCompletions("prov:Ent", planned)).toEqual([PROV_ENTITY]);

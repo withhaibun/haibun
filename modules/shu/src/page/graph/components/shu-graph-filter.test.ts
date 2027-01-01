@@ -43,8 +43,8 @@ async function drawn(el: ShuGraphFilter): Promise<void> {
 
 /** One typed reference (objectType present) is one edge, so the properties group offers `inReplyTo`. */
 const QUADS: TQuad[] = [
-	{ accessLevel: Access.private, subject: "Email-2", predicate: "inReplyTo", object: "Email-1", objectType: "Email", namedGraph: "Email", timestamp: 1 },
-	{ accessLevel: Access.private, subject: "Email-2", predicate: "references", object: "Email-1", objectType: "Email", namedGraph: "Email", timestamp: 1 },
+	{ accessLevel: Access.confidential, subject: "Email-2", predicate: "inReplyTo", object: "Email-1", objectType: "Email", namedGraph: "Email", timestamp: 1 },
+	{ accessLevel: Access.confidential, subject: "Email-2", predicate: "references", object: "Email-1", objectType: "Email", namedGraph: "Email", timestamp: 1 },
 ];
 
 /** The chips the filter shows, across its groups: the chips render inside <shu-chip-group>'s own shadow root. */
@@ -515,7 +515,15 @@ describe("the property chip of the predicate that states a record's type", () =>
 	it("reads rdf:type with its IRI as the description, where the graph writes the predicate as a, and keeps another predicate's own name", async () => {
 		const el = document.createElement(SHU_TAG.GRAPH_FILTER) as ShuGraphFilter;
 		document.body.appendChild(el);
-		const typed: TQuad = { accessLevel: Access.private, subject: "Email-1", predicate: INSTANCE_OF, object: "Email", objectType: CLASS_LABEL, namedGraph: "Email", timestamp: 1 };
+		const typed: TQuad = {
+			accessLevel: Access.confidential,
+			subject: "Email-1",
+			predicate: INSTANCE_OF,
+			object: "Email",
+			objectType: CLASS_LABEL,
+			namedGraph: "Email",
+			timestamp: 1,
+		};
 		el.setSource(CLUSTERS, [...QUADS, typed], null, true);
 		await el.updateComplete;
 		const group = el.shadowRoot?.querySelector(`${SHU_TAG.CHIP_GROUP}[name="${FILTER_TERM.properties.label}"]`) as (HTMLElement & { updateComplete: Promise<unknown> }) | null;

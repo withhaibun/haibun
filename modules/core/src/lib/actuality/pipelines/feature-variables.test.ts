@@ -95,7 +95,7 @@ describe("FeatureVariables", () => {
 			const store = variables.getStore();
 			if (!(store instanceof QuadStore)) throw new Error("the variables' store isn't a QuadStore");
 			await store.registerStore(backing, [BACKED]);
-			await store.merge({ "@type": BACKED, "@id": "held", content: "kept", accessLevel: Access.private });
+			await store.merge({ "@type": BACKED, "@id": "held", content: "kept", accessLevel: Access.confidential });
 			const reads = [vi.spyOn(backing, "all"), vi.spyOn(backing, "query"), vi.spyOn(backing, "readRecords")];
 			await variables.clear();
 			expect(reads.map((read) => read.mock.calls.length)).toEqual([0, 0, 0]);
@@ -454,15 +454,15 @@ describe("FeatureVariables", () => {
 	});
 
 	describe("an environment variable's value", () => {
-		it.each([Origin.env, Origin.defined])("is read as a private record is, where a statement names it by its %s term", async (origin) => {
+		it.each([Origin.env, Origin.defined])("is read as a confidential record is, where a statement names it by its %s term", async (origin) => {
 			world.options.envVariables = { MAIL_PASSWORD: "the operator's own" };
 			const named = () => variables.resolveVariable({ term: "MAIL_PASSWORD", origin, domain: DOMAIN_STRING }, mockFeatureStep, { secure: true });
 			const read = (level: Visibility) => runReadingAt(level, named);
-			expect((await read(Access.private)).value, "a call that reads private records").toBe("the operator's own");
-			expect((await read(Access.public)).value, "a call that reads public records alone").toBeUndefined();
-			const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, reads: [NOTE_LABEL] });
-			expect((await runInCall(confined, named)).value, "a call that reads the private records of one type alone").toBeUndefined();
-			await runReadingAt(Access.public, async () => await expect(variables.interpolate("{MAIL_PASSWORD}")).rejects.toThrow(placeholderUnsetSaid("MAIL_PASSWORD")));
+			expect((await read(Access.confidential)).value, "a call that reads confidential records").toBe("the operator's own");
+			expect((await read(Access.unrestricted)).value, "a call that reads unrestricted records alone").toBeUndefined();
+			const confined = callerAt({ held: [readAction(Access.confidential)], principal: undefined, reads: [NOTE_LABEL] });
+			expect((await runInCall(confined, named)).value, "a call that reads the confidential records of one type alone").toBeUndefined();
+			await runReadingAt(Access.unrestricted, async () => await expect(variables.interpolate("{MAIL_PASSWORD}")).rejects.toThrow(placeholderUnsetSaid("MAIL_PASSWORD")));
 		});
 	});
 
@@ -480,7 +480,7 @@ describe("FeatureVariables", () => {
 
 	it("gives a caller its own argument for a parameter named as a secret", async () => {
 		const argued = { ...mockFeatureStep, runtimeArgs: { password: "the caller's own" } };
-		const outside = callerAt({ held: [readAction(Access.private)], principal: undefined });
+		const outside = callerAt({ held: [readAction(Access.confidential)], principal: undefined });
 		for (const origin of [Origin.var, Origin.defined]) {
 			const read = () => variables.resolveVariable({ term: "password", origin, domain: DOMAIN_STRING }, argued, { secure: true });
 			expect((await runInCall(outside, read)).value, origin).toBe("the caller's own");
@@ -491,12 +491,12 @@ describe("FeatureVariables", () => {
 		it("isn't set by any caller, so the name has one value for every reader", async () => {
 			world.options.envVariables = { MAIL_PASSWORD: "the operator's own" };
 			const set = () => variables.set({ term: "MAIL_PASSWORD", value: "another", domain: DOMAIN_STRING, origin: Origin.var }, { in: "set it", seq: [1], when: "test" });
-			for (const level of [Access.private, Access.public]) await expect(runReadingAt(level, set), level).rejects.toThrow(environmentVariableRefusal("MAIL_PASSWORD"));
+			for (const level of [Access.confidential, Access.unrestricted]) await expect(runReadingAt(level, set), level).rejects.toThrow(environmentVariableRefusal("MAIL_PASSWORD"));
 		});
 	});
 
-	describe("a call from outside that doesn't read private records", () => {
-		const outside = callerAt({ held: [readAction(Access.public)], principal: "did:key:zAgent" });
+	describe("a call from outside that doesn't read confidential records", () => {
+		const outside = callerAt({ held: [readAction(Access.unrestricted)], principal: "did:key:zAgent" });
 		const at = { in: "test", seq: [1], when: "test" };
 		const set = (term: string, value: string, stated: Partial<TStepValue> = {}) => variables.set({ term, value, domain: DOMAIN_STRING, origin: Origin.var, ...stated }, at);
 
@@ -538,7 +538,7 @@ describe("FeatureVariables", () => {
 						selectors: [NOTE],
 						schema: z.object({ id: z.string() }),
 						description: "a note",
-						topology: { persistedAs: "Note", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: {} },
+						topology: { persistedAs: "Note", identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties: {} },
 					}),
 				],
 			]);
@@ -609,7 +609,7 @@ describe("FeatureVariables", () => {
 						selectors: ["persisted-note"],
 						schema: z.object({ id: z.string(), kind: z.string().optional() }),
 						description: "a persisted note",
-						topology: { persistedAs: "PersistedNote", identity: MADE_HERE, accessLevel: Access.public, id: "id", properties: { kind: LinkRelations.NAME.rel } },
+						topology: { persistedAs: "PersistedNote", identity: MADE_HERE, accessLevel: Access.unrestricted, id: "id", properties: { kind: LinkRelations.NAME.rel } },
 					}),
 				],
 			]);
@@ -641,12 +641,12 @@ describe("FeatureVariables", () => {
 						selectors: ["paged-note"],
 						schema: z.object({ id: z.string() }),
 						description: "a note past the first page",
-						topology: { persistedAs: PAGED, identity: MADE_HERE, accessLevel: Access.public, id: "id", properties: {} },
+						topology: { persistedAs: PAGED, identity: MADE_HERE, accessLevel: Access.unrestricted, id: "id", properties: {} },
 					}),
 				],
 			]);
 			const count = PAGE_ROWS + 1;
-			for (let note = 1; note <= count; note++) await world.shared.getStore().merge({ "@type": PAGED, id: `n${note}`, accessLevel: Access.public });
+			for (let note = 1; note <= count; note++) await world.shared.getStore().merge({ "@type": PAGED, id: `n${note}`, accessLevel: Access.unrestricted });
 			expect((await variables.getDomainMembers("paged-note", 0, [])).items).toHaveLength(count);
 			expect((await variables.getDomainMembers("paged-note", 0, [{ listing: limitedItems(2), query: { limit: 2 } }])).items).toHaveLength(2);
 		});

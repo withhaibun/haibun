@@ -46,7 +46,7 @@ class PlanStepper extends AStepper {
 						identity: MADE_HERE,
 						id: "id",
 						subClassOf: EARL_TEST_REQUIREMENT,
-						accessLevel: Access.private,
+						accessLevel: Access.confidential,
 						displayLabel: "name",
 						properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
 						edges: { [LinkRelations.CONFORMS_TO.rel]: { rel: LinkRelations.CONFORMS_TO.rel, range: EARL_LABEL.testCase, reference: true } },
@@ -67,7 +67,7 @@ class PlanStepper extends AStepper {
 				await runAsInstance(() =>
 					this.getWorld()
 						.shared.getStore()
-						.merge({ [NODE_KEY.type]: ROW, id, name: id, generatedAtTime: at, accessLevel: Access.private, ...conformsTo }),
+						.merge({ [NODE_KEY.type]: ROW, id, name: id, generatedAtTime: at, accessLevel: Access.confidential, ...conformsTo }),
 				);
 				return actionOK();
 			},
@@ -81,7 +81,7 @@ class PlanStepper extends AStepper {
 				const at = new Date(this.getWorld().clock.now()).toISOString();
 				const test = { id: waypointTestCase(outcome).id, name: outcome, kind: TEST_CASE_KIND.waypoint };
 				const assertor = { id: HAIBUN_URN.actuality, name: "the test's actuality" };
-				const assertions = { accessLevel: Access.private, assertor, subject: { id: "urn:test:config" }, step: "1", results: [{ test, result: { outcome: earl } }] };
+				const assertions = { accessLevel: Access.confidential, assertor, subject: { id: "urn:test:config" }, step: "1", results: [{ test, result: { outcome: earl } }] };
 				await runAsInstance(() => writeEarlAssertions(this.getWorld().shared.getStore(), assertions, at));
 				return actionOK();
 			},

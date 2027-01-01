@@ -43,7 +43,7 @@ const HOLDS = LinkRelations.MENTIONS.rel;
 const REPLY = LinkRelations.IN_REPLY_TO.rel;
 const RECORDS = recordsAt("https://example.org");
 const CALLS: TRecordCalls = { record: stepMethodName("Reader", "read"), query: stepMethodName("Reader", "query") };
-const LEVEL = { accessLevel: Access.private } as const;
+const LEVEL = { accessLevel: Access.confidential } as const;
 
 const NAMED = { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel };
 const typed = (persistedAs: string, { properties = NAMED, ...topology }: Partial<THypermediaTopology> = {}): TDomainDefinition =>
@@ -51,7 +51,7 @@ const typed = (persistedAs: string, { properties = NAMED, ...topology }: Partial
 		selectors: [`test-${persistedAs.toLowerCase()}`],
 		schema: z.looseObject({ ...textFieldsOf(properties), id: z.string() }),
 		description: `A ${persistedAs} a test reads`,
-		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties, ...topology },
+		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.confidential, properties, ...topology },
 	});
 const DELIVER = "deliver";
 const DEFINITIONS = [
@@ -114,17 +114,18 @@ describe("dereference", () => {
 			params: { label: PERSON, data: { id: "ada@example.org", mailbox: "ada@example.org" } },
 		});
 		expect(await remedyOf(DIGESTED, "d-1"), "an id that is a digest of fields the link doesn't state").toEqual(typeCollectionRemedy(DIGESTED));
-		expect(await remedyOf(LETTER, "l-absent"), "a record nothing the reader reads names, as a private one is").toEqual(typeCollectionRemedy(LETTER));
+		expect(await remedyOf(LETTER, "l-absent"), "a record nothing the reader reads names, as a confidential one is").toEqual(typeCollectionRemedy(LETTER));
 		expect(await remedyOf(LETTER, "l-outside", CALLS), "a reader who may not create the record").toEqual(typeCollectionRemedy(LETTER));
 	});
 
-	it("refuses a public reader a private record that a public record names as it refuses an id nothing names, with the same remedy", async () => {
+	it("refuses an unrestricted reader a confidential record that an unrestricted record names as it refuses an id nothing names, with the same remedy", async () => {
 		store = storeOfDomains(DEFINITIONS, OPEN_TEST_LEVELS);
 		const calls: TRecordCalls = { ...CALLS, create: (label, data) => ({ method: stepMethodName("Writer", "create"), params: { label, data } }) };
-		await store.merge({ "@type": FOLDER, id: "f-1", accessLevel: Access.public, [HOLDS]: [referenceTo(LETTER, "l-kept")] });
-		const publicly = (id: string) => runInCall(callerAt({ held: [readAction(Access.public)], principal: undefined }), () => read(LETTER, id, calls)) as Promise<TCausedRefusal>;
+		await store.merge({ "@type": FOLDER, id: "f-1", accessLevel: Access.unrestricted, [HOLDS]: [referenceTo(LETTER, "l-kept")] });
+		const publicly = (id: string) =>
+			runInCall(callerAt({ held: [readAction(Access.unrestricted)], principal: undefined }), () => read(LETTER, id, calls)) as Promise<TCausedRefusal>;
 		expect((await publicly("l-kept")).remedy, "while the store holds only the reference").toMatchObject({ do: REMEDY.call });
-		await store.merge({ "@type": LETTER, id: "l-kept", accessLevel: Access.private });
+		await store.merge({ "@type": LETTER, id: "l-kept", accessLevel: Access.confidential });
 		const unnamed = await publicly("l-absent");
 		expect(await publicly("l-kept")).toEqual({ ...unnamed, refused: { ...unnamed.refused, ref: { persistedAs: LETTER, id: "l-kept" } } });
 		expect(unnamed).toEqual({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: LETTER, id: "l-absent" } }, remedy: typeCollectionRemedy(LETTER) });

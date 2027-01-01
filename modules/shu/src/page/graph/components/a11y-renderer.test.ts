@@ -76,10 +76,10 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	});
 
 	it("states after an edge what the edge states beneath its predicate, whole", () => {
-		const { renderer, region } = harness({ notesOf: ({ predicate }) => (predicate === "attributedTo" ? [`allows ${readAction(Access.public)}`, "ends 2050"] : undefined) });
+		const { renderer, region } = harness({ notesOf: ({ predicate }) => (predicate === "attributedTo" ? [`allows ${readAction(Access.unrestricted)}`, "ends 2050"] : undefined) });
 		renderer.draw({ nodes, links: [...links, { source: "c2", target: "p1", predicate: "seenBy" }] });
 		const reads = [...region.querySelectorAll("li li")].map(({ textContent }) => textContent);
-		expect(reads.filter((line) => line.includes(`allows ${readAction(Access.public)}; ends 2050`))).toEqual([expect.stringContaining("attributedTo")]);
+		expect(reads.filter((line) => line.includes(`allows ${readAction(Access.unrestricted)}; ends 2050`))).toEqual([expect.stringContaining("attributedTo")]);
 	});
 
 	it("states under a node each line of its note whole", () => {

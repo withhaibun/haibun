@@ -1,10 +1,10 @@
 /**
  * The specification of a call confined to an audience, which each store that holds records by their level runs: core's store with levels,
- * and a consumer's graph engine. A confined call reads the private Notes posted in its audience, with the Bodies they own, and each public
- * and opened record. It writes into those records and creates new ones. It is refused a write into, or a removal of, a private record
- * outside its audience, a record of another audience at any level, and an owning edge to a private record outside it. An update or a
+ * and a consumer's graph engine. A confined call reads the confidential Notes posted in its audience, with the Bodies they own, and each unrestricted
+ * and disclosed record. It writes into those records and creates new ones. It is refused a write into, or a removal of, a confidential record
+ * outside its audience, a record of another audience at any level, and an owning edge to a confidential record outside it. An update or a
  * removal of a record the store doesn't hold reads the same refusal, so the refusal doesn't reveal whether a record outside the audience
- * exists. Every caller is refused a write that opens a private record of an audience, and opens it once its audience edge is removed.
+ * exists. Every caller is refused a write that opens a confidential record of an audience, and opens it once its audience edge is removed.
  *
  * It also specifies which records each read that states a level returns: those stored at exactly that level, or at every level for a read
  * of every level, within the limit of its caller. A record a read names, or follows a link to, is bounded by that limit alone.
@@ -139,11 +139,11 @@ const SECRET = "secret";
 /** The time each Ledger and each Note states it was written. */
 const WRITTEN = "2026-11-27T08:00:00.000Z";
 
-/** Runs `within` as a caller that reads private records and writes at each level, confined to `audience` and in the model's turn `turn` where each is stated. */
+/** Runs `within` as a caller that reads confidential records and writes at each level, confined to `audience` and in the model's turn `turn` where each is stated. */
 const callingAs = <T>(audience: string | undefined, within: () => Promise<T>, turn?: TTurn): Promise<T> =>
 	runInCall(
 		callerAt({
-			held: [readAction(Access.private), ...actionsToReadAndWrite(Access.private, [Access.public, Access.private])],
+			held: [readAction(Access.confidential), ...actionsToReadAndWrite(Access.confidential, [Access.unrestricted, Access.confidential])],
 			principal: undefined,
 			...(audience === undefined ? {} : { audience }),
 			...(turn === undefined ? {} : { turn }),
@@ -151,10 +151,15 @@ const callingAs = <T>(audience: string | undefined, within: () => Promise<T>, tu
 		within,
 	);
 
-/** Runs `within` as a caller that reads private records and writes at each level, whose bound names `records`, confined to `audience` too where it is stated. */
+/** Runs `within` as a caller that reads confidential records and writes at each level, whose bound names `records`, confined to `audience` too where it is stated. */
 const namingAs = <T>(records: readonly TRecordName[], within: () => Promise<T>, audience?: string): Promise<T> =>
 	runInCall(
-		callerAt({ held: actionsToReadAndWrite(Access.private, [Access.public, Access.private]), principal: undefined, records, ...(audience === undefined ? {} : { audience }) }),
+		callerAt({
+			held: actionsToReadAndWrite(Access.confidential, [Access.unrestricted, Access.confidential]),
+			principal: undefined,
+			records,
+			...(audience === undefined ? {} : { audience }),
+		}),
 		within,
 	);
 
@@ -187,7 +192,7 @@ type TReadAtLevel = {
 /** The records the suite's reads name: their type and its schema, their ids, the id a read of one record names, and a field of the type. */
 type TNamedRecords = { readonly label: string; readonly schema: z.ZodType; readonly ids: readonly string[]; readonly one: string; readonly field: string };
 /** A Ledger at each level, whose id is its level. */
-const LEDGERS: TNamedRecords = { label: LEDGER, schema: LedgerSchema, ids: ACCESS_BROADEST_FIRST, one: Access.private, field: LinkRelations.NAME.rel };
+const LEDGERS: TNamedRecords = { label: LEDGER, schema: LedgerSchema, ids: ACCESS_BROADEST_FIRST, one: Access.confidential, field: LinkRelations.NAME.rel };
 
 /** What each read that states a level returns. */
 type TReturnedAt = { readRecords: TRecordsPage; readRecord: unknown[]; density: TDensityResult; getClusteredQuads: TClusteredQuads; recentAccess: THeldAccess[] };
@@ -278,7 +283,7 @@ async function outcomesOf(store: IQuadStore, named: TNamedRecords, recordReads: 
 	return Object.fromEntries(await Promise.all(ended));
 }
 
-/** Runs `within` as a caller whose reads the limit `ceiling` bounds, and whose private reads the types `reads` confine where they are stated. */
+/** Runs `within` as a caller whose reads the limit `ceiling` bounds, and whose confidential reads the types `reads` confine where they are stated. */
 const readingTo = <T>(ceiling: Visibility, within: () => Promise<T>, reads?: readonly string[]): Promise<T> =>
 	runInCall(callerAt({ held: [readAction(ceiling)], principal: undefined, ...(reads === undefined ? {} : { reads }) }), within);
 
@@ -289,16 +294,16 @@ const readingTo = <T>(ceiling: Visibility, within: () => Promise<T>, reads?: rea
 export function describeAudience(name: string, make: (domains: Record<string, TRegisteredDomain>) => Promise<IQuadStore>, done: () => Promise<void> | void): void {
 	describe(`a call confined to an audience (${name})`, () => {
 		afterEach(done);
-		/** A store that holds a private Note in `CIRCLE`, a private Note in `OTHER`, a public and an opened Note, and a private Ledger. */
+		/** A store that holds a confidential Note in `CIRCLE`, a confidential Note in `OTHER`, an unrestricted and a disclosed Note, and a confidential Ledger. */
 		async function held() {
 			const store = await make(AUDIENCE_DOMAINS);
 			const ids = {
-				inCircle: await store.merge(noteOf("in the circle", Access.private, CIRCLE, {})),
-				inOther: await store.merge(noteOf("in another group", Access.private, OTHER, {})),
-				public: await store.merge(noteOf("for everyone", Access.public, undefined, {})),
-				opened: await mergedAt(store, noteOf("widened", Access.opened, undefined, {}), Access.opened),
+				inCircle: await store.merge(noteOf("in the circle", Access.confidential, CIRCLE, {})),
+				inOther: await store.merge(noteOf("in another group", Access.confidential, OTHER, {})),
+				public: await store.merge(noteOf("for everyone", Access.unrestricted, undefined, {})),
+				opened: await mergedAt(store, noteOf("widened", Access.disclosed, undefined, {}), Access.disclosed),
 			};
-			await store.merge({ "@type": LEDGER, id: SECRET, name: "Secret", generatedAtTime: WRITTEN, accessLevel: Access.private });
+			await store.merge({ "@type": LEDGER, id: SECRET, name: "Secret", generatedAtTime: WRITTEN, accessLevel: Access.confidential });
 			return { store, ids };
 		}
 		/** Writes `body` into the Note `id` held at `accessLevel`, from the version a read without an audience returns, as the caller in progress. */
@@ -307,15 +312,17 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 		/** The ids of the records of `label` a read as `audience` returns. */
 		const idsOf = async (store: IQuadStore, label: string, audience: string | undefined): Promise<string[]> =>
 			(await callingAs(audience, () => readUpTo(store, { accessLevel: AccessQuery.all, label }, MAX_PAGE_ROWS))).map((record) => String(record.id)).sort();
-		/** The private Bodies a read as `audience` returns. */
+		/** The confidential Bodies a read as `audience` returns. */
 		const privateBodies = async (store: IQuadStore, audience: string | undefined) =>
-			(await callingAs(audience, () => readUpTo(store, { accessLevel: AccessQuery.all, label: BODY_LABEL }, MAX_PAGE_ROWS))).filter((body) => body.accessLevel === Access.private);
+			(await callingAs(audience, () => readUpTo(store, { accessLevel: AccessQuery.all, label: BODY_LABEL }, MAX_PAGE_ROWS))).filter(
+				(body) => body.accessLevel === Access.confidential,
+			);
 
-		it("reads the private Notes posted in its audience with the Bodies they own, and each public and opened record", async () => {
+		it("reads the confidential Notes posted in its audience with the Bodies they own, and each unrestricted and disclosed record", async () => {
 			const { store, ids } = await held();
 			expect(await idsOf(store, NOTE_LABEL, CIRCLE)).toEqual([ids.inCircle, ids.opened, ids.public].sort());
 			expect(await privateBodies(store, CIRCLE), "the Body the Note in the audience owns").toHaveLength(1);
-			expect(await idsOf(store, LEDGER, CIRCLE), "a private record outside any audience").toEqual([]);
+			expect(await idsOf(store, LEDGER, CIRCLE), "a confidential record outside any audience").toEqual([]);
 		});
 
 		it("leaves a caller without an audience reading each record within its ceiling", async () => {
@@ -324,46 +331,46 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			expect(await idsOf(store, LEDGER, undefined)).toEqual([SECRET]);
 		});
 
-		it("writes into the records of its audience and public records, creates records, and removes a Note with the Body it owns and its revisions", async () => {
+		it("writes into the records of its audience and unrestricted records, creates records, and removes a Note with the Body it owns and its revisions", async () => {
 			const { store, ids } = await held();
 			await callingAs(CIRCLE, async () => {
-				await edit(store, ids.inCircle, Access.private, "edited in the circle");
-				await edit(store, ids.public, Access.public, "edited for everyone");
-				await store.merge({ "@type": LEDGER, id: "new", name: "New", generatedAtTime: WRITTEN, accessLevel: Access.private });
+				await edit(store, ids.inCircle, Access.confidential, "edited in the circle");
+				await edit(store, ids.public, Access.unrestricted, "edited for everyone");
+				await store.merge({ "@type": LEDGER, id: "new", name: "New", generatedAtTime: WRITTEN, accessLevel: Access.confidential });
 			});
 			expect(await idsOf(store, LEDGER, undefined), "the new record").toEqual(["new", SECRET]);
 			await callingAs(CIRCLE, () => store.remove({ label: NOTE_LABEL, id: ids.inCircle }));
 			expect(await idsOf(store, NOTE_LABEL, undefined), "the Notes after the removal").toEqual([ids.inOther, ids.opened, ids.public].sort());
-			expect(await privateBodies(store, undefined), "the private Body the removed Note owned").toHaveLength(1);
+			expect(await privateBodies(store, undefined), "the confidential Body the removed Note owned").toHaveLength(1);
 			const revisions = await callingAs(undefined, () => readUpTo(store, { accessLevel: AccessQuery.all, label: REVISION_LABEL }, MAX_PAGE_ROWS));
 			expect(
 				revisions.map(({ accessLevel }) => accessLevel),
-				"the earlier name and text of the public Note, whose edit the removal leaves",
-			).toEqual([Access.public, Access.public]);
-			// A new private Note posted in the audience holds an edge to the Body it owns, which its unit writes.
-			const posted = await callingAs(CIRCLE, () => store.merge(noteOf("posted in the circle", Access.private, CIRCLE, {})));
+				"the earlier name and text of the unrestricted Note, whose edit the removal leaves",
+			).toEqual([Access.unrestricted, Access.unrestricted]);
+			// A new confidential Note posted in the audience holds an edge to the Body it owns, which its unit writes.
+			const posted = await callingAs(CIRCLE, () => store.merge(noteOf("posted in the circle", Access.confidential, CIRCLE, {})));
 			expect(await idsOf(store, NOTE_LABEL, CIRCLE), "the new Note of the audience").toContain(posted);
 		});
 
-		it("writes into a record of its audience in a model's turn, and links the turn's influence, a private record no audience holds, as each other call of the turn does", async () => {
+		it("writes into a record of its audience in a model's turn, and links the turn's influence, a confidential record no audience holds, as each other call of the turn does", async () => {
 			const { store, ids } = await held();
-			const turn = aTurn(Access.private);
-			for (const body of ["the turn's text", "the turn's second text"]) await callingAs(CIRCLE, () => edit(store, ids.inCircle, Access.private, body), turn);
+			const turn = aTurn(Access.confidential);
+			for (const body of ["the turn's text", "the turn's second text"]) await callingAs(CIRCLE, () => edit(store, ids.inCircle, Access.confidential, body), turn);
 			const linked = await callingAs(undefined, () => new Influences(store).of([{ label: NOTE_LABEL, id: ids.inCircle }]));
 			expect(linked).toEqual([{ verdict: VERDICT.proved, influences: influencesOf(turn).map(({ id, agent }) => ({ id, agent })) }]);
 		});
 
-		it("refuses a private record outside its audience and a record the store doesn't hold with one refusal", async () => {
+		it("refuses a confidential record outside its audience and a record the store doesn't hold with one refusal", async () => {
 			const { store, ids } = await held();
 			const refused = (label: string, id: string) => outsideAudience(label, id, CIRCLE);
 			await expect(
-				callingAs(CIRCLE, () => store.merge({ "@type": LEDGER, id: SECRET, name: "Overwritten", generatedAtTime: WRITTEN, accessLevel: Access.private })),
+				callingAs(CIRCLE, () => store.merge({ "@type": LEDGER, id: SECRET, name: "Overwritten", generatedAtTime: WRITTEN, accessLevel: Access.confidential })),
 			).rejects.toThrow(refused(LEDGER, SECRET));
 			const version = await store.versionOf({ label: NOTE_LABEL, id: ids.inOther });
 			// An edit writes the Note and the Body it owns, and the refusal names the first of them that the audience doesn't hold.
-			await expect(callingAs(CIRCLE, () => store.update({ "@type": NOTE_LABEL, "@id": ids.inOther, accessLevel: Access.private, body: "overwritten" }, version))).rejects.toThrow(
-				notRecordOf(CIRCLE),
-			);
+			await expect(
+				callingAs(CIRCLE, () => store.update({ "@type": NOTE_LABEL, "@id": ids.inOther, accessLevel: Access.confidential, body: "overwritten" }, version)),
+			).rejects.toThrow(notRecordOf(CIRCLE));
 			await expect(callingAs(CIRCLE, () => store.remove({ label: LEDGER, id: SECRET }))).rejects.toThrow(refused(LEDGER, SECRET));
 			const absentVersion = await store.versionOf({ label: LEDGER, id: "absent" });
 			await expect(
@@ -371,7 +378,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				"a removal of a record the store doesn't hold",
 			).rejects.toThrow(refused(LEDGER, "absent"));
 			await expect(
-				callingAs(CIRCLE, () => store.update({ "@type": LEDGER, "@id": "absent", accessLevel: Access.private, name: "Absent" }, absentVersion)),
+				callingAs(CIRCLE, () => store.update({ "@type": LEDGER, "@id": "absent", accessLevel: Access.confidential, name: "Absent" }, absentVersion)),
 				"an update of one",
 			).rejects.toThrow(refused(LEDGER, "absent"));
 			expect(await idsOf(store, LEDGER, undefined), "the records after the refusals").toEqual([SECRET]);
@@ -379,19 +386,19 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 
 		it("refuses a Note posted in another audience, and an owning edge to a Body outside its audience", async () => {
 			const { store, ids } = await held();
-			await expect(callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.private, OTHER, {})))).rejects.toThrow(writeOnlyToAudience(CIRCLE));
+			await expect(callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.confidential, OTHER, {})))).rejects.toThrow(writeOnlyToAudience(CIRCLE));
 			const elsewhere = bodyIdOf({ label: NOTE_LABEL, id: ids.inOther }, DEFAULT_BODY_KIND);
 			await expect(
-				callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.private, CIRCLE, { [HAS_BODY_EDGE]: referenceTo(BODY_LABEL, elsewhere) }))),
+				callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.confidential, CIRCLE, { [HAS_BODY_EDGE]: referenceTo(BODY_LABEL, elsewhere) }))),
 			).rejects.toThrow(outsideAudience(BODY_LABEL, elsewhere, CIRCLE));
-			expect(await privateBodies(store, CIRCLE), "the private Bodies the audience reads after the refusals").toHaveLength(1);
+			expect(await privateBodies(store, CIRCLE), "the confidential Bodies the audience reads after the refusals").toHaveLength(1);
 		});
 
-		it("refuses a write into, and a removal of, a public Note of another audience", async () => {
+		it("refuses a write into, and a removal of, an unrestricted Note of another audience", async () => {
 			const { store } = await held();
 			const notes: string[] = [];
-			// A private Note of an audience isn't opened while its audience holds it, so no audience holds an opened one.
-			for (const accessLevel of [Access.public]) {
+			// A confidential Note of an audience isn't opened while its audience holds it, so no audience holds a disclosed one.
+			for (const accessLevel of [Access.unrestricted]) {
 				const id = await store.merge(noteOf(`${accessLevel} in another group`, accessLevel, OTHER, {}));
 				notes.push(id);
 				const version = await store.versionOf({ label: NOTE_LABEL, id });
@@ -408,22 +415,22 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			expect(await idsOf(store, NOTE_LABEL, OTHER), "the Notes of the other audience after the refusals").toEqual(expect.arrayContaining(notes));
 		});
 
-		it("refuses to open a private Note of an audience, within the audience or without one, and opens it once its audience edge is removed", async () => {
+		it("refuses to open a confidential Note of an audience, within the audience or without one, and opens it once its audience edge is removed", async () => {
 			const { store, ids } = await held();
 			const open = async (audience: string | undefined) =>
 				callingAs(audience, async () =>
-					store.update({ "@type": NOTE_LABEL, "@id": ids.inCircle, accessLevel: Access.public }, await store.versionOf({ label: NOTE_LABEL, id: ids.inCircle })),
+					store.update({ "@type": NOTE_LABEL, "@id": ids.inCircle, accessLevel: Access.unrestricted }, await store.versionOf({ label: NOTE_LABEL, id: ids.inCircle })),
 				);
-			for (const audience of [CIRCLE, undefined]) await expect(open(audience), String(audience)).rejects.toThrow(widenedInAudience(NOTE_LABEL, ids.inCircle, Access.public));
+			for (const audience of [CIRCLE, undefined]) await expect(open(audience), String(audience)).rejects.toThrow(widenedInAudience(NOTE_LABEL, ids.inCircle, Access.unrestricted));
 			expect(await idsOf(store, NOTE_LABEL, OTHER), "the Notes another audience reads after the refusals").not.toContain(ids.inCircle);
 			await callingAs(undefined, () => store.remove({ label: NOTE_LABEL, id: ids.inCircle, edge: { rel: LinkRelations.AUDIENCE.rel, to: { label: LEDGER, id: CIRCLE } } }));
 			await open(undefined);
 			expect(await idsOf(store, NOTE_LABEL, OTHER), "the Notes another audience reads once the Note is opened").toContain(ids.inCircle);
 		});
 
-		it("refuses to remove a Note that a private record outside its audience targets, without naming that record", async () => {
+		it("refuses to remove a Note that a confidential record outside its audience targets, without naming that record", async () => {
 			const { store, ids } = await held();
-			const foreign = await store.merge(noteOf("a reply in another group", Access.private, OTHER, { [LinkRelations.TARGET.rel]: referenceTo(NOTE_LABEL, ids.inCircle) }));
+			const foreign = await store.merge(noteOf("a reply in another group", Access.confidential, OTHER, { [LinkRelations.TARGET.rel]: referenceTo(NOTE_LABEL, ids.inCircle) }));
 			const refused = await callingAs(CIRCLE, () => store.remove({ label: NOTE_LABEL, id: ids.inCircle })).then(
 				() => "removed",
 				(err: unknown) => String(err),
@@ -437,18 +444,18 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			const idsNamed = async (store: IQuadStore, label: string, records: readonly TRecordName[]): Promise<string[]> =>
 				(await namingAs(records, () => readUpTo(store, { accessLevel: AccessQuery.all, label }, MAX_PAGE_ROWS))).map((record) => String(record.id)).sort();
 
-			it("reads the named Note and the Body it owns at private, each public and opened record, and no other private record, in a page and by its id", async () => {
+			it("reads the named Note and the Body it owns at confidential, each unrestricted and disclosed record, and no other confidential record, in a page and by its id", async () => {
 				const { store, ids } = await held();
 				const named = [{ label: NOTE_LABEL, id: ids.inCircle }];
 				expect(await idsNamed(store, NOTE_LABEL, named)).toEqual([ids.inCircle, ids.opened, ids.public].sort());
 				const bodies = await namingAs(named, () => readUpTo(store, { accessLevel: AccessQuery.all, label: BODY_LABEL }, MAX_PAGE_ROWS));
-				expect(bodies.filter((body) => body.accessLevel === Access.private).map((body) => body.id)).toEqual([bodyIdOf(named[0] ?? { label: "", id: "" }, DEFAULT_BODY_KIND)]);
-				expect(await idsNamed(store, LEDGER, named), "a private record it doesn't name").toEqual([]);
-				expect(await namingAs(named, () => store.get(SECRET, LinkRelations.NAME.rel, LEDGER)), "a private record it doesn't name, read by its id").toBeUndefined();
-				expect(await namingAs(named, () => store.get(ids.inCircle, LinkRelations.ACCESS_LEVEL.rel, NOTE_LABEL)), "the named record, read by its id").toBe(Access.private);
+				expect(bodies.filter((body) => body.accessLevel === Access.confidential).map((body) => body.id)).toEqual([bodyIdOf(named[0] ?? { label: "", id: "" }, DEFAULT_BODY_KIND)]);
+				expect(await idsNamed(store, LEDGER, named), "a confidential record it doesn't name").toEqual([]);
+				expect(await namingAs(named, () => store.get(SECRET, LinkRelations.NAME.rel, LEDGER)), "a confidential record it doesn't name, read by its id").toBeUndefined();
+				expect(await namingAs(named, () => store.get(ids.inCircle, LinkRelations.ACCESS_LEVEL.rel, NOTE_LABEL)), "the named record, read by its id").toBe(Access.confidential);
 			});
 
-			it("reads no private record where it names none, or names one the store doesn't hold", async () => {
+			it("reads no confidential record where it names none, or names one the store doesn't hold", async () => {
 				const { store, ids } = await held();
 				for (const named of [[], [{ label: NOTE_LABEL, id: "held-nowhere" }]]) {
 					expect(await idsNamed(store, NOTE_LABEL, named)).toEqual([ids.opened, ids.public].sort());
@@ -456,7 +463,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				}
 			});
 
-			it("reads the named record within its audience where the caller is confined to one, and no private record where the named record is outside it", async () => {
+			it("reads the named record within its audience where the caller is confined to one, and no confidential record where the named record is outside it", async () => {
 				const { store, ids } = await held();
 				const named = [{ label: NOTE_LABEL, id: ids.inCircle }];
 				const both = async (audience: string) =>
@@ -465,16 +472,16 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				expect(await both(OTHER)).toEqual([ids.opened, ids.public].sort());
 			});
 
-			it("writes into the named record, and is refused a write into a private record it doesn't name, and an owning edge from the named record to one", async () => {
+			it("writes into the named record, and is refused a write into a confidential record it doesn't name, and an owning edge from the named record to one", async () => {
 				const { store, ids } = await held();
 				const named = [{ label: NOTE_LABEL, id: ids.inCircle }];
-				await namingAs(named, () => edit(store, ids.inCircle, Access.private, "edited under its grant"));
+				await namingAs(named, () => edit(store, ids.inCircle, Access.confidential, "edited under its grant"));
 				await expect(
-					namingAs(named, () => store.merge({ "@type": LEDGER, id: SECRET, name: "Overwritten", generatedAtTime: WRITTEN, accessLevel: Access.private })),
+					namingAs(named, () => store.merge({ "@type": LEDGER, id: SECRET, name: "Overwritten", generatedAtTime: WRITTEN, accessLevel: Access.confidential })),
 				).rejects.toThrow(outsideNamedRecords(LEDGER, SECRET, named));
 				const elsewhere = bodyIdOf({ label: NOTE_LABEL, id: ids.inOther }, DEFAULT_BODY_KIND);
 				await expect(
-					namingAs(named, () => store.merge({ "@type": NOTE_LABEL, id: ids.inCircle, accessLevel: Access.private, [HAS_BODY_EDGE]: referenceTo(BODY_LABEL, elsewhere) })),
+					namingAs(named, () => store.merge({ "@type": NOTE_LABEL, id: ids.inCircle, accessLevel: Access.confidential, [HAS_BODY_EDGE]: referenceTo(BODY_LABEL, elsewhere) })),
 					"an owning edge would place its target among the records the bound reads",
 				).rejects.toThrow(outsideNamedRecords(BODY_LABEL, elsewhere, named));
 				expect(await callingAs(undefined, () => store.get(SECRET, LinkRelations.NAME.rel, LEDGER))).toBe("Secret");
@@ -485,7 +492,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			const FOLDERS = { one: "folder-one", within: "folder-within", other: "folder-other" } as const;
 			const folder = (id: string) => ({ label: FOLDER, id });
 			const inFolder = (id: string) => ({ [LinkRelations.CONTEXT.rel]: referenceTo(FOLDER, id) });
-			const ledger = (id: string, extra: Record<string, unknown> = {}, accessLevel: AccessLevel = Access.private) => ({
+			const ledger = (id: string, extra: Record<string, unknown> = {}, accessLevel: AccessLevel = Access.confidential) => ({
 				"@type": LEDGER,
 				id,
 				name: id,
@@ -493,21 +500,21 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				accessLevel,
 				...extra,
 			});
-			/** A store that holds three private Folders, one of them inside the first, with a private Ledger and a private Note in the first, and a private Note that replies to that one. */
+			/** A store that holds three private Folders, one of them inside the first, with a confidential Ledger and a confidential Note in the first, and a confidential Note that replies to that one. */
 			const filed = async () => {
 				const { store, ids } = await held();
 				const written = await callingAs(undefined, async () => {
 					for (const id of Object.values(FOLDERS)) await store.merge({ ...ledger(id), "@type": FOLDER, ...(id === FOLDERS.within ? inFolder(FOLDERS.one) : {}) });
 					await store.merge(ledger(IN, inFolder(FOLDERS.one)));
 					await store.merge(ledger("deeper", inFolder(FOLDERS.within)));
-					const note = await store.merge(noteOf("in the folder", Access.private, undefined, inFolder(FOLDERS.one)));
-					const reply = await store.merge(noteOf("a reply", Access.private, undefined, { [LinkRelations.TARGET.rel]: referenceTo(NOTE_LABEL, note) }));
+					const note = await store.merge(noteOf("in the folder", Access.confidential, undefined, inFolder(FOLDERS.one)));
+					const reply = await store.merge(noteOf("a reply", Access.confidential, undefined, { [LinkRelations.TARGET.rel]: referenceTo(NOTE_LABEL, note) }));
 					return { note, reply };
 				});
 				return { store, ids, ...written };
 			};
 			const privateIds = (store: IQuadStore, label: string) =>
-				readUpTo(store, { accessLevel: Access.private, label }, MAX_PAGE_ROWS).then((records) => records.map((record) => String(record.id)).sort());
+				readUpTo(store, { accessLevel: Access.confidential, label }, MAX_PAGE_ROWS).then((records) => records.map((record) => String(record.id)).sort());
 
 			it("reads the members of a named collection, what they own and the members of a collection in it, and no record that replies to a member", async () => {
 				const { store, note } = await filed();
@@ -530,17 +537,17 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				const { store } = await filed();
 				const refused = (records: readonly TRecordName[] | undefined, node: TMergeNode) =>
 					(records === undefined
-						? runInCall(callerAt({ held: [readAction(Access.public)], principal: undefined }), () => store.merge(node))
+						? runInCall(callerAt({ held: [readAction(Access.unrestricted)], principal: undefined }), () => store.merge(node))
 						: namingAs(records, () => store.merge(node))
 					).then(
 						() => "written",
 						(error: unknown) => errorDetail(error),
 					);
 				const placing = (id: string, target: string): string => unwrittenCollectionRefusal({ label: LEDGER, id }, { rel: LinkRelations.CONTEXT.rel, label: FOLDER, id: target });
-				expect(await refused(undefined, ledger("new", inFolder(FOLDERS.one), Access.public))).toContain(placing("new", FOLDERS.one));
-				expect(await refused(undefined, ledger("new", inFolder("held-nowhere"), Access.public))).toContain(placing("new", "held-nowhere"));
-				await callingAs(undefined, () => store.merge({ ...ledger("folder-open", {}, Access.public), "@type": FOLDER }));
-				const readsPrivate = callerAt({ held: [readAction(Access.private)], principal: undefined });
+				expect(await refused(undefined, ledger("new", inFolder(FOLDERS.one), Access.unrestricted))).toContain(placing("new", FOLDERS.one));
+				expect(await refused(undefined, ledger("new", inFolder("held-nowhere"), Access.unrestricted))).toContain(placing("new", "held-nowhere"));
+				await callingAs(undefined, () => store.merge({ ...ledger("folder-open", {}, Access.unrestricted), "@type": FOLDER }));
+				const readsPrivate = callerAt({ held: [readAction(Access.confidential)], principal: undefined });
 				await expect(
 					runInCall(readsPrivate, () => store.merge(ledger("new", inFolder("folder-open")))),
 					"a collection it reads and doesn't write",
@@ -562,9 +569,9 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				);
 			});
 
-			it("reads the private records a turn creates in a named collection, in that turn and in a later one, and no private record another caller wrote", async () => {
+			it("reads the confidential records a turn creates in a named collection, in that turn and in a later one, and no confidential record another caller wrote", async () => {
 				const { store } = await filed();
-				const turn = { agent: "a-model", opensAt: Access.public, records: [folder(FOLDERS.one)] };
+				const turn = { agent: "a-model", opensAt: Access.unrestricted, records: [folder(FOLDERS.one)] };
 				const inTurn = <T>(within: () => Promise<T>): Promise<T> => callingAs(undefined, () => runInTurn(turn, within));
 				const CREATED = "created-in-the-turn";
 				const read = await inTurn(async () => {
@@ -573,7 +580,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 					return { ledgers: await privateIds(store, LEDGER), opensAt: turnBound()?.ceiling };
 				});
 				expect(read.ledgers, "the record the turn created, and not the one a refused write named").toEqual([CREATED, "deeper", IN].sort());
-				expect(read.opensAt, "the turn opens at the level its host is sent").toBe(Access.public);
+				expect(read.opensAt, "the turn opens at the level its host is sent").toBe(Access.unrestricted);
 				expect(await inTurn(() => privateIds(store, LEDGER)), "a later turn of the collection").toEqual(read.ledgers);
 				const underGrant = await namingAs([folder(FOLDERS.other)], () => runInTurn(turn, () => privateIds(store, LEDGER)));
 				expect(underGrant, "a turn doesn't take a record that its caller's delegation doesn't name").toEqual([]);
@@ -583,7 +590,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				const { store } = await filed();
 				const withholding = <T>(within: () => Promise<T>): Promise<T> =>
 					callingAs(undefined, () =>
-						runInTurn({ agent: "a-model", opensAt: Access.public, records: [folder(FOLDERS.one)] }, () =>
+						runInTurn({ agent: "a-model", opensAt: Access.unrestricted, records: [folder(FOLDERS.one)] }, () =>
 							runInCall(nestedOf(callInForce(), { seqPath: "0.1", reportsAt: undefined, withholds: () => true }), within),
 						),
 					);
@@ -594,12 +601,12 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				expect(await namingAs([folder(FOLDERS.one)], () => privateIds(store, LEDGER))).toEqual(["deeper", IN]);
 			});
 
-			it("doesn't read a private record that another caller creates under an id to which the turn wrote a reference alone", async () => {
+			it("doesn't read a confidential record that another caller creates under an id to which the turn wrote a reference alone", async () => {
 				const { store } = await filed();
 				const LATER = "created-later";
 				const read = await callingAs(undefined, () =>
-					runInTurn({ agent: "a-model", opensAt: Access.public, records: [folder(FOLDERS.one)] }, async () => {
-						await store.merge({ "@type": LEDGER, "@id": LATER, accessLevel: Access.private });
+					runInTurn({ agent: "a-model", opensAt: Access.unrestricted, records: [folder(FOLDERS.one)] }, async () => {
+						await store.merge({ "@type": LEDGER, "@id": LATER, accessLevel: Access.confidential });
 						await callingAs(undefined, () => store.merge(ledger(LATER)));
 						return await store.get(LATER, LinkRelations.NAME.rel, LEDGER);
 					}),
@@ -631,10 +638,10 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 		const atLimits = VISIBILITIES.flatMap((ceiling) => AccessQueryLevelSchema.options.map((stated) => ({ ceiling, stated })));
 		/** The levels of the records a read that states `stated` returns within the limit `ceiling`. */
 		const returned = (ceiling: Visibility, stated: AccessQueryLevel) => levelsWithin(ceiling).filter((level) => stated === AccessQuery.all || stated === level);
-		/** The same of the writes a store lists, by the id of each record written: the opened Ledger was written at private, and then at opened. */
+		/** The same of the writes a store lists, by the id of each record written: the opened Ledger was written at confidential, and then at disclosed. */
 		const written = (ceiling: Visibility, stated: AccessQueryLevel) => [
 			...returned(ceiling, stated),
-			...(returned(ceiling, stated).includes(Access.private) ? [Access.opened] : []),
+			...(returned(ceiling, stated).includes(Access.confidential) ? [Access.disclosed] : []),
 		];
 
 		it("are those stored at exactly the level it states, or at every level, within its caller's limit, whichever read it is", async () => {
@@ -667,18 +674,18 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				}
 		});
 
-		it("are, of the private records, those of the types a component's delegation names alone, in each read of more than one type", async () => {
+		it("are, of the confidential records, those of the types a component's delegation names alone, in each read of more than one type", async () => {
 			const { store } = await held();
 			const privateTypes = async () => {
-				const { clusters } = await store.getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: AccessQuery.private, records: "drawn" });
-				const recent = await store.recentAccess?.({ limit: MAX_PAGE_ROWS, scope: ACCESS_SCOPE.both, accessLevel: AccessQuery.private });
+				const { clusters } = await store.getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: AccessQuery.confidential, records: "drawn" });
+				const recent = await store.recentAccess?.({ limit: MAX_PAGE_ROWS, scope: ACCESS_SCOPE.both, accessLevel: AccessQuery.confidential });
 				return { sampled: clusters.filter(({ sampledCount }) => sampledCount > 0).map(({ type }) => type), recent: [...new Set(recent?.map(({ label }) => label))] };
 			};
-			expect((await readingTo(Access.private, privateTypes)).recent, "a caller its delegation doesn't confine to types").toContain(LEDGER);
-			expect(await readingTo(Access.private, privateTypes, [NOTE_LABEL])).toEqual({ sampled: [NOTE_LABEL], recent: [NOTE_LABEL] });
+			expect((await readingTo(Access.confidential, privateTypes)).recent, "a caller its delegation doesn't confine to types").toContain(LEDGER);
+			expect(await readingTo(Access.confidential, privateTypes, [NOTE_LABEL])).toEqual({ sampled: [NOTE_LABEL], recent: [NOTE_LABEL] });
 		});
 
-		it("are, of a type a component's delegation doesn't name, the public and the opened ones, in each read that names the type", async () => {
+		it("are, of a type a component's delegation doesn't name, the unrestricted and the disclosed ones, in each read that names the type", async () => {
 			const { store } = await held();
 			const byName: Record<string, () => Promise<string[]>> = {
 				versionOf: () => versionsRead(store),
@@ -686,16 +693,16 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				readRecord: () => ledgersRead("readRecord", store, AccessQuery.all),
 			};
 			for (const [read, ledgers] of Object.entries(byName)) {
-				const readAs = async (reads: readonly string[]) => (await readingTo(Access.private, ledgers, reads)).sort();
+				const readAs = async (reads: readonly string[]) => (await readingTo(Access.confidential, ledgers, reads)).sort();
 				expect(await readAs([LEDGER]), `${read} of a type the delegation names`).toEqual([...ACCESS_BROADEST_FIRST].sort());
-				expect(await readAs([NOTE_LABEL]), `${read} of another type`).toEqual(levelsWithin(Access.public).sort());
+				expect(await readAs([NOTE_LABEL]), `${read} of another type`).toEqual(levelsWithin(Access.unrestricted).sort());
 			}
 		});
 
 		it("are those whose version it reads, so a version doesn't state that the store holds a record its caller doesn't read", async () => {
 			const { store } = await held();
 			for (const ceiling of VISIBILITIES) expect((await readingTo(ceiling, () => versionsRead(store))).sort(), `within ${ceiling}`).toEqual(levelsWithin(ceiling).sort());
-			const posted = await store.merge(noteOf("in the circle", Access.private, CIRCLE, {}));
+			const posted = await store.merge(noteOf("in the circle", Access.confidential, CIRCLE, {}));
 			const versionAs = (audience: string) => callingAs(audience, () => store.versionOf({ label: NOTE_LABEL, id: posted }));
 			expect(await versionAs(CIRCLE)).not.toBeNull();
 			expect(await versionAs(OTHER)).toBeNull();
@@ -712,13 +719,13 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				await mergedAt(store, noteOf(`at ${level}`, level, undefined, { [LINK]: referenceTo(LEDGER, level) }), level);
 			};
 			const outcomesAt = (level: Visibility) => readingTo(level, () => outcomesOf(store, LEDGERS, FINDING_READS));
-			const wider = levelsWithin(Access.public);
+			const wider = levelsWithin(Access.unrestricted);
 			for (const level of wider) await holds(level);
-			const [toPublic, toPrivate] = [await outcomesAt(Access.public), await outcomesAt(Access.private)];
-			await holds(Access.private);
-			expect(await outcomesAt(Access.public)).toEqual(toPublic);
+			const [toPublic, toPrivate] = [await outcomesAt(Access.unrestricted), await outcomesAt(Access.confidential)];
+			await holds(Access.confidential);
+			expect(await outcomesAt(Access.unrestricted)).toEqual(toPublic);
 			// Each read finds the record for a caller that reads it, apart from a read at another level and one the store refuses every caller.
-			const answered = Object.entries(await outcomesAt(Access.private)).filter(([, outcome]) => "read" in outcome);
+			const answered = Object.entries(await outcomesAt(Access.confidential)).filter(([, outcome]) => "read" in outcome);
 			const unchanged = answered.flatMap(([read, outcome]) => (isDeepStrictEqual(outcome, toPrivate[read]) ? [read] : []));
 			expect(unchanged).toEqual(answered.flatMap(([read]) => (wider.some((level) => read.endsWith(atLevel("", level))) ? [read] : [])));
 		});
@@ -729,7 +736,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 		 *  its writer. */
 		const mark = async (store: IQuadStore, ...marks: [string, AccessLevel][]) => {
 			const units = marks.map(([id, accessLevel]) => ({ "@type": MARK, id, generatedAtTime: WRITTEN, accessLevel, [LinkRelations.ATTRIBUTED_TO.rel]: NAMED }));
-			await runInCall(callerAt({ held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: NAMED }), () => mergeAll(store, units));
+			await runInCall(callerAt({ held: actionsToReadAndWrite(Access.confidential, [...ACCESS_BROADEST_FIRST]), principal: NAMED }), () => mergeAll(store, units));
 		};
 		/** The reads of the Mark `MARKED` whose outcome names `NAMED` to a caller that reads to `level`. */
 		const readsNaming = async (store: IQuadStore, level: Visibility) => {
@@ -742,41 +749,41 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 
 		it("names a record no store holds, and doesn't name it once a store holds it, in each read of the record that references it", async () => {
 			const store = await make(AUDIENCE_DOMAINS);
-			await mark(store, [MARKED, Access.public]);
-			expect(await readsNaming(store, Access.public), "a record no store holds").toEqual(everyRead);
-			await store.merge({ "@type": LEDGER, id: NAMED, name: "Named", generatedAtTime: WRITTEN, accessLevel: Access.private });
-			expect(await readsNaming(store, Access.public)).toEqual([]);
-			expect(await readsNaming(store, Access.private), "a caller that reads the record").toEqual(everyRead);
+			await mark(store, [MARKED, Access.unrestricted]);
+			expect(await readsNaming(store, Access.unrestricted), "a record no store holds").toEqual(everyRead);
+			await store.merge({ "@type": LEDGER, id: NAMED, name: "Named", generatedAtTime: WRITTEN, accessLevel: Access.confidential });
+			expect(await readsNaming(store, Access.unrestricted)).toEqual([]);
+			expect(await readsNaming(store, Access.confidential), "a caller that reads the record").toEqual(everyRead);
 		});
 
 		it.each<[string, [string, AccessLevel][][]]>([
-			["a private record referenced it first", [[["private-mark", Access.private]], [[MARKED, Access.public]]]],
+			["a confidential record referenced it first", [[["private-mark", Access.confidential]], [[MARKED, Access.unrestricted]]]],
 			[
-				"one batch writes a private reference to it after the public one",
+				"one batch writes a confidential reference to it after the unrestricted one",
 				[
 					[
-						[MARKED, Access.public],
-						["private-mark", Access.private],
+						[MARKED, Access.unrestricted],
+						["private-mark", Access.confidential],
 					],
 				],
 			],
-			["the record was private when it referenced it", [[[MARKED, Access.private]], [[MARKED, Access.public]]]],
-		])("names a record no store holds in each read of a public record that references it, where %s", async (_order, batches) => {
+			["the record was confidential when it referenced it", [[[MARKED, Access.confidential]], [[MARKED, Access.unrestricted]]]],
+		])("names a record no store holds in each read of an unrestricted record that references it, where %s", async (_order, batches) => {
 			const store = await make(AUDIENCE_DOMAINS);
 			for (const marks of batches) await mark(store, ...marks);
-			expect(await readsNaming(store, Access.public)).toEqual(everyRead);
+			expect(await readsNaming(store, Access.unrestricted)).toEqual(everyRead);
 		});
 	});
 	describe(`a write over a record its writer doesn't read (${name})`, () => {
 		afterEach(done);
 		const ALICE = "did:key:zAlice";
 		const BOB = "did:key:zBob";
-		/** The callers that don't read a private record: one whose limit is public, one a delegation confines to other types, and
+		/** The callers that don't read a confidential record: one whose limit is unrestricted, one a delegation confines to other types, and
 		 *  one that holds no read action. */
 		const UNREAD_BY: Record<string, TCallContext> = {
-			[`a caller that reads to ${Access.public}`]: callerAt({ held: actionsToReadAndWrite(Access.public, [...ACCESS_BROADEST_FIRST]), principal: BOB }),
-			"a caller that reads the private records of another type": callerAt({
-				held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]),
+			[`a caller that reads to ${Access.unrestricted}`]: callerAt({ held: actionsToReadAndWrite(Access.unrestricted, [...ACCESS_BROADEST_FIRST]), principal: BOB }),
+			"a caller that reads the confidential records of another type": callerAt({
+				held: actionsToReadAndWrite(Access.confidential, [...ACCESS_BROADEST_FIRST]),
 				principal: BOB,
 				reads: [NOTE_LABEL],
 			}),
@@ -791,8 +798,8 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 		it("is refused where it states another level than the record's, alone and in a batch, and the record keeps its level", async () => {
 			const store = await make(AUDIENCE_DOMAINS);
 			for (const [caller, call] of Object.entries(UNREAD_BY)) {
-				await store.merge({ ...ledgerOf(caller), accessLevel: Access.private });
-				const opened = { ...ledgerOf(caller), accessLevel: Access.public };
+				await store.merge({ ...ledgerOf(caller), accessLevel: Access.confidential });
+				const opened = { ...ledgerOf(caller), accessLevel: Access.unrestricted };
 				await expect(
 					runInCall(call, () => store.merge(opened)),
 					caller,
@@ -800,33 +807,33 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				expect(await runInCall(call, () => store.writeMany([{ verb: WRITE_VERB.merge, node: opened }])), `${caller}, in a batch`).toMatchObject([
 					{ caused: refusalOf(LEDGER, caller) },
 				]);
-				expect(await levelsHeld(store, LEDGER, caller), caller).toEqual([Access.private]);
+				expect(await levelsHeld(store, LEDGER, caller), caller).toEqual([Access.confidential]);
 			}
 		});
 
 		it("is refused where it opens the text of a record, which its record's Body holds", async () => {
 			const store = await make(AUDIENCE_DOMAINS);
-			const id = await store.merge(noteOf("a private text", Access.private, undefined, {}));
-			const reader = callerAt({ held: [readAction(Access.public)], principal: BOB });
-			await expect(runInCall(reader, () => store.merge({ "@type": NOTE_LABEL, "@id": id, accessLevel: Access.public }))).rejects.toMatchObject(refusalOf(NOTE_LABEL, id));
+			const id = await store.merge(noteOf("a confidential text", Access.confidential, undefined, {}));
+			const reader = callerAt({ held: [readAction(Access.unrestricted)], principal: BOB });
+			await expect(runInCall(reader, () => store.merge({ "@type": NOTE_LABEL, "@id": id, accessLevel: Access.unrestricted }))).rejects.toMatchObject(refusalOf(NOTE_LABEL, id));
 			const texts = await runInCall(reader, () => readUpTo(store, { accessLevel: AccessQuery.all, label: BODY_LABEL }, MAX_PAGE_ROWS));
-			expect(texts, "the Bodies a public reader reads after the refusal").toEqual([]);
+			expect(texts, "the Bodies an unrestricted reader reads after the refusal").toEqual([]);
 		});
 
 		it("is written where it states the record's own level, or keeps the level the store holds", async () => {
 			const store = await make(AUDIENCE_DOMAINS);
-			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.private });
-			const reader = callerAt({ held: [readAction(Access.public)], principal: BOB });
-			await runInCall(reader, () => store.merge({ "@type": LEDGER, "@id": SECRET, name: "Renamed", accessLevel: Access.private }));
-			await runInCall(reader, () => store.merge({ "@type": LEDGER, "@id": SECRET, accessLevel: keptLevel(Access.public) }));
-			expect(await levelsHeld(store, LEDGER, SECRET)).toEqual([Access.private]);
+			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.confidential });
+			const reader = callerAt({ held: [readAction(Access.unrestricted)], principal: BOB });
+			await runInCall(reader, () => store.merge({ "@type": LEDGER, "@id": SECRET, name: "Renamed", accessLevel: Access.confidential }));
+			await runInCall(reader, () => store.merge({ "@type": LEDGER, "@id": SECRET, accessLevel: keptLevel(Access.unrestricted) }));
+			expect(await levelsHeld(store, LEDGER, SECRET)).toEqual([Access.confidential]);
 			expect(await store.get(SECRET, LinkRelations.NAME.rel, LEDGER)).toBe("Renamed");
 		});
 
 		it("is refused as a write of a record the store doesn't hold is, where it writes a held record alone", async () => {
 			const store = await make(AUDIENCE_DOMAINS);
-			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.private });
-			const reader = callerAt({ held: [readAction(Access.public)], principal: BOB });
+			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.confidential });
+			const reader = callerAt({ held: [readAction(Access.unrestricted)], principal: BOB });
 			for (const id of [SECRET, "absent"])
 				await expect(
 					runInCall(reader, () => store.merge({ "@type": LEDGER, "@id": id, name: "Renamed", accessLevel: keptLevel() })),
@@ -837,10 +844,10 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 
 		it("reads an edge to a record its writer doesn't read as an edge to an absent one, alone and in a batch", async () => {
 			const store = await make(AUDIENCE_DOMAINS);
-			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.private });
+			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.confidential });
 			const { "a caller without a read action": withoutRead, ...readers } = UNREAD_BY;
 			const refusalsOf = async (call: TCallContext, target: string) => {
-				const node = noteOf("on a ledger", Access.public, undefined, { [LinkRelations.TARGET.rel]: referenceTo(LEDGER, target) });
+				const node = noteOf("on a ledger", Access.unrestricted, undefined, { [LinkRelations.TARGET.rel]: referenceTo(LEDGER, target) });
 				const alone = await runInCall(call, () => store.merge(node)).then(
 					() => "written",
 					(err: unknown) => errorDetail(err),
@@ -859,27 +866,27 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 
 		it("isn't opened past a record it targets, by a write that states its level alone, in a batch that writes it first, or with the target unread", async () => {
 			const store = await make(AUDIENCE_DOMAINS);
-			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.private });
-			const about = (text: string) => noteOf(text, Access.private, undefined, { [LinkRelations.TARGET.rel]: referenceTo(LEDGER, SECRET) });
-			const id = await store.merge(about("on a private ledger"));
-			const opened = (note: string) => ({ "@type": NOTE_LABEL, "@id": note, accessLevel: Access.public });
-			const reader = callerAt({ held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: BOB });
+			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.confidential });
+			const about = (text: string) => noteOf(text, Access.confidential, undefined, { [LinkRelations.TARGET.rel]: referenceTo(LEDGER, SECRET) });
+			const id = await store.merge(about("on a confidential ledger"));
+			const opened = (note: string) => ({ "@type": NOTE_LABEL, "@id": note, accessLevel: Access.unrestricted });
+			const reader = callerAt({ held: actionsToReadAndWrite(Access.confidential, [...ACCESS_BROADEST_FIRST]), principal: BOB });
 			const reached = { label: LEDGER, id: SECRET, rel: LinkRelations.TARGET.rel };
-			const breach = { part: { label: NOTE_LABEL, id }, level: Access.public, edge: reached, target: Access.private, read: true };
+			const breach = { part: { label: NOTE_LABEL, id }, level: Access.unrestricted, edge: reached, target: Access.confidential, read: true };
 			await expect(runInCall(reader, () => store.merge(opened(id)))).rejects.toThrow(levelBreachRefused(breach).message);
 			// A Note's id is derived from its text, so the batch opens the Note its first unit writes by the id an earlier write of the text gave.
 			const derived = await store.merge(about("written and opened"));
 			await store.remove({ label: NOTE_LABEL, id: derived });
 			const ended = await runInCall(reader, () => store.writeMany([about("written and opened"), opened(derived)].map((node) => ({ verb: WRITE_VERB.merge, node }))));
 			expect(ended).toMatchObject([{ id: derived }, { refused: expect.stringContaining(WIDER_THAN_EDGE_TARGET) }]);
-			const ofNotes = callerAt({ held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: BOB, reads: [NOTE_LABEL] });
+			const ofNotes = callerAt({ held: actionsToReadAndWrite(Access.confidential, [...ACCESS_BROADEST_FIRST]), principal: BOB, reads: [NOTE_LABEL] });
 			const refused = runInCall(ofNotes, () => store.merge(opened(id)));
 			await expect(refused).rejects.toThrow(AN_UNREAD_RECORD);
 			await expect(refused, "a writer that doesn't read the target isn't told which it is").rejects.not.toThrow(SECRET);
-			await store.merge({ "@type": LEDGER, "@id": SECRET, accessLevel: Access.public });
+			await store.merge({ "@type": LEDGER, "@id": SECRET, accessLevel: Access.unrestricted });
 			await runInCall(reader, () => store.merge(opened(id)));
-			await store.merge({ "@type": LEDGER, "@id": SECRET, accessLevel: Access.private });
-			expect(await levelsHeld(store, NOTE_LABEL, id), "a target narrowed again leaves the Note as it is").toEqual([Access.public]);
+			await store.merge({ "@type": LEDGER, "@id": SECRET, accessLevel: Access.confidential });
+			expect(await levelsHeld(store, NOTE_LABEL, id), "a target narrowed again leaves the Note as it is").toEqual([Access.unrestricted]);
 		});
 
 		it("doesn't remove, or attribute to its writer, a record another made", async () => {
@@ -888,11 +895,11 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				"@type": MARK,
 				id,
 				generatedAtTime: WRITTEN,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				[LinkRelations.ATTRIBUTED_TO.rel]: referenceTo(LEDGER, maker),
 			});
 			for (const [caller, call] of Object.entries(UNREAD_BY)) {
-				await runInCall(callerAt({ held: [readAction(Access.private)], principal: ALICE }), () => store.create(madeBy(caller, ALICE)));
+				await runInCall(callerAt({ held: [readAction(Access.confidential)], principal: ALICE }), () => store.create(madeBy(caller, ALICE)));
 				const writes: Record<string, () => Promise<unknown>> = {
 					"a removal": () => store.remove({ label: MARK, id: caller }),
 					"a merge that names another maker": () => store.merge(madeBy(caller, BOB)),

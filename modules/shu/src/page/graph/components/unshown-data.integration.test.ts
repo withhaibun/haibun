@@ -9,7 +9,7 @@ import { modelIn, mountPolymorphicPage, quadsNamed, type TMountedPage, type TQua
 
 const IDS = ["n-a", "n-b", "n-c"];
 const HIDDEN = "LogMessage";
-const logged: TQuadFed = { subject: "l-1", namedGraph: HIDDEN, predicate: "name", object: "l-1", timestamp: 1, accessLevel: Access.private };
+const logged: TQuadFed = { subject: "l-1", namedGraph: HIDDEN, predicate: "name", object: "l-1", timestamp: 1, accessLevel: Access.confidential };
 const noteOf = (drawn: string): TNodeNotes => new Map([["n-a", { lines: [{ drawn, whole: drawn }] }]]);
 
 let mounted: TMountedPage;

@@ -7,7 +7,7 @@ import type { TQuad } from "../../steps/domains/quad-types.js";
 import { Access } from "../../domains/resources.js";
 
 const quad = (namedGraph: string, subject: string, predicate: string, object: unknown, objectType?: string): TQuad => ({
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	namedGraph,
 	subject,
 	predicate,

@@ -1,5 +1,5 @@
 /**
- * An artifact at its address, read over HTTP from an instance that serves: by a reader whose proof states a private read, by one whose proof
+ * An artifact at its address, read over HTTP from an instance that serves: by a reader whose proof states a confidential read, by one whose proof
  * confines that read to an audience, and without a proof.
  */
 import { writeArtifactRecord } from "@haibun/core/lib/test/actuality-records.js";
@@ -34,7 +34,7 @@ const [WRITTEN, EARLIER] = ["2026-01-01T00:00:00.000Z", "1-1"];
 /** A text that names a file outside the artifact directory, as one segment of an address. */
 const OUTSIDE = "..%2F..%2Fpackage.json";
 
-/** Verifies each request as allowing the private read, confined to an audience where MEMBER sent it. */
+/** Verifies each request as allowing the confidential read, confined to an audience where MEMBER sent it. */
 const verifier = stubVerifier({
 	verify: (evidence) => {
 		const confined = JSON.stringify(evidence).includes(MEMBER) ? { audience: "https://site.example/groups/one" } : {};
@@ -84,7 +84,7 @@ describe("an artifact at its address", () => {
 	}, 60_000);
 	afterAll(() => served.stop());
 
-	it("serves the file to a reader whose proof states a private read, so that no cache keeps it and it runs no script and reaches no other origin", async () => {
+	it("serves the file to a reader whose proof states a confidential read, so that no cache keeps it and it runs no script and reaches no other origin", async () => {
 		const response = await readAs(READER, paths.own);
 		expect([response.status, await response.text()]).toEqual([200, PAGE]);
 		expect(["content-type", "cache-control", "x-content-type-options", POLICY_HEADER].map((name) => response.headers.get(name))).toEqual([
@@ -135,7 +135,7 @@ describe("an artifact at its address", () => {
 	it("responds alike to a reader who may not read the record, to a file no record names, to a file that is gone and to a path nothing was saved at", async () => {
 		const responses = {
 			"no proof": await fetch(at(paths.own)),
-			"a private read confined to an audience": await readAs(MEMBER, paths.own),
+			"a confidential read confined to an audience": await readAs(MEMBER, paths.own),
 			"no record": await readAs(READER, paths.unrecorded),
 			gone: await readAs(READER, paths.gone),
 			"never saved": await readAs(READER, `${paths.own}x`),

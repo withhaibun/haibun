@@ -1,4 +1,4 @@
-/** What the reader of a request reads at a route that serves records: what the request's proof states, and the public records. */
+/** What the reader of a request reads at a route that serves records: what the request's proof states, and the unrestricted records. */
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
@@ -17,8 +17,8 @@ import { provedRead } from "./proved-read.js";
 const READER = "did:key:zReader";
 const CIRCLE = "https://site.test/federation/actors/circle";
 const AT = "https://site.test/records/note/a";
-const PUBLIC = readAction(Access.public);
-const PRIVATE = readAction(Access.private);
+const PUBLIC = readAction(Access.unrestricted);
+const PRIVATE = readAction(Access.confidential);
 
 /** What a call a request is served in reads and states: its level, its reader, the audience it reads within, and whether it leaves a record. */
 type TReads = { level: string | undefined; held: string | string[]; principal?: string; audience?: string; unrecorded: boolean | undefined };
@@ -52,22 +52,22 @@ const proof = (action: string) => ({ "capability-invocation": `zcap capability="
 const proves = (invoked: string, stated: { audience?: string } = {}): TVerdict => ({ ok: true, principal: READER, allowedAction: [invoked], invoked, ...stated });
 
 describe("the call of a request's reader", () => {
-	it("reads the public records where the request presents no proof, and leaves no record", async () => {
-		expect(await readsOf({}, NO_PROOF)).toEqual({ level: Access.public, held: [PUBLIC], unrecorded: true });
+	it("reads the unrestricted records where the request presents no proof, and leaves no record", async () => {
+		expect(await readsOf({}, NO_PROOF)).toEqual({ level: Access.unrestricted, held: [PUBLIC], unrecorded: true });
 	});
 
-	it("reads what the deployment allows without a delegation, and the public records alone where another site sent the request", async () => {
-		expect(await readsOf({}, NO_PROOF, [PRIVATE])).toMatchObject({ level: Access.private });
-		expect(await readsOf({ "sec-fetch-site": "cross-site" }, NO_PROOF, [PRIVATE])).toEqual({ level: Access.public, held: [PUBLIC], unrecorded: true });
+	it("reads what the deployment allows without a delegation, and the unrestricted records alone where another site sent the request", async () => {
+		expect(await readsOf({}, NO_PROOF, [PRIVATE])).toMatchObject({ level: Access.confidential });
+		expect(await readsOf({ "sec-fetch-site": "cross-site" }, NO_PROOF, [PRIVATE])).toEqual({ level: Access.unrestricted, held: [PUBLIC], unrecorded: true });
 	});
 
 	it("reads what the request's proof states, as whoever proved it and within the audience of its capability", async () => {
-		expect(await readsOf(proof(PRIVATE), proves(PRIVATE))).toEqual({ level: Access.private, held: [PRIVATE, PUBLIC], principal: READER, unrecorded: true });
-		expect(await readsOf(proof(PRIVATE), proves(PRIVATE, { audience: CIRCLE }))).toMatchObject({ level: Access.private, audience: CIRCLE });
+		expect(await readsOf(proof(PRIVATE), proves(PRIVATE))).toEqual({ level: Access.confidential, held: [PRIVATE, PUBLIC], principal: READER, unrecorded: true });
+		expect(await readsOf(proof(PRIVATE), proves(PRIVATE, { audience: CIRCLE }))).toMatchObject({ level: Access.confidential, audience: CIRCLE });
 	});
 
-	it("reads the public records where the proof is of an action that isn't a read", async () => {
-		expect(await readsOf(proof("Note:post"), proves("Note:post"))).toMatchObject({ level: Access.public, principal: READER });
+	it("reads the unrestricted records where the proof is of an action that isn't a read", async () => {
+		expect(await readsOf(proof("Note:post"), proves("Note:post"))).toMatchObject({ level: Access.unrestricted, principal: READER });
 	});
 
 	it("is refused where the proof doesn't verify, before anything is read", async () => {

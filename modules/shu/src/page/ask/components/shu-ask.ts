@@ -989,7 +989,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			inReplyTo,
 		};
 		const host = await this.#hostOf(conversationTarget.get());
-		return await startTurn({ prompt, readLevel, envelope, target, receives: host?.receives ?? Access.public });
+		return await startTurn({ prompt, readLevel, envelope, target, receives: host?.receives ?? Access.unrestricted });
 	}
 
 	/** The keep of every file the reader chose, one choice after another, which a question sent before it ends awaits. */

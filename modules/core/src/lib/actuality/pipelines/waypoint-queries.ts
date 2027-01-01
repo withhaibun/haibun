@@ -121,7 +121,7 @@ export class WaypointQueries {
 		const held = await recordOf(store, STANDING_QUERY_LABEL, id, AccessQuery.all);
 		if (held === undefined || !evaluatesStatement(query.statement, StandingQuerySchema.parse(held))) {
 			const registered = registeredWaypointQuery(rule.outcome, query.statement, level, new Date(recordTime(world)), declaredPathOf(world, rule.source));
-			// The query states a line of the library and nothing the call read, so a call that names the private records it reads writes it as a reader at that level does.
+			// The query states a line of the library and nothing the call read, so a call that names the confidential records it reads writes it as a reader at that level does.
 			await runReadingAt(visibilityOf(level), () => runEngineWrite(() => mergeAll(store, [registered])));
 		}
 		await this.steppers.find(holdsStalenessEngine)?.evaluateRegisteredQuery(id);

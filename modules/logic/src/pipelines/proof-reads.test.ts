@@ -78,7 +78,7 @@ describe("a waypoint's proof", () => {
 				'waypoint Remote with on host 51, variable left is "yes"',
 				'waypoint Nested with variable left is "yes" and on host 51, variable left is "yes"',
 				'waypoint Remote write with on host 51, given left as "no"',
-				'waypoint Remote context write with on host 51, at access "public", given left as "no"',
+				'waypoint Remote context write with on host 51, at access "unrestricted", given left as "no"',
 			),
 			STEPPERS,
 		);

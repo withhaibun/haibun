@@ -30,7 +30,7 @@ const PAGE_DOMAIN = declareDomain({
 	selectors: ["page"],
 	schema: PersistedVertexSchema.extend({ id: z.string() }),
 	description: "A page.",
-	topology: { persistedAs: PAGE, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: "identifier" } },
+	topology: { persistedAs: PAGE, identity: MADE_HERE, id: "id", accessLevel: [Access.confidential, Access.unrestricted], properties: { id: "identifier" } },
 });
 const DOMAINS: TDomainDefinition[] = [PAGE_DOMAIN, ...INVALIDATION_DOMAINS];
 
@@ -57,7 +57,7 @@ const invalidationOf = (id: string, accessLevel: AccessLevel) =>
 async function pagesStale(ids: readonly string[], accessLevel: AccessLevel) {
 	const store = storeOfDomains(DOMAINS, OPEN_TEST_LEVELS);
 	for (const id of ids) {
-		await store.merge({ [NODE_KEY.type]: PAGE, id, accessLevel: Access.public });
+		await store.merge({ [NODE_KEY.type]: PAGE, id, accessLevel: Access.unrestricted });
 		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: INVALIDATION_LABEL, ...invalidationOf(id, accessLevel) }));
 	}
 	const reads = { count: 0 };
@@ -72,36 +72,36 @@ async function pagesStale(ids: readonly string[], accessLevel: AccessLevel) {
 }
 
 describe("the staleness of the records a view shows", () => {
-	it("states a record stale to a reader whose level reads its invalidation, and current to a public reader where the invalidation is private", async () => {
-		const { ports } = await pagesStale(["p1"], Access.private);
-		const privately = await runInCall(readerAt(Access.private), () => withReadStates(ports, { label: PAGE, id: "p1" }, {}));
-		expect(privately.stale).toEqual(stalenessRead(invalidationOf("p1", Access.private)));
-		const publicly = await runInCall(readerAt(Access.public), () => withReadStates(ports, { label: PAGE, id: "p1" }, {}));
-		expect(publicly.stale, "a private invalidation doesn't reach a public reader").toEqual({ invalidation: null });
+	it("states a record stale to a reader whose level reads its invalidation, and current to an unrestricted reader where the invalidation is confidential", async () => {
+		const { ports } = await pagesStale(["p1"], Access.confidential);
+		const privately = await runInCall(readerAt(Access.confidential), () => withReadStates(ports, { label: PAGE, id: "p1" }, {}));
+		expect(privately.stale).toEqual(stalenessRead(invalidationOf("p1", Access.confidential)));
+		const publicly = await runInCall(readerAt(Access.unrestricted), () => withReadStates(ports, { label: PAGE, id: "p1" }, {}));
+		expect(publicly.stale, "a confidential invalidation doesn't reach an unrestricted reader").toEqual({ invalidation: null });
 	});
 
 	it("states no task of a record whose type states no actionStatus, so its read carries no task states", async () => {
-		const { ports } = await pagesStale(["p1"], Access.public);
-		const read = await runInCall(readerAt(Access.public), () => withReadStates(ports, { label: PAGE, id: "p1" }, {}));
+		const { ports } = await pagesStale(["p1"], Access.unrestricted);
+		const read = await runInCall(readerAt(Access.unrestricted), () => withReadStates(ports, { label: PAGE, id: "p1" }, {}));
 		expect(read.taskStates).toEqual({ tasks: [] });
 	});
 
 	it("states each row's staleness, current where no invalidation names it", async () => {
-		const { ports } = await pagesStale(["p1"], Access.public);
+		const { ports } = await pagesStale(["p1"], Access.unrestricted);
 		const rows = await rowsWithStale(ports, [rowOf("p1"), rowOf("p2")]);
-		expect(rows.map((row) => row[STALE_FIELD])).toEqual([stalenessRead(invalidationOf("p1", Access.public)), { invalidation: null }]);
+		expect(rows.map((row) => row[STALE_FIELD])).toEqual([stalenessRead(invalidationOf("p1", Access.unrestricted)), { invalidation: null }]);
 	});
 
 	it.each([1, 100])("reads the staleness of %i stale records in two store reads", async (count) => {
 		const ids = Array.from({ length: count }, (_, n) => `p${n}`);
-		const { ports, reads } = await pagesStale(ids, Access.public);
+		const { ports, reads } = await pagesStale(ids, Access.unrestricted);
 		const rows = await rowsWithStale(ports, ids.map(rowOf));
-		expect(rows.map((row) => row[STALE_FIELD])).toEqual(ids.map((id) => stalenessRead(invalidationOf(id, Access.public))));
+		expect(rows.map((row) => row[STALE_FIELD])).toEqual(ids.map((id) => stalenessRead(invalidationOf(id, Access.unrestricted))));
 		expect(reads.count, "the invalidations the reader reads, then whether each flagged record was written again, read as the instance").toBe(2);
 	});
 
 	it("doesn't read a store whose domains don't declare invalidations, and states its records current", async () => {
-		const { ports, reads } = await pagesStale([], Access.public);
+		const { ports, reads } = await pagesStale([], Access.unrestricted);
 		const rows = await rowsWithStale({ ...ports, domains: mapDefinitionsToDomains([PAGE_DOMAIN], resolveOrigin) }, [rowOf("p1")]);
 		expect([rows[0]?.[STALE_FIELD], reads.count]).toEqual([{ invalidation: null }, 0]);
 	});

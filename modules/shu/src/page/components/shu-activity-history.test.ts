@@ -59,7 +59,7 @@ const showsBranchOf = (turn: string) =>
 	dispatchSubjectEvent({
 		type: "activate",
 		scope: SCOPE.actionsBar,
-		entry: { record: { label: NOTE_LABEL, id: answer(turn) }, turn: question(turn), bundle: { patterns: [], accessLevel: Access.private } },
+		entry: { record: { label: NOTE_LABEL, id: answer(turn) }, turn: question(turn), bundle: { patterns: [], accessLevel: Access.confidential } },
 	});
 
 /** The record of each question `history` shows, in order. */

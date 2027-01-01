@@ -75,7 +75,7 @@ class Hypotheses extends AStepper {
 			contract: { changes: [UNITS_GIVEN], products: DOMAIN_INDIVIDUAL_ADDRESS },
 			action: async () => {
 				const members = [{ subject: PAGE, test: CRITERION, outcome: EARL_OUTCOME.failed, info: "assumed" }];
-				const set = { "@type": EARL_LABEL.assertionSet, name: "fails", mode: ASSUMING_MODE.inPlaceOf, members, generatedAtTime: AT, accessLevel: Access.public };
+				const set = { "@type": EARL_LABEL.assertionSet, name: "fails", mode: ASSUMING_MODE.inPlaceOf, members, generatedAtTime: AT, accessLevel: Access.unrestricted };
 				return actionOKWithProducts({ persistedAs: EARL_LABEL.assertionSet, id: await this.getWorld().shared.getStore().create(set) });
 			},
 		},
@@ -92,7 +92,7 @@ const postingDomain = declareDomain({
 		persistedAs: POSTING,
 		identity: MADE_HERE,
 		id: "id",
-		accessLevel: Access.public,
+		accessLevel: Access.unrestricted,
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 	},
 });
@@ -152,7 +152,7 @@ class Probe extends AStepper {
 				this.getWorld().eventLogger.info(`${value} is posted`);
 				await this.getWorld()
 					.shared.getStore()
-					.create({ "@type": POSTING, id: value, generatedAtTime: AT, accessLevel: callLevelOf({ type: POSTING, levels: [Access.public] }) });
+					.create({ "@type": POSTING, id: value, generatedAtTime: AT, accessLevel: callLevelOf({ type: POSTING, levels: [Access.unrestricted] }) });
 				return OK;
 			},
 		},
@@ -253,8 +253,8 @@ describe("a statement on another host", () => {
 		expect(verdictOf(last)).toBe(VERDICT.proved);
 	});
 
-	it("runs a context that changes nothing as a public read at the host, and refuses the statement inside it an action the caller lacks", async () => {
-		const last = await lastOf(HOLDER.readsOnly, [`on host ${HOST}, at access "${Access.public}", holding only "${PROBE.a}", probe reads "x"`]);
+	it("runs a context that changes nothing as an unrestricted read at the host, and refuses the statement inside it an action the caller lacks", async () => {
+		const last = await lastOf(HOLDER.readsOnly, [`on host ${HOST}, at access "${Access.unrestricted}", holding only "${PROBE.a}", probe reads "x"`]);
 		expect(last).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: "Probe:reads" } });
 	});
 
@@ -301,8 +301,8 @@ describe("a statement on another host", () => {
 		READ.length = 0;
 		const last = await lastOf(HOLDER.every, [
 			"given supplied as probe supplies",
-			`on host ${HOST}, at access "${Access.public}", at access "${Access.public}", probe reads supplied.id`,
-			`on host ${HOST}, at access "${Access.public}", probe reads "{supplied.id}"`,
+			`on host ${HOST}, at access "${Access.unrestricted}", at access "${Access.unrestricted}", probe reads supplied.id`,
+			`on host ${HOST}, at access "${Access.unrestricted}", probe reads "{supplied.id}"`,
 		]);
 		expect(last.ok, JSON.stringify(last)).toBe(true);
 		expect(READ).toEqual([SUPPLIED, SUPPLIED]);
@@ -331,27 +331,27 @@ describe("a statement on another host", () => {
 
 	it.each([
 		["refuses, where the launcher states no level,", "", false],
-		["writes, at the level the launcher states,", `at access "${Access.public}", `, true],
-	])("%s a public record that a statement holding no read there derives from a private argument", async (_name, stated, written) => {
+		["writes, at the level the launcher states,", `at access "${Access.unrestricted}", `, true],
+	])("%s an unrestricted record that a statement holding no read there derives from a confidential argument", async (_name, stated, written) => {
 		const id = `posting ${written}`;
 		const last = await lastOf(HOLDER.every, [`given word as "${id}"`, `on host ${HOST}, ${stated}holding only "${PROBE.posts}", probe posts word`]);
 		expect(last.ok, JSON.stringify(last)).toBe(written);
-		const postings = await readUpTo(host.shared.getStore(), { accessLevel: AccessQuery.public, label: POSTING }, MAX_PAGE_ROWS);
+		const postings = await readUpTo(host.shared.getStore(), { accessLevel: AccessQuery.unrestricted, label: POSTING }, MAX_PAGE_ROWS);
 		expect(postings.filter((posting) => posting.id === id)).toHaveLength(written ? 1 : 0);
 		const events = logged.filter((event) => JSON.stringify(event).includes(id));
 		expect(events.length).toBeGreaterThan(0);
 		expect(
-			events.filter(({ accessLevel }) => accessLevel !== Access.private).map(({ kind }) => kind),
+			events.filter(({ accessLevel }) => accessLevel !== Access.confidential).map(({ kind }) => kind),
 			"the events that quote it",
 		).toEqual([]);
 	});
 
 	it.each([
-		["at a level no more readers read than its arguments, where the launcher states none", "", Access.private],
-		["at the level the launcher states", `at access "${Access.public}", `, Access.public],
-	])("holds what the host derives from a private argument %s", async (_name, stated, level) => {
+		["at a level no more readers read than its arguments, where the launcher states none", "", Access.confidential],
+		["at the level the launcher states", `at access "${Access.unrestricted}", `, Access.unrestricted],
+	])("holds what the host derives from a confidential argument %s", async (_name, stated, level) => {
 		const word = `word at ${level}`;
-		const last = await lastOf(HOLDER.every, [`given word as "${word}"`, `on host ${HOST}, ${stated}reading at "${Access.public}", probe keeps word`]);
+		const last = await lastOf(HOLDER.every, [`given word as "${word}"`, `on host ${HOST}, ${stated}reading at "${Access.unrestricted}", probe keeps word`]);
 		expect(last.ok, JSON.stringify(last)).toBe(true);
 		const notes = await readUpTo(host.shared.getStore(), { accessLevel: AccessQuery.all, label: NOTE_LABEL }, MAX_PAGE_ROWS);
 		expect(
@@ -361,7 +361,7 @@ describe("a statement on another host", () => {
 		const events = logged.filter((event) => JSON.stringify(event).includes(word));
 		expect(events.length).toBeGreaterThan(0);
 		expect(
-			events.filter(({ accessLevel }) => accessLevel !== Access.private).map(({ kind }) => kind),
+			events.filter(({ accessLevel }) => accessLevel !== Access.confidential).map(({ kind }) => kind),
 			"the events that quote it",
 		).toEqual([]);
 	});

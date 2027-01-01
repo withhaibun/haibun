@@ -98,7 +98,7 @@ describe("the harvest rejects a non-conformant summary with an error that names 
 		strip.appendChild(pane("bad", view("shu-bad-view", { "@id": "view:bad", totalItems: "many", items: [{ at: 0 }] })));
 		document.body.appendChild(strip);
 		activePane.set("bad");
-		expect(() => harvestChatViewLd(document, Access.private)).toThrow(
+		expect(() => harvestChatViewLd(document, Access.confidential)).toThrow(
 			expect.objectContaining({
 				message: expect.stringContaining(invalidSummaryRefusal("shu-bad-view")),
 				cause: expect.objectContaining({ message: expect.stringContaining(SUMMARY_MISMATCH_SAID) }),
@@ -111,7 +111,7 @@ describe("the harvest rejects a non-conformant summary with an error that names 
 		strip.appendChild(pane("only", view(SHU_TAG.POLYMORPHIC_GRAPH_VIEW, collection(HARVEST_MEMBERS + 10))));
 		document.body.appendChild(strip);
 		activePane.set("only");
-		const block = itemAt(harvestChatViewLd(document, Access.private) as Array<{ items: unknown[] }>, 0);
+		const block = itemAt(harvestChatViewLd(document, Access.confidential) as Array<{ items: unknown[] }>, 0);
 		expect(block.items).toHaveLength(HARVEST_MEMBERS);
 	});
 });

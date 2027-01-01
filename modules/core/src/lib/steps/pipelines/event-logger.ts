@@ -21,7 +21,7 @@ import { serializedEvent } from "../derivations/serialized-event.js";
 const NARRATED_KINDS: ReadonlySet<TEventKind> = new Set<TEventKind>(["lifecycle", "log", "artifact", "control"]);
 
 /** The levels at which an event is written. An event states the level of what it reveals, which can be any level. An event that
- *  doesn't state one takes the read ceiling of the call that emits it, and an event of actuality's own is private, since it
+ *  doesn't state one takes the read ceiling of the call that emits it, and an event of actuality's own is confidential, since it
  *  holds actuality's steps, logs and records. */
 const EVENT_LEVELS: TTypeLevels = { type: "event", levels: ACCESS_BROADEST_FIRST };
 
@@ -99,7 +99,7 @@ export class EventLogger implements IEventLogger {
 		// Every event states the access level of what it reveals, so a follower receives only the events it may read.
 		// writtenAt determines an event's level, as it does a record's, over every level. An event that doesn't state a level
 		// takes the read ceiling of the call that emits it. Outside a bounded call, such an event is actuality's own and is
-		// private. An event that states a level more public than the ceiling throws, unless the call holds that level's write
+		// confidential. An event that states a level more unrestricted than the ceiling throws, unless the call holds that level's write
 		// action. The event is obscured once, so every subscriber and the sink receive the same obscured event.
 		const stated = obscuredEvent({ ...event, accessLevel: writtenAt(event.accessLevel, EVENT_LEVELS, writeBound()) }, this.secrets.values());
 		for (const sub of this.subscribers) {
@@ -132,7 +132,7 @@ export class EventLogger implements IEventLogger {
 	}
 
 	debugPrivate(message: string, attributes?: Record<string, unknown>): void {
-		this.emitLog(LOG_LEVEL.debug, message, attributes, Access.private);
+		this.emitLog(LOG_LEVEL.debug, message, attributes, Access.confidential);
 	}
 
 	warn(message: string, attributes?: Record<string, unknown>): void {

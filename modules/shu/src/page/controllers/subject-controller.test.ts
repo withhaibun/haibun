@@ -26,8 +26,8 @@ function aHost(): ReactiveControllerHost & { controllers: ReactiveController[]; 
 	return host;
 }
 
-const PANE = entryOf([anIndividual("Email", "a@test.com")], Access.private);
-const NOTHING = entryOf([], Access.private);
+const PANE = entryOf([anIndividual("Email", "a@test.com")], Access.confidential);
+const NOTHING = entryOf([], Access.confidential);
 
 describe("SubjectController", () => {
 	beforeEach(() => {

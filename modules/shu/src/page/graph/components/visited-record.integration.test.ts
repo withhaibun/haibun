@@ -14,7 +14,7 @@ import { PLAYBACK } from "../controllers/visited-audio.js";
 import { VIEW } from "../domains/views.js";
 
 const quad = (subject: string, namedGraph: string, predicate: string, object: unknown, objectType?: string): TQuadFed =>
-	({ subject, namedGraph, predicate, object, ...(objectType && { objectType }), timestamp: 0, accessLevel: Access.public }) as TQuadFed;
+	({ subject, namedGraph, predicate, object, ...(objectType && { objectType }), timestamp: 0, accessLevel: Access.unrestricted }) as TQuadFed;
 const place = (id: "toronto" | "paris"): TQuadFed[] => [
 	...Object.entries({ name: id, latitude: PLACES[id]?.[0], longitude: PLACES[id]?.[1] }).map(([predicate, object]) => quad(id, "Place", predicate, object)),
 	quad(id, "Place", LinkRelations.IMAGE.rel, SERVED_FILE.picture, "File"),

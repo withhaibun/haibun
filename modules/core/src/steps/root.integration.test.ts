@@ -157,7 +157,7 @@ describe("the source link of a line of a feature", () => {
 		execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
 		writeFileSync(join(dir, "package.json"), JSON.stringify({ name, repository: {} }));
 		writeFileSync(join(dir, ".gitignore"), ignored.join("\n"));
-		for (const file of files) writeFileSync(join(dir, file), "TOKEN=private");
+		for (const file of files) writeFileSync(join(dir, file), "TOKEN=confidential");
 		return dir;
 	};
 	/** The sources of an instance whose working directory is `cwd`, and the names of `dir`'s files that a line links in it. */
@@ -191,7 +191,7 @@ describe("the source link of a line of a feature", () => {
 });
 
 describe("the store of an instance a federate step states", () => {
-	it("is refused for an address a host caveat of its call doesn't admit, and in a model's turn that reads above public, before a request is sent", async () => {
+	it("is refused for an address a host caveat of its call doesn't admit, and in a model's turn that reads above unrestricted, before a request is sent", async () => {
 		const opened = async () => remoteQuadStore({ url: ELSEWHERE_URL, sign: () => Promise.resolve({}), graphs: [], requiredReferences: () => [] });
 		const refusal = caveatRefusal(CAVEATED_ACTION.egress, LOOPBACK_CAVEAT, ELSEWHERE_AT);
 		await expect(underCaveat(LOOPBACK_CAVEAT, [], opened)).rejects.toMatchObject(refusal);

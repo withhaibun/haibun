@@ -92,7 +92,7 @@ capture the federated clustered read
 		const world = servingWorld(port);
 		const feature = {
 			path: "/features/federate-held-name.feature",
-			content: `webserver is listening for "federate-held"\npresent authority as "reader"\naccept authority from "reader" for "Authority:name,Read:${Access.private},Write:${Access.public}"\nfederate graph reads from "http://localhost:${port}"\n`,
+			content: `webserver is listening for "federate-held"\npresent authority as "reader"\naccept authority from "reader" for "Authority:name,Read:${Access.confidential},Write:${Access.unrestricted}"\nfederate graph reads from "http://localhost:${port}"\n`,
 		};
 		const result = await testWithWorld(world, [feature], STEPPERS);
 		expect(result.ok).toBe(false);

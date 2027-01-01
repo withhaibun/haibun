@@ -119,7 +119,7 @@ describe("the page follows actuality's turns in the open conversation", () => {
 		dispatchSubjectEvent({
 			type: "activate",
 			scope: SCOPE.actionsBar,
-			entry: { record: { id: answer("0.1.2"), label: NOTE_LABEL }, turn: removed, bundle: { patterns: [], accessLevel: Access.private } },
+			entry: { record: { id: answer("0.1.2"), label: NOTE_LABEL }, turn: removed, bundle: { patterns: [], accessLevel: Access.confidential } },
 		});
 		const unheld = (id: string) => dispatchConversationEvent({ type: "erred", refusal: pageRefusal(unheldRefusal({ label: NOTE_LABEL, id })) });
 		const ask = (inReplyTo: string) => dispatchConversationEvent({ type: "ask", prompt: "and then", patterns: [], session: SESSION, inReplyTo, delegated: [] });
@@ -130,7 +130,7 @@ describe("the page follows actuality's turns in the open conversation", () => {
 		dispatchSubjectEvent({
 			type: "activate",
 			scope: SCOPE.actionsBar,
-			entry: { record: { id: answer("0.1.3"), label: NOTE_LABEL }, turn: question("0.1.3"), bundle: { patterns: [], accessLevel: Access.private } },
+			entry: { record: { id: answer("0.1.3"), label: NOTE_LABEL }, turn: question("0.1.3"), bundle: { patterns: [], accessLevel: Access.confidential } },
 		});
 		ask(question("0.1.3"));
 		unheld(SESSION);
@@ -159,7 +159,7 @@ describe("the page follows actuality's turns in the open conversation", () => {
 const DELIVERED = "Reply";
 /** A write of a record of type `namedGraph`, as actuality's stream reports it. */
 const writeOf = (namedGraph: string) =>
-	quadObservation(`${namedGraph}.q`, 1, [{ accessLevel: Access.private, subject: `${namedGraph}-1`, predicate: "content", object: "a reply", namedGraph, timestamp: 1 }]);
+	quadObservation(`${namedGraph}.q`, 1, [{ accessLevel: Access.confidential, subject: `${namedGraph}-1`, predicate: "content", object: "a reply", namedGraph, timestamp: 1 }]);
 /** A catalog whose model type's `converse` link states that a write of a `Reply` changes its sessions. */
 const CHANGED_BY_REPLY = buildConcernCatalog(
 	mapDefinitionsToDomains(

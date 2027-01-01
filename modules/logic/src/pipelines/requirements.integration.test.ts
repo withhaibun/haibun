@@ -42,7 +42,7 @@ const requirementType = (persistedAs: string, subClassOf: string | undefined) =>
 			identity: MADE_HERE,
 			id: "id",
 			...(subClassOf === undefined ? {} : { subClassOf }),
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
 			displayLabel: "name",
 			edges: {
@@ -60,7 +60,7 @@ const TASK_TYPE = declareDomain({
 		persistedAs: TASK,
 		identity: MADE_HERE,
 		id: "id",
-		accessLevel: [Access.private, Access.public],
+		accessLevel: [Access.confidential, Access.unrestricted],
 		properties: { id: LinkRelations.IDENTIFIER.rel, actionStatus: LinkRelations.ACTION_STATUS.rel },
 		edges: { [LinkRelations.CONFORMS_TO.rel]: { rel: LinkRelations.CONFORMS_TO.rel, range: [DOCUMENT], reference: true } },
 	},
@@ -73,7 +73,7 @@ const DEFINITIONS = [
 		selectors: ["document"],
 		schema: Identified,
 		description: "A document, whose id is its path.",
-		topology: { persistedAs: DOCUMENT, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs: DOCUMENT, identity: MADE_HERE, id: "id", accessLevel: [Access.confidential, Access.unrestricted], properties: { id: LinkRelations.IDENTIFIER.rel } },
 	}),
 	...earlDomainDefinitions,
 	...INVALIDATION_DOMAINS,
@@ -90,7 +90,7 @@ const edge = (subject: { persistedAs: string; id: string }, object: { persistedA
 	object: { persistedAs: object.persistedAs, id: object.id },
 });
 /** The invalidation that flags a test's assertion. */
-const FLAGGING = InvalidationSchema.parse(rootInvalidation({ label: EARL_LABEL.assertion, id: "assertion flagged" }, new Date("2026-01-01T00:00:00.000Z"), Access.private));
+const FLAGGING = InvalidationSchema.parse(rootInvalidation({ label: EARL_LABEL.assertion, id: "assertion flagged" }, new Date("2026-01-01T00:00:00.000Z"), Access.confidential));
 const latest = (id: string, outcome: TLatestAssertion["outcome"], invalidation: TInvalidation | null = null): TLatestAssertion => ({
 	assertion: `assertion ${id}`,
 	result: `result ${id}`,
@@ -208,13 +208,14 @@ describe("verdictsOf", () => {
 
 describe("a requirement whose file declares tests at several levels", () => {
 	const FILE = "release.feature";
-	const LEVELS = { [Access.public]: EARL_OUTCOME.passed, [Access.private]: EARL_OUTCOME.failed } as const;
+	const LEVELS = { [Access.unrestricted]: EARL_OUTCOME.passed, [Access.confidential]: EARL_OUTCOME.failed } as const;
+	const testAt = (level: keyof typeof LEVELS): string => `urn:test:${level}`;
 	/** Returns the ports of a store that holds a requirement and a task that conform to one file, whose test at each of `levels` has the outcome that `LEVELS` states. */
 	const stored = async (...levels: (keyof typeof LEVELS)[]) => {
 		const store = storeOfDomains([...DEFINITIONS, TASK_TYPE], OPEN_TEST_LEVELS);
 		const domains = mapDefinitionsToDomains([...DEFINITIONS, TASK_TYPE], resolveOrigin);
-		const conforms = { accessLevel: Access.public, generatedAtTime: AT, [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, FILE) };
-		await store.merge({ [NODE_KEY.type]: DOCUMENT, id: FILE, accessLevel: Access.public, generatedAtTime: AT });
+		const conforms = { accessLevel: Access.unrestricted, generatedAtTime: AT, [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, FILE) };
+		await store.merge({ [NODE_KEY.type]: DOCUMENT, id: FILE, accessLevel: Access.unrestricted, generatedAtTime: AT });
 		await store.merge({ [NODE_KEY.type]: ROW, id: "released", name: "released", ...conforms });
 		await store.merge({ [NODE_KEY.type]: TASK, id: "release", actionStatus: ACTION_STATUS.completed, ...conforms });
 		for (const accessLevel of levels)
@@ -226,7 +227,7 @@ describe("a requirement whose file declares tests at several levels", () => {
 						assertor: { id: HAIBUN_URN.actuality, name: "the test's actuality" },
 						subject: { id: `urn:test:config ${accessLevel}` },
 						step: `step ${accessLevel}`,
-						results: [{ test: { id: `urn:test:${accessLevel}`, name: accessLevel, kind: TEST_CASE_KIND.feature, sourcePath: FILE }, result: { outcome: LEVELS[accessLevel] } }],
+						results: [{ test: { id: testAt(accessLevel), name: accessLevel, kind: TEST_CASE_KIND.feature, sourcePath: FILE }, result: { outcome: LEVELS[accessLevel] } }],
 					},
 					AT,
 				),
@@ -252,17 +253,17 @@ describe("a requirement whose file declares tests at several levels", () => {
 	};
 
 	it("is refuted for a caller that reads the failed test, and unknown for one that doesn't read every record", async () => {
-		const ports = await stored(Access.public, Access.private);
-		expect(await readAt(Access.private, ports)).toEqual({
+		const ports = await stored(Access.unrestricted, Access.confidential);
+		expect(await readAt(Access.confidential, ports)).toEqual({
 			verdict: [VERDICT.refuted],
-			listed: ["urn:test:private", "urn:test:public"],
+			listed: [testAt(Access.confidential), testAt(Access.unrestricted)],
 			states: [TASK_STATE.refuted],
 			inRead: [undefined],
-			reason: expect.stringContaining("urn:test:private"),
+			reason: expect.stringContaining(testAt(Access.confidential)),
 		});
-		expect(await readAt(Access.public, ports)).toEqual({
+		expect(await readAt(Access.unrestricted, ports)).toEqual({
 			verdict: [VERDICT.unknown],
-			listed: ["urn:test:public"],
+			listed: [testAt(Access.unrestricted)],
 			states: [],
 			inRead: [{ holds: [TASK_STATE.verified] }],
 			reason: PARTIAL_READ_SAID,
@@ -270,25 +271,25 @@ describe("a requirement whose file declares tests at several levels", () => {
 	});
 
 	it("is unknown for such a caller where every test passed too, so its verdict doesn't tell that there is another test", async () => {
-		const ports = await stored(Access.public);
-		expect(await readAt(Access.private, ports)).toEqual({
+		const ports = await stored(Access.unrestricted);
+		expect(await readAt(Access.confidential, ports)).toEqual({
 			verdict: [VERDICT.proved],
-			listed: ["urn:test:public"],
+			listed: [testAt(Access.unrestricted)],
 			states: [TASK_STATE.verified],
 			inRead: [undefined],
 			reason: undefined,
 		});
-		expect(await readAt(Access.public, ports)).toEqual({
+		expect(await readAt(Access.unrestricted, ports)).toEqual({
 			verdict: [VERDICT.unknown],
-			listed: ["urn:test:public"],
+			listed: [testAt(Access.unrestricted)],
 			states: [],
 			inRead: [{ holds: [TASK_STATE.verified] }],
 			reason: PARTIAL_READ_SAID,
 		});
 	});
 
-	it.each([[], [Access.public]] as const)("answers such a caller alike with and without a failed private test, beside the public tests %j", async (...open) => {
-		expect(await readsAt(Access.public, await stored(...open, Access.private))).toEqual(await readsAt(Access.public, await stored(...open)));
+	it.each([[], [Access.unrestricted]] as const)("answers such a caller alike with and without a failed confidential test, beside the unrestricted tests %j", async (...open) => {
+		expect(await readsAt(Access.unrestricted, await stored(...open, Access.confidential))).toEqual(await readsAt(Access.unrestricted, await stored(...open)));
 	});
 });
 
@@ -302,7 +303,7 @@ describe("requirementDerivation", () => {
 			id,
 			name: id,
 			generatedAtTime: AT,
-			accessLevel: Access.public,
+			accessLevel: Access.unrestricted,
 			...edges,
 		});
 		await store.merge(node(ROW, "signed", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
@@ -312,7 +313,7 @@ describe("requirementDerivation", () => {
 			writeEarlAssertions(
 				store,
 				{
-					accessLevel: Access.private,
+					accessLevel: Access.confidential,
 					assertor: { id: HAIBUN_URN.actuality, name: "the test's actuality" },
 					subject: { id: "urn:test:config" },
 					step: "step 1",

@@ -31,7 +31,7 @@ const ended = (label: string, instrumentation: boolean, extra: Record<string, TP
 		topology: {
 			persistedAs: label,
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			id: "id",
 			instrumentation,
 			properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, endedAtTime: LinkRelations.ENDED_AT_TIME.rel, ...extra },

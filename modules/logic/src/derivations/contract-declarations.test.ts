@@ -39,7 +39,7 @@ const GRANT = declareDomain({
 		persistedAs: "Grant",
 		identity: MADE_HERE,
 		id: "id",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		properties: { id: LinkRelations.IDENTIFIER.rel },
 		edges: { [HELD_BY]: { range: "Grant", rel: LinkRelations.FROM_ACTOR.rel, maker: MAKER.source } },
 	},

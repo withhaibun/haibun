@@ -6,9 +6,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -90,9 +90,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -142,9 +142,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -240,9 +240,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -274,9 +274,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -338,9 +338,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -383,9 +383,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -449,9 +449,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -474,7 +474,7 @@
 			"reads": {
 				"type": "string",
 				"enum": [
-					"public",
+					"unrestricted",
 					"proved"
 				]
 			},
@@ -498,9 +498,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -578,9 +578,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -612,9 +612,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -656,9 +656,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -689,9 +689,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -726,9 +726,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -782,9 +782,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -831,9 +831,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -1648,8 +1648,8 @@
 									"ceiling": {
 										"type": "string",
 										"enum": [
-											"private",
-											"public"
+											"confidential",
+											"unrestricted"
 										]
 									},
 									"audience": {
@@ -1668,8 +1668,8 @@
 									"ceiling": {
 										"type": "string",
 										"enum": [
-											"private",
-											"public"
+											"confidential",
+											"unrestricted"
 										]
 									},
 									"audience": {
@@ -2199,9 +2199,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -2250,9 +2250,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -2312,9 +2312,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -2636,9 +2636,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -2752,9 +2752,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -2800,9 +2800,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -2834,9 +2834,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -2891,9 +2891,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -2933,9 +2933,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -2968,9 +2968,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -3328,9 +3328,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -3359,9 +3359,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -3401,9 +3401,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -4218,8 +4218,8 @@
 									"ceiling": {
 										"type": "string",
 										"enum": [
-											"private",
-											"public"
+											"confidential",
+											"unrestricted"
 										]
 									},
 									"audience": {
@@ -4238,8 +4238,8 @@
 									"ceiling": {
 										"type": "string",
 										"enum": [
-											"private",
-											"public"
+											"confidential",
+											"unrestricted"
 										]
 									},
 									"audience": {
@@ -4994,9 +4994,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -5040,9 +5040,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -5108,9 +5108,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -5158,9 +5158,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -5205,9 +5205,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -5248,9 +5248,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -5340,9 +5340,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -5374,9 +5374,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
@@ -5483,9 +5483,9 @@
 			"accessLevel": {
 				"type": "string",
 				"enum": [
-					"private",
-					"public",
-					"opened"
+					"confidential",
+					"unrestricted",
+					"disclosed"
 				],
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},

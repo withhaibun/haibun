@@ -20,7 +20,7 @@ const shown = new Map<string, Promise<string>>();
 
 /**
  * Returns the address where a view shows an artifact. Actuality serves its artifacts only to a caller that holds a
- * private read. It reads an address on actuality's artifact route with the page's delegation and returns an object URL of
+ * confidential read. It reads an address on actuality's artifact route with the page's delegation and returns an object URL of
  * the content. A later call for that address returns the same object URL. It returns the address unchanged for a page
  * opened as a file and for an address outside the artifact route.
  */

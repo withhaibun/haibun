@@ -53,7 +53,7 @@ import { Access } from "@haibun/core/lib/domains/access-levels.js";
 const LACKED = ActionSchema.parse("Graph:write");
 const STEP = stepMethodName("GraphStepper", "createTyped");
 /** The action the turn was delegated. */
-const HELD = ActionSchema.parse(`Read:${Access.private}`);
+const HELD = ActionSchema.parse(`Read:${Access.confidential}`);
 
 /** A turn that ended, was delegated `HELD`, and was refused a call of `STEP` for lacking `LACKED`. */
 const ENDED_TURN: TAskedTurn = {
@@ -286,19 +286,21 @@ describe("what a question gives its turn", () => {
 	};
 
 	it("is stated beside Send before the question is sent: what the turn uses and reads, for how long, and who is sent what it reads", async () => {
-		const el = await givingPage([readAction(Access.private), ASKS]);
+		const el = await givingPage([readAction(Access.confidential), ASKS]);
 		const said = await statedBy(el);
-		expect(said).toContain(`${PHRASE.turnPermission.said} to use ${ASKS} and to read ${TURN_READS[Access.public]} and ${PHRASE.turnConversation.said}, for at most 30 minutes.`);
+		expect(said).toContain(
+			`${PHRASE.turnPermission.said} to use ${ASKS} and to read ${TURN_READS[Access.unrestricted]} and ${PHRASE.turnConversation.said}, for at most 30 minutes.`,
+		);
 		expect(said).toContain(`openai:a-model ${HOST_IS_SENT}`);
 	});
 
-	it("doesn't name the conversation where the page reads no private record, since the turn then reads none", async () => {
-		const el = await givingPage([readAction(Access.public), ASKS]);
+	it("doesn't name the conversation where the page reads no confidential record, since the turn then reads none", async () => {
+		const el = await givingPage([readAction(Access.unrestricted), ASKS]);
 		expect(await statedBy(el)).not.toContain(PHRASE.turnConversation.said);
 	});
 
 	it("is listed in the question settings by the conversation's name, linked to the delegation's record, until it ends", async () => {
-		await givingPage([readAction(Access.private), ASKS]);
+		await givingPage([readAction(Access.confidential), ASKS]);
 		await readTurnDelegations();
 		onTestFinished(() => turnDelegations.set([]));
 		const kept = { turn: "ask-1", controller: "did:key:zTurn", actions: [HELD], sentAtTime: "2026-01-01T00:00:00.000Z", conversation: SESSION };

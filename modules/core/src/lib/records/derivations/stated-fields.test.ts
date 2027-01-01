@@ -9,7 +9,7 @@ import { StatedFields } from "./stated-fields.js";
 const VOCAB = "https://vocabulary.example/";
 const topology: THypermediaTopology = {
 	persistedAs: "Reminder",
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	id: "id",
 	identity: [{ key: ["day"] }],
 	properties: {

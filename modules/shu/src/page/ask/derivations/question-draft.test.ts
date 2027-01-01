@@ -15,8 +15,8 @@ const DISCUSSED: TDiscussing = { patterns: [anIndividual("Email", "discussed")] 
 const DRAFT: TQuestionCarries = { branch: IN_A_TURN, files: [aFile("lease.txt")], runs: [aRun("here"), aRun("elsewhere")] };
 /** The page's active record and the bar's turn. */
 const ACTIVE: Parameters<typeof questionStates>[1] = {
-	carries: { record: { id: "active", label: "Email" }, bundle: { patterns: [anIndividual("Email", "active")], accessLevel: Access.private } },
-	repliesTo: { record: { id: "said", label: "Note" }, turn: "bar-turn", bundle: { patterns: [], accessLevel: Access.private } },
+	carries: { record: { id: "active", label: "Email" }, bundle: { patterns: [anIndividual("Email", "active")], accessLevel: Access.confidential } },
+	repliesTo: { record: { id: "said", label: "Note" }, turn: "bar-turn", bundle: { patterns: [], accessLevel: Access.confidential } },
 };
 
 describe("a draft without a record the instance doesn't hold", () => {

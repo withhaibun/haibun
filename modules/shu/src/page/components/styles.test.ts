@@ -99,13 +99,13 @@ describe("the base sheet", () => {
 				"bg-hover-bg-elevated",
 			];
 			for (const background of backgrounds) {
-				for (const foreground of ["fg", "fg-muted", "fg-faded", "link", "pred", "accent", "error", "success", "warn", "info", Access.private])
+				for (const foreground of ["fg", "fg-muted", "fg-faded", "link", "pred", "accent", "error", "success", "warn", "info", Access.confidential])
 					contrast(foreground, background, 4.5);
 				contrast("border-strong", background, 3);
 			}
 			for (const status of ["error", "success", "warn", "info"]) contrast(status, `bg-${status}-soft`, 4.5);
 			contrast("accent-fg", "accent", 4.5);
-			contrast("accent-fg", Access.private, 4.5);
+			contrast("accent-fg", Access.confidential, 4.5);
 		});
 	});
 });

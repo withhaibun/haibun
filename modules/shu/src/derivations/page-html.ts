@@ -24,7 +24,7 @@ function spaDocument(content: string, scriptsHtml: string, heldTo = ""): string 
   <style>
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; overflow: hidden; }
-    /* The reader's own fonts, through the page's type tokens: an app over private records doesn't call a font service,
+    /* The reader's own fonts, through the page's type tokens: an app over confidential records doesn't call a font service,
        and a page served here renders the same without a network at all. */
     body { font-family: var(--shu-font-reading); }
     code, pre, table, td, th { font-family: var(--shu-font-family); }

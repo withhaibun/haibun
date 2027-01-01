@@ -1,4 +1,4 @@
-/** What a caller that reads public records leaves behind of a file it reads: over the served instance, each record, event and artifact that a public reader then finds. */
+/** What a caller that reads unrestricted records leaves behind of a file it reads: over the served instance, each record, event and artifact that an unrestricted reader then finds. */
 import { rmSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AStepper, CycleWhen } from "@haibun/core/lib/astepper.js";
@@ -34,13 +34,13 @@ const held: Record<string, string[]> = {};
 let status: number | undefined;
 
 class ReadsFileStepper extends AStepper {
-	description = "Sends the signed call of a caller that reads files and public records, and reads what the instance keeps of it.";
+	description = "Sends the signed call of a caller that reads files and unrestricted records, and reads what the instance keeps of it.";
 	cyclesWhen = { endFeature: CycleWhen.LAST };
 	cycles = {
 		endFeature: async () => {
 			const holding = async (label: string, accessLevel: AccessQueryLevel) =>
 				(await readUpTo(this.getWorld().shared.getStore(), { accessLevel, label }, MAX_PAGE_ROWS)).filter((record) => JSON.stringify(record).includes(TEXT)).map(() => label);
-			for (const level of [AccessQuery.public, AccessQuery.private]) held[level] = [...(await holding(FACT_LABEL, level)), ...(await holding(SEQ_PATH_LABEL, level))];
+			for (const level of [AccessQuery.unrestricted, AccessQuery.confidential]) held[level] = [...(await holding(FACT_LABEL, level)), ...(await holding(SEQ_PATH_LABEL, level))];
 		},
 	};
 	steps = declareSteps({
@@ -58,8 +58,8 @@ class ReadsFileStepper extends AStepper {
 	});
 }
 
-describe("a file read beneath a recorded step by a caller that reads public records alone", () => {
-	it("is kept at private, and no public record, event or artifact holds its text", { timeout: 60_000 }, async () => {
+describe("a file read beneath a recorded step by a caller that reads unrestricted records alone", () => {
+	it("is kept at confidential, and no unrestricted record, event or artifact holds its text", { timeout: 60_000 }, async () => {
 		writeFileSync(FILE, TEXT);
 		try {
 			const world = getTestWorldWithOptions({
@@ -69,9 +69,9 @@ describe("a file read beneath a recorded step by a caller that reads public reco
 			const announced: THaibunEvent[] = [];
 			world.eventLogger.subscribe((event) => void announced.push(event));
 			const lines = [
-				"Feature: A file read by a caller that reads public records",
+				"Feature: A file read by a caller that reads unrestricted records",
 				'webserver is listening for "unstated-level"',
-				`accept authority from "${HOLDER}" for "${ACTION},Storage:files.read,Read:${Access.public}"`,
+				`accept authority from "${HOLDER}" for "${ACTION},Storage:files.read,Read:${Access.unrestricted}"`,
 				"send the call that reads the file",
 			];
 			const steppers = [
@@ -89,8 +89,8 @@ describe("a file read beneath a recorded step by a caller that reads public reco
 			const result = await testWithWorld(world, [{ path: "/features/a.feature", content: lines.join("\n") }], [...steppers, ReadsFileStepper]);
 			expect(result.ok, JSON.stringify(result.failure)).toBe(true);
 			expect(status, "the caller's own call reads the file").toBe(200);
-			expect(held).toEqual({ [AccessQuery.public]: [], [AccessQuery.private]: [FACT_LABEL] });
-			expect(announced.filter((event) => event.accessLevel !== Access.private && JSON.stringify(event).includes(TEXT)).map(({ kind }) => kind)).toEqual([]);
+			expect(held).toEqual({ [AccessQuery.unrestricted]: [], [AccessQuery.confidential]: [FACT_LABEL] });
+			expect(announced.filter((event) => event.accessLevel !== Access.confidential && JSON.stringify(event).includes(TEXT)).map(({ kind }) => kind)).toEqual([]);
 		} finally {
 			rmSync(FILE);
 		}

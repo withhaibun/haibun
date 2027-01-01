@@ -91,7 +91,7 @@ export const classDomainDefinition: TDomainDefinition = declareDomain({
 		heldBy: HELD_BY.declarations,
 		// The declarations state how the deployment is set up, so a view groups the records they hold with configuration.
 		configuration: true,
-		accessLevel: Access.public,
+		accessLevel: Access.unrestricted,
 		displayLabel: ONTOLOGY_FIELD.name,
 		properties: {
 			[ONTOLOGY_FIELD.name]: LinkRelations.IDENTIFIER.rel,
@@ -125,7 +125,7 @@ export const propertyDomainDefinition: TDomainDefinition = declareDomain({
 		heldBy: HELD_BY.declarations,
 		// The declarations state how the deployment is set up, so a view groups the records they hold with configuration.
 		configuration: true,
-		accessLevel: Access.public,
+		accessLevel: Access.unrestricted,
 		displayLabel: ONTOLOGY_FIELD.name,
 		properties: {
 			[ONTOLOGY_FIELD.name]: LinkRelations.IDENTIFIER.rel,

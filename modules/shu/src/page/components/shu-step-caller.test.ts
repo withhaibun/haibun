@@ -89,7 +89,7 @@ const INDIVIDUAL_IS_A: TStepSpec = {
 };
 
 /** The step that reads the records a parameter offers. */
-const GRAPH_QUERY: TStepSpec = { ...stepNames("GraphStepper", "graphQuery"), pattern: "graph query {query}", contract: { read: true }, readsRecordsAt: Access.public };
+const GRAPH_QUERY: TStepSpec = { ...stepNames("GraphStepper", "graphQuery"), pattern: "graph query {query}", contract: { read: true }, readsRecordsAt: Access.unrestricted };
 
 /** A caller of `step`, once it has read the step's definition from the page's registry and drawn its form. */
 async function aCaller(step: TStepSpec, attributes: Record<string, string> = {}, concerns?: TConcernCatalog, values: Record<string, string> = {}): Promise<ShuStepCaller> {
@@ -662,7 +662,7 @@ describe("shu-step-caller", () => {
 		const MEMBERS: TStepSpec = {
 			...stepNames("LogicStepper", "individualsOf"),
 			pattern: "individuals of {expression: class-expression}",
-			readsRecordsAt: Access.public,
+			readsRecordsAt: Access.unrestricted,
 			contract: { read: true },
 			paramDomains: { expression: "class-expression" },
 			inputSchema: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] },
@@ -945,12 +945,12 @@ describe("shu-step-caller", () => {
 			expect(searches).toEqual([]);
 		});
 
-		it("searches at the page's access level, as it reads the first records, so a page set to public offers no other record", async () => {
-			navigate({ access: Access.public }, { history: HISTORY.replace });
+		it("searches at the page's access level, as it reads the first records, so a page set to unrestricted offers no other record", async () => {
+			navigate({ access: Access.unrestricted }, { history: HISTORY.replace });
 			const { combo } = await picking();
 			combo.enter(CHOSEN.title);
 			await vi.waitFor(() => expect(titles(combo)).toEqual([CHOSEN.title]));
-			expect(new Set(levels)).toEqual(new Set([Access.public]));
+			expect(new Set(levels)).toEqual(new Set([Access.unrestricted]));
 		});
 
 		it("reads the records of its search again as a record of the type is written", async () => {
@@ -960,7 +960,7 @@ describe("shu-step-caller", () => {
 			held.push({ ...CHOSEN, id: "note-151" });
 			page.emit(
 				quadObservation("write", 1, [
-					{ accessLevel: Access.private, subject: "note-151", predicate: "title", object: CHOSEN.title, namedGraph: NOTE, timestamp: 1 },
+					{ accessLevel: Access.confidential, subject: "note-151", predicate: "title", object: CHOSEN.title, namedGraph: NOTE, timestamp: 1 },
 				]) as unknown as Parameters<typeof page.emit>[0],
 			);
 			await vi.waitFor(() => expect(combo.options.map(({ value }) => value)).toEqual([CHOSEN.id, "note-151"]));

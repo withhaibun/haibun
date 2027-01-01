@@ -62,7 +62,7 @@ const vocab: TLinkVocabulary = {
 	relRange: (rel) => Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range,
 	isType: (name) => TYPES.has(name),
 	types: () => [...TYPES],
-	typeOf: (name) => (TYPES.has(name) ? { levels: [Access.private], id: "id", instrumentation: false, fieldOf: () => undefined, rangeOf: () => undefined } : undefined),
+	typeOf: (name) => (TYPES.has(name) ? { levels: [Access.confidential], id: "id", instrumentation: false, fieldOf: () => undefined, rangeOf: () => undefined } : undefined),
 	locatedAt: () => undefined,
 };
 
@@ -77,7 +77,7 @@ describe("readTypedLinks", () => {
 		store = storeDeclaring(DECLARED, TEST_LEVELS);
 		// A statement is made about a record that exists, so every record a test's text refers to is here first.
 		for (const id of [source.id, "spec-1", "gone-1", "stays-1", "by-hand-1"])
-			await store.merge({ accessLevel: Access.private, "@type": REPORT, id, generatedAtTime: READ_AT, text: REPORT_BODY });
+			await store.merge({ accessLevel: Access.confidential, "@type": REPORT, id, generatedAtTime: READ_AT, text: REPORT_BODY });
 	});
 
 	it("states a link between two records as an edge", async () => {
@@ -131,7 +131,7 @@ describe("readTypedLinks", () => {
 
 	it("retracts exactly the previous reading when the text is rewritten", async () => {
 		await readTypedLinks(store, vocab, source, "[the old one:cites](#FieldReport:gone-1) and [that clause:cites](#FieldReport:spec-1:~:text=a%20clause)", READ_AT);
-		await store.merge({ accessLevel: Access.private, "@type": REPORT, "@id": source.id, [LinkRelations.MENTIONS.rel]: referenceTo(REPORT, "by-hand-1") });
+		await store.merge({ accessLevel: Access.confidential, "@type": REPORT, "@id": source.id, [LinkRelations.MENTIONS.rel]: referenceTo(REPORT, "by-hand-1") });
 		await readTypedLinks(store, vocab, source, "[the one that stays:cites](#FieldReport:stays-1)", READ_AT);
 		expect(await edgesOf(store, source.id, LinkRelations.CITES.rel)).toEqual(["stays-1"]);
 		expect(await edgesOf(store, source.id, LinkRelations.MENTIONS.rel)).toEqual(["by-hand-1"]);
@@ -160,9 +160,9 @@ describe("readTypedLinks", () => {
 describe("a note's own links", () => {
 	it("states a cross-record link from the note that made it", async () => {
 		const store = storeDeclaring(DECLARED, TEST_LEVELS);
-		await store.merge({ accessLevel: Access.private, "@type": REPORT, id: "spec-1", generatedAtTime: READ_AT, text: REPORT_BODY });
+		await store.merge({ accessLevel: Access.confidential, "@type": REPORT, id: "spec-1", generatedAtTime: READ_AT, text: REPORT_BODY });
 		const link = "Contradicts [a later clause:linksTo](#FieldReport:spec-1:~:text=a%20later%20clause).";
-		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", at: READ_AT, accessLevel: Access.private }, link);
+		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", at: READ_AT, accessLevel: Access.confidential }, link);
 		const anchorId = itemAt(await edgesOf(store, noteId, LinkRelations.LINKS_TO.rel), 0);
 		expect(await edgesOf(store, anchorId, LinkRelations.HAS_SOURCE.rel)).toEqual([reportBody("spec-1")]);
 	});
@@ -171,7 +171,7 @@ describe("a note's own links", () => {
 describe("a Note's Body", () => {
 	it("is named from the Note's type and id", async () => {
 		const store = storeDeclaring(DECLARED, TEST_LEVELS);
-		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", at: READ_AT, accessLevel: Access.private }, "A *note*.");
+		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", at: READ_AT, accessLevel: Access.confidential }, "A *note*.");
 		const bodyId = bodyIdOf({ label: NOTE_LABEL, id: noteId }, DEFAULT_BODY_KIND);
 		expect(await edgesOf(store, noteId, LinkRelations.HAS_BODY.rel)).toEqual([bodyId]);
 		expect(await recordOf(store, BODY_LABEL, bodyId, AccessQuery.all)).toMatchObject({ content: "A *note*.", mediaType: MEDIA_TYPE.markdown });

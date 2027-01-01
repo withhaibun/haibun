@@ -51,7 +51,7 @@ describe("ResourcesStepper note (reply-threaded)", () => {
 
 	it("note creates an individual and a narrate (reply) edge that grounds it", async () => {
 		const store = world.shared.getStore();
-		await store.merge({ "@type": "Letter", id: "letter-1", subject: "Test", accessLevel: Access.private });
+		await store.merge({ "@type": "Letter", id: "letter-1", subject: "Test", accessLevel: Access.confidential });
 
 		const result = await inTestStep("0.1", () => stepper.steps.note.action({ label: "Letter", id: "letter-1", text: "A note" }));
 		expect(result.ok).toBe(true);
@@ -66,7 +66,7 @@ describe("ResourcesStepper note (reply-threaded)", () => {
 
 	it("a top-level note's conversation root is the subject it is about", async () => {
 		const store = world.shared.getStore();
-		await store.merge({ "@type": "Letter", id: "letter-1", subject: "Test", accessLevel: Access.private });
+		await store.merge({ "@type": "Letter", id: "letter-1", subject: "Test", accessLevel: Access.confidential });
 
 		const result = await inTestStep("0.1", () => stepper.steps.note.action({ label: "Letter", id: "letter-1", text: "A note" }));
 		expect(result.products?.contextRoot).toBe("letter-1");
@@ -74,7 +74,7 @@ describe("ResourcesStepper note (reply-threaded)", () => {
 
 	it("a reply's conversation root is walked up the reply chain", async () => {
 		const store = world.shared.getStore();
-		await store.merge({ "@type": "Letter", id: "root-letter", subject: "Root", accessLevel: Access.private });
+		await store.merge({ "@type": "Letter", id: "root-letter", subject: "Root", accessLevel: Access.confidential });
 
 		const first = await inTestStep("0.1", () => stepper.steps.note.action({ label: "Letter", id: "root-letter", text: "First" }));
 		const reply = await inTestStep("0.2", () => stepper.steps.note.action({ label: "Note", id: first.products?.noteId as string, text: "A reply to the first" }));
@@ -91,7 +91,7 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 		content: PASSAGE,
 		mediaType: MEDIA_TYPE.markdown,
 		generatedAtTime: new Date(0).toISOString(),
-		accessLevel: Access.public,
+		accessLevel: Access.unrestricted,
 	};
 	const worldHoldingPassage = async () => {
 		const world = getTestWorldWithOptions();
@@ -165,7 +165,7 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 	it("tags a passage with a concept at the record's level, attributed to the caller, and reads the tagging back with the passage it quotes", async () => {
 		const world = await worldHoldingPassage();
 		setPrincipal(world, "did:site:0");
-		await world.shared.getStore().merge({ "@type": CONCEPT_LABEL, id: "craft", prefLabel: "craft", accessLevel: Access.public });
+		await world.shared.getStore().merge({ "@type": CONCEPT_LABEL, id: "craft", prefLabel: "craft", accessLevel: Access.unrestricted });
 		const tagging = JSON.stringify({ label: BODY_LABEL, id: "practice", exact: "Boatbuilding", concept: "craft" });
 		const held = `at least 1, whose "type" is "${TAGGING_LABEL}", whose "exact" is "Boatbuilding", whose "record.hasBody" is "craft", whose "record.attributedTo" is the caller`;
 		const feature = [`annotate note ${tagging}`, `annotate note ${tagging}`, `${held}, get annotations for ${BODY_LABEL} "practice"`];
@@ -176,7 +176,7 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 		expect(again?.taggingId, "a reader tags a passage with a concept once").toBe(written?.taggingId);
 		const read = AnnotationListSchema.parse(itemAt(ran.featureResults, 0).stepResults.at(-1)?.products);
 		expect(read.annotations.map(({ type, rel, record }) => ({ type, rel, level: record.accessLevel }))).toEqual([
-			{ type: TAGGING_LABEL, rel: LinkRelations.TARGET.rel, level: Access.public },
+			{ type: TAGGING_LABEL, rel: LinkRelations.TARGET.rel, level: Access.unrestricted },
 		]);
 	});
 
@@ -189,14 +189,14 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 		await stepper.setWorld(world, [stepper]);
 		registerDomains(world, [stepper.cycles.getConcerns?.().domains ?? [], earlDomainDefinitions]);
 		const store = world.shared.getStore();
-		await store.merge({ "@type": CONCEPT_LABEL, id: "craft", prefLabel: "craft", generatedAtTime: new Date(0).toISOString(), accessLevel: Access.public });
+		await store.merge({ "@type": CONCEPT_LABEL, id: "craft", prefLabel: "craft", generatedAtTime: new Date(0).toISOString(), accessLevel: Access.unrestricted });
 		const tagged = (tagger: string) =>
 			inTestCallOf(callerAt({ held: [EVERY_ACTION], principal: tagger }), () =>
 				store.create({
 					"@type": TAGGING_LABEL,
 					motivatedBy: OA_TAGGING,
 					generatedAtTime: new Date(0).toISOString(),
-					accessLevel: Access.public,
+					accessLevel: Access.unrestricted,
 					[LinkRelations.TARGET.rel]: referenceTo(BODY_LABEL, "practice"),
 					[LinkRelations.HAS_BODY.rel]: referenceTo(CONCEPT_LABEL, "craft"),
 					[LinkRelations.ATTRIBUTED_TO.rel]: referenceTo(PRINCIPAL_LABEL, tagger),

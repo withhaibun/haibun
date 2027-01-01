@@ -71,29 +71,34 @@ const typesOf = (name: keyof typeof BUILT_IN_RULES): string[] => sceneTypes(BUIL
 
 describe("what a saved scene is stored at", () => {
 	it("states the one level its type declares, whatever level the reader views", () => {
-		for (const viewing of ["all", Access.public, Access.private]) expect(storedAccessLevel(viewing, [Access.private])).toBe(Access.private);
+		for (const viewing of ["all", Access.unrestricted, Access.confidential]) expect(storedAccessLevel(viewing, [Access.confidential])).toBe(Access.confidential);
 	});
 
 	it("states the level the reader views where its type declares several and that one among them", () => {
-		expect(storedAccessLevel(Access.public, [Access.public, Access.private])).toBe(Access.public);
+		expect(storedAccessLevel(Access.unrestricted, [Access.unrestricted, Access.confidential])).toBe(Access.unrestricted);
 	});
 
 	it("takes the least restricted declared level at least as restricted as both the viewed level and centred record's level, and refuses when none exists", () => {
-		expect(storedAccessLevel(Access.public, [Access.public, Access.opened, Access.private], Access.private)).toBe(Access.private);
+		expect(storedAccessLevel(Access.unrestricted, [Access.unrestricted, Access.disclosed, Access.confidential], Access.confidential)).toBe(Access.confidential);
 		expect(
-			storedAccessLevel(Access.public, [Access.public, Access.opened, Access.private], Access.opened),
-			"a scene is a new record, which every reader of an opened record reads",
-		).toBe(Access.public);
-		expect(storedAccessLevel(Access.public, [Access.opened, Access.private], Access.opened), "a type that declares no level a record is created at with those readers").toBe(
-			Access.private,
+			storedAccessLevel(Access.unrestricted, [Access.unrestricted, Access.disclosed, Access.confidential], Access.disclosed),
+			"a scene is a new record, which every reader of a disclosed record reads",
+		).toBe(Access.unrestricted);
+		expect(
+			storedAccessLevel(Access.unrestricted, [Access.disclosed, Access.confidential], Access.disclosed),
+			"a type that declares no level a record is created at with those readers",
+		).toBe(Access.confidential);
+		expect(storedAccessLevel(Access.confidential, [Access.unrestricted, Access.disclosed, Access.confidential], Access.unrestricted)).toBe(Access.confidential);
+		expect(() => storedAccessLevel(Access.unrestricted, [Access.unrestricted], Access.confidential)).toThrow(unsavableLevelRefusal([Access.unrestricted], Access.confidential));
+		expect(() => storedAccessLevel(Access.confidential, [Access.unrestricted, Access.disclosed])).toThrow(
+			unsavableLevelRefusal([Access.unrestricted, Access.disclosed], Access.confidential),
 		);
-		expect(storedAccessLevel(Access.private, [Access.public, Access.opened, Access.private], Access.public)).toBe(Access.private);
-		expect(() => storedAccessLevel(Access.public, [Access.public], Access.private)).toThrow(unsavableLevelRefusal([Access.public], Access.private));
-		expect(() => storedAccessLevel(Access.private, [Access.public, Access.opened])).toThrow(unsavableLevelRefusal([Access.public, Access.opened], Access.private));
 	});
 
 	it("refuses a level its type declares several of where the reader views all, which a record isn't stored at", () => {
-		expect(() => storedAccessLevel(AccessQuery.all, [Access.public, Access.private])).toThrow(unsavableLevelRefusal([Access.public, Access.private], AccessQuery.all));
+		expect(() => storedAccessLevel(AccessQuery.all, [Access.unrestricted, Access.confidential])).toThrow(
+			unsavableLevelRefusal([Access.unrestricted, Access.confidential], AccessQuery.all),
+		);
 	});
 });
 
@@ -353,7 +358,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			predicate,
 			object,
 			timestamp: 0,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			objectType,
 		});
 		const task = (id: string, start: string, parent?: string): TQuad[] => [

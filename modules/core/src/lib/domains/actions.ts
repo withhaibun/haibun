@@ -49,7 +49,7 @@ export function actionList(listed: string | undefined): string[] {
 }
 
 /** The grammar of an action: every action (`*`), a name such as `store.read`, a stepper's name and one of its steps or a read's
- *  level after a colon, such as `Read:public`, or a prefix that a trailing `*` ends, which allows every action it begins. */
+ *  level after a colon, such as `Read:unrestricted`, or a prefix that a trailing `*` ends, which allows every action it begins. */
 const ACTION_GRAMMAR = /^(\*|[A-Za-z][\w.-]*(:[\w.-]*)?\*?)$/;
 
 /** An action as a reader states it: what a caller holds or a step requires. A reference to an action takes one, so a step's
@@ -108,13 +108,16 @@ export const levelRequired = ({ capability, ...step }: Pick<TStepReads, "capabil
 /** What a value that a step returned states of who reads it: its level, and `heldBy`, the action whose holders read it at any level, where a read returned what only they read. */
 export type TReturned = { readonly level: AccessLevel; readonly heldBy?: TAction };
 
-/** Returns what a value states that `step` returned and that states no level of its own: the level of the read the step requires of its caller, or else private, since nothing states who may read it. A read
+/** Returns what a value states that `step` returned and that states no level of its own: the level of the read the step requires of its caller, or else confidential, since nothing states who may read it. A read
  *  that states an action of its own in place of a level, such as a read of the host's files, returned what the holders of that action read, and so did a step that admits a key's own root
- *  (`admitsOwnRoot`): it is made for a key that holds nothing else, and its result goes to the caller of that call alone. The step's record states the value as private. */
+ *  (`admitsOwnRoot`): it is made for a key that holds nothing else, and its result goes to the caller of that call alone. The step's record states the value as confidential. */
 export function returnedBy(step: TStepReads): TReturned {
 	const level = levelRequired(step);
 	if (level !== undefined) return { level };
-	return { level: Access.private, ...((isRead(step) || step.admitsOwnRoot !== undefined) && step.capability !== undefined ? { heldBy: ActionSchema.parse(step.capability) } : {}) };
+	return {
+		level: Access.confidential,
+		...((isRead(step) || step.admitsOwnRoot !== undefined) && step.capability !== undefined ? { heldBy: ActionSchema.parse(step.capability) } : {}),
+	};
 }
 
 /** The verdict of an access decision: the action that was asked for, whether the caller holds it, and, where it doesn't, the premise the caller lacks and its remedy, as the gate refuses a caller
@@ -132,8 +135,8 @@ export const withheldAt = (level: AccessLevel): TWithheld => ({
 
 /** The verdict of whether a caller that reads at `reads` and holds `held` is returned the value: one at a level the caller reads, or one that a read returned whose action the caller holds. This is
  *  the one place that decides it, for every way a call's result reaches its caller. A value that the caller isn't returned states the action whose holders read it as the one the caller lacks. */
-// X-DECISION: the levels alone are compared, as a step's record compares them (`StepLevels.quotes`), and a call that names records is compared at public (`returnedLevel`). An audience or the types of a delegation confine what a store returns (`readableBy`), and the gate refuses
-// a caller confined so the read of what the instance itself holds above public.
+// X-DECISION: the levels alone are compared, as a step's record compares them (`StepLevels.quotes`), and a call that names records is compared at unrestricted (`returnedLevel`). An audience or the types of a delegation confine what a store returns (`readableBy`), and the gate refuses
+// a caller confined so the read of what the instance itself holds above unrestricted.
 export function returnedTo({ level, heldBy }: TReturned, reads: AccessLevel, held: string | readonly string[] | undefined): TAccessVerdict {
 	if (!readMoreWidely(reads, level)) return { asked: recordReadAction({ accessLevel: level }), holds: true };
 	if (heldBy === undefined) return withheldAt(level);
@@ -154,7 +157,7 @@ type TReadStated = { contract?: TStepContract | TContractSentences | TStatedCont
  *  - `readsRecordsAt`: the level of the records the step reads through a store, or through another reader that confines them to what its caller reads. A caller
  *    confined to an audience or to types may call the step, and receives the records it reads.
  *  - `readsAt`: the level of what the instance holds itself and the step reads, such as a source file, a process's health or the browser that is attached. It has
- *    a level and no audience, so above public the gate refuses the step to a caller confined to an audience or to types.
+ *    a level and no audience, so above unrestricted the gate refuses the step to a caller confined to an audience or to types.
  *  A gate refuses the step to a caller that doesn't read at each level it states. A read states one of the two, or both. In their place, a read that reads
  *  nothing itself, such as a combinator, states `READS_NOTHING_ITSELF` as its `capability`, and a read of what only the holders of an action of its own
  *  read, such as the host's files, states that action. */
@@ -270,7 +273,7 @@ export function requiredAction(stepperName: string, stepName: string, step: TSte
 
 /** The action of a read that reads nothing itself, which any caller holding a read holds: a combinator, whose statement's steps each pass their
  *  own gate, and a view, whose data loads through its own gated reads. */
-export const READS_NOTHING_ITSELF = readAction(Access.public) as TReadsNothing;
+export const READS_NOTHING_ITSELF = readAction(Access.unrestricted) as TReadsNothing;
 
 /** The fields that state what a call of a step requires, which its descriptor and its signature state. */
 export const RequirementFields = {
@@ -368,15 +371,15 @@ export function readCeilingOf(delegated: string | string[] | undefined): AccessC
 
 /** The action that following actuality's events requires. It is a read at the narrowest level. Each event states the
  *  level of the content it reveals, and a follower receives the events its read level allows. */
-export const FOLLOWS_THE_RUN = readAction(Access.public);
+export const FOLLOWS_THE_RUN = readAction(Access.unrestricted);
 
-/** The action that reading actuality's artifacts requires. It is a private read. A capture records the pages that
+/** The action that reading actuality's artifacts requires. It is a confidential read. A capture records the pages that
  *  actuality's steps opened, and one of those pages can be a person's own page. */
-export const READS_THE_RUNS_ARTIFACTS = readAction(Access.private);
+export const READS_THE_RUNS_ARTIFACTS = readAction(Access.confidential);
 
 /** The action that reading a served folder's files requires. It is a read at the narrowest level: a deployment serves a
  *  site to every browser by allowing it without a delegation. */
-export const READS_A_SERVED_FOLDER = readAction(Access.public);
+export const READS_A_SERVED_FOLDER = readAction(Access.unrestricted);
 
 /** Returns the action that writing a record that the readers of `level` read requires, where they are more readers than the writer's read
  *  level reaches. Such a write exposes what the writer read to more readers. A caller holds it only by the action's name or by an
@@ -400,26 +403,26 @@ export type TNarrowedAudience = { audience?: string } | { refused: string };
 /** Returns `audience` as the optional field of a call, a caller or a verdict. The field is absent when `audience` is undefined. */
 export const audienceFields = (audience: string | undefined): { audience?: string } => (audience === undefined ? {} : { audience });
 
-/** Returns the refusal of a confined write into the record `label` `id`, where it is a private record outside `audience` or a record the
+/** Returns the refusal of a confined write into the record `label` `id`, where it is a confidential record outside `audience` or a record the
  *  store doesn't hold. The refusal reads the same for both, so it doesn't reveal to a confined caller whether a record outside its audience
  *  exists (RFC 9110 §15.5.5). */
 export const outsideAudience = (label: string, id: string, audience: string): string =>
 	`${label} "${id}" ${notRecordOf(audience)}. A call confined to an audience writes into that audience's records and into records outside every other audience. Make the call without the audience, or write a record of ${audience}`;
 
-/** Returns the refusal of a write into the record `label` `id` by a caller whose bound names `records`, where it is a private record that they don't name or own, or a record the
+/** Returns the refusal of a write into the record `label` `id` by a caller whose bound names `records`, where it is a confidential record that they don't name or own, or a record the
  *  store doesn't hold. The refusal reads the same for both. */
 export const outsideNamedRecords = (label: string, id: string, records: readonly TNamedRecord[]): string =>
-	`${label} "${id}" ${records.length === 0 ? "isn't a private record that this call names" : notRecordOf(recordsSaid(records))}. A call that a delegation confines to records writes into those records and the records they own. Make the call under a delegation that names ${label} "${id}"`;
+	`${label} "${id}" ${records.length === 0 ? "isn't a confidential record that this call names" : notRecordOf(recordsSaid(records))}. A call that a delegation confines to records writes into those records and the records they own. Make the call under a delegation that names ${label} "${id}"`;
 
-/** Returns the refusal of a write that opens the private record `label` `id`, which an audience holds, at `level`. Every reader at
- *  `level` reads an opened or public record, whatever its audience, so opening a record of an audience is a write of its own. */
+/** Returns the refusal of a write that opens the confidential record `label` `id`, which an audience holds, at `level`. Every reader at
+ *  `level` reads a disclosed or unrestricted record, whatever its audience, so opening a record of an audience is a write of its own. */
 export const widenedInAudience = (label: string, id: string, level: AccessLevel): string =>
-	`${label} "${id}" is a private record of an audience, and this write would set its level to ${level}. At ${level}, readers outside the audience could read it. Remove the record's audience edge first, then write it at ${level}`;
+	`${label} "${id}" is a confidential record of an audience, and this write would set its level to ${level}. At ${level}, readers outside the audience could read it. Remove the record's audience edge first, then write it at ${level}`;
 
-/** Returns the refusal of a removal of the record `label` `id` when a private record outside `audience` holds an edge to it. The
- *  refusal doesn't name that private record, because the caller doesn't read it. */
+/** Returns the refusal of a removal of the record `label` `id` when a confidential record outside `audience` holds an edge to it. The
+ *  refusal doesn't name that confidential record, because the caller doesn't read it. */
 export const heldOutsideAudience = (label: string, id: string, audience: string): string =>
-	`a private record outside ${audience} links to ${label} "${id}". A call confined to an audience can remove a record only when every record that links to it is in that audience. Make the call without the audience`;
+	`a confidential record outside ${audience} links to ${label} "${id}". A call confined to an audience can remove a record only when every record that links to it is in that audience. Make the call without the audience`;
 
 /** Whether `records` name the record `label` `id`. */
 export const namesRecord = (records: readonly TNamedRecord[], { label, id }: TNamedRecord): boolean => records.some((record) => record.label === label && record.id === id);
@@ -436,7 +439,7 @@ export function narrowedRecords(held: readonly TNamedRecord[] | undefined, prese
 	const outside = presented.filter((record) => !namesRecord(held, record));
 	if (outside.length > 0)
 		return {
-			refused: `the call reads the private records ${recordsSaid(held)} alone, and the capability names ${recordsSaid(outside)}. Present a capability over a record the call names`,
+			refused: `the call reads the confidential records ${recordsSaid(held)} alone, and the capability names ${recordsSaid(outside)}. Present a capability over a record the call names`,
 		};
 	return { records: held.filter((record) => namesRecord(presented, record)) };
 }
@@ -444,12 +447,12 @@ export function narrowedRecords(held: readonly TNamedRecord[] | undefined, prese
 export const recordsSaid = (records: readonly TNamedRecord[]): string => records.map(({ label, id }) => `${label} "${id}"`).join(", ");
 
 /** Returns the one audience that `audiences` state, such as a call's path, capability and envelope, as fields of a read scope. Returns
- *  a refusal when they state two. A call reads the private records of one audience at most. */
+ *  a refusal when they state two. A call reads the confidential records of one audience at most. */
 export function narrowedAudience(...audiences: ReadonlyArray<string | undefined>): TNarrowedAudience {
 	const stated = [...new Set(audiences.filter((audience): audience is string => audience !== undefined))];
 	const [audience, ...others] = stated;
 	if (others.length > 0)
-		return { refused: `the call is confined to ${stated.join(" and ")}. A call can read the private records of only one audience. Make the call within one of them` };
+		return { refused: `the call is confined to ${stated.join(" and ")}. A call can read the confidential records of only one audience. Make the call within one of them` };
 	return audienceFields(audience);
 }
 
@@ -458,7 +461,7 @@ export function narrowedAudience(...audiences: ReadonlyArray<string | undefined>
  * written at that level, and a write that states another level is refused. A record of a type that declares several levels
  * is written at the level it states where the type declares that level. Where it doesn't state one, it is written at the
  * narrower of the type's broadest level and the writer's ceiling, so a writer reads back what it wrote. A write that a
- * ceiling doesn't bound is actuality's own. A writer can copy what it read into what it writes, so a level more public than
+ * ceiling doesn't bound is actuality's own. A writer can copy what it read into what it writes, so a level more unrestricted than
  * its ceiling requires `writeAction` of that level: a writer that lacks the action is refused a stated level and a type's
  * single level, and receives its ceiling in place of a broadest level. A write that doesn't state a level of a type that
  * doesn't declare one is refused.
@@ -518,12 +521,12 @@ function withinBound(level: AccessLevel, bound: TAccessBound): AccessLevel {
 	throw new RefusalError(
 		refused,
 		remedy,
-		`writing at ${level} requires the action ${action}, which the caller isn't allowed. The caller reads at ${String(bound.ceiling)}. Write at that level or a more private one, or get the action delegated.`,
+		`writing at ${level} requires the action ${action}, which the caller isn't allowed. The caller reads at ${String(bound.ceiling)}. Write at that level or a more confidential one, or get the action delegated.`,
 	);
 }
 
 /** Returns whether `writtenAt` writes at every level a caller states. It does where a ceiling doesn't bound the caller, or
- *  where the caller holds the write action of each level more public than its ceiling. A store calls this before it reads
+ *  where the caller holds the write action of each level more unrestricted than its ceiling. A store calls this before it reads
  *  the level of the record a write targets. */
 export function writesAtEveryLevel(bound: TAccessBound): boolean {
 	return ACCESS_BROADEST_FIRST.every((level) => mayWriteAt(level, bound));
@@ -537,13 +540,13 @@ export function mayWriteAt(level: AccessLevel, { ceiling, held }: TAccessBound):
 /** Returns the write action of each visibility that a writer within `bound` writes at. */
 export const writesHeld = (bound: TAccessBound): string[] => VISIBILITIES.filter((level) => mayWriteAt(level, bound)).map(writeAction);
 
-/** Returns the write action of each of `levels` more public than `ceiling`, which a caller that reads at `ceiling` holds to
+/** Returns the write action of each of `levels` more unrestricted than `ceiling`, which a caller that reads at `ceiling` holds to
  *  write records at those levels. */
 export const writeActionsAbove = (ceiling: Visibility, levels: readonly AccessLevel[]): string[] =>
 	[...new Set(levels.map(visibilityOf))].filter((level) => !mayWriteAt(level, { ceiling, held: undefined })).map(writeAction);
 
 /** Returns the actions that reading at `ceiling` and writing records at each of `levels` require. They are the read, and
- *  the write action of each level more public than the ceiling. */
+ *  the write action of each level more unrestricted than the ceiling. */
 export const actionsToReadAndWrite = (ceiling: Visibility, levels: AccessLevel[]): string[] => [readAction(ceiling), ...writeActionsAbove(ceiling, levels)];
 
 /** A delegation as its holder presents it. `allowedAction` lists the actions it allows, `invocationTarget` names the target

@@ -337,7 +337,7 @@ describe("the party that a record states, for a signature made after the step th
 		const world = worldWhere(new Set(), () => roots.over);
 		const store = world.shared.getStore();
 		const naming = (sender: string) =>
-			store.merge({ "@type": OUTBOX, id: stated.id, sender, replyTo: WREN, generatedAtTime: "2026-12-25T00:00:00.000Z", accessLevel: Access.private });
+			store.merge({ "@type": OUTBOX, id: stated.id, sender, replyTo: WREN, generatedAtTime: "2026-12-25T00:00:00.000Z", accessLevel: Access.confidential });
 		const writtenAs = (did: string) => itself(() => runWritingAs(world, { did }, () => runWritingOf(OUTBOX, () => naming(did))));
 		await writtenAs(WREN);
 		return { store, world, naming, writtenAs };
@@ -346,7 +346,7 @@ describe("the party that a record states, for a signature made after the step th
 	const inTick = <T>(world: TWorld, within: () => Promise<T>): Promise<T> => inTickStartedBy(world, itself, within);
 	const unstated = (id: string) => ({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: OUTBOX, id } } });
 
-	it("is the one the record names, in work that can't act as that party by its DID, as a tick or a public route is", async () => {
+	it("is the one the record names, in work that can't act as that party by its DID, as a tick or an unrestricted route is", async () => {
 		const { world } = await worldHolding();
 		expect(await runInCall(REQUEST_CALL, () => actingParty(world, stated))).toBe(WREN);
 		expect(await inTick(world, () => actingParty(world, stated))).toBe(WREN);
@@ -362,7 +362,7 @@ describe("the party that a record states, for a signature made after the step th
 			sender: WREN,
 			replyTo: WREN,
 			generatedAtTime: "2026-12-25T00:00:00.000Z",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			...named,
 		});
 		const written = (id: string, named: Record<string, unknown>) =>
@@ -433,7 +433,7 @@ describe("the party that a record states, for a signature made after the step th
 		const { world } = await worldHolding(roots);
 		const signers: [string, () => Promise<unknown>][] = [
 			["a tick", () => inTick(world, () => refusedOf(actingParty(world, stated)))],
-			["a public route", () => runInCall(REQUEST_CALL, () => refusedOf(actingParty(world, stated)))],
+			["an unrestricted route", () => runInCall(REQUEST_CALL, () => refusedOf(actingParty(world, stated)))],
 			["a feature's step", () => itself(() => refusedOf(actingParty(world, stated)))],
 		];
 		roots.over = MALLORY;

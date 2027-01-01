@@ -8,7 +8,7 @@
  * `getStepperOption`, directly or through a const that holds the read in the same function, apart from an empty collection or an
  * empty text, which an option that states a list reads where it is unset. A constant expression is a string,
  * number, bigint, boolean or regular expression literal, a template, an array or object literal, a `new` expression, an upper-case
- * name (`MAX_PAGE_ROWS`), a property of a name that starts with an upper-case letter (`Access.public`), a const of the same file
+ * name (`MAX_PAGE_ROWS`), a property of a name that starts with an upper-case letter (`Access.unrestricted`), a const of the same file
  * whose initializer is a constant expression, or a conditional whose two branches are constant expressions. `null` and `undefined`
  * aren't constant expressions, since each states the absence.
  */

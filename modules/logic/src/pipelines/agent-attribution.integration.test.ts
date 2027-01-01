@@ -37,7 +37,7 @@ const INSTANCE_KEY = "did:key:instance-a";
 const MODEL = "did:example:model";
 const ON_HOST = 2;
 const ASSERTOR = { id: "urn:test:attest", name: "the attest stepper" };
-const ATTESTED: TAttested = { step: "0.1", outcome: EARL_OUTCOME.passed, info: "granted", used: [], accessLevel: Access.private, testCaseLevel: Access.private };
+const ATTESTED: TAttested = { step: "0.1", outcome: EARL_OUTCOME.passed, info: "granted", used: [], accessLevel: Access.confidential, testCaseLevel: Access.confidential };
 const changeRequest = (id: string) => ({ label: "Proposal", id });
 
 /** A step that attests a change request, a step that attests one through a call it makes in turn, and the copy of the first that

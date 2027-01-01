@@ -25,7 +25,7 @@ const MANY = quadsNamed(MANY_IDS);
 /** A step whose line is longer than the head is wide, as a feature's lines are. */
 const STEP = "s-1";
 const STEP_LINE = `save the scene of graph "shu-column-pane[column-type='${VIEW}']" as "connections by kind"`;
-const STEPS: TQuadFed[] = [{ subject: STEP, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: STEP_LINE, timestamp: 1, accessLevel: Access.private }];
+const STEPS: TQuadFed[] = [{ subject: STEP, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: STEP_LINE, timestamp: 1, accessLevel: Access.confidential }];
 const cluster = (type: string, subjects: string[], omittedCount: number, displayLabels: Record<string, string>): TCluster => ({
 	type,
 	totalCount: subjects.length + omittedCount,
@@ -97,7 +97,7 @@ test("states no record of a type the reader hid as omitted, since a higher limit
 				(document.querySelector(`${view} shu-graph-filter`) as unknown as { setTypeVisibility(types: readonly string[], visible: boolean): void }).setTypeVisibility([type], on),
 			{ view: VIEW, type: "Note", on: visible },
 		);
-	const notes: TQuadFed[] = [{ subject: "n-1", namedGraph: "Note", predicate: "name", object: "n-1", timestamp: 0, accessLevel: Access.private }];
+	const notes: TQuadFed[] = [{ subject: "n-1", namedGraph: "Note", predicate: "name", object: "n-1", timestamp: 0, accessLevel: Access.confidential }];
 	await show([...FEW, ...notes], [cluster("Email", ["e-1", "e-2"], 3, {}), cluster("Note", ["n-1"], 40, {})], "43 records omitted");
 	await visibility(false);
 	await mounted.page.waitForFunction((view) => document.querySelector(`${view} #polymorphic-counts`)?.textContent.startsWith("3 records omitted"), VIEW, { timeout: 10_000 });
@@ -107,7 +107,7 @@ test("states no record of a type the reader hid as omitted, since a higher limit
 test("shows a short latest step whole on the status line, where the counts give way to it", { timeout: 90_000 }, async () => {
 	const line = "take a screenshot";
 	const clusters = [cluster("Email", MANY_IDS, 12_345, {}), cluster(SEQ_PATH_LABEL, [STEP], 0, { [STEP]: line })];
-	const steps: TQuadFed[] = [{ subject: STEP, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: line, timestamp: 2, accessLevel: Access.private }];
+	const steps: TQuadFed[] = [{ subject: STEP, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: line, timestamp: 2, accessLevel: Access.confidential }];
 	await show([...MANY, ...steps], clusters, "12345 records omitted");
 	const chip = await mounted.page.evaluate((view) => {
 		const el = document.querySelector<HTMLElement>(`${view} #polymorphic-step`);
@@ -120,7 +120,7 @@ test("shows a short latest step whole on the status line, where the counts give 
 test("states a refusal whole across the head", { timeout: 90_000 }, async () => {
 	// The sample holds the latest step without its label, which the view refuses to state, naming the step by an id wider than the head.
 	const step = `1766600000000-${"1.".repeat(40)}1`;
-	const steps: TQuadFed[] = [{ subject: step, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: STEP_LINE, timestamp: 3, accessLevel: Access.private }];
+	const steps: TQuadFed[] = [{ subject: step, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: STEP_LINE, timestamp: 3, accessLevel: Access.confidential }];
 	await show([...FEW, ...steps], [cluster("Email", ["e-1", "e-2"], 0, {}), cluster(SEQ_PATH_LABEL, [step], 0, {})], "3 nodes");
 	const refusal = await mounted.page.evaluate((view) => {
 		const widthOf = (selector: string): number => document.querySelector(`${view} ${selector}`)?.getBoundingClientRect().width ?? 0;

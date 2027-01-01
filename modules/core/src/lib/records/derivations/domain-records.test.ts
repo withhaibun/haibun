@@ -30,6 +30,6 @@ describe("the Domain records", () => {
 		expect(fields("status")).toMatchObject({ name: "status", description: "Where an item stands", values: ["open", "closed"] });
 		expect(fields("shu-monitor-column").component, "a view names the component that draws it").toBe("shu-monitor-column");
 		expect(fields("ontology-class").persisted, "a persisted domain names its type").toBe(CLASS_LABEL);
-		expect(records.every(({ label, level }) => label === DOMAIN_LABEL && level === Access.public)).toBe(true);
+		expect(records.every(({ label, level }) => label === DOMAIN_LABEL && level === Access.unrestricted)).toBe(true);
 	});
 });

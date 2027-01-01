@@ -11,7 +11,7 @@ import { NO_TYPE_CHOSEN_SAID } from "./shu-class-browser.js";
 
 const TYPE = "Recipe";
 const REFUSED = "the site refuses the recipes";
-const quad = (subject: string) => ({ subject, predicate: "name", object: `the ${subject}`, namedGraph: TYPE, timestamp: 1, accessLevel: Access.public });
+const quad = (subject: string) => ({ subject, predicate: "name", object: `the ${subject}`, namedGraph: TYPE, timestamp: 1, accessLevel: Access.unrestricted });
 
 describe("a type in its browser", () => {
 	let handle: TShuTestHandle;
@@ -23,7 +23,12 @@ describe("a type in its browser", () => {
 		handle = setupShuTest({
 			dispatch: () => {
 				if (held === undefined) throw new Error(REFUSED);
-				return { vertices: held.map((id) => ({ "@type": TYPE, id, name: `the ${id}`, accessLevel: Access.public })), quads: held.map(quad), total: held.length, saturated: false };
+				return {
+					vertices: held.map((id) => ({ "@type": TYPE, id, name: `the ${id}`, accessLevel: Access.unrestricted })),
+					quads: held.map(quad),
+					total: held.length,
+					saturated: false,
+				};
 			},
 		});
 		declareGraphSpec({ types: [TYPE, "Ingredient"], rels: { [TYPE]: { name: "name" } } });

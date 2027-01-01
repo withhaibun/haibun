@@ -297,7 +297,7 @@ describe("a direct run's records", { timeout: 30_000 }, () => {
 			description = "Keeps the events of a run, and refuses a line.";
 			cycles = { startFeature: () => void this.getWorld().eventLogger.subscribe((event: unknown) => events.push(JSON.stringify(event))) };
 			steps = declareSteps({
-				refuses: { gwta: "refuses", description: "Refuses with a text that states the settings.", capability: `Read:${Access.public}`, action: () => actionNotOK(stated) },
+				refuses: { gwta: "refuses", description: "Refuses with a text that states the settings.", capability: `Read:${Access.unrestricted}`, action: () => actionNotOK(stated) },
 			});
 		}
 		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -487,7 +487,7 @@ describe("a suite's records read by the unification", () => {
 		const ports = taskStatesPorts(world);
 		const held = await readSuiteRuns(ports);
 		expect("refused" in held ? 0 : held.features.length).toBe(1);
-		const below = await runReadingAt(Access.public, () => readSuiteRuns(ports));
+		const below = await runReadingAt(Access.unrestricted, () => readSuiteRuns(ports));
 		expect(below, "a caller below the records' level reads none of them").toEqual({ configs: [], features: [], waypoints: [] });
 		close();
 	});
@@ -504,7 +504,7 @@ describe("a suite's records read by the unification", () => {
 		const assertion = (n: number): TUnitWrite => ({
 			verb: WRITE_VERB.create,
 			node: {
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				"@type": EARL_LABEL.assertion,
 				id: `a${n}`,
 				mode: EARL_MODE.automatic,
@@ -516,10 +516,10 @@ describe("a suite's records read by the unification", () => {
 		});
 		await runAsInstance(() =>
 			runEngineWrite(async () => {
-				await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.assertor, ...ACTUALITY_ASSERTOR, generatedAtTime: at });
-				await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testSubject, id: config, url: config, generatedAtTime: at });
+				await store.merge({ accessLevel: Access.confidential, "@type": EARL_LABEL.assertor, ...ACTUALITY_ASSERTOR, generatedAtTime: at });
+				await store.merge({ accessLevel: Access.confidential, "@type": EARL_LABEL.testSubject, id: config, url: config, generatedAtTime: at });
 				await store.merge({
-					accessLevel: Access.private,
+					accessLevel: Access.confidential,
 					"@type": EARL_LABEL.testCase,
 					id: featureTestId({ config, path: "/f.feature", name: "f" }),
 					name: "f",

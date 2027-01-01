@@ -42,12 +42,12 @@ const WIDGET = {
 	topology: {
 		persistedAs: "Widget",
 		identity: MADE_HERE,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel, colour: LinkRelations.TAG.rel },
 	},
 };
-const WIDGET_ONE = { "@id": recordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private };
+const WIDGET_ONE = { "@id": recordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.confidential };
 
 /** The caller a serving instance's boundary verified: in this test, one that holds every action. */
 const SERVED_CALLER = callerAt({ held: [EVERY_ACTION], principal: undefined });
@@ -83,7 +83,7 @@ describe("RemoteQuadStore", () => {
 		const remote = mounting(peer.fetchImpl);
 		expect(() => remote.site).toThrow(siteNotConnectedRefusal("http://main:1"));
 		expect(await remote.connect()).toBe("did:site:main");
-		expect(await remote.merge({ "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private })).toBe("w-1");
+		expect(await remote.merge({ "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.confidential })).toBe("w-1");
 		expect(await recordOf(remote, "Widget", "w-1", AccessQuery.all)).toEqual(WIDGET_ONE);
 		expect(await recordOf(backing, "Widget", "w-1", AccessQuery.all)).toEqual(WIDGET_ONE);
 		expect(peer.calls.map((c) => [c.method, c.invoked])).toEqual([
@@ -100,8 +100,8 @@ describe("RemoteQuadStore", () => {
 		await remote.connect();
 		const satellite = new QuadStore(newStoreChain());
 		await satellite.registerStore(remote, ["Widget"]);
-		await satellite.merge({ "@type": "Widget", id: "w-9", name: "Nine", accessLevel: Access.private });
-		const nine = { "@id": recordIri("Widget", "w-9"), "@type": "Widget", id: "w-9", name: "Nine", accessLevel: Access.private };
+		await satellite.merge({ "@type": "Widget", id: "w-9", name: "Nine", accessLevel: Access.confidential });
+		const nine = { "@id": recordIri("Widget", "w-9"), "@type": "Widget", id: "w-9", name: "Nine", accessLevel: Access.confidential };
 		expect(await recordOf(backing, "Widget", "w-9", AccessQuery.all)).toEqual(nine);
 		expect(await readUpTo(satellite, { accessLevel: AccessQuery.all, label: "Widget", filters: equalTo({ id: "w-9" }) }, MAX_PAGE_ROWS)).toEqual([nine]);
 	});
@@ -117,7 +117,7 @@ describe("RemoteQuadStore", () => {
 			requiredReferences: serving.requiredReferences,
 		});
 		await remote.connect();
-		const stated = { accessLevel: Access.public, generatedAtTime: "2026-12-24T00:00:00.000Z" };
+		const stated = { accessLevel: Access.unrestricted, generatedAtTime: "2026-12-24T00:00:00.000Z" };
 		const writerOf = async (store: QuadStore, label: string, id: string) => (await recordOf(store, label, id, AccessQuery.all))?.[LinkRelations.WAS_GENERATED_BY.rel];
 		const agent = { "@type": PRINCIPAL_LABEL, id: "did:example:a", name: "a", controller: "did:example:a", kind: SOFTWARE_AGENT_KIND, ...stated };
 		await inTestStep("0.1", () => satellite.create(agent));
@@ -136,7 +136,7 @@ describe("RemoteQuadStore", () => {
 		const label = "Part";
 		const types = { [label]: { schema, relations: { partOf: ["Widget"] } } };
 		const served = (record: Record<string, unknown>) => {
-			const page = { vertices: [{ "@type": label, id: "p-1", accessLevel: Access.public, ...record }], total: 1, saturated: false, order: [] };
+			const page = { vertices: [{ "@type": label, id: "p-1", accessLevel: Access.unrestricted, ...record }], total: 1, saturated: false, order: [] };
 			const fetchImpl = ((_input: RequestInfo | URL, init?: RequestInit) => {
 				const { method } = JSON.parse(String(init?.body)) as { method: string };
 				const answer = method === ACTION_BEGIN ? hostHandshake(7, "did:site:main") : { result: page };
@@ -155,22 +155,22 @@ describe("RemoteQuadStore", () => {
 
 	it("stays mount-scoped: all() covers only the mounted graphs and clustered reads intersect the type filter", async () => {
 		const backing = new QuadStore(newStoreChain());
-		await backing.merge({ "@type": "Widget", "@id": "w-1", name: "One", accessLevel: Access.private });
-		await backing.merge({ "@type": "Elsewhere", "@id": "p-1", name: "Private", accessLevel: Access.private });
+		await backing.merge({ "@type": "Widget", "@id": "w-1", name: "One", accessLevel: Access.confidential });
+		await backing.merge({ "@type": "Elsewhere", "@id": "p-1", name: "Confidential", accessLevel: Access.confidential });
 		const peer = servingPeer(backing);
 		const remote = mounting(peer.fetchImpl);
 		await remote.connect();
 		expect([...new Set((await remote.all()).map((q) => q.namedGraph))]).toEqual(["Widget"]);
-		const clustered = await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "drawn" });
+		const clustered = await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.confidential, records: "drawn" });
 		expect(clustered.clusters.map((c) => c.type)).toEqual(["Widget"]);
-		expect(await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, types: ["Elsewhere"], records: "drawn" })).toEqual({ quads: [], clusters: [] });
+		expect(await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.confidential, types: ["Elsewhere"], records: "drawn" })).toEqual({ quads: [], clusters: [] });
 	});
 
 	it("states on a write the turn that the step in progress opened before it, and none on a write before the turn or on a read", async () => {
 		const peer = servingPeer(storeDeclaring(WIDGETS));
 		const remote = mounting(peer.fetchImpl);
-		const written = (id: string) => remote.merge({ "@type": "Widget", id, name: "One", accessLevel: Access.private });
-		await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () =>
+		const written = (id: string) => remote.merge({ "@type": "Widget", id, name: "One", accessLevel: Access.confidential });
+		await runInCall(callerAt({ held: [readAction(Access.confidential)], principal: undefined }), () =>
 			inTestStep("0.1", async () => {
 				await written("before");
 				await runInTurn({ agent: TURN_MODEL }, () => Promise.resolve());
@@ -178,7 +178,7 @@ describe("RemoteQuadStore", () => {
 				await recordOf(remote, "Widget", "after", AccessQuery.all);
 			}),
 		);
-		expect(peer.calls.filter(({ method }) => isStoreMethod(method)).map(({ turn }) => turn)).toEqual([undefined, aTurn(Access.private), undefined]);
+		expect(peer.calls.filter(({ method }) => isStoreMethod(method)).map(({ turn }) => turn)).toEqual([undefined, aTurn(Access.confidential), undefined]);
 	});
 
 	it("surfaces a serving-side refusal as an error, never a silent empty result", async () => {
@@ -190,7 +190,7 @@ describe("RemoteQuadStore", () => {
 		}) as typeof fetch;
 		const denied = mounting(denyingFetch);
 		await denied.connect();
-		await expect(denied.merge({ accessLevel: Access.private, "@type": "Widget", id: "w-1" })).rejects.toThrow(/capability store.write required/);
+		await expect(denied.merge({ accessLevel: Access.confidential, "@type": "Widget", id: "w-1" })).rejects.toThrow(/capability store.write required/);
 	});
 
 	it("lists each record a batch writes and each change it refuses within the writes of the step in progress, as a local batch does", async () => {
@@ -207,8 +207,8 @@ describe("RemoteQuadStore", () => {
 			written: [],
 		};
 		const units: TUnitWrite[] = [
-			{ verb: WRITE_VERB.merge, node: { accessLevel: Access.private, "@type": "Widget", id: "w-2", colour: "red" } },
-			{ verb: WRITE_VERB.merge, node: { accessLevel: Access.private, "@type": "Widget", id: "w-3", name: "Three" } },
+			{ verb: WRITE_VERB.merge, node: { accessLevel: Access.confidential, "@type": "Widget", id: "w-2", colour: "red" } },
+			{ verb: WRITE_VERB.merge, node: { accessLevel: Access.confidential, "@type": "Widget", id: "w-3", name: "Three" } },
 		];
 		const ended = await inTestStep("0.1", () => runWritingIn(writes, () => remote.writeMany(units)));
 		expect(ended[0], "the unit within the contract, at the version the serving store holds it at").toEqual({
@@ -225,12 +225,12 @@ describe("RemoteQuadStore", () => {
 		const remote = mounting(servingPeer(backing).fetchImpl);
 		await remote.connect();
 		const writes: TStepWrites = { step: "WidgetStepper-colour", products: [], changes: [], typeOf: [], unitsGiven: false, refused: [], written: [] };
-		await expect(inTestStep("0.1", () => runWritingIn(writes, () => remote.merge({ accessLevel: Access.private, "@type": "Widget", id: "w-4", name: "Four" })))).rejects.toThrow(
-			WriteOutsideContract,
-		);
+		await expect(
+			inTestStep("0.1", () => runWritingIn(writes, () => remote.merge({ accessLevel: Access.confidential, "@type": "Widget", id: "w-4", name: "Four" }))),
+		).rejects.toThrow(WriteOutsideContract);
 		expect(writes.refused).toEqual(["Widget.name"]);
-		await remote.merge({ accessLevel: Access.private, "@type": "Widget", id: "w-5", name: "Five" });
-		await expect(remote.update({ accessLevel: Access.private, "@type": "Widget", id: "w-5", name: "Six" }, null)).rejects.toThrow(ChangedSinceRead);
+		await remote.merge({ accessLevel: Access.confidential, "@type": "Widget", id: "w-5", name: "Five" });
+		await expect(remote.update({ accessLevel: Access.confidential, "@type": "Widget", id: "w-5", name: "Six" }, null)).rejects.toThrow(ChangedSinceRead);
 	});
 
 	it("lists each record an assumed step writes through it, and the step's record holds the check of each one", async () => {
@@ -257,7 +257,7 @@ describe("RemoteQuadStore", () => {
 					contract: { assumed: true, changes: [field(WIDGET, "colour")] },
 					action: async () => {
 						const world = this.getWorld();
-						await world.shared.getStore().merge({ accessLevel: Access.private, "@type": "Widget", id: "w-7", colour: "red", generatedAtTime: recordTime(world) });
+						await world.shared.getStore().merge({ accessLevel: Access.confidential, "@type": "Widget", id: "w-7", colour: "red", generatedAtTime: recordTime(world) });
 						return actionOK();
 					},
 				},

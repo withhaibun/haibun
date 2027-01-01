@@ -2,7 +2,7 @@
  * The ports of the records area that a store implements: a queue a written record joins within the transaction that writes it, the
  * store the staleness engine reads and writes, with the store keys a run of work read, and the store whose records are updated as it opens.
  */
-import type { THeldShape, TRewrite, TUpdateRun } from "./domains/record-updates.js";
+import type { THeldShape, TRenamed, TRenamedFields, TRewrite, TStartingUpdate, TUpdateRun } from "./domains/record-updates.js";
 import type { TStoredShapes } from "./domains/stored-shapes.js";
 import type { TNode } from "./domains/unit.js";
 import type { IQuadLayer } from "../steps/ports.js";
@@ -27,10 +27,10 @@ export type TStalenessStore = { readonly store: TQueueStore; readingKeys<T>(with
 export interface IUpdatedStore {
 	/** Returns what the store holds of each type `labels` names, and changes nothing. */
 	heldShapes(labels: readonly string[]): Promise<THeldShape[]>;
-	/** States each of `runs` whose type's records have the shape it leads from, and stops stating that shape, so a version that declares it refuses the store. The store
-	 *  then holds a table of each type an updated record may reach. Returns the update of each type, in the order of `runs`: as the store holds it where the update
+	/** States each of `starting` whose type's records have the shape it leads from, and stops stating that shape, so a version that declares it refuses the store. It renames the values that the update
+	 *  renames in the same transaction. The store then holds a table of each type an updated record may reach. Returns the update of each type, in the order of `starting`: as the store holds it where the update
 	 *  hasn't ended, and as ended where another process ended it. */
-	begin(runs: readonly TUpdateRun[]): Promise<readonly TUpdateRun[]>;
+	begin(starting: readonly TStartingUpdate[]): Promise<readonly TUpdateRun[]>;
 	/** Rewrites the next records after the place of the update `run`, a page at most, in one transaction with that place, and returns the update as the page
 	 *  leaves it. An update that another process ended is returned as ended. Throws `RecordNotUpdated` for a record that can't be updated,
 	 *  and the page then changes nothing. */
@@ -48,6 +48,8 @@ export interface IUpdatedLayer extends IQuadLayer {
 	updateOf(label: string): TUpdateRun | undefined;
 	/** Holds an update of the records of a type as it stands, during which the layer states no shape of them. */
 	holdUpdate(run: TUpdateRun): void;
+	/** Renames the values of the fields of every record of the type `label`, and of every reference to one, and returns what it renamed. */
+	renameValues(label: string, renames: TRenamedFields): TRenamed;
 	/** Drops an update that ended, and states the shape its records have. */
 	endUpdate(run: TUpdateRun): void;
 	/** Returns the next `limit` subjects of a graph after `after` in the order of their names, or from the first where it is null. */

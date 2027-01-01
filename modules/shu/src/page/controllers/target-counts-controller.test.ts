@@ -34,7 +34,7 @@ vi.mock("./event-stream-controller.js", () => ({
 		subscribed.push(onBatch), reconnected.push(onReconnect), () => undefined
 	),
 }));
-vi.mock("./view-query-controller.js", () => ({ appAccessLevel: () => AccessQuery.public }));
+vi.mock("./view-query-controller.js", () => ({ appAccessLevel: () => AccessQuery.unrestricted }));
 const { TargetCountsController } = await import("./target-counts-controller.js");
 
 class TargetsHost extends LitElement {
@@ -45,7 +45,7 @@ if (!customElements.get("test-targets-host")) customElements.define("test-target
 
 /** An event that reports a quad of a record of `graph`. */
 const writeOf = (graph: string): TEvent =>
-	quadObservation("w.q", 1, [{ accessLevel: Access.private, subject: "d-1", predicate: STATUS_FIELD, object: "x", namedGraph: graph, timestamp: 1 }]) as unknown as TEvent;
+	quadObservation("w.q", 1, [{ accessLevel: Access.confidential, subject: "d-1", predicate: STATUS_FIELD, object: "x", namedGraph: graph, timestamp: 1 }]) as unknown as TEvent;
 
 describe("TargetCountsController", () => {
 	let time: TManualClock;
@@ -77,7 +77,7 @@ describe("TargetCountsController", () => {
 	const send = (...events: TEvent[]): void => subscribed.forEach((onBatch) => onBatch(events));
 
 	it("counts each type that states its status in one read grouped by the field that states it, at the page's level, and none of a type a group holds back", () => {
-		expect(density.mock.calls.map(([query]) => query)).toEqual([DELIVERY, INVOICE].map((label) => ({ label, accessLevel: AccessQuery.public, groupBy: STATUS_FIELD })));
+		expect(density.mock.calls.map(([query]) => query)).toEqual([DELIVERY, INVOICE].map((label) => ({ label, accessLevel: AccessQuery.unrestricted, groupBy: STATUS_FIELD })));
 		expect(host.targets.counts).toEqual([DELIVERY, INVOICE].map((type) => ({ type, statusField: STATUS_FIELD, statuses: STATUSES, counts: { [ACTION_STATUS.potential]: 3 } })));
 	});
 

@@ -46,7 +46,7 @@ import { Access } from "@haibun/core/lib/domains/access-levels.js";
 const FIRST = "0.1.1";
 const SESSION = question(FIRST);
 const EMAIL = anIndividual("Email", "a@test.com");
-const LEVEL = Access.private;
+const LEVEL = Access.confidential;
 /** The records actuality writes for the page's turn. Actuality writes the question record first and the response record second. */
 const QUESTION: TRecord = { id: question("0.1.2"), label: NOTE_LABEL };
 const ANSWER: TRecord = { id: answer("0.1.2"), label: NOTE_LABEL };
@@ -55,7 +55,7 @@ const ANSWER: TRecord = { id: answer("0.1.2"), label: NOTE_LABEL };
 const readBack = (turn: string, inReplyTo?: string): TSessionTurn => aReadBack(turn, inReplyTo, [EMAIL]);
 
 /** The actions the page delegates to its turn, and a refused call whose action the delegation doesn't hold. */
-const DELEGATED = [ActionSchema.parse(`Read:${Access.private}`), ActionSchema.parse("Example:ask")];
+const DELEGATED = [ActionSchema.parse(`Read:${Access.confidential}`), ActionSchema.parse("Example:ask")];
 const REFUSED: TRefusedCall = { step: stepMethodName("Example", "act"), action: ActionSchema.parse("Example:act"), args: { target: "a" } };
 const REQUEST: TStepRequest = { step: REFUSED.step, actions: [REFUSED.action], reason: "to act" };
 /** A call the page's turn made and the record that call wrote. */
@@ -520,7 +520,7 @@ describe("the transcript", () => {
 			turn,
 			capability,
 			controller,
-			actions: [readAction(Access.private)],
+			actions: [readAction(Access.confidential)],
 			expires: "2026-01-01T00:09:00.000Z",
 			sentAtTime: "2026-01-01T00:01:00.000Z",
 		});

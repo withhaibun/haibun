@@ -15,7 +15,8 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 
 const EMAILS = ["e-1", "e-2", "e-3"];
 const PEOPLE = ["p-1", "p-2"];
-const quadsOf = (type: string, ids: string[]) => ids.map((id) => ({ accessLevel: Access.private, subject: id, namedGraph: type, predicate: "name", object: id, timestamp: 0 }));
+const quadsOf = (type: string, ids: string[]) =>
+	ids.map((id) => ({ accessLevel: Access.confidential, subject: id, namedGraph: type, predicate: "name", object: id, timestamp: 0 }));
 const QUADS = [...quadsOf("Email", EMAILS), ...quadsOf("Person", PEOPLE)];
 const VIEW = "shu-polymorphic-graph-view";
 

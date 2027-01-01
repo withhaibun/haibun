@@ -1,7 +1,7 @@
 /**
  * The unification a view shows, as a read that follows actuality: the view opens it, and it is read again in its turn among the page's live
  * reads as a record of a type it states is written, as a step ends, and as the event stream opens again after a break. A follower is sent the
- * writes its read level allows, so a page that reads public records alone follows those, whichever step writes them.
+ * writes its read level allows, so a page that reads unrestricted records alone follows those, whichever step writes them.
  */
 import type { ReactiveControllerHost } from "lit";
 import { OUTCOME, outcomeAddress, type TReachedOutcome } from "@haibun/core/lib/domains/holdings.js";

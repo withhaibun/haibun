@@ -23,7 +23,7 @@ const fact = (namedGraph: string, subject: string, predicate: string, object: st
 	object,
 	namedGraph,
 	timestamp: 0,
-	accessLevel: Access.public,
+	accessLevel: Access.unrestricted,
 	...(objectType === undefined ? {} : { objectType }),
 });
 /** Task a is open and requires b, b is done and requires c, c is done; a note is about c. */

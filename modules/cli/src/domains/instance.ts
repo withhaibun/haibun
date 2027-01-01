@@ -14,7 +14,7 @@ import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
 /** The type of an instance's record in the supervisor's store. */
 export const INSTANCE_LABEL = "Instance";
 /** The level of every instance's record: the supervisor's own. */
-export const INSTANCE_LEVEL = Access.private;
+export const INSTANCE_LEVEL = Access.confidential;
 /** The domain of an instance's record. */
 export const INSTANCE_RECORD_DOMAIN = "instance-record";
 

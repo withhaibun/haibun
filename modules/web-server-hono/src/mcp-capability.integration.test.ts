@@ -42,7 +42,7 @@ class ProtectedStepper extends AStepper {
 		readsAt: {
 			description: TEST_STEP,
 			exact: "mcp read level",
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			contract: { products: TEST_DOMAIN.readAt },
 			action: async () => actionOKWithProducts({ at: readingAt() ?? "unbounded" }),
 		},
@@ -196,18 +196,18 @@ class AudienceConfinedStepper extends AStepper {
 						},
 						accessLevel,
 					);
-				await note("public-note", Access.public);
-				await note("opened-note", Access.opened);
-				await note("circle-note", Access.private, CIRCLE);
-				await note("other-note", Access.private, OTHER);
-				await note("private-note", Access.private);
+				await note("public-note", Access.unrestricted);
+				await note("opened-note", Access.disclosed);
+				await note("circle-note", Access.confidential, CIRCLE);
+				await note("other-note", Access.confidential, OTHER);
+				await note("private-note", Access.confidential);
 				return OK;
 			},
 		},
 		readNotes: {
 			description: TEST_STEP,
 			exact: "read mcp audience notes",
-			readsRecordsAt: Access.private,
+			readsRecordsAt: Access.confidential,
 			contract: { products: CONFINED_DOMAIN },
 			action: async () => {
 				const found = await this.getWorld()
@@ -224,7 +224,7 @@ class AudienceConfinedStepper extends AStepper {
 				const delegateWorld = { ...this.getWorld(), runtime: { ...this.getWorld().runtime, keys: { [AUTHORITY_KEY]: delegate } } };
 				const fakeAuth = new FakeAuthorityStepper();
 				await fakeAuth.setWorld(delegateWorld, [fakeAuth]);
-				await fakeAuth.steps.acceptAuthority.action({ holder: "member", actions: [readAction(Access.private)] }, step);
+				await fakeAuth.steps.acceptAuthority.action({ holder: "member", actions: [readAction(Access.confidential)] }, step);
 				heldAuthority(this.getWorld().runtime, "confined test").registerVerifier(
 					stubVerifier({
 						verify: async (evidence) => {
@@ -240,13 +240,13 @@ class AudienceConfinedStepper extends AStepper {
 			description: TEST_STEP,
 			gwta: `verify confined mcp read on port {port: ${DOMAIN_NUMBER}} reads only its audience`,
 			action: async ({ port }) => {
-				const toolResult = getToolResult(await callTool(String(port), "AudienceConfinedStepper-readNotes", { holder: "member", action: readAction(Access.private) }));
+				const toolResult = getToolResult(await callTool(String(port), "AudienceConfinedStepper-readNotes", { holder: "member", action: readAction(Access.confidential) }));
 				const text = toolResult.content?.[0]?.text ?? "";
 				if (toolResult.isError) throw new Error(`MCP readNotes failed: ${text}`);
 				const parsed = JSON.parse(text) as { audience?: string; ids?: string[] };
 				if (parsed.audience !== CIRCLE) throw new Error(`Expected audience ${CIRCLE}, got ${JSON.stringify(toolResult)}`);
 				if (JSON.stringify(parsed.ids) !== JSON.stringify(["circle-note", "opened-note", "public-note"]))
-					throw new Error(`Expected only circle, opened, and public notes, got ${JSON.stringify(parsed)}`);
+					throw new Error(`Expected only circle, opened, and unrestricted notes, got ${JSON.stringify(parsed)}`);
 				return OK;
 			},
 		},
@@ -376,10 +376,10 @@ verify protected mcp tool signed by "agent" on port ${port} is refused when its 
 			content: `
 serve mcp tools at "/mcp"
 webserver is listening for "mcp read ceiling"
-accept authority from "reader" for "Read:${Access.public}"
-accept authority from "owner" for "Read:${Access.private}"
-verify mcp read signed by "reader" for "Read:${Access.public}" on port ${port} reads at "public"
-verify mcp read signed by "owner" for "Read:${Access.private}" on port ${port} reads at "private"
+accept authority from "reader" for "Read:${Access.unrestricted}"
+accept authority from "owner" for "Read:${Access.confidential}"
+verify mcp read signed by "reader" for "Read:${Access.unrestricted}" on port ${port} reads at "unrestricted"
+verify mcp read signed by "owner" for "Read:${Access.confidential}" on port ${port} reads at "confidential"
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, mcpOptions(port));

@@ -27,7 +27,7 @@ const WRITES_IN_FLIGHT = 4;
 /** How long a test lets the stream's writes settle while its follower doesn't read. */
 const SETTLE_MS = 50;
 
-/** A verifier that allows every request to follow at the public level. */
+/** A verifier that allows every request to follow at the unrestricted level. */
 const following: TCapabilityVerifier = {
 	authorityOf: () => Promise.resolve({ allowedAction: [FOLLOWS_THE_RUN], held: [FOLLOWS_THE_RUN] }),
 	allowing: () => Promise.resolve({ allowedAction: [FOLLOWS_THE_RUN], held: [FOLLOWS_THE_RUN] }),
@@ -39,7 +39,7 @@ const following: TCapabilityVerifier = {
 const settled = () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 /** A log event named `id`, at `accessLevel`. */
 const eventAt = (id: string, accessLevel: string) => LogEvent.parse({ id, timestamp: Date.now(), kind: "log", level: "info", message: id, accessLevel });
-const eventOf = (id: string) => eventAt(id, Access.public);
+const eventOf = (id: string) => eventAt(id, Access.unrestricted);
 
 /** Reads `count` messages from a stream's reader, or fewer where the stream ends first, and returns each event's id. */
 async function idsRead(reader: ReadableStreamDefaultReader<Uint8Array>, count: number): Promise<{ ids: string[]; ended: boolean }> {
@@ -111,20 +111,20 @@ describe("the event stream's followers", () => {
 });
 
 describe("a follower confined to an audience", () => {
-	it("receives the public and opened events alone, since an event doesn't state the audience of its record", async () => {
+	it("receives the unrestricted and disclosed events alone, since an event doesn't state the audience of its record", async () => {
 		const world = getDefaultWorld();
 		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } });
 		const server = serverOfTest(store);
-		const confined = { allowedAction: [FOLLOWS_THE_RUN], held: [FOLLOWS_THE_RUN, readAction(Access.private)], audience: "https://a.example/actors/circle" };
+		const confined = { allowedAction: [FOLLOWS_THE_RUN], held: [FOLLOWS_THE_RUN, readAction(Access.confidential)], audience: "https://a.example/actors/circle" };
 		const verifier: TCapabilityVerifier = { ...following, allowing: () => Promise.resolve(confined) };
 		const transport = new SSETransport({ webserver: server, eventLogger: eventHubOfTest(), runtime: world.runtime, verifier, writesInFlight: WRITES_IN_FLIGHT });
 		const res = await server.app.request(SSE_ROUTE, { headers: { [ACTUALITY_HEADER]: world.runtime.actualityId } });
 		if (!res.body) throw new Error("the stream's response doesn't carry a body");
 		const reader = res.body.getReader();
-		transport.sendEvent(eventAt(Access.private, Access.private));
-		transport.sendEvent(eventAt(Access.opened, Access.opened));
-		transport.sendEvent(eventOf(Access.public));
-		expect(await idsRead(reader, 2)).toEqual({ ids: [Access.opened, Access.public], ended: false });
+		transport.sendEvent(eventAt(Access.confidential, Access.confidential));
+		transport.sendEvent(eventAt(Access.disclosed, Access.disclosed));
+		transport.sendEvent(eventOf(Access.unrestricted));
+		expect(await idsRead(reader, 2)).toEqual({ ids: [Access.disclosed, Access.unrestricted], ended: false });
 		await reader.cancel();
 		await server.close();
 	});

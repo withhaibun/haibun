@@ -180,14 +180,14 @@ export const testCurrentStep = (): string => (inCall()?.step === undefined ? tes
 export const testServedWrite: TServedWrite = (writes, write) => runDelegatedWrites({ seqPath: "0.9", writes }, write);
 
 /** The levels of a test's store that holds what a writer writes, as actuality's store does: it reads and writes within the call in
- *  progress, holds a record that doesn't state its level at private, checks each write against the step in progress, links each
+ *  progress, holds a record that doesn't state its level at confidential, checks each write against the step in progress, links each
  *  record to the step that generated it, and stamps an edit on the system clock. A store without levels holds a copy of what a
  *  site served. */
 export const TEST_LEVELS: TStoreLevels = {
 	bound: accessBound,
 	asInstance: runReadingAsTheInstance,
 	writeBound,
-	declared: (type) => ({ type, levels: [Access.private] }),
+	declared: (type) => ({ type, levels: [Access.confidential] }),
 	stepWrites: writesInFlight,
 	currentStep: testCurrentStep,
 	recordTime: () => new Date().toISOString(),

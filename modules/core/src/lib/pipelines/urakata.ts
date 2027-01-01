@@ -56,10 +56,10 @@ import { declaredTickers, type AStepper } from "../steps/domains/stepper.js";
  *  earlier registration of its id. */
 /** The refusal of a ticker whose id names a ticker that is still running. */
 export const urakataRunningRefusal = (id: string): string => `an urakata with the id "${id}" is already running. Stop it first, or register this one under another id.`;
-/** The refusal of a ticker started from inside a model's turn or a call whose private reads an audience or a component's delegation limits, whose
+/** The refusal of a ticker started from inside a model's turn or a call whose confidential reads an audience or a component's delegation limits, whose
  *  ticks would run outside that limit. */
 export const urakataStartInTurnRefusal = (id: string): string =>
-	`the urakata "${id}" can't be started from inside a model's turn, or from a call whose private reads are limited to an audience or to the types of a component, because its ticks would run outside that limit. Start it from a statement in a feature.`;
+	`the urakata "${id}" can't be started from inside a model's turn, or from a call whose confidential reads are limited to an audience or to the types of a component, because its ticks would run outside that limit. Start it from a statement in a feature.`;
 /** The refusal of a ticker whose needed actions the starting call doesn't hold, naming them and the key they are delegated to. */
 export const tickerNeedsUndelegatedRefusal = (description: string, missing: string[]): string =>
 	`Can't start ${description}: it needs the actions ${missing.join(", ")}, which haven't been delegated to the caller. Delegate ${missing.join(", ")} to the key that starts it.`;

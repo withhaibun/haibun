@@ -102,16 +102,16 @@ describe("an arrival at an address", () => {
 
 	it("refuses an address with a malformed parameter whole, keeps the address and the route, and links the rest of it", () => {
 		const page = aPage("/spa#?label=File");
-		page.arriveAt("#?label=Email&access=Private");
+		page.arriveAt("#?label=Email&access=Confidential");
 		expect(page.refusal()).toMatchObject({ error: malformedCause(["access"]), remedy: { do: OPEN_ADDRESS, addresses: [{ href: "#?label=Email" }] } });
-		expect([page.route().label, page.at()]).toEqual(["File", "/spa#?label=Email&access=Private"]);
+		expect([page.route().label, page.at()]).toEqual(["File", "/spa#?label=Email&access=Confidential"]);
 		page.arriveAt("#?label=Email");
 		expect([page.refusal(), page.route().label]).toEqual([null, "Email"]);
 	});
 
 	it("ends a refusal as the reader changes the route from the page, with the address written over the one refused", () => {
 		const page = aPage("/spa#?label=File");
-		page.arriveAt("#?access=Private");
+		page.arriveAt("#?access=Confidential");
 		page.navigate({ label: "File" }, { history: HISTORY.push });
 		expect([page.refusal(), page.at()]).toEqual([null, "/spa#?label=File"]);
 	});
@@ -141,11 +141,11 @@ describe("the route a page opens at", () => {
 	});
 
 	it("stays refused as the page puts back the panes of an earlier visit, so a reader who opens a malformed link reads why it isn't shown", () => {
-		const page = aPage("/spa#?access=Private");
+		const page = aPage("/spa#?access=Confidential");
 		page.open(undefined);
 		page.navigate({ col: [SHU_TAG.MONITOR_COLUMN] }, { history: HISTORY.replace });
 		expect(page.route().col).toEqual([SHU_TAG.MONITOR_COLUMN]);
-		expect([page.refusal()?.error, page.at()]).toEqual([malformedCause(["access"]), "/spa#?access=Private"]);
+		expect([page.refusal()?.error, page.at()]).toEqual([malformedCause(["access"]), "/spa#?access=Confidential"]);
 	});
 
 	it("is the record the page was served at, at the line the address names", () => {

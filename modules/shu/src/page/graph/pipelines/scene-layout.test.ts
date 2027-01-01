@@ -137,7 +137,7 @@ describe("the force view of the mailbox", () => {
 		const layout = await laidOut({ viewType: VIEW.treeLr }, { withPeople: false });
 		const [first] = MAILBOX.arriving;
 		const answers = (id: string) => ({
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			subject: id,
 			namedGraph: MESSAGE,
 			predicate: "inReplyTo",
@@ -160,10 +160,10 @@ describe("the force view of the mailbox", () => {
 	it("leaves the graph spread after the schema's terms are shown and put away again", async () => {
 		const layout = await laidOut({}, { withPeople: false });
 		const schema = [
-			{ accessLevel: Access.private, subject: MESSAGE, namedGraph: CLASS_LABEL, predicate: "name", object: MESSAGE, timestamp: 0 },
-			{ accessLevel: Access.private, subject: "generatedAtTime", namedGraph: PROPERTY_LABEL, predicate: "name", object: "generatedAtTime", timestamp: 0 },
+			{ accessLevel: Access.confidential, subject: MESSAGE, namedGraph: CLASS_LABEL, predicate: "name", object: MESSAGE, timestamp: 0 },
+			{ accessLevel: Access.confidential, subject: "generatedAtTime", namedGraph: PROPERTY_LABEL, predicate: "name", object: "generatedAtTime", timestamp: 0 },
 			...MAILBOX.messages.map((m) => ({
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				subject: MESSAGE,
 				namedGraph: CLASS_LABEL,
 				predicate: "instance",

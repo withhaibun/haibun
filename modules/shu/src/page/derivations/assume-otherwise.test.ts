@@ -15,7 +15,7 @@ import { assumingOf } from "../ask/domains/conversation.js";
 import { assertionAddress, assumingLink, memberOtherwise, otherOutcome, setOtherwise } from "./assume-otherwise.js";
 
 const AT = "2026-12-07T00:00:00.000Z";
-const CORRECTION = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.private };
+const CORRECTION = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.confidential };
 const SUBJECT = "Tagging:t-1";
 const TEST = "urn:haibun:claim:Tagging:abc";
 /** A record at an edge's end, and the reader of its id. */
@@ -60,7 +60,7 @@ describe("the set that states an assertion's other outcome", () => {
 		const stated = memberOtherwise(CORRECTION, EDGES, idOf);
 		if (!("member" in stated)) throw new Error("the assertion states its member");
 		const data = setOtherwise(CORRECTION, stated.member, AT);
-		expect(data).toEqual({ name: "passed in place of a-1", mode: ASSUMING_MODE.inPlaceOf, members: [stated.member], accessLevel: Access.private, generatedAtTime: AT });
+		expect(data).toEqual({ name: "passed in place of a-1", mode: ASSUMING_MODE.inPlaceOf, members: [stated.member], accessLevel: Access.confidential, generatedAtTime: AT });
 		expect(setOtherwise(CORRECTION, stated.member, "2026-12-08T00:00:00.000Z").name, "a hypothesis stated again names the one set").toBe(data.name);
 		expect(AssertionSetSchema.parse({ ...data, id: "set-1", testMode: EARL_MODE.manual }), "the store states the set's id and its members' mode").toMatchObject(data);
 	});

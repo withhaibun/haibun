@@ -11,10 +11,10 @@ describe("each subject's level", () => {
 		const quads: TQuad[] = Array.from({ length: 10_000 }, (_, n) => ({
 			subject: `s${Math.floor(n / 4)}`,
 			predicate: n % 4 === 0 ? LinkRelations.ACCESS_LEVEL.rel : "content",
-			object: n % 4 === 0 ? Access.public : `text ${n}`,
+			object: n % 4 === 0 ? Access.unrestricted : `text ${n}`,
 			namedGraph: "Note",
 			timestamp: n,
-			accessLevel: Access.public,
+			accessLevel: Access.unrestricted,
 		}));
 		let read = 0;
 		const counted: Iterable<TQuad> = {
@@ -28,13 +28,13 @@ describe("each subject's level", () => {
 		const levels = levelsOf(counted);
 		expect(read, "each quad is read once").toBe(10_000);
 		expect(levels.size).toBe(2500);
-		expect(levels.get(subjectKey({ namedGraph: "Note", subject: "s0" }))).toBe(Access.public);
+		expect(levels.get(subjectKey({ namedGraph: "Note", subject: "s0" }))).toBe(Access.unrestricted);
 	});
 });
 
 describe("a record the device holds", () => {
 	it("holds the record's fields and neither the staleness nor the held correction its read stated to the caller", () => {
-		const read = { id: "n-1", content: "text", accessLevel: Access.private, [STALE_FIELD]: { invalidation: null }, [CORRECTED_FIELD]: { correction: null } };
+		const read = { id: "n-1", content: "text", accessLevel: Access.confidential, [STALE_FIELD]: { invalidation: null }, [CORRECTED_FIELD]: { correction: null } };
 		const [, quads] = individualAsQuads("Note", read, 1);
 		expect(quads.map(({ predicate }) => predicate)).toEqual(["id", "content", "accessLevel"]);
 	});

@@ -24,19 +24,19 @@ describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-L
 		const { topology, schema } = hypermediaDomainFromContext("Ingredient", {
 			"@context": { id: "@id", name: iri(LinkRelations.NAME.rel), usedIn: { "@id": iri(LinkRelations.PART_OF.rel), range: "Recipe" } },
 			"@queryable": ["name"],
-			"@accessLevel": Access.private,
+			"@accessLevel": Access.confidential,
 			"@disjointWith": ["Recipe"],
 		});
 		expect(topology.id).toBe("id");
 		expect(topology.disjointWith, "a declared disjointness names the types").toEqual(["Recipe"]);
-		expect(topology.accessLevel, "and stores its records at the level the declaration states").toBe(Access.private);
+		expect(topology.accessLevel, "and stores its records at the level the declaration states").toBe(Access.confidential);
 		expect(topology.properties.id).toBe(LinkRelations.IDENTIFIER.rel);
 		expect(topology.properties.name).toBe(LinkRelations.NAME.rel);
 		expect(topology.properties.generatedAtTime).toBe(LinkRelations.GENERATED_AT_TIME.rel); // auto-injected
 		expect(topology.edges?.usedIn).toEqual({ range: "Recipe", rel: LinkRelations.PART_OF.rel });
 		expect(topology.sortColumns).toEqual({ name: "TEXT" });
 		// raw create data validates with the time it states; a record without its time, and extras, are refused (strict)
-		expect(schema.safeParse({ id: "chickpeas", name: "Chickpeas", generatedAtTime: AT, accessLevel: Access.private }).success).toBe(true);
+		expect(schema.safeParse({ id: "chickpeas", name: "Chickpeas", generatedAtTime: AT, accessLevel: Access.confidential }).success).toBe(true);
 		expect(schema.safeParse({ id: "chickpeas", name: "Chickpeas" }).success, "a record states the time it was generated").toBe(false);
 		expect(schema.safeParse({ id: "x", name: "X", generatedAtTime: AT, bogus: 1 }).success).toBe(false);
 		// round-trips through the concern catalog (identifier + single-generatedAtTime invariants hold)
@@ -54,7 +54,7 @@ describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-L
 	});
 
 	it("requires an @id field: a type is invalid without an identifier", () => {
-		expect(() => hypermediaDomainFromContext("Bad", { "@context": { name: iri(LinkRelations.NAME.rel) }, "@accessLevel": Access.private })).toThrow(
+		expect(() => hypermediaDomainFromContext("Bad", { "@context": { name: iri(LinkRelations.NAME.rel) }, "@accessLevel": Access.confidential })).toThrow(
 			declarationNeedsIdRefusal("Bad"),
 		);
 	});
@@ -63,21 +63,21 @@ describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-L
 		const { topology, schema } = hypermediaDomainFromContext("Item", {
 			"@context": { id: "@id", qty: { "@id": iri(LinkRelations.NAME.rel), "@type": XSD_INTEGER } },
 			"@queryable": ["qty"],
-			"@accessLevel": Access.private,
+			"@accessLevel": Access.confidential,
 		});
-		expect(schema.safeParse({ id: "a", qty: 3, generatedAtTime: AT, accessLevel: Access.private }).success).toBe(true);
+		expect(schema.safeParse({ id: "a", qty: 3, generatedAtTime: AT, accessLevel: Access.confidential }).success).toBe(true);
 		expect(schema.safeParse({ id: "a", qty: "three", generatedAtTime: AT }).success).toBe(false);
 		expect(topology.sortColumns?.qty).toBe("BIGINT");
 	});
 
 	it("refuses an @type it doesn't store, which would otherwise store as text", () => {
 		const context = { id: "@id", qty: { "@id": iri(LinkRelations.NAME.rel), "@type": "xsd:integr" } };
-		expect(() => hypermediaDomainFromContext("Item", { "@context": context, "@accessLevel": Access.private })).toThrow(unsupportedXsdTypeRefusal("xsd:integr"));
+		expect(() => hypermediaDomainFromContext("Item", { "@context": context, "@accessLevel": Access.confidential })).toThrow(unsupportedXsdTypeRefusal("xsd:integr"));
 	});
 
 	it('holds an address where the @context types a field "@id", which registers, and the same relation without the type is refused', () => {
 		const typed = (maker: string | { "@id": string; "@type": string }) => {
-			const { topology, schema } = hypermediaDomainFromContext("Item", { "@context": { id: "@id", maker }, "@accessLevel": Access.private });
+			const { topology, schema } = hypermediaDomainFromContext("Item", { "@context": { id: "@id", maker }, "@accessLevel": Access.confidential });
 			return declareDomain({ selectors: ["item"], schema, description: "An item.", topology });
 		};
 		const relation = iri(LinkRelations.ATTRIBUTED_TO.rel);
@@ -87,7 +87,7 @@ describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-L
 	});
 
 	it("refuses an @queryable field its @context doesn't declare", () => {
-		const declaration = { "@context": { id: "@id", name: iri(LinkRelations.NAME.rel) }, "@queryable": ["title"], "@accessLevel": Access.private };
+		const declaration = { "@context": { id: "@id", name: iri(LinkRelations.NAME.rel) }, "@queryable": ["title"], "@accessLevel": Access.confidential };
 		expect(() => hypermediaDomainFromContext("Item", declaration)).toThrow(queryableUndeclaredRefusal("Item", "title"));
 	});
 });

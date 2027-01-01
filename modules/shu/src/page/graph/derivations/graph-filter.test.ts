@@ -16,7 +16,7 @@ import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 const grouped = () => typesOfGroups(catalog().groups);
 
 function quad(namedGraph: string, subject: string, timestamp = 1): TQuad {
-	return { accessLevel: Access.private, namedGraph, subject, predicate: "p", object: "o", timestamp };
+	return { accessLevel: Access.confidential, namedGraph, subject, predicate: "p", object: "o", timestamp };
 }
 
 function cluster(type: string, totalCount: number, sampledCount = totalCount, omittedCount = 0): TCluster {
@@ -91,7 +91,7 @@ describe("projectFilterClusters", () => {
 				["Class", cluster("Class", 2)],
 				["Property", cluster("Property", 1)],
 			]),
-			allQuads: [{ accessLevel: Access.private, namedGraph: "Email", subject: "e1", predicate: "name", object: "v", timestamp: 1 }],
+			allQuads: [{ accessLevel: Access.confidential, namedGraph: "Email", subject: "e1", predicate: "name", object: "v", timestamp: 1 }],
 			visibleQuads: [],
 			timeCursor: null,
 		});

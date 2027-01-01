@@ -107,9 +107,9 @@ export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsTo
 );
 
 const DRAFT_TYPE = { label: DRAFT, schema: DraftSchema };
-/** The author of a Note the suite writes, the time it is written at, and its level: public,
+/** The author of a Note the suite writes, the time it is written at, and its level: unrestricted,
  *  which a Note declares and each store under the suite declares for every type. An edit of the Note states the level the suite wrote it at. */
-export const WRITER = { author: "did:example:a", generatedAtTime: WRITTEN, accessLevel: Access.public };
+export const WRITER = { author: "did:example:a", generatedAtTime: WRITTEN, accessLevel: Access.unrestricted };
 
 /** The clock of a store under the suite, whose time a case sets. */
 export type TEditClock = { now: string };
@@ -178,9 +178,9 @@ export function describeStoreEdits(
 
 		it("doesn't stamp a write that restates what the store holds, or changes the record's level alone", async () => {
 			const { store } = await opened();
-			await store.create({ "@type": DRAFT, id: "d1", title: "Held", generatedAtTime: WRITTEN, accessLevel: Access.public });
-			await store.merge({ "@type": DRAFT, id: "d1", title: "Held", accessLevel: Access.public });
-			await store.merge({ "@type": DRAFT, id: "d1", accessLevel: Access.public });
+			await store.create({ "@type": DRAFT, id: "d1", title: "Held", generatedAtTime: WRITTEN, accessLevel: Access.unrestricted });
+			await store.merge({ "@type": DRAFT, id: "d1", title: "Held", accessLevel: Access.unrestricted });
+			await store.merge({ "@type": DRAFT, id: "d1", accessLevel: Access.unrestricted });
 			expect((await store.readRecord(DRAFT_TYPE, "d1", AccessQuery.all))?.updated).toBeUndefined();
 			expect(await revisionsIn(store)).toEqual([]);
 			await done?.();
@@ -188,17 +188,17 @@ export function describeStoreEdits(
 
 		it("keeps an earlier state at the level it was read at, where one write edits the record and opens it", async () => {
 			const { store } = await opened();
-			await store.create({ "@type": DRAFT, id: "d1", title: "Private", generatedAtTime: WRITTEN, accessLevel: Access.private });
-			await store.merge({ "@type": DRAFT, id: "d1", title: "For everyone", accessLevel: Access.public });
-			expect((await revisionsIn(store)).map(({ accessLevel, fields }) => [accessLevel, JSON.parse(fields).title])).toEqual([[Access.private, "Private"]]);
+			await store.create({ "@type": DRAFT, id: "d1", title: "Confidential", generatedAtTime: WRITTEN, accessLevel: Access.confidential });
+			await store.merge({ "@type": DRAFT, id: "d1", title: "For everyone", accessLevel: Access.unrestricted });
+			expect((await revisionsIn(store)).map(({ accessLevel, fields }) => [accessLevel, JSON.parse(fields).title])).toEqual([[Access.confidential, "Confidential"]]);
 			await done?.();
 		});
 
 		it("keeps an earlier state at the record's new level, where one write edits the record and restricts it", async () => {
 			const { store } = await opened();
-			await store.create({ "@type": DRAFT, id: "d1", title: "For everyone", generatedAtTime: WRITTEN, accessLevel: Access.public });
-			await store.merge({ "@type": DRAFT, id: "d1", title: "Private", accessLevel: Access.private });
-			expect((await revisionsIn(store)).map(({ accessLevel, fields }) => [accessLevel, JSON.parse(fields).title])).toEqual([[Access.private, "For everyone"]]);
+			await store.create({ "@type": DRAFT, id: "d1", title: "For everyone", generatedAtTime: WRITTEN, accessLevel: Access.unrestricted });
+			await store.merge({ "@type": DRAFT, id: "d1", title: "Confidential", accessLevel: Access.confidential });
+			expect((await revisionsIn(store)).map(({ accessLevel, fields }) => [accessLevel, JSON.parse(fields).title])).toEqual([[Access.confidential, "For everyone"]]);
 			await done?.();
 		});
 
@@ -234,7 +234,7 @@ export function describeStoreEdits(
 		it("restricts a record's revisions, and the drafts of its text with their updates, with the record alone, and opens none with it", async () => {
 			const { store } = await opened();
 			const [restricted] = [await editedAndDrafted(store, "One"), await editedAndDrafted(store, "Two")];
-			const [shut, open] = [Access.private, Access.public];
+			const [shut, open] = [Access.confidential, Access.unrestricted];
 			const sorted = async () => (await levelsStated(store)).map((levels) => levels.sort());
 			await store.merge({ "@type": NOTE_LABEL, "@id": restricted, accessLevel: shut });
 			const after = [
@@ -274,13 +274,13 @@ export function describeStoreEdits(
 			await editedAndDrafted(store, "One");
 			const [held] = await readUpTo(store, { accessLevel: AccessQuery.all, label: TEXT_DRAFT_UPDATE_LABEL }, MAX_PAGE_ROWS);
 			const { id, nonce, isPartOf, hasSource, sourceDigest, update, generatedAtTime } = TextDraftUpdateSchema.parse(held);
-			const stated = { "@type": TEXT_DRAFT_UPDATE_LABEL, nonce, accessLevel: Access.public, isPartOf, hasSource, sourceDigest, update };
+			const stated = { "@type": TEXT_DRAFT_UPDATE_LABEL, nonce, accessLevel: Access.unrestricted, isPartOf, hasSource, sourceDigest, update };
 			const read = async () => TextDraftUpdateSchema.parse(await store.readRecord({ label: TEXT_DRAFT_UPDATE_LABEL, schema: TextDraftUpdateSchema }, id, AccessQuery.all));
 			expect(await store.merge({ ...stated, generatedAtTime: WRITTEN })).toBe(id);
 			expect((await read()).generatedAtTime).toBe(generatedAtTime);
 			await expect(store.merge({ ...stated, update: updateWriting(id, "Barley") })).rejects.toMatchObject(fieldRefusal("update", WRITTEN_ONCE_ISSUE));
-			await store.merge({ ...stated, accessLevel: Access.private });
-			expect(await read()).toMatchObject({ update, accessLevel: Access.private });
+			await store.merge({ ...stated, accessLevel: Access.confidential });
+			expect(await read()).toMatchObject({ update, accessLevel: Access.confidential });
 			await expect(store.merge(stated), "a write that opens it to more readers").rejects.toMatchObject(fieldRefusal(LinkRelations.ACCESS_LEVEL.rel, WRITTEN_ONCE_ISSUE));
 			await done?.();
 		});
@@ -298,33 +298,33 @@ export function describeStoreEdits(
 		it("moves a record's text with the record, where a write states the record's level alone", async () => {
 			const { store } = await opened();
 			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: "The text" });
-			const textsAtPublic = async () => (await readUpTo(store, { accessLevel: Access.public, label: BODY_LABEL }, MAX_PAGE_ROWS)).length;
-			await store.merge({ "@type": NOTE_LABEL, "@id": id, accessLevel: Access.private });
-			expect(await textsAtPublic(), "a public reader doesn't read the text of a Note made private").toBe(0);
-			await store.merge({ "@type": NOTE_LABEL, "@id": id, accessLevel: Access.public });
-			expect(await textsAtPublic(), "a public reader reads the text of a Note made public").toBe(1);
+			const textsAtPublic = async () => (await readUpTo(store, { accessLevel: Access.unrestricted, label: BODY_LABEL }, MAX_PAGE_ROWS)).length;
+			await store.merge({ "@type": NOTE_LABEL, "@id": id, accessLevel: Access.confidential });
+			expect(await textsAtPublic(), "an unrestricted reader doesn't read the text of a Note made confidential").toBe(0);
+			await store.merge({ "@type": NOTE_LABEL, "@id": id, accessLevel: Access.unrestricted });
+			expect(await textsAtPublic(), "an unrestricted reader reads the text of a Note made unrestricted").toBe(1);
 			await done?.();
 		});
 
 		it("restricts the revision that one unit of a batch writes, where a later unit restricts its record", async () => {
 			const { store } = await opened();
-			await store.create({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN, accessLevel: Access.public });
+			await store.create({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN, accessLevel: Access.unrestricted });
 			const wrote = await store.writeMany([
-				{ verb: WRITE_VERB.merge, node: { "@type": DRAFT, id: "d1", title: "Second", accessLevel: Access.public } },
-				{ verb: WRITE_VERB.merge, node: { "@type": DRAFT, id: "d1", accessLevel: Access.private } },
+				{ verb: WRITE_VERB.merge, node: { "@type": DRAFT, id: "d1", title: "Second", accessLevel: Access.unrestricted } },
+				{ verb: WRITE_VERB.merge, node: { "@type": DRAFT, id: "d1", accessLevel: Access.confidential } },
 			]);
 			expect(wrote).toMatchObject([{ id: "d1" }, { id: "d1" }]);
-			expect((await revisionsIn(store)).map(({ accessLevel }) => accessLevel)).toEqual([Access.private]);
+			expect((await revisionsIn(store)).map(({ accessLevel }) => accessLevel)).toEqual([Access.confidential]);
 			await done?.();
 		});
 
 		it("keeps each earlier state of a type that keeps its revisions, at the record's level, naming the record", async () => {
 			const { clock, store } = await opened();
-			await store.create({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN, accessLevel: Access.public });
+			await store.create({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN, accessLevel: Access.unrestricted });
 			clock.now = EDITED;
-			await store.merge({ "@type": DRAFT, id: "d1", title: "Second", accessLevel: Access.public });
+			await store.merge({ "@type": DRAFT, id: "d1", title: "Second", accessLevel: Access.unrestricted });
 			const revisions = await revisionsIn(store);
-			expect(revisions.map(({ accessLevel, generatedAtTime }) => [accessLevel, generatedAtTime])).toEqual([[Access.public, EDITED]]);
+			expect(revisions.map(({ accessLevel, generatedAtTime }) => [accessLevel, generatedAtTime])).toEqual([[Access.unrestricted, EDITED]]);
 			expect(JSON.parse(revisions[0]?.fields ?? "{}")).toMatchObject({ title: "First" });
 			const [named] = await store.query({ subject: revisions[0]?.id, predicate: LinkRelations.REVISION_OF.rel, namedGraph: REVISION_LABEL });
 			expect(String(named?.object)).toContain("d1");
@@ -336,7 +336,7 @@ export function describeStoreEdits(
 
 		it("names the step that wrote each version of a record: its first, its latest and each earlier state it keeps", async () => {
 			const { store } = await opened();
-			const titled = (title: string) => ({ "@type": DRAFT, id: "d1", title, accessLevel: Access.public });
+			const titled = (title: string) => ({ "@type": DRAFT, id: "d1", title, accessLevel: Access.unrestricted });
 			await inTestStep("1", () => store.create({ ...titled("First"), generatedAtTime: WRITTEN }));
 			expect(await writersOf(store, DRAFT, "d1"), "a record's first write").toEqual([[step("1")], []]);
 			await inTestStep("2", () => store.merge(titled("Second")));
@@ -365,7 +365,7 @@ export function describeStoreEdits(
 		it("keeps the activities that wrote a record as another store of the instance moves the record here", async () => {
 			const { store } = await opened();
 			const from = new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(EDITS_DOMAINS));
-			const titled = (id: string, title: string) => ({ "@type": DRAFT, id, title, generatedAtTime: WRITTEN, accessLevel: Access.public });
+			const titled = (id: string, title: string) => ({ "@type": DRAFT, id, title, generatedAtTime: WRITTEN, accessLevel: Access.unrestricted });
 			await recordStep(from, "1", "did:example:person");
 			await inTestStep("1", () => from.merge(titled("written", "First")));
 			await inTestStep("1", () => from.merge(titled("revised", "First")));
@@ -383,7 +383,7 @@ export function describeStoreEdits(
 			const from = new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(EDITS_DOMAINS));
 			const question = await from.merge({ "@type": NOTE_LABEL, ...WRITER, body: "the question" });
 			const reply = { [LinkRelations.IN_REPLY_TO.rel]: [referenceTo(NOTE_LABEL, question)] };
-			const replied = { "@type": DRAFT, id: "d1", title: "A reply", generatedAtTime: WRITTEN, accessLevel: Access.public, ...reply };
+			const replied = { "@type": DRAFT, id: "d1", title: "A reply", generatedAtTime: WRITTEN, accessLevel: Access.unrestricted, ...reply };
 			await expect(store.merge(replied)).rejects.toThrow(question);
 			await from.merge(replied);
 			await from.registerStore(store, [DRAFT]);
@@ -403,7 +403,7 @@ export function describeStoreEdits(
 
 		it("refuses a write of each verb that states what wrote a record, alone and in a batch, and a removal of what the store states", async () => {
 			const { store } = await opened();
-			const titled = (title: string) => ({ "@type": DRAFT, title, accessLevel: Access.public });
+			const titled = (title: string) => ({ "@type": DRAFT, title, accessLevel: Access.unrestricted });
 			await inTestStep("1", () => store.create({ ...titled("First"), id: "d1", generatedAtTime: WRITTEN }));
 			await inTestStep("2", () => store.merge({ ...titled("Second"), id: "d1" }));
 			const { version } = await readVersioned(store, DRAFT_TYPE, "d1");
@@ -417,8 +417,8 @@ export function describeStoreEdits(
 					["a create", () => store.create({ ...titled("Another"), id: "d2", generatedAtTime: WRITTEN, ...forged })],
 					["a merge", () => store.merge(node)],
 					["an update", () => store.update(node, version)],
-					["a write of the edge alone", () => store.merge({ "@type": DRAFT, "@id": "d1", accessLevel: Access.public, ...forged })],
-					["a write that clears the edge", () => store.merge({ "@type": DRAFT, "@id": "d1", accessLevel: Access.public, [rel]: null })],
+					["a write of the edge alone", () => store.merge({ "@type": DRAFT, "@id": "d1", accessLevel: Access.unrestricted, ...forged })],
+					["a write that clears the edge", () => store.merge({ "@type": DRAFT, "@id": "d1", accessLevel: Access.unrestricted, [rel]: null })],
 					["a write of the step in progress itself", () => store.merge({ ...node, [rel]: referenceTo(SEQ_PATH_LABEL, testStepRecord("3")) })],
 					["a removal", () => store.remove({ label: DRAFT, id: "d1", edge: { rel, to: { label, id: held } } })],
 				];
@@ -469,7 +469,7 @@ export function describeStoreEdits(
 			await recordStep(store, "1", "did:example:person");
 			const refused = { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE };
 			const id = testStepRecord("1");
-			const forged = { "@type": SEQ_PATH_LABEL, "@id": id, accessLevel: Access.private };
+			const forged = { "@type": SEQ_PATH_LABEL, "@id": id, accessLevel: Access.confidential };
 			const writes: [string, () => Promise<unknown>][] = [
 				["a create", () => store.create(aStepRecord(testStepRecord("5"), Date.parse(WRITTEN)))],
 				["another performer", () => store.merge({ ...forged, performedBy: "did:example:another" })],
@@ -520,9 +520,9 @@ export function describeStoreEdits(
 		const inTurnOf = <T>(agent: string, ceiling: Visibility, seqPath: string, write: () => Promise<T>): Promise<T> =>
 			runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined, turn: { ceiling, agents: [agent] } }), () => inTestStep(seqPath, write));
 		const ANOTHER_MODEL = "example:solver";
-		const titled = (id: string, title: string) => ({ "@type": DRAFT, id, title, accessLevel: Access.public, generatedAtTime: WRITTEN });
+		const titled = (id: string, title: string) => ({ "@type": DRAFT, id, title, accessLevel: Access.unrestricted, generatedAtTime: WRITTEN });
 		const byPerson = (store: IQuadStore, node: TMergeNode) => inTestStep("1", () => store.merge(node));
-		const byModel = (store: IQuadStore, node: TMergeNode, ceiling: Visibility = Access.public, agent = TURN_MODEL) => inTurnOf(agent, ceiling, "2", () => store.merge(node));
+		const byModel = (store: IQuadStore, node: TMergeNode, ceiling: Visibility = Access.unrestricted, agent = TURN_MODEL) => inTurnOf(agent, ceiling, "2", () => store.merge(node));
 		/** The models each record of `ids` states to a reader at `level`, by the record's id: their agents, or why the read doesn't state them. */
 		const modelsAt = async (store: IQuadStore, level: Visibility, ids: readonly string[]) => {
 			const names = ids.map((id) => ({ label: DRAFT, id }));
@@ -545,13 +545,21 @@ export function describeStoreEdits(
 					(id) => byPerson(store, titled(id, "2")),
 				],
 				"a person's, which a model wrote again as it is": [(id) => byPerson(store, titled(id, "0")), (id) => byModel(store, titled(id, "0"))],
-				"two models'": [(id) => byModel(store, titled(id, "0")), (id) => byModel(store, titled(id, "1"), Access.public, ANOTHER_MODEL)],
-				"a private turn's": [(id) => byModel(store, titled(id, "0"), Access.private)],
-				"a person's, to which a private turn added a link": [
+				"two models'": [(id) => byModel(store, titled(id, "0")), (id) => byModel(store, titled(id, "1"), Access.unrestricted, ANOTHER_MODEL)],
+				"a confidential turn's": [(id) => byModel(store, titled(id, "0"), Access.confidential)],
+				"a person's, to which a confidential turn added a link": [
 					(id) => byPerson(store, titled(id, "0")),
-					(id) => byModel(store, { "@type": DRAFT, "@id": id, accessLevel: Access.public, [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(DRAFT, "a person's") }, Access.private),
+					(id) =>
+						byModel(
+							store,
+							{ "@type": DRAFT, "@id": id, accessLevel: Access.unrestricted, [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(DRAFT, "a person's") },
+							Access.confidential,
+						),
 				],
-				"one of two turns, at public and at private": [(id) => byModel(store, titled(id, "0")), (id) => byModel(store, titled(id, "1"), Access.private, ANOTHER_MODEL)],
+				"one of two turns, at unrestricted and at confidential": [
+					(id) => byModel(store, titled(id, "0")),
+					(id) => byModel(store, titled(id, "1"), Access.confidential, ANOTHER_MODEL),
+				],
 			};
 			for (const [id, each] of Object.entries(writes)) for (const write of each) await write(id);
 			const ids = Object.keys(writes);
@@ -563,21 +571,21 @@ export function describeStoreEdits(
 				"a person's, which a model wrote again as it is": VERDICT.refuted,
 				"two models'": [ANOTHER_MODEL, TURN_MODEL],
 			};
-			expect(await modelsAt(store, Access.private, ids)).toEqual({
+			expect(await modelsAt(store, Access.confidential, ids)).toEqual({
 				...toEachReader,
-				"a private turn's": [TURN_MODEL],
-				"a person's, to which a private turn added a link": [TURN_MODEL],
-				"one of two turns, at public and at private": [ANOTHER_MODEL, TURN_MODEL],
+				"a confidential turn's": [TURN_MODEL],
+				"a person's, to which a confidential turn added a link": [TURN_MODEL],
+				"one of two turns, at unrestricted and at confidential": [ANOTHER_MODEL, TURN_MODEL],
 			});
-			expect(await modelsAt(store, Access.public, ids), "a reader who may not read an influence reads neither the model nor that the link is there").toEqual({
+			expect(await modelsAt(store, Access.unrestricted, ids), "a reader who may not read an influence reads neither the model nor that the link is there").toEqual({
 				...toEachReader,
-				"a private turn's": VERDICT.unknown,
-				"a person's, to which a private turn added a link": VERDICT.unknown,
-				"one of two turns, at public and at private": [TURN_MODEL],
+				"a confidential turn's": VERDICT.unknown,
+				"a person's, to which a confidential turn added a link": VERDICT.unknown,
+				"one of two turns, at unrestricted and at confidential": [TURN_MODEL],
 			});
 			const aboveOutside = [];
 			for (const id of ids) if (await above(store, id)) aboveOutside.push(id);
-			expect(aboveOutside).toEqual(["a private turn's", "a person's, to which a private turn added a link", "one of two turns, at public and at private"]);
+			expect(aboveOutside).toEqual(["a confidential turn's", "a person's, to which a confidential turn added a link", "one of two turns, at unrestricted and at confidential"]);
 			await done?.();
 		});
 
@@ -585,17 +593,17 @@ export function describeStoreEdits(
 			const { store } = await opened();
 			const held = () => readUpTo(store, { accessLevel: AccessQuery.all, label: INFLUENCE_LABEL }, MAX_PAGE_ROWS);
 			const forged = { ...titled("d0", "One"), [LinkRelations.QUALIFIED_INFLUENCE.rel]: referenceTo(INFLUENCE_LABEL, "forged") };
-			expect(await refusalOf(() => byModel(store, forged, Access.private))).toBeDefined();
+			expect(await refusalOf(() => byModel(store, forged, Access.confidential))).toBeDefined();
 			expect(await held(), "a refused write").toEqual([]);
-			for (const id of ["d1", "d2", "d3"]) await byModel(store, titled(id, "One"), Access.private);
+			for (const id of ["d1", "d2", "d3"]) await byModel(store, titled(id, "One"), Access.confidential);
 			const influences = await held();
 			const [influence, ...others] = influences.map((record) => InfluenceSchema.parse(fieldsOfNode(record, InfluenceSchema)));
-			expect([influence, others]).toEqual([{ id: expect.any(String), agent: TURN_MODEL, accessLevel: Access.private, generatedAtTime: WRITTEN }, []]);
+			expect([influence, others]).toEqual([{ id: expect.any(String), agent: TURN_MODEL, accessLevel: Access.confidential, generatedAtTime: WRITTEN }, []]);
 			if (influence === undefined) throw new Error("the turn's writes state no influence");
 			const name = { label: INFLUENCE_LABEL, id: influence.id };
 			const refused = { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE };
 			for (const write of [() => store.merge({ "@type": INFLUENCE_LABEL, ...influence }), () => store.remove(name)])
-				for (const as of [inTestStep, (step: string, act: () => Promise<unknown>) => inTurnOf(TURN_MODEL, Access.private, step, act)])
+				for (const as of [inTestStep, (step: string, act: () => Promise<unknown>) => inTurnOf(TURN_MODEL, Access.confidential, step, act)])
 					expect(await refusalOf(() => as("3", write))).toEqual(refused);
 			expect(await refusalOf(() => runEngineWrite(() => store.remove(name))), "a removal by the engine, which would remove each link to it").toEqual({
 				...refused,
@@ -610,9 +618,9 @@ export function describeStoreEdits(
 				return await inTestStep("1", () => runImporting(() => store.writeMany(units)));
 			};
 			const influenceAt = (ceiling: Visibility) => itemAt([...influencesOf({ ceiling, agents: [TURN_MODEL] })], 0);
-			const [private_, public_] = [influenceAt(Access.private), influenceAt(Access.public)];
+			const [private_, public_] = [influenceAt(Access.confidential), influenceAt(Access.unrestricted)];
 			const linking = (id: string) => ({ [LinkRelations.QUALIFIED_INFLUENCE.rel]: referenceTo(INFLUENCE_LABEL, id) });
-			await byModel(store, titled("held", "One"), Access.private);
+			await byModel(store, titled("held", "One"), Access.confidential);
 			const written: TNode[] = [
 				{ "@type": INFLUENCE_LABEL, ...private_, generatedAtTime: EDITED },
 				{ "@type": INFLUENCE_LABEL, ...public_, generatedAtTime: WRITTEN },
@@ -621,17 +629,17 @@ export function describeStoreEdits(
 				titled("held", "One"),
 			];
 			await importing(written.map((node) => ({ verb: WRITE_VERB.create, node })));
-			expect(await modelsAt(store, Access.private, ["stated", "unstated", "held"])).toEqual({ stated: [TURN_MODEL], unstated: VERDICT.unknown, held: [TURN_MODEL] });
-			expect(await modelsAt(store, Access.public, ["unstated", "held"])).toEqual({ unstated: VERDICT.unknown, held: VERDICT.unknown });
-			// A document may leave out an influence, so each of its records counts as one that a turn which read private records took part in.
+			expect(await modelsAt(store, Access.confidential, ["stated", "unstated", "held"])).toEqual({ stated: [TURN_MODEL], unstated: VERDICT.unknown, held: [TURN_MODEL] });
+			expect(await modelsAt(store, Access.unrestricted, ["unstated", "held"])).toEqual({ unstated: VERDICT.unknown, held: VERDICT.unknown });
+			// A document may leave out an influence, so each of its records counts as one that a turn which read confidential records took part in.
 			for (const id of ["stated", "unstated", "held"]) expect(await above(store, id), id).toBe(true);
 			for (const stated of [{ [LinkRelations.QUALIFIED_INFLUENCE.rel]: [] }, { [LinkRelations.QUALIFIED_INFLUENCE.rel]: null }, linking(public_.id)]) {
-				await importing([{ verb: WRITE_VERB.merge, node: { "@type": DRAFT, "@id": "held", accessLevel: Access.public, ...stated } }]);
+				await importing([{ verb: WRITE_VERB.merge, node: { "@type": DRAFT, "@id": "held", accessLevel: Access.unrestricted, ...stated } }]);
 				expect(await above(store, "held"), JSON.stringify(stated)).toBe(true);
 			}
 			const influenceHeld = await recordOf(store, INFLUENCE_LABEL, private_.id, AccessQuery.all);
-			expect(influenceHeld, "the influence the store held keeps what it states").toMatchObject({ agent: TURN_MODEL, accessLevel: Access.private, generatedAtTime: WRITTEN });
-			const widened = await importing([{ verb: WRITE_VERB.create, node: { "@type": INFLUENCE_LABEL, ...private_, accessLevel: Access.public, generatedAtTime: WRITTEN } }]);
+			expect(influenceHeld, "the influence the store held keeps what it states").toMatchObject({ agent: TURN_MODEL, accessLevel: Access.confidential, generatedAtTime: WRITTEN });
+			const widened = await importing([{ verb: WRITE_VERB.create, node: { "@type": INFLUENCE_LABEL, ...private_, accessLevel: Access.unrestricted, generatedAtTime: WRITTEN } }]);
 			expect(widened, "an influence whose id isn't the address of what it states").toMatchObject([{ caused: { refused: { cause: REFUSAL_CAUSE.mismatch, field: "id" } } }]);
 			await done?.();
 		});

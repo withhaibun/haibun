@@ -94,14 +94,14 @@ class MovingStepper extends AStepper {
 			contract: { products: TEST_DOMAIN.count, changes: [] },
 			action: () => actionOKWithProducts(MOVED),
 		},
-		showWhere: { description: TEST_STEP, gwta: "show where", readsAt: Access.private, contract: { products: TEST_DOMAIN.count }, action: () => actionOKWithProducts(READ) },
+		showWhere: { description: TEST_STEP, gwta: "show where", readsAt: Access.confidential, contract: { products: TEST_DOMAIN.count }, action: () => actionOKWithProducts(READ) },
 		tell: { description: TEST_STEP, gwta: "tell", contract: { products: TEST_DOMAIN.count, changes: [relationChange("tells")] }, action: () => actionOKWithProducts(MOVED) },
 		overhear: { description: TEST_STEP, gwta: "overhear", capability: OVERHEARS, contract: { products: TEST_DOMAIN.count }, action: () => actionOKWithProducts(READ) },
 		callEach: { description: TEST_STEP, gwta: "call the telling and the overhearing", action: () => this.toldAndOverheard() },
 		callEachInATurn: {
 			description: TEST_STEP,
-			gwta: "call each in a turn that opens at public",
-			action: () => runInTurn({ agent: "a-model", opensAt: Access.public, records: [] }, () => this.toldAndOverheard()),
+			gwta: "call each in a turn that opens at unrestricted",
+			action: () => runInTurn({ agent: "a-model", opensAt: Access.unrestricted, records: [] }, () => this.toldAndOverheard()),
 		},
 		moveUnread: {
 			description: TEST_STEP,
@@ -122,7 +122,7 @@ describe("a call of a step that requires a qualifier", () => {
 
 	it("is refused where the call doesn't state it, and runs in a call that does", async () => {
 		expect(await lastOf("call the write"), "no level is stated").toMatchObject({ ok: false, errorMessage: expect.stringContaining(QUALIFIER.atAccess.phrase) });
-		expect(await lastOf(`at access ${Access.private}, call the write`)).toMatchObject({ ok: true });
+		expect(await lastOf(`at access ${Access.confidential}, call the write`)).toMatchObject({ ok: true });
 	});
 });
 
@@ -136,27 +136,27 @@ describe("the answer to a call whose step another step answers", () => {
 describe("what the caller of a step is returned where it is outside the proof", () => {
 	const CALL_EACH = "call the telling and the overhearing";
 
-	it("holds no value that states no level where the call reads below private, and the level of the value", async () => {
-		await passWithDefaults(`reading at ${Access.public}, ${CALL_EACH}`, [Haibun, AuthorityStepper, MovingStepper]);
-		expect(returned?.told).toMatchObject({ ok: true, unread: Access.private });
+	it("holds no value that states no level where the call reads at unrestricted or disclosed, and the level of the value", async () => {
+		await passWithDefaults(`reading at ${Access.unrestricted}, ${CALL_EACH}`, [Haibun, AuthorityStepper, MovingStepper]);
+		expect(returned?.told).toMatchObject({ ok: true, unread: Access.confidential });
 		expect(returned?.told).not.toHaveProperty("products");
-		expect(unreadSaid(Access.private)).toContain(Access.private);
+		expect(unreadSaid(Access.confidential)).toContain(Access.confidential);
 	});
 
 	it("holds what a read returned that states an action of its own, which the call holds", async () => {
-		await passWithDefaults(`reading at ${Access.public}, ${CALL_EACH}`, [Haibun, AuthorityStepper, MovingStepper]);
+		await passWithDefaults(`reading at ${Access.unrestricted}, ${CALL_EACH}`, [Haibun, AuthorityStepper, MovingStepper]);
 		expect(returned?.overheard).toMatchObject({ ok: true, products: READ });
 		expect(returned?.overheard).not.toHaveProperty("unread");
 	});
 
-	it("holds no value that states no level where the call names the private records it reads, and what a read returned whose action it holds", async () => {
-		await passWithDefaults("call each in a turn that opens at public", [Haibun, AuthorityStepper, MovingStepper]);
-		expect(returned?.told).toMatchObject({ ok: true, unread: Access.private });
+	it("holds no value that states no level where the call names the confidential records it reads, and what a read returned whose action it holds", async () => {
+		await passWithDefaults("call each in a turn that opens at unrestricted", [Haibun, AuthorityStepper, MovingStepper]);
+		expect(returned?.told).toMatchObject({ ok: true, unread: Access.confidential });
 		expect(returned?.told).not.toHaveProperty("products");
 		expect(returned?.overheard).toMatchObject({ ok: true, products: READ });
 	});
 
-	it("holds each value where the call reads at private", async () => {
+	it("holds each value where the call reads at confidential", async () => {
 		await passWithDefaults(CALL_EACH, [Haibun, AuthorityStepper, MovingStepper]);
 		expect(returned).toMatchObject({ told: { ok: true, products: MOVED }, overheard: { ok: true, products: READ } });
 		expect(returned?.told).not.toHaveProperty("unread");

@@ -178,8 +178,8 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			},
 		},
 		showHeldCalls: {
-			// The held calls show which callers are connected under which capability, so reading them requires the private read action.
-			readsAt: Access.private,
+			// The held calls show which callers are connected under which capability, so reading them requires the confidential read action.
+			readsAt: Access.confidential,
 			gwta: "show held calls",
 			description: "Returns the calls held open at this instance, by the capability on which each rests. Revoking a capability ends the calls that rest on it.",
 			contract: { products: DOMAIN_HELD_CALLS },
@@ -217,7 +217,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: qualifierPattern(QUALIFIER.readingAt),
 			contract: { products: { of: "statement" }, changes: [] },
-			description: `Proves a statement as the same caller, with each of its reads bounded to the level stated. The statement keeps the caller's other actions. A level is ${VISIBILITIES.map((level) => `\`${level}\``).join(" or ")}, since a reader limited to ${Access.public} reads each ${Access.opened} record too, and the statement reads at the narrowest level stated around it, as \`reading at ${Access.public}, show held calls\`. A step's arguments are read as the statement's author reads them, and a record the step derives from an argument above the level stated is stored at the argument's level, unless \`at access\` states another. A level the caller doesn't read at is refused, and the refusal names the read action the caller lacks.`,
+			description: `Proves a statement as the same caller, with each of its reads bounded to the level stated. The statement keeps the caller's other actions. A level is ${VISIBILITIES.map((level) => `\`${level}\``).join(" or ")}, since a reader limited to ${Access.unrestricted} reads each ${Access.disclosed} record too, and the statement reads at the narrowest level stated around it, as \`reading at ${Access.unrestricted}, show held calls\`. A step's arguments are read as the statement's author reads them, and a record the step derives from an argument above the level stated is stored at the argument's level, unless \`at access\` states another. A level the caller doesn't read at is refused, and the refusal names the read action the caller lacks.`,
 			reading: READING.within,
 			context: async ({ level }) => {
 				const reads = readAction(level);

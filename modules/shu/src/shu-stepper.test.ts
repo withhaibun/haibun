@@ -89,7 +89,7 @@ describe("the app a deployment serves", () => {
 			mounted.add(path);
 		});
 		world = getDefaultWorld();
-		world.runtime[WEBSERVER] = fakeServer(addRoute, [`Read:${Access.public}`]);
+		world.runtime[WEBSERVER] = fakeServer(addRoute, [`Read:${Access.unrestricted}`]);
 		await stepper.setWorld(world, []);
 	});
 
@@ -135,7 +135,7 @@ describe("the app a deployment serves", () => {
 		await stepper.steps.serveShuApp.action({ path: "/spa" });
 		const serve = addRoute.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
 		const served = () => serve({ req: REQUEST, header: () => undefined, html: (body: string) => body });
-		expect(served()).toContain(`"allowedWithoutDelegation":["Read:${Access.public}"],"verifiesDelegations":false`);
+		expect(served()).toContain(`"allowedWithoutDelegation":["Read:${Access.unrestricted}"],"verifiesDelegations":false`);
 		expect(served(), "and the build its code is from, so a deployment serving an old page is recognized").toMatch(
 			new RegExp(`"build":\\{"version":"${currentVersion}","builtAt":"\\d{4}-\\d{2}-\\d{2}T`),
 		);
@@ -285,7 +285,7 @@ describe("what a deployment's shu reads of itself", () => {
 		world = getDefaultWorld();
 		world.runtime[WEBSERVER] = fakeServer(
 			vi.fn(() => undefined),
-			[`Read:${Access.public}`],
+			[`Read:${Access.unrestricted}`],
 		);
 		await stepper.setWorld(world, []);
 		registerDomains(world, [[...stepper.cycles.getConcerns().domains, noteDomainDefinition]]);

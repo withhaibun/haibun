@@ -37,20 +37,20 @@ const siteOf = (provider?: Record<string, unknown>): typeof rowsOnSite =>
 
 describe("the host a question is sent to", () => {
 	it("is the one the model's provider states, by its record, with the records it is sent", async () => {
-		expect(await targetHost(catalogOf(PROVIDED), siteOf({ host: "api.cloud.example", receives: Access.private }), TARGET)).toEqual({
+		expect(await targetHost(catalogOf(PROVIDED), siteOf({ host: "api.cloud.example", receives: Access.confidential }), TARGET)).toEqual({
 			record: { persistedAs: PROVIDERS, id: "claude" },
 			said: "api.cloud.example",
-			receives: Access.private,
+			receives: Access.confidential,
 		});
 	});
 
 	it("is named by its provider where that states no host, as one whose models respond in the instance's own process", async () => {
-		expect(await targetHost(catalogOf(PROVIDED), siteOf({ receives: Access.private }), TARGET)).toMatchObject({ said: "claude", receives: Access.private });
+		expect(await targetHost(catalogOf(PROVIDED), siteOf({ receives: Access.confidential }), TARGET)).toMatchObject({ said: "claude", receives: Access.confidential });
 	});
 
-	it("is sent public records alone where its provider doesn't state what it receives, isn't read, or isn't declared", async () => {
-		expect((await targetHost(catalogOf(PROVIDED), siteOf({}), TARGET)).receives).toBe(Access.public);
-		expect(await targetHost(catalogOf(PROVIDED), siteOf(), TARGET)).toEqual({ record: TARGET, said: TARGET.id, receives: Access.public });
-		expect(await targetHost(catalogOf({}), siteOf(), TARGET)).toEqual({ record: TARGET, said: TARGET.id, receives: Access.public });
+	it("is sent unrestricted records alone where its provider doesn't state what it receives, isn't read, or isn't declared", async () => {
+		expect((await targetHost(catalogOf(PROVIDED), siteOf({}), TARGET)).receives).toBe(Access.unrestricted);
+		expect(await targetHost(catalogOf(PROVIDED), siteOf(), TARGET)).toEqual({ record: TARGET, said: TARGET.id, receives: Access.unrestricted });
+		expect(await targetHost(catalogOf({}), siteOf(), TARGET)).toEqual({ record: TARGET, said: TARGET.id, receives: Access.unrestricted });
 	});
 });

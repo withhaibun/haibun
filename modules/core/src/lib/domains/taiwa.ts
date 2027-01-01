@@ -27,7 +27,7 @@ export interface ITaiwa {
 	ask(prompt: string, opts?: TAskOptions): Promise<string>;
 	/**
 	 * True where the local-provider allow-list names the active provider, so content sent to it stays on the host. A caller
-	 * that gates private content on locality reads this. findTaiwa throws for a taiwa stepper without it.
+	 * that gates confidential content on locality reads this. findTaiwa throws for a taiwa stepper without it.
 	 */
 	isLocal(): boolean;
 }

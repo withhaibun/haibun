@@ -59,7 +59,7 @@ const readerVerifier = (): IAuthorityVerifier =>
 	});
 
 /** What a deployment allows without a delegation when it doesn't state an action, and when anyone may read it. */
-const READ_PUBLIC = `Read:${Access.public}`;
+const READ_PUBLIC = `Read:${Access.unrestricted}`;
 const serving = (allowedWithoutDelegation: string[]) => ({ allowedWithoutDelegation, origins: [], originalUrlSecret: undefined });
 const NOBODY = serving([]);
 const PUBLIC_SITE = serving([READ_PUBLIC]);
@@ -164,7 +164,9 @@ describe("what a request carries to a boundary", () => {
 			stubVerifier({
 				verify: async (evidence) => {
 					const verdict = await readerVerifier().verify(evidence);
-					return verdict.ok ? { ...verdict, allowedAction: [ACTION, readAction(Access.private)], invocationTarget: `https://a.example${RECORDS_PATH}note/${NAMED.id}` } : verdict;
+					return verdict.ok
+						? { ...verdict, allowedAction: [ACTION, readAction(Access.confidential)], invocationTarget: `https://a.example${RECORDS_PATH}note/${NAMED.id}` }
+						: verdict;
 				},
 			}),
 		);
@@ -182,14 +184,14 @@ describe("what a request carries to a boundary", () => {
 	it("bounds what a call sends by what the turn its envelope states opened at, though the call itself reads at a narrower level", async () => {
 		const authority = new SessionAuthority(actualityClock());
 		authority.registerVerifier(readerVerifier());
-		const turn = aTurn(Access.private);
+		const turn = aTurn(Access.confidential);
 		const caller = boundaryCaller({ delegateOf: () => READER }, await grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(authority), PUBLIC_SITE), undefined, { turn });
 		if ("refused" in caller) throw new Error(caller.refused);
-		expect(await runInCall(callerAt(caller), () => runReadingAt(Access.public, () => Promise.resolve(turnBound())))).toEqual(turn);
+		expect(await runInCall(callerAt(caller), () => runReadingAt(Access.unrestricted, () => Promise.resolve(turnBound())))).toEqual(turn);
 	});
 
 	it("refuses a call without a proof that acts and states a model's turn, and keeps the turn of one that reads", async () => {
-		const turn = aTurn(Access.public);
+		const turn = aTurn(Access.unrestricted);
 		const unproved = await grantedCapabilityForRequest(undefined, runtimeWith(new SessionAuthority(actualityClock())), PUBLIC_SITE);
 		const calledAs = (asks?: "read" | "act") => boundaryCaller({ delegateOf: () => undefined }, unproved, undefined, { turn, asks });
 		for (const asks of ["act", undefined] as const) expect(calledAs(asks), String(asks)).toEqual({ refused: UNPROVED_TURN });
@@ -247,7 +249,7 @@ describe("what a request carries to a boundary", () => {
 		expect(await grantedCapabilityForRequest(unproven, runtimeWith(authority), PUBLIC_SITE), "another site's page isn't the caller").toEqual({ allowedAction: [], held: [] });
 		const retrieved = { method: "GET", url: "http://site.test:8123/pub/image.png", headers: { host: "site.test:8123", "sec-fetch-site": "cross-site" } };
 		const readsPublic = { allowedAction: [READ_PUBLIC], held: [READ_PUBLIC] };
-		for (const allowed of [PUBLIC_SITE, { ...PUBLIC_SITE, allowedWithoutDelegation: ["*"] }, { ...PUBLIC_SITE, allowedWithoutDelegation: [readAction(Access.private)] }])
+		for (const allowed of [PUBLIC_SITE, { ...PUBLIC_SITE, allowedWithoutDelegation: ["*"] }, { ...PUBLIC_SITE, allowedWithoutDelegation: [readAction(Access.confidential)] }])
 			expect(await grantedCapabilityForRequest(retrieved, runtimeWith(authority), allowed), "another site's page loads what everyone reads, and no more").toEqual(readsPublic);
 		expect(await grantedCapabilityForRequest(retrieved, runtimeWith(authority), NOBODY), "where the deployment lets everyone read it").toEqual({ allowedAction: [], held: [] });
 		const ofThisSite = { ...unproven, headers: { host: "site.test:8123", origin: "http://site.test:8123" } };

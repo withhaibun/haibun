@@ -15,7 +15,7 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 
 const observation = (subject: string, predicate: string, object: string): Record<string, unknown> =>
-	quadObservation(`${subject}.q`, 1, [{ accessLevel: Access.private, subject, predicate, object, namedGraph: "Task", timestamp: 1 }]);
+	quadObservation(`${subject}.q`, 1, [{ accessLevel: Access.confidential, subject, predicate, object, namedGraph: "Task", timestamp: 1 }]);
 const fieldOf = (el: ShuEntityColumn, field: string): string | null | undefined => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"](field)))?.textContent;
 
 describe("shu-entity-column live refresh", () => {

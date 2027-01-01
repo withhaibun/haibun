@@ -88,7 +88,7 @@ const quad = (subject: string, namedGraph: string, predicate: string, object: st
 	predicate,
 	object,
 	timestamp: 0,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	...(objectType === undefined ? {} : { objectType }),
 });
 const bodyOf = (message: string): string => `body:${message}`;

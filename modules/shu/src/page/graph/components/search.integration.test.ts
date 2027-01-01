@@ -228,7 +228,7 @@ test("a found node the view leaves behind comes into it as a chip at the view's 
 test("a search also matches the text a node's record states, not only its label", async () => {
 	await mounted.feed([
 		...quadsNamed([...IDS, "quiet-1"]),
-		{ subject: "quiet-1", namedGraph: "Note", predicate: "body", object: "the hiddenword note", timestamp: 0, accessLevel: Access.private },
+		{ subject: "quiet-1", namedGraph: "Note", predicate: "body", object: "the hiddenword note", timestamp: 0, accessLevel: Access.confidential },
 	]);
 	await mounted.draws(4);
 	await field(mounted).fill("hiddenword");

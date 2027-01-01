@@ -43,7 +43,7 @@ const aType = (persistedAs: string) =>
 		selectors: [persistedAs.toLowerCase()],
 		schema: PersistedVertexSchema.extend({ id: z.string() }),
 		description: persistedAs,
-		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.confidential, properties: { id: LinkRelations.IDENTIFIER.rel } },
 	});
 const STEPPERS = ["Graph", "Mail"];
 const DIGEST = expect.any(String);
@@ -93,7 +93,7 @@ describe("a feature's trace", () => {
 			await act();
 			return effects.trace([], {});
 		};
-		const { generated } = await traced("/writes", () => store.create({ "@type": LABEL, id: "n1", body: "a note", accessLevel: Access.private }));
+		const { generated } = await traced("/writes", () => store.create({ "@type": LABEL, id: "n1", body: "a note", accessLevel: Access.confidential }));
 		const body = Object.keys(generated).find((key) => key.startsWith(curieOf({ label: BODY_LABEL, id: "" })));
 		if (body === undefined) throw new Error("the note's text is a Body");
 		await traced("/removes", () => store.remove({ label: LABEL, id: "n1" }));

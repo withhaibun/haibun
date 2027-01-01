@@ -198,7 +198,7 @@ export class RpcClient {
 	}
 
 	/** Returns what a call to `method` states: its call id under `idPrefix`, its params, the caller's read and write levels, the level its arguments were
-	 *  read at, the audience and the types that confine its private reads, and what bounds it here (`callBounds`). */
+	 *  read at, the audience and the types that confine its confidential reads, and what bounds it here (`callBounds`). */
 	private statedCall(idPrefix: string, method: string, params: Record<string, unknown>, under: number[] | undefined): TStatedCall {
 		return {
 			id: rpcCallId(idPrefix),

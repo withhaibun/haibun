@@ -13,7 +13,7 @@ export const HOLDINGS_STEP = {
 	method: RPC_METHOD.SHOW_HOLDINGS,
 	pattern: `show holdings( of {selection: ${DOMAIN_RECORD_SELECTION}})?`,
 	contract: { read: true as const },
-	readsRecordsAt: Access.public,
+	readsRecordsAt: Access.unrestricted,
 };
 
 type TCategory = THeldCategory["category"];
@@ -31,7 +31,7 @@ export const heldOf = (domain: string, persistedAs: string, ids: readonly string
 export function holdingsShown(held: Partial<Record<TCategory, THeldIn[]>>, reached: Partial<Pick<THoldings, "ready" | "reachable" | "lacking">> = {}): THoldings {
 	return HoldingsSchema.parse({
 		principal: null,
-		level: Access.public,
+		level: Access.unrestricted,
 		selection: { accessLevel: AccessQuery.all },
 		categories: HOLDINGS_IN_ORDER.map((category) => {
 			const domains = held[category] ?? [];

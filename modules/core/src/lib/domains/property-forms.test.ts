@@ -30,7 +30,7 @@ const parcel = (shape: z.ZodRawShape, { properties, ...stated }: Partial<THyperm
 		selectors: ["parcel"],
 		schema: PersistedVertexSchema.extend({ id: z.string(), ...shape }),
 		description: "A parcel.",
-		topology: { persistedAs: LABEL, identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: ID, ...properties }, ...stated },
+		topology: { persistedAs: LABEL, identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties: { id: ID, ...properties }, ...stated },
 	});
 
 /** Registers the type, as an instance does. */

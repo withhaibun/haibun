@@ -43,13 +43,13 @@ export function authorization(scheme: TAuthorizationScheme, credentials: string)
 /** What receives a header a step sets for the requests after it. */
 export const LATER_REQUESTS = "each host a later request of the feature reaches";
 
-/** Sets the user agent every later request step sends, which a model's turn that reads above public is refused, since a later call's request carries it. */
+/** Sets the user agent every later request step sends, which a model's turn that reads above unrestricted is refused, since a later call's request carries it. */
 export function setApiUserAgent(session: BrowserSession, agent: string): void {
 	refuseTurnOutside(LATER_REQUESTS);
 	session.apiUserAgent = agent;
 }
 
-/** Sets the headers every request carries, and updates the browser context's extra headers when a page is open. A model's turn that reads above public
+/** Sets the headers every request carries, and updates the browser context's extra headers when a page is open. A model's turn that reads above unrestricted
  *  is refused each header it states, as `setApiUserAgent` refuses it. */
 export async function setExtraHTTPHeaders(session: BrowserSession, headers: Record<string, string>): Promise<void> {
 	if (Object.keys(headers).length > 0) refuseTurnOutside(LATER_REQUESTS);

@@ -70,10 +70,10 @@ describe("shu-graph-query → viewQuery", () => {
 		navigate({ q: "door" }, { history: HISTORY.replace });
 		await withIndex(async () => {
 			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
-			selectAccessLevel(Access.private);
+			selectAccessLevel(Access.confidential);
 			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
 			await nextTask();
-			expect(read.mock.calls.map(([payload]) => payload.accessLevel)).toEqual([AccessQuery.all, Access.private]);
+			expect(read.mock.calls.map(([payload]) => payload.accessLevel)).toEqual([AccessQuery.all, Access.confidential]);
 		});
 	});
 
@@ -174,10 +174,10 @@ describe("shu-graph-query → viewQuery", () => {
 
 	it("leaves its rows as they are where a reader chooses the level it already reads at", async () => {
 		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue(onePage("door-note"));
-		navigate({ q: "door", access: Access.public }, { history: HISTORY.replace });
+		navigate({ q: "door", access: Access.unrestricted }, { history: HISTORY.replace });
 		await withIndex(async () => {
 			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
-			selectAccessLevel(Access.public);
+			selectAccessLevel(Access.unrestricted);
 			await nextTask();
 			expect(read, "the query is read once").toHaveBeenCalledTimes(1);
 		});
@@ -186,12 +186,12 @@ describe("shu-graph-query → viewQuery", () => {
 	it("reads a level stated while the query is being read at another, and drops that read's rows", async () => {
 		const first = Promise.withResolvers<TGraphQueryResult>();
 		const read = vi.spyOn(QueryController.prototype, "run").mockReturnValueOnce(first.promise).mockResolvedValueOnce(onePage("kept-privately"));
-		navigate({ q: "door", access: Access.public }, { history: HISTORY.replace });
+		navigate({ q: "door", access: Access.unrestricted }, { history: HISTORY.replace });
 		await withIndex(async (el) => {
 			const rows = () => (el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id);
 			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
-			selectAccessLevel(Access.private);
-			await vi.waitFor(() => expect(read.mock.calls.map(([payload]) => payload.accessLevel)).toEqual([Access.public, Access.private]));
+			selectAccessLevel(Access.confidential);
+			await vi.waitFor(() => expect(read.mock.calls.map(([payload]) => payload.accessLevel)).toEqual([Access.unrestricted, Access.confidential]));
 			first.resolve(onePage("open"));
 			await vi.waitFor(() => expect(rows()).toEqual(["kept-privately"]));
 		});
@@ -303,7 +303,7 @@ describe("shu-graph-query → viewQuery", () => {
 			await el.executeQuery();
 			await readAgain();
 			expect(shown()).toEqual({ rows: ["door-note"], earlier: false, refusal: undefined, table: true });
-			services.emit(quadObservation("q-memo", 1, [{ accessLevel: Access.private, subject: "window-note", predicate: "name", object: "x", namedGraph: "Memo", timestamp: 1 }]));
+			services.emit(quadObservation("q-memo", 1, [{ accessLevel: Access.confidential, subject: "window-note", predicate: "name", object: "x", namedGraph: "Memo", timestamp: 1 }]));
 			await readAgain();
 			expect(shown(), "the rows of the read before").toEqual({ rows: ["door-note"], earlier: true, refusal: "the store is closed", table: true });
 			services.eventStream.disconnect();
@@ -323,7 +323,7 @@ describe("shu-graph-query → viewQuery", () => {
 		const page = (...rows: Record<string, unknown>[]) =>
 			({ vertices: rows.map((row) => ({ "@type": "Memo", ...row })), total: rows.length, saturated: false }) as unknown as TGraphQueryResult;
 		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValueOnce(page({ id: "door-note", name: "a door" }, { id: "open-note", name: "a window" }));
-		navigate({ label: "Memo", access: Access.public }, { history: HISTORY.replace });
+		navigate({ label: "Memo", access: Access.unrestricted }, { history: HISTORY.replace });
 		const el = document.body.appendChild(make());
 		const names = () => (el as unknown as { results: Array<{ name: string }> }).results.map(({ name }) => name);
 		const states = (subject: string, accessLevel: AccessLevel, name: string) =>
@@ -332,21 +332,21 @@ describe("shu-graph-query → viewQuery", () => {
 			await el.loadMetadata();
 			await el.executeQuery();
 			expect(names()).toEqual(["a door", "a window"]);
-			states("open-note", Access.public, "a wide window");
-			states("kept-note", Access.private, "a record it doesn't show");
+			states("open-note", Access.unrestricted, "a wide window");
+			states("kept-note", Access.confidential, "a record it doesn't show");
 			await time.idle();
 			expect(names(), "a record at the query's level changes in place").toEqual(["a door", "a wide window"]);
 			expect(read, "a record at another level that it doesn't show leaves its rows as they are").toHaveBeenCalledTimes(1);
 			const again = Promise.withResolvers<TGraphQueryResult>();
 			read.mockReturnValueOnce(again.promise);
-			states("door-note", Access.private, "a private word");
+			states("door-note", Access.confidential, "a confidential word");
 			await vi.waitFor(async () => {
 				await time.idle();
 				expect(read).toHaveBeenCalledTimes(2);
 			});
 			expect(names(), "while the rows are read again").toEqual(["a door", "a wide window"]);
-			expect(JSON.stringify(el.summarizeForContext()), "what a model is told of the view").not.toContain("a private word");
-			expect(el.summaryLevel).toBe(Access.public);
+			expect(JSON.stringify(el.summarizeForContext()), "what a model is told of the view").not.toContain("a confidential word");
+			expect(el.summaryLevel).toBe(Access.unrestricted);
 			again.resolve(page({ id: "open-note", name: "a wide window" }));
 			await vi.waitFor(() => expect(names()).toEqual(["a wide window"]));
 		} finally {
@@ -412,8 +412,8 @@ describe("shu-graph-query → viewQuery", () => {
 					return { values: { folder: ["INBOX", "Sent"].map((folder) => ({ value: folder, label: folder })) } };
 				},
 			});
-			// A card page holds one private email, and a table page is empty, so a table doesn't render a row after the page's teardown.
-			const card = { "@type": "Email", id: "m1", generatedAtTime: "2026-12-01T10:00:00.000Z", accessLevel: Access.private, [CARD_KEY]: { refs: {} } };
+			// A card page holds one confidential email, and a table page is empty, so a table doesn't render a row after the page's teardown.
+			const card = { "@type": "Email", id: "m1", generatedAtTime: "2026-12-01T10:00:00.000Z", accessLevel: Access.confidential, [CARD_KEY]: { refs: {} } };
 			serveThePage();
 			vi.spyOn(QueryController.prototype, "run").mockImplementation(
 				async (payload) => (payload.present === undefined ? { vertices: [], total: 0, saturated: false } : { vertices: [card], total: 1, saturated: false }) as TGraphQueryResult,
@@ -481,7 +481,7 @@ describe("shu-graph-query → viewQuery", () => {
 				await el.updateComplete;
 				expect([viewQuery().layout, viewQuery().order]).toEqual(["cards", "asc"]);
 				expect(summary(el), "the order holds across a layout").toContain(`generatedAtTime ${ORDER_DIRECTION.asc}`);
-				expect(summary(el), "the records' one level, stated once").toContain(Access.private);
+				expect(summary(el), "the records' one level, stated once").toContain(Access.confidential);
 			} finally {
 				await done();
 			}
@@ -549,7 +549,7 @@ describe("shu-graph-query → viewQuery", () => {
 			try {
 				const before = valueReads;
 				services.eventStream.emit(
-					quadObservation("q-email", 1000, [{ accessLevel: Access.private, subject: "m2", predicate: "folder", object: "Archive", namedGraph: "Email", timestamp: 1000 }]),
+					quadObservation("q-email", 1000, [{ accessLevel: Access.confidential, subject: "m2", predicate: "folder", object: "Archive", namedGraph: "Email", timestamp: 1000 }]),
 				);
 				await vi.waitFor(() => expect(valueReads).toBe(before + 1));
 			} finally {

@@ -31,7 +31,7 @@ const typeOf = (persistedAs: string, complete: boolean) =>
 			persistedAs,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			...(complete ? { complete } : {}),
 			properties: { id: LinkRelations.IDENTIFIER.rel, outcome: LinkRelations.OUTCOME.rel, content: LinkRelations.CONTENT.rel },
 			edges: { about: { rel: LinkRelations.PART_OF.rel, range: STEP } },
@@ -64,16 +64,16 @@ const WITHOUT_ANY_OUTCOME = `{ <${stepClass}> <${COMPLETE_GRAPH}> ?g . ?g <${LOG
 /** The time each record the store holds was generated. */
 const WRITTEN = "2026-07-01T00:00:00.000Z";
 /** The facts the store holds, each at its level: a step with an outcome, a step without one, a step whose outcome only a
- *  private reader reads, and a note about the second step. */
+ *  confidential reader reads, and a note about the second step. */
 const FACTS: [string, string, string, string, AccessLevel][] = [
-	["s1", "id", "s1", STEP, Access.private],
-	["s1", "outcome", "passed", STEP, Access.private],
-	["s2", "id", "s2", STEP, Access.private],
-	["s3", "id", "s3", STEP, Access.public],
-	["s3", "outcome", "passed", STEP, Access.private],
-	["n1", "id", "n1", NOTE, Access.private],
-	["n1", "content", "checked", NOTE, Access.private],
-	["n1", "about", "s2", NOTE, Access.private],
+	["s1", "id", "s1", STEP, Access.confidential],
+	["s1", "outcome", "passed", STEP, Access.confidential],
+	["s2", "id", "s2", STEP, Access.confidential],
+	["s3", "id", "s3", STEP, Access.unrestricted],
+	["s3", "outcome", "passed", STEP, Access.confidential],
+	["n1", "id", "n1", NOTE, Access.confidential],
+	["n1", "content", "checked", NOTE, Access.confidential],
+	["n1", "about", "s2", NOTE, Access.confidential],
 ];
 
 async function storeWith(): Promise<IQuadStore> {
@@ -105,8 +105,11 @@ describe("reason", () => {
 					closedOver: [STEP],
 				}),
 			);
-		expect(valuesOf(await closed(Access.private))).toEqual([missingOf("s2", "outcome")]);
-		expect(await closed(Access.public), "s3's outcome is private, so a public reader reads the graph as open and the rules don't derive a missing outcome").toEqual([]);
+		expect(valuesOf(await closed(Access.confidential))).toEqual([missingOf("s2", "outcome")]);
+		expect(
+			await closed(Access.unrestricted),
+			"s3's outcome is confidential, so an unrestricted reader reads the graph as open and the rules don't derive a missing outcome",
+		).toEqual([]);
 	});
 
 	it.each([
@@ -114,11 +117,11 @@ describe("reason", () => {
 		["the types of a component's delegation", { reads: [NOTE] }, false],
 		["types that hold the graph's own", { reads: [STEP] }, true],
 	])(
-		"closes over a complete graph for a caller whose private reads are confined to %s only where it reads each of its records",
+		"closes over a complete graph for a caller whose confidential reads are confined to %s only where it reads each of its records",
 		{ timeout: 30_000 },
 		async (_, confined, complete) => {
 			const store = await storeWith();
-			const caller = callerAt({ held: [readAction(Access.private)], principal: undefined, ...confined });
+			const caller = callerAt({ held: [readAction(Access.confidential)], principal: undefined, ...confined });
 			const { proof, open } = await runInCall(caller, () =>
 				new Reasoning({ reasoner: reasoner(), store: store, domains, records: UNSERVED_RECORDS }).explain({
 					ruleSets: [],
@@ -130,7 +133,7 @@ describe("reason", () => {
 			expect(valuesOf(proof.gives), "s1 states an outcome, so the rules don't derive that no step does for a caller that may not read s1").toEqual(
 				complete ? [missingOf("s2", "outcome")] : [],
 			);
-			expect(open).toEqual(complete ? [] : [{ graph: STEP, accessLevel: Access.private }]);
+			expect(open).toEqual(complete ? [] : [{ graph: STEP, accessLevel: Access.confidential }]);
 		},
 	);
 
@@ -164,10 +167,10 @@ describe("reason", () => {
 
 	it("explains an unknown claim by the graph that stayed open to the reader, and its type's access level", { timeout: 30_000 }, async () => {
 		const store = await storeWith();
-		const explained = await runReadingAt(Access.public, () =>
+		const explained = await runReadingAt(Access.unrestricted, () =>
 			new Reasoning({ reasoner: reasoner(), store: store, domains, records: UNSERVED_RECORDS }).explain({ ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] }),
 		);
-		expect(explained).toEqual({ proof: { gives: [], steps: [], lists: {}, text: "" }, open: [{ graph: STEP, accessLevel: Access.private }] });
+		expect(explained).toEqual({ proof: { gives: [], steps: [], lists: {}, text: "" }, open: [{ graph: STEP, accessLevel: Access.confidential }] });
 	});
 
 	it("leaves open a complete graph whose read stopped at the ceiling, and names the ceiling", { timeout: 30_000 }, async () => {

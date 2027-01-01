@@ -12,9 +12,9 @@ import { updatedLayer } from "./updated-layer.js";
 
 export const opensFile =
 	(path: string): TOpensForUpdate =>
-	async (definitions, context) => {
+	async (definitions, context, stated = definitions) => {
 		const domains = mapDefinitionsToDomains(definitions, resolveOrigin);
-		const declared = Object.values(domains);
+		const declared = Object.values(mapDefinitionsToDomains(stated, resolveOrigin));
 		const opts = { path, wal: true, disposable: false, bound: 100_000, shapes: storedShapes(declared) };
 		const layer = await updatedLayer(SqliteQuadLayer.forUpdate(opts), domains, { ...context, definitions: declared });
 		return { store: new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(domains), undefined, layer), close: () => Promise.resolve(layer.close()) };

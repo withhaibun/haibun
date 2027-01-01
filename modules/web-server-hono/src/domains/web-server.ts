@@ -139,7 +139,7 @@ export function misdirected(origins: readonly string[], host: string | undefined
 
 /** Whose reads a route's handler makes: every reader's, or those of the reader who sent the request, as the request's proof states them, which
  *  are every reader's where it has none. */
-export const ROUTE_READS = { public: Access.public, proved: "proved" } as const;
+export const ROUTE_READS = { public: Access.unrestricted, proved: "proved" } as const;
 export type TRouteReads = (typeof ROUTE_READS)[keyof typeof ROUTE_READS];
 
 /** The record a mounted route is persisted as, so an observed HTTP request can edge to the endpoint it reached.
@@ -240,7 +240,7 @@ export const endpointDomainDefinition: TDomainDefinition = declareDomain({
 	topology: {
 		persistedAs: ENDPOINT_LABEL,
 		identity: namedByItself("url"),
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		type: AS_SERVICE,
 		instrumentation: true,
 		// Serving and observing requests register routes while any step is in progress, so an endpoint's fields aren't

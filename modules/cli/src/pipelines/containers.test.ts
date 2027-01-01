@@ -92,7 +92,7 @@ describe("a container a feature starts", () => {
 		expect(calls.map(([call]) => call)).toEqual(["start"]);
 	});
 
-	it("is refused in a model's turn that reads above public, as is a command in it, before the engine or its address is asked", async () => {
+	it("is refused in a model's turn that reads above unrestricted, as is a command in it, before the engine or its address is asked", async () => {
 		const { ports, calls, logged } = recorded(0);
 		const feature = new FeatureContainers(ports);
 		const sendsAbove = { refused: { cause: REFUSAL_CAUSE.sendsAbove } };

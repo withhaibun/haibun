@@ -18,7 +18,7 @@ const MessageSchema = z.object({ messageId: z.string(), subject: z.string(), fol
 const topology: THypermediaTopology = {
 	persistedAs: "Message",
 	identity: MADE_HERE,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	id: "messageId",
 	properties: {
 		messageId: LinkRelations.IDENTIFIER.rel,

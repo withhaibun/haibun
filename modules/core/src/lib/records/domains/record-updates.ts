@@ -46,13 +46,39 @@ export type TRecordUpdate = {
 	readonly named?: (record: TNode, owner: TRecordName | undefined) => string;
 };
 
+/** What the record of a rename lists for the instance's operator: the records whose field of the relation `rel` holds one of `values` once the rename ends, and what `said` states of them. */
+export type TRenameListing = { readonly rel: string; readonly values: readonly string[]; readonly said: string };
+
+/** A rename of values that the fields of any type's records hold, such as the access levels. `earlier` states the name each value had, by the name it has now. A store finds the fields by the types'
+ *  schemas: each field whose schema lists renamed values alone. Every shape that an update leads from states the present names, so a rename precedes each update of a type's shape. */
+export type TValueRename = { readonly outcome: string; readonly earlier: Readonly<Record<string, string>>; readonly lists: readonly TRenameListing[] };
+
+/** An update that a module states: of the shape of one type's records, or of the names of values that the records of any type hold. */
+export type TStatedUpdate = TRecordUpdate | TValueRename;
+export const isValueRename = (update: TStatedUpdate): update is TValueRename => "earlier" in update;
+
+/** The rename of values in the records of one type: the path of each field that holds one, the present name of each value by its earlier one, and the fields that each listing reads. */
+export type TRenamedFields = {
+	readonly paths: readonly (readonly string[])[];
+	readonly names: Readonly<Record<string, string>>;
+	readonly lists: readonly { readonly field: string; readonly values: readonly string[]; readonly said: string }[];
+};
+/** What a store renamed: the count of the records of the type, and the ids of the records that each listing of the rename finds. */
+export type TRenamed = { readonly renamed: number; readonly listed: readonly (readonly string[])[] };
+
 /** A record that a store held as a part of several others, by its typed CURIE, with those that owned it. */
 const SharedPartSchema = z.strictObject({ part: z.string(), owners: z.array(z.string()).readonly() }).readonly();
 export type TSharedPart = z.infer<typeof SharedPartSchema>;
 
+/** What a listing found in the records of a type: how many records, and the ids of the first of them. */
+const ListedSchema = z.strictObject({ said: z.string(), count: z.number().int(), ids: z.array(z.string()).readonly() }).readonly();
+export type TListed = z.infer<typeof ListedSchema>;
+/** The most ids that the record of an update names of each listing. */
+export const LISTED_IDS = 20;
+
 /** The update of one type's records that a store has begun and not ended: the shapes it leads from and to, the record of its activity as it started, the
  *  count of the records it updated, the records that it left to none of their owners, the place in the store's order of the last record it reached, or null before the first, the files to remove once it reached
- *  every record, and whether it did. */
+ *  every record, what it lists for the operator, and whether it reached every record. */
 export const UpdateRunSchema = z
 	.strictObject({
 		label: z.string(),
@@ -63,6 +89,7 @@ export const UpdateRunSchema = z
 		shared: z.array(SharedPartSchema).readonly(),
 		after: z.string().nullable(),
 		moved: z.array(z.string()).readonly(),
+		listed: z.array(ListedSchema).readonly(),
 		ended: z.boolean(),
 	})
 	.readonly();
@@ -71,6 +98,19 @@ export type TUpdateRun = z.infer<typeof UpdateRunSchema>;
 /** What a store holds of a type: the digest of its records' shape, or undefined where the store states none, whether it holds a record of the type, and the
  *  update of the type that hasn't ended. */
 export type THeldShape = { readonly label: string; readonly digest: string | undefined; readonly holds: boolean; readonly run: TUpdateRun | undefined };
+
+/** An update as it starts, with the rename that the store makes of the type's records in the transaction that first holds the update, so each record is renamed once. */
+export type TStartingUpdate = { readonly run: TUpdateRun; readonly renames: TRenamedFields | undefined };
+
+/** Returns the update `run` as the rename it starts with leaves it. An update that only renames ends with the rename, which reached every record. */
+export const afterRename = (run: TUpdateRun, { lists }: TRenamedFields, { renamed, listed }: TRenamed): TUpdateRun => ({
+	...run,
+	updated: run.ended ? renamed : run.updated,
+	listed: lists.flatMap(({ said }, at) => {
+		const ids = listed[at] ?? [];
+		return ids.length === 0 ? [] : [{ said, count: ids.length, ids: ids.slice(0, LISTED_IDS) }];
+	}),
+});
 
 /** The most records a page of an update reads, whose transaction holds each of them until it ends. */
 export const UPDATE_PAGE = 100;

@@ -22,9 +22,9 @@ import { runRegistry } from "./step-registry.js";
 /** The refusal of a component's delegation that reads a type no persisted domain declares, naming the stepper that declares it. */
 export const undeclaredReadsRefusal = (stepper: string, component: string, reads: string): string =>
 	`${stepper} declares that ${component} reads ${reads}, which isn't a persisted type. Name the declared type whose records ${component} reads`;
-/** The refusal of a component's delegation that reads the records of `reads` and not those of `names`, a type kept at private whose records the field `field` of each names. */
+/** The refusal of a component's delegation that reads the records of `reads` and not those of `names`, a type kept at confidential whose records the field `field` of each names. */
 export const unreadReferencesRefusal = (stepper: string, component: string, reads: string, field: string, names: string): string =>
-	`${stepper} declares that ${component} reads ${reads}, whose required field ${field} names a ${names}, and ${component} doesn't read ${names}, so a typed read of a ${reads} is refused where that ${names} is private. Name ${names} among the types ${component} reads`;
+	`${stepper} declares that ${component} reads ${reads}, whose required field ${field} names a ${names}, and ${component} doesn't read ${names}, so a typed read of a ${reads} is refused where that ${names} is confidential. Name ${names} among the types ${component} reads`;
 
 // C-DECISION: a component's calls are a class of their own beside `StepCalls`, since they act under the delegation a component holds, and `StepCalls` acts as its caller.
 /** The delegations and the calls of a world's components. */
@@ -56,7 +56,7 @@ export class ComponentCalls {
 	}
 
 	/** Runs `within` as `component`, under the delegation the instance recorded to it, holding the actions its declaration states and reading
-	 *  the private records of the types it names alone. A route that serves public records calls it for the private reads it computes from. */
+	 *  the confidential records of the types it names alone. A route that serves unrestricted records calls it for the confidential reads it computes from. */
 	run<T>(component: string, within: () => Promise<T>): Promise<T> {
 		return runInCall(heldAuthority(this.world.runtime, `a call of ${component}`).componentCall(component, undefined), within);
 	}
@@ -64,7 +64,7 @@ export class ComponentCalls {
 	/**
 	 * Calls a step by name from a component, under the delegation the instance recorded to it, acting as `principal`, the party for which
 	 * the component acts once its protocol proved that party, such as an activity's signer, or as an unnamed principal where its protocol
-	 * doesn't prove one. The call holds the actions of that step alone and reads the private records of the component's types alone, within its delegation, and the authority refuses a call
+	 * doesn't prove one. The call holds the actions of that step alone and reads the confidential records of the component's types alone, within its delegation, and the authority refuses a call
 	 * of a component that doesn't hold its delegation or doesn't declare the step. The step's gate, record and proof are a call's, so what
 	 * the component did reads as that step, and why it holds reads as the delegation.
 	 */
@@ -83,14 +83,14 @@ export class ComponentCalls {
 		return [...actionsRequired(descriptor), ...actionsToReadAndWrite(readsRecordsAt, writeLevels(stepDef, this.world.domains))];
 	}
 
-	/** Throws where a component reads a type whose schema requires the ids of records it may not read: records of a type that is kept at private and that `reads` doesn't name. */
+	/** Throws where a component reads a type whose schema requires the ids of records it may not read: records of a type that is kept at confidential and that `reads` doesn't name. */
 	private assertReadsReferences(stepper: string, component: string, reads: readonly string[]): void {
 		const declarations = readDeclarationsOf(this.world.domains);
 		for (const read of reads) {
 			const declaration = partDeclarationIn(declarations, read);
 			for (const field of requiredReferencesOf(declaration)) {
 				const unread = typesNamedBy(declaration, field).find(
-					(type) => !reads.includes(type) && declaredLevels(persistedDomainOf(this.world.domains, type))?.levels.includes(Access.private),
+					(type) => !reads.includes(type) && declaredLevels(persistedDomainOf(this.world.domains, type))?.levels.includes(Access.confidential),
 				);
 				if (unread !== undefined) throw new Error(unreadReferencesRefusal(stepper, component, read, field, unread));
 			}

@@ -34,24 +34,24 @@ describe("the page's query", () => {
 describe("the access level of the page's reads", () => {
 	it("is the level the address states, in either form of its hash, and every level where it states none", () => {
 		expect(appAccessLevel()).toBe(AccessQuery.all);
-		for (const hash of ["#?access=public", "#access=opened"]) {
+		for (const hash of ["#?access=unrestricted", "#access=disclosed"]) {
 			arriveAt(hash);
 			expect(appAccessLevel()).toBe(hash.split("=")[1]);
 		}
 	});
 
 	it("stays the page's level at an address that states one the schema doesn't name, which the page refuses", () => {
-		arriveAt("#?access=public");
-		arriveAt("#?access=Private");
-		expect(appAccessLevel()).toBe(Access.public);
+		arriveAt("#?access=unrestricted");
+		arriveAt("#?access=Confidential");
+		expect(appAccessLevel()).toBe(Access.unrestricted);
 		expect(addressRefusal().get()?.error).toBe(malformedCause(["access"]));
 	});
 
 	it("is what a reader chooses, reading the query from its first page and keeping its search", () => {
 		navigate({ q: "widgets", offset: 40 }, { history: HISTORY.replace });
 		const opened = window.history.length;
-		selectAccessLevel(Access.private);
-		expect(viewQuery()).toEqual({ ...DEFAULTS, q: "widgets", access: Access.private });
+		selectAccessLevel(Access.confidential);
+		expect(viewQuery()).toEqual({ ...DEFAULTS, q: "widgets", access: Access.confidential });
 		expect(window.history.length, "a choice adds an entry, so Back returns to the level before it").toBe(opened + 1);
 		selectAccessLevel(AccessQuery.all);
 		expect(appAccessLevel()).toBe(AccessQuery.all);

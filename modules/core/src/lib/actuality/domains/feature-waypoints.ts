@@ -12,7 +12,7 @@ import { declareDomain } from "../../domains/declared-at.js";
 
 export const FEATURE_WAYPOINTS_LABEL = "FeatureWaypoints";
 /** The one level the record of a feature's waypoints is written at. */
-export const FEATURE_WAYPOINTS_LEVEL = Access.public;
+export const FEATURE_WAYPOINTS_LEVEL = Access.unrestricted;
 export const FEATURE_WAYPOINTS_DOMAIN = "feature-waypoints";
 
 export const FeatureWaypointsSchema = PersistedVertexSchema.extend({
@@ -31,7 +31,7 @@ export const FeatureWaypointsSchema = PersistedVertexSchema.extend({
 });
 export type TFeatureWaypointsRecord = z.infer<typeof FeatureWaypointsSchema>;
 
-// X-DECISION: a feature's relations to its waypoints are public, as the lines and the outcomes they name are, so a reader at each level
+// X-DECISION: a feature's relations to its waypoints are unrestricted, as the lines and the outcomes they name are, so a reader at each level
 // reads the same Unification view.
 export const featureWaypointsDomainDefinition: TDomainDefinition = declareDomain({
 	noun: { singular: "waypoint list", plural: "waypoint lists" },

@@ -65,7 +65,7 @@ describe("spanZ: a sqrt scale over raw values (the non-time z bases, e.g. node d
 
 describe("subject valid times: an object places by when it happened, not when it was indexed", () => {
 	const quad = (subject: string, namedGraph: string, predicate: string, object: string): TQuad => ({
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		subject,
 		namedGraph,
 		predicate,

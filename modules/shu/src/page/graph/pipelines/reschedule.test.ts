@@ -11,7 +11,7 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 const readWith = (links: Record<string, TCallLink>): TCallOutcome<TIndividualWithEdges> => ({
 	ok: true,
 	value: {
-		vertex: { _links: links, accessLevel: Access.private },
+		vertex: { _links: links, accessLevel: Access.confidential },
 		edges: [],
 		incomingCount: { total: 0, saturated: false },
 		stale: { invalidation: null },
@@ -40,7 +40,7 @@ describe("writeReschedule", () => {
 	it("writes the fields through the call the record states under edit, keeping the call's own params", async () => {
 		const { scope, followed } = scopeOf(readWith({ [RECORD_REL.edit]: EDIT }));
 		await writeReschedule(scope, [{ label: "Task", id: "t1", data: SHIFTED }]);
-		expect(followed).toEqual([{ ...EDIT, params: { label: "Task", id: "t1", data: { ...SHIFTED, accessLevel: Access.private } } }]);
+		expect(followed).toEqual([{ ...EDIT, params: { label: "Task", id: "t1", data: { ...SHIFTED, accessLevel: Access.confidential } } }]);
 	});
 
 	it("refuses a record that doesn't state an edit call, naming it, and doesn't call a step", async () => {

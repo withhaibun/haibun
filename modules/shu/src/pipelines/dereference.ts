@@ -75,7 +75,7 @@ function statedByLink({ id: idField, identity }: Pick<THypermediaTopology, "id" 
  *  states the record as unheld, with each record that names it through a declared edge. The remedy is the call that creates the record, with what the link
  *  states of it, where a record the reader reads names it and the reader may create it, and otherwise the collection of its type. */
 // C-DECISION: a record that a document declares isn't offered for creation, since a read of the document writes it, and would replace what a person stated.
-// C-DECISION: a record that nothing the reader reads names isn't offered either, so a private record reads as an absent one, whose id no link states.
+// C-DECISION: a record that nothing the reader reads names isn't offered either, so a confidential record reads as an absent one, whose id no link states.
 async function unread(ports: TTaskStatesPorts, { label, id }: TRecordName, create: TRecordCalls["create"]): Promise<TCausedRefusal> {
 	const named = recordOfIri(id);
 	if (named !== undefined && recordIri(label, named.id) === id) return fieldRefusal("id", fullIdIssue(id, named.id));

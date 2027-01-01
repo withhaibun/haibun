@@ -40,7 +40,7 @@ const note = (id: string, under: string[], card: Partial<TCardProjection> = {}) 
 	id,
 	author: "https://site.test/actors/me",
 	generatedAtTime: `2026-11-28T10:0${id.length}:00.000Z`,
-	accessLevel: Access.public,
+	accessLevel: Access.unrestricted,
 	[CARD_KEY]: {
 		refs: {},
 		body: { text: `the text of ${id}`, mediaType: "text/markdown", truncated: false, totalChars: 12 },
@@ -180,13 +180,13 @@ describe("the records of the index as cards and threads", () => {
 	it("selects the card of a record another view activates, where the record is of its type", async () => {
 		currentSubjectState.set(INITIAL_SUBJECT);
 		const stream = await mount("thread", [note("a", []), note("bb", ["a"])]);
-		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([anIndividual(NOTE_LABEL, "bb")], Access.private) });
+		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([anIndividual(NOTE_LABEL, "bb")], Access.confidential) });
 		await settle(stream);
 		expect(cardsOf(stream).map((card) => [card.model?.address.id, card.selected])).toEqual([
 			["a", false],
 			["bb", true],
 		]);
-		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([anIndividual("Email", "a")], Access.private) });
+		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([anIndividual("Email", "a")], Access.confidential) });
 		await settle(stream);
 		expect(cardsOf(stream).find((card) => card.selected)?.model?.address.id, "a record of another type leaves the selection").toBe("bb");
 		currentSubjectState.set(INITIAL_SUBJECT);
@@ -194,7 +194,7 @@ describe("the records of the index as cards and threads", () => {
 
 	it("selects the card of a record that was active before the stream was given its type, as at a reload with the record's column open", async () => {
 		currentSubjectState.set(INITIAL_SUBJECT);
-		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([anIndividual(NOTE_LABEL, "bb")], Access.private) });
+		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([anIndividual(NOTE_LABEL, "bb")], Access.confidential) });
 		const stream = document.body.appendChild(document.createElement(SHU_TAG.RECORD_STREAM) as ShuRecordStream);
 		stream.layout = "thread";
 		await stream.updateComplete;

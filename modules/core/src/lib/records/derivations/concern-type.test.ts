@@ -34,7 +34,7 @@ const typed = (label: string, { properties = {}, edges = {}, ...rest }: Partial<
 		topology: {
 			persistedAs: label,
 			identity: namedByItself("key"),
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			id: "key",
 			properties: { key: LinkRelations.IDENTIFIER.rel, ...properties },
 			edges,

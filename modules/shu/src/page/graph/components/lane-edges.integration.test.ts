@@ -13,7 +13,7 @@ const [BREAD, MILL, DOUGH] = ["bread", "mill", "dough"];
 
 /** A task's quads: its name, its times, and where it has one, the task it is part of. */
 const taskQuads = (id: string, start: string, end: string, partOf?: string): (TQuadFed & { objectType?: string })[] => {
-	const quad = (predicate: string, object: string) => ({ subject: id, namedGraph: TASK, predicate, object, timestamp: 0, accessLevel: Access.private });
+	const quad = (predicate: string, object: string) => ({ subject: id, namedGraph: TASK, predicate, object, timestamp: 0, accessLevel: Access.confidential });
 	const times = [quad("name", id), quad(LinkRelations.STARTED_AT_TIME.rel, `2026-12-07T${start}:00.000Z`), quad(LinkRelations.ENDED_AT_TIME.rel, `2026-12-07T${end}:00.000Z`)];
 	return partOf === undefined ? times : [...times, { ...quad(LinkRelations.PART_OF.rel, partOf), objectType: TASK }];
 };

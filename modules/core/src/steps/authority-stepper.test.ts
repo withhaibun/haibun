@@ -24,7 +24,7 @@ import { readAction } from "../lib/domains/actions.js";
 import { Access } from "../lib/domains/resources.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 
-const READS_PUBLIC = readAction(Access.public);
+const READS_PUBLIC = readAction(Access.unrestricted);
 
 class PingStepper extends AStepper {
 	description = "Provides the steps that these tests run.";
@@ -33,8 +33,8 @@ class PingStepper extends AStepper {
 		otherPing: { description: TEST_STEP, exact: "other ping", capability: "Ping:other", action: () => Promise.resolve(OK) },
 		readsPublicOnly: {
 			description: TEST_STEP,
-			exact: "reads public only",
-			action: () => Promise.resolve(readingAt() === Access.public ? OK : actionNotOK(`reads at ${readingAt() ?? "every level"}`)),
+			exact: "reads unrestricted only",
+			action: () => Promise.resolve(readingAt() === Access.unrestricted ? OK : actionNotOK(`reads at ${readingAt() ?? "every level"}`)),
 		},
 		repeats: { description: TEST_STEP, gwta: `repeats {said: ${DOMAIN_TEXT}}`, action: ({ said }) => Promise.resolve(said === KEPT ? OK : actionNotOK(`was given ${said}`)) },
 		holdsACall: {
@@ -80,7 +80,7 @@ describe("holding only", () => {
 	it("never widens: a statement inside a narrower one holds only what both list", async () => {
 		expect(
 			await holds(
-				`given refused as unknown whether holding only "Ping:other,${readAction(Access.public)}", holding only "Ping:protected", protected ping\nvariable refused.action is "Ping:protected"`,
+				`given refused as unknown whether holding only "Ping:other,${readAction(Access.unrestricted)}", holding only "Ping:protected", protected ping\nvariable refused.action is "Ping:protected"`,
 			),
 		).toBe(true);
 	});
@@ -116,32 +116,32 @@ describe("confirming", () => {
 
 describe("holding only a read", () => {
 	it("bounds what the statement reads to the level listed", async () => {
-		expect(await holds(`holding only "PingStepper:readsPublicOnly,Read:${Access.public}", reads public only`)).toBe(true);
-		expect(await holds(`reads public only`), "actuality outside a narrowed statement reads at every level").toBe(false);
+		expect(await holds(`holding only "PingStepper:readsPublicOnly,Read:${Access.unrestricted}", reads unrestricted only`)).toBe(true);
+		expect(await holds(`reads unrestricted only`), "actuality outside a narrowed statement reads at every level").toBe(false);
 	});
 });
 
 describe("reading at", () => {
 	it("bounds each read of its statement to the level stated, and keeps the other actions its caller holds", async () => {
-		expect(await holds(`reading at ${Access.public}, reads public only`)).toBe(true);
-		expect(await holds(`reading at ${Access.public}, protected ping`), "the statement holds the caller's other actions").toBe(true);
-		expect(await holds(`reading at ${Access.private}, reads public only`), "the statement reads at the level stated").toBe(false);
-		expect(await holds(`reading at ${Access.opened}, reads public only`), "opened is a level of a stored record, and no reader reads at it").toBe(false);
+		expect(await holds(`reading at ${Access.unrestricted}, reads unrestricted only`)).toBe(true);
+		expect(await holds(`reading at ${Access.unrestricted}, protected ping`), "the statement holds the caller's other actions").toBe(true);
+		expect(await holds(`reading at ${Access.confidential}, reads unrestricted only`), "the statement reads at the level stated").toBe(false);
+		expect(await holds(`reading at ${Access.disclosed}, reads unrestricted only`), "opened is a level of a stored record, and no reader reads at it").toBe(false);
 	});
 
 	it("refuses a level its caller doesn't hold, with the action the caller lacks", async () => {
-		const narrowed = `holding only "PingStepper:readsPublicOnly,${READS_PUBLIC}", reading at ${Access.private}, reads public only`;
-		expect(await holds(`given refused as unknown whether ${narrowed}\nvariable refused.action is "${readAction(Access.private)}"`)).toBe(true);
+		const narrowed = `holding only "PingStepper:readsPublicOnly,${READS_PUBLIC}", reading at ${Access.confidential}, reads unrestricted only`;
+		expect(await holds(`given refused as unknown whether ${narrowed}\nvariable refused.action is "${readAction(Access.confidential)}"`)).toBe(true);
 		expect(await holds(narrowed), "the refusal fails the statement").toBe(false);
 	});
 
 	it("reads at the narrowest level of nested statements", async () => {
-		expect(await holds(`reading at ${Access.public}, reading at ${Access.private}, reads public only`)).toBe(true);
-		expect(await holds(`reading at ${Access.private}, reading at ${Access.public}, reads public only`)).toBe(true);
+		expect(await holds(`reading at ${Access.unrestricted}, reading at ${Access.confidential}, reads unrestricted only`)).toBe(true);
+		expect(await holds(`reading at ${Access.confidential}, reading at ${Access.unrestricted}, reads unrestricted only`)).toBe(true);
 	});
 
 	it.each(["all", "secret"])("refuses the level %s, which isn't a level a record is held at", async (level) => {
-		expect(await holds(`reading at ${level}, reads public only`)).toBe(false);
+		expect(await holds(`reading at ${level}, reads unrestricted only`)).toBe(false);
 	});
 });
 
@@ -152,9 +152,11 @@ describe("what a narrowed statement reads", () => {
 	});
 
 	it("resolves the arguments of a statement that reads at a stated level in its author's scope, at each depth, and its step reads at the level", async () => {
-		expect(await holds(`given ${KEPT_NAME} as "${KEPT}"\nreading at public, repeats ${KEPT_NAME}`)).toBe(true);
-		expect(await holds(`given ${KEPT_NAME} as "${KEPT}"\nreading at public, not that not that repeats ${KEPT_NAME}`), "a statement nested in the qualified one").toBe(true);
-		expect(await holds(`given ${KEPT_NAME} as "${KEPT}"\nreading at public, reads kept`), "the step's own read is at public, and doesn't return the variable").toBe(true);
+		expect(await holds(`given ${KEPT_NAME} as "${KEPT}"\nreading at unrestricted, repeats ${KEPT_NAME}`)).toBe(true);
+		expect(await holds(`given ${KEPT_NAME} as "${KEPT}"\nreading at unrestricted, not that not that repeats ${KEPT_NAME}`), "a statement nested in the qualified one").toBe(true);
+		expect(await holds(`given ${KEPT_NAME} as "${KEPT}"\nreading at unrestricted, reads kept`), "the step's own read is at unrestricted, and doesn't return the variable").toBe(
+			true,
+		);
 	});
 });
 
@@ -167,7 +169,7 @@ describe("the calls held open", () => {
 
 describe("delegations to the caller", () => {
 	const delegation = { id: "urn:uuid:pool", controller: "did:key:zSwimmer", allowedAction: ["Pool:enter"] };
-	const records = { [delegation.id]: { persistedAs: "Capability", accessLevel: Access.private } };
+	const records = { [delegation.id]: { persistedAs: "Capability", accessLevel: Access.confidential } };
 	const verifier = stubVerifier({
 		verify: () => Promise.resolve({ ok: false as const, error: "the stub verifier refuses every proof" }),
 		delegationsTo: (controller) => Promise.resolve({ delegations: controller === delegation.controller ? [delegation] : [], records }),
@@ -197,7 +199,7 @@ describe("delegations to the caller", () => {
 		const declared = new AuthorityStepper().cycles.getConcerns?.().domains?.find(({ selectors }) => selectors.includes("delegations"))?.list;
 		if (declared === undefined) throw new Error("the delegations domain doesn't declare its list");
 		const other = { id: "urn:uuid:gym", controller: delegation.controller, allowedAction: ["Gym:enter"] };
-		const both = { ...records, [other.id]: { persistedAs: "Capability", accessLevel: Access.private } };
+		const both = { ...records, [other.id]: { persistedAs: "Capability", accessLevel: Access.confidential } };
 		const listed = listedProducts({ delegations: [delegation, other], records: both, ...counted(2) }, declared, [{ listing: matchingItems("Pool") }], false);
 		expect(listed).toEqual({ products: { delegations: [delegation], records, ...counted(1) } });
 	});

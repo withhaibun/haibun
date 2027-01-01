@@ -40,7 +40,7 @@ import { curieOf, NODE_KEY, referenceTo, type TUnitWrite, type TUnitWritten } fr
 
 const REPORT = "FieldReport";
 const TASK = "Task";
-/** A type whose records are private alone. */
+/** A type whose records are confidential alone. */
 const SECRET = "Secret";
 const READ_AT = "2026-07-01T00:00:00.000Z";
 const REPORT_TEXT = { field: "text", mediaType: MEDIA_TYPE.markdown };
@@ -101,9 +101,9 @@ const DECLARED: Record<string, TDeclaredType> = Object.fromEntries([
 	],
 	[SECRET, {}],
 ]);
-const LEVELS: Record<string, readonly AccessLevel[]> = { [SECRET]: [Access.private] };
+const LEVELS: Record<string, readonly AccessLevel[]> = { [SECRET]: [Access.confidential] };
 const levelsOf = (type: string): readonly AccessLevel[] => LEVELS[type] ?? ACCESS_BROADEST_FIRST;
-/** The store's levels: every type at every level, but a Secret at private alone. */
+/** The store's levels: every type at every level, but a Secret at confidential alone. */
 const STORE_LEVELS = { ...TEST_LEVELS, declared: (type: string) => ({ type, levels: levelsOf(type) }) };
 const TYPES = new Set(Object.keys(DECLARED));
 const typed = (name: string) => ({
@@ -123,8 +123,8 @@ const vocab: TLinkVocabulary = {
 
 /** Runs `within` as a caller that holds `held`, reading at the broadest level it holds. */
 const as = <T>(held: string[], within: () => Promise<T>): Promise<T> => runAuthorizedWith(held, () => runReadingAt(readCeilingOf(held), within));
-const PRIVATE_READER = [readAction(Access.private)];
-const PUBLIC_READER = [readAction(Access.public)];
+const PRIVATE_READER = [readAction(Access.confidential)];
+const PUBLIC_READER = [readAction(Access.unrestricted)];
 
 const edgesOf = async (store: QuadStore, label: string, subject: string, rel: string) =>
 	(await store.query({ subject, predicate: rel, namedGraph: label })).map((q) => String(q.object));
@@ -155,10 +155,10 @@ const statedOf = async (store: QuadStore, label: string, id: string) =>
 
 describe("levelWithin", () => {
 	it("returns the text's level where the type declares it, else the type's level nearest to it that isn't read more widely", () => {
-		expect(levelWithin(Access.public, ACCESS_BROADEST_FIRST)).toBe(Access.public);
-		expect(levelWithin(Access.private, ACCESS_BROADEST_FIRST)).toBe(Access.private);
-		expect(levelWithin(Access.public, [Access.opened, Access.private])).toBe(Access.opened);
-		expect(levelWithin(Access.private, [Access.public]), "a type whose every level is read more widely than the text").toBe(Access.public);
+		expect(levelWithin(Access.unrestricted, ACCESS_BROADEST_FIRST)).toBe(Access.unrestricted);
+		expect(levelWithin(Access.confidential, ACCESS_BROADEST_FIRST)).toBe(Access.confidential);
+		expect(levelWithin(Access.unrestricted, [Access.disclosed, Access.confidential])).toBe(Access.disclosed);
+		expect(levelWithin(Access.confidential, [Access.unrestricted]), "a type whose every level is read more widely than the text").toBe(Access.unrestricted);
 	});
 });
 
@@ -169,7 +169,7 @@ describe("a reading's forward references", () => {
 
 	beforeEach(async () => {
 		store = storeDeclaring(DECLARED, STORE_LEVELS);
-		await report(source.id, Access.public);
+		await report(source.id, Access.unrestricted);
 	});
 
 	it("writes a reference in place of an absent record a typed link names, with the edge to it, and lists both in the reading", async () => {
@@ -191,14 +191,14 @@ describe("a reading's forward references", () => {
 
 	it("lets an edge declared a reference reach a reference, and refuses one that requires a held target", async () => {
 		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
-		const task = { "@type": TASK, id: "t1", name: "A task", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.public };
+		const task = { "@type": TASK, id: "t1", name: "A task", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.unrestricted };
 		await expect(store.merge({ ...task, [CITES.rel]: referenceTo(REPORT, "absent-1") }), "a Task's cites requires a held FieldReport").rejects.toThrow("absent-1");
 		await store.merge({ ...task, [REQUIRES.rel]: referenceTo(TASK, "absent-task") });
 		expect(await edgesOf(store, TASK, "t1", REQUIRES.rel), "a Task's requires is declared a reference").toEqual(["absent-task"]);
 	});
 
 	it("keeps a reference another text's edge reaches when one text no longer states its link", async () => {
-		await report("report-2", Access.public);
+		await report("report-2", Access.unrestricted);
 		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
 		await readTypedLinks(store, vocab, { label: REPORT, id: "report-2" }, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
 		await readTypedLinks(store, vocab, source, "No link now.", READ_AT);
@@ -208,7 +208,7 @@ describe("a reading's forward references", () => {
 
 	it("promotes the reference in place when the record is written, keeping one edge and the reading's statement", async () => {
 		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
-		await report("absent-1", Access.public);
+		await report("absent-1", Access.unrestricted);
 		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
 		expect(await edgesOf(store, REPORT, source.id, CITES.rel)).toEqual(["absent-1"]);
 		expect(await recordOf(store, REPORT, "absent-1", AccessQuery.all)).toMatchObject({ generatedAtTime: READ_AT });
@@ -224,13 +224,13 @@ describe("a reading's forward references", () => {
 		expect(await unresolvedReferences(store)).toEqual([
 			{ reference: { "@id": "absent-1", "@type": REPORT }, reading: { "@id": readingIdFor(REPORT, source.id), "@type": READING_LABEL }, remedies },
 		]);
-		await report("absent-1", Access.public);
+		await report("absent-1", Access.unrestricted);
 		expect((await statementsWith(store, CITES.rel))[0]?.unresolved, "a written record resolves it").toBeUndefined();
 		expect(await unresolvedReferences(store)).toEqual([]);
 	});
 
 	it("keeps what the text still states when it is read again, and removes the one link it no longer states", async () => {
-		await report("held", Access.public);
+		await report("held", Access.unrestricted);
 		const kept = "It [quotes:cites](#FieldReport:held:~:text=A%20report) and [first:cites](#FieldReport:absent-1)";
 		await readTypedLinks(store, vocab, source, `${kept} and [second:cites](#FieldReport:absent-2).`, READ_AT);
 		const cited = await edgesOf(store, REPORT, source.id, CITES.rel);
@@ -262,7 +262,7 @@ describe("a reading's forward references", () => {
 	it("reads the records its links name in as many reads whatever number of links it holds", async () => {
 		const readsOf = async (count: number) => {
 			const ids = Array.from({ length: count }, (_, at) => `cited-${count}-${at}`);
-			for (const id of ids) await report(id, Access.public);
+			for (const id of ids) await report(id, Access.unrestricted);
 			const reads = vi.spyOn(store, "readRecords");
 			await readTypedLinks(store, vocab, source, ids.map((id) => `[it:cites](#FieldReport:${id})`).join(" "), READ_AT);
 			const made = reads.mock.calls.length;
@@ -283,14 +283,14 @@ describe("a reading's forward references", () => {
 	});
 
 	it("anchors a typed link's passage of a held record with the words its text fragment states around the quote", async () => {
-		await store.merge({ "@type": REPORT, id: "held-1", generatedAtTime: READ_AT, text: "The words before a clause and after it.", accessLevel: Access.public });
+		await store.merge({ "@type": REPORT, id: "held-1", generatedAtTime: READ_AT, text: "The words before a clause and after it.", accessLevel: Access.unrestricted });
 		await readTypedLinks(store, vocab, source, "[that clause:cites](#FieldReport:held-1:~:text=before%20-,a%20clause,-%20and)", READ_AT);
 		const selector = async (field: string) => (await store.query({ predicate: field, namedGraph: TEXT_QUOTE_SELECTOR_LABEL })).map((q) => String(q.object));
 		expect([await selector("exact"), await selector("prefix"), await selector("suffix")]).toEqual([["a clause"], ["before "], [" and"]]);
 	});
 
 	it("refuses a caller that doesn't hold the write of the reference's level, with the request of that action as its remedy", async () => {
-		const action = writeAction(Access.public);
+		const action = writeAction(Access.unrestricted);
 		await expect(as(PRIVATE_READER, () => readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT))).rejects.toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.lacksAction, action },
 			remedy: { do: "request", action },
@@ -299,19 +299,19 @@ describe("a reading's forward references", () => {
 		expect(await statedOf(store, REPORT, source.id), "and its reading states nothing").toEqual([]);
 	});
 
-	it("writes a reference at the text's level narrowed to its type's, so a public reader doesn't read a private text's reference", async () => {
-		await report("private-1", Access.private);
+	it("writes a reference at the text's level narrowed to its type's, so an unrestricted reader doesn't read a confidential text's reference", async () => {
+		await report("private-1", Access.confidential);
 		const secret = { label: REPORT, id: "private-1" };
 		await readTypedLinks(store, vocab, secret, "[the plan:cites](#FieldReport:absent-1) and [the key:cites](#Secret:s1)", READ_AT);
 		await readTypedLinks(store, vocab, source, "[the key:cites](#Secret:s2)", READ_AT);
-		expect(await as(PUBLIC_READER, () => statementsWith(store, CITES.rel)), "a public text's link to a private type's reference").toMatchObject([
+		expect(await as(PUBLIC_READER, () => statementsWith(store, CITES.rel)), "an unrestricted text's link to a confidential type's reference").toMatchObject([
 			{ subject: { "@id": source.id }, object: { "@id": "s2", "@type": SECRET } },
 		]);
-		expect(await as(PUBLIC_READER, () => edgesOf(store, REPORT, secret.id, CITES.rel)), "a private text's links").toEqual([]);
+		expect(await as(PUBLIC_READER, () => edgesOf(store, REPORT, secret.id, CITES.rel)), "a confidential text's links").toEqual([]);
 	});
 
-	it("keeps the level of a private record a public reader's text names, and states it to that reader as it states an absent one", async () => {
-		await report("private-1", Access.private);
+	it("keeps the level of a confidential record an unrestricted reader's text names, and states it to that reader as it states an absent one", async () => {
+		await report("private-1", Access.confidential);
 		for (const id of ["private-1", "absent-1"]) {
 			await as(PUBLIC_READER, () => readTypedLinks(store, vocab, source, `[the plan:cites](#FieldReport:${id})`, READ_AT));
 			expect(await statedOf(store, REPORT, source.id), id).toEqual([
@@ -320,17 +320,17 @@ describe("a reading's forward references", () => {
 			]);
 			expect(await edgesOf(store, REPORT, source.id, CITES.rel), "the reading of the text again undoes its previous one").toEqual([id]);
 		}
-		expect([...new Set((await store.query({ subject: "private-1", namedGraph: REPORT })).map(({ accessLevel }) => accessLevel))]).toEqual([Access.private]);
-		expect(await as(PUBLIC_READER, () => store.query({ subject: "private-1", namedGraph: REPORT })), "what the public reader reads of the record").toEqual([]);
+		expect([...new Set((await store.query({ subject: "private-1", namedGraph: REPORT })).map(({ accessLevel }) => accessLevel))]).toEqual([Access.confidential]);
+		expect(await as(PUBLIC_READER, () => store.query({ subject: "private-1", namedGraph: REPORT })), "what the unrestricted reader reads of the record").toEqual([]);
 	});
 
 	it("promotes a reference only through its type's schema and the writer's levels", async () => {
 		await readTypedLinks(store, vocab, source, "[the next task:requires](#Task:t1)", READ_AT);
 		await expect(
-			store.merge({ "@type": TASK, id: "t1", name: "", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.public }),
+			store.merge({ "@type": TASK, id: "t1", name: "", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.unrestricted }),
 		).rejects.toThrow("name");
-		const node = { "@type": TASK, id: "t1", name: "The next task", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.public };
-		await expect(as(PRIVATE_READER, () => store.merge(node))).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action: writeAction(Access.public) } });
+		const node = { "@type": TASK, id: "t1", name: "The next task", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.unrestricted };
+		await expect(as(PRIVATE_READER, () => store.merge(node))).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action: writeAction(Access.unrestricted) } });
 		expect(await store.versionOf({ label: TASK, id: "t1" }), "the reference stays").toBeNull();
 		await store.merge(node);
 		expect(await edgesOf(store, REPORT, source.id, REQUIRES.rel)).toEqual(["t1"]);
@@ -349,7 +349,7 @@ describe("a reference's defining document", () => {
 
 	beforeEach(async () => {
 		store = storeDeclaring(DECLARED, STORE_LEVELS);
-		for (const { id } of [plan, other]) await store.merge({ "@type": REPORT, id, generatedAtTime: READ_AT, text: "A document.", accessLevel: Access.public });
+		for (const { id } of [plan, other]) await store.merge({ "@type": REPORT, id, generatedAtTime: READ_AT, text: "A document.", accessLevel: Access.unrestricted });
 	});
 
 	it("states the record of the other document a link names in the reading's entry of the reference", async () => {
@@ -385,12 +385,12 @@ describe("a text's declared rows", () => {
 
 	beforeEach(async () => {
 		store = storeDeclaring(DECLARED, STORE_LEVELS);
-		for (const id of [plan.id, "spec", "other"]) await store.merge({ "@type": REPORT, id, generatedAtTime: READ_AT, text: "A text.", accessLevel: Access.public });
+		for (const id of [plan.id, "spec", "other"]) await store.merge({ "@type": REPORT, id, generatedAtTime: READ_AT, text: "A text.", accessLevel: Access.unrestricted });
 	});
 
 	it("writes each row's record with its name, description, status and the heading it is part of, generated by the reading", async () => {
 		await readTypedLinks(store, vocab, plan, PLAN, READ_AT);
-		expect(await taskOf("stage")).toMatchObject({ name: "The stage", actionStatus: SCHEMA_ACTIVE_ACTION_STATUS, accessLevel: Access.public });
+		expect(await taskOf("stage")).toMatchObject({ name: "The stage", actionStatus: SCHEMA_ACTIVE_ACTION_STATUS, accessLevel: Access.unrestricted });
 		expect(await taskOf("write")).toMatchObject({
 			name: "Write the store contract",
 			description: "it [needs:requires](#Task:read) and [follows:cites](#FieldReport:spec)",
@@ -445,12 +445,12 @@ describe("a text's declared rows", () => {
 		expect((await taskOf("read"))?.name).toBe("Read the specification");
 	});
 
-	it("refuses a record a private text declares to a caller that doesn't read the text, and doesn't name the text", async () => {
+	it("refuses a record a confidential text declares to a caller that doesn't read the text, and doesn't name the text", async () => {
 		await readTypedLinks(store, vocab, plan, PLAN, READ_AT);
-		await store.merge({ "@type": REPORT, "@id": plan.id, accessLevel: Access.private });
-		await store.merge({ "@type": REPORT, id: "other", generatedAtTime: READ_AT, text: "Another report.", accessLevel: Access.public });
+		await store.merge({ "@type": REPORT, "@id": plan.id, accessLevel: Access.confidential });
+		await store.merge({ "@type": REPORT, id: "other", generatedAtTime: READ_AT, text: "Another report.", accessLevel: Access.unrestricted });
 		const read = { label: TASK, id: "read" };
-		expect(await as(PUBLIC_READER, () => declaringText(store, read)), "a public reader's write of the record by hand").toMatchObject({ text: plan });
+		expect(await as(PUBLIC_READER, () => declaringText(store, read)), "an unrestricted reader's write of the record by hand").toMatchObject({ text: plan });
 		const refused = as(PUBLIC_READER, () => readTypedLinks(store, vocab, { label: REPORT, id: "other" }, '- [ ] <a id="Task:read"></a> **Read it again**', READ_AT));
 		await expect(refused).rejects.toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.lifecycle, state: DECLARED_STATE.declared },
@@ -461,7 +461,7 @@ describe("a text's declared rows", () => {
 	});
 
 	it("refuses a row that declares a record written by hand", async () => {
-		await store.merge({ "@type": TASK, id: "read", name: "By hand", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.public });
+		await store.merge({ "@type": TASK, id: "read", name: "By hand", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.unrestricted });
 		await expect(readTypedLinks(store, vocab, plan, PLAN, READ_AT)).rejects.toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: TASK, id: "read" }, state: DECLARED_STATE.undeclared },
 			remedy: individualRemedy({ persistedAs: TASK, id: "read" }),
@@ -499,11 +499,11 @@ describe("a feature's prose reading", () => {
 	const feature = { label: REPORT, id: "feature-1" };
 	const { CONFORMS_TO } = LinkRelations;
 	const task = (id: string, extra: Record<string, unknown> = {}) =>
-		store.merge({ "@type": TASK, id, name: id, actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.public, ...extra });
+		store.merge({ "@type": TASK, id, name: id, actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.unrestricted, ...extra });
 
 	beforeEach(async () => {
 		store = storeDeclaring(DECLARED, STORE_LEVELS);
-		for (const { id } of [step, feature]) await store.merge({ "@type": REPORT, id, generatedAtTime: READ_AT, text: "A report.", accessLevel: Access.public });
+		for (const { id } of [step, feature]) await store.merge({ "@type": REPORT, id, generatedAtTime: READ_AT, text: "A report.", accessLevel: Access.unrestricted });
 		await task("implements", { [CONFORMS_TO.rel]: referenceTo(feature.label, feature.id) });
 	});
 

@@ -18,7 +18,7 @@ const REFUSED: TTaskStatesRead = {
 	refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: "10001", held: "10000" },
 	remedy: typeCollectionRemedy("Action"),
 };
-const quad = (namedGraph: string) => ({ accessLevel: Access.private, subject: "x", predicate: "p", object: "o", namedGraph, timestamp: 0 });
+const quad = (namedGraph: string) => ({ accessLevel: Access.confidential, subject: "x", predicate: "p", object: "o", namedGraph, timestamp: 0 });
 const PERSISTED = {
 	SeqPath: { edges: {}, instrumentation: true },
 	Claim: { instrumentation: false, edges: { hadPlan: { term: "prov:hadPlan", rel: LinkRelations.HAD_PLAN.rel, targets: ["Action"], open: false } } },
@@ -120,10 +120,10 @@ describe("the Index's derived column", () => {
 
 describe("withTestEdges", () => {
 	const TEST = { persistedAs: EARL_LABEL.testCase, id: "config.json#/features/release.feature#Release" };
-	const named = (subject: string, namedGraph: string) => ({ accessLevel: Access.public, subject, predicate: "name", object: subject, namedGraph, timestamp: 7 });
+	const named = (subject: string, namedGraph: string) => ({ accessLevel: Access.unrestricted, subject, predicate: "name", object: subject, namedGraph, timestamp: 7 });
 	const [row, other, testCase] = [named("a1", "Action"), named("a2", "Action"), named(TEST.id, TEST.persistedAs)];
 	const edge = {
-		accessLevel: Access.public,
+		accessLevel: Access.unrestricted,
 		subject: "a1",
 		predicate: LinkRelations.CONFORMS_TO.rel,
 		object: TEST.id,

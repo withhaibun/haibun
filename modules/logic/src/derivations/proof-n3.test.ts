@@ -31,7 +31,7 @@ const record = (id: string, called: string, stated: Record<string, unknown> = {}
 		generatedAtTime: "2026-12-25T00:00:00Z",
 		recordedAtTime: "2026-12-25T00:00:00Z",
 		performedBy: "did:example:a",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		...stated,
 	});
 /** The conjunction's record as a reader reads it who reads the records `ids`, in the order a store returns them. */

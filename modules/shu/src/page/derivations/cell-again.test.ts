@@ -28,7 +28,7 @@ const STALE = {
 		atTime: AT,
 		depth: 1,
 		generatedAtTime: AT,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 	}),
 };
 const STATED = { statement: { functor: "shown", args: [], options: [] }, line: "show the records" };

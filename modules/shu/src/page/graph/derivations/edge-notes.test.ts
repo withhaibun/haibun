@@ -7,8 +7,8 @@ import { sameNotes, withNotes } from "./edge-notes.js";
 describe("an edge's note", () => {
 	it("is drawn a line for each thing it states, under the predicate, and a long line is cut", () => {
 		expect(withNotes("parent", undefined)).toBe("parent");
-		const [predicate, short, long] = withNotes("parent", [`allows ${readAction(Access.public)}`, `allows ${readAction(Access.private)}, `.repeat(10)]).split("\n");
-		expect([predicate, short]).toEqual(["parent", `allows ${readAction(Access.public)}`]);
+		const [predicate, short, long] = withNotes("parent", [`allows ${readAction(Access.unrestricted)}`, `allows ${readAction(Access.confidential)}, `.repeat(10)]).split("\n");
+		expect([predicate, short]).toEqual(["parent", `allows ${readAction(Access.unrestricted)}`]);
 		expect(long?.length).toBeLessThanOrEqual(60);
 	});
 

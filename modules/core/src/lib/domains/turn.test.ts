@@ -5,10 +5,10 @@ import { turnOfBoth, TurnSchema } from "./turn.js";
 
 describe("the turn of what two models wrote", () => {
 	const [DELETES, SENDS] = ["GraphStepper:delete", "MailStepper:send"];
-	const turn = (agent: string, ...confirming: string[]) => TurnSchema.parse({ ceiling: Access.private, agents: [agent], ...(confirming.length === 0 ? {} : { confirming }) });
+	const turn = (agent: string, ...confirming: string[]) => TurnSchema.parse({ ceiling: Access.confidential, agents: [agent], ...(confirming.length === 0 ? {} : { confirming }) });
 	it("states each action a person confirms under either, once", () => {
 		expect(turnOfBoth(turn("one", DELETES), turn("two", SENDS, DELETES))).toEqual(
-			TurnSchema.parse({ ceiling: Access.private, agents: ["one", "two"], confirming: [DELETES, SENDS] }),
+			TurnSchema.parse({ ceiling: Access.confidential, agents: ["one", "two"], confirming: [DELETES, SENDS] }),
 		);
 		expect(turnOfBoth(turn("one"), turn("two", SENDS)).confirming).toEqual([SENDS]);
 	});

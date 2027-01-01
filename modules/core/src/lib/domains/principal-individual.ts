@@ -1,5 +1,5 @@
 /**
- * Writes a Principal individual at public: the published, durable descriptor a DID resolves to, such as a site principal or
+ * Writes a Principal individual at unrestricted: the published, durable descriptor a DID resolves to, such as a site principal or
  * an agent. It writes through the store port, and only public material: a publicKeyMultibase, never a private key. Every stepper
  * that names a principal writes it through this module, so one DID is one Principal node, whatever roles it holds.
  */
@@ -15,7 +15,7 @@ type TPrincipalIndividual = Omit<TPrincipal, "accessLevel" | "kind">;
 function principalWrite(world: TWorld, p: TPrincipalIndividual) {
 	if (world.domains[PRINCIPAL_DOMAIN] === undefined)
 		throw new Error(`writing the principal ${p.id} requires the ${PRINCIPAL_DOMAIN} domain. Declare principalDomainDefinition in the concerns of the stepper that writes it`);
-	return { store: world.shared.getStore(), node: { "@type": PRINCIPAL_LABEL, ...p, kind: SOFTWARE_AGENT_KIND, accessLevel: Access.public } };
+	return { store: world.shared.getStore(), node: { "@type": PRINCIPAL_LABEL, ...p, kind: SOFTWARE_AGENT_KIND, accessLevel: Access.unrestricted } };
 }
 
 /** Writes the Principal as a software agent, merged into the one the store holds of its DID. */

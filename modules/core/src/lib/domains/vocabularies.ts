@@ -517,7 +517,7 @@ export const STANDING_QUERY_TERMS = {
 	depth: "hbn:invalidationDepth",
 } as const;
 /** The terms of the status of the context a question would carry to a model: what a preview counts of the records and quads it resolves, the
- *  private records among them, and the state the preview is in. Neither PROV nor Web Annotation names a preview, so haibun does. */
+ *  confidential records among them, and the state the preview is in. Neither PROV nor Web Annotation names a preview, so haibun does. */
 export const CONTEXT_STATUS_TERMS = {
 	ContextStatus: "hbn:ContextStatus",
 	subjects: "hbn:contextSubjects",

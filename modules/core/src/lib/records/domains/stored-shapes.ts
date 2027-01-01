@@ -1,6 +1,6 @@
 /**
  * The shape of each type whose records a store holds: its JSON Schema, with the form of each field and edge. A repository's `stored-types.json` states them for a
- * reviewer, and a store kept in a file states their digests, so an opened file is compared with the types it is read as.
+ * reviewer, and a store kept in a file states their digests, so a disclosed file is compared with the types it is read as.
  */
 import * as z from "zod";
 import { canonicalJson, contentHash } from "../../domains/content-address.js";

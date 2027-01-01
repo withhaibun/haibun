@@ -500,9 +500,9 @@ describe("examining a finished test run", () => {
 		it("parses name=value pairs, JSON, and a bare value for a step that takes one parameter", () => {
 			const text = { type: "string" };
 			expect(askParams("domain=note"), "the form a model writes").toEqual({ domain: "note" });
-			expect(askParams(`perTypeLimit=300, accessLevel=${Access.private}`), "several pairs with each value parsed to its type").toEqual({
+			expect(askParams(`perTypeLimit=300, accessLevel=${Access.confidential}`), "several pairs with each value parsed to its type").toEqual({
 				perTypeLimit: 300,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 			});
 			expect(askParams('{"domain": "note"}'), "JSON from a caller that can write it").toEqual({ domain: "note" });
 			expect(askParams("note", { domain: text }), "a bare value where the step takes one parameter").toEqual({ domain: "note" });
@@ -561,7 +561,7 @@ describe("examining a finished test run", () => {
 						pattern: "ends with {result: ending}",
 						description: TEST_STEP,
 						paramDomains: { result: DomainKeySchema.parse("ending") },
-						capability: readAction(Access.private),
+						capability: readAction(Access.confidential),
 						contract: { read: true },
 						kaname: false,
 						fallback: false,

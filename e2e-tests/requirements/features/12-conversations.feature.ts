@@ -11,7 +11,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A turn's lines are proved under the speaker's capability" }),
 		"A turn proves each of its lines under the actions its speaker holds, as holding only proves a statement under the actions it names, so a line its speaker may state holds; 14-model-loop refuses one it may not.",
-		`holding only "VariablesStepper:given,Read:${Access.public}", given dinner as "ready"`,
+		`holding only "VariablesStepper:given,Read:${Access.unrestricted}", given dinner as "ready"`,
 		'variable dinner is "ready"',
 	],
 };

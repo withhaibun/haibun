@@ -9,10 +9,10 @@ const idOf = (v: Record<string, unknown>): string => (typeof v.id === "string" ?
 describe("a record's neighbourhood", () => {
 	it("brings the record, each neighbour either way as a node, the edges between them, and pins every record it names", () => {
 		const individual = {
-			vertex: { id: "e1", subject: "Invoice", accessLevel: Access.private },
+			vertex: { id: "e1", subject: "Invoice", accessLevel: Access.confidential },
 			edges: [
-				{ type: "sender", direction: "out" as const, target: { "@type": "Principal", id: "p1", name: "Vid", accessLevel: Access.public } },
-				{ type: "replyTo", direction: "in" as const, target: { "@type": "Email", id: "e0", accessLevel: Access.private } },
+				{ type: "sender", direction: "out" as const, target: { "@type": "Principal", id: "p1", name: "Vid", accessLevel: Access.unrestricted } },
+				{ type: "replyTo", direction: "in" as const, target: { "@type": "Email", id: "e0", accessLevel: Access.confidential } },
 			],
 			incomingCount: { total: 1, saturated: false },
 			stale: { invalidation: null },
@@ -20,17 +20,20 @@ describe("a record's neighbourhood", () => {
 			modelDerived: { verdict: VERDICT.refuted },
 			taskStates: { tasks: [] },
 		};
-		const incoming = { edges: [{ type: "about", direction: "in" as const, target: { "@type": "Note", id: "n1", body: "aside", accessLevel: Access.private } }], saturated: false };
+		const incoming = {
+			edges: [{ type: "about", direction: "in" as const, target: { "@type": "Note", id: "n1", body: "aside", accessLevel: Access.confidential } }],
+			saturated: false,
+		};
 		const { quads, pinned, types } = neighbourhoodOf("Email", "e1", individual, incoming, idOf, 7);
 		expect(quads).toEqual([
-			{ subject: "e1", predicate: "subject", object: "Invoice", namedGraph: "Email", accessLevel: Access.private, timestamp: 7 },
-			{ subject: "e1", predicate: "accessLevel", object: Access.private, namedGraph: "Email", accessLevel: Access.private, timestamp: 7 },
-			{ subject: "e1", predicate: "sender", object: "p1", namedGraph: "Email", objectType: "Principal", accessLevel: Access.private, timestamp: 7 },
-			{ subject: "p1", predicate: "name", object: "Vid", namedGraph: "Principal", accessLevel: Access.public, timestamp: 7 },
-			{ subject: "p1", predicate: "accessLevel", object: Access.public, namedGraph: "Principal", accessLevel: Access.public, timestamp: 7 },
-			{ subject: "n1", predicate: "about", object: "e1", namedGraph: "Note", objectType: "Email", accessLevel: Access.private, timestamp: 7 },
-			{ subject: "n1", predicate: "body", object: "aside", namedGraph: "Note", accessLevel: Access.private, timestamp: 7 },
-			{ subject: "n1", predicate: "accessLevel", object: Access.private, namedGraph: "Note", accessLevel: Access.private, timestamp: 7 },
+			{ subject: "e1", predicate: "subject", object: "Invoice", namedGraph: "Email", accessLevel: Access.confidential, timestamp: 7 },
+			{ subject: "e1", predicate: "accessLevel", object: Access.confidential, namedGraph: "Email", accessLevel: Access.confidential, timestamp: 7 },
+			{ subject: "e1", predicate: "sender", object: "p1", namedGraph: "Email", objectType: "Principal", accessLevel: Access.confidential, timestamp: 7 },
+			{ subject: "p1", predicate: "name", object: "Vid", namedGraph: "Principal", accessLevel: Access.unrestricted, timestamp: 7 },
+			{ subject: "p1", predicate: "accessLevel", object: Access.unrestricted, namedGraph: "Principal", accessLevel: Access.unrestricted, timestamp: 7 },
+			{ subject: "n1", predicate: "about", object: "e1", namedGraph: "Note", objectType: "Email", accessLevel: Access.confidential, timestamp: 7 },
+			{ subject: "n1", predicate: "body", object: "aside", namedGraph: "Note", accessLevel: Access.confidential, timestamp: 7 },
+			{ subject: "n1", predicate: "accessLevel", object: Access.confidential, namedGraph: "Note", accessLevel: Access.confidential, timestamp: 7 },
 		]);
 		expect([...pinned]).toEqual([...new Set(quads.map(subjectKey))]);
 		expect([...types]).toEqual(["Email", "Principal", "Note"]);

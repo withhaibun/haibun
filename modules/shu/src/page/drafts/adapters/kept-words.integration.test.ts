@@ -10,7 +10,7 @@ import { KEPT_DATABASE, KEPT_LAYOUT, KeptWords, NOT_TAKEN } from "./kept-words.j
 const report = { warn: (message: string) => expect.unreachable(message), failure: (message: string, err: unknown) => expect.unreachable(`${message}: ${String(err)}`) };
 const database = deviceDatabase(KEPT_DATABASE, { opened: new Map(), report }, KEPT_LAYOUT);
 const [ADA, BEN] = ["did:example:ada", "did:example:ben"];
-const sessionOf = (body: string, accessLevel: AccessLevel = Access.private, writer = ADA) =>
+const sessionOf = (body: string, accessLevel: AccessLevel = Access.confidential, writer = ADA) =>
 	new KeptWords({ database, locks: navigator.locks, report }, { body, accessLevel }, Promise.resolve(writer));
 const wordsOf = (octet: number): TKeptWords => ({
 	base: Uint8Array.of(octet, 0),
@@ -42,14 +42,14 @@ describe("the words a page keeps on the device", () => {
 	});
 
 	it("gives words kept at a wider level to a session at a narrower one, and none the other way", async () => {
-		const [open, shut] = [sessionOf("moved", Access.public), sessionOf("moved", Access.private)];
+		const [open, shut] = [sessionOf("moved", Access.unrestricted), sessionOf("moved", Access.confidential)];
 		await Promise.all([open.takeLeft(), shut.takeLeft()]);
 		await open.keep(wordsOf(1));
 		await shut.keep(wordsOf(2));
 		open.end();
 		shut.end();
-		expect((await sessionOf("moved", Access.public).takeLeft()).words).toEqual([wordsOf(1)]);
-		expect((await sessionOf("moved", Access.private).takeLeft()).words, "the session at the wider level is open").toEqual([wordsOf(2)]);
+		expect((await sessionOf("moved", Access.unrestricted).takeLeft()).words).toEqual([wordsOf(1)]);
+		expect((await sessionOf("moved", Access.confidential).takeLeft()).words, "the session at the wider level is open").toEqual([wordsOf(2)]);
 	});
 
 	it("gives words to a session of the person that typed them, and states to another's that some wait", async () => {
@@ -57,12 +57,12 @@ describe("the words a page keeps on the device", () => {
 		await ada.takeLeft();
 		await ada.keep(wordsOf(1));
 		ada.end();
-		const ben = sessionOf("shared device", Access.private, BEN);
+		const ben = sessionOf("shared device", Access.confidential, BEN);
 		expect(await ben.takeLeft()).toEqual({ words: [], othersWait: true });
 		await ben.keep(wordsOf(2));
 		ben.end();
 		expect(await sessionOf("shared device").takeLeft(), "the words stay for the person that typed them").toEqual({ words: [wordsOf(1)], othersWait: true });
-		expect(await sessionOf("shared device", Access.private, BEN).takeLeft(), "the session that took the others is open").toEqual({ words: [wordsOf(2)], othersWait: false });
+		expect(await sessionOf("shared device", Access.confidential, BEN).takeLeft(), "the session that took the others is open").toEqual({ words: [wordsOf(2)], othersWait: false });
 	});
 
 	it("stay for a later session where the device can't move them, which the page reports, and the session opens without them", async () => {
@@ -74,7 +74,7 @@ describe("the words a page keeps on the device", () => {
 		const failed: unknown[] = [];
 		const filled: TDeviceDatabase = { ...database, within: (mode, stores, fn) => (mode === "readwrite" ? Promise.reject(full) : database.within(mode, stores, fn)) };
 		const uses = { database: filled, locks: navigator.locks, report: { ...report, failure: (message: string, err: unknown) => void failed.push([message, err]) } };
-		const next = new KeptWords(uses, { body: "full", accessLevel: Access.private }, Promise.resolve(ADA));
+		const next = new KeptWords(uses, { body: "full", accessLevel: Access.confidential }, Promise.resolve(ADA));
 		expect(await next.takeLeft()).toEqual({ words: [], othersWait: false });
 		expect(failed).toEqual([[NOT_TAKEN, full]]);
 		next.end();

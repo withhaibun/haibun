@@ -15,7 +15,7 @@ function aPage(at: { now: number }, allowed: { actions: string[] }) {
 	const ports: THeldTurnPorts = {
 		method: stepMethodName("AskingStepper", "openTurn"),
 		now: () => at.now,
-		givenFor: (turnActions) => ({ reads: Access.private, uses: [...turnActions, ...allowed.actions], conversation: true }),
+		givenFor: (turnActions) => ({ reads: Access.confidential, uses: [...turnActions, ...allowed.actions], conversation: true }),
 		open: () => {
 			const key = { controller: `did:key:z${opened.length}`, expires: new Date(at.now + SPAN_MS).toISOString(), actions: ["LlmStepper:ask"] };
 			opened.push(key);

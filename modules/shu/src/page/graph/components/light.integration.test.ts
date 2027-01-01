@@ -13,7 +13,7 @@ const PERSON_TYPE = "Person";
 const QUADS: TQuadFed[] = [
 	...quadsNamed([LETTER, REPLY]),
 	...quadsNamed([PERSON]).map((quad): TQuadFed => ({ ...quad, namedGraph: PERSON_TYPE })),
-	{ subject: REPLY, namedGraph: "Email", predicate: "inReplyTo", object: LETTER, objectType: "Email", timestamp: 0, accessLevel: Access.private },
+	{ subject: REPLY, namedGraph: "Email", predicate: "inReplyTo", object: LETTER, objectType: "Email", timestamp: 0, accessLevel: Access.confidential },
 ];
 /** How long the light is watched: past the wait of a repaint and the glide of a layout. */
 const WATCHED_MS = 2500;

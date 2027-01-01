@@ -3,7 +3,7 @@
  * h:complete { … }`, and only a type that declares its graph complete is stated so, since scoped negation over an open graph would take an
  * unproved claim as false. Every other fact is read through the read built-in, where a fact the store doesn't hold leaves a claim unproved.
  * A read runs under the caller's authority, as a proof's read does. A graph is complete only to a reader that reads every record of its
- * type: one at or above the type's access level, which is the narrowest level that holds its records, whose private reads an audience or a
+ * type: one at or above the type's access level, which is the narrowest level that holds its records, whose confidential reads an audience or a
  * delegation's types don't confine to a part of them. Every other reader reads part of the graph, so for that reader the graph is open and
  * isn't stated as a formula: a claim its records don't prove stays unknown. A complete graph is read in pages up to a ceiling, and a graph
  * whose read stops there is open as well. An explained reasoning returns the proof of what its query selects and names the graphs that
@@ -75,7 +75,7 @@ export class Reasoning {
 			const topology = persistedDomainOf(domains, label)?.topology;
 			if (topology?.complete !== true) throw new Error(openGraphRefusal(label));
 			const accessLevel = broadestOf(levelsOf(topology));
-			// An audience's reader reads the records posted in it alone, so a type that holds private records is open to that reader.
+			// An audience's reader reads the records posted in it alone, so a type that holds confidential records is open to that reader.
 			return { graph: label, accessLevel, complete: isReadable(readable, { level: accessLevel, label }, () => false) };
 		});
 		const terms = await recordTermsOf(domains, records);

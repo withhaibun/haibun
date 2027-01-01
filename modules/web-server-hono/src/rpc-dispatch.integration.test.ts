@@ -101,11 +101,11 @@ class PingStepper extends AStepper {
 	description = "Steps that respond to a ping, one of them protected and one gated by an admin capability.";
 	cycles = declaresTestDomains();
 	steps = declareSteps({
-		// A step states the level of what it returns, and one that states none returns at private. A ping returns nothing that a store holds, so every caller that reads public records is returned it.
+		// A step states the level of what it returns, and one that states none returns at confidential. A ping returns nothing that a store holds, so every caller that reads unrestricted records is returned it.
 		ping: {
 			description: TEST_STEP,
 			gwta: "ping",
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			contract: { products: TEST_DOMAIN.pong, actionType: OUTSIDE_ACTION.send },
 			action: async () => actionOKWithProducts({ pong: true }),
 		},
@@ -113,7 +113,7 @@ class PingStepper extends AStepper {
 			description: TEST_STEP,
 			gwta: "protected ping",
 			capability: "PingStepper:protected",
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			contract: { products: TEST_DOMAIN.pong, actionType: OUTSIDE_ACTION.send },
 			action: async () => actionOKWithProducts({ pong: true }),
 		},
@@ -128,14 +128,14 @@ class PingStepper extends AStepper {
 		readsAt: {
 			description: TEST_STEP,
 			gwta: "level this reads at",
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			contract: { products: TEST_DOMAIN.readAt },
 			action: async () => actionOKWithProducts({ at: readingAt() ?? "unbounded" }),
 		},
 		openedAt: {
 			description: TEST_STEP,
 			gwta: "level the turn of this opened at",
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			contract: { products: TEST_DOMAIN.readAt },
 			action: async () => actionOKWithProducts({ at: turnBound()?.ceiling ?? "unbounded" }),
 		},
@@ -224,10 +224,10 @@ async function openStream(base: string, signer?: { holder: string; action: strin
 /** The id of the event that ends a following: sent last and at the least level, so every follower is sent it, after
  *  every event sent before it that it may read. */
 const FOLLOWED_TO_HERE = "followed-to-here";
-/** An event at each level, the least private first. */
-const SENT_LEVELS = [Access.public, Access.opened, Access.private];
-/** The levels of the events a follower that reads public records is sent: an opened event is read as a public one is. */
-const SENT_TO_EVERYONE = [Access.public, Access.opened];
+/** An event at each level, the least confidential first. */
+const SENT_LEVELS = [Access.unrestricted, Access.disclosed, Access.confidential];
+/** The levels of the events a follower that reads unrestricted records is sent: an opened event is read as an unrestricted one is. */
+const SENT_TO_EVERYONE = [Access.unrestricted, Access.disclosed];
 
 /**
  * Follow actuality's event stream at `url` as `signer`, send an event at each access level through `transport` and then
@@ -242,7 +242,7 @@ async function levelsFollowed(base: string, signer: { holder: string; action: st
 	if (res.status !== 200 || !res.body) throw new Error(`the stream responded ${res.status}`);
 	const event = (id: string, accessLevel: AccessLevel) => LogEvent.parse({ id, timestamp: Date.now(), kind: "log", level: "info", message: id, accessLevel });
 	for (const level of SENT_LEVELS) transport.sendEvent(event(level, level));
-	transport.sendEvent(event(FOLLOWED_TO_HERE, Access.public));
+	transport.sendEvent(event(FOLLOWED_TO_HERE, Access.unrestricted));
 	const reader = res.body.getReader();
 	const decoder = new TextDecoder();
 	const sent: string[] = [];
@@ -298,7 +298,7 @@ class RpcVerifyStepper extends AStepper {
 			description: TEST_STEP,
 			gwta: `rpc call at {url: ${DOMAIN_LINK}} signed by {holder: ${DOMAIN_FAKE_HOLDER}} runs in the turn its page's header states`,
 			action: async ({ url, holder }) => {
-				const [reading, publicly]: [TTurn, TTurn] = [aTurn(Access.private), aTurn(Access.public)];
+				const [reading, publicly]: [TTurn, TTurn] = [aTurn(Access.confidential), aTurn(Access.unrestricted)];
 				const [inGroup, inAnother]: [TTurn, TTurn] = [
 					{ ...reading, audience: "a group" },
 					{ ...reading, audience: "another group" },
@@ -307,7 +307,7 @@ class RpcVerifyStepper extends AStepper {
 				const opened = async (header?: TTurn, turn?: TTurn) => {
 					const body = await rpcBody(String(url), { id: JSON.stringify([header, turn]), method: OPENED_AT_METHOD, under: [0, 1, 1, 1], ...(turn === undefined ? {} : { turn }) });
 					const headers = { "content-type": "application/json" };
-					const signed = await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, readAction(Access.public), SIGNING_AS_ITSELF);
+					const signed = await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, readAction(Access.unrestricted), SIGNING_AS_ITSELF);
 					const stated: Record<string, string> = header === undefined ? {} : { [TURN_HEADER]: turnHeader(header) };
 					const answered = await fetch(String(url), { method: "POST", headers: { ...signed, ...stated }, body });
 					return answered.ok ? await readAtLevel(answered) : RpcRefusalSchema.parse(await answered.json()).error;
@@ -319,10 +319,10 @@ class RpcVerifyStepper extends AStepper {
 					envelopeBroader: await opened(publicly, reading),
 					notCompared: await opened(inGroup, inAnother),
 				}).toEqual({
-					headerAlone: Access.private,
+					headerAlone: Access.confidential,
 					neither: "unbounded",
-					headerBroader: Access.private,
-					envelopeBroader: Access.private,
+					headerBroader: Access.confidential,
+					envelopeBroader: Access.confidential,
 					notCompared: `${OPENED_AT_METHOD}: ${twoTurnsRefusal([inAnother, inGroup])}`,
 				});
 				return OK;
@@ -353,7 +353,7 @@ class RpcVerifyStepper extends AStepper {
 					author: "another-key",
 					body: "another key's question",
 					generatedAtTime: recordTime(this.getWorld()),
-					accessLevel: Access.public,
+					accessLevel: Access.unrestricted,
 				});
 				const body = await rpcBody(String(url), { method: "PingStepper-ping", under: [0, 1, 1, 1], ask: note });
 				const headers = { "content-type": "application/json" };
@@ -374,7 +374,7 @@ class RpcVerifyStepper extends AStepper {
 			action: async ({ url, holder }) => {
 				const store = this.getWorld().shared.getStore();
 				const question = (author: string) =>
-					store.merge({ "@type": NOTE_LABEL, author, body: `written by ${author}`, generatedAtTime: recordTime(this.getWorld()), accessLevel: Access.public });
+					store.merge({ "@type": NOTE_LABEL, author, body: `written by ${author}`, generatedAtTime: recordTime(this.getWorld()), accessLevel: Access.unrestricted });
 				const [own, another] = [await question(String(holder)), await question("another-key")];
 				const reply = async (askedIn: string, signed: boolean) => {
 					const body = await rpcBody(String(url), { method: REPLIES_METHOD, under: [0, 1, 1, 1], askedIn });
@@ -694,8 +694,8 @@ class RpcVerifyStepper extends AStepper {
 }
 
 /** A server on `port` that serves RPC, where every caller holds `allowedWithoutDelegation`, where the case states it: an empty list otherwise. */
-/** What a deployment allows every caller where each may ping: the step, and the read of the public level that the step states of what it returns. */
-const PING_ALLOWED = `PingStepper:ping,${readAction(Access.public)}`;
+/** What a deployment allows every caller where each may ping: the step, and the read of the unrestricted level that the step states of what it returns. */
+const PING_ALLOWED = `PingStepper:ping,${readAction(Access.unrestricted)}`;
 
 function makeOptions(port: number, allowedWithoutDelegation?: string) {
 	return {
@@ -726,7 +726,7 @@ class ReadStepper extends AStepper {
 	}
 
 	steps = declareSteps({
-		asked: { description: TEST_STEP, gwta: "run is asked what it holds", contract: {}, readsAt: Access.public, action: () => Promise.resolve(OK) },
+		asked: { description: TEST_STEP, gwta: "run is asked what it holds", contract: {}, readsAt: Access.unrestricted, action: () => Promise.resolve(OK) },
 		viewed: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "run is viewed", contract: { actionType: OUTSIDE_ACTION.view }, action: () => Promise.resolve(OK) },
 		unnarrated: {
 			description: TEST_STEP,
@@ -752,11 +752,11 @@ const NOTICE_ID = "notice-1";
 const NOTICE_COUNT_ACTION = "NoticeStepper:count";
 const NOTICE_COUNT_METHOD = "NoticeStepper-countNotices";
 const STORE_READ_METHOD = `${STORE_METHOD_PREFIX}readRecords`;
-const READS_PUBLIC = readAction(Access.public);
+const READS_PUBLIC = readAction(Access.unrestricted);
 
-/** A public record, a step that counts its records without declaring itself a read, and the requests that read them. */
+/** An unrestricted record, a step that counts its records without declaring itself a read, and the requests that read them. */
 class NoticeStepper extends AStepper {
-	description = "Holds a public notice and reads it through a step and through the store's protocol.";
+	description = "Holds an unrestricted notice and reads it through a step and through the store's protocol.";
 	cycles = {
 		getConcerns: () => ({
 			domains: [
@@ -764,7 +764,7 @@ class NoticeStepper extends AStepper {
 					selectors: ["test-notice"],
 					schema: PersistedVertexSchema.extend({ id: z.string() }),
 					description: "A notice anyone may read",
-					topology: { persistedAs: NOTICE_LABEL, identity: MADE_HERE, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: NOTICE_LABEL, identity: MADE_HERE, id: "id", accessLevel: Access.unrestricted, properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 			],
 		}),
@@ -772,9 +772,9 @@ class NoticeStepper extends AStepper {
 	steps = declareSteps({
 		holdsNotice: {
 			description: TEST_STEP,
-			exact: "public notice is held",
+			exact: "unrestricted notice is held",
 			action: async () => {
-				await this.getWorld().shared.getStore().merge({ accessLevel: Access.public, "@type": NOTICE_LABEL, id: NOTICE_ID });
+				await this.getWorld().shared.getStore().merge({ accessLevel: Access.unrestricted, "@type": NOTICE_LABEL, id: NOTICE_ID });
 				return OK;
 			},
 		},
@@ -843,18 +843,18 @@ const [MINUTE_LABEL, BALLOT_LABEL] = ["TestMinute", "TestBallot"];
 const KEPT_COUNT_ACTION = "KeptStepper:count";
 const KEPT_COUNT_METHOD = "KeptStepper-countKept";
 const DOMAIN_KEPT_LABEL = "test-kept-label";
-/** A type whose every record is private. */
+/** A type whose every record is confidential. */
 const keptDomain = (label: string) =>
 	declareDomain({
 		selectors: [label.toLowerCase()],
 		schema: PersistedVertexSchema.extend({ id: z.string() }),
-		description: "A private record this instance holds",
-		topology: { persistedAs: label, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+		description: "A confidential record this instance holds",
+		topology: { persistedAs: label, identity: MADE_HERE, id: "id", accessLevel: Access.confidential, properties: { id: LinkRelations.IDENTIFIER.rel } },
 	});
 
-/** Private records of two types, a step that counts those of one of them, and a component on another instance that calls it. */
+/** Confidential records of two types, a step that counts those of one of them, and a component on another instance that calls it. */
 class KeptStepper extends AStepper {
-	description = "Holds a private minute and a private ballot, and calls itself as a component of another instance does.";
+	description = "Holds a confidential minute and a confidential ballot, and calls itself as a component of another instance does.";
 	cycles = {
 		getConcerns: () => ({
 			domains: [
@@ -867,18 +867,18 @@ class KeptStepper extends AStepper {
 	steps = declareSteps({
 		holdsBoth: {
 			description: TEST_STEP,
-			exact: "a private minute and a private ballot are held",
+			exact: "a confidential minute and a confidential ballot are held",
 			action: async () => {
 				const store = this.getWorld().shared.getStore();
-				for (const label of [MINUTE_LABEL, BALLOT_LABEL]) await store.merge({ accessLevel: Access.private, "@type": label, id: `${label}-1` });
+				for (const label of [MINUTE_LABEL, BALLOT_LABEL]) await store.merge({ accessLevel: Access.confidential, "@type": label, id: `${label}-1` });
 				return OK;
 			},
 		},
 		countKept: {
 			description: TEST_STEP,
-			gwta: `count the private records of {label: ${DOMAIN_KEPT_LABEL}}`,
+			gwta: `count the confidential records of {label: ${DOMAIN_KEPT_LABEL}}`,
 			capability: KEPT_COUNT_ACTION,
-			readsRecordsAt: Access.private,
+			readsRecordsAt: Access.confidential,
 			contract: { products: TEST_DOMAIN.count },
 			action: async ({ label }) => {
 				const query = GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: String(label), bound: pageBound(PAGE_ROWS) });
@@ -890,7 +890,7 @@ class KeptStepper extends AStepper {
 			gwta: `a component elsewhere that reads {read: ${DOMAIN_KEPT_LABEL}} counts {count: ${DOMAIN_NUMBER}} of {label: ${DOMAIN_KEPT_LABEL}} at {url: ${DOMAIN_LINK}} as {holder: ${DOMAIN_FAKE_HOLDER}}`,
 			action: async ({ read, count, label, url, holder }) => {
 				const client = new RpcClient({ baseUrl: String(url), sign: new FakeInvoker(String(holder)).signer, timing: HOST_CALL_TIMING, fetchImpl: fetch });
-				const component = callerAt({ held: [readAction(Access.private)], principal: undefined, reads: [String(read)] });
+				const component = callerAt({ held: [readAction(Access.confidential)], principal: undefined, reads: [String(read)] });
 				const counted = await runInCall(component, () =>
 					client.call(KEPT_COUNT_METHOD, { label: String(label) }, z.object({ count: z.number() }), undefined, { action: KEPT_COUNT_ACTION }),
 				);
@@ -912,7 +912,7 @@ describe("RPC dispatch via WebServerStepper", () => {
 			path: "/features/test.feature",
 			content: `
 webserver is listening for "rpc-without-read"
-public notice is held
+unrestricted notice is held
 rpc call to "${base}/${NOTICE_COUNT_METHOD}" without a capability invocation is refused with the read action it lacks
 rpc call to "${base}/${STORE_READ_METHOD}" without a capability invocation is refused with the read action it lacks
 `,
@@ -960,7 +960,7 @@ rpc read at "http://localhost:${port}/rpc/ReadStepper-viewed" of "ReadStepper-vi
 run didn't narrate "ReadStepper-viewed"
 `,
 		};
-		const result = await passWithDefaults([feature], steppers, makeOptions(port, `Read:${Access.public}`));
+		const result = await passWithDefaults([feature], steppers, makeOptions(port, `Read:${Access.unrestricted}`));
 		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
@@ -1094,11 +1094,11 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-adminPing" with method "Pi
 			content: `
 webserver is listening for "rpc-family-authority"
 serve the probe family
-probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" presenting nothing holds what is allowed and reads at "public"
+probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" presenting nothing holds what is allowed and reads at "unrestricted"
 probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" refuses a read
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, `${PROBE_ACTION},Read:${Access.public}`));
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, `${PROBE_ACTION},Read:${Access.unrestricted}`));
 		expect(result.ok, JSON.stringify(result.failure ?? "")).toBe(true);
 	});
 
@@ -1109,24 +1109,24 @@ probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" refuses a read
 			path: "/features/test.feature",
 			content: `
 webserver is listening for "rpc-read-ceiling"
-accept authority from "owner" for "Read:${Access.private}"
-rpc read at "${url}" presenting nothing reads at "public"
-rpc read at "${url}" signed by "owner" for "Read:${Access.private}" reads at "private"
-rpc read asking for "public" at "${url}" signed by "owner" for "Read:${Access.private}" reads at "public"
+accept authority from "owner" for "Read:${Access.confidential}"
+rpc read at "${url}" presenting nothing reads at "unrestricted"
+rpc read at "${url}" signed by "owner" for "Read:${Access.confidential}" reads at "confidential"
+rpc read asking for "unrestricted" at "${url}" signed by "owner" for "Read:${Access.confidential}" reads at "unrestricted"
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, `Read:${Access.public}`));
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, `Read:${Access.unrestricted}`));
 		expect(result.ok).toBe(true);
 	});
 
-	it("reads for a component's call from another instance the private records of the types its delegation names, and of no other type", async () => {
+	it("reads for a component's call from another instance the confidential records of the types its delegation names, and of no other type", async () => {
 		const port = await freePort();
 		const feature = {
 			path: "/features/component-reads.feature",
 			content: `
 webserver is listening for "rpc-component-reads"
-accept authority from "peer" for "${KEPT_COUNT_ACTION},Read:${Access.private}"
-a private minute and a private ballot are held
+accept authority from "peer" for "${KEPT_COUNT_ACTION},Read:${Access.confidential}"
+a confidential minute and a confidential ballot are held
 a component elsewhere that reads "${MINUTE_LABEL}" counts 1 of "${MINUTE_LABEL}" at "http://localhost:${port}" as "peer"
 a component elsewhere that reads "${MINUTE_LABEL}" counts 0 of "${BALLOT_LABEL}" at "http://localhost:${port}" as "peer"
 `,
@@ -1142,15 +1142,15 @@ a component elsewhere that reads "${MINUTE_LABEL}" counts 0 of "${BALLOT_LABEL}"
 			path: "/features/test.feature",
 			content: `
 webserver is listening for "sse-gated"
-accept authority from "owner" for "Read:${Access.private}"
-accept authority from "reader" for "Read:${Access.public}"
+accept authority from "owner" for "Read:${Access.confidential}"
+accept authority from "reader" for "Read:${Access.unrestricted}"
 accept authority from "agent" for "PingStepper:protected"
-accept authority from "keeper" for "Read:${Access.public}, Read:${Access.private}"
+accept authority from "keeper" for "Read:${Access.unrestricted}, Read:${Access.confidential}"
 event stream at "${url}" presenting nothing answers 403
 event stream at "${url}" signed by "agent" for "PingStepper:protected" answers 403
-event stream at "${url}" signed by "reader" for "Read:${Access.public}" is sent the events at "${SENT_TO_EVERYONE.join()}"
-event stream at "${url}" signed by "owner" for "Read:${Access.private}" is sent the events at "${SENT_LEVELS.join()}"
-event stream at "${url}" signed by "keeper" for "Read:${Access.public}" is sent the events at "${SENT_LEVELS.join()}"
+event stream at "${url}" signed by "reader" for "Read:${Access.unrestricted}" is sent the events at "${SENT_TO_EVERYONE.join()}"
+event stream at "${url}" signed by "owner" for "Read:${Access.confidential}" is sent the events at "${SENT_LEVELS.join()}"
+event stream at "${url}" signed by "keeper" for "Read:${Access.unrestricted}" is sent the events at "${SENT_LEVELS.join()}"
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
@@ -1164,13 +1164,13 @@ event stream at "${url}" signed by "keeper" for "Read:${Access.public}" is sent 
 			path: "/features/test.feature",
 			content: `
 webserver is listening for "lapsing"
-accept authority from "owner" for "Read:${Access.private}"
+accept authority from "owner" for "Read:${Access.confidential}"
 accept authority from "agent" for "PingStepper:protected"
-event stream at "${base}" signed by "owner" for "Read:${Access.private}" is held open
+event stream at "${base}" signed by "owner" for "Read:${Access.confidential}" is held open
 streamed call at "${base}/rpc/PingStepper-holdOpen" to "PingStepper-holdOpen" signed by "agent" for "PingStepper:protected" is held open
 withdraw authority from "owner"
 held event stream ends
-event stream at "${base}" signed by "owner" for "Read:${Access.private}" answers ${REFUSED_INVOCATION}
+event stream at "${base}" signed by "owner" for "Read:${Access.confidential}" answers ${REFUSED_INVOCATION}
 withdraw authority from "agent"
 held streamed call ends with "${fakeGrant("agent")} was revoked"
 `,
@@ -1198,7 +1198,7 @@ rpc old format to "http://localhost:${port}/rpc/${SHOW_STEPS_METHOD}" is not dis
 			path: "/features/shown-steps.feature",
 			content: `
 webserver is listening for "rpc-shown-steps"
-accept authority from "agent" for "PingStepper:protected,Read:${Access.public}"
+accept authority from "agent" for "PingStepper:protected,Read:${Access.unrestricted}"
 steps shown at "http://localhost:${port}/rpc/${SHOW_STEP_DEFINITIONS_METHOD}" to "agent" include "PingStepper-protectedPing" and not "PingStepper-adminPing"
 rpc call to "http://localhost:${port}/rpc/PingStepper-adminPing" with method "PingStepper-adminPing" is denied for capability "PingStepper:admin" when signed by "agent" for "PingStepper:protected"
 `,
@@ -1484,7 +1484,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" signed by "
 			path: "/features/replies.feature",
 			content: `
 webserver is listening for "rpc-replies"
-accept authority from "agent" for "${REPLIES_ACTION},Read:${Access.public}"
+accept authority from "agent" for "${REPLIES_ACTION},Read:${Access.unrestricted}"
 rpc call at "http://localhost:${port}/rpc/${REPLIES_METHOD}" replies to a question "agent" wrote, and is refused a reply to another's question and an unsigned reply
 `,
 		};
@@ -1498,7 +1498,7 @@ rpc call at "http://localhost:${port}/rpc/${REPLIES_METHOD}" replies to a questi
 			path: "/features/page-call-in-turn.feature",
 			content: `
 webserver is listening for "rpc-page-call-in-turn"
-accept authority from "page" for "${readAction(Access.public)}"
+accept authority from "page" for "${readAction(Access.unrestricted)}"
 rpc call at "http://localhost:${port}/rpc/${OPENED_AT_METHOD}" signed by "page" runs in the turn its page's header states
 `,
 		};
@@ -1512,8 +1512,8 @@ rpc call at "http://localhost:${port}/rpc/${OPENED_AT_METHOD}" signed by "page" 
 			path: "/features/feature-call-level.feature",
 			content: `
 webserver is listening for "rpc-feature-call-level"
-accept authority from "agent" for "PingStepper:ping,Read:${Access.private},${OF_FEATURE_ACTION}"
-accept authority from "page" for "PingStepper:ping,Read:${Access.private}"
+accept authority from "agent" for "PingStepper:ping,Read:${Access.confidential},${OF_FEATURE_ACTION}"
+accept authority from "page" for "PingStepper:ping,Read:${Access.confidential}"
 rpc call at "http://localhost:${port}/rpc/PingStepper-ping" signed by "agent" records a feature's step at the step level and a page's at trace
 rpc call at "http://localhost:${port}/rpc/PingStepper-ping" signed by "page" stating it runs a feature's step is refused
 `,
@@ -1528,7 +1528,7 @@ rpc call at "http://localhost:${port}/rpc/PingStepper-ping" signed by "page" sta
 			path: "/features/remote-turn.feature",
 			content: `
 webserver is listening for "rpc-remote-turn"
-accept authority from "agent" for "PingStepper:ping,Read:${Access.private}"
+accept authority from "agent" for "PingStepper:ping,Read:${Access.confidential}"
 rpc call at "http://localhost:${port}/rpc/PingStepper-ping" in another instance's turn naming a Note "agent" didn't write isn't recorded as a reply to it
 `,
 		};

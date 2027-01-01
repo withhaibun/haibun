@@ -141,7 +141,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 		showUrakata: {
 			gwta: "show urakata",
 			description: "Returns the urakata running in the feature, each with what it is, when it started, its tick and error counts, and its stop time.",
-			readsAt: Access.private,
+			readsAt: Access.confidential,
 			contract: { products: DOMAIN_URAKATA_LIST },
 			action: () => {
 				const urakata = this.urakata().list();
@@ -174,7 +174,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 			gwta: `urakata is running {id: ${URAKATA_ID_DOMAIN}}`,
 			description: "Holds where the urakata of the id is running, and refuses where it was stopped. It fails where the id isn't registered.",
 			refutedByRead: true,
-			readsAt: Access.private,
+			readsAt: Access.confidential,
 			contract: {},
 			action: ({ id }) => {
 				const u = this.urakata().get(id);

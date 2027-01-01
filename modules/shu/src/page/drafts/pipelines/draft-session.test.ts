@@ -79,7 +79,7 @@ class Page {
 }
 
 /** An instance that holds one Note with the text `body`, at `accessLevel`. */
-const noteOf = async (body: string, accessLevel: AccessLevel = Access.private) => {
+const noteOf = async (body: string, accessLevel: AccessLevel = Access.confidential) => {
 	const instance = new DraftInstance();
 	return { instance, text: await instance.note(body, accessLevel) };
 };
@@ -110,18 +110,18 @@ describe("a page's session of a draft", () => {
 	});
 
 	it("reads an update it heard of alone, and leaves out one of a draft at another level", async () => {
-		const { instance, text } = await noteOf("Text", Access.public);
+		const { instance, text } = await noteOf("Text", Access.unrestricted);
 		const { ada, ben } = await pagesOf(instance, text);
-		const apart = new Page(instance, { ...text, accessLevel: Access.private }, ADA);
+		const apart = new Page(instance, { ...text, accessLevel: Access.confidential }, ADA);
 		await apart.session.open();
 		await ada.send("A ");
 		await ben.session.again();
 		await ada.send("more ", "A ");
-		await apart.send("Private ");
+		await apart.send("Confidential ");
 		const ids = (await instance.records(TEXT_DRAFT_UPDATE_LABEL)).map(({ id }) => String(id));
 		expect(ids).toHaveLength(3);
 		await ben.session.heard(ids);
-		expect([ben.text, apart.text]).toEqual(["A more Text", "Private Text"]);
+		expect([ben.text, apart.text]).toEqual(["A more Text", "Confidential Text"]);
 	});
 
 	it("saves the merged text once, with its earlier text kept, and removes the draft whose words the text holds", async () => {
@@ -188,9 +188,9 @@ describe("a page's session of a draft", () => {
 	});
 
 	it("edits one text where two pages each start a draft of it, and where a draft is restricted to the level of another", async () => {
-		const { instance, text } = await noteOf("Text", Access.public);
+		const { instance, text } = await noteOf("Text", Access.unrestricted);
 		const { ada, ben } = await pagesOf(instance, text);
-		const apart = new Page(instance, { ...text, accessLevel: Access.private }, ADA);
+		const apart = new Page(instance, { ...text, accessLevel: Access.confidential }, ADA);
 		await apart.session.open();
 		instance.beforeWrite = async (label) => {
 			if (label !== TEXT_DRAFT_LABEL) return;
@@ -202,10 +202,10 @@ describe("a page's session of a draft", () => {
 		await ben.session.again();
 		expect(await instance.records(TEXT_DRAFT_LABEL)).toHaveLength(2);
 		expect([ada.text, ben.text]).toEqual(["Ben Text by Ada", "Ben Text by Ada"]);
-		await apart.send("private ");
-		await instance.write(text, { accessLevel: Access.private });
+		await apart.send("confidential ");
+		await instance.write(text, { accessLevel: Access.confidential });
 		await apart.session.again();
-		expect([...apart.text.matchAll(/Ben |private |Text by Ada/g)]).toHaveLength(3);
+		expect([...apart.text.matchAll(/Ben |confidential |Text by Ada/g)]).toHaveLength(3);
 		expect(await apart.session.save()).toBe(true);
 		expect(await instance.records(TEXT_DRAFT_LABEL)).toEqual([]);
 	});
@@ -392,22 +392,22 @@ describe("a page's session of a draft", () => {
 		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.following, unsent: false, refusal: undefined });
 	});
 
-	it("starts another draft for a wider reader, who reads none of the words deleted in the private one", async () => {
+	it("starts another draft for a wider reader, who reads none of the words deleted in the confidential one", async () => {
 		const { instance, text } = await noteOf("Text");
 		const ada = new Page(instance, text, ADA);
 		await ada.session.open();
 		await ada.send("secret ");
 		ada.delete("secret ");
 		await ada.pause();
-		await instance.write(text, { accessLevel: Access.public });
-		const reader = new Page(instance, { ...text, accessLevel: Access.public }, BEN);
+		await instance.write(text, { accessLevel: Access.unrestricted });
+		const reader = new Page(instance, { ...text, accessLevel: Access.unrestricted }, BEN);
 		await reader.session.open();
-		await reader.send("public ");
+		await reader.send("unrestricted ");
 		const updates = await instance.records(TEXT_DRAFT_UPDATE_LABEL);
-		const octets = updates.filter(({ accessLevel }) => accessLevel === Access.public).map(({ update }) => Buffer.from(String(update), "base64url").toString("latin1"));
+		const octets = updates.filter(({ accessLevel }) => accessLevel === Access.unrestricted).map(({ update }) => Buffer.from(String(update), "base64url").toString("latin1"));
 		expect(octets).toHaveLength(1);
 		expect(octets.join("")).not.toContain("secret");
-		expect(reader.text).toBe("public Text");
+		expect(reader.text).toBe("unrestricted Text");
 	});
 
 	it("leaves an update out that isn't a change of the text by its own client, and states which", async () => {

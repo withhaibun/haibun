@@ -141,7 +141,7 @@ async function start(): Promise<void> {
 		carried: carried !== undefined,
 		arrivedWithAddress,
 		openAuthority: readAuthority,
-		mayRead: () => pageMay(readAction(Access.public)),
+		mayRead: () => pageMay(readAction(Access.unrestricted)),
 		delegateFromEmbedder:
 			embedding !== undefined && carried === undefined && deploymentVerifiesDelegations()
 				? (controller) => askEmbedderToDelegate(embedding, controller, responseTimeoutMs())

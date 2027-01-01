@@ -23,7 +23,7 @@ export interface ITransport {
 	onMessage(handler: TMessageHandler): void;
 	/** Serves the `/rpc` calls under `path`, such as a group's actor URI, so a capability over that path reaches its calls alone, each
 	 *  first held to the scope's guard, which refuses a call such as one whose parameter names another resource than its path, and each
-	 *  reading within the audience the path names, so its private reads reach that audience's records alone. */
+	 *  reading within the audience the path names, so its confidential reads reach that audience's records alone. */
 	scopedCalls(path: string, purpose: TRoutePurpose, scope: TCallScope): void;
 }
 
@@ -34,7 +34,7 @@ export type TScopedCall = { method: string; params: Record<string, unknown>; pat
 export type TCallGuard = (call: TScopedCall) => Promise<TRpcRefusal | undefined>;
 
 /** The scope of a path's calls: the guard each call is held to, and the audience the path's parameters name, such as a group's actor
- *  URI, whose private records alone the calls read. */
+ *  URI, whose confidential records alone the calls read. */
 export type TCallScope = { guard: TCallGuard; audience: (path: Record<string, string>) => string };
 
 /** The marker of a route segment that names a parameter, as in `/actors/:identifier`. */

@@ -1,7 +1,7 @@
 /**
  * The declarations of a peer space: an instance a supervisor provisions from a template for its owners, in a directory of its own under
  * the supervisor's `SPACES_DIR`, with its own port and origin. The request states the space's name, its owners' keys, its origins, its
- * quorum and the attesters it counts, its port and its host id; the record, which the supervisor's store holds at `private`, adds its directory, its status and when
+ * quorum and the attesters it counts, its port and its host id; the record, which the supervisor's store holds at `confidential`, adds its directory, its status and when
  * its web server last served a request from outside.
  */
 import { MAKER } from "@haibun/core/lib/domains/domain-topology.js";
@@ -17,7 +17,7 @@ import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
 /** The type of a space's record in the supervisor's store. */
 export const PEER_SPACE_LABEL = "PeerSpace";
 /** The level of every space's record: the supervisor's own. */
-export const PEER_SPACE_LEVEL = Access.private;
+export const PEER_SPACE_LEVEL = Access.confidential;
 /** The domains of a space's request, which the provisioning step takes as JSON, and of its record, which the step returns. */
 export const PEER_SPACE_DOMAIN = { request: "peer-space", record: "peer-space-record", name: "peer-space-name" } as const;
 

@@ -45,7 +45,7 @@ import LogicStepper from "../logic-stepper.js";
 import { derivationOfRecord } from "../pipelines/registry-reads.js";
 import { reasoner } from "../root.js";
 
-const PUBLIC_READER = callerAt({ held: [readAction(Access.public)], principal: undefined });
+const PUBLIC_READER = callerAt({ held: [readAction(Access.unrestricted)], principal: undefined });
 
 type TReads = (world: TWorld, events: readonly THaibunEvent[]) => Promise<void>;
 const PROBE = "read the records of the lines before this one";
@@ -61,7 +61,7 @@ const CARD = {
 	topology: {
 		persistedAs: CARD_LABEL,
 		identity: MADE_HERE,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel },
 		required: CARD_FIELDS.required,
@@ -88,7 +88,7 @@ class RecordsReader extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = { getConcerns: () => ({ domains: [declareDomain({ selectors: ["filed-card"], ...CARD, description: "A card filed under a name" })] }) };
 	steps = declareSteps({
 		periodEnded: {
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			description: TEST_STEP,
 			gwta: `the period from {start: ${DOMAIN_TEXT}} has ended`,
 			contract: {},
@@ -100,7 +100,7 @@ class RecordsReader extends AStepper implements IHasCycles {
 			},
 		},
 		periodLasts: {
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			description: TEST_STEP,
 			gwta: `the period lasts {days: ${DOMAIN_NUMBER}} days`,
 			contract: {},
@@ -112,7 +112,7 @@ class RecordsReader extends AStepper implements IHasCycles {
 			contract: { assumed: true, changes: [recordChange(CARD_LABEL)] },
 			action: async ({ who }) => {
 				const world = this.getWorld();
-				await world.shared.getStore().merge({ "@type": CARD_LABEL, id: String(who), accessLevel: Access.private, generatedAtTime: recordTime(world) });
+				await world.shared.getStore().merge({ "@type": CARD_LABEL, id: String(who), accessLevel: Access.confidential, generatedAtTime: recordTime(world) });
 				return actionOK();
 			},
 		},
@@ -178,7 +178,7 @@ async function afterLines(steppers: CStepper[], lines: string, within: (held: TR
 	expect(reads, "the feature reached the reads").toBeUndefined();
 }
 
-/** The waypoints the lines below apply, and the private values they read. */
+/** The waypoints the lines below apply, and the confidential values they read. */
 const PRIVATE_VALUES = `${FEATURE_HEADING.wayfare}: Passed
 every name in names is passes
 waypoint Names are passed
@@ -198,16 +198,16 @@ given one as "Ada"
 given began as "2099-01-01T00:00:00.000Z"
 given names as "Ada" and "Grace"`;
 
-/** A private value the lines read, or the end of a period from one. */
+/** A confidential value the lines read, or the end of a period from one. */
 const PRIVATE_VALUE = /Ada|Grace|2099-01/;
 
 /** Runs the specification with `steppers`, those that hold the store's records among them. */
 export function describeProofReaders(name: string, steppers: CStepper[]): void {
-	describe(`what a proof's records state to a public reader (${name})`, () => {
+	describe(`what a proof's records state to an unrestricted reader (${name})`, () => {
 		it.each([
-			["a quantifier's member", 'given names as "Ada" and "Grace"\nevery name in names is reading at "public", passes'],
-			["an item of a list", 'for each step of limited to 2, show steps: reading at "public", passes'],
-		])("leaves out %s that was read above public, and states it to a reader who reads that level", { timeout: 60_000 }, (_name, lines) =>
+			["a quantifier's member", 'given names as "Ada" and "Grace"\nevery name in names is reading at "unrestricted", passes'],
+			["an item of a list", 'for each step of limited to 2, show steps: reading at "unrestricted", passes'],
+		])("leaves out %s that was read above unrestricted, and states it to a reader who reads that level", { timeout: 60_000 }, (_name, lines) =>
 			afterLines(steppers, lines, async ({ steps, proof }) => {
 				const read = await runInCall(PUBLIC_READER, steps);
 				const stated = read.filter((record) => record[SEQ_PATH_FIELD.stepText] === "passes");
@@ -223,40 +223,40 @@ export function describeProofReaders(name: string, steppers: CStepper[]): void {
 
 		// C-DECISION: a line that would fail is stated under `not that`, so the records of the steps that failed beneath it are read once the feature passes.
 		it.each([
-			["the members, where the quantifier's own reads are narrowed", 'reading at "public", every name in names is passes'],
-			["the members, where each level is narrowed", 'every name in names is reading at "public", every name in names is passes'],
-			["the members a waypoint's wayfare reads", 'reading at "public", if show steps then Names are passed'],
-			["the members a waypoint's wayfare reads, under a quantifier", 'every name in names is reading at "public", if show steps then Names are passed'],
-			["a waypoint's argument", 'reading at "public", if show steps then It checks one'],
-			["the argument a step's reason quotes", 'reading at "public", if show steps then unknown whether parse URL one'],
-			["a member a step's reason quotes", 'reading at "public", every name in names is unknown whether parse URL name'],
-			["the member that a reason beneath a quantifier quotes", 'reading at "public", unknown whether every name in names is parse URL name'],
-			["the argument that the products beneath a waypoint quote", 'reading at "public", if show steps then A line is checked'],
-			["the argument that a reason beneath an item quotes", 'reading at "public", unknown whether for each step of limited to 2, show steps: parse URL one'],
-			["the end of a period from a time", 'reading at "public", if show steps then unknown whether the period from began has ended'],
-			["the end of a period that a step beneath an item compared", 'reading at "public", for each step of limited to 2, show steps: The period is open'],
-			["the member sent to another host", `reading at "public", if show steps then every name in names is on host ${ON_HOST}, validate step name`],
-			["the argument a step's domain refuses, whose negation isn't judged", 'reading at "public", if show steps then unknown whether not that the period lasts one days'],
+			["the members, where the quantifier's own reads are narrowed", 'reading at "unrestricted", every name in names is passes'],
+			["the members, where each level is narrowed", 'every name in names is reading at "unrestricted", every name in names is passes'],
+			["the members a waypoint's wayfare reads", 'reading at "unrestricted", if show steps then Names are passed'],
+			["the members a waypoint's wayfare reads, under a quantifier", 'every name in names is reading at "unrestricted", if show steps then Names are passed'],
+			["a waypoint's argument", 'reading at "unrestricted", if show steps then It checks one'],
+			["the argument a step's reason quotes", 'reading at "unrestricted", if show steps then unknown whether parse URL one'],
+			["a member a step's reason quotes", 'reading at "unrestricted", every name in names is unknown whether parse URL name'],
+			["the member that a reason beneath a quantifier quotes", 'reading at "unrestricted", unknown whether every name in names is parse URL name'],
+			["the argument that the products beneath a waypoint quote", 'reading at "unrestricted", if show steps then A line is checked'],
+			["the argument that a reason beneath an item quotes", 'reading at "unrestricted", unknown whether for each step of limited to 2, show steps: parse URL one'],
+			["the end of a period from a time", 'reading at "unrestricted", if show steps then unknown whether the period from began has ended'],
+			["the end of a period that a step beneath an item compared", 'reading at "unrestricted", for each step of limited to 2, show steps: The period is open'],
+			["the member sent to another host", `reading at "unrestricted", if show steps then every name in names is on host ${ON_HOST}, validate step name`],
+			["the argument a step's domain refuses, whose negation isn't judged", 'reading at "unrestricted", if show steps then unknown whether not that the period lasts one days'],
 			[
 				"the variable whose value a comparison's domain refuses, whose negation isn't judged",
-				'reading at "public", if show steps then unknown whether not that variable one is less than 3',
+				'reading at "unrestricted", if show steps then unknown whether not that variable one is less than 3',
 			],
-			["the argument that a claim about an assumed record names", 'reading at "public", if show steps then file a card under one'],
-			["the argument a step's products quote", 'reading at "public", validate step one'],
-			["the argument that the products beneath a step quote", 'reading at "public", if show steps then validate step one'],
-			["the argument that a record without a stated level holds", 'reading at "public", given two as one'],
-			["the argument in braces that a record without a stated level holds", 'reading at "public", given two as {one}'],
-			["a member that a record without a stated level holds", 'every name in names is reading at "public", given two as name'],
-			["the argument a step logs without a level", 'reading at "public", log that one came'],
-			["the argument a step logs after its line ends", 'reading at "public", log after the line that one came'],
-			["the argument that a record beneath a waypoint holds", 'reading at "public", if show steps then One is copied'],
+			["the argument that a claim about an assumed record names", 'reading at "unrestricted", if show steps then file a card under one'],
+			["the argument a step's products quote", 'reading at "unrestricted", validate step one'],
+			["the argument that the products beneath a step quote", 'reading at "unrestricted", if show steps then validate step one'],
+			["the argument that a record without a stated level holds", 'reading at "unrestricted", given two as one'],
+			["the argument in braces that a record without a stated level holds", 'reading at "unrestricted", given two as {one}'],
+			["a member that a record without a stated level holds", 'every name in names is reading at "unrestricted", given two as name'],
+			["the argument a step logs without a level", 'reading at "unrestricted", log that one came'],
+			["the argument a step logs after its line ends", 'reading at "unrestricted", log after the line that one came'],
+			["the argument that a record beneath a waypoint holds", 'reading at "unrestricted", if show steps then One is copied'],
 		])(
-			"states no value read above public to a public reader, in a record, its derivation, its N3, a fact, a variable, an EARL assertion or an event: %s",
+			"states no value read above public to an unrestricted reader, in a record, its derivation, its N3, a fact, a variable, an EARL assertion or an event: %s",
 			{ timeout: 60_000 },
 			(_name, line) =>
 				afterLines(steppers, `${PRIVATE_VALUES}\n${line}`, async ({ surfaces, events }) => {
-					const followed = JSON.stringify(events.filter(({ accessLevel }) => accessLevel === Access.public));
-					expect(await surfaces(), "a private reader reads the value").toMatch(PRIVATE_VALUE);
+					const followed = JSON.stringify(events.filter(({ accessLevel }) => accessLevel === Access.unrestricted));
+					expect(await surfaces(), "a confidential reader reads the value").toMatch(PRIVATE_VALUE);
 					expect(await runInCall(PUBLIC_READER, surfaces)).not.toMatch(PRIVATE_VALUE);
 					expect(events.length).toBeGreaterThan(0);
 					expect(followed).not.toMatch(PRIVATE_VALUE);
@@ -264,21 +264,21 @@ export function describeProofReaders(name: string, steppers: CStepper[]): void {
 		);
 
 		it.each([
-			["a level the line states", 'at access "public", reading at "public", given two as one', "Ada"],
-			["the level of its call, where its arguments are stated in the line", 'reading at "public", given two as "stated"', "stated"],
+			["a level the line states", 'at access "unrestricted", reading at "unrestricted", given two as one', "Ada"],
+			["the level of its call, where its arguments are stated in the line", 'reading at "unrestricted", given two as "stated"', "stated"],
 		])("writes a record at %s", { timeout: 60_000 }, (_name, line, value) =>
 			afterLines(steppers, `${PRIVATE_VALUES}\n${line}`, async ({ surfaces }) => expect(await runInCall(PUBLIC_READER, surfaces)).toContain(`"value":"${value}"`)),
 		);
 
-		it("logs the reason of a line that fails to a reader who reads the value it quotes, and states it in no public event", { timeout: 60_000 }, async () => {
+		it("logs the reason of a line that fails to a reader who reads the value it quotes, and states it in no unrestricted event", { timeout: 60_000 }, async () => {
 			const world = getDefaultWorld();
 			const events: THaibunEvent[] = [];
 			world.eventLogger.subscribe((event) => void events.push(event));
-			const { ok } = await testWithWorld(world, `${PRIVATE_VALUES}\nreading at "public", if show steps then parse URL one`, steppers);
+			const { ok } = await testWithWorld(world, `${PRIVATE_VALUES}\nreading at "unrestricted", if show steps then parse URL one`, steppers);
 			expect(ok).toBe(false);
 			const quoting = events.filter((event) => /Ada/.test(JSON.stringify(event)));
 			expect(quoting.filter(({ kind }) => kind === EVENT_KIND.log).length, "the failed line's error is logged").toBeGreaterThan(0);
-			expect(quoting.filter(({ accessLevel }) => accessLevel !== Access.private)).toEqual([]);
+			expect(quoting.filter(({ accessLevel }) => accessLevel !== Access.confidential)).toEqual([]);
 		});
 
 		it("doesn't name a premise the reader can't read, and states the outcome as a fact without a rule", { timeout: 60_000 }, () =>
@@ -287,7 +287,7 @@ export function describeProofReaders(name: string, steppers: CStepper[]): void {
 				if (root === undefined) throw new Error("no record states two premises");
 				const [call, negation] = root.premises;
 				const id = root[SEQ_PATH_FIELD.id];
-				for (const opened of [id, call]) await runEngineWrite(() => store.merge({ "@type": SEQ_PATH_LABEL, id: opened, accessLevel: Access.public }));
+				for (const opened of [id, call]) await runEngineWrite(() => store.merge({ "@type": SEQ_PATH_LABEL, id: opened, accessLevel: Access.unrestricted }));
 				const read = await runInCall(PUBLIC_READER, steps);
 				expect(read.map((record) => record[SEQ_PATH_FIELD.id]).sort()).toEqual([id, call].sort());
 				expect(JSON.stringify(read)).not.toContain(negation);
@@ -305,21 +305,21 @@ export function describeProofReaders(name: string, steppers: CStepper[]): void {
 /** Runs the specification of what a standing query's evaluation states with `steppers`, those that hold the store's records and the staleness engine among them. */
 export function describeEvaluationReaders(name: string, steppers: CStepper[]): void {
 	const results = (store: IQuadStore) => async () => JSON.stringify(await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS));
-	describe(`what the evaluation of a standing query states to a public reader (${name})`, () => {
-		it("quotes a member in the result of a watch at private, and states no member in the result of the same watch at public", { timeout: 60_000 }, () => {
+	describe(`what the evaluation of a standing query states to an unrestricted reader (${name})`, () => {
+		it("quotes a member in the result of a watch at confidential, and states no member in the result of the same watch at unrestricted", { timeout: 60_000 }, () => {
 			const statement = 'every name in names is matches name with "z*"';
-			const lines = `given names as "Ada" and "Grace"\nwatch "private" for ${statement}\nreading at "public", watch "public" for ${statement}`;
+			const lines = `given names as "Ada" and "Grace"\nwatch "confidential" for ${statement}\nreading at "unrestricted", watch "unrestricted" for ${statement}`;
 			return afterLines(steppers, lines, async ({ store, surfaces }) => {
 				expect(await results(store)()).toMatch(PRIVATE_VALUE);
-				expect(await runInCall(PUBLIC_READER, results(store)), "the public evaluation wrote its result").toContain(EARL_OUTCOME.cantTell);
+				expect(await runInCall(PUBLIC_READER, results(store)), "the unrestricted evaluation wrote its result").toContain(EARL_OUTCOME.cantTell);
 				expect(await runInCall(PUBLIC_READER, surfaces)).not.toMatch(PRIVATE_VALUE);
 			});
 		});
 
 		// C-DECISION: a statement a watch keeps states each term by its name, a quantifier's variable among them, and reads none, so it doesn't narrow the query's level.
 		it.each([
-			["a watch's name read above public, and evaluates that watch at the name's level", 'reading at "public", watch one for show steps'],
-			["a member that names a watch, and evaluates that watch at the member's level", 'every name in names is reading at "public", watch name for show steps'],
+			["a watch's name read above unrestricted, and evaluates that watch at the name's level", 'reading at "unrestricted", watch one for show steps'],
+			["a member that names a watch, and evaluates that watch at the member's level", 'every name in names is reading at "unrestricted", watch name for show steps'],
 		])("doesn't state %s", { timeout: 60_000 }, (_name, line) =>
 			afterLines(steppers, `${PRIVATE_VALUES}\n${line}`, async ({ surfaces }) => {
 				expect(await surfaces()).toMatch(/"name":"Ada"/);
@@ -327,8 +327,8 @@ export function describeEvaluationReaders(name: string, steppers: CStepper[]): v
 			}),
 		);
 
-		it("states a query that names a private variable in its statement alone to a public reader, by the variable's name", { timeout: 60_000 }, () =>
-			afterLines(steppers, `${PRIVATE_VALUES}\nevery name in names is reading at "public", watch "public" for matches name with "{one}"`, async ({ surfaces }) => {
+		it("states a query that names a confidential variable in its statement alone to an unrestricted reader, by the variable's name", { timeout: 60_000 }, () =>
+			afterLines(steppers, `${PRIVATE_VALUES}\nevery name in names is reading at "unrestricted", watch "unrestricted" for matches name with "{one}"`, async ({ surfaces }) => {
 				const read = await runInCall(PUBLIC_READER, surfaces);
 				expect(read).toContain("matches name with");
 				expect(read).not.toMatch(PRIVATE_VALUE);

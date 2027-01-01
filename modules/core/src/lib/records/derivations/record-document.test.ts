@@ -10,7 +10,7 @@ import { documentNode, partsOfDomains, recordDocument } from "./record-document.
 import { recordIri } from "./record-iri.js";
 
 const partOf = partsOfDomains(mapDefinitionsToDomains([readingDomainDefinition, noteDomainDefinition], resolveOrigin));
-const reading = { "@type": READING_LABEL, id: "reading-1", accessLevel: Access.private, generatedAtTime: "2026-07-01T00:00:00.000Z", stated: ["one"] };
+const reading = { "@type": READING_LABEL, id: "reading-1", accessLevel: Access.confidential, generatedAtTime: "2026-07-01T00:00:00.000Z", stated: ["one"] };
 const LINKS = { self: { method: "Stepper-read", params: { id: reading.id } } };
 
 describe("documentNode", () => {

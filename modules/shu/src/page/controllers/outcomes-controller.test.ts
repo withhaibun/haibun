@@ -9,7 +9,7 @@ import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const queried = vi.fn();
 vi.mock("./read-controller.js", () => ({ queryRead: (query: unknown) => queried(query) }));
-vi.mock("./view-query-controller.js", () => ({ appAccessLevel: () => Access.private }));
+vi.mock("./view-query-controller.js", () => ({ appAccessLevel: () => Access.confidential }));
 
 const host = { addController: () => undefined, requestUpdate: () => undefined, removeController: () => undefined, updateComplete: Promise.resolve(true) };
 
@@ -28,7 +28,7 @@ describe("OutcomesController", () => {
 	it("reads the records a record generated at the page's access level where its type states the relation", async () => {
 		await new OutcomesController(host).follow({ label: "Task", id: "t1" });
 		expect(queried).toHaveBeenCalledTimes(1);
-		expect(queried.mock.calls[0]?.[0]).toMatchObject({ referencedBy: { label: "Task", id: "t1", via: [LinkRelations.GENERATED.rel] }, accessLevel: Access.private });
+		expect(queried.mock.calls[0]?.[0]).toMatchObject({ referencedBy: { label: "Task", id: "t1", via: [LinkRelations.GENERATED.rel] }, accessLevel: Access.confidential });
 	});
 
 	it("doesn't read the outcomes of a record whose type states the relation of no edge, though a property is named as the relation's field", async () => {

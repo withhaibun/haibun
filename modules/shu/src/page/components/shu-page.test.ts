@@ -89,7 +89,7 @@ describe("the page a reader opens", () => {
 
 		it("opens where the page arrives at another type or search, and stays minimized where the address names neither", async () => {
 			const index = await minimizedIndex();
-			arriveAt("#?access=public");
+			arriveAt("#?access=unrestricted");
 			expect(index.isCollapsed, "an address without a type or a search").toBe(true);
 			arriveAt("#?label=Note");
 			expect(index.isCollapsed, "an address that names a type").toBe(false);

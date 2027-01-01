@@ -58,7 +58,7 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 				gwta: "container engine responds",
 				description:
 					"Reads the version the container engine's server reports. It only reads, so a waypoint's proof can use it. When the engine doesn't respond, the result is unknown and the message gives the cause.",
-				readsAt: Access.private,
+				readsAt: Access.confidential,
 				contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
 				action: () =>
 					this.ports.containers.engineVersion().then(

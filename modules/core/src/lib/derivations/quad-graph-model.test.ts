@@ -8,7 +8,7 @@ import { titledByOf } from "../domains/title-sources.js";
 import { INVALIDATION_DOMAINS, INVALIDATION_EDGE, INVALIDATION_LABEL } from "../records/domains/invalidation.js";
 
 const q = (subject: string, predicate: string, object: unknown, namedGraph: string, timestamp = 1): TQuad => ({
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	subject,
 	predicate,
 	object,
@@ -17,7 +17,7 @@ const q = (subject: string, predicate: string, object: unknown, namedGraph: stri
 });
 /** Builds an edge quad. Its objectType holds the target's range and distinguishes a typed reference from a scalar property. */
 const qe = (subject: string, predicate: string, object: string, objectType: string, namedGraph: string, timestamp = 1): TQuad => ({
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	subject,
 	predicate,
 	object,

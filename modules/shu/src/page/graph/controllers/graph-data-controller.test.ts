@@ -52,7 +52,7 @@ const PINNED = stepMethodName("P", "pinned");
 /** Stream one subject's quads as a single batch, mirroring how SSE delivers an upsert. */
 function feedSubject(type: string, subject: string, props: number): void {
 	const batch: TQuad[] = [];
-	for (let p = 0; p < props; p++) batch.push({ accessLevel: Access.private, subject, predicate: `p${p}`, object: `v${p}`, namedGraph: type, timestamp: 1 });
+	for (let p = 0; p < props; p++) batch.push({ accessLevel: Access.confidential, subject, predicate: `p${p}`, object: `v${p}`, namedGraph: type, timestamp: 1 });
 	mergeIntoSnapshots(batch);
 }
 
@@ -119,10 +119,10 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 
 	it("titles a body-backed subject by its linked body when both arrive in one merge (create-time)", () => {
 		mergeIntoSnapshots([
-			{ accessLevel: Access.private, subject: "cmt-1", predicate: "id", object: "cmt-1", namedGraph: "Note", timestamp: 1 },
-			{ accessLevel: Access.private, subject: "cmt-1", predicate: "seqPath", object: "0.-1.26", namedGraph: "Note", timestamp: 1 },
-			{ accessLevel: Access.private, subject: "cmt-1", predicate: "hasBody", object: "body-cmt-1", namedGraph: "Note", objectType: BODY_LABEL, timestamp: 1 },
-			{ accessLevel: Access.private, subject: "body-cmt-1", predicate: "content", object: "Lawrence vouches for this neighbour", namedGraph: BODY_LABEL, timestamp: 1 },
+			{ accessLevel: Access.confidential, subject: "cmt-1", predicate: "id", object: "cmt-1", namedGraph: "Note", timestamp: 1 },
+			{ accessLevel: Access.confidential, subject: "cmt-1", predicate: "seqPath", object: "0.-1.26", namedGraph: "Note", timestamp: 1 },
+			{ accessLevel: Access.confidential, subject: "cmt-1", predicate: "hasBody", object: "body-cmt-1", namedGraph: "Note", objectType: BODY_LABEL, timestamp: 1 },
+			{ accessLevel: Access.confidential, subject: "body-cmt-1", predicate: "content", object: "Lawrence vouches for this neighbour", namedGraph: BODY_LABEL, timestamp: 1 },
 		]);
 		const label = currentSnapshot("").clusters.find((c) => c.type === "Note")?.displayLabels["cmt-1"];
 		expect(label).toContain("Lawrence vouches");
@@ -139,9 +139,9 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 			timestamp: 1,
 		});
 		const drawn = () => currentSnapshot("").quads.map(({ subject }) => subject);
-		selectAccessLevel(Access.private);
+		selectAccessLevel(Access.confidential);
 		mergeIntoSnapshots(ACCESS_BROADEST_FIRST.map(streamed));
-		expect(drawn()).toEqual([`note-${Access.private}`]);
+		expect(drawn()).toEqual([`note-${Access.confidential}`]);
 		selectAccessLevel(AccessQuery.all);
 		mergeIntoSnapshots(ACCESS_BROADEST_FIRST.map(streamed));
 		expect(drawn().sort()).toEqual(ACCESS_BROADEST_FIRST.map((level) => `note-${level}`).sort());
@@ -149,11 +149,11 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 
 	it("names the scope whose record moved to a level its read doesn't return, and none where another record is at that level", () => {
 		const named = (subject: string, accessLevel: AccessLevel): TQuad => ({ accessLevel, subject, predicate: "name", object: subject, namedGraph: "Note", timestamp: 1 });
-		selectAccessLevel(Access.public);
-		mergeIntoSnapshots([named("shown", Access.public)]);
-		expect([...mergeIntoSnapshots([named("shown", Access.public), named("another", Access.private)])]).toEqual([]);
-		expect([...mergeIntoSnapshots([{ ...named("shown", Access.private), predicate: "seeAlso", objectType: "Note" }])], "an edge to a private record").toEqual([]);
-		expect([...mergeIntoSnapshots([named("shown", Access.private)])]).toEqual([""]);
+		selectAccessLevel(Access.unrestricted);
+		mergeIntoSnapshots([named("shown", Access.unrestricted)]);
+		expect([...mergeIntoSnapshots([named("shown", Access.unrestricted), named("another", Access.confidential)])]).toEqual([]);
+		expect([...mergeIntoSnapshots([{ ...named("shown", Access.confidential), predicate: "seeAlso", objectType: "Note" }])], "an edge to a confidential record").toEqual([]);
+		expect([...mergeIntoSnapshots([named("shown", Access.confidential)])]).toEqual([""]);
 	});
 
 	describe("a record a reader reveals", () => {
@@ -182,18 +182,18 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 		};
 
 		it("is left out where the reader chose another level as it was read", async () => {
-			expect(await revealed(Access.private, () => selectAccessLevel(Access.public))).toEqual(new Set());
+			expect(await revealed(Access.confidential, () => selectAccessLevel(Access.unrestricted))).toEqual(new Set());
 		});
 
 		it("is drawn at the level that holds it, within the level the reader chose, as a read of a named record returns it", async () => {
-			selectAccessLevel(Access.private);
-			expect(await revealed(Access.public)).toEqual(new Set(["n1"]));
+			selectAccessLevel(Access.confidential);
+			expect(await revealed(Access.unrestricted)).toEqual(new Set(["n1"]));
 		});
 
 		it("isn't drawn from a write that moved it past the level the reader chose, which leaves its graph to read again", async () => {
-			selectAccessLevel(Access.public);
-			expect(await revealed(Access.public)).toEqual(new Set(["n1"]));
-			const moved = { accessLevel: Access.private, subject: "n1", predicate: "name", object: "private words", namedGraph: "Note", timestamp: 2 };
+			selectAccessLevel(Access.unrestricted);
+			expect(await revealed(Access.unrestricted)).toEqual(new Set(["n1"]));
+			const moved = { accessLevel: Access.confidential, subject: "n1", predicate: "name", object: "confidential words", namedGraph: "Note", timestamp: 2 };
 			expect([...mergeIntoSnapshots([moved])]).toEqual([""]);
 			expect(currentSnapshot("").quads.map(({ object }) => object)).not.toContain(moved.object);
 		});
@@ -201,11 +201,13 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 
 	it("relabels the parent when its linked body arrives in a later merge (the body is emitted before the hasBody edge)", () => {
 		mergeIntoSnapshots([
-			{ accessLevel: Access.private, subject: "cmt-2", predicate: "id", object: "cmt-2", namedGraph: "Note", timestamp: 1 },
-			{ accessLevel: Access.private, subject: "body-cmt-2", predicate: "content", object: "a later body", namedGraph: BODY_LABEL, timestamp: 1 },
+			{ accessLevel: Access.confidential, subject: "cmt-2", predicate: "id", object: "cmt-2", namedGraph: "Note", timestamp: 1 },
+			{ accessLevel: Access.confidential, subject: "body-cmt-2", predicate: "content", object: "a later body", namedGraph: BODY_LABEL, timestamp: 1 },
 		]);
 		// The hasBody edge (emitted after the body) touches the note, so it is relabelled with the body now present.
-		mergeIntoSnapshots([{ accessLevel: Access.private, subject: "cmt-2", predicate: "hasBody", object: "body-cmt-2", namedGraph: "Note", objectType: BODY_LABEL, timestamp: 2 }]);
+		mergeIntoSnapshots([
+			{ accessLevel: Access.confidential, subject: "cmt-2", predicate: "hasBody", object: "body-cmt-2", namedGraph: "Note", objectType: BODY_LABEL, timestamp: 2 },
+		]);
 		const label = currentSnapshot("").clusters.find((c) => c.type === "Note")?.displayLabels["cmt-2"];
 		expect(label).toBe("a later body");
 	});
@@ -266,10 +268,10 @@ describe("the graph a page caches, without a server to query", () => {
 		const store = pageCache();
 		await store.setMany(
 			records.flatMap(({ namedGraph, id, fields }) => [
-				{ accessLevel: Access.private, subject: id, predicate: "id", object: id, namedGraph, timestamp: 1 },
-				{ accessLevel: Access.private, subject: id, predicate: "accessLevel", object: Access.private, namedGraph, timestamp: 1 },
+				{ accessLevel: Access.confidential, subject: id, predicate: "id", object: id, namedGraph, timestamp: 1 },
+				{ accessLevel: Access.confidential, subject: id, predicate: "accessLevel", object: Access.confidential, namedGraph, timestamp: 1 },
 				...fields.map((predicate, at) => ({
-					accessLevel: Access.private,
+					accessLevel: Access.confidential,
 					subject: id,
 					predicate,
 					object: `the ${predicate} of the ${namedGraph} ${id}, which the graph's node shows`,
@@ -288,8 +290,8 @@ describe("the graph a page caches, without a server to query", () => {
 	it("groups what it caches by type, as the site would have", async () => {
 		const store = pageCache();
 		await store.setMany([
-			{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 },
-			{ accessLevel: Access.private, subject: "c2", predicate: "content", object: "two", namedGraph: "Note", timestamp: 2 },
+			{ accessLevel: Access.confidential, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 },
+			{ accessLevel: Access.confidential, subject: "c2", predicate: "content", object: "two", namedGraph: "Note", timestamp: 2 },
 		]);
 		installGraph(store);
 		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, UNNARROWED, READING);
@@ -304,7 +306,7 @@ describe("the graph a page caches, without a server to query", () => {
 
 	it("reports the site's failure, and doesn't read the graph it caches, where the site responds with an error", async () => {
 		const store = pageCache();
-		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
+		await store.setMany([{ accessLevel: Access.confidential, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
 		installGraph(store);
 		page.siteAnswers(() => new Response("the site failed", { status: 500 }));
 		await expect(new GraphDataController(() => "faulted").readSnapshot(10, undefined, UNNARROWED, READING)).rejects.toThrow();
@@ -318,8 +320,8 @@ describe("the records a filter's query narrows the graph to, without a server to
 	});
 	const held = async (): Promise<void> => {
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
-		await store.merge({ "@type": "Email", id: "a", messageId: "a", folder: "INBOX", accessLevel: Access.private });
-		await store.merge({ "@type": "Email", id: "b", messageId: "b", folder: "Sent", accessLevel: Access.private });
+		await store.merge({ "@type": "Email", id: "a", messageId: "a", folder: "INBOX", accessLevel: Access.confidential });
+		await store.merge({ "@type": "Email", id: "b", messageId: "b", folder: "Sent", accessLevel: Access.confidential });
 		installGraph(cachedGraphOver(store));
 	};
 
@@ -336,7 +338,7 @@ describe("the records a filter's query narrows the graph to, without a server to
 		await new GraphDataController(() => scope).readSnapshot(10, undefined, { queries: { Email: 'folder value "Sent"' }, pageWindow: undefined }, READING);
 		const folders = () => currentSnapshot(scope).quads.flatMap(({ subject, predicate, object }) => (predicate === "folder" ? [[subject, object]] : []));
 		const streamed = (subject: string, folder: string, namedGraph = "Email"): TQuad => ({
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			subject,
 			predicate: "folder",
 			object: folder,
@@ -362,7 +364,7 @@ describe("the records a filter's query narrows the graph to, without a server to
 		// The page holds what the site would have sampled: a selection wider than the reader's setting isn't refused, since
 		// refusing it left the reader no way to reach the rest of the class but to widen the setting past the class.
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
-		for (const id of ["a", "b", "c"]) await store.merge({ "@type": "Email", id, messageId: id, folder: "Sent", accessLevel: Access.private });
+		for (const id of ["a", "b", "c"]) await store.merge({ "@type": "Email", id, messageId: id, folder: "Sent", accessLevel: Access.confidential });
 		installGraph(cachedGraphOver(store));
 		const snapshot = await new GraphDataController(() => "sampled").readSnapshot(2, undefined, { queries: { Email: 'folder value "Sent"' }, pageWindow: undefined }, READING);
 		expect(new Set(snapshot.quads.filter((q) => q.namedGraph === "Email").map((q) => q.subject)).size, "the page draws two of the three records the query selects").toBe(2);
@@ -399,9 +401,9 @@ describe("the dropdown values a reader is offered, without a server to query", (
 	it("offers the distinct values its context fields hold, and doesn't offer a field the type does not declare as one", async () => {
 		const store = pageCache();
 		await store.setMany([
-			{ accessLevel: Access.private, subject: "a", predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1 },
-			{ accessLevel: Access.private, subject: "b", predicate: "folder", object: "Sent", namedGraph: "Email", timestamp: 2 },
-			{ accessLevel: Access.private, subject: "b", predicate: "subject", object: "two", namedGraph: "Email", timestamp: 3 },
+			{ accessLevel: Access.confidential, subject: "a", predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1 },
+			{ accessLevel: Access.confidential, subject: "b", predicate: "folder", object: "Sent", namedGraph: "Email", timestamp: 2 },
+			{ accessLevel: Access.confidential, subject: "b", predicate: "subject", object: "two", namedGraph: "Email", timestamp: 3 },
 		]);
 		installGraph(store);
 		expect(await selectValuesFor("Email")).toEqual({
@@ -426,7 +428,7 @@ describe("the records an edge reaches, offered as a sub-search without a server 
 	// the same rule for every field: an edge that reaches more than the bound offers nothing to choose from.
 	const agents = async (count: number): Promise<void> => {
 		const store = storeDeclaring({ Action: {}, Agent: {} });
-		for (let n = 0; n < count; n++) await store.merge({ "@type": "Agent", id: `did:key:worker${n}`, name: `local/${n}`, accessLevel: Access.private });
+		for (let n = 0; n < count; n++) await store.merge({ "@type": "Agent", id: `did:key:worker${n}`, name: `local/${n}`, accessLevel: Access.confidential });
 		installGraph(cachedGraphOver(store));
 	};
 	beforeEach(() => {
@@ -444,13 +446,13 @@ describe("the records an edge reaches, offered as a sub-search without a server 
 		expect(await agentOptions()).toEqual(["local/0=Agent:did:key:worker0", "local/1=Agent:did:key:worker1"]);
 	});
 
-	it("offers the records of every level the page holds, and opens a public one at a private limit, which reaches it as it does at the site", async () => {
+	it("offers the records of every level the page holds, and opens an unrestricted one at a confidential limit, which reaches it as it does at the site", async () => {
 		const store = storeDeclaring({ Action: { edges: edgeDeclarationsOf({ agent: { range: "Agent", reference: true } }) }, Agent: {} }, OPEN_TEST_LEVELS);
 		for (const level of ACCESS_BROADEST_FIRST) await mergedAt(store, { "@type": "Agent", id: `did:key:${level}`, name: level }, level);
-		await store.merge({ "@type": "Action", id: "task", name: "task", accessLevel: Access.public, agent: referenceTo("Agent", "did:key:public") });
+		await store.merge({ "@type": "Action", id: "task", name: "task", accessLevel: Access.unrestricted, agent: referenceTo("Agent", "did:key:public") });
 		installGraph(cachedGraphOver(store));
 		expect(await agentOptions()).toEqual([...ACCESS_BROADEST_FIRST].sort().map((level) => `${level}=Agent:did:key:${level}`));
-		const { vertex, edges } = await readIndividual("Action", "task", Access.private);
+		const { vertex, edges } = await readIndividual("Action", "task", Access.confidential);
 		expect({ name: vertex.name, reached: edges.filter(({ type }) => type === "agent").map(({ target }) => target.id) }).toEqual({ name: "task", reached: ["did:key:public"] });
 	});
 
@@ -470,8 +472,8 @@ describe("the rows a graph query names, without a server to query", () => {
 
 	it("lists what it caches of the type, narrowed by an expression the page built or a reader typed", async () => {
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
-		await store.merge({ "@type": "Email", id: "a", messageId: "a", folder: "INBOX", accessLevel: Access.private });
-		await store.merge({ "@type": "Email", id: "b", messageId: "b", folder: "Sent", accessLevel: Access.private });
+		await store.merge({ "@type": "Email", id: "a", messageId: "a", folder: "INBOX", accessLevel: Access.confidential });
+		await store.merge({ "@type": "Email", id: "b", messageId: "b", folder: "Sent", accessLevel: Access.confidential });
 		installGraph(cachedGraphOver(store));
 		expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })).total).toBe(2);
 		// The row carries its @id, its type and the type's own id field. A reader opens the record from the list by that id. The held copy
@@ -480,7 +482,7 @@ describe("the rows a graph query names, without a server to query", () => {
 			"@id": recordIri("Email", "b"),
 			"@type": "Email",
 			id: "b",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			messageId: "b",
 			folder: "Sent",
 			[STALE_FIELD]: { unread: STALENESS_UNREAD.heldCopy },
@@ -499,9 +501,9 @@ describe("the rows a graph query names, without a server to query", () => {
 		});
 		const store = storeDeclaring({ Action: { filters: ["actionStatus"], edges: edgeDeclarationsOf({ agent: { range: "Agent", reference: true } }) }, Agent: {} });
 		for (const name of ["Rye", "Wheat"]) {
-			await store.merge({ "@type": "Agent", id: name, name, accessLevel: Access.private });
+			await store.merge({ "@type": "Agent", id: name, name, accessLevel: Access.confidential });
 			for (const actionStatus of ["open", "done"])
-				await store.merge({ "@type": "Action", id: `${name} ${actionStatus}`, actionStatus, agent: referenceTo("Agent", name), accessLevel: Access.private });
+				await store.merge({ "@type": "Action", id: `${name} ${actionStatus}`, actionStatus, agent: referenceTo("Agent", name), accessLevel: Access.confidential });
 		}
 		installGraph(cachedGraphOver(store));
 		const listed = async (label: string, expression: string) => {
@@ -527,13 +529,13 @@ describe("an individual the page holds a copy of", () => {
 		...stepNames("GraphSourceStepper", "getIndividualWithEdges"),
 		pattern: "getIndividualWithEdges",
 		contract: { read: true as const },
-		readsRecordsAt: Access.public,
+		readsRecordsAt: Access.unrestricted,
 	};
 	const NOT_HELD = "Email a isn't held here";
 	const pageHolding = async (answer: TDispatch, read: Parameters<typeof stepsShown>[0][number] = READ) => {
 		page.answers(answer);
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
-		await store.merge({ "@type": "Email", id: "a", folder: "INBOX", accessLevel: Access.private });
+		await store.merge({ "@type": "Email", id: "a", folder: "INBOX", accessLevel: Access.confidential });
 		installGraph(cachedGraphOver(store));
 		declareRegistry(stepsShown([read], {}, catalogOf({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } })));
 	};
@@ -554,10 +556,10 @@ describe("an individual the page holds a copy of", () => {
 			};
 		});
 		expect((await readIndividual("Email", "a", AccessQuery.all)).vertex).toEqual(vertex);
-		expect((await readIndividual("Email", "a", Access.public)).vertex).toEqual(vertex);
+		expect((await readIndividual("Email", "a", Access.unrestricted)).vertex).toEqual(vertex);
 		expect(calls).toEqual([
 			{ method: READ.method, stated: params, readingAt: undefined },
-			{ method: READ.method, stated: params, readingAt: Access.public },
+			{ method: READ.method, stated: params, readingAt: Access.unrestricted },
 		]);
 	});
 
@@ -565,14 +567,14 @@ describe("an individual the page holds a copy of", () => {
 		await pageHolding(() => {
 			throw new Error(NOT_HELD);
 		});
-		await expect(readIndividual("Email", "a", Access.private)).rejects.toThrow(NOT_HELD);
+		await expect(readIndividual("Email", "a", Access.confidential)).rejects.toThrow(NOT_HELD);
 	});
 
 	it("is the page's copy where the site doesn't respond, which states that its read didn't read the record's staleness", async () => {
 		await pageHolding(() => {
 			throw new ServerUnreachable(READ.method, new TypeError("the site doesn't respond"));
 		});
-		const held = await readIndividual("Email", "a", Access.private);
+		const held = await readIndividual("Email", "a", Access.confidential);
 		expect(held.vertex).toMatchObject({ folder: "INBOX" });
 		expect(held.stale).toEqual({ unread: STALENESS_UNREAD.heldCopy });
 	});

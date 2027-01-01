@@ -24,7 +24,7 @@ import { ENTRY_PART, ShuPathColumn } from "./shu-path-column.js";
 import { ShuUnification } from "./shu-unification.js";
 
 const ACTUALITY = "1790000000000-1";
-const SHOW_UNIFICATION = { ...stepNames("LogicStepper", "showUnification"), pattern: "show unification", contract: { read: true as const }, readsAt: Access.public };
+const SHOW_UNIFICATION = { ...stepNames("LogicStepper", "showUnification"), pattern: "show unification", contract: { read: true as const }, readsAt: Access.unrestricted };
 
 /** The elements of `root` without their text: each one's tag, its class and its concern, which two views of one structure share. */
 const structureOf = (root: Element | null | undefined): unknown =>

@@ -20,7 +20,7 @@ const POST_DOMAIN = declareDomain({
 		persistedAs: POST,
 		identity: MADE_HERE,
 		id: "id",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		defaultSort: "published",
 		properties: { id: LinkRelations.IDENTIFIER.rel, published: LinkRelations.PUBLISHED.rel },
 		edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: POST } },
@@ -30,7 +30,7 @@ const ITEM_DOMAIN = declareDomain({
 	selectors: ["item"],
 	schema: PersistedVertexSchema.extend({ id: z.string() }),
 	description: "An item that doesn't thread its records.",
-	topology: { persistedAs: ITEM, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+	topology: { persistedAs: ITEM, identity: MADE_HERE, id: "id", accessLevel: Access.confidential, properties: { id: LinkRelations.IDENTIFIER.rel } },
 });
 /** Each post, when it was published, and the post to which it replies. c1 and c2 reply to each other, a closed cycle. */
 const POSTS: ReadonlyArray<{ id: string; published: number; inReplyTo?: string }> = [
@@ -46,9 +46,9 @@ const THREADED = ["d1", "c1", "c2", "a1", "a2", "b1", "b2"];
 
 async function storeOfPosts() {
 	const store = storeOfDomains([POST_DOMAIN, ITEM_DOMAIN]);
-	for (const { id, published } of POSTS) await store.merge({ [NODE_KEY.type]: POST, id, published, accessLevel: Access.private });
+	for (const { id, published } of POSTS) await store.merge({ [NODE_KEY.type]: POST, id, published, accessLevel: Access.confidential });
 	for (const { id, inReplyTo } of POSTS)
-		if (inReplyTo !== undefined) await store.merge({ accessLevel: Access.private, [NODE_KEY.type]: POST, id, inReplyTo: referenceTo(POST, inReplyTo) });
+		if (inReplyTo !== undefined) await store.merge({ accessLevel: Access.confidential, [NODE_KEY.type]: POST, id, inReplyTo: referenceTo(POST, inReplyTo) });
 	return store;
 }
 

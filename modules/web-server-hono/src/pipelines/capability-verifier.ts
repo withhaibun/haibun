@@ -74,10 +74,10 @@ function addressCoveredByProof(headers: TRequestHeaders, secret: string | undefi
 /** The methods of a request that retrieves a resource (RFC 9110, sections 9.3.1 and 9.3.2). */
 const RETRIEVES: readonly (string | undefined)[] = ["GET", "HEAD"];
 
-/** Returns what a request that a page of another site caused is allowed: the public read, where the request retrieves a resource and the
+/** Returns what a request that a page of another site caused is allowed: the unrestricted read, where the request retrieves a resource and the
  *  deployment allows that read without a delegation. */
 const allowedToAnotherSite = (method: string | undefined, allowedWithoutDelegation: readonly string[]): string[] =>
-	RETRIEVES.includes(method) && mayReadAt([...allowedWithoutDelegation], Access.public, undefined, () => false) ? [readAction(Access.public)] : [];
+	RETRIEVES.includes(method) && mayReadAt([...allowedWithoutDelegation], Access.unrestricted, undefined, () => false) ? [readAction(Access.unrestricted)] : [];
 
 /** The verdict on what a request presents, as the evidence `evidenceAt` makes of the address its proof covers, or why it can't be verified. */
 async function presentedVerdict(
@@ -116,9 +116,9 @@ export async function largeBodyRefusal(c: Context, runtime: TRuntime, { original
 export async function grantedCapabilityForRequest(request: TAuthorizedRequest | undefined, runtime: TRuntime, served: TServed): Promise<TRequestAuthority> {
 	const { allowedWithoutDelegation, origins, originalUrlSecret } = served;
 	// What is allowed without a delegation is allowed to a caller. A page of another site sending a request through a
-	// reader's browser isn't that caller, and it can't present a proof, so it is allowed the public read alone, and only for a GET or a HEAD.
+	// reader's browser isn't that caller, and it can't present a proof, so it is allowed the unrestricted read alone, and only for a GET or a HEAD.
 	// C-DECISION: another site's page may load what this deployment lets everyone read, such as an image of a published site. The page can't
-	// read the response's text. It can tell whether a public file loads, which a request of its own server shows too, or, for an instance only a
+	// read the response's text. It can tell whether an unrestricted file loads, which a request of its own server shows too, or, for an instance only a
 	// reader's own network reaches, which that reader's browser alone shows.
 	const headers = request?.headers;
 	if (headers === undefined || headerOf(headers, PRESENTED_AUTHORITY_HEADER) === undefined) {
@@ -149,7 +149,7 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 		...(verdict.caveats === undefined ? {} : { caveats: verdict.caveats }),
 		// A capability over one audience confines its holder's reads to that audience on every path.
 		...audienceFields(verdict.audience),
-		// A capability over one record confines its holder's private reads to that record and what it owns on every path.
+		// A capability over one record confines its holder's confidential reads to that record and what it owns on every path.
 		...recordsFields(verdict.records),
 	};
 }

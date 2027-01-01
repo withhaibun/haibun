@@ -82,7 +82,7 @@ describe("<shu-record-steps>", () => {
 					description: "Audits a permit.",
 					kaname: true,
 					contract: { read: true },
-					readsRecordsAt: Access.public,
+					readsRecordsAt: Access.unrestricted,
 					paramDomains: { permit: "permit-ref" },
 				},
 				{
@@ -110,7 +110,7 @@ describe("<shu-record-steps>", () => {
 					pattern: "inspect permit {permit}",
 					description: "Inspects a permit.",
 					contract: { read: true },
-					readsRecordsAt: Access.public,
+					readsRecordsAt: Access.unrestricted,
 					paramDomains: { permit: "permit-ref" },
 				},
 			],
@@ -330,10 +330,10 @@ describe("<shu-record-steps>", () => {
 	});
 
 	it("states the remedy of a second press, and of a press of a locked step the host refuses, in the same refusal display", async () => {
-		const remedy = { do: "request" as const, action: `Read:${Access.public}` };
+		const remedy = { do: "request" as const, action: `Read:${Access.unrestricted}` };
 		page.answers((method) => {
 			if (method === CLIENT_LOG_METHOD) return {};
-			throw new RefusedCall({ error: `the key doesn't hold Read:${Access.public}`, remedy, verdict: VERDICT.refuted });
+			throw new RefusedCall({ error: `the key doesn't hold Read:${Access.unrestricted}`, remedy, verdict: VERDICT.refuted });
 		});
 		const el = new ShuRecordSteps();
 		el.setAttribute("label", PERMIT);

@@ -37,10 +37,10 @@ holdInvocationSigner(httpInvocationSigner);
 const SITE = "http://localhost:8123";
 const ROOT = `${ZCAP_ROOT_PREFIX}${encodeURIComponent(SITE)}`;
 const delegatedAll = { id: "urn:uuid:owner", parentCapability: ROOT, invocationTarget: SITE, allowedAction: ["*"], expires: "2099-01-01T00:00:00Z" };
-const delegatedReading = { id: "urn:uuid:reader", parentCapability: ROOT, invocationTarget: SITE, allowedAction: [`Read:${Access.private}`], expires: "2099-01-01T00:00:00Z" };
+const delegatedReading = { id: "urn:uuid:reader", parentCapability: ROOT, invocationTarget: SITE, allowedAction: [`Read:${Access.confidential}`], expires: "2099-01-01T00:00:00Z" };
 
 /** Where the deployment records each delegation. */
-const records = { [delegatedReading.id]: { persistedAs: "Capability", accessLevel: Access.private } };
+const records = { [delegatedReading.id]: { persistedAs: "Capability", accessLevel: Access.confidential } };
 
 /** Open the page's authority as a deployment that delegated `delegations` to its key and allows `withoutDelegation` to anyone. */
 const opened = (delegations: Record<string, unknown>[], withoutDelegation: string[] = []) => openPageAuthority(() => Promise.resolve({ delegations, records }), withoutDelegation);
@@ -73,7 +73,7 @@ describe("the key a page controls", () => {
 
 	it("writes as the person that the record of its latest delegation to a person names, and otherwise as its key", async () => {
 		const [ada, ben] = ["did:key:zDnaeAda", "did:key:zDnaeBen"];
-		const pairedBy = (person: string) => ({ persistedAs: "Capability", accessLevel: Access.private, person });
+		const pairedBy = (person: string) => ({ persistedAs: "Capability", accessLevel: Access.confidential, person });
 		const given = { ...delegatedReading, id: "urn:uuid:agent" };
 		const { controller } = await opened([delegatedReading]);
 		expect(await pageWriter(), "a delegation whose record names no person").toBe(controller);
@@ -116,12 +116,12 @@ describe("the key a page controls", () => {
 			const request = { url: `${SITE}/rpc/${DELEGATIONS_READ_METHOD}`, method: "POST", headers: { host: "localhost:8123" }, body: "{}" };
 			proof = await authorityPort().prove(requirementsOfCall(DELEGATIONS_READ_METHOD), heldOwnRootActions())(request);
 			return { delegations: [delegatedReading], records };
-		}, [`Read:${Access.public}`]);
+		}, [`Read:${Access.unrestricted}`]);
 		expect(proof?.["capability-invocation"], "an invocation of a root, which the deployment resolves as the signer's own").toContain('zcap id="urn:zcap:root:');
 		expect(proof?.["capability-invocation"], "for the one action such a root allows").toContain('action="Authority:readOwnDelegations"');
 		expect(proof?.[SIGNATURE_HEADER], "signed by the page's key").toContain(authority.controller);
-		expect(pageHolds()).toEqual([`Read:${Access.public}`, `Read:${Access.private}`]);
-		expect(pageMay(`Read:${Access.public}`), "a private read allows a narrower one").toBe(true);
+		expect(pageHolds()).toEqual([`Read:${Access.unrestricted}`, `Read:${Access.confidential}`]);
+		expect(pageMay(`Read:${Access.unrestricted}`), "a confidential read allows a narrower one").toBe(true);
 		expect(pageMay("ResourcesStepper:note"), "and doesn't allow a call it wasn't given").toBe(false);
 		expect(pageAuthority()?.records, "and where each delegation is recorded").toEqual(records);
 	});
@@ -189,10 +189,10 @@ describe("what a page sends", () => {
 
 	it("signs a call under the one delegation that holds each action it requires, whichever it was given first, and otherwise under the first that allows the call's own action", async () => {
 		const NOTE = ActionSchema.parse("ResourcesStepper:note");
-		const step = { capability: NOTE, readsAt: Access.private };
+		const step = { capability: NOTE, readsAt: Access.confidential };
 		const [alone, whole] = [
-			[`Read:${Access.public}`, NOTE],
-			[`Read:${Access.private}`, NOTE],
+			[`Read:${Access.unrestricted}`, NOTE],
+			[`Read:${Access.confidential}`, NOTE],
 		].map((allowedAction, at) => ({ ...delegatedReading, id: `urn:uuid:note-${at}`, allowedAction }));
 		if (alone === undefined || whole === undefined) throw new Error("two delegations are given");
 		const under = async () => (await signedHeaders({ ...call(NOTE), step }))?.["capability-invocation"];
@@ -202,20 +202,20 @@ describe("what a page sends", () => {
 		await opened([whole]);
 		expect(signedWhole, "the delegation that holds both actions").toBe(await under());
 		await opened([delegatedReading, alone]);
-		expect(authorityPort().lacksUnderOne(step), "the read is held, by another delegation than the call presents").toBe(`Read:${Access.private}`);
+		expect(authorityPort().lacksUnderOne(step), "the read is held, by another delegation than the call presents").toBe(`Read:${Access.confidential}`);
 	});
 
 	it("signs a request without a body without a digest, as a read of actuality's stream is", async () => {
 		await opened([delegatedReading]);
-		const headers = await signedHeaders(call(`Read:${Access.private}`, "GET"));
-		expect(headers?.["capability-invocation"]).toContain(`action="Read:${Access.private}"`);
+		const headers = await signedHeaders(call(`Read:${Access.confidential}`, "GET"));
+		expect(headers?.["capability-invocation"]).toContain(`action="Read:${Access.confidential}"`);
 		expect(headers?.digest).toBeUndefined();
 	});
 
 	it("doesn't sign where the delegations don't allow the call, which is sent unsigned, and the deployment may allow it without a delegation", async () => {
 		await opened([delegatedReading], ["ResourcesStepper:note"]);
 		expect(await signedHeaders(call("ResourcesStepper:note"))).toBeUndefined();
-		expect(await signedHeaders({ ...call(`Read:${Access.private}`), url: "http://elsewhere.example/rpc/x" }), "nor a call to another instance").toBeUndefined();
+		expect(await signedHeaders({ ...call(`Read:${Access.confidential}`), url: "http://elsewhere.example/rpc/x" }), "nor a call to another instance").toBeUndefined();
 	});
 
 	it("doesn't sign a request before the page has read what it holds", async () => {
@@ -233,7 +233,7 @@ describe("what a page reads again", () => {
 
 	it("holds an action until the delegation of it expires, as it signs under it until then", async () => {
 		await opened([{ ...delegatedReading, expires: "2001-01-01T00:00:00Z" }]);
-		expect([pageMay(`Read:${Access.private}`), pageHolds(), await signedHeaders(call(`Read:${Access.private}`))]).toEqual([false, [], undefined]);
+		expect([pageMay(`Read:${Access.confidential}`), pageHolds(), await signedHeaders(call(`Read:${Access.confidential}`))]).toEqual([false, [], undefined]);
 	});
 
 	it("holds what was delegated since, shares one read among those that ask for it, and keeps a delegation another page gave", async () => {
@@ -253,9 +253,9 @@ describe("what a page reads again", () => {
 	it("keeps what the page held, and signs with it, where the read fails", async () => {
 		await opened([delegatedReading]);
 		await expect(authorityPort().readAgain(() => openPageAuthority(() => Promise.reject(new Error("unreachable")), []))).rejects.toThrow("unreachable");
-		expect(pageMay(`Read:${Access.private}`)).toBe(true);
+		expect(pageMay(`Read:${Access.confidential}`)).toBe(true);
 		expect(await pageAuthorityReady()).toMatchObject({ delegations: [delegatedReading] });
-		expect(await signedHeaders(call(`Read:${Access.private}`))).toBeDefined();
+		expect(await signedHeaders(call(`Read:${Access.confidential}`))).toBeDefined();
 	});
 });
 
@@ -269,8 +269,8 @@ describe("a delegation another page gives", () => {
 		const renewed = given(controller, "urn:uuid:given-renewed");
 		holdGiven(renewed, first);
 		expect((await pageAuthorityReady())?.delegations, "what a later read of the page's authority returns").toEqual([renewed]);
-		expect(pageMay(`Read:${Access.private}`)).toBe(true);
-		expect(await signedHeaders(call(`Read:${Access.private}`))).toBeDefined();
+		expect(pageMay(`Read:${Access.confidential}`)).toBe(true);
+		expect(await signedHeaders(call(`Read:${Access.confidential}`))).toBeDefined();
 	});
 
 	it("signs under a held delegation for an own-root action when the page holds one, and falls back to its own root when it doesn't", async () => {

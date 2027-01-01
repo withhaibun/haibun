@@ -65,7 +65,7 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 			expect(storage.readFile(at("written/one.txt"), "utf-8")).toEqual("what was written");
 		});
 
-		it("writes a private file in a new directory and refuses to replace an existing file", () => {
+		it("writes a confidential file in a new directory and refuses to replace an existing file", () => {
 			const storage = make();
 			storage.writePrivateFile(at("kept/under/here/a.key"), "what is kept");
 			expect(storage.readFile(at("kept/under/here/a.key"), "utf-8")).toEqual("what is kept");

@@ -53,7 +53,7 @@ const outcome = (waypoint: string, params: Record<string, string>) => ({ [WAYPOI
 /** A Note's card with its likes, which the caller holds where `mine` names its like, and its emoji reactions by emoji. */
 const modelOf = (mine: string | undefined): TCardModel => ({
 	address: { persistedAs: NOTE, id: "n1" },
-	access: recordAccess(Access.public, expectedAccess([Access.private, Access.public])),
+	access: recordAccess(Access.unrestricted, expectedAccess([Access.confidential, Access.unrestricted])),
 	summary: [],
 	threadParents: [],
 	threadParentsTruncated: false,
@@ -330,7 +330,7 @@ describe("a selected card's counts", () => {
 			outcome: EARL_OUTCOME.failed,
 			info: "it names another note",
 			generatedAtTime: "2026-12-07T00:00:00.000Z",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 		};
 		const corrected = await mount({ ...modelOf(undefined), corrected: { correction } }, false);
 		const badge = corrected.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-correction"]("n1")));

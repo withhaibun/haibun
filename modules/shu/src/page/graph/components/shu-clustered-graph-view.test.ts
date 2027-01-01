@@ -102,13 +102,13 @@ describe("a graph view's reads", () => {
 		stepName,
 		pattern: stepName,
 		contract: { read: true as const },
-		readsRecordsAt: Access.public,
+		readsRecordsAt: Access.unrestricted,
 	});
-	const email = (id: string) => ({ subject: id, predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1, accessLevel: Access.private });
+	const email = (id: string) => ({ subject: id, predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1, accessLevel: Access.confidential });
 	const cluster = { type: "Email", totalCount: 2, sampledCount: 2, omittedCount: 0, sampledSubjects: ["a", "b"], displayLabels: {} };
 	/** The whole read of the Email a, which no edge reaches. */
 	const REVEALED = {
-		vertex: { "@id": recordIri("Email", "a"), id: "a", folder: "INBOX", accessLevel: Access.private },
+		vertex: { "@id": recordIri("Email", "a"), id: "a", folder: "INBOX", accessLevel: Access.confidential },
 		edges: [],
 		incomingCount: counted(0),
 		stale: { invalidation: null },
@@ -204,7 +204,7 @@ describe("a graph view's reads", () => {
 	it("states the site's refusal of the record it marks, in the same words for a record its reader doesn't read and for one the site doesn't hold, and draws neither", async () => {
 		const unread = () => view.querySelector(targetSelector(SHU_TARGETS["graph-marked-unread"]));
 		const stated: unknown[] = [];
-		for (const id of ["a private record", "an absent record"]) {
+		for (const id of ["a confidential record", "an absent record"]) {
 			view.marks(id);
 			// The view puts the refusal of the record it marked before away as it marks another.
 			await view.updateComplete;

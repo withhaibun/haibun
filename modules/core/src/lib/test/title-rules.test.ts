@@ -18,7 +18,7 @@ const declaring = (label: string, { properties = {}, ...topology }: Partial<THyp
 		topology: {
 			persistedAs: label,
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			type: `test:${label}`,
 			id: "id",
 			properties: { id: LinkRelations.IDENTIFIER.rel, ...properties },

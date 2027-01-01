@@ -43,7 +43,7 @@ function levelBeyondBound(part: Pick<TPart, "fields" | "contentOf">, bound: stri
 	if (bound === undefined || part.contentOf !== undefined || (held === undefined && statesOnlyId(part))) return undefined;
 	const reached = AccessLevelSchema.safeParse(part.fields[bound] === undefined ? held?.fields[bound] : part.fields[bound]);
 	const widens = held === undefined || part.fields[bound] !== undefined || readMoreWidely(level, held.level);
-	return widens && readMoreWidely(level, reached.success ? reached.data : Access.private) ? { field: bound, level } : undefined;
+	return widens && readMoreWidely(level, reached.success ? reached.data : Access.confidential) ? { field: bound, level } : undefined;
 }
 
 /** Whether a record a write creates, of a type that takes a stated id where the record states no form's fields, has an id that the store derives from fields the record doesn't state. It would hold

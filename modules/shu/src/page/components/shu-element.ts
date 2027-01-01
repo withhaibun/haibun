@@ -561,12 +561,12 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	 */
 	abstract summarizeForContext(): TLinkedData | null;
 
-	// C-DECISION: a view's summary counts as private unless the view states the level it read what it shows at. A view can read at the level of the page's
+	// C-DECISION: a view's summary counts as confidential unless the view states the level it read what it shows at. A view can read at the level of the page's
 	// key, or hold what it read before the reader lowered the page's level, and a question sent at a lower level can go to a model on another host.
 	/** The level of what the summary states: the level its read was made at, held as the read completes. A question sent at a lower level leaves the
 	 *  summary out. */
 	get summaryLevel(): AccessQueryLevel {
-		return Access.private;
+		return Access.confidential;
 	}
 
 	/** The records this view draws, by type and id, whose axioms its explain opens. A view that draws records declares them; the

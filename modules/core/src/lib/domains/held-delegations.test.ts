@@ -1,4 +1,4 @@
-/** Several delegations of one caller: what a step may do is read from one of them, and none states a read of every private record where its target names records. */
+/** Several delegations of one caller: what a step may do is read from one of them, and none states a read of every confidential record where its target names records. */
 import { describe, expect, it } from "vitest";
 import { Access } from "./access-levels.js";
 import { ActionSchema, capabilityAllows, EVERY_ACTION, mayReadAt, readAction, readCeilingOf } from "./actions.js";
@@ -17,11 +17,11 @@ import {
 } from "./capability-context.js";
 import { confinedToRecords, readsNamed, stepDelegation, turnRecords, type THeldDelegation } from "./held-delegations.js";
 
-const [PUBLIC, PRIVATE] = [readAction(Access.public), readAction(Access.private)];
+const [PUBLIC, PRIVATE] = [readAction(Access.unrestricted), readAction(Access.confidential)];
 const SAVE = "Saving:save";
 const CONVERSATION = { label: "Conversation", id: "c1" };
 const OTHER = { label: "Conversation", id: "c2" };
-const requires = (action: string, readsRecordsAt?: typeof Access.private) => ({
+const requires = (action: string, readsRecordsAt?: typeof Access.confidential) => ({
 	capability: ActionSchema.parse(action),
 	...(readsRecordsAt === undefined ? {} : { readsRecordsAt }),
 });
@@ -35,20 +35,20 @@ const over = (held: string[], record: typeof CONVERSATION): THeldDelegation => {
 const whole = (...held: string[]): THeldDelegation => ({ held });
 
 describe("a delegation whose target names a record", () => {
-	it("states its read of private records by the record, and no list of its actions holds that read", () => {
+	it("states its read of confidential records by the record, and no list of its actions holds that read", () => {
 		for (const held of [[PRIVATE], [PRIVATE, PUBLIC], [EVERY_ACTION], ["Read:*"]]) {
 			const own = over(held, CONVERSATION);
 			expect(own).toEqual({ held: [PUBLIC], records: [CONVERSATION] });
-			expect(readCeilingOf(own.held), "the ceiling of the list").toBe(Access.public);
+			expect(readCeilingOf(own.held), "the ceiling of the list").toBe(Access.unrestricted);
 			expect(
-				mayReadAt(own.held, Access.private, undefined, () => false),
+				mayReadAt(own.held, Access.confidential, undefined, () => false),
 				"what a subscription compares",
 			).toBe(false);
 		}
 		expect(over([PRIVATE, SAVE], CONVERSATION).held).toEqual([PUBLIC, SAVE]);
 	});
 
-	it("names no record where it doesn't allow a read of private records", () => {
+	it("names no record where it doesn't allow a read of confidential records", () => {
 		expect(over([PUBLIC], CONVERSATION)).toEqual({ held: [PUBLIC], records: [] });
 	});
 
@@ -62,28 +62,28 @@ describe("a delegation whose target names a record", () => {
 
 describe("a call under a delegation whose target names a record", () => {
 	const call: TCallContext = callerAt({ ...over([PRIVATE, SAVE], CONVERSATION), records: [CONVERSATION], held: [PUBLIC, SAVE], principal: undefined });
-	const bound = { ceiling: Access.private, records: [CONVERSATION] };
+	const bound = { ceiling: Access.confidential, records: [CONVERSATION] };
 
-	it("reads the record at private in the step, beneath it and in saved lines, and no longer where a statement reads at public", async () => {
+	it("reads the record at confidential in the step, beneath it and in saved lines, and no longer where a statement reads at unrestricted", async () => {
 		const within = () => Promise.resolve(accessBound());
 		expect(await runInCall(call, within)).toMatchObject(bound);
 		expect(await runInCall(nestedOf(call), within)).toMatchObject(bound);
 		expect(await runInCall(call, () => runAnothersText([PUBLIC], within))).toMatchObject(bound);
-		expect(await runInCall(call, () => runReadingAt(Access.public, within))).toMatchObject({ ceiling: Access.public });
+		expect(await runInCall(call, () => runReadingAt(Access.unrestricted, within))).toMatchObject({ ceiling: Access.unrestricted });
 	});
 
-	it("is refused a step that reads private records of the whole store, and is returned a value that states no level at public", async () => {
+	it("is refused a step that reads confidential records of the whole store, and is returned a value that states no level at unrestricted", async () => {
 		expect(mayRun(call, requires(SAVE))).toBeUndefined();
-		expect(mayRun(call, requires(SAVE, Access.private))).toBe(PRIVATE);
+		expect(mayRun(call, requires(SAVE, Access.confidential))).toBe(PRIVATE);
 		expect(mayRun(call, requires(PRIVATE))).toBe(PRIVATE);
-		expect(await runInCall(call, () => Promise.resolve([returnedLevel(Access.private), readsHeld()]))).toEqual([Access.public, [PUBLIC]]);
+		expect(await runInCall(call, () => Promise.resolve([returnedLevel(Access.confidential), readsHeld()]))).toEqual([Access.unrestricted, [PUBLIC]]);
 	});
 
 	it("isn't given the read by an action of the call that a capability over a record is presented in", () => {
 		const presented = confinedCall(callerAt({ held: [PRIVATE, SAVE], principal: undefined }), over([PRIVATE], CONVERSATION));
-		expect(presented).toMatchObject({ held: [PUBLIC], capabilityAction: [PUBLIC], readScope: { ceiling: Access.private, records: [CONVERSATION] } });
+		expect(presented).toMatchObject({ held: [PUBLIC], capabilityAction: [PUBLIC], readScope: { ceiling: Access.confidential, records: [CONVERSATION] } });
 		const publicReader = confinedCall(callerAt({ held: [PUBLIC], principal: undefined }), over([PRIVATE], CONVERSATION));
-		expect(publicReader, "a caller that reads public records").toMatchObject({ readScope: { ceiling: Access.public } });
+		expect(publicReader, "a caller that reads unrestricted records").toMatchObject({ readScope: { ceiling: Access.unrestricted } });
 	});
 });
 
@@ -102,7 +102,7 @@ describe("the delegations of a turn", () => {
 		expect(capabilityAllows(both?.held as string[], SAVE), "which holds nothing of the other").toBe(false);
 	});
 
-	it("read the private records that each names, with the conversation where one of them reads private records whole", () => {
+	it("read the confidential records that each names, with the conversation where one of them reads confidential records whole", () => {
 		expect(turnRecords([instance, conversation], CONVERSATION, true)).toEqual({ records: [CONVERSATION] });
 		expect(turnRecords([instance, over([PRIVATE], OTHER), conversation], CONVERSATION, false), "the conversation first").toEqual({ records: [CONVERSATION, OTHER] });
 		expect(turnRecords([instance], CONVERSATION, false), "a turn without a delegation that covers its conversation").toEqual({ records: [] });

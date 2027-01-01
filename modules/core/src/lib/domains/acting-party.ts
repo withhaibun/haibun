@@ -5,7 +5,7 @@
  * The party comes from what this process verified. Either the call acts as the party: its caller proved the party's own
  * key, a statement of actuality acting as itself names the party, or a ZCAP-LD chain that the registered verifier verifies allows the caller
  * the action over it. Or a stored record names the party in a field that its type marks `signsAs`, which a store lets only a call that acts as the party change, for a signature made later with
- * no caller, as a ticker's tick or a public route makes one.
+ * no caller, as a ticker's tick or an unrestricted route makes one.
  *
  * It is read again at each use and no result is kept, so a delegation revoked or a record removed between two signatures refuses the second. Each use reads the call that it runs in:
  * - A nested step (`nestedOf`) is its caller's, and acts as the parties that its caller does.
@@ -123,7 +123,7 @@ async function isSomebodys({ runtime }: TPartyWorld, did: string): Promise<boole
 async function statedIn({ domains, shared }: TPartyWorld, { of, id, field }: TPartyStated): Promise<string | undefined> {
 	const domain = persistedDomainOf(domains, of.label);
 	if (domain === undefined || signerFieldsOf(domain.topology)?.[field] !== true) return undefined;
-	// The instance reads who signs, whatever the caller of a public route may read of the record.
+	// The instance reads who signs, whatever the caller of an unrestricted route may read of the record.
 	const record = await runReadingAsTheInstance(() => shared.getStore().readRecord(of, id, AccessQuery.all));
 	const did = (record as Record<string, unknown> | undefined)?.[field];
 	return typeof did === "string" ? did : undefined;

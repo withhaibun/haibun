@@ -27,7 +27,7 @@ describe("the access horizon", () => {
 			dispatch: (method, params) => {
 				if (method === SHOW_STEP_DEFINITIONS_METHOD) return stepsShown([QUERY_STEP], {}, buildConcernCatalog({}, []));
 				asked.push(params.query);
-				const vertices = held.map((generatedAtTime) => ({ "@type": FIRST_ACCESS.label, id: generatedAtTime, generatedAtTime, accessLevel: Access.private }));
+				const vertices = held.map((generatedAtTime) => ({ "@type": FIRST_ACCESS.label, id: generatedAtTime, generatedAtTime, accessLevel: Access.confidential }));
 				return { vertices, ...counted(vertices.length) };
 			},
 		});

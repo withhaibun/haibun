@@ -30,7 +30,7 @@ describe("a view's session of a text", () => {
 		vi.stubGlobal("indexedDB", new IDBFactory());
 		time = movedPageClock();
 		instance = new DraftInstance();
-		text = await instance.note("The cat sat.", Access.private);
+		text = await instance.note("The cat sat.", Access.confidential);
 		handle = instance.pageOf(ADA);
 	});
 	afterEach(() => {
@@ -63,7 +63,7 @@ describe("a view's session of a text", () => {
 		const updates = await instance.records(TEXT_DRAFT_UPDATE_LABEL);
 		expect(updates).toHaveLength(2);
 		const quads = updates.map(({ id }) => ({
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			namedGraph: TEXT_DRAFT_UPDATE_LABEL,
 			subject: String(id),
 			predicate: DRAFT_SOURCE,
@@ -119,7 +119,7 @@ describe("a view's session of a text", () => {
 		pageOf(pageWriter);
 		const pairedBy = (person: string) => {
 			const id = `urn:uuid:${person}`;
-			return openPageAuthority(() => Promise.resolve({ delegations: [{ id }], records: { [id]: { persistedAs: "Capability", accessLevel: Access.private, person } } }), []);
+			return openPageAuthority(() => Promise.resolve({ delegations: [{ id }], records: { [id]: { persistedAs: "Capability", accessLevel: Access.confidential, person } } }), []);
 		};
 		await pairedBy(ADA);
 		const draft = new DraftController(aControllerHost());
@@ -174,22 +174,22 @@ describe("a view's session of a text", () => {
 	});
 
 	it("adds the words a person typed without the instance to the draft of a text that was restricted meanwhile, and none to one that was opened", async () => {
-		const [note, draft] = [await instance.note("The dog ran.", Access.public), new DraftController(aControllerHost())];
+		const [note, draft] = [await instance.note("The dog ran.", Access.unrestricted), new DraftController(aControllerHost())];
 		const shown = (session: DraftSession) => draftText(session.document.get()).toString();
 		const typed = draft.open(note);
 		await typed.heard([]);
 		instance.offline.add(ADA);
 		draftText(typed.document.get()).insert(0, "Offline. ");
-		await instance.write(note, { accessLevel: Access.private });
+		await instance.write(note, { accessLevel: Access.confidential });
 		instance.offline.delete(ADA);
-		const restricted = draft.open({ ...note, accessLevel: Access.private });
+		const restricted = draft.open({ ...note, accessLevel: Access.confidential });
 		await vi.waitFor(() => expect(shown(restricted)).toBe("Offline. The dog ran."));
 		await time.idle();
-		expect((await instance.records(TEXT_DRAFT_UPDATE_LABEL)).map(({ accessLevel }) => accessLevel)).toEqual([Access.private]);
+		expect((await instance.records(TEXT_DRAFT_UPDATE_LABEL)).map(({ accessLevel }) => accessLevel)).toEqual([Access.confidential]);
 
 		instance.offline.add(ADA);
-		draftText(restricted.document.get()).insert(0, "Private. ");
-		await instance.write(note, { accessLevel: Access.public });
+		draftText(restricted.document.get()).insert(0, "Confidential. ");
+		await instance.write(note, { accessLevel: Access.unrestricted });
 		instance.offline.delete(ADA);
 		const opened = draft.open(note);
 		await opened.heard([]);

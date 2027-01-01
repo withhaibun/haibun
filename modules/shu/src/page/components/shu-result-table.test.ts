@@ -414,7 +414,7 @@ describe("shu-result-table", () => {
 			mode: EARL_MODE.manual,
 			outcome: EARL_OUTCOME.failed,
 			generatedAtTime: "2026-12-07T00:00:00.000Z",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 		};
 		const [corrected, standing, held] = rows(3);
 		const el = await mount();

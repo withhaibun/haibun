@@ -1,4 +1,4 @@
-/** A phrase of the guide as the page shows it: a link to the paragraph that explains it. The guide opens in a pane where the page reads its instance's public records, and as a page beside this
+/** A phrase of the guide as the page shows it: a link to the paragraph that explains it. The guide opens in a pane where the page reads its instance's unrestricted records, and as a page beside this
  *  one where it doesn't. A saved page has no instance to serve the guide, so it shows the words. */
 import { html, type TemplateResult } from "lit";
 import { termParts } from "@haibun/core/lib/domains/glossary.js";
@@ -19,7 +19,7 @@ export const MEANING_SAID = "What does this mean?";
 
 const attributesOf = (key: TPhraseKey): TLinkAttributes => ({ concern: pageConcern("guide-phrase", key), title: PHRASE[key].means, linkClass: "term" });
 /** The type of the guide's record, where the page reads the record. */
-const guideType = (): string | undefined => (hasCatalog() && pageMay(readAction(Access.public)) ? catalog().uiPresenting(GUIDE_PRESENTS)?.type : undefined);
+const guideType = (): string | undefined => (hasCatalog() && pageMay(readAction(Access.unrestricted)) ? catalog().uiPresenting(GUIDE_PRESENTS)?.type : undefined);
 
 /** Returns the phrase of `key` as a link to its paragraph of the guide. `said` is its words where the sentence it is in needs another form of them. */
 export function phraseTpl(key: TPhraseKey, said: string = PHRASE[key].said): TemplateResult | string {

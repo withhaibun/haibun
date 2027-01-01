@@ -39,15 +39,15 @@ const REASON = "the note isn't verified";
 const CONCEPT = "verified";
 const DEFINITIONS = [noteDomainDefinition, bodyDomainDefinition, conceptDomainDefinition, taggingDomainDefinition, ...earlDomainDefinitions];
 
-/** A store of notes, concepts, taggings and EARL assertions that holds a public note and a public concept, and the ports a correction
+/** A store of notes, concepts, taggings and EARL assertions that holds an unrestricted note and an unrestricted concept, and the ports a correction
  *  writes through. */
 async function held() {
 	const store = storeOfDomains(DEFINITIONS, OPEN_TEST_LEVELS);
 	const ports = { store, domains: mapDefinitionsToDomains(DEFINITIONS, resolveOrigin), asInstance: runAsInstance };
 	const note = await runAsInstance(() =>
 		inTestStep("0.1", async () => {
-			await store.create({ [NODE_KEY.type]: CONCEPT_LABEL, id: CONCEPT, prefLabel: CONCEPT, generatedAtTime: AT, accessLevel: Access.public });
-			return await store.create({ [NODE_KEY.type]: NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.public, body: "a tagged note" });
+			await store.create({ [NODE_KEY.type]: CONCEPT_LABEL, id: CONCEPT, prefLabel: CONCEPT, generatedAtTime: AT, accessLevel: Access.unrestricted });
+			return await store.create({ [NODE_KEY.type]: NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.unrestricted, body: "a tagged note" });
 		}),
 	);
 	return { store, ports, note };
@@ -89,18 +89,18 @@ const refusalOf = async (write: Promise<unknown>): Promise<unknown> => {
 describe("a person's correction of a claim", () => {
 	it("states the claim's invalidatedAtTime and one manual assertion of the corrector, at the claim's level, which a reader reads as held", async () => {
 		const at = await held();
-		const claim = await tagged(at, TAGGER, Access.public);
+		const claim = await tagged(at, TAGGER, Access.unrestricted);
 		const correction = await corrected(at.ports, CORRECTOR, claim);
 		expect(await recordOf(at.store, TAGGING_LABEL, claim.id, AccessQuery.all)).toMatchObject({ invalidatedAtTime: LATER });
-		expect(await recordOf(at.store, EARL_LABEL.assertion, correction.id, AccessQuery.all)).toMatchObject({ mode: EARL_MODE.manual, accessLevel: Access.public });
-		const reads = await runInCall(readerAt(Access.public), () => correctionsOfRecords(at.ports, [claim]));
+		expect(await recordOf(at.store, EARL_LABEL.assertion, correction.id, AccessQuery.all)).toMatchObject({ mode: EARL_MODE.manual, accessLevel: Access.unrestricted });
+		const reads = await runInCall(readerAt(Access.unrestricted), () => correctionsOfRecords(at.ports, [claim]));
 		expect(reads.get(`${TAGGING_LABEL}:${claim.id}`)).toMatchObject({
 			assertion: correction.id,
 			assertedBy: CORRECTOR,
 			mode: EARL_MODE.manual,
 			outcome: EARL_OUTCOME.failed,
 			info: REASON,
-			accessLevel: Access.public,
+			accessLevel: Access.unrestricted,
 		});
 	});
 
@@ -123,20 +123,21 @@ describe("a person's correction of a claim", () => {
 			["outside its step", (write) => runInCall(byAgent, () => runUnrecorded(write))],
 			["a call another host forwarded", (write) => runInCall(forwarded, write)],
 		];
-		const correctionOf = async (at: THeld, claim: TRecordName) => (await runInCall(readerAt(Access.public), () => correctionsOfRecords(at.ports, [claim]))).get(curieOf(claim));
+		const correctionOf = async (at: THeld, claim: TRecordName) =>
+			(await runInCall(readerAt(Access.unrestricted), () => correctionsOfRecords(at.ports, [claim]))).get(curieOf(claim));
 		for (const [name, within] of calls) {
 			const at = await held();
-			const claim = await tagged(at, TAGGER, Access.public);
+			const claim = await tagged(at, TAGGER, Access.unrestricted);
 			const declaration = claimDeclarationOf(at.ports.domains, TAGGING_LABEL);
 			const test = declaration && recordClaimTestCase(TAGGING_LABEL, declaration, (await recordOf(at.store, TAGGING_LABEL, claim.id, AccessQuery.all)) ?? {});
 			if (test === undefined) throw new Error("the tagging states its claim");
 			const stated = {
-				accessLevel: Access.public,
-				subject: { id: curieOf(claim), accessLevel: Access.public },
+				accessLevel: Access.unrestricted,
+				subject: { id: curieOf(claim), accessLevel: Access.unrestricted },
 				step: `${STEP}.1`,
-				assertor: { id: TAGGER, name: TAGGER, accessLevel: Access.public },
+				assertor: { id: TAGGER, name: TAGGER, accessLevel: Access.unrestricted },
 			};
-			const passed = { test: { id: test.id, name: "the tagging's claim", kind: TEST_CASE_KIND.claim, accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed } };
+			const passed = { test: { id: test.id, name: "the tagging's claim", kind: TEST_CASE_KIND.claim, accessLevel: Access.unrestricted }, result: { outcome: EARL_OUTCOME.passed } };
 			await runInCall(callOf(TAGGER), () => writeEarlAssertions(at.store, { ...stated, results: [passed] }, AT));
 			const correction = await within(() => writeCorrection(at.ports, { claim, reason: REASON, at: LATER, step: STEP }));
 			expect(await recordOf(at.store, EARL_LABEL.assertion, correction.id, AccessQuery.all), name).toMatchObject({ mode: EARL_MODE.automatic });
@@ -150,19 +151,19 @@ describe("a person's correction of a claim", () => {
 
 	it("from an agent's call, writes the automatic assertion alone, which doesn't mark the claim or read as its correction", async () => {
 		const at = await held();
-		const claim = await tagged(at, TAGGER, Access.public);
+		const claim = await tagged(at, TAGGER, Access.unrestricted);
 		const correction = await runInCall(attributedCall(personCall(CORRECTOR, [EVERY_ACTION]), MODEL), () =>
 			writeCorrection(at.ports, { claim, reason: REASON, at: LATER, step: STEP }),
 		);
 		expect(await recordOf(at.store, EARL_LABEL.assertion, correction.id, AccessQuery.all)).toMatchObject({ mode: EARL_MODE.automatic });
 		expect((await recordOf(at.store, TAGGING_LABEL, claim.id, AccessQuery.all))?.invalidatedAtTime).toBeUndefined();
-		expect((await runInCall(readerAt(Access.public), () => correctionsOfRecords(at.ports, [claim]))).get(curieOf(claim))).toBeUndefined();
+		expect((await runInCall(readerAt(Access.unrestricted), () => correctionsOfRecords(at.ports, [claim]))).get(curieOf(claim))).toBeUndefined();
 	});
 
 	it("names one test case for each record of one statement, held at the most widely read level that asserts it", async () => {
 		const at = await held();
-		const claim = await tagged(at, TAGGER, Access.public);
-		const another = await tagged(at, CORRECTOR, Access.private);
+		const claim = await tagged(at, TAGGER, Access.unrestricted);
+		const another = await tagged(at, CORRECTOR, Access.confidential);
 		await corrected(at.ports, CORRECTOR, claim);
 		const reads = await runAsInstance(() => correctionsOfRecords(at.ports, [another]));
 		expect(reads.get(`${TAGGING_LABEL}:${another.id}`), "another tagger's record of the statement reads the correction").toMatchObject({ assertedBy: CORRECTOR });
@@ -170,16 +171,16 @@ describe("a person's correction of a claim", () => {
 		if (declaration === undefined) throw new Error("Tagging declares a claim");
 		const testCase = recordClaimTestCase(TAGGING_LABEL, declaration, (await recordOf(at.store, TAGGING_LABEL, claim.id, AccessQuery.all)) ?? {});
 		if (testCase === undefined) throw new Error("the tagging states its claim");
-		expect(await runAsInstance(() => sharedTestCaseLevel(at.store, testCase, Access.private))).toBe(Access.public);
-		expect(await runAsInstance(() => sharedTestCaseLevel(at.store, { ...testCase, id: `${testCase.id}-unheld` }, Access.private))).toBe(Access.private);
+		expect(await runAsInstance(() => sharedTestCaseLevel(at.store, testCase, Access.confidential))).toBe(Access.unrestricted);
+		expect(await runAsInstance(() => sharedTestCaseLevel(at.store, { ...testCase, id: `${testCase.id}-unheld` }, Access.confidential))).toBe(Access.confidential);
 	});
 
-	it("isn't read at public where it was written at private", async () => {
+	it("isn't read at unrestricted where it was written at confidential", async () => {
 		const at = await held();
-		const claim = await tagged(at, TAGGER, Access.private);
-		const shown = await tagged(at, CORRECTOR, Access.public);
+		const claim = await tagged(at, TAGGER, Access.confidential);
+		const shown = await tagged(at, CORRECTOR, Access.unrestricted);
 		await corrected(at.ports, CORRECTOR, claim);
-		expect(await runInCall(readerAt(Access.public), () => correctionsOfRecords(at.ports, [shown]))).toEqual(new Map());
+		expect(await runInCall(readerAt(Access.unrestricted), () => correctionsOfRecords(at.ports, [shown]))).toEqual(new Map());
 		expect((await runAsInstance(() => correctionsOfRecords(at.ports, [shown]))).size).toBe(1);
 	});
 
@@ -193,7 +194,7 @@ describe("a person's correction of a claim", () => {
 			refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: TAGGING_LABEL, id: "unheld" } },
 			remedy: typeCollectionRemedy(TAGGING_LABEL),
 		});
-		const claim = await tagged(at, TAGGER, Access.public);
+		const claim = await tagged(at, TAGGER, Access.unrestricted);
 		expect(await refusalOf(corrected(at.ports, undefined, claim))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
 	});
 });
@@ -201,21 +202,21 @@ describe("a person's correction of a claim", () => {
 describe("an automatic write of a claim a person corrected", () => {
 	it("is refused for the instance acting as itself and for a call attributed to a model, naming the claim and the correction to a caller who reads it", async () => {
 		const at = await held();
-		const claim = await tagged(at, TAGGER, Access.public);
+		const claim = await tagged(at, TAGGER, Access.unrestricted);
 		const correction = await corrected(at.ports, CORRECTOR, claim);
 		const address = { persistedAs: EARL_LABEL.assertion, id: correction.id };
 		const expected = { refused: { cause: REFUSAL_CAUSE.corrected, correction: address }, remedy: individualRemedy(address) };
-		expect(await refusalOf(runAsInstance(() => at.store.create(tagging(at.note, MODEL, Access.public))))).toMatchObject(expected);
+		expect(await refusalOf(runAsInstance(() => at.store.create(tagging(at.note, MODEL, Access.unrestricted))))).toMatchObject(expected);
 		const modelCall = { ...callOf(OPERATOR), attributedTo: MODEL };
-		expect(await refusalOf(runInCall(modelCall, () => at.store.create(tagging(at.note, OPERATOR, Access.private))))).toMatchObject(expected);
+		expect(await refusalOf(runInCall(modelCall, () => at.store.create(tagging(at.note, OPERATOR, Access.confidential))))).toMatchObject(expected);
 	});
 
 	it("is refused for a component whose delegation confines its reads to other types, which reads no correction itself", async () => {
 		const at = await held();
-		const claim = await tagged(at, TAGGER, Access.private);
+		const claim = await tagged(at, TAGGER, Access.confidential);
 		await corrected(at.ports, CORRECTOR, claim);
 		const component = callerAt({ held: [EVERY_ACTION], principal: MODEL, reads: [NOTE_LABEL] });
-		const write = runInCall(component, () => at.store.create(tagging(at.note, MODEL, Access.private)));
+		const write = runInCall(component, () => at.store.create(tagging(at.note, MODEL, Access.confidential)));
 		const refusal = await refusalOf(write);
 		const refused = { cause: REFUSAL_CAUSE.corrected, claim: { persistedAs: TAGGING_LABEL, id: expect.any(String) } };
 		expect(refusal).toMatchObject({ refused, message: unreadCorrectionRefusal({ label: TAGGING_LABEL, id: refusedClaimOf(refusal) }) });
@@ -226,22 +227,24 @@ describe("an automatic write of a claim a person corrected", () => {
 
 	it("is written where the claim is broader than the correction, and a person's write of a corrected claim is written", async () => {
 		const at = await held();
-		const claim = await tagged(at, TAGGER, Access.private);
+		const claim = await tagged(at, TAGGER, Access.confidential);
 		await corrected(at.ports, CORRECTOR, claim);
-		expect(await runAsInstance(() => at.store.create(tagging(at.note, MODEL, Access.public))), "a public claim doesn't read a private correction").toEqual(expect.any(String));
-		expect(await runInCall(callOf(CORRECTOR), () => at.store.create(tagging(at.note, CORRECTOR, Access.private)))).toEqual(expect.any(String));
+		expect(await runAsInstance(() => at.store.create(tagging(at.note, MODEL, Access.unrestricted))), "an unrestricted claim doesn't read a confidential correction").toEqual(
+			expect.any(String),
+		);
+		expect(await runInCall(callOf(CORRECTOR), () => at.store.create(tagging(at.note, CORRECTOR, Access.confidential)))).toEqual(expect.any(String));
 	});
 });
 
 describe("the recall of a claim", () => {
 	it("removes a claim the caller made without a correction, and corrects another's claim", async () => {
 		const at = await held();
-		const own = await tagged(at, TAGGER, Access.public);
+		const own = await tagged(at, TAGGER, Access.unrestricted);
 		const recall = (claim: TRecordName) => runInCall(callOf(TAGGER), () => recallClaim({ ...at.ports, store: at.store }, TAGGER, { claim, reason: REASON, at: LATER, step: STEP }));
 		expect(await recall(own)).toEqual(own);
 		expect(await recordOf(at.store, TAGGING_LABEL, own.id, AccessQuery.all)).toBeUndefined();
 		expect(await readUpTo(at.store, { label: EARL_LABEL.assertion, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS), "no correction is written").toEqual([]);
-		const another = await tagged(at, CORRECTOR, Access.public);
+		const another = await tagged(at, CORRECTOR, Access.unrestricted);
 		expect(await recall(another)).toMatchObject({ label: EARL_LABEL.assertion });
 		expect(await recordOf(at.store, TAGGING_LABEL, another.id, AccessQuery.all)).toMatchObject({ invalidatedAtTime: LATER });
 	});

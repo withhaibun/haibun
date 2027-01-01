@@ -31,7 +31,7 @@ const typeOf = (persistedAs: string, extra: { subClassOf?: string }) =>
 			identity: MADE_HERE,
 			type: PROV_ENTITY,
 			id: "id",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			properties: { id: LinkRelations.IDENTIFIER.rel, content: LinkRelations.CONTENT.rel },
 			...extra,
 		},

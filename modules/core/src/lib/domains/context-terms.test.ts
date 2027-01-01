@@ -33,7 +33,7 @@ const topologyOf = (declared: { iri: string; vocab?: string }) =>
 		persistedAs: PERMIT,
 		identity: MADE_HERE,
 		type: "prov:Entity",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, type: { rel: LinkRelations.CONTEXT.rel, ...declared } },
 	}) satisfies THypermediaTopology;

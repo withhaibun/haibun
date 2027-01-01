@@ -20,12 +20,12 @@ sec:expires owl:equivalentProperty t:expires .
 
 # The action grammar: an entry allows an action where it is `*`, the action itself, or a prefix ending in `*` that begins it;
 # a read at a level allows each narrower level.
-t:ReadPrivate t:allowsLevel "Read:public" , "Read:private" .
+t:ReadPrivate t:allowsLevel "Read:unrestricted" , "Read:confidential" .
 { ?h odrl:action ?held . ?c odrl:action ?a . ?held log:equalTo ?a } => { ?held t:allows ?a } .
 { ?h odrl:action "*" . ?c odrl:action ?a } => { "*" t:allows ?a } .
 { ?h odrl:action ?held . ?held string:endsWith "*" . ?held string:length ?n . (?n 1) math:difference ?m . (?held 0 ?m) string:substring ?prefix .
   ?c odrl:action ?a . ?a string:startsWith ?prefix } => { ?held t:allows ?a } .
-{ ?h odrl:action "Read:private" . ?c odrl:action ?a . t:ReadPrivate t:allowsLevel ?a } => { "Read:private" t:allows ?a } .
+{ ?h odrl:action "Read:confidential" . ?c odrl:action ?a . t:ReadPrivate t:allowsLevel ?a } => { "Read:confidential" t:allows ?a } .
 
 # Target containment: the target itself or a path under it.
 { ?h odrl:target ?over . ?c odrl:target ?t . ?over log:equalTo ?t } => { ?t t:within ?over } .

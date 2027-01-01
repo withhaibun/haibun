@@ -39,7 +39,7 @@ export async function holdBackgroundLines(store: IQuadStore, key: TBackgroundsKe
 		[BACKGROUND_LINES_FIELD.sources]: sources,
 		[BACKGROUND_LINES_FIELD.digest]: digest,
 		[BACKGROUND_LINES_FIELD.generatedAtTime]: at,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 	};
 	await runEngineWrite(() => store.merge(node));
 }

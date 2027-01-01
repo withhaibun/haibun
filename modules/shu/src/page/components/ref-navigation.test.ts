@@ -69,7 +69,7 @@ describe("a link to a pane", () => {
 		{ paneType: "thread", persistedAs: "Email", subject: "m-1" },
 		{ paneType: "entity", persistedAs: "SeqPath", id: "1790000000000-1.0.1.2" },
 		{ paneType: "step", method: stepMethodName("GraphStepper", "graphQuery") },
-		{ paneType: "action", action: ActionSchema.parse(`Read:${Access.private}`) },
+		{ paneType: "action", action: ActionSchema.parse(`Read:${Access.confidential}`) },
 	];
 
 	it("reads back as the pane it addresses, an individual's passage included", () => {

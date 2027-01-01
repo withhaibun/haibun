@@ -71,8 +71,8 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "What is held is stated at the level the reader chose" }),
 		"A list and a graph show the records of the chosen level, so the indicator counts what is held at that level too.",
 		...opensHeld(),
-		setValue({ what: quotedTerm(Access.public), field: T["read-level"] }),
-		attributeMatches(T["access-indicator"], "title", titleAt(Access.public)),
+		setValue({ what: quotedTerm(Access.unrestricted), field: T["read-level"] }),
+		attributeMatches(T["access-indicator"], "title", titleAt(Access.unrestricted)),
 		setValue({ what: quotedTerm(AccessQuery.all), field: T["read-level"] }),
 		attributeMatches(T["access-indicator"], "title", titleAt(AccessQuery.all)),
 

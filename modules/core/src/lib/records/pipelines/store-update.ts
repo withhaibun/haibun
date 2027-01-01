@@ -17,9 +17,10 @@ import {
 	type THeldShape,
 	type TMovedFiles,
 	type TMoveFile,
-	type TRecordUpdate,
+	type TListed,
 	type TRewrite,
 	type TSharedPart,
+	type TStatedUpdate,
 	type TStoredDeclaration,
 	type TUpdateRun,
 } from "../domains/record-updates.js";
@@ -30,7 +31,7 @@ import type { IUpdatedStore } from "../ports.js";
  *  files that the records name, the record of an activity as it starts, the time, and the log. */
 export type TUpdateContext = {
 	readonly definitions: readonly TStoredDeclaration[];
-	readonly updates: () => Promise<readonly TRecordUpdate[]>;
+	readonly updates: () => Promise<readonly TStatedUpdate[]>;
 	readonly files: TMovedFiles;
 	readonly started: (description: string) => TStepRecord;
 	readonly now: () => string;
@@ -39,11 +40,15 @@ export type TUpdateContext = {
 
 /** What the record of an update's activity states of a record that several others owned. */
 export const sharedPartSaid = ({ part, owners }: TSharedPart): string =>
-	`${part} was a part of ${owners.join(" and ")}, and what it states is of one of them. The store doesn't state which, so it is a part of neither now and is held at ${Access.private}. Import each of them again from its source, or state the text again in the record it belongs to`;
+	`${part} was a part of ${owners.join(" and ")}, and what it states is of one of them. The store doesn't state which, so it is a part of neither now and is held at ${Access.confidential}. Import each of them again from its source, or state the text again in the record it belongs to`;
+
+/** What the record of an update's activity states of the records that a rename lists for the operator. */
+const listedSaid = (label: string, { said, count, ids }: TListed): string =>
+	`${count} ${label} records ${said}: ${ids.join(", ")}${count > ids.length ? ` and ${count - ids.length} more` : ""}`;
 
 /** What the record of an update's activity and the log state of an update that ended. */
-export const updateEndedSaid = (outcome: string, { label, updated, shared }: Pick<TUpdateRun, "label" | "updated" | "shared">): string =>
-	[`${outcome}: ${updated} ${label} records updated`, ...shared.map(sharedPartSaid)].join(". ");
+export const updateEndedSaid = (outcome: string, { label, updated, shared, listed }: Pick<TUpdateRun, "label" | "updated" | "shared" | "listed">): string =>
+	[`${outcome}: ${updated} ${label} records updated`, ...listed.map((each) => listedSaid(label, each)), ...shared.map(sharedPartSaid)].join(". ");
 
 const RESHAPED_BY = LinkRelations.WAS_RESHAPED_BY.rel;
 
@@ -72,7 +77,7 @@ function rewriteBy({ label, id: idField, rewrite, beside, named }: TTypeUpdate, 
 				return placed !== undefined;
 			};
 			const [node, name]: [TNode, TRecordName] = [linked(rewrite(record, reached, move, (node) => creates.push(linked(node)))), { label, id: String(record[idField]) }];
-			if (owners.length > 1) return { node: { ...node, [LinkRelations.ACCESS_LEVEL.rel]: Access.private }, record: name, id: name.id, moved, creates, leaves: { owners, by } };
+			if (owners.length > 1) return { node: { ...node, [LinkRelations.ACCESS_LEVEL.rel]: Access.confidential }, record: name, id: name.id, moved, creates, leaves: { owners, by } };
 			const id = named === undefined || node[NODE_KEY.type] !== label ? name.id : named(node, owners[0]);
 			return node === record && id === name.id ? undefined : { node, record: name, id, moved, creates };
 		},
@@ -97,7 +102,9 @@ export class StoreUpdate {
 	/** Updates each type `plan` finds an update of. Throws before anything changes where the store can't be updated. */
 	private async update(plan: UpdatePlan, held: readonly THeldShape[]): Promise<void> {
 		const updates = plan.updatesOf(held);
-		const begun = await this.store.begin(updates.map((update) => held.find(({ label }) => label === update.label)?.run ?? this.started(update)));
+		const begun = await this.store.begin(
+			updates.map((update) => ({ run: held.find(({ label }) => label === update.label)?.run ?? this.started(update), renames: update.renames })),
+		);
 		const other = begun.filter(({ label, to }) => to !== plan.shapes[label]);
 		if (other.length > 0) throw new Error(otherUpdateRefusal(other.map(({ label }) => label)));
 		// Every type's records are rewritten before the record of an activity is, so an update of the activities' own type reads none in the shape it leads to.
@@ -106,8 +113,8 @@ export class StoreUpdate {
 		for (const { outcome, run } of ended) await this.finish(outcome, run);
 	}
 
-	private started({ label, from, to, outcome }: TTypeUpdate): TUpdateRun {
-		return { label, from, to, activity: this.context.started(outcome), updated: 0, shared: [], after: null, moved: [], ended: false };
+	private started({ label, from, to, outcome, rewrites }: TTypeUpdate): TUpdateRun {
+		return { label, from, to, activity: this.context.started(outcome), updated: 0, shared: [], after: null, moved: [], listed: [], ended: !rewrites };
 	}
 
 	/** Rewrites the records of one type page by page, removes the files that no record of it states then, and returns its update as the last page left it. */

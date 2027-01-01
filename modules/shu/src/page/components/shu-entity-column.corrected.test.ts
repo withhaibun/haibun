@@ -31,7 +31,7 @@ const CORRECTION = {
 	outcome: EARL_OUTCOME.failed,
 	info: "the passage names another trail",
 	generatedAtTime: AT,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 };
 const badgeOf = (el: ShuColumnPane) => el.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["record-correction"](TAGGING.id)));
 
@@ -85,7 +85,7 @@ describe("a record's refuted badge", () => {
 		discuss.click();
 		expect(await discussed).toEqual({
 			patterns: [anIndividual(TAGGING_LABEL, TAGGING.id), anIndividual(EARL_LABEL.assertion, "a-1")],
-			assertion: { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.private },
+			assertion: { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.confidential },
 		});
 	});
 

@@ -44,7 +44,7 @@ const INVALIDATION = InvalidationSchema.parse({
 	atTime: AT,
 	depth: 1,
 	generatedAtTime: AT,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 });
 
 /** The correction a person holds over the Person p1's claim. */
@@ -55,10 +55,10 @@ const CORRECTION: THeldCorrection = {
 	outcome: EARL_OUTCOME.failed,
 	info: "it names another person",
 	generatedAtTime: AT,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 };
 /** The assertion a correction's badge rests on. */
-const RESTS_ON = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.private };
+const RESTS_ON = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.confidential };
 
 describe("a badge's derivation", () => {
 	it("opens the correction a person holds over a record's claim as refuted, with the assertion it rests on, and shows none where none holds or the read didn't read one", () => {

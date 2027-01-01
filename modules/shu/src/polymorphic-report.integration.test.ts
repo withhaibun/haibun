@@ -176,7 +176,7 @@ const scheduledTaskDomain: TDomainDefinition = declareDomain({
 		edges: { isPartOf: { rel: LinkRelations.PART_OF.rel, range: SCHEDULED_TASK_LABEL } },
 		id: "id",
 		displayLabel: "name",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		properties: {
 			id: LinkRelations.IDENTIFIER.rel,
 			name: LinkRelations.NAME.rel,
@@ -201,7 +201,7 @@ const meetingDomains: TDomainDefinition[] = [
 			edges: { eventSchedule: { rel: LinkRelations.EVENT_SCHEDULE.rel, range: MEETING.schedule } },
 			id: "id",
 			displayLabel: "name",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			properties: {
 				id: LinkRelations.IDENTIFIER.rel,
 				name: LinkRelations.NAME.rel,
@@ -223,7 +223,7 @@ const meetingDomains: TDomainDefinition[] = [
 			persistedAs: MEETING.schedule,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			properties: {
 				id: LinkRelations.IDENTIFIER.rel,
 				repeatFrequency: LinkRelations.REPEAT_FREQUENCY.rel,
@@ -268,7 +268,7 @@ async function generateReport(
 	// Each step that showed a view, as actuality records it: what the report reads to determine which columns were open.
 	for (const [at, view] of shown.entries())
 		await store.merge({
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			"@type": SEQ_PATH_LABEL,
 			id: `1700000000000-1.0.${at + 1}`,
 			stepText: "show it",
@@ -282,7 +282,7 @@ async function generateReport(
 			"@type": SCENE_LABEL,
 			id: scene.id,
 			generatedAtTime: scene.at,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			state: JSON.stringify({ [GRAPH_VIEW]: { viewType: "gantt" } }),
 		});
 	for (const rec of records) await store.merge(rec);
@@ -453,7 +453,7 @@ const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent
 		startTime: `2026-12-07T${start}:00.000Z`,
 		endTime: `2026-12-07T${end}:00.000Z`,
 		generatedAtTime: "2026-12-06T09:00:00.000Z",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 	});
 	const proofing = Array.from({ length: proofs }, (_, batch) => ({
 		...task(`https://example.org/tasks/proof-${batch}`, proofName(batch), SCHEMA_POTENTIAL_ACTION_STATUS, "12:00", "13:00"),
@@ -478,7 +478,7 @@ const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent
 
 describe("a saved report holds what the call that named its path reads", () => {
 	const PROVED = "Names are read";
-	/** Asserts the waypoint's verdict as a supervisor's run does, with a result that names a private value. */
+	/** Asserts the waypoint's verdict as a supervisor's run does, with a result that names a confidential value. */
 	class AssertsTheWaypoint extends AStepper {
 		description = TEST_STEP;
 		steps = declareSteps({
@@ -493,8 +493,8 @@ describe("a saved report holds what the call that named its path reads", () => {
 						verdict: VERDICT.refuted,
 						info: "Ada isn't one",
 						used: [],
-						accessLevel: Access.private,
-						testCaseLevel: Access.private,
+						accessLevel: Access.confidential,
+						testCaseLevel: Access.confidential,
 					};
 					const { store, at } = { store: world.shared.getStore(), at: new Date(world.clock.now()).toISOString() };
 					await runAsInstance(() => writeEarlAssertions(store, waypointAssertions({ id: "urn:haibun:test:assertor", name: "assertor" }, { id: "the run" }, asserted), at));
@@ -528,7 +528,7 @@ describe("a saved report holds what the call that named its path reads", () => {
 		return { quads, named, types: new Set(quads.map(({ namedGraph }) => namedGraph)), text: JSON.stringify([held, reportPayload<{ documents: unknown }>(html).documents]) };
 	};
 
-	it("at the call and once its feature ended, for a proof that read private values and an address a private call opened", { timeout: 60_000 }, async () => {
+	it("at the call and once its feature ended, for a proof that read confidential values and an address a confidential call opened", { timeout: 60_000 }, async () => {
 		const [atTheCall, atTheEnd, whole] = [reportPath("reader-at-the-call"), reportPath("reader-at-the-end"), reportPath("whole")];
 		const proved = `Wayfare: Read
 waypoint ${PROVED} with every name in names is variable count is "one"
@@ -538,10 +538,10 @@ given names as "Ada" and "Grace"
 given opened as "http://localhost/app${OPENED}"
 ensure ${PROVED}
 assert the waypoint
-every name in names is reading at "public", passes
+every name in names is reading at "unrestricted", passes
 saves shu to "${whole}"
-reading at "public", saves shu to "${atTheEnd}"
-reading at "public", saves shu uncompressed to "${atTheCall}"
+reading at "unrestricted", saves shu to "${atTheEnd}"
+reading at "unrestricted", saves shu uncompressed to "${atTheCall}"
 passes`;
 		const { ok, failure } = await testWithWorld(getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, options: reachingFiles({ write: [dirname(whole)] }) }), proved, STEPPERS);
 		expect(ok, JSON.stringify(failure)).toBe(true);
@@ -552,7 +552,7 @@ passes`;
 				reader.named(SEQ_PATH_FIELD.stepText).map(({ object }) => object),
 				"the public steps",
 			).toContain("passes");
-			expect(reader.quads.filter(({ accessLevel }) => accessLevel !== Access.public)).toEqual([]);
+			expect(reader.quads.filter(({ accessLevel }) => accessLevel !== Access.unrestricted)).toEqual([]);
 			expect(reader.text).not.toMatch(/Ada|Grace|letter-of-ada/);
 			expect(reader.named(SEQ_PATH_FIELD.bindings)).toEqual([]);
 			const carried = new Set(reader.quads.map(({ subject }) => subject));
@@ -562,7 +562,7 @@ passes`;
 			).toEqual([]);
 			expect(
 				[EARL_LABEL.assertion, EARL_LABEL.testResult].filter((type) => reader.types.has(type)),
-				"the private results",
+				"the confidential results",
 			).toEqual([]);
 		}
 
@@ -724,7 +724,7 @@ describe("a report's calendar of a weekly event", () => {
 		const fileKey = "offline-weekly-event";
 		const id = "https://example.org/meetings/standup";
 		const generatedAtTime = "2026-12-06T09:00:00.000Z";
-		const common = { generatedAtTime, accessLevel: Access.private };
+		const common = { generatedAtTime, accessLevel: Access.confidential };
 		const schedule = {
 			"@type": MEETING.schedule,
 			id: `${id}/schedule`,

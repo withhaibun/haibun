@@ -416,7 +416,7 @@ export class ServerHono implements IWebServer {
 	}
 
 	/** Returns `handler` running in the call its route's purpose states, or the response that refuses the request's proof. A request that acts, of a turn that
-	 *  reads above public, is refused by a route whose handler doesn't run in the turn. */
+	 *  reads above unrestricted, is refused by a route whose handler doesn't run in the turn. */
 	private servedAs(purpose: TRoutePurpose, handler: TRequestHandler): TRequestHandler {
 		const callOf = this.callOf(purpose);
 		return async (c) => {
@@ -437,13 +437,13 @@ export class ServerHono implements IWebServer {
 	}
 
 	/** Persist the mounted route as an Endpoint vertex: the existing object that an observed HttpRequest edges toward, identified
-	 *  by its `url`, at private, the one level its type declares. */
+	 *  by its `url`, at confidential, the one level its type declares. */
 	private persistEndpoint(type: TRouteTypes, path: string, purpose: TRoutePurpose): void {
 		// The mount path is synchronous, so a failed write is held, and close() states it.
 		runEngineWrite(() =>
 			this.getStore().merge({
 				"@type": EndpointLabels.Endpoint,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				url: path,
 				method: type.toUpperCase(),
 				description: purpose.description,

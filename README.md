@@ -66,7 +66,7 @@ A run connects only to this machine and to the hosts that its config's `readsHos
 environment or in the `.env` file the config reads, such as `HAIBUN_READS_HOSTS=192.0.2.7,mail.example.com:993`, so a host that is
 one deployment's own stays out of the config that every checkout shares.
 
-A step's connection to an address that its line states is refused in a model's turn that reads private records, unless this instance serves the address. `HAIBUN_OPERATOR_HOSTS`, or
+A step's connection to an address that its line states is refused in a model's turn that reads confidential records, unless this instance serves the address. `HAIBUN_OPERATOR_HOSTS`, or
 `"options": { "OPERATOR_HOSTS": "localhost:8188" }` in the config, states the hosts that the operator of the deployment runs, as `readsHosts` states a host. Such a host is sent what the turn reads.
 An address alone doesn't state who runs its host, and a host that `readsHosts` names isn't one of these unless the option states it.
 

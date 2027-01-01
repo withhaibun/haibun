@@ -13,7 +13,7 @@ const TURN = "question-1";
 const ENTRY: TEntry = {
 	record: { id: "answer-1", label: NOTE_LABEL },
 	turn: TURN,
-	bundle: { patterns: [anIndividual(EMAIL.label, EMAIL.id), anIndividual("Email", "other")], accessLevel: Access.private },
+	bundle: { patterns: [anIndividual(EMAIL.label, EMAIL.id), anIndividual("Email", "other")], accessLevel: Access.confidential },
 };
 
 describe("an entry without a record", () => {

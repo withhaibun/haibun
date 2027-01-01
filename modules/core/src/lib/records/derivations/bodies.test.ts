@@ -142,7 +142,7 @@ describe("the digest of a Body's forms", () => {
 				verb: "create",
 				version: undefined,
 				record: { label: BODY_LABEL, id: "b" },
-				parts: [{ label: BODY_LABEL, id: "b", fields: { accessLevel: Access.private, ...fields }, edges: [] }],
+				parts: [{ label: BODY_LABEL, id: "b", fields: { accessLevel: Access.confidential, ...fields }, edges: [] }],
 			},
 			() => undefined,
 		).parts;
@@ -154,8 +154,10 @@ describe("the digest of a Body's forms", () => {
 	});
 
 	it("is stamped by the write of a Body that states its forms, and a write of its level alone leaves it to the store", () => {
-		expect(written(body)).toEqual([{ label: BODY_LABEL, id: "b", fields: { accessLevel: Access.private, ...body, [BODY_DIGEST]: bodyDigestOf(body) }, edges: [] }]);
-		expect(written({}), "a write that doesn't state a form").toEqual([{ label: BODY_LABEL, id: "b", fields: { [LinkRelations.ACCESS_LEVEL.rel]: Access.private }, edges: [] }]);
+		expect(written(body)).toEqual([{ label: BODY_LABEL, id: "b", fields: { accessLevel: Access.confidential, ...body, [BODY_DIGEST]: bodyDigestOf(body) }, edges: [] }]);
+		expect(written({}), "a write that doesn't state a form").toEqual([
+			{ label: BODY_LABEL, id: "b", fields: { [LinkRelations.ACCESS_LEVEL.rel]: Access.confidential }, edges: [] },
+		]);
 	});
 
 	it("is refused for a write that states a digest without the forms the digest is drawn from", () => {

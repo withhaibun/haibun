@@ -85,8 +85,8 @@ import type { TRestsOn } from "./authority-types.js";
 import type { DispatchContext } from "../actuality/pipelines/step-dispatch.js";
 
 const MODEL = "did:example:model";
-/** What a capability that reads private records states. */
-const READS = [readAction(Access.private)];
+/** What a capability that reads confidential records states. */
+const READS = [readAction(Access.confidential)];
 describe("the capability a step runs under", () => {
 	it("is undefined outside a dispatch", () => {
 		expect(inCall()?.capabilityAction).toBeUndefined();
@@ -126,16 +126,16 @@ describe("the capability a step runs under", () => {
 
 describe("the steps a listing shows", () => {
 	it("are those the caller holds, where it doesn't act for another caller", async () => {
-		expect(await runAuthorizedWith(`Read:${Access.public}`, () => Promise.resolve(shownTo()))).toBe(`Read:${Access.public}`);
+		expect(await runAuthorizedWith(`Read:${Access.unrestricted}`, () => Promise.resolve(shownTo()))).toBe(`Read:${Access.unrestricted}`);
 	});
 
 	it("are those another caller holds where the caller acts for it, and the caller still calls only what it holds", async () => {
 		const seen = await runAuthorizedWith(["*"], () =>
 			runInCall({ ...callOfTest(), shown: inCall()?.capabilityAction }, () =>
-				runAuthorizedWith(`Read:${Access.public}`, () => Promise.resolve({ shown: shownTo(), held: inCall()?.capabilityAction })),
+				runAuthorizedWith(`Read:${Access.unrestricted}`, () => Promise.resolve({ shown: shownTo(), held: inCall()?.capabilityAction })),
 			),
 		);
-		expect(seen).toEqual({ shown: ["*"], held: `Read:${Access.public}` });
+		expect(seen).toEqual({ shown: ["*"], held: `Read:${Access.unrestricted}` });
 	});
 });
 
@@ -143,8 +143,8 @@ describe("the ceiling a read runs under", () => {
 	it("is what the boundary set, and a read outside one isn't bounded", async () => {
 		expect(readingAt(), "a line of actuality's own features isn't bounded by a ceiling").toBeUndefined();
 		// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
-		await runReadingAt(Access.public, async () => {
-			expect(readingAt()).toBe(Access.public);
+		await runReadingAt(Access.unrestricted, async () => {
+			expect(readingAt()).toBe(Access.unrestricted);
 		});
 		expect(readingAt(), "and the ceiling ends with the call that set it").toBeUndefined();
 	});
@@ -152,20 +152,20 @@ describe("the ceiling a read runs under", () => {
 	it("isn't widened by a scope inside it, and an inner scope may only narrow it", async () => {
 		// A model turn runs its tool calls at its context's resolved level, inside the ceiling the web boundary set for the
 		// caller. The turn's level may be wider than the caller's ceiling. A read inside the turn stays within both.
-		await runReadingAt(Access.public, async () => {
+		await runReadingAt(Access.unrestricted, async () => {
 			// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
-			await runReadingAt(Access.private, async () => {
-				expect(readingAt(), "a read scoped above the ceiling reads at the ceiling").toBe(Access.public);
+			await runReadingAt(Access.confidential, async () => {
+				expect(readingAt(), "a read scoped above the ceiling reads at the ceiling").toBe(Access.unrestricted);
 			});
 			// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
 			await runReadingAt(undefined, async () => {
-				expect(readingAt(), "a scope that doesn't state a level keeps the ceiling in force").toBe(Access.public);
+				expect(readingAt(), "a scope that doesn't state a level keeps the ceiling in force").toBe(Access.unrestricted);
 			});
 		});
-		await runReadingAt(Access.private, async () => {
+		await runReadingAt(Access.confidential, async () => {
 			// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
-			await runReadingAt(Access.public, async () => {
-				expect(readingAt(), "a read scoped below the ceiling reads at its own level").toBe(Access.public);
+			await runReadingAt(Access.unrestricted, async () => {
+				expect(readingAt(), "a read scoped below the ceiling reads at its own level").toBe(Access.unrestricted);
 			});
 		});
 	});
@@ -174,18 +174,18 @@ describe("the ceiling a read runs under", () => {
 describe("the level a typed value of a call states", () => {
 	it("is the narrower of the call's ceiling and the stated level, and the call's ceiling where the value states none", async () => {
 		// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
-		await runReadingAt(Access.public, async () => {
-			expect(readCeilingWithin(Access.public), "the stated level").toBe(Access.public);
-			expect(readCeilingWithin(Access.private), "a wider stated level doesn't widen").toBe(Access.public);
-			expect(readCeilingWithin(undefined)).toBe(Access.public);
-			expect(readLevelWithin(Access.public), "the level of what the call may have read, within the stated one").toBe(Access.public);
-			expect(readLevelWithin(Access.private)).toBe(Access.public);
-			expect(readLevelWithin(undefined)).toBe(Access.public);
+		await runReadingAt(Access.unrestricted, async () => {
+			expect(readCeilingWithin(Access.unrestricted), "the stated level").toBe(Access.unrestricted);
+			expect(readCeilingWithin(Access.confidential), "a wider stated level doesn't widen").toBe(Access.unrestricted);
+			expect(readCeilingWithin(undefined)).toBe(Access.unrestricted);
+			expect(readLevelWithin(Access.unrestricted), "the level of what the call may have read, within the stated one").toBe(Access.unrestricted);
+			expect(readLevelWithin(Access.confidential)).toBe(Access.unrestricted);
+			expect(readLevelWithin(undefined)).toBe(Access.unrestricted);
 		});
 	});
 
 	it("is the stated level for actuality's own work, and the limit that reaches every level where the value states none", () => {
-		expect(readCeilingWithin(Access.public)).toBe(Access.public);
+		expect(readCeilingWithin(Access.unrestricted)).toBe(Access.unrestricted);
 		expect(readCeilingWithin(undefined)).toBe(ceilingFor(AccessQuery.all));
 	});
 });
@@ -257,7 +257,7 @@ describe("the agent a step acts for", () => {
 
 describe("a caller a boundary states", () => {
 	it("replaces the authority, the principal and the read scope of the code that reached the boundary", async () => {
-		const held = [readAction(Access.public)];
+		const held = [readAction(Access.unrestricted)];
 		const seen = await runAuthorizedWith(["*"], () =>
 			runReadingAt(undefined, () =>
 				runInCall({ ...callOfTest(), principal: "did:example:instance", step: undefined }, () =>
@@ -270,7 +270,7 @@ describe("a caller a boundary states", () => {
 				),
 			),
 		);
-		expect(seen).toEqual({ authorized: held, held, as: "did:example:wallet", at: Access.public });
+		expect(seen).toEqual({ authorized: held, held, as: "did:example:wallet", at: Access.unrestricted });
 	});
 
 	it("refuses each read where the caller doesn't hold one", async () => {
@@ -280,35 +280,39 @@ describe("a caller a boundary states", () => {
 
 describe("the audience and the types a call reads and writes within", () => {
 	const CIRCLE = "https://a.example/actors/circle";
-	const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE });
+	const confined = callerAt({ held: [readAction(Access.confidential)], principal: undefined, audience: CIRCLE });
 
 	it("states the audience in the write bound, and both in the envelope to another instance", async () => {
 		expect(await runInCall(confined, () => Promise.resolve({ writes: writeBound().audience, sends: callConfinement() }))).toEqual({ writes: CIRCLE, sends: { audience: CIRCLE } });
-		const ofTypes = callerAt({ held: [readAction(Access.private)], principal: undefined, reads: [NOTE_LABEL] });
+		const ofTypes = callerAt({ held: [readAction(Access.confidential)], principal: undefined, reads: [NOTE_LABEL] });
 		expect(await runInCall(ofTypes, () => Promise.resolve(callConfinement())), "a component's call").toEqual({ reads: [NOTE_LABEL] });
-		expect(await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => Promise.resolve(callConfinement())), "a call nothing confines").toEqual(
-			{},
-		);
+		expect(
+			await runInCall(callerAt({ held: [readAction(Access.confidential)], principal: undefined }), () => Promise.resolve(callConfinement())),
+			"a call nothing confines",
+		).toEqual({});
 	});
 
 	it("runs a boundary caller that states a model's turn inside that turn's bound", async () => {
-		const opened = { ...aTurn(Access.private), audience: CIRCLE };
-		const turn = callerAt({ held: [readAction(Access.public)], principal: undefined, turn: opened });
+		const opened = { ...aTurn(Access.confidential), audience: CIRCLE };
+		const turn = callerAt({ held: [readAction(Access.unrestricted)], principal: undefined, turn: opened });
 		expect(await runInCall(turn, () => Promise.resolve(turnBound()))).toEqual(opened);
 		expect(await runInCall(turn, () => Promise.resolve(callBounds())), "and sends that turn on to the next instance").toEqual({ turn: opened });
-		expect(await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => Promise.resolve(turnBound())), "a caller outside a turn").toBeUndefined();
+		expect(
+			await runInCall(callerAt({ held: [readAction(Access.confidential)], principal: undefined }), () => Promise.resolve(turnBound())),
+			"a caller outside a turn",
+		).toBeUndefined();
 	});
 
 	it("bounds a turn by what it opened at, whichever qualifier a call inside the turn states", async () => {
-		const reader = callerAt({ held: [readAction(Access.private)], principal: undefined });
+		const reader = callerAt({ held: [readAction(Access.confidential)], principal: undefined });
 		const inTurn = <T>(within: () => Promise<T>): Promise<T> =>
-			runInCall(reader, () => runReadingAt(Access.private, () => runInTurn({ agent: TURN_MODEL, ask: "turn-1" }, within)));
+			runInCall(reader, () => runReadingAt(Access.confidential, () => runInTurn({ agent: TURN_MODEL, ask: "turn-1" }, within)));
 		const bound = () => Promise.resolve(turnBound());
-		const opened = aTurn(Access.private);
+		const opened = aTurn(Access.confidential);
 		expect(await inTurn(bound)).toEqual(opened);
-		expect(await inTurn(() => runStatementReadingAt(Access.public, bound)), `reading at ${Access.public}`).toMatchObject(opened);
-		expect(await inTurn(() => runAuthorizedWith([readAction(Access.public)], () => runNested(bound))), "holding only a public read").toMatchObject(opened);
-		expect(await inTurn(() => runReadingAt(Access.public, () => runInTurn({ agent: "example:other", ask: "turn-2" }, bound))), "a turn the first one asked").toEqual({
+		expect(await inTurn(() => runStatementReadingAt(Access.unrestricted, bound)), `reading at ${Access.unrestricted}`).toMatchObject(opened);
+		expect(await inTurn(() => runAuthorizedWith([readAction(Access.unrestricted)], () => runNested(bound))), "holding only an unrestricted read").toMatchObject(opened);
+		expect(await inTurn(() => runReadingAt(Access.unrestricted, () => runInTurn({ agent: "example:other", ask: "turn-2" }, bound))), "a turn the first one asked").toEqual({
 			...opened,
 			agents: ["example:other"],
 		});
@@ -321,15 +325,15 @@ describe("the audience and the types a call reads and writes within", () => {
 	});
 
 	it("keeps the audience of a caller that doesn't hold a read action, in its write bound and in the work beneath it", async () => {
-		const writer = callerAt({ held: [writeAction(Access.private)], principal: undefined, audience: CIRCLE });
+		const writer = callerAt({ held: [writeAction(Access.confidential)], principal: undefined, audience: CIRCLE });
 		expect(await runInCall(writer, () => Promise.resolve(writeBound().audience))).toBe(CIRCLE);
 		expect(await runInCall(nestedOf(writer), () => Promise.resolve(writeBound().audience)), "the work of a step it dispatches").toBe(CIRCLE);
 	});
 
 	it("doesn't bound actuality's record of the call, which keeps the call's ceiling", async () => {
-		const held = [readAction(Access.private)];
+		const held = [readAction(Access.confidential)];
 		for (const call of [confined, callerAt({ held, principal: undefined, reads: [NOTE_LABEL] })])
-			expect(await runInCall(call, () => recordingTheCall(() => Promise.resolve(writeBound())))).toEqual({ ceiling: Access.private, held, readsRecords: true });
+			expect(await runInCall(call, () => recordingTheCall(() => Promise.resolve(writeBound())))).toEqual({ ceiling: Access.confidential, held, readsRecords: true });
 	});
 
 	it("states whether the writer reads records, which a caller without a read action doesn't", async () => {
@@ -338,13 +342,13 @@ describe("the audience and the types a call reads and writes within", () => {
 	});
 
 	it("narrows to the audience of a presented capability, and refuses a second audience", () => {
-		expect(confinedCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), { held: READS, audience: CIRCLE })).toMatchObject({
-			readScope: { ceiling: Access.private, audience: CIRCLE },
+		expect(confinedCall(callerAt({ held: [readAction(Access.confidential)], principal: undefined }), { held: READS, audience: CIRCLE })).toMatchObject({
+			readScope: { ceiling: Access.confidential, audience: CIRCLE },
 		});
 		expect(confinedCall(confined, { held: READS }), "a capability over every audience").toMatchObject({ readScope: { audience: CIRCLE } });
 		expect(confinedCall(confined, { held: READS, audience: CIRCLE })).toMatchObject({ readScope: { audience: CIRCLE } });
 		expect(confinedCall(confined, { held: READS, audience: "https://a.example/actors/other" })).toEqual({
-			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call can read the private records of only one audience. Make the call within one of them`,
+			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call can read the confidential records of only one audience. Make the call within one of them`,
 		});
 	});
 });
@@ -353,7 +357,7 @@ describe("the audience and the types a call reads and writes within", () => {
 const DELEGATION = { label: "Capability", id: "urn:c" };
 
 describe("the record of an outside caller", () => {
-	const READ = [readAction(Access.public)];
+	const READ = [readAction(Access.unrestricted)];
 	it.each([
 		[
 			"invokes what its request presented, and holds what its chain allows",
@@ -371,7 +375,7 @@ describe("the record of an outside caller", () => {
 	});
 
 	it("reads at the broadest read it holds, and is refused each read where it doesn't hold one", () => {
-		expect(callerAt({ held: READ, principal: undefined }).readScope).toEqual({ ceiling: Access.public, from: READ });
+		expect(callerAt({ held: READ, principal: undefined }).readScope).toEqual({ ceiling: Access.unrestricted, from: READ });
 		expect(() => runInCall(callerAt({ held: [], principal: undefined }), readingAt)).toThrow(WITHOUT_READ_REFUSAL);
 	});
 
@@ -405,8 +409,8 @@ describe("the record of a step dispatched beneath another", () => {
 	});
 
 	it("reads at the broadest read a narrower holding allows", () => {
-		const narrowed = { ...call, held: [readAction(Access.public)] };
-		expect(nestedOf(narrowed).readScope).toEqual({ ceiling: Access.public, from: narrowed.held });
+		const narrowed = { ...call, held: [readAction(Access.unrestricted)] };
+		expect(nestedOf(narrowed).readScope).toEqual({ ceiling: Access.unrestricted, from: narrowed.held });
 	});
 });
 
@@ -426,20 +430,20 @@ describe("the gate of a dispatched step", () => {
 	});
 
 	it("refuses a nested step that reads above the caller's read, and names the read", () => {
-		expect(mayRun(nested([WAYPOINT, readAction(Access.public)]), { capability: WAYPOINT, readsAt: Access.private })).toBe(readAction(Access.private));
+		expect(mayRun(nested([WAYPOINT, readAction(Access.unrestricted)]), { capability: WAYPOINT, readsAt: Access.confidential })).toBe(readAction(Access.confidential));
 	});
 
 	it("refuses what the instance itself holds above public to a caller confined to an audience or to types, whose records the store confines", () => {
-		const HELD = readAction(Access.private);
+		const HELD = readAction(Access.confidential);
 		const confined = [{ audience: "https://a.example/actors/circle" }, { reads: ["Note"] }].map((within) => callerAt({ held: [HELD], principal: "did:a", ...within }));
 		const whole = callerAt({ held: [HELD], principal: "did:a" });
 		for (const call of confined) {
-			expect(mayRun(call, { capability: HELD, readsAt: Access.private })).toBe(HELD);
-			expect(mayRun(call, { capability: HELD, readsAt: Access.private, readsRecordsAt: Access.public }), "the stricter of the two a step states").toBe(HELD);
-			expect(mayRun(call, { capability: HELD, readsRecordsAt: Access.private })).toBeUndefined();
-			expect(mayRun(call, { capability: HELD, readsAt: Access.public }), "what every reader within its ceiling reads").toBeUndefined();
+			expect(mayRun(call, { capability: HELD, readsAt: Access.confidential })).toBe(HELD);
+			expect(mayRun(call, { capability: HELD, readsAt: Access.confidential, readsRecordsAt: Access.unrestricted }), "the stricter of the two a step states").toBe(HELD);
+			expect(mayRun(call, { capability: HELD, readsRecordsAt: Access.confidential })).toBeUndefined();
+			expect(mayRun(call, { capability: HELD, readsAt: Access.unrestricted }), "what every reader within its ceiling reads").toBeUndefined();
 		}
-		expect(mayRun(whole, { capability: HELD, readsAt: Access.private })).toBeUndefined();
+		expect(mayRun(whole, { capability: HELD, readsAt: Access.confidential })).toBeUndefined();
 	});
 });
 
@@ -463,7 +467,7 @@ describe("how a call was made", () => {
 		testMode: EARL_MODE.manual,
 		members: [],
 		maker: { label: PRINCIPAL_LABEL, id: KEY },
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		generatedAtTime: "2026-12-07T00:00:00.000Z",
 	};
 	/** The call `confinedCall` returns, which a test that confines to one audience reads. */
@@ -480,10 +484,10 @@ describe("how a call was made", () => {
 		["confinedCall", (within) => runInCall(confined(inCall()), within)],
 		["runAuthorizedWith", (within) => runAuthorizedWith(["*"], within)],
 		["runInvoked", (within) => runInvoked({ grant: "Note:g1", confirmed: false, actions: [ActionSchema.parse("Issuer:issue")] }, within)],
-		["runAssuming", (within) => runAssuming(ASSUMED, [readAction(Access.private)], within)],
+		["runAssuming", (within) => runAssuming(ASSUMED, [readAction(Access.confidential)], within)],
 		["resumingCall", (within) => resumingCall()(within)],
 		["runAttributedTo", (within) => runAttributedTo(MODEL, within)],
-		["runReadingAt", (within) => runReadingAt(Access.public, within)],
+		["runReadingAt", (within) => runReadingAt(Access.unrestricted, within)],
 	];
 	/** The attribution of the call the derived call `derive` runs `within`, from the call `call`. */
 	const derivedFrom = (call: TCallContext, derive: (within: () => Promise<TCallAttribution>) => Promise<TCallAttribution>) =>
@@ -549,7 +553,7 @@ describe("actuality acting as itself", () => {
 	it.each([
 		["holds every action without an outside caller", { held: ["*"], callerKind: CALLER_KIND.instance }, true],
 		["isn't an outside caller that holds every action", callerAt({ held: ["*"], principal: "did:a" }), false],
-		["isn't a statement that holds less than every action", { held: [readAction(Access.public)], callerKind: CALLER_KIND.instance }, false],
+		["isn't a statement that holds less than every action", { held: [readAction(Access.unrestricted)], callerKind: CALLER_KIND.instance }, false],
 	])("%s", (_, call, itself) => {
 		expect(actsAsItself(call)).toBe(itself);
 		expect(isOwnWork(call)).toBe(itself);
@@ -569,8 +573,8 @@ describe("actuality acting as itself", () => {
 
 	it("does none of its own work in text that another party wrote, in a statement, a step beneath it or a tick that it started, and signs no request of it", async () => {
 		const own = { held: RUN_AUTHORITY, callerKind: CALLER_KIND.instance };
-		for (const call of [undefined, own, nestedOf(own), startedCall(own, [readAction(Access.public)])]) {
-			const within = <T>(read: () => T) => runInCall(call ?? own, () => runAnothersText([readAction(Access.public)], async () => read()));
+		for (const call of [undefined, own, nestedOf(own), startedCall(own, [readAction(Access.unrestricted)])]) {
+			const within = <T>(read: () => T) => runInCall(call ?? own, () => runAnothersText([readAction(Access.unrestricted)], async () => read()));
 			expect(await within(() => [isOwnWork(inCall()), isOwnWork(nestedOf(inCall()))])).toEqual([false, false]);
 			await expect(within(requestInCall)).rejects.toMatchObject({ refusal: { error: ANOTHERS_REQUEST_REFUSAL, remedy: { do: REMEDY.call, step: "AuthorityStepper-signingAs" } } });
 		}
@@ -583,7 +587,7 @@ describe("actuality acting as itself", () => {
 		const outside = callerAt({ held: ["*"], principal: "did:a" });
 		expect(runInCall(outside, requestInCall)).toEqual({ delegator: "did:a" });
 		expect(runInCall({ ...outside, signer: "did:b" }, requestInCall), "a statement of the caller that names a key").toEqual({ signer: "did:b" });
-		expect(runInCall({ held: [readAction(Access.private)], callerKind: CALLER_KIND.instance }, requestInCall), "a statement of its own that holds less").toEqual({
+		expect(runInCall({ held: [readAction(Access.confidential)], callerKind: CALLER_KIND.instance }, requestInCall), "a statement of its own that holds less").toEqual({
 			signer: undefined,
 		});
 		const unsigned = () => runInCall(callerAt({ held: ["*"], principal: undefined }), requestInCall);
@@ -613,13 +617,13 @@ describe("the call record", () => {
 
 describe("acting for a principal", () => {
 	it("narrows a call to the principal it states, holding what the call holds, and refuses outside a call", () => {
-		const held = [readAction(Access.private)];
+		const held = [readAction(Access.confidential)];
 		const acting = runInCall(callerAt({ held, principal: undefined }), () => runActingFor("did:example:sender", () => [actingFor(), inCall()?.held]));
 		expect(acting).toEqual([{ root: false, controller: "did:example:sender" }, held]);
 		expect(() => runActingFor("did:example:sender", () => undefined)).toThrow(actingOutsideCallRefusal("did:example:sender"));
 	});
 	it("names the person a proved key's delegation rests on beside the key, and no person for a software agent's", () => {
-		const held = [readAction(Access.private)];
+		const held = [readAction(Access.confidential)];
 		const id = "urn:cap:keiko";
 		const links = { capabilities: [id], controllers: [`${id}#controller`], delegators: [], delegation: { label: "Capability", id } };
 		const [controller, person] = ["did:example:page", "did:key:zDnaePasskey"];
@@ -628,7 +632,7 @@ describe("acting for a principal", () => {
 		expect(runInCall(callerAt({ held, principal: controller, restsOn: { ...links, holder: HOLDER_KIND.agent } }), () => actingFor())).toEqual({ root: false, controller });
 	});
 	it("attributes a write of actuality's own call that a statement narrows to the instance, without its authority, and an outside call's to no one", async () => {
-		const held = [readAction(Access.private)];
+		const held = [readAction(Access.confidential)];
 		const narrowed = await runAuthorizedWith(RUN_AUTHORITY, () => runAuthorizedWith(held, () => Promise.resolve([attributedFor(), actingFor()])));
 		expect(narrowed, "a narrowed call doesn't hold the instance's authority").toEqual([{ root: true }, undefined]);
 		expect(runInCall(callerAt({ held, principal: undefined }), () => attributedFor())).toBeUndefined();
@@ -654,7 +658,7 @@ describe("the change request a call carries out", () => {
 describe("what leaves a call whose statement states a person confirms an action", () => {
 	const CONFIRMED = NamedActionSchema.parse("Records:delete");
 	const holder = callerAt({ held: [EVERY_ACTION], principal: undefined });
-	const PUBLIC_READER = callerAt({ held: [readAction(Access.public)], principal: undefined });
+	const PUBLIC_READER = callerAt({ held: [readAction(Access.unrestricted)], principal: undefined });
 	const ruled = <T>(within: () => T, call = holder): T => runInCall(call, () => runConfirming([CONFIRMED], within));
 
 	it("holds a call it sends to another instance to that action", () => {
@@ -670,9 +674,9 @@ describe("what leaves a call whose statement states a person confirms an action"
 	});
 
 	it("holds to that action the call of a page whose turn states it", () => {
-		const paged = callerAt({ held: [EVERY_ACTION], principal: undefined, turn: { ...aTurn(Access.private), confirming: [CONFIRMED] } });
+		const paged = callerAt({ held: [EVERY_ACTION], principal: undefined, turn: { ...aTurn(Access.confidential), confirming: [CONFIRMED] } });
 		expect(confirmingOf(paged)).toEqual([CONFIRMED]);
-		expect(runInCall(paged, callBounds)).toEqual({ turn: aTurn(Access.private), confirming: [CONFIRMED] });
+		expect(runInCall(paged, callBounds)).toEqual({ turn: aTurn(Access.confidential), confirming: [CONFIRMED] });
 	});
 
 	it("keeps what the call writes the act of its own turn's model, beside another turn that the step opened", () => {
@@ -697,7 +701,7 @@ describe("what leaves a call whose statement states a person confirms an action"
 	it("doesn't start what is known to reach the action, by its name, a prefix or every action, and starts what reaches others", () => {
 		for (const reached of [CONFIRMED, "Records:*", EVERY_ACTION])
 			expect(() => ruled(() => admitApart("a delegation", [reached])), reached).toThrow(apartRefusal("a delegation", [CONFIRMED]));
-		for (const reached of ["Records:create", readAction(Access.private)]) expect(() => ruled(() => admitApart("a delegation", [reached])), reached).not.toThrow();
+		for (const reached of ["Records:create", readAction(Access.confidential)]) expect(() => ruled(() => admitApart("a delegation", [reached])), reached).not.toThrow();
 	});
 });
 

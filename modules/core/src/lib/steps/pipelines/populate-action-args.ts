@@ -87,7 +87,7 @@ export const namesNothingRefusal = (term: string): string => `${term} doesn't na
 
 /** The refusal of a term that names an environment variable whose value the call in progress doesn't read. */
 export const environmentVariableUnreadRefusal = (term: string): string =>
-	`${term} is an environment variable, whose value is read as a private record is, and this call doesn't read the private records of every type`;
+	`${term} is an environment variable, whose value is read as a confidential record is, and this call doesn't read the confidential records of every type`;
 
 /** The refusal of the argument `inStep` whose term has no value, with the reason it has none, and the quote that passes it as a literal. */
 export const unresolvedArgumentRefusal = (inStep: string, reason: string): string => `${inStep}: ${reason}. Quote it to pass it as a literal.`;

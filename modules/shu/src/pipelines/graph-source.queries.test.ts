@@ -72,7 +72,7 @@ describe("a clustered read with a query for a type", () => {
 		const domains = Object.values(CONFORMANCE_DOMAINS);
 		const store = storeOfDomains(domains, OPEN_TEST_LEVELS);
 		const issue = (id: string, generatedAtTime: string, more: Record<string, unknown> = {}) =>
-			store.merge({ "@type": ISSUE, id, status: "open", generatedAtTime, accessLevel: Access.public, ...more });
+			store.merge({ "@type": ISSUE, id, status: "open", generatedAtTime, accessLevel: Access.unrestricted, ...more });
 		await issue("whole", "2026-12-10T00:00:00.000Z");
 		// The part is newer than its whole, so a read of the selection returns it first.
 		await issue("part", "2026-12-11T00:00:00.000Z", { [CONFORMANCE_RELATIONS.partOf]: referenceTo(ISSUE, "whole") });
@@ -84,26 +84,26 @@ describe("a clustered read with a query for a type", () => {
 
 	it("samples the records stored at exactly the level the selection states, and at every level its caller reads where it states none", async () => {
 		const world = await held();
-		await world.shared.getStore().merge({ ...taskNode("p", "open"), accessLevel: Access.private });
+		await world.shared.getStore().merge({ ...taskNode("p", "open"), accessLevel: Access.confidential });
 		const sampled = async (selection: TSampleSelection) => {
-			const { clusters } = await runInCall(readerAt(Access.private), () => new GraphSource(world).clustered({ perTypeLimit: 10, selection }));
+			const { clusters } = await runInCall(readerAt(Access.confidential), () => new GraphSource(world).clustered({ perTypeLimit: 10, selection }));
 			return [...(clusters.find(({ type }) => type === TASK)?.sampledSubjects ?? [])].sort();
 		};
 		expect(await sampled({})).toEqual(["a", "b", "c", "p"]);
 		expect(await sampled({ accessLevel: AccessQuery.all })).toEqual(["a", "b", "c", "p"]);
-		expect(await sampled({ accessLevel: AccessQuery.private }), "private alone").toEqual(["p"]);
-		expect(await sampled({ accessLevel: AccessQuery.public, ...asked(10).selection }), "with the records a query selects").toEqual(["a", "b"]);
+		expect(await sampled({ accessLevel: AccessQuery.confidential }), "confidential alone").toEqual(["p"]);
+		expect(await sampled({ accessLevel: AccessQuery.unrestricted, ...asked(10).selection }), "with the records a query selects").toEqual(["a", "b"]);
 	});
 
-	it("selects at the level of its call, so a reader at public samples no record held private", async () => {
+	it("selects at the level of its call, so a reader at unrestricted samples no record held confidential", async () => {
 		const world = await held();
-		await world.shared.getStore().merge({ ...taskNode("p", "open"), accessLevel: Access.private });
+		await world.shared.getStore().merge({ ...taskNode("p", "open"), accessLevel: Access.confidential });
 		const sampled = async (level: Visibility) => {
 			const { clusters } = await runInCall(readerAt(level), () => new GraphSource(world).clustered(asked(10)));
 			return [...(clusters.find(({ type }) => type === TASK)?.sampledSubjects ?? [])].sort();
 		};
-		expect(await sampled(Access.private)).toEqual(["a", "b", "p"]);
-		expect(await sampled(Access.public)).toEqual(["a", "b"]);
+		expect(await sampled(Access.confidential)).toEqual(["a", "b", "p"]);
+		expect(await sampled(Access.unrestricted)).toEqual(["a", "b"]);
 	});
 });
 

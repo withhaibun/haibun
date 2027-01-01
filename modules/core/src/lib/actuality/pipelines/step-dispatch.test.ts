@@ -341,13 +341,13 @@ describe("step-dispatch", () => {
 		});
 
 		it("refuses a step that reads above its caller's read or above the read ceiling in force for the call", () => {
-			const tool = { method: StepMethodSchema.parse("CapabilityStepper-look"), capability: ActionSchema.parse("CapabilityStepper:look"), readsAt: Access.private };
+			const tool = { method: StepMethodSchema.parse("CapabilityStepper-look"), capability: ActionSchema.parse("CapabilityStepper:look"), readsAt: Access.confidential };
 			const invoked = "CapabilityStepper:look";
-			expect(() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, `Read:${Access.public}`], callerKind: CALLER_KIND.agent }, undefined)).toThrow(
-				lacksActionSaid(`Read:${Access.private}`),
+			expect(() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, `Read:${Access.unrestricted}`], callerKind: CALLER_KIND.agent }, undefined)).toThrow(
+				lacksActionSaid(`Read:${Access.confidential}`),
 			);
 			expect(
-				() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, `Read:${Access.private}`], callerKind: CALLER_KIND.agent }, undefined),
+				() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, `Read:${Access.confidential}`], callerKind: CALLER_KIND.agent }, undefined),
 				"the read is bounded by what the caller holds",
 			).not.toThrow();
 			const within = (ceiling: Visibility) => () =>
@@ -356,8 +356,8 @@ describe("step-dispatch", () => {
 					{ capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance, readScope: { ceiling: narrowerCeiling(undefined, ceiling) } },
 					undefined,
 				);
-			expect(within(Access.public), "the read action the call lacks as it is narrowed").toThrow(lacksActionSaid(`Read:${Access.private}`));
-			expect(within(Access.private)).not.toThrow();
+			expect(within(Access.unrestricted), "the read action the call lacks as it is narrowed").toThrow(lacksActionSaid(`Read:${Access.confidential}`));
+			expect(within(Access.confidential)).not.toThrow();
 		});
 
 		it("refuses an action the quorum lists outside an invoked call of that action, after the action the caller lacks", () => {
@@ -575,7 +575,7 @@ describe("step-dispatch", () => {
 		class ShadeStepper extends AStepper {
 			description = "Reads and writes shades, for a domain's preview.";
 			steps = declareSteps({
-				shadesOf: { description: TEST_STEP, readsAt: Access.public, contract: {}, gwta: "shades of {shade: shade}", action: () => OK },
+				shadesOf: { description: TEST_STEP, readsAt: Access.unrestricted, contract: {}, gwta: "shades of {shade: shade}", action: () => OK },
 				paint: { description: TEST_STEP, gwta: "paint {shade: shade}", action: () => OK },
 			});
 		}
@@ -940,16 +940,16 @@ describe("step-dispatch", () => {
 			const caller = { registry, world, steppers };
 			const delegated = { capabilityAction: RUN_AUTHORITY, held: RUN_AUTHORITY, delegation: { label: "Capability", id: "urn:uuid:a-delegation" }, attributedTo: "a-model" };
 			const greeting = buildFeatureStepForTransport(toolOf("PlainStepper-greet"), { name: "Ada" }, [0, 30, 1]);
-			const ask = await world.shared.getStore().create({ "@type": NOTE_LABEL, id: "question-1", author: "did:example:asker", accessLevel: Access.public, body: "greet Ada" });
-			await runReadingAt(Access.public, () => runInCall({ ...callOfTest(), ...delegated, ask }, () => dispatchStep(caller, greeting)));
+			const ask = await world.shared.getStore().create({ "@type": NOTE_LABEL, id: "question-1", author: "did:example:asker", accessLevel: Access.unrestricted, body: "greet Ada" });
+			await runReadingAt(Access.unrestricted, () => runInCall({ ...callOfTest(), ...delegated, ask }, () => dispatchStep(caller, greeting)));
 			expect(await bodyOf([0, 30, 1], MEDIA_TYPE.json), "the call's parameters").toBe('{"name":"Ada"}');
 			expect(await fieldOf([0, 30, 1], SEQ_PATH_EDGE.askedIn), "the ask it ran under").toBe(ask);
 			expect(await fieldOf([0, 30, 1], SEQ_PATH_FIELD.attributedTo), "the agent its caller names").toBe("a-model");
 			expect(await fieldOf([0, 30, 1], SEQ_PATH_EDGE.delegation), "an edge to the record of the delegation its caller names").toBe("urn:uuid:a-delegation");
-			expect(await fieldOf([0, 30, 1], LinkRelations.ACCESS_LEVEL.rel), "the read level of the call").toBe(Access.public);
+			expect(await fieldOf([0, 30, 1], LinkRelations.ACCESS_LEVEL.rel), "the read level of the call").toBe(Access.unrestricted);
 			await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep(caller, buildFeatureStepForTransport(toolOf("ProductStepper-getCount"), {}, [0, 30, 2])));
 			expect(JSON.parse(String(await bodyOf([0, 30, 2], MEDIA_TYPE.plain))), "the result it read back").toMatchObject({ count: 42 });
-			expect(await fieldOf([0, 30, 2], LinkRelations.ACCESS_LEVEL.rel), "actuality's own call reads at private").toBe(Access.private);
+			expect(await fieldOf([0, 30, 2], LinkRelations.ACCESS_LEVEL.rel), "actuality's own call reads at confidential").toBe(Access.confidential);
 			const refused = buildFeatureStepForTransport(toolOf("CapabilityStepper-protectedPing"), {}, [0, 30, 3]);
 			await expect(dispatchStep({ registry, world, steppers }, refused)).rejects.toThrow(lacksActionSaid("CapabilityStepper:protected"));
 			expect(await fieldOf([0, 30, 3], SEQ_PATH_FIELD.actionStatus), "a refused call is recorded as failed").toBe(RECORDED_STATUS.failed);
@@ -966,7 +966,7 @@ describe("step-dispatch", () => {
 			const [asker, other] = ["did:example:asker", "did:example:other"];
 			const question = (author: string, accessLevel: AccessLevel) =>
 				store.create({ "@type": NOTE_LABEL, author, accessLevel, body: `greet Ada at ${accessLevel}`, generatedAtTime: recordTime(world) });
-			const [own, anothers, unread] = [await question(asker, Access.private), await question(other, Access.public), await question(other, Access.private)];
+			const [own, anothers, unread] = [await question(asker, Access.confidential), await question(other, Access.unrestricted), await question(other, Access.confidential)];
 			const reply = async (path: number[], repliesTo: string, principal: string | undefined, reads: Visibility) => {
 				const call = verifiedCallerAt({ held: [tool.descriptor.capability, readAction(reads)], principal, repliesTo });
 				const step = validatedFeatureStep(tool, { name: "Ada" }, path, world, steppers);
@@ -981,16 +981,16 @@ describe("step-dispatch", () => {
 				const record = formatRecordName({ actuality: actualityFeatureOf(world.tag), path });
 				return { refused: refused?.refused, remedy: refused?.remedy, named: await store.get(record, SEQ_PATH_EDGE.askedIn, SEQ_PATH_LABEL) };
 			};
-			expect(await reply([0, 31, 1], own, asker, Access.private), "a private question the caller wrote").toMatchObject({ refused: undefined, named: own });
+			expect(await reply([0, 31, 1], own, asker, Access.confidential), "a confidential question the caller wrote").toMatchObject({ refused: undefined, named: own });
 			const refusalOf = (id: string) => ({
 				refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: NOTE_LABEL, id }, holder: asker },
 				remedy: { do: REMEDY.edit, field: SEQ_PATH_EDGE.askedIn },
 				named: undefined,
 			});
-			expect(await reply([0, 31, 2], anothers, asker, Access.private), "a question another key wrote").toEqual(refusalOf(anothers));
-			expect(await reply([0, 31, 3], unread, asker, Access.public), "a question the caller may not read").toEqual(refusalOf(unread));
-			expect(await reply([0, 31, 4], "absent", asker, Access.public), "a question no record holds").toEqual(refusalOf("absent"));
-			expect(await reply([0, 31, 5], own, undefined, Access.private), "a caller that proved no key").toEqual({
+			expect(await reply([0, 31, 2], anothers, asker, Access.confidential), "a question another key wrote").toEqual(refusalOf(anothers));
+			expect(await reply([0, 31, 3], unread, asker, Access.unrestricted), "a question the caller may not read").toEqual(refusalOf(unread));
+			expect(await reply([0, 31, 4], "absent", asker, Access.unrestricted), "a question no record holds").toEqual(refusalOf("absent"));
+			expect(await reply([0, 31, 5], own, undefined, Access.confidential), "a caller that proved no key").toEqual({
 				refused: { cause: REFUSAL_CAUSE.unproven },
 				remedy: PROVE_KEY,
 				named: undefined,
@@ -1049,7 +1049,11 @@ describe("step-dispatch", () => {
 			const stepper = new (class Turning extends AStepper {
 				description = "A step that asks a model, whose turn calls another step.";
 				steps = declareSteps({
-					ask: { ...acts, gwta: "ask the model", action: () => runReadingAt(Access.public, () => runInTurn({ agent: TURN_MODEL }, () => dispatched("called", [0, 33, 1, 1]))) },
+					ask: {
+						...acts,
+						gwta: "ask the model",
+						action: () => runReadingAt(Access.unrestricted, () => runInTurn({ agent: TURN_MODEL }, () => dispatched("called", [0, 33, 1, 1]))),
+					},
 					called: { ...acts, gwta: "act in the turn", action: () => dispatched("beneath", [0, 33, 1, 1, 1]) },
 					beneath: { ...acts, gwta: "act beneath the turn's step", action: () => Promise.resolve(actionOK()) },
 				});
@@ -1063,7 +1067,7 @@ describe("step-dispatch", () => {
 				const step = await recordOf(world.shared.getStore(), SEQ_PATH_LABEL, formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), AccessQuery.all);
 				return referencedIds(step?.[LinkRelations.QUALIFIED_INFLUENCE.rel]);
 			};
-			const inTurn = influencesOf(aTurn(Access.public)).map(({ id }) => id);
+			const inTurn = influencesOf(aTurn(Access.unrestricted)).map(({ id }) => id);
 			expect([await influencesAt(0, 33, 1), await influencesAt(0, 33, 1, 1), await influencesAt(0, 33, 1, 1, 1)]).toEqual([inTurn, inTurn, inTurn]);
 			expect(await influencesAt(0, 33, 2), "a step beside the turn").toEqual([]);
 		});
@@ -1079,7 +1083,7 @@ describe("step-dispatch", () => {
 						action: async () => {
 							const refusal = await world.shared
 								.getStore()
-								.merge({ "@type": "Memo", id: "memo-1", says: "outside", accessLevel: Access.private })
+								.merge({ "@type": "Memo", id: "memo-1", says: "outside", accessLevel: Access.confidential })
 								.then(
 									() => undefined,
 									(err: unknown) => err,
@@ -1108,8 +1112,8 @@ describe("step-dispatch", () => {
 						contract: { products: TEST_DOMAIN.count, changes: [typeOfChange("label")] },
 						action: async ({ label }) => {
 							const store = world.shared.getStore();
-							await store.merge({ "@type": label, id: "named-1", author: "did:example:writer", accessLevel: Access.public, body: "the named type" });
-							const other = await store.merge({ "@type": "Memo", id: "memo-2", says: "another type", accessLevel: Access.private }).then(
+							await store.merge({ "@type": label, id: "named-1", author: "did:example:writer", accessLevel: Access.unrestricted, body: "the named type" });
+							const other = await store.merge({ "@type": "Memo", id: "memo-2", says: "another type", accessLevel: Access.confidential }).then(
 								() => undefined,
 								(err: unknown) => err,
 							);
@@ -1136,16 +1140,16 @@ describe("step-dispatch", () => {
 				selectors: ["held-notice"],
 				schema: PersistedVertexSchema.extend({ id: z.string() }),
 				description: "A notice a caller writes",
-				topology: { persistedAs: NOTICE_LABEL, identity: MADE_HERE, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel } },
+				topology: { persistedAs: NOTICE_LABEL, identity: MADE_HERE, id: "id", accessLevel: Access.unrestricted, properties: { id: LinkRelations.IDENTIFIER.rel } },
 			});
 			class Held extends AStepper {
-				description = "A step that reads at the caller's ceiling, a step that reads records, a step that writes a record, and a read step at private.";
+				description = "A step that reads at the caller's ceiling, a step that reads records, a step that writes a record, and a read step at confidential.";
 				steps = declareSteps({
 					writesNotice: {
 						description: TEST_STEP,
 						gwta: "write a notice",
 						contract: { products: TEST_DOMAIN.echoed, changes: [recordChange(NOTICE_LABEL)] },
-						action: async () => actionOKWithProducts({ echoed: await world.shared.getStore().merge({ accessLevel: Access.public, "@type": NOTICE_LABEL, id: NOTICE_ID }) }),
+						action: async () => actionOKWithProducts({ echoed: await world.shared.getStore().merge({ accessLevel: Access.unrestricted, "@type": NOTICE_LABEL, id: NOTICE_ID }) }),
 					},
 					readsAtCeiling: {
 						description: TEST_STEP,
@@ -1159,7 +1163,7 @@ describe("step-dispatch", () => {
 						contract: { ...ACTS_OUTSIDE, products: TEST_DOMAIN.count },
 						action: async () => actionOKWithProducts({ count: (await world.shared.getStore().all()).length }),
 					},
-					describesItself: { description: TEST_STEP, gwta: "describe this", contract: {}, readsAt: Access.private, action: async () => OK },
+					describesItself: { description: TEST_STEP, gwta: "describe this", contract: {}, readsAt: Access.confidential, action: async () => OK },
 				});
 			}
 			const held = () => {
@@ -1179,18 +1183,18 @@ describe("step-dispatch", () => {
 			it("refuses a step that doesn't declare a capability to a caller not holding its name, and a read to a caller that doesn't hold a read", async () => {
 				const { call } = held();
 				await expect(call("readsAtCeiling", [], [0, 20, 1])).rejects.toThrow(lacksActionSaid("Held:readsAtCeiling"));
-				await expect(call("describesItself", [], [0, 20, 2]), `a read at private is refused to a caller that doesn't hold Read:${Access.private}`).rejects.toThrow(
-					lacksActionSaid(`Read:${Access.private}`),
+				await expect(call("describesItself", [], [0, 20, 2]), `a read at confidential is refused to a caller that doesn't hold Read:${Access.confidential}`).rejects.toThrow(
+					lacksActionSaid(`Read:${Access.confidential}`),
 				);
-				expect((await call("describesItself", [`Read:${Access.private}`], [0, 20, 3])).ok, "a broader read allows it").toBe(true);
+				expect((await call("describesItself", [`Read:${Access.confidential}`], [0, 20, 3])).ok, "a broader read allows it").toBe(true);
 			});
 
 			it("bounds what a step reads by the broadest read its caller holds", async () => {
 				const { call } = held();
-				expect((await call("readsAtCeiling", ["Held:readsAtCeiling", `Read:${Access.public}`], [0, 21, 1])).products?.at).toBe(Access.public);
-				expect((await call("readsAtCeiling", RUN_AUTHORITY, [0, 21, 3])).products?.at, "actuality reads at the broadest level it holds").toBe(Access.private);
-				expect((await runReadingAt(Access.public, () => call("readsAtCeiling", RUN_AUTHORITY, [0, 21, 4]))).products?.at, "and never above a ceiling already in force").toBe(
-					Access.public,
+				expect((await call("readsAtCeiling", ["Held:readsAtCeiling", `Read:${Access.unrestricted}`], [0, 21, 1])).products?.at).toBe(Access.unrestricted);
+				expect((await call("readsAtCeiling", RUN_AUTHORITY, [0, 21, 3])).products?.at, "actuality reads at the broadest level it holds").toBe(Access.confidential);
+				expect((await runReadingAt(Access.unrestricted, () => call("readsAtCeiling", RUN_AUTHORITY, [0, 21, 4]))).products?.at, "and never above a ceiling already in force").toBe(
+					Access.unrestricted,
 				);
 			});
 
@@ -1200,7 +1204,7 @@ describe("step-dispatch", () => {
 				expect(ceiling.ok ? ceiling.products : ceiling.errorMessage, "the step's read of its ceiling is refused").toBe(stepThrewSaid(WITHOUT_READ_REFUSAL));
 				const records = await call("readsRecords", ["Held:readsRecords"], [0, 23, 2]);
 				expect(records.ok ? records.products : records.errorMessage, "and so is its read of the store's records").toBe(stepThrewSaid(WITHOUT_READ_REFUSAL));
-				expect((await call("readsRecords", ["Held:readsRecords", `Read:${Access.public}`], [0, 23, 3])).ok, "a caller that holds a read reads").toBe(true);
+				expect((await call("readsRecords", ["Held:readsRecords", `Read:${Access.unrestricted}`], [0, 23, 3])).ok, "a caller that holds a read reads").toBe(true);
 			});
 
 			it("writes a record for a caller that holds only the write's action, at the level its type declares, and returns only the written record's id", async () => {
@@ -1210,7 +1214,7 @@ describe("step-dispatch", () => {
 				expect(written.ok, written.errorMessage).toBe(true);
 				expect(written.products?.echoed, "the write returns the id of the record it wrote").toBe(NOTICE_ID);
 				const stored = await world.shared.getStore().query({ subject: NOTICE_ID, namedGraph: NOTICE_LABEL });
-				expect(new Set(stored.map(({ accessLevel }) => accessLevel)), "at the level its type declares").toEqual(new Set([Access.public]));
+				expect(new Set(stored.map(({ accessLevel }) => accessLevel)), "at the level its type declares").toEqual(new Set([Access.unrestricted]));
 				const read = await call("readsRecords", ["Held:readsRecords"], [0, 24, 2]);
 				expect(read.ok ? read.products : read.errorMessage, "and the same caller's read is refused").toBe(stepThrewSaid(WITHOUT_READ_REFUSAL));
 			});
@@ -1234,7 +1238,7 @@ describe("step-dispatch", () => {
 					howMany: {
 						description: TEST_STEP,
 						gwta: "how many",
-						readsAt: Access.private,
+						readsAt: Access.confidential,
 						contract: { products: TEST_DOMAIN.count },
 						action: async () => actionOKWithProducts({ count: 3 }),
 					},
@@ -1304,8 +1308,8 @@ describe("step-dispatch", () => {
 			const tool = registry.get(stepMethodName(stepper, "showCount"));
 			if (!tool) throw new Error("Expected the view to be registered");
 			const opening = buildFeatureStepForTransport(tool, {}, [0, 9, 5]);
-			const opened = await runAuthorizedWith([readAction(Access.public)], () => dispatchStep({ registry, world, steppers }, opening));
-			expect(opened.ok, "a read at public allows it").toBe(true);
+			const opened = await runAuthorizedWith([readAction(Access.unrestricted)], () => dispatchStep({ registry, world, steppers }, opening));
+			expect(opened.ok, "a read at unrestricted allows it").toBe(true);
 			const subject = formatRecordName({ actuality: actualityFeatureOf(world.tag), path: [0, 9, 5] });
 			const record = await world.shared.getStore().query({ subject, namedGraph: SEQ_PATH_LABEL });
 			expect(record.length, "and actuality records the call").toBeGreaterThan(0);
@@ -1321,7 +1325,7 @@ describe("step-dispatch", () => {
 					proves: {
 						description: TEST_STEP,
 						gwta: "proves",
-						readsAt: Access.private,
+						readsAt: Access.confidential,
 						contract: { products: TEST_DOMAIN.count },
 						action: async () => {
 							for (const [name, at] of [

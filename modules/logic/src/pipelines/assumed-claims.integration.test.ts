@@ -45,7 +45,7 @@ const hybridType = declareDomain({
 		identity: MADE_HERE,
 		subClassOf: [PROV_ACTIVITY, PROV_ENTITY],
 		id: "id",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		properties: { id: LinkRelations.IDENTIFIER.rel },
 	},
 });
@@ -60,7 +60,7 @@ const mailboxType = (persistedAs: string, observesActuality?: true) =>
 			persistedAs,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			// The mailbox is a column the store compares, so the records that share one are read by its value.
 			sortColumns: { email: "TEXT" },
 			...(observesActuality === undefined ? {} : { observesActuality }),
@@ -97,7 +97,7 @@ describe("the claims about the records an assumed step wrote", () => {
 
 	it("refutes a record whose type is a member of two classes a standard states disjoint, with the axioms of the contradiction", { timeout: 60_000 }, async () => {
 		const store = storeOfDomains([hybridType]);
-		await store.merge({ "@type": HYBRID, id: "h1", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+		await store.merge({ "@type": HYBRID, id: "h1", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.confidential });
 		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([hybridType], resolveOrigin), records: UNSERVED_RECORDS };
 		const {
 			claims: [claim],
@@ -123,7 +123,7 @@ describe("the claims about the records an assumed step wrote", () => {
 				[PERSON, people],
 				[MEMBER.topology.persistedAs, members],
 			] as const)
-				for (const [id, email] of records) await store.merge({ "@type": label, id, email, generatedAtTime, accessLevel: Access.private });
+				for (const [id, email] of records) await store.merge({ "@type": label, id, email, generatedAtTime, accessLevel: Access.confidential });
 			return store;
 		};
 		/** The identity claims of the Person p1 over such a store, the reads of records it made, and the facts its checks hold. */
@@ -185,7 +185,7 @@ describe("the claims about the records an assumed step wrote", () => {
 		const store = storeOfDomains([MEMBER, OBSERVATION]);
 		for (const type of [MEMBER, OBSERVATION])
 			await runEngineWrite(() =>
-				store.merge({ "@type": type.topology.persistedAs, id: "x1", email: SHARED_MAILBOX, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private }),
+				store.merge({ "@type": type.topology.persistedAs, id: "x1", email: SHARED_MAILBOX, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.confidential }),
 			);
 		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([MEMBER, OBSERVATION], resolveOrigin), records: UNSERVED_RECORDS };
 		const { claims } = await assumedClaims(scope, [{ label: MEMBER.topology.persistedAs, id: "x1" }], UNCALLED_CHECK, await claimChecks());
@@ -263,7 +263,7 @@ const WIDGET = {
 	topology: {
 		persistedAs: "Widget",
 		identity: MADE_HERE,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel, colour: LinkRelations.TAG.rel },
 	},
@@ -284,7 +284,7 @@ class ReadsWidgets extends AStepper implements IHasCycles {
 			contract: { assumed: true, changes: [field(WIDGET, "colour")] },
 			action: async () => {
 				const world = this.getWorld();
-				await world.shared.getStore().merge({ accessLevel: Access.private, "@type": "Widget", id: "w-1", colour: "red", generatedAtTime: recordTime(world) });
+				await world.shared.getStore().merge({ accessLevel: Access.confidential, "@type": "Widget", id: "w-1", colour: "red", generatedAtTime: recordTime(world) });
 				return actionOK();
 			},
 		},

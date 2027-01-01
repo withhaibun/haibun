@@ -38,7 +38,7 @@ const BODY = {
 	content: "The rationale a grant read.",
 	mediaType: MEDIA_TYPE.markdown,
 	generatedAtTime: "2026-11-20T00:00:00.000Z",
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 };
 const EDITED = { ...BODY, content: "The rationale, edited after the grant." };
 
@@ -51,7 +51,7 @@ const FINDING = declareDomain({
 		persistedAs: "Finding",
 		identity: MADE_HERE,
 		id: "id",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 		edges: { [EVIDENCE_EDGE.rel]: { rel: EVIDENCE_EDGE.rel, range: SPECIFIC_RESOURCE_LABEL } },
 	},
@@ -99,7 +99,7 @@ describe("anchor_current", () => {
 			[NODE_KEY.type]: finding.label,
 			id: finding.id,
 			generatedAtTime: BODY.generatedAtTime,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			[EVIDENCE_EDGE.rel]: referenceTo(anchor.label, anchor.id),
 		});
 		const scope = { reasoner: reasoner(), store, domains: world.domains, records: world.runtime.records };

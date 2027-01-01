@@ -58,7 +58,7 @@ describe("requestsMatching", () => {
 	});
 });
 describe("connectToBrowser", () => {
-	it("is refused for an endpoint a host caveat of its call doesn't admit, and in a model's turn that reads above public, before the stepper reads its browser", async () => {
+	it("is refused for an endpoint a host caveat of its call doesn't admit, and in a model's turn that reads above unrestricted, before the stepper reads its browser", async () => {
 		const connecting = async () => new WebPlaywright().steps.connectToBrowser.action({ endpoint: ELSEWHERE_URL });
 		const refusal = caveatRefusal(CAVEATED_ACTION.egress, LOOPBACK_CAVEAT, ELSEWHERE_AT);
 		await expect(underCaveat(LOOPBACK_CAVEAT, [WEB_PLAYWRIGHT_ACTIONS.act], connecting)).rejects.toMatchObject(refusal);

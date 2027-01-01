@@ -667,7 +667,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 			persistedAs: HTTP_REQUEST_LABEL,
 			identity: MADE_HERE,
 			displayLabel: "url",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			instrumentation: true,
 			observesActuality: true,
 			type: HTTP_REQUEST,
@@ -698,7 +698,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		topology: {
 			persistedAs: HTTP_CLIENT_LABEL,
 			identity: namedByItself("id"),
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			instrumentation: true,
 			observesActuality: true,
 			type: AS_APPLICATION,
@@ -715,7 +715,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		topology: {
 			persistedAs: HTTP_HOST_LABEL,
 			identity: namedByItself("id"),
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			instrumentation: true,
 			observesActuality: true,
 			type: AS_SERVICE,
@@ -731,7 +731,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		description: "A page the browser navigated to during actuality, identified by its page, its navigation on that page and its time; its name is the page URL.",
 		topology: {
 			persistedAs: VISITED_PAGE_LABEL,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			instrumentation: true,
 			observesActuality: true,
 			type: SCHEMA_WEB_PAGE,

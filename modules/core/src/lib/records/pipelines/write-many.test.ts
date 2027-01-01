@@ -14,9 +14,15 @@ const itemDomain = declareDomain({
 	selectors: ["item"],
 	schema: PersistedVertexSchema.extend({ id: z.string(), count: z.number() }),
 	description: "An item a test writes in batches.",
-	topology: { persistedAs: ITEM, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel, count: LinkRelations.VALUE.rel } },
+	topology: {
+		persistedAs: ITEM,
+		identity: MADE_HERE,
+		id: "id",
+		accessLevel: Access.confidential,
+		properties: { id: LinkRelations.IDENTIFIER.rel, count: LinkRelations.VALUE.rel },
+	},
 });
-const item = (id: string) => ({ "@type": ITEM, id, count: 1, accessLevel: Access.private });
+const item = (id: string) => ({ "@type": ITEM, id, count: 1, accessLevel: Access.confidential });
 
 describe("a batch of units in a store without transactions", () => {
 	it("writes each unit, and reports a create of a record the store holds while the others are written", async () => {

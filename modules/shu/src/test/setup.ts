@@ -289,7 +289,7 @@ export function persistedTypeDefinition(
 			persistedAs: label,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			properties: { id: LinkRelations.IDENTIFIER.rel, ...properties },
 			edges,
 			...(subClassOf === undefined ? {} : { subClassOf }),

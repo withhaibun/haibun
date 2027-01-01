@@ -1,4 +1,4 @@
-/** The files of a storage on the file system. A private file and its directory are readable by their owner alone. */
+/** The files of a storage on the file system. A confidential file and its directory are readable by their owner alone. */
 import * as fs from "fs";
 import { dirname } from "path";
 import { CREATE_ONLY } from "@haibun/domain-storage/adapters/write-flags.js";

@@ -67,7 +67,7 @@ describe("a redirect of the page a step opens", () => {
 		expect(received).toContain("/?private-words");
 	});
 
-	it("is refused to another origin in a model's turn that reads above public, before a request reaches it, and followed within the instance's own", {
+	it("is refused to another origin in a model's turn that reads above unrestricted, before a request reaches it, and followed within the instance's own", {
 		timeout: 30_000,
 	}, async () => {
 		const { own, received } = await twoSites();

@@ -93,7 +93,7 @@ const pageWith = (
 export type TQuadFed = { subject: string; namedGraph: string; predicate: string; object: string; objectType?: string; timestamp: number; accessLevel: AccessLevel };
 /** One property quad per named node, as a snapshot holds them, so every node is built the way the app builds one. */
 export const quadsNamed = (ids: readonly string[]): TQuadFed[] =>
-	ids.map((id) => ({ subject: id, namedGraph: "Email", predicate: "name", object: id, timestamp: 0, accessLevel: Access.private }));
+	ids.map((id) => ({ subject: id, namedGraph: "Email", predicate: "name", object: id, timestamp: 0, accessLevel: Access.confidential }));
 
 /** Each place by its id, with its latitude and longitude, as the features of the map hold them. */
 export const PLACES: Record<string, readonly [number, number]> = {
@@ -112,14 +112,14 @@ const located = (subject: string, namedGraph: string, stated: Record<string, unk
 		predicate,
 		object: object as string,
 		timestamp: 0,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 	}));
 /** The locations a map draws: the places, a region, a venue at the place that contains it, and a venue without one. */
 export const LOCATION_QUADS: TQuadFed[] = [
 	...Object.entries(PLACES).flatMap(([id, [latitude, longitude]]) => located(id, "Place", { latitude, longitude })),
 	...located(REGION, "GeoArea", { wkt: "POLYGON((-100 40, 40 40, 40 50, -100 50, -100 40))" }),
 	...located("harbour", "Venue", {}),
-	{ subject: "harbour", namedGraph: "Venue", predicate: "containedInPlace", object: "toronto", objectType: "Place", timestamp: 0, accessLevel: Access.private },
+	{ subject: "harbour", namedGraph: "Venue", predicate: "containedInPlace", object: "toronto", objectType: "Place", timestamp: 0, accessLevel: Access.confidential },
 	...located("uncharted", "Venue", {}),
 ];
 

@@ -28,7 +28,7 @@ const quad = (subject: string, predicate: string, object: string, timestamp: num
 	object,
 	namedGraph: SCENE_LABEL,
 	timestamp,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 });
 
 describe("the Scene a report opens on", () => {

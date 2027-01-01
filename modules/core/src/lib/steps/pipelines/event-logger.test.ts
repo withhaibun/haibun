@@ -186,32 +186,32 @@ describe("the level of an artifact", () => {
 describe("the level an event states", () => {
 	const said = (message: string) => LogEvent.parse({ id: message, timestamp: 0, kind: "log", level: "info", message });
 
-	it("is a level stated at emit, or else the read level of the call that emitted it: public for a call bounded to public reads, private for actuality's own event", async () => {
+	it("is a level stated at emit, or else the read level of the call that emitted it: unrestricted for a call bounded to unrestricted reads, confidential for actuality's own event", async () => {
 		const logger = plainLogger();
 		logger.suppressConsole = true;
 		const levels: Record<string, unknown> = {};
 		logger.subscribe((event: THaibunEvent) => void (levels[event.id] = event.accessLevel));
-		await runReadingAt(Access.public, () => Promise.resolve(logger.emit(said("bounded"))));
+		await runReadingAt(Access.unrestricted, () => Promise.resolve(logger.emit(said("bounded"))));
 		logger.emit(said("actuality's own"));
-		logger.emit({ ...said("stated"), accessLevel: Access.opened });
-		expect(levels).toEqual({ bounded: Access.public, "actuality's own": Access.private, stated: Access.opened });
+		logger.emit({ ...said("stated"), accessLevel: Access.disclosed });
+		expect(levels).toEqual({ bounded: Access.unrestricted, "actuality's own": Access.confidential, stated: Access.disclosed });
 	});
 
-	it("is private for what one of actuality's own sources reports, such as a page's console, within a call bounded to public reads", async () => {
+	it("is confidential for what one of actuality's own sources reports, such as a page's console, within a call bounded to unrestricted reads", async () => {
 		const logger = plainLogger();
 		logger.suppressConsole = true;
 		const levels: unknown[] = [];
 		logger.subscribe((event: THaibunEvent) => void levels.push(event.accessLevel));
-		await runReadingAt(Access.public, () => Promise.resolve(logger.debugPrivate("[browser log] the page's own text")));
-		expect(levels).toEqual([Access.private]);
+		await runReadingAt(Access.unrestricted, () => Promise.resolve(logger.debugPrivate("[browser log] the page's own text")));
+		expect(levels).toEqual([Access.confidential]);
 	});
 
-	it("is rejected where it is more public than the call's read level and the call doesn't hold that level's write action", async () => {
+	it("is rejected where it is more unrestricted than the call's read level and the call doesn't hold that level's write action", async () => {
 		const logger = plainLogger();
 		logger.suppressConsole = true;
-		const reader = [readAction(Access.private)];
-		const announce = () => runAuthorizedWith(reader, () => runReadingAt(Access.private, async () => logger.emit({ ...said("published"), accessLevel: Access.public })));
-		await expect(announce()).rejects.toThrow(writeAction(Access.public));
+		const reader = [readAction(Access.confidential)];
+		const announce = () => runAuthorizedWith(reader, () => runReadingAt(Access.confidential, async () => logger.emit({ ...said("published"), accessLevel: Access.unrestricted })));
+		await expect(announce()).rejects.toThrow(writeAction(Access.unrestricted));
 	});
 });
 

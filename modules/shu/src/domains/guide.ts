@@ -50,7 +50,7 @@ export const PHRASE = {
 	turnConversation: {
 		said: "this conversation",
 		means:
-			"The questions, the responses and the records that a conversation's turns made, private ones too. A turn reads those of its own conversation and no private record of another.",
+			"The questions, the responses and the records that a conversation's turns made, confidential ones too. A turn reads those of its own conversation and no confidential record of another.",
 		term: AS_COLLECTION,
 	},
 	identities: { said: "Your identities and groups", means: "The names and keys this instance records you under, and the groups you belong to." },
@@ -70,8 +70,8 @@ export type TGuideSection = { readonly heading: string; readonly says?: string; 
 export const MORE_ACCESS_SAID = "How to get more access";
 /** The heading of what a question to a model gives its turn. */
 const ASKING_SAID = "What you give a model when you ask";
-/** What a turn reads beside its conversation: the records its page reads, or the public ones alone. */
-export const TURN_READS: Readonly<Record<Visibility, string>> = { [Access.private]: "every record you can read", [Access.public]: "public records" };
+/** What a turn reads beside its conversation: the records its page reads, or the unrestricted ones alone. */
+export const TURN_READS: Readonly<Record<Visibility, string>> = { [Access.confidential]: "every record you can read", [Access.unrestricted]: "unrestricted records" };
 /** What the line beside Send says of the host, after its name. */
 export const HOST_IS_SENT = "is sent what the turn reads";
 /** The title of the guide. */
@@ -117,7 +117,7 @@ export const GUIDE: readonly TGuideSection[] = [
 		says: "A question is sent to a model by its host, which can be this computer or another company's service. The line beside Send names the host, and says what the question's turn may do and read, before you send it.",
 		phrases: [
 			{ key: "turnPermission" },
-			{ key: "turnConversation", more: "A host that isn't sent private records is still sent this conversation, since your question is in it." },
+			{ key: "turnConversation", more: "A host that isn't sent confidential records is still sent this conversation, since your question is in it." },
 		],
 	},
 	{

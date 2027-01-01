@@ -489,7 +489,7 @@ export type TStepResult = TActionResult & {
 	isSubStep?: boolean;
 	start?: number;
 	end?: number;
-	/** The most private level of the values the result may quote that the step's call doesn't read (`isReturned`). A caller outside the proof is returned the result without them (`returnedResult`). */
+	/** The most confidential level of the values the result may quote that the step's call doesn't read (`isReturned`). A caller outside the proof is returned the result without them (`returnedResult`). */
 	unread?: AccessLevel;
 };
 

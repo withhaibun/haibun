@@ -15,7 +15,7 @@ import type { IQuadStore } from "../steps/ports.js";
 const written = (type: string, id: string, at: number) => ({
 	[NODE_KEY.type]: type,
 	id,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	level: LOG_LEVEL_INFO,
 	[ACTUALITY_FIELD]: itemAt(id.split(/[.@]/), 0),
 	generatedAtTime: new Date(at).toISOString(),

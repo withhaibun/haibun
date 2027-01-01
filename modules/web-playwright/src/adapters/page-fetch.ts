@@ -41,7 +41,7 @@ export const fetchInPage: TPageFetch = async (request) => {
 	const requestHeaders = hasAcceptHeader(headers) ? headers : { accept: "*/*", ...headers };
 	// A request step's address comes from its arguments, so a caveat of the call in force bounds where it connects (review C2).
 	const fetchStated = statedFetch(endpoint, "the endpoint a request step states");
-	// In a turn that reads above public the address is this instance's own here, or a host that the deployment states its operator runs. A request step doesn't sign a call, whose envelope states the
+	// In a turn that reads above unrestricted the address is this instance's own here, or a host that the deployment states its operator runs. A request step doesn't sign a call, whose envelope states the
 	// turn, so a route of this instance acts outside the turn. Nor does the request state the actions that a person confirms before its call takes them.
 	if (!isSafeMethod(method)) {
 		const route = unboundRoute(method, new URL(endpoint).pathname);

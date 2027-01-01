@@ -19,9 +19,9 @@ export const WEB_PLAYWRIGHT_ACTIONS = {
 	closeTab: `${WEB_PLAYWRIGHT}:closeTab`,
 } as const;
 
-/** What a step that reads the page requires: reading the page, and a read at private, since the page is the person's own,
+/** What a step that reads the page requires: reading the page, and a read at confidential, since the page is the person's own,
  *  signed in. */
-export const PAGE_READ = { capability: WEB_PLAYWRIGHT_ACTIONS.read, readsAt: Access.private } as const;
+export const PAGE_READ = { capability: WEB_PLAYWRIGHT_ACTIONS.read, readsAt: Access.confidential } as const;
 
 /** The step that reads the page, which a view of the page names as the call that reads it. */
 export const READS_THE_PAGE = "takeAccessibilitySnapshot";

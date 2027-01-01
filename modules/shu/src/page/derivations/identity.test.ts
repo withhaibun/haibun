@@ -9,12 +9,13 @@ const NOW = Date.parse("2026-06-01T12:00:00Z");
 const [LATER, EARLIER] = ["2026-06-01T13:00:00Z", "2026-06-01T11:00:00Z"];
 const delegation = (id: string, allowedAction: string[], expires: string) =>
 	({ id, parentCapability: `${ZCAP_ROOT_PREFIX}test`, allowedAction, expires }) as unknown as THeld["delegations"][number];
-const page = (delegations: THeld["delegations"], records: unknown = {}): THeld => ({ delegations, records, withoutDelegation: [readAction(Access.public)] }) as unknown as THeld;
+const page = (delegations: THeld["delegations"], records: unknown = {}): THeld =>
+	({ delegations, records, withoutDelegation: [readAction(Access.unrestricted)] }) as unknown as THeld;
 const EVERYTHING = delegation("urn:uuid:one", [EVERY_ACTION], LATER);
 
 describe("who a page is taken for", () => {
 	it("is a visitor without a delegation, who reads what everyone may", () => {
-		expect(identityOf(page([]), true, NOW)).toMatchObject({ kind: "visitor", reads: levelsWithin(Access.public), everyStep: false });
+		expect(identityOf(page([]), true, NOW)).toMatchObject({ kind: "visitor", reads: levelsWithin(Access.unrestricted), everyStep: false });
 	});
 
 	it("reads nothing where the instance allows everyone no read", () => {
@@ -31,7 +32,7 @@ describe("who a page is taken for", () => {
 
 	it("states that access ended, and allows what a visitor may do", () => {
 		const ended = identityOf(page([delegation("urn:uuid:one", [EVERY_ACTION], EARLIER)]), true, NOW);
-		expect(ended).toMatchObject({ kind: "ended", until: EARLIER, reads: levelsWithin(Access.public), everyStep: false });
+		expect(ended).toMatchObject({ kind: "ended", until: EARLIER, reads: levelsWithin(Access.unrestricted), everyStep: false });
 	});
 
 	it("is unchecked on an instance that checks nobody", () => {

@@ -39,7 +39,7 @@ const listed = stepsShown(
 			pattern: "show permit {permit}",
 			description: "Shows a permit.",
 			contract: { read: true },
-			readsRecordsAt: Access.public,
+			readsRecordsAt: Access.unrestricted,
 			paramDomains: { permit: "permit-ref" },
 		},
 		{

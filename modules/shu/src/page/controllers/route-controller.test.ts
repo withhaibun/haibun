@@ -32,7 +32,7 @@ describe("whether the route states anything", () => {
 		expect(statesRoute()).toBe(false);
 		arriveAt("#?access=all&utm=mail");
 		expect(statesRoute(), "a parameter at its initial value, and one the route doesn't declare").toBe(false);
-		arriveAt("#?access=public");
+		arriveAt("#?access=unrestricted");
 		expect(statesRoute()).toBe(true);
 	});
 });

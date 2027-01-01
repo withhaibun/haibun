@@ -82,7 +82,7 @@ describe("setupShuTest", () => {
 	});
 
 	it("holds the actions `may` states", () => {
-		setupShuTest({ may: (action) => action === `Read:${Access.public}` });
-		expect([`Read:${Access.public}`, `Read:${Access.private}`].map((action) => pageAuthorityPort().may(action))).toEqual([true, false]);
+		setupShuTest({ may: (action) => action === `Read:${Access.unrestricted}` });
+		expect([`Read:${Access.unrestricted}`, `Read:${Access.confidential}`].map((action) => pageAuthorityPort().may(action))).toEqual([true, false]);
 	});
 });

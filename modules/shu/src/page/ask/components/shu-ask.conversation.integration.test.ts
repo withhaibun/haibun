@@ -175,8 +175,8 @@ const dispatch: TDispatch = (method, params, link) => {
 	creates.push(params);
 	return created();
 };
-const EMAIL = entryOf([anIndividual("Email", "read-me@bakery.test")], Access.private);
-const OTHER = entryOf([anIndividual("Email", "other@bakery.test")], Access.private);
+const EMAIL = entryOf([anIndividual("Email", "read-me@bakery.test")], Access.confidential);
+const OTHER = entryOf([anIndividual("Email", "other@bakery.test")], Access.confidential);
 
 // The machines are module state shared by every case. Each case starts without a turn in flight, a conversation or an
 // active record, because a turn left running refuses the next case's question.
@@ -739,11 +739,11 @@ describe("the ask and the active record", () => {
 	it("is sent at the level at which the address reads, narrowed since the record was activated, and its notes activate at that level", async () => {
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
-		navigate({ access: Access.public }, { history: HISTORY.replace });
+		navigate({ access: Access.unrestricted }, { history: HISTORY.replace });
 		const { pane } = await aPage();
 		await submit(pane, "what does this say");
-		expect(sent.at(-1)).toMatchObject({ patterns: EMAIL.bundle.patterns, readingAt: Access.public });
-		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.bundle).toEqual({ patterns: EMAIL.bundle.patterns, accessLevel: Access.public });
+		expect(sent.at(-1)).toMatchObject({ patterns: EMAIL.bundle.patterns, readingAt: Access.unrestricted });
+		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.bundle).toEqual({ patterns: EMAIL.bundle.patterns, accessLevel: Access.unrestricted });
 	});
 
 	it("replies to the bar's turn and carries its bundle, with the active pane's view data, so a selected earlier message branches there", async () => {
@@ -1042,7 +1042,7 @@ describe("a discussion of a badge", () => {
 	});
 
 	/** The assertion a refuted badge's state rests on, the set that states its other outcome, and the assertion as actuality reads it. */
-	const CORRECTION = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.private };
+	const CORRECTION = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.confidential };
 	const SET = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
 	const CREATE = { method: CREATE_METHOD, params: { [CREATE_PARAM.label]: EARL_LABEL.assertion }, summary: "Create a new record of this type" };
 	const assertionRead = (links: Record<string, unknown>) => ({
@@ -1077,13 +1077,13 @@ describe("a discussion of a badge", () => {
 		await pane.discuss({ patterns: BADGE, inReplyTo: RESTORED, assertion: CORRECTION });
 		assume(pane)?.click();
 		const assuming = await vi.waitFor(() => inside<HTMLElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-assuming"])));
-		expect(recordReads).toEqual([{ label: EARL_LABEL.assertion, id: "a-1", readingAt: Access.private }]);
+		expect(recordReads).toEqual([{ label: EARL_LABEL.assertion, id: "a-1", readingAt: Access.confidential }]);
 		expect(creates).toEqual([
 			{
 				[CREATE_PARAM.label]: EARL_LABEL.assertionSet,
 				[CREATE_PARAM.data]: expect.objectContaining({
 					mode: ASSUMING_MODE.inPlaceOf,
-					accessLevel: Access.private,
+					accessLevel: Access.confidential,
 					members: [expect.objectContaining({ subject: "Email:read-me@bakery.test", test: "urn:haibun:claim:Email:abc", outcome: EARL_OUTCOME.passed })],
 				}),
 			},

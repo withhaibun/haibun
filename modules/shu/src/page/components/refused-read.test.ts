@@ -35,7 +35,7 @@ const read = (stepperName: string, stepName: string) => ({
 	stepName,
 	pattern: stepName,
 	contract: { read: true as const },
-	readsRecordsAt: Access.public,
+	readsRecordsAt: Access.unrestricted,
 });
 
 /** The steps the views read through, and a catalog that declares the types they read. */

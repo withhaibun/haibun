@@ -91,7 +91,7 @@ describe("an obscured record of actuality", () => {
 	const world = getDefaultWorld();
 	registerDomains(world, [earlDomainDefinitions]);
 	const obscured = (node: Record<string, unknown> & { "@type": string }) =>
-		obscuredNode({ accessLevel: Access.private, ...node }, (label) => persistedDomainOf(world.domains, label)?.topology, [SECRET, "proved"]);
+		obscuredNode({ accessLevel: Access.confidential, ...node }, (label) => persistedDomainOf(world.domains, label)?.topology, [SECRET, "proved"]);
 
 	it("states a step's line and why it failed without the secret, and keeps its id and a status that a secret equals", () => {
 		const step = { "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: `${SECRET}/1`, [SEQ_PATH_FIELD.verdict]: "proved" };

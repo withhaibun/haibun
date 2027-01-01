@@ -16,7 +16,7 @@ import { LiveReads } from "../adapters/live-reads.js";
 import { followRecord, openRecord, recordView, type TOpenScope, type TRecordStore } from "./open-record.js";
 
 const EMAIL = { label: "Email", id: "e1" };
-const quad = (namedGraph: string, subject: string, predicate: string): TQuad => ({ accessLevel: Access.private, subject, predicate, object: "Hi", namedGraph, timestamp: 1 });
+const quad = (namedGraph: string, subject: string, predicate: string): TQuad => ({ accessLevel: Access.confidential, subject, predicate, object: "Hi", namedGraph, timestamp: 1 });
 const FEATURE_END = quad(SEQ_PATH_LABEL, stepRecordOf({ key: "1", featureNum: 1 }, levelPath(0, 1, 0)), SEQ_PATH_FIELD.endedAtTime);
 const WRITTEN = quad(EMAIL.label, EMAIL.id, "subject");
 
@@ -77,7 +77,7 @@ async function openedRecord(edges: TQuadEdge[], first?: Awaited<ReturnType<TOpen
 		},
 	};
 	followRecord(store, { shows: () => EMAIL, changed: () => undefined });
-	await openRecord(scope, EMAIL.label, EMAIL.id, Access.private);
+	await openRecord(scope, EMAIL.label, EMAIL.id, Access.confidential);
 	const sendInTurn = async (sent: TQuad): Promise<void> => {
 		send([sent]);
 		await time.idle();

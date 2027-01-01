@@ -133,7 +133,7 @@ export class SessionAuthority implements IAuthority {
 	/** Returns the records that a capability whose narrowed target is `target` names: the one record whose address it is, none where it is another address under the records' path, and
 	 *  undefined where it isn't under that path. */
 	// X-DECISION: a target under the records' path that isn't the address of one record of a declared type, such as a type's own path, the file a record holds or an undeclared type,
-	// names no record, so its holder reads no private record. Read as a target of another path it would leave the holder's private reads unconfined.
+	// names no record, so its holder reads no confidential record. Read as a target of another path it would leave the holder's confidential reads unconfined.
 	private recordsOf(target: string): readonly TNamedRecord[] | undefined {
 		if (!new URL(target).pathname.startsWith(RECORDS_PATH)) return undefined;
 		const named = recordServedAt(target);

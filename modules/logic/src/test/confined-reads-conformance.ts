@@ -1,6 +1,6 @@
 /**
  * The conformance of the reads of records: each registered read that states the level of the records it reads is called as a caller confined to one audience, before and after the store holds a
- * private record that isn't posted there. A read whose answer changes tells that caller of the record: by its content, a count, or a refusal that names it. The instance's own calls show which of
+ * confidential record that isn't posted there. A read whose answer changes tells that caller of the record: by its content, a count, or a refusal that names it. The instance's own calls show which of
  * the reads would tell of it. A read that isn't given a call fails the suite, so a new step is walked too.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -39,7 +39,7 @@ const principalAt = (id: string, accessLevel: AccessLevel) => ({
 });
 const [MEMBER, AUDIENCE] = ["did:example:member", "https://a.example/actors/the-callers-group"];
 
-/** The variable whose value states the record, which a step stores at private. */
+/** The variable whose value states the record, which a step stores at confidential. */
 const UNREAD_VARIABLE = "unread";
 
 export type TReadCalls = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -96,7 +96,7 @@ class ConfinedReadsWalk {
 	 *  not read and the instance reads. */
 	async storeUnread(): Promise<void> {
 		await this.store(
-			Access.private,
+			Access.confidential,
 			UNREAD_RECORD.id,
 			MEMBER,
 			this.within(() => performingPrincipal(this.world)),
@@ -172,7 +172,7 @@ type TWalked = { steppers: readonly CStepper[]; calls: TReadCalls; ofOtherTypes:
 /** The steppers each host's walk loads, whose graph a host that stores one holds. */
 export const CONFINED_READS_STEPPERS: readonly CStepper[] = [Haibun, ResourcesStepper, VariablesStepper, LogicStepper];
 
-/** Calls each read in a test of its own before the store holds the private record, and in another after, over one instance, whose step stays open until the last test ends. */
+/** Calls each read in a test of its own before the store holds the confidential record, and in another after, over one instance, whose step stays open until the last test ends. */
 export function describeConfinedReads(name: string, { steppers, calls, ofOtherTypes, options = DEF_PROTO_OPTIONS }: TWalked): void {
 	const walked = Object.entries({ ...CALLS, ...calls });
 	const unchanged = new Set([...OF_OTHER_TYPES, ...ofOtherTypes]);
@@ -200,7 +200,7 @@ export function describeConfinedReads(name: string, { steppers, calls, ofOtherTy
 			run = passWithDefaults("walk the reads of records", [...CONFINED_READS_STEPPERS, ...steppers, WalkStepper], options);
 			const refused = run.then(({ failure }) => Promise.reject(new Error(`the feature ended before its step was open: ${JSON.stringify(failure)}`)));
 			walk = await Promise.race([opened.promise, refused]);
-			await walk.store(Access.public, "did:example:read");
+			await walk.store(Access.unrestricted, "did:example:read");
 		});
 		afterAll(async () => {
 			ended.resolve();
@@ -211,7 +211,7 @@ export function describeConfinedReads(name: string, { steppers, calls, ofOtherTy
 			const given = new Set(walked.map(([method]) => method));
 			expect(walk.methods.filter((method) => !given.has(method))).toEqual([]);
 		});
-		describe("before the store holds a private record posted outside that audience", () => {
+		describe("before the store holds a confidential record posted outside that audience", () => {
 			it.each(walked)("%s answers", async (method, input) => {
 				before.set(method, await walk.answers(method, input));
 			});

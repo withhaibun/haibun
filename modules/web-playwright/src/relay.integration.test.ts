@@ -131,7 +131,7 @@ describe("the browser relay", () => {
 		const feature = [
 			'webserver is listening for "relay"',
 			`accept authority from "extension" for "${WEB_PLAYWRIGHT_ACTIONS.attach}"`,
-			`accept authority from "reader" for "Read:${Access.public}"`,
+			`accept authority from "reader" for "Read:${Access.unrestricted}"`,
 			`accept authority from "another extension" for "${WEB_PLAYWRIGHT_ACTIONS.attach}"`,
 			`an extension attaching at "${base}", signed by "nobody", is refused for "${causeSaid({ cause: REFUSAL_CAUSE.unproven })}"`,
 			`an extension attaching at "${base}", signed by "reader", is refused for "doesn't hold a grant for ${WEB_PLAYWRIGHT_ACTIONS.attach}"`,

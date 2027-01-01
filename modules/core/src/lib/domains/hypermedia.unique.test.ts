@@ -11,7 +11,7 @@ import { Access, LinkRelations, type THypermediaTopology } from "./resources.js"
 const declaring = (unique: readonly (readonly string[])[]): THypermediaTopology => ({
 	persistedAs: "Placed",
 	identity: MADE_HERE,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	id: "id",
 	properties: { id: LinkRelations.IDENTIFIER.rel, list: LinkRelations.CONTEXT.rel, place: LinkRelations.CONTEXT.rel },
 	unique,

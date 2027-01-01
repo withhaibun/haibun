@@ -66,7 +66,7 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 	it("persists records across close and reopen with WAL", async () => {
 		const file = tempFile("archive.sqlite");
 		const writer = storeOf(file, { wal: true, disposable: false, bound: BOUND });
-		await writer.create({ "@type": CONFORMANCE_TYPES.issue, id: "iss-1", status: "open", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" });
+		await writer.create({ "@type": CONFORMANCE_TYPES.issue, id: "iss-1", status: "open", accessLevel: Access.unrestricted, generatedAtTime: "2026-01-01T00:00:00.000Z" });
 		await writer.close();
 		const reader = storeOf(file, { wal: true, disposable: true, bound: BOUND });
 		const page = await reader.readRecords({ accessLevel: AccessQuery.all, label: CONFORMANCE_TYPES.issue, bound: pageBound(10) });
@@ -79,7 +79,7 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 
 	it("refuses a new quad once it holds its bound, counting the quads a reopened file holds, and replaces a quad it holds", () => {
 		const file = tempFile("bounded.sqlite");
-		const quad = (subject: string) => ({ accessLevel: Access.private, namedGraph: "g", subject, predicate: "p", object: "o", timestamp: 1 });
+		const quad = (subject: string) => ({ accessLevel: Access.confidential, namedGraph: "g", subject, predicate: "p", object: "o", timestamp: 1 });
 		const first = new SqliteQuadLayer({ path: file, wal: true, disposable: false, bound: 2, shapes: {} });
 		first.add(quad("a"));
 		first.close();
@@ -96,7 +96,7 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 
 	it("holds a field beside the edge that names the same record", () => {
 		const quad = (objectType?: string): TQuad => ({
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			namedGraph: "g",
 			subject: "edge",
 			predicate: "config",
@@ -121,7 +121,7 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 		other.close();
 		const layer = new SqliteQuadLayer({ path: file, wal: true, disposable: true, bound: 1, shapes: {} });
 		expect([...layer]).toEqual([]);
-		const quad: TQuad = { accessLevel: Access.private, namedGraph: "g", subject: "s", predicate: "p", object: "o", timestamp: 1 };
+		const quad: TQuad = { accessLevel: Access.confidential, namedGraph: "g", subject: "s", predicate: "p", object: "o", timestamp: 1 };
 		layer.add(quad);
 		expect([...layer]).toEqual([quad]);
 		layer.close();
@@ -129,7 +129,7 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 
 	it("starts a disposable file that holds records of another shape again empty, and refuses one that isn't disposable, naming their types and leaving it as it is", () => {
 		const file = tempFile("shaped-otherwise.sqlite");
-		const quad = (namedGraph: string): TQuad => ({ accessLevel: Access.private, namedGraph, subject: "s", predicate: "p", object: "o", timestamp: 1 });
+		const quad = (namedGraph: string): TQuad => ({ accessLevel: Access.confidential, namedGraph, subject: "s", predicate: "p", object: "o", timestamp: 1 });
 		const holding = (shapes: Record<string, string>, disposable: boolean, written: readonly TQuad[] = []): TQuad[] => {
 			const layer = new SqliteQuadLayer({ path: file, wal: true, disposable, bound: BOUND, shapes });
 			for (const each of written) layer.add(each);
@@ -149,7 +149,7 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 	it("reads the quads of a graph, a predicate and an object, and of an object in every graph, and no other quad of the predicate", () => {
 		const layer = new SqliteQuadLayer({ path: tempFile("indexed.sqlite"), wal: false, disposable: false, bound: BOUND, shapes: {} });
 		const quad = (namedGraph: string, subject: string, predicate: string, object: unknown): TQuad => ({
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			namedGraph,
 			subject,
 			predicate,
@@ -167,7 +167,7 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 
 	it("counts the quads another connection to the file added, so two runs hold one bound", () => {
 		const file = tempFile("shared.sqlite");
-		const quad = (subject: string): TQuad => ({ accessLevel: Access.private, namedGraph: "g", subject, predicate: "p", object: "o", timestamp: 1 });
+		const quad = (subject: string): TQuad => ({ accessLevel: Access.confidential, namedGraph: "g", subject, predicate: "p", object: "o", timestamp: 1 });
 		const one = new SqliteQuadLayer({ path: file, wal: true, disposable: false, bound: 2, shapes: {} });
 		const other = new SqliteQuadLayer({ path: file, wal: true, disposable: false, bound: 2, shapes: {} });
 		one.add(quad("a"));
@@ -187,14 +187,14 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 			'const { DatabaseSync } = require("node:sqlite");',
 			`const db = new DatabaseSync(${JSON.stringify(file)});`,
 			'db.exec("BEGIN IMMEDIATE");',
-			"db.prepare(\"INSERT INTO quads (named_graph, subject, predicate, object_json, object_type, access_level, timestamp) VALUES ('g', 'held', 'p', '\\\"o\\\"', '', 'private', 1)\").run();",
+			"db.prepare(\"INSERT INTO quads (named_graph, subject, predicate, object_json, object_type, access_level, timestamp) VALUES ('g', 'held', 'p', '\\\"o\\\"', '', 'confidential', 1)\").run();",
 			'process.stdout.write("held");',
 			"Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);",
 			'db.exec("COMMIT");',
 		].join("\n");
 		const writer = spawn(process.execPath, ["-e", holding], { stdio: ["ignore", "pipe", "inherit"] });
 		await once(writer.stdout, "data");
-		layer.add({ accessLevel: Access.private, namedGraph: "g", subject: "waited", predicate: "p", object: "o", timestamp: 2 });
+		layer.add({ accessLevel: Access.confidential, namedGraph: "g", subject: "waited", predicate: "p", object: "o", timestamp: 2 });
 		const [code] = await once(writer, "exit");
 		expect(code, "the other process commits its write").toBe(0);
 		expect([...layer].map(({ subject }) => subject).sort()).toEqual(["held", "waited"]);
@@ -225,7 +225,7 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 				return Reflect.apply(original, this, args);
 			});
 		});
-		const issue = { "@type": CONFORMANCE_TYPES.issue, id: "iss-1", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" };
+		const issue = { "@type": CONFORMANCE_TYPES.issue, id: "iss-1", accessLevel: Access.unrestricted, generatedAtTime: "2026-01-01T00:00:00.000Z" };
 		await store.create({ ...issue, status: "open" });
 		await store.merge({ ...issue, status: "closed" });
 		const called = spies.map((spy) => spy.mock.calls.length > 0);
@@ -238,7 +238,7 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 	it("keeps a record whole where its removal fails partway", async () => {
 		const layer = new SqliteQuadLayer({ path: ":memory:", wal: false, disposable: false, bound: BOUND, shapes: {} });
 		const store = storeOver(layer);
-		await store.create({ "@type": CONFORMANCE_TYPES.issue, id: "iss-1", status: "open", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" });
+		await store.create({ "@type": CONFORMANCE_TYPES.issue, id: "iss-1", status: "open", accessLevel: Access.unrestricted, generatedAtTime: "2026-01-01T00:00:00.000Z" });
 		const held = [...layer];
 		const failure = new Error("the second quad's removal failed");
 		const remove = layer.delete.bind(layer);
@@ -259,7 +259,13 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 
 describe("a batch in a store whose layer has transactions", () => {
 	const batchOf = (count: number) => Array.from({ length: count }, (_, at) => ({ label: CONFORMANCE_TYPES.issue, id: `iss-${at}` }));
-	const issue = ({ id }: { id: string }) => ({ "@type": CONFORMANCE_TYPES.issue, id, status: "open", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" });
+	const issue = ({ id }: { id: string }) => ({
+		"@type": CONFORMANCE_TYPES.issue,
+		id,
+		status: "open",
+		accessLevel: Access.unrestricted,
+		generatedAtTime: "2026-01-01T00:00:00.000Z",
+	});
 	const opened = () => {
 		const layer = new SqliteQuadLayer({ path: ":memory:", wal: false, disposable: false, bound: BOUND, shapes: {} });
 		return { layer, store: storeOver(layer) };
@@ -330,7 +336,7 @@ describe("the quads of a graph a read of their object reads", () => {
 			predicate,
 			object,
 			...(objectType === undefined ? {} : { objectType }),
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			timestamp: 1,
 		});
 		const edge = quad("Note", "n1", "about", "t1", "Topic");

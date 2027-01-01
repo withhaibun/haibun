@@ -30,7 +30,7 @@ describe("an address a page opens", () => {
 		await expect(opening(PAGE)).rejects.toMatchObject(caveatRefusal(CAVEATED_ACTION.egress, LOOPBACK_CAVEAT, "localhost:8223"));
 		for (const address of ["http://127.0.0.1:8223/app", "about:blank", "data:text/html,<p>a page</p>"]) await expect(opening(address), address).resolves.toBeUndefined();
 	});
-	it("is refused in a model's turn that reads above public, except at this instance's own origins and a page the browser already holds", async () => {
+	it("is refused in a model's turn that reads above unrestricted, except at this instance's own origins and a page the browser already holds", async () => {
 		const opening = (address: string) =>
 			inPrivateTurn(async () => new PageOpening(getDefaultWorld(), launched).require(new URL(address)), ["https://records.example", "http://localhost:8223"]);
 		for (const address of [PAGE, "https://records.example/shu?label=Email", "about:blank"]) await expect(opening(address), address).resolves.toBeUndefined();

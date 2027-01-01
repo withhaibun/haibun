@@ -88,7 +88,9 @@ describe("the models the ask pane offers", () => {
 
 		models = [MODEL];
 		t.emit(
-			quadObservation(`${MODEL.id}.q`, 1, [{ accessLevel: Access.private, subject: MODEL.id, predicate: "name", object: MODEL.displayName, namedGraph: MODELS, timestamp: 1 }]),
+			quadObservation(`${MODEL.id}.q`, 1, [
+				{ accessLevel: Access.confidential, subject: MODEL.id, predicate: "name", object: MODEL.displayName, namedGraph: MODELS, timestamp: 1 },
+			]),
 		);
 		await time.idle();
 		await pane.updateComplete;

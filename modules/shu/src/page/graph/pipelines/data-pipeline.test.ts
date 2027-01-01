@@ -23,7 +23,7 @@ const TODAY = "2026-07-05T23:00:00.000Z";
 const validTimeFieldFor = (type: string): string => ({ Email: "dateReceived", File: "dateModified" })[type] ?? GENERATED;
 
 const quad = (subject: string, namedGraph: string, predicate: string, object: string): TQuad => ({
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	subject,
 	namedGraph,
 	predicate,

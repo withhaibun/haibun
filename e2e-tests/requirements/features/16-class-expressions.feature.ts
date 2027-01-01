@@ -41,13 +41,13 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A type's declaration states a disjointness a standard vocabulary doesn't, which refutes a claim and is cited as that declaration's" }),
 		"A type a feature declares names the types it doesn't share a record with; the OWL export writes it as owl:disjointWith, annotated with the feature that declared it, so a refused claim's witness cites the declaration rather than a vocabulary.",
-		"declare type Ticket by id, with name, disjoint with SeqPath, stored at private",
+		"declare type Ticket by id, with name, disjoint with SeqPath, stored at confidential",
 		'given steps as individuals of "SeqPath"',
 		"given ticket as not that individual steps.members.0 is a Ticket",
 		"The witness cites the origin of the declaration, the feature's step that states it.",
 		'variable ticket.witness.statedBy.origin.path is "./features/16-class-expressions.feature.ts"',
 		"A declaration that names a type that isn't declared is refused, naming the field to correct.",
-		"given refused as unknown whether declare type Booking by id, with name, disjoint with Nonesuch, stored at private",
+		"given refused as unknown whether declare type Booking by id, with name, disjoint with Nonesuch, stored at confidential",
 		'variable refused.field is "@disjointWith"',
 		'variable refused.issue is "undeclared-type"',
 

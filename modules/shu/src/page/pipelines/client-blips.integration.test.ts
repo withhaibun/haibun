@@ -14,7 +14,7 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The read a page holds to send its occurrences to actuality. */
-const PRIVATE_READ = readAction(Access.private);
+const PRIVATE_READ = readAction(Access.confidential);
 
 /** The link of each batch the page sent to actuality. */
 const sent: TLink[] = [];

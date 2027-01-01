@@ -30,13 +30,13 @@ const PAGE = {
 	next: { method: stepMethodName("WebPlaywright", "readPage"), params: {} },
 } as const;
 
-/** A delegation the embedding page signs to `controller`. It allows a private read. */
+/** A delegation the embedding page signs to `controller`. It allows a confidential read. */
 const delegationTo = (controller: string, id = "urn:uuid:to-the-frame") => ({
 	id,
 	controller,
 	parentCapability: `${ZCAP_ROOT_PREFIX}page`,
 	invocationTarget: "http://localhost:8123",
-	allowedAction: [`Read:${Access.private}`],
+	allowedAction: [`Read:${Access.confidential}`],
 	expires: "2099-01-01T00:00:00.000Z",
 	proof: { type: "DataIntegrityProof" },
 });
@@ -125,7 +125,7 @@ describe("the delegation the page embedding shu gives its key", () => {
 		expect(posted, "the key, to the embedding page's origin alone").toEqual([{ message: { kind: EMBED_MESSAGE.pageKey, controller }, origin: EMBEDDER }]);
 		post(frame, { kind: EMBED_MESSAGE.delegation, delegation: delegationTo(controller) }, EMBEDDER, parent);
 		await asked;
-		expect(pageMay(`Read:${Access.private}`)).toBe(true);
+		expect(pageMay(`Read:${Access.confidential}`)).toBe(true);
 		const renewed = delegationTo(controller, "urn:uuid:renewed");
 		post(frame, { kind: EMBED_MESSAGE.delegation, delegation: renewed }, EMBEDDER, parent);
 		expect(givenDelegation.get()).toEqual(renewed);
@@ -141,7 +141,7 @@ describe("the delegation the page embedding shu gives its key", () => {
 		expect(reported.map((r) => r.message)).toEqual(["refused a delegation from the embedding page"]);
 		await askEmbedderToDelegate(embedding(frame), controller, 10);
 		expect(reported.map((r) => r.message).at(-1)).toBe("the embedding page didn't give a delegation to shu's page key");
-		expect(pageMay(`Read:${Access.private}`)).toBe(false);
+		expect(pageMay(`Read:${Access.confidential}`)).toBe(false);
 		stop();
 	});
 });

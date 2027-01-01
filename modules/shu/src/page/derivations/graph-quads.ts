@@ -19,8 +19,8 @@ export function graphToQuads(graph: TGraphShape): { quads: TQuad[]; clusters: TC
 		return kind;
 	};
 	// X-DECISION: a projected graph is drawn and not stored. It states the steps, waypoints and goals of what its view already read, so each
-	// of its quads states the public level, which every reader of the view reads.
-	const accessLevel = Access.public;
+	// of its quads states the unrestricted level, which every reader of the view reads.
+	const accessLevel = Access.unrestricted;
 	const quads: TQuad[] = graph.nodes.flatMap((node) => {
 		const literal = (predicate: string, object: string): TQuad => ({ subject: node.id, predicate, object, namedGraph: kindOf(node.id), timestamp: 0, accessLevel });
 		return [literal(LinkRelations.NAME.rel, node.label), ...(node.hint === undefined ? [] : [literal(LinkRelations.DESCRIPTION.rel, node.hint)])];

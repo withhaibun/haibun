@@ -27,7 +27,7 @@ export const GRANT = {
 		persistedAs: "TestGrant",
 		identity: MADE_HERE,
 		writtenByEngine: true as const,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		id: "id",
 		properties: {
 			id: LinkRelations.IDENTIFIER.rel,

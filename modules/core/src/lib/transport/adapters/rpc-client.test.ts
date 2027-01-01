@@ -107,14 +107,21 @@ describe("RpcClient.call", () => {
 		]);
 		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
 		const confirming = [NamedActionSchema.parse("Records:delete")];
-		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, reads: [NOTE_LABEL], turn: aTurn(Access.private), confirming });
-		await runInCall(confined, () => client.call("Stepper-read", {}, z.object({}), undefined));
-		await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => client.call("Stepper-read", {}, z.object({}), undefined));
-		expect(JSON.parse(String(itemAt(calls, 0).init?.body)), "a model's turn confined to an audience and to a type").toMatchObject({
-			readingAt: Access.private,
+		const confined = callerAt({
+			held: [readAction(Access.confidential)],
+			principal: undefined,
 			audience: CIRCLE,
 			reads: [NOTE_LABEL],
-			turn: aTurn(Access.private),
+			turn: aTurn(Access.confidential),
+			confirming,
+		});
+		await runInCall(confined, () => client.call("Stepper-read", {}, z.object({}), undefined));
+		await runInCall(callerAt({ held: [readAction(Access.confidential)], principal: undefined }), () => client.call("Stepper-read", {}, z.object({}), undefined));
+		expect(JSON.parse(String(itemAt(calls, 0).init?.body)), "a model's turn confined to an audience and to a type").toMatchObject({
+			readingAt: Access.confidential,
+			audience: CIRCLE,
+			reads: [NOTE_LABEL],
+			turn: aTurn(Access.confidential),
 			confirming,
 		});
 		const unconfined = Object.keys(JSON.parse(String(itemAt(calls, 1).init?.body)));

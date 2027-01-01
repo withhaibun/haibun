@@ -32,7 +32,7 @@ const concern = (persistedAs: string) =>
 		selectors: [persistedAs.toLowerCase()],
 		schema: PersistedVertexSchema.extend({ id: z.string() }),
 		description: `A ${persistedAs.toLowerCase()} of a shop.`,
-		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: [Access.confidential, Access.unrestricted], properties: { id: LinkRelations.IDENTIFIER.rel } },
 	});
 const DEFINITIONS = [concern(ORDER), concern(PARCEL), concern(RETURN), seqPathDomainDefinition, ...TRACE_RECORD_DOMAINS];
 const DOMAINS = mapDefinitionsToDomains(DEFINITIONS, resolveOrigin);
@@ -57,7 +57,7 @@ class Suite {
 	#runs = 0;
 
 	/** Adds a run of the feature at `path` of `config`, which `reached` what it states, or states no trace where that is undefined, and whose records are at `level`. */
-	async ran(config: string, path: string, reached: TReached | undefined, level: AccessLevel = Access.public): Promise<string> {
+	async ran(config: string, path: string, reached: TReached | undefined, level: AccessLevel = Access.unrestricted): Promise<string> {
 		const [at, id] = [AT + this.#runs, `${AT + this.#runs}-1.1`];
 		this.#runs += 1;
 		const trace = reached === undefined ? undefined : { sources: {}, used: { [OUTSIDE_STORE]: {} }, generated: {}, types: { used: [], generated: [] }, ...reached };
@@ -74,7 +74,7 @@ class Suite {
 	hold = (type: string, id: string, accessLevel: AccessLevel): Promise<unknown> => runEngineCopy(() => this.store.create({ "@type": type, id, accessLevel }));
 
 	/** Reads the whole feature as a caller that reads `level`, of the features whose assertions it reads. */
-	read = (level: Visibility = Access.private, features: readonly TSuiteFeature[] = this.features): Promise<TWholeFeatureRead> =>
+	read = (level: Visibility = Access.confidential, features: readonly TSuiteFeature[] = this.features): Promise<TWholeFeatureRead> =>
 		runInCall(readerAt(level), async () => {
 			const read = await new WholeFeatureReads(reasoner(), { store: this.store }, DOMAINS).of(features);
 			if ("refused" in read) throw new Error(JSON.stringify(read.refused));
@@ -101,16 +101,16 @@ describe("the whole feature", () => {
 
 	it("connects the features that share a record by the record, where its reader reads it", async () => {
 		const suite = new Suite();
-		await suite.hold(ORDER, "o1", Access.public);
-		await suite.hold(ORDER, "o2", Access.private);
+		await suite.hold(ORDER, "o1", Access.unrestricted);
+		await suite.hold(ORDER, "o2", Access.confidential);
 		await suite.ran(SHOP, "/features/orders", { generated: { "Order:o1": "content", "Order:o2": "content" }, types: { used: [], generated: [ORDER] } });
 		await suite.ran(SHOP, "/features/ships", { used: { "Order:o1": {}, "Order:o2": {} }, types: { used: [ORDER], generated: [] } });
 		const recordsFor = async (level: Visibility) => {
 			const { whole } = await suite.read(level);
 			return [...new Set(whole.reaches.flatMap(({ of }) => ("record" in of ? [of.record.id] : [])))].sort();
 		};
-		expect(await recordsFor(Access.private)).toEqual(["o1", "o2"]);
-		expect(await recordsFor(Access.public), "a record that the reader doesn't read isn't named").toEqual(["o1"]);
+		expect(await recordsFor(Access.confidential)).toEqual(["o1", "o2"]);
+		expect(await recordsFor(Access.unrestricted), "a record that the reader doesn't read isn't named").toEqual(["o1"]);
 	});
 
 	it("finds each concern that no feature wrote, one that a feature read included, and none that the actuality's own records are of", async () => {
@@ -132,12 +132,12 @@ describe("the whole feature", () => {
 	it("leaves out what a feature wrote whose records the caller doesn't read", async () => {
 		const suite = new Suite();
 		await suite.ran(SHOP, "/features/orders", { types: { used: [], generated: [ORDER] } });
-		await suite.ran(SHOP, "/features/secret", { types: { used: [], generated: [PARCEL] } }, Access.private);
+		await suite.ran(SHOP, "/features/secret", { types: { used: [], generated: [PARCEL] } }, Access.confidential);
 		// The caller reads no assertion of the feature, so the suite it reads doesn't state the feature.
-		const read = await suite.read(Access.public, suite.features.slice(0, 1));
+		const read = await suite.read(Access.unrestricted, suite.features.slice(0, 1));
 		expect(JSON.stringify(read)).not.toContain("secret");
 		expect(untestedOf(read), "for this caller no feature tests it").toEqual(["parcel", "return"]);
-		const stated = await suite.read(Access.public);
+		const stated = await suite.read(Access.unrestricted);
 		expect(stated.whole.reaches, "a trace that the caller doesn't read states nothing").toHaveLength(1);
 	});
 

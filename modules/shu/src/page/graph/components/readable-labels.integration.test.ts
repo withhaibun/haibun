@@ -19,7 +19,7 @@ const nameOf = (i: number): string => `${typeOf(i)} ${i}`;
 /** `count` records of three types, each after the first linked to an earlier one, so the first records hold the most links. */
 const recordsOf = (count: number): TQuadFed[] =>
 	Array.from({ length: count }, (_, i) => {
-		const stated = { subject: nameOf(i), namedGraph: typeOf(i), timestamp: 0, accessLevel: Access.private };
+		const stated = { subject: nameOf(i), namedGraph: typeOf(i), timestamp: 0, accessLevel: Access.confidential };
 		const to = Math.floor((i - 1) / 4);
 		return [{ ...stated, predicate: "name", object: nameOf(i) }, ...(i === 0 ? [] : [{ ...stated, predicate: "relatesTo", object: nameOf(to), objectType: typeOf(to) }])];
 	}).flat();

@@ -13,7 +13,7 @@ import { edgeKey } from "./focus-policy.js";
 const SITE = "https://harbour.example";
 const ROOT = `${ZCAP_ROOT_PREFIX}${encodeURIComponent(SITE)}`;
 const [NOW, ENDS, ENDED] = [Date.parse("2050-01-01T00:00:00Z"), "2050-06-01T00:00:00Z", "2049-06-01T00:00:00Z"];
-const [READS, WRITES] = [readAction(Access.private), "Note:post"];
+const [READS, WRITES] = [readAction(Access.confidential), "Note:post"];
 const NOTE = { label: NOTE_LABEL, id: "n1" };
 const target = recordAddress(recordsAt(SITE), NOTE.label, NOTE.id);
 const PARENT = LinkRelations.IN_REPLY_TO.rel;
@@ -34,7 +34,7 @@ const parentEdge = (subject: string, object: string): TQuad => ({
 	object,
 	objectType: CAPABILITY_LABEL,
 	namedGraph: CAPABILITY_LABEL,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	timestamp: 1,
 });
 const link = (subject: string, predicate: string, object: string): TQuad => ({ ...parentEdge(subject, object), predicate, objectType: undefined });
@@ -65,7 +65,7 @@ describe("who may read a record", () => {
 		expect(reading(under("page"))).toEqual(["page"]);
 		expect(reading(under("page", { invocationTarget: target })), "one of the record alone").toEqual(["page"]);
 		expect(reading(under("page", { invocationTarget: `${target}2` })), "one of another record").toEqual([]);
-		expect(reading(under("page", { allowedAction: [readAction(Access.public)] })), "one that reads at a broader level alone").toEqual([]);
+		expect(reading(under("page", { allowedAction: [readAction(Access.unrestricted)] })), "one that reads at a broader level alone").toEqual([]);
 		expect(reading(under("page", { caveat: [{ type: ACTION_CAVEAT, action: [WRITES] }] })), "one whose caveat leaves the read out").toEqual([]);
 	});
 
@@ -106,7 +106,7 @@ describe("who may read a record", () => {
 				{ delegation: "other", action: READS, holds: VERDICT.unknown },
 			],
 			NOTE,
-			Access.private,
+			Access.confidential,
 		);
 		const predicate = LinkRelations.INVOCATION_TARGET.rel;
 		expect(quads).toMatchObject([{ subject: "page", predicate, object: NOTE.id, objectType: NOTE_LABEL, namedGraph: CAPABILITY_LABEL }, { subject: "other" }]);

@@ -28,13 +28,13 @@ import LogicStepper from "./logic-stepper.js";
 class ReadingStepper extends AStepper {
 	description = "Declares steps that read and end without a check";
 	steps = declareSteps({
-		stopsShort: { description: TEST_STEP, gwta: "stops short", contract: {}, readsAt: Access.private, action: () => Promise.reject(new Error("the connection closed")) },
+		stopsShort: { description: TEST_STEP, gwta: "stops short", contract: {}, readsAt: Access.confidential, action: () => Promise.reject(new Error("the connection closed")) },
 		isLate: {
 			description: TEST_STEP,
 			gwta: `the {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}} is late`,
 			recordIds: { id: "label" },
 			contract: {},
-			readsAt: Access.private,
+			readsAt: Access.confidential,
 			action: ({ label, id }) => Promise.resolve(actionRefuted(`the ${label} "${id}" isn't late`)),
 		},
 		isKept: {
@@ -42,11 +42,11 @@ class ReadingStepper extends AStepper {
 			gwta: `the {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}} is kept`,
 			recordIds: { id: "label" },
 			contract: {},
-			readsAt: Access.private,
+			readsAt: Access.confidential,
 			action: ({ label, id }) => Promise.resolve(refutedResult(unheldRefusal({ label, id }))),
 		},
 		opensDrawer: { description: TEST_STEP, gwta: "the drawer is empty", capability: "ReadingStepper:open", contract: {}, action: () => Promise.resolve(OK) },
-		countsTo: { description: TEST_STEP, gwta: `counts to {count: ${DOMAIN_NUMBER}}`, contract: {}, readsAt: Access.private, action: () => Promise.resolve(OK) },
+		countsTo: { description: TEST_STEP, gwta: `counts to {count: ${DOMAIN_NUMBER}}`, contract: {}, readsAt: Access.confidential, action: () => Promise.resolve(OK) },
 	});
 }
 const STEPPERS = [Haibun, TestSteps, VariablesStepper, WayfareStepper, LogicStepper, AuthorityStepper, ReadingStepper];
@@ -109,7 +109,7 @@ const UNJUDGED: Record<string, string> = {
 	"a comparison with a value the variable's domain refuses": 'variable numbers.length is "many"',
 	"a list a quantifier doesn't find": "every m in numbres is variable m is 1",
 	"a context that doesn't open": 'holding capability {"id": "a"} over "https://a.example/", variable who is "there"',
-	"a permission its caller doesn't hold": `holding only "Read:${Access.public}", the drawer is empty`,
+	"a permission its caller doesn't hold": `holding only "Read:${Access.unrestricted}", the drawer is empty`,
 	"a step that throws": "stops short",
 	"a statement about a record that isn't held": `the ${SHARED_GRAPH} "whoo" is late`,
 	"an ensure of a line that isn't a waypoint": `ensure ${HOLDS}`,

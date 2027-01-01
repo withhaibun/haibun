@@ -313,15 +313,15 @@ describe("a view's read and the page's access level", () => {
 
 	it("reads again once a reader chooses another level, and shows what it read at the earlier level until then", async () => {
 		const { levels, load } = levelsRead();
-		selectAccessLevel(Access.private);
+		selectAccessLevel(Access.confidential);
 		await time.idle();
 		expect(levels, "a read that hasn't started isn't made for a change of the level").toEqual([]);
 		await load.run();
-		selectAccessLevel(Access.public);
-		expect(load.page).toBe(Access.private);
+		selectAccessLevel(Access.unrestricted);
+		expect(load.page).toBe(Access.confidential);
 		await time.idle();
-		expect([levels, load.page]).toEqual([[Access.private, Access.public], Access.public]);
-		arriveAt("#?access=public&col=shu-monitor-column");
+		expect([levels, load.page]).toEqual([[Access.confidential, Access.unrestricted], Access.unrestricted]);
+		arriveAt("#?access=unrestricted&col=shu-monitor-column");
 		await time.idle();
 		expect(levels, "a change of the panes doesn't read").toHaveLength(2);
 	});
@@ -330,22 +330,22 @@ describe("a view's read and the page's access level", () => {
 		const { levels, load } = levelsRead();
 		await load.run();
 		const stop = routeCell().subscribe(() => void load.run());
-		selectAccessLevel(Access.private);
+		selectAccessLevel(Access.confidential);
 		await time.idle();
 		stop();
-		expect(levels).toEqual([AccessQuery.all, Access.private]);
+		expect(levels).toEqual([AccessQuery.all, Access.confidential]);
 	});
 
 	it("reads at the level chosen while its view was off the page, as the view returns", async () => {
 		const { levels, load, connect, disconnect } = levelsRead();
 		await load.run();
 		disconnect();
-		selectAccessLevel(Access.private);
+		selectAccessLevel(Access.confidential);
 		await time.idle();
 		expect(levels).toHaveLength(1);
 		connect();
 		await time.idle();
-		expect(levels).toEqual([AccessQuery.all, Access.private]);
+		expect(levels).toEqual([AccessQuery.all, Access.confidential]);
 	});
 
 	it("leaves what the view was given, and what a view stopped or ended, as it is", async () => {
@@ -354,7 +354,7 @@ describe("a view's read and the page's access level", () => {
 		given.load.hold("what a pane was opened with");
 		stopped.load.stop();
 		ended.load.end();
-		selectAccessLevel(Access.private);
+		selectAccessLevel(Access.confidential);
 		await time.idle();
 		expect([given.levels, stopped.levels, ended.levels].map(({ length }) => length)).toEqual([1, 1, 1]);
 	});

@@ -42,7 +42,7 @@ async function definitionsIn(active: TActiveContext): Promise<Map<string, TTermD
 			const kind = type !== undefined && KEYWORD_KINDS.has(type) ? (type as TTermKind) : TERM_KIND.literal;
 			const datatype = type === undefined || type.startsWith(JSON_LD_KEYWORD) ? undefined : type;
 			// A field's scoped context is processed only for a vocabulary field, whose bare names expand under it. The scoped context of a
-			// term a protected standard context defines redefines protected terms, which the processor's public entry refuses.
+			// term a protected standard context defines redefines protected terms, which the processor's unrestricted entry refuses.
 			const valueScope = kind !== TERM_KIND.vocabulary || mapping["@context"] === undefined ? scope : scopeOf(await processContext(active, mapping["@context"]));
 			return [[term, { iri, kind, ...(datatype === undefined ? {} : { datatype }), scope: valueScope }]];
 		}),

@@ -30,24 +30,24 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 	it("tags a record once for each tagger and concept, and refuses a tagging read more widely than the record it tags", async () => {
 		const store = storeOfTags();
 		const note = await inTestStep("0.1", async () => {
-			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.public });
-			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.private, body: "the tagged note" });
+			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.unrestricted });
+			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.confidential, body: "the tagged note" });
 		});
-		const first = await as(TAGGER, () => store.create(tagging(note, Access.private)));
-		expect(await as(TAGGER, () => store.merge(tagging(note, Access.private))), "the same tagger, record and concept name one tagging").toBe(first);
-		await expect(as(TAGGER, () => store.merge(tagging(note, Access.public)))).rejects.toThrow("read more widely than");
+		const first = await as(TAGGER, () => store.create(tagging(note, Access.confidential)));
+		expect(await as(TAGGER, () => store.merge(tagging(note, Access.confidential))), "the same tagger, record and concept name one tagging").toBe(first);
+		await expect(as(TAGGER, () => store.merge(tagging(note, Access.unrestricted)))).rejects.toThrow("read more widely than");
 	});
 
 	it("lets the tagger remove their tagging, and refuses another caller, who recalls it by stating when it stopped holding", async () => {
 		const store = storeOfTags();
 		const tagged = await inTestStep("0.1", async () => {
-			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.public });
-			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.public, body: "the tagged note" });
-		}).then((note) => as(TAGGER, () => store.create(tagging(note, Access.private))));
+			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.unrestricted });
+			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.unrestricted, body: "the tagged note" });
+		}).then((note) => as(TAGGER, () => store.create(tagging(note, Access.confidential))));
 		const removal = { label: TAGGING_LABEL, id: tagged };
 		await expect(as("did:example:other", () => store.remove(removal))).rejects.toThrow(unremovableRefusal(removal, [TAGGER], "did:example:other"));
 		await runInCall(callerAt({ held: [EVERY_ACTION], principal: "did:example:other" }), async () =>
-			store.update({ accessLevel: Access.public, "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: AT }, await store.versionOf(removal)),
+			store.update({ accessLevel: Access.unrestricted, "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: AT }, await store.versionOf(removal)),
 		);
 		expect(await recordOf(store, TAGGING_LABEL, tagged, AccessQuery.all), "another caller's recall keeps the tagging, stating when it stopped holding").toMatchObject({
 			invalidatedAtTime: AT,
@@ -59,16 +59,16 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 	it("refuses a recall that states its time as text other than an ISO 8601 date and time", async () => {
 		const store = storeOfTags();
 		const note = await inTestStep("0.1", async () => {
-			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.public });
-			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.public, body: "the tagged note" });
+			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.unrestricted });
+			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.unrestricted, body: "the tagged note" });
 		});
-		const tagged = await as(TAGGER, () => store.create(tagging(note, Access.private)));
+		const tagged = await as(TAGGER, () => store.create(tagging(note, Access.confidential)));
 		const removal = { label: TAGGING_LABEL, id: tagged };
 		const recallAt = async (at: string) =>
 			as("did:example:other", async () =>
-				store.update({ accessLevel: Access.public, "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: at }, await store.versionOf(removal)),
+				store.update({ accessLevel: Access.unrestricted, "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: at }, await store.versionOf(removal)),
 			);
-		await expect(recallAt(`yesterday", "accessLevel": "${Access.public}`)).rejects.toThrow();
+		await expect(recallAt(`yesterday", "accessLevel": "${Access.unrestricted}`)).rejects.toThrow();
 		await recallAt(AT);
 		expect(await recordOf(store, TAGGING_LABEL, tagged, AccessQuery.all)).toMatchObject({ invalidatedAtTime: AT });
 	});
@@ -76,15 +76,15 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 	it("attributes a tagging to the principal who writes it, and refuses one that states another principal", async () => {
 		const store = storeOfTags();
 		const note = await inTestStep("0.1", async () => {
-			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.public });
-			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.public, body: "the tagged note" });
+			await store.create({ "@type": CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT, accessLevel: Access.unrestricted });
+			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.unrestricted, body: "the tagged note" });
 		});
-		const { [LinkRelations.ATTRIBUTED_TO.rel]: _stated, ...unattributed } = tagging(note, Access.private);
+		const { [LinkRelations.ATTRIBUTED_TO.rel]: _stated, ...unattributed } = tagging(note, Access.confidential);
 		const tagged = await as(TAGGER, () => store.create(unattributed));
 		const [attributed] = await store.query({ subject: tagged, predicate: LinkRelations.ATTRIBUTED_TO.rel, namedGraph: TAGGING_LABEL });
 		expect(attributed?.object, "a tagging that leaves its tagger out is the writer's").toBe(TAGGER);
 		await expect(
-			as("did:example:other", () => store.create(tagging(note, Access.private))),
+			as("did:example:other", () => store.create(tagging(note, Access.confidential))),
 			"a tagging that names another tagger",
 		).rejects.toThrow(attributionWriteRefusal(TAGGING_LABEL, LinkRelations.ATTRIBUTED_TO.rel, [TAGGER], "did:example:other"));
 	});

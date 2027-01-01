@@ -462,7 +462,7 @@ export const subjectKey = ({ namedGraph, subject }: Pick<TQuad, "namedGraph" | "
 export type TUnleveledQuad = Omit<TQuad, "timestamp" | "accessLevel"> & { accessLevel?: AccessLevel };
 
 /** Returns `quad` with its level, or throws the refusal of a quad that doesn't state one: every quad states the level it is written at, so a
- *  store never reads an absent level as private or as public. */
+ *  store never reads an absent level as confidential or as unrestricted. */
 export function leveledQuad<Q extends TUnleveledQuad>(quad: Q): Omit<Q, "accessLevel"> & { accessLevel: AccessLevel } {
 	const parsed = AccessLevelSchema.safeParse(quad.accessLevel);
 	if (parsed.success) return { ...quad, accessLevel: parsed.data };
@@ -738,7 +738,7 @@ export function assertRegisteredSchema(declarations: { of(label: string): { sche
 
 /** The refusal of a typed read of the record `name` names, whose required field `field` names a record its caller doesn't read. */
 export function unreadReferenceRefused({ label, id }: TRecordName, field: string): RefusalError {
-	const { refused, remedy } = widening(readAction(Access.private));
+	const { refused, remedy } = widening(readAction(Access.confidential));
 	return new RefusalError(
 		refused,
 		remedy,

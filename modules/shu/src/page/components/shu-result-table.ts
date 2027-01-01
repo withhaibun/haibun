@@ -162,7 +162,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		this.#unsub = null;
 	}
 
-	/** Public state update, allows parent components to configure sort, display mode, etc. */
+	/** Unrestricted state update, allows parent components to configure sort, display mode, etc. */
 	updateState(partial: Partial<z.infer<typeof ResultTableSchema>>): void {
 		this.setState(partial);
 	}

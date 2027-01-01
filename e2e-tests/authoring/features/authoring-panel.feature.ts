@@ -59,7 +59,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A type is declared, and the view lists its declaration" }),
 		enter(TYPE_NAME, TYPE.input("domain")),
-		enter("id, with name, stored at private", TYPE.input("spec")),
+		enter("id, with name, stored at confidential", TYPE.input("spec")),
 		...runs("type form", TYPE, CALL_OUTCOME.result),
 		domains.hold(JSON.stringify(TYPE_NAME.toLowerCase())),
 		`wait for ${T["authoring-saved-row"](TYPE_NAME.toLowerCase())}`,
@@ -67,7 +67,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "A declaration that names an undeclared type is refused in its form" }),
 		"The refusal states its cause and the field to correct, and the view lists no declaration for it.",
 		enter("Weather", TYPE.input("domain")),
-		enter("id, with name, disjoint with Nonesuch, stored at private", TYPE.input("spec")),
+		enter("id, with name, disjoint with Nonesuch, stored at confidential", TYPE.input("spec")),
 		...runs("type form", TYPE, CALL_OUTCOME.error),
 		holdsText(T["refusal-cause"], causeSaid(UNDECLARED_DISJOINT), TYPE.form),
 		`wait until ${T["authoring-saved-row"]("weather")} is gone`,

@@ -18,7 +18,7 @@ import { assumeOtherwise, type TAssumeScope } from "./assume-otherwise.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const AT = "2026-12-07T00:00:00.000Z";
-const CORRECTION: TBadgeAssertion = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.private };
+const CORRECTION: TBadgeAssertion = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.confidential };
 const ASSERTION = { persistedAs: EARL_LABEL.assertion, id: "a-1" };
 const SET = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
 const CREATE = { method: stepMethodName("StoreStepper", "createTyped"), params: { label: EARL_LABEL.assertion }, summary: "Create a new record of this type" };
@@ -50,9 +50,9 @@ describe("a hypothesis of an assertion's other outcome", () => {
 	it("reads the assertion at its level, and writes the set of its one member through the create call the read states, with the set's type", async () => {
 		const scope = scopeOf();
 		expect(await assumeOtherwise(scope, CORRECTION)).toEqual({ ok: true, value: SET });
-		expect(scope.read).toHaveBeenCalledWith(ASSERTION, Access.private);
+		expect(scope.read).toHaveBeenCalledWith(ASSERTION, Access.confidential);
 		const member = { subject: "Tagging:t-1", test: "urn:haibun:claim:Tagging:abc", outcome: EARL_OUTCOME.passed, info: "passed assumed in place of the failed assertion a-1" };
-		const data = { name: "passed in place of a-1", mode: ASSUMING_MODE.inPlaceOf, members: [member], accessLevel: Access.private, generatedAtTime: AT };
+		const data = { name: "passed in place of a-1", mode: ASSUMING_MODE.inPlaceOf, members: [member], accessLevel: Access.confidential, generatedAtTime: AT };
 		expect(scope.write).toHaveBeenCalledWith({ ...CREATE, params: { [CREATE_PARAM.label]: EARL_LABEL.assertionSet, [CREATE_PARAM.data]: data } });
 	});
 

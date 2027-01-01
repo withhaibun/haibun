@@ -386,7 +386,7 @@ export class FeatureVariables {
 		return undefined;
 	}
 
-	/** Returns the value of an environment variable actuality declares, read as a private record is: undefined where actuality doesn't declare the
+	/** Returns the value of an environment variable actuality declares, read as a confidential record is: undefined where actuality doesn't declare the
 	 *  name, and for a call that doesn't read such a record: one whose level doesn't reach it, or one confined to an audience or to types. */
 	environmentVariable(name: string): string | undefined {
 		return this.readsEnvironment() ? this.world.options.envVariables?.[name] : undefined;
@@ -397,9 +397,9 @@ export class FeatureVariables {
 		return this.world.options.envVariables?.[name] !== undefined && !this.readsEnvironment();
 	}
 
-	/** Whether the call in progress reads an environment variable's value, as it reads a private record of any type. */
+	/** Whether the call in progress reads an environment variable's value, as it reads a confidential record of any type. */
 	private readsEnvironment(): boolean {
-		return isReadable(readableBy(accessBound(), AccessQuery.all), { level: Access.private }, () => false);
+		return isReadable(readableBy(accessBound(), AccessQuery.all), { level: Access.confidential }, () => false);
 	}
 
 	/** Resolve a term a statement names. A statement's terms are its author's, so they are read at the ceiling the statement
@@ -501,7 +501,7 @@ export class FeatureVariables {
 		if (resolved.value !== undefined) {
 			const named = resolved.origin === Origin.env || resolved.origin === Origin.var;
 			const holdsSecret = resolved.secret === true || (named && this.isSecret(lookupTerm));
-			// U-DECISION: a call that reads private records isn't given a secret: only a step of the instance's own feature takes one. An argument the
+			// U-DECISION: a call that reads confidential records isn't given a secret: only a step of the instance's own feature takes one. An argument the
 			// caller states itself isn't the instance's, and each name a text holds is refused as it is filled. The value isn't coerced before this, since a coercion's refusal can quote it.
 			if (holdsSecret && named && resolved.argued === undefined && callAttribution(inCall()).callerKind !== CALLER_KIND.instance) throw secretRefusal(lookupTerm, featureStep);
 			const rawDomainKey = domainOfTerm(resolved.domain);

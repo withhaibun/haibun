@@ -37,12 +37,12 @@ export class Influences {
 		});
 	}
 
-	/** Whether a model's turn that reads above public took part in one of the records `names` names, or may have: a record the store doesn't hold, or an influence it doesn't hold, counts as one's. */
+	/** Whether a model's turn that reads above unrestricted took part in one of the records `names` names, or may have: a record the store doesn't hold, or an influence it doesn't hold, counts as one's. */
 	async ofTurnAboveOutside(names: readonly TRecordName[]): Promise<boolean> {
 		return (await this.eachAboveOutside(names)).includes(true);
 	}
 
-	/** Whether a model's turn that reads above public took part in each record of `names`, or may have, in the order of `names`, as `ofTurnAboveOutside` counts it. */
+	/** Whether a model's turn that reads above unrestricted took part in each record of `names`, or may have, in the order of `names`, as `ofTurnAboveOutside` counts it. */
 	eachAboveOutside(names: readonly TRecordName[]): Promise<boolean[]> {
 		return runReadingAsTheInstance(async () => {
 			const linked = await this.linkedBy(names);

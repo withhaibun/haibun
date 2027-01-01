@@ -31,7 +31,7 @@ const JOB_DOMAIN = declareDomain({
 		persistedAs: JOB,
 		identity: MADE_HERE,
 		id: "id",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		properties: { ...QUEUED_PROPERTIES, host: "name" },
 		edges: { partOf: { rel: LinkRelations.PART_OF.rel, range: [JOB], functional: true } },
 		sortColumns: QUEUED_SORT_COLUMNS,
@@ -64,7 +64,7 @@ async function storeOfJobs(...ids: string[]) {
 const potentialJob = (id: string, whole?: string) => ({
 	[NODE_KEY.type]: JOB,
 	id,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	host: `host-${id}`,
 	actionStatus: ACTION_STATUS.potential,
 	attempts: 0,
@@ -266,7 +266,7 @@ describe("a tick of a queue", () => {
 	it("leaves the outcome of an attempt whose hold another tick took over, since the outcome is written from the version its hold wrote", async () => {
 		const store = await storeOfJobs("a");
 		const attempt = async (): Promise<TAttemptOutcome> => {
-			await store.merge({ accessLevel: Access.private, [NODE_KEY.type]: JOB, id: "a", actionStatus: ACTION_STATUS.completed });
+			await store.merge({ accessLevel: Access.confidential, [NODE_KEY.type]: JOB, id: "a", actionStatus: ACTION_STATUS.completed });
 			return { completed: false, error: "the host returned 503", again: true };
 		};
 		expect(await attemptDue(store, QUEUE, attempt, at(START))).toMatchObject({ attempted: 1, superseded: 1, again: 0 });
@@ -284,7 +284,7 @@ describe("a tick of a queue", () => {
 		release();
 		await held;
 		const stopped = await storeOfJobs("b");
-		await stopped.merge({ accessLevel: Access.private, [NODE_KEY.type]: JOB, id: "b", actionStatus: ACTION_STATUS.active, attempts: 3, [QUEUE_ORDER]: START.toISOString() });
+		await stopped.merge({ accessLevel: Access.confidential, [NODE_KEY.type]: JOB, id: "b", actionStatus: ACTION_STATUS.active, attempts: 3, [QUEUE_ORDER]: START.toISOString() });
 		expect(await attemptDue(stopped, QUEUE, answering({ completed: true }), at(START))).toMatchObject({ attempted: 1, failed: 1 });
 		expect(await jobOf(stopped, "b")).toMatchObject({ actionStatus: ACTION_STATUS.failed, error: "its 3 attempts ended while an attempt held it" });
 	});

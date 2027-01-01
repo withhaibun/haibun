@@ -55,7 +55,7 @@ describe("heldForApproval", () => {
 
 describe("an act the gate refuses", () => {
 	const [READ, WRITE] = [
-		{ ...stepNames("Notes", "readNote"), pattern: "read note", contract: { read: true as const }, readsRecordsAt: Access.private },
+		{ ...stepNames("Notes", "readNote"), pattern: "read note", contract: { read: true as const }, readsRecordsAt: Access.confidential },
 		{ ...stepNames("Notes", "writeNote"), pattern: "write note" },
 	];
 	const WRITES = "Notes:writeNote";

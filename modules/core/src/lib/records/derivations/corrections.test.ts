@@ -14,7 +14,7 @@ const assertion = (over: Partial<TClaimAssertion> & Pick<TClaimAssertion, "asser
 	assertedBy: "Principal:did:example:reader",
 	mode: EARL_MODE.manual,
 	outcome: EARL_OUTCOME.failed,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	...over,
 });
 

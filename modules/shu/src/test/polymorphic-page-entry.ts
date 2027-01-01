@@ -33,7 +33,7 @@ const FILE_STEP = {
 	...stepNames("FileStepper", "contentOf"),
 	pattern: "the bytes of {file}",
 	contract: { read: true as const },
-	readsRecordsAt: Access.public,
+	readsRecordsAt: Access.unrestricted,
 	paramDomains: { file: "record-id" },
 };
 const SOUND_RATE = 24000;
@@ -87,7 +87,7 @@ const ANNOTATIONS_STEP = {
 	pattern: "get annotations for {label} {id}",
 	paramDomains: { label: "persisted-type", id: "record-id" },
 	contract: { read: true as const },
-	readsRecordsAt: Access.private,
+	readsRecordsAt: Access.confidential,
 };
 /** What the page returns for each call a record's column makes, by method: the record the graph opens, by its type and id. */
 const COLUMN_ANSWERS: Record<string, (params: Record<string, unknown>) => unknown> = {

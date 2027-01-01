@@ -108,13 +108,13 @@ describe("the level a call reads at", () => {
 		});
 		try {
 			const served = installServedConduit("", requirementsOfCall, heldOwnRootActions);
-			await served.follow(atLevel(reads(SHOW_STEPS_METHOD, { label: "Email" }), Access.public), "a read at public", z.unknown());
+			await served.follow(atLevel(reads(SHOW_STEPS_METHOD, { label: "Email" }), Access.unrestricted), "a read at unrestricted", z.unknown());
 			await served.follow(atLevel(reads(SHOW_STEPS_METHOD, { label: "Email" }), AccessQuery.all), "a read at every level", z.unknown());
-			await served.followStream(atLevel(acts(SHOW_STEPS_METHOD), Access.opened), () => undefined, { why: "a stream at opened" });
+			await served.followStream(atLevel(acts(SHOW_STEPS_METHOD), Access.disclosed), () => undefined, { why: "a stream at disclosed" });
 			expect(sent.map(({ params, readingAt }) => [params, readingAt])).toEqual([
-				[{ label: "Email" }, Access.public],
+				[{ label: "Email" }, Access.unrestricted],
 				[{ label: "Email" }, undefined],
-				[{}, Access.public],
+				[{}, Access.unrestricted],
 			]);
 		} finally {
 			globalThis.fetch = fetchWas;
@@ -213,14 +213,14 @@ describe("a server that does not respond", () => {
 
 	it("states what the page was doing ahead of actuality's refusal, and keeps the refusal's remedy", async () => {
 		const fetchWas = globalThis.fetch;
-		const remedy = { do: "request", action: `Read:${Access.private}` } as const;
+		const remedy = { do: "request", action: `Read:${Access.confidential}` } as const;
 		try {
 			globalThis.fetch = () =>
-				Promise.resolve(rpcAnswer({ ok: false, error: `${SHOW_STEPS_METHOD}: capability Read:${Access.private} required`, remedy, verdict: VERDICT.refuted }, 403));
+				Promise.resolve(rpcAnswer({ ok: false, error: `${SHOW_STEPS_METHOD}: capability Read:${Access.confidential} required`, remedy, verdict: VERDICT.refuted }, 403));
 			const refused = await installServedConduit("", requirementsOfCall, heldOwnRootActions)
 				.follow(reads(SHOW_STEPS_METHOD), "read Note:n1", z.unknown())
 				.catch((err: unknown) => refusalCarried(err));
-			expect(refused).toMatchObject({ error: `read Note:n1: ${SHOW_STEPS_METHOD}: capability Read:${Access.private} required`, remedy });
+			expect(refused).toMatchObject({ error: `read Note:n1: ${SHOW_STEPS_METHOD}: capability Read:${Access.confidential} required`, remedy });
 		} finally {
 			globalThis.fetch = fetchWas;
 		}

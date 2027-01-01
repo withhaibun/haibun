@@ -1,4 +1,4 @@
-/** Has each declared step return a marked value to a caller that reads public records alone, and reads what a public reader then finds of it. */
+/** Has each declared step return a marked value to a caller that reads unrestricted records alone, and reads what an unrestricted reader then finds of it. */
 import { dispatchStep, nextSeqPath } from "../actuality/pipelines/step-dispatch.js";
 import { actualityFeatureOf, formatRecordName } from "../actuality/domains/seq-path.js";
 import { levelRequired, readAction, requiredAction } from "../domains/actions.js";
@@ -21,11 +21,11 @@ const MARKER = "a value nobody stated a level for";
 /** The value of each argument: a data URL, since a step's record reads a file's argument for its media type and size. */
 const ARGUMENT = "data:text/plain;base64,YQ==";
 
-/** The steps of `steppers` that return products and don't state who may read them, by method: each with the places a public reader finds the value the step returned. */
+/** The steps of `steppers` that return products and don't state who may read them, by method: each with the places an unrestricted reader finds the value the step returned. */
 export async function publicReturns(steppers: AStepper[]): Promise<Record<string, string[]>> {
 	const found: Record<string, string[]> = {};
 	class ReturnsStepper extends AStepper implements IHasCycles {
-		description = "Calls each declared step as a caller that reads public records alone, with a marked value in place of the step's own.";
+		description = "Calls each declared step as a caller that reads unrestricted records alone, with a marked value in place of the step's own.";
 		cycles: IStepperCycles = { getConcerns: () => ({ domains: steppers.flatMap((stepper) => (stepper as Partial<IHasCycles>).cycles?.getConcerns?.().domains ?? []) }) };
 		steps = declareSteps({
 			returnMarkers: {
@@ -48,15 +48,15 @@ export async function publicReturns(steppers: AStepper[]): Promise<Record<string
 						const returned = domain === undefined ? { ...fields } : { marker: MARKER, ...unwrapToShape(registeredDomain(world.domains, domain, method).schema) };
 						const products = Object.fromEntries(Object.keys(returned).flatMap((field) => (field === LinkRelations.ACCESS_LEVEL.rel ? [] : [[field, MARKER]])));
 						announced.length = 0;
-						const held = [requiredAction(stepperName, stepName, step), ...(step.alsoRequires ?? []), readAction(Access.public)];
+						const held = [requiredAction(stepperName, stepName, step), ...(step.alsoRequires ?? []), readAction(Access.unrestricted)];
 						const returning = () => dispatchStep({ registry, world, steppers: [] }, call, () => Promise.resolve({ ok: true, products }));
-						const stated = step.requiresQualifiers?.includes("atAccess") ? () => runWritingAt(Access.public, returning) : returning;
-						await runAuthorizedWith(held, () => runReadingAt(Access.public, stated));
+						const stated = step.requiresQualifiers?.includes("atAccess") ? () => runWritingAt(Access.unrestricted, returning) : returning;
+						await runAuthorizedWith(held, () => runReadingAt(Access.unrestricted, stated));
 						const name = formatRecordName({ actuality: actualityFeatureOf(world.tag), path: seqPath });
 						const records = await Promise.all(
-							[FACT_LABEL, SEQ_PATH_LABEL].map(async (label) => [label, await recordOf(world.shared.defaultStore(), label, name, AccessQuery.public)] as const),
+							[FACT_LABEL, SEQ_PATH_LABEL].map(async (label) => [label, await recordOf(world.shared.defaultStore(), label, name, AccessQuery.unrestricted)] as const),
 						);
-						const events = announced.filter(({ accessLevel }) => accessLevel === Access.public).map((event) => [event.kind, event] as const);
+						const events = announced.filter(({ accessLevel }) => accessLevel === Access.unrestricted).map((event) => [event.kind, event] as const);
 						found[method] = [...records, ...events].filter(([, stated]) => JSON.stringify(stated ?? null).includes(MARKER)).map(([place]) => place);
 					}
 					return OK;

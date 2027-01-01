@@ -162,7 +162,7 @@ export class BaseOptions {
 		},
 		[OPERATOR_HOSTS]: {
 			category: hosts,
-			desc: "the hosts, separated by commas, that the operator of the deployment runs beside the services whose address an option is set to, such as a picture service of their own: each as READS_HOSTS states a host, best with its :port. A call of a model's turn sends such a host what the turn reads, private records too. Unset, a host that isn't this instance receives what a public reader does. A host that READS_HOSTS states isn't one of these unless this option states it",
+			desc: "the hosts, separated by commas, that the operator of the deployment runs beside the services whose address an option is set to, such as a picture service of their own: each as READS_HOSTS states a host, best with its :port. A call of a model's turn sends such a host what the turn reads, confidential records too. Unset, a host that isn't this instance receives what an unrestricted reader does. A host that READS_HOSTS states isn't one of these unless this option states it",
 			parse: hostsOrError(OPERATOR_HOSTS),
 		},
 		HOST_ID: {

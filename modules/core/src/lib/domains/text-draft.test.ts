@@ -51,51 +51,51 @@ const wider = (stated: AccessLevel, held: AccessLevel) => ({ refused: { cause: R
 
 describe("a draft of a text", () => {
 	it("isn't read more widely than its text, nor an update more widely than its draft", async () => {
-		const priv = await holdingText(Access.private);
-		await expect(priv.draft(Access.public)).rejects.toMatchObject(wider(Access.public, Access.private));
-		const pub = await holdingText(Access.public);
-		const kept = await pub.draft(Access.private);
-		await expect(pub.update(kept, Access.public)).rejects.toMatchObject(wider(Access.public, Access.private));
+		const priv = await holdingText(Access.confidential);
+		await expect(priv.draft(Access.unrestricted)).rejects.toMatchObject(wider(Access.unrestricted, Access.confidential));
+		const pub = await holdingText(Access.unrestricted);
+		const kept = await pub.draft(Access.confidential);
+		await expect(pub.update(kept, Access.unrestricted)).rejects.toMatchObject(wider(Access.unrestricted, Access.confidential));
 	});
 
 	it("takes no update at the level it was started at once its text is narrowed, since the update can hold words of the narrower text", async () => {
-		const { write, draft, update } = await holdingText(Access.public);
-		const started = await draft(Access.public);
-		await write({ accessLevel: Access.private });
-		await expect(update(started, Access.public)).rejects.toMatchObject(wider(Access.public, Access.private));
+		const { write, draft, update } = await holdingText(Access.unrestricted);
+		const started = await draft(Access.unrestricted);
+		await write({ accessLevel: Access.confidential });
+		await expect(update(started, Access.unrestricted)).rejects.toMatchObject(wider(Access.unrestricted, Access.confidential));
 	});
 
 	it("is written, as its updates are, only on the text the store holds", async () => {
-		const { write, draft, update } = await holdingText(Access.private);
-		const started = await draft(Access.private);
-		await write({ content: "The cat slept.", mediaType: MEDIA_TYPE.markdown, accessLevel: Access.private });
+		const { write, draft, update } = await holdingText(Access.confidential);
+		const started = await draft(Access.confidential);
+		await write({ content: "The cat slept.", mediaType: MEDIA_TYPE.markdown, accessLevel: Access.confidential });
 		const changed = fieldRefusal(SOURCE_DIGEST, SOURCE_DIGEST_ISSUE.changed);
-		await expect(update(started, Access.private)).rejects.toMatchObject(changed);
-		await expect(draft(Access.private)).rejects.toMatchObject(changed);
+		await expect(update(started, Access.confidential)).rejects.toMatchObject(changed);
+		await expect(draft(Access.confidential)).rejects.toMatchObject(changed);
 	});
 
 	it("stays at its level where its text is widened, so a reader of the wider level starts another draft and doesn't read its updates", async () => {
-		const { write, draft, update, updatesReadBy } = await holdingText(Access.private);
-		const started = await draft(Access.private);
-		await update(started, Access.private);
-		await write({ accessLevel: Access.public });
-		expect(await updatesReadBy([readAction(Access.public)])).toEqual([]);
-		expect(await updatesReadBy([readAction(Access.private)])).toHaveLength(1);
-		expect(await draft(Access.public, "d2")).not.toBe(started);
-		await expect(draft(Access.public), "the id of a draft of the narrower level").rejects.toMatchObject(fieldRefusal("accessLevel", WRITTEN_ONCE_ISSUE));
+		const { write, draft, update, updatesReadBy } = await holdingText(Access.confidential);
+		const started = await draft(Access.confidential);
+		await update(started, Access.confidential);
+		await write({ accessLevel: Access.unrestricted });
+		expect(await updatesReadBy([readAction(Access.unrestricted)])).toEqual([]);
+		expect(await updatesReadBy([readAction(Access.confidential)])).toHaveLength(1);
+		expect(await draft(Access.unrestricted, "d2")).not.toBe(started);
+		await expect(draft(Access.unrestricted), "the id of a draft of the narrower level").rejects.toMatchObject(fieldRefusal("accessLevel", WRITTEN_ONCE_ISSUE));
 	});
 
 	it("is one record however often it is started, as an update is however often it is sent, whose words and writer don't change", async () => {
-		const { store, draft, update, updatesReadBy } = await holdingText(Access.private);
-		const started = await draft(Access.private);
-		expect(await draft(Access.private)).toBe(started);
-		const sent = await update(started, Access.private);
-		expect(await update(started, Access.private)).toBe(sent);
+		const { store, draft, update, updatesReadBy } = await holdingText(Access.confidential);
+		const started = await draft(Access.confidential);
+		expect(await draft(Access.confidential)).toBe(started);
+		const sent = await update(started, Access.confidential);
+		expect(await update(started, Access.confidential)).toBe(sent);
 		expect(await updatesReadBy([EVERY_ACTION])).toHaveLength(1);
 		const [writer] = await store.query({ subject: sent, predicate: UPDATE_WRITER, namedGraph: TEXT_DRAFT_UPDATE_LABEL });
 		expect([writer?.objectType, writer?.object]).toEqual([PRINCIPAL_LABEL, WRITER]);
-		await expect(update(started, Access.private, "Barley"), "other words under its client").rejects.toMatchObject(fieldRefusal("update", WRITTEN_ONCE_ISSUE));
-		await expect(update(started, Access.private, "Barley", "did:key:zOther"), "another writer's words").rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+		await expect(update(started, Access.confidential, "Barley"), "other words under its client").rejects.toMatchObject(fieldRefusal("update", WRITTEN_ONCE_ISSUE));
+		await expect(update(started, Access.confidential, "Barley", "did:key:zOther"), "another writer's words").rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
 	});
 });
 
@@ -104,7 +104,7 @@ describe("the update of a draft", () => {
 	const record = (fields: Record<string, unknown>) => ({
 		id: ID,
 		[UPDATE_NONCE]: ID,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		[UPDATE_DRAFT]: "d1",
 		[DRAFT_SOURCE]: BODY,
 		[SOURCE_DIGEST]: "digest",

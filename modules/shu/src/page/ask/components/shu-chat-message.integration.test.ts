@@ -27,14 +27,14 @@ const RESPONSE = {
 	status: "completed",
 	context: ["the first line", "a line of what the turn sent ".repeat(20)],
 	calls: [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: NOTE_LABEL, id: "call-1" }, performer: { persistedAs: NOTE_LABEL, id: "agent" } }],
-	delegated: [`Read:${Access.private}`],
+	delegated: [`Read:${Access.confidential}`],
 	turnKeys: [],
 	refused: [],
 	decisions: [],
 	spinnerStatus: "",
 	spinnerVisible: false,
 	spinnerSpinning: false,
-	bundle: { patterns: [], accessLevel: Access.private },
+	bundle: { patterns: [], accessLevel: Access.confidential },
 	recordType: NOTE_LABEL,
 };
 

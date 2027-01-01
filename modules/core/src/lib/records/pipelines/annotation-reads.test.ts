@@ -13,12 +13,12 @@ describe("readAnnotations", () => {
 	const DOC = {
 		"@type": BODY_LABEL,
 		id: "doc-1",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		content: "Here is a passage of the document, and a clause 11.1.27 after it.",
 		mediaType: MEDIA_TYPE.plain,
 		generatedAtTime: "2026-07-01T00:00:00.000Z",
 	};
-	const written = { author: "did:site:0", step: testStepRecord("0.1"), at: DOC.generatedAtTime, accessLevel: Access.private };
+	const written = { author: "did:site:0", step: testStepRecord("0.1"), at: DOC.generatedAtTime, accessLevel: Access.confidential };
 	const holdingDoc = async () => {
 		const store = storeOfDomains(
 			[noteDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition],

@@ -58,8 +58,8 @@ export class StatedRecords {
 
 /** The refusal of a statement that a record its caller can't read could decide: by the levels the caller reads, which are the same whether or not there is such a record. */
 export const unreadRefusal = (): TCausedRefusal => ({
-	refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: Access.private, held: readableBy(accessBound(), AccessQuery.all).whole.join(", ") },
-	remedy: requestRemedy(readAction(Access.private)),
+	refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: Access.confidential, held: readableBy(accessBound(), AccessQuery.all).whole.join(", ") },
+	remedy: requestRemedy(readAction(Access.confidential)),
 });
 
 /** Returns a result whose statement is refuted because the caller read no record that makes it true, as what the caller reads allows: for a caller that doesn't read every record it is

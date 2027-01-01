@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
 import { INVALIDATION_LABEL, STANDING_QUERY_LABEL } from "../domains/invalidation.js";
-import { storedShapes } from "../domains/stored-shapes.js";
+import { shapesBeforeLevelNames } from "../../test/update-rules.js";
 import { updates } from "./refused-party.js";
 
 describe("the update of the queued records whose refusal now states a delegation", () => {
 	it("leads from the shapes a store held before, whatever the types declare later", () => {
-		expect(storedShapes(updates.map(({ from }) => from))).toEqual({
+		expect(shapesBeforeLevelNames(updates.map(({ from }) => from))).toEqual({
 			[INVALIDATION_LABEL]: "UQxrMPW2bI-5smr6U6LphtESrd4rUN4QfZHF-Ukmi7I",
 			[STANDING_QUERY_LABEL]: "dEjnzzYZX3Ir7FbZ-VGu68VdYuhT2Cd3kmxaYw29CKA",
 		});

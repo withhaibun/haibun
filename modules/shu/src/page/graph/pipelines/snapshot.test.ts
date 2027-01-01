@@ -13,7 +13,9 @@ import { mergeAt } from "../derivations/snapshot-merge.js";
 import { readSnapshot, type TSnapshotScope } from "./snapshot.js";
 
 /** A sample the site drew of one Artifact: its generated time, without the kind and the level its type requires of a whole record. */
-const DRAWN: TQuad[] = [{ subject: "a-1", predicate: "generatedAtTime", object: "2026-12-15T00:00:00.000Z", namedGraph: "Artifact", accessLevel: Access.private, timestamp: 1 }];
+const DRAWN: TQuad[] = [
+	{ subject: "a-1", predicate: "generatedAtTime", object: "2026-12-15T00:00:00.000Z", namedGraph: "Artifact", accessLevel: Access.confidential, timestamp: 1 },
+];
 
 /** The site's steps: the clustered read the graph calls. */
 const SITE_STEPS = stepsShown([{ method: `GraphSource-${CLUSTERED_READ}`, stepperName: "GraphSource", stepName: CLUSTERED_READ, pattern: CLUSTERED_READ }]);
@@ -32,7 +34,7 @@ const scopeOver = (device: DeviceGraph): TSnapshotScope => ({
 	carried: () => undefined,
 	held: () => device,
 	model: (perTypeLimit) => new QuadGraphModel(perTypeLimit, UNDECLARED, UNDECLARED, () => new Set()),
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	window: undefined,
 	heldSelected: () => Promise.resolve({}),
 });
@@ -81,9 +83,9 @@ describe("a graph snapshot read again", () => {
 	it("keeps a record a reader revealed that the next read's sample leaves out, until a write moves it past the level the page reads at", async () => {
 		const store = new SnapshotStore();
 		const { scope, replies, started } = held();
-		const atPublic = { ...scope, accessLevel: Access.public };
-		const rule = mergeAt(Access.public);
-		const revealed = sampleOf("revealed").quads.map((quad) => ({ ...quad, accessLevel: Access.public }));
+		const atPublic = { ...scope, accessLevel: Access.unrestricted };
+		const rule = mergeAt(Access.unrestricted);
+		const revealed = sampleOf("revealed").quads.map((quad) => ({ ...quad, accessLevel: Access.unrestricted }));
 		const readAgain = async (): Promise<string[]> => {
 			const before = replies.length;
 			const read = readSnapshot(atPublic, store, ASK);
@@ -97,7 +99,7 @@ describe("a graph snapshot read again", () => {
 		store.pin("graph", [artifactKey("revealed")], unstarted);
 		store.merge(revealed, rule, unstarted);
 		expect(await readAgain(), "drawn past a read that doesn't sample it").toEqual(["sampled", "revealed"]);
-		expect([...store.merge(sampleOf("revealed").quads, rule, unstarted)], "moved to private").toContain(ASK.scope);
+		expect([...store.merge(sampleOf("revealed").quads, rule, unstarted)], "moved to confidential").toContain(ASK.scope);
 		expect(await readAgain()).toEqual(["sampled"]);
 	});
 
@@ -218,7 +220,9 @@ describe("a graph snapshot read in parts", () => {
 		const left = { ...ASK, perTypeLimit: 5_000, signal: leaving.signal, drawn: () => Promise.resolve(leaving.abort()) };
 		await readSnapshot(scope, store, left);
 		expect(asked).toHaveLength(2);
-		expect(new Set(asked.map(({ selection }) => JSON.stringify(selection))), "one selection for every part").toEqual(new Set([JSON.stringify({ accessLevel: Access.private })]));
+		expect(new Set(asked.map(({ selection }) => JSON.stringify(selection))), "one selection for every part").toEqual(
+			new Set([JSON.stringify({ accessLevel: Access.confidential })]),
+		);
 		let later: Promise<unknown> | undefined;
 		const overtaken = readSnapshot(scope, store, { ...ASK, perTypeLimit: 5_000, drawn: async () => void (later ??= readSnapshot(scope, store, { ...ASK, perTypeLimit: 20 })) });
 		await Promise.all([overtaken, expect.poll(() => later).toBeDefined()]);

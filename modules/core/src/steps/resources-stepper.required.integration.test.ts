@@ -34,7 +34,7 @@ class Tasks extends AStepper implements IHasCycles {
 						persistedAs: TASK,
 						identity: MADE_HERE,
 						id: "id",
-						accessLevel: [Access.private, Access.public],
+						accessLevel: [Access.confidential, Access.unrestricted],
 						properties: {
 							id: LinkRelations.IDENTIFIER.rel,
 							name: LinkRelations.NAME.rel,

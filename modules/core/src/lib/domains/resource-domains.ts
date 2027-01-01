@@ -78,7 +78,7 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 	// This description defines a DID for a reader because a Principal's identity is a DID. Other descriptions link the
 	// word here and don't explain it again.
 	description:
-		"A person or service that acts in this system: the author of records, notes and decisions. Each is identified by a DID. A DID is a decentralized identifier: a stable web address of its own (written did:…) that anyone can look up to find the keys with which it signs. A central directory doesn't assign these identities. A published identity is public, and a key that only a private record names is private.",
+		"A person or service that acts in this system: the author of records, notes and decisions. Each is identified by a DID. A DID is a decentralized identifier: a stable web address of its own (written did:…) that anyone can look up to find the keys with which it signs. A central directory doesn't assign these identities. A published identity is unrestricted, and a key that only a confidential record names is confidential.",
 	topology: {
 		persistedAs: PRINCIPAL_LABEL,
 		identity: namedByItself("id"),
@@ -88,9 +88,9 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 		// prov:Agent). Declaring sec:Controller a kind of prov:Agent makes that attribution well-formed against the rel's range.
 		subClassOf: PROV_AGENT,
 		id: "id",
-		// A published identity is public. A key that a private record names, such as a private capability's controller, is
-		// private, so a reader who can't read that record can't list the key either.
-		accessLevel: [Access.public, Access.private],
+		// A published identity is unrestricted. A key that a confidential record names, such as a confidential capability's controller, is
+		// confidential, so a reader who can't read that record can't list the key either.
+		accessLevel: [Access.unrestricted, Access.confidential],
 		// The kind of agent a Principal is names a PROV class, so the view of a Principal shows it as that class's term.
 		properties: {
 			id: LinkRelations.IDENTIFIER.rel,
@@ -226,7 +226,7 @@ export const readingDomainDefinition: TDomainDefinition = declareDomain({
 		persistedAs: READING_LABEL,
 		identity: MADE_HERE,
 		displayLabel: LinkRelations.USED.rel,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		instrumentation: true,
 		type: PROV_ACTIVITY,
 		id: "id",
@@ -275,7 +275,7 @@ export const sceneDomainDefinition: TDomainDefinition = declareDomain({
 	topology: {
 		persistedAs: SCENE_LABEL,
 		identity: MADE_HERE,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		id: "id",
 		// Its id is its name.
 		displayLabel: "id",

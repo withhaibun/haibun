@@ -37,7 +37,7 @@ const testNodeDomain = declareDomain({
 	selectors: ["test-node"],
 	schema: z.object({ id: z.string() }),
 	description: "Minimal persisted type for signed-capability attribution tests",
-	topology: { persistedAs: TEST_NODE_LABEL, identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+	topology: { persistedAs: TEST_NODE_LABEL, identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 });
 
 class TestNodeStepper extends AStepper implements IHasCycles {
@@ -85,7 +85,7 @@ const CAP_JSON = JSON.stringify({
 	id: "urn:zcap:alice-note",
 	controller: SUBKEY_DID,
 	invocationTarget: "urn:res:1",
-	allowedAction: ["ResourcesStepper:note", readAction(Access.public)],
+	allowedAction: ["ResourcesStepper:note", readAction(Access.unrestricted)],
 	parentCapability: "urn:zcap:root:res:1",
 	proof: { type: "DataIntegrityProof", verificationMethod: `${SUBKEY_DID}#key-1`, proofValue: "z-stub-signature" },
 });

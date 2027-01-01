@@ -6,7 +6,7 @@ import type { TSceneData } from "../derivations/scene-data.js";
 import { VisibleModel } from "./visible-model.js";
 
 const quad = (subject: string, predicate: string, object: string, namedGraph: string, objectType?: string): TQuad => ({
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	subject,
 	predicate,
 	object,

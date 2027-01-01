@@ -140,7 +140,7 @@ const XSD_FOR: Record<string, string> = {
 	string: "",
 };
 
-/** Prose shorthand → JSON-LD @context: `id, with name [as number], used in Recipe, stored at private`. The first clause is
+/** Prose shorthand → JSON-LD @context: `id, with name [as number], used in Recipe, stored at confidential`. The first clause is
  * the id field; `with {field}` maps the field to its same-named relation (queryable), and `as address` states that it holds addresses; `used in {Range}`
  * is the usedIn (isPartOf) edge; `disjoint with {Type}` names a declared type that doesn't share a record with it; `stored at {level}` states the level the type's records are stored at, and a declaration
  * without it is refused. Non-relation field names need the JSON-LD form with an explicit @id. */

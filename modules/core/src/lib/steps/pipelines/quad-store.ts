@@ -653,11 +653,11 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** Returns the bounding edges this store's own layer holds of the record `name`, each with the level its target is held at: in this layer, or
-	 *  in its backing store, from `backed`. A target of a level that isn't read bounds the record as a private one does. */
+	 *  in its backing store, from `backed`. A target of a level that isn't read bounds the record as a confidential one does. */
 	private heldBounds(name: TRecordName, backed: ReadonlyMap<string, AccessLevel>): THeldBound[] {
 		return this.heldBoundingEdges(name).map((edge) => {
 			const level = this.recordLevelOf(edge) ?? backed.get(curieOf(edge));
-			return { ...edge, level: level ?? Access.private, read: this.holdsRead(edge) || backed.has(curieOf(edge)) };
+			return { ...edge, level: level ?? Access.confidential, read: this.holdsRead(edge) || backed.has(curieOf(edge)) };
 		});
 	}
 

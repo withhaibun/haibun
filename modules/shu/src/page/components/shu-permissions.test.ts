@@ -168,28 +168,28 @@ describe("what a reader may do here", () => {
 	});
 
 	it("offers the choice of the level the page selects records at, and shows the level its address states, without a host that supplies either", async () => {
-		selectAccessLevel(Access.public);
+		selectAccessLevel(Access.unrestricted);
 		const el = await panel();
 		const choice = el.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["read-level"]));
 		if (choice === null || choice === undefined) throw new Error("the panel offers no choice of the level");
 		expect(choice.labels[0]?.textContent.trim()).toBe("Show");
 		expect([...choice.options].map((option) => option.text)).toEqual(AccessQueryLevelSchema.options.map(levelsChosen));
-		expect(choice.value).toBe(Access.public);
-		choice.value = Access.opened;
+		expect(choice.value).toBe(Access.unrestricted);
+		choice.value = Access.disclosed;
 		choice.dispatchEvent(new Event("change"));
-		expect(appAccessLevel(), "a choice writes the page's address").toBe(Access.opened);
+		expect(appAccessLevel(), "a choice writes the page's address").toBe(Access.disclosed);
 		await el.updateComplete;
-		selectAccessLevel(Access.public);
+		selectAccessLevel(Access.unrestricted);
 		await el.updateComplete;
-		expect(choice.value, "the panel shows the level the address states, whatever changed it").toBe(Access.public);
+		expect(choice.value, "the panel shows the level the address states, whatever changed it").toBe(Access.unrestricted);
 	});
 
 	it("reads what is held at the level the page selects records at, and again as a reader chooses another", async () => {
-		selectAccessLevel(Access.public);
+		selectAccessLevel(Access.unrestricted);
 		const reads: unknown[] = [];
 		await panel(held, HOLDINGS, reads);
-		selectAccessLevel(Access.opened);
-		await vi.waitFor(() => expect(reads).toMatchObject([{ selection: { accessLevel: Access.public } }, { selection: { accessLevel: Access.opened } }]));
+		selectAccessLevel(Access.disclosed);
+		await vi.waitFor(() => expect(reads).toMatchObject([{ selection: { accessLevel: Access.unrestricted } }, { selection: { accessLevel: Access.disclosed } }]));
 	});
 
 	it("draws the refusal of its read in the panel, rather than only in a console", async () => {
@@ -205,14 +205,21 @@ describe("what a reader may do here", () => {
 		if (section === null || section === undefined) throw new Error("the panel doesn't state who the page is taken for");
 		return { el, section };
 	};
-	const VISITOR: TIdentity = { kind: "visitor", reads: [Access.public], unread: [Access.private, Access.opened], everyStep: false };
+	const VISITOR: TIdentity = { kind: "visitor", reads: [Access.unrestricted], unread: [Access.confidential, Access.disclosed], everyStep: false };
 
 	it("leads with who the page is taken for, what that allows, and the ways to get more access", async () => {
 		const { el, section } = await identityIn(VISITOR);
 		const allowed = [...section.querySelectorAll("dl > *")].map((said) => said.textContent.trim());
 		expect(section.compareDocumentPosition(el.shadowRoot?.querySelector(SHU_TAG.PAGE_KEY) as Node) & Node.DOCUMENT_POSITION_FOLLOWING, "before all else").toBeTruthy();
 		expect(section.querySelector("h2")?.textContent.trim()).toBe(PHRASE.visitor.said);
-		expect(allowed).toEqual(["You can read", "public records", "Hidden from you", "private, opened records", "You can run", "the steps that your permissions below allow"]);
+		expect(allowed).toEqual([
+			"You can read",
+			"unrestricted records",
+			"Hidden from you",
+			"confidential, disclosed records",
+			"You can run",
+			"the steps that your permissions below allow",
+		]);
 		const ways = section.querySelector("details");
 		expect([ways?.open, ways?.querySelector("summary")?.textContent.trim()]).toEqual([true, MORE_ACCESS_SAID]);
 		expect(ways?.textContent).toContain(PHRASE.askForAccess.said);

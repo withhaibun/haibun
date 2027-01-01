@@ -17,7 +17,7 @@ const at = (minute: number) => new Date(START + minute * 60_000).toISOString();
 
 /** The assertion of `test` that `assertor` makes. */
 const assertionOf = (test: TNamedTest, step: string, assertor = { id: HAIBUN_URN.actuality as string, name: "the test's actuality" }) => ({
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	assertor,
 	subject: { id: "urn:test:config" },
 	step,

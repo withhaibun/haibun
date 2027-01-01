@@ -41,7 +41,7 @@ const quad = (namedGraph: string, subject: string, predicate: string, object: un
 	predicate,
 	object,
 	...(objectType === undefined ? {} : { objectType }),
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	timestamp: written++,
 });
 /** The quads of a Note: its fields as given, and an edge for each relation it states. */

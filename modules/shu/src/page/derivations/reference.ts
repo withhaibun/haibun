@@ -24,7 +24,7 @@ export function referenceCauseOf(refusal: TPageRefusal | undefined): TUnheldCaus
 }
 
 /** Returns the records that `edges` reach and the store holds only as references, by `recordKey`. A read states such a target by its `@id` and its `@type`
- *  alone, and a record with its fields. A read leaves out an edge to a record its caller may not read, so none of these is a private record. */
+ *  alone, and a record with its fields. A read leaves out an edge to a record its caller may not read, so none of these is a confidential record. */
 export const unheldTargets = (edges: readonly Pick<TQuadEdge, "target">[]): ReadonlySet<string> =>
 	new Set(
 		edges.flatMap(({ target }) => {

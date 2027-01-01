@@ -251,7 +251,7 @@ describe("the graph the device holds", () => {
 		// The site's declarations of an actuality's types, which state how the device's graph reads an actuality's records.
 		declareRegistry(stepsShown(GRAPH_READ_STEPS, {}, buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin), [])));
 		const database = servedDatabase();
-		await deviceGraph(database).setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 }]);
+		await deviceGraph(database).setMany([{ accessLevel: Access.confidential, subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 }]);
 		const view = await mounted(new ShuClientCacheColumn());
 		const value = (id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(targetSelector(id))?.textContent.trim();
 		await vi.waitFor(() => expect(value(SHU_TARGETS["client-cache-graph"](`${database}-held`))).toBe("1"));

@@ -13,7 +13,7 @@ const PAGE_ORIGINS_STATED = `${MODULE_OPTION_PREFIX}WEBPLAYWRIGHT_${PAGE_ORIGINS
 export const PAGE_ORIGINS_HOLD = `Set ${PAGE_ORIGINS_STATED} to each origin on another host that a page a feature opens may reach, separated by commas, such as https://www.example.org`;
 
 /** The origins a browser launched under `moduleOptions` reaches beside this machine: those its own option states, those a page of the web server may
- *  read from, and those the web server is reached at, so an instance opens its own pages at its public name. */
+ *  read from, and those the web server is reached at, so an instance opens its own pages at its unrestricted name. */
 export const reachedOrigins = (moduleOptions: Record<string, string | undefined>): string[] => [
 	...originList(moduleOptions[PAGE_ORIGINS_STATED] ?? "", statedPort(moduleOptions), PAGE_ORIGINS_HOLD),
 	...statedPageOrigins(moduleOptions),

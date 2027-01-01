@@ -38,7 +38,7 @@ const STALE = {
 		atTime: AT,
 		depth: 1,
 		generatedAtTime: AT,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 	}),
 };
 const control = (root: ParentNode | null | undefined, id: string) => root?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["cell-again"](id)));
@@ -49,7 +49,7 @@ describe("a stale cell's control", () => {
 		endPage();
 		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		const entity = () => ({
-			vertex: { "@id": recordIri(NOTE_LABEL, CELL.id), id: CELL.id, author: "did:key:z6Mk", generatedAtTime: AT, accessLevel: Access.private, statement: STATED },
+			vertex: { "@id": recordIri(NOTE_LABEL, CELL.id), id: CELL.id, author: "did:key:z6Mk", generatedAtTime: AT, accessLevel: Access.confidential, statement: STATED },
 			edges: [],
 			incomingCount: counted(0),
 			stale: STALE,

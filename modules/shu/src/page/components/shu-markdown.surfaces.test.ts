@@ -63,7 +63,7 @@ const goalColumnTpl = (domain: string): TemplateResult => {
 	return html`${column}`;
 };
 /** The step that reads the unification, and the page whose site returns the goal of `ACTION` for it. */
-const SHOW_UNIFICATION = { ...stepNames("LogicStepper", "showUnification"), pattern: "show unification", contract: { read: true as const }, readsAt: Access.public };
+const SHOW_UNIFICATION = { ...stepNames("LogicStepper", "showUnification"), pattern: "show unification", contract: { read: true as const }, readsAt: Access.unrestricted };
 const pageWithGoal = (): TShuTestHandle => setupShuTest({ dispatch: (method) => (method === RPC_METHOD.SHOW_UNIFICATION ? unificationWithGoal(ACTION, GOAL_STORED) : {}) });
 
 /** Each surface that shows a markdown field, as it renders the stored description its surface holds: the surface's name, the
@@ -78,7 +78,7 @@ const SURFACES: ReadonlyArray<{ surface: string; prefix: string; render: () => T
 			html`<shu-record-card
 			.model=${{
 				address: { persistedAs: ACTION, id: "a1" },
-				access: recordAccess(Access.private, expectedAccess([Access.private])),
+				access: recordAccess(Access.confidential, expectedAccess([Access.confidential])),
 				headline: "An arriving Update",
 				body: { text: STORED, truncated: false, markdown: true },
 				summary: [],
@@ -93,7 +93,7 @@ const SURFACES: ReadonlyArray<{ surface: string; prefix: string; render: () => T
 			html`<shu-record-card
 			.model=${{
 				address: { persistedAs: ACTION, id: "a1" },
-				access: recordAccess(Access.private, expectedAccess([Access.private])),
+				access: recordAccess(Access.confidential, expectedAccess([Access.confidential])),
 				summary: [{ field: DESCRIPTION, value: STORED, markdown: true }],
 				counts: [],
 			}}

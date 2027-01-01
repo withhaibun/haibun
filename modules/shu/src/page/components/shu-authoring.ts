@@ -41,7 +41,7 @@ export const AUTHORING_FORMS: readonly TAuthoringForm[] = [
 	{
 		method: stepMethodName(VARIABLES_STEPPER, "declareType"),
 		title: "Declare a type",
-		use: "Declares a type by its name and its declaration, such as “id, with name, stored at private”, and saves it.",
+		use: "Declares a type by its name and its declaration, such as “id, with name, stored at confidential”, and saves it.",
 	},
 	{
 		method: stepMethodName(WAYFARE_STEPPER, "saveDeclaration"),

@@ -36,7 +36,7 @@ describe("the check that an address asks its visitors to sign in", () => {
 		await expect(underCaveat(LOOPBACK_CAVEAT, [], check(ELSEWHERE_URL))).rejects.toMatchObject(caveatRefusal(CAVEATED_ACTION.egress, LOOPBACK_CAVEAT, ELSEWHERE_AT));
 	});
 
-	it("is refused in a model's turn that reads above public, since the model wrote the address it requests", async () => {
+	it("is refused in a model's turn that reads above unrestricted, since the model wrote the address it requests", async () => {
 		await expect(inPrivateTurn(check(`${ELSEWHERE_URL}?private-words`))).rejects.toMatchObject({ ...turnRefusalFrom(ELSEWHERE) });
 	});
 

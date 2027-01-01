@@ -160,11 +160,11 @@ describe("the page strip", () => {
 		await strip.updateComplete;
 		const choice = strip.shadowRoot?.querySelector(SHU_TAG.PERMISSIONS)?.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["read-level"]));
 		if (choice === null || choice === undefined) throw new Error("the access panel offers no choice of the level");
-		choice.value = Access.public;
+		choice.value = Access.unrestricted;
 		choice.dispatchEvent(new Event("change"));
-		expect(appAccessLevel()).toBe(Access.public);
+		expect(appAccessLevel()).toBe(Access.unrestricted);
 		await strip.updateComplete;
-		expect(control(strip, SHU_TARGETS["access-indicator"]).textContent, "the indicator shows the level chosen").toContain(Access.public);
+		expect(control(strip, SHU_TARGETS["access-indicator"]).textContent, "the indicator shows the level chosen").toContain(Access.unrestricted);
 		selectAccessLevel(AccessQuery.all);
 		await strip.updateComplete;
 		expect(control(strip, SHU_TARGETS["access-indicator"]).textContent, "and the level another control of the page chooses").toContain(AccessQuery.all);

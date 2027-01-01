@@ -4,8 +4,8 @@
  *
  * The expectation comes from the owning context where it declares a level, else from the type's one declared level. A type that
  * declares several levels states a permitted set, not one expected level. A read at `all` spans levels and doesn't state an
- * expectation, and a majority of records doesn't state one either. `private`, `public` and `opened` stay distinct: an opened
- * record was private and is now shared, and a public record was always meant to be shared.
+ * expectation, and a majority of records doesn't state one either. `confidential`, `unrestricted` and `disclosed` stay distinct: a disclosed
+ * record was confidential and is now shared, and an unrestricted record was always meant to be shared.
  */
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, ceilingFor, LinkRelations, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Tests the address where a view shows an artifact of actuality. Actuality serves its artifacts only to a reader that
- * holds a private read. A served page reads an artifact under its delegation and shows it at an object URL. A page
+ * holds a confidential read. A served page reads an artifact under its delegation and shows it at an object URL. A page
  * opened as a file reads its artifacts from its own directory.
  */
 import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
@@ -47,7 +47,7 @@ describe("where a view shows an artifact of actuality", () => {
 	});
 	afterEach(() => t.teardown());
 
-	it("reads an artifact under the page's private read, shows it at an object URL, and doesn't read it again", async () => {
+	it("reads an artifact under the page's confidential read, shows it at an object URL, and doesn't read it again", async () => {
 		expect(await shownArtifact(SCREENSHOT)).toBe("blob:shown-1");
 		// The page reads the artifact on the site's own origin, never on the page's address, which can hold a sign-in.
 		expect(fetched.map(({ url }) => url)).toEqual([new URL(SCREENSHOT, location.origin).href]);

@@ -30,17 +30,17 @@ describe("what a delegation names to use the browser", () => {
 	it("lets a party that may read the page do only that with it, and doesn't let a read of records reach it", () => {
 		expect(mayCall([WEB_PLAYWRIGHT_ACTIONS.read], step("click"))).toBe(false);
 		expect(mayCall([WEB_PLAYWRIGHT_ACTIONS.act], step("restEndpointRequest"))).toBe(false);
-		expect(mayCall([`Read:${Access.private}`], step(READS_THE_PAGE)), "a snapshot of the page is the page's, not a record").toBe(false);
+		expect(mayCall([`Read:${Access.confidential}`], step(READS_THE_PAGE)), "a snapshot of the page is the page's, not a record").toBe(false);
 	});
 
-	it("reads the page as a private read, since the page is the person's own", () => {
-		expect(mayCall([WEB_PLAYWRIGHT_ACTIONS.read, readAction(Access.public)], step(READS_THE_PAGE)), `a caller reading at ${Access.public}`).toBe(false);
-		expect(mayCall([WEB_PLAYWRIGHT_ACTIONS.read, readAction(Access.private)], step(READS_THE_PAGE))).toBe(true);
-		expect(step("takeScreenshot").readsAt).toBe(Access.private);
+	it("reads the page as a confidential read, since the page is the person's own", () => {
+		expect(mayCall([WEB_PLAYWRIGHT_ACTIONS.read, readAction(Access.unrestricted)], step(READS_THE_PAGE)), `a caller reading at ${Access.unrestricted}`).toBe(false);
+		expect(mayCall([WEB_PLAYWRIGHT_ACTIONS.read, readAction(Access.confidential)], step(READS_THE_PAGE))).toBe(true);
+		expect(step("takeScreenshot").readsAt).toBe(Access.confidential);
 	});
 
 	it("doesn't let a party that acts on the page or reads it read or write a file of the host", () => {
-		const held = [WEB_PLAYWRIGHT_ACTIONS.act, WEB_PLAYWRIGHT_ACTIONS.read, readAction(Access.private)];
+		const held = [WEB_PLAYWRIGHT_ACTIONS.act, WEB_PLAYWRIGHT_ACTIONS.read, readAction(Access.confidential)];
 		expect(lackedAction(held, step("uploadFile"))).toBe(READ_FILES_ACTION);
 		expect(lackedAction(held, step("receiveDownload"))).toBe(WRITE_FILES_ACTION);
 		expect(lackedAction(held, step("takeScreenshotOf"))).toBe(WRITE_FILES_ACTION);

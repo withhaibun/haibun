@@ -15,7 +15,7 @@ const scratch = mkdtempSync(join(tmpdir(), "haibun-storage-fs-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 describeStorage("the filesystem", () => new StorageFS(), scratch);
 
-describe("a private file on the filesystem", () => {
+describe("a confidential file on the filesystem", () => {
 	it("is readable and writable by its owner alone, in a directory only its owner enters", () => {
 		const file = join(scratch, "kept", "a.key");
 		new StorageFS().writePrivateFile(file, "kept");

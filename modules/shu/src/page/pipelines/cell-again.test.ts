@@ -22,7 +22,7 @@ const EDIT = { method: UPDATE_VERTEX, params: { label: NOTE_LABEL, id: CELL.id }
 /** The record of the step the cell's dispatch ran. */
 const RAN = "1790000000000-0.0.1.2";
 const SET = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
-const EDITED = recordEditOf({ _links: { edit: EDIT }, accessLevel: Access.public });
+const EDITED = recordEditOf({ _links: { edit: EDIT }, accessLevel: Access.unrestricted });
 const DISPATCHED = { cell: CELL, statement: STATED, edit: EDITED };
 
 /** A scope whose parts succeed, with each part's calls recorded. */
@@ -40,7 +40,7 @@ describe("a step cell dispatched again", () => {
 		expect(await dispatchCellAgain(scope, DISPATCHED)).toEqual({ ok: true, value: { seqPath: RAN } });
 		expect(scope.resolve).toHaveBeenCalledWith(STATED.line);
 		expect(scope.dispatch).toHaveBeenCalledWith(expect.objectContaining({ method: RESOLVED.method, params: RESOLVED.values, askedIn: CELL.id }));
-		expect(scope.write).toHaveBeenCalledWith({ ...EDIT, params: { ...EDIT.params, data: { seqPath: RAN, accessLevel: Access.public } } });
+		expect(scope.write).toHaveBeenCalledWith({ ...EDIT, params: { ...EDIT.params, data: { seqPath: RAN, accessLevel: Access.unrestricted } } });
 	});
 
 	it("doesn't dispatch a cell whose read doesn't offer the page's key its edit call, since it couldn't write the cell after", async () => {

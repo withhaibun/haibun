@@ -36,7 +36,7 @@ export type TCatalogSpec = {
 	instrumentationTypes?: string[];
 	/** The types whose records state how the deployment is set up, which a view hides by default. */
 	configurationTypes?: string[];
-	/** The levels at which each type declares its records, private where the spec doesn't state them. */
+	/** The levels at which each type declares its records, confidential where the spec doesn't state them. */
 	accessLevels?: Record<string, AccessLevel[]>;
 	/** Each type's superclasses, as its topology states them. */
 	subClassOf?: Record<string, string[]>;
@@ -90,7 +90,7 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			// A test type orders by its time field and generatedAtTime, as a type without sort columns does.
 			sortable: [...new Set([time, "generatedAtTime"])].sort(),
 			defaultOrder: { field: time, order: DEFAULT_SORT_ORDER },
-			accessLevels: spec.accessLevels?.[label] ?? [Access.private],
+			accessLevels: spec.accessLevels?.[label] ?? [Access.confidential],
 			validTimeField: time,
 			displayLabel: titled?.key,
 			declared: false,
@@ -135,7 +135,7 @@ export const GRAPH_READ_STEPS = (["graphQuery", "density", "getClusteredQuads", 
 	stepName,
 	pattern: stepName,
 	contract: { read: true as const },
-	readsRecordsAt: Access.public,
+	readsRecordsAt: Access.unrestricted,
 }));
 
 /** Declares the catalog `spec` states, with the graph source's reads, as the registry of a page that reads a run. */

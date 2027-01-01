@@ -11,7 +11,7 @@ import { GRAPH_BOUND } from "../ports.js";
 import { DeviceGraph } from "./device-graph.js";
 import { MemoryQuads } from "./memory-quads.js";
 
-const fact = (subject: string, predicate: string, object: unknown, accessLevel: AccessLevel = Access.public): TQuad => ({
+const fact = (subject: string, predicate: string, object: unknown, accessLevel: AccessLevel = Access.unrestricted): TQuad => ({
 	subject,
 	predicate,
 	object,
@@ -34,11 +34,11 @@ describe("a report's actuality held in memory", () => {
 	});
 
 	it("draws the records stored at the level the read states, and an edge its type declares", async () => {
-		const graph = await graphOf([fact("a", "subject", "open"), fact("b", "subject", "closed", Access.private), fact("a", "inReplyTo", "b")]);
-		const atPublic = await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.public, records: "drawn" });
+		const graph = await graphOf([fact("a", "subject", "open"), fact("b", "subject", "closed", Access.confidential), fact("a", "inReplyTo", "b")]);
+		const atPublic = await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.unrestricted, records: "drawn" });
 		expect(atPublic.quads.map(({ subject }) => subject).sort()).toEqual(["a", "a"]);
 		expect(atPublic.quads.find(({ predicate }) => predicate === "inReplyTo")?.objectType, "an edge to the type its relation reaches").toBe("Email");
-		expect((await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "drawn" })).quads.map(({ subject }) => subject)).toEqual(["b"]);
+		expect((await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.confidential, records: "drawn" })).quads.map(({ subject }) => subject)).toEqual(["b"]);
 		expect((await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn" })).quads, "a read of every level").toHaveLength(3);
 	});
 });

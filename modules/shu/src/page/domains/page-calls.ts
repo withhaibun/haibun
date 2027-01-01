@@ -21,7 +21,7 @@ export const CLIENT_LOG_ACTION = requiredAction(CLIENT_LOG.stepper, CLIENT_LOG.s
 export const RECORD_BLIPS = { stepper: MONITOR_STEPPER, step: "recordClientBlips" } as const;
 export const RECORD_BLIPS_METHOD = stepMethodName(RECORD_BLIPS.stepper, RECORD_BLIPS.step);
 export const RECORD_BLIPS_ACTION = requiredAction(RECORD_BLIPS.stepper, RECORD_BLIPS.step, {});
-export const RECORD_BLIPS_READS_AT = Access.private;
+export const RECORD_BLIPS_READS_AT = Access.confidential;
 /** The actions of a page's reports to actuality, its diagnostics and its occurrences, which a page is delegated with its other actions. */
 export const PAGE_REPORT_ACTIONS = [CLIENT_LOG_ACTION, RECORD_BLIPS_ACTION];
 

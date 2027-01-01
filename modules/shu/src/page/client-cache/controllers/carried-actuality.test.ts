@@ -77,8 +77,8 @@ describe("an actuality carried in a page", () => {
 
 	it("carries the graph, in a store of the page's own rather than the origin's", async () => {
 		const quads = [
-			{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 },
-			{ accessLevel: Access.private, subject: "c1", predicate: "author", object: "did:example:a", namedGraph: "Note", timestamp: 2 },
+			{ accessLevel: Access.confidential, subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 },
+			{ accessLevel: Access.confidential, subject: "c1", predicate: "author", object: "did:example:a", namedGraph: "Note", timestamp: 2 },
 		];
 		await hydrateClientCache(payload({ quads }));
 		expect((await cachedGraph().query({ subject: "c1" })).length, "the graph the page carries is what the graph views read").toBe(2);

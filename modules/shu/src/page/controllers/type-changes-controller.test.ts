@@ -29,7 +29,7 @@ if (!customElements.get("test-following-host")) customElements.define("test-foll
 
 /** An event that reports a quad of a record of `graph`. */
 const writeOf = (graph: string): TEvent =>
-	quadObservation("w.q", 1, [{ accessLevel: Access.private, subject: "p-1", predicate: "actionStatus", object: "x", namedGraph: graph, timestamp: 1 }]) as unknown as TEvent;
+	quadObservation("w.q", 1, [{ accessLevel: Access.confidential, subject: "p-1", predicate: "actionStatus", object: "x", namedGraph: graph, timestamp: 1 }]) as unknown as TEvent;
 
 /** The event of a step that ends. */
 const STEP_END = { id: "0.1", kind: EVENT_KIND.lifecycle, type: EVENT_TYPE.step, stage: LIFECYCLE_STAGE.end } as unknown as TEvent;

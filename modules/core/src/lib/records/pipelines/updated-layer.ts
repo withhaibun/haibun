@@ -3,7 +3,18 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { marksReference } from "../../steps/pipelines/own-layer-store.js";
 import { LinkRelations, type TRegisteredDomain } from "../../domains/resources.js";
 import { runEngineCopy, runEngineWrite } from "../domains/engine-writes.js";
-import { afterPage, endedElsewhere, heldElsewhere, takenNameRefusal, UPDATE_PAGE, type THeldShape, type TRewrite, type TUpdateRun } from "../domains/record-updates.js";
+import {
+	afterPage,
+	afterRename,
+	endedElsewhere,
+	heldElsewhere,
+	takenNameRefusal,
+	UPDATE_PAGE,
+	type THeldShape,
+	type TRewrite,
+	type TStartingUpdate,
+	type TUpdateRun,
+} from "../domains/record-updates.js";
 import { curieOf, NODE_KEY, type TNode, type TRecordName } from "../domains/unit.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
 import { canReach, edgesReaching, identifiesBy } from "../derivations/edge-declarations.js";
@@ -26,13 +37,15 @@ class UpdatedQuadStore extends QuadStore implements IUpdatedStore {
 		return Promise.resolve(labels.map((label) => this.layer.heldShape(label)));
 	}
 
-	begin(runs: readonly TUpdateRun[]): Promise<TUpdateRun[]> {
-		const begun = (run: TUpdateRun): TUpdateRun => {
+	begin(starting: readonly TStartingUpdate[]): Promise<TUpdateRun[]> {
+		const begun = ({ run, renames }: TStartingUpdate): TUpdateRun => {
 			const held = heldElsewhere(run, this.layer.heldShape(run.label));
-			if (held === undefined) this.layer.holdUpdate(run);
-			return held ?? run;
+			if (held !== undefined) return held;
+			const started = renames === undefined ? run : afterRename(run, renames, this.layer.renameValues(run.label, renames));
+			this.layer.holdUpdate(started);
+			return started;
 		};
-		return Promise.resolve(this.atomically(() => runs.map(begun)));
+		return Promise.resolve(this.atomically(() => starting.map(begun)));
 	}
 
 	// biome-ignore lint/suspicious/useAwait: a page that refuses a record rejects rather than throws, as a store's write does

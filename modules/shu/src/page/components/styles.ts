@@ -63,7 +63,7 @@ const LIGHT_PALETTE = `
 		--shu-info: #2848a8;
 		--shu-bg-info-soft: #d8e1f0;
 		--shu-border-info: #c8d0e0;
-		--shu-private: #a01a1a;
+		--shu-confidential: #a01a1a;
 		--shu-shadow: rgba(0, 0, 0, 0.18);`;
 
 /** The dark theme's colours, which the page takes where the OS prefers dark and where `data-theme="dark"` chooses them. */
@@ -95,7 +95,7 @@ const DARK_PALETTE = `
 		--shu-info: #6ab7ff;
 		--shu-bg-info-soft: #1f2a3a;
 		--shu-border-info: #3a4a6a;
-		--shu-private: #ff7474;
+		--shu-confidential: #ff7474;
 		--shu-shadow: rgba(0, 0, 0, 0.5);`;
 
 /** Design tokens. Apply at `:host` on every shu component (and at `:root` on the page for context). Override via:

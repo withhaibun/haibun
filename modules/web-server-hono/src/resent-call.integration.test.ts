@@ -95,8 +95,8 @@ const proofTakingVerifier = (): IAuthorityVerifier =>
 			if (action === undefined || keyId === undefined)
 				return Promise.resolve({ ok: false, error: "the request doesn't present the action it invokes and the key that presents it" });
 			if (revoked.has(keyId)) return Promise.resolve({ ok: false, error: `the delegation to ${keyId} is revoked` });
-			// The holding step states no level for the count it returns, so its caller reads at private.
-			const granted = [HOLD_ACTION, readAction(Access.private)];
+			// The holding step states no level for the count it returns, so its caller reads at confidential.
+			const granted = [HOLD_ACTION, readAction(Access.confidential)];
 			if (!capabilityAllows(granted, action)) return Promise.resolve({ ok: false, error: `${keyId} doesn't hold ${action}` });
 			// The first send under a key and a proof runs its call. A later send under that pair is a captured request, which the
 			// instance's replay protection refuses.

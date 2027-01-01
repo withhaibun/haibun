@@ -9,10 +9,10 @@ const declared = () => ({ defaultSort: SORT });
 
 /** The quads of a record of TYPE begun at `at`, part of `parent` where one is named. */
 const record = (subject: string, at: number, parent?: string): TQuad[] => [
-	{ accessLevel: Access.private, subject, predicate: SORT, object: new Date(at).toISOString(), namedGraph: TYPE, timestamp: at },
+	{ accessLevel: Access.confidential, subject, predicate: SORT, object: new Date(at).toISOString(), namedGraph: TYPE, timestamp: at },
 	...(parent === undefined
 		? []
-		: [{ accessLevel: Access.private, subject, predicate: LinkRelations.PART_OF.rel, object: parent, objectType: TYPE, namedGraph: TYPE, timestamp: at }]),
+		: [{ accessLevel: Access.confidential, subject, predicate: LinkRelations.PART_OF.rel, object: parent, objectType: TYPE, namedGraph: TYPE, timestamp: at }]),
 ];
 
 /** A whole of two parts, each of three leaves, written in the order a run of them writes them: each part and its leaves
@@ -27,8 +27,8 @@ const tree = (): TQuad[] => [
 
 describe("the fields a sample states of each record", () => {
 	it("states the fields the read names, beside every edge and the record's link, and keeps the label a field it doesn't state gives", () => {
-		const link = { accessLevel: Access.private, subject: "part-1", predicate: "_links", object: { self: "urn:part-1" }, namedGraph: TYPE, timestamp: 1 };
-		const name = { accessLevel: Access.private, subject: "part-1", predicate: "name", object: "the whole's part", namedGraph: TYPE, timestamp: 1 };
+		const link = { accessLevel: Access.confidential, subject: "part-1", predicate: "_links", object: { self: "urn:part-1" }, namedGraph: TYPE, timestamp: 1 };
+		const name = { accessLevel: Access.confidential, subject: "part-1", predicate: "name", object: "the whole's part", namedGraph: TYPE, timestamp: 1 };
 		const { quads } = sliceQuadsPerType([...record("whole", 0), ...record("part-1", 1, "whole"), name, link], { perTypeLimit: 10 }, [], declared, () => [SORT]);
 		expect([...new Set(quads.filter((q) => q.subject === "part-1").map(({ predicate }) => predicate))].sort(), "the named field, the edge and the link").toEqual([
 			"_links",
@@ -83,11 +83,11 @@ describe("a sample of a type's records", () => {
 
 	it("derives displayLabels from declared title property, through edge, and property rels, falling back to id", () => {
 		const quads: TQuad[] = [
-			{ accessLevel: Access.private, subject: "https://example.org/items/1", predicate: "name", object: "First Item", namedGraph: "Item", timestamp: 1 },
-			{ accessLevel: Access.private, subject: "https://example.org/items/2", predicate: "label", object: "Explicit Label", namedGraph: "Note", timestamp: 2 },
-			{ accessLevel: Access.private, subject: "https://example.org/items/2", predicate: "body", object: "Ignored Body", namedGraph: "Note", timestamp: 2 },
+			{ accessLevel: Access.confidential, subject: "https://example.org/items/1", predicate: "name", object: "First Item", namedGraph: "Item", timestamp: 1 },
+			{ accessLevel: Access.confidential, subject: "https://example.org/items/2", predicate: "label", object: "Explicit Label", namedGraph: "Note", timestamp: 2 },
+			{ accessLevel: Access.confidential, subject: "https://example.org/items/2", predicate: "body", object: "Ignored Body", namedGraph: "Note", timestamp: 2 },
 			{
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				subject: "https://example.org/reviews/1",
 				predicate: "item",
 				object: "https://example.org/items/1",
@@ -95,7 +95,7 @@ describe("a sample of a type's records", () => {
 				namedGraph: "Review",
 				timestamp: 3,
 			},
-			{ accessLevel: Access.private, subject: "https://example.org/plain/1", predicate: "tag", object: "x", namedGraph: "Plain", timestamp: 4 },
+			{ accessLevel: Access.confidential, subject: "https://example.org/plain/1", predicate: "tag", object: "x", namedGraph: "Plain", timestamp: 4 },
 		];
 		const decls: Record<string, ReturnType<Parameters<typeof sliceQuadsPerType>[3]>> = {
 			Item: { defaultSort: "id", title: { key: "name", through: false }, rels: { name: LinkRelations.NAME.rel, label: LinkRelations.LABEL.rel } },
@@ -115,7 +115,15 @@ describe("a sample of a type's records", () => {
 describe("the edges a sample states of each record", () => {
 	it("are the first by relation up to the limit, each record's bound its own, and the cluster counts the rest", () => {
 		const edges = (subject: string, predicate: string, count: number): TQuad[] =>
-			Array.from({ length: count }, (_, n) => ({ accessLevel: Access.private, subject, predicate, object: `${predicate}-${n}`, objectType: TYPE, namedGraph: TYPE, timestamp: 1 }));
+			Array.from({ length: count }, (_, n) => ({
+				accessLevel: Access.confidential,
+				subject,
+				predicate,
+				object: `${predicate}-${n}`,
+				objectType: TYPE,
+				namedGraph: TYPE,
+				timestamp: 1,
+			}));
 		const over = [...record("over", 1), ...edges("over", "relation", 3), ...edges("over", "cites", OUTGOING_EDGE_LIMIT)];
 		const { quads, clusters } = sliceQuadsPerType([...over, ...record("at", 2), ...edges("at", "relation", OUTGOING_EDGE_LIMIT)], { perTypeLimit: 10 }, [], declared);
 		const stated = (id: string) => quads.filter(({ subject, objectType }) => subject === id && objectType !== undefined);
@@ -125,7 +133,7 @@ describe("the edges a sample states of each record", () => {
 	});
 
 	it("are each stated and counted once, where the record also holds the edge as a field", () => {
-		const field = { accessLevel: Access.private, subject: "part", predicate: "within", object: "whole", namedGraph: TYPE, timestamp: 1 };
+		const field = { accessLevel: Access.confidential, subject: "part", predicate: "within", object: "whole", namedGraph: TYPE, timestamp: 1 };
 		const surface = { label: TYPE, properties: {}, references: { within: [TYPE] }, rels: { within: LinkRelations.PART_OF.rel } };
 		const { quads } = sliceQuadsPerType([field, { ...field, objectType: TYPE }], { perTypeLimit: 10 }, [], () => ({ defaultSort: SORT, surface }));
 		expect(quads).toEqual([{ ...field, objectType: TYPE }]);

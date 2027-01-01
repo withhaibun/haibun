@@ -15,8 +15,8 @@ import { outcomeOf } from "../pipelines/call-step.js";
 import { callableStep, pageLacks, titlesForReader } from "./authority-controller.js";
 import { getAvailableSteps, requiredActionOf } from "./registry-controller.js";
 
-const COPY = ActionSchema.parse("Permits:copy");
-const STEP = { capability: COPY, readsAt: Access.private, alsoRequires: [WRITE_FILES_ACTION] };
+const COPY = ActionSchema.parse("Page:copy");
+const STEP = { capability: COPY, readsAt: Access.confidential, alsoRequires: [WRITE_FILES_ACTION] };
 
 describe("the title a reader knows a record by", () => {
 	let page: TShuTestHandle;
@@ -53,8 +53,8 @@ describe("the title a reader knows a record by", () => {
 		page = setupShuTest();
 		const titled = titlesForReader();
 		expect(titled({ label: CAPABILITY_LABEL, id: "root" }, EVERY_ACTION)).toBe(everythingSaid);
-		const allowed = [COPY, "Permits:list", "Permits:file", readAction(Access.private)];
-		expect(titled({ label: CAPABILITY_LABEL, id: "d" }, allowed), "a list by what leads, and the count of the rest").toBe(`${readAction(Access.private)}, ${COPY} +2`);
+		const allowed = [COPY, "Page:list", "Page:file", readAction(Access.confidential)];
+		expect(titled({ label: CAPABILITY_LABEL, id: "d" }, allowed), "a list by what leads, and the count of the rest").toBe(`${readAction(Access.confidential)}, ${COPY} +2`);
 		expect([titled({ label: CAPABILITY_LABEL, id: "d" }, COPY), titled({ label: NOTE_LABEL, id: "n" }, EVERY_ACTION)]).toEqual([COPY, EVERY_ACTION]);
 	});
 });
@@ -66,7 +66,7 @@ describe("what the page lacks to call a step", () => {
 	it("is the first action it lacks of all the step requires, so a control is locked where the gate would refuse its call", () => {
 		const held = new Set<string>();
 		page = setupShuTest({ may: (action) => held.has(action) });
-		for (const action of [COPY, readAction(Access.private), WRITE_FILES_ACTION]) {
+		for (const action of [COPY, readAction(Access.confidential), WRITE_FILES_ACTION]) {
 			expect(pageLacks(STEP)).toBe(action);
 			held.add(action);
 		}
@@ -75,7 +75,7 @@ describe("what the page lacks to call a step", () => {
 
 	it("is what every reading of a step the page may call states, as an embedding page gives the page a delegation and as the page loses one", async () => {
 		page = setupShuTest();
-		const copy = { ...stepNames("Permits", "copy"), pattern: "copy permit" };
+		const copy = { ...stepNames("Page", "copy"), pattern: "copy permit" };
 		declareRegistry(stepsShown([copy]));
 		const action = ActionSchema.parse(requiredActionOf(copy.method));
 		const readings = async () => {

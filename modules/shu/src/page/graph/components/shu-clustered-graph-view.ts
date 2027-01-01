@@ -348,7 +348,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		// One persistence source for the overrides + limit across every clustered view: the embedded <shu-graph-filter>,
 		// read per the view's graph scope (graphScope) so a scoped host (a class browser, an embedded graph) never
 		// shares the main graph's choices. hiddenGraphs is computed (defaults + overrides) as the data arrives. A view that returns to
-		// the page holds its filter, whose choices it follows, since they are a scene's where the view opened one.
+		// the page holds its filter, whose choices it follows, since they are a scene's where the view disclosed one.
 		this.#follow(this.filterEl?.report ?? ShuGraphFilter.getPersistedFilter(this.graphScope().persist));
 		this.connecting = !this.usesExternalData;
 	}

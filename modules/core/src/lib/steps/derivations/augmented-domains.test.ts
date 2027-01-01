@@ -24,7 +24,7 @@ const POSTS = declareDomain({
 	topology: {
 		persistedAs: POST,
 		identity: MADE_HERE,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel },
 		links: { reply: { method: "Posts-reply", param: "post", summary: "Reply", changedBy: [] } },

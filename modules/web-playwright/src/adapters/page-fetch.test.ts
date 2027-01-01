@@ -22,7 +22,7 @@ describe("a request step's address", () => {
 		expect(String(refusal)).not.toContain("held-password");
 	});
 
-	it("is refused in a model's turn that reads above public, before a request that holds what the turn read is sent", async () => {
+	it("is refused in a model's turn that reads above unrestricted, before a request that holds what the turn read is sent", async () => {
 		const sent = vi.fn(() => Promise.resolve(new Response("reached")));
 		vi.stubGlobal("fetch", sent);
 		await expect(inPrivateTurn(() => fetchInPage({ ...request, endpoint: "http://localhost:9/?private-words" }))).rejects.toMatchObject({ ...turnRefusalFrom("localhost") });

@@ -6,7 +6,7 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { readArtifact, type TArtifactReads } from "./step-artifact.js";
 
 const BYTES = Buffer.from("an artifact");
-const RECORD = { [RUN_ARTIFACT_FIELD.id]: "0.1.artifact", [RUN_ARTIFACT_FIELD.mediaType]: MEDIA_TYPE.png, accessLevel: Access.private };
+const RECORD = { [RUN_ARTIFACT_FIELD.id]: "0.1.artifact", [RUN_ARTIFACT_FIELD.mediaType]: MEDIA_TYPE.png, accessLevel: Access.confidential };
 
 /** Reads over a store that returns `records` to the call and a storage that holds `file`, which counts each read of the file's bytes. */
 function reads(records: Record<string, unknown>[], file: Buffer | undefined) {

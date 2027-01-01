@@ -81,10 +81,10 @@ describe("renderRefAnswer", () => {
 	});
 
 	it("renders an image of the web a model names as a link, so an answer sends its reader's browser nowhere until they open it", () => {
-		const html = renderRefAnswer("![the plan](https://elsewhere.example/a.png?read=private)", refs);
+		const html = renderRefAnswer("![the plan](https://elsewhere.example/a.png?read=confidential)", refs);
 		expect(html).not.toContain("<img");
 		expect(html).not.toContain("inline-file");
-		expect(html).toContain('<shu-ref kind="external" linktarget="{&quot;href&quot;:&quot;https://elsewhere.example/a.png?read=private&quot;}" text="the plan">');
+		expect(html).toContain('<shu-ref kind="external" linktarget="{&quot;href&quot;:&quot;https://elsewhere.example/a.png?read=confidential&quot;}" text="the plan">');
 	});
 
 	it("renders a record the model names in brackets as a live reference, and leaves other bracketed words as text", () => {

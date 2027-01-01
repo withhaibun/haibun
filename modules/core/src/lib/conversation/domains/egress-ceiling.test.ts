@@ -26,50 +26,55 @@ const CIRCLE = "https://a.example/federation/actors/circle";
 const target = (ceiling: TEgressTarget["ceiling"], audience?: string): TEgressTarget => ({ name: "the group Circle", ceiling, ...(audience === undefined ? {} : { audience }) });
 
 describe("the egress rule of a conversation target", () => {
-	it("admits a context whose records are each at or below the target's ceiling, an opened record leaving as a public one", () => {
-		expect(contextAbove(target(Access.public), [at("a", Access.public), at("b", Access.opened)])).toBeUndefined();
-		expect(contextRefusal(target(Access.private), [at("c", Access.private)]), "a target without an audience receives each private record").toBeUndefined();
-		expect(() => refuseContextAbove(target(Access.public), [])).not.toThrow();
+	it("admits a context whose records are each at or below the target's ceiling, a disclosed record leaving as an unrestricted one", () => {
+		expect(contextAbove(target(Access.unrestricted), [at("a", Access.unrestricted), at("b", Access.disclosed)])).toBeUndefined();
+		expect(contextRefusal(target(Access.confidential), [at("c", Access.confidential)]), "a target without an audience receives each confidential record").toBeUndefined();
+		expect(() => refuseContextAbove(target(Access.unrestricted), [])).not.toThrow();
 	});
 
 	it("refuses a context that names a record above the ceiling, naming the record, its level and what to do next", () => {
-		expect(contextAbove(target(Access.public), [at("a", Access.opened), at("b", Access.private)])).toEqual(at("b", Access.private));
-		expect(contextRefusal(target(Access.public), [at("b", Access.private)])).toBe(
-			"the group Circle receives records at opened, public, and the context names Email b, stored at private: remove the record from the context, or send the turn to a target that receives it",
+		expect(contextAbove(target(Access.unrestricted), [at("a", Access.disclosed), at("b", Access.confidential)])).toEqual(at("b", Access.confidential));
+		expect(contextRefusal(target(Access.unrestricted), [at("b", Access.confidential)])).toBe(
+			"the group Circle receives records at disclosed, unrestricted, and the context names Email b, stored at confidential: remove the record from the context, or send the turn to a target that receives it",
 		);
 	});
 
-	it("admits to an audience's target the private records posted in that audience alone, and each public and opened record", () => {
-		const circle = target(Access.private, CIRCLE);
-		expect(contextAbove(circle, [at("note", Access.private, CIRCLE), at("p", Access.public), at("o", Access.opened, "https://a.example/federation/actors/other")])).toBeUndefined();
-		expect(contextAbove(circle, [at("mail", Access.private)]), "a private record outside any audience").toEqual(at("mail", Access.private));
-		expect(contextRefusal(circle, [at("elsewhere", Access.private, "https://a.example/federation/actors/other")])).toContain(`and private records only from ${CIRCLE}`);
+	it("admits to an audience's target the confidential records posted in that audience alone, and each unrestricted and disclosed record", () => {
+		const circle = target(Access.confidential, CIRCLE);
+		expect(
+			contextAbove(circle, [at("note", Access.confidential, CIRCLE), at("p", Access.unrestricted), at("o", Access.disclosed, "https://a.example/federation/actors/other")]),
+		).toBeUndefined();
+		expect(contextAbove(circle, [at("mail", Access.confidential)]), "a confidential record outside any audience").toEqual(at("mail", Access.confidential));
+		expect(contextRefusal(circle, [at("elsewhere", Access.confidential, "https://a.example/federation/actors/other")])).toContain(`and confidential records only from ${CIRCLE}`);
 	});
 
 	it("throws the refusal as a stated refusal with its status, which a route returns as it is", () => {
 		let thrown: unknown;
 		try {
-			refuseContextAbove(target(Access.public), [at("d", Access.private)]);
+			refuseContextAbove(target(Access.unrestricted), [at("d", Access.confidential)]);
 		} catch (err) {
 			thrown = err;
 		}
 		expect(thrown).toBeInstanceOf(StatedRefusalError);
 		expect((thrown as StatedRefusalError).status).toBe(CONTEXT_REFUSED_STATUS);
-		expect((thrown as StatedRefusalError).message).toBe(contextRefusal(target(Access.public), [at("d", Access.private)]));
+		expect((thrown as StatedRefusalError).message).toBe(contextRefusal(target(Access.unrestricted), [at("d", Access.confidential)]));
 	});
 
 	it("refuses what a turn sends to a target that doesn't receive what the turn reads, with the level as what the person corrects", () => {
-		expect(turnRefusal(target(Access.public), { ceiling: Access.public }), "a public target and a turn that reads public and opened records").toBeUndefined();
-		expect(turnRefusal(target(Access.private, CIRCLE), { ceiling: Access.private, audience: CIRCLE }), "a turn within the target's audience").toBeUndefined();
-		const refused = { cause: REFUSAL_CAUSE.sendsAbove, to: "the group Circle", receives: { ceiling: Access.public }, turn: { ceiling: Access.private } };
-		expect(turnRefusal(target(Access.public), { ceiling: Access.private })).toEqual({ refused, remedy: { do: REMEDY.edit, field: "readingAt" } });
+		expect(
+			turnRefusal(target(Access.unrestricted), { ceiling: Access.unrestricted }),
+			"an unrestricted target and a turn that reads unrestricted and disclosed records",
+		).toBeUndefined();
+		expect(turnRefusal(target(Access.confidential, CIRCLE), { ceiling: Access.confidential, audience: CIRCLE }), "a turn within the target's audience").toBeUndefined();
+		const refused = { cause: REFUSAL_CAUSE.sendsAbove, to: "the group Circle", receives: { ceiling: Access.unrestricted }, turn: { ceiling: Access.confidential } };
+		expect(turnRefusal(target(Access.unrestricted), { ceiling: Access.confidential })).toEqual({ refused, remedy: { do: REMEDY.edit, field: "readingAt" } });
 		expect(causeSaid(RefusalCauseSchema.parse(refused))).toBe(
-			"the model's turn reads at private, and the group Circle receives records at opened, public. A model writes what it sends from what its turn reads. Ask the question again at public",
+			"the model's turn reads at confidential, and the group Circle receives records at disclosed, unrestricted. A model writes what it sends from what its turn reads. Ask the question again at unrestricted",
 		);
-		const elsewhere = turnRefusal(target(Access.private, CIRCLE), { ceiling: Access.private, audience: "https://a.example/federation/actors/other" });
-		expect(elsewhere?.refused).toMatchObject({ receives: { ceiling: Access.private, audience: CIRCLE }, turn: { audience: "https://a.example/federation/actors/other" } });
-		expect(() => refuseTurnAbove(target(Access.public), undefined), "a post outside a turn").not.toThrow();
-		expect(() => refuseTurnAbove(target(Access.public), { ceiling: Access.private })).toThrow(expect.objectContaining({ refused }));
+		const elsewhere = turnRefusal(target(Access.confidential, CIRCLE), { ceiling: Access.confidential, audience: "https://a.example/federation/actors/other" });
+		expect(elsewhere?.refused).toMatchObject({ receives: { ceiling: Access.confidential, audience: CIRCLE }, turn: { audience: "https://a.example/federation/actors/other" } });
+		expect(() => refuseTurnAbove(target(Access.unrestricted), undefined), "a post outside a turn").not.toThrow();
+		expect(() => refuseTurnAbove(target(Access.unrestricted), { ceiling: Access.confidential })).toThrow(expect.objectContaining({ refused }));
 	});
 });
 
@@ -78,9 +83,9 @@ describe("exhaustive egress matrix", () => {
 	const OTHER = "https://a.example/federation/actors/other";
 	const AUDIENCES = [undefined, CIRCLE, OTHER] as const;
 
-	const levelAdmitted = (recordLevel: AccessLevel, targetCeiling: Visibility): boolean => targetCeiling === Access.private || recordLevel !== Access.private;
+	const levelAdmitted = (recordLevel: AccessLevel, targetCeiling: Visibility): boolean => targetCeiling === Access.confidential || recordLevel !== Access.confidential;
 
-	it("evaluates all 54 context combinations and holds opened records identical to public records across all 18 target and record audience pairs", () => {
+	it("evaluates all 54 context combinations and holds disclosed records identical to unrestricted records across all 18 target and record audience pairs", () => {
 		let checked = 0;
 		let openedPairs = 0;
 		for (const ceiling of VISIBILITIES) {
@@ -90,15 +95,15 @@ describe("exhaustive egress matrix", () => {
 					for (const rLevel of LEVELS) {
 						checked++;
 						const rec = at("rec-1", rLevel, rAud);
-						const ok = levelAdmitted(rLevel, ceiling) && (tAud === undefined || rLevel !== Access.private || rAud === tAud);
+						const ok = levelAdmitted(rLevel, ceiling) && (tAud === undefined || rLevel !== Access.confidential || rAud === tAud);
 						const above = contextAbove(tgt, [rec]);
 						const refusal = contextRefusal(tgt, [rec]);
 						expect(above, `${ceiling}/${String(tAud)} <- ${rLevel}/${String(rAud)}`).toEqual(ok ? undefined : rec);
 						expect(refusal !== undefined).toBe(!ok);
 					}
 					openedPairs++;
-					expect(contextAbove(tgt, [at("o", Access.opened, rAud)]) === undefined).toBe(contextAbove(tgt, [at("o", Access.public, rAud)]) === undefined);
-					expect(contextRefusal(tgt, [at("o", Access.opened, rAud)]) !== undefined).toBe(contextRefusal(tgt, [at("o", Access.public, rAud)]) !== undefined);
+					expect(contextAbove(tgt, [at("o", Access.disclosed, rAud)]) === undefined).toBe(contextAbove(tgt, [at("o", Access.unrestricted, rAud)]) === undefined);
+					expect(contextRefusal(tgt, [at("o", Access.disclosed, rAud)]) !== undefined).toBe(contextRefusal(tgt, [at("o", Access.unrestricted, rAud)]) !== undefined);
 				}
 			}
 		}
@@ -114,7 +119,7 @@ describe("exhaustive egress matrix", () => {
 				for (const turnLevel of VISIBILITIES) {
 					for (const bAud of AUDIENCES) {
 						checked++;
-						const expectedAdmitted = levelAdmitted(turnLevel, ceiling) && (tAud === undefined || turnLevel !== Access.private || bAud === tAud);
+						const expectedAdmitted = levelAdmitted(turnLevel, ceiling) && (tAud === undefined || turnLevel !== Access.confidential || bAud === tAud);
 						const refusal = turnRefusal(tgt, { ceiling: turnLevel, ...(bAud === undefined ? {} : { audience: bAud }) });
 						expect(refusal === undefined, `${ceiling}/${String(tAud)} <- turn ${turnLevel}/${String(bAud)}`).toBe(expectedAdmitted);
 					}
@@ -131,15 +136,16 @@ describe("exhaustive egress matrix", () => {
 		for (const one of limits) {
 			for (const other of limits) {
 				const narrowed = narrowedTurn(one, other);
-				if (isRefusal(narrowed)) expect([one.ceiling, other.ceiling], "two turns that read private records of two audiences").toEqual([Access.private, Access.private]);
+				if (isRefusal(narrowed))
+					expect([one.ceiling, other.ceiling], "two turns that read confidential records of two audiences").toEqual([Access.confidential, Access.confidential]);
 				else expect(narrowed.turn && new Set(refusedBy(narrowed.turn)), `${limitSaid(one)} and ${limitSaid(other)}`).toEqual(new Set([...refusedBy(one), ...refusedBy(other)]));
 			}
 			expect([narrowedTurn(one, undefined), narrowedTurn(undefined, one)]).toEqual([{ turn: one }, { turn: one }]);
 		}
 		expect(narrowedTurn(undefined, undefined)).toEqual({});
-		expect(narrowedTurn({ ...aTurn(Access.private), audience: "one" }, { ...aTurn(Access.private), audience: "other" })).toHaveProperty("refused");
-		expect(narrowedTurn(aTurn(Access.public), { ceiling: Access.private, agents: ["example:other"] }), "the models of both").toEqual({
-			turn: { ceiling: Access.private, agents: [TURN_MODEL, "example:other"] },
+		expect(narrowedTurn({ ...aTurn(Access.confidential), audience: "one" }, { ...aTurn(Access.confidential), audience: "other" })).toHaveProperty("refused");
+		expect(narrowedTurn(aTurn(Access.unrestricted), { ceiling: Access.confidential, agents: ["example:other"] }), "the models of both").toEqual({
+			turn: { ceiling: Access.confidential, agents: [TURN_MODEL, "example:other"] },
 		});
 	});
 });

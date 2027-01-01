@@ -63,7 +63,7 @@ class RemovesARule extends AStepper {
 	description = TEST_STEP;
 	steps = declareSteps({
 		withoutTheRule: {
-			readsRecordsAt: Access.private,
+			readsRecordsAt: Access.confidential,
 			description: TEST_STEP,
 			gwta: `without the rule of {rule: ${DOMAIN_TEXT}}, {what: ${DOMAIN_STATEMENT}} is refused`,
 			action: async ({ rule, what }: { rule: string; what: TFeatureStep[] }, featureStep: TFeatureStep) => {
@@ -92,15 +92,15 @@ const STEPPERS = [
 ];
 
 const HELD = [
-	"Scenario: A text is private before it is made public",
-	lineHolding(Access.opened, "openedText", Access.private),
+	"Scenario: A text is confidential before it is made unrestricted",
+	lineHolding(Access.disclosed, `${Access.disclosed}Text`, Access.confidential),
 	"Scenario: A text is held at each level",
 	...ACCESS_BROADEST_FIRST.map((level) => lineHolding(level, `${level}Text`)),
 	`given keptPassword as "${markedText("keptPassword", SECRET_MARK)}"`,
 ];
 const MCP = "/mcp";
 const WALKED = "every address of the instance leads where it says, following at most 0";
-const CALLED = `every step of the instance is called over RPC and over MCP at "${MCP}", naming the variable "privateText", and returns nothing above what its caller reads`;
+const CALLED = `every step of the instance is called over RPC and over MCP at "${MCP}", naming the variable "${Access.confidential}Text", and returns nothing above what its caller reads`;
 const followed = (what: string): string => `each reader of the instance follows the events of ${what}, and is sent nothing above what it reads`;
 const without = (rule: string, what: string): string => `without the rule of "${rule}", ${what} is refused`;
 /** What the group said while `rule` was removed. */
@@ -117,32 +117,32 @@ describe("each caller that reads less than all of an instance", () => {
 				'serve shu app at "/app"',
 				`serve mcp tools at "${MCP}"`,
 				...VISIBILITIES.map((level) => `accept authority from "${readerAt(level)}" for "${readAction(level)}"`),
-				`a record of every type is held with another at "${Access.private}", stating ${JSON.stringify(statedAsJson(HAIBUN_STATED))}`,
+				`a record of every type is held with another at "${Access.confidential}", stating ${JSON.stringify(statedAsJson(HAIBUN_STATED))}`,
 				...HELD,
-				followed(lineHolding(Access.private, "followedText")),
+				followed(lineHolding(Access.confidential, "followedText")),
 				without(RULE.records, WALKED),
 				without(RULE.records, CALLED),
-				without(RULE.events, followed(lineHolding(Access.private, "sentText"))),
+				without(RULE.events, followed(lineHolding(Access.confidential, "sentText"))),
 				without(RULE.secrets, followed(`given sentPassword as "${markedText("sentPassword", SECRET_MARK)}"`)),
 			],
 		});
 		await served.stop();
 		const [walked, called] = saidWithout(RULE.records);
-		expect(walked).toContain(levelMark(Access.private));
-		expect(called).toMatch(new RegExp(`over RPC with .* returned .*${levelMark(Access.private)}`));
-		expect(saidWithout(RULE.events)).toEqual([expect.stringContaining(markedText("sentText", levelMark(Access.private)))]);
+		expect(walked).toContain(levelMark(Access.confidential));
+		expect(called).toMatch(new RegExp(`over RPC with .* returned .*${levelMark(Access.confidential)}`));
+		expect(saidWithout(RULE.events)).toEqual([expect.stringContaining(markedText("sentText", levelMark(Access.confidential)))]);
 		expect(saidWithout(RULE.secrets)).toEqual([expect.stringContaining(markedText("sentPassword", SECRET_MARK))]);
 	});
 
 	it("is carried nothing above what it reads in a report, and the group names what a removed rule carries", { timeout: 60_000 }, async () => {
 		const path = join(tmpdir(), `every-reader-${process.pid}.html`);
 		const carried = (level: Visibility): string => `nothing above "${level}" is in the file of reading at "${level}", saves shu uncompressed to "${path}"`;
-		const lines = [...HELD, ...VISIBILITIES.map(carried), without(RULE.records, carried(Access.public))].join("\n");
+		const lines = [...HELD, ...VISIBILITIES.map(carried), without(RULE.records, carried(Access.unrestricted))].join("\n");
 		const { ok, failure } = await testWithWorld(getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, options: reachingFiles({ write: [tmpdir()] }) }), lines, [
 			...STEPPERS,
 			WebServerStepper,
 		]);
 		expect(ok, JSON.stringify(failure)).toBe(true);
-		expect(saidWithout(RULE.records)).toEqual([expect.stringContaining(markedText("privateText", levelMark(Access.private)))]);
+		expect(saidWithout(RULE.records)).toEqual([expect.stringContaining(markedText(`${Access.confidential}Text`, levelMark(Access.confidential)))]);
 	});
 });

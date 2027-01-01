@@ -308,7 +308,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			subClassOf: PROV_AGENT,
 			id: "id",
 			// An assertor and a test case are held at any level, as a subject is, so a step that reads and writes privately states its
-			// assertions privately, and one that writes publicly states a public tool's.
+			// assertions privately, and one that writes publicly states an unrestricted tool's.
 			accessLevel: ACCESS_BROADEST_FIRST,
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
 			displayLabel: "name",

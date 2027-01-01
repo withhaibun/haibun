@@ -9,7 +9,9 @@ import { Access } from "@haibun/core/lib/domains/access-levels.js";
 const [SELECTED, LINKED] = ["selected", Array.from({ length: 6 }, (_, i) => `linked-${i}`)] as const;
 const QUADS: TQuadFed[] = [
 	...quadsNamed([SELECTED, ...LINKED]),
-	...LINKED.map((object): TQuadFed => ({ subject: SELECTED, namedGraph: "Email", predicate: "inReplyTo", object, objectType: "Email", timestamp: 0, accessLevel: Access.private })),
+	...LINKED.map(
+		(object): TQuadFed => ({ subject: SELECTED, namedGraph: "Email", predicate: "inReplyTo", object, objectType: "Email", timestamp: 0, accessLevel: Access.confidential }),
+	),
 ];
 type TAt = { x: number; y: number };
 type TIn = {
@@ -102,7 +104,7 @@ test("an edge the picture no longer draws isn't picked", { timeout: 60_000 }, as
 		object,
 		objectType: "Agent",
 		timestamp: 0,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 	});
 	const named = quadsNamed(["mail", "ann", "bob"]);
 	await mounted.feed([...named, edge("mail", "attributedTo", "ann"), edge("mail", "audience", "bob")]);

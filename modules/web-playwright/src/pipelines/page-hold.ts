@@ -1,4 +1,4 @@
-/** What a call does to a page of the browser, and what a model's turn that reads above public sends through one: an input is made only in a page of this
+/** What a call does to a page of the browser, and what a model's turn that reads above unrestricted sends through one: an input is made only in a page of this
  *  instance's own origins, and the requests of a page the turn acts on are held to those origins. */
 import type { BrowserContext, Page, Request, Route } from "playwright";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";

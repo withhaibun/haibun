@@ -22,7 +22,7 @@ import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
 import { refusalOf } from "../../test/refusals.js";
 
 const quad = (subject: string, object: unknown, namedGraph: string, timestamp: number): TQuad => ({
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	subject,
 	predicate: "name",
 	object,
@@ -57,8 +57,8 @@ describe("extractQuadsFromEvents", () => {
 	it("skips an observation whose quad lacks a required field", () => {
 		const unit = (quads: unknown[]) => ({ id: "bad", timestamp: 1000, kind: "artifact", artifactType: "json", json: { quadObservation: { timestamp: 1000, quads } } });
 		const events = [
-			unit([{ accessLevel: Access.private, subject: "", predicate: "name", namedGraph: "test", timestamp: 1000 }]),
-			unit([{ accessLevel: Access.private, subject: "x", predicate: "", namedGraph: "test", timestamp: 1000 }]),
+			unit([{ accessLevel: Access.confidential, subject: "", predicate: "name", namedGraph: "test", timestamp: 1000 }]),
+			unit([{ accessLevel: Access.confidential, subject: "x", predicate: "", namedGraph: "test", timestamp: 1000 }]),
 			{ id: "bad-3", timestamp: 3000, kind: "artifact", artifactType: "json", json: { other: "data" } },
 		];
 		expect(extractQuadsFromEvents(events)).toEqual([]);
@@ -96,26 +96,26 @@ describe("the level a quad observation is sent at", () => {
 	const at = (accessLevel: AccessLevel, subject: string): TQuad => ({ ...quad(subject, "v", "FieldReport", 1000), accessLevel });
 
 	it("is the level of the quads it holds: a unit that changed quads of two levels has an observation of each, so a follower receives each change its read level allows", () => {
-		const [shown, withheld, alsoShown] = [at(Access.public, "r1"), at(Access.private, "r2"), at(Access.public, "r3")];
+		const [shown, withheld, alsoShown] = [at(Access.unrestricted, "r1"), at(Access.confidential, "r2"), at(Access.unrestricted, "r3")];
 		const observations = quadObservations("unit-1", 1000, [shown, withheld, alsoShown]);
 		expect(observations.map((event) => [event.accessLevel, extractQuadsFromEvents([event])])).toEqual([
-			[Access.public, [shown, alsoShown]],
-			[Access.private, [withheld]],
+			[Access.unrestricted, [shown, alsoShown]],
+			[Access.confidential, [withheld]],
 		]);
 		expect(new Set(observations.map(({ id }) => id)).size, "each observation has an id of its own").toBe(observations.length);
 	});
 
 	it("is the level whose readers read every quad it holds, where one observation holds quads of two levels", () => {
-		expect(quadObservation("unit-1", 1000, [at(Access.public, "r1"), at(Access.private, "r2")]).accessLevel).toBe(Access.private);
+		expect(quadObservation("unit-1", 1000, [at(Access.unrestricted, "r1"), at(Access.confidential, "r2")]).accessLevel).toBe(Access.confidential);
 	});
 });
 
 describe("a quad observation carries previews, never payloads", () => {
 	it("bounds a long string value to OBSERVATION_VALUE_MAX, marks it a preview, and passes short values by reference", () => {
 		const body = "x".repeat(OBSERVATION_VALUE_MAX * 200);
-		const short: TQuad = { accessLevel: Access.private, subject: "e1", predicate: "subject", object: "short", namedGraph: "Letter", timestamp: 2 };
+		const short: TQuad = { accessLevel: Access.confidential, subject: "e1", predicate: "subject", object: "short", namedGraph: "Letter", timestamp: 2 };
 		const [preview, kept] = extractQuadsFromEvents([
-			quadObservation("unit-1", 1, [{ accessLevel: Access.private, subject: "e1", predicate: "content", object: body, namedGraph: "Body", timestamp: 1 }, short]),
+			quadObservation("unit-1", 1, [{ accessLevel: Access.confidential, subject: "e1", predicate: "content", object: body, namedGraph: "Body", timestamp: 1 }, short]),
 		]);
 		expect(String(preview?.object).length).toBe(OBSERVATION_VALUE_MAX);
 		expect(String(preview?.object).endsWith("\u2026")).toBe(true);
@@ -126,7 +126,7 @@ describe("a quad observation carries previews, never payloads", () => {
 });
 
 describe("matching a quad against a pattern", () => {
-	const quad = (object: unknown) => ({ accessLevel: Access.private, subject: "s", predicate: "p", object, namedGraph: "G", timestamp: 1 });
+	const quad = (object: unknown) => ({ accessLevel: Access.confidential, subject: "s", predicate: "p", object, namedGraph: "G", timestamp: 1 });
 
 	it("compares an object as a value, so an array or an object read back from any store is the same object", () => {
 		expect(matchesQuadPattern(quad(["x", "y"]), { object: ["x", "y"] })).toBe(true);
@@ -166,7 +166,7 @@ describe("the bound of a read, as JSON Schema states it to a caller", () => {
 describe("a quad's level", () => {
 	it("returns a quad that states its level, and refuses one that doesn't, naming accessLevel, with its edit as the remedy", () => {
 		const unleveled = { subject: "s", predicate: "p", object: "o", namedGraph: "G", timestamp: 1 };
-		expect(leveledQuad({ ...unleveled, accessLevel: Access.public })).toEqual({ ...unleveled, accessLevel: Access.public });
+		expect(leveledQuad({ ...unleveled, accessLevel: Access.unrestricted })).toEqual({ ...unleveled, accessLevel: Access.unrestricted });
 		const field = LinkRelations.ACCESS_LEVEL.rel;
 		expect(refusalOf(() => leveledQuad(unleveled))).toEqual({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue: "invalid_value" }, remedy: { do: REMEDY.edit, field } });
 	});

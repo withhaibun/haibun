@@ -65,7 +65,7 @@ const PROOFS: [string, string, string, boolean][] = [
 	["universal over an empty domain", "given nothing as []\n", "every n in nothing is fails", false],
 	["negation of an unknown", UNKNOWN, "not that ensure It is set", false],
 	["the unknown of an unknown", UNKNOWN, "unknown whether ensure It is set", false],
-	["the refusal of a call its context refuses", "", `holding only "Read:${Access.public}", given x as "2" is refused`, true],
+	["the refusal of a call its context refuses", "", `holding only "Read:${Access.unrestricted}", given x as "2" is refused`, true],
 	["ensure that runs its wayfare", COUNTED, "ensure Counted", true],
 	["ensure whose proof holds before its wayfare", `${COUNTED}given runs as "1"\n`, "ensure Counted", true],
 	["a waypoint its wayfare alone reaches", COUNTS_ON, "the count goes on", false],

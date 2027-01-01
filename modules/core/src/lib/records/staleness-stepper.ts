@@ -93,12 +93,12 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		watch: {
 			gwta: `watch {name: ${DOMAIN_STANDING_QUERY_NAME}} for {${WATCHED}: ${DOMAIN_READ_STATEMENT}}`,
 			description:
-				"Registers a read statement as a standing query, under a name. The query is stored at the level the call writes at, which is the caller's read level unless the line states another or the name is read at a more private one, and the statement is evaluated as a reader at that level. The staleness engine evaluates the statement immediately, and again each time a record that its last evaluation read is written. Returns the standing query's address. The statement must only read: one that acts, waits or runs a waypoint's wayfare is rejected. Registering a name the caller has already used replaces the earlier statement.",
+				"Registers a read statement as a standing query, under a name. The query is stored at the level the call writes at, which is the caller's read level unless the line states another or the name is read at a more confidential one, and the statement is evaluated as a reader at that level. The staleness engine evaluates the statement immediately, and again each time a record that its last evaluation read is written. Returns the standing query's address. The statement must only read: one that acts, waits or runs a waypoint's wayfare is rejected. Registering a name the caller has already used replaces the earlier statement.",
 			contract: { products: DOMAIN_INDIVIDUAL_ADDRESS, changes: [recordChange(STANDING_QUERY_LABEL)] },
 			action: ({ name, statement }) => this.watched(name, statement),
 		},
 		isStale: {
-			readsRecordsAt: Access.public,
+			readsRecordsAt: Access.unrestricted,
 			gwta: `{record: ${DOMAIN_INDIVIDUAL_ADDRESS}} is stale`,
 			// X-DECISION: the approved pattern starts with its placeholder, so each line that ends with `is stale` matches it, such as
 			// `not that {record} is stale`, `given {what} as {record} is stale` or `variable {what} is stale`. Another step takes such a
@@ -262,7 +262,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		return {
 			intervalMs,
 			keepAlive: true,
-			needs: actionsToReadAndWrite(Access.private, [Access.private]),
+			needs: actionsToReadAndWrite(Access.confidential, [Access.confidential]),
 			tickTimeoutMs: STALENESS_TICK_TIMEOUT_MS,
 			tick: async ({ signal }) => {
 				await this.tick({ now, signal, startsRoundsUntil: roundsUntil(now, intervalMs) });

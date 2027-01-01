@@ -268,7 +268,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			},
 		},
 		showShuApps: {
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			gwta: "show shu apps",
 			description: "Where this instance serves shu: the path of each app it mounted, which a reader opens under the instance's address.",
 			contract: { products: DOMAIN_SHU_APPS },
@@ -292,7 +292,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			gwta: "get graph layout",
 			description:
 				"Returns where the graph view placed each node: the nodes and edges as pipe-delimited tokens, and the clusters with the count of each type's records and the count sampled. Fails, stating why the layout wasn't read, where the read throws.",
-			readsRecordsAt: Access.public,
+			readsRecordsAt: Access.unrestricted,
 			contract: { products: DOMAIN_GRAPH_LAYOUT },
 			action: async () => {
 				try {

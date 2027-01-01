@@ -261,9 +261,9 @@ export const caveatRefusal = (action: TCaveatedAction, caveat: TOpeningCaveat, s
 	remedy: requestRemedy(action),
 });
 
-/** Writes `node` at `level` and returns its id. A record is stored at opened only by the change of a held private one, so a node at that level is written private and then made public. */
+/** Writes `node` at `level` and returns its id. A record is stored at disclosed only by the change of a held confidential one, so a node at that level is written confidential and then made unrestricted. */
 export async function mergedAt<N extends object>(store: { merge(node: N & { accessLevel: AccessLevel }): Promise<string> }, node: N, level: AccessLevel): Promise<string> {
-	if (level === Access.opened) await store.merge({ ...node, accessLevel: Access.private });
+	if (level === Access.disclosed) await store.merge({ ...node, accessLevel: Access.confidential });
 	return store.merge({ ...node, accessLevel: level });
 }
 
@@ -272,13 +272,13 @@ export const TURN_MODEL = "example:thinker";
 /** A turn of that model that opened at `ceiling`. */
 export const aTurn = (ceiling: Visibility): TCallTurn => ({ ceiling, agents: [TURN_MODEL] });
 
-/** Runs `act` in a step of a model's turn that reads at private, on an instance that serves the origins of `servedAt`, of a deployment that states that its operator runs the hosts of `operatorRuns`. */
+/** Runs `act` in a step of a model's turn that reads at confidential, on an instance that serves the origins of `servedAt`, of a deployment that states that its operator runs the hosts of `operatorRuns`. */
 export const inPrivateTurn = <T>(act: () => T, servedAt: readonly string[] = [], operatorRuns: readonly string[] = []): T => {
-	const turn = callerAt({ principal: undefined, held: [readAction(Access.private)], turn: aTurn(Access.private) });
+	const turn = callerAt({ principal: undefined, held: [readAction(Access.confidential)], turn: aTurn(Access.confidential) });
 	return runInCall(inStep(turn, { seqPath: "0.1", reportsAt: undefined, servedAt, operatorRuns }), act);
 };
-/** The fields of the refusal of what a turn that reads at private sends to `to`, which receives what a public reader does. */
-export const turnRefusalFrom = (to: string) => turnRefusal(outsideReceiver(to), { ceiling: Access.private });
+/** The fields of the refusal of what a turn that reads at confidential sends to `to`, which receives what an unrestricted reader does. */
+export const turnRefusalFrom = (to: string) => turnRefusal(outsideReceiver(to), { ceiling: Access.confidential });
 
 /** The call in progress, which a test derives a call from, as a boundary or a step does, or actuality's own call outside every call. */
 export const callOfTest = (): TCallContext => inCall() ?? { callerKind: CALLER_KIND.instance };

@@ -50,7 +50,7 @@ async function started<T extends MonitorOtelStepper>(monitor: T, level: AccessLe
 
 describe("monitor-otel at the end of actuality", () => {
 	it("fails, stating the export that failed, after it shuts down each provider", async () => {
-		const stepper = await started(new RefusedMonitor(), Access.private);
+		const stepper = await started(new RefusedMonitor(), Access.confidential);
 		await expect(stepper.cycles.endActuality?.({} as never)).rejects.toThrow(flushFailedSaid("traces", "collector refused"));
 		expect(shutdowns.sort()).toEqual(["logs", "traces"]);
 	});
@@ -58,7 +58,13 @@ describe("monitor-otel at the end of actuality", () => {
 
 describe("the events monitor-otel exports", () => {
 	const [spans, records] = [new InMemorySpanExporter(), new InMemoryLogRecordExporter()];
-	const [FEATURE, SECRET_LINE, OPEN_LINE, FAILURE, SAID] = ["/a-private-feature.ts", "read the private mail", "list the open letters", "no such mail", "a private statement"];
+	const [FEATURE, SECRET_LINE, OPEN_LINE, FAILURE, SAID] = [
+		"/a-private-feature.ts",
+		"read the confidential mail",
+		"list the open letters",
+		"no such mail",
+		"a confidential statement",
+	];
 	const at = (id: string, accessLevel: AccessLevel) => ({ id, timestamp: 1, accessLevel });
 	const step = (id: string, line: string, accessLevel: AccessLevel) => {
 		const called = { ...at(id, accessLevel), kind: EVENT_KIND.lifecycle, type: EVENT_TYPE.step, in: line, stepperName: "Mail", actionName: "read" };
@@ -68,16 +74,16 @@ describe("the events monitor-otel exports", () => {
 		};
 	};
 	const feature = (stage: string, ended = {}) =>
-		LifecycleEvent.parse({ ...at("0.1", Access.private), kind: EVENT_KIND.lifecycle, type: EVENT_TYPE.feature, stage, featurePath: FEATURE, featureName: FEATURE, ...ended });
-	const [secret, open] = [step("0.1.1", SECRET_LINE, Access.private), step("0.1.2", OPEN_LINE, Access.opened)];
+		LifecycleEvent.parse({ ...at("0.1", Access.confidential), kind: EVENT_KIND.lifecycle, type: EVENT_TYPE.feature, stage, featurePath: FEATURE, featureName: FEATURE, ...ended });
+	const [secret, open] = [step("0.1.1", SECRET_LINE, Access.confidential), step("0.1.2", OPEN_LINE, Access.disclosed)];
 	const EVENTS: THaibunEvent[] = [
 		feature(LIFECYCLE_STAGE.start),
 		secret.start,
-		LogEvent.parse({ ...at("0.1.1", Access.private), kind: EVENT_KIND.log, level: LOG_LEVEL_INFO, message: SAID }),
+		LogEvent.parse({ ...at("0.1.1", Access.confidential), kind: EVENT_KIND.log, level: LOG_LEVEL_INFO, message: SAID }),
 		secret.failed,
 		open.start,
-		// The step reads at opened and fails on what a private record states.
-		{ ...open.failed, accessLevel: Access.private },
+		// The step reads at disclosed and fails on what a confidential record states.
+		{ ...open.failed, accessLevel: Access.confidential },
 		feature(LIFECYCLE_STAGE.end, { status: STATUS.failed }),
 	];
 	const exported = () =>
@@ -95,25 +101,25 @@ describe("the events monitor-otel exports", () => {
 		records.reset();
 	});
 
-	it("exports every event where the exported level is private", async () => {
-		const monitor = await started(new RecordedMonitor(), Access.private);
+	it("exports every event where the exported level is confidential", async () => {
+		const monitor = await started(new RecordedMonitor(), Access.confidential);
 		for (const event of EVENTS) await monitor.cycles.onEvent?.(event);
 		for (const stated of [FEATURE, SECRET_LINE, OPEN_LINE, FAILURE, SAID]) expect(exported()).toContain(stated);
 	});
 
-	it("states nothing of a private event where the exported level is public, and exports the opened ones", async () => {
-		const monitor = await started(new RecordedMonitor(), Access.public);
+	it("states nothing of a confidential event where the exported level is unrestricted, and exports the disclosed ones", async () => {
+		const monitor = await started(new RecordedMonitor(), Access.unrestricted);
 		for (const event of EVENTS) await monitor.cycles.onEvent?.(event);
 		expect(exported()).toContain(OPEN_LINE);
 		for (const stated of [FEATURE, SECRET_LINE, FAILURE, SAID]) expect(exported()).not.toContain(stated);
 	});
 
-	it("leaves a private blip out of an opened step's span, and adds an opened one", async () => {
+	it("leaves a confidential blip out of an opened step's span, and adds a disclosed one", async () => {
 		const monitor = new RecordedMonitor();
-		await started(monitor, Access.public);
+		await started(monitor, Access.unrestricted);
 		await monitor.cycles.onEvent?.(open.start);
 		const blip = (name: string, accessLevel: AccessLevel) => BlipEvent.parse({ ...at("0.1.2", accessLevel), kind: "blip", name, seqPath: "0.1.2", value: 1 });
-		for (const event of [blip("test.private", Access.private), blip("test.opened", Access.opened)]) monitor.getWorld().eventLogger.emit(event);
+		for (const event of [blip("test.private", Access.confidential), blip("test.opened", Access.disclosed)]) monitor.getWorld().eventLogger.emit(event);
 		await monitor.cycles.onEvent?.({ ...open.failed });
 		expect(spans.getFinishedSpans().flatMap(({ events }) => events.map(({ name }) => name))).toEqual(["test.opened"]);
 	});

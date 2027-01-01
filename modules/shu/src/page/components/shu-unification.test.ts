@@ -51,7 +51,7 @@ const UNIFICATION_STEP = {
 	stepName: "showUnification",
 	pattern: "show unification",
 	contract: { read: true as const },
-	readsRecordsAt: Access.public,
+	readsRecordsAt: Access.unrestricted,
 };
 
 /** The actuality from which a snapshot records its facts. */
@@ -245,7 +245,7 @@ describe("shu-unification", () => {
 		expect(!!emptyState || !!goalsList || !!waypointsList || refusalsIn(panel).length > 0).toBe(true);
 	});
 
-	it("reads the unification again as a record it states is written, so a page that isn't sent the end of a private step follows the public records the step writes", async () => {
+	it("reads the unification again as a record it states is written, so a page that isn't sent the end of a confidential step follows the unrestricted records the step writes", async () => {
 		let snapshotCalls = 0;
 		handle.answers((method) => {
 			if (method === RPC_METHOD.SHOW_UNIFICATION) snapshotCalls++;
@@ -255,7 +255,9 @@ describe("shu-unification", () => {
 		const stream = handle.eventStream;
 		const writeOf = (namedGraph: string) =>
 			stream.emit(
-				quadObservation(`unit-${namedGraph}`, 1, [{ subject: "r-1", predicate: "name", object: "x", namedGraph, timestamp: 1, accessLevel: Access.public }]) as unknown as TEvent,
+				quadObservation(`unit-${namedGraph}`, 1, [
+					{ subject: "r-1", predicate: "name", object: "x", namedGraph, timestamp: 1, accessLevel: Access.unrestricted },
+				]) as unknown as TEvent,
 			);
 		const panel = document.body.appendChild(new ShuUnification());
 		await vi.waitFor(() => expect(rowOf(panel, recordCriterionAddress(waypointTestCase("watched")))).toBeTruthy());

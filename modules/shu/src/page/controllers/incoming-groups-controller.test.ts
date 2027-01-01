@@ -22,7 +22,7 @@ it("reads each group at the page's access level, and again as a reader chooses a
 	const groups = new IncomingGroupsController(host);
 	host.connect();
 	await groups.follow({ label: "Task", id: "t1" });
-	selectAccessLevel(Access.public);
+	selectAccessLevel(Access.unrestricted);
 	await vi.waitFor(() => expect(queried).toHaveBeenCalledTimes(2));
-	expect(queried.mock.calls.map(([query]) => query)).toMatchObject([{ label: "Note", accessLevel: AccessQuery.all }, { accessLevel: Access.public }]);
+	expect(queried.mock.calls.map(([query]) => query)).toMatchObject([{ label: "Note", accessLevel: AccessQuery.all }, { accessLevel: Access.unrestricted }]);
 });

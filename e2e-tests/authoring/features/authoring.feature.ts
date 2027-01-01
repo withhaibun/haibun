@@ -38,13 +38,13 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A type declared through its form" }),
 		"The statement entered in the step input opens the form of `declare type … by …` with the type's name and its declaration in its inputs. Running the form declares the type, which the domains then hold.",
-		views.enterInStepInput('"declare type Colour by id, with name, stored at private"'),
+		views.enterInStepInput('"declare type Colour by id, with name, stored at confidential"'),
 		views.runLastStepForm(),
 		domains.hold('"colour"'),
 
 		scenario({ scenario: "A declaration that names a type that isn't declared is refused, with the field to correct" }),
 		"The refusal states its cause and its remedy, an edit of the declaration's field that names the undeclared type.",
-		views.enterInStepInput('"declare type Hue by id, with name, disjoint with Nonesuch, stored at private"'),
+		views.enterInStepInput('"declare type Hue by id, with name, disjoint with Nonesuch, stored at confidential"'),
 		views.lastStepFormRefuses(JSON.stringify(causeSaid(UNDECLARED_DISJOINT))),
 		holdsText(T["refusal-remedy"], "Correct @disjointWith", LAST_FORM),
 

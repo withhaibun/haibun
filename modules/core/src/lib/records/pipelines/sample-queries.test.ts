@@ -77,12 +77,12 @@ describe("queriedRecords", () => {
 		expect(refused.refused).toMatchObject({ cause: REFUSAL_CAUSE.invalid, field: `queries.${TASK}` });
 	});
 
-	it("reads at every level a public reader reaches, and the reader's ceiling keeps a private record out", async () => {
+	it("reads at every level an unrestricted reader reaches, and the reader's ceiling keeps a confidential record out", async () => {
 		const { world, store } = await held();
-		await store.merge({ ...taskNode("p", "open"), accessLevel: Access.private });
-		const read = await runInCall(readerAt(Access.public), () => queriedRecords(world, store, asked()));
+		await store.merge({ ...taskNode("p", "open"), accessLevel: Access.confidential });
+		const read = await runInCall(readerAt(Access.unrestricted), () => queriedRecords(world, store, asked()));
 		expect([...(read[TASK]?.ids ?? [])].sort()).toEqual(["a", "b"]);
 		const own = await queriedRecords(world, store, asked());
-		expect([...(own[TASK]?.ids ?? [])].sort(), "actuality's own read, which no ceiling bounds, holds the private record").toEqual(["a", "b", "p"]);
+		expect([...(own[TASK]?.ids ?? [])].sort(), "actuality's own read, which no ceiling bounds, holds the confidential record").toEqual(["a", "b", "p"]);
 	});
 });

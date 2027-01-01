@@ -18,7 +18,7 @@ const task = (id: string, namedGraph: string) =>
 		predicate,
 		object: `2026-12-0${1 + at}T00:00:00.000Z`,
 		timestamp: 0,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 	}));
 
 let mounted: TMountedPage;

@@ -413,7 +413,7 @@ class Proof {
 		let isOpen = false;
 		// A node reads its arguments and opens its context as the work of its own step, inside the contexts that enclose it, so the gate admits the step first, and a statement holds
 		// less than its caller, and never more. It reads the arguments in its author's scope, so `levels` are that scope's.
-		// Where a cycle runs the step again, a refused opening is tried again, and an opened one stays open.
+		// Where a cycle runs the step again, a refused opening is tried again, and a disclosed one stays open.
 		const dispatched = this.withinContexts(request.bindings, () =>
 			dispatchStep(this.ctx, step, async () => {
 				if (path.length === 0) this.lineWork = resumingCall();

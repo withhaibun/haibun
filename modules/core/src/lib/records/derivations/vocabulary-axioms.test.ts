@@ -22,7 +22,7 @@ const typeOf = (persistedAs: string, standard: { type: string } | { subClassOf: 
 		selectors: [persistedAs.toLowerCase()],
 		schema: z.object({ id: z.string() }),
 		description: persistedAs,
-		topology: { persistedAs, identity: MADE_HERE, ...standard, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs, identity: MADE_HERE, ...standard, id: "id", accessLevel: Access.confidential, properties: { id: LinkRelations.IDENTIFIER.rel } },
 	});
 const entry = vocabularyEntry("prov");
 /** An activity of ActivityStreams, which states `as:Activity` as its superclass and which a type names as its own class. */

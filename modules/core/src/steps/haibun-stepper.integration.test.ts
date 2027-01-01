@@ -52,11 +52,11 @@ describe("until", () => {
 });
 
 describe("on host", () => {
-	it("requires its own action, which a caller holding only a public read lacks", () => {
+	it("requires its own action, which a caller holding only an unrestricted read lacks", () => {
 		const { onHost } = new Haibun().steps;
 		const capability = requiredAction("Haibun", "onHost", onHost);
 		expect(capability).toBe("Haibun:onHost");
-		expect(lackedAction(readAction(Access.public), { capability })).toBe("Haibun:onHost");
+		expect(lackedAction(readAction(Access.unrestricted), { capability })).toBe("Haibun:onHost");
 		expect(lackedAction("Haibun:onHost", { capability })).toBeUndefined();
 	});
 
@@ -289,9 +289,9 @@ describe("show steps", () => {
 				},
 			});
 		}
-		const result = await passWithDefaults(`at access ${Access.opened}, write at the call's level\nwrite at the call's level`, [Haibun, WritesAtLevel, LogicStepper]);
+		const result = await passWithDefaults(`at access ${Access.disclosed}, write at the call's level\nwrite at the call's level`, [Haibun, WritesAtLevel, LogicStepper]);
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
-		expect(levels).toEqual([Access.opened, undefined]);
+		expect(levels).toEqual([Access.disclosed, undefined]);
 		const refused = await failWithDefaults("at access all, write at the call's level", [Haibun, WritesAtLevel, LogicStepper]);
 		expect(refused.ok).toBe(false);
 	});
@@ -307,14 +307,14 @@ describe("show steps", () => {
 		const kept = readStepSummaries(productsOfLine(result, "show steps")).steps.flatMap(({ method }) => (method.toLowerCase().includes("-pass") ? [method] : []));
 		expect(noted, "once for each step the list's combinator keeps").toEqual(kept);
 		expect(noted).toContain("TestSteps-passes");
-		const refused = await failWithDefaults(`counting holding only "Read:${Access.public}", show steps`, [Haibun, AuthorityStepper, TestSteps, LogicStepper]);
-		expect(refused.failure?.error.message).toContain(productsByReadingRefusal(`holding only "Read:${Access.public}", show steps`));
+		const refused = await failWithDefaults(`counting holding only "Read:${Access.unrestricted}", show steps`, [Haibun, AuthorityStepper, TestSteps, LogicStepper]);
+		expect(refused.failure?.error.message).toContain(productsByReadingRefusal(`holding only "Read:${Access.unrestricted}", show steps`));
 	});
 
 	it("states which steps a caller may call, as the principal it acts for holds them, and lists the steps it can't call with the action each requires", async () => {
 		const shown: TStepSummaries[] = [];
 		class ActsForAnother extends AStepper {
-			description = "Lists steps as a caller holding only a public read, alone and acting for one holding every action.";
+			description = "Lists steps as a caller holding only an unrestricted read, alone and acting for one holding every action.";
 			steps = declareSteps({
 				actsForAnother: {
 					description: TEST_STEP,
@@ -323,8 +323,8 @@ describe("show steps", () => {
 						const haibun = this.getWorld().runtime.steppers?.find((stepper) => stepper instanceof Haibun) as Haibun;
 						const list = async () => readStepSummaries((await haibun.steps.showSteps.action()).products);
 						shown.push(
-							await runAuthorizedWith([`Read:${Access.public}`], list),
-							await runInCall({ ...callOfTest(), shown: RUN_AUTHORITY }, () => runAuthorizedWith([`Read:${Access.public}`], list)),
+							await runAuthorizedWith([`Read:${Access.unrestricted}`], list),
+							await runInCall({ ...callOfTest(), shown: RUN_AUTHORITY }, () => runAuthorizedWith([`Read:${Access.unrestricted}`], list)),
 						);
 						return actionOK();
 					},
@@ -369,8 +369,8 @@ describe("show steps", () => {
 	it("treats a line naming a step its unproven caller doesn't hold as one that doesn't name a step, so validating doesn't map a step it may not call", () => {
 		const steppers = [new TestSteps()];
 		expect(validateStep("passes", steppers, RUN_AUTHORITY, true)).toMatchObject({ valid: true });
-		expect(validateStep("passes", steppers, [`Read:${Access.public}`], false), "a step it doesn't hold").toEqual({ valid: false, error: lineMatchesNoStepRefusal("passes") });
-		expect(validateStep("no step reads this", steppers, [`Read:${Access.public}`], false), "treated as a line that doesn't name a step").toEqual({
+		expect(validateStep("passes", steppers, [`Read:${Access.unrestricted}`], false), "a step it doesn't hold").toEqual({ valid: false, error: lineMatchesNoStepRefusal("passes") });
+		expect(validateStep("no step reads this", steppers, [`Read:${Access.unrestricted}`], false), "treated as a line that doesn't name a step").toEqual({
 			valid: false,
 			error: lineMatchesNoStepRefusal("no step reads this"),
 		});
@@ -379,14 +379,16 @@ describe("show steps", () => {
 	it("names the action a proven caller lacks for the one step a line states, and states a line that doesn't name a step alike for a proven and an unproven caller", () => {
 		const steppers = [new TestSteps()];
 		const action = requiredAction("TestSteps", "passes", new TestSteps().steps.passes);
-		expect(validateStep("passes", steppers, [`Read:${Access.public}`], true)).toEqual({ valid: false, error: unheldStepSaid("passes", action), lacks: action });
-		expect(validateStep("no step reads this", steppers, [`Read:${Access.public}`], true)).toEqual(validateStep("no step reads this", steppers, [`Read:${Access.public}`], false));
+		expect(validateStep("passes", steppers, [`Read:${Access.unrestricted}`], true)).toEqual({ valid: false, error: unheldStepSaid("passes", action), lacks: action });
+		expect(validateStep("no step reads this", steppers, [`Read:${Access.unrestricted}`], true)).toEqual(
+			validateStep("no step reads this", steppers, [`Read:${Access.unrestricted}`], false),
+		);
 	});
 
 	it("reads a proven caller's line as a feature reads it, and not as another step the caller may call", () => {
 		const { given, givenProducts } = new VariablesSteppers().steps;
 		const line = "given probe as variable unset probe exists";
-		const held = [`Read:${Access.private}`, requiredAction("VariablesStepper", "given", given)];
+		const held = [`Read:${Access.confidential}`, requiredAction("VariablesStepper", "given", given)];
 		const lacks = requiredAction("VariablesStepper", "givenProducts", givenProducts);
 		expect(validateStep(line, [new VariablesSteppers()], held, true)).toEqual({ valid: false, error: unheldStepSaid(line, lacks), lacks });
 		expect(validateStep(line, [new VariablesSteppers()], [...held, lacks], true)).toMatchObject({ valid: true, action: { actionName: "givenProducts" } });
@@ -545,10 +547,14 @@ describe("assuming", () => {
 				contract: { changes: [UNITS_GIVEN], products: DOMAIN_INDIVIDUAL_ADDRESS },
 				action: async ({ maker, mode }) => {
 					const store = this.getWorld().shared.getStore();
-					const results = [{ test: { id: CRITERION, name: CRITERION, kind: TEST_CASE_KIND.check, accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed } }];
-					await writeEarlAssertions(store, { accessLevel: Access.public, assertor: ASSERTOR, subject: { id: PAGE, accessLevel: Access.public }, step: "0.1", results }, AT);
+					const results = [{ test: { id: CRITERION, name: CRITERION, kind: TEST_CASE_KIND.check, accessLevel: Access.unrestricted }, result: { outcome: EARL_OUTCOME.passed } }];
+					await writeEarlAssertions(
+						store,
+						{ accessLevel: Access.unrestricted, assertor: ASSERTOR, subject: { id: PAGE, accessLevel: Access.unrestricted }, step: "0.1", results },
+						AT,
+					);
 					const members = [{ subject: PAGE, test: CRITERION, outcome: EARL_OUTCOME.failed, info: "assumed" }];
-					const set = { "@type": EARL_LABEL.assertionSet, name: "fails", mode, members, generatedAtTime: AT, accessLevel: Access.public };
+					const set = { "@type": EARL_LABEL.assertionSet, name: "fails", mode, members, generatedAtTime: AT, accessLevel: Access.unrestricted };
 					const id =
 						maker === MAKER.person
 							? await inTestCallOf(personCall(PERSON, [EVERY_ACTION]), () => store.create(set))

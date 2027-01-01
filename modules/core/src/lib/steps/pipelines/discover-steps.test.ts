@@ -31,7 +31,7 @@ describe("the concern catalog discovery reads", () => {
 						persistedAs: "Gadget",
 						identity: MADE_HERE,
 						id: "id",
-						accessLevel: Access.private,
+						accessLevel: Access.confidential,
 						properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 					},
 				}),

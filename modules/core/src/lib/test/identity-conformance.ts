@@ -183,7 +183,7 @@ export function describeIdentities(
 					const said = await moved.then(String, errorDetail);
 					const identity = identitySaid(topology.identity);
 					const derived = identifiedBy(label, topology.identity, { accessLevel });
-					// A record that wasn't private isn't written at opened, whatever its id states.
+					// A record that wasn't confidential isn't written at disclosed, whatever its id states.
 					const refusals = [
 						errorDetail(levelMovedRefusal(label, id, accessLevel)),
 						identityMissingWriteRefusal(label, identity, WRITE_VERB.merge),

@@ -84,9 +84,9 @@ describe("a secret variable's value", () => {
 		);
 		expect.soft(holdsSecret(variables), "the variables graph holds the obscured value").toBe(false);
 
-		const sample = await store.getClusteredQuads({ perTypeLimit: PER_TYPE_LIMIT, accessLevel: Access.private, records: "whole" });
+		const sample = await store.getClusteredQuads({ perTypeLimit: PER_TYPE_LIMIT, accessLevel: Access.confidential, records: "whole" });
 		expect(new Set(sample.quads.filter((q) => q.namedGraph === SHARED_GRAPH).map((q) => q.subject))).toEqual(new Set(SECRET_VARIABLES));
-		expect.soft(holdsSecret(sample), "the clustered sample at the private level holds the obscured value").toBe(false);
+		expect.soft(holdsSecret(sample), "the clustered sample at the confidential level holds the obscured value").toBe(false);
 
 		expect(events.length).toBeGreaterThan(0);
 		expect.soft(holdsSecret(events), "the emitted observations and lifecycle events hold the obscured value").toBe(false);
@@ -299,7 +299,7 @@ describe("a secret a line states literally", () => {
 
 	describe("in a caller's own call", () => {
 		const SET: [string, Record<string, string>] = [`${VariablesStepper.name}-given`, { what: NAMED, value: LITERAL }];
-		const PROVES: [string, Record<string, string>] = [`${Haibun.name}-atAccess`, { accessLevel: Access.private, statement: `given ${NAMED} as "${LITERAL}"` }];
+		const PROVES: [string, Record<string, string>] = [`${Haibun.name}-atAccess`, { accessLevel: Access.confidential, statement: `given ${NAMED} as "${LITERAL}"` }];
 		/** Calls `method` as a caller that holds `held`, after a run that doesn't state the secret, and returns how the call ended. */
 		const callOf = async (held: string[], [method, input]: [string, Record<string, unknown>]) => {
 			const { ran, places } = await statedBy([`given ${TAKEN} as "other"`], LITERAL);
@@ -321,7 +321,7 @@ describe("a secret a line states literally", () => {
 
 		it.each([
 			["is refused", [], SET],
-			["states a line that is refused", [readAction(Access.private)], PROVES],
+			["states a line that is refused", [readAction(Access.confidential)], PROVES],
 		])("isn't stated by the events or the records of a call that %s, whose text stays readable in the events of others", async (_does, held, call) => {
 			const { ran, places, ended } = await callOf(held, call);
 			expect(ended.ok).toBe(false);
@@ -338,7 +338,7 @@ describe("a secret a caller names", () => {
 	const HOLDS_ALL = { held: [EVERY_ACTION], principal: "did:key:zCaller" };
 	const CALLERS = { "an agent that holds every action": callerAt(HOLDS_ALL), "a model's turn in the instance's own feature": attributedCall(OWN, "urn:agent:model") };
 	/** A call that states the line `statement`, whose terms are read as a feature's line reads them. */
-	const stating = (statement: string): [string, Record<string, string>] => [`${Haibun.name}-atAccess`, { accessLevel: Access.private, statement }];
+	const stating = (statement: string): [string, Record<string, string>] => [`${Haibun.name}-atAccess`, { accessLevel: Access.confidential, statement }];
 	const calling = (step: string, input: Record<string, string>): [string, Record<string, string>] => [`${VariablesStepper.name}-${step}`, input];
 	/** Each way a call names a secret: what it does, the call, and the parameter that names the secret. */
 	const NAMINGS: [string, [string, Record<string, string>], string][] = [

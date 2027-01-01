@@ -82,12 +82,12 @@ describe("a page that carries a record of actuality doesn't have a site behind i
 const HYDRATION_BOUND = { served: { bytes: 320, repeats: 0 }, carried: { bytes: 1_200, repeats: 0 } };
 /** The quads of the record of actuality a page carries in this file's bound: two records, each with its fields. */
 const CARRIED_QUADS: TQuad[] = [
-	{ accessLevel: Access.private, subject: "c-1", predicate: "id", object: "c-1", namedGraph: "Note", timestamp: 1 },
-	{ accessLevel: Access.private, subject: "c-1", predicate: "content", object: "a note the page holds", namedGraph: "Note", timestamp: 1 },
-	{ accessLevel: Access.private, subject: "c-1", predicate: "generatedAtTime", object: "2026-01-01T00:00:00.000Z", namedGraph: "Note", timestamp: 1 },
-	{ accessLevel: Access.private, subject: "m-1", predicate: "id", object: "m-1@example.com", namedGraph: "Email", timestamp: 1 },
-	{ accessLevel: Access.private, subject: "m-1", predicate: "subject", object: "the message the page holds", namedGraph: "Email", timestamp: 1 },
-	{ accessLevel: Access.private, subject: "m-1", predicate: "generatedAtTime", object: "2026-01-01T00:00:00.000Z", namedGraph: "Email", timestamp: 1 },
+	{ accessLevel: Access.confidential, subject: "c-1", predicate: "id", object: "c-1", namedGraph: "Note", timestamp: 1 },
+	{ accessLevel: Access.confidential, subject: "c-1", predicate: "content", object: "a note the page holds", namedGraph: "Note", timestamp: 1 },
+	{ accessLevel: Access.confidential, subject: "c-1", predicate: "generatedAtTime", object: "2026-01-01T00:00:00.000Z", namedGraph: "Note", timestamp: 1 },
+	{ accessLevel: Access.confidential, subject: "m-1", predicate: "id", object: "m-1@example.com", namedGraph: "Email", timestamp: 1 },
+	{ accessLevel: Access.confidential, subject: "m-1", predicate: "subject", object: "the message the page holds", namedGraph: "Email", timestamp: 1 },
+	{ accessLevel: Access.confidential, subject: "m-1", predicate: "generatedAtTime", object: "2026-01-01T00:00:00.000Z", namedGraph: "Email", timestamp: 1 },
 ];
 
 describe("what the page's hydration element sends", () => {

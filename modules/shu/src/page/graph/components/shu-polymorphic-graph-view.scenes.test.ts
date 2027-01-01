@@ -72,7 +72,7 @@ const stepOf = (stepName: string) => ({
 	stepName,
 	pattern: stepName,
 	contract: { read: true as const },
-	readsRecordsAt: Access.public,
+	readsRecordsAt: Access.unrestricted,
 });
 const QUERY = stepOf("graphQuery").method;
 const SAVE = stepOf(CREATES_A_RECORD).method;
@@ -188,7 +188,7 @@ describe("the graph view's saved scenes", () => {
 	});
 
 	it("counts the store's places by cell while it shows the globe alone, and draws the refusal of a count, with the areas of the loaded records", async () => {
-		quads = [{ subject: "toronto", predicate: "name", object: "Toronto", namedGraph: PLACE, timestamp: 1, accessLevel: Access.public }];
+		quads = [{ subject: "toronto", predicate: "name", object: "Toronto", namedGraph: PLACE, timestamp: 1, accessLevel: Access.unrestricted }];
 		await mounted(view);
 		await vi.waitFor(() => expect(asked).toContain(stepOf(CLUSTERED_READ).method));
 		const handed = vi.fn();
@@ -208,7 +208,7 @@ describe("the graph view's saved scenes", () => {
 	});
 
 	it("counts the places that the graph's own read selects: those of the reader's query of the type, and of the moment shown", async () => {
-		quads = [{ subject: "toronto", predicate: "name", object: "Toronto", namedGraph: PLACE, timestamp: 1, accessLevel: Access.public }];
+		quads = [{ subject: "toronto", predicate: "name", object: "Toronto", namedGraph: PLACE, timestamp: 1, accessLevel: Access.unrestricted }];
 		const moment = Date.parse("2025-06-18T10:00:00.000Z");
 		const named = 'Place and name value "Toronto"';
 		await mounted(view);
@@ -313,7 +313,7 @@ describe("the graph view's saved scenes", () => {
 		const DELEGATION = { label: CAPABILITY_LABEL, id: "d1" };
 		const about = (stated: Partial<TGraphShown> = {}) => navigate(graphRoute({ scene: BUILT_IN_SCENE.authority, focus: DELEGATION, ...stated }), { history: HISTORY.push });
 		const goOnTo = (id: string) =>
-			dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([{ kind: DENOTES.individual, persistedAs: CAPABILITY_LABEL, id }], AccessQuery.private) });
+			dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([{ kind: DENOTES.individual, persistedAs: CAPABILITY_LABEL, id }], AccessQuery.confidential) });
 		let model: MockInstance<ShuGraphScene["setModel"]>;
 		let marks: MockInstance<ShuGraphScene["setSelectedSubject"]>;
 
@@ -457,7 +457,7 @@ describe("the graph view's saved scenes", () => {
 			navigate(graphRoute({ focus: { label: SCENED, id: "m1" } }), { history: HISTORY.push });
 			await vi.waitFor(() => expect(marks).toHaveBeenLastCalledWith("m1"));
 			expect(shows().overrides).toEqual({ [SCENED]: true });
-			dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([{ kind: DENOTES.individual, persistedAs: SCENED, id: "m2" }], AccessQuery.private) });
+			dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([{ kind: DENOTES.individual, persistedAs: SCENED, id: "m2" }], AccessQuery.confidential) });
 			expect([graphShownBy(route()), marks.mock.lastCall]).toEqual([{}, ["m2"]]);
 			expect(shows().overrides, "and stays as it is otherwise").toEqual({ [SCENED]: true });
 		});

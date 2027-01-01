@@ -1,7 +1,7 @@
 /**
  * What a document of an instance reaches: its own origin, the origins the deployment states, and no other. The web server states it for each
  * response it sends (`adapters/server-hono.ts` of the web server), whatever its route states beside it, and a report opened from a file states it
- * in its own markup. An instance's pages draw private records, and a request to another host states that a person reads one.
+ * in its own markup. An instance's pages draw confidential records, and a request to another host states that a person reads one.
  */
 
 import { MODULE_OPTION_PREFIX } from "./protocol.js";

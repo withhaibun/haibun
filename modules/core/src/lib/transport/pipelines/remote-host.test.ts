@@ -32,7 +32,7 @@ describe("a step's result from another host", () => {
 	});
 
 	it("is unknown where the host refused the call, which it doesn't judge", () => {
-		const refusal = lacksActionCallRefused("Haibun-statesOutcome", `Read:${Access.private}`);
+		const refusal = lacksActionCallRefused("Haibun-statesOutcome", `Read:${Access.confidential}`);
 		expect(verdictOf(unserved({ reason: refusal.error, refusal }))).toBe(VERDICT.unknown);
 		const lapsed = authorityRefusal("the delegation lapsed");
 		expect(verdictOf(unserved({ reason: lapsed.error, refusal: lapsed }))).toBe(VERDICT.unknown);

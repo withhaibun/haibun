@@ -108,7 +108,7 @@ export const TurnEnvelopeSchema = z
 		readingAt: VisibilitySchema.optional(),
 		session: z.string().min(1).optional().describe("Session"),
 		inReplyTo: z.string().optional(),
-		/** The delegations the asker signed to the turn's key, which an ask from a key carries: what the turn may do, and the conversation whose private records it reads. */
+		/** The delegations the asker signed to the turn's key, which an ask from a key carries: what the turn may do, and the conversation whose confidential records it reads. */
 		delegations: z.array(z.record(z.string(), z.unknown())).min(1).optional(),
 	})
 	.strict()

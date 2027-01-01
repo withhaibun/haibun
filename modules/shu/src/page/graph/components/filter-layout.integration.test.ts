@@ -42,9 +42,9 @@ type TFed = TQuadFed & { objectType?: string };
  *  where their clumps were, which a layout of them alone packs into a fraction of that space. */
 const ALL: TFed[] = RECORDS.flatMap(({ at, type, id, hub }) => {
 	const quads: TFed[] = [
-		{ accessLevel: Access.private, subject: id, namedGraph: type, predicate: "name", object: id, timestamp: 0 },
+		{ accessLevel: Access.confidential, subject: id, namedGraph: type, predicate: "name", object: id, timestamp: 0 },
 		{
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			subject: id,
 			namedGraph: type,
 			predicate: GENERATED_AT_TIME,
@@ -53,7 +53,7 @@ const ALL: TFed[] = RECORDS.flatMap(({ at, type, id, hub }) => {
 		},
 	];
 	if (hub !== undefined)
-		quads.push({ accessLevel: Access.private, subject: hub, namedGraph: HUB_TYPE[type] ?? type, predicate: "relatesTo", object: id, objectType: type, timestamp: 0 });
+		quads.push({ accessLevel: Access.confidential, subject: hub, namedGraph: HUB_TYPE[type] ?? type, predicate: "relatesTo", object: id, objectType: type, timestamp: 0 });
 	return quads;
 });
 const SURVIVORS = KEPT.flatMap(idsOf);

@@ -100,7 +100,7 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 		this.autoListen(document, "keydown", this.onKeydown as EventListener);
 		this.autoListen(window, "resize", this.onReposition);
 		this.autoTeardown(() => this.columnResize?.disconnect());
-		// Actuality serves an artifact only to a reader holding a private read, so what the frame holds shows what the page read.
+		// Actuality serves an artifact only to a reader holding a confidential read, so what the frame holds shows what the page read.
 		for (const media of this.querySelectorAll(`[${SHU_ATTR.DATA_ARTIFACT}]`)) {
 			const path = media.getAttribute(SHU_ATTR.DATA_ARTIFACT);
 			if (path === null) throw new Error(`an element inside <shu-artifact-frame> has no ${SHU_ATTR.DATA_ARTIFACT} path to load its artifact from`);

@@ -216,7 +216,7 @@ describe("annotations presented with the record", () => {
 	});
 	it("shows the access a refused Get annotations requires, with a request for it as its remedy, and keeps the notes it shows", async () => {
 		const method = stepMethodName("AnnotationStepper", "getAnnotations");
-		const action = `Read:${Access.private}`;
+		const action = `Read:${Access.confidential}`;
 		const listed = stepsShown([
 			{
 				method,
@@ -225,7 +225,7 @@ describe("annotations presented with the record", () => {
 				pattern: "get annotations of {label} {id}",
 				paramDomains: { label: "persisted-type", id: "record-id" },
 				contract: { read: true },
-				readsRecordsAt: Access.private,
+				readsRecordsAt: Access.confidential,
 			},
 		]);
 		declareRegistry({ steps: listed.steps, domains: listed.domains, concerns: catalogOf({ types: ["File"] }), predicates: [] });

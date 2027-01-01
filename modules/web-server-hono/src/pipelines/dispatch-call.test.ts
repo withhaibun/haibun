@@ -66,34 +66,34 @@ class RelayStepper extends AStepper {
 	});
 }
 
-/** What a step that acts returns without a stated level, so its value is one at private. */
+/** What a step that acts returns without a stated level, so its value is one at confidential. */
 const UNSTATED = { said: "a value nobody stated a level for" };
 
-/** A type whose records are public, and the record of it that a step which acts returns. */
+/** A type whose records are unrestricted, and the record of it that a step which acts returns. */
 const LEAFLET = "leaflet";
-const LEAFLET_READ = { id: "a", accessLevel: Access.public };
+const LEAFLET_READ = { id: "a", accessLevel: Access.unrestricted };
 const leaflet = declareDomain({
 	selectors: [LEAFLET],
-	schema: z.object({ id: z.string(), accessLevel: z.literal(Access.public) }),
+	schema: z.object({ id: z.string(), accessLevel: z.literal(Access.unrestricted) }),
 	description: "A leaflet",
 	topology: {
 		persistedAs: LEAFLET,
 		identity: MADE_HERE,
 		id: "id",
 		noun: { one: "leaflet", many: "leaflets" },
-		accessLevel: Access.public,
+		accessLevel: Access.unrestricted,
 		properties: { id: LinkRelations.IDENTIFIER.rel, accessLevel: LinkRelations.ACCESS_LEVEL.rel },
 	},
 });
 
-/** A step that acts and returns a public record. */
+/** A step that acts and returns an unrestricted record. */
 class LeafletStepper extends AStepper {
 	description = "A step whose value states its own level.";
 	cycles = { getConcerns: () => ({ domains: [leaflet] }) };
 	steps = declareSteps({
 		returnsLeaflet: {
 			description: TEST_STEP,
-			gwta: "return a public record",
+			gwta: "return an unrestricted record",
 			capability: RELAY,
 			contract: { products: LEAFLET, actionType: OUTSIDE_ACTION.control },
 			action: () => actionOKWithProducts(LEAFLET_READ),
@@ -102,7 +102,7 @@ class LeafletStepper extends AStepper {
 }
 
 /** The levels of a type that declares more than one. */
-const PUBLISHED = { type: "Published", levels: [Access.opened, Access.public] };
+const PUBLISHED = { type: "Published", levels: [Access.disclosed, Access.unrestricted] };
 /** The level each call of a noting step read. */
 const WRITTEN_AT: Array<string | undefined> = [];
 
@@ -179,8 +179,8 @@ describe("a call's nested steps", () => {
 	it("are held to the actions that a person confirms where the turn of the page that sends the request states them", async () => {
 		const confirming = [NamedActionSchema.parse(GUARDED)];
 		const paged = (turn: TTurn) => runInCall(requestCallIn(turn), () => relayed([RELAY], ["*"]));
-		expect((await paged({ ...aTurn(Access.public), confirming })).result).toHaveProperty("refused");
-		expect((await paged(aTurn(Access.public))).result).not.toHaveProperty("refused");
+		expect((await paged({ ...aTurn(Access.unrestricted), confirming })).result).toHaveProperty("refused");
+		expect((await paged(aTurn(Access.unrestricted))).result).not.toHaveProperty("refused");
 	});
 
 	it("are refused once the chain the call rests on was revoked, as its revocation records state at the nested step", async () => {
@@ -241,14 +241,14 @@ describe("what a call is returned as it leaves dispatch", () => {
 		const record = "refused" in returned ? returned.refused.step : formatRecordName({ actuality: actualityFeatureOf(world.tag), path: returned.featureStep.seqPath });
 		return { returned, recordedAt: await world.shared.getStore().get(String(record), LinkRelations.ACCESS_LEVEL.rel, SEQ_PATH_LABEL) };
 	};
-	/** The reads of a caller that isn't returned a private value beside its action: public records, or none. */
-	const NARROWER = [[readAction(Access.public)], []];
+	/** The reads of a caller that isn't returned a confidential value beside its action: unrestricted records, or none. */
+	const NARROWER = [[readAction(Access.unrestricted)], []];
 
 	it.each([false, true])(
 		"is the step's products for a caller that reads their level, and the refusal of the read it lacks for one that reads less or holds no read, where it reads what the step changed: %s",
 		async (answered) => {
-			expect((await returnedTo([RELAY, readAction(Access.private)], UNSTATED_STEP, answered)).returned).toMatchObject({ products: UNSTATED });
-			const { refused, remedy } = withheldAt(Access.private);
+			expect((await returnedTo([RELAY, readAction(Access.confidential)], UNSTATED_STEP, answered)).returned).toMatchObject({ products: UNSTATED });
+			const { refused, remedy } = withheldAt(Access.confidential);
 			for (const reads of NARROWER) {
 				const { returned } = await returnedTo([RELAY, ...reads], UNSTATED_STEP, answered);
 				expect(returned, reads.join()).toMatchObject({ refused: { refused, remedy, verdict: VERDICT.proved } });
@@ -257,12 +257,12 @@ describe("what a call is returned as it leaves dispatch", () => {
 		},
 	);
 
-	it("is a public value for each caller, whichever read it holds", async () => {
+	it("is an unrestricted value for each caller, whichever read it holds", async () => {
 		for (const reads of NARROWER) expect((await returnedTo([RELAY, ...reads], LEAFLET_STEP)).returned, reads.join()).toMatchObject({ products: LEAFLET_READ });
 	});
 
-	it("leaves the step of a caller without a read recorded at private", async () => {
-		for (const method of [UNSTATED_STEP, LEAFLET_STEP] as const) expect((await returnedTo([RELAY], method)).recordedAt, method).toBe(Access.private);
+	it("leaves the step of a caller without a read recorded at confidential", async () => {
+		for (const method of [UNSTATED_STEP, LEAFLET_STEP] as const) expect((await returnedTo([RELAY], method)).recordedAt, method).toBe(Access.confidential);
 	});
 });
 
@@ -300,24 +300,27 @@ describe("a call's write level", () => {
 	};
 
 	it("is the level its envelope states to write at, and not the level its arguments were read at, which limits what the call derives", async () => {
-		const noted = await notedBy("notesItsWriteLevel", callerOf([RELAY], ["*"]), [{ writingAt: Access.opened }, { argumentsAt: Access.opened }, {}]);
-		expect(noted).toEqual([Access.opened, undefined, undefined]);
+		const noted = await notedBy("notesItsWriteLevel", callerOf([RELAY], ["*"]), [{ writingAt: Access.disclosed }, { argumentsAt: Access.disclosed }, {}]);
+		expect(noted).toEqual([Access.disclosed, undefined, undefined]);
 	});
 
-	it("is refused where a caller without a read derives a record from arguments more private than its type, with a reason that states the arguments' level alone, unless its envelope states a level", async () => {
+	it("is refused where a caller without a read derives a record from arguments more confidential than its type, with a reason that states the arguments' level alone, unless its envelope states a level", async () => {
 		const writesOnly = callerOf([RELAY], [RELAY]);
-		await expect(notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.private }])).rejects.toThrow(quotedReason(Access.private));
-		expect(await notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.private, writingAt: Access.public }, {}])).toEqual([Access.public, Access.public]);
+		await expect(notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.confidential }])).rejects.toThrow(quotedReason(Access.confidential));
+		expect(await notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.confidential, writingAt: Access.unrestricted }, {}])).toEqual([
+			Access.unrestricted,
+			Access.unrestricted,
+		]);
 	});
 
 	it("is no wider than its arguments where a turn that reads less makes the call, unless its envelope states a level", async () => {
-		const inPublicTurn = callerOf([RELAY], ["*"], undefined, aTurn(Access.public));
-		const readingAt = Access.public;
-		const envelopes = [{ readingAt }, { readingAt, argumentsAt: Access.opened }, { readingAt, argumentsAt: Access.private, writingAt: Access.public }];
-		expect(await notedBy("notesItsDerivedLevel", inPublicTurn, envelopes), "arguments read at opened are read by every reader").toEqual([
-			Access.public,
-			Access.public,
-			Access.public,
+		const inPublicTurn = callerOf([RELAY], ["*"], undefined, aTurn(Access.unrestricted));
+		const readingAt = Access.unrestricted;
+		const envelopes = [{ readingAt }, { readingAt, argumentsAt: Access.disclosed }, { readingAt, argumentsAt: Access.confidential, writingAt: Access.unrestricted }];
+		expect(await notedBy("notesItsDerivedLevel", inPublicTurn, envelopes), "arguments read at disclosed are read by every reader").toEqual([
+			Access.unrestricted,
+			Access.unrestricted,
+			Access.unrestricted,
 		]);
 	});
 });

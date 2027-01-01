@@ -18,9 +18,9 @@ export function domainRecords(domains: Record<string, TRegisteredDomain>): THeld
 			...(typeof ui?.component === "string" ? { [DOMAIN_FIELD.component]: ui.component } : {}),
 			...(isPersisted(topology) ? { [DOMAIN_FIELD.persisted]: topology.persistedAs } : {}),
 			...(topology === undefined ? {} : { [DOMAIN_FIELD.topology]: topology }),
-			[DOMAIN_FIELD.accessLevel]: Access.public,
+			[DOMAIN_FIELD.accessLevel]: Access.unrestricted,
 		},
 		edges: isPersisted(topology) ? [{ rel: DOMAIN_FIELD.persisted, label: CLASS_LABEL, id: topology.persistedAs }] : [],
-		level: Access.public,
+		level: Access.unrestricted,
 	}));
 }

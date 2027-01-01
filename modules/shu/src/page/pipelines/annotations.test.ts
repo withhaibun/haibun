@@ -19,7 +19,7 @@ import {
 import { annotationsHeld, annotationsOnSite, pastPageLimitRefusal, type TAnnotationScope } from "./annotations.js";
 
 const quad = (namedGraph: string, subject: string, predicate: string, object: unknown, objectType?: string): TQuad => ({
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	namedGraph,
 	subject,
 	predicate,

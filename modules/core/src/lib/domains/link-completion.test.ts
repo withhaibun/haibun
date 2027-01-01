@@ -29,7 +29,7 @@ const vocab: TLinkVocabulary = {
 };
 
 /** The level the surface of these searches reads records at. */
-const LEVEL = Access.opened;
+const LEVEL = Access.disclosed;
 
 const draft = (words: string) => ({ from: 0, words, rel: LinkRelations.MENTIONS.rel });
 

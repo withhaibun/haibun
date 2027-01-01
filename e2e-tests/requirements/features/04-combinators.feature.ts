@@ -72,9 +72,9 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A statement writes its records at the access level a combinator states" }),
 		"Each record the statement writes that doesn't state its level, and that the store doesn't hold, is written at the level stated, within what its type declares and its caller may write, so the combinator doesn't widen a caller's authority.",
-		`at access ${Access.public}, given shared as "1"`,
+		`at access ${Access.unrestricted}, given shared as "1"`,
 		'variable shared is "1"',
-		`at access ${Access.private}, given kept as "1"`,
+		`at access ${Access.confidential}, given kept as "1"`,
 		'variable kept is "1"',
 	],
 };

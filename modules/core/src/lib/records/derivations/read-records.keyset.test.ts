@@ -15,14 +15,14 @@ const ITEM_DOMAIN = declareDomain({
 	selectors: ["item"],
 	schema: ItemSchema,
 	description: "An item a test reads in pages.",
-	topology: { persistedAs: ITEM, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel } },
+	topology: { persistedAs: ITEM, identity: MADE_HERE, id: "id", accessLevel: Access.confidential, properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel } },
 });
 /** Ids whose punctuation orders them apart from their letters. */
 const IDS = ["p/f1#follows/1", "p/f10#follows/1", "p/f2#follows/1", "p/f1/x", "p/f1-y", "p.f1"];
 
 async function storeOfItems() {
 	const store = storeOfDomains([ITEM_DOMAIN]);
-	for (const id of IDS) await store.merge({ [NODE_KEY.type]: ITEM, id, name: id, accessLevel: Access.private });
+	for (const id of IDS) await store.merge({ [NODE_KEY.type]: ITEM, id, name: id, accessLevel: Access.confidential });
 	return store;
 }
 

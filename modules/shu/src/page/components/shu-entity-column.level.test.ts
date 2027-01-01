@@ -15,7 +15,7 @@ import { GRAPH_ABOUT } from "../domains/route.js";
 import { READ_EARLIER } from "./load-renders.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 
-const PRIVATE_WORDS = "a private title";
+const PRIVATE_WORDS = "a confidential title";
 const REFUSED = "the record isn't held at this level";
 
 describe("shu-entity-column at the page's access level", () => {
@@ -29,7 +29,7 @@ describe("shu-entity-column at the page's access level", () => {
 		const dispatch = makeEntityDispatch({
 			entity: () => {
 				readAt.push(reading);
-				if (reading === Access.public) throw new Error(REFUSED);
+				if (reading === Access.unrestricted) throw new Error(REFUSED);
 				return {
 					vertex: { "@id": "t1", title: PRIVATE_WORDS, note: "x" },
 					edges: [],
@@ -58,9 +58,9 @@ describe("shu-entity-column at the page's access level", () => {
 		const el = await mounted(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		expect(readAt).toEqual([AccessQuery.all]);
-		selectAccessLevel(Access.public);
+		selectAccessLevel(Access.unrestricted);
 		await vi.waitFor(() => expect(refusals(el)).toEqual([expect.stringContaining(REFUSED)]));
-		expect(readAt).toEqual([AccessQuery.all, Access.public]);
+		expect(readAt).toEqual([AccessQuery.all, Access.unrestricted]);
 		expect(text(el)).toContain(READ_EARLIER);
 		expect(title(el), "the record an earlier read returned").toContain(PRIVATE_WORDS);
 		selectAccessLevel(AccessQuery.all);
@@ -69,7 +69,7 @@ describe("shu-entity-column at the page's access level", () => {
 	});
 
 	it("reads a record that was refused at one level again where a reader chooses another", async () => {
-		selectAccessLevel(Access.public);
+		selectAccessLevel(Access.unrestricted);
 		const el = await mounted(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		await el.updateComplete;
@@ -81,7 +81,7 @@ describe("shu-entity-column at the page's access level", () => {
 	});
 
 	it("shows the products a step returned in place of a refusal of the record it opened before, whichever level a reader chooses then", async () => {
-		selectAccessLevel(Access.public);
+		selectAccessLevel(Access.unrestricted);
 		const el = await mounted(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		el.openProducts({ title: "what a step returned", note: "y" });
@@ -97,7 +97,7 @@ describe("shu-entity-column at the page's access level", () => {
 	it("links its header to who may read the record, at the level the record states", async () => {
 		handle.teardown();
 		const record = {
-			vertex: { "@type": PRINCIPAL_LABEL, id: "t1", title: PRIVATE_WORDS, accessLevel: Access.private },
+			vertex: { "@type": PRINCIPAL_LABEL, id: "t1", title: PRIVATE_WORDS, accessLevel: Access.confidential },
 			edges: [],
 			incomingCount: { total: 0, saturated: false },
 			stale: { invalidation: null },

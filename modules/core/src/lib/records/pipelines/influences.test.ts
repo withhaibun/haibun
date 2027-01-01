@@ -19,7 +19,7 @@ const store: TRecordReader = {
 const named = (id: string): TRecordName => ({ label: NOTE_LABEL, id });
 
 describe("a record whose influence, or which itself, the store doesn't hold", () => {
-	it("is one that it isn't known whether a model took part in, and counts as one that a turn that reads above public wrote", async () => {
+	it("is one that it isn't known whether a model took part in, and counts as one that a turn that reads above unrestricted wrote", async () => {
 		const influences = new Influences(store);
 		for (const id of ["n-1", "n-unheld"]) {
 			expect(await influences.of([named(id)]), id).toEqual([{ verdict: VERDICT.unknown, unread: DERIVATION_UNREAD.unreadable }]);

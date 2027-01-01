@@ -16,7 +16,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Show steps lists only what the caller may call" }),
 		'serve mcp tools at "/mcp"',
 		'webserver is listening for "surfaces"',
-		`accept authority from "ranger" for "TestServer:protected,Read:${Access.public}"`,
+		`accept authority from "ranger" for "TestServer:protected,Read:${Access.unrestricted}"`,
 		`at least 1, whose "method" is "TestServer-protectedRpcPing", matching "TestServer-protected", mcp steps shown by "${MCP}" to "ranger"`,
 		`mcp call "TestServer-protectedRpcPing" to "${MCP}" signed by "ranger" for "TestServer:protected"`,
 
@@ -48,7 +48,7 @@ export const features: TKirejiExport = {
 		'at least 3, whose "stepperName" matches "Haibun", show steps',
 		'given each as limited to 1 per "stepperName", show steps',
 		'variable each.total is more than "3"',
-		`given narrowedCount as holding only "Read:${Access.public}", counting show steps`,
+		`given narrowedCount as holding only "Read:${Access.unrestricted}", counting show steps`,
 		'variable narrowedCount.total is more than "3"',
 		'for each step of whose "method" matches "Haibun-show", show steps: matching step.method, show steps',
 		declarations.shows,

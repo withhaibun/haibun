@@ -67,7 +67,7 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 		SERVICE_NAME: { base: OPTION_CATEGORY.endpoints, desc: "Service name for traces and logs", default: SERVICE_NAME, parse: stringOrError },
 		[EXPORTED_LEVEL]: {
 			base: OPTION_CATEGORY.endpoints,
-			desc: `Which events are sent to the endpoint: ${Access.private} for every event, which a feature's own events are, or ${Access.public} for the ${Access.public} and the ${Access.opened} events alone`,
+			desc: `Which events are sent to the endpoint: ${Access.confidential} for every event, which a feature's own events are, or ${Access.unrestricted} for the ${Access.unrestricted} and the ${Access.disclosed} events alone`,
 			required: true,
 			parse: visibilityOrError,
 		},

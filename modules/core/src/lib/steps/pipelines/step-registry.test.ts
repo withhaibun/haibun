@@ -142,13 +142,13 @@ describe("what a read of actuality's declarations shows", () => {
 
 	it("shows a caller every step, each with whether the caller holds the action it requires", () => {
 		const registry = new StepRegistry([new LocalSteps()], emptyWorld);
-		registry.inject([remoteTool("write", "write {data}", "Remote:write"), remoteTool("read", "read {data}", `Read:${Access.private}`)]);
+		registry.inject([remoteTool("write", "write {data}", "Remote:write"), remoteTool("read", "read {data}", `Read:${Access.confidential}`)]);
 		expect(callableMethods(emptyWorld, registry, ["Remote:write"]), "one it holds").toEqual(["Remote:write"]);
-		expect(callableMethods(emptyWorld, registry, [`Read:${Access.public}`]), "a narrower read doesn't allow a broader one").toEqual([]);
+		expect(callableMethods(emptyWorld, registry, [`Read:${Access.unrestricted}`]), "a narrower read doesn't allow a broader one").toEqual([]);
 		expect(
 			definitionsOf(emptyWorld, registry, []).steps.map(({ capability }) => capability),
 			"and a caller that doesn't hold an action is shown every step",
-		).toEqual(["LocalSteps:passes", "Remote:write", `Read:${Access.private}`]);
+		).toEqual(["LocalSteps:passes", "Remote:write", `Read:${Access.confidential}`]);
 		expect(callableMethods(emptyWorld, registry, RUN_AUTHORITY), "actuality may call every step").toHaveLength(3);
 	});
 

@@ -64,7 +64,7 @@ type TEngineWritten = { writtenByEngine: TWrittenByEngine };
 export type TSignsAs = true | "served";
 type TSigner = { signsAs: TSignsAs };
 /** The mark of a property that states the widest level its record was prepared for, such as the level a copy of a photo without its place was made for. A store refuses a write that has a record
- *  read more widely than the property states, and one without it more widely than private. */
+ *  read more widely than the property states, and one without it more widely than confidential. */
 type TBoundsLevel = { boundsLevel: true };
 
 export type TPropertyDef =

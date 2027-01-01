@@ -71,12 +71,12 @@ describe("a step as its records state it", () => {
 	});
 
 	it("states the values that the statement right above a step binds, and no value that one further up binds", () => {
-		const call = { accessLevel: Access.public, performedBy: "did:example:a" };
+		const call = { accessLevel: Access.unrestricted, performedBy: "did:example:a" };
 		const step = { ...recorded("enter hall with my ticket"), runtimeArgs: { name: "Ada", count: 2 } };
 		const started = (bound?: TFeatureStep["bound"]) =>
 			startRecord("1-1", { ...step, ...(bound === undefined ? {} : { bound }) }, {}, { ranVia: "local" }, call, undefined, "2026-12-25T00:00:00.000Z");
 		expect(started()).not.toHaveProperty(SEQ_PATH_FIELD.bindings);
-		expect(started({ names: ["name"], readAt: Access.private, quotedAt: Access.private })).toMatchObject({ [SEQ_PATH_FIELD.bindings]: '{"name":"Ada"}' });
+		expect(started({ names: ["name"], readAt: Access.confidential, quotedAt: Access.confidential })).toMatchObject({ [SEQ_PATH_FIELD.bindings]: '{"name":"Ada"}' });
 	});
 });
 
@@ -87,14 +87,14 @@ describe("what a value that a step returned states of who reads it", () => {
 	const LETTER = "letter";
 	const letter = declareDomain({
 		selectors: [LETTER],
-		schema: z.object({ id: z.string(), accessLevel: z.enum([Access.private, Access.public]) }),
+		schema: z.object({ id: z.string(), accessLevel: z.enum([Access.confidential, Access.unrestricted]) }),
 		description: "A letter",
 		topology: {
 			persistedAs: LETTER,
 			identity: MADE_HERE,
 			id: "id",
 			noun: { one: "letter", many: "letters" },
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			properties: { id: LinkRelations.IDENTIFIER.rel, accessLevel: LinkRelations.ACCESS_LEVEL.rel },
 		},
 	});
@@ -108,42 +108,42 @@ describe("what a value that a step returned states of who reads it", () => {
 	});
 
 	it("is the level that a returned record states", () => {
-		expect(returnedValues(returning(LETTER), { id: "a", accessLevel: Access.public }, known)).toEqual([{ level: Access.public }]);
-		expect(returnedValues(returning(LETTER, { readsAt: Access.public }), { id: "a", accessLevel: Access.private }, known)).toEqual([{ level: Access.private }]);
+		expect(returnedValues(returning(LETTER), { id: "a", accessLevel: Access.unrestricted }, known)).toEqual([{ level: Access.unrestricted }]);
+		expect(returnedValues(returning(LETTER, { readsAt: Access.unrestricted }), { id: "a", accessLevel: Access.confidential }, known)).toEqual([{ level: Access.confidential }]);
 	});
 
 	it("is nothing for a member of a collection that the call reads by its name, and its level for a member of another", () => {
 		const named = ({ label, id }: { label: string; id: string }) => label === COLLECTION && id === "a";
 		const inThe = (id: string) =>
-			returnedValues(returning(LETTER), { id: "b", accessLevel: Access.private, [LinkRelations.CONTEXT.rel]: referenceTo(COLLECTION, id) }, known, named);
-		expect([inThe("a"), inThe("c")]).toEqual([[], [{ level: Access.private }]]);
+			returnedValues(returning(LETTER), { id: "b", accessLevel: Access.confidential, [LinkRelations.CONTEXT.rel]: referenceTo(COLLECTION, id) }, known, named);
+		expect([inThe("a"), inThe("c")]).toEqual([[], [{ level: Access.confidential }]]);
 	});
 
 	it("is nothing for a record that the call reads by its name, and its level for another", () => {
 		const named = ({ label, id }: { label: string; id: string }) => label === LETTER && id === "a";
-		const at = (id: string) => returnedValues(returning(LETTER), { id, accessLevel: Access.private }, known, named);
-		expect([at("a"), at("b")]).toEqual([[], [{ level: Access.private }]]);
+		const at = (id: string) => returnedValues(returning(LETTER), { id, accessLevel: Access.confidential }, known, named);
+		expect([at("a"), at("b")]).toEqual([[], [{ level: Access.confidential }]]);
 	});
 
-	it("is the level the step reads at for a value that isn't a record, and private where the step states none", () => {
-		expect(returnedValues(returning(DOMAIN_TICKET, { readsAt: Access.public }), {}, known)).toEqual([{ level: Access.public }]);
-		expect(returnedValues(returning(DOMAIN_TICKET, { capability: readAction(Access.public) }), {}, known)).toEqual([{ level: Access.public }]);
+	it("is the level the step reads at for a value that isn't a record, and confidential where the step states none", () => {
+		expect(returnedValues(returning(DOMAIN_TICKET, { readsAt: Access.unrestricted }), {}, known)).toEqual([{ level: Access.unrestricted }]);
+		expect(returnedValues(returning(DOMAIN_TICKET, { capability: readAction(Access.unrestricted) }), {}, known)).toEqual([{ level: Access.unrestricted }]);
 		const opens = { ...returning(DOMAIN_TICKET, { capability: DOOR_ACTION }), contract: { products: DOMAIN_TICKET, changes: [recordChange(LETTER)] } };
-		expect(returnedValues(opens, { accessLevel: Access.public }, known), "a value that states a level isn't a record").toEqual([{ level: Access.private }]);
+		expect(returnedValues(opens, { accessLevel: Access.unrestricted }, known), "a value that states a level isn't a record").toEqual([{ level: Access.confidential }]);
 	});
 
-	it("is private and held by the step's action for a value of a read that states an action of its own in place of a level", () => {
-		expect(returnedValues(returning(DOMAIN_TICKET, { capability: DOOR_ACTION }), {}, known)).toEqual([{ level: Access.private, heldBy: DOOR_ACTION }]);
+	it("is confidential and held by the step's action for a value of a read that states an action of its own in place of a level", () => {
+		expect(returnedValues(returning(DOMAIN_TICKET, { capability: DOOR_ACTION }), {}, known)).toEqual([{ level: Access.confidential, heldBy: DOOR_ACTION }]);
 	});
 
-	it("is private and held by the step's action for a value of a step that admits a key's own root and states no level", () => {
+	it("is confidential and held by the step's action for a value of a step that admits a key's own root and states no level", () => {
 		const admits = {
 			...returning(DOMAIN_TICKET, { capability: DOOR_ACTION }),
 			contract: { products: DOMAIN_TICKET, changes: [recordChange(LETTER)] },
 			admitsOwnRoot: { because: "a test's key holds nothing else" },
 		};
-		expect(returnedValues(admits, {}, known)).toEqual([{ level: Access.private, heldBy: DOOR_ACTION }]);
-		expect(returnedValues({ ...admits, readsAt: Access.private }, {}, known), "a level the step states is the value's").toEqual([{ level: Access.private }]);
+		expect(returnedValues(admits, {}, known)).toEqual([{ level: Access.confidential, heldBy: DOOR_ACTION }]);
+		expect(returnedValues({ ...admits, readsAt: Access.confidential }, {}, known), "a level the step states is the value's").toEqual([{ level: Access.confidential }]);
 	});
 
 	it("states a file's data in a result's text by its media type and size", () => {
@@ -152,41 +152,41 @@ describe("what a value that a step returned states of who reads it", () => {
 	});
 
 	it("is each field's own, and none for the products of a statement", () => {
-		const fields = returnedValues(returning({ sent: LETTER, words: DOMAIN_TICKET }), { sent: { id: "a", accessLevel: Access.public }, words: TICKET }, known);
-		expect(fields).toEqual([{ level: Access.public }, { level: Access.private }]);
+		const fields = returnedValues(returning({ sent: LETTER, words: DOMAIN_TICKET }), { sent: { id: "a", accessLevel: Access.unrestricted }, words: TICKET }, known);
+		expect(fields).toEqual([{ level: Access.unrestricted }, { level: Access.confidential }]);
 		expect(returnedValues(returning({ of: "statement" }), {}, known)).toEqual([]);
 	});
 
 	it("is returned to a caller that reads at its level, or that holds the action whose holders read it", () => {
-		const read = { level: Access.private, heldBy: ActionSchema.parse(DOOR_ACTION) };
-		expect(isReturned({ level: Access.opened }, Access.public, [])).toBe(true);
-		expect(isReturned({ level: Access.private }, Access.public, [DOOR_ACTION])).toBe(false);
-		expect(isReturned(read, Access.public, [DOOR_ACTION])).toBe(true);
-		expect(isReturned(read, Access.public, [readAction(Access.public)])).toBe(false);
-		expect(isReturned(read, Access.private, [])).toBe(true);
+		const read = { level: Access.confidential, heldBy: ActionSchema.parse(DOOR_ACTION) };
+		expect(isReturned({ level: Access.disclosed }, Access.unrestricted, [])).toBe(true);
+		expect(isReturned({ level: Access.confidential }, Access.unrestricted, [DOOR_ACTION])).toBe(false);
+		expect(isReturned(read, Access.unrestricted, [DOOR_ACTION])).toBe(true);
+		expect(isReturned(read, Access.unrestricted, [readAction(Access.unrestricted)])).toBe(false);
+		expect(isReturned(read, Access.confidential, [])).toBe(true);
 	});
 
 	it("is withheld by a verdict that states the action its caller lacks and the request of it, as the gate's refusal of that action does", () => {
-		const read = { level: Access.private, heldBy: ActionSchema.parse(DOOR_ACTION) };
-		expect(returnedTo({ level: Access.opened }, Access.public, [])).toEqual({ asked: readAction(Access.public), holds: true });
-		expect(returnedTo({ level: Access.private }, Access.public, [DOOR_ACTION])).toEqual(withheldAt(Access.private));
-		expect(withheldAt(Access.private)).toEqual({ asked: readAction(Access.private), holds: false, ...widening(readAction(Access.private)) });
-		expect(returnedTo(read, Access.public, [DOOR_ACTION])).toEqual({ asked: DOOR_ACTION, holds: true });
-		expect(returnedTo(read, Access.public, [readAction(Access.public)])).toEqual({ asked: DOOR_ACTION, holds: false, ...widening(DOOR_ACTION) });
+		const read = { level: Access.confidential, heldBy: ActionSchema.parse(DOOR_ACTION) };
+		expect(returnedTo({ level: Access.disclosed }, Access.unrestricted, [])).toEqual({ asked: readAction(Access.unrestricted), holds: true });
+		expect(returnedTo({ level: Access.confidential }, Access.unrestricted, [DOOR_ACTION])).toEqual(withheldAt(Access.confidential));
+		expect(withheldAt(Access.confidential)).toEqual({ asked: readAction(Access.confidential), holds: false, ...widening(readAction(Access.confidential)) });
+		expect(returnedTo(read, Access.unrestricted, [DOOR_ACTION])).toEqual({ asked: DOOR_ACTION, holds: true });
+		expect(returnedTo(read, Access.unrestricted, [readAction(Access.unrestricted)])).toEqual({ asked: DOOR_ACTION, holds: false, ...widening(DOOR_ACTION) });
 	});
 
 	it("leaves a result that passed and quotes a value its call doesn't read with that verdict and without the value, and a result its call reads whole", () => {
 		const passed = { ok: true as const, products: { said: "a value" }, name: "a step", in: "a line", seqPath: [1] };
 		expect(returnedResult(passed)).toBe(passed);
-		expect(returnedResult({ ...passed, unread: Access.private })).toEqual({
+		expect(returnedResult({ ...passed, unread: Access.confidential })).toEqual({
 			ok: true,
 			verdict: VERDICT.proved,
 			name: "a step",
 			in: "a line",
 			seqPath: [1],
-			unread: Access.private,
-			withheld: withheldAt(Access.private),
+			unread: Access.confidential,
+			withheld: withheldAt(Access.confidential),
 		});
-		expect(returnedResult({ ...passed, ok: false, errorMessage: passed.name, unread: Access.private })).not.toHaveProperty("withheld");
+		expect(returnedResult({ ...passed, ok: false, errorMessage: passed.name, unread: Access.confidential })).not.toHaveProperty("withheld");
 	});
 });

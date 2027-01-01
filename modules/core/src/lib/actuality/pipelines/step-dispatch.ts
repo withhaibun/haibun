@@ -164,7 +164,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	}
 }
 
-/** Returns the levels of the values `featureStep` reads. `level` is the one its record and its events state: the level its call reads at, or, where that is more private, the level of the values the statement
+/** Returns the levels of the values `featureStep` reads. `level` is the one its record and its events state: the level its call reads at, or, where that is more confidential, the level of the values the statement
  *  above it binds, of those its terms name, which it reads as its author does, and of those another instance sent with its call. `readAt` is that level where it reads any of the last two, and what it writes
  *  and states no level for is read by no more readers. `quotedAt` is the level of those of the values that its result may quote. `node` states whether the step proves its statements as steps of their own. */
 // C-DECISION: a step that names such a value is recorded at the value's level whether or not its result quotes the value, since its start is written before it reads one and a result can quote any argument.
@@ -183,7 +183,7 @@ async function levelOfValues(world: TWorld, featureStep: TFeatureStep, node: boo
 	return { level, readAt: readsNames || sent !== undefined ? level : undefined, quotedAt: read.map(({ quotedAt }) => quotedAt).reduce(moreRestricted) };
 }
 
-/** Writes what the step in progress states of the values it read at `narrowed`, where they are more private than its call's level: at that level, and reading as the step's author does, since the call doesn't read
+/** Writes what the step in progress states of the values it read at `narrowed`, where they are more confidential than its call's level: at that level, and reading as the step's author does, since the call doesn't read
  *  the records it links. */
 const atLevel = <T>(narrowed: AccessLevel | undefined, write: () => Promise<T>): Promise<T> =>
 	narrowed === undefined ? write() : readingAsStated(() => runWritingAt(narrowed, write));
@@ -281,8 +281,8 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	/** The level the step's call reads at. */
 	const reads = recordLevel();
 	const returnedAt = returnedLevel(reads);
-	/** Whether the call reads the private record `record` by its name. */
-	const named = (record: TNamedRecord) => namesRecord(callConfinement().records ?? [], record) && readingAt() === Access.private;
+	/** Whether the call reads the confidential record `record` by its name. */
+	const named = (record: TNamedRecord) => namesRecord(callConfinement().records ?? [], record) && readingAt() === Access.confidential;
 	const narrowed = accessLevel === undefined || accessLevel === reads ? undefined : accessLevel;
 	const called = { stepperName: action.stepperName, actionName: action.actionName, stepValuesMap: stated.action.stepValuesMap, accessLevel };
 	const quotes = () => world.runtime.stepLevels.quotes(featureStep.seqPath);
@@ -349,7 +349,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 					const { products } = actionResult;
 					for (const returned of products === undefined ? [] : returnedValues({ ...action.step, capability: tool.descriptor.capability }, products, world.domains, named))
 						world.runtime.stepLevels.returned(featureStep.seqPath, returned);
-					// A fact is a record of actuality, as private as the values it states. Actuality doesn't record a read over a transport as a step or assert its products.
+					// A fact is a record of actuality, as confidential as the values it states. Actuality doesn't record a read over a transport as a step or assert its products.
 					if (recorded)
 						await atLevel(quotes() ?? narrowed, () => autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, products));
 				}

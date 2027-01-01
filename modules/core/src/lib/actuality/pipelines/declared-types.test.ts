@@ -21,8 +21,8 @@ const invalidSpec = (issue: string) => ({ cause: REFUSAL_CAUSE.invalid, field: D
 describe("a type's declaration", () => {
 	it("registers the type, and refuses it again with the remedy that opens the registered type", async () => {
 		const world = getDefaultWorld({});
-		expect((await declareType(world, "Recipe", "id, with name, stored at private", ORIGIN)).ok).toBe(true);
-		expect(await declareType(world, "Recipe", "id, with name, stored at private", ORIGIN)).toMatchObject({
+		expect((await declareType(world, "Recipe", "id, with name, stored at confidential", ORIGIN)).ok).toBe(true);
+		expect(await declareType(world, "Recipe", "id, with name, stored at confidential", ORIGIN)).toMatchObject({
 			ok: false,
 			refused: { cause: REFUSAL_CAUSE.invalid, field: DECLARE_FIELD.domain, issue: REGISTERED_DOMAIN },
 			remedy: typeCollectionRemedy("Recipe"),
@@ -31,18 +31,18 @@ describe("a type's declaration", () => {
 
 	it("registers a field stated as an address, and refuses its relation without the statement", async () => {
 		const world = getDefaultWorld();
-		expect(await declareType(world, "Recipe", "id, with author, stored at private", ORIGIN)).toMatchObject({
+		expect(await declareType(world, "Recipe", "id, with author, stored at confidential", ORIGIN)).toMatchObject({
 			ok: false,
 			errorMessage: expect.stringContaining(undecidedFormRefusal("Recipe", ["author"])),
 		});
-		expect((await declareType(world, "Recipe", "id, with author as address, stored at private", ORIGIN)).ok).toBe(true);
+		expect((await declareType(world, "Recipe", "id, with author as address, stored at confidential", ORIGIN)).ok).toBe(true);
 	});
 
 	it.each([
 		["", DECLARATION_ISSUE.idField],
-		["id, with nonesuch, stored at private", DECLARATION_ISSUE.unknownRelation],
-		["id, with name as colour, stored at private", DECLARATION_ISSUE.unknownFieldType],
-		["id, painted blue, stored at private", DECLARATION_ISSUE.unrecognizedClause],
+		["id, with nonesuch, stored at confidential", DECLARATION_ISSUE.unknownRelation],
+		["id, with name as colour, stored at confidential", DECLARATION_ISSUE.unknownFieldType],
+		["id, painted blue, stored at confidential", DECLARATION_ISSUE.unrecognizedClause],
 		["id, with name", DECLARATION_ISSUE.storageLevel],
 	])("refuses the prose declaration %j with the issue %s and the remedy that edits it", async (spec, issue) => {
 		expect(await declareType(getDefaultWorld({}), "Recipe", spec, ORIGIN)).toMatchObject({ ok: false, refused: invalidSpec(issue), remedy: EDIT_SPEC });
@@ -50,7 +50,7 @@ describe("a type's declaration", () => {
 
 	it.each(RESERVED_FIELD_NAMES)("refuses a field a read compares named %s, which a store's table keeps for a column of its own, and registers nothing", async (name) => {
 		const world = getDefaultWorld({});
-		const spec = JSON.stringify({ "@context": { code: "@id", [name]: REL_CONTEXT.name }, "@queryable": [name], "@accessLevel": Access.private });
+		const spec = JSON.stringify({ "@context": { code: "@id", [name]: REL_CONTEXT.name }, "@queryable": [name], "@accessLevel": Access.confidential });
 		expect(await declareType(world, "Recipe", spec, ORIGIN)).toMatchObject({
 			ok: false,
 			remedy: EDIT_SPEC,
@@ -74,9 +74,9 @@ describe("a type's declaration", () => {
 			};
 		}
 		world.runtime.steppers = [new Store()];
-		expect(await declareType(world, "Recipe", "id, with name, stored at private", ORIGIN)).toMatchObject({ ok: false, refused: invalidSpec(reason), remedy: EDIT_SPEC });
+		expect(await declareType(world, "Recipe", "id, with name, stored at confidential", ORIGIN)).toMatchObject({ ok: false, refused: invalidSpec(reason), remedy: EDIT_SPEC });
 		expect(world.domains.recipe).toBeUndefined();
-		expect((await declareType(world, "Cook", "id, with name, stored at private", ORIGIN)).ok).toBe(true);
+		expect((await declareType(world, "Cook", "id, with name, stored at confidential", ORIGIN)).ok).toBe(true);
 		expect(read).toEqual(["Recipe", "Cook"]);
 	});
 

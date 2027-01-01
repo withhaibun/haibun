@@ -552,7 +552,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expect(`${JSON.stringify(required, null, "\t")}\n`).toMatchFileSnapshot(targetFile);
 			});
 
-			it("keeps what each step returns from a reader of public records alone, where the step doesn't state who may read it", async () => {
+			it("keeps what each step returns from a reader of unrestricted records alone, where the step doesn't state who may read it", async () => {
 				if (!touchesStepSurface) return;
 				const returned = await publicReturns((await steppersUnder(repository, rules.stepperRoots)).map(({ stepper }) => stepper));
 				expect(Object.keys(returned).length, "steps return products without a stated level").toBeGreaterThan(0);

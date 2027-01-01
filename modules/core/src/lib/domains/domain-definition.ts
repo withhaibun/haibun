@@ -23,7 +23,7 @@ type TDomainComparator = (value: import("./protocol.js").TStepValueValue, baseli
 export type TPropertyOperator = Extract<TComparisonOperator, "eq" | "lt" | "gt" | "contains"> | "matches" | "exists";
 
 /** What evaluating a property in place returned: the verdict, the byte length of the value behind it, and the value itself where
- *  it is small and public, as a count or a state is, so a refused comparison states what it read. */
+ *  it is small and unrestricted, as a count or a state is, so a refused comparison states what it read. */
 export type TPropertyVerdict = { matches: boolean; byteLength: number; read?: string };
 
 /** A custom element's name, as the HTML standard states it: a lower-case letter first, a hyphen, and lower-case letters alone. */

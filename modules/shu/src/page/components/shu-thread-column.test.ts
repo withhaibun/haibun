@@ -30,7 +30,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import type { ShuCellAgain } from "./shu-cell-again.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
-const RELATED = { ...stepNames("GraphStepper", "getRelated"), pattern: "getRelated", contract: { read: true as const }, readsRecordsAt: Access.public };
+const RELATED = { ...stepNames("GraphStepper", "getRelated"), pattern: "getRelated", contract: { read: true as const }, readsRecordsAt: Access.unrestricted };
 const SHOWN = stepsShown([RELATED]);
 const [EMAIL, MESSAGE] = ["Email", "m-1"];
 
@@ -163,7 +163,7 @@ describe("a thread's stale cells", () => {
 			atTime: AT,
 			depth: 1,
 			generatedAtTime: AT,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 		}),
 	});
 	const STATED = { statement: { functor: "shown", args: [], options: [] }, line: "show the records" };
@@ -197,7 +197,7 @@ describe("a thread's stale cells", () => {
 
 	it("shows each stale cell's badge with the control that evaluates it again, and takes the edit call a cell offers as no edge", async () => {
 		const view = document.body.appendChild(new ShuThreadColumn());
-		const note = (id: string, fields: Record<string, unknown>) => ({ id, name: id, generatedAtTime: AT, accessLevel: Access.private, "@type": NOTE_LABEL, ...fields });
+		const note = (id: string, fields: Record<string, unknown>) => ({ id, name: id, generatedAtTime: AT, accessLevel: Access.confidential, "@type": NOTE_LABEL, ...fields });
 		view.openProducts({
 			items: [
 				note("step", { statement: STATED, [STALE_FIELD]: staleOf("step"), _links: { [RECORD_REL.edit]: EDIT } }),
@@ -221,7 +221,7 @@ describe("a thread's stale cells", () => {
 		]);
 		expect(itemAt(controls, 0).edit?.({}), "the step cell's control writes it through the edit call its item offers, at its level").toEqual({
 			...EDIT,
-			params: { ...EDIT.params, data: { accessLevel: Access.private } },
+			params: { ...EDIT.params, data: { accessLevel: Access.confidential } },
 		});
 		expect(view.summarizeForContext()?.items, "an edit call isn't a reply").toEqual(expect.not.arrayContaining([expect.objectContaining({ inReplyTo: NOTE_LABEL })]));
 	});

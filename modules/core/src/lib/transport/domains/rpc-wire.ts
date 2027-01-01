@@ -47,7 +47,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 66;
+export const RPC_PROTOCOL = 67;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -79,12 +79,12 @@ export const RpcEnvelopeSchema = z.object({
 	/** The audience of a confined caller. The server adds it to the audiences that already confine the call. A call that a confined
 	 *  caller makes to another instance stays within the caller's audience. */
 	audience: z.string().min(1).optional(),
-	/** The types whose private records a component's call reads, which the component's delegation names. The server reads no private record of
+	/** The types whose confidential records a component's call reads, which the component's delegation names. The server reads no confidential record of
 	 *  another type for the call, and an empty list reads none. */
 	// C-DECISION: a call states its types beside its audience, so a component reads no more through another instance than it reads here. The
 	// server only narrows by them: a call that states no types reads what its proof and its level allow.
 	reads: z.array(z.string().min(1)).readonly().optional(),
-	/** The records that the delegation of a confined caller names, whose private records alone, with the records they own, the call reads. The server only narrows by them, as it does by `reads`:
+	/** The records that the delegation of a confined caller names, whose confidential records alone, with the records they own, the call reads. The server only narrows by them, as it does by `reads`:
 	 *  a call that a confined caller makes to another instance reads no more there than it reads here. */
 	records: z.array(NamedRecordSchema).readonly().optional(),
 	/** The model's turn that makes the call: what it opened at, and its agents. The server runs the call as a call of that turn, so what the call

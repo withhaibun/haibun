@@ -21,11 +21,11 @@ export function describeModelDerivedClaims(name: string, make: () => Promise<{ s
 	describe(`a claim that a model took part in a record (${name})`, () => {
 		it("is proved where a model's turn wrote one of its versions, and unknown to a caller that may not read the influence", { timeout: 60_000 }, async () => {
 			const { store, domains } = await make();
-			const version = (id: string, title: number) => store.merge({ "@type": DRAFT, id, title: String(title), accessLevel: Access.public, generatedAtTime: WRITTEN });
+			const version = (id: string, title: number) => store.merge({ "@type": DRAFT, id, title: String(title), accessLevel: Access.unrestricted, generatedAtTime: WRITTEN });
 			const person = (id: string, title: number) => inTestStep("1", () => version(id, title));
 			const turnAt = (ceiling: Visibility) => (id: string, title: number) =>
 				runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined, turn: { ceiling, agents: [TURN_MODEL] } }), () => inTestStep("2", () => version(id, title)));
-			const [model, privately] = [turnAt(Access.public), turnAt(Access.private)];
+			const [model, privately] = [turnAt(Access.unrestricted), turnAt(Access.confidential)];
 			const versions = { person: [person], model: [model], between: [person, model, person], "private-turn": [privately] };
 			for (const [id, writers] of Object.entries(versions)) for (const [n, write] of writers.entries()) await write(id, n);
 			const verdictsAt = async (level: Visibility) => {
@@ -39,8 +39,8 @@ export function describeModelDerivedClaims(name: string, make: () => Promise<{ s
 				return verdicts;
 			};
 			const { proved, unknown } = VERDICT;
-			expect(await verdictsAt(Access.private)).toEqual({ person: unknown, model: proved, between: proved, "private-turn": proved });
-			expect(await verdictsAt(Access.public)).toEqual({ person: unknown, model: proved, between: proved, "private-turn": unknown });
+			expect(await verdictsAt(Access.confidential)).toEqual({ person: unknown, model: proved, between: proved, "private-turn": proved });
+			expect(await verdictsAt(Access.unrestricted)).toEqual({ person: unknown, model: proved, between: proved, "private-turn": unknown });
 			await done?.();
 		});
 	});

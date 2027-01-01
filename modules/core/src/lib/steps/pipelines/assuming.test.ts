@@ -50,13 +50,13 @@ const refusalOf = async (work: () => Promise<unknown>): Promise<unknown> => {
 async function held() {
 	const store = storeOfDomains(DEFINITIONS, OPEN_TEST_LEVELS);
 	const results = [CRITERION, OTHER_CRITERION].map((id) => ({
-		test: { id, name: id, kind: TEST_CASE_KIND.check, accessLevel: Access.public },
+		test: { id, name: id, kind: TEST_CASE_KIND.check, accessLevel: Access.unrestricted },
 		result: { outcome: EARL_OUTCOME.passed, info: "stored" },
 	}));
 	await runInCall(callOf(PERSON), () =>
 		writeEarlAssertions(
 			store,
-			{ accessLevel: Access.public, assertor: { id: PERSON, name: PERSON }, subject: { id: SUBJECT, accessLevel: Access.public }, step: STEP, results },
+			{ accessLevel: Access.unrestricted, assertor: { id: PERSON, name: PERSON }, subject: { id: SUBJECT, accessLevel: Access.unrestricted }, step: STEP, results },
 			AT,
 		),
 	);
@@ -97,29 +97,29 @@ async function outcomesRead(store: TStore): Promise<string[]> {
 const outcomeOf = (test: string, outcome: string): string => `${test} ${outcome}`;
 
 /** Runs `work` under `assumed`, as a reader of every level. */
-const under = <T>(assumed: TAssumedSet, work: () => Promise<T>): Promise<T> => runInCall(callOf(PERSON), () => runAssuming(assumed, [readAction(Access.private)], work));
+const under = <T>(assumed: TAssumedSet, work: () => Promise<T>): Promise<T> => runInCall(callOf(PERSON), () => runAssuming(assumed, [readAction(Access.confidential)], work));
 
 describe("an assertion set", () => {
 	it("is written with its maker and its members' mode from the call, as an assertion is, and refuses a mode the call doesn't state", async () => {
 		const store = await held();
-		const id = await setOf(store, ASSUMING_MODE.inAdditionTo, Access.public);
+		const id = await setOf(store, ASSUMING_MODE.inAdditionTo, Access.unrestricted);
 		expect(await recordOf(store, EARL_LABEL.assertionSet, id, AccessQuery.all)).toMatchObject({
 			testMode: EARL_MODE.manual,
 			[LinkRelations.ATTRIBUTED_TO.rel]: [referenceTo(PRINCIPAL_LABEL, PERSON)],
 		});
 		const modelCall = { ...callOf(PERSON), attributedTo: MODEL };
 		expect(
-			await refusalOf(() => runInCall(modelCall, () => store.create({ accessLevel: Access.private, [NODE_KEY.type]: EARL_LABEL.assertionSet, testMode: EARL_MODE.manual }))),
+			await refusalOf(() => runInCall(modelCall, () => store.create({ accessLevel: Access.confidential, [NODE_KEY.type]: EARL_LABEL.assertionSet, testMode: EARL_MODE.manual }))),
 		).toMatchObject({ refused: { cause: REFUSAL_CAUSE.mismatch, field: "testMode", expected: EARL_MODE.automatic, stated: EARL_MODE.manual } });
 	});
 
 	it("refuses an Assertion that states the set it is a member of, since a member is never written as an Assertion", async () => {
 		const store = await held();
-		const id = await setOf(store, ASSUMING_MODE.inAdditionTo, Access.public);
+		const id = await setOf(store, ASSUMING_MODE.inAdditionTo, Access.unrestricted);
 		const member = {
 			[NODE_KEY.type]: EARL_LABEL.assertion,
 			id: "a1",
-			accessLevel: Access.public,
+			accessLevel: Access.unrestricted,
 			generatedAtTime: AT,
 			[EARL_ASSERTION_EDGE.assumedIn]: referenceTo(EARL_LABEL.assertionSet, id),
 		};
@@ -131,10 +131,13 @@ describe("an assertion set", () => {
 
 	it("is read at the caller's level, and refused as unheld where the caller doesn't read it", async () => {
 		const store = await held();
-		const id = await setOf(store, ASSUMING_MODE.inAdditionTo, Access.private);
+		const id = await setOf(store, ASSUMING_MODE.inAdditionTo, Access.confidential);
 		const address = { persistedAs: EARL_LABEL.assertionSet, id };
-		expect(await assumedAt(store, id, Access.private)).toMatchObject({ set: { label: EARL_LABEL.assertionSet, id }, maker: { label: PRINCIPAL_LABEL, id: PERSON } });
-		expect(await refusalOf(() => assumedAt(store, id, Access.public))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: address }, remedy: individualRemedy(address) });
+		expect(await assumedAt(store, id, Access.confidential)).toMatchObject({ set: { label: EARL_LABEL.assertionSet, id }, maker: { label: PRINCIPAL_LABEL, id: PERSON } });
+		expect(await refusalOf(() => assumedAt(store, id, Access.unrestricted))).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.unheld, ref: address },
+			remedy: individualRemedy(address),
+		});
 		const note = { persistedAs: NOTE_LABEL, id };
 		expect(await refusalOf(() => runInCall(callOf(PERSON), () => assumedSetOf(store, note)))).toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.invalid, field: ASSUMING_PLACEHOLDER.set },
@@ -145,7 +148,7 @@ describe("an assertion set", () => {
 describe("a read under assuming", () => {
 	it("returns the stored assertions and the members of a set inAdditionTo, and a read outside the set returns the stored ones alone", async () => {
 		const store = await held();
-		const assumed = await assumedAt(store, await setOf(store, ASSUMING_MODE.inAdditionTo, Access.public), Access.public);
+		const assumed = await assumedAt(store, await setOf(store, ASSUMING_MODE.inAdditionTo, Access.unrestricted), Access.unrestricted);
 		const stored = [outcomeOf(CRITERION, EARL_OUTCOME.passed), outcomeOf(OTHER_CRITERION, EARL_OUTCOME.passed)];
 		expect(await under(assumed, () => outcomesRead(store))).toEqual([outcomeOf(CRITERION, EARL_OUTCOME.failed), ...stored].sort());
 		expect(await runInCall(callOf(PERSON), () => outcomesRead(store))).toEqual(stored);
@@ -153,12 +156,12 @@ describe("a read under assuming", () => {
 
 	it("reads a member as an assertion of the set's maker, mode, level and time, part of the set, whose result states its outcome", async () => {
 		const store = await held();
-		const id = await setOf(store, ASSUMING_MODE.inAdditionTo, Access.public);
-		const assumed = await assumedAt(store, id, Access.public);
+		const id = await setOf(store, ASSUMING_MODE.inAdditionTo, Access.unrestricted);
+		const assumed = await assumedAt(store, id, Access.unrestricted);
 		const member = assumedAssertionId(assumed.set, 0);
 		expect(await under(assumed, () => recordOf(store, EARL_LABEL.assertion, member, AccessQuery.all))).toMatchObject({
 			mode: EARL_MODE.manual,
-			accessLevel: Access.public,
+			accessLevel: Access.unrestricted,
 			generatedAtTime: AT,
 			[EARL_ASSERTION_EDGE.assertedBy]: [referenceTo(PRINCIPAL_LABEL, PERSON)],
 			[EARL_ASSERTION_EDGE.subject]: [referenceTo(EARL_LABEL.testSubject, SUBJECT)],
@@ -171,7 +174,7 @@ describe("a read under assuming", () => {
 
 	it("leaves out each stored assertion of a subject and a test case a member of a set inPlaceOf names, with its result", async () => {
 		const store = await held();
-		const assumed = await assumedAt(store, await setOf(store, ASSUMING_MODE.inPlaceOf, Access.public), Access.public);
+		const assumed = await assumedAt(store, await setOf(store, ASSUMING_MODE.inPlaceOf, Access.unrestricted), Access.unrestricted);
 		expect(await under(assumed, () => outcomesRead(store))).toEqual([outcomeOf(CRITERION, EARL_OUTCOME.failed), outcomeOf(OTHER_CRITERION, EARL_OUTCOME.passed)]);
 		expect(await under(assumed, () => store.query({ namedGraph: EARL_LABEL.testResult, predicate: "outcome", object: EARL_OUTCOME.passed })), "the replaced result").toHaveLength(
 			1,
@@ -182,21 +185,26 @@ describe("a read under assuming", () => {
 describe("a call under assuming", () => {
 	it("refuses each write, and holds the call's principal at the narrower of its ceiling and the actions it holds", async () => {
 		const store = await held();
-		const assumed = await assumedAt(store, await setOf(store, ASSUMING_MODE.inAdditionTo, Access.public), Access.public);
+		const assumed = await assumedAt(store, await setOf(store, ASSUMING_MODE.inAdditionTo, Access.unrestricted), Access.unrestricted);
 		const refused = {
 			refused: { cause: REFUSAL_CAUSE.invalid, field: ASSUMING_FIELD, issue: ASSUMING_ISSUE.writes },
 			remedy: { do: REMEDY.edit, field: ASSUMING_PLACEHOLDER.statements },
 		};
-		const note = { [NODE_KEY.type]: NOTE_LABEL, author: PERSON, accessLevel: Access.public, generatedAtTime: AT, body: "under a hypothesis" };
+		const note = { [NODE_KEY.type]: NOTE_LABEL, author: PERSON, accessLevel: Access.unrestricted, generatedAtTime: AT, body: "under a hypothesis" };
 		expect(await refusalOf(() => under(assumed, () => store.create(note)))).toMatchObject(refused);
 		expect(await refusalOf(() => under(assumed, () => store.remove({ label: EARL_LABEL.assertionSet, id: assumed.set.id })))).toMatchObject(refused);
-		expect(await under(assumed, () => Promise.resolve(inCall()))).toMatchObject({ principal: PERSON, held: [readAction(Access.private)], unrecorded: true, assuming: assumed });
+		expect(await under(assumed, () => Promise.resolve(inCall()))).toMatchObject({
+			principal: PERSON,
+			held: [readAction(Access.confidential)],
+			unrecorded: true,
+			assuming: assumed,
+		});
 	});
 
 	it("refuses an assuming inside another, which doesn't replace the outer hypothesis", async () => {
 		const store = await held();
-		const assumed = await assumedAt(store, await setOf(store, ASSUMING_MODE.inAdditionTo, Access.public), Access.public);
-		expect(await refusalOf(() => under(assumed, () => runAssuming(assumed, [readAction(Access.public)], () => Promise.resolve())))).toMatchObject({
+		const assumed = await assumedAt(store, await setOf(store, ASSUMING_MODE.inAdditionTo, Access.unrestricted), Access.unrestricted);
+		expect(await refusalOf(() => under(assumed, () => runAssuming(assumed, [readAction(Access.unrestricted)], () => Promise.resolve())))).toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.invalid, field: ASSUMING_FIELD, issue: ASSUMING_ISSUE.nested },
 			remedy: { do: REMEDY.edit, field: ASSUMING_FIELD },
 		});
@@ -206,7 +214,7 @@ describe("a call under assuming", () => {
 describe("a Note that records a verdict under a set", () => {
 	it("isn't read more widely than its set", async () => {
 		const store = await held();
-		const id = await setOf(store, ASSUMING_MODE.inAdditionTo, Access.private);
+		const id = await setOf(store, ASSUMING_MODE.inAdditionTo, Access.confidential);
 		const note = (accessLevel: AccessLevel) => ({
 			[NODE_KEY.type]: NOTE_LABEL,
 			author: PERSON,
@@ -215,9 +223,9 @@ describe("a Note that records a verdict under a set", () => {
 			accessLevel,
 			[NOTE_EDGE.assuming]: referenceTo(EARL_LABEL.assertionSet, id),
 		});
-		expect(await runInCall(callOf(PERSON), () => inTestStep("0.1", () => store.create(note(Access.private))))).toEqual(expect.any(String));
-		expect(await refusalOf(() => runInCall(callOf(PERSON), () => inTestStep("0.1", () => store.create(note(Access.public)))))).toMatchObject({
-			refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: Access.public, held: Access.private },
+		expect(await runInCall(callOf(PERSON), () => inTestStep("0.1", () => store.create(note(Access.confidential))))).toEqual(expect.any(String));
+		expect(await refusalOf(() => runInCall(callOf(PERSON), () => inTestStep("0.1", () => store.create(note(Access.unrestricted)))))).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: Access.unrestricted, held: Access.confidential },
 		});
 	});
 });

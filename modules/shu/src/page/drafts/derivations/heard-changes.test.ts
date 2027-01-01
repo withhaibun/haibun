@@ -5,7 +5,14 @@ import { DRAFT_SOURCE } from "@haibun/core/lib/domains/text-draft.js";
 import { heardOf } from "./heard-changes.js";
 
 const [BODY, OTHER] = ["body-1", "body-2"];
-const quad = (namedGraph: string, subject: string, predicate: string, object: string) => ({ accessLevel: Access.private, namedGraph, subject, predicate, object, timestamp: 1 });
+const quad = (namedGraph: string, subject: string, predicate: string, object: string) => ({
+	accessLevel: Access.confidential,
+	namedGraph,
+	subject,
+	predicate,
+	object,
+	timestamp: 1,
+});
 
 describe("what a batch of events announces of a text's draft", () => {
 	it("names each update of the text once, and none of another text", () => {

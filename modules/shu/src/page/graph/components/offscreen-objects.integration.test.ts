@@ -14,7 +14,9 @@ const [SELECTED, UNLINKED] = ["selected", "unlinked"];
 const LINKED = Array.from({ length: 6 }, (_, i) => `linked-${i}`);
 const QUADS: TQuadFed[] = [
 	...quadsNamed([SELECTED, UNLINKED, ...LINKED]),
-	...LINKED.map((object): TQuadFed => ({ subject: SELECTED, namedGraph: "Email", predicate: "inReplyTo", object, objectType: "Email", timestamp: 0, accessLevel: Access.private })),
+	...LINKED.map(
+		(object): TQuadFed => ({ subject: SELECTED, namedGraph: "Email", predicate: "inReplyTo", object, objectType: "Email", timestamp: 0, accessLevel: Access.confidential }),
+	),
 ];
 /** A turn of the wheel that brings the camera eight times closer to the middle of the picture. */
 const ZOOM_IN_WHEEL = -4000;

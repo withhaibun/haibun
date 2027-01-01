@@ -139,12 +139,15 @@ describe("WebServerStepper Integration", () => {
 		const ALLOW = getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION");
 		const options = (moduleOptions: Record<string, string>) => ({ ...DEF_PROTO_OPTIONS, moduleOptions: { [ALLOW]: "*", ...moduleOptions } });
 		const INTERFACE = getStepperOptionName(WebServerStepper, "INTERFACE");
-		for (const allowed of ["*", "Read:*", readAction(Access.private)]) {
+		for (const allowed of ["*", "Read:*", readAction(Access.confidential)]) {
 			const open = await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [ALLOW]: allowed }));
 			expect(open.ok, allowed).toBe(false);
 			expect(JSON.stringify(open.failure)).toContain(widenedWithoutAuthRefusal("0.0.0.0"));
 		}
-		expect((await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [ALLOW]: readAction(Access.public) }))).ok, "a public read").toBe(true);
+		expect(
+			(await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [ALLOW]: readAction(Access.unrestricted) }))).ok,
+			"an unrestricted read",
+		).toBe(true);
 		expect((await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "127.0.0.1" }))).ok, "on this machine").toBe(true);
 		expect((await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [BASIC_AUTH_OPTION]: "reader:secret" }))).ok, "behind basic auth").toBe(
 			true,

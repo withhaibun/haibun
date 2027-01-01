@@ -152,8 +152,8 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 		[SOURCES_LEVEL]: {
 			base: OPTION_CATEGORY.run,
-			desc: `The access level of the source files the instance serves, those its declarations name and the features, modules, documents and rule sets git lists: ${Access.public} where its checkouts are public, so a page without a key opens them`,
-			default: Access.private,
+			desc: `The access level of the source files the instance serves, those its declarations name and the features, modules, documents and rule sets git lists: ${Access.unrestricted} where its checkouts are public, so a page without a key opens them`,
+			default: Access.confidential,
 			parse: visibilityOrError,
 		},
 	};
@@ -280,7 +280,7 @@ class Haibun extends AStepper implements IHasCycles {
 	/** A read of actuality's declarations, which every caller may make before it reads any step's declaration. */
 	private declarationRead(gwta: string, description: string, domain: string, read: () => Record<string, unknown>) {
 		return {
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			gwta,
 			description,
 			descriptionMedia: MEDIA_TYPE.markdown,
@@ -297,7 +297,7 @@ class Haibun extends AStepper implements IHasCycles {
 		stage: { transformsList(values: TArgsOf<P>): TListing; listQuery?(values: TArgsOf<P>): TListQuery; resolvesValues?(values: TArgsOf<P>): Promise<TArgsOf<P>> },
 	) {
 		return {
-			readsRecordsAt: Access.public,
+			readsRecordsAt: Access.unrestricted,
 			gwta,
 			description,
 			contract: { products: STATEMENT_PRODUCTS },
@@ -346,7 +346,7 @@ class Haibun extends AStepper implements IHasCycles {
 			stepDefinitions(this.getWorld(), runRegistry(this.getWorld()), shownTo()),
 		),
 		showSource: {
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			gwta: `show the source {path: ${DOMAIN_TEXT}} of {package: ${DOMAIN_TEXT}}`,
 			description:
 				"Returns the text of a source file this instance links: a feature, module, document or rule set that git lists in a checkout the instance was loaded from. The path is from the top of its repository, and the package is the one that holds the file, as a source link states them. The step refuses any other file, and a caller that doesn't read the level the option SOURCES_LEVEL states of the sources.",
@@ -430,7 +430,7 @@ class Haibun extends AStepper implements IHasCycles {
 		),
 
 		asOf: {
-			readsRecordsAt: Access.public,
+			readsRecordsAt: Access.unrestricted,
 			gwta: qualifierPattern(QUALIFIER.asOf),
 			description:
 				"Proves the statement as of a step of actuality, so a read the statement makes that reads actuality at a step, such as the affordances, reads it at that step; or as of a time, so a comparison with the time of verification compares with that time. A statement proved as of a time is a read.",
@@ -442,7 +442,7 @@ class Haibun extends AStepper implements IHasCycles {
 			capability: READS_NOTHING_ITSELF,
 			gwta: qualifierPattern(QUALIFIER.atAccess),
 			description:
-				"Proves the statement with each new record a step derives stored at the access level stated, where the step's input doesn't state the record's level. The level is as stated even where the step reads an argument at a more private one. A record a caller states writes the level it states, and a held record writes the level it is held at. The record's type and the caller's capability still bound the level, so a statement isn't written wider than its caller may write.",
+				"Proves the statement with each new record a step derives stored at the access level stated, where the step's input doesn't state the record's level. The level is as stated even where the step reads an argument at a more confidential one. A record a caller states writes the level it states, and a held record writes the level it is held at. The record's type and the caller's capability still bound the level, so a statement isn't written wider than its caller may write.",
 			contract: { products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
 			context: ({ accessLevel }) => Promise.resolve(<T>(run: () => Promise<T>) => runWritingAt(AccessLevelSchema.parse(accessLevel), run)),
@@ -451,7 +451,7 @@ class Haibun extends AStepper implements IHasCycles {
 			gwta: `assuming {${ASSUMING_PLACEHOLDER.set}: ${DOMAIN_INDIVIDUAL_ADDRESS}}, {${ASSUMING_PLACEHOLDER.statements}: ${DOMAIN_STATEMENT}}`,
 			description:
 				"Proves the statements under the hypothesis an AssertionSet states: each read of EARL assertions returns the set's members as assertions, in addition to the stored ones or in place of those of the same subject and test case, as the set's mode states. The statements are reads, run as a caller that holds read actions alone, write no record and aren't recorded. Refuses a set the caller doesn't read, and an assuming inside another.",
-			readsRecordsAt: Access.public,
+			readsRecordsAt: Access.unrestricted,
 			contract: { products: { of: ASSUMING_PLACEHOLDER.statements } },
 			reading: READING.within,
 			assumes: true,
@@ -464,7 +464,7 @@ class Haibun extends AStepper implements IHasCycles {
 			fallback: true,
 			description:
 				"Holds where the EARL assertions of the subject and the test case the caller reads state the outcome, of the assertions that prevail: a manual one over an automatic one. Is refuted where they state another outcome, unknown where none states the test, and a contradiction where the prevailing assertions state different outcomes. Under assuming, it reads the set's members with the stored assertions.",
-			readsRecordsAt: Access.public,
+			readsRecordsAt: Access.unrestricted,
 			contract: {},
 			action: async ({ subject, outcome, test }) => this.statesOutcome(String(subject), EarlOutcomeSchema.parse(outcome), String(test)),
 		},
@@ -503,7 +503,7 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 
 		validateStep: {
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			gwta: `validate step {text: ${DOMAIN_TEXT}}`,
 			description:
 				"Whether a line resolves to exactly one of the steps the caller may call, and which method that step is, with the reading of each value whose domain states one and, for a claim, the reasoning task, the axiom in OWL 2 functional and Manchester syntax and the entailment in DL notation; otherwise why the line doesn't resolve to one of them or resolves to more than one.",

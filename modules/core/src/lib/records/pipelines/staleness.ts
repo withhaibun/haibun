@@ -172,7 +172,7 @@ async function latestInvalidation(store: TRecordReader, record: TRecordName): Pr
 /** The record of the standing query `subscriber` registers as `name` for `statement`, at the level the call in force writes at, due at `now`, with the path `sourcePath` of the file whose line
  *  watches it where the line states one. */
 // C-DECISION: an evaluation reads as a reader at its query's level, so a query is registered at a level its line's author reads at, and a call that writes above what it reads is refused. An evaluation reads
-// each record at its level, so a call that names the private records it reads registers a public query alone.
+// each record at its level, so a call that names the confidential records it reads registers an unrestricted query alone.
 export async function watchedQuery(name: string, statement: TStatedStatement, subscriber: string, now: Date, sourcePath?: string): Promise<TNode> {
 	const level = callLevelOf(STANDING_QUERY_LEVELS);
 	const readsAt = await readingAsStated(async () => returnedLevel(readCeiling()));
@@ -185,7 +185,7 @@ export async function watchedQuery(name: string, statement: TStatedStatement, su
  *  the record's own write didn't. */
 const flagsStale = (latest: TInvalidation | undefined): latest is TInvalidation => latest !== undefined && latest.depth > 0;
 
-// X-DECISION: a write's own invalidation is private, so a reader below that level doesn't read it. Whether a record the reader reads as
+// X-DECISION: a write's own invalidation is confidential, so a reader below that level doesn't read it. Whether a record the reader reads as
 // flagged was written again is read as the instance, which states to the reader only that a record it reads was written.
 /** The invalidation that states each record of `records` stale to the call in force, by `curieOf` of the record: the latest that names
  *  it among those the call reads, where a write of a record it depends on started that invalidation and the record wasn't written again
@@ -226,16 +226,16 @@ export async function invalidationOfWrite(ports: TStalenessPorts, unit: TStatedU
 		const flagged = rewritten && !depended && flagsStale(await latestInvalidation(ports.store, record));
 		const keys = new Set(writeKeysOf(record.label, record.id));
 		const starts = depended || flagged || (await standingQueries(ports)).some(({ readKeys }) => readKeys !== undefined && readKeys.some((key) => keys.has(key)));
-		// U-DECISION: the root is private, since it states which record was written; each invalidation of a dependent states the level
+		// U-DECISION: the root is confidential, since it states which record was written; each invalidation of a dependent states the level
 		// of what its reader reads changed.
-		return [...(starts ? [rootInvalidation(record, ports.now(), Access.private)] : []), ...ending];
+		return [...(starts ? [rootInvalidation(record, ports.now(), Access.confidential)] : []), ...ending];
 	});
 }
 
 // X-DECISION: one rule states until when a verdict holds: the `validUntil` of the record of the step that read it, which dispatch writes from the periods the step compared with
 // the time of verification. What shows that verdict reads it from there: a standing query's next evaluation is due at that time, and a step cell's write joins the queue with
 // the invalidation of its step at that time, which flags the cell as a write of a record it depends on does. A cell that ran again since names another step, so it isn't flagged.
-// C-DECISION: a record states no `validUntil` where a more private step beneath it read the time, so where it states none and isn't at the most private level, the earliest end that a
+// C-DECISION: a record states no `validUntil` where a more confidential step beneath it read the time, so where it states none and isn't at the most confidential level, the earliest end that a
 // step beneath it states is read, in one read of one record however many steps the proof has. These are the steps whose ends dispatch reads for the record itself, so an end can be of
 // a part the verdict isn't judged by, and the statement is then proved again earlier than it must be, and never later.
 // C-DECISION: the end is read as the call in force reads it, a cell's writer's or a standing query's level, since what is flagged at that time shows it: a step the call doesn't read
@@ -246,7 +246,7 @@ async function verdictEnd(ports: TStalenessPorts, step: string): Promise<Date | 
 	if (!writeBound().readsRecords) return undefined;
 	const held = await recordOf(ports.store, SEQ_PATH_LABEL, step, AccessQuery.all);
 	if (held === undefined) return undefined;
-	const leavesOut = held[SEQ_PATH_FIELD.validUntil] === undefined && statedLevel(held.accessLevel) !== Access.private;
+	const leavesOut = held[SEQ_PATH_FIELD.validUntil] === undefined && statedLevel(held.accessLevel) !== Access.confidential;
 	const until = (leavesOut ? await firstEndBeneath(ports.store, step, String(held[SEQ_PATH_FIELD.generatedAtTime])) : held)?.[SEQ_PATH_FIELD.validUntil];
 	return until === undefined ? undefined : new Date(Date.parse(z.iso.datetime().parse(until)) + 1);
 }

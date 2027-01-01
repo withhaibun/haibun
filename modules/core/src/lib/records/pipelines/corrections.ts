@@ -138,7 +138,7 @@ export const unreadCorrectionRefusal = ({ label, id }: TRecordName): string =>
  * broader one (`heldCorrection`, which a person's correction alone is), or undefined where the part doesn't state every field of its
  * claim's key or no correction holds.
  * `store` reads the claim's assertions within the call in force at `level`, which reads that level and each more widely read one, so a
- * `private` correction doesn't refuse a `public` claim, whose refusal would state the correction to a `public` reader.
+ * `confidential` correction doesn't refuse an `unrestricted` claim, whose refusal would state the correction to an `unrestricted` reader.
  */
 export async function correctedClaimRefusal(store: TRecordReader, declaration: TClaimDeclaration, part: TPart, level: AccessLevel): Promise<CausedRefusal | undefined> {
 	const testCase = claimTestCaseOf(

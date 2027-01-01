@@ -37,7 +37,7 @@ export function recordClientBlip(channel: TBlipChannel, name: string, value: num
 /** The refusal of a batch of the page's occurrences that actuality didn't take, which names the batch's size and the cause. */
 export const undeliveredBatchRefusal = (count: number, cause: string): string => `a batch holding ${count} of the page's occurrences wasn't delivered: ${cause}`;
 
-/** Sends what the ring holds as one batch. A page that doesn't hold the report's action and the private read keeps what it recorded, as it keeps a
+/** Sends what the ring holds as one batch. A page that doesn't hold the report's action and the confidential read keeps what it recorded, as it keeps a
  *  diagnostic until its key holds that read. A batch actuality doesn't receive is reported, and its occurrences are lost,
  *  since actuality doesn't retain one. */
 export async function flushClientBlips({ ring, may, conduit, log }: TBlipChannel): Promise<void> {

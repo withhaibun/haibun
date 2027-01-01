@@ -96,7 +96,7 @@ describe("the text that several pages edit", () => {
 	it.each(Array.from({ length: SEEDS }, (_, at) => at + 1))("is one text with every word, for seed %i", async (seed) => {
 		const random = randomOf(seed);
 		const instance = new DraftInstance();
-		const text = await instance.note(START, Access.private);
+		const text = await instance.note(START, Access.confidential);
 		const pages = PEOPLE.map((name) => new Page(instance, text, name));
 		for (const page of pages) await page.session.open();
 		const [typed, deleted] = [new Set<string>(), new Set<string>()];

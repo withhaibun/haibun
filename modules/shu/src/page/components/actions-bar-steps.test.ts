@@ -260,7 +260,7 @@ describe("the actions bar's step mode", () => {
 });
 
 describe("a statement typed in step mode", () => {
-	const VALIDATE = step(VALIDATE_STEP_METHOD, "validate step {text}", { paramDomains: { text: "text" }, contract: { read: true }, readsAt: Access.public });
+	const VALIDATE = step(VALIDATE_STEP_METHOD, "validate step {text}", { paramDomains: { text: "text" }, contract: { read: true }, readsAt: Access.unrestricted });
 	const STATED = "show graph all";
 	const CLAIMED = "show graph claim";
 	const ENSURE = step(WAYPOINT_ENSURE_METHOD, "ensure {outcome}", { paramDomains: { outcome: "statement" } });
@@ -383,7 +383,7 @@ describe("the type the steps are limited to", () => {
 	const DOMAINS = { permit: { persistedAs: PERMIT }, audit: { persistedAs: AUDIT } };
 	const permits = (name: string) => stepMethodName("PermitStepper", name);
 	const RENEW = step(permits("renew"), "renew {permit}", { paramDomains: { permit: "permit-ref" }, contract: { read: false, changes: [AUDIT] } });
-	const LATEST = step(permits("latest"), "latest audit", { contract: { read: true, products: "audit" }, readsAt: Access.public });
+	const LATEST = step(permits("latest"), "latest audit", { contract: { read: true, products: "audit" }, readsAt: Access.unrestricted });
 	const NOTE_ON = step(permits("noteOn"), "note on {label}", { paramDomains: { label: DOMAIN_PERSISTED_TYPE } });
 	/** A step whose pattern names a type, and whose declaration doesn't state that a call concerns its records. */
 	const PRINT = step(permits("print"), "print the permit form");

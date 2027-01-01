@@ -87,7 +87,7 @@ export class SSETransport implements ITransport, IStepTransport {
 				await sseStream.write(": following\n\n");
 				// The stream announces what happens from here: what happened before is in the graph, which a connecting page
 				// reads, so the stream doesn't replay it. A follower receives each announcement its read level allows, so one
-				// holding a public read follows the public part of actuality. The stream ends once the follower leaves, once
+				// holding an unrestricted read follows the public part of actuality. The stream ends once the follower leaves, once
 				// the authority it follows under lapses, once it holds more writes than it read, or once this instance holds
 				// another actuality; connecting again under a revoked or expired delegation is refused.
 				const followed = new AbortController();
@@ -95,7 +95,7 @@ export class SSETransport implements ITransport, IStepTransport {
 				let writing = Promise.resolve();
 				const handler = (data: string, level: AccessLevel) => {
 					if (runtime.actualityId !== following) return followed.abort(`this instance is now running actuality ${runtime.actualityId}, not the one this stream follows`);
-					// An event doesn't state the audience its record is posted in, so a follower confined to an audience receives the public and
+					// An event doesn't state the audience its record is posted in, so a follower confined to an audience receives the unrestricted and
 					// opened events alone.
 					if (!mayReadAt(held, level, audience, () => false)) return;
 					const sent = counted.sent();

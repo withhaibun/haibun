@@ -26,7 +26,7 @@ class Unresponsive extends AStepper {
 			description: "Reads a service that doesn't respond.",
 			gwta: "service responds",
 			contract: {},
-			readsAt: Access.private,
+			readsAt: Access.confidential,
 			action: () => Promise.resolve(actionUnresponsive(REFUSED)),
 		},
 	});

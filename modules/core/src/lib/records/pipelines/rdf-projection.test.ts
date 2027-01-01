@@ -30,7 +30,7 @@ const domains = mapDefinitionsToDomains(
 			topology: {
 				persistedAs: PERSON,
 				identity: MADE_HERE,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				id: "id",
 				type: "prov:Agent",
 				properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel },
@@ -58,7 +58,7 @@ const domains = mapDefinitionsToDomains(
 			topology: {
 				persistedAs: TICKET,
 				identity: MADE_HERE,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				id: "id",
 				type: "prov:Entity",
 				properties: {

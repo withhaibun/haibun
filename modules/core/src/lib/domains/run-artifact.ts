@@ -98,7 +98,7 @@ export const runArtifactDomainDefinition: TDomainDefinition = declareDomain({
 		persistedAs: RUN_ARTIFACT_LABEL,
 		identity: MADE_HERE,
 		displayLabel: RUN_ARTIFACT_FIELD.path,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		subClassOf: PROV_ENTITY,
 		id: RUN_ARTIFACT_FIELD.id,
 		instrumentation: true,

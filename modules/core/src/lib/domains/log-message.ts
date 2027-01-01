@@ -57,7 +57,7 @@ export const logMessageDomainDefinition: TDomainDefinition = declareDomain({
 	topology: {
 		persistedAs: LOG_MESSAGE_LABEL,
 		identity: MADE_HERE,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		subClassOf: PROV_ENTITY,
 		id: LOG_MESSAGE_FIELD.id,
 		instrumentation: true,

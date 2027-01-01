@@ -46,8 +46,8 @@ describe("the page's window in its address", () => {
 	});
 
 	it("selects a list's records beside the access level", () => {
-		selectAccessLevel(Access.private);
-		expect(pageSelection()).toEqual({ accessLevel: Access.private, window: undefined });
+		selectAccessLevel(Access.confidential);
+		expect(pageSelection()).toEqual({ accessLevel: Access.confidential, window: undefined });
 		arriveAt(`#?at=${encodeURIComponent(ENDS)}&span=4h`);
 		expect(pageSelection()).toEqual({ accessLevel: AccessQuery.all, window: HISTORICAL });
 	});

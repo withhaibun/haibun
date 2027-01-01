@@ -40,7 +40,7 @@ const EXPORT = {
 	...stepNames("AccountStepper", "exportAccounts"),
 	pattern: "export accounts to {path}",
 	capability: ActionSchema.parse("AccountStepper:read"),
-	readsAt: Access.private,
+	readsAt: Access.confidential,
 	alsoRequires: [WRITE_FILES_ACTION],
 };
 const HOLDING = {

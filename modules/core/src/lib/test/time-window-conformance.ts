@@ -69,7 +69,7 @@ export const VISITS = {
 const [SPRING, WINTER, UNSTARTED] = ["spring", "winter", "unstarted"] as const satisfies readonly (keyof typeof VISITS)[];
 /** Writes each of `VISITS` to `store`, and returns it. */
 export async function visitsHeldBy<S extends IQuadStore>(store: S): Promise<S> {
-	for (const [id, visit] of Object.entries(VISITS)) await store.merge({ "@type": VISIT, id, title: `The visit ${id}`, accessLevel: Access.public, ...visit });
+	for (const [id, visit] of Object.entries(VISITS)) await store.merge({ "@type": VISIT, id, title: `The visit ${id}`, accessLevel: Access.unrestricted, ...visit });
 	return store;
 }
 const [LATE_JANUARY, LATE_FEBRUARY] = ["2026-01-20T00:00:00.000Z", "2026-02-20T00:00:00.000Z"];

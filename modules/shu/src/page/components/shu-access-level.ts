@@ -3,7 +3,7 @@
  * line, a table's cell and a record's header. Its text is the level, and its title states what the level means. A record whose
  * level isn't what its scope expects, or that doesn't state a level, is marked as an anomaly with the level its scope expects.
  */
-import { html, css, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -15,9 +15,9 @@ import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** What each level means, which a mark states as its title. */
 export const ACCESS_LEVEL_MEANING: Readonly<Record<AccessLevel, string>> = {
-	[Access.private]: "Private: only its owner sees it",
-	[Access.public]: "Public: everyone sees it",
-	[Access.opened]: "Opened: it was private and was made public, so everyone sees it",
+	[Access.confidential]: "Confidential: only its owner sees it",
+	[Access.unrestricted]: "Unrestricted: everyone sees it",
+	[Access.disclosed]: "Disclosed: it was confidential and was made unrestricted, so everyone sees it",
 };
 
 /** The text of a mark whose record doesn't state a level the store reads. */
@@ -54,8 +54,8 @@ export class ShuAccessLevel extends ShuElement<typeof EmptyStateSchema> {
 	static styles = css`
 		:host { display: inline; }
 		.mark { font-size: var(--shu-font-xs); font-weight: 600; text-transform: capitalize; white-space: nowrap; color: var(--shu-fg-muted); }
-		.mark.private { color: var(--shu-private); }
-		.mark.opened { color: var(--shu-accent); }
+		.mark.${unsafeCSS(Access.confidential)} { color: var(--shu-confidential); }
+		.mark.${unsafeCSS(Access.disclosed)} { color: var(--shu-accent); }
 		.mark.anomaly { color: var(--shu-warn); }
 	`;
 

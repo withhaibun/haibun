@@ -17,8 +17,10 @@ const as = <T>(principal: string, write: () => Promise<T>) => runInCall(callerAt
 describe("a Like on a record", () => {
 	const storeOfLikes = async () => {
 		const store = storeOfDomains([noteDomainDefinition, bodyDomainDefinition, likeDomainDefinition], OPEN_TEST_LEVELS);
-		const note = await inTestStep("0.1", () => store.create({ "@type": NOTE_LABEL, author: READER, generatedAtTime: AT, accessLevel: Access.public, body: "the liked note" }));
-		return { store, like: { "@type": LIKE_LABEL, generatedAtTime: AT, accessLevel: Access.public, [REACTION_EDGE.object]: referenceTo(NOTE_LABEL, note) } };
+		const note = await inTestStep("0.1", () =>
+			store.create({ "@type": NOTE_LABEL, author: READER, generatedAtTime: AT, accessLevel: Access.unrestricted, body: "the liked note" }),
+		);
+		return { store, like: { "@type": LIKE_LABEL, generatedAtTime: AT, accessLevel: Access.unrestricted, [REACTION_EDGE.object]: referenceTo(NOTE_LABEL, note) } };
 	};
 
 	it("is named by its record and its writer, so each actor likes a record once, and only its writer removes it or its actor", async () => {

@@ -2,14 +2,15 @@
  * What each type of a store needs before code reads it: nothing, the statement of its shape, or an update of its records. The updates of a type apply in the
  * order its module states them, from the one that reads the shape the store holds, so a record is written once, in the shape the type declares now.
  */
-import { contentFieldsOf, SIGNED_BODY_KIND, topologyEdges } from "../../domains/domain-topology.js";
+import { contentFieldsOf, relOfProperty, SIGNED_BODY_KIND, topologyEdges } from "../../domains/domain-topology.js";
 import { isRecord, parsedRecord } from "../../domains/json-text.js";
 import { edgeRelOf, LinkRelations, PROVENANCE_RELS } from "../../domains/link-relations.js";
 import { HAS_BODY_EDGE, isPersisted } from "../../domains/resources.js";
 import { withRecordProperties } from "../../domains/domains.js";
 import { holdsList, unwrapToShape } from "../../domains/zod-unwrap.js";
-import { storedShapes, type TStoredShapes } from "../domains/stored-shapes.js";
+import { shapeDigest, storedShapes, storedTypeSchemas, wireJsonSchemas, type TStoredShapes } from "../domains/stored-shapes.js";
 import {
+	isValueRename,
 	noUpdateRefusal,
 	otherDocumentRefusal,
 	otherIdFieldRefusal,
@@ -22,19 +23,25 @@ import {
 	type TBeside,
 	type TCreateRecord,
 	type TMoveFile,
+	type TRenamedFields,
+	type TStatedUpdate,
 	type TStoredDeclaration,
+	type TValueRename,
 } from "../domains/record-updates.js";
 import { curieOf, NODE_KEY, recordKey, referencedIds, referencedName, referencedNames, type TNode, type TRecordName } from "../domains/unit.js";
 import { bodyIdOf, storedFieldsOf } from "./bodies.js";
+import { earlierSchema, renamedPaths } from "./value-renames.js";
 
-/** The update of a type's records: the shapes it leads from and to, the field that names them, what holds once it ends, what each record becomes, and the id each takes where the type names
- *  its records in another way. */
+/** The update of a type's records: the shapes it leads from and to, the field that names them, what holds once it ends, the values it renames, whether it then rewrites each record, what each becomes,
+ *  and the id each takes where the type names its records in another way. */
 export type TTypeUpdate = {
 	readonly label: string;
 	readonly id: string;
 	readonly from: string;
 	readonly to: string;
 	readonly outcome: string;
+	readonly renames: TRenamedFields | undefined;
+	readonly rewrites: boolean;
 	readonly rewrite: (record: TNode, beside: TBeside, move: TMoveFile, create: TCreateRecord) => TNode;
 	readonly beside: readonly string[];
 	readonly named: TRecordUpdate["named"];
@@ -47,9 +54,30 @@ type TReadingUpdate = TRecordUpdate & { readonly label: string; readonly reads: 
 const persistedOf = <T extends TStoredDeclaration>(declarations: readonly T[]): Array<[string, T & { readonly id: string }]> =>
 	declarations.flatMap((each) => (isPersisted(each.topology) ? [[each.topology.persistedAs, { ...each, id: each.topology.id }]] : []));
 
-/** Returns the digest of the shape of each type of `declarations` as an instance registers it, so a declaration an update states has the digest a store holds. */
-const shapesOf = (declarations: readonly TStoredDeclaration[]): TStoredShapes =>
-	storedShapes(declarations.map(({ topology, schema }) => ({ schema, topology: withRecordProperties(topology) })));
+/** Returns `declarations` as an instance registers them, so a declaration an update states has the digest a store holds. */
+const asRegistered = (declarations: readonly TStoredDeclaration[]): TStoredDeclaration[] =>
+	declarations.map(({ topology, schema }) => ({ schema, topology: withRecordProperties(topology) }));
+/** Returns the digest of the shape of each type of `declarations`. */
+const shapesOf = (declarations: readonly TStoredDeclaration[]): TStoredShapes => storedShapes(asRegistered(declarations));
+
+/** The shape that a store's records have once their values are renamed, and the rename. */
+type TRenamedShape = { readonly reads: string; readonly outcome: string; readonly renames: TRenamedFields };
+
+/** Returns the shapes that the types of `declarations` had before `rename`, each by its type and digest, with what the rename makes of it. A shape that states none of the values had the same digest, and isn't among them. */
+function shapesBefore(rename: TValueRename, declarations: readonly TStoredDeclaration[]): Array<[string, TRenamedShape]> {
+	const names = Object.fromEntries(Object.entries(rename.earlier).map(([present, earlier]) => [earlier, present]));
+	return asRegistered(declarations).flatMap((declaration) => {
+		const { topology } = declaration;
+		return Object.entries(wireJsonSchemas(storedTypeSchemas([declaration]))).flatMap(([label, schema]): Array<[string, TRenamedShape]> => {
+			const paths = renamedPaths(schema, rename.earlier);
+			if (paths.length === 0 || !isPersisted(topology)) return [];
+			const properties = Object.entries(topology.properties);
+			const lists = rename.lists.flatMap(({ rel, values, said }) => properties.flatMap(([field, stated]) => (relOfProperty(stated) === rel ? [{ field, values, said }] : [])));
+			return [[renamedKey(label, shapeDigest(earlierSchema(schema, rename.earlier))), { reads: shapeDigest(schema), outcome: rename.outcome, renames: { paths, names, lists } }]];
+		});
+	});
+}
+const renamedKey = (label: string, digest: string): string => `${label} ${digest}`;
 
 /** Returns the document a key signed that `record` states or links in the shape `declaration` declares, or undefined where it holds none: the text a content field states, or the id of
  *  the Body that holds it. */
@@ -131,12 +159,15 @@ export class UpdatePlan {
 	readonly shapes: TStoredShapes;
 	readonly #declared: ReadonlyMap<string, TStoredDeclaration & { readonly id: string }>;
 	readonly #updates: readonly TReadingUpdate[];
+	readonly #renamed: ReadonlyMap<string, TRenamedShape>;
 
-	/** `updates` holds each module's updates in the order the module states them. */
-	constructor(definitions: readonly TStoredDeclaration[], updates: readonly TRecordUpdate[]) {
+	/** `stated` holds each module's updates in the order the module states them. */
+	constructor(definitions: readonly TStoredDeclaration[], stated: readonly TStatedUpdate[]) {
+		const updates = stated.filter((update): update is TRecordUpdate => !isValueRename(update));
 		this.shapes = shapesOf(definitions);
 		this.#declared = new Map(persistedOf(definitions));
 		this.#updates = updates.flatMap((update) => persistedOf([update.from]).map(([label, { id }]) => ({ ...update, label, reads: String(shapesOf([update.from])[label]), id })));
+		this.#renamed = new Map(stated.filter(isValueRename).flatMap((rename) => shapesBefore(rename, [...definitions, ...updates.map(({ from }) => from)])));
 	}
 
 	/** Returns the update of each type of `held` whose records have another shape than the type declares, or whose update hasn't ended. Throws where the store
@@ -169,12 +200,14 @@ export class UpdatePlan {
 	#updateOf(label: string, from: string | undefined): TTypeUpdate | undefined {
 		const [declared, to] = [this.#declared.get(label), this.shapes[label]];
 		if (declared === undefined || to === undefined || from === undefined) return undefined;
+		const renamed = this.#renamed.get(renamedKey(label, from));
+		const held = renamed?.reads ?? from;
 		const ofType = this.#updates.filter((update) => update.label === label);
-		const first = ofType.findLastIndex(({ reads }) => reads === from);
-		if (first === -1) return undefined;
-		const chain = ofType.slice(first);
-		const renamed = chain.find(({ id }) => id !== declared.id);
-		if (renamed !== undefined) throw new Error(otherIdFieldRefusal(label, renamed.id, declared.id));
+		const first = ofType.findLastIndex(({ reads }) => reads === held);
+		if (first === -1 && (renamed === undefined || held !== to)) return undefined;
+		const chain = held === to ? [] : ofType.slice(first);
+		const otherwise = chain.find(({ id }) => id !== declared.id);
+		if (otherwise !== undefined) throw new Error(otherIdFieldRefusal(label, otherwise.id, declared.id));
 		const rewrite = (record: TNode, reached: TBeside, move: TMoveFile, create: TCreateRecord) =>
 			chain.reduce(
 				(each, update, at) =>
@@ -184,6 +217,8 @@ export class UpdatePlan {
 		const beside = chain.flatMap((update) => update.beside ?? []);
 		const naming = chain.flatMap(({ named }) => (named === undefined ? [] : [named]));
 		const named = (record: TNode, owner: TRecordName | undefined) => String(naming.reduce((each, name) => ({ ...each, [declared.id]: name(each, owner) }), record)[declared.id]);
-		return { label, id: declared.id, from, to, outcome: chain.map(({ outcome }) => outcome).join(", then "), rewrite, beside, named: naming.length === 0 ? undefined : named };
+		const outcome = [...(renamed === undefined ? [] : [renamed]), ...chain].map((each) => each.outcome).join(", then ");
+		const [renames, rewrites] = [renamed?.renames, chain.length > 0];
+		return { label, id: declared.id, from, to, outcome, renames, rewrites, rewrite, beside, named: naming.length === 0 ? undefined : named };
 	}
 }

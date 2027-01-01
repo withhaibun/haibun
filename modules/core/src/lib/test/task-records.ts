@@ -16,7 +16,7 @@ export const TASK_DOMAINS = [
 			persistedAs: TASK,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			properties: { id: LinkRelations.IDENTIFIER.rel, [TASK_STATUS]: LinkRelations.ACTION_STATUS.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 			edges: {},
 		},
@@ -29,5 +29,5 @@ export const taskNode = (id: string, status: string) => ({
 	id,
 	[TASK_STATUS]: status,
 	generatedAtTime: "2026-12-10T00:00:00.000Z",
-	accessLevel: Access.public,
+	accessLevel: Access.unrestricted,
 });

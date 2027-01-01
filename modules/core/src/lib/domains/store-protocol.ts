@@ -2,7 +2,7 @@
  * store-protocol: the delegated store surface. The server (an `/rpc` method family) and the client
  * (RemoteQuadStore) share it. It serves the IQuadStore methods as `store.<method>` protocol calls, so a
  * sibling instance can keep its records in this instance's store. The surface is delegated and never
- * public. Each method requires the `store.read` or the `store.write` capability. The surface gives a
+ * unrestricted. Each method requires the `store.read` or the `store.write` capability. The surface gives a
  * trusted delegate full store access, and it is distinct from the accessLevel-gated hypermedia surface.
  * Responses use a `{ result }` envelope, so a response with an undefined result serializes to JSON.
  */

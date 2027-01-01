@@ -5,7 +5,7 @@ import type { FGNode } from "../domains/graph-types.js";
 import { nodeOpens, nowhereSaid, UNUSED_PROPERTY_SAID } from "./node-pane.js";
 
 const node = (fields: Partial<FGNode> & { id: string; type: string }): FGNode => ({ name: fields.id, ...fields }) as FGNode;
-const quad = (namedGraph: string, predicate: string): TQuad => ({ accessLevel: Access.private, subject: "s", predicate, object: "o", namedGraph, timestamp: 0 });
+const quad = (namedGraph: string, predicate: string): TQuad => ({ accessLevel: Access.confidential, subject: "s", predicate, object: "o", namedGraph, timestamp: 0 });
 
 describe("what a press on a graph node opens", () => {
 	it("expands a cluster, opens a Class's type and an individual's entity column", () => {

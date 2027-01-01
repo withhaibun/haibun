@@ -23,12 +23,12 @@ async function worldHoldingTrace(): Promise<TWorld> {
 			status: 200,
 			durationMs: 12,
 			url: "http://localhost/app",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			generatedAtTime: at(0),
 		});
-		await store.merge({ "@type": HTTP_HOST_LABEL, id: "localhost", name: "localhost", requestCount: 3, accessLevel: Access.private, generatedAtTime: at(0) });
-		await store.merge({ "@type": VISITED_PAGE_LABEL, page: "page", navigation: 1, name: "http://localhost/second", accessLevel: Access.private, generatedAtTime: at(2) });
-		await store.merge({ "@type": VISITED_PAGE_LABEL, page: "page", navigation: 0, name: "http://localhost/first", accessLevel: Access.private, generatedAtTime: at(1) });
+		await store.merge({ "@type": HTTP_HOST_LABEL, id: "localhost", name: "localhost", requestCount: 3, accessLevel: Access.confidential, generatedAtTime: at(0) });
+		await store.merge({ "@type": VISITED_PAGE_LABEL, page: "page", navigation: 1, name: "http://localhost/second", accessLevel: Access.confidential, generatedAtTime: at(2) });
+		await store.merge({ "@type": VISITED_PAGE_LABEL, page: "page", navigation: 0, name: "http://localhost/first", accessLevel: Access.confidential, generatedAtTime: at(1) });
 	});
 	store.query = () => Promise.reject(new Error("the store reads quads by a key"));
 	return { shared: { getStore: () => store } } as unknown as TWorld;

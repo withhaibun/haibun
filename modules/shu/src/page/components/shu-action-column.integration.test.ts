@@ -21,8 +21,8 @@ import { SHU_TAG } from "../../domains/elements.js";
 
 const DELEGATE = "Authority:delegate";
 const [PUBLIC_READ, PRIVATE_READ, DELEGATES, REVOKES] = [
-	{ ...stepNames("GraphStepper", "graphQuery"), pattern: "query {label}", contract: { read: true }, readsRecordsAt: Access.public },
-	{ ...stepNames("GraphStepper", "getPrivate"), pattern: "get private {id}", contract: { read: true }, readsRecordsAt: Access.private },
+	{ ...stepNames("GraphStepper", "graphQuery"), pattern: "query {label}", contract: { read: true }, readsRecordsAt: Access.unrestricted },
+	{ ...stepNames("GraphStepper", "getPrivate"), pattern: "get confidential {id}", contract: { read: true }, readsRecordsAt: Access.confidential },
 	{ ...stepNames("DelegationStepper", "delegate"), pattern: "delegate {actions}", capability: DELEGATE },
 	{ ...stepNames("DelegationStepper", "revoke"), pattern: "revoke {capability}", capability: "Authority:revoke" },
 ];
@@ -64,8 +64,8 @@ describe("an action's view", () => {
 
 	it("links each step the action allows, each read at a narrower level, and each step a trailing * begins", async () => {
 		expect(await allows(DELEGATE)).toEqual([DELEGATES.method]);
-		expect(await allows(readAction(Access.private)), "a private read allows a public one").toEqual([PUBLIC_READ.method, PRIVATE_READ.method]);
-		expect(await allows(readAction(Access.public))).toEqual([PUBLIC_READ.method]);
+		expect(await allows(readAction(Access.confidential)), "a confidential read allows an unrestricted one").toEqual([PUBLIC_READ.method, PRIVATE_READ.method]);
+		expect(await allows(readAction(Access.unrestricted))).toEqual([PUBLIC_READ.method]);
 		expect(await allows("Authority:*")).toEqual([DELEGATES.method, REVOKES.method]);
 		expect(await allows("Nothing:here")).toEqual([]);
 	});
@@ -87,8 +87,8 @@ describe("an action's view", () => {
 
 	it("links the delegation of an action this page holds", async () => {
 		await openReportingPage(async () => ({
-			delegations: [{ id: DELEGATION.id, parentCapability: `${ZCAP_ROOT_PREFIX}page`, allowedAction: [DELEGATE, readAction(Access.public)], expires: EXPIRES }],
-			records: { [DELEGATION.id]: { persistedAs: DELEGATION.persistedAs, accessLevel: Access.public } },
+			delegations: [{ id: DELEGATION.id, parentCapability: `${ZCAP_ROOT_PREFIX}page`, allowedAction: [DELEGATE, readAction(Access.unrestricted)], expires: EXPIRES }],
+			records: { [DELEGATION.id]: { persistedAs: DELEGATION.persistedAs, accessLevel: Access.unrestricted } },
 		}));
 		const view = await opened(DELEGATE);
 		expect(linked(view, SHU_TARGETS["action-column-holds"], "id")).toContain(DELEGATION.id);

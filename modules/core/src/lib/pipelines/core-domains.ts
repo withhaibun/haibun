@@ -185,7 +185,7 @@ const domainRecordDefinition: TDomainDefinition = declareDomain({
 		heldBy: HELD_BY.declarations,
 		// The declarations state how the deployment is set up, so a view groups the records they hold with configuration.
 		configuration: true,
-		accessLevel: Access.public,
+		accessLevel: Access.unrestricted,
 		displayLabel: DOMAIN_FIELD.name,
 		properties: {
 			[DOMAIN_FIELD.name]: LinkRelations.IDENTIFIER.rel,
@@ -374,7 +374,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({
 		selectors: [DOMAIN_HELD_ACTIONS],
 		schema: actionsSchema,
-		description: `The actions a statement is narrowed to, such as \`Read:${Access.public}\` or \`WebPlaywright:attach\`, given as a list or as text separated by commas.`,
+		description: `The actions a statement is narrowed to, such as \`Read:${Access.unrestricted}\` or \`WebPlaywright:attach\`, given as a list or as text separated by commas.`,
 		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	declareDomain({
@@ -466,13 +466,13 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({
 		selectors: [DOMAIN_ACTIONS],
 		schema: actionsSchema,
-		description: `The actions a caller holds or a delegation allows, such as \`Read:${Access.public}\` or \`WebPlaywright:attach\`, given as a list or as text separated by commas.`,
+		description: `The actions a caller holds or a delegation allows, such as \`Read:${Access.unrestricted}\` or \`WebPlaywright:attach\`, given as a list or as text separated by commas.`,
 		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	declareDomain({
 		selectors: [DOMAIN_STEP_ACTION],
 		schema: ActionSchema,
-		description: `One action, such as \`Read:${Access.public}\` or \`VariablesStepper:given\`, as a step requires it.`,
+		description: `One action, such as \`Read:${Access.unrestricted}\` or \`VariablesStepper:given\`, as a step requires it.`,
 	}),
 	createEnumDomainDefinition({ name: DOMAIN_REFUSAL_CAUSE, values: Object.values(REFUSAL_CAUSE), description: "Why a step or a call was refused, by the name of its cause." }),
 	declareDomain({
@@ -484,7 +484,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({
 		selectors: [DOMAIN_ALLOWED_ACTIONS],
 		schema: actionsSchema,
-		description: `The actions a delegation allows, which the \`allowing\` modifier states, such as \`Read:${Access.public}\`, given as a list or as text separated by commas.`,
+		description: `The actions a delegation allows, which the \`allowing\` modifier states, such as \`Read:${Access.unrestricted}\`, given as a list or as text separated by commas.`,
 		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	declareDomain({

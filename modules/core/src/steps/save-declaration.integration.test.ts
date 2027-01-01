@@ -51,10 +51,10 @@ const OUTCOME = "Knock twice";
 const KNOCK_LINE = 'given knocks as "2"';
 const saving = (lines: string[]) => `save declaration ${JSON.stringify(lines)}`;
 const SAVE = saving([KNOCK_LINE, `waypoint ${OUTCOME}`]);
-const RECIPE = "declare type Recipe by id, with name, stored at private";
+const RECIPE = "declare type Recipe by id, with name, stored at confidential";
 const RUN = WAYFARE_ACTIONS.runSavedWaypoint;
 const BINDS = requiredAction(VariablesStepper.name, "given", {});
-const READS_PUBLIC = readAction(Access.public);
+const READS_PUBLIC = readAction(Access.unrestricted);
 
 /** Holds whether a line resolved after the save applied the saved waypoint, and whether its proof passed. */
 const seen = { applied: false, ran: false };
@@ -339,7 +339,7 @@ describe("the bound of a saved waypoint's lines", () => {
 		const reached: [string, string][] = [
 			["by its outcome", NOTED],
 			["by the step that runs one", `run the saved waypoint "${NOTED}"`],
-			["within a statement", `reading at ${Access.private}, ${NOTED}`],
+			["within a statement", `reading at ${Access.confidential}, ${NOTED}`],
 			["within another saved waypoint", "Note through another"],
 		];
 		for (const [how, line] of reached) {
@@ -385,7 +385,7 @@ describe("the bound of a saved waypoint's lines", () => {
 	});
 
 	it("reads no more widely than the call that saved the lines", async () => {
-		const [call] = await notedBy(`reading at ${Access.public}, ${savesNote}\n${later(NOTED)}\n`);
+		const [call] = await notedBy(`reading at ${Access.unrestricted}, ${savesNote}\n${later(NOTED)}\n`);
 		expect([...(call?.held ?? [])].filter((action) => action.startsWith("Read:"))).toEqual([READS_PUBLIC]);
 	});
 
@@ -394,7 +394,7 @@ describe("the bound of a saved waypoint's lines", () => {
 		const record = itemAt(await saved(world), 0);
 		expect(record.allowedAction).toEqual(expect.arrayContaining([NOTES]));
 		await expect(
-			world.shared.getStore().merge({ ...recordFieldsOf(record), accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, allowedAction: ["Other:action"] }),
+			world.shared.getStore().merge({ ...recordFieldsOf(record), accessLevel: Access.confidential, "@type": SAVED_DECLARATION_LABEL, allowedAction: ["Other:action"] }),
 		).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "allowedAction", issue: STEPS_WRITE_ISSUE } });
 	});
 
@@ -407,8 +407,11 @@ describe("the bound of a saved waypoint's lines", () => {
 	});
 
 	it("refuses the save of a proof that reads above its writer's reads, so none is registered as a standing query that reads there", async () => {
-		const refused = await failWithDefaults(`reading at ${Access.public}, ${saving([`waypoint ${OUTCOME} with variable knocks is "2"`])}\n`, STEPPERS);
-		expect(stepOf(refused, `reading at ${Access.public}`)).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: readAction(Access.private) } });
+		const refused = await failWithDefaults(`reading at ${Access.unrestricted}, ${saving([`waypoint ${OUTCOME} with variable knocks is "2"`])}\n`, STEPPERS);
+		expect(stepOf(refused, `reading at ${Access.unrestricted}`)).toMatchObject({
+			ok: false,
+			refused: { cause: REFUSAL_CAUSE.lacksAction, action: readAction(Access.confidential) },
+		});
 		expect(await savedIn(refused.world)).toEqual([]);
 	});
 
@@ -443,7 +446,7 @@ const holdingSaved = (records: readonly Record<string, unknown>[]) =>
 				if (!(store instanceof QuadStore)) throw new Error("the world's store isn't a QuadStore, which routes a graph to a backing store");
 				const { domains } = this.getWorld();
 				await store.registerStore(new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains)), [SAVED_DECLARATION_LABEL]);
-				for (const record of records) await runEngineCopy(() => store.merge({ accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, ...recordFieldsOf(record) }));
+				for (const record of records) await runEngineCopy(() => store.merge({ accessLevel: Access.confidential, "@type": SAVED_DECLARATION_LABEL, ...recordFieldsOf(record) }));
 			},
 		};
 	};

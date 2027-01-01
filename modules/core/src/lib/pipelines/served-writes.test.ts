@@ -48,11 +48,11 @@ describe("the writes of callers through a served store", () => {
 
 	it("are apart where a caller makes them in a model's turn, in an activity that links the influence of the turn's model", async () => {
 		const { writes, recorded } = serving();
-		const [own, inTurn] = [await writes(SIBLING), await writes(SIBLING, aTurn(Access.private))];
+		const [own, inTurn] = [await writes(SIBLING), await writes(SIBLING, aTurn(Access.confidential))];
 		const read = Object.fromEntries((await recorded()).map((record) => [record[SEQ_PATH_FIELD.id], referencedIds(record[LinkRelations.QUALIFIED_INFLUENCE.rel])]));
-		expect(read).toEqual({ [own]: [], [inTurn]: influencesOf(aTurn(Access.private)).map(({ id }) => id) });
-		expect(await writes(SIBLING, { ceiling: Access.private, agents: ["example:other"] }), "another model's turn").not.toBe(inTurn);
-		expect(await writes(SIBLING, aTurn(Access.private))).toBe(inTurn);
+		expect(read).toEqual({ [own]: [], [inTurn]: influencesOf(aTurn(Access.confidential)).map(({ id }) => id) });
+		expect(await writes(SIBLING, { ceiling: Access.confidential, agents: ["example:other"] }), "another model's turn").not.toBe(inTurn);
+		expect(await writes(SIBLING, aTurn(Access.confidential))).toBe(inTurn);
 	});
 
 	it("run within the writes the contract of the caller's own step allows", async () => {

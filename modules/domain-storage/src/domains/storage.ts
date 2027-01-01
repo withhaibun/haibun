@@ -195,7 +195,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			gwta: `file {where: ${DOMAIN_FILE_TREE}} is held`,
 			description:
 				"Checks that a file or directory exists at the path, such as a file an operator supplies. It only reads, so a waypoint's proof can use it. When the path doesn't exist, the result is unknown and untested, and the message gives the path.",
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			alsoRequires: [READ_FILES_ACTION],
 			contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
 			action: ({ where }) => (this.exists(where) ? OK : actionUnresponsive(noFileRefusal(where))),

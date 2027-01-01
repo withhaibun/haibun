@@ -11,7 +11,7 @@ import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 
 const quad = (subject: string, predicate: string, object: string, namedGraph: string, objectType?: string): TQuad => ({
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	subject,
 	predicate,
 	object,

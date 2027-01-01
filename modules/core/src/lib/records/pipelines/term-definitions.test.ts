@@ -35,7 +35,7 @@ const domains = mapDefinitionsToDomains(
 			topology: {
 				persistedAs: TYPED,
 				identity: MADE_HERE,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				id: "id",
 				standardContexts: [STANDARD_CONTEXT],
 				properties: {

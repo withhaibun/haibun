@@ -1,7 +1,7 @@
 /**
  * The bound a record's level takes from a record it reaches by an edge its type declares `boundsLevel`: a tag, a reaction or a note
- * on a record may not be read more widely than that record, so a private tag on a public record writes, and a public tag on a
- * private record doesn't (reactions-and-tags.md, security 1). A record that owns another bounds it the other way: what it owns is part of its
+ * on a record may not be read more widely than that record, so a confidential tag on an unrestricted record writes, and an unrestricted tag on a
+ * confidential record doesn't (reactions-and-tags.md, security 1). A record that owns another bounds it the other way: what it owns is part of its
  * content, so it isn't read more widely than its owner.
  */
 import { readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";

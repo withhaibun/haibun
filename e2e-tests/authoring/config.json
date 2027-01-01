@@ -13,7 +13,7 @@
 	],
 	"moduleOptions": {
 		"HAIBUN_O_WEBSERVERSTEPPER_RPC": "true",
-		"HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION": "Read:private,VariablesStepper:declareType,VariablesStepper:given,WayfareStepper:saveDeclaration",
+		"HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION": "Read:confidential,VariablesStepper:declareType,VariablesStepper:given,WayfareStepper:saveDeclaration",
 		"HAIBUN_O_WEBSERVERSTEPPER_PORT": "8245"
 	}
 }

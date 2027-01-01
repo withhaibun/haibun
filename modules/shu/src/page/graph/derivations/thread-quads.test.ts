@@ -11,16 +11,16 @@ const GENERATED = LinkRelations.GENERATED_AT_TIME.rel;
 const PUBLISHED = "published";
 const idOf = (v: Record<string, unknown>): string => String(v.id);
 const [FIRST, REPLY, UNHELD] = [
-	{ id: "n1", name: "a note", accessLevel: Access.public, [GENERATED]: "2026-11-28T11:20:00.000Z" },
+	{ id: "n1", name: "a note", accessLevel: Access.unrestricted, [GENERATED]: "2026-11-28T11:20:00.000Z" },
 	{
 		id: "n2",
 		name: "its reply",
-		accessLevel: Access.public,
+		accessLevel: Access.unrestricted,
 		[GENERATED]: "2026-11-28T11:25:00.000Z",
 		[PUBLISHED]: "2026-11-28T11:21:00.000Z",
 		_edges: [{ type: "inReplyTo", targetId: "n1" }],
 	},
-	{ id: "n3", accessLevel: Access.public, [REFERENCE_MARK]: true, _edges: [{ type: "inReplyTo", targetId: "n2" }] },
+	{ id: "n3", accessLevel: Access.unrestricted, [REFERENCE_MARK]: true, _edges: [{ type: "inReplyTo", targetId: "n2" }] },
 ];
 const quads = threadQuads([FIRST, REPLY, UNHELD], { idOf, typeOf: new Map([FIRST, REPLY, UNHELD].map((v) => [v.id, NOTE_LABEL])), titleOf: (v) => String(v.name ?? v.id) }, 7);
 

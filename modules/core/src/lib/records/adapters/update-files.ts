@@ -4,11 +4,11 @@ import { dirname, relative, resolve } from "node:path";
 import * as z from "zod";
 import { confinePath } from "../../domains/confine-path.js";
 import { octetsHash } from "../../domains/content-address.js";
-import type { TMovedFiles, TRecordUpdate } from "../domains/record-updates.js";
+import type { TMovedFiles, TStatedUpdate } from "../domains/record-updates.js";
 
-/** What a file of updates exports: its updates of records, in the order they were made. */
+/** What a file of updates exports: its updates, in the order they were made. */
 const UpdateFileSchema = z.object({
-	updates: z.array(z.custom<TRecordUpdate>((each) => typeof each === "object" && each !== null && "from" in each && "next" in each && "outcome" in each)),
+	updates: z.array(z.custom<TStatedUpdate>((each) => typeof each === "object" && each !== null && "outcome" in each && (("from" in each && "next" in each) || "earlier" in each))),
 });
 
 /** Returns the files an instance keeps in the directory `dir`, as an update moves them. An instance without a directory keeps none. */
@@ -34,6 +34,6 @@ export function filesIn(dir: string | undefined): TMovedFiles {
 }
 
 /** Returns the updates the files at `urls` state, in their order. */
-export async function updatesIn(urls: readonly string[]): Promise<TRecordUpdate[]> {
+export async function updatesIn(urls: readonly string[]): Promise<TStatedUpdate[]> {
 	return (await Promise.all(urls.map(async (url) => UpdateFileSchema.parse(await import(url)).updates))).flat();
 }

@@ -30,7 +30,7 @@ const declared = (method: string) => {
 		stepperName,
 		stepName,
 		pattern: `${stepName} {term}`,
-		...(saves ? { contract: { read: false, products: SAVED_DECLARATION_DOMAIN } } : { contract: { read: true }, readsRecordsAt: Access.public }),
+		...(saves ? { contract: { read: false, products: SAVED_DECLARATION_DOMAIN } } : { contract: { read: true }, readsRecordsAt: Access.unrestricted }),
 	};
 };
 
@@ -46,7 +46,7 @@ describe("the authoring view", () => {
 							{ [SAVED_DECLARATION_DOMAIN]: { persistedAs: SAVED_DECLARATION_LABEL } },
 							catalogOf({ types: [SAVED_DECLARATION_LABEL] }),
 						)
-					: { vertices: saved.map((id) => ({ id, "@type": SAVED_DECLARATION_LABEL, accessLevel: Access.private })), total: saved.length, saturated: false },
+					: { vertices: saved.map((id) => ({ id, "@type": SAVED_DECLARATION_LABEL, accessLevel: Access.confidential })), total: saved.length, saturated: false },
 		});
 	};
 	const shown = (): Promise<ShadowRoot> => {
@@ -86,7 +86,7 @@ describe("the authoring view", () => {
 		const root = await shown();
 		await vi.waitFor(() => expect(root.querySelector(`${targetSelector(SHU_TARGETS["authoring-saved"])} .empty`)?.textContent).toContain(NONE_SAVED));
 		saved = ["colour"];
-		const quad = { accessLevel: Access.private, subject: "colour", predicate: "id", object: "colour", namedGraph: SAVED_DECLARATION_LABEL, timestamp: 1 };
+		const quad = { accessLevel: Access.confidential, subject: "colour", predicate: "id", object: "colour", namedGraph: SAVED_DECLARATION_LABEL, timestamp: 1 };
 		handle.emit(quadObservation("colour.q", 1, [quad]) as unknown as TEvent);
 		await vi.waitFor(() => expect(root.querySelector(targetSelector(SHU_TARGETS["authoring-saved-row"]("colour")))).not.toBeNull());
 	});

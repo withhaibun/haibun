@@ -46,7 +46,7 @@ const DOMAINS = [
 			persistedAs: TASK,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, actionStatus: LinkRelations.ACTION_STATUS.rel },
 			edges: {
 				[LinkRelations.REQUIRES.rel]: { rel: LinkRelations.REQUIRES.rel, range: TASK, reference: true },
@@ -58,7 +58,7 @@ const DOMAINS = [
 		selectors: ["document"],
 		schema: Identified.extend({ text: z.string(), generatedAtTime: z.string() }),
 		description: "A document, whose id is its path.",
-		topology: { persistedAs: DOCUMENT, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs: DOCUMENT, identity: MADE_HERE, id: "id", accessLevel: [Access.confidential, Access.unrestricted], properties: { id: LinkRelations.IDENTIFIER.rel } },
 	}),
 	readingDomainDefinition,
 	seqPathDomainDefinition,
@@ -85,9 +85,9 @@ const PLAN_TEXT = [
 /** A store that holds the plan and the record of the feature reading it at `status`, with the plan read by the feature's step. */
 async function planRead(status: string, held: { lanes: boolean } = { lanes: false }) {
 	const store = storeOfDomains(DOMAINS, OPEN_TEST_LEVELS);
-	if (held.lanes) await store.merge({ "@type": DOCUMENT, id: LANES.id, text: "The lanes.", generatedAtTime: AT, accessLevel: Access.public });
-	await store.merge({ "@type": DOCUMENT, id: PLAN.id, text: PLAN_TEXT, generatedAtTime: AT, accessLevel: Access.public });
-	await writeStepRecord(store, FEATURE, Date.parse(AT), { stepText: "the plan", actionStatus: status, actualityLevel: EVENT_TYPE.feature, accessLevel: Access.public });
+	if (held.lanes) await store.merge({ "@type": DOCUMENT, id: LANES.id, text: "The lanes.", generatedAtTime: AT, accessLevel: Access.unrestricted });
+	await store.merge({ "@type": DOCUMENT, id: PLAN.id, text: PLAN_TEXT, generatedAtTime: AT, accessLevel: Access.unrestricted });
+	await writeStepRecord(store, FEATURE, Date.parse(AT), { stepText: "the plan", actionStatus: status, actualityLevel: EVENT_TYPE.feature, accessLevel: Access.unrestricted });
 	await readTypedLinks(store, vocab, PLAN, PLAN_TEXT, AT, { document: { path: PLAN.id }, seqPath: STEP });
 	const ports: TTaskStatesPorts = directStaleRecordsPorts(store, mapDefinitionsToDomains(DOMAINS, resolveOrigin));
 	return ports;

@@ -41,7 +41,7 @@ describe("a header a step sets for later requests", () => {
 	const session = () => ({ extraHTTPHeaders: {}, apiUserAgent: undefined, tab: 0, hasPage: () => false }) as unknown as BrowserSession;
 	const WORDS = "private-words";
 
-	it("is refused in a model's turn that reads above public, since a later call's request to any host carries it", async () => {
+	it("is refused in a model's turn that reads above unrestricted, since a later call's request to any host carries it", async () => {
 		const held = session();
 		await expect(inPrivateTurn(async () => setApiUserAgent(held, WORDS))).rejects.toMatchObject({ ...turnRefusalFrom(LATER_REQUESTS) });
 		await expect(inPrivateTurn(() => setExtraHTTPHeaders(held, { [AUTHORIZATION]: WORDS }))).rejects.toMatchObject({ ...turnRefusalFrom(LATER_REQUESTS) });

@@ -34,7 +34,7 @@ export const UNPROVED_TURN =
 	"the call states the model's turn that makes it, and the request has no proof that covers the statement. Sign the request under a delegation, so the record of what it writes names the model";
 
 /** Returns the caller a boundary serves from the authority its request proved, or the refusal of the request. The caller reads within the
- *  one audience that the capability, `pathAudience` and the call's envelope name, and the private records of the types the envelope
+ *  one audience that the capability, `pathAudience` and the call's envelope name, and the confidential records of the types the envelope
  *  names. Two audiences refuse the call. It runs in the turn that the envelope states and the one the request's header states, by the one of them that
  *  admits less, with the agents of both. A call that acts and states a turn is refused where the request has no proof that covers its envelope. The question the envelope replies to is the caller's statement, which dispatch checks. */
 export function boundaryCaller(

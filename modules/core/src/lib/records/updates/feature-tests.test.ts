@@ -2,17 +2,17 @@ import { expect, it } from "vitest";
 import { Access } from "../../domains/access-levels.js";
 import { EARL_LABEL, TEST_CASE_KIND, earlDomainDefinitions, waypointTestCase } from "../../domains/earl.js";
 import { featureTestId } from "../domains/suite.js";
-import { storedShapes } from "../domains/stored-shapes.js";
+import { shapesBeforeLevelNames } from "../../test/update-rules.js";
 import { updates } from "./feature-tests.js";
 
 const [update] = updates;
 const PLACE = { config: "suite/tests/config.json", path: "/features/a.feature.ts" };
-const record = (id: string, name: string, kind: string) => ({ "@type": EARL_LABEL.testCase, id, name, kind, accessLevel: Access.public });
+const record = (id: string, name: string, kind: string) => ({ "@type": EARL_LABEL.testCase, id, name, kind, accessLevel: Access.unrestricted });
 
 it("the update of the features' test cases leads from the shape a store held before, which isn't the one the type declares", () => {
-	const from = storedShapes(updates.map((each) => each.from));
+	const from = shapesBeforeLevelNames(updates.map((each) => each.from));
 	expect(from).toEqual({ [EARL_LABEL.testCase]: "X-J9-YpyyAnQ9IRf7zXa5MnhQjcAH-PdYYux_msNZKE" });
-	expect(from[EARL_LABEL.testCase]).not.toBe(storedShapes(earlDomainDefinitions)[EARL_LABEL.testCase]);
+	expect(from[EARL_LABEL.testCase]).not.toBe(shapesBeforeLevelNames(earlDomainDefinitions)[EARL_LABEL.testCase]);
 });
 
 it("names a feature's test case by the name it holds, and leaves the test case of a waypoint", () => {

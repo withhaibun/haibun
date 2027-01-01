@@ -55,7 +55,7 @@ const PAGE_DOMAIN = declareDomain({
 	selectors: ["page"],
 	schema: PersistedVertexSchema.extend({ id: z.string() }),
 	description: "A page a summary is derived from.",
-	topology: { persistedAs: PAGE, identity: MADE_HERE, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel } },
+	topology: { persistedAs: PAGE, identity: MADE_HERE, id: "id", accessLevel: Access.unrestricted, properties: { id: LinkRelations.IDENTIFIER.rel } },
 });
 const SUMMARY_DOMAIN = declareDomain({
 	selectors: ["summary"],
@@ -65,7 +65,7 @@ const SUMMARY_DOMAIN = declareDomain({
 		persistedAs: SUMMARY,
 		identity: MADE_HERE,
 		id: "id",
-		accessLevel: [Access.private, Access.public],
+		accessLevel: [Access.confidential, Access.unrestricted],
 		properties: { id: LinkRelations.IDENTIFIER.rel },
 		edges: { source: { rel: LinkRelations.CONTEXT.rel, iri: PROV_WAS_DERIVED_FROM, range: PAGE }, cites: { rel: LinkRelations.CONTEXT.rel, range: PAGE } },
 	},
@@ -108,27 +108,27 @@ describe("the dependency relations", () => {
 		expect(observed.starts(EARL_LABEL.testResult), "an assertion's result, written with it").toBe(false);
 		expect(observed.starts(EARL_LABEL.assertion), "an assertion, whose verdict another standing query reads").toBe(true);
 		expect(observed.relations).toContain(EARL_ASSERTION_EDGE.used);
-		expect(observed.dependentOf({ [NODE_KEY.type]: EARL_LABEL.assertion, id: "a1", accessLevel: Access.private, [VIA_FIELD]: [EARL_ASSERTION_EDGE.used] })).toEqual({
+		expect(observed.dependentOf({ [NODE_KEY.type]: EARL_LABEL.assertion, id: "a1", accessLevel: Access.confidential, [VIA_FIELD]: [EARL_ASSERTION_EDGE.used] })).toEqual({
 			label: EARL_LABEL.assertion,
 			id: "a1",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 		});
 	});
 
 	it("read a returned record as a dependent where a dependency relation of its type reaches the record read", () => {
-		const read = { [NODE_KEY.type]: SUMMARY, id: "s1", accessLevel: Access.public };
-		expect(declarations.dependentOf({ ...read, [VIA_FIELD]: ["source"] })).toEqual({ label: SUMMARY, id: "s1", accessLevel: Access.public });
+		const read = { [NODE_KEY.type]: SUMMARY, id: "s1", accessLevel: Access.unrestricted };
+		expect(declarations.dependentOf({ ...read, [VIA_FIELD]: ["source"] })).toEqual({ label: SUMMARY, id: "s1", accessLevel: Access.unrestricted });
 		expect(declarations.dependentOf({ ...read, [VIA_FIELD]: ["cites"] })).toBeUndefined();
 	});
 });
 
 /** The root invalidation of a write of the page `p1`, as its record states it. */
-const ROOT: TInvalidation = { ...(rootInvalidation({ label: PAGE, id: "p1" }, AT, Access.private) as unknown as TInvalidation), actionStatus: ACTION_STATUS.active };
+const ROOT: TInvalidation = { ...(rootInvalidation({ label: PAGE, id: "p1" }, AT, Access.confidential) as unknown as TInvalidation), actionStatus: ACTION_STATUS.active };
 const dependent = (id: string, accessLevel: TDependent["accessLevel"]): TDependent => ({ label: SUMMARY, id, accessLevel });
 
 describe("a standing query's test case", () => {
 	it("is a waypoint where the query is a waypoint's, and else a watched statement", () => {
-		const query = { name: "the pages are held", accessLevel: Access.opened };
+		const query = { name: "the pages are held", accessLevel: Access.disclosed };
 		expect(standingQueryTest({ ...query, id: waypointQueryIdOf(query.name, query.accessLevel) }).kind).toBe(TEST_CASE_KIND.waypoint);
 		expect(standingQueryTest({ ...query, id: "watched-1" }).kind).toBe(TEST_CASE_KIND.watchedStatement);
 	});
@@ -136,28 +136,28 @@ describe("a standing query's test case", () => {
 
 describe("an invalidation's children", () => {
 	it("invalidate each dependent at the more restricted of the upstream's level and its own, once for one write", () => {
-		const children = childInvalidations(ROOT, Access.public, 2, [dependent("s1", Access.public), dependent("s2", Access.private)], AT);
+		const children = childInvalidations(ROOT, Access.unrestricted, 2, [dependent("s1", Access.unrestricted), dependent("s2", Access.confidential)], AT);
 		if ("refused" in children) throw new Error(causeSaid(children.refused));
 		expect(children.nodes.map(({ id, accessLevel, depth }) => ({ id, accessLevel, depth }))).toEqual([
-			{ id: invalidationIdOf({ label: SUMMARY, id: "s1" }, AT.toISOString()), accessLevel: Access.public, depth: 1 },
-			{ id: invalidationIdOf({ label: SUMMARY, id: "s2" }, AT.toISOString()), accessLevel: Access.private, depth: 1 },
+			{ id: invalidationIdOf({ label: SUMMARY, id: "s1" }, AT.toISOString()), accessLevel: Access.unrestricted, depth: 1 },
+			{ id: invalidationIdOf({ label: SUMMARY, id: "s2" }, AT.toISOString()), accessLevel: Access.confidential, depth: 1 },
 		]);
-		expect(moreRestricted(Access.private, Access.public)).toBe(Access.private);
-		expect(moreRestricted(Access.opened, Access.public), "an opened record and a public one have the same readers").toBe(Access.public);
+		expect(moreRestricted(Access.confidential, Access.unrestricted)).toBe(Access.confidential);
+		expect(moreRestricted(Access.disclosed, Access.unrestricted), "a disclosed record and an unrestricted one have the same readers").toBe(Access.unrestricted);
 	});
 
 	it("refuse whole past the fan-out bound and past the depth bound, with the bound, what the attempt states of it and the remedy that opens the upstream record", () => {
-		const many = Array.from({ length: INVALIDATION_FANOUT + 1 }, (_, at) => dependent(`s${at}`, Access.public));
+		const many = Array.from({ length: INVALIDATION_FANOUT + 1 }, (_, at) => dependent(`s${at}`, Access.unrestricted));
 		const remedy = individualRemedy({ persistedAs: PAGE, id: "p1" });
-		expect(childInvalidations(ROOT, Access.public, many.length, many, AT)).toEqual({
+		expect(childInvalidations(ROOT, Access.unrestricted, many.length, many, AT)).toEqual({
 			refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.dependents, stated: String(many.length), held: String(INVALIDATION_FANOUT) },
 			remedy,
 		});
-		expect(childInvalidations({ ...ROOT, depth: INVALIDATION_DEPTH }, Access.public, 1, [dependent("s1", Access.public)], AT)).toEqual({
+		expect(childInvalidations({ ...ROOT, depth: INVALIDATION_DEPTH }, Access.unrestricted, 1, [dependent("s1", Access.unrestricted)], AT)).toEqual({
 			refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.depth, stated: String(INVALIDATION_DEPTH + 1), held: String(INVALIDATION_DEPTH) },
 			remedy,
 		});
-		expect(childInvalidations(ROOT, Access.public, 0, [], AT)).toEqual({ nodes: [] });
+		expect(childInvalidations(ROOT, Access.unrestricted, 0, [], AT)).toEqual({ nodes: [] });
 	});
 
 	it("refuse the standing queries of a write past their bound, with the remedy that opens the written record", () => {
@@ -189,12 +189,12 @@ const SUBSCRIBER = "did:key:subscriber";
 
 describe("a registered standing query", () => {
 	it("is due at once at its subscriber's level under the id of its name and level, and removes what an earlier registration's evaluations wrote", () => {
-		const node = registeredQuery("the pages are held", PAGES_READ, Access.opened, SUBSCRIBER, AT);
+		const node = registeredQuery("the pages are held", PAGES_READ, Access.disclosed, SUBSCRIBER, AT);
 		expect(node).toMatchObject({
-			id: standingQueryIdOf("the pages are held", Access.opened, SUBSCRIBER),
+			id: standingQueryIdOf("the pages are held", Access.disclosed, SUBSCRIBER),
 			name: "the pages are held",
 			statement: PAGES_READ,
-			accessLevel: Access.opened,
+			accessLevel: Access.disclosed,
 			actionStatus: ACTION_STATUS.potential,
 			attempts: 0,
 			scheduledTime: AT.toISOString(),
@@ -204,18 +204,18 @@ describe("a registered standing query", () => {
 			remedy: null,
 			endedAtTime: null,
 		});
-		expect(standingQueryIdOf("the pages are held", Access.public, SUBSCRIBER)).not.toBe(node.id);
-		expect(standingQueryIdOf("the pages are held", Access.opened, "did:key:another"), "another subscriber's query of the name").not.toBe(node.id);
+		expect(standingQueryIdOf("the pages are held", Access.unrestricted, SUBSCRIBER)).not.toBe(node.id);
+		expect(standingQueryIdOf("the pages are held", Access.disclosed, "did:key:another"), "another subscriber's query of the name").not.toBe(node.id);
 	});
 
 	it("is a waypoint's under the id its outcome and level derive, which a name `watch` registers doesn't take, and its statement is the one a declared rule states", () => {
-		const node = registeredWaypointQuery("the pages are held", PAGES_READ, Access.opened, AT);
-		expect(node).toMatchObject({ id: waypointQueryIdOf("the pages are held", Access.opened), name: "the pages are held", statement: PAGES_READ, verdict: null });
-		expect(node.id, "a watched query of the outcome is another query").not.toBe(standingQueryIdOf("the pages are held", Access.opened, SUBSCRIBER));
-		const held = { id: String(node.id), name: "the pages are held", accessLevel: Access.opened, statement: PAGES_READ };
+		const node = registeredWaypointQuery("the pages are held", PAGES_READ, Access.disclosed, AT);
+		expect(node).toMatchObject({ id: waypointQueryIdOf("the pages are held", Access.disclosed), name: "the pages are held", statement: PAGES_READ, verdict: null });
+		expect(node.id, "a watched query of the outcome is another query").not.toBe(standingQueryIdOf("the pages are held", Access.disclosed, SUBSCRIBER));
+		const held = { id: String(node.id), name: "the pages are held", accessLevel: Access.disclosed, statement: PAGES_READ };
 		expect(isWaypointQuery(held)).toBe(true);
-		expect(isWaypointQuery({ ...held, id: standingQueryIdOf("the pages are held", Access.opened, SUBSCRIBER) })).toBe(false);
-		expect(isWaypointQuery({ ...held, accessLevel: Access.public }), "a level other than the one the id derives from").toBe(false);
+		expect(isWaypointQuery({ ...held, id: standingQueryIdOf("the pages are held", Access.disclosed, SUBSCRIBER) })).toBe(false);
+		expect(isWaypointQuery({ ...held, accessLevel: Access.unrestricted }), "a level other than the one the id derives from").toBe(false);
 		const otherLine = { ...PAGES_READ, line: `${PAGES_READ.line} again` };
 		expect(declaredWaypointStatement([otherLine, PAGES_READ], held)).toEqual(PAGES_READ);
 		expect(declaredWaypointStatement([otherLine], held), "a rule that states another line").toBeUndefined();
@@ -229,24 +229,32 @@ describe("a registered standing query", () => {
 describe("a standing query a later write makes due again", () => {
 	it("removes the end of its last evaluation, so it is never scheduled after it ended", () => {
 		const later = new Date(AT.getTime() + 60_000);
-		const ended = { ...standing("pages", Access.private, ["key"]), endedAtTime: AT.toISOString() };
+		const ended = { ...standing("pages", Access.confidential, ["key"]), endedAtTime: AT.toISOString() };
 		expect(dueQuery(ended, later)).toMatchObject({ actionStatus: ACTION_STATUS.potential, attempts: 0, scheduledTime: later.toISOString(), endedAtTime: null });
 	});
 });
 
 describe("the standing queries a write makes due", () => {
 	const queries = [
-		standing(Access.public, Access.public, [PAGE]),
-		standing(Access.opened, Access.opened, [`${PAGE}:p1`]),
-		standing(Access.private, Access.private, [STORE_WIDE]),
-		standing("elsewhere", Access.private, [SUMMARY]),
-		standing("unevaluated", Access.private, undefined),
+		standing(Access.unrestricted, Access.unrestricted, [PAGE]),
+		standing(Access.disclosed, Access.disclosed, [`${PAGE}:p1`]),
+		standing(Access.confidential, Access.confidential, [STORE_WIDE]),
+		standing("elsewhere", Access.confidential, [SUMMARY]),
+		standing("unevaluated", Access.confidential, undefined),
 	];
 	it("are those whose read keys hold a key of the write, at a level that reads the written record", () => {
-		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.public), queries).map(({ id }) => id)).toEqual([Access.public, Access.opened, Access.private]);
+		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.unrestricted), queries).map(({ id }) => id)).toEqual([
+			Access.unrestricted,
+			Access.disclosed,
+			Access.confidential,
+		]);
 	});
-	it("never include a public or an opened standing query for a private write, and include each for an opened one", () => {
-		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.private), queries).map(({ id }) => id)).toEqual([Access.private]);
-		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.opened), queries).map(({ id }) => id)).toEqual([Access.public, Access.opened, Access.private]);
+	it("never include an unrestricted or a disclosed standing query for a confidential write, and include each for a disclosed one", () => {
+		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.confidential), queries).map(({ id }) => id)).toEqual([Access.confidential]);
+		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.disclosed), queries).map(({ id }) => id)).toEqual([
+			Access.unrestricted,
+			Access.disclosed,
+			Access.confidential,
+		]);
 	});
 });

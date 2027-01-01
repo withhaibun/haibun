@@ -139,9 +139,9 @@ const pantry = [
 /** The principal who makes an assertion in person, and whose agent changes it. */
 const MAKER_DID = "did:key:zMaker";
 const OTHER_DID = "did:key:zOther";
-const CLOSED = { accessLevel: Access.private };
+const CLOSED = { accessLevel: Access.confidential };
 /** A caller who proved no key and reads and writes at every level. */
-const READS_PRIVATE = { held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: undefined };
+const READS_PRIVATE = { held: actionsToReadAndWrite(Access.confidential, [...ACCESS_BROADEST_FIRST]), principal: undefined };
 
 /** The declarations every store under the suite holds. */
 export const WRITERS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains(
@@ -165,7 +165,7 @@ export const WRITERS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitions
 export function describeStoreWriters(name: string, make: (domains: Record<string, TRegisteredDomain>) => IQuadStore | Promise<IQuadStore>, done?: () => Promise<void>): void {
 	describe(`who a store states wrote a record (${name})`, () => {
 		const wrote = (...steps: string[]) => steps.map((at) => [SEQ_PATH_LABEL, testStepRecord(at)]);
-		const level = { accessLevel: Access.public };
+		const level = { accessLevel: Access.unrestricted };
 		const letter = (label: string, id: string, stated: Record<string, unknown> = {}): TNode => ({
 			[NODE_KEY.type]: label,
 			id,
@@ -253,7 +253,7 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 
 		it("links the model whose turn removes an edge of a record", async () => {
 			const store = await written(letter(LETTER, "a", CLOSED), letter(LETTER, "b", { ...CLOSED, [ANSWERS]: referenceTo(LETTER, "a") }));
-			const turn = callerAt({ ...READS_PRIVATE, turn: aTurn(Access.private) });
+			const turn = callerAt({ ...READS_PRIVATE, turn: aTurn(Access.confidential) });
 			await runInCall(turn, () => inTestStep("2", () => store.remove({ label: LETTER, id: "b", edge: { rel: ANSWERS, to: { label: LETTER, id: "a" } } })));
 			expect(await store.query({ subject: "b", predicate: LinkRelations.QUALIFIED_INFLUENCE.rel, namedGraph: LETTER })).toHaveLength(1);
 			await done?.();
@@ -340,7 +340,7 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 			it("refuses a write that leaves an owned record read more widely than its owner, and restricts what a restricted owner owns", async () => {
 				const store = await written(folder("outer", CLOSED, letter(LETTER, "a", CLOSED)));
 				const body = await bodyOf(store, LETTER, "a");
-				const exceeds = { refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: Access.public, held: Access.private } };
+				const exceeds = { refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: Access.unrestricted, held: Access.confidential } };
 				const writes: [string, () => Promise<unknown>][] = [
 					["the text", () => store.merge(text(body, "the text of a"))],
 					["the letter", () => store.merge(stating(LETTER, "a", {}))],
@@ -354,9 +354,9 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 						(quads) => [...new Set(quads.map(({ accessLevel }) => accessLevel))],
 					);
 				await inTestStep("3", () => store.merge(folder("outer", {}, letter(LETTER, "a"))));
-				expect(await levelsOf(), "each opened in one write").toEqual([[Access.public], [Access.public], [Access.public]]);
+				expect(await levelsOf(), "each opened in one write").toEqual([[Access.unrestricted], [Access.unrestricted], [Access.unrestricted]]);
 				await inTestStep("4", () => store.merge(stating(FOLDER, "outer", CLOSED)));
-				expect(await levelsOf(), "the folder restricted").toEqual([[Access.private], [Access.private], [Access.private]]);
+				expect(await levelsOf(), "the folder restricted").toEqual([[Access.confidential], [Access.confidential], [Access.confidential]]);
 				await done?.();
 			});
 
@@ -491,8 +491,8 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 		});
 
 		describe("into a record that its caller doesn't read", () => {
-			/** A caller that writes private records and reads public ones alone. */
-			const WRITER = callerAt({ held: [readAction(Access.public), `Write:${Access.private}`], principal: MAKER_DID });
+			/** A caller that writes confidential records and reads unrestricted ones alone. */
+			const WRITER = callerAt({ held: [readAction(Access.unrestricted), `Write:${Access.confidential}`], principal: MAKER_DID });
 			const unheld = (label: string) => ({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: label } } });
 			const held = (label: string, stated: Record<string, unknown>): TNode => ({ [NODE_KEY.type]: label, generatedAtTime: AT, ...CLOSED, ...stated }) as TNode;
 			const answerOf = (write: () => Promise<unknown>) =>
@@ -562,15 +562,15 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				await done?.();
 			});
 
-			it("is compared with the fields of a public record, which everyone may read, and never with what a public record owns", async () => {
-				const open = { accessLevel: Access.public };
+			it("is compared with the fields of an unrestricted record, which everyone may read, and never with what an unrestricted record owns", async () => {
+				const open = { accessLevel: Access.unrestricted };
 				const store = await written(
 					held(TIMER, { ...open, id: "t", ends: "noon" }),
 					held(FOLDER, { ...open, id: "one" }),
 					held(FOLDER, { ...open, id: "two" }),
 					letter(STATUTE, "s", open),
 				);
-				const writing = callerAt({ held: [writeAction(Access.public)], principal: MAKER_DID });
+				const writing = callerAt({ held: [writeAction(Access.unrestricted)], principal: MAKER_DID });
 				const merging = (id: string, stated: Record<string, unknown>) => runInCall(writing, () => inTestStep("3", () => store.merge(stating(TIMER, id, { ...open, ...stated }))));
 				expect(await merging("t", { ends: "midnight" })).toBe("t");
 				expect((await store.query({ subject: "t", predicate: "ends", namedGraph: TIMER })).map(({ object }) => object)).toEqual(["midnight"]);
@@ -587,11 +587,11 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				await done?.();
 			});
 
-			it("is never compared with the links of a public record, which can reach a record that a read leaves out", async () => {
-				const open = { accessLevel: Access.public };
+			it("is never compared with the links of an unrestricted record, which can reach a record that a read leaves out", async () => {
+				const open = { accessLevel: Access.unrestricted };
 				const linked = { [ANSWERS]: referenceTo(STATUTE, "p"), [ENCLOSES]: "p" };
 				const store = await written(letter(STATUTE, "p", CLOSED), letter(STATUTE, "q", CLOSED), letter(STATUTE, "s", { ...open, ...linked }), letter(STATUTE, "u", open));
-				const writing = callerAt({ held: [writeAction(Access.public)], principal: MAKER_DID });
+				const writing = callerAt({ held: [writeAction(Access.unrestricted)], principal: MAKER_DID });
 				for (const id of ["s", "u"])
 					for (const link of [{ [ANSWERS]: referenceTo(STATUTE, "p") }, { [ANSWERS]: referenceTo(STATUTE, "q") }, { [ENCLOSES]: null }])
 						await expect(
@@ -608,7 +608,7 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				expect([await titled("a"), await titled("another")]).toEqual([answer, answer]);
 				expect((await store.query({ subject: "a", predicate: "title", namedGraph: LETTER })).map(({ object }) => object)).toEqual(["another"]);
 				const keeping = (id: string) =>
-					answerOf(() => store.writeMany([{ verb: WRITE_VERB.merge, node: stating(LETTER, id, { accessLevel: keptLevel(Access.public), title: "kept" }) }]));
+					answerOf(() => store.writeMany([{ verb: WRITE_VERB.merge, node: stating(LETTER, id, { accessLevel: keptLevel(Access.unrestricted), title: "kept" }) }]));
 				expect(await keeping("a"), "a merge that keeps the held level").toEqual(answer);
 				expect(await answerOf(() => store.merge(stating(TIMER, "t", { ...CLOSED, [NEAR]: referenceTo(LETTER, "a") }))), "a link alone, where fields are checked together").toEqual({
 					written: "t",

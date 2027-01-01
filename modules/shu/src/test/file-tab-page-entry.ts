@@ -22,7 +22,7 @@ const facts = Array.from({ length: HELD }, (_, n) => ({
 	object: `text ${n}`,
 	namedGraph: "Note",
 	timestamp: n,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 }));
 let reads = 0;
 Object.defineProperty(globalThis, FILE_TAB_PAGE.reads, { get: () => reads });

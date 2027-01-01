@@ -55,7 +55,7 @@ export class PageOpening {
 	// C-DECISION: an address of any scheme but these is refused for every caller, a feature among them, so a scheme that wraps another, as `view-source:`
 	// does, opens no file.
 	// C-DECISION: a `data:` address holds a document the model wrote, whose images and scripts load from any host the document names, so a model's turn that
-	// reads above public is refused one as it is refused another host's address.
+	// reads above unrestricted is refused one as it is refused another host's address.
 	require(address: URL): void {
 		if (!OPENED_SCHEMES.has(address.protocol)) throw new Error(unopenedSchemeRefusal(address.protocol));
 		if (address.protocol === EXTENSION_SCHEME) requireHeld(this.world, READ_FILES_ACTION);

@@ -25,7 +25,7 @@ describe("evalSeverity", () => {
 });
 
 describe("axeAssertions", () => {
-	const earl = axeAssertions(results, STEP, Access.private);
+	const earl = axeAssertions(results, STEP, Access.confidential);
 	it("states the assertor at its version, the page as the subject, and the step that made them", () => {
 		expect(earl.assertor).toEqual({ id: "https://github.com/dequelabs/axe-core/releases/tag/v4.13.0", name: "axe-core 4.13.0" });
 		expect(earl.subject).toEqual({ id: results.url, url: results.url });
@@ -47,7 +47,7 @@ describe("axeAssertions", () => {
 		const scripted = axeAssertions(
 			axeResults(SCRIPT, { violations: [{ ...axeRule("image-alt", "serious", WCAG, [at("#hero")]), helpUrl: SCRIPT }], incomplete: [], passes: [], inapplicable: [] }),
 			STEP,
-			Access.private,
+			Access.confidential,
 		);
 		expect(scripted.subject).toEqual({ id: SCRIPT });
 		expect(itemAt(scripted.results, 0).test.url).toBeUndefined();

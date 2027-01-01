@@ -44,7 +44,7 @@ const GRANT_STATED_DOMAIN = "rpc-contract-grant-stated";
 const GrantStatedSchema = z.enum(["revoked", "unstated"]);
 const GRANTS = {
 	unstated: undefined,
-	revoked: { id: "urn:grant:revoked", accessLevel: Access.private, generatedAtTime: "2026-10-01T00:00:00Z", revoked: "2026-11-01T00:00:00Z" },
+	revoked: { id: "urn:grant:revoked", accessLevel: Access.confidential, generatedAtTime: "2026-10-01T00:00:00Z", revoked: "2026-11-01T00:00:00Z" },
 } satisfies Record<z.output<typeof GrantStatedSchema>, z.input<typeof GrantSchema> | undefined>;
 const METHOD = "Delegating-delegate";
 

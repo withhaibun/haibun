@@ -131,7 +131,7 @@ describe("extractFieldEntries", () => {
 		to: ["dev@example.com"],
 		folder: "INBOX",
 		account: "work",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		seqPath: "0.1.2.26.1",
 		hasBody: [{ "@id": recordIri("Body", "body-abc-default-text-plain"), "@type": "Body", id: "body-abc-default-text-plain", content: "moocoo", mediaType: "text/plain" }],
 	};
@@ -194,7 +194,7 @@ describe("extractBodyLiterals", () => {
 	});
 
 	it("excludes ordinary fields, summary/governance rels, and linked hasBody arrays", () => {
-		const email = { subject: "hi", accessLevel: Access.private, hasBody: [{ id: "b", content: "c", mediaType: "text/plain" }] };
+		const email = { subject: "hi", accessLevel: Access.confidential, hasBody: [{ id: "b", content: "c", mediaType: "text/plain" }] };
 		expect(extractBodyLiterals(email, "Email")).toEqual({});
 	});
 

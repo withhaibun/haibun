@@ -47,24 +47,24 @@
 					"readingAt": {
 						"type": "string",
 						"enum": [
-							"private",
-							"public"
+							"confidential",
+							"unrestricted"
 						]
 					},
 					"writingAt": {
 						"type": "string",
 						"enum": [
-							"private",
-							"public",
-							"opened"
+							"confidential",
+							"unrestricted",
+							"disclosed"
 						]
 					},
 					"argumentsAt": {
 						"type": "string",
 						"enum": [
-							"private",
-							"public",
-							"opened"
+							"confidential",
+							"unrestricted",
+							"disclosed"
 						]
 					},
 					"audience": {
@@ -108,8 +108,8 @@
 							"ceiling": {
 								"type": "string",
 								"enum": [
-									"private",
-									"public"
+									"confidential",
+									"unrestricted"
 								]
 							},
 							"audience": {
@@ -209,24 +209,24 @@
 					"readingAt": {
 						"type": "string",
 						"enum": [
-							"private",
-							"public"
+							"confidential",
+							"unrestricted"
 						]
 					},
 					"writingAt": {
 						"type": "string",
 						"enum": [
-							"private",
-							"public",
-							"opened"
+							"confidential",
+							"unrestricted",
+							"disclosed"
 						]
 					},
 					"argumentsAt": {
 						"type": "string",
 						"enum": [
-							"private",
-							"public",
-							"opened"
+							"confidential",
+							"unrestricted",
+							"disclosed"
 						]
 					},
 					"audience": {
@@ -270,8 +270,8 @@
 							"ceiling": {
 								"type": "string",
 								"enum": [
-									"private",
-									"public"
+									"confidential",
+									"unrestricted"
 								]
 							},
 							"audience": {
@@ -339,7 +339,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 66
+				"const": 67
 			},
 			"hostId": {
 				"type": "number"
@@ -1219,8 +1219,8 @@
 											"ceiling": {
 												"type": "string",
 												"enum": [
-													"private",
-													"public"
+													"confidential",
+													"unrestricted"
 												]
 											},
 											"audience": {
@@ -1239,8 +1239,8 @@
 											"ceiling": {
 												"type": "string",
 												"enum": [
-													"private",
-													"public"
+													"confidential",
+													"unrestricted"
 												]
 											},
 											"audience": {
@@ -2238,9 +2238,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -2650,9 +2650,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -2742,9 +2742,9 @@
 										"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 										"type": "string",
 										"enum": [
-											"private",
-											"public",
-											"opened"
+											"confidential",
+											"unrestricted",
+											"disclosed"
 										]
 									},
 									"kind": {
@@ -2857,9 +2857,9 @@
 										"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 										"type": "string",
 										"enum": [
-											"private",
-											"public",
-											"opened"
+											"confidential",
+											"unrestricted",
+											"disclosed"
 										]
 									},
 									"kind": {
@@ -2985,9 +2985,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -3083,9 +3083,9 @@
 						"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 						"type": "string",
 						"enum": [
-							"private",
-							"public",
-							"opened"
+							"confidential",
+							"unrestricted",
+							"disclosed"
 						]
 					},
 					"kind": {
@@ -3151,9 +3151,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -3218,9 +3218,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -3296,9 +3296,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -3360,9 +3360,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -3427,9 +3427,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -3500,9 +3500,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -3569,9 +3569,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -3633,9 +3633,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -3738,9 +3738,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -3809,9 +3809,9 @@
 								"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							},
 							"kind": {
@@ -3879,9 +3879,9 @@
 						"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 						"type": "string",
 						"enum": [
-							"private",
-							"public",
-							"opened"
+							"confidential",
+							"unrestricted",
+							"disclosed"
 						]
 					},
 					"kind": {
@@ -3956,9 +3956,9 @@
 						"description": "The access level of what the event may reveal. An event that doesn't state one takes the read level of the call that emitted it. Actuality sends the event only to a follower that may read at this level.",
 						"type": "string",
 						"enum": [
-							"private",
-							"public",
-							"opened"
+							"confidential",
+							"unrestricted",
+							"disclosed"
 						]
 					},
 					"kind": {
@@ -4762,9 +4762,9 @@
 							"items": {
 								"type": "string",
 								"enum": [
-									"private",
-									"public",
-									"opened"
+									"confidential",
+									"unrestricted",
+									"disclosed"
 								]
 							}
 						},
@@ -5268,9 +5268,9 @@
 											"accessLevel": {
 												"type": "string",
 												"enum": [
-													"private",
-													"public",
-													"opened"
+													"confidential",
+													"unrestricted",
+													"disclosed"
 												],
 												"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 											},
@@ -6085,8 +6085,8 @@
 																	"ceiling": {
 																		"type": "string",
 																		"enum": [
-																			"private",
-																			"public"
+																			"confidential",
+																			"unrestricted"
 																		]
 																	},
 																	"audience": {
@@ -6105,8 +6105,8 @@
 																	"ceiling": {
 																		"type": "string",
 																		"enum": [
-																			"private",
-																			"public"
+																			"confidential",
+																			"unrestricted"
 																		]
 																	},
 																	"audience": {
@@ -6682,9 +6682,9 @@
 											"accessLevel": {
 												"type": "string",
 												"enum": [
-													"private",
-													"public",
-													"opened"
+													"confidential",
+													"unrestricted",
+													"disclosed"
 												]
 											},
 											"assumedIn": {
@@ -7859,8 +7859,8 @@
 															"ceiling": {
 																"type": "string",
 																"enum": [
-																	"private",
-																	"public"
+																	"confidential",
+																	"unrestricted"
 																]
 															},
 															"audience": {
@@ -7879,8 +7879,8 @@
 															"ceiling": {
 																"type": "string",
 																"enum": [
-																	"private",
-																	"public"
+																	"confidential",
+																	"unrestricted"
 																]
 															},
 															"audience": {

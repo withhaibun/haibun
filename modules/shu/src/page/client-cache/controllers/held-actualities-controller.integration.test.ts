@@ -20,7 +20,7 @@ import { deviceGraph, graphSaturations, servedGraph } from "./device-controller.
 import { actualitiesHeld, deleteActuality, type THeldActuality } from "./held-actualities-controller.js";
 
 /** The quads of a note a reader was served, which states no actuality. */
-const noteServed = (id: string) => [{ accessLevel: Access.private, subject: id, predicate: "content", object: "a private note", namedGraph: "Note", timestamp: 1 }];
+const noteServed = (id: string) => [{ accessLevel: Access.confidential, subject: id, predicate: "content", object: "a confidential note", namedGraph: "Note", timestamp: 1 }];
 
 /** The quads of the record of the feature an actuality ran. */
 const featureOf = (actuality: string) => {

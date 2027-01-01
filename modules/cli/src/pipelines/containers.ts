@@ -62,7 +62,7 @@ export class FeatureContainers {
 	}
 
 	/** Runs `command` in the container `name`, which a step of this feature started, and returns what it wrote to its output. A model's turn that reads
-	 *  above public is refused it, since the command connects wherever the container does, and so is a statement under which a person confirms an action. */
+	 *  above unrestricted is refused it, since the command connects wherever the container does, and so is a statement under which a person confirms an action. */
 	exec(name: string, command: string[]): Promise<{ stdout: string }> {
 		refuseTurnOutside(`the container ${name}`);
 		admitApart(`the container ${name}`);

@@ -14,7 +14,7 @@ const quad = (subject: string, predicate: string, object: string, stated: Partia
 	predicate,
 	object,
 	namedGraph: NOTE_LABEL,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	timestamp: 0,
 	...stated,
 });

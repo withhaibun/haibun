@@ -11,8 +11,8 @@ const query = (over: Partial<TViewQuery>): TViewQuery => ViewQuerySchema.parse(o
 
 describe("describeSearch", () => {
 	it("names the type, quoted text, the class expression, and non-default access", () => {
-		const q = query({ label: "Email", q: "INBOX", x: 'folder value "INBOX"', access: Access.public });
-		expect(describeSearch(q)).toBe('Email · "INBOX" · folder value "INBOX" · public');
+		const q = query({ label: "Email", q: "INBOX", x: 'folder value "INBOX"', access: Access.unrestricted });
+		expect(describeSearch(q)).toBe('Email · "INBOX" · folder value "INBOX" · unrestricted');
 	});
 
 	it("omits absent parts: a text-only search reads as just its text; default access is not stated", () => {

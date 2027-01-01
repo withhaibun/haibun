@@ -11,7 +11,7 @@ import { Access, EDGE, HAS_BODY_EDGE, LinkRelations, OWNED_BODY, PersistedVertex
 import { SIGNED_BODY_KIND } from "../domains/domain-topology.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { filesIn } from "../records/adapters/update-files.js";
-import type { TRecordUpdate } from "../records/domains/record-updates.js";
+import type { TRecordUpdate, TStatedUpdate } from "../records/domains/record-updates.js";
 import { referenceTo, type TNode } from "../records/domains/unit.js";
 import type { TUpdateContext } from "../records/pipelines/store-update.js";
 import { TEST_ACTUALITY, testStepRecord, WRITER_DEFINITIONS } from "./declared-types.js";
@@ -35,7 +35,7 @@ export const typeOf = (label: string, fields: z.ZodRawShape, topology: Partial<T
 			persistedAs: label,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			...topology,
 			properties: { id: LinkRelations.IDENTIFIER.rel, ...topology.properties },
 		},
@@ -90,7 +90,7 @@ export const parcel = (n: number, weight = String(n)): TNode => ({
 	id: `parcel-${String(n).padStart(4, "0")}`,
 	weight,
 	generatedAtTime: AT,
-	accessLevel: n % 2 === 0 ? Access.public : Access.private,
+	accessLevel: n % 2 === 0 ? Access.unrestricted : Access.confidential,
 	...(n < 3 ? { content: `# Parcel ${n}`, [ABOUT]: referenceTo(DEPOT, "north") } : {}),
 });
 
@@ -99,12 +99,12 @@ export const withSuiteTypes = (types: readonly TDomainDefinition[]): TDomainDefi
 
 let activities = 0;
 /** What the updates of the suite read of the instance that runs them, which logs through `info` and keeps `files`, or none. */
-export const updateContext = (updates: readonly TRecordUpdate[], info: (said: string) => void, files = filesIn(undefined)): Omit<TUpdateContext, "definitions"> => ({
+export const updateContext = (updates: readonly TStatedUpdate[], info: (said: string) => void, files = filesIn(undefined)): Omit<TUpdateContext, "definitions"> => ({
 	updates: () => Promise.resolve(updates),
 	files,
 	started: (description) => {
 		const work = { description, seqPath: [0, -1, ++activities] };
-		return backgroundRecord(TEST_ACTUALITY, work, testStepRecord("0"), { accessLevel: Access.private, performedBy: "did:key:updater" }, AT);
+		return backgroundRecord(TEST_ACTUALITY, work, testStepRecord("0"), { accessLevel: Access.confidential, performedBy: "did:key:updater" }, AT);
 	},
 	now: () => UPDATED_AT,
 	logger: { info },

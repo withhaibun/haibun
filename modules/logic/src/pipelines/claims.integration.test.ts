@@ -36,7 +36,7 @@ const keyedType = (persistedAs: string) =>
 		topology: {
 			persistedAs,
 			id: "id",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			identity: [{ named: "holderDid", by: ITSELF }],
 			properties: { id: LinkRelations.IDENTIFIER.rel, holderDid: { rel: LinkRelations.IDENTIFIER.rel, iri: DID_IRI } },
 		},
@@ -45,7 +45,7 @@ const keyedType = (persistedAs: string) =>
 async function keyedScope() {
 	const definitions = [keyedType(MEMBER), keyedType(HOLDER)];
 	const store = storeOfDomains(definitions);
-	for (const label of [MEMBER, HOLDER]) await store.merge({ "@type": label, holderDid: SHARED_DID, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+	for (const label of [MEMBER, HOLDER]) await store.merge({ "@type": label, holderDid: SHARED_DID, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.confidential });
 	return { reasoner: reasoner(), store, domains: mapDefinitionsToDomains(definitions, resolveOrigin), records: UNSERVED_RECORDS };
 }
 /** The axioms that refute a Note's membership of Step: PROV-O's disjointness, and the superclass each type declares. */

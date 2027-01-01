@@ -23,7 +23,7 @@ import { HOLDER_KIND } from "../../domains/caveats.js";
 
 beforeAll(warmPipeline);
 
-/** A record type the component's step changes, stored public. */
+/** A record type the component's step changes, stored unrestricted. */
 const NOTICE = "Notice";
 /** The test's component, and the capability of its delegation. */
 const POSTER = "notice-poster";
@@ -37,14 +37,14 @@ let principal: string | undefined;
 let reads: readonly string[] | undefined;
 
 class ComponentStepper extends AStepper implements IHasCycles {
-	description = "A component's step that changes a public record, and steps that hold the component's delegation and call the step as the component does.";
+	description = "A component's step that changes an unrestricted record, and steps that hold the component's delegation and call the step as the component does.";
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
 				declareDomain({
 					selectors: ["notice"],
 					schema: z.object({ id: z.string() }),
-					topology: { persistedAs: NOTICE, identity: MADE_HERE, id: "id", properties: {}, accessLevel: Access.public },
+					topology: { persistedAs: NOTICE, identity: MADE_HERE, id: "id", properties: {}, accessLevel: Access.unrestricted },
 					description: "A notice a component posts",
 				}),
 			],
@@ -60,7 +60,7 @@ class ComponentStepper extends AStepper implements IHasCycles {
 		postNotice: {
 			description: TEST_STEP,
 			gwta: "post the notice",
-			readsRecordsAt: Access.private,
+			readsRecordsAt: Access.confidential,
 			contract: { changes: [recordChange(NOTICE)] },
 			action: () => {
 				held = inCall()?.held;
@@ -72,7 +72,7 @@ class ComponentStepper extends AStepper implements IHasCycles {
 		readNotice: {
 			description: TEST_STEP,
 			gwta: "read the notice",
-			readsRecordsAt: Access.public,
+			readsRecordsAt: Access.unrestricted,
 			action: () => {
 				held = inCall()?.held;
 				principal = inCall()?.principal;
@@ -121,8 +121,8 @@ describe("a component's call", () => {
 	it("holds the actions the steps it declares require, as the party its protocol proved", async () => {
 		const res = await passWithDefaults(["hold the poster's delegation", "post as the poster"].join("\n"), [AuthorityStepper, ComponentStepper]);
 		expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.at(-1))).toBe(true);
-		expect(held, "the public notice the contract changes").toContain(writeAction(Access.public));
-		expect(held, "the read at the level of the records the step reads").toContain(readAction(Access.private));
+		expect(held, "the unrestricted notice the contract changes").toContain(writeAction(Access.unrestricted));
+		expect(held, "the read at the level of the records the step reads").toContain(readAction(Access.confidential));
 		expect(principal).toBe(POSTER_PARTY);
 		expect(reads, "the types its delegation's target names").toEqual([NOTICE]);
 	});
@@ -130,8 +130,8 @@ describe("a component's call", () => {
 	it("holds the actions of the step it calls alone, and acts as an unnamed principal where its protocol doesn't prove a party", async () => {
 		const res = await passWithDefaults(["hold the poster's delegation", "read as the poster for an unproved party"].join("\n"), [AuthorityStepper, ComponentStepper]);
 		expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.at(-1))).toBe(true);
-		expect(held, "the read step's own read").toContain(readAction(Access.public));
-		expect(held, "the other step's write, which the delegation allows").not.toContain(writeAction(Access.public));
+		expect(held, "the read step's own read").toContain(readAction(Access.unrestricted));
+		expect(held, "the other step's write, which the delegation allows").not.toContain(writeAction(Access.unrestricted));
 		expect(principal, "the component's own key").toBeUndefined();
 	});
 
@@ -152,10 +152,10 @@ describe("the target of a component's delegation", () => {
 	});
 });
 
-/** A record type a reading component reads, stored private, and the component. */
+/** A record type a reading component reads, stored confidential, and the component. */
 const BULLETIN = "Bulletin";
 const READER = "bulletin-reader";
-/** A record type stored public, whose schema requires the bulletin it corrects. */
+/** A record type stored unrestricted, whose schema requires the bulletin it corrects. */
 const CORRECTION = "Correction";
 /** The type the reader declares it reads, which a case names as a type that isn't declared, and another as one whose bulletins it doesn't read. */
 let readerReads = [BULLETIN];
@@ -163,14 +163,14 @@ let readerReads = [BULLETIN];
 let readBound: ReturnType<typeof accessBound> | undefined;
 
 class ReaderStepper extends AStepper implements IHasCycles {
-	description = "A component that reads one type's private records, and steps that hold its delegation over a target and read as it.";
+	description = "A component that reads one type's confidential records, and steps that hold its delegation over a target and read as it.";
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [
 				declareDomain({
 					selectors: ["bulletin"],
 					schema: z.object({ id: z.string() }),
-					topology: { persistedAs: BULLETIN, identity: MADE_HERE, id: "id", properties: {}, accessLevel: Access.private },
+					topology: { persistedAs: BULLETIN, identity: MADE_HERE, id: "id", properties: {}, accessLevel: Access.confidential },
 					description: "A bulletin a component reads",
 				}),
 				declareDomain({
@@ -182,12 +182,12 @@ class ReaderStepper extends AStepper implements IHasCycles {
 						id: "id",
 						properties: {},
 						edges: { corrects: { rel: LinkRelations.TARGET.rel, range: BULLETIN } },
-						accessLevel: Access.public,
+						accessLevel: Access.unrestricted,
 					},
 					description: "A correction of a bulletin",
 				}),
 			],
-			components: [{ component: READER, allows: { actions: [readAction(Access.private)], reads: readerReads }, because: "the test's component reads bulletins" }],
+			components: [{ component: READER, allows: { actions: [readAction(Access.confidential)], reads: readerReads }, because: "the test's component reads bulletins" }],
 		}),
 	};
 	/** Holds the reader's delegation, whose verdict states `path` under the origin as its target. */
@@ -226,13 +226,13 @@ class ReaderStepper extends AStepper implements IHasCycles {
 
 describe("a component that reads one type", () => {
 	const run = async (lines: string[]) => (await passWithDefaults(lines.join("\n"), [AuthorityStepper, ReaderStepper])).featureResults[0]?.stepResults.at(-1);
-	it("reads at private, confined to the type its delegation's target names under its own path", async () => {
+	it("reads at confidential, confined to the type its delegation's target names under its own path", async () => {
 		const last = await run(["hold the reader's delegation over its type", "read as the reader"]);
 		expect(last?.ok, last?.errorMessage).toBe(true);
-		expect(readBound).toMatchObject({ ceiling: Access.private, reads: [BULLETIN] });
+		expect(readBound).toMatchObject({ ceiling: Access.confidential, reads: [BULLETIN] });
 	});
 
-	it("is refused a delegation over its own path, which doesn't name its type, a type that isn't declared, and a type without the private type its records are required to name", async () => {
+	it("is refused a delegation over its own path, which doesn't name its type, a type that isn't declared, and a type without the confidential type its records are required to name", async () => {
 		expect((await run(["hold the reader's delegation over its own path"]))?.errorMessage).toContain(
 			componentReadsAtClause([BULLETIN], componentTargetPath({ component: READER, reads: [BULLETIN] })),
 		);

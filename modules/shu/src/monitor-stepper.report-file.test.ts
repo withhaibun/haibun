@@ -47,9 +47,9 @@ describe("the file a step saves the report to", () => {
 	it("is written again in the call that named it last, beside each other file, and beside the instance's own report of a feature that closes", async () => {
 		const [mine, theirs] = ["/reports/mine.html", "/reports/theirs.html"];
 		const named = (level: Visibility, where: string) => runInCall(readerAt(level), () => saves(where));
-		await named(Access.private, theirs);
-		await named(Access.private, mine);
-		await named(Access.public, theirs);
+		await named(Access.confidential, theirs);
+		await named(Access.confidential, mine);
+		await named(Access.unrestricted, theirs);
 		const read: [string, AccessLevel | undefined][] = [];
 		writes.mockImplementation(({ fixedPath }) => {
 			read.push([String(fixedPath), readingAt()]);
@@ -59,8 +59,8 @@ describe("the file a step saves the report to", () => {
 		await ends(true);
 		expect(read).toEqual([
 			["undefined", undefined],
-			[mine, Access.private],
-			[theirs, Access.public],
+			[mine, Access.confidential],
+			[theirs, Access.unrestricted],
 		]);
 	});
 
@@ -70,7 +70,7 @@ describe("the file a step saves the report to", () => {
 		runtime.keys = { ...runtime.keys, [AUTHORITY_KEY]: authority };
 		const delegated = (id: string, where: string) => {
 			const restsOn = { capabilities: [id], controllers: [CALLER], delegators: [], delegation: { label: CAPABILITY_LABEL, id }, holder: HOLDER_KIND.agent };
-			return runInCall(nestedOf({ ...readerAt(Access.public), principal: CALLER, restsOn }), () => saves(where));
+			return runInCall(nestedOf({ ...readerAt(Access.unrestricted), principal: CALLER, restsOn }), () => saves(where));
 		};
 		const revokedIn = (ids: readonly string[]) => Promise.resolve(ids.includes("urn:cap:revoked") ? "urn:cap:revoked was revoked" : undefined);
 		authority.registerVerifier(stubVerifier({ verify: () => Promise.resolve({ ok: true, allowedAction: [] }), revokedIn }));

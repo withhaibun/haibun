@@ -70,7 +70,7 @@ const held = (selector: keyof typeof LABEL, holding: THolding, ending: THypermed
 			persistedAs: LABEL[selector],
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			holding,
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, generatedAtTime: LinkRelations.PUBLISHED.rel, ...ending },
 			edges: {
@@ -96,14 +96,14 @@ const [GUEST, STRANGER] = ["did:key:zGuest", "did:key:zStranger"];
 const keptBy = (did: string) => ({ [KEEPER]: referenceTo(PRINCIPAL_LABEL, did) });
 /** What the store holds, where `town` is the principal the instance acts as. */
 const recordsAt = (town: string) => [
-	...[town, GUEST].map((id) => ({ "@type": PRINCIPAL_LABEL, id, kind: SOFTWARE_AGENT_KIND, name: id, accessLevel: Access.public })),
-	{ "@type": LABEL.pass, id: "p1", name: "the gate's pass", accessLevel: Access.public, ...keptBy(town) },
-	{ "@type": LABEL.pass, id: "p2", name: "the guest's pass", accessLevel: Access.public, ...keptBy(GUEST) },
-	{ "@type": LABEL.badge, id: "b1", name: "a guide's badge", accessLevel: Access.private, ...keptBy(town) },
-	{ "@type": LABEL.badge, id: "b2", name: "the guest's badge", accessLevel: Access.private, ...keptBy(GUEST) },
-	{ "@type": LABEL.duty, id: "d1", name: "keep the gate", accessLevel: Access.public, ...keptBy(town) },
-	{ "@type": LABEL.duty, id: "d2", name: "sign the book", accessLevel: Access.public, ...keptBy(GUEST) },
-	{ "@type": LABEL.errand, id: "e1", name: "fetch water", accessLevel: Access.public, after: { "@id": `${LABEL.errand}:lost` }, ...keptBy(GUEST) },
+	...[town, GUEST].map((id) => ({ "@type": PRINCIPAL_LABEL, id, kind: SOFTWARE_AGENT_KIND, name: id, accessLevel: Access.unrestricted })),
+	{ "@type": LABEL.pass, id: "p1", name: "the gate's pass", accessLevel: Access.unrestricted, ...keptBy(town) },
+	{ "@type": LABEL.pass, id: "p2", name: "the guest's pass", accessLevel: Access.unrestricted, ...keptBy(GUEST) },
+	{ "@type": LABEL.badge, id: "b1", name: "a guide's badge", accessLevel: Access.confidential, ...keptBy(town) },
+	{ "@type": LABEL.badge, id: "b2", name: "the guest's badge", accessLevel: Access.confidential, ...keptBy(GUEST) },
+	{ "@type": LABEL.duty, id: "d1", name: "keep the gate", accessLevel: Access.unrestricted, ...keptBy(town) },
+	{ "@type": LABEL.duty, id: "d2", name: "sign the book", accessLevel: Access.unrestricted, ...keptBy(GUEST) },
+	{ "@type": LABEL.errand, id: "e1", name: "fetch water", accessLevel: Access.unrestricted, after: { "@id": `${LABEL.errand}:lost` }, ...keptBy(GUEST) },
 ];
 
 /** The time two badges of `town` ended at, one by its term and one withdrawn. Each was written after the badge that holds, so a read of the latest reads it first. */
@@ -112,7 +112,7 @@ const endedAt = (town: string) =>
 	[
 		{ id: "b3", until: ENDED },
 		{ id: "b4", until: "2999-01-01T00:00:00.000Z", withdrawn: ENDED },
-	].map((badge) => ({ "@type": LABEL.badge, name: badge.id, accessLevel: Access.private, generatedAtTime: "2026-12-25T00:00:01.000Z", ...badge, ...keptBy(town) }));
+	].map((badge) => ({ "@type": LABEL.badge, name: badge.id, accessLevel: Access.confidential, generatedAtTime: "2026-12-25T00:00:01.000Z", ...badge, ...keptBy(town) }));
 
 /** The domains of who asks, by their key, and of how many errands a step flags. */
 const ASKER = "town-asker";
@@ -192,14 +192,14 @@ class TownStepper extends AStepper implements IHasCycles {
 			},
 			flag: {
 				description: TEST_STEP,
-				gwta: `flag {count: ${ERRANDS}} errands twice each, the last of them private since`,
+				gwta: `flag {count: ${ERRANDS}} errands twice each, the last of them confidential since`,
 				action: async ({ count }) => {
 					const store = this.getWorld().shared.getStore();
 					for (const at of Array.from({ length: count }, (_, one) => one)) {
 						const name = { label: LABEL.errand, id: `flagged${at}` };
-						await store.create({ "@type": name.label, id: name.id, name: name.id, accessLevel: at === count - 1 ? Access.private : Access.public, generatedAtTime: AT });
+						await store.create({ "@type": name.label, id: name.id, name: name.id, accessLevel: at === count - 1 ? Access.confidential : Access.unrestricted, generatedAtTime: AT });
 						for (const written of [at, count + at])
-							await runEngineWrite(() => store.create({ ...rootInvalidation(name, new Date(Date.parse(AT) + written), Access.public), depth: 1 }));
+							await runEngineWrite(() => store.create({ ...rootInvalidation(name, new Date(Date.parse(AT) + written), Access.unrestricted), depth: 1 }));
 					}
 					return OK;
 				},
@@ -225,7 +225,7 @@ class TownStepper extends AStepper implements IHasCycles {
 				description: TEST_STEP,
 				gwta: "keep the errand that another names, for its owner alone",
 				action: async () => {
-					await this.getWorld().shared.getStore().create({ "@type": LABEL.errand, id: "lost", name: "hide", accessLevel: Access.private, generatedAtTime: AT });
+					await this.getWorld().shared.getStore().create({ "@type": LABEL.errand, id: "lost", name: "hide", accessLevel: Access.confidential, generatedAtTime: AT });
 					return OK;
 				},
 			},
@@ -233,7 +233,7 @@ class TownStepper extends AStepper implements IHasCycles {
 				description: TEST_STEP,
 				gwta: `keep a page that states {text: ${DOMAIN_TEXT}}`,
 				action: async ({ text }) => {
-					const page = { "@type": BODY_LABEL, id: PAGE, content: text, mediaType: MEDIA_TYPE.markdown, generatedAtTime: AT, accessLevel: Access.public };
+					const page = { "@type": BODY_LABEL, id: PAGE, content: text, mediaType: MEDIA_TYPE.markdown, generatedAtTime: AT, accessLevel: Access.unrestricted };
 					await this.getWorld().shared.getStore().merge(page);
 					return OK;
 				},
@@ -243,8 +243,8 @@ class TownStepper extends AStepper implements IHasCycles {
 				gwta: "inspect the gate twice and the wall once",
 				action: async (_, featureStep) => {
 					const [assertor, subject] = [
-						{ id: "inspector", name: "the inspector", accessLevel: Access.public },
-						{ id: "town", accessLevel: Access.public },
+						{ id: "inspector", name: "the inspector", accessLevel: Access.unrestricted },
+						{ id: "town", accessLevel: Access.unrestricted },
 					];
 					for (const [nth, { name, verdict, at }] of INSPECTED.entries()) {
 						const asserted = {
@@ -252,8 +252,8 @@ class TownStepper extends AStepper implements IHasCycles {
 							verdict,
 							info: `${name} was looked at`,
 							used: [],
-							accessLevel: Access.public,
-							testCaseLevel: Access.public,
+							accessLevel: Access.unrestricted,
+							testCaseLevel: Access.unrestricted,
 						};
 						await writeEarlAssertions(this.getWorld().shared.getStore(), verdictAssertions(assertor, subject, { id: name, name, kind: TEST_CASE_KIND.check }, asserted), at);
 					}
@@ -321,7 +321,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 	});
 
 	it("reaches over two steps from a record that isn't settled, by the domain of its type", async () => {
-		const [read] = await productsOf<THoldings>(["flag 1 errands twice each, the last of them private since"], ["show holdings"]);
+		const [read] = await productsOf<THoldings>(["flag 1 errands twice each, the last of them confidential since"], ["show holdings"]);
 		expect(category(read, UNSETTLED)?.held.map(({ domain }) => domain)).toEqual([FROM.workspace]);
 		const room = read?.reachable.outcomes.find(({ outcome }) => outcomeAddress(outcome) === roomOf(FROM.workspace));
 		expect(room).toMatchObject({ label: REACHABLE, round: 2, path: [{ from: [FROM.workspace] }, { from: [doorOf(FROM.workspace)] }] });
@@ -381,8 +381,8 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 
 	it("states a record stale to a caller that reads the record now, whatever level its invalidation was written at", async () => {
 		const [read, own] = await productsOf<THoldings>(
-			["keep what is held", "flag 2 errands twice each, the last of them private since"],
-			[`reading at ${Access.public}, show holdings`, "show holdings"],
+			["keep what is held", "flag 2 errands twice each, the last of them confidential since"],
+			[`reading at ${Access.unrestricted}, show holdings`, "show holdings"],
 		);
 		expect(recordsOf(read, UNSETTLED)).toEqual([`${LABEL.errand}:flagged0`]);
 		expect(recordsOf(own, UNSETTLED).sort()).toEqual([`${LABEL.errand}:flagged0`, `${LABEL.errand}:flagged1`, `${LABEL.errand}:lost`]);
@@ -407,7 +407,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 
 	it("answers in a store with more invalidations than one read returns, and says that more can be stale", async () => {
 		const count = MAX_PAGE_ROWS / 2 + 1;
-		const [read] = await productsOf<THoldings>([`flag ${count} errands twice each, the last of them private since`], ["show holdings"]);
+		const [read] = await productsOf<THoldings>([`flag ${count} errands twice each, the last of them confidential since`], ["show holdings"]);
 		expect(category(read, UNSETTLED)).toMatchObject({ saturated: true, total: count });
 	});
 
@@ -426,23 +426,23 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		expect(reference).toEqual({ persistedAs: LABEL.errand, id: "lost", verdict: VERDICT.unknown, why: expect.stringContaining(`${LABEL.errand}:lost`) });
 	});
 
-	it("tells a public caller nothing of a private record, in a category, a count or a domain reached", async () => {
-		const [read, own] = await shown(`reading at ${Access.public}, show holdings`, "show holdings");
-		expect(read?.level).toBe(Access.public);
+	it("tells an unrestricted caller nothing of a confidential record, in a category, a count or a domain reached", async () => {
+		const [read, own] = await shown(`reading at ${Access.unrestricted}, show holdings`, "show holdings");
+		expect(read?.level).toBe(Access.unrestricted);
 		expect(category(read, HOLDING.credential)).toEqual({ category: HOLDING.credential, total: 0, saturated: false, held: [] });
 		expect(recordsOf(own, HOLDING.credential)).toEqual([`${LABEL.badge}:b1`]);
 		const door = read?.reachable.outcomes.find(({ outcome }) => outcomeAddress(outcome) === doorOf(FROM.credential));
 		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], lacks: [{ kind: LACK.domain, domain: FROM.credential }] })]);
 	});
 
-	it("tells a public caller nothing of a private record in a goal's plan, which states the record it starts from to its reader", async () => {
-		const [read, own] = await productsOf<TUnification>(["keep what is held"], [`reading at ${Access.public}, show unification`, "show unification"]);
+	it("tells an unrestricted caller nothing of a confidential record in a goal's plan, which states the record it starts from to its reader", async () => {
+		const [read, own] = await productsOf<TUnification>(["keep what is held"], [`reading at ${Access.unrestricted}, show unification`, "show unification"]);
 		const statesBadge = (unification: TUnification | undefined) => JSON.stringify(unification?.goals).includes('"b1"');
 		expect([statesBadge(read), statesBadge(own)]).toEqual([false, true]);
 	});
 
 	it("gives a caller that doesn't read every record one answer whether a record it can't read is held or not", async () => {
-		const LINE = `reading at ${Access.public}, show holdings`;
+		const LINE = `reading at ${Access.unrestricted}, show holdings`;
 		const [absent] = await productsOf<THoldings>(["keep what is held"], [LINE]);
 		const [hidden] = await productsOf<THoldings>(["keep what is held", "keep the errand that another names, for its owner alone"], [LINE]);
 		const told = (read: THoldings | undefined) => [read?.categories.filter((one) => one.category !== HOLDING.fact), read?.reachable, read?.lacking];
@@ -469,7 +469,7 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 	});
 
 	it("selects the records and the products stored at exactly the level it states, and what they reach, and not the actions the caller holds", async () => {
-		const [priv, pub, all] = await shown(showing({ accessLevel: AccessQuery.private }), showing({ accessLevel: AccessQuery.public }), "show holdings");
+		const [priv, pub, all] = await shown(showing({ accessLevel: AccessQuery.confidential }), showing({ accessLevel: AccessQuery.unrestricted }), "show holdings");
 		expect([priv, pub, all].map((read) => recordsOf(read, HOLDING.credential))).toEqual([[`${LABEL.badge}:b1`], [], [`${LABEL.badge}:b1`]]);
 		expect([priv, pub, all].map((read) => recordsOf(read, HOLDING.workspace).sort())).toEqual([
 			[],
@@ -480,13 +480,13 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		expect([priv, pub].map(doorTaken), "a badge that isn't selected is the caller's to supply").toEqual([[FROM.credential], []]);
 		const actions = (read: THoldings | undefined) => category(read, HOLDING.authority)?.held.flatMap(({ values }) => values ?? []);
 		expect(actions(pub)).toEqual(actions(all));
-		expect([priv, pub, all].map((read) => read?.selection.accessLevel)).toEqual([AccessQuery.private, AccessQuery.public, AccessQuery.all]);
+		expect([priv, pub, all].map((read) => read?.selection.accessLevel)).toEqual([AccessQuery.confidential, AccessQuery.unrestricted, AccessQuery.all]);
 	});
 
 	it("selects what isn't settled by the level its record is stored at, and names no record as missing that another level holds", async () => {
 		const [priv, pub] = await productsOf<THoldings>(
-			["keep what is held", "keep the errand that another names, for its owner alone", "flag 2 errands twice each, the last of them private since"],
-			[showing({ accessLevel: AccessQuery.private }), showing({ accessLevel: AccessQuery.public })],
+			["keep what is held", "keep the errand that another names, for its owner alone", "flag 2 errands twice each, the last of them confidential since"],
+			[showing({ accessLevel: AccessQuery.confidential }), showing({ accessLevel: AccessQuery.unrestricted })],
 		);
 		expect([priv, pub].map((read) => recordsOf(read, UNSETTLED))).toEqual([[`${LABEL.errand}:flagged1`], [`${LABEL.errand}:flagged0`]]);
 	});

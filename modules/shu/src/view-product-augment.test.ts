@@ -44,7 +44,7 @@ describe("a view's product markers → parser", () => {
 				description: TEST_STEP,
 				paramDomains: {},
 				contract: { read: true, products: DomainKeySchema.parse(SHU_TAG.MONITOR_COLUMN) },
-				capability: ActionSchema.parse(`Read:${Access.public}`),
+				capability: ActionSchema.parse(`Read:${Access.unrestricted}`),
 				kaname: false,
 				fallback: false,
 				answersTheTurn: false,

@@ -40,12 +40,12 @@ const CLASSES = { label: CLASS_LABEL };
 const STEP_TYPE = columnEntryOf({ paneType: "type", persistedAs: SEQ_PATH_LABEL });
 const CLASS_TYPE = columnEntryOf({ paneType: "type", persistedAs: CLASS_LABEL });
 /** An address that states a search, an order, an access level, two columns and the first of them as the active one. */
-const LINKED = `${APP}${routeHash({ ...CLASSES, sort: "generatedAtTime", order: "asc", access: Access.public, col: [STEP_TYPE, CLASS_TYPE], active: STEP_TYPE })}`;
+const LINKED = `${APP}${routeHash({ ...CLASSES, sort: "generatedAtTime", order: "asc", access: Access.unrestricted, col: [STEP_TYPE, CLASS_TYPE], active: STEP_TYPE })}`;
 /** What a page at `LINKED` shows. */
-const showsLinked = () => [page.waitFor(T["query-row-first"]), views.columnIsActive(quotedTerm(STEP_TYPE)), holdsText(T["query-summary"], Access.public), addressIs(LINKED)];
+const showsLinked = () => [page.waitFor(T["query-row-first"]), views.columnIsActive(quotedTerm(STEP_TYPE)), holdsText(T["query-summary"], Access.unrestricted), addressIs(LINKED)];
 /** Follows a link that states an access level that doesn't exist, whose refusal names the parameter, and opens the rest of the address from the refusal. */
 const refusesAccess = () => [
-	gotoPage({ name: `"${APP}${routeHash(CLASSES)}&access=Private"` }),
+	gotoPage({ name: `"${APP}${routeHash(CLASSES)}&access=Confidential"` }),
 	holdsText(T["refusal-cause"], malformedCause(["access"])),
 	click({ target: T["address-rest"] }),
 	page.waitForGone(T["address-refused"]),

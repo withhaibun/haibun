@@ -22,7 +22,7 @@ import { NODE_KEY, referenceTo, WRITE_VERB, type TNode } from "./unit.js";
 const AT = new Date("2026-12-07T00:00:00.000Z");
 const OUTCOME = "a page is held";
 const STATEMENT = { statement: { functor: "pages_held", args: [{ name: "type", expr: { kind: EXPR.literal, text: "Page" } }], options: [] }, line: 'list "Page"' };
-const ID = waypointQueryIdOf(OUTCOME, Access.private);
+const ID = waypointQueryIdOf(OUTCOME, Access.confidential);
 
 /** The refusal a write outside the engine's path throws, as its caller reads it. */
 const refusalOf = async (write: () => Promise<unknown>) => {
@@ -37,15 +37,15 @@ const refusalOf = async (write: () => Promise<unknown>) => {
 describe("the engine's write path", () => {
 	it("refuses a generic write, merge and removal of a standing query or an invalidation, and writes each on the engine's path", async () => {
 		const store = storeOfDomains(INVALIDATION_DOMAINS, OPEN_TEST_LEVELS);
-		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(OUTCOME, STATEMENT, Access.private, AT)]));
-		const forged = { [NODE_KEY.type]: STANDING_QUERY_LABEL, id: ID, accessLevel: Access.private, verdict: VERDICT.proved, readKeys: [] };
+		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(OUTCOME, STATEMENT, Access.confidential, AT)]));
+		const forged = { [NODE_KEY.type]: STANDING_QUERY_LABEL, id: ID, accessLevel: Access.confidential, verdict: VERDICT.proved, readKeys: [] };
 		const refused = { refused: { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE }, remedy: typeCollectionRemedy(STANDING_QUERY_LABEL) };
 		expect(await refusalOf(() => store.merge(forged)), "a merge of a verdict").toEqual(refused);
 		const [written] = await store.writeMany([{ verb: WRITE_VERB.merge, node: forged }]);
 		expect(written, "a unit of a write of several").toMatchObject({ caused: refused });
 		expect(await refusalOf(() => store.remove({ label: STANDING_QUERY_LABEL, id: ID })), "a removal").toEqual(refused);
 		for (const graph of [STANDING_QUERY_LABEL, undefined]) expect(await refusalOf(() => store.clear(graph)), `a clear of ${graph ?? "every graph"}`).toEqual(refused);
-		expect(await refusalOf(() => store.merge(rootInvalidation({ label: "Page", id: "p1" }, AT, Access.private))), "an invalidation").toMatchObject({
+		expect(await refusalOf(() => store.merge(rootInvalidation({ label: "Page", id: "p1" }, AT, Access.confidential))), "an invalidation").toMatchObject({
 			remedy: typeCollectionRemedy(INVALIDATION_LABEL),
 		});
 		expect(await recordOf(store, STANDING_QUERY_LABEL, ID, AccessQuery.all), "the registration as the engine wrote it").not.toHaveProperty("verdict");
@@ -74,18 +74,18 @@ describe("the engine's write path", () => {
 		const { topology } = conceptDomainDefinition;
 		if (topology?.persistedAs === undefined) throw new Error("a concept is a stored type");
 		const store = storeOfDomains([...INVALIDATION_DOMAINS, { ...conceptDomainDefinition, topology: { ...topology, writtenByEngine: WRITERS } }], OPEN_TEST_LEVELS);
-		const concept = { [NODE_KEY.type]: topology.persistedAs, id: "trust", prefLabel: "trust", generatedAtTime: AT.toISOString(), accessLevel: Access.private };
+		const concept = { [NODE_KEY.type]: topology.persistedAs, id: "trust", prefLabel: "trust", generatedAtTime: AT.toISOString(), accessLevel: Access.confidential };
 		const refused = { refused: { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: STEPS_WRITE_ISSUE }, remedy: { do: REMEDY.call, step: WRITERS[0] } };
 		expect(await refusalOf(() => store.create(concept)), "a generic write").toEqual(refused);
 		await expect(store.create(concept), "the message names each step").rejects.toThrow(WRITERS.join(" or "));
 		await runWritingOf(topology.persistedAs, () => store.create(concept));
 		expect(await refusalOf(() => store.remove({ label: String(topology.persistedAs), id: "trust" })), "a removal").toEqual(refused);
-		const forged = { [NODE_KEY.type]: STANDING_QUERY_LABEL, id: ID, accessLevel: Access.private, verdict: VERDICT.proved, readKeys: [] };
+		const forged = { [NODE_KEY.type]: STANDING_QUERY_LABEL, id: ID, accessLevel: Access.confidential, verdict: VERDICT.proved, readKeys: [] };
 		expect(await refusalOf(() => runWritingOf(topology.persistedAs, () => store.merge(forged))), "a record of another type on that path").toMatchObject({
 			refused: { issue: ENGINE_WRITE_ISSUE },
 		});
 		const merged = await runWritingOf([topology.persistedAs, STANDING_QUERY_LABEL], () =>
-			mergeAll(store, [registeredWaypointQuery(OUTCOME, STATEMENT, Access.private, AT), concept]),
+			mergeAll(store, [registeredWaypointQuery(OUTCOME, STATEMENT, Access.confidential, AT), concept]),
 		);
 		expect(merged, "a write of the two types that its path names").toEqual([ID, concept.id]);
 	});
@@ -98,7 +98,7 @@ describe("the engine's write path", () => {
 		const marked: typeof topology = { ...topology, links, properties: { ...topology.properties, prefLabel: { rel: LinkRelations.NAME.rel, writtenByEngine: [WRITER] } } };
 		const store = storeOfDomains([{ ...conceptDomainDefinition, topology: marked }], OPEN_TEST_LEVELS);
 		const [label, id] = [topology.persistedAs, "trust"];
-		const concept = { [NODE_KEY.type]: label, id, prefLabel: "trust", generatedAtTime: AT.toISOString(), accessLevel: Access.private };
+		const concept = { [NODE_KEY.type]: label, id, prefLabel: "trust", generatedAtTime: AT.toISOString(), accessLevel: Access.confidential };
 		const refused = { refused: { cause: REFUSAL_CAUSE.invalid, field: "prefLabel", issue: STEPS_WRITE_ISSUE } };
 		expect(await refusalOf(() => store.create(concept)), "a write").toEqual({ ...refused, remedy: { do: REMEDY.call, step: WRITER } });
 		await runWritingOf(label, () => store.create(concept));

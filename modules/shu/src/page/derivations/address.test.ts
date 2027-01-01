@@ -13,7 +13,7 @@ const EVERY: TRouteState = RouteStateSchema.parse({
 	group: "city",
 	order: "asc",
 	offset: 40,
-	access: Access.opened,
+	access: Access.disclosed,
 	at: "2026-12-15T14:00:00.000Z",
 	span: "4h",
 	by: WINDOW_BY.read,
@@ -44,28 +44,37 @@ describe("the address of a route", () => {
 	});
 
 	it("states each parameter in one order, whatever the order of the patch, with the columns and the active pane last", () => {
-		const hash = "#?label=Email&access=public&scene=proof&col=shu-monitor-column&col=shu-unification&active=query";
-		expect(routeHash({ active: "query", col: [SHU_TAG.MONITOR_COLUMN, SHU_TAG.UNIFICATION], scene: "proof", access: Access.public, label: "Email" })).toBe(hash);
-		expect(routeHash(statedBy("#?active=query&col=shu-monitor-column&scene=proof&col=shu-unification&access=public&label=Email").patch)).toBe(hash);
+		const hash = "#?label=Email&access=unrestricted&scene=proof&col=shu-monitor-column&col=shu-unification&active=query";
+		expect(routeHash({ active: "query", col: [SHU_TAG.MONITOR_COLUMN, SHU_TAG.UNIFICATION], scene: "proof", access: Access.unrestricted, label: "Email" })).toBe(hash);
+		expect(routeHash(statedBy("#?active=query&col=shu-monitor-column&scene=proof&col=shu-unification&access=unrestricted&label=Email").patch)).toBe(hash);
 	});
 
 	it("leaves out a parameter at the value an address needn't state, and keeps a narrowing", () => {
 		expect(routeHash(INITIAL_ROUTE)).toBe(routeHash({}));
 		expect(routeHash({ label: "Email", order: "desc", offset: 0, access: AccessQuery.all })).toBe("#?label=Email");
-		expect(routeHash({ access: Access.private })).toBe("#?access=private");
+		expect(routeHash({ access: Access.confidential })).toBe("#?access=confidential");
 	});
 
 	it("reads a hash with or without its question mark, and an address's query, as the same route", () => {
-		expect(statedBy("#access=public")).toEqual(statedBy("#?access=public"));
+		expect(statedBy("#access=unrestricted")).toEqual(statedBy("#?access=unrestricted"));
 		expect(statedByQuery("?label=Researcher")).toEqual(statedBy("#?label=Researcher"));
 	});
 
-	it.each(["order=sideways", "offset=abc", "offset=-3", "access=Private", "layout=grid", "ask-at=noon", "at=yesterday", "span=1fortnight", "span=0h", "by=seen", "basis=guessed"])(
-		"names the parameter of %s as malformed, and reads the rest",
-		(text) => {
-			expect(statedBy(`#?label=Email&${text}`)).toEqual({ patch: { label: "Email" }, malformed: [text.split("=")[0]] });
-		},
-	);
+	it.each([
+		"order=sideways",
+		"offset=abc",
+		"offset=-3",
+		"access=Confidential",
+		"layout=grid",
+		"ask-at=noon",
+		"at=yesterday",
+		"span=1fortnight",
+		"span=0h",
+		"by=seen",
+		"basis=guessed",
+	])("names the parameter of %s as malformed, and reads the rest", (text) => {
+		expect(statedBy(`#?label=Email&${text}`)).toEqual({ patch: { label: "Email" }, malformed: [text.split("=")[0]] });
+	});
 
 	it("reads a parameter without a value, and one the route doesn't declare, as stating nothing", () => {
 		expect(statedBy("#?label=&col=&utm=mail&q=door")).toEqual({ patch: { q: "door" }, malformed: [] });

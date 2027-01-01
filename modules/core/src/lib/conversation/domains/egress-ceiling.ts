@@ -3,8 +3,8 @@
  * target is any receiver outside the instance's records, a model's endpoint or another instance's group among them, and each states
  * its ceiling, the widest level it receives, and, where it receives one audience's records alone, as a group's members do, that
  * audience. The rule compares the level and the audience of each record a context names with the target's, so each target applies it
- * the same way: every target receives a public record and an opened one, which is read as a public one is, and a private
- * one where the target receives private records and either its audience is the record's or it receives every audience's.
+ * the same way: every target receives an unrestricted record and a disclosed one, which is read as an unrestricted one is, and a confidential
+ * one where the target receives confidential records and either its audience is the record's or it receives every audience's.
  *
  * The rule also checks what a call of a model's turn sends, such as a post or a mail, against what the turn opened at. The model writes it
  * from what the turn reads, and the context doesn't name those reads. The target receives it when it receives a record at the turn's ceiling
@@ -26,12 +26,12 @@ export const CONTEXT_REFUSED_STATUS = 403;
  *  one, as a Note posted in a group and its Body are. */
 export type TContextRecord = { label: string; id: string; accessLevel: AccessLevel; audience?: string };
 
-/** A turn's target as the rule reads it: its name, the widest level it receives, and the audience whose private records alone it
+/** A turn's target as the rule reads it: its name, the widest level it receives, and the audience whose confidential records alone it
  *  receives, where it states one. */
 export type TEgressTarget = TReaderLimit & { name: string };
 
-/** A party outside the instance whose delegation the instance doesn't hold, such as the reader of a mail, as a target: it receives what a public reader does. */
-export const outsideReceiver = (name: string): TEgressTarget => ({ name, ceiling: Access.public });
+/** A party outside the instance whose delegation the instance doesn't hold, such as the reader of a mail, as a target: it receives what an unrestricted reader does. */
+export const outsideReceiver = (name: string): TEgressTarget => ({ name, ceiling: Access.unrestricted });
 
 /** Whether `target` receives `record`. */
 const receives = ({ ceiling, audience }: TReaderLimit, record: Pick<TContextRecord, "accessLevel" | "audience">): boolean =>
@@ -57,7 +57,7 @@ export function refuseContextAbove(target: TEgressTarget, named: readonly TConte
 /** The field of a question that states the level its turn reads at, which the person who asks it corrects. */
 const TURN_LEVEL: keyof TTurnEnvelope = "readingAt";
 
-/** Returns why `target` refuses what a call of a turn that opened at `opened` sends. Returns undefined when the target receives a record at the
+/** Returns why `target` refuses what a call of a turn that opened at `disclosed` sends. Returns undefined when the target receives a record at the
  *  turn's ceiling in the turn's audience. */
 export function turnRefusal({ name, ceiling, audience }: TEgressTarget, opened: TReaderLimit): TCausedRefusal | undefined {
 	const target = { ceiling, ...audienceFields(audience) };
@@ -73,12 +73,12 @@ export const twoTurnsRefusal = ([one, other]: readonly [TReaderLimit, TReaderLim
 	`the call is stated to run in two turns, one that reads at ${limitSaid(one)} and one that reads at ${limitSaid(other)}. What they read can't be compared, so nothing states where the call may send it. Make the call in one of them`;
 
 /** Returns the one turn that a call stated to run in `one` and in `other` runs in (`turnOfBoth`): their limit of both, which a receiver receives where it receives what each turn
- *  reads, with the agents of each. Returns a refusal for two turns that read the private records of two audiences, since neither reads what the other does. */
+ *  reads, with the agents of each. Returns a refusal for two turns that read the confidential records of two audiences, since neither reads what the other does. */
 export function narrowedTurn(one: TTurn | undefined, other: TTurn | undefined): TNarrowedTurn {
 	if (one === undefined) return other === undefined ? {} : { turn: other };
 	if (other === undefined) return { turn: one };
 	const both = turnOfBoth(one, other);
-	const ofTwoAudiences = both.ceiling === Access.private && both.audience === undefined && one.audience !== undefined && other.audience !== undefined;
+	const ofTwoAudiences = both.ceiling === Access.confidential && both.audience === undefined && one.audience !== undefined && other.audience !== undefined;
 	return ofTwoAudiences ? { refused: twoTurnsRefusal([one, other]) } : { turn: both };
 }
 

@@ -24,7 +24,7 @@ const typeOf = (persistedAs: string) =>
 		selectors: [persistedAs],
 		schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
 		description: persistedAs,
-		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.confidential, properties: { id: LinkRelations.IDENTIFIER.rel } },
 	});
 const RECORDS = recordsAt("https://records.example");
 const ID = "work/INBOX é";
@@ -60,7 +60,7 @@ describe("an edge to Resource", () => {
 				persistedAs: "Mailbox",
 				identity: MADE_HERE,
 				id: "id",
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
 				edges: { attachment: { rel: attachment, range: RESOURCE_LABEL } },
 			},

@@ -5,6 +5,7 @@ export const QUEUE_UPDATES: readonly string[] = ["../updates/refused-party", "..
 	(file) => siblingModule(import.meta.url, file).href,
 );
 export const RECORD_UPDATES: readonly string[] = [
+	"../updates/access-level-names",
 	"../updates/part-ids",
 	"../updates/outside-activities",
 	"../updates/step-request",

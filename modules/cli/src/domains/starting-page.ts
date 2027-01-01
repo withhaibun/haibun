@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
 
-// X-DECISION: the page doesn't name the space, since anyone who opens the address reads it and a space's record is private.
+// X-DECISION: the page doesn't name the space, since anyone who opens the address reads it and a space's record is confidential.
 export const SPACE_STARTING_TITLE = "This space is starting";
 
 /** The script of the page, which asks for its address each `seconds`, reading nothing of a response but its status. */

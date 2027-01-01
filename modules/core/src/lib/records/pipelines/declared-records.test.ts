@@ -18,7 +18,7 @@ describe.each([CLASS_LABEL, PROPERTY_LABEL, DOMAIN_LABEL])("a record of %s, whic
 			() => domains,
 			() => undefined,
 		);
-		read = async (query) => (await reader.readRecords(GraphQuerySchema.parse({ label, accessLevel: AccessQuery.public, bound: pageBound(20), ...query }))).vertices;
+		read = async (query) => (await reader.readRecords(GraphQuerySchema.parse({ label, accessLevel: AccessQuery.unrestricted, bound: pageBound(20), ...query }))).vertices;
 	});
 	const ids = (records: Record<string, unknown>[]): string[] => records.map(({ name }) => String(name));
 

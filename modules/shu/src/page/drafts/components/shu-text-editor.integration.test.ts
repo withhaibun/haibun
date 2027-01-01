@@ -37,7 +37,7 @@ describe("the editor of a text", () => {
 		vi.stubGlobal("indexedDB", new IDBFactory());
 		time = movedPageClock();
 		instance = new DraftInstance();
-		text = await instance.note("The cat sat.", Access.private);
+		text = await instance.note("The cat sat.", Access.confidential);
 		handle = instance.pageOf(ADA);
 	});
 	afterEach(() => {
@@ -118,7 +118,7 @@ describe("the editor of a text", () => {
 		const view = surface(editor);
 		view.dispatch({ selection: { anchor: "The cat".length } });
 		await typedElsewhere(instance, text, BEN, "Look: ", (session) => session.save());
-		const saved = { accessLevel: Access.private, namedGraph: BODY_LABEL, subject: text.body, predicate: LinkRelations.CONTENT.rel, object: "", timestamp: 1 };
+		const saved = { accessLevel: Access.confidential, namedGraph: BODY_LABEL, subject: text.body, predicate: LinkRelations.CONTENT.rel, object: "", timestamp: 1 };
 		handle.emit(quadObservation("0.1", 1, [saved]) as unknown as TEvent);
 		await time.idle();
 		await vi.waitFor(() => expect(view.state.doc.toString()).toBe("Look: The cat sat."));
@@ -132,7 +132,7 @@ describe("the editor of a text", () => {
 		const typing = () => editor.shadowRoot?.activeElement === surface(editor).contentDOM;
 		expect(typing(), "a person who asked to edit").toBe(true);
 		const given = async (words: string) => {
-			editor.drafted = await instance.note(words, Access.private);
+			editor.drafted = await instance.note(words, Access.confidential);
 			await vi.waitFor(() => expect(surface(editor).state.doc.toString()).toBe(words));
 		};
 		await given("The dog ran.");

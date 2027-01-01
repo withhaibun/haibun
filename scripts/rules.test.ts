@@ -215,16 +215,16 @@ describeRepositoryRules({
 		"modules/core/src/lib/transport/root.ts":
 			"a remote step's arguments, as its line states them, to a host the config names. The envelope states the limit of a model's turn, by which the host refuses what the turn sends on",
 		"modules/core/src/steps/root.ts":
-			"the filters of a read, to the instance a federate step states, which admitConnection refuses to a model's turn that reads above public. That instance returns what the caller's delegation there reads",
+			"the filters of a read, to the instance a federate step states, which admitConnection refuses to a model's turn that reads above unrestricted. That instance returns what the caller's delegation there reads",
 		"modules/monitor-otel/src/adapters/otlp.ts": "the events a reader of the EXPORTED_LEVEL option's level reads, which the monitor checks before it starts a span or a log record",
 		"modules/shu/src/root.ts":
-			"the filters of a graph read, to the peer a federate step states, which admitConnection refuses to a model's turn that reads above public. That peer returns what the caller's delegation there reads",
+			"the filters of a graph read, to the peer a federate step states, which admitConnection refuses to a model's turn that reads above unrestricted. That peer returns what the caller's delegation there reads",
 		"modules/web-playwright/src/adapters/browser-factory.ts":
-			"the commands of the browser steps, to the browser the option names or a step states. admitConnection refuses a model's turn that reads above public the endpoint and the page a step states. What an open page of that browser sends isn't held by the gate or by a level",
+			"the commands of the browser steps, to the browser the option names or a step states. admitConnection refuses a model's turn that reads above unrestricted the endpoint and the page a step states. What an open page of that browser sends isn't held by the gate or by a level",
 		"modules/web-playwright/src/adapters/page-fetch.ts":
-			"the address, the headers and the body a request step's line states, which admitConnection refuses to a model's turn that reads above public, and a delegation's caveat bounds by address",
+			"the address, the headers and the body a request step's line states, which admitConnection refuses to a model's turn that reads above unrestricted, and a delegation's caveat bounds by address",
 		"modules/web-server-hono/src/adapters/auth.ts":
-			"the address a sign-in check states, which admitConnection refuses to a model's turn that reads above public, requested without a sign-in",
+			"the address a sign-in check states, which admitConnection refuses to a model's turn that reads above unrestricted, requested without a sign-in",
 		"modules/web-server-hono/src/adapters/recording-relay.ts": "a test's exchanges, as it received them, to the instance the relay stands before",
 	},
 	prose: { roots: [...sources, ...features, "e2e-tests", "docs", "scripts"], exclude: [] },

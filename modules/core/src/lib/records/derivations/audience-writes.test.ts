@@ -10,7 +10,7 @@ const OWNED_REL = "ownsBody";
 const LINK_REL = "citesNote";
 
 const edge = (rel: string, label: string, id: string): TUnitEdge => ({ rel, label, id, target: EDGE_TARGET.held, replaces: false });
-const partOf = (id: string, edges: readonly TUnitEdge[], label = "Note"): TPart => ({ label, id, fields: { accessLevel: Access.private }, edges });
+const partOf = (id: string, edges: readonly TUnitEdge[], label = "Note"): TPart => ({ label, id, fields: { accessLevel: Access.confidential }, edges });
 const owns = (_label: string, rel: string): boolean => rel === OWNED_REL;
 
 describe("audienceWrites", () => {

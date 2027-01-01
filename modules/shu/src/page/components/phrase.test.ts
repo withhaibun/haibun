@@ -13,7 +13,9 @@ it("shows the words alone in a saved page, which no instance serves, and links t
 	const shown = document.createElement("p");
 	render(phraseTpl("visitor"), shown);
 	expect(shown.textContent.trim()).toBe(PHRASE.visitor.said);
-	expect(shown.querySelector("a")?.getAttribute("href"), "a page that reads no public record leads to the served guide").toBe(`/under${GUIDE_ROUTE}#${guideAnchor("visitor")}`);
+	expect(shown.querySelector("a")?.getAttribute("href"), "a page that reads no unrestricted record leads to the served guide").toBe(
+		`/under${GUIDE_ROUTE}#${guideAnchor("visitor")}`,
+	);
 	render(saidTpl("Each step returns a fact, and a step is recorded."), shown);
 	expect(shown.textContent).toBe("Each step returns a fact, and a step is recorded.");
 	expect(

@@ -77,13 +77,13 @@ describe("a waypoint as a standing query", () => {
 	it("doesn't read a standing query that watch registered under a waypoint's outcome as the waypoint's", async () => {
 		const { queries, rule, store, registeredAs } = await library();
 		const statement = itemAt(queries.statementsOf([rule("The door is open")]), 0);
-		await runEngineWrite(() => store.merge(registeredQuery("The door is open", statement, Access.private, "did:key:subscriber", AT)));
+		await runEngineWrite(() => store.merge(registeredQuery("The door is open", statement, Access.confidential, "did:key:subscriber", AT)));
 		expect(await registeredAs("The door is open")).toBeNull();
-		const watched = registeredQuery("The door is open", statement, Access.private, "did:key:subscriber", AT);
+		const watched = registeredQuery("The door is open", statement, Access.confidential, "did:key:subscriber", AT);
 		expect(await watchedQueries(store), "and reads it as a watched statement, by its own record and the name it is watched as").toEqual([
 			{ address: { persistedAs: STANDING_QUERY_LABEL, id: watched.id }, name: "The door is open", statement, evaluatedBy: null, verdict: null },
 		]);
-		await runEngineWrite(() => store.merge(registeredWaypointQuery("The door is open", statement, Access.private, AT)));
+		await runEngineWrite(() => store.merge(registeredWaypointQuery("The door is open", statement, Access.confidential, AT)));
 		expect(
 			(await watchedQueries(store)).map(({ address }) => address.id),
 			"a waypoint's standing query isn't a watched statement",
@@ -104,7 +104,7 @@ describe("a waypoint as a standing query", () => {
 		const stored = () => readUpTo(store, { label: STANDING_QUERY_LABEL, accessLevel: AccessQuery.all }, 10);
 		await queries.register(rule("The door is open"));
 		const [held] = await stored();
-		expect(held?.id, "the registration is under the id the waypoint's outcome derives").toBe(waypointQueryIdOf("The door is open", Access.private));
+		expect(held?.id, "the registration is under the id the waypoint's outcome derives").toBe(waypointQueryIdOf("The door is open", Access.confidential));
 		expect(held?.sourcePath, "with the path of the file that declares the waypoint").toBe("suite/backgrounds/library.feature");
 		world.clock = { ...world.clock, now: () => AT.getTime() };
 		await queries.register(rule("The door is open"));
@@ -115,7 +115,7 @@ describe("a waypoint as a standing query", () => {
 			{ rule: { outcome: "The door is painted" }, registered: null, refused: { cause: REFUSAL_CAUSE.invalid, issue: UNREAD_ISSUE.notRead } },
 		]);
 		await runEngineWrite(() =>
-			store.merge({ accessLevel: Access.private, [NODE_KEY.type]: STANDING_QUERY_LABEL, id: held?.id, verdict: VERDICT.refuted, cause: "the door is shut", readKeys: [] }),
+			store.merge({ accessLevel: Access.confidential, [NODE_KEY.type]: STANDING_QUERY_LABEL, id: held?.id, verdict: VERDICT.refuted, cause: "the door is shut", readKeys: [] }),
 		);
 		expect((await registeredAs("The door is open"))?.verdict, "the verdict of its last evaluation, with its cause").toEqual({
 			verdict: VERDICT.refuted,
@@ -123,23 +123,25 @@ describe("a waypoint as a standing query", () => {
 		});
 	});
 
-	it("registers a public standing query for a call that names the private records it reads, since its evaluation reads each record at its level", async () => {
+	it("registers an unrestricted standing query for a call that names the confidential records it reads, since its evaluation reads each record at its level", async () => {
 		const { queries, rule, store } = await library();
-		const caller = callerAt({ held: [readAction(Access.private)], principal: undefined, records: [{ label: NOTE_LABEL, id: "a-note" }] });
+		const caller = callerAt({ held: [readAction(Access.confidential)], principal: undefined, records: [{ label: NOTE_LABEL, id: "a-note" }] });
 		await runInCall(caller, () => queries.register(rule("The door is open")));
 		const stored = await readUpTo(store, { label: STANDING_QUERY_LABEL, accessLevel: AccessQuery.all }, 10);
-		expect(stored).toMatchObject([{ id: waypointQueryIdOf("The door is open", Access.public), accessLevel: Access.public }]);
+		expect(stored).toMatchObject([{ id: waypointQueryIdOf("The door is open", Access.unrestricted), accessLevel: Access.unrestricted }]);
 	});
 
 	it("reads a waypoint registered at two levels by its query at the narrowest level the call reads", async () => {
-		const levels = [Access.private, Access.public];
+		const levels = [Access.confidential, Access.unrestricted];
 		for (const written of [levels, [...levels].reverse()]) {
 			const { queries, rule, store, registeredAs } = await library();
 			const statement = itemAt(queries.statementsOf([rule("The door is open")]), 0);
 			for (const level of written) await runEngineWrite(() => store.merge(registeredWaypointQuery("The door is open", statement, level, AT)));
 			const read = async () => (await registeredAs("The door is open"))?.address.id;
-			expect(await read()).toBe(waypointQueryIdOf("The door is open", Access.private));
-			expect(await runInCall(readerAt(Access.public), read), "a public reader reads the public one").toBe(waypointQueryIdOf("The door is open", Access.public));
+			expect(await read()).toBe(waypointQueryIdOf("The door is open", Access.confidential));
+			expect(await runInCall(readerAt(Access.unrestricted), read), "an unrestricted reader reads the unrestricted one").toBe(
+				waypointQueryIdOf("The door is open", Access.unrestricted),
+			);
 		}
 	});
 
@@ -165,7 +167,7 @@ describe("a waypoint as a standing query", () => {
 		const declared = queries.statementsOf(wayfare.declaredWaypointRules("The window is open"));
 		expect(declared.map(({ line }) => line)).toEqual(['variable window is "open"']);
 		const store = storeOfDomains([...INVALIDATION_DOMAINS, ...earlDomainDefinitions, seqPathDomainDefinition], OPEN_TEST_LEVELS);
-		const level = Access.public;
+		const level = Access.unrestricted;
 		await runEngineWrite(() => store.merge(registeredWaypointQuery("The window is open", itemAt(declared, 0), level, AT)));
 		const ports: TStalenessPorts = {
 			store,

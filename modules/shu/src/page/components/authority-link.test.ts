@@ -23,7 +23,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 const DELEGATION = { persistedAs: CAPABILITY_LABEL, id: "urn:uuid:delegation" };
 const KEY = "did:key:zOwner";
 const NOTE = { persistedAs: NOTE_LABEL, id: "urn:uuid:note" };
-const [READS_PRIVATE, READS_PUBLIC] = [readAction(Access.private), readAction(Access.public)];
+const [READS_PRIVATE, READS_PUBLIC] = [readAction(Access.confidential), readAction(Access.unrestricted)];
 const scene = BUILT_IN_SCENE.authority;
 
 let handle: TShuTestHandle;
@@ -74,7 +74,7 @@ describe("the link to the graph of permissions", () => {
 describe("who may read a record", () => {
 	it("is linked where a delegation decides it", () => {
 		deployed({ verifiesDelegations: true, allowedWithoutDelegation: [READS_PUBLIC] });
-		expect(authorityLinks(drawn(readersLinkTpl(NOTE, Access.private)), "record")).toHaveLength(1);
+		expect(authorityLinks(drawn(readersLinkTpl(NOTE, Access.confidential)), "record")).toHaveLength(1);
 	});
 
 	it.each<[string, Partial<TDeploymentSettings>]>([
@@ -82,12 +82,12 @@ describe("who may read a record", () => {
 		["verifies no delegation", { verifiesDelegations: false }],
 	])("isn't linked where the instance %s", (_what, settings) => {
 		deployed(settings);
-		expect(readersLinkTpl(NOTE, Access.public)).toBeUndefined();
+		expect(readersLinkTpl(NOTE, Access.unrestricted)).toBeUndefined();
 	});
 
 	it("isn't linked on a page that carries its records, as a saved report does, since no instance decides its reads", () => {
 		carryAnActuality();
-		expect(readersLinkTpl(NOTE, Access.private)).toBeUndefined();
+		expect(readersLinkTpl(NOTE, Access.confidential)).toBeUndefined();
 	});
 });
 

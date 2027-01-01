@@ -15,7 +15,7 @@ export const OPTION_DRY_RUN = "--dry-run";
 export const RUN_POLICY = "RUN_POLICY";
 
 /** Run access levels name the operations a feature may perform on the place that a run targets. They form a strict hierarchy: read ⊂ act ⊂ write.
- *  They are distinct from the storage access levels (`private`/`public`/`opened`). A storage access level determines who may read a record.
+ *  They are distinct from the storage access levels (`confidential`/`unrestricted`/`disclosed`). A storage access level determines who may read a record.
  *  The name RUN_ACCESS_LEVELS differs from the storage names `AccessLevel` and `Access`, so each import names the kind of level it reads. */
 export const RUN_ACCESS_LEVELS = ["r", "a", "w"] as const;
 

@@ -40,7 +40,9 @@ describe("a unification resolved over a window of time", () => {
 				return offeredSteps("1790000000000-1", { goals: [unknownGoal(GOAL)], ...(window === undefined ? {} : { window }) });
 			},
 		});
-		declareRegistry(stepsShown([{ ...stepNames("LogicStepper", "showUnification"), pattern: "show unification", contract: { read: true as const }, readsAt: Access.public }]));
+		declareRegistry(
+			stepsShown([{ ...stepNames("LogicStepper", "showUnification"), pattern: "show unification", contract: { read: true as const }, readsAt: Access.unrestricted }]),
+		);
 	});
 	afterEach(() => {
 		document.body.replaceChildren();

@@ -40,7 +40,7 @@ const GET_INDIVIDUAL = stepMethodName("GraphStepper", "getIndividual");
 /** The agents that perform a turn's calls: its model, and the reader's key that ran a call the turn was refused. */
 const MODEL = { persistedAs: "Kihan", id: "openai:a-model" };
 const READER_KEY = { persistedAs: PRINCIPAL_LABEL, id: "did:key:z6MkReader" };
-const BUNDLE = { patterns: [anIndividual("Email", "a@test.com"), aType("Email")], accessLevel: Access.private };
+const BUNDLE = { patterns: [anIndividual("Email", "a@test.com"), aType("Email")], accessLevel: Access.confidential };
 
 /** A message's fields that a case doesn't vary: a settled message without text, context or calls, that carries an empty bundle. */
 const SETTLED = {
@@ -54,7 +54,7 @@ const SETTLED = {
 	spinnerStatus: "",
 	spinnerVisible: false,
 	spinnerSpinning: false,
-	bundle: { patterns: [], accessLevel: Access.private },
+	bundle: { patterns: [], accessLevel: Access.confidential },
 	recordType: NOTE_LABEL,
 };
 
@@ -137,7 +137,7 @@ describe("the order a chat message reads in", () => {
 	});
 
 	it("states what the turn was delegated and refused, each action and step a link, and nothing where it was neither", async () => {
-		const [held, lacked] = [ActionSchema.parse(`Read:${Access.private}`), ActionSchema.parse("Example:act")];
+		const [held, lacked] = [ActionSchema.parse(`Read:${Access.confidential}`), ActionSchema.parse("Example:act")];
 		const el = await rendered({ id: "m1", role: "llm", text: "an answer", delegated: [held], refused: [{ step: GET_INDIVIDUAL, action: lacked }] });
 		const authority = el.querySelector(targetSelector(SHU_TARGETS["turn-held"]));
 		expect(authority?.querySelector("summary")?.textContent).toBe(`${AUTHORITY_LABEL} (2) refused ${GET_INDIVIDUAL}`);
@@ -153,7 +153,7 @@ describe("the order a chat message reads in", () => {
 		onTestFinished(setupShuTest({ may: () => true }).teardown);
 		declareDelegations();
 		const [first, second] = ["did:key:zFirst", "did:key:zSecond"];
-		const el = await rendered({ id: "m1", role: "llm", text: "an answer", delegated: [readAction(Access.private)], turnKeys: [first, second] });
+		const el = await rendered({ id: "m1", role: "llm", text: "an answer", delegated: [readAction(Access.confidential)], turnKeys: [first, second] });
 		expect(authorityLinks(el, "turn")).toEqual(
 			[first, second].map((id) => ({ said: AUTHORITY_SAID.turn, shown: { scene: BUILT_IN_SCENE.authority, focus: { label: PRINCIPAL_LABEL, id } } })),
 		);
@@ -170,7 +170,7 @@ describe("the order a chat message reads in", () => {
 				text: "First response",
 				context: ["A source"],
 				calls,
-				delegated: [`Read:${Access.private}`],
+				delegated: [`Read:${Access.confidential}`],
 			};
 			const target = targetSelector(SHU_TARGETS[disclosure]);
 			const el = await rendered(message);
@@ -212,7 +212,7 @@ describe("what a question carries", () => {
 
 	it("doesn't link a record for a response, or for a question that doesn't carry one", async () => {
 		expect(carried(await rendered({ id: "a1", role: "llm", text: "an answer", bundle: BUNDLE })), "the response's question carries the bundle").toEqual([]);
-		expect(carried(await rendered({ id: "q2", role: "user", text: "anything", bundle: { patterns: [], accessLevel: Access.opened } }))).toEqual([]);
+		expect(carried(await rendered({ id: "q2", role: "user", text: "anything", bundle: { patterns: [], accessLevel: Access.disclosed } }))).toEqual([]);
 		expect(document.querySelectorAll(targetSelector(SHU_TARGETS["chat-carries"])), "and doesn't render an empty line").toHaveLength(0);
 	});
 

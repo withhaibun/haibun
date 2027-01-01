@@ -55,7 +55,7 @@ const kindsDomain = declareDomain({
 		persistedAs: KINDS,
 		identity: MADE_HERE,
 		id: "id",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		standardContexts: [STANDARD_CONTEXT],
 		properties: {
 			id: LinkRelations.IDENTIFIER.rel,

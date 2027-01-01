@@ -83,7 +83,7 @@ export async function declaringTexts(store: TRecordReader, names: readonly TReco
 	);
 }
 
-/** Returns the text whose reading wrote the record `name`, or undefined where a reading of a text didn't write it. A Reading is private, so
+/** Returns the text whose reading wrote the record `name`, or undefined where a reading of a text didn't write it. A Reading is confidential, so
  *  it is read as the instance reads it: the text is the record's one writer whether or not the caller reads its Reading. */
 export const declaringText = async (store: TRecordReader, name: TRecordName): Promise<TDeclaringText | undefined> =>
 	(await runReadingAsTheInstance(() => declaringTexts(store, [name]))).get(curieOf(name));
@@ -162,7 +162,7 @@ function fieldOfTerm(type: TLinkedType, persistedAs: string, term: string): stri
  * A Reading records what it read (`prov:used`), the step that read it and every statement it made, and each anchor it wrote
  * links it through `hbn:wasStatedBy`. Reading a rewritten text then undoes the previous reading and leaves statements
  * asserted by hand unchanged. The Reading, each anchor and each declared record state `at` (an ISO time) as their `generatedAtTime`.
- * The Reading is held at private, the one level its type declares, each anchor at the text's level, and an edge a link writes from a
+ * The Reading is held at confidential, the one level its type declares, each anchor at the text's level, and an edge a link writes from a
  * record states the level the store holds the record at. A text read as a `document` names records by links a markdown renderer follows.
  *
  * The reading hands the store its writes as two batches of units, so the store states the reads and the writes of a reading once: the
@@ -187,7 +187,7 @@ export async function readTypedLinks(
 	const { declared, facts, labels } = provenance?.statements ?? (markdown ? textStatements(markdown, vocab, provenance?.document) : NOTHING_STATED);
 	const declaredNames = declared.map(({ persistedAs, id }) => ({ label: persistedAs, id }));
 	// C-DECISION: the text's previous Reading, and who writes each record its rows declare, are read as the instance reads them. A Reading is
-	// private, so a writer that doesn't read private records reads its own text again, and doesn't take over a record another text declares.
+	// confidential, so a writer that doesn't read confidential records reads its own text again, and doesn't take over a record another text declares.
 	const [writers, before, prior] = await runReadingAsTheInstance(() =>
 		Promise.all([
 			declaringTexts(store, declaredNames),
@@ -221,7 +221,7 @@ export async function readTypedLinks(
 	await store.merge({
 		"@type": READING_LABEL,
 		id: readingId,
-		[LinkRelations.ACCESS_LEVEL.rel]: Access.private,
+		[LinkRelations.ACCESS_LEVEL.rel]: Access.confidential,
 		[LinkRelations.GENERATED_AT_TIME.rel]: at,
 		seqPath: provenance?.seqPath ?? null,
 		stated: [...statedBefore, ...declaring].map((record) => JSON.stringify(record)),
@@ -345,7 +345,7 @@ export async function readTypedLinks(
 	);
 	// The reading states its own statements only once the store wrote every one of them. A unit the store refused throws before this write, so a reading that stopped partway still
 	// names what the text stated before, and the reading of the text again removes what it no longer states.
-	await store.merge({ "@type": READING_LABEL, id: readingId, [LinkRelations.ACCESS_LEVEL.rel]: Access.private, stated: stated.map((record) => JSON.stringify(record)) });
+	await store.merge({ "@type": READING_LABEL, id: readingId, [LinkRelations.ACCESS_LEVEL.rel]: Access.confidential, stated: stated.map((record) => JSON.stringify(record)) });
 	return { readingId, statements: stated.filter((d) => d.kind === "edge").length };
 }
 

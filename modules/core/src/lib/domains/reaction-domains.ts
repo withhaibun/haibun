@@ -1,7 +1,7 @@
 /**
  * Reactions to a record (reactions-and-tags.md, design 3): a Like, which Mastodon shows as a favourite, and LitePub's EmojiReact, whose
  * content states its emoji. A reaction is the ActivityStreams activity that makes it, named by its id: its actor reacts and its object is
- * the record that receives it. A reaction isn't read more widely than its object, so a private reaction to a public record stays on the
+ * the record that receives it. A reaction isn't read more widely than its object, so a confidential reaction to an unrestricted record stays on the
  * instance, and only its actor, or the instance acting as itself, removes it.
  *
  * A reaction another server sent states its activity's id in `sameAs`, which names the record, so the record keeps the id its Undo names.

@@ -3,7 +3,7 @@ import { ORIGIN_IN } from "../../domains/declared-at.js";
 import { actionsOfSaved, linesAllowed, SAVED_DECLARATION_LABEL, SAVED_DECLARATION_LEVEL, SavedDeclarationSchema } from "../../domains/saved-declaration.js";
 import { requiredAction } from "../../domains/actions.js";
 import { itemAt } from "../../domains/item-at.js";
-import { storedShapes } from "../domains/stored-shapes.js";
+import { shapesBeforeLevelNames } from "../../test/update-rules.js";
 import { updates } from "./saved-lines.js";
 
 const STATEMENT = { functor: "VariablesStepper-given", args: [], options: [] };
@@ -12,7 +12,7 @@ describe("the update of the saved declarations to the actions that their lines r
 	const update = itemAt(updates, 0);
 
 	it("leads from the shape a store held before, whatever the type declares later", () => {
-		expect(storedShapes([update.from])).toEqual({ [SAVED_DECLARATION_LABEL]: "nlvsuGtYWaRu0I9zCtqI64Q_Rlr7jeKh-k-8Qr5U-ko" });
+		expect(shapesBeforeLevelNames([update.from])).toEqual({ [SAVED_DECLARATION_LABEL]: "nlvsuGtYWaRu0I9zCtqI64Q_Rlr7jeKh-k-8Qr5U-ko" });
 	});
 
 	it("keeps what a record states and lists no action", () => {

@@ -82,7 +82,7 @@ type TPaneManifestEntry = { name: string; component: string; active: boolean };
  *  beyond the active pane from it, and its tool calls can read another pane's subject through the graph steps. */
 type TPaneManifest = TViewCollection & { items: TPaneManifestEntry[] };
 
-/** Returns what a turn sent at `turn` states of the views on screen. A view that doesn't state the level of what it shows is taken as private. */
+/** Returns what a turn sent at `turn` states of the views on screen. A view that doesn't state the level of what it shows is taken as confidential. */
 export function harvestChatViewLd(root: ParentNode, turn: AccessQueryLevel): TLinkedData[] {
 	const strip = root.querySelector("shu-column-strip");
 	if (!strip) return [];
@@ -109,7 +109,7 @@ export function harvestChatViewLd(root: ParentNode, turn: AccessQueryLevel): TLi
 	for (const el of topSummarizers(active)) {
 		const summary = el.summarizeForContext();
 		if (summary == null) continue;
-		const { summaryLevel = Access.private } = el;
+		const { summaryLevel = Access.confidential } = el;
 		if (!withinAccess(ceilingFor(summaryLevel), ceilingFor(turn))) {
 			blocks.push({ name: aboveLevelSaid(el.tagName.toLowerCase(), summaryLevel, turn) });
 			continue;

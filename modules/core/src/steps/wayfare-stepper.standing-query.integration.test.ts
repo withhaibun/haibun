@@ -113,7 +113,7 @@ describe("the waypoints of a run, as the store holds them", () => {
 					waypointAssertions(
 						STANDING_QUERY_ASSERTOR,
 						{ id: `the run at ${at}` },
-						{ step: `assert-${at}`, outcome: "The door is open", verdict, info, used: [], accessLevel: Access.private, testCaseLevel: Access.private },
+						{ step: `assert-${at}`, outcome: "The door is open", verdict, info, used: [], accessLevel: Access.confidential, testCaseLevel: Access.confidential },
 					),
 					at,
 				),
@@ -136,7 +136,7 @@ describe("the waypoints of a run, as the store holds them", () => {
 			StepCalls.of(world, steppers).stated(WAYPOINT_ENSURE_METHOD, { [WAYPOINT_OUTCOME_PARAM]: { waypoint: "The door is open", params: {} } }),
 		);
 		expect(called.ok, called.ok ? undefined : called.errorMessage).toBe(true);
-		const held = await recordOf(world.shared.getStore(), STANDING_QUERY_LABEL, waypointQueryIdOf("The door is open", Access.private), AccessQuery.all);
+		const held = await recordOf(world.shared.getStore(), STANDING_QUERY_LABEL, waypointQueryIdOf("The door is open", Access.confidential), AccessQuery.all);
 		expect(held, "the registration the call wrote on the engine's path").toMatchObject({ name: "The door is open" });
 	});
 
@@ -153,7 +153,7 @@ describe("the waypoints of a run, as the store holds them", () => {
 			StepCalls.of(world, steppers).stated(WAYPOINT_ENSURE_METHOD, { [WAYPOINT_OUTCOME_PARAM]: { waypoint: "The door is open", params: {} } }),
 		);
 		expect(called.ok, called.ok ? undefined : called.errorMessage).toBe(true);
-		const held = await recordOf(world.shared.getStore(), STANDING_QUERY_LABEL, waypointQueryIdOf("The door is open", Access.private), AccessQuery.all);
+		const held = await recordOf(world.shared.getStore(), STANDING_QUERY_LABEL, waypointQueryIdOf("The door is open", Access.confidential), AccessQuery.all);
 		expect(held, "the first verdict, which the registering call evaluated rather than a tick").toMatchObject({ name: "The door is open", verdict: VERDICT.proved });
 	});
 });

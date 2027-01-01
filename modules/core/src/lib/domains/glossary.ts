@@ -97,7 +97,7 @@ export const TERM = {
 	},
 	level: {
 		said: "Access level",
-		means: `Who may read a record. A ${Access.public} record can be read by everyone the instance lets in, and a ${Access.private} one only by someone with the permission ${readAction(Access.private)}. Choosing a level filters the records you see. It never gives you more access.`,
+		means: `Who may read a record. A ${Access.unrestricted} record can be read by everyone the instance lets in, and a ${Access.confidential} one only by someone with the permission ${readAction(Access.confidential)}. Choosing a level filters the records you see. It never gives you more access.`,
 		term: SEC_ALLOWED_ACTION,
 	},
 	link: { said: "Link", means: "A named relation from one record to another, such as from a reply to the note it answers.", term: RDF_PROPERTY },

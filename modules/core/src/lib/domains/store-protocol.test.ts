@@ -31,11 +31,11 @@ const callStore = (store: IQuadStore, method: string, params: unknown) => handle
 describe("handleStoreCall", () => {
 	it("round-trips an individual and envelopes results so undefined survives JSON", async () => {
 		const store = storeDeclaring({ Widget: {} });
-		const written = await callStore(store, "store.create", { node: { "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private } });
+		const written = await callStore(store, "store.create", { node: { "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.confidential } });
 		expect(written.result, "a write outside a step doesn't list the records it wrote").toEqual({ value: "w-1", written: [], refused: [] });
 		const got = await callStore(store, "store.readRecords", { query: { label: "Widget", accessLevel: AccessQuery.all, named: ["w-1"], bound: pageBound(1) } });
 		expect(GraphQueryResultSchema.parse(got.result).vertices).toEqual([
-			{ "@id": recordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private },
+			{ "@id": recordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.confidential },
 		]);
 		const missing = await callStore(store, "store.get", { subject: "w-2", predicate: "name", namedGraph: "Widget" });
 		expect(missing).toEqual({ result: undefined });
@@ -49,7 +49,7 @@ describe("handleStoreCall", () => {
 
 	it("returns the version the store holds each written unit at and never its level, and a transport refuses an outcome without a version", async () => {
 		const store = new QuadStore(newStoreChain());
-		const { result } = await callStore(store, "store.writeMany", { units: [{ verb: "merge", node: { "@type": "Widget", id: "w-1", accessLevel: Access.opened } }] });
+		const { result } = await callStore(store, "store.writeMany", { units: [{ verb: "merge", node: { "@type": "Widget", id: "w-1", accessLevel: Access.disclosed } }] });
 		const [written] = UnitsWrittenSchema.parse(JSON.parse(JSON.stringify(result)).value);
 		expect(written, "the version a read after it returns").toEqual({ id: "w-1", version: await store.versionOf({ label: "Widget", id: "w-1" }) });
 		expect(UnitsWrittenSchema.safeParse([{ id: "w-1" }]).success, "an outcome without its version").toBe(false);
@@ -61,7 +61,7 @@ describe("handleStoreCall", () => {
 		const refusalAt = (field: string) => ({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue: "invalid_union" }, remedy: { do: REMEDY.edit, field } });
 		const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 		const units = [
-			{ verb: "merge", node: { "@type": "Widget", id: "w-1", accessLevel: Access.opened } },
+			{ verb: "merge", node: { "@type": "Widget", id: "w-1", accessLevel: Access.disclosed } },
 			{ verb: "merge", node: unleveled },
 		];
 		expect(await rejectionOf(() => callStore(store, "store.writeMany", { units })), "a unit of a batch").toEqual(refusalAt(`units.1.node.${LEVEL}`));
@@ -71,7 +71,7 @@ describe("handleStoreCall", () => {
 
 	it("writes a unit's edge, which a read returns with its target's type", async () => {
 		const store = new QuadStore(newStoreChain());
-		await callStore(store, "store.merge", { node: { "@type": "Widget", "@id": "w-1", isPartOf: referenceTo("Widget", "w-2"), accessLevel: Access.private } });
+		await callStore(store, "store.merge", { node: { "@type": "Widget", "@id": "w-1", isPartOf: referenceTo("Widget", "w-2"), accessLevel: Access.confidential } });
 		const quads = await store.query({ subject: "w-1", predicate: "isPartOf" });
 		expect(quads).toHaveLength(1);
 		expect(itemAt(quads, 0).objectType).toBe("Widget");
@@ -80,12 +80,12 @@ describe("handleStoreCall", () => {
 	it("checks a write against the writes of the caller's step, returns each record it wrote, and returns the refusal of a write outside them", async () => {
 		const store = storeDeclaring({ Widget: {} }, TEST_LEVELS);
 		const writes = { step: "Widgets-make", products: [], changes: [{ persistedAs: "Widget", key: "name" }], unitsGiven: false };
-		expect((await callStore(store, "store.merge", { node: { "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private }, writes })).result).toEqual({
+		expect((await callStore(store, "store.merge", { node: { "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.confidential }, writes })).result).toEqual({
 			value: "w-1",
 			written: [{ label: "Widget", id: "w-1" }],
 			refused: [],
 		});
-		const refused = await callStore(store, "store.merge", { node: { "@type": "Widget", id: "w-1", colour: "red", accessLevel: Access.private }, writes });
+		const refused = await callStore(store, "store.merge", { node: { "@type": "Widget", id: "w-1", colour: "red", accessLevel: Access.confidential }, writes });
 		expect(refused.result).toEqual({ refusal: { outsideContract: { step: "Widgets-make", outside: ["Widget.colour"] } }, written: [], refused: ["Widget.colour"] });
 		expect(await store.get("w-1", "colour", "Widget")).toBeUndefined();
 	});
@@ -101,8 +101,8 @@ describe("handleStoreCall", () => {
 
 	it("serves clustered reads with scope passed through", async () => {
 		const store = new QuadStore(newStoreChain());
-		await store.merge({ "@type": "Widget", "@id": "w-1", name: "One", accessLevel: Access.private });
-		const r = (await callStore(store, "store.getClusteredQuads", { perTypeLimit: 10, accessLevel: Access.private, records: "whole", scope: "own" })).result as {
+		await store.merge({ "@type": "Widget", "@id": "w-1", name: "One", accessLevel: Access.confidential });
+		const r = (await callStore(store, "store.getClusteredQuads", { perTypeLimit: 10, accessLevel: Access.confidential, records: "whole", scope: "own" })).result as {
 			clusters: Array<{ type: string }>;
 		};
 		expect(r.clusters.map((c) => c.type)).toEqual(["Widget"]);

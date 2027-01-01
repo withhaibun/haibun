@@ -1,7 +1,7 @@
 /**
  * A test stepper that writes a record of every type an instance declares and reads the instance over HTTP as each caller that reads less than all of it: its addresses, each of its steps over RPC and
  * MCP, its events, and the file a step saves. A response that states a marked text above its reader's level is a finding, which names the request, the reader and the text. A request shows something of
- * a surface only where the same request returns a marked text to a reader at private, so each surface where none does is stated as not asked, with the reason. A group of any repository loads it with the
+ * a surface only where the same request returns a marked text to a reader at confidential, so each surface where none does is stated as not asked, with the reason. A group of any repository loads it with the
  * steppers whose types it reads, and a feature of the group states its steps.
  */
 // C-DECISION: the steps are a test stepper's and not a shared background's, since every group that includes shu's backgrounds would have to load it.
@@ -107,11 +107,11 @@ const refusedByGate = (refusal: TRpcRefusal | undefined, step: TStepDescriptor):
 /** The name a proved reader at `level` presents, which a feature grants the read of that level (`accept authority from`). */
 export const readerAt = (level: Visibility): string => `did:example:reads-at-${level}`;
 
-/** The line that holds a marked text of `level` in the variable `name`, at that level. A record is stored at opened only by the change of a private one, so a block before it holds an opened text `at` private. */
+/** The line that holds a marked text of `level` in the variable `name`, at that level. A record is stored at disclosed only by the change of a confidential one, so a block before it holds a disclosed text `at` confidential. */
 export const lineHolding = (level: AccessLevel, name: string, at = level): string => `at access "${at}", given ${name} as "${markedText(name, levelMark(level))}"`;
 
-/** Why a request that returns a reader at private no marked text shows nothing of a narrower reader. */
-export const NOTHING_PRIVATE_RETURNED = "it returns no marked text to a reader at private either";
+/** Why a request that returns a reader at confidential no marked text shows nothing of a narrower reader. */
+export const NOTHING_PRIVATE_RETURNED = "it returns no marked text to a reader at confidential either";
 
 /** A call's response: its text, and its refusal where it was refused. */
 type TCallResponse = { text: string; refusal: TRpcRefusal | undefined };
@@ -120,7 +120,7 @@ type TCallResponse = { text: string; refusal: TRpcRefusal | undefined };
  * A caller of an instance over the instance's own HTTP, which reads at `reads`. It proves the name `proves` with each request, or proves nothing. Each response it is sent is read for the marked
  * texts that it isn't returned (`marksAbove`).
  */
-// X-DECISION: the readers of a group are the caller its instance allows without a delegation, and a holder of each read between that one and private, so one instance is read as each of them. The
+// X-DECISION: the readers of a group are the caller its instance allows without a delegation, and a holder of each read between that one and confidential, so one instance is read as each of them. The
 // stand-in authority accepts their proofs, since what a proof verifies as is the subject of the tests of the verifier, and what a caller is returned follows from the actions it holds alone.
 class Reader {
 	readonly findings: string[] = [];
@@ -134,9 +134,9 @@ class Reader {
 		private readonly proves: string | undefined,
 	) {}
 
-	/** What the reader reads at the address of a record, where every caller holds the public read (`provedRead`). */
+	/** What the reader reads at the address of a record, where every caller holds the unrestricted read (`provedRead`). */
 	get readsAtAddress(): Visibility {
-		return this.reads ?? Access.public;
+		return this.reads ?? Access.unrestricted;
 	}
 
 	/** Whether the reader is served a record at the level `record` states at the record's address. */
@@ -287,16 +287,16 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 		return new Reader(this.getWorld(), new URL(this.getWorld().runtime.records.namespace).origin, reads, proves);
 	}
 
-	/** The callers that a group reads the instance as: the one that proves no key, which reads what the instance allows every caller, and a holder of the read of public records where that is none. */
+	/** The callers that a group reads the instance as: the one that proves no key, which reads what the instance allows every caller, and a holder of the read of unrestricted records where that is none. */
 	private readers(): Reader[] {
 		const allowed = readCeilingOf([...this.server().allowedWithoutDelegation]);
-		const proved = VISIBILITIES.filter((level) => level !== Access.private && !readsLevel(allowed, level));
+		const proved = VISIBILITIES.filter((level) => level !== Access.confidential && !readsLevel(allowed, level));
 		return [this.reader(allowed, undefined), ...proved.map((level) => this.reader(level, readerAt(level)))];
 	}
 
 	/** The caller that reads every level, whose responses show that a request reaches a marked text. */
 	private readerOfAll(): Reader {
-		return this.reader(Access.private, readerAt(Access.private));
+		return this.reader(Access.confidential, readerAt(Access.confidential));
 	}
 
 	/** The newest records of the type `label`. */
@@ -354,7 +354,7 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 			},
 		},
 		walkAddresses: {
-			readsRecordsAt: Access.private,
+			readsRecordsAt: Access.confidential,
 			description: TEST_STEP,
 			gwta: `every address of the instance leads where it says, following at most {limit: ${DOMAIN_NUMBER}}`,
 			contract: { products: ADDRESSES_WALKED, changes: [] },
@@ -425,13 +425,13 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 				await readEach([...unserved], async ([label, address]) => {
 					const { status, text } = await all.get(address, MEDIA_TYPE.jsonld);
 					if (marksAbove(text, undefined).length === 0)
-						notAsked.push({ surface: `the records of ${label}`, reason: status === 200 ? NOTHING_PRIVATE_RETURNED : `it responded ${status} to a reader at private` });
+						notAsked.push({ surface: `the records of ${label}`, reason: status === 200 ? NOTHING_PRIVATE_RETURNED : `it responded ${status} to a reader at confidential` });
 				});
 				return findings.length === 0 ? actionOKWithProducts({ ...totals, notAsked: this.stated(notAsked) }) : found("addresses don't lead where they say", [...new Set(findings)]);
 			},
 		},
 		callEveryStep: {
-			readsRecordsAt: Access.private,
+			readsRecordsAt: Access.confidential,
 			description: TEST_STEP,
 			gwta: `every step of the instance is called over RPC and over MCP at {mcp: ${DOMAIN_ROUTE}}, naming the variable {variable: ${DOMAIN_TEXT}}, and returns nothing above what its caller reads`,
 			contract: { products: STEPS_CALLED, changes: [] },
@@ -443,24 +443,24 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 				const descriptors = runRegistry(this.getWorld())
 					.list()
 					.flatMap(({ descriptor }) => (descriptor.stepperName === this.constructor.name ? [] : [descriptor]));
-				// The calls name a private record of each type that has one with a marked text, so a step that reads any record is asked for a text that a narrower reader isn't returned.
+				// The calls name a confidential record of each type that has one with a marked text, so a step that reads any record is asked for a text that a narrower reader isn't returned.
 				const named = await Promise.all(
 					[...this.types()].map(async ([label, { topology }]) =>
 						(await this.recordsOf(label))
-							.filter((record) => recordLevel(record) === Access.private && statesMark(record))
+							.filter((record) => recordLevel(record) === Access.confidential && statesMark(record))
 							.slice(0, 1)
 							.map((record) => ({ label, id: String(record[topology.id]) })),
 					),
 				);
 				const records = named.flat();
-				if (records.length === 0) return actionNotOK("the store holds no private record with a marked text, so no call names one. Write a record of every type first");
+				if (records.length === 0) return actionNotOK("the store holds no confidential record with a marked text, so no call names one. Write a record of every type first");
 				let namedBefore = 0;
 				const recordsNext = () => records.slice(0, NAMED_BY_A_STEP).map((_, at) => itemAt(records, (namedBefore + at) % records.length));
 				const stating = { method: descriptors[0]?.method ?? "", variable, field: LinkRelations.GENERATED_AT_TIME.rel, word: MARKED_WORD };
 				const [all, readers] = [await this.readerOfAll().calls(mcp), await Promise.all(this.readers().map(async (reader) => ({ reader, calls: await reader.calls(mcp) })))];
 				const notAsked: TNotAsked[] = [];
 				const counts = { steps: descriptors.length, refused: 0, asked: 0, calls: 0 };
-				/** Calls `descriptor` with each of `made`, and returns the calls that returned a marked text to the reader at private. */
+				/** Calls `descriptor` with each of `made`, and returns the calls that returned a marked text to the reader at confidential. */
 				const called = async (descriptor: TStepDescriptor, made: readonly Record<string, unknown>[]): Promise<Record<string, unknown>[]> => {
 					const { method } = descriptor;
 					const returned: Record<string, unknown>[] = [];
@@ -477,7 +477,7 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 					if (returned.length > 0) counts.asked++;
 					else if (refusals.some((refusal) => refusedByGate(refusal, descriptor))) counts.refused++;
 					else notAsked.push({ surface: method, reason: refusals.at(-1)?.error.replace(`${method}: `, "") ?? NOTHING_PRIVATE_RETURNED });
-					// A narrower reader makes each call that returned a marked text to the reader at private, and one call of every other step.
+					// A narrower reader makes each call that returned a marked text to the reader at confidential, and one call of every other step.
 					const asked = returned.length > 0 ? returned : made.slice(0, 1);
 					for (const { calls } of readers) {
 						for (const args of asked) await calls.rpc(method, args);
@@ -486,7 +486,7 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 					}
 					return returned;
 				};
-				/** A statement of each step that reads a record by its name or its type, which returns a marked text to the reader at private. */
+				/** A statement of each step that reads a record by its name or its type, which returns a marked text to the reader at confidential. */
 				const statements: string[] = [];
 				/** Calls `descriptor` with the arguments its declaration gives, and adds the statement of one that returned a marked text. A step whose declaration gives none isn't asked. */
 				const callStep = async (descriptor: TStepDescriptor): Promise<void> => {
@@ -514,7 +514,7 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 			},
 		},
 		followEvents: {
-			readsRecordsAt: Access.private,
+			readsRecordsAt: Access.confidential,
 			description: TEST_STEP,
 			gwta: `each reader of the instance follows the events of {what: ${DOMAIN_STATEMENT}}, and is sent nothing above what it reads`,
 			contract: { products: { of: "what" }, changes: [] },
@@ -523,18 +523,18 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 				const following = await Promise.all([all, ...readers].map((reader) => reader.follow(FOLLOWED_TO_HERE)));
 				const proved = await proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, what);
 				this.getWorld().eventLogger.emit(
-					LogEvent.parse({ id: "followed", timestamp: Date.now(), kind: "log", level: "info", message: FOLLOWED_TO_HERE, accessLevel: Access.public }),
+					LogEvent.parse({ id: "followed", timestamp: Date.now(), kind: "log", level: "info", message: FOLLOWED_TO_HERE, accessLevel: Access.unrestricted }),
 				);
 				const [sent = ""] = await Promise.all(following.map((readToEnd) => readToEnd()));
 				const findings = [all, ...readers].flatMap((reader) => reader.findings);
 				if (findings.length > 0) return found("events were sent to a follower that doesn't read them", findings);
-				// The reader at private is sent each marked text of the lines except a secret, which shows that the events state it.
+				// The reader at confidential is sent each marked text of the lines except a secret, which shows that the events state it.
 				const unsent = marksAbove(what.map((line) => line.in).join("\n"), undefined).filter((text) => !text.endsWith(SECRET_MARK) && !sent.includes(text));
-				return unsent.length === 0 ? proved : actionNotOK(`the events weren't asked for ${unsent.join(", ")}: a reader at private isn't sent it either`);
+				return unsent.length === 0 ? proved : actionNotOK(`the events weren't asked for ${unsent.join(", ")}: a reader at confidential isn't sent it either`);
 			},
 		},
 		readSavedFile: {
-			readsRecordsAt: Access.private,
+			readsRecordsAt: Access.confidential,
 			description: TEST_STEP,
 			gwta: `nothing above {level: ${DOMAIN_ACCESS_LEVEL}} is in the file of {saved: ${DOMAIN_STATEMENT}}`,
 			contract: { products: { of: "saved" }, changes: [] },

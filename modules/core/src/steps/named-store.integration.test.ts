@@ -47,7 +47,7 @@ describe("named stores and at store combinator", () => {
 			id: "did:example:arch-1",
 			kind: SOFTWARE_AGENT_KIND,
 			generatedAtTime: "2026-07-01T00:00:00.000Z",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 		});
 
 		world.shared.registerNamedStore("archive", archive);

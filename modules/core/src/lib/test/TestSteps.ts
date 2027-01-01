@@ -15,7 +15,7 @@ const TestSteps = class TestSteps extends AStepper {
 			gwta: "fails",
 			refutedByRead: true,
 			contract: {},
-			readsAt: Access.public,
+			readsAt: Access.unrestricted,
 			action: async () => Promise.resolve(actionRefuted(FAILS_STEP_MESSAGE)),
 		},
 		test: { description: TEST_STEP, exact: "have a test", action: async () => Promise.resolve(actionOK()) },

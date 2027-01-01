@@ -178,7 +178,7 @@ const stepper = (write = [tmpdir()]) => {
 /** A line a child writes for the lifecycle event `fields` states. */
 const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1700000000000, ...fields })}\n`;
 /** An outside caller that proved no key, which holds what the supervisor's steps require and the read of the outcomes it recorded. */
-const UNPROVEN = callerAt({ principal: undefined, held: [...Object.values(SUPERVISOR_CAPABILITIES), readAction(Access.private)] });
+const UNPROVEN = callerAt({ principal: undefined, held: [...Object.values(SUPERVISOR_CAPABILITIES), readAction(Access.confidential)] });
 /** The fields of a step's event that name what the step called. */
 const STEP = { type: "step", ...RECORDED_CALL };
 
@@ -941,7 +941,7 @@ describe("a run's feature filter", () => {
 
 /** The line of a feature that launches an instance, as the step receives it. */
 const LAUNCHING_LINE = { seqPath: [0, 1, 1, 1] };
-/** Runs `act` in a model's turn that reads at private and holds every action, so what refuses it is the turn alone. */
+/** Runs `act` in a model's turn that reads at confidential and holds every action, so what refuses it is the turn alone. */
 const inHeldTurn = <T>(act: () => T): T => inPrivateTurn(() => runInCall({ ...callOfTest(), capabilityAction: RUN_AUTHORITY, held: RUN_AUTHORITY }, act));
 
 /** An instance that serves, which has served no request and serves none now. */
@@ -1244,7 +1244,7 @@ describe("a start under a capability's caveats", () => {
 	});
 });
 
-describe("a start in a model's turn that reads above public", () => {
+describe("a start in a model's turn that reads above unrestricted", () => {
 	afterEach(() => vi.restoreAllMocks());
 
 	it("is refused for each step that starts a haibun process, before one is forked or ended", async () => {
@@ -1401,7 +1401,7 @@ describe("provisioning a peer space", () => {
 		expect(await provision()).toMatchObject({ ok: true });
 	});
 
-	it("refuses a space in a model's turn that reads above public, before it writes the space's directory", async () => {
+	it("refuses a space in a model's turn that reads above unrestricted, before it writes the space's directory", async () => {
 		vi.spyOn(supervisorPorts, "isTrackedPlace").mockReturnValue(true);
 		const { world, spacesDir, forked, provision } = supervising(8467);
 		world.options = reachingFiles({ write: [] });

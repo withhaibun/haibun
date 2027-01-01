@@ -95,7 +95,7 @@ describe("SessionAuthority", () => {
 			const records = `https://a.example${RECORDS_PATH}`;
 			expect(await narrowedTo(`${records}note/n1`)).toMatchObject({ ok: true, records: [{ label: "Note", id: "n1" }] });
 			for (const unnamed of ["note", "note/", "note/n1/content", "ledger/l1", "", "note/n1/../../ledger/l1"])
-				expect(await narrowedTo(`${records}${unnamed}`), `a holder of a capability over ${unnamed} reads no private record`).toMatchObject({ ok: true, records: [] });
+				expect(await narrowedTo(`${records}${unnamed}`), `a holder of a capability over ${unnamed} reads no confidential record`).toMatchObject({ ok: true, records: [] });
 			expect(await narrowedTo("https://a.example/reports"), "a path a capability narrows to").not.toHaveProperty("records");
 		});
 
@@ -114,7 +114,7 @@ describe("SessionAuthority", () => {
 					delegationsTo: async () => (readAt.push(readingAt() ?? "unbounded"), { delegations: [] }),
 				}),
 			);
-			await runReadingAt(Access.public, async () => {
+			await runReadingAt(Access.unrestricted, async () => {
 				await authority.verifyEvidence(evidence);
 				await authority.delegationsTo("did:key:zHolder");
 			});
@@ -146,8 +146,8 @@ describe("SessionAuthority", () => {
 		it("acts for the root where the call holds every action and for the proved key where the call holds less, and reads as the instance", async () => {
 			const { authority, acts } = recording();
 			await runAuthorizedWith([EVERY_ACTION], () => authority.recordDelegation({ id: "urn:cap:owner" }));
-			await runAuthorizedWith([AUTHORITY_CAPABILITIES.revoke, readAction(Access.public)], () =>
-				runInCall({ ...callOfTest(), principal: "did:key:zLauncher", step: undefined }, () => runReadingAt(Access.public, () => authority.revoke("urn:cap:panel"))),
+			await runAuthorizedWith([AUTHORITY_CAPABILITIES.revoke, readAction(Access.unrestricted)], () =>
+				runInCall({ ...callOfTest(), principal: "did:key:zLauncher", step: undefined }, () => runReadingAt(Access.unrestricted, () => authority.revoke("urn:cap:panel"))),
 			);
 			expect(acts).toEqual([
 				{ act: "record urn:cap:owner", by: { root: true }, readAt: "unbounded" },

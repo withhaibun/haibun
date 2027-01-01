@@ -15,8 +15,8 @@ const NONCE = "bm9uY2Utb2YtYS1wcm9vZg";
 
 describe("a delegation's id", () => {
 	it("is the id its record's identity gives from the record a store holds of it, which states the key that signed it and its proof's nonce", () => {
-		const record = { ...DELEGATION, delegator: DELEGATOR, nonce: NONCE, allowedAction: [`Read:${Access.private}`] };
-		expect(delegationIdOf({ ...DELEGATION, allowedAction: [`Read:${Access.private}`] }, [`Read:${Access.private}`], DELEGATOR, NONCE)).toBe(
+		const record = { ...DELEGATION, delegator: DELEGATOR, nonce: NONCE, allowedAction: [`Read:${Access.confidential}`] };
+		expect(delegationIdOf({ ...DELEGATION, allowedAction: [`Read:${Access.confidential}`] }, [`Read:${Access.confidential}`], DELEGATOR, NONCE)).toBe(
 			identifiedBy(CAPABILITY_LABEL, CAPABILITY_IDENTITY, record),
 		);
 		expect(delegationIdOf(DELEGATION, [EVERY_ACTION], DELEGATOR, NONCE), "a document that leaves out allowedAction is keyed by the actions its signer states").toBe(

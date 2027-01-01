@@ -30,7 +30,7 @@ const ACTUALITY_FEATURE = "1700000000000-1";
 const STEP = `${ACTUALITY_FEATURE}.0.1`;
 const GRAPH_QUERY = stepMethodName("GraphSourceStepper", "graphQuery");
 /** The record of a variable the step set, as a query of the variables that reach the step returns it. */
-const SET_BY_STEP = { "@type": SHARED_GRAPH, accessLevel: Access.private, [VARIABLE_FIELD.name]: "myVar", [VARIABLE_FIELD.value]: "42" };
+const SET_BY_STEP = { "@type": SHARED_GRAPH, accessLevel: Access.confidential, [VARIABLE_FIELD.name]: "myVar", [VARIABLE_FIELD.value]: "42" };
 
 describe("shu-step-detail", () => {
 	/** How many variables the site states the step set. */

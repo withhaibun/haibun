@@ -44,9 +44,9 @@ export const SHOW_UNIFICATION_LINE = "show unification";
 /** What each first read a transport offers states of the waypoints, and of the read of what holds. */
 export const WAYPOINTS_AMONG_STEPS = `The list holds each waypoint among the steps, with the kind \`${ENTRY_KIND.waypoint}\` and a method that begins with \`${WAYPOINTS_LISTED_AS}-\`: a waypoint is found, read and called as a step is. \`${SHOW_UNIFICATION_LINE}\` returns what holds and what its caller may call next.`;
 
-/** The action the reads of actuality's declarations require: a public read. A caller reads them before it reads any step's
+/** The action the reads of actuality's declarations require: an unrestricted read. A caller reads them before it reads any step's
  *  declaration, so a caller names this action without a prior read. */
-export const SHOW_STEPS_ACTION = readAction(Access.public);
+export const SHOW_STEPS_ACTION = readAction(Access.unrestricted);
 
 /** The method of the step that resolves a line to one of the steps a caller may call. */
 export const VALIDATE_STEP_METHOD = "Haibun-validateStep" as TStepMethod;

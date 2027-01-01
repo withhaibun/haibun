@@ -72,7 +72,7 @@ const PAGE = "https://example.com/page";
 const IMAGE_ALT = { id: "https://example.com/rules/image-alt", name: "Images must have alternative text", kind: TEST_CASE_KIND.check, tags: ["wcag2a", "wcag111"] };
 const TITLE = { id: "https://example.com/rules/document-title", name: "Documents must have a title", kind: TEST_CASE_KIND.check };
 const assertions = (step: string): TEarlAssertions => ({
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	assertor: { id: "https://example.com/checker/1.0", name: "checker 1.0" },
 	subject: { id: PAGE, url: PAGE },
 	step,
@@ -141,19 +141,19 @@ describe("EARL types", () => {
 });
 
 describe("a test case's kind", () => {
-	const stated = { id: "urn:test:case", name: "a case", accessLevel: Access.public, generatedAtTime: AT };
+	const stated = { id: "urn:test:case", name: "a case", accessLevel: Access.unrestricted, generatedAtTime: AT };
 	it("is required, so a writer that doesn't state it is refused", () => {
 		expect(TestCaseSchema.safeParse(stated).success).toBe(false);
 		expect(TestCaseSchema.safeParse({ ...stated, kind: "Other" }).success).toBe(false);
 		expect(TestCaseSchema.safeParse({ ...stated, kind: TEST_CASE_KIND.feature }).success).toBe(true);
 	});
 	it("is a waypoint for a waypoint's verdict, a quorum for an attestation and a check for a claim the reasoner tests", () => {
-		const asserted = { step: STEP, info: "", used: [], accessLevel: Access.private, testCaseLevel: Access.private };
+		const asserted = { step: STEP, info: "", used: [], accessLevel: Access.confidential, testCaseLevel: Access.confidential };
 		const waypoint = waypointAssertions({ id: "urn:test:a", name: "a" }, { id: PAGE }, { ...asserted, verdict: "proved", outcome: "Supper is served" });
 		expect(waypoint.results[0]?.test.kind).toBe(TEST_CASE_KIND.waypoint);
 		const attestation = attestationAssertions({ id: "urn:test:a", name: "a" }, { label: "Proposal", id: "p1" }, { ...asserted, outcome: EARL_OUTCOME.passed });
 		expect(attestation.results[0]?.test.kind).toBe(TEST_CASE_KIND.quorum);
-		const [claims] = claimAssertions(STEP, [{ subject: { label: "Note", id: "n1" }, test: "consistent", verdict: "proved", proof: "" }], Access.private);
+		const [claims] = claimAssertions(STEP, [{ subject: { label: "Note", id: "n1" }, test: "consistent", verdict: "proved", proof: "" }], Access.confidential);
 		expect(claims?.results[0]?.test.kind).toBe(TEST_CASE_KIND.check);
 	});
 });
@@ -166,7 +166,7 @@ describe("writeEarlAssertions", () => {
 		const read = await store.versionOf(test);
 		await runAsInstance(() => writeEarlAssertions(store, assertions(`${STEP}.1`), LATER));
 		expect(await store.versionOf(test)).toBe(read);
-		await store.update({ accessLevel: Access.private, "@type": EARL_LABEL.testCase, "@id": IMAGE_ALT.id, name: "Images need alternative text" }, read);
+		await store.update({ accessLevel: Access.confidential, "@type": EARL_LABEL.testCase, "@id": IMAGE_ALT.id, name: "Images need alternative text" }, read);
 		expect(await recordOf(store, EARL_LABEL.testCase, IMAGE_ALT.id, AccessQuery.all)).toMatchObject({ name: "Images need alternative text", generatedAtTime: AT });
 	});
 
@@ -199,9 +199,9 @@ describe("writeEarlAssertions", () => {
 		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testSubject }, MAX_PAGE_ROWS)).toHaveLength(1);
 	});
 
-	it("holds an assertion's assertor, subject, test case and result at the level each states, so a private assertion isn't read at public", async () => {
+	it("holds an assertion's assertor, subject, test case and result at the level each states, so a confidential assertion isn't read at unrestricted", async () => {
 		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
-		const accessLevel = Access.private;
+		const accessLevel = Access.confidential;
 		await runAsInstance(() =>
 			writeEarlAssertions(
 				store,
@@ -216,8 +216,8 @@ describe("writeEarlAssertions", () => {
 			),
 		);
 		for (const label of [EARL_LABEL.assertor, EARL_LABEL.testSubject, EARL_LABEL.testCase, EARL_LABEL.testResult]) {
-			expect(await readUpTo(store, { label, accessLevel: Access.public }, MAX_PAGE_ROWS), `${label} at public`).toEqual([]);
-			expect(await readUpTo(store, { label, accessLevel }, MAX_PAGE_ROWS), `${label} at private`).toHaveLength(1);
+			expect(await readUpTo(store, { label, accessLevel: Access.unrestricted }, MAX_PAGE_ROWS), `${label} at unrestricted`).toEqual([]);
+			expect(await readUpTo(store, { label, accessLevel }, MAX_PAGE_ROWS), `${label} at confidential`).toHaveLength(1);
 		}
 	});
 });
@@ -228,7 +228,7 @@ describe("an attestation", () => {
 	const TEST = quorumTestCase(CHANGE).id;
 	const SUBJECT = curieOf(CHANGE);
 	const ASSERTOR = { id: "urn:test:autonomic", name: "the autonomic stepper" };
-	const attested: TAttested = { step: STEP, outcome: EARL_OUTCOME.passed, info: "granted", used: [], accessLevel: Access.private, testCaseLevel: Access.private };
+	const attested: TAttested = { step: STEP, outcome: EARL_OUTCOME.passed, info: "granted", used: [], accessLevel: Access.confidential, testCaseLevel: Access.confidential };
 	const asPrincipal = <T>(principal: string, within: () => Promise<T>) => runInCall(personCall(principal, [EVERY_ACTION]), within);
 	const attest = (store: ReturnType<typeof storeDeclaring>, principal: string) => asPrincipal(principal, () => writeAttestation(store, ASSERTOR, CHANGE, attested, AT));
 
@@ -241,8 +241,8 @@ describe("an attestation", () => {
 		expect(written).toEqual({ label: EARL_LABEL.assertion, id: attestationId(SUBJECT, TEST, GRANTOR, EARL_MODE.manual) });
 		const edges = await store.query({ subject: written.id, namedGraph: EARL_LABEL.assertion });
 		expect(edges.find((quad) => quad.predicate === EARL_ASSERTION_EDGE.assertedBy)).toMatchObject({ object: GRANTOR, objectType: PRINCIPAL_LABEL });
-		expect(await recordOf(store, EARL_LABEL.assertion, written.id, AccessQuery.all)).toMatchObject({ mode: EARL_MODE.manual, accessLevel: Access.private });
-		expect(await readUpTo(store, { label: EARL_LABEL.assertion, accessLevel: Access.public }, MAX_PAGE_ROWS)).toEqual([]);
+		expect(await recordOf(store, EARL_LABEL.assertion, written.id, AccessQuery.all)).toMatchObject({ mode: EARL_MODE.manual, accessLevel: Access.confidential });
+		expect(await readUpTo(store, { label: EARL_LABEL.assertion, accessLevel: Access.unrestricted }, MAX_PAGE_ROWS)).toEqual([]);
 	});
 	it("leaves the record and the quorum test case another attestation named as they are, so a write from an earlier read of them isn't refused", async () => {
 		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
@@ -304,7 +304,7 @@ describe("an attestation", () => {
 		});
 		const asGrantor = asPrincipal(REQUESTER, () =>
 			store.create({
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				"@type": EARL_LABEL.assertion,
 				id: attestationId(SUBJECT, TEST, GRANTOR, EARL_MODE.manual),
 				generatedAtTime: AT,

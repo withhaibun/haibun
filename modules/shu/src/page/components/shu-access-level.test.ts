@@ -20,23 +20,23 @@ async function markOf(access: TRecordAccess): Promise<Element | null | undefined
 
 describe("<shu-access-level>", () => {
 	it("marks a level with its name, titled by what it means", async () => {
-		const mark = await markOf(recordAccess(Access.private, expectedAccess([Access.private])));
-		expect(mark?.textContent).toBe(Access.private);
-		expect(mark?.getAttribute("title")).toBe(ACCESS_LEVEL_MEANING[Access.private]);
-		expect(mark?.classList.contains(Access.private), "styled by its level").toBe(true);
+		const mark = await markOf(recordAccess(Access.confidential, expectedAccess([Access.confidential])));
+		expect(mark?.textContent).toBe(Access.confidential);
+		expect(mark?.getAttribute("title")).toBe(ACCESS_LEVEL_MEANING[Access.confidential]);
+		expect(mark?.classList.contains(Access.confidential), "styled by its level").toBe(true);
 		expect(mark?.getAttribute("data-state")).toBe(ACCESS_STATE.ordinary);
 	});
 
 	it("marks an unexpected level as an anomaly with the level its scope expects", async () => {
-		const mark = await markOf(recordAccess(Access.public, expectedAccess([Access.private])));
-		expect(mark?.textContent).toBe(`${SYMBOLS.warn.glyph} ${Access.public} · expected ${Access.private}`);
+		const mark = await markOf(recordAccess(Access.unrestricted, expectedAccess([Access.confidential])));
+		expect(mark?.textContent).toBe(`${SYMBOLS.warn.glyph} ${Access.unrestricted} · expected ${Access.confidential}`);
 		expect(mark?.classList.contains("anomaly")).toBe(true);
-		expect(mark?.getAttribute("title")).toBe(`${ACCESS_LEVEL_MEANING[Access.public]}. The scope's expected level is ${Access.private}.`);
+		expect(mark?.getAttribute("title")).toBe(`${ACCESS_LEVEL_MEANING[Access.unrestricted]}. The scope's expected level is ${Access.confidential}.`);
 	});
 
-	it("marks a record that doesn't state a level as unknown, never as private", async () => {
-		const mark = await markOf(recordAccess(undefined, expectedAccess([Access.private, Access.public])));
-		expect(mark?.textContent).toBe(`${SYMBOLS.warn.glyph} ${ACCESS_UNKNOWN} · expected ${Access.private} or ${Access.public}`);
-		expect(mark?.classList.contains(Access.private)).toBe(false);
+	it("marks a record that doesn't state a level as unknown, never as confidential", async () => {
+		const mark = await markOf(recordAccess(undefined, expectedAccess([Access.confidential, Access.unrestricted])));
+		expect(mark?.textContent).toBe(`${SYMBOLS.warn.glyph} ${ACCESS_UNKNOWN} · expected ${Access.confidential} or ${Access.unrestricted}`);
+		expect(mark?.classList.contains(Access.confidential)).toBe(false);
 	});
 });

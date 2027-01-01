@@ -26,7 +26,7 @@ export const URAKATA_ID_DOMAIN = "urakata-id";
 /** Persisted label for a task's transition record. Individuals are upserted by id, so one row reflects the latest transition. The event stream holds the history. */
 export const URAKATA_LABEL = "Urakata";
 /** The level of every urakata record: the instance's own task. */
-export const URAKATA_LEVEL = Access.private;
+export const URAKATA_LEVEL = Access.confidential;
 
 export const UrakataSchema = PersistedVertexSchema.extend({
 	id: z.string(),

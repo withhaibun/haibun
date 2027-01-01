@@ -1,12 +1,12 @@
 import { setTimeout } from "node:timers/promises";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import * as z from "zod";
-import { AccessLevelSchema } from "../../domains/resources.js";
+import { AccessLevelSchema, LinkRelations } from "../../domains/resources.js";
 import type { TQuad, TQuadPattern } from "../../steps/domains/quad-types.js";
 import type { IUpdatedLayer } from "../ports.js";
 import type { TRecordName } from "../domains/unit.js";
 import type { TStoredShapes } from "../domains/stored-shapes.js";
-import { UpdateRunSchema, type THeldShape, type TUpdateRun } from "../domains/record-updates.js";
+import { UpdateRunSchema, type THeldShape, type TRenamed, type TRenamedFields, type TUpdateRun } from "../domains/record-updates.js";
 import { fromJsonText } from "../../domains/json-text.js";
 
 /** Configuration for a SQLite-backed quad layer. */
@@ -255,6 +255,29 @@ export class SqliteQuadLayer implements IUpdatedLayer {
 	heldShape(label: string): THeldShape {
 		const holds = this.#db.prepare("SELECT 1 FROM quads WHERE named_graph = ? LIMIT 1").get(label) !== undefined;
 		return { label, digest: this.#stated(shapeKey(label)), holds, run: this.updateOf(label) };
+	}
+
+	/** Renames the values of the fields of every record of the type `label`. Each quad states its record's level in a column of its own, which is renamed in every quad, as a
+	 *  read of the edges that reach a record reads the quads of types this process doesn't declare too. */
+	renameValues(label: string, { paths, names, lists }: TRenamedFields): TRenamed {
+		const renames = Object.entries(names);
+		for (const [field = "", ...within] of paths) {
+			const at = `$${within.map((key) => `.${JSON.stringify(key)}`).join("")}`;
+			const value = this.#db.prepare(
+				"UPDATE quads SET object_json = json_set(object_json, ?1, ?2) WHERE named_graph = ?3 AND predicate = ?4 AND object_type = ?5 AND json_extract(object_json, ?1) = ?6",
+			);
+			for (const [earlier, present] of renames) value.run(at, present, label, field, LITERAL, earlier);
+			if (field !== LinkRelations.ACCESS_LEVEL.rel) continue;
+			const level = this.#db.prepare("UPDATE quads SET access_level = ? WHERE access_level = ?");
+			for (const [earlier, present] of renames) level.run(present, earlier);
+		}
+		const subjects = this.#db.prepare("SELECT COUNT(DISTINCT subject) AS held FROM quads WHERE named_graph = ?");
+		const listing = this.#db.prepare(`SELECT DISTINCT subject FROM quads, json_each(quads.object_json) AS each
+			WHERE named_graph = ? AND predicate = ? AND each.value IN (SELECT value FROM json_each(?)) ORDER BY subject`);
+		return {
+			renamed: HeldRowSchema.parse(subjects.get(label)).held,
+			listed: lists.map(({ field, values }) => listing.all(label, field, JSON.stringify(values)).map((row) => SubjectRowSchema.parse(row).subject)),
+		};
 	}
 
 	/** Holds an update of the records of a type as it stands, during which the file states no shape of them. */

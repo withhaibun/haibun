@@ -198,7 +198,7 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 		const topology: THypermediaTopology = {
 			persistedAs: "Thing",
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			id: "id",
 			properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 			displayLabel: "exact",
@@ -215,7 +215,7 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 			const topology: THypermediaTopology = {
 				persistedAs: "Thing",
 				identity: MADE_HERE,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				id: "id",
 				holding: { category: HOLDING.credential, by },
 				properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
@@ -263,7 +263,7 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 	const topology: THypermediaTopology = {
 		persistedAs: "Letter",
 		identity: MADE_HERE,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		id: "messageId",
 		properties: { subject: LinkRelations.NAME.rel, folder: LinkRelations.CONTEXT.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 		sortColumns: { receivedAt: "TIMESTAMPTZ" },
@@ -273,7 +273,7 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 		const started = {
 			persistedAs: "Visit",
 			identity: MADE_HERE,
-			accessLevel: Access.public,
+			accessLevel: Access.unrestricted,
 			id: "id",
 			properties: { id: LinkRelations.IDENTIFIER.rel, began: LinkRelations.STARTED_AT_TIME.rel },
 		} as const;
@@ -293,7 +293,7 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 		const proseTopology: THypermediaTopology = {
 			persistedAs: "Recipe",
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			id: "name",
 			properties: {},
 			sortColumns: { servings: "DOUBLE PRECISION" },
@@ -311,7 +311,7 @@ describe("validTimeField: the catalog names the field that places a type's indiv
 			topology: {
 				persistedAs,
 				identity: MADE_HERE,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				id: "id",
 				properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...timed },
 				...(defaultSort ? { defaultSort } : {}),
@@ -347,7 +347,7 @@ describe("validTimeField: the catalog names the field that places a type's indiv
 				topology: {
 					persistedAs: "Dated",
 					identity: MADE_HERE,
-					accessLevel: Access.private,
+					accessLevel: Access.confidential,
 					id: "id",
 					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 				},
@@ -388,7 +388,7 @@ describe("the sort contract: the catalog states the fields a read orders a type 
 			topology: {
 				persistedAs: "Message",
 				identity: MADE_HERE,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				id: "id",
 				properties: {
 					id: LinkRelations.IDENTIFIER.rel,
@@ -425,9 +425,9 @@ describe("the access contract: the catalog states the levels at which a type dec
 			},
 		});
 	it("states a type's one level, and each level of a type that declares several", () => {
-		expect(buildConcernCatalog(mapDefinitionsToDomains([typed(Access.public)], resolveOrigin), []).persisted.Memo?.accessLevels).toEqual([Access.public]);
-		const several = buildConcernCatalog(mapDefinitionsToDomains([typed([Access.private, Access.opened])], resolveOrigin), []).persisted.Memo;
-		expect(several?.accessLevels).toEqual([Access.private, Access.opened]);
+		expect(buildConcernCatalog(mapDefinitionsToDomains([typed(Access.unrestricted)], resolveOrigin), []).persisted.Memo?.accessLevels).toEqual([Access.unrestricted]);
+		const several = buildConcernCatalog(mapDefinitionsToDomains([typed([Access.confidential, Access.disclosed])], resolveOrigin), []).persisted.Memo;
+		expect(several?.accessLevels).toEqual([Access.confidential, Access.disclosed]);
 	});
 });
 
@@ -447,7 +447,7 @@ describe("buildConcernCatalog vocabulary binding", () => {
 					topology: {
 						persistedAs: "Thing",
 						identity: MADE_HERE,
-						accessLevel: Access.private,
+						accessLevel: Access.confidential,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 						...topology,
@@ -515,7 +515,7 @@ describe("buildConcernCatalog field declarations", () => {
 					topology: {
 						persistedAs: "Thing",
 						identity: MADE_HERE,
-						accessLevel: Access.private,
+						accessLevel: Access.confidential,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...properties },
 						edges,
@@ -575,7 +575,7 @@ describe("a text a type indexes by its digest", () => {
 	const topology: THypermediaTopology = {
 		persistedAs: "Step",
 		identity: MADE_HERE,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		id: "id",
 		properties: {},
 		sortColumns: { called: "TEXT", lineDigest: "TEXT" },
@@ -612,7 +612,7 @@ describe("a type's index declaration", () => {
 					topology: {
 						persistedAs: POST,
 						identity: MADE_HERE,
-						accessLevel: Access.private,
+						accessLevel: Access.confidential,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel },
 						edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: reply }, mentions: { rel: LinkRelations.MENTIONS.rel, range: "Other" } },
@@ -693,7 +693,7 @@ describe("a type's tallies", () => {
 						topology: {
 							persistedAs: POST,
 							identity: MADE_HERE,
-							accessLevel: Access.private,
+							accessLevel: Access.confidential,
 							id: "id",
 							properties: ids,
 							edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: POST } },
@@ -708,7 +708,7 @@ describe("a type's tallies", () => {
 						topology: {
 							persistedAs: LIKE,
 							identity: MADE_HERE,
-							accessLevel: Access.private,
+							accessLevel: Access.confidential,
 							id: "id",
 							properties: ids,
 							edges: {

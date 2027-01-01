@@ -14,7 +14,7 @@ import { LOAD_STATUS } from "../domains/load.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 
 const quadEvent = (subject: string, predicate: string, object: unknown): TEvent =>
-	quadObservation(`${subject}.q`, 1, [{ accessLevel: Access.private, subject, predicate, object, namedGraph: "Email", timestamp: 1 }]) as unknown as TEvent;
+	quadObservation(`${subject}.q`, 1, [{ accessLevel: Access.confidential, subject, predicate, object, namedGraph: "Email", timestamp: 1 }]) as unknown as TEvent;
 
 class TestHost extends LitElement {
 	views: TEntityView[] = [];

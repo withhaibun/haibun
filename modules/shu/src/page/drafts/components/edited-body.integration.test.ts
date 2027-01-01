@@ -27,7 +27,7 @@ describe("the text of a record's pane", () => {
 	beforeEach(async () => {
 		newPage();
 		const instance = new DraftInstance();
-		text = await instance.note("The cat sat.", Access.private);
+		text = await instance.note("The cat sat.", Access.confidential);
 		left = [];
 		handle = instance.pageOf(ADA);
 		const answers = instance.dispatchAs(ADA);

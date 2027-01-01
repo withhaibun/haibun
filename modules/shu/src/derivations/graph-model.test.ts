@@ -158,7 +158,7 @@ describe("role placement honours the injected priority order", () => {
 				q("a1", "type", "Key", "Artifact"),
 				q("a1", "archive", "site:archive", "Artifact", "Archive"),
 				q("a1", "controller", "p:owner", "Artifact", "Person"),
-				q("site:archive", "name", "Public Archive", "Archive"),
+				q("site:archive", "name", "Unrestricted Archive", "Archive"),
 				q("p:owner", "name", "Authority", "Person"),
 			],
 			{ roleRels: TEST_ROLE_ORDER },
@@ -200,7 +200,7 @@ describe("the label of the records a sample leaves out", () => {
 	});
 
 	it("labels a cluster's node with its count's floor", () => {
-		const quads: TQuad[] = [{ accessLevel: Access.private, subject: "e1", predicate: "subject", object: "one", namedGraph: "Email", timestamp: 1 }];
+		const quads: TQuad[] = [{ accessLevel: Access.confidential, subject: "e1", predicate: "subject", object: "one", namedGraph: "Email", timestamp: 1 }];
 		const clusters: TCluster[] = [
 			{ type: "Email", totalCount: COUNT_CEILING, sampledCount: 1, omittedCount: COUNT_CEILING - 1, sampledSubjects: ["e1"], displayLabels: {}, saturated: true },
 		];

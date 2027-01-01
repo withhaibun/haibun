@@ -63,7 +63,7 @@ const DOMAINS = [
 			persistedAs: TASK,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			properties: { id: LinkRelations.IDENTIFIER.rel, actionStatus: LinkRelations.ACTION_STATUS.rel },
 			edges: {
 				[LinkRelations.REQUIRES.rel]: { rel: LinkRelations.REQUIRES.rel, range: TASK, reference: true },
@@ -77,7 +77,7 @@ const DOMAINS = [
 		selectors: ["document"],
 		schema: Identified,
 		description: "A document, whose id is its path from the top of its repository.",
-		topology: { persistedAs: DOCUMENT, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
+		topology: { persistedAs: DOCUMENT, identity: MADE_HERE, id: "id", accessLevel: [Access.confidential, Access.unrestricted], properties: { id: LinkRelations.IDENTIFIER.rel } },
 	}),
 	declareDomain({
 		selectors: ["remark"],
@@ -87,7 +87,7 @@ const DOMAINS = [
 			persistedAs: NOTE,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			properties: { id: LinkRelations.IDENTIFIER.rel },
 			edges: { [LinkRelations.CONFORMS_TO.rel]: { rel: LinkRelations.CONFORMS_TO.rel, range: EARL_LABEL.testCase, reference: true } },
 		},
@@ -100,7 +100,7 @@ const DOMAINS = [
 			persistedAs: ACTIVITY,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			properties: { id: LinkRelations.IDENTIFIER.rel, endedAtTime: LinkRelations.ENDED_AT_TIME.rel },
 			edges: { [LinkRelations.HAD_PLAN.rel]: { rel: LinkRelations.HAD_PLAN.rel, range: TASK, reference: true } },
 		},
@@ -114,7 +114,7 @@ const DOMAINS = [
 			identity: MADE_HERE,
 			id: "id",
 			subClassOf: EARL_TEST_REQUIREMENT,
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
 			displayLabel: "name",
 			edges: {
@@ -158,7 +158,7 @@ const taskNode = (id: string, actionStatus: TActionStatus, edges: Record<string,
 	[NODE_KEY.type]: TASK,
 	id,
 	actionStatus,
-	accessLevel: Access.public,
+	accessLevel: Access.unrestricted,
 	...edges,
 });
 /** A feature's test case, as a supervised run names it: its config's id with the feature's path as its fragment. */
@@ -169,7 +169,7 @@ const asserted = (
 	outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME],
 	test: TNamedTest = { id: WAYPOINT, name: "the release is signed", kind: TEST_CASE_KIND.waypoint },
 ) => ({
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	assertor: { id: HAIBUN_URN.actuality, name: "the test's actuality" },
 	subject: { id: "urn:test:config" },
 	step,
@@ -179,7 +179,7 @@ const asserted = (
  *  flags it stale, and at depth 0 the task's own write states it written again. */
 const invalidationOf = (
 	id: string,
-	{ depth, accessLevel, atTime }: { depth: number; accessLevel: AccessLevel; atTime: string } = { depth: 1, accessLevel: Access.public, atTime: AT },
+	{ depth, accessLevel, atTime }: { depth: number; accessLevel: AccessLevel; atTime: string } = { depth: 1, accessLevel: Access.unrestricted, atTime: AT },
 ) => ({
 	[NODE_KEY.type]: INVALIDATION_LABEL,
 	id: `invalidation ${id} ${depth} ${atTime}`,
@@ -273,7 +273,7 @@ describe("readTaskStates", () => {
 
 	it("states no task states of a record whose type doesn't state actionStatus", async () => {
 		const { store, ports } = storeWithPorts();
-		await store.merge({ [NODE_KEY.type]: NOTE, id: "r1", accessLevel: Access.public });
+		await store.merge({ [NODE_KEY.type]: NOTE, id: "r1", accessLevel: Access.unrestricted });
 		expect(await readTaskStates(ports, [{ persistedAs: NOTE, id: "r1" }])).toEqual({
 			tasks: [{ persistedAs: NOTE, id: "r1", states: [], prerequisites: [], waitsFor: [], unresolved: [], tests: [] }],
 		});
@@ -294,7 +294,7 @@ describe("readTaskStates", () => {
 
 	it("reads a task whose prerequisite the store holds as a reference, or doesn't hold, as blocked, and lists the prerequisite", async () => {
 		const { store, ports } = storeWithPorts();
-		await store.merge({ [NODE_KEY.type]: TASK, [NODE_KEY.id]: "promised", accessLevel: Access.public });
+		await store.merge({ [NODE_KEY.type]: TASK, [NODE_KEY.id]: "promised", accessLevel: Access.unrestricted });
 		await store.merge(taskNode("waits", ACTION_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "promised") }));
 		await store.merge(taskNode("also-waits", ACTION_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "never-written") }));
 		expect(await readTaskStates(ports, ["waits", "also-waits"].map(task))).toEqual({
@@ -314,7 +314,7 @@ describe("readTaskStates", () => {
 
 	it("reads the task as unblocked once the record replaces the reference", async () => {
 		const { store, ports } = storeWithPorts();
-		await store.merge({ [NODE_KEY.type]: TASK, [NODE_KEY.id]: "promised", accessLevel: Access.public });
+		await store.merge({ [NODE_KEY.type]: TASK, [NODE_KEY.id]: "promised", accessLevel: Access.unrestricted });
 		await store.merge(taskNode("waits", ACTION_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "promised") }));
 		await store.merge(taskNode("promised", ACTION_STATUS.completed));
 		expect(await readTaskStates(ports, [task("waits")])).toEqual({
@@ -327,15 +327,15 @@ describe("readTaskStates", () => {
 		await store.merge(taskNode("claimed", ACTION_STATUS.potential));
 		await store.merge(taskNode("null-ended", ACTION_STATUS.potential));
 		await store.merge(taskNode("released", ACTION_STATUS.potential));
-		await store.merge({ [NODE_KEY.type]: ACTIVITY, id: "open claim", accessLevel: Access.public, [LinkRelations.HAD_PLAN.rel]: referenceTo(TASK, "claimed") });
+		await store.merge({ [NODE_KEY.type]: ACTIVITY, id: "open claim", accessLevel: Access.unrestricted, [LinkRelations.HAD_PLAN.rel]: referenceTo(TASK, "claimed") });
 		await store.merge({
 			[NODE_KEY.type]: ACTIVITY,
 			id: "null-ended claim",
-			accessLevel: Access.public,
+			accessLevel: Access.unrestricted,
 			endedAtTime: null,
 			[LinkRelations.HAD_PLAN.rel]: referenceTo(TASK, "null-ended"),
 		});
-		const ended = { [NODE_KEY.type]: ACTIVITY, id: "ended claim", accessLevel: Access.public, endedAtTime: AT, [LinkRelations.HAD_PLAN.rel]: referenceTo(TASK, "released") };
+		const ended = { [NODE_KEY.type]: ACTIVITY, id: "ended claim", accessLevel: Access.unrestricted, endedAtTime: AT, [LinkRelations.HAD_PLAN.rel]: referenceTo(TASK, "released") };
 		await store.merge(ended);
 		expect(await readTaskStates(ports, ["claimed", "null-ended", "released"].map(task))).toEqual({
 			tasks: [
@@ -401,7 +401,7 @@ describe("a page of RecordQueries: its derived column", () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("done", ACTION_STATUS.completed));
 		await store.merge(taskNode("waiting", ACTION_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "done") }));
-		await store.merge({ [NODE_KEY.type]: NOTE, id: "r1", accessLevel: Access.public });
+		await store.merge({ [NODE_KEY.type]: NOTE, id: "r1", accessLevel: Access.unrestricted });
 		const read = (q: ReturnType<typeof query>) => new RecordQueries(getDefaultWorld()).page(q, (compiled) => store.readRecords(compiled), ports);
 		const derived = await read(query());
 		if (!("vertices" in derived)) throw new Error(`the page is refused: ${JSON.stringify(derived)}`);
@@ -467,11 +467,11 @@ describe("a page of RecordQueries: its withEdges", () => {
 	});
 });
 
-describe("readTaskStates as a public reader", () => {
-	it("reads a public assertion whose step the reader doesn't read, without that step", async () => {
+describe("readTaskStates as an unrestricted reader", () => {
+	it("reads an unrestricted assertion whose step the reader doesn't read, without that step", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("signed", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
-		await runAsInstance(() => writeEarlAssertions(store, { ...asserted("step 1", EARL_OUTCOME.passed), accessLevel: Access.public }, AT));
+		await runAsInstance(() => writeEarlAssertions(store, { ...asserted("step 1", EARL_OUTCOME.passed), accessLevel: Access.unrestricted }, AT));
 		const withoutStep = {
 			...ports.store,
 			readRecords: async (query: Parameters<typeof store.readRecords>[0]) => {
@@ -485,31 +485,31 @@ describe("readTaskStates as a public reader", () => {
 
 	/** The ports a reader holds: its reads at the call in force, and whether a flagged record was written again read as the instance. */
 	const instancePorts = (ports: TTaskStatesPorts): TTaskStatesPorts => ({ ...ports, asInstance: runReadingAsTheInstance });
-	const asPublic = <T>(work: () => Promise<T>): Promise<T> => runInCall(readerAt(Access.public), work);
+	const asPublic = <T>(work: () => Promise<T>): Promise<T> => runInCall(readerAt(Access.unrestricted), work);
 	const LATER = "2026-12-06T00:05:00.000Z";
-	/** What the records a public reader reads state of a task without a prerequisite or a test. */
+	/** What the records an unrestricted reader reads state of a task without a prerequisite or a test. */
 	const IN_READ = { holds: [TASK_STATE.unblocked, TASK_STATE.ready] };
 
-	it("reads a task whose prerequisite is private as blocked to a private reader, and answers a public one as where the task has no prerequisite", async () => {
+	it("reads a task whose prerequisite is confidential as blocked to a confidential reader, and answers an unrestricted one as where the task has no prerequisite", async () => {
 		const statesAt = async (level: Visibility, requires: Record<string, unknown>) => {
 			const { store, ports } = storeWithPorts();
-			await store.merge({ ...taskNode("t2", ACTION_STATUS.potential), accessLevel: Access.private });
+			await store.merge({ ...taskNode("t2", ACTION_STATUS.potential), accessLevel: Access.confidential });
 			await store.merge(taskNode("t1", ACTION_STATUS.potential, requires));
 			return await runInCall(readerAt(level), () => readTaskStates(instancePorts(ports), [task("t1")]));
 		};
 		const requires = { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "t2") };
-		expect(await statesAt(Access.private, requires)).toMatchObject({ tasks: [{ states: [TASK_STATE.open, TASK_STATE.blocked] }] });
-		expect(await statesAt(Access.private, {})).toMatchObject({ tasks: [{ states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready] }] });
-		const answered = await statesAt(Access.public, requires);
+		expect(await statesAt(Access.confidential, requires)).toMatchObject({ tasks: [{ states: [TASK_STATE.open, TASK_STATE.blocked] }] });
+		expect(await statesAt(Access.confidential, {})).toMatchObject({ tasks: [{ states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready] }] });
+		const answered = await statesAt(Access.unrestricted, requires);
 		expect(answered).toMatchObject({ tasks: [{ states: [TASK_STATE.open], inRead: IN_READ }] });
-		expect(answered).toEqual(await statesAt(Access.public, {}));
+		expect(answered).toEqual(await statesAt(Access.unrestricted, {}));
 	});
 
-	it("reads a task flagged at public and written again privately as current, and states no field of the private invalidation", async () => {
+	it("reads a task flagged at unrestricted and written again privately as current, and states no field of the confidential invalidation", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("t1", ACTION_STATUS.potential));
 		await runEngineWrite(() => store.merge(invalidationOf("t1")));
-		await runEngineWrite(() => store.merge(invalidationOf("t1", { depth: 0, accessLevel: Access.private, atTime: LATER })));
+		await runEngineWrite(() => store.merge(invalidationOf("t1", { depth: 0, accessLevel: Access.confidential, atTime: LATER })));
 		const read = await asPublic(() => readTaskStates(instancePorts(ports), [task("t1")]));
 		expect(read).toStrictEqual({ tasks: [{ ...task("t1"), states: [TASK_STATE.open], inRead: IN_READ, prerequisites: [], waitsFor: [], unresolved: [], tests: [] }] });
 	});
@@ -543,7 +543,7 @@ describe("readTaskStates as a public reader", () => {
 		expect(await states(test, task("signed"))).toEqual([[TASK_STATE.verified], [TASK_STATE.verified]]);
 	});
 
-	it("reads a task flagged at public alone as stale, stating the state and no field of an invalidation", async () => {
+	it("reads a task flagged at unrestricted alone as stale, stating the state and no field of an invalidation", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("t1", ACTION_STATUS.potential));
 		await runEngineWrite(() => store.merge(invalidationOf("t1")));
@@ -553,14 +553,14 @@ describe("readTaskStates as a public reader", () => {
 		});
 	});
 
-	it("doesn't read a task flagged privately as stale to a public reader, and reads it stale to a private one", async () => {
+	it("doesn't read a task flagged privately as stale to an unrestricted reader, and reads it stale to a confidential one", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("t1", ACTION_STATUS.potential));
-		await runEngineWrite(() => store.merge(invalidationOf("t1", { depth: 1, accessLevel: Access.private, atTime: AT })));
+		await runEngineWrite(() => store.merge(invalidationOf("t1", { depth: 1, accessLevel: Access.confidential, atTime: AT })));
 		const read = await asPublic(() => readTaskStates(instancePorts(ports), [task("t1")]));
 		expect(read).toStrictEqual({ tasks: [{ ...task("t1"), states: [TASK_STATE.open], inRead: IN_READ, prerequisites: [], waitsFor: [], unresolved: [], tests: [] }] });
-		const privately = await runInCall(readerAt(Access.private), () => readTaskStates(instancePorts(ports), [task("t1")]));
-		expect(privately, "a private reader reads the private invalidation").toStrictEqual({
+		const privately = await runInCall(readerAt(Access.confidential), () => readTaskStates(instancePorts(ports), [task("t1")]));
+		expect(privately, "a confidential reader reads the confidential invalidation").toStrictEqual({
 			tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready, TASK_STATE.stale], prerequisites: [], waitsFor: [], unresolved: [], tests: [] }],
 		});
 	});
@@ -581,18 +581,18 @@ describe("readStatingCalls", () => {
 		const store = storeOfDomains(definitions, OPEN_TEST_LEVELS);
 		const ports: TTaskStatesPorts = { ...directStaleRecordsPorts(store, mapDefinitionsToDomains(definitions, resolveOrigin)), files: undefined };
 		await runEngineWrite(async () => {
-			await store.merge(activity("1.1", Access.public, { actualityLevel: "step", stepText: "attest the door", called: "Doors.attest" }));
-			await store.merge(activity("1.2", Access.private, { actualityLevel: "step", stepText: "attest the key", called: "Doors.attest" }));
-			await store.merge(activity("1", Access.public, { actualityLevel: "feature", stepText: "The doors" }));
+			await store.merge(activity("1.1", Access.unrestricted, { actualityLevel: "step", stepText: "attest the door", called: "Doors.attest" }));
+			await store.merge(activity("1.2", Access.confidential, { actualityLevel: "step", stepText: "attest the key", called: "Doors.attest" }));
+			await store.merge(activity("1", Access.unrestricted, { actualityLevel: "feature", stepText: "The doors" }));
 		});
-		const read = await runInCall(readerAt(Access.public), () => readStatingCalls(ports, ["1", "1.1", "1.2"]));
+		const read = await runInCall(readerAt(Access.unrestricted), () => readStatingCalls(ports, ["1", "1.1", "1.2"]));
 		expect(read).toEqual(new Map([["1.1", { method: stepMethodName("Doors", "attest"), line: "attest the door" }]]));
 	});
 });
 
 describe("readCriteria", () => {
 	/** The row `id`, named `id`, with `edges`. */
-	const row = (id: string, edges: Record<string, unknown> = {}) => ({ [NODE_KEY.type]: ROW, id, name: id, accessLevel: Access.public, ...edges });
+	const row = (id: string, edges: Record<string, unknown> = {}) => ({ [NODE_KEY.type]: ROW, id, name: id, accessLevel: Access.unrestricted, ...edges });
 	/** The feature `path` of the config `config`, by its source, as a supervised run names its test case. */
 	const featureOf = (config: string, path: string): TNamedTest => ({
 		id: featureTestId({ config, path, name: path }),
@@ -610,7 +610,12 @@ describe("readCriteria", () => {
 	) => {
 		await runAsInstance(() => writeEarlAssertions(store, { ...asserted(at, outcome, test), subject: { id: config, kind: TEST_SUBJECT_KIND.config, sourcePath: config } }, at));
 		await runEngineWrite(() =>
-			store.merge({ [NODE_KEY.type]: EARL_LABEL.testSubject, id: config, accessLevel: Access.private, [TEST_SUBJECT_EDGE.isPartOf]: referenceTo(EARL_LABEL.testSubject, SUITE) }),
+			store.merge({
+				[NODE_KEY.type]: EARL_LABEL.testSubject,
+				id: config,
+				accessLevel: Access.confidential,
+				[TEST_SUBJECT_EDGE.isPartOf]: referenceTo(EARL_LABEL.testSubject, SUITE),
+			}),
 		);
 	};
 	const SUITE = "p/e2e.json";
@@ -661,7 +666,7 @@ describe("readCriteria", () => {
 		await store.merge(row("config", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, "config.json") }));
 		await store.merge(row("suite", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, `${TOP}/e2e.json`) }));
 		await runEngineWrite(() =>
-			store.merge({ [NODE_KEY.type]: EARL_LABEL.testSubject, id: SUITE, kind: TEST_SUBJECT_KIND.suite, sourcePath: SUITE, generatedAtTime: AT, accessLevel: Access.private }),
+			store.merge({ [NODE_KEY.type]: EARL_LABEL.testSubject, id: SUITE, kind: TEST_SUBJECT_KIND.suite, sourcePath: SUITE, generatedAtTime: AT, accessLevel: Access.confidential }),
 		);
 		const [one, two] = [featureOf(CONFIG, "/features/one.feature"), featureOf(CONFIG, "/features/two.feature")];
 		await ofConfig(store, CONFIG, one, EARL_OUTCOME.passed, "2026-12-06T00:01:00.000Z");

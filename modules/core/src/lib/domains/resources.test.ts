@@ -530,10 +530,10 @@ describe("Discourse rels", () => {
 });
 
 describe("NoteSchema", () => {
-	const baseNote = { id: "c1", body: "hello", generatedAtTime: new Date().toISOString(), accessLevel: Access.private };
+	const baseNote = { id: "c1", body: "hello", generatedAtTime: new Date().toISOString(), accessLevel: Access.confidential };
 
 	it("accepts a minimal valid Note without a discourse property", () => {
-		expect(() => NoteSchema.parse({ id: "c1", author: "stepper:llm", generatedAtTime: new Date().toISOString(), accessLevel: Access.private })).not.toThrow();
+		expect(() => NoteSchema.parse({ id: "c1", author: "stepper:llm", generatedAtTime: new Date().toISOString(), accessLevel: Access.confidential })).not.toThrow();
 	});
 
 	it("accepts an author", () => {
@@ -595,7 +595,9 @@ describe("Web Annotation rels (oa:)", () => {
 
 describe("TextQuoteSelectorSchema", () => {
 	it("requires the exact quote; prefix and suffix are optional disambiguation", () => {
-		expect(() => TextQuoteSelectorSchema.parse({ id: "s1", exact: "the quoted passage", generatedAtTime: new Date().toISOString(), accessLevel: Access.private })).not.toThrow();
+		expect(() =>
+			TextQuoteSelectorSchema.parse({ id: "s1", exact: "the quoted passage", generatedAtTime: new Date().toISOString(), accessLevel: Access.confidential }),
+		).not.toThrow();
 		expect(() => TextQuoteSelectorSchema.parse({ id: "s1", generatedAtTime: new Date().toISOString() })).toThrow();
 	});
 
@@ -606,7 +608,7 @@ describe("TextQuoteSelectorSchema", () => {
 			prefix: "before the ",
 			suffix: " and after",
 			generatedAtTime: new Date().toISOString(),
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 		});
 		expect(parsed.prefix).toBe("before the ");
 		expect(parsed.suffix).toBe(" and after");
@@ -645,7 +647,9 @@ describe("Web Annotation domain definitions", () => {
 		const cat = buildConcernCatalog(domains as Parameters<typeof buildConcernCatalog>[0], []);
 		expect(cat.persisted[SPECIFIC_RESOURCE_LABEL]).toBeDefined();
 		expect(cat.persisted[TEXT_QUOTE_SELECTOR_LABEL]).toBeDefined();
-		expect(() => SpecificResourceSchema.parse({ id: "sr1", generatedAtTime: new Date().toISOString(), [SOURCE_DIGEST]: "a digest", accessLevel: Access.private })).not.toThrow();
+		expect(() =>
+			SpecificResourceSchema.parse({ id: "sr1", generatedAtTime: new Date().toISOString(), [SOURCE_DIGEST]: "a digest", accessLevel: Access.confidential }),
+		).not.toThrow();
 	});
 });
 
@@ -807,7 +811,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 	const DOC = {
 		"@type": BODY_LABEL,
 		id: "doc-1",
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		content: "Here is a passage of the document.",
 		mediaType: MEDIA_TYPE.plain,
 		generatedAtTime: "2026-07-01T00:00:00.000Z",
@@ -818,7 +822,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		return store;
 	};
 	const note = { label: BODY_LABEL, id: DOC.id, exact: "a passage", suffix: " of the document", text: "A note." };
-	const written = { author: "did:site:0", at: DOC.generatedAtTime, accessLevel: Access.private };
+	const written = { author: "did:site:0", at: DOC.generatedAtTime, accessLevel: Access.confidential };
 	const edgeOf = async (store: QuadStore, label: string, subject: string, predicate: string) => (await store.query({ subject, predicate, namedGraph: label })).at(0)?.object;
 
 	it("writes a grounded Note, hasTarget→ SpecificResource, hasSource→ the Body and hasSelector→ TextQuoteSelector without editing the Body", async () => {
@@ -858,25 +862,27 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 			...TEST_LEVELS,
 			declared: (type) => ({ type, levels: ACCESS_BROADEST_FIRST }),
 		});
-		await leveled.merge({ ...DOC, accessLevel: Access.private });
+		await leveled.merge({ ...DOC, accessLevel: Access.confidential });
 		const atLevel = <T>(accessLevel: AccessLevel, write: (at: TNoteWriter) => Promise<T>) =>
 			runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined }), () => write({ ...written, accessLevel }));
-		const remark = { ...note, text: "A public remark on the passage." };
+		const remark = { ...note, text: "An unrestricted remark on the passage." };
 		await expect(
-			atLevel(Access.public, (at) => writeAnnotation(leveled, noLinkVocabulary, at, remark)),
-			"a public note of a private Body",
+			atLevel(Access.unrestricted, (at) => writeAnnotation(leveled, noLinkVocabulary, at, remark)),
+			"an unrestricted note of a confidential Body",
 		).rejects.toThrow(WIDER_THAN_EDGE_TARGET);
-		await leveled.merge({ ...DOC, accessLevel: Access.opened });
-		const { noteId, specificResourceId } = await atLevel(Access.public, (at) => writeAnnotation(leveled, noLinkVocabulary, at, remark));
-		expect((await recordOf(leveled, NOTE_LABEL, noteId, AccessQuery.all))?.accessLevel, "a public note of an opened Body, which every reader reads").toBe(Access.public);
-		expect((await recordOf(leveled, SPECIFIC_RESOURCE_LABEL, specificResourceId, AccessQuery.all))?.accessLevel).toBe(Access.public);
+		await leveled.merge({ ...DOC, accessLevel: Access.disclosed });
+		const { noteId, specificResourceId } = await atLevel(Access.unrestricted, (at) => writeAnnotation(leveled, noLinkVocabulary, at, remark));
+		expect((await recordOf(leveled, NOTE_LABEL, noteId, AccessQuery.all))?.accessLevel, "an unrestricted note of a disclosed Body, which every reader reads").toBe(
+			Access.unrestricted,
+		);
+		expect((await recordOf(leveled, SPECIFIC_RESOURCE_LABEL, specificResourceId, AccessQuery.all))?.accessLevel).toBe(Access.unrestricted);
 	});
 
 	it("posts a reply in the audience of the Note it annotates where it states that audience, and refuses another audience", async () => {
 		const store = await holdingDoc();
 		const GROUP = "https://a.example/actors/circle";
 		const { noteId: posted } = await writeAnnotation(store, noLinkVocabulary, written, note);
-		await store.merge({ accessLevel: Access.private, "@type": NOTE_LABEL, "@id": posted, [LinkRelations.AUDIENCE.rel]: referenceTo(NOTE_LABEL, GROUP) });
+		await store.merge({ accessLevel: Access.confidential, "@type": NOTE_LABEL, "@id": posted, [LinkRelations.AUDIENCE.rel]: referenceTo(NOTE_LABEL, GROUP) });
 		const reply = { label: NOTE_LABEL, id: posted, exact: "A note", text: "A reply in the group." };
 		const asCaller = <T>(write: () => Promise<T>) => runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined }), write);
 		const { noteId } = await asCaller(() => inTestStep("0.2", () => writeAnnotation(store, noLinkVocabulary, written, { ...reply, audience: GROUP })));
@@ -903,7 +909,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const store = await holdingDoc();
 		const { specificResourceId } = await writeAnnotation(store, noLinkVocabulary, written, note);
 		await expect(
-			store.merge({ accessLevel: Access.private, "@type": SPECIFIC_RESOURCE_LABEL, "@id": specificResourceId, [SOURCE_DIGEST]: "a digest a caller chose" }),
+			store.merge({ accessLevel: Access.confidential, "@type": SPECIFIC_RESOURCE_LABEL, "@id": specificResourceId, [SOURCE_DIGEST]: "a digest a caller chose" }),
 		).rejects.toThrow(anchorDigestWithoutSourceRefusal({ label: SPECIFIC_RESOURCE_LABEL, id: specificResourceId }));
 	});
 
@@ -912,7 +918,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const repeated = { ...DOC, id: "doc-repeated", content: "a ".repeat(20) };
 		await store.merge(repeated);
 		const digest = String((await recordOf(store, BODY_LABEL, repeated.id, AccessQuery.all))?.[BODY_DIGEST]);
-		const evidence = await quotedEvidence(store, { id: repeated.id, digest, forms: [repeated.content] }, ["a"], DOC.generatedAtTime, Access.private);
+		const evidence = await quotedEvidence(store, { id: repeated.id, digest, forms: [repeated.content] }, ["a"], DOC.generatedAtTime, Access.confidential);
 		expect(evidence[EVIDENCE_EDGE.rel], "a passage for each of the first eight occurrences").toHaveLength(8);
 	});
 
@@ -921,7 +927,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const part = { exact: "a passage" };
 		// The refusal names the anchor and the Body, which differ between the two writes, so each name is read as a placeholder.
 		const refusalOf = (source: TAnchorSource) =>
-			anchorPart(store, source, part, DOC.generatedAtTime, { accessLevel: Access.private }).then(
+			anchorPart(store, source, part, DOC.generatedAtTime, { accessLevel: Access.confidential }).then(
 				() => "written",
 				(e: unknown) => errorDetail(e).replaceAll(/"[^"]*"/g, '"{name}"'),
 			);

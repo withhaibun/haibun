@@ -38,7 +38,7 @@ export const OUTBOX_DEFINITION = declareDomain({
 	topology: {
 		persistedAs: OUTBOX,
 		identity: MADE_HERE,
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		type: "hbn:Outbox",
 		id: "id",
 		properties: {
@@ -97,7 +97,7 @@ export const AGENT = {
 	kind: PRINCIPAL_KIND.softwareAgent,
 	publicKey: "zAgent",
 	generatedAtTime: AT,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 };
 /** The record that proves the person, which any type's record stands for here: the id the field reads, and the edge to it. */
 const PROOF = [AGENT.id, referenceTo(PRINCIPAL_LABEL, AGENT.id)];
@@ -122,7 +122,12 @@ export function describeEngineFields(
 			await write(async () => store.update({ ...AGENT, name: "A renamed agent" }, await versionOf(AGENT.id)));
 			await write(() => store.merge({ "@type": PRINCIPAL_LABEL, "@id": AGENT.id, accessLevel: AGENT.accessLevel, controller: AGENT.id }));
 
-			const partial = (stated: Record<string, unknown>, { id }: { id: string } = AGENT): TNode => ({ "@type": PRINCIPAL_LABEL, "@id": id, accessLevel: Access.private, ...stated });
+			const partial = (stated: Record<string, unknown>, { id }: { id: string } = AGENT): TNode => ({
+				"@type": PRINCIPAL_LABEL,
+				"@id": id,
+				accessLevel: Access.confidential,
+				...stated,
+			});
 			const { publicKey: _, ...keyless } = { ...AGENT, id: "did:key:zAnother" };
 			const another = [PERSON.id, referenceTo(PRINCIPAL_LABEL, PERSON.id)];
 			const refused: [string, string, () => Promise<unknown>][] = [
@@ -171,7 +176,7 @@ export function describeEngineFields(
 				id: "message-1",
 				replyTo: AGENT.id,
 				generatedAtTime: AT,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				...stated,
 			});
 			const operator = (did: string) => ({ operator: [did, referenceTo(PRINCIPAL_LABEL, did)] });
@@ -214,26 +219,26 @@ export function describeEngineFields(
 				...stated,
 			});
 			const levelOf = async (id: string) => (await recordOf(store, PICTURE, id, AccessQuery.all))?.accessLevel;
-			await write(() => store.merge(picture("original", Access.private)));
-			await write(() => runWritingOf(PICTURE, () => store.merge(picture("copy", Access.public, { [PREPARED_FOR]: Access.public }))));
-			await write(() => runWritingOf(PICTURE, () => store.merge(picture("kept", Access.private, { [PREPARED_FOR]: Access.private }))));
+			await write(() => store.merge(picture("original", Access.confidential)));
+			await write(() => runWritingOf(PICTURE, () => store.merge(picture("copy", Access.unrestricted, { [PREPARED_FOR]: Access.unrestricted }))));
+			await write(() => runWritingOf(PICTURE, () => store.merge(picture("kept", Access.confidential, { [PREPARED_FOR]: Access.confidential }))));
 
 			const refused: [string, () => Promise<unknown>][] = [
-				["a merge that opens the original", () => store.merge(picture("original", Access.public))],
-				["an update that opens it", async () => store.update(picture("original", Access.opened), await store.versionOf({ label: PICTURE, id: "original" }))],
-				["a create above private that states no level", () => store.create(picture("another", Access.public))],
-				["a merge that opens a copy further than it was prepared for", () => store.merge(picture("kept", Access.public))],
-				["a document's record that states no level it was prepared for", () => runImporting(() => store.create(picture("another", Access.public)))],
-				["a document's record of the original", () => runImporting(() => store.merge(picture("original", Access.public)))],
-				["the type's own step", () => runWritingOf(PICTURE, () => store.merge(picture("kept", Access.public, { [PREPARED_FOR]: Access.private })))],
+				["a merge that opens the original", () => store.merge(picture("original", Access.unrestricted))],
+				["an update that opens it", async () => store.update(picture("original", Access.disclosed), await store.versionOf({ label: PICTURE, id: "original" }))],
+				["a create above confidential that states no level", () => store.create(picture("another", Access.unrestricted))],
+				["a merge that opens a copy further than it was prepared for", () => store.merge(picture("kept", Access.unrestricted))],
+				["a document's record that states no level it was prepared for", () => runImporting(() => store.create(picture("another", Access.unrestricted)))],
+				["a document's record of the original", () => runImporting(() => store.merge(picture("original", Access.unrestricted)))],
+				["the type's own step", () => runWritingOf(PICTURE, () => store.merge(picture("kept", Access.unrestricted, { [PREPARED_FOR]: Access.confidential })))],
 			];
 			for (const [said, attempt] of refused)
 				expect(await write(() => attempt().then(() => "written", carriedRefusal)), said).toMatchObject({
 					refused: { cause: REFUSAL_CAUSE.invalid, field: PREPARED_FOR, issue: LEVEL_BEYOND_ISSUE },
 				});
-			expect([await levelOf("original"), await levelOf("copy"), await levelOf("another")]).toEqual([Access.private, Access.public, undefined]);
+			expect([await levelOf("original"), await levelOf("copy"), await levelOf("another")]).toEqual([Access.confidential, Access.unrestricted, undefined]);
 
-			for (const level of [Access.private, Access.opened, Access.private, Access.public]) {
+			for (const level of [Access.confidential, Access.disclosed, Access.confidential, Access.unrestricted]) {
 				await write(() => store.merge(picture("copy", level, { caption: `At ${level}` })));
 				expect(await levelOf("copy")).toBe(level);
 			}
@@ -246,7 +251,8 @@ export function describeEngineFields(
 			const [SITE, HOSTED] = ["https://site.example", "https://site.example/actors/group"];
 			const inStatement = <T>(within: () => Promise<T>, servedAt: readonly string[] = [SITE]) =>
 				runAsInstance(() => runInCall(inStep(inCall(), { seqPath: "1", reportsAt: undefined, servedAt }), within));
-			const write = (id: string, replyTo: string) => store.create({ "@type": OUTBOX, "@id": id, id, replyTo, generatedAtTime: AT, accessLevel: Access.private, sender: AGENT.id });
+			const write = (id: string, replyTo: string) =>
+				store.create({ "@type": OUTBOX, "@id": id, id, replyTo, generatedAtTime: AT, accessLevel: Access.confidential, sender: AGENT.id });
 			const written = (id: string, replyTo: string) => runWritingAs(world, { did: AGENT.id }, () => runWritingOf(OUTBOX, () => write(id, replyTo)));
 			expect(await inStatement(() => written("hosted", HOSTED).then(() => "written", carriedRefusal))).toMatchObject({ refused: { field: "replyTo", issue: SIGNER_STATED_ISSUE } });
 			expect(await recordOf(store, OUTBOX, "hosted", AccessQuery.all)).toBeUndefined();

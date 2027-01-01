@@ -22,7 +22,14 @@ const typeOf = (persistedAs: string, declares: Partial<Pick<THypermediaTopology,
 		selectors: [key],
 		schema: z.object({ ...textFieldsOf(declares.properties), id: z.string(), generatedAtTime: z.string() }),
 		description: persistedAs,
-		topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.private, ...declares, properties: { id: LinkRelations.IDENTIFIER.rel, ...declares.properties } },
+		topology: {
+			persistedAs,
+			identity: MADE_HERE,
+			id: "id",
+			accessLevel: Access.confidential,
+			...declares,
+			properties: { id: LinkRelations.IDENTIFIER.rel, ...declares.properties },
+		},
 	});
 /** The longest name a type can declare, and one a letter longer. */
 const [LONGEST, TOO_LONG] = ["N".repeat(MAX_NAME_LENGTH), "N".repeat(MAX_NAME_LENGTH + 1)];

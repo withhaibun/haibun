@@ -124,7 +124,7 @@ describe("a reference to a record that carries bytes", () => {
 						...stepNames("FileStepper", "contentOf"),
 						pattern: "the bytes of {file}",
 						contract: { read: true },
-						readsRecordsAt: Access.public,
+						readsRecordsAt: Access.unrestricted,
 						paramDomains: { file: "muskeg-file" },
 					},
 				],

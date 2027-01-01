@@ -57,7 +57,7 @@ describe("the fetch of an address a step states", () => {
 		expect(await (await fetched(origin)).text()).toBe("reached");
 	});
 
-	it("is refused in a model's turn that reads above public, naming the host and not what the address holds, since the model wrote the address", async () => {
+	it("is refused in a model's turn that reads above unrestricted, naming the host and not what the address holds, since the model wrote the address", async () => {
 		const stated = async () => statedFetch(`http://reader:held-password@${ELSEWHERE_AT}/?private-words`, OPTION);
 		const refusal: unknown = await inPrivateTurn(stated).catch((err: unknown) => err);
 		expect(refusal).toMatchObject({ ...turnRefusalFrom(ELSEWHERE) });

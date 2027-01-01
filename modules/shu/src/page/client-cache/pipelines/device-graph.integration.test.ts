@@ -45,35 +45,35 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 	beforeEach(async () => {
 		store = servedGraph();
 		await store.clear();
-		await store.merge({ "@type": "Email", "@id": recordIri("Email", "a"), folder: "INBOX", subject: "one", accessLevel: Access.public });
-		await store.merge({ "@type": "Email", "@id": recordIri("Email", "b"), folder: "Sent", subject: "two", accessLevel: Access.public });
-		await store.merge({ "@type": "Note", "@id": recordIri("Note", "c"), content: "hello", accessLevel: Access.public });
+		await store.merge({ "@type": "Email", "@id": recordIri("Email", "a"), folder: "INBOX", subject: "one", accessLevel: Access.unrestricted });
+		await store.merge({ "@type": "Email", "@id": recordIri("Email", "b"), folder: "Sent", subject: "two", accessLevel: Access.unrestricted });
+		await store.merge({ "@type": "Note", "@id": recordIri("Note", "c"), content: "hello", accessLevel: Access.unrestricted });
 	});
 
 	it("samples the records stored at exactly the level a read states, and at `all` the records of every level", async () => {
-		await store.merge({ "@type": "Email", "@id": recordIri("Email", "p"), accessLevel: Access.private, folder: "INBOX" });
-		await store.merge({ "@type": "Email", "@id": recordIri("Email", "o"), accessLevel: Access.public, folder: "INBOX" });
+		await store.merge({ "@type": "Email", "@id": recordIri("Email", "p"), accessLevel: Access.confidential, folder: "INBOX" });
+		await store.merge({ "@type": "Email", "@id": recordIri("Email", "o"), accessLevel: Access.unrestricted, folder: "INBOX" });
 		const sampled = async (accessLevel: AccessQueryLevel) =>
 			[...new Set((await store.getClusteredQuads({ ...access, types: ["Email"], accessLevel })).quads.map((q) => q.subject))].sort();
-		expect(await sampled(AccessQuery.public)).toEqual(["a", "b", "o"]);
-		expect(await sampled(AccessQuery.private)).toEqual(["p"]);
+		expect(await sampled(AccessQuery.unrestricted)).toEqual(["a", "b", "o"]);
+		expect(await sampled(AccessQuery.confidential)).toEqual(["p"]);
 		expect(await sampled(AccessQuery.all)).toEqual(["a", "b", "o", "p"]);
 	});
 
 	it("names no record above the level a bounded read is within, which the page still holds", async () => {
 		const graph = new DeviceGraph(deviceQuads(servedDatabase()), () => servedTypes({ Email: {}, Note: { relations: { [CITES]: ["Email"] } } }));
-		for (const [id, accessLevel] of Object.entries({ open: Access.public, secret: Access.private }))
+		for (const [id, accessLevel] of Object.entries({ open: Access.unrestricted, secret: Access.confidential }))
 			await graph.merge({ "@type": "Email", "@id": recordIri("Email", id), subject: id, accessLevel });
 		const cited = ["open", "secret", "unheld"].map((id) => referenceTo("Email", id));
-		await graph.merge({ "@type": "Note", "@id": recordIri("Note", "citing"), accessLevel: Access.public, [CITES]: cited });
+		await graph.merge({ "@type": "Note", "@id": recordIri("Note", "citing"), accessLevel: Access.unrestricted, [CITES]: cited });
 		const query = GraphQuerySchema.parse({ label: "Note", named: ["citing"], accessLevel: AccessQuery.all, bound: pageBound(1) });
 		const citedWithin = async (limit?: Visibility) => itemAt((await graph.within(limit).readRecords(query)).vertices, 0)[CITES];
-		expect(await citedWithin(Access.public)).toEqual([cited[0], cited[2]]);
+		expect(await citedWithin(Access.unrestricted)).toEqual([cited[0], cited[2]]);
 		expect(await citedWithin()).toEqual(cited);
 		// A site serves a field that holds the ids of its edge's targets beside the edges.
 		const ids = ["open", "secret", "unheld"];
-		await graph.setMany([leveledQuad({ subject: "citing", predicate: CITES, object: ids, namedGraph: "Note", accessLevel: Access.public, timestamp: 0 })]);
-		expect(await citedWithin(Access.public)).toEqual(["open", "unheld"]);
+		await graph.setMany([leveledQuad({ subject: "citing", predicate: CITES, object: ids, namedGraph: "Note", accessLevel: Access.unrestricted, timestamp: 0 })]);
+		expect(await citedWithin(Access.unrestricted)).toEqual(["open", "unheld"]);
 		expect(await citedWithin()).toEqual(ids);
 	});
 
@@ -86,15 +86,15 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 			readBefore = read.mock.calls.map(([pattern]) => pattern);
 			return change(made);
 		});
-		await new DeviceGraph(quads, declared).merge({ "@type": "Email", "@id": recordIri("Email", "a"), folder: "Sent", accessLevel: Access.public });
+		await new DeviceGraph(quads, declared).merge({ "@type": "Email", "@id": recordIri("Email", "a"), folder: "Sent", accessLevel: Access.unrestricted });
 		expect(readBefore).toEqual([{ subject: "a", namedGraph: "Email" }]);
 		expect(await store.get("a", "folder", "Email")).toBe("Sent");
 	});
 
 	it("returns what points at an individual by its id, and a value that is not an id the same way", async () => {
 		// An id is looked up; a value that cannot be a key is matched after the widest read. Both return the same quads.
-		await store.merge({ "@type": "Email", "@id": recordIri("Email", "e"), inReplyTo: "a", flagged: true, tags: ["x", "y"], accessLevel: Access.public });
-		await store.merge({ "@type": "Note", "@id": recordIri("Note", "d"), inReplyTo: "a", accessLevel: Access.public });
+		await store.merge({ "@type": "Email", "@id": recordIri("Email", "e"), inReplyTo: "a", flagged: true, tags: ["x", "y"], accessLevel: Access.unrestricted });
+		await store.merge({ "@type": "Note", "@id": recordIri("Note", "d"), inReplyTo: "a", accessLevel: Access.unrestricted });
 		expect((await store.query({ object: "a" })).map((q) => `${q.namedGraph}:${q.subject}`).sort()).toEqual(["Email:e", "Note:d"]);
 		expect((await store.query({ object: true })).map((q) => q.subject)).toEqual(["e"]);
 		expect((await store.query({ object: ["x", "y"], namedGraph: "Email" })).map((q) => q.predicate)).toEqual(["tags"]);
@@ -117,7 +117,7 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 	it("lists a type's records, narrowed by a field and windowed", async () => {
 		expect((await readUpTo(store, { accessLevel: AccessQuery.all, label: "Email" }, MAX_PAGE_ROWS)).length).toBe(2);
 		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: "Email", filters: equalTo({ folder: "Sent" }) }, MAX_PAGE_ROWS)).toEqual([
-			{ "@id": recordIri("Email", "b"), "@type": "Email", id: "b", folder: "Sent", subject: "two", accessLevel: Access.public },
+			{ "@id": recordIri("Email", "b"), "@type": "Email", id: "b", folder: "Sent", subject: "two", accessLevel: Access.unrestricted },
 		]);
 		const window = await store.readRecords(GraphQuerySchema.parse({ label: "Email", accessLevel: AccessQuery.all, offset: 1, bound: pageBound(1) }));
 		expect(
@@ -152,7 +152,7 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 					queryable: [],
 					sortable: ["generatedAtTime"],
 					defaultOrder: { field: "generatedAtTime", order: "desc" },
-					accessLevels: [Access.public],
+					accessLevels: [Access.unrestricted],
 					validTimeField: "generatedAtTime",
 					configuration: false,
 					keepsRevisions: false,
@@ -165,8 +165,8 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 			targets: {},
 		});
 		const graph = new DeviceGraph(deviceQuads(`spatial-density-${crypto.randomUUID()}`), () => readDeclarationsOfCatalog(catalog));
-		await graph.merge({ "@type": "Place", "@id": recordIri("Place", "toronto"), id: "toronto", lat: 43.6532, lon: -79.3832, accessLevel: Access.public });
-		await graph.merge({ "@type": "Place", "@id": recordIri("Place", "montreal"), id: "montreal", lat: 45.5017, lon: -73.5673, accessLevel: Access.public });
+		await graph.merge({ "@type": "Place", "@id": recordIri("Place", "toronto"), id: "toronto", lat: 43.6532, lon: -79.3832, accessLevel: Access.unrestricted });
+		await graph.merge({ "@type": "Place", "@id": recordIri("Place", "montreal"), id: "montreal", lat: 45.5017, lon: -73.5673, accessLevel: Access.unrestricted });
 		const counts = await graph.density({ label: "Place", groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all });
 		expect(counts.buckets).toEqual([{ [cellKeyOf(43.6532, -79.3832).slice(0, 4)]: 1, [cellKeyOf(45.5017, -73.5673).slice(0, 4)]: 1 }]);
 	});
@@ -179,8 +179,8 @@ describe("a typed read of a record the page holds", () => {
 	it("parses the record's fields with a strict schema, without the @id and @type the page holds it under", async () => {
 		const store = new DeviceGraph(deviceQuads(servedDatabase()), () => servedTypes({ Note: { schema: NoteSchema } }));
 		await store.clear();
-		await store.merge({ "@type": "Note", "@id": recordIri("Note", "n1"), id: "n1", text: "held", accessLevel: Access.public });
-		expect(await store.readRecord(NOTE, "n1", AccessQuery.all)).toEqual({ id: "n1", text: "held", accessLevel: Access.public });
+		await store.merge({ "@type": "Note", "@id": recordIri("Note", "n1"), id: "n1", text: "held", accessLevel: Access.unrestricted });
+		expect(await store.readRecord(NOTE, "n1", AccessQuery.all)).toEqual({ id: "n1", text: "held", accessLevel: Access.unrestricted });
 	});
 });
 
@@ -192,9 +192,9 @@ describe("an individual in the page's cache", () => {
 
 	it("caches a record by the id its record IRI states, reads it back with its type, replaces it in place and deletes it", async () => {
 		const store = servedGraph();
-		await store.merge({ "@type": "Note", "@id": recordIri("Note", "c1"), content: "hello", author: "did:example:a", accessLevel: Access.public });
+		await store.merge({ "@type": "Note", "@id": recordIri("Note", "c1"), content: "hello", author: "did:example:a", accessLevel: Access.unrestricted });
 		expect(await recordOf(store, "Note", "c1", AccessQuery.all)).toMatchObject({ "@id": recordIri("Note", "c1"), "@type": "Note", content: "hello", author: "did:example:a" });
-		await store.merge({ accessLevel: Access.public, "@type": "Note", "@id": recordIri("Note", "c1"), content: "changed" });
+		await store.merge({ accessLevel: Access.unrestricted, "@type": "Note", "@id": recordIri("Note", "c1"), content: "changed" });
 		expect(await recordOf(store, "Note", "c1", AccessQuery.all)).toMatchObject({ content: "changed", author: "did:example:a" });
 		await store.remove({ label: "Note", id: "c1" });
 		expect(await recordOf(store, "Note", "c1", AccessQuery.all)).toBeUndefined();
@@ -202,7 +202,7 @@ describe("an individual in the page's cache", () => {
 
 	it("does not write again a fact the device holds as it is, and writes one that changed", async () => {
 		const store = servedGraph();
-		const fact = (object: unknown, timestamp: number) => ({ accessLevel: Access.private, subject: "c1", predicate: "content", object, namedGraph: "Note", timestamp });
+		const fact = (object: unknown, timestamp: number) => ({ accessLevel: Access.confidential, subject: "c1", predicate: "content", object, namedGraph: "Note", timestamp });
 		await store.setMany([fact({ text: "hello" }, 1)]);
 		await store.setMany([fact({ text: "hello" }, 2)]);
 		expect(await store.query({ subject: "c1" }), "held as it was, so not written again").toMatchObject([{ object: { text: "hello" }, timestamp: 1 }]);
@@ -212,22 +212,22 @@ describe("an individual in the page's cache", () => {
 
 	it("keeps a change the site served over a write of a version the page read before it, and refuses that write", async () => {
 		const store = servedGraph();
-		await store.create({ "@type": "Note", "@id": recordIri("Note", "c1"), content: "first", accessLevel: Access.public });
+		await store.create({ "@type": "Note", "@id": recordIri("Note", "c1"), content: "first", accessLevel: Access.unrestricted });
 		const read = await store.versionOf({ label: "Note", id: "c1" });
-		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "from the site", namedGraph: "Note", timestamp: 1 }]);
-		await expect(store.update({ accessLevel: Access.public, "@type": "Note", "@id": recordIri("Note", "c1"), content: "stale" }, read)).rejects.toThrow(ChangedSinceRead);
+		await store.setMany([{ accessLevel: Access.confidential, subject: "c1", predicate: "content", object: "from the site", namedGraph: "Note", timestamp: 1 }]);
+		await expect(store.update({ accessLevel: Access.unrestricted, "@type": "Note", "@id": recordIri("Note", "c1"), content: "stale" }, read)).rejects.toThrow(ChangedSinceRead);
 		expect(await store.get("c1", "content", "Note")).toBe("from the site");
 	});
 
 	it("refuses a record that doesn't state an identity, since a view can't read it again", async () => {
-		await expect(servedGraph().merge({ accessLevel: Access.private, "@type": "Note", content: "no id" })).rejects.toThrow(idSourceMissingRefusal("Note", "id"));
+		await expect(servedGraph().merge({ accessLevel: Access.confidential, "@type": "Note", content: "no id" })).rejects.toThrow(idSourceMissingRefusal("Note", "id"));
 	});
 
 	it("holds a record by the identity it states, whether that is its record IRI or the id it records", async () => {
 		const store = servedGraph();
-		await store.merge({ "@type": "Note", "@id": recordIri("Note", "c1"), content: "served", accessLevel: Access.public });
+		await store.merge({ "@type": "Note", "@id": recordIri("Note", "c1"), content: "served", accessLevel: Access.unrestricted });
 		expect(await recordOf(store, "Note", "c1", AccessQuery.all), "what a site serves names itself by its record IRI").toMatchObject({ content: "served" });
-		await store.merge({ "@type": "SeqPath", id: "1700000000000-1.0.1", stepText: "a step", accessLevel: Access.public });
+		await store.merge({ "@type": "SeqPath", id: "1700000000000-1.0.1", stepText: "a step", accessLevel: Access.unrestricted });
 		expect(await recordOf(store, "SeqPath", "1700000000000-1.0.1", AccessQuery.all), "what an actuality records names itself id").toMatchObject({ stepText: "a step" });
 	});
 });
@@ -236,13 +236,13 @@ describe("the records of another actuality", () => {
 	it("aren't read by a page served for another actuality, and the device holds each actuality's records apart", async () => {
 		serveThePage();
 		const first = servedGraph();
-		await first.merge({ "@type": "SeqPath", "@id": recordIri("SeqPath", "s1"), stepText: "a step of the first actuality", accessLevel: Access.public });
+		await first.merge({ "@type": "SeqPath", "@id": recordIri("SeqPath", "s1"), stepText: "a step of the first actuality", accessLevel: Access.unrestricted });
 		hydrate({ actualityId: crypto.randomUUID() });
 		hydrateFromDom();
 		const second = servedGraph();
 		expect(await recordOf(second, "SeqPath", "s1", AccessQuery.all), "the other actuality's record").toBeUndefined();
 		expect(await recordOf(first, "SeqPath", "s1", AccessQuery.all), "still held in its own").toMatchObject({ stepText: "a step of the first actuality" });
-		await second.merge({ "@type": "SeqPath", "@id": recordIri("SeqPath", "s2"), stepText: "a step of the second actuality", accessLevel: Access.public });
+		await second.merge({ "@type": "SeqPath", "@id": recordIri("SeqPath", "s2"), stepText: "a step of the second actuality", accessLevel: Access.unrestricted });
 		expect(await heldDatabases()).toEqual(expect.arrayContaining([first.database, second.database]));
 	});
 });
@@ -251,10 +251,10 @@ describe("a clustered read of named types", () => {
 	it("reads each named type through the type index, rather than every quad the device holds", async () => {
 		const store = servedGraph();
 		await store.clear();
-		await store.merge({ "@type": "Email", "@id": recordIri("Email", "a"), folder: "INBOX", accessLevel: Access.public });
-		await store.merge({ "@type": "Note", "@id": recordIri("Note", "c"), content: "hello", accessLevel: Access.public });
+		await store.merge({ "@type": "Email", "@id": recordIri("Email", "a"), folder: "INBOX", accessLevel: Access.unrestricted });
+		await store.merge({ "@type": "Note", "@id": recordIri("Note", "c"), content: "hello", accessLevel: Access.unrestricted });
 		const everyQuad = vi.spyOn(IDBObjectStore.prototype, "getAll");
-		const clustered = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Note"], accessLevel: Access.public, records: "drawn" });
+		const clustered = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Note"], accessLevel: Access.unrestricted, records: "drawn" });
 		expect(clustered.clusters.map((c) => c.type)).toEqual(["Note"]);
 		expect(
 			everyQuad.mock.calls.filter((args) => args.length === 0 || args[0] === undefined),
@@ -269,7 +269,7 @@ const boundedQuads = (bound: number) =>
 	new IndexedDbQuads(deviceDatabase(`bound-${crypto.randomUUID()}`, { opened: new Map(), report: { warn: () => undefined, failure: () => undefined } }), bound);
 /** The shape of a database an earlier build wrote. */
 const EARLIER_SHAPE = "an earlier shape";
-const fact = (n: number) => ({ accessLevel: Access.private, subject: `s${n}`, predicate: "content", object: `text ${n}`, namedGraph: "Note", timestamp: 1000 + n });
+const fact = (n: number) => ({ accessLevel: Access.confidential, subject: `s${n}`, predicate: "content", object: `text ${n}`, namedGraph: "Note", timestamp: 1000 + n });
 
 describe("the bound of a database's graph", () => {
 	it("drops the oldest quads past its bound, and states how full it is and how many it dropped", async () => {
@@ -402,7 +402,7 @@ describe("the catalog declarations used offline", () => {
 					queryable: [],
 					sortable: ["generatedAtTime"],
 					defaultOrder: { field: "generatedAtTime", order: "desc" },
-					accessLevels: [Access.private],
+					accessLevels: [Access.confidential],
 					validTimeField: "generatedAtTime",
 					displayLabel: "name",
 					configuration: false,
@@ -418,8 +418,8 @@ describe("the catalog declarations used offline", () => {
 		const store = new DeviceGraph(deviceQuads(`catalog-labels-${crypto.randomUUID()}`), () => readDeclarationsOfCatalog(catalog));
 		const uri = "https://rye.example/tasks/mill";
 		await store.setMany([
-			{ subject: uri, predicate: "id", object: uri, namedGraph: "Task", accessLevel: Access.private, timestamp: 1 },
-			{ subject: uri, predicate: "name", object: "Mill the [rye](grain.md) `flour`", namedGraph: "Task", accessLevel: Access.private, timestamp: 1 },
+			{ subject: uri, predicate: "id", object: uri, namedGraph: "Task", accessLevel: Access.confidential, timestamp: 1 },
+			{ subject: uri, predicate: "name", object: "Mill the [rye](grain.md) `flour`", namedGraph: "Task", accessLevel: Access.confidential, timestamp: 1 },
 		]);
 		const clustered = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn" });
 		expect(clustered.clusters.find((c) => c.type === "Task")?.displayLabels[uri]).toBe("Mill the rye flour");

@@ -25,7 +25,7 @@ export const recordsNamedIn = (fields: Readonly<Record<string, unknown>>, declar
  * hold. A reader of every record reads each field as it is held.
  */
 // C-DECISION: a field that names one record is left out where its record isn't read, also where the type requires it, and the record is returned with its other fields.
-// Leaving the record out would hide each public credential, attestation and status list of a principal that is private. A typed read, which returns
+// Leaving the record out would hide each unrestricted credential, attestation and status list of a principal that is confidential. A typed read, which returns
 // a record whole, refuses one (`typedRecord`): a caller that received nothing would write the record again as one the store doesn't hold.
 // C-DECISION: a list that names no record the caller reads is left out where the type doesn't require it, and is empty where the type does, also where the
 // record holds an empty list. A list without a hidden id and one that never held an id then read alike.

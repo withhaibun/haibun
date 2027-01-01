@@ -16,11 +16,11 @@ const capability = (id: string, allowedAction: string[], more: { invocationTarge
 	const parentCapability = `${ZCAP_ROOT_PREFIX}${encodeURIComponent(invocationTarget)}`;
 	return JSON.stringify({ id, parentCapability, controller: "ranger", invocationTarget, allowedAction, ...more, proof: { type: "stand-in" } });
 };
-const CAPABILITY = capability("urn:capability:ranger-sets", ["VariablesStepper:given", `Read:${Access.private}`]);
-const NESTING = capability("urn:capability:ranger-nests", ["AuthorityStepper:holdingCapability", "VariablesStepper:given", `Read:${Access.private}`]);
-const SETS_ONLY = capability("urn:capability:ranger-sets-only", ["VariablesStepper:given", `Read:${Access.public}`]);
-const ELSEWHERE = capability("urn:capability:ranger-elsewhere", ["VariablesStepper:given", `Read:${Access.private}`], { invocationTarget: "https://elsewhere.example" });
-const EXPIRED = capability("urn:capability:ranger-expired", ["VariablesStepper:given", `Read:${Access.private}`], { expires: "2020-01-01T00:00:00.000Z" });
+const CAPABILITY = capability("urn:capability:ranger-sets", ["VariablesStepper:given", `Read:${Access.confidential}`]);
+const NESTING = capability("urn:capability:ranger-nests", ["AuthorityStepper:holdingCapability", "VariablesStepper:given", `Read:${Access.confidential}`]);
+const SETS_ONLY = capability("urn:capability:ranger-sets-only", ["VariablesStepper:given", `Read:${Access.unrestricted}`]);
+const ELSEWHERE = capability("urn:capability:ranger-elsewhere", ["VariablesStepper:given", `Read:${Access.confidential}`], { invocationTarget: "https://elsewhere.example" });
+const EXPIRED = capability("urn:capability:ranger-expired", ["VariablesStepper:given", `Read:${Access.confidential}`], { expires: "2020-01-01T00:00:00.000Z" });
 const OVER = `over "${ORIGIN}"`;
 
 export const features: TKirejiExport = {
@@ -30,9 +30,9 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A statement holds less than its caller, and never more" }),
 		"A step that reads a variable requires the read action at its level, so a statement that holds only a write action is refused the read.",
-		`holding only "VariablesStepper:given,Read:${Access.private}", given narrowed as "yes"`,
+		`holding only "VariablesStepper:given,Read:${Access.confidential}", given narrowed as "yes"`,
 		'given narrowedRefusal as unknown whether holding only "VariablesStepper:given", variable narrowed is "yes"',
-		`variable narrowedRefusal.action is "Read:${Access.private}"`,
+		`variable narrowedRefusal.action is "Read:${Access.confidential}"`,
 
 		scenario({ scenario: "A signed call holds only what its proof grants, and a refusal names the action to request" }),
 		'webserver is listening for "requirements"',
@@ -43,15 +43,15 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A presented capability allows only the actions it delegates" }),
 		"The verifier checks the presenter against the document's controller.",
-		`accept authority from "ranger" for "VariablesStepper:given,Read:${Access.private}"`,
+		`accept authority from "ranger" for "VariablesStepper:given,Read:${Access.confidential}"`,
 		`holding capability ${CAPABILITY} ${OVER}, given presented as "yes"`,
 		'variable presented is "yes"',
 		`given presentedRefusal as unknown whether holding capability ${SETS_ONLY} ${OVER}, variable presented is "yes"`,
-		`variable presentedRefusal.action is "Read:${Access.private}"`,
+		`variable presentedRefusal.action is "Read:${Access.confidential}"`,
 
 		scenario({ scenario: "A presented capability covers only its target, until it expires" }),
 		"The reasoner proves the use at its target and time contained in the capability, as ODRL reads it, and a refusal names what exceeds it.",
-		`accept authority from "ranger" for "VariablesStepper:given,Read:${Access.private}"`,
+		`accept authority from "ranger" for "VariablesStepper:given,Read:${Access.confidential}"`,
 		`given elsewhere as unknown whether holding capability ${ELSEWHERE} ${OVER}, given reached as "yes"`,
 		is({ what: "elsewhere.bound", value: '"target"' }),
 		is({ what: "elsewhere.stated", value: `"${ORIGIN}"` }),
@@ -60,17 +60,17 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A capability presented inside another parses one way and holds only what it delegates" }),
 		"Each quoted term ends at its own closing quote, so the outer target doesn't take the inner capability.",
-		`accept authority from "ranger" for "AuthorityStepper:holdingCapability,VariablesStepper:given,Read:${Access.private}"`,
+		`accept authority from "ranger" for "AuthorityStepper:holdingCapability,VariablesStepper:given,Read:${Access.confidential}"`,
 		`holding capability ${NESTING} ${OVER}, holding capability ${SETS_ONLY} ${OVER}, given nested as "yes"`,
 		'variable nested is "yes"',
 		`given nestedRefusal as unknown whether holding capability ${NESTING} ${OVER}, holding capability ${SETS_ONLY} ${OVER}, variable nested is "yes"`,
-		`variable nestedRefusal.action is "Read:${Access.private}"`,
+		`variable nestedRefusal.action is "Read:${Access.confidential}"`,
 
 		scenario({ scenario: "A source read above the held capability is refused with the read to request" }),
 		"A quantifier reads its observation source under what its statement holds, and a statement that doesn't hold a read action doesn't read records.",
 		'given observed as show derivation of holding only "LogicStepper:every,VariablesStepper:matches", every step in steps is matches {step} with "*"',
 		'variable observed.verdict is "unknown"',
-		`matches observed.reason with "*(${remedySaid(requestRemedy(`Read:${Access.public}`))})"`,
+		`matches observed.reason with "*(${remedySaid(requestRemedy(`Read:${Access.unrestricted}`))})"`,
 
 		scenario({ scenario: "A proof names the capability that allowed each call" }),
 		'given allowed as show derivation of holding only "VariablesStepper:given", given narrowed as "yes"',

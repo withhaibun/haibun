@@ -22,7 +22,7 @@ const retained = (status: z.ZodType, retention: Record<string, number>): TDomain
 		topology: {
 			persistedAs: "Delivery",
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			id: "id",
 			properties: {
 				id: LinkRelations.IDENTIFIER.rel,

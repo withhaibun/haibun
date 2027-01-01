@@ -506,12 +506,12 @@ describe("a declaration's refusal", () => {
 		const { stepValuesMap } = buildFeatureStepForTransport(tool, { what: "count", value: "many" }, [0, 1]).action;
 		const call = buildFeatureStepForTransport(tool, { what: "count", value: "many" }, [0, 1]);
 		call.action.stepValuesMap = { ...stepValuesMap, value: { term: 'size:"many"', domain: DOMAIN_BINDING_VALUE, origin: Origin.defined } };
-		const result = await runAuthorizedWith([tool.descriptor.capability, readAction(Access.public)], () => dispatchStep({ registry, world, steppers: callers }, call));
+		const result = await runAuthorizedWith([tool.descriptor.capability, readAction(Access.unrestricted)], () => dispatchStep({ registry, world, steppers: callers }, call));
 		expect(result).toMatchObject({ ok: false, remedy: typeCollectionRemedy("size") });
 		expect(result.errorMessage).toContain(domainRejectsValueLead("size", "count"));
 		expect(result.errorMessage).toContain(VALUE_TAKEN_REMEDY);
 	});
-	it("refuses an environment variable to a call that reads public records alone, and states the level the value is read at", async () => {
+	it("refuses an environment variable to a call that reads unrestricted records alone, and states the level the value is read at", async () => {
 		const world = getTestWorldWithOptions({ options: { ...TEST_BASE_OPTIONS, envVariables: { MAIL_HOST: "mail.example" } }, moduleOptions: {} });
 		const variables = new VariablesStepper();
 		const callers = [variables];
@@ -523,7 +523,7 @@ describe("a declaration's refusal", () => {
 		const call = buildFeatureStepForTransport(tool, { what: "host", value: "MAIL_HOST" }, [0, 1]);
 		call.action.stepValuesMap = { ...call.action.stepValuesMap, value: { term: "MAIL_HOST", domain: DOMAIN_BINDING_VALUE, origin: Origin.env } };
 		const dispatched = () => dispatchStep({ registry, world, steppers: callers }, call);
-		const agent = callerAt({ held: [tool.descriptor.capability, readAction(Access.public)], principal: "did:key:zAgent" });
+		const agent = callerAt({ held: [tool.descriptor.capability, readAction(Access.unrestricted)], principal: "did:key:zAgent" });
 		const refused = await runInCall(agent, dispatched);
 		expect(refused.errorMessage).toContain(environmentVariableUnreadRefusal("MAIL_HOST"));
 		expect(refused.errorMessage, "the refusal states the name alone").not.toContain("mail.example");
@@ -681,7 +681,7 @@ describe("a transport's call", () => {
 		const tool = registry.get(`${VariablesStepper.name}-given`);
 		if (!tool) throw new Error("given isn't registered");
 		const call = buildFeatureStepForTransport(tool, { what: "greeting", value: "hi" }, [0, 1]);
-		const result = await runAuthorizedWith([tool.descriptor.capability, readAction(Access.public)], () => dispatchStep({ registry, world, steppers: callers }, call));
+		const result = await runAuthorizedWith([tool.descriptor.capability, readAction(Access.unrestricted)], () => dispatchStep({ registry, world, steppers: callers }, call));
 		expect(result.ok, result.errorMessage).toBe(true);
 		expect(await world.shared.get("greeting")).toBe("hi");
 	});

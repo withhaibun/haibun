@@ -128,7 +128,7 @@ describe("the values a filter offers", () => {
 					topology: {
 						persistedAs: "Email",
 						identity: MADE_HERE,
-						accessLevel: Access.private,
+						accessLevel: Access.confidential,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, account: LinkRelations.CONTEXT.rel, folder: LinkRelations.CONTEXT.rel, accessLevel: LinkRelations.ACCESS_LEVEL.rel },
 					},
@@ -157,7 +157,7 @@ describe("the values a filter offers", () => {
 					selectors: [`test-${persistedAs.toLowerCase()}`],
 					schema: z.looseObject({ ...textFieldsOf(properties), id: z.string() }),
 					description: `A ${persistedAs} a test reads`,
-					topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties, edges },
+					topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.confidential, properties, edges },
 				}),
 				resolveOrigin,
 			);
@@ -188,7 +188,7 @@ describe("one individual with its edges, from the store this instance holds", ()
 			selectors: [`test-${persistedAs.toLowerCase()}`],
 			schema: z.looseObject({ id: z.string(), address: z.string().optional() }),
 			description: `A ${persistedAs} a test reads`,
-			topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel }, edges },
+			topology: { persistedAs, identity: MADE_HERE, id: "id", accessLevel: Access.confidential, properties: { id: LinkRelations.IDENTIFIER.rel }, edges },
 		});
 	const held = async (): Promise<GraphSourceStepper> => {
 		const stepper = new GraphSourceStepper();
@@ -196,9 +196,9 @@ describe("one individual with its edges, from the store this instance holds", ()
 		world.domains = { ...world.domains, ...mapDefinitionsToDomains([declared(EMAIL), declared(MESSAGE, { about: { rel: ABOUT, range: EMAIL } })], resolveOrigin) };
 		await stepper.setWorld(world, []);
 		const store = world.shared.getStore();
-		await store.merge({ accessLevel: Access.private, "@type": EMAIL, id: "a@test.com", address: "a@test.com" });
-		await store.merge({ accessLevel: Access.private, "@type": MESSAGE, id: "m1" });
-		await store.merge({ accessLevel: Access.private, "@type": MESSAGE, "@id": "m1", [ABOUT]: referenceTo(EMAIL, "a@test.com") });
+		await store.merge({ accessLevel: Access.confidential, "@type": EMAIL, id: "a@test.com", address: "a@test.com" });
+		await store.merge({ accessLevel: Access.confidential, "@type": MESSAGE, id: "m1" });
+		await store.merge({ accessLevel: Access.confidential, "@type": MESSAGE, "@id": "m1", [ABOUT]: referenceTo(EMAIL, "a@test.com") });
 		return stepper;
 	};
 
@@ -283,13 +283,13 @@ describe("the clustered sample a graph view reads", () => {
 		const getClusteredQuads = vi.fn(async (_opts: { accessLevel: string }) => ({ quads: [], clusters: [] }));
 		world.shared.getStore = vi.fn(() => mockQuadStore({ getClusteredQuads }));
 		await runAuthorizedWith(RUN_AUTHORITY, () => stepper.steps.getClusteredQuads.action({ perTypeLimit: 1 }));
-		await runAuthorizedWith(RUN_AUTHORITY, () => stepper.steps.getClusteredQuads.action({ perTypeLimit: 1, selection: { accessLevel: AccessQuery.private } }));
-		expect(getClusteredQuads.mock.calls.map(([opts]) => opts.accessLevel)).toEqual([AccessQuery.all, AccessQuery.private]);
+		await runAuthorizedWith(RUN_AUTHORITY, () => stepper.steps.getClusteredQuads.action({ perTypeLimit: 1, selection: { accessLevel: AccessQuery.confidential } }));
+		expect(getClusteredQuads.mock.calls.map(([opts]) => opts.accessLevel)).toEqual([AccessQuery.all, AccessQuery.confidential]);
 	});
 });
 
 describe("the graph reads of a peer", () => {
-	it("are refused for an address a host caveat of the call doesn't admit, and in a model's turn that reads above public, before a request is sent", async () => {
+	it("are refused for an address a host caveat of the call doesn't admit, and in a model's turn that reads above unrestricted, before a request is sent", async () => {
 		const stepper = new GraphSourceStepper();
 		await stepper.setWorld(getDefaultWorld(), []);
 		const federating = async () => await stepper.steps.federateGraphReads.action({ where: "http://localhost:9" });
@@ -301,7 +301,7 @@ describe("the graph reads of a peer", () => {
 describe("the axioms of what a graph view shows", () => {
 	const [EMAIL, A, B, C] = ["Email", "a@test.com", "b@test.com", "c@test.com"];
 	const quad = (subject: string, namedGraph: string, predicate: string, object: string, objectType?: string): TQuad => ({
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		subject,
 		namedGraph,
 		predicate,
@@ -335,7 +335,7 @@ describe("the axioms of what a graph view shows", () => {
 			persistedAs: EMAIL,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			properties: { id: LinkRelations.IDENTIFIER.rel, subject: LinkRelations.NAME.rel },
 			edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: EMAIL } },
 		},
@@ -349,7 +349,7 @@ describe("the axioms of what a graph view shows", () => {
 		await stepper.setWorld(world, world.runtime.steppers);
 		world.shared.getStore = vi.fn(() => mockQuadStore({ getClusteredQuads: vi.fn(async () => ({ quads, clusters: CLUSTERS })) }));
 		const result = await runAuthorizedWith(RUN_AUTHORITY, async () =>
-			stepper.steps.showAxioms.action({ view: { perTypeLimit: 10, accessLevel: Access.private, hiddenPredicates: [], prune: false, ...view } }),
+			stepper.steps.showAxioms.action({ view: { perTypeLimit: 10, accessLevel: Access.confidential, hiddenPredicates: [], prune: false, ...view } }),
 		);
 		if (!result.ok) throw new Error(result.errorMessage);
 		// The products as a caller receives them, with the markers of the domain that declares the axioms pane.
@@ -368,10 +368,10 @@ describe("the axioms of what a graph view shows", () => {
 		world.domains = { ...world.domains, ...mapDefinitionsToDomains([EMAIL_TYPE], resolveOrigin) };
 		const store = storeOfDomains([EMAIL_TYPE], TEST_LEVELS);
 		await inTestStep("0.1", async () => {
-			for (const id of [A, B, C]) await store.create({ accessLevel: Access.private, "@type": EMAIL, id, subject: id, generatedAtTime: "2026-01-01T00:00:00Z" });
+			for (const id of [A, B, C]) await store.create({ accessLevel: Access.confidential, "@type": EMAIL, id, subject: id, generatedAtTime: "2026-01-01T00:00:00Z" });
 		});
 		world.shared.getStore = () => store;
-		const axioms = await new GraphSource(world).axiomsOf({ perTypeLimit, accessLevel: Access.private, overrides: {}, hiddenPredicates: [], prune: false });
+		const axioms = await new GraphSource(world).axiomsOf({ perTypeLimit, accessLevel: Access.confidential, overrides: {}, hiddenPredicates: [], prune: false });
 		expect(axioms.summary.individuals).toBe(3 - omitted);
 		const [firstLine] = axioms.text.split("\n");
 		if (omitted > 0) expect(firstLine).toBe(sampleOmitsNote([`${omitted} records of ${EMAIL}`]));
@@ -419,8 +419,15 @@ describe("the axioms of what a graph view shows", () => {
 		await stepper.setWorld(world, world.runtime.steppers);
 		const store = storeOfDomains([EMAIL_TYPE], OPEN_TEST_LEVELS);
 		await inTestStep("0.1", async () => {
-			await store.create({ accessLevel: Access.public, "@type": EMAIL, id: A, subject: "Roadmap", generatedAtTime: "2026-01-01T00:00:00Z" });
-			await store.create({ accessLevel: Access.private, "@type": EMAIL, id: B, subject: "Re: Roadmap", generatedAtTime: "2026-01-02T00:00:00Z", inReplyTo: referenceTo(EMAIL, A) });
+			await store.create({ accessLevel: Access.unrestricted, "@type": EMAIL, id: A, subject: "Roadmap", generatedAtTime: "2026-01-01T00:00:00Z" });
+			await store.create({
+				accessLevel: Access.confidential,
+				"@type": EMAIL,
+				id: B,
+				subject: "Re: Roadmap",
+				generatedAtTime: "2026-01-02T00:00:00Z",
+				inReplyTo: referenceTo(EMAIL, A),
+			});
 		});
 		world.shared.getStore = () => store;
 		const presented = {
@@ -474,7 +481,7 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 	it("keeps the rows of a graph query written at or after a time, or before it", async () => {
 		const world = getTestWorldWithOptions();
 		const store = world.shared.getStore();
-		const note = (id: string, generatedAtTime: string) => ({ id, author: "did:site:0", generatedAtTime, accessLevel: Access.public });
+		const note = (id: string, generatedAtTime: string) => ({ id, author: "did:site:0", generatedAtTime, accessLevel: Access.unrestricted });
 		await store.merge({ "@type": "Note", ...note("early", "2026-01-01T00:00:00.000Z") });
 		await store.merge({ "@type": "Note", ...note("late", "2026-03-01T00:00:00.000Z") });
 		const query = JSON.stringify({ label: "Note", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) });
@@ -526,7 +533,7 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 			["early", "2026-01-01T00:00:00.000Z"],
 			["late", "2026-03-01T00:00:00.000Z"],
 		])
-			await store.merge({ "@type": "Note", id, author: "did:site:0", generatedAtTime, accessLevel: Access.public });
+			await store.merge({ "@type": "Note", id, author: "did:site:0", generatedAtTime, accessLevel: Access.unrestricted });
 		const line = `limited to 1, ordered by "generatedAtTime", graph query ${JSON.stringify({ label: "Note", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })}`;
 		const ran = await testWithWorld(world, line, [Haibun, ResourcesStepper, GraphSourceStepper, LogicStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
@@ -553,9 +560,9 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 	it("returns recent store reads and writes through graphQuery over StoreAccess bounded by access level", async () => {
 		const world = getTestWorldWithOptions();
 		const store = world.shared.getStore();
-		await store.merge({ "@type": "Note", id: "priv-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.private });
-		await store.merge({ "@type": "Note", id: "pub-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.public });
-		const pubLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.public, bound: pageBound(PAGE_ROWS) })}`;
+		await store.merge({ "@type": "Note", id: "priv-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.confidential });
+		await store.merge({ "@type": "Note", id: "pub-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.unrestricted });
+		const pubLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.unrestricted, bound: pageBound(PAGE_ROWS) })}`;
 		const writesLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: AccessQuery.all, expression: 'accessKind value "write"', bound: pageBound(PAGE_ROWS) })}`;
 		const ran = await testWithWorld(world, `${pubLine}\n${writesLine}`, [Haibun, ResourcesStepper, GraphSourceStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);

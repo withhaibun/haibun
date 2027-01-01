@@ -88,7 +88,7 @@ describe("groupTitles", () => {
 describe("the group of a record the view doesn't draw", () => {
 	const task = (id: string, properties: Record<string, unknown>) => ({ id, type: "Action", properties });
 	const edge = (subject: string, predicate: string, object: string, objectType: string, timestamp = 1) =>
-		({ subject, predicate, object, objectType, namedGraph: "Action", timestamp, accessLevel: Access.private }) as TQuad;
+		({ subject, predicate, object, objectType, namedGraph: "Action", timestamp, accessLevel: Access.confidential }) as TQuad;
 	const WORKER = "did:key:zWorker";
 
 	it("is titled by the name read of its record, under an edge's axis and under the role axis", () => {

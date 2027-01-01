@@ -96,11 +96,11 @@ async function readNamed(routes: TAddressRoutes, { named, reads }: TRecordReques
 	return products === undefined ? undefined : FramedIndividualSchema.parse(products);
 }
 
-/** Returns what a cache keeps of a record's response. A public record read without a proof is kept and revalidated. Another response is
+/** Returns what a cache keeps of a record's response. A record that everyone reads, read without a proof, is kept and revalidated. Another response is
  *  kept for no later request. */
-// C-DECISION: the response to a signed request isn't kept, even of a public record, since its links and edges are those its signer may
+// C-DECISION: the response to a signed request isn't kept, even of an unrestricted record, since its links and edges are those its signer may
 // follow and read.
-const cachedAs = ({ vertex }: TFramedIndividual) => (inCall()?.principal === undefined && vertex.accessLevel === Access.public ? CACHED.revalidated : CACHED.unkept);
+const cachedAs = ({ vertex }: TFramedIndividual) => (inCall()?.principal === undefined && vertex.accessLevel !== Access.confidential ? CACHED.revalidated : CACHED.unkept);
 
 /** Returns the response of a record, in the format its request prefers. The format is chosen before anything is read, so a refusal of the
  *  request's formats states nothing of the record. */
@@ -111,7 +111,7 @@ async function recordResponse(routes: TAddressRoutes, c: Context, request: TReco
 		const read = await readNamed(routes, request, format.as);
 		if (read === undefined || named === undefined) return noRecord(routes, c, request, format);
 		c.header("Link", linkHeader(recordLinks(routes, request, named, read, formats, format)));
-		// C-DECISION: the page states the record as plain HTML beside its scripts, so a reader without a key, or without scripts, reads a public
+		// C-DECISION: the page states the record as plain HTML beside its scripts, so a reader without a key, or without scripts, reads an unrestricted
 		// record at its address.
 		if (format.as === undefined) {
 			const served = formats.map(({ mediaType }) => mediaType).filter((mediaType) => mediaType !== MEDIA_TYPE.html && mediaType !== MEDIA_TYPE.json);

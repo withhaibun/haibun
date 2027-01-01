@@ -4,7 +4,7 @@ import { itemAt } from "../../domains/item-at.js";
 import { CONVERSATION_LABEL, NOTE_LABEL, PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { noteDomainDefinition } from "../../domains/note-domain.js";
-import { storedShapes } from "../domains/stored-shapes.js";
+import { shapesBeforeLevelNames } from "../../test/update-rules.js";
 import { referenceTo, type TNode } from "../domains/unit.js";
 import { updates } from "./note-conversation.js";
 
@@ -15,7 +15,7 @@ const note = (id: string, stated: Record<string, unknown>): TNode => ({
 	author: "user:tester",
 	name: `the words of ${id}`,
 	generatedAtTime: "2026-12-06T00:00:00.000Z",
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	...stated,
 });
 
@@ -33,11 +33,14 @@ describe("the updates of the notes to the Conversation each is in", () => {
 			created,
 		};
 	};
-	const conversation = { "@type": CONVERSATION_LABEL, id: "first", accessLevel: Access.private, generatedAtTime: "2026-12-06T00:00:00.000Z" };
+	const conversation = { "@type": CONVERSATION_LABEL, id: "first", accessLevel: Access.confidential, generatedAtTime: "2026-12-06T00:00:00.000Z" };
 
 	it("lead from the shapes a store held before, whatever the type declares later", () => {
-		expect(updates.map(({ from }) => storedShapes([from])[NOTE_LABEL])).toEqual(["dHPXmzhqqq4yPCZAxAfIx1pSo59q42iv6CxtyoscBLw", "xvkb6NGwU-Gn4tJAHfR8v3B7exSNDA-IpQGLvLhCiJM"]);
-		expect(updates.map(({ from }) => storedShapes([from]))).not.toContainEqual(storedShapes([noteDomainDefinition]));
+		expect(updates.map(({ from }) => shapesBeforeLevelNames([from])[NOTE_LABEL])).toEqual([
+			"dHPXmzhqqq4yPCZAxAfIx1pSo59q42iv6CxtyoscBLw",
+			"xvkb6NGwU-Gn4tJAHfR8v3B7exSNDA-IpQGLvLhCiJM",
+		]);
+		expect(updates.map(({ from }) => shapesBeforeLevelNames([from]))).not.toContainEqual(shapesBeforeLevelNames([noteDomainDefinition]));
 	});
 
 	it("link a note to the Conversation of the first question it stated, and that question to the one it names", () => {

@@ -34,7 +34,7 @@ const keeping = (
 		topology: {
 			persistedAs: label,
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			type: `test:${label}`,
 			id: "id",
 			properties: {

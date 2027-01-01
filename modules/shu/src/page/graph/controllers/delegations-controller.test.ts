@@ -52,7 +52,7 @@ describe("the delegations a graph states more of", () => {
 	const host: ReactiveControllerHost = { addController: () => undefined, removeController: () => undefined, requestUpdate: () => undefined, updateComplete: Promise.resolve(true) };
 
 	beforeEach(() => {
-		[capabilities, notes, asked, refuses] = [[], [{ "@type": NOTE_LABEL, id: NOTE.id, accessLevel: Access.private }], [], false];
+		[capabilities, notes, asked, refuses] = [[], [{ "@type": NOTE_LABEL, id: NOTE.id, accessLevel: Access.confidential }], [], false];
 		may = () => true;
 		changed.mockClear();
 		handle = setupShuTest({
@@ -83,7 +83,7 @@ describe("the delegations a graph states more of", () => {
 		capabilities = [
 			signed("reads"),
 			{ ...signed("revoked"), revoked: "2020-01-01T00:00:00Z" },
-			signed("reads-public", { allowedAction: [readAction(Access.public)] }),
+			signed("reads-public", { allowedAction: [readAction(Access.unrestricted)] }),
 			{ "@type": CAPABILITY_LABEL, id: ROOT },
 		];
 		const delegations = new DelegationsController(host, changed);
@@ -91,24 +91,24 @@ describe("the delegations a graph states more of", () => {
 		delegations.about(NOTE);
 		expect(delegations.allowing?.readers, "until they are read").toEqual([]);
 		await vi.waitFor(() => expect(changed).toHaveBeenCalled());
-		expect(delegations.allowing?.readers).toEqual([{ delegation: "reads", action: readAction(Access.private), holds: VERDICT.proved }]);
+		expect(delegations.allowing?.readers).toEqual([{ delegation: "reads", action: readAction(Access.confidential), holds: VERDICT.proved }]);
 		expect(delegations.allowing?.leavesOut, "the page read each delegation").toBeUndefined();
 		delegations.about(undefined);
 		expect(delegations.allowing).toBeUndefined();
 	});
 
-	it("states a delegation over the conversation a private record is in as one that allows its read, and none over another conversation", async () => {
+	it("states a delegation over the conversation a confidential record is in as one that allows its read, and none over another conversation", async () => {
 		const over = (id: string) => signed(id, { invocationTarget: recordAddress(recordsAt(window.location.origin), CONVERSATION_LABEL, id) });
 		capabilities = [over("its-own"), over("another"), { "@type": CAPABILITY_LABEL, id: ROOT }];
 		notes = notes.map((note) => ({ ...note, [EDGES_FIELD]: [{ type: LinkRelations.CONTEXT.rel, target: { "@type": CONVERSATION_LABEL, id: "its-own" } }] }));
 		const delegations = new DelegationsController(host, changed);
 		delegations.about(NOTE);
-		await vi.waitFor(() => expect(delegations.allowing?.readers).toEqual([{ delegation: "its-own", action: readAction(Access.private), holds: VERDICT.proved }]));
+		await vi.waitFor(() => expect(delegations.allowing?.readers).toEqual([{ delegation: "its-own", action: readAction(Access.confidential), holds: VERDICT.proved }]));
 	});
 
 	it("states that it leaves delegations out, where the page may not read each or the instance has more than one read returns", async () => {
 		capabilities = [signed("reads"), { "@type": CAPABILITY_LABEL, id: ROOT }];
-		may = (action) => action !== readAction(Access.private);
+		may = (action) => action !== readAction(Access.confidential);
 		const delegations = new DelegationsController(host, changed);
 		delegations.about(NOTE);
 		await vi.waitFor(() => expect(delegations.allowing?.leavesOut).toBe("access"));
@@ -135,7 +135,7 @@ describe("the delegations a graph states more of", () => {
 		const delegations = new DelegationsController(host, changed);
 		delegations.about(NOTE);
 		await vi.waitFor(() => expect(delegations.readers.state).toMatchObject({ status: LOAD_STATUS.COMPLETED }));
-		expect(delegations.allowing?.readers).toEqual(many.map(({ id }) => ({ delegation: id, action: readAction(Access.private), holds: VERDICT.proved })));
+		expect(delegations.allowing?.readers).toEqual(many.map(({ id }) => ({ delegation: id, action: readAction(Access.confidential), holds: VERDICT.proved })));
 	});
 
 	it("reads no delegation of a record the page may not read, and states no reader of it", async () => {

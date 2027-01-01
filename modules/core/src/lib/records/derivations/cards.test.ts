@@ -66,7 +66,7 @@ describe("the card of a record core's store holds", () => {
 			topology: {
 				persistedAs,
 				identity: MADE_HERE,
-				accessLevel: Access.public,
+				accessLevel: Access.unrestricted,
 				id: "id",
 				properties: { id: IDENTIFIER.rel, generatedAtTime: GENERATED_AT_TIME.rel, ...(named ? { name: NAME.rel } : {}) },
 				...topology,
@@ -82,7 +82,7 @@ describe("the card of a record core's store holds", () => {
 	const cardAs = async (principal: string, label = NOTE) => {
 		const store = storeOfDomains(domains, OPEN_TEST_LEVELS);
 		const write = (label: string, id: string, fields: Record<string, unknown>) =>
-			store.merge({ "@type": label, id, generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.public, ...fields });
+			store.merge({ "@type": label, id, generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.unrestricted, ...fields });
 		await write(PERSON, "ada", { name: "Ada" });
 		await write(GRANT, "g1", { grantee: referenceTo(PERSON, "ada") });
 		await write(MARK, "m1", { means: referenceTo(PERSON, "ada") });

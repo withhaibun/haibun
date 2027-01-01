@@ -90,7 +90,7 @@ class DemoStepper extends AStepper {
 	steps = declareSteps({
 		openStore: { gwta: "open the store", ...ACTS },
 		openKey: { gwta: "open a key", contract: { products: "key" }, ...ACTS },
-		readStore: { description: TEST_STEP, gwta: "show the store", contract: {}, readsAt: Access.public, action: () => OK },
+		readStore: { description: TEST_STEP, gwta: "show the store", contract: {}, readsAt: Access.unrestricted, action: () => OK },
 		watchEvery: { gwta: "watch every {seconds: number} seconds", ...ACTS },
 		fetchPage: { gwta: "fetch page {page: string}", ...ACTS },
 		fetchPageAgain: { gwta: "fetch page {page: string} again", ...ACTS },
@@ -192,13 +192,19 @@ class ListingStepper extends AStepper {
 		}),
 	};
 	steps = declareSteps({
-		firstRows: { description: TEST_STEP, gwta: "show the first {n: number} rows", readsAt: Access.public, contract: { products: "rows" }, action: () => OK },
-		rowsMatching: { description: TEST_STEP, gwta: "show rows matching {text: string}", readsAt: Access.public, contract: { products: "counted" }, action: () => OK },
-		rowsSince: { description: TEST_STEP, gwta: "show rows since {at: date}", readsAt: Access.public, contract: { products: "listed" }, action: () => OK },
-		linesFromTo: { description: TEST_STEP, gwta: "show lines from {from: number} to {to: number}", readsAt: Access.public, contract: { products: "names" }, action: () => OK },
-		showTally: { description: TEST_STEP, gwta: "show the tally", readsAt: Access.public, contract: { products: "tally" }, action: () => OK },
-		showIndividual: { description: TEST_STEP, gwta: "show the individual", readsAt: Access.public, contract: { products: "individual" }, action: () => OK },
-		showReport: { description: TEST_STEP, gwta: "show the report", readsAt: Access.public, contract: { products: "report" }, action: () => OK },
+		firstRows: { description: TEST_STEP, gwta: "show the first {n: number} rows", readsAt: Access.unrestricted, contract: { products: "rows" }, action: () => OK },
+		rowsMatching: { description: TEST_STEP, gwta: "show rows matching {text: string}", readsAt: Access.unrestricted, contract: { products: "counted" }, action: () => OK },
+		rowsSince: { description: TEST_STEP, gwta: "show rows since {at: date}", readsAt: Access.unrestricted, contract: { products: "listed" }, action: () => OK },
+		linesFromTo: {
+			description: TEST_STEP,
+			gwta: "show lines from {from: number} to {to: number}",
+			readsAt: Access.unrestricted,
+			contract: { products: "names" },
+			action: () => OK,
+		},
+		showTally: { description: TEST_STEP, gwta: "show the tally", readsAt: Access.unrestricted, contract: { products: "tally" }, action: () => OK },
+		showIndividual: { description: TEST_STEP, gwta: "show the individual", readsAt: Access.unrestricted, contract: { products: "individual" }, action: () => OK },
+		showReport: { description: TEST_STEP, gwta: "show the report", readsAt: Access.unrestricted, contract: { products: "report" }, action: () => OK },
 		resize: { gwta: "resize to {width: number}", ...ACTS },
 		delegate: { gwta: "delegate reading until {expires: date}", ...ACTS },
 		combine: { gwta: "limited to {count: number}, {statement: statement}", transformsList: () => (list: TList) => list, ...ACTS },
@@ -270,7 +276,7 @@ class StoringStepper extends AStepper {
 					selectors: ["note"],
 					schema: z.object({ id: z.string() }),
 					description: "A stored note",
-					topology: { persistedAs: "Note", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Note", identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 				declareDomain({ selectors: ["draft"], schema: z.object({ id: z.string() }), description: "A note that isn't stored" }),
 			],
@@ -279,7 +285,7 @@ class StoringStepper extends AStepper {
 	steps = declareSteps({
 		writtenByDispatch: { gwta: "note {id: string} through dispatch", contract: { products: "note", written: WRITE_VERB.create }, ...ACTS },
 		writtenItself: { gwta: "note {id: string} itself", contract: { products: "note" }, ...ACTS },
-		readNote: { gwta: "read note {id: string}", readsRecordsAt: Access.public, contract: { products: "note" }, ...ACTS },
+		readNote: { gwta: "read note {id: string}", readsRecordsAt: Access.unrestricted, contract: { products: "note" }, ...ACTS },
 		draft: { gwta: "draft {id: string}", contract: { products: "draft" }, ...ACTS },
 	});
 }
@@ -298,7 +304,7 @@ class NamedWritersStepper extends AStepper {
 						persistedAs: "Grant",
 						identity: MADE_HERE,
 						writtenByEngine: ["NamedWritersStepper-make", "NamedWritersStepper-describe", "NamedWritersStepper-renamed"],
-						accessLevel: Access.private,
+						accessLevel: Access.confidential,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel },
 					},
@@ -346,7 +352,7 @@ class ContractingStepper extends AStepper {
 					topology: {
 						persistedAs: "Event",
 						identity: MADE_HERE,
-						accessLevel: Access.private,
+						accessLevel: Access.confidential,
 						observesActuality: true,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel },
@@ -357,7 +363,7 @@ class ContractingStepper extends AStepper {
 					selectors: ["note"],
 					schema: z.object({ id: z.string() }),
 					description: "A stored note",
-					topology: { persistedAs: "Note", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Note", identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 			],
 		}),
@@ -460,10 +466,10 @@ class LevelStepper extends AStepper {
 	cycles = {
 		getConcerns: () => ({
 			domains: [
-				declareDomain({ selectors: ["read-level"], schema: z.enum([Access.private, Access.public, "all"]), description: "The level of a read" }),
-				declareDomain({ selectors: ["group-level"], schema: z.enum([Access.public, Access.private]), description: "The level of a group's records" }),
+				declareDomain({ selectors: ["read-level"], schema: z.enum([Access.confidential, Access.unrestricted, "all"]), description: "The level of a read" }),
+				declareDomain({ selectors: ["group-level"], schema: z.enum([Access.unrestricted, Access.confidential]), description: "The level of a group's records" }),
 				declareDomain({ selectors: ["thinking-level"], schema: z.enum(["low", "high"]), description: "A level that isn't an access level" }),
-				declareDomain({ selectors: ["visibility"], schema: z.enum([Access.public, "hidden"]), description: "Values of which one isn't an access level" }),
+				declareDomain({ selectors: ["visibility"], schema: z.enum([Access.unrestricted, "hidden"]), description: "Values of which one isn't an access level" }),
 			],
 		}),
 	};
@@ -526,8 +532,8 @@ class AddressStepper extends AStepper {
 	description = "Steps that take an address";
 	steps = declareSteps({
 		check: { gwta: `the site at {address: ${DOMAIN_LINK}} responds`, ...ACTS, contract: { actionType: OUTSIDE_ACTION.check, changes: [] } },
-		show: { gwta: `the site at {address: ${DOMAIN_LINK}} shows {what: text}`, description: TEST_STEP, readsAt: Access.public, contract: {}, action: () => OK },
-		list: { gwta: "the sites", description: TEST_STEP, readsAt: Access.public, contract: {}, action: () => OK },
+		show: { gwta: `the site at {address: ${DOMAIN_LINK}} shows {what: text}`, description: TEST_STEP, readsAt: Access.unrestricted, contract: {}, action: () => OK },
+		list: { gwta: "the sites", description: TEST_STEP, readsAt: Access.unrestricted, contract: {}, action: () => OK },
 	});
 }
 
@@ -691,7 +697,7 @@ const QUEUE_DOMAIN = declareDomain({
 	selectors: ["queue"],
 	schema: z.object({ id: z.string() }),
 	description: "A stored queue",
-	topology: { persistedAs: "Queue", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+	topology: { persistedAs: "Queue", identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 });
 
 /** A stepper whose concerns persist two domains, one of which states its common noun, hold a domain it doesn't persist, and state
@@ -706,7 +712,7 @@ class LexiconStepper extends AStepper {
 					schema: z.object({ id: z.string() }),
 					description: "A stored ticket",
 					noun: { singular: "ticket", plural: "tickets" },
-					topology: { persistedAs: "Ticket", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Ticket", identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 				QUEUE_DOMAIN,
 				declareDomain({ selectors: ["label"], schema: z.string(), description: "A written label" }),

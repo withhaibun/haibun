@@ -54,7 +54,7 @@ describe("a stated quorum", () => {
 describe("a declared quorum", () => {
 	it("lists actions that each name one action, and none at a quorum of 1", () => {
 		expect(DeclaredQuorumSchema.safeParse(QUORUM).success).toBe(true);
-		for (const action of ["*", "Issuer:*", `Read:${Access.private}`]) expect(DeclaredQuorumSchema.safeParse({ ...QUORUM, actions: [action] }).success, action).toBe(false);
+		for (const action of ["*", "Issuer:*", `Read:${Access.confidential}`]) expect(DeclaredQuorumSchema.safeParse({ ...QUORUM, actions: [action] }).success, action).toBe(false);
 		expect(DeclaredQuorumSchema.safeParse({ ...QUORUM, required: 1 }).success).toBe(false);
 		expect(DeclaredQuorumSchema.safeParse({ ...QUORUM, required: 1, actions: [] }).success).toBe(true);
 		expect(DeclaredQuorumSchema.safeParse({ ...QUORUM, required: 0, actions: [] }).success).toBe(false);

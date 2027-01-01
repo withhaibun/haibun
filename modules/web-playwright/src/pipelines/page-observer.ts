@@ -123,9 +123,9 @@ export function pageObserver(world: TWorld, pageKey: string, documents: TDocumen
 			// A page event's listener doesn't wait, so each record is written in the background.
 			// One VisitedPage per navigation, identified by its page, its ordinal and its time rather than its address, so the record
 			// never shares an id with shu's address-keyed columns; its name is the address without the view's hash, which names the
-			// page itself. It is written at private, the one level its type declares.
+			// page itself. It is written at confidential, the one level its type declares.
 			const [name] = url.split("#");
-			const visited = { "@type": VISITED_PAGE_LABEL, accessLevel: Access.private, page: pageKey, navigation: navigateCount, name, generatedAtTime: recordTime(world) };
+			const visited = { "@type": VISITED_PAGE_LABEL, accessLevel: Access.confidential, page: pageKey, navigation: navigateCount, name, generatedAtTime: recordTime(world) };
 			void runEngineWrite(() => world.shared.getStore().create(visited)).catch(failed(`the visit to ${url}`));
 			navigateCount++;
 		},

@@ -127,11 +127,11 @@ describe("the registry cached on the device", () => {
 		handle.teardown();
 		handle = setupShuTest({
 			dispatch: () => {
-				throw new Error(`${SHOW_STEP_DEFINITIONS_METHOD}: capability Read:${Access.public} required`);
+				throw new Error(`${SHOW_STEP_DEFINITIONS_METHOD}: capability Read:${Access.unrestricted} required`);
 			},
 		});
 		installDeviceStore(store);
-		await expect(getAvailableSteps()).rejects.toThrow(`capability Read:${Access.public} required`);
+		await expect(getAvailableSteps()).rejects.toThrow(`capability Read:${Access.unrestricted} required`);
 		expect(registryOrigin()?.from, "and doesn't run on a copy it was refused").not.toBe("device");
 	});
 });

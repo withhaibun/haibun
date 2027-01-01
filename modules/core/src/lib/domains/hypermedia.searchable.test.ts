@@ -18,7 +18,7 @@ const PersonSchema = z.object({ letter: z.string(), name: z.string().optional(),
 const personTopology: THypermediaTopology = {
 	persistedAs: "Person",
 	identity: MADE_HERE,
-	accessLevel: Access.private,
+	accessLevel: Access.confidential,
 	id: "letter",
 	properties: { letter: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 };
@@ -37,7 +37,7 @@ describe("the fields a text search reads", () => {
 		const topology: THypermediaTopology = {
 			persistedAs: "Message",
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			id: "messageId",
 			properties: { messageId: LinkRelations.IDENTIFIER.rel, folder: LinkRelations.CONTEXT.rel, unread: LinkRelations.TAG.rel },
 		};
@@ -48,7 +48,13 @@ describe("the fields a text search reads", () => {
 
 	it("is refused where a type's schema isn't an object, rather than reading as a type without fields", () => {
 		const schema = z.union([z.object({ a: z.string() }), z.object({ b: z.string() })]);
-		const topology: THypermediaTopology = { persistedAs: "Either", identity: MADE_HERE, accessLevel: Access.private, id: "a", properties: { a: LinkRelations.IDENTIFIER.rel } };
+		const topology: THypermediaTopology = {
+			persistedAs: "Either",
+			identity: MADE_HERE,
+			accessLevel: Access.confidential,
+			id: "a",
+			properties: { a: LinkRelations.IDENTIFIER.rel },
+		};
 		expect(() => queryableFields({ schema, topology })).toThrow(schemaNotObjectRefusal("union"));
 	});
 
@@ -57,7 +63,7 @@ describe("the fields a text search reads", () => {
 		const topology: THypermediaTopology = {
 			persistedAs: "Note",
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			id: "title",
 			properties: {
 				title: LinkRelations.NAME.rel,
@@ -80,7 +86,7 @@ describe("the fields a text search reads", () => {
 		const topology: THypermediaTopology = {
 			persistedAs: "Message",
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			id: "subject",
 			properties: { subject: LinkRelations.NAME.rel, unread: LinkRelations.TAG.rel, size: LinkRelations.TAG.rel, state: LinkRelations.TAG.rel },
 		};
@@ -92,7 +98,7 @@ describe("the fields a text search reads", () => {
 		const topology: THypermediaTopology = {
 			persistedAs: "Message",
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			id: "messageId",
 			properties: {
 				messageId: LinkRelations.IDENTIFIER.rel,
@@ -110,7 +116,7 @@ describe("the fields a text search reads", () => {
 		const named = { owner: party(WAS_ATTRIBUTED_TO.rel), liker: party(AS_ACTOR.rel), holder: party(TO_ACTOR.rel), controller: party(CONTROLLER.rel) };
 		const properties = { id: IDENTIFIER.rel, ...named, ran: party(PERFORMED_BY.rel) };
 		const schema = z.object(Object.fromEntries(Object.keys(properties).map((field) => [field, z.string()])));
-		expect(searchableFields({ schema, topology: { persistedAs: "Involving", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties } })).toEqual(
+		expect(searchableFields({ schema, topology: { persistedAs: "Involving", identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties } })).toEqual(
 			Object.keys(named).sort(),
 		);
 	});
@@ -120,7 +126,7 @@ describe("the fields a text search reads", () => {
 		const topology: THypermediaTopology = {
 			persistedAs: "Titled",
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			id: "id",
 			properties: { id: LinkRelations.IDENTIFIER.rel, prefLabel: LinkRelations.PREF_LABEL.rel, invocationTarget: LinkRelations.INVOCATION_TARGET.rel },
 		};
@@ -132,7 +138,7 @@ describe("the fields a text search reads", () => {
 		const topology: THypermediaTopology = {
 			persistedAs: "Note",
 			identity: MADE_HERE,
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			id: "id",
 			properties: { id: LinkRelations.IDENTIFIER.rel, body: { rel: LinkRelations.CONTENT.rel, mediaType: "text/plain" } },
 		};

@@ -258,7 +258,14 @@ describe("shu-entity-column type and fields", () => {
 
 	it("marks field provenance from the context document the record names by address: the genuine vocabulary, not a rel guess", async () => {
 		const el = await open(
-			{ _type: "Document", id: "doc1", type: ["Document", "CommercialPermit"], statusListIndex: "0", accessLevel: Access.private, "@context": contextDocumentAddress(HAIBUN_NS) },
+			{
+				_type: "Document",
+				id: "doc1",
+				type: ["Document", "CommercialPermit"],
+				statusListIndex: "0",
+				accessLevel: Access.confidential,
+				"@context": contextDocumentAddress(HAIBUN_NS),
+			},
 			true,
 		);
 		const details = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-details"]));

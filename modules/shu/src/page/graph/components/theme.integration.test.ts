@@ -10,7 +10,7 @@ import { mountPolymorphicPage, type TMountedPage, type TQuadFed } from "../../..
 
 const TASK = "Email";
 const [BREAD, MILL, DOUGH] = ["bread", "mill", "dough"];
-const quad = (subject: string, predicate: string, object: string): TQuadFed => ({ subject, namedGraph: TASK, predicate, object, timestamp: 0, accessLevel: Access.private });
+const quad = (subject: string, predicate: string, object: string): TQuadFed => ({ subject, namedGraph: TASK, predicate, object, timestamp: 0, accessLevel: Access.confidential });
 /** A task from `start` to `end`, and the task it is part of. */
 const task = (id: string, start: string, end: string): TQuadFed[] => [
 	quad(id, "name", id),

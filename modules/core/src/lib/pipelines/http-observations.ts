@@ -117,7 +117,7 @@ export class HttpObservations {
 	 * site for a request it makes outbound (origin="site"). The destination is the registered Endpoint the request reached, or its HttpHost:
 	 * another host, or this site's own where no registered route matches the path. The web server persists each Endpoint vertex when it
 	 * mounts the route. Every endpoint links `isPartOf` to the site's host node. The graph then connects the whole exchange:
-	 * client → request → endpoint → site, or client/site → request → host. Each record is written at private, the one level its type declares.
+	 * client → request → endpoint → site, or client/site → request → host. Each record is written at confidential, the one level its type declares.
 	 */
 	async record(observation: THttpRequestObservation, origin: THttpOrigin): Promise<void> {
 		await runEngineWrite(() => this.#write(observation, origin));
@@ -145,7 +145,7 @@ export class HttpObservations {
 				name: id === site ? SITE_NAME : id,
 				requestCount: count + delta,
 				generatedAtTime: recordTime(world),
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 			});
 		};
 		const once = async (key: string, write: () => Promise<unknown>) => {
@@ -158,7 +158,7 @@ export class HttpObservations {
 		await Promise.all([
 			upsertHost(hostId, 1),
 			origin === "client"
-				? once(CLIENT_ID, () => store.merge({ "@type": HTTP_CLIENT_LABEL, id: CLIENT_ID, name: "Client", generatedAtTime: recordTime(world), accessLevel: Access.private }))
+				? once(CLIENT_ID, () => store.merge({ "@type": HTTP_CLIENT_LABEL, id: CLIENT_ID, name: "Client", generatedAtTime: recordTime(world), accessLevel: Access.confidential }))
 				: hostId === site
 					? Promise.resolve()
 					: once(`host:${site}`, () => upsertHost(site, 0)),
@@ -177,7 +177,7 @@ export class HttpObservations {
 			url: observation.url,
 			endpointClass,
 			generatedAtTime: recordTime(world),
-			accessLevel: Access.private,
+			accessLevel: Access.confidential,
 			[LinkRelations.PERFORMED_BY.rel]: referenceTo(sourceLabel, sourceId),
 			[LinkRelations.AS_TARGET.rel]: referenceTo(targetLabel, targetId),
 		});
@@ -186,7 +186,7 @@ export class HttpObservations {
 				// An earlier scenario's carried quads may already hold the link, so the store is checked once per endpoint.
 				const linked = await store.query({ subject: endpoint, predicate: LinkRelations.PART_OF.rel, namedGraph: ENDPOINT_LABEL });
 				if (linked.length === 0)
-					await store.merge({ "@type": ENDPOINT_LABEL, "@id": endpoint, accessLevel: Access.private, [LinkRelations.PART_OF.rel]: referenceTo(HTTP_HOST_LABEL, site) });
+					await store.merge({ "@type": ENDPOINT_LABEL, "@id": endpoint, accessLevel: Access.confidential, [LinkRelations.PART_OF.rel]: referenceTo(HTTP_HOST_LABEL, site) });
 			});
 	}
 }

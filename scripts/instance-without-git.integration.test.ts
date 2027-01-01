@@ -49,7 +49,7 @@ function installed(port: number): string {
 	const moduleOptions = {
 		HAIBUN_O_WEBSERVERSTEPPER_RPC: "true",
 		HAIBUN_O_WEBSERVERSTEPPER_PORT: String(port),
-		HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION: readAction(Access.private),
+		HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION: readAction(Access.confidential),
 	};
 	const steppers = [`${SCOPE}/web-server-hono/web-server-stepper`];
 	writeFileSync(join(instance, "config.json"), JSON.stringify({ extends: `${SCOPE}/cli/config.base.json`, steppers, moduleOptions }));

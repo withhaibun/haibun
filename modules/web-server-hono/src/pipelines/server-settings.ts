@@ -15,7 +15,7 @@ import { isLoopback, ORIGINS_REQUIRED, statedOrigins, statedPageOrigins, statedP
 
 /** The refusal for a server that allows a wildcard or a read wider than public to every caller, while other hosts can reach it without basic auth. */
 export const widenedWithoutAuthRefusal = (hostname: string): string =>
-	`${WEB_SERVER_STEPPER}: ALLOW_WITHOUT_DELEGATION allows a wildcard action or a read wider than ${Access.public} to every caller, and the server listens on INTERFACE ${hostname}, which other hosts can reach, without BASIC_AUTH. List only specific actions with reads no wider than ${Access.public}, set BASIC_AUTH, or listen on 127.0.0.1.`;
+	`${WEB_SERVER_STEPPER}: ALLOW_WITHOUT_DELEGATION allows a wildcard action or a read wider than ${Access.unrestricted} to every caller, and the server listens on INTERFACE ${hostname}, which other hosts can reach, without BASIC_AUTH. List only specific actions with reads no wider than ${Access.unrestricted}, set BASIC_AUTH, or listen on 127.0.0.1.`;
 
 /** What a server serves: the origins through which it is reached, the other origins its pages may read from, what every caller may do without a delegation, the callers
  * its routes admit, and the shared secret verifying a trusted proxy's original-address header, or undefined when unset. */
@@ -36,10 +36,10 @@ export function serverSettings(stepper: WebServerStepper, world: TProtoOptions):
 	const originalUrlSecret = getStepperOption(stepper, "ORIGINAL_URL_SECRET", world);
 	const basicAuth = getStepperOption(stepper, "BASIC_AUTH", world);
 	const admitted = basicAuth === undefined ? [] : basicAuthUsers(basicAuth);
-	// A wildcard entry allows every action its prefix names, and a read wider than public reads private records. Either,
+	// A wildcard entry allows every action its prefix names, and a read wider than unrestricted reads confidential records. Either,
 	// allowed to every caller of a server that other hosts reach without signing in, gives those actions or records to the network.
 	const ceiling = readCeilingOf(allowedWithoutDelegation);
-	const widens = allowedWithoutDelegation.some((action) => action.endsWith(EVERY_ACTION)) || (ceiling !== undefined && ceiling !== Access.public);
+	const widens = allowedWithoutDelegation.some((action) => action.endsWith(EVERY_ACTION)) || ceiling === Access.confidential;
 	if (widens && !isLoopback(hostname) && admitted.length === 0) throw new Error(widenedWithoutAuthRefusal(hostname));
 	return {
 		port,

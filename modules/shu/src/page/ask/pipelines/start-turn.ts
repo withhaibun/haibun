@@ -43,7 +43,7 @@ export function givenBy(scope: TTurnScope, { readLevel, receives }: Pick<TTurnRe
 
 /**
  * Returns the delegations the page signs to the key of the turns of the conversation `session`, which state what a turn from this page may do
- * (`givenToTurn`): one over the instance, and one over the conversation's address where the page reads private records. The page holds them for the
+ * (`givenToTurn`): one over the instance, and one over the conversation's address where the page reads confidential records. The page holds them for the
  * conversation and sends them with each later question of it while they serve (`heldTurnDelegations`), and opens another key once they don't. Returns
  * undefined where the deployment doesn't verify a delegation, where a turn holds what the deployment allows without one, and where the turn acts under no key.
  */
@@ -55,7 +55,7 @@ async function turnDelegations(scope: TTurnScope, request: TTurnRequest, session
 		const given = givenBy(scope, request, [...turnActions, ...allowed]);
 		if (given !== undefined) return given;
 		throw new Error(
-			`a turn can't start because this page's key has no read action delegated to it. A turn needs at least ${readAction(Access.public)}. Request it from the key that delegates the page's actions.`,
+			`a turn can't start because this page's key has no read action delegated to it. A turn needs at least ${readAction(Access.unrestricted)}. Request it from the key that delegates the page's actions.`,
 		);
 	};
 	return await heldTurnDelegations(scope.held, session, {
@@ -68,7 +68,7 @@ async function turnDelegations(scope: TTurnScope, request: TTurnRequest, session
 		delegate: ({ controller, expires }, { reads, uses, conversation }) => {
 			const signed = (target: string, wanted: string[]) => scope.delegate({ controller, wanted, expires, target });
 			const conversationAddress = recordAddress(recordsAt(scope.origin()), CONVERSATION_LABEL, session);
-			return Promise.all([signed(scope.origin(), [readAction(reads), ...uses]), ...(conversation ? [signed(conversationAddress, [readAction(Access.private)])] : [])]);
+			return Promise.all([signed(scope.origin(), [readAction(reads), ...uses]), ...(conversation ? [signed(conversationAddress, [readAction(Access.confidential)])] : [])]);
 		},
 	});
 }

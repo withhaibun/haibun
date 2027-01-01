@@ -132,8 +132,8 @@ export const quadOf = (subject: string, predicate: string, object: unknown, name
 	object,
 	namedGraph,
 	timestamp: ONTOLOGY_TS,
-	// The ontology is served to every reader as the `@context`, so each of its terms states the public level.
-	accessLevel: Access.public,
+	// The ontology is served to every reader as the `@context`, so each of its terms states the unrestricted level.
+	accessLevel: Access.unrestricted,
 	...(objectType ? { objectType } : {}),
 });
 
@@ -293,5 +293,5 @@ export function withStandardTerms(ontology: TClusteredQuads, standardVocab: Read
 
 /** Returns the ontology's records: each Class and Property the quads state, with the level every term states. */
 export function ontologyRecords(ontology: TClusteredQuads): THeldRecord[] {
-	return recordsOfQuads(ontology.quads).map((record) => ({ ...record, fields: { ...record.fields, [ONTOLOGY_FIELD.accessLevel]: Access.public } }));
+	return recordsOfQuads(ontology.quads).map((record) => ({ ...record, fields: { ...record.fields, [ONTOLOGY_FIELD.accessLevel]: Access.unrestricted } }));
 }

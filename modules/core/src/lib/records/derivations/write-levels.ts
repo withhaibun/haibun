@@ -27,13 +27,13 @@ export type TLevelRule = { readonly declared: (label: string) => TTypeLevels | u
 /** The rule of a store that holds what a site served: each record states its level, and the store doesn't bound it. Each record is a copy of one its site holds, at the level the site holds it at. */
 export const SERVED_LEVELS: TLevelRule = { declared: () => undefined, bound: { ceiling: undefined, held: undefined, readsRecords: true }, copies: true };
 
-/** The issue of a write that states `opened` for a record that its store doesn't hold as a private or an opened one. */
+/** The issue of a write that states `disclosed` for a record that its store doesn't hold as a confidential or a disclosed one. */
 export const OPENED_ISSUE = "opened-without-private";
 /** The message of `notOpenedRefused`. */
 export const notOpenedRefusal = (name: TRecordName): string =>
-	`${curieOf(name)} is being written at ${Access.opened}, which states that a record was ${Access.private} and was made ${Access.public}, and it isn't a ${Access.private} record this call reads. Write it at ${Access.public}, or make the call with an action that reads the record`;
-/** The refusal of a write at `opened` of a record that the store doesn't hold at `private` or at `opened`, or that its writer doesn't read. It reads the same for each, so it doesn't reveal whether
- *  the store holds a private record. */
+	`${curieOf(name)} is being written at ${Access.disclosed}, which states that a record was ${Access.confidential} and was made ${Access.unrestricted}, and it isn't a ${Access.confidential} record this call reads. Write it at ${Access.unrestricted}, or make the call with an action that reads the record`;
+/** The refusal of a write at `disclosed` of a record that the store doesn't hold at `confidential` or at `disclosed`, or that its writer doesn't read. It reads the same for each, so it doesn't reveal whether
+ *  the store holds a confidential record. */
 export const notOpenedRefused = (name: TRecordName): CausedRefusal => refusalError(fieldRefusal(LEVEL, OPENED_ISSUE), notOpenedRefusal(name));
 
 /** Whether the writer `bound` states reads the record of the type `label` its store holds at `level`. A store refuses a confined writer the
@@ -69,12 +69,12 @@ export const unreadOwnerRefused = (name: TRecordName): CausedRefusal => unheldWr
  * level other than the held one changes the record's level, so its writer reads the record and holds the write action of the held level as
  * well. A merge that keeps the held level and states none for an absent record writes a held record alone, so its writer reads it too.
  *
- * Refuses a part written at `opened` whose record the store doesn't hold at `private` or at `opened`: a record is stored `opened` only by the change of a held private record. A part
- * the store doesn't hold, as the Body of a changed text is, is written at `opened` in a unit that writes such a record at `opened`. A store that copies the records of another (`copies`) takes each at the
+ * Refuses a part written at `disclosed` whose record the store doesn't hold at `confidential` or at `disclosed`: a record is stored `disclosed` only by the change of a held confidential record. A part
+ * the store doesn't hold, as the Body of a changed text is, is written at `disclosed` in a unit that writes such a record at `disclosed`. A store that copies the records of another (`copies`) takes each at the
  * level that store holds it at.
  */
-// C-DECISION: a writer that doesn't read a record may write into it at the level it is held at, as a caller limited to public records writes
-// a private one, and never changes its level: a change of level is what could open the record to its writer.
+// C-DECISION: a writer that doesn't read a record may write into it at the level it is held at, as a caller limited to unrestricted records writes
+// a confidential one, and never changes its level: a change of level is what could open the record to its writer.
 // It writes into one only where the answer states nothing of what the record holds: a write whose answer needs a comparison with the record is refused before it, whether or not the values match
 // (`answeredByHeld`, `RecordChanges`, `misattributionRefusal`), a step's contract covers every field the write states, and the answer leaves out the level and the version (`answeredRecord`). That a caller who states every naming field of a
 // record learns that it is held is accepted, since the fields give its id.
@@ -91,12 +91,12 @@ export function leveledUnit(unit: TStatedUnit, { declared, bound, copies }: TLev
 	};
 	const wasPrivate = (name: TRecordName): boolean => {
 		const held = heldLevelOf(name);
-		return held !== undefined && held !== Access.public && readsHeld(bound, name.label, held);
+		return (held === Access.confidential || held === Access.disclosed) && readsHeld(bound, name.label, held);
 	};
 	const parts = unit.parts.map((part) => ({ ...part, fields: { ...part.fields, [LEVEL]: statedOf(part) } }));
-	const opened = parts.filter((part) => part.fields[LEVEL] === Access.opened);
-	// X-DECISION: a unit's parts are its record and the records that one owns, so a part the store doesn't hold yet, such as the Body of a changed text, is written at `opened` where the unit
-	// also writes at `opened` a record that was private.
+	const opened = parts.filter((part) => part.fields[LEVEL] === Access.disclosed);
+	// X-DECISION: a unit's parts are its record and the records that one owns, so a part the store doesn't hold yet, such as the Body of a changed text, is written at `disclosed` where the unit
+	// also writes at `disclosed` a record that was confidential.
 	const opensHeld = opened.some(wasPrivate);
 	const notOpened = copies ? undefined : opened.find((part) => !wasPrivate(part) && (heldLevelOf(part) !== undefined || !opensHeld));
 	if (notOpened !== undefined) throw notOpenedRefused(notOpened);
@@ -140,10 +140,10 @@ export const answeredRecord = (written: TStoredRecord, label: string, bound: TWr
 /** What the answer of a write into a held record needs of the record, as `isAnswered` reads it: a comparison with its fields, or with its links. */
 export type TNeedsHeld = { readonly fields: boolean; readonly links: boolean };
 
-// C-DECISION: everyone may read the fields of a public record, so a write is compared with them whatever its writer holds, as a step that names a shared Principal does. A record that a public one
-// links or owns can be private, and a read leaves out a link to a record that its caller doesn't read, so a link is never compared for a writer that doesn't read the record that states it.
+// C-DECISION: everyone may read the fields of an unrestricted record, so a write is compared with them whatever its writer holds, as a step that names a shared Principal does. A record that an unrestricted one
+// links or owns can be confidential, and a read leaves out a link to a record that its caller doesn't read, so a link is never compared for a writer that doesn't read the record that states it.
 /** Whether a writer that doesn't read a record its store holds at `level` is told what its write needs of it. */
-export const isAnswered = (level: AccessLevel, { fields, links }: TNeedsHeld): boolean => !links && (!fields || !readMoreWidely(Access.public, level));
+export const isAnswered = (level: AccessLevel, { fields, links }: TNeedsHeld): boolean => !links && (!fields || !readMoreWidely(Access.unrestricted, level));
 
 /** Returns what the answer of a write of `part` needs of the held record, by what the part states: a record that its record owns, other than the Bodies its content fields give (`isContent`), or
  *  its fields, where it names the record by them, or states a field where the type checks its fields together, or some of a set of properties that no two records share. */

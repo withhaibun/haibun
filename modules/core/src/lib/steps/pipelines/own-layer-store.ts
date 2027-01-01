@@ -352,7 +352,7 @@ export abstract class OwnLayerStore extends RecordStore {
 	/** Whether a read that states the level `stated` returns a quad, by the level and the type of its record. */
 	private seenAtLevel(stated: AccessQueryLevel): (q: TQuad) => boolean {
 		const readable = this.readable(stated);
-		// A read reads the audience's records at the first private record it checks, so a read of public records skips them.
+		// A read reads the audience's records at the first confidential record it checks, so a read of unrestricted records skips them.
 		let members: Set<string> | undefined;
 		const posted = (q: TQuad) => {
 			const audience = readable.confined?.audience;
@@ -379,7 +379,7 @@ export abstract class OwnLayerStore extends RecordStore {
 		return this.postedIn((target) => target === audience);
 	}
 
-	/** Refuses a unit that opens a private record of an audience: a part held at private that states opened or public, where an
+	/** Refuses a unit that opens a confidential record of an audience: a part held at confidential that states disclosed or unrestricted, where an
 	 *  audience holds its record. */
 	protected assertOpensOutsideAudiences(parts: readonly { part: TPart; held: boolean }[]): void {
 		const opened = openedParts(parts, ({ part, held }) => (held ? this.heldLevelOf(part) : undefined));
@@ -446,8 +446,8 @@ export abstract class OwnLayerStore extends RecordStore {
 		if (outside !== undefined) throw unheldWrite(outside, outsideAudience(outside.label, outside.id, audience));
 	}
 
-	/** Refuses a write into a private record of this layer that `records` don't name and none of them owns. A record that this layer doesn't hold yet is new, and the write proceeds. */
-	// X-DECISION: a caller whose bound names records doesn't read another private record, so it doesn't change one either: a merge would state fields beside those it can't read. The
+	/** Refuses a write into a confidential record of this layer that `records` don't name and none of them owns. A record that this layer doesn't hold yet is new, and the write proceeds. */
+	// X-DECISION: a caller whose bound names records doesn't read another confidential record, so it doesn't change one either: a merge would state fields beside those it can't read. The
 	// refusal reads as the refusal of a record the store doesn't hold, so it doesn't state that the record exists.
 	protected assertWritesNamed(names: readonly TRecordName[], records: readonly TRecordName[]): void {
 		const held = names.filter((name) => this.holdsPrivate(name.label, name.id));
@@ -457,7 +457,7 @@ export abstract class OwnLayerStore extends RecordStore {
 		if (outside !== undefined) throw unheldWrite(outside, outsideNamedRecords(outside.label, outside.id, records));
 	}
 
-	/** Returns the first of `names` outside `audience`, or undefined where each is in it: a private record of this layer that
+	/** Returns the first of `names` outside `audience`, or undefined where each is in it: a confidential record of this layer that
 	 *  `audience` doesn't hold, or a record of this layer that another audience holds, at any level. */
 	private firstOutside(names: readonly TRecordName[], audience: string): TRecordName | undefined {
 		const distinct = new Map(names.map((name) => [recordKey(name), name]));
@@ -473,7 +473,7 @@ export abstract class OwnLayerStore extends RecordStore {
 		return undefined;
 	}
 
-	/** Refuses a confined removal of `name` where a private record of this layer outside `audience` holds an edge to it, other than the records
+	/** Refuses a confined removal of `name` where a confidential record of this layer outside `audience` holds an edge to it, other than the records
 	 *  `withIt` that the removal takes with it. The refusal doesn't name that record, because the caller doesn't read it. */
 	protected assertHoldersInAudience(name: TRecordName, audience: string, withIt: readonly TRecordName[]): void {
 		const taken = new Set(withIt.map(recordKey));
@@ -488,9 +488,9 @@ export abstract class OwnLayerStore extends RecordStore {
 	/** Whether an edge `rel` of a record of `label` owns its target, as the type declares it. */
 	protected readonly ownsEdge = (label: string, rel: string): boolean => this.declarations?.().of(label)?.edges[rel]?.owns === true;
 
-	/** Whether this store's own layer holds a private quad of the record `label` `id`. */
+	/** Whether this store's own layer holds a confidential quad of the record `label` `id`. */
 	private holdsPrivate(label: string, id: string): boolean {
-		for (const q of this.quads.ofSubject(label, id)) if (q.accessLevel === Access.private) return true;
+		for (const q of this.quads.ofSubject(label, id)) if (q.accessLevel === Access.confidential) return true;
 		return false;
 	}
 

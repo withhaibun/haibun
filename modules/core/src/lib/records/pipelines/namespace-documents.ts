@@ -67,7 +67,7 @@ function expanded(term: string, prefixes: Readonly<Record<string, string>>): str
 }
 
 // C-DECISION: the ontology states the label of every class, and the description of a class only where a module declares its type. Its label is in the
-// served context already, and a person can write private text in the description of a type they author, which an unproved request would then read.
+// served context already, and a person can write confidential text in the description of a type they author, which an unproved request would then read.
 /** The label of each class, the description of each class a module declares, and the class that each field's term is stated of. */
 function describedTypes(domains: TDomains, namespace: string, prefixes: Readonly<Record<string, string>>): Quad[] {
 	const ours = (iri: string): boolean => iri.startsWith(namespace) || iri.startsWith(HAIBUN_NS);

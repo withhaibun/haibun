@@ -103,9 +103,9 @@ describe("ontologyToQuads: the schema rendered as a graph", () => {
 });
 
 describe("pruneOntologyToUse: the served schema is the part the data exercises", () => {
-	const schemaTerm: TQuad = { accessLevel: Access.private, subject: "Document", predicate: ONTOLOGY_FIELD.name, object: "Document", namedGraph: CLASS_LABEL, timestamp: 0 };
+	const schemaTerm: TQuad = { accessLevel: Access.confidential, subject: "Document", predicate: ONTOLOGY_FIELD.name, object: "Document", namedGraph: CLASS_LABEL, timestamp: 0 };
 	const superTerm: TQuad = {
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		subject: "Document",
 		predicate: ONTOLOGY_FIELD.subClassOf,
 		object: PROV_ENTITY,
@@ -113,17 +113,17 @@ describe("pruneOntologyToUse: the served schema is the part the data exercises",
 		objectType: CLASS_LABEL,
 		timestamp: 0,
 	};
-	const superName: TQuad = { accessLevel: Access.private, subject: PROV_ENTITY, predicate: ONTOLOGY_FIELD.name, object: PROV_ENTITY, namedGraph: CLASS_LABEL, timestamp: 0 };
+	const superName: TQuad = { accessLevel: Access.confidential, subject: PROV_ENTITY, predicate: ONTOLOGY_FIELD.name, object: PROV_ENTITY, namedGraph: CLASS_LABEL, timestamp: 0 };
 	const unusedTerm: TQuad = {
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		subject: "NeverInstantiated",
 		predicate: ONTOLOGY_FIELD.name,
 		object: "NeverInstantiated",
 		namedGraph: CLASS_LABEL,
 		timestamp: 0,
 	};
-	const usedProp: TQuad = { accessLevel: Access.private, subject: "issuer", predicate: ONTOLOGY_FIELD.name, object: "issuer", namedGraph: PROPERTY_LABEL, timestamp: 0 };
-	const instance: TQuad = { accessLevel: Access.private, subject: "doc-1", predicate: "issuer", object: "did:x", namedGraph: "Document", timestamp: 0 };
+	const usedProp: TQuad = { accessLevel: Access.confidential, subject: "issuer", predicate: ONTOLOGY_FIELD.name, object: "issuer", namedGraph: PROPERTY_LABEL, timestamp: 0 };
+	const instance: TQuad = { accessLevel: Access.confidential, subject: "doc-1", predicate: "issuer", object: "did:x", namedGraph: "Document", timestamp: 0 };
 	const ontology = {
 		quads: [schemaTerm, superTerm, superName, unusedTerm, usedProp],
 		clusters: [
@@ -152,7 +152,7 @@ describe("pruneOntologyToUse: the served schema is the part the data exercises",
 
 describe("withOntologySchema: the schema travels with the response (live and offline alike)", () => {
 	const domains = { p: principalDomainDefinition as unknown as TRegisteredDomain };
-	const instance: TQuad = { accessLevel: Access.private, subject: "did:x", predicate: "service", object: "/rpc", namedGraph: "Principal", timestamp: 5 };
+	const instance: TQuad = { accessLevel: Access.confidential, subject: "did:x", predicate: "service", object: "/rpc", namedGraph: "Principal", timestamp: 5 };
 	const response = { quads: [instance], clusters: [{ type: "Principal", totalCount: 1, sampledCount: 1, omittedCount: 0, sampledSubjects: ["did:x"], displayLabels: {} }] };
 
 	it("appends the pruned Class + Property clusters and an rdf:type edge per instance, keeping the instance data intact", () => {
@@ -168,7 +168,7 @@ describe("withOntologySchema: the schema travels with the response (live and off
 	});
 
 	it("adds exactly one rdf:type edge per subject, and doesn't add one for a type without a Class node", () => {
-		const twoOfAType: TQuad[] = [instance, { accessLevel: Access.private, subject: "did:x", predicate: "name", object: "X", namedGraph: "Principal", timestamp: 5 }];
+		const twoOfAType: TQuad[] = [instance, { accessLevel: Access.confidential, subject: "did:x", predicate: "name", object: "X", namedGraph: "Principal", timestamp: 5 }];
 		const out = withOntologySchema({ quads: twoOfAType, clusters: response.clusters }, twoOfAType, domains, (ontology) => ontology);
 		expect(out.quads.filter((q) => q.predicate === "a" && q.subject === "did:x")).toHaveLength(1);
 		// every appended non-schema quad that is an `a` edge points at a real Class node
@@ -179,7 +179,7 @@ describe("withOntologySchema: the schema travels with the response (live and off
 
 describe("scopeSchemaToType: one type's own vocabulary", () => {
 	const q = (subject: string, predicate: string, object: string, graph: string, objectType?: string): TQuad => ({
-		accessLevel: Access.private,
+		accessLevel: Access.confidential,
 		subject,
 		predicate,
 		object,

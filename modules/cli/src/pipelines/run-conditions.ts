@@ -24,7 +24,7 @@ export function serverOf(config: RunConfig, env: NodeJS.ProcessEnv): TRunServer 
 }
 
 /** Refuses the start of `what`, a child of this process whose web server is `server`, where a caveat of the call in force doesn't admit its executable
- *  or the host and port it listens on, or where the call is of a model's turn that reads above public. A start is admitted before its first effect: a probe of its port, the end of the instance it replaces, a write
+ *  or the host and port it listens on, or where the call is of a model's turn that reads above unrestricted. A start is admitted before its first effect: a probe of its port, the end of the instance it replaces, a write
  *  or the fork of its child. */
 export const admitStart = (what: string, { host, port }: TRunServer): void => admitSpawn(what, { executable: process.execPath, host, port });
 

@@ -112,11 +112,11 @@ describe("UrakataRegistry", () => {
 			targetCollection: TICKED,
 			description: "test",
 			intervalMs: 5,
-			needs: [readAction(Access.private)],
+			needs: [readAction(Access.confidential)],
 			tick: () => undefined,
 		});
 		const starting = (call: Parameters<typeof callerAt>[0], id: string) => () => runInCall(callerAt(call), () => registry.register(ticker(id)));
-		expect(starting({ held: [EVERY_ACTION], principal: undefined, turn: aTurn(Access.private) }, "in-a-turn")).toThrow(urakataStartInTurnRefusal("in-a-turn"));
+		expect(starting({ held: [EVERY_ACTION], principal: undefined, turn: aTurn(Access.confidential) }, "in-a-turn")).toThrow(urakataStartInTurnRefusal("in-a-turn"));
 		expect(starting({ held: [EVERY_ACTION], principal: undefined, audience: "https://a.example/actors/circle" }, "confined")).toThrow(urakataStartInTurnRefusal("confined"));
 		expect(starting({ held: [EVERY_ACTION], principal: undefined, reads: TICKED }, "of-types")).toThrow(urakataStartInTurnRefusal("of-types"));
 	});
@@ -125,7 +125,7 @@ describe("UrakataRegistry", () => {
 		const registry = makeRegistry();
 		const bounds: ReturnType<typeof accessBound>[] = [];
 		const actors: (string | undefined)[] = [];
-		const needs = actionsToReadAndWrite(Access.private, [Access.private, Access.public]);
+		const needs = actionsToReadAndWrite(Access.confidential, [Access.confidential, Access.unrestricted]);
 		const ticker: IUrakataTicker = {
 			id: "bound",
 			targetCollection: TICKED,
@@ -138,9 +138,11 @@ describe("UrakataRegistry", () => {
 		const u = await runAuthorizedWith([EVERY_ACTION], () => runInCall({ ...callOfTest(), principal: STARTER, step: undefined }, () => Promise.resolve(registry.register(ticker))));
 		await until(() => expect(bounds.length).toBeGreaterThan(0));
 		await registry.stop(u.id);
-		expect(bounds[0], "the tick holds its ticker's needs and doesn't hold every action the starting step held").toEqual({ ceiling: Access.private, held: needs });
+		expect(bounds[0], "the tick holds its ticker's needs and doesn't hold every action the starting step held").toEqual({ ceiling: Access.confidential, held: needs });
 		expect(actors[0]).toBe(STARTER);
-		expect(writtenAt(Access.public, { type: "Published", levels: [Access.public] }, itemAt(bounds, 0)), "a tick writes a public record at public").toBe(Access.public);
+		expect(writtenAt(Access.unrestricted, { type: "Published", levels: [Access.unrestricted] }, itemAt(bounds, 0)), "a tick writes an unrestricted record at unrestricted").toBe(
+			Access.unrestricted,
+		);
 		expect(u).toMatchObject({ startedBy: STARTER, holds: needs });
 	});
 
@@ -199,11 +201,11 @@ describe("UrakataRegistry", () => {
 			targetCollection: TICKED,
 			description: "the watch of Trash",
 			intervalMs: 5,
-			needs: [readAction(Access.private), writeAction(Access.public)],
+			needs: [readAction(Access.confidential), writeAction(Access.unrestricted)],
 			tick: () => undefined,
 		};
-		expect(() => runAuthorizedWith([readAction(Access.private)], () => Promise.resolve(registry.register(ticker)))).toThrow(
-			tickerNeedsUndelegatedRefusal("the watch of Trash", [`Write:${Access.public}`]),
+		expect(() => runAuthorizedWith([readAction(Access.confidential)], () => Promise.resolve(registry.register(ticker)))).toThrow(
+			tickerNeedsUndelegatedRefusal("the watch of Trash", [`Write:${Access.unrestricted}`]),
 		);
 	});
 
@@ -212,7 +214,7 @@ describe("UrakataRegistry", () => {
 		const authority = new SessionAuthority(actualityClock());
 		world.runtime.keys = { ...world.runtime.keys, [AUTHORITY_KEY]: authority };
 		const registry = new UrakataRegistry(world, reporting());
-		const ticker: IUrakataTicker = { id: "resting", targetCollection: TICKED, description: "test", intervalMs: 5, needs: [readAction(Access.private)], tick: () => undefined };
+		const ticker: IUrakataTicker = { id: "resting", targetCollection: TICKED, description: "test", intervalMs: 5, needs: [readAction(Access.confidential)], tick: () => undefined };
 		const restsOn = {
 			capabilities: ["urn:cap:starter"],
 			controllers: [STARTER],
@@ -220,7 +222,7 @@ describe("UrakataRegistry", () => {
 			delegation: { label: "Capability", id: "urn:cap:starter" },
 			holder: HOLDER_KIND.agent,
 		};
-		const u = await runAuthorizedWith([readAction(Access.private)], () =>
+		const u = await runAuthorizedWith([readAction(Access.confidential)], () =>
 			runInCall({ ...callOfTest(), principal: STARTER, restsOn: restsOn, step: undefined }, () => Promise.resolve(registry.register(ticker))),
 		);
 		authority.revoked("urn:cap:starter");
@@ -554,11 +556,11 @@ describe("UrakataRegistry persistence of transitions", () => {
 		expect(afterStop?.stoppedAt).toBeDefined();
 	});
 
-	it("links on the record of a ticker's work, once it stops, the influence of the model whose turn one of its ticks opened, at the most private level a turn read at", async () => {
+	it("links on the record of a ticker's work, once it stops, the influence of the model whose turn one of its ticks opened, at the most confidential level a turn read at", async () => {
 		const world = getDefaultWorld();
 		const registry = new UrakataRegistry(world, reporting());
-		const levels = [Access.private, Access.public];
-		const needs = [readAction(Access.private)];
+		const levels = [Access.confidential, Access.unrestricted];
+		const needs = [readAction(Access.confidential)];
 		const opens = async () => {
 			const level = levels.shift();
 			if (level !== undefined) await runReadingAt(level, () => runInTurn({ agent: TURN_MODEL }, () => Promise.resolve()));
@@ -568,7 +570,7 @@ describe("UrakataRegistry persistence of transitions", () => {
 		await registry.stop(u.id);
 		const work = formatRecordName({ actuality: actualityFeatureOf(world.tag), path: u.seqPath });
 		const held = await recordOf(world.shared.getStore(), SEQ_PATH_LABEL, work, AccessQuery.all);
-		expect(referencedIds(held?.[LinkRelations.QUALIFIED_INFLUENCE.rel])).toEqual(influencesOf(aTurn(Access.private)).map(({ id }) => id));
+		expect(referencedIds(held?.[LinkRelations.QUALIFIED_INFLUENCE.rel])).toEqual(influencesOf(aTurn(Access.confidential)).map(({ id }) => id));
 	});
 
 	it("leaves the store as it was after a tick that holds, so a periodic sample writes only at its transitions", async () => {
@@ -593,7 +595,7 @@ describe("UrakataRegistry persistence of transitions", () => {
 			world.shared
 				.getStore()
 				.merge({
-					accessLevel: Access.private,
+					accessLevel: Access.confidential,
 					"@type": URAKATA_LABEL,
 					id: "worker.idle.acct/queue",
 					targetCollection: TICKED,
@@ -635,7 +637,7 @@ describe("UrakataRegistry persistence of transitions", () => {
 			world.shared
 				.getStore()
 				.merge({
-					accessLevel: Access.private,
+					accessLevel: Access.confidential,
 					"@type": URAKATA_LABEL,
 					id: "ended.task",
 					targetCollection: TICKED,

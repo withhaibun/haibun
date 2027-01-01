@@ -139,7 +139,7 @@ describe("a persisted type's level property", () => {
 				topology: {
 					persistedAs: "Note",
 					identity: MADE_HERE,
-					accessLevel: Access.private,
+					accessLevel: Access.confidential,
 					id: "id",
 					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...properties },
 				},
@@ -161,7 +161,7 @@ describe("a persisted type's keys", () => {
 			topology: {
 				persistedAs: "Note",
 				identity: MADE_HERE,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				id: "id",
 				properties: { id: LinkRelations.IDENTIFIER.rel, author: { rel: LinkRelations.ATTRIBUTED_TO.rel, maker: MAKER.source } },
 				edges: { author: { range: "Person", maker: MAKER.source } },
@@ -179,7 +179,7 @@ describe("a persisted type's keys", () => {
 				topology: {
 					persistedAs: "Space",
 					identity: MADE_HERE,
-					accessLevel: Access.private,
+					accessLevel: Access.confidential,
 					id: "id",
 					properties: { id: LinkRelations.IDENTIFIER.rel, directory: LinkRelations.HOST_PATH.rel },
 				},
@@ -194,7 +194,14 @@ describe("a persisted type's keys", () => {
 				selectors: ["permit"],
 				schema: PersistedVertexSchema.extend({ id: z.string(), allows: z.string() }),
 				description: "A permit.",
-				topology: { persistedAs: "Permit", identity: MADE_HERE, accessLevel: Access.private, writtenByEngine, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, allows } },
+				topology: {
+					persistedAs: "Permit",
+					identity: MADE_HERE,
+					accessLevel: Access.confidential,
+					writtenByEngine,
+					id: "id",
+					properties: { id: LinkRelations.IDENTIFIER.rel, allows },
+				},
 			});
 		for (const { rel } of [LinkRelations.ALLOWED_ACTION, LinkRelations.REVOKED]) {
 			expect(() => toRegisteredDomain(permit(rel), resolveOrigin), rel).toThrow(openAuthorityRefusal("Permit", ["allows"]));
@@ -217,7 +224,7 @@ describe("the source of an outside name", () => {
 				topology: {
 					persistedAs: "Parcel",
 					identity: [{ named: "number", by: ["office"] }, { made: true }],
-					accessLevel: Access.private,
+					accessLevel: Access.confidential,
 					writtenByEngine,
 					id: "id",
 					properties: { id: LinkRelations.IDENTIFIER.rel, number: LinkRelations.TAG.rel, office },
@@ -236,7 +243,7 @@ describe("a persisted type's outside identities", () => {
 			selectors: ["memo"],
 			schema,
 			description: "A memo.",
-			topology: { persistedAs: "Memo", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, ...properties } },
+			topology: { persistedAs: "Memo", identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, ...properties } },
 		});
 	const SAME_AS = { sameAs: LinkRelations.SAME_AS.rel };
 
@@ -288,7 +295,7 @@ describe("a reference to a record of a type", () => {
 					selectors: [RECIPE],
 					schema: z.object({ id: z.string() }),
 					description: "a recipe",
-					topology: { persistedAs: "Recipe", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Recipe", identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 			],
 		]);
@@ -306,7 +313,7 @@ describe("a reference to a record of a type", () => {
 					selectors: [TICKET],
 					schema: z.object({ id: z.string().regex(/^ticket-/, "isn't a ticket id, which starts with ticket-") }),
 					description: "a ticket",
-					topology: { persistedAs: "Ticket", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Ticket", identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 			],
 		]);
@@ -328,7 +335,7 @@ describe("the read declarations of a world's domains", () => {
 					selectors: ["memo"],
 					schema: z.object({ id: z.string() }),
 					description: "a memo",
-					topology: { persistedAs: "Memo", identity: MADE_HERE, accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+					topology: { persistedAs: "Memo", identity: MADE_HERE, accessLevel: Access.confidential, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 				}),
 			],
 		]);
@@ -342,10 +349,10 @@ describe("the read declarations of a world's domains", () => {
 describe("a list a caller gives", () => {
 	it("is an array, its JSON text or text separated by commas, and is refused where it doesn't name an action", () => {
 		const { schema } = registeredDomain(getDefaultWorld().domains, DOMAIN_ACTIONS, "the test");
-		const READ_AND_RUN = [`Read:${Access.private}`, "Instance:run"];
+		const READ_AND_RUN = [`Read:${Access.confidential}`, "Instance:run"];
 		expect(schema.parse(READ_AND_RUN)).toEqual(READ_AND_RUN);
 		expect(schema.parse(JSON.stringify(READ_AND_RUN))).toEqual(READ_AND_RUN);
-		expect(schema.parse(` Read:${Access.private}, Instance:run `)).toEqual(READ_AND_RUN);
+		expect(schema.parse(` Read:${Access.confidential}, Instance:run `)).toEqual(READ_AND_RUN);
 		expect(schema.safeParse(" , ").success, "text that doesn't name an action").toBe(false);
 		expect(schema.safeParse("[not json").success, "text opening as JSON that isn't JSON").toBe(false);
 	});

@@ -17,7 +17,7 @@ export const GUIDE_PRESENTS = "guide";
 /** The id of the one guide an instance holds. */
 export const GUIDE_ID = "how-this-works";
 /** The one level the guide is written at, so each reader of an instance reads it. */
-export const GUIDE_LEVEL = Access.public;
+export const GUIDE_LEVEL = Access.unrestricted;
 
 const GuideSchema = PersistedVertexSchema.extend({ id: z.string().min(1), name: z.string().min(1), body: z.string().min(1), generatedAtTime: GeneratedAtTimeTextSchema });
 

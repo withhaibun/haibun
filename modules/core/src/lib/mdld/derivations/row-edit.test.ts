@@ -33,7 +33,7 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 	[LinkRelations.REQUIRES.rel]: "requires",
 };
 const RANGE_OF: Readonly<Record<string, string>> = { agent: "Worker", conformsTo: "Document", requires: "Task" };
-const TASK = { levels: [Access.private], id: "id", instrumentation: false, fieldOf: (term: string) => FIELD_OF[term], rangeOf: (field: string) => RANGE_OF[field] };
+const TASK = { levels: [Access.confidential], id: "id", instrumentation: false, fieldOf: (term: string) => FIELD_OF[term], rangeOf: (field: string) => RANGE_OF[field] };
 const vocab: TLinkVocabulary = {
 	relRange: (rel) => Object.values(LinkRelations).find((entry) => entry.rel === rel)?.range,
 	isType: (name) => ["Task", "Worker", "Document"].includes(name),

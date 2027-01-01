@@ -32,8 +32,8 @@ import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The grants a line names, by name. */
 const GRANTS: Record<string, Record<string, string>> = {
-	held: { id: "urn:grant:held", accessLevel: Access.private, generatedAtTime: "2026-10-01T00:00:00Z", allowedAction: "read" },
-	revoked: { id: "urn:grant:revoked", accessLevel: Access.private, generatedAtTime: "2026-10-01T00:00:00Z", allowedAction: "read", revoked: "2026-11-01T00:00:00Z" },
+	held: { id: "urn:grant:held", accessLevel: Access.confidential, generatedAtTime: "2026-10-01T00:00:00Z", allowedAction: "read" },
+	revoked: { id: "urn:grant:revoked", accessLevel: Access.confidential, generatedAtTime: "2026-10-01T00:00:00Z", allowedAction: "read", revoked: "2026-11-01T00:00:00Z" },
 };
 const GRANT_DOMAIN = "contract-grant";
 const HELD_GRANT_DOMAIN = "contract-held-grant";
@@ -78,7 +78,7 @@ class Delegating extends AStepper implements IHasCycles {
 						persistedAs: DELEGATION_LABEL,
 						identity: MADE_HERE,
 						writtenByEngine: ["Delegating-delegate"],
-						accessLevel: Access.private,
+						accessLevel: Access.confidential,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, allowedAction: LinkRelations.ALLOWED_ACTION.rel },
 					},
@@ -109,7 +109,7 @@ class Delegating extends AStepper implements IHasCycles {
 			action: ({ action }) => {
 				this.ran.push(action);
 				return Promise.resolve(
-					actionOKWithProducts({ id: `urn:delegation:${action}`, accessLevel: Access.private, allowedAction: "read", generatedAtTime: recordTime(this.getWorld()) }),
+					actionOKWithProducts({ id: `urn:delegation:${action}`, accessLevel: Access.confidential, allowedAction: "read", generatedAtTime: recordTime(this.getWorld()) }),
 				);
 			},
 		},
@@ -125,7 +125,7 @@ class Delegating extends AStepper implements IHasCycles {
 			action: ({ action }) => {
 				this.ran.push(action);
 				return Promise.resolve(
-					actionOKWithProducts({ id: `urn:delegation:named:${action}`, accessLevel: Access.private, allowedAction: "read", generatedAtTime: recordTime(this.getWorld()) }),
+					actionOKWithProducts({ id: `urn:delegation:named:${action}`, accessLevel: Access.confidential, allowedAction: "read", generatedAtTime: recordTime(this.getWorld()) }),
 				);
 			},
 		},

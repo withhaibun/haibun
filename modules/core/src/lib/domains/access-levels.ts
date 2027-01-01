@@ -6,22 +6,22 @@ import * as z from "zod";
 
 /**
  * The level a stored record states:
- *   - private: read by the instance's owner and by a principal that holds a grant.
- *   - public: read by everyone.
- *   - opened: a record that was private and was made public. It is read exactly as a public record is, and its level states where it came from.
+ *   - confidential: read by the instance's owner and by a principal that holds a grant.
+ *   - unrestricted: read by everyone. It states who may read the record, and nothing about whether the record was published.
+ *   - disclosed: a record that was confidential and was made unrestricted. It is read exactly as an unrestricted record is, and its level states where it came from.
  *
- * A record is read as public or as private (`visibilityOf`), and every comparison of two levels reads that. Query contexts also accept `all`,
+ * A record is read as unrestricted or as confidential (`visibilityOf`), and every comparison of two levels reads that. Query contexts also accept `all`,
  * which means "do not filter by access level". `all` isn't a storage value and applies only at query time.
  */
-const ACCESS_LEVELS = ["private", "public", "opened"] as const;
+const ACCESS_LEVELS = ["confidential", "unrestricted", "disclosed"] as const;
 const ACCESS_QUERY_LEVELS = [...ACCESS_LEVELS, "all"] as const;
 
 export const AccessLevelSchema = z.enum(ACCESS_LEVELS, { message: `accessLevel must be one of ${ACCESS_LEVELS.map((v) => `"${v}"`).join(", ")}` });
 export type AccessLevel = z.infer<typeof AccessLevelSchema>;
 export const Access = AccessLevelSchema.enum;
 
-/** Who reads a record: everyone, or the instance's owner and each principal that holds a grant. A limit, a read action and a write action state one, so none of them states `opened`. */
-export const VisibilitySchema = AccessLevelSchema.exclude([Access.opened]);
+/** Who reads a record: everyone, or the instance's owner and each principal that holds a grant. A limit, a read action and a write action state one, so none of them states `disclosed`. */
+export const VisibilitySchema = AccessLevelSchema.exclude([Access.disclosed]);
 export type Visibility = z.infer<typeof VisibilitySchema>;
 /** Parses an option that states who reads something: everyone, or the owner and each principal that holds a grant. */
 export const visibilityOrError = (val: string): { result: Visibility } | { parseError: string } => {
@@ -29,15 +29,15 @@ export const visibilityOrError = (val: string): { result: Visibility } | { parse
 	return parsed.success ? { result: parsed.data } : { parseError: `"${val}" isn't one of ${VisibilitySchema.options.join(", ")}` };
 };
 /** Each visibility, the one whose readers read every record first. */
-export const VISIBILITIES: readonly Visibility[] = [Access.private, Access.public];
+export const VISIBILITIES: readonly Visibility[] = [Access.confidential, Access.unrestricted];
 
-/** Returns who reads a record stored at `level`: an opened record is read as a public one is. This is the one place that states it. */
-export const visibilityOf = (level: AccessLevel): Visibility => (level === Access.private ? Access.private : Access.public);
+/** Returns who reads a record stored at `level`: a disclosed record is read as an unrestricted one is. This is the one place that states it. */
+export const visibilityOf = (level: AccessLevel): Visibility => (level === Access.confidential ? Access.confidential : Access.unrestricted);
 
 declare const CEILING: unique symbol;
-/** The limit of a caller's reads: a caller limited to `public` reads the public and the opened records, and one limited to `private` reads every record. A function that returns a
+/** The limit of a caller's reads: a caller limited to `unrestricted` reads the unrestricted and the disclosed records, and one limited to `confidential` reads every record. A function that returns a
  *  limit states this type, and `AccessQueryLevel` refuses it, so a limit given as the level a read states doesn't compile: a read that states
- *  `private` returns the private records alone, and a caller limited to `private` reads every level. */
+ *  `confidential` returns the confidential records alone, and a caller limited to `confidential` reads every level. */
 export type AccessCeiling = Visibility & { readonly [CEILING]: true };
 /** What marks a level that a read states, so `AccessCeiling` isn't one. */
 export interface IStatedLevel {
@@ -60,19 +60,19 @@ export const DeclaredLevelsSchema = z.union([
 ]);
 
 /** Every level, the one whose readers read every record first, and the level a record is created at after the one that states where it came from. */
-export const ACCESS_BROADEST_FIRST: readonly AccessLevel[] = [Access.private, Access.opened, Access.public];
+export const ACCESS_BROADEST_FIRST: readonly AccessLevel[] = [Access.confidential, Access.disclosed, Access.unrestricted];
 
-/** Returns the level of `levels` that most readers read and that a record is created at: public before private, and never `opened`, which only a change of a held private record states. */
-export const widestCreated = (levels: readonly AccessLevel[]): Visibility | undefined => [Access.public, Access.private].find((level) => levels.includes(level));
+/** Returns the level of `levels` that most readers read and that a record is created at: unrestricted before confidential, and never `disclosed`, which only a change of a held confidential record states. */
+export const widestCreated = (levels: readonly AccessLevel[]): Visibility | undefined => [Access.unrestricted, Access.confidential].find((level) => levels.includes(level));
 
-/** Whether a record at `level` is read by readers a record at `than` isn't: a public or an opened record, by everyone, and `than` a private one. */
-export const readMoreWidely = (level: AccessLevel, than: AccessLevel): boolean => visibilityOf(level) === Access.public && visibilityOf(than) === Access.private;
+/** Whether a record at `level` is read by readers a record at `than` isn't: an unrestricted or a disclosed record, by everyone, and `than` a confidential one. */
+export const readMoreWidely = (level: AccessLevel, than: AccessLevel): boolean => visibilityOf(level) === Access.unrestricted && visibilityOf(than) === Access.confidential;
 
-/** Returns who reads what holds a record of each level: private where either is private, since fewer readers read it. */
-export const moreRestricted = (level: AccessLevel, other: AccessLevel): Visibility => (readMoreWidely(level, other) ? Access.private : visibilityOf(level));
+/** Returns who reads what holds a record of each level: confidential where either is confidential, since fewer readers read it. */
+export const moreRestricted = (level: AccessLevel, other: AccessLevel): Visibility => (readMoreWidely(level, other) ? Access.confidential : visibilityOf(level));
 
-/** Returns the narrower of two limits a reader reads at: the level in force and a requested one. For a private and a public limit it is
- *  the public one, at which a reader sees less, so it doesn't restrict a record; `moreRestricted` does. It applies when code inside a scope requests a level of its own. */
+/** Returns the narrower of two limits a reader reads at: the level in force and a requested one. For a confidential and an unrestricted limit it is
+ *  the unrestricted one, at which a reader sees less, so it doesn't restrict a record; `moreRestricted` does. It applies when code inside a scope requests a level of its own. */
 export function narrowerAccess(inForce: Visibility, asked: Visibility): AccessCeiling {
 	return (readMoreWidely(asked, inForce) ? asked : inForce) as AccessCeiling;
 }
@@ -93,7 +93,7 @@ export function statedLevel(level: unknown): AccessLevel {
 	return stated.data;
 }
 
-/** Returns whether the limit `ceiling` reaches `level`: a reader limited to private reads every level, and one limited to public the public and the opened records. */
+/** Returns whether the limit `ceiling` reaches `level`: a reader limited to confidential reads every level, and one limited to unrestricted the unrestricted and the disclosed records. */
 export function withinAccess(level: unknown, ceiling: Visibility): boolean {
 	return !readMoreWidely(ceiling, statedLevel(level));
 }
@@ -105,7 +105,7 @@ export function levelsWithin(ceiling: Visibility): AccessLevel[] {
 
 /** Returns the limit that reaches the records of a requested level. `all` requests every level, which the broadest limit reaches. */
 export function ceilingFor(asked: AccessQueryLevel): AccessCeiling {
-	return (asked === AccessQuery.all ? Access.private : visibilityOf(asked)) as AccessCeiling;
+	return (asked === AccessQuery.all ? Access.confidential : visibilityOf(asked)) as AccessCeiling;
 }
 
 /** Returns the narrower of two ceilings. Either may be absent, and an absent ceiling doesn't bound the read. */

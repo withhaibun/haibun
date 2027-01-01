@@ -23,7 +23,7 @@ export const REMOVE_DECLARATION_METHOD = stepMethodName(WAYFARE_STEPPER, "remove
 /** The mark of the fields that state what a declaration's lines may do, which the steps that check the lines write alone. An import leaves such a field out. */
 const WRITTEN_AS_SAVED = { writtenByEngine: [SAVE_DECLARATION_METHOD, stepMethodName(VARIABLES_STEPPER, "declareType")] } as const;
 /** The one level a saved declaration is written at: the instance's own statements. */
-export const SAVED_DECLARATION_LEVEL = Access.private;
+export const SAVED_DECLARATION_LEVEL = Access.confidential;
 export const SavedDeclarationSchema = PersistedVertexSchema.extend({
 	/** What the declaration declares: a waypoint's outcome, or a type's domain key. */
 	id: z.string().min(1),

@@ -79,7 +79,7 @@ async function featuresRunIn(store: TCachedGraph): Promise<Map<string, TFeatures
  * its database is deleted, or the graph is emptied where the page is served by it. In a graph that holds other actualities, the
  * records that state this one are removed.
  */
-// C-DECISION: a graph that holds one actuality is deleted whole, so a deletion doesn't leave private records of other types on the device.
+// C-DECISION: a graph that holds one actuality is deleted whole, so a deletion doesn't leave confidential records of other types on the device.
 export async function deleteActuality({ actuality, graph, alone }: THeldActuality): Promise<number> {
 	const { store, database } = graph;
 	const quads = await store.query(alone ? {} : { predicate: ACTUALITY_FIELD });

@@ -36,7 +36,7 @@ const read = (tasks: TTaskRecord[], edges: TTaskEdge[] = [], verdicts: TTaskRead
 	verdicts,
 	unresolved,
 });
-const queued = { actionStatus: ACTION_STATUS.completed, attempts: 1, scheduledTime: AT, atTime: AT, generatedAtTime: AT, accessLevel: Access.private };
+const queued = { actionStatus: ACTION_STATUS.completed, attempts: 1, scheduledTime: AT, atTime: AT, generatedAtTime: AT, accessLevel: Access.confidential };
 const invalidationOf = (id: string, depth: number) => InvalidationSchema.parse({ ...queued, id: `i-${id}`, invalidatedType: ACTION, invalidatedId: id, depth });
 
 /** The states of each task of a result that isn't refused, by its id. */

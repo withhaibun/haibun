@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * A record at its address, read over HTTP from an instance that serves: in each format the request accepts, by a reader without a proof and
- * by one whose proof states a private read. The formats the instance's read declares beside JSON-LD are the deployment's own, so what is
+ * by one whose proof states a confidential read. The formats the instance's read declares beside JSON-LD are the deployment's own, so what is
  * read here is JSON-LD, its plain JSON and HTML.
  */
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
@@ -19,7 +19,7 @@ import { SentFileSchema } from "@haibun/core/lib/domains/media-object.js";
 import { actionOKWithProducts, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { RECORDS_PATH, contextDocumentAddress, haibunNsForHost, recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
-import { Access, LinkRelations, PersistedVertexSchema, type AccessLevel, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessLevelSchema, LinkRelations, PersistedVertexSchema, type AccessLevel, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { refDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { contentAddressOf, recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
@@ -69,6 +69,7 @@ declare module "@haibun/core/lib/domains.js" {
 const PLAIN = "l-1";
 /** Ids that hold characters a path, a query, a fragment and a compact IRI each give a meaning: an actor's address, a DID, a test's name. */
 const IDS_WITH_DELIMITERS = ["https://example.org/actors/kim?page=2#main", "did:web:example.org:people:kim", "features/a b.feature/100%/é", "urn:test:a/content"];
+const DISCLOSED = "disclosed-letter";
 const [PRIVATE, PICTURE, SCRIPT, NEVER_HELD] = ["private-letter", "a picture.png", "page.html", "never-held"];
 const HOSTILE = `</script><script>document.title="ran"</script><img src=x onerror=alert(1)>`;
 const READER = "reader";
@@ -87,7 +88,7 @@ const letter = (persistedAs: string, content: { method: string; param: string } 
 			persistedAs,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [...AccessLevelSchema.options],
 			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, summary: LinkRelations.TAG.rel, site: LinkRelations.URL.rel },
 			edges: { [REPLY]: { rel: REPLY, range: persistedAs, reference: true } },
 			...(content === undefined ? {} : { links: { content: { ...content, summary: "Open the letter's file" } } }),
@@ -110,7 +111,7 @@ class LettersStepper extends AStepper implements IHasCycles {
 		fileOf: {
 			description: TEST_STEP,
 			gwta: `the file of letter {letter: ${refDomainKey(DOMAIN_LETTER)}}`,
-			readsRecordsAt: Access.public,
+			readsRecordsAt: Access.unrestricted,
 			contract: { products: DOMAIN_LETTER_FILE },
 			action: ({ letter: { id } }) => actionOKWithProducts(FILES[id] ?? { name: id, file: `data:${MEDIA_TYPE.plain};base64,` }),
 		},
@@ -136,24 +137,25 @@ describe("a record and a source at their addresses", () => {
 	/** The address each link of `within` reaches from the page at `at`. */
 	const linksFrom = (at: string, within: ParentNode | null | undefined): string[] =>
 		[...(within?.querySelectorAll("a[href]") ?? [])].map((link) => new URL(String(link.getAttribute("href")), at).href);
-	/** Reads `at` as the reader whose proof states a private read. */
+	/** Reads `at` as the reader whose proof states a confidential read. */
 	const readSigned = async (at: string, headers: Record<string, string> = {}) =>
-		fetch(at, { headers: await new FakeInvoker(READER).sign({ method: "GET", url: at, headers }, readAction(Access.private), SIGNING_AS_ITSELF) });
+		fetch(at, { headers: await new FakeInvoker(READER).sign({ method: "GET", url: at, headers }, readAction(Access.confidential), SIGNING_AS_ITSELF) });
 
 	beforeAll(async () => {
 		served = await servingInstance({
 			steppers: [Haibun, ResourcesStepper, LogicStepper, ShuStepper, MonitorStepper, StorageFS, AuthorityStepper, GraphSourceStepper, FakeAuthorityStepper, LettersStepper],
 			options: { [getStepperOptionName(ShuStepper, "PAIRING_PAGE")]: "/pair" },
-			lines: ['serve shu app at "/app"', `accept authority from "${READER}" for "${readAction(Access.private)}"`],
+			lines: ['serve shu app at "/app"', `accept authority from "${READER}" for "${readAction(Access.confidential)}"`],
 			holds: async (world) => {
 				const store = world.shared.getStore();
 				const hold = (id: string, accessLevel: AccessLevel, label = LETTER, stated = {}) =>
 					store.merge({ "@type": label, id, name: `letter ${id}`, generatedAtTime: WRITTEN, accessLevel, ...stated });
-				await hold(PLAIN, Access.public, LETTER, { summary: HOSTILE, site: "https://example.org/a?b=1&c=2" });
-				for (const id of IDS_WITH_DELIMITERS) await hold(id, Access.public, LETTER, { [REPLY]: referenceTo(LETTER, PLAIN) });
-				for (const id of [PICTURE, SCRIPT]) await hold(id, Access.public);
-				await hold(PRIVATE, Access.private);
-				await hold(PLAIN, Access.public, WRITES_ON_OPENING);
+				await hold(PLAIN, Access.unrestricted, LETTER, { summary: HOSTILE, site: "https://example.org/a?b=1&c=2" });
+				for (const id of IDS_WITH_DELIMITERS) await hold(id, Access.unrestricted, LETTER, { [REPLY]: referenceTo(LETTER, PLAIN) });
+				for (const id of [PICTURE, SCRIPT]) await hold(id, Access.unrestricted);
+				await hold(PRIVATE, Access.confidential);
+				for (const level of [Access.confidential, Access.disclosed]) await hold(DISCLOSED, level);
+				await hold(PLAIN, Access.unrestricted, WRITES_ON_OPENING);
 			},
 		});
 		address = (id, label = LETTER) => recordAddress(recordsAt(served.origin), label, id);
@@ -198,7 +200,7 @@ describe("a record and a source at their addresses", () => {
 		}
 	});
 
-	it("responds to a private record as to one that was never held, in every format, and serves it to a reader whose proof states the read", async () => {
+	it("responds to a confidential record as to one that was never held, in every format, and serves it to a reader whose proof states the read", async () => {
 		const stated = async (id: string, path: string, accept: string) => {
 			const response = await read(`${address(id)}${path}`, as(accept));
 			const headers = Object.fromEntries([...response.headers].filter(([name]) => name !== "date"));
@@ -245,9 +247,10 @@ describe("a record and a source at their addresses", () => {
 		}
 	});
 
-	it("tags a public record read without a proof, returns 304 for its present tag, and sends a HEAD request its headers alone", async () => {
+	it("tags an unrestricted record read without a proof, returns 304 for its present tag, and sends a HEAD request its headers alone", async () => {
 		const whole = await read(address(PLAIN), as(MEDIA_TYPE.jsonld));
 		expect(whole.headers.get("cache-control")).toBe(CACHED.revalidated);
+		expect((await read(address(DISCLOSED), as(MEDIA_TYPE.jsonld))).headers.get("cache-control"), "a disclosed record, which everyone reads").toBe(CACHED.revalidated);
 		const etag = String(whole.headers.get("etag"));
 		const unchanged = await read(address(PLAIN), { ...as(MEDIA_TYPE.jsonld), "if-none-match": etag });
 		expect([unchanged.status, await unchanged.text()]).toEqual([304, ""]);
@@ -296,7 +299,7 @@ describe("a record and a source at their addresses", () => {
 		const SOURCE = { package: "@haibun/core", path: "modules/core/src/steps/haibun-stepper.ts" };
 		const sourceAt = (source = SOURCE) => sourceAddress(recordsAt(served.origin), source);
 
-		it("serves the text of a file a loaded step's declaration links to a reader whose proof states a private read", async () => {
+		it("serves the text of a file a loaded step's declaration links to a reader whose proof states a confidential read", async () => {
 			const linked = served.world.runtime.declaredSources?.step(runRegistry(served.world).named(SHOW_SOURCE_METHOD).descriptor);
 			const response = await readSigned(String(linked?.href));
 			expect([response.status, response.headers.get("content-type"), response.headers.get("cache-control")]).toEqual([200, MEDIA_TYPE.plain, CACHED.unkept]);
@@ -311,10 +314,10 @@ describe("a record and a source at their addresses", () => {
 			expect(opening.named?.hash).toBe(paneHref({ paneType: "source", ...SOURCE }));
 		});
 
-		it("serves a source to a reader without a proof where the instance states that its sources are public, and no config even then", async () => {
+		it("serves a source to a reader without a proof where the instance states that its sources are unrestricted, and no config even then", async () => {
 			const open = await servingInstance({
 				steppers: [Haibun, ShuStepper],
-				options: { [getStepperOptionName(Haibun, SOURCES_LEVEL)]: Access.public },
+				options: { [getStepperOptionName(Haibun, SOURCES_LEVEL)]: Access.unrestricted },
 				lines: ['serve shu app at "/app"'],
 			});
 			try {

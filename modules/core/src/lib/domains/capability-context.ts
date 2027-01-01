@@ -101,11 +101,11 @@ type TDispatchedStep = Omit<TStepInFlight, "outermost" | "turns" | "ends">;
 
 /** What a call reads. `ceiling` is the broadest level the call reads, and is undefined for the instance's own reads. A call whose
  *  caller doesn't hold a read action holds `refusal` in place of a ceiling. `from` is the list of held actions the scope was derived
- *  from, so a dispatch under the same list doesn't derive it again. `audience` is the one audience whose private records it reads,
+ *  from, so a dispatch under the same list doesn't derive it again. `audience` is the one audience whose confidential records it reads,
  *  where its boundary names one. */
 export type TReadScope = ({ ceiling: AccessCeiling | undefined } | { refusal: TRpcRefusal }) & { from?: string | string[] } & TConfinement;
-/** What confines a scope's private reads: `audience`, the one audience whose private records it reads, `reads`, the types whose
- *  private records a component's delegation names (`componentTargetPath`), and `records`, the records that a delegation's target names (`namedByTarget`),
+/** What confines a scope's confidential reads: `audience`, the one audience whose confidential records it reads, `reads`, the types whose
+ *  confidential records a component's delegation names (`componentTargetPath`), and `records`, the records that a delegation's target names (`namedByTarget`),
  *  which it reads with the records they own. */
 type TConfinement = { audience?: string; reads?: readonly string[]; records?: readonly TNamedRecord[] };
 
@@ -219,12 +219,12 @@ export const callLevelOf = (declared: TTypeLevels): AccessLevel => writtenAt(cal
 /** Returns the level of a record of `declared`'s type that states the level the call in progress reads at, as a step's record and a standing query do, whatever level its arguments were read at. */
 export const callReadLevelOf = (declared: TTypeLevels): AccessLevel => writtenAt(undefined, declared, { ...writeBound(), argumentsAt: undefined });
 
-/** Returns the level up to which the call in force, which reads at `reads`, is returned a value: `reads`, or public where its caller doesn't hold a read action or the call names the private records it reads. */
-// X-DECISION: the step of a caller without a read is recorded at private, since nothing states who else may read it, and that level isn't one the caller reads. A call that names records reads at private through
-// a store alone, which returns it those records and what they own. Each is returned public values, those whose action its caller holds, and the records it names.
-export function returnedLevel<L extends AccessLevel>(reads: L): L | typeof Access.public {
+/** Returns the level up to which the call in force, which reads at `reads`, is returned a value: `reads`, or unrestricted where its caller doesn't hold a read action or the call names the confidential records it reads. */
+// X-DECISION: the step of a caller without a read is recorded at confidential, since nothing states who else may read it, and that level isn't one the caller reads. A call that names records reads at confidential through
+// a store alone, which returns it those records and what they own. Each is returned unrestricted values, those whose action its caller holds, and the records it names.
+export function returnedLevel<L extends AccessLevel>(reads: L): L | typeof Access.unrestricted {
 	const scope = inCall()?.readScope;
-	return (scope !== undefined && "refusal" in scope) || callConfinement().records !== undefined ? Access.public : reads;
+	return (scope !== undefined && "refusal" in scope) || callConfinement().records !== undefined ? Access.unrestricted : reads;
 }
 
 /** The named store targeted by `at store {store}, {statement}`, or undefined when using the default store. */
@@ -294,7 +294,7 @@ export function inCall(): TCallContext | undefined {
  *  action from a key that delegates it. */
 const WITHOUT_READ: TRpcRefusal = {
 	error: "reading records requires a read action, and the caller isn't allowed any",
-	remedy: { do: "request", action: readAction(Access.public) },
+	remedy: { do: "request", action: readAction(Access.unrestricted) },
 	verdict: VERDICT.unknown,
 };
 /** The message of the refusal of a read without a read action: its cause, then its remedy in words. */
@@ -304,14 +304,14 @@ export const WITHOUT_READ_REFUSAL = rpcRefusalSaid(WITHOUT_READ);
  *  returned as it is, so a dispatch under the same list doesn't derive it again. Where `held` doesn't hold a read action, the
  *  scope refuses each read of records. A scope that refuses each read keeps its refusal. Every scope keeps the audience of `scope`,
  *  so a caller without a read action still writes within its audience. */
-// X-DECISION: a scope that names records reads them at private, whatever the read that `held` states, since a list of actions states what is held over the instance (`confinedToRecords`). A step
+// X-DECISION: a scope that names records reads them at confidential, whatever the read that `held` states, since a list of actions states what is held over the instance (`confinedToRecords`). A step
 // beneath the call, or a statement that holds fewer actions, reads them too while it holds a read, and `reading at` leaves them out.
 function heldScope(scope: TReadScope | undefined, held: TActions): TReadScope {
 	if (scope !== undefined && held !== undefined && scope.from === held) return scope;
 	const ceiling = readCeilingOf(held);
 	if (ceiling === undefined) return { refusal: WITHOUT_READ, from: held, ...confinementOf(scope) };
 	if (scope !== undefined && "refusal" in scope) return scope;
-	const reads = scope?.records === undefined ? ceiling : scope.records.length === 0 ? Access.public : Access.private;
+	const reads = scope?.records === undefined ? ceiling : scope.records.length === 0 ? Access.unrestricted : Access.confidential;
 	return { ceiling: narrowerCeiling(scope?.ceiling, reads), from: held, ...confinementOf(scope) };
 }
 
@@ -354,18 +354,18 @@ export type TCallPrimitive = (typeof CALL_PRIMITIVES)[number];
 
 /** The audience a scope confines its reads to, as the fields of a scope that keeps it. */
 const audienceOf = (scope: TReadScope | undefined): { audience?: string } => audienceFields(scope?.audience);
-/** The audience and the types a scope confines its private reads to, as the fields of a scope that keeps them. */
+/** The audience and the types a scope confines its confidential reads to, as the fields of a scope that keeps them. */
 const confinementOf = (scope: TReadScope | undefined): TConfinement => ({
 	...audienceOf(scope),
 	...(scope?.reads === undefined ? {} : { reads: scope.reads }),
 	...(scope?.records === undefined ? {} : { records: scope.records }),
 });
-/** Whether a scope states something that confines its private reads. */
+/** Whether a scope states something that confines its confidential reads. */
 const isConfined = (scope: TConfinement | undefined): boolean => scope?.audience !== undefined || scope?.reads !== undefined || scope?.records !== undefined;
 
 /** Who a boundary states a call is: the actions it holds, the actions its request presented where they are narrower, as a
  *  transport's caller states them, the principal it acts as, the capabilities on which that principal's proof rests, and the
- *  audience whose private records it reads, where the boundary serves the calls of one audience. */
+ *  audience whose confidential records it reads, where the boundary serves the calls of one audience. */
 export type TBoundaryCaller = {
 	held: string[];
 	capabilityAction?: string[];
@@ -557,7 +557,7 @@ export function mayRun(call: TCallContext | undefined, step: TRequirements): str
  *  audience, so a scope confined to an audience or to types reaches it at the levels that every reader within its ceiling reads. The store confines the records the step reads. */
 function unreadIn(scope: TReadScope | undefined, { readsAt, readsRecordsAt }: TRequirements): string | undefined {
 	if (scope === undefined) return undefined;
-	// A scope that names records reads those alone, so a step that reads private records of the whole store is past it.
+	// A scope that names records reads those alone, so a step that reads confidential records of the whole store is past it.
 	const reaches = (level: AccessLevel, within: TConfinement): boolean =>
 		"ceiling" in scope && isReadable(readableBy({ ceiling: scope.ceiling, ...within }, AccessQuery.all), { level }, () => false);
 	if (readsAt !== undefined && !reaches(readsAt, confinementOf(scope))) return readAction(readsAt);
@@ -731,7 +731,7 @@ export const readCeiling = (): AccessCeiling => readCeilingWithin(undefined);
 
 /** Returns the limit of what a typed value of the call, such as a question, reads where it states a level of its own: the narrower of the call's
  *  limit and `stated`. A stated level narrows and doesn't widen, and an absent one leaves the call's limit. */
-export const readCeilingWithin = (stated: Visibility | undefined): AccessCeiling => narrowerCeiling(narrowerCeiling(readingAt(), stated), Access.private);
+export const readCeilingWithin = (stated: Visibility | undefined): AccessCeiling => narrowerCeiling(narrowerCeiling(readingAt(), stated), Access.confidential);
 
 /** Returns the level of what the call in progress may have read where a typed value of the call states a level of its own: the narrower
  *  of the call's ceiling and `stated`. Throws outside a call, as `readLevel` does. */
@@ -756,7 +756,7 @@ export function readingAsStated<T>(within: () => Promise<T>): Promise<T> {
 	return call?.stated === undefined ? within() : runInCall({ ...call, readScope: call.stated.scope }, within);
 }
 
-/** Returns what confines the private reads of the call in progress: its audience, and the types its component's delegation names, as fields of
+/** Returns what confines the confidential reads of the call in progress: its audience, and the types its component's delegation names, as fields of
  *  the envelope to another instance. */
 export const callConfinement = (): TConfinement => confinementOf(inCall()?.readScope);
 
@@ -808,11 +808,11 @@ export function runAsTaken<T>(call: TCallContext | undefined, within: () => T): 
 }
 
 /** Returns the bound of the writes and events of the call in progress: the call's ceiling, what its caller holds, whether it reads records, and
- *  what confines its private reads, with the level its arguments were read at where the call itself doesn't read that level. The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't
+ *  what confines its confidential reads, with the level its arguments were read at where the call itself doesn't read that level. The call writes into confidential records of its audience only. A caller that doesn't hold a read action hasn't
  *  read a record, so a ceiling doesn't bound its writes, and the level its arguments were read at does, since its statement's author or the instance that sent the call read them. Its write is gated by the
  *  write's own action, and `writtenAt` writes it at the level it states or its type declares. */
 // C-DECISION: `reading at` narrows what a step reads and states no level to write at, and the step still reads its arguments as its author does. So what the step writes and states no level for, a record
-// or an event, is at least as private as those arguments, and a line that writes a private value at a wider level states that level (`at access`).
+// or an event, is at least as confidential as those arguments, and a line that writes a confidential value at a wider level states that level (`at access`).
 export function writeBound(): TWriteBound {
 	const { readScope: scope, held, step } = { ...inCall() };
 	const refused = scope !== undefined && "refusal" in scope;
@@ -847,7 +847,7 @@ export function confinedCall(call: TCallContext | undefined, { held, audience, r
 /** A request as a server receives it: it holds an empty list of actions, acts as an unnamed principal outside any step, and
  *  is refused each read of records. Node serves a request in the async context in which its server began listening, so a
  *  request would otherwise hold what the step that started the server held. A route states what it holds: a boundary that
- *  verifies the request's proof runs as that caller, a route that reads public records states a public read, and a route
+ *  verifies the request's proof runs as that caller, a route that reads unrestricted records states an unrestricted read, and a route
  *  that writes acts through a declared step. */
 export const REQUEST_CALL = callerAt({ held: [], principal: undefined });
 /** Returns `REQUEST_CALL` within `turn`, the model's turn that the request states, held to the actions that the turn states a person confirms. */
@@ -1047,10 +1047,10 @@ export const runConfirming = <T>(actions: readonly TAction[], within: () => T): 
  *  recorded. The turn opens at the level and the audience the call in force reads at. A turn that a call of another turn opens keeps what that turn
  *  opened at, since the model of that turn wrote its prompt, and a call of a turn doesn't read more than its turn.
  *
- *  `opensAt` states the level the turn opens at, which its host is sent, where that is narrower than the call in force reads. `records`, where it is stated, is the private records that the turn's calls
- *  read (`turnRecords`): each call reads as the call in force does, and of the private records it reads those, what they own and the members of each that is a collection. */
-// X-DECISION: a turn whose host isn't sent private records opens at the level its host is sent, so what bounds a call that sends outside is unchanged, and its calls read its own conversation,
-// which is stored private and which its host was sent. A turn that a call of such a turn opens keeps the records that turn holds. A caller whose delegation names records opens a turn that
+ *  `opensAt` states the level the turn opens at, which its host is sent, where that is narrower than the call in force reads. `records`, where it is stated, is the confidential records that the turn's calls
+ *  read (`turnRecords`): each call reads as the call in force does, and of the confidential records it reads those, what they own and the members of each that is a collection. */
+// X-DECISION: a turn whose host isn't sent confidential records opens at the level its host is sent, so what bounds a call that sends outside is unchanged, and its calls read its own conversation,
+// which is stored confidential and which its host was sent. A turn that a call of such a turn opens keeps the records that turn holds. A caller whose delegation names records opens a turn that
 // holds those of `records` that the delegation names: the delegation is the caller's, and it gives the turn's host no other record.
 export function runInTurn<T>({ agent, ask, opensAt, records }: { agent: string; ask?: string; opensAt?: Visibility; records?: readonly TNamedRecord[] }, within: () => T): T {
 	// X-DECISION: a turn's calls are its model's statements and name their own hosts, so a turn opened inside `bearing` doesn't hold the token that the statement around it states.
@@ -1143,7 +1143,7 @@ export function refuseTurnAt(address: string | URL): void {
  *  which receives what a turn reads at any level. The refusal names the address by its host. */
 // C-DECISION: the model writes a step's arguments from what its turn reads, so an address it states carries those reads to whoever receives the request,
 // and each caller that connects to a stated address is refused here, in the one function that admits it. This instance's own origins are excepted, since
-// it holds the records, and so is a host that the deployment states its operator runs. `admitNamedConnection` admits an address read from a stored record that no such turn wrote, so a turn that reads at private still verifies
+// it holds the records, and so is a host that the deployment states its operator runs. `admitNamedConnection` admits an address read from a stored record that no such turn wrote, so a turn that reads at confidential still verifies
 // a stored credential.
 export function admitConnection(what: string, address: string | URL): void {
 	admitNamedConnection(what, address);

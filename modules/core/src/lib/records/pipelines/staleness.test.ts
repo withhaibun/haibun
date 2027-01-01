@@ -89,7 +89,7 @@ const DOMAINS = [
 		selectors: ["page"],
 		schema: Identified,
 		description: "A page.",
-		topology: { persistedAs: PAGE, identity: MADE_HERE, id: "id", accessLevel: [Access.private, Access.public], properties: { id: "identifier" } },
+		topology: { persistedAs: PAGE, identity: MADE_HERE, id: "id", accessLevel: [Access.confidential, Access.unrestricted], properties: { id: "identifier" } },
 	}),
 	declareDomain({
 		selectors: ["summary"],
@@ -99,7 +99,7 @@ const DOMAINS = [
 			persistedAs: SUMMARY,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			properties: { id: "identifier" },
 			edges: { [LinkRelations.WAS_DERIVED_FROM.rel]: { rel: LinkRelations.WAS_DERIVED_FROM.rel, range: PAGE } },
 		},
@@ -112,7 +112,7 @@ const DOMAINS = [
 			persistedAs: DIGEST,
 			identity: MADE_HERE,
 			id: "id",
-			accessLevel: [Access.private, Access.public],
+			accessLevel: [Access.confidential, Access.unrestricted],
 			properties: { id: "identifier" },
 			edges: { [LinkRelations.USED.rel]: { rel: LinkRelations.USED.rel, range: [SUMMARY, DIGEST] } },
 		},
@@ -171,7 +171,7 @@ const evaluationStep = (count: number): string => `1790000000000-1.1.${count}`;
 /** A record an evaluation reads, by its key. */
 const SHOWN = curieOf({ label: PAGE, id: "shown" });
 const at: TQueueAt = { now: () => AT, signal: new AbortController().signal, startsRoundsUntil: new Date(AT.getTime() + 60_000) };
-/** Ticks until a tick completes no invalidation, and returns how many each tick completed. A child at a more public level than its
+/** Ticks until a tick completes no invalidation, and returns how many each tick completed. A child at a more unrestricted level than its
  *  parent is attempted in the same tick, and one at a more restricted level in the next. */
 async function settled(ports: TStalenessPorts): Promise<number[]> {
 	const completed: number[] = [];
@@ -194,7 +194,7 @@ const unitOf = (verb: TWriteVerb, label: string, id: string, ran?: string) => ({
 					{
 						label,
 						id,
-						fields: { accessLevel: Access.public },
+						fields: { accessLevel: Access.unrestricted },
 						edges: [{ rel: LinkRelations.SEQ_PATH.rel, label: SEQ_PATH_LABEL, id: ran, target: EDGE_TARGET.reference, replaces: false }],
 					},
 				],
@@ -227,35 +227,35 @@ async function joined(ports: TStalenessPorts, wrote: TUnitWrite[]): Promise<void
 describe("the staleness engine", () => {
 	it("doesn't queue a write that nothing depends on or subscribes to, nor a create, which has no dependents yet", async () => {
 		const { store, ports } = engine();
-		await store.merge(record(PAGE, "p1", Access.public));
+		await store.merge(record(PAGE, "p1", Access.unrestricted));
 		expect(await written(ports, WRITE_VERB.merge, PAGE, "p1")).toBe(0);
-		await store.merge(record(SUMMARY, "s1", Access.public, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "p1") }));
+		await store.merge(record(SUMMARY, "s1", Access.unrestricted, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "p1") }));
 		expect(await written(ports, WRITE_VERB.create, PAGE, "p1")).toBe(0);
 	});
 
 	it("flags each dependent stale transitively, once for one write through a cycle, each at the more restricted level", async () => {
 		const { store, ports } = engine();
-		await store.merge(record(PAGE, "p1", Access.public));
-		await store.merge(record(SUMMARY, "s1", Access.public, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "p1") }));
-		await store.merge(record(DIGEST, "d1", Access.private, { [LinkRelations.USED.rel]: referenceTo(SUMMARY, "s1") }));
+		await store.merge(record(PAGE, "p1", Access.unrestricted));
+		await store.merge(record(SUMMARY, "s1", Access.unrestricted, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "p1") }));
+		await store.merge(record(DIGEST, "d1", Access.confidential, { [LinkRelations.USED.rel]: referenceTo(SUMMARY, "s1") }));
 		// A digest that used d1, which d1 doesn't use, and d1 using d2 closes a cycle the engine reaches once.
-		await store.merge(record(DIGEST, "d2", Access.public, { [LinkRelations.USED.rel]: [referenceTo(DIGEST, "d1")] }));
-		await store.merge(record(DIGEST, "d1", Access.private, { [LinkRelations.USED.rel]: [referenceTo(SUMMARY, "s1"), referenceTo(DIGEST, "d2")] }));
+		await store.merge(record(DIGEST, "d2", Access.unrestricted, { [LinkRelations.USED.rel]: [referenceTo(DIGEST, "d1")] }));
+		await store.merge(record(DIGEST, "d1", Access.confidential, { [LinkRelations.USED.rel]: [referenceTo(SUMMARY, "s1"), referenceTo(DIGEST, "d2")] }));
 		expect(await written(ports, WRITE_VERB.merge, PAGE, "p1")).toBe(1);
 		expect(await settled(ports)).toEqual([2, 2]);
 		const of = async (label: string, id: string) => store.readRecord(InvalidationRecord, invalidationIdOf({ label, id }, AT.toISOString()), AccessQuery.all);
-		expect(await of(PAGE, "p1")).toMatchObject({ depth: 0, accessLevel: Access.private, actionStatus: ACTION_STATUS.completed });
-		expect(await of(SUMMARY, "s1")).toMatchObject({ depth: 1, accessLevel: Access.public, actionStatus: ACTION_STATUS.completed });
-		expect(await of(DIGEST, "d1")).toMatchObject({ depth: 2, accessLevel: Access.private });
-		expect(await of(DIGEST, "d2")).toMatchObject({ depth: 3, accessLevel: Access.private });
+		expect(await of(PAGE, "p1")).toMatchObject({ depth: 0, accessLevel: Access.confidential, actionStatus: ACTION_STATUS.completed });
+		expect(await of(SUMMARY, "s1")).toMatchObject({ depth: 1, accessLevel: Access.unrestricted, actionStatus: ACTION_STATUS.completed });
+		expect(await of(DIGEST, "d1")).toMatchObject({ depth: 2, accessLevel: Access.confidential });
+		expect(await of(DIGEST, "d2")).toMatchObject({ depth: 3, accessLevel: Access.confidential });
 		const { total } = await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10), accessLevel: AccessQuery.all });
 		expect(total).toBe(4);
 	});
 
 	it("reads a record stale once a write of a record it depends on flags it, and current once it is written again, though nothing depends on it", async () => {
 		const { store, ports, later } = engine();
-		await store.merge(record(PAGE, "p1", Access.public));
-		await store.merge(record(SUMMARY, "s1", Access.public, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "p1") }));
+		await store.merge(record(PAGE, "p1", Access.unrestricted));
+		await store.merge(record(SUMMARY, "s1", Access.unrestricted, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "p1") }));
 		const summary = { label: SUMMARY, id: "s1" };
 		expect(await staleInvalidation(ports, summary)).toBeUndefined();
 		expect(await written(ports, WRITE_VERB.merge, PAGE, "p1")).toBe(1);
@@ -281,8 +281,8 @@ describe("the staleness engine", () => {
 		const stepper = new StalenessStepper();
 		await setStepperWorldsAndDomains([stepper], world);
 		holdStalenessStore(world, { store, readingKeys: async (within) => ({ value: await within(), readKeys: [] }) });
-		await store.merge(record(PAGE, "p1", Access.public));
-		await store.merge(record(SUMMARY, "s1", Access.public, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "p1") }));
+		await store.merge(record(PAGE, "p1", Access.unrestricted));
+		await store.merge(record(SUMMARY, "s1", Access.unrestricted, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "p1") }));
 		expect(await written(ports, WRITE_VERB.merge, PAGE, "p1")).toBe(1);
 		await settled(ports);
 		const isStale = (id: string) => inTestStep("0.1", () => stepper.steps.isStale.action({ record: { persistedAs: SUMMARY, id } }));
@@ -290,7 +290,7 @@ describe("the staleness engine", () => {
 		expect(await isStale("s2")).toMatchObject({ ok: false });
 	});
 
-	it("leaves a record that no invalidation a reader below private reads states stale unknown to that reader, alike where a private source made it stale and where it has no source", async () => {
+	it("leaves a record that no invalidation a reader at unrestricted or disclosed reads states stale unknown to that reader, alike where a confidential source made it stale and where it has no source", async () => {
 		const { store, ports } = engine();
 		const world = getDefaultWorld();
 		const stepper = new StalenessStepper();
@@ -298,9 +298,9 @@ describe("the staleness engine", () => {
 		registerDomains(world, [DOMAINS]);
 		world.shared.getStore = () => store;
 		holdStalenessStore(world, { store, readingKeys: async (within) => ({ value: await within(), readKeys: [] }) });
-		await store.merge(record(PAGE, "hidden", Access.private));
-		await store.merge(record(SUMMARY, "derived", Access.public, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "hidden") }));
-		await store.merge(record(SUMMARY, "alone", Access.public));
+		await store.merge(record(PAGE, "hidden", Access.confidential));
+		await store.merge(record(SUMMARY, "derived", Access.unrestricted, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "hidden") }));
+		await store.merge(record(SUMMARY, "alone", Access.unrestricted));
 		expect(await written(ports, WRITE_VERB.merge, PAGE, "hidden")).toBe(1);
 		await settled(ports);
 		const isStale = createStepHandler(constructorName(stepper), "isStale", stepper.steps.isStale);
@@ -308,12 +308,12 @@ describe("the staleness engine", () => {
 			const line = new Resolver([stepper], []).parsedStep(`${JSON.stringify({ persistedAs: SUMMARY, id })} is stale`, undefined, [0]);
 			return runInCall(readerAt(level), () => inTestStep("0.1", () => isStale(line, world)));
 		};
-		expect([verdictOf(await staleTo(Access.private, "derived")), verdictOf(await staleTo(Access.private, "alone"))]).toEqual([VERDICT.proved, VERDICT.refuted]);
-		const toPublic = await staleTo(Access.public, "derived");
-		expect(toPublic).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.exceeds, stated: Access.private, held: levelsWithin(Access.public).join(", ") } });
+		expect([verdictOf(await staleTo(Access.confidential, "derived")), verdictOf(await staleTo(Access.confidential, "alone"))]).toEqual([VERDICT.proved, VERDICT.refuted]);
+		const toPublic = await staleTo(Access.unrestricted, "derived");
+		expect(toPublic).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.exceeds, stated: Access.confidential, held: levelsWithin(Access.unrestricted).join(", ") } });
 		expect(verdictOf(toPublic)).toBe(VERDICT.unknown);
-		expect(toPublic, "a record without a source reads the same").toEqual(await staleTo(Access.public, "alone"));
-		expect(await staleTo(Access.public, "absent"), "a record that isn't held").toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+		expect(toPublic, "a record without a source reads the same").toEqual(await staleTo(Access.unrestricted, "alone"));
+		expect(await staleTo(Access.unrestricted, "absent"), "a record that isn't held").toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
 	});
 
 	it("refuses a watch whose call writes at a level it doesn't read at, which its evaluation would read at, with the read action the caller lacks", async () => {
@@ -324,22 +324,22 @@ describe("the staleness engine", () => {
 		await setStepperWorldsAndDomains(steppers, world);
 		holdStalenessStore(world, { store, readingKeys: async (within) => ({ value: await within(), readKeys: [] }) });
 		const statement = [new Resolver(steppers, []).parsedStep("show steps", undefined, [0])];
-		const action = readAction(Access.private);
+		const action = readAction(Access.confidential);
 		const principal = "did:key:zWriter";
 		for (const caller of [
-			callerAt({ held: [readAction(Access.public), writeAction(Access.private)], principal }),
-			callerAt({ held: [action, writeAction(Access.private)], principal, records: [{ label: NOTE_LABEL, id: "a-note" }] }),
+			callerAt({ held: [readAction(Access.unrestricted), writeAction(Access.confidential)], principal }),
+			callerAt({ held: [action, writeAction(Access.confidential)], principal, records: [{ label: NOTE_LABEL, id: "a-note" }] }),
 		]) {
-			const watched = runInCall(caller, () => runWritingAt(Access.private, () => inTestStep("0.1", () => stepper.steps.watch.action({ name: "above", statement }))));
+			const watched = runInCall(caller, () => runWritingAt(Access.confidential, () => inTestStep("0.1", () => stepper.steps.watch.action({ name: "above", statement }))));
 			await expect(watched).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action) });
 		}
 	});
 
 	it("fails an invalidation whose dependents pass the fan-out bound with the bound as its cause and the remedy that opens the written record, and flags none", async () => {
 		const { store, ports } = engine();
-		await store.merge(record(PAGE, "p1", Access.public));
+		await store.merge(record(PAGE, "p1", Access.unrestricted));
 		for (let at = 0; at <= INVALIDATION_FANOUT; at++)
-			await store.merge(record(SUMMARY, `s${at}`, Access.public, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "p1") }));
+			await store.merge(record(SUMMARY, `s${at}`, Access.unrestricted, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "p1") }));
 		expect(await written(ports, WRITE_VERB.merge, PAGE, "p1")).toBe(1);
 		await stalenessTick(ports, at);
 		const refused = { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.dependents, stated: String(INVALIDATION_FANOUT + 1), held: String(INVALIDATION_FANOUT) };
@@ -353,8 +353,8 @@ describe("the staleness engine", () => {
 		expect((await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10), accessLevel: AccessQuery.all })).total).toBe(1);
 	});
 
-	it("evaluates a new standing query, and again after a write it read at a level that reads the write, and not after a private write", async () => {
-		const PAGES = waypointQueryIdOf(WAYPOINT_QUERY, Access.public);
+	it("evaluates a new standing query, and again after a write it read at a level that reads the write, and not after a confidential write", async () => {
+		const PAGES = waypointQueryIdOf(WAYPOINT_QUERY, Access.unrestricted);
 		const verdicts = new Map<string, TVerdict>([[PAGES, VERDICT.refuted]]);
 		const { store, ports, evaluated } = engine(verdicts);
 		const query = {
@@ -366,7 +366,7 @@ describe("the staleness engine", () => {
 			scheduledTime: AT.toISOString(),
 			generatedAtTime: AT.toISOString(),
 		};
-		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...query, accessLevel: Access.public }));
+		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...query, accessLevel: Access.unrestricted }));
 		await stalenessTick(ports, at);
 		expect(await store.readRecord(StandingQueryRecord, PAGES, AccessQuery.all)).toMatchObject({
 			verdict: VERDICT.refuted,
@@ -381,13 +381,13 @@ describe("the staleness engine", () => {
 		expect(asserted.total, "the evaluation asserts the waypoint's test case").toBe(1);
 		expect(asserted.vertices[0]?.[EARL_ASSERTION_EDGE.used], "the assertion uses each record the evaluation read").toEqual([{ [NODE_KEY.id]: SHOWN }]);
 
-		await store.merge(record(PAGE, "hidden", Access.private));
+		await store.merge(record(PAGE, "hidden", Access.confidential));
 		expect(await written(ports, WRITE_VERB.create, PAGE, "hidden")).toBe(1);
 		await stalenessTick(ports, at);
 		expect(evaluated).toEqual([PAGES]);
 
 		verdicts.set(PAGES, VERDICT.proved);
-		await store.merge(record(PAGE, "shown", Access.public));
+		await store.merge(record(PAGE, "shown", Access.unrestricted));
 		expect(await written(ports, WRITE_VERB.create, PAGE, "shown")).toBe(1);
 		await stalenessTick(ports, at);
 		expect(evaluated).toEqual([PAGES, PAGES]);
@@ -396,9 +396,9 @@ describe("the staleness engine", () => {
 
 	it("asserts each standing query against its own test case, a waypoint's where a declared rule states its statement, and refuses one no rule states", async () => {
 		const [WAYPOINT, WATCHED, FORGED] = [
-			waypointQueryIdOf(WAYPOINT_QUERY, Access.public),
-			standingQueryIdOf(WAYPOINT_QUERY, Access.public, "did:key:subscriber"),
-			waypointQueryIdOf(OTHER_OUTCOME, Access.public),
+			waypointQueryIdOf(WAYPOINT_QUERY, Access.unrestricted),
+			standingQueryIdOf(WAYPOINT_QUERY, Access.unrestricted, "did:key:subscriber"),
+			waypointQueryIdOf(OTHER_OUTCOME, Access.unrestricted),
 		];
 		const verdicts = new Map<string, TVerdict>([WAYPOINT, WATCHED, FORGED].map((id) => [id, VERDICT.proved]));
 		const { store, ports, evaluated } = engine(verdicts);
@@ -408,7 +408,7 @@ describe("the staleness engine", () => {
 			attempts: 0,
 			scheduledTime: AT.toISOString(),
 			generatedAtTime: AT.toISOString(),
-			accessLevel: Access.public,
+			accessLevel: Access.unrestricted,
 		};
 		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: WAYPOINT, name: WAYPOINT_QUERY }));
 		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: WATCHED, name: WAYPOINT_QUERY, sourcePath: "suite/features/pages.feature" }));
@@ -439,13 +439,13 @@ describe("the staleness engine", () => {
 	});
 
 	it("makes a standing query due again by another writer's assertion it read, not by the records its own evaluation wrote, and writes no assertion again where its evaluation is unchanged", async () => {
-		const { store, ports, evaluated } = engine(new Map([[waypointQueryIdOf(WAYPOINT_QUERY, Access.public), VERDICT.proved]]));
+		const { store, ports, evaluated } = engine(new Map([[waypointQueryIdOf(WAYPOINT_QUERY, Access.unrestricted), VERDICT.proved]]));
 		const wrote = writesOf(store);
 		const readsAssertions: TStalenessPorts = {
 			...ports,
 			evaluate: async (query) => ({ ...(await ports.evaluate(query)), readKeys: [EARL_LABEL.assertion, EARL_LABEL.testCase, STORE_WIDE] }),
 		};
-		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT)]));
+		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.unrestricted, AT)]));
 		await stalenessTick(readsAssertions, at);
 		expect(evaluated).toHaveLength(1);
 		const labels = new Set(wrote.map(({ node }) => node[NODE_KEY.type]));
@@ -458,7 +458,7 @@ describe("the staleness engine", () => {
 		const other = waypointAssertions(
 			STANDING_QUERY_ASSERTOR,
 			{ id: "another subject" },
-			{ step: evaluationStep(9), outcome: OTHER_OUTCOME, verdict: VERDICT.proved, info: "read", used: [], accessLevel: Access.public, testCaseLevel: Access.public },
+			{ step: evaluationStep(9), outcome: OTHER_OUTCOME, verdict: VERDICT.proved, info: "read", used: [], accessLevel: Access.unrestricted, testCaseLevel: Access.unrestricted },
 		);
 		await runAsInstance(() => writeEarlAssertions(store, other, AT.toISOString()));
 		await joined(ports, wrote);
@@ -469,9 +469,9 @@ describe("the staleness engine", () => {
 	});
 
 	it("states the same keys for an evaluation that reads its own earlier assertions, and writes no assertion for it again", async () => {
-		const { store, ports, evaluated } = engine(new Map([[waypointQueryIdOf(WAYPOINT_QUERY, Access.public), VERDICT.proved]]));
+		const { store, ports, evaluated } = engine(new Map([[waypointQueryIdOf(WAYPOINT_QUERY, Access.unrestricted), VERDICT.proved]]));
 		const wrote = writesOf(store);
-		const [test, subject] = [waypointTestCase(WAYPOINT_QUERY).id, curieOf({ label: STANDING_QUERY_LABEL, id: waypointQueryIdOf(WAYPOINT_QUERY, Access.public) })];
+		const [test, subject] = [waypointTestCase(WAYPOINT_QUERY).id, curieOf({ label: STANDING_QUERY_LABEL, id: waypointQueryIdOf(WAYPOINT_QUERY, Access.unrestricted) })];
 		const readsOwn: TStalenessPorts = {
 			...ports,
 			evaluate: async (query) => {
@@ -480,13 +480,13 @@ describe("the staleness engine", () => {
 				return { ...(await ports.evaluate(query)), readKeys: [EARL_LABEL.assertion, ...read] };
 			},
 		};
-		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT)]));
+		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.unrestricted, AT)]));
 		await stalenessTick(readsOwn, at);
 		await joined(ports, wrote);
 		const other = waypointAssertions(
 			STANDING_QUERY_ASSERTOR,
 			{ id: "another subject" },
-			{ step: evaluationStep(9), outcome: OTHER_OUTCOME, verdict: VERDICT.proved, info: "read", used: [], accessLevel: Access.public, testCaseLevel: Access.public },
+			{ step: evaluationStep(9), outcome: OTHER_OUTCOME, verdict: VERDICT.proved, info: "read", used: [], accessLevel: Access.unrestricted, testCaseLevel: Access.unrestricted },
 		);
 		await runAsInstance(() => writeEarlAssertions(store, other, AT.toISOString()));
 		await joined(ports, wrote);
@@ -497,7 +497,7 @@ describe("the staleness engine", () => {
 	});
 
 	it("settles two standing queries that read each other's assertions", async () => {
-		const [PAGES, SUMMARIES] = [waypointQueryIdOf(WAYPOINT_QUERY, Access.public), waypointQueryIdOf(OTHER_OUTCOME, Access.public)];
+		const [PAGES, SUMMARIES] = [waypointQueryIdOf(WAYPOINT_QUERY, Access.unrestricted), waypointQueryIdOf(OTHER_OUTCOME, Access.unrestricted)];
 		const { store, ports, evaluated } = engine(new Map([PAGES, SUMMARIES].map((id) => [id, VERDICT.proved])));
 		const wrote = writesOf(store);
 		const eachOther: TStalenessPorts = {
@@ -505,8 +505,8 @@ describe("the staleness engine", () => {
 			declaredStatements: (outcome) => (outcome === OTHER_OUTCOME ? [OTHER_READ] : ports.declaredStatements(outcome)),
 			evaluate: async (query) => ({ ...(await ports.evaluate(query)), readKeys: [EARL_LABEL.assertion] }),
 		};
-		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT)]));
-		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(OTHER_OUTCOME, OTHER_READ, Access.public, AT)]));
+		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.unrestricted, AT)]));
+		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(OTHER_OUTCOME, OTHER_READ, Access.unrestricted, AT)]));
 		const counts: number[] = [];
 		for (let ticks = 0; ticks < INVALIDATION_DEPTH; ticks++) {
 			const before = evaluated.length;
@@ -531,8 +531,8 @@ describe("the staleness engine", () => {
 			declaredStatements: (outcome) => (outcomes.includes(outcome) ? [PAGES_READ] : []),
 			evaluate: () => Promise.resolve({ verdict: VERDICT.proved, readKeys: [PAGE], step: evaluationStep(1) }),
 		};
-		for (const outcome of outcomes) await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(outcome, PAGES_READ, Access.public, AT)]));
-		const notes = Array.from({ length: 500 }, (_, n) => ({ verb: WRITE_VERB.create, node: rootInvalidation({ label: PAGE, id: `observed-${n}` }, AT, Access.private) }));
+		for (const outcome of outcomes) await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(outcome, PAGES_READ, Access.unrestricted, AT)]));
+		const notes = Array.from({ length: 500 }, (_, n) => ({ verb: WRITE_VERB.create, node: rootInvalidation({ label: PAGE, id: `observed-${n}` }, AT, Access.confidential) }));
 		await runEngineWrite(() => writeAll(store, notes));
 		const tick = await stalenessTick(flooded, { now, signal: new AbortController().signal, startsRoundsUntil: new Date(AT.getTime() + 2_000) });
 		expect(
@@ -557,15 +557,15 @@ describe("the staleness engine", () => {
 				// The first evaluation starts a second tick and merges its query's registration again, and both run before it ends.
 				if (overlapping.length === 0) {
 					overlapping.push(stalenessTick(interleaved, tickAt()));
-					overlapping.push(runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(query.name, PAGES_READ, Access.public, AT)])));
+					overlapping.push(runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(query.name, PAGES_READ, Access.unrestricted, AT)])));
 					await Promise.all(overlapping);
 				}
 				return { verdict: VERDICT.proved, readKeys: [PAGE], step: evaluationStep(1) };
 			},
 		};
-		for (const outcome of outcomes) await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(outcome, PAGES_READ, Access.public, AT)]));
+		for (const outcome of outcomes) await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(outcome, PAGES_READ, Access.unrestricted, AT)]));
 		const first = await stalenessTick(interleaved, tickAt());
-		expect(first.standingQueries.public.superseded, "the registration's merge supersedes the outcome of the attempt it overlapped").toBe(1);
+		expect(first.standingQueries.unrestricted.superseded, "the registration's merge supersedes the outcome of the attempt it overlapped").toBe(1);
 		await stalenessTick(interleaved, tickAt());
 		const queries = (await store.readRecords({ label: STANDING_QUERY_LABEL, bound: pageBound(10), accessLevel: AccessQuery.all })).vertices;
 		expect(queries.map(({ name, verdict }) => ({ name, verdict }))).toEqual(expect.arrayContaining(outcomes.map((name) => ({ name, verdict: VERDICT.proved }))));
@@ -576,10 +576,10 @@ describe("the staleness engine", () => {
 		).toEqual(outcomes.map(() => EARL_OUTCOME.passed));
 	});
 
-	it("asserts one waypoint at two levels apart: a public reader reads the public assertion alone, and no record the private one read", async () => {
+	it("asserts one waypoint at two levels apart: an unrestricted reader reads the unrestricted assertion alone, and no record the confidential one read", async () => {
 		const { store, ports } = engine();
 		const [SECRET, OPEN] = [curieOf({ label: PAGE, id: "secret" }), curieOf({ label: PAGE, id: "open" })];
-		const [PRIVATE, PUBLIC] = [waypointQueryIdOf(WAYPOINT_QUERY, Access.private), waypointQueryIdOf(WAYPOINT_QUERY, Access.public)];
+		const [PRIVATE, PUBLIC] = [waypointQueryIdOf(WAYPOINT_QUERY, Access.confidential), waypointQueryIdOf(WAYPOINT_QUERY, Access.unrestricted)];
 		const readOf = new Map([
 			[PRIVATE, SECRET],
 			[PUBLIC, OPEN],
@@ -597,39 +597,39 @@ describe("the staleness engine", () => {
 			scheduledTime: AT.toISOString(),
 			generatedAtTime: AT.toISOString(),
 		};
-		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: PRIVATE, accessLevel: Access.private }));
-		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: PUBLIC, accessLevel: Access.public }));
+		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: PRIVATE, accessLevel: Access.confidential }));
+		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: PUBLIC, accessLevel: Access.unrestricted }));
 		await stalenessTick(levelled, at);
-		const publicly = await runInCall(readerAt(Access.public), async () => ({
+		const publicly = await runInCall(readerAt(Access.unrestricted), async () => ({
 			assertions: (await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all })).vertices,
 			testCases: (await store.readRecords({ label: EARL_LABEL.testCase, bound: pageBound(10), accessLevel: AccessQuery.all })).vertices,
 		}));
 		expect(
 			publicly.assertions.map((assertion) => assertion[EARL_ASSERTION_EDGE.used]),
-			"the public assertion alone, with what the public query read",
+			"the unrestricted assertion alone, with what the unrestricted query read",
 		).toEqual([[{ [NODE_KEY.id]: OPEN }]]);
-		expect(JSON.stringify(publicly), "no record the private query read").not.toContain("secret");
+		expect(JSON.stringify(publicly), "no record the confidential query read").not.toContain("secret");
 		expect(
 			publicly.testCases.map(({ id, name }) => ({ id, name })),
 			"the test case states the waypoint's outcome alone",
 		).toEqual([{ id: waypointTestCase(WAYPOINT_QUERY).id, name: WAYPOINT_QUERY }]);
-		const privately = await runInCall(readerAt(Access.private), () => store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all }));
-		expect(privately.total, "a private reader reads both assertions").toBe(2);
+		const privately = await runInCall(readerAt(Access.confidential), () => store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all }));
+		expect(privately.total, "a confidential reader reads both assertions").toBe(2);
 	});
 
 	it("states no key of a record that a reader at the query's level doesn't read, and keeps the key of its type, which makes the query due on its write", async () => {
 		const { store, ports } = engine();
 		const keyOf = (id: string) => curieOf({ label: PAGE, id });
 		const [OPEN, SECRET, UNHELD] = [keyOf("open"), keyOf("secret"), keyOf("unheld")];
-		await store.merge(record(PAGE, "open", Access.public));
-		await store.merge(record(PAGE, "secret", Access.private));
+		await store.merge(record(PAGE, "open", Access.unrestricted));
+		await store.merge(record(PAGE, "secret", Access.confidential));
 		const levelled: TStalenessPorts = {
 			...ports,
 			atLevel: (level, work) => runInCall(readerAt(visibilityOf(level)), work),
 			asInstance: runReadingAsTheInstance,
 			evaluate: () => Promise.resolve({ verdict: VERDICT.proved, readKeys: [PAGE, OPEN, SECRET, UNHELD], step: evaluationStep(1) }),
 		};
-		const levels = [Access.public, Access.private];
+		const levels = [Access.unrestricted, Access.confidential];
 		await runEngineWrite(() =>
 			mergeAll(
 				store,
@@ -639,8 +639,8 @@ describe("the staleness engine", () => {
 		await stalenessTick(levelled, at);
 		const [publicly, privately] = await Promise.all(levels.map((level) => store.readRecord(StandingQueryRecord, waypointQueryIdOf(WAYPOINT_QUERY, level), AccessQuery.all)));
 		expect(publicly?.readKeys).toEqual([PAGE, OPEN, UNHELD]);
-		expect(privately?.readKeys, "a query at private").toEqual([PAGE, OPEN, SECRET, UNHELD]);
-		const { vertices } = await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: Access.public });
+		expect(privately?.readKeys, "a query at confidential").toEqual([PAGE, OPEN, SECRET, UNHELD]);
+		const { vertices } = await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: Access.unrestricted });
 		expect(vertices.map((assertion) => referencedNames(assertion[EARL_ASSERTION_EDGE.used]).map(curieOf))).toEqual([[OPEN, UNHELD]]);
 	});
 
@@ -653,7 +653,7 @@ describe("the staleness engine", () => {
 					[NODE_KEY.type]: NOTE_LABEL,
 					author: AUTHOR,
 					generatedAtTime: AT.toISOString(),
-					accessLevel: Access.public,
+					accessLevel: Access.unrestricted,
 					body,
 					...(replyTo === undefined ? {} : { [LinkRelations.NARRATE.rel]: referenceTo(NOTE_LABEL, replyTo) }),
 				}),
@@ -663,7 +663,7 @@ describe("the staleness engine", () => {
 		const sibling = await cell("0.3", "another answer", root);
 		const later = await cell("0.4", "a step after the answer", branch);
 		const read = await store.versionOf({ label: NOTE_LABEL, id: branch });
-		await inTestStep("0.2", () => store.update({ accessLevel: Access.public, [NODE_KEY.type]: NOTE_LABEL, id: branch, body: "the answer, edited" }, read));
+		await inTestStep("0.2", () => store.update({ accessLevel: Access.unrestricted, [NODE_KEY.type]: NOTE_LABEL, id: branch, body: "the answer, edited" }, read));
 		expect(await written(ports, WRITE_VERB.update, NOTE_LABEL, branch)).toBe(1);
 		await settled(ports);
 		const { vertices } = await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10), accessLevel: AccessQuery.all });
@@ -688,7 +688,7 @@ describe("the staleness engine", () => {
 					[NODE_KEY.type]: NOTE_LABEL,
 					author: "did:example:reader",
 					generatedAtTime: AT.toISOString(),
-					accessLevel: Access.public,
+					accessLevel: Access.unrestricted,
 					body,
 					...fields,
 					...(replyTo === undefined ? {} : { [LinkRelations.NARRATE.rel]: referenceTo(NOTE_LABEL, replyTo) }),
@@ -697,7 +697,7 @@ describe("the staleness engine", () => {
 		/** Edits the cell `id`, as a person edits an earlier cell of a thread, and joins the write's invalidation to the queue. */
 		const edit = async (id: string, body: string) => {
 			const read = await held.store.versionOf({ label: NOTE_LABEL, id });
-			await inTestStep(`0.${++steps}`, () => held.store.update({ accessLevel: Access.public, [NODE_KEY.type]: NOTE_LABEL, id, body }, read));
+			await inTestStep(`0.${++steps}`, () => held.store.update({ accessLevel: Access.unrestricted, [NODE_KEY.type]: NOTE_LABEL, id, body }, read));
 			return await written(held.ports, WRITE_VERB.update, NOTE_LABEL, id);
 		};
 		const stale = (id: string) => staleInvalidation(held.ports, { label: NOTE_LABEL, id });
@@ -771,13 +771,13 @@ describe("the staleness engine", () => {
 		});
 	});
 
-	it("dispatches a step cell again once the period ends where its step's record leaves the end out, since a more private step it is judged by read the time", async () => {
+	it("dispatches a step cell again once the period ends where its step's record leaves the end out, since a more confidential step it is judged by read the time", async () => {
 		const { store, ports, redispatched, later, note } = thread();
 		const [shown, judged, compared] = ["1790000000000-1.0.7", "1790000000000-1.0.7.1", "1790000000000-1.0.7.1.1"];
-		const judgedBy = (id: string) => ({ accessLevel: Access.public, [SEQ_PATH_EDGE.premises]: [referenceTo(SEQ_PATH_LABEL, id)] });
+		const judgedBy = (id: string) => ({ accessLevel: Access.unrestricted, [SEQ_PATH_EDGE.premises]: [referenceTo(SEQ_PATH_LABEL, id)] });
 		await writeStepRecord(store, shown, AT.getTime(), judgedBy(judged));
 		await writeStepRecord(store, judged, AT.getTime(), judgedBy(compared));
-		await writeStepRecord(store, compared, AT.getTime(), { accessLevel: Access.private, [SEQ_PATH_FIELD.validUntil]: ENDS });
+		await writeStepRecord(store, compared, AT.getTime(), { accessLevel: Access.confidential, [SEQ_PATH_FIELD.validUntil]: ENDS });
 		const cell = await note(CELL_READ.line, { statement: CELL_READ, seqPath: shown });
 		expect(await written(ports, WRITE_VERB.create, NOTE_LABEL, cell, shown)).toBe(1);
 		later();
@@ -788,21 +788,21 @@ describe("the staleness engine", () => {
 	});
 
 	it.each([
-		["a step the writer doesn't read", Access.private],
-		["a step whose record leaves out an end that a step beneath it, which the writer doesn't read, states", Access.public],
+		["a step the writer doesn't read", Access.confidential],
+		["a step whose record leaves out an end that a step beneath it, which the writer doesn't read, states", Access.unrestricted],
 	])("states no end to a writer whose cell names %s, as for a step that doesn't exist", async (_name, namedAt) => {
 		const { store, ports: engines, note } = thread({ ...OPEN_TEST_LEVELS, bound: accessBound, writeBound });
 		const ports = { ...engines, asInstance: runReadingAsTheInstance };
 		const [named, beneath, absent] = ["1790000000000-1.0.7", "1790000000000-1.0.7.1", "1790000000000-1.0.9"];
-		const ends = { accessLevel: Access.private, [SEQ_PATH_FIELD.validUntil]: ENDS };
-		await writeStepRecord(store, named, AT.getTime(), namedAt === Access.private ? ends : { accessLevel: namedAt });
+		const ends = { accessLevel: Access.confidential, [SEQ_PATH_FIELD.validUntil]: ENDS };
+		await writeStepRecord(store, named, AT.getTime(), namedAt === Access.confidential ? ends : { accessLevel: namedAt });
 		await writeStepRecord(store, beneath, AT.getTime(), ends);
 		const cell = await note(CELL_READ.line, { statement: CELL_READ, seqPath: named });
 		const queued = (held: string[], step: string) =>
 			runInCall(callerAt({ held, principal: "did:key:zWriter" }), () => invalidationOfWrite(ports, unitOf(WRITE_VERB.create, NOTE_LABEL, cell, step)));
-		for (const step of [named, absent]) expect(await queued([readAction(Access.public)], step), step).toEqual([]);
-		expect(await queued([writeAction(Access.public)], named), "a writer that reads no record").toEqual([]);
-		expect(await queued([readAction(Access.private)], named), "a writer that reads the end").toHaveLength(1);
+		for (const step of [named, absent]) expect(await queued([readAction(Access.unrestricted)], step), step).toEqual([]);
+		expect(await queued([writeAction(Access.unrestricted)], named), "a writer that reads no record").toEqual([]);
+		expect(await queued([readAction(Access.confidential)], named), "a writer that reads the end").toHaveLength(1);
 	});
 
 	it("reads the earliest end beneath a step in one read of one record, however many steps its proof has, and nothing beneath a step whose record leaves nothing out", async () => {
@@ -810,8 +810,8 @@ describe("the staleness engine", () => {
 		const [shown, neighbour, own] = ["1790000000000-1.0.7", "1790000000000-1.0.70", "1790000000000-1.0.8"];
 		const [earlier, later] = [500, 900].map((after) => new Date(AT.getTime() + after).toISOString());
 		const parts = Array.from({ length: 40 }, (_, at) => `${shown}.${at}`);
-		await writeStepRecord(store, shown, AT.getTime(), { accessLevel: Access.public, [SEQ_PATH_EDGE.premises]: parts.map((id) => referenceTo(SEQ_PATH_LABEL, id)) });
-		for (const id of parts) await writeStepRecord(store, id, AT.getTime(), { accessLevel: Access.public });
+		await writeStepRecord(store, shown, AT.getTime(), { accessLevel: Access.unrestricted, [SEQ_PATH_EDGE.premises]: parts.map((id) => referenceTo(SEQ_PATH_LABEL, id)) });
+		for (const id of parts) await writeStepRecord(store, id, AT.getTime(), { accessLevel: Access.unrestricted });
 		for (const [id, end] of [
 			[`${shown}.3.1`, ENDS],
 			[`${shown}.4.1`, later],
@@ -832,11 +832,11 @@ describe("the staleness engine", () => {
 	});
 
 	it("evaluates a standing query again once the period its statement compared ends, with no write", async () => {
-		const PAGES = waypointQueryIdOf(WAYPOINT_QUERY, Access.public);
+		const PAGES = waypointQueryIdOf(WAYPOINT_QUERY, Access.unrestricted);
 		const verdicts = new Map<string, TVerdict>([[PAGES, VERDICT.unknown]]);
 		const { store, ports, evaluated, later } = engine(verdicts);
 		await writeStepRecord(store, evaluationStep(1), AT.getTime(), { [SEQ_PATH_FIELD.validUntil]: ENDS });
-		await runEngineWrite(() => store.merge(registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT)));
+		await runEngineWrite(() => store.merge(registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.unrestricted, AT)));
 		await settled(ports);
 		expect(evaluated).toEqual([PAGES]);
 		later();
@@ -853,26 +853,32 @@ describe("the staleness engine", () => {
 		const { store, ports } = engine(new Map(), [noteDomainDefinition, bodyDomainDefinition, conceptDomainDefinition, taggingDomainDefinition, ...INVALIDATION_DOMAINS]);
 		const TAGGER = "did:example:reader";
 		const note = await inTestStep("0.1", async () => {
-			await store.create({ [NODE_KEY.type]: CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT.toISOString(), accessLevel: Access.public });
-			return await store.create({ [NODE_KEY.type]: NOTE_LABEL, author: TAGGER, generatedAtTime: AT.toISOString(), accessLevel: Access.public, body: "the tagged note" });
+			await store.create({ [NODE_KEY.type]: CONCEPT_LABEL, id: "verified", prefLabel: "verified", generatedAtTime: AT.toISOString(), accessLevel: Access.unrestricted });
+			return await store.create({ [NODE_KEY.type]: NOTE_LABEL, author: TAGGER, generatedAtTime: AT.toISOString(), accessLevel: Access.unrestricted, body: "the tagged note" });
 		});
 		const tagging = await runInCall(callerAt({ held: [EVERY_ACTION], principal: TAGGER }), () =>
 			store.create({
 				[NODE_KEY.type]: TAGGING_LABEL,
 				motivatedBy: OA_TAGGING,
 				generatedAtTime: AT.toISOString(),
-				accessLevel: Access.public,
+				accessLevel: Access.unrestricted,
 				[LinkRelations.TARGET.rel]: referenceTo(NOTE_LABEL, note),
 				[LinkRelations.HAS_BODY.rel]: referenceTo(CONCEPT_LABEL, "verified"),
 				[LinkRelations.ATTRIBUTED_TO.rel]: referenceTo("Principal", TAGGER),
 			}),
 		);
-		await store.merge({ [NODE_KEY.type]: CONCEPT_LABEL, id: "verified", prefLabel: "verified by a second reader", generatedAtTime: AT.toISOString(), accessLevel: Access.public });
+		await store.merge({
+			[NODE_KEY.type]: CONCEPT_LABEL,
+			id: "verified",
+			prefLabel: "verified by a second reader",
+			generatedAtTime: AT.toISOString(),
+			accessLevel: Access.unrestricted,
+		});
 		expect(await written(ports, WRITE_VERB.merge, CONCEPT_LABEL, "verified")).toBe(1);
 		await settled(ports);
 		expect(await store.readRecord(InvalidationRecord, invalidationIdOf({ label: TAGGING_LABEL, id: tagging }, AT.toISOString()), AccessQuery.all)).toMatchObject({
 			depth: 1,
-			accessLevel: Access.public,
+			accessLevel: Access.unrestricted,
 		});
 	});
 });

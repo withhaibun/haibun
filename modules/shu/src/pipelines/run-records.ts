@@ -1,7 +1,7 @@
 /**
  * What actuality logs and produces, written as records under the step in which it happened. A reader receives a statement as
  * actuality logs it, over the stream; the record is the durable copy a reader reads afterwards. A record's type declares
- * that writing it isn't announced, so a statement logged once is announced once. Each record is written at private, the one level its type declares.
+ * that writing it isn't announced, so a statement logged once is announced once. Each record is written at confidential, the one level its type declares.
  */
 import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import type { TTag } from "@haibun/core/lib/domains/ttag.js";
@@ -39,7 +39,7 @@ export async function recordSaid(world: TWorld, e: Extract<THaibunEvent, { kind:
 			.getStore()
 			.create({
 				"@type": LOG_MESSAGE_LABEL,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				[LOG_MESSAGE_FIELD.id]: recordName(world.tag, e, ordinal),
 				[LOG_MESSAGE_FIELD.actuality]: actualityFeatureOf(world.tag),
 				[LOG_MESSAGE_FIELD.recordedAtTime]: new Date().toISOString(),
@@ -64,7 +64,7 @@ export async function recordProduced(world: TWorld, e: TArtifactEvent, ordinal: 
 			.getStore()
 			.create({
 				"@type": RUN_ARTIFACT_LABEL,
-				accessLevel: Access.private,
+				accessLevel: Access.confidential,
 				[RUN_ARTIFACT_FIELD.id]: recordName(world.tag, e, ordinal),
 				[RUN_ARTIFACT_FIELD.actuality]: actualityFeatureOf(world.tag),
 				[RUN_ARTIFACT_FIELD.recordedAtTime]: new Date().toISOString(),

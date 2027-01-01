@@ -47,7 +47,7 @@ export type TWaypointHost = {
 export const SESSION_MODE = { prove: "prove", judge: "judge", check: "check" } as const;
 export type TSessionMode = (typeof SESSION_MODE)[keyof typeof SESSION_MODE];
 /** A session's request: what it proves, the outcome's node, outcome and bindings, the position its lines start after, and the
- *  application the line opened where it opened one. */
+ *  application the line opened where it disclosed one. */
 type TWaypointRequest = { mode: TSessionMode; node: string; outcome: string; bindings: readonly TBinding[]; base: number; opened?: TApplied };
 /** A session's outcome: the verdict, why, and how many positions under the outcome its lines took. */
 type TSessionOutcome = { verdict: TVerdict; why: TWhy; used: number };

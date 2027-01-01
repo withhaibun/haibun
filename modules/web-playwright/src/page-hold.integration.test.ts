@@ -1,5 +1,5 @@
 /**
- * What a page of the browser sends while a model's turn that reads above public acts on it, in a browser over two sites: this instance's own, and
+ * What a page of the browser sends while a model's turn that reads above unrestricted acts on it, in a browser over two sites: this instance's own, and
  * another one that notes each request that reaches it. An input is refused where a frame of the page is at the other site, and the page's requests
  * are held to the instance's own origins from the turn's first act on the page until a call outside such a turn opens an address in it.
  */
@@ -119,7 +119,7 @@ afterEach(async () => {
 /** Runs `act` in a call of a person who acts on pages, outside a turn. */
 const asPerson = <T>(act: () => T): T =>
 	runInCall(inStep(callerAt({ principal: undefined, held: Object.values(WEB_PLAYWRIGHT_ACTIONS) }), { seqPath: "0.1", reportsAt: undefined, servedAt: [own] }), act);
-/** Runs `act` in a model's turn that reads at private, on the instance that serves the own site. */
+/** Runs `act` in a model's turn that reads at confidential, on the instance that serves the own site. */
 const inTurn = <T>(act: () => T): T => inPrivateTurn(act, [own]);
 
 /** Opens `address` in a page of a session of its own, outside a turn, and forgets the requests the other site received for it. */
@@ -164,7 +164,7 @@ const INPUTS: Record<string, () => Promise<unknown>> = {
 	"compare a text in the page": () => browserPages(session, world).checkText(pickLocator([DOMAIN_PAGE_LOCATOR]), "#go", "contains", WORDS),
 };
 
-describe("an input of a model's turn that reads above public", () => {
+describe("an input of a model's turn that reads above unrestricted", () => {
 	it("is refused in a page open at another host, for each step that makes one, and nothing is sent", { timeout: 60_000 }, async () => {
 		await openedAt(`${other}/`);
 		for (const [name, act] of Object.entries(INPUTS)) await expect(inTurn(act), name).rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
@@ -201,7 +201,7 @@ describe("an input of a model's turn that reads above public", () => {
 	});
 });
 
-describe("a read of a model's turn that reads above public", () => {
+describe("a read of a model's turn that reads above unrestricted", () => {
 	it("is made in a page open at another host", { timeout: 30_000 }, async () => {
 		await openedAt(`${other}/`);
 		await inTurn(() => settle(session));
@@ -211,7 +211,7 @@ describe("a read of a model's turn that reads above public", () => {
 	});
 });
 
-describe("the requests of a page a model's turn that reads above public acts on", () => {
+describe("the requests of a page a model's turn that reads above unrestricted acts on", () => {
 	/** Resolves once the browser reports that a request to the other site failed, the page writes that one ended, or one reaches the site. */
 	const settledRequest = (page: Page): Promise<unknown> =>
 		Promise.race([
@@ -295,20 +295,20 @@ describe("the requests of a page a model's turn that reads above public acts on"
 		expect(await inTurn(() => input.press(session, "Enter"))).toEqual(OK);
 		await page.waitForURL(`${own}/got?q=${WORDS}`);
 		expect(await asPerson(() => goTo(session, `${own}/again`))).toEqual(OK);
-		expect(turnsOf).toMatchObject({ [`/got?q=${WORDS}`]: aTurn(Access.private), "/again": undefined });
+		expect(turnsOf).toMatchObject({ [`/got?q=${WORDS}`]: aTurn(Access.confidential), "/again": undefined });
 	});
 
 	it.each([
 		{
-			then: { ceiling: Access.private, audience: "urn:group:two" },
-			states: { ceiling: Access.private },
-			name: "no audience, where the turns read private records of different ones",
+			then: { ceiling: Access.confidential, audience: "urn:group:two" },
+			states: { ceiling: Access.confidential },
+			name: "no audience, where the turns read confidential records of different ones",
 		},
-		{ then: { ceiling: Access.public }, states: { ceiling: Access.private, audience: "urn:group:one" }, name: "the first turn's limit, where the second reads less" },
+		{ then: { ceiling: Access.unrestricted }, states: { ceiling: Access.confidential, audience: "urn:group:one" }, name: "the first turn's limit, where the second reads less" },
 	])("state the limit and the models of every turn that acted on the page: $name", { timeout: 30_000 }, async ({ then, states }) => {
 		const page = await openedAt(`${own}/`);
 		const inTurnAt = <T>(limit: TReaderLimit, agent: string, act: () => T): T => inTurn(() => runInCall({ ...callOfTest(), turn: { ...limit, agents: [agent] } }, act));
-		expect(await inTurnAt({ ceiling: Access.private, audience: "urn:group:one" }, TURN_MODEL, () => input.click(session, element("#field")))).toEqual(OK);
+		expect(await inTurnAt({ ceiling: Access.confidential, audience: "urn:group:one" }, TURN_MODEL, () => input.click(session, element("#field")))).toEqual(OK);
 		expect(await inTurnAt(then, "example:other", () => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
 		expect(await inTurnAt(then, "example:other", () => input.press(session, "Enter"))).toEqual(OK);
 		await page.waitForURL(`${own}/got?q=${WORDS}`);
@@ -326,7 +326,7 @@ describe("the requests of a page a model's turn that reads above public acts on"
 		expect(await inTurnConfirming(then, () => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
 		expect(await inTurn(() => input.press(session, "Enter"))).toEqual(OK);
 		await page.waitForURL(`${own}/got?q=${WORDS}`);
-		expect(turnsOf[`/got?q=${WORDS}`]).toEqual({ ...aTurn(Access.private), confirming: states });
+		expect(turnsOf[`/got?q=${WORDS}`]).toEqual({ ...aTurn(Access.confidential), confirming: states });
 	});
 
 	it("are held in the page alone, and another tab opens another host", { timeout: 30_000 }, async () => {

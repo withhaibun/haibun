@@ -71,13 +71,13 @@ describe("what a step requires", () => {
 	});
 
 	it("is a read at the level a read states", () => {
-		expect(requiredAction("Pool", "hours", { contract: {}, readsAt: Access.private })).toBe(`Read:${Access.private}`);
+		expect(requiredAction("Pool", "hours", { contract: {}, readsAt: Access.confidential })).toBe(`Read:${Access.confidential}`);
 	});
 
 	it("refuses a read that states neither a level of what it reads nor an action of its own, so no level is taken in its place", () => {
 		const unstated = [
 			{ contract: {} },
-			{ contract: {}, capability: readAction(Access.private) },
+			{ contract: {}, capability: readAction(Access.confidential) },
 			{ contract: { products: "pool-view", changes: [] } },
 			{ contract: { actionType: OUTSIDE_ACTION.view, products: "pool-view" } },
 		];
@@ -94,9 +94,9 @@ describe("what a step requires", () => {
 			// @ts-expect-error a view, by the Action type its stepper states for each step
 			declareSteps({ hours: { ...read, exact: "hours", contract: {} } }, OUTSIDE_ACTION.view),
 			// @ts-expect-error a read action, which says who may call the read and not what it reads
-			declareSteps({ hours: { ...read, exact: "hours", contract: {}, capability: readAction(Access.private) } }),
-			declareSteps({ hours: { ...read, exact: "hours", contract: {}, readsAt: Access.public } }),
-			declareSteps({ hours: { ...read, exact: "hours", contract: {}, readsRecordsAt: Access.public } }),
+			declareSteps({ hours: { ...read, exact: "hours", contract: {}, capability: readAction(Access.confidential) } }),
+			declareSteps({ hours: { ...read, exact: "hours", contract: {}, readsAt: Access.unrestricted } }),
+			declareSteps({ hours: { ...read, exact: "hours", contract: {}, readsRecordsAt: Access.unrestricted } }),
 			declareSteps({ hours: { ...read, exact: "hours", contract: {}, capability: "Pool:look" } }),
 			declareSteps({ hours: { ...read, exact: "hours", contract: {}, capability: READS_NOTHING_ITSELF } }),
 			declareSteps({ drain: { ...read, exact: "drain", contract: { actionType: OUTSIDE_ACTION.update } } }),
@@ -109,21 +109,23 @@ describe("what a step requires", () => {
 
 	it("is the step's own name for a step without a contract, or one that writes or acts outside the store", () => {
 		expect(requiredAction("Pool", "drain", {})).toBe("Pool:drain");
-		expect(requiredAction("Pool", "hours", { readsAt: Access.public }), "a step without a contract").toBe("Pool:hours");
+		expect(requiredAction("Pool", "hours", { readsAt: Access.unrestricted }), "a step without a contract").toBe("Pool:hours");
 		expect(requiredAction("Pool", "fill", { contract: { written: "create", products: "water" } })).toBe("Pool:fill");
 	});
 
 	it("is every action it states, of which a caller that lacks one is refused the first", () => {
 		const [enter, key] = [ActionSchema.parse("Pool:enter"), ActionSchema.parse("Storage:key")];
-		const step = stepRequirements("Pool", "swim", { capability: enter, readsAt: Access.private, alsoRequires: [key] });
-		expect(actionsRequired(step)).toEqual([enter, readAction(Access.private), key]);
+		const step = stepRequirements("Pool", "swim", { capability: enter, readsAt: Access.confidential, alsoRequires: [key] });
+		expect(actionsRequired(step)).toEqual([enter, readAction(Access.confidential), key]);
 		expect(lackedAction([], step)).toBe(enter);
-		expect(lackedAction([enter], step)).toBe(readAction(Access.private));
-		expect(lackedAction([enter, readAction(Access.private)], step)).toBe(key);
+		expect(lackedAction([enter], step)).toBe(readAction(Access.confidential));
+		expect(lackedAction([enter, readAction(Access.confidential)], step)).toBe(key);
 		expect(lackedAction(actionsRequired(step), step)).toBeUndefined();
-		expect(actionsRequired(stepRequirements("Pool", "hours", { contract: {}, readsAt: Access.private })), "a read's action is its read").toEqual([readAction(Access.private)]);
-		const both = { contract: {}, readsAt: Access.public, readsRecordsAt: Access.private };
-		expect(actionsRequired(stepRequirements("Pool", "hours", both)), "the most restricted of the levels it states").toEqual([readAction(Access.private)]);
+		expect(actionsRequired(stepRequirements("Pool", "hours", { contract: {}, readsAt: Access.confidential })), "a read's action is its read").toEqual([
+			readAction(Access.confidential),
+		]);
+		const both = { contract: {}, readsAt: Access.unrestricted, readsRecordsAt: Access.confidential };
+		expect(actionsRequired(stepRequirements("Pool", "hours", both)), "the most restricted of the levels it states").toEqual([readAction(Access.confidential)]);
 	});
 });
 
@@ -165,7 +167,7 @@ describe("whether a step is a read", () => {
 	it("leaves a record of a ViewAction, which stays a read that a caller holding a read calls, as its descriptor states", () => {
 		const opened = { capability: READS_NOTHING_ITSELF, contract: { actionType: OUTSIDE_ACTION.view, products: "pool-view" } } as const;
 		expect([isRead(opened), isSafe(opened), leavesRecord(opened), outlivesFeature(opened)]).toEqual([true, true, true, false]);
-		expect(requiredAction("Pool", "showPool", opened), "the least read, as an unrecorded view's").toBe(`Read:${Access.public}`);
+		expect(requiredAction("Pool", "showPool", opened), "the least read, as an unrecorded view's").toBe(`Read:${Access.unrestricted}`);
 		expect(leavesRecord({ contract: { read: true, actionType: OUTSIDE_ACTION.view } }), "the descriptor a page and an RPC caller read").toBe(true);
 	});
 
@@ -197,17 +199,17 @@ describe("whether a step is a read", () => {
 
 describe("whether a caller may call a step", () => {
 	it("is whether what it holds allows the action the step requires", () => {
-		expect(mayCall([`Read:${Access.private}`], { capability: ActionSchema.parse(`Read:${Access.public}`) })).toBe(true);
+		expect(mayCall([`Read:${Access.confidential}`], { capability: ActionSchema.parse(`Read:${Access.unrestricted}`) })).toBe(true);
 		expect(mayCall(["Pool:enter"], { capability: ActionSchema.parse("Pool:drain") })).toBe(false);
-		expect(mayCall(undefined, { capability: ActionSchema.parse(`Read:${Access.public}`) }), "and not holding an action doesn't allow a call").toBe(false);
+		expect(mayCall(undefined, { capability: ActionSchema.parse(`Read:${Access.unrestricted}`) }), "and not holding an action doesn't allow a call").toBe(false);
 	});
 
 	it("names the action it lacks: the step's required action, or else a read at the step's level", () => {
-		const readsThePage = { capability: ActionSchema.parse("Pool:look"), readsAt: Access.private };
-		expect(lackedAction([`Read:${Access.public}`], readsThePage)).toBe("Pool:look");
-		expect(lackedAction(["Pool:look", `Read:${Access.public}`], readsThePage)).toBe(readAction(Access.private));
-		expect(lackedAction(["Pool:look", `Read:${Access.private}`], readsThePage)).toBeUndefined();
-		expect(mayCall(["Pool:look", `Read:${Access.public}`], readsThePage)).toBe(false);
+		const readsThePage = { capability: ActionSchema.parse("Pool:look"), readsAt: Access.confidential };
+		expect(lackedAction([`Read:${Access.unrestricted}`], readsThePage)).toBe("Pool:look");
+		expect(lackedAction(["Pool:look", `Read:${Access.unrestricted}`], readsThePage)).toBe(readAction(Access.confidential));
+		expect(lackedAction(["Pool:look", `Read:${Access.confidential}`], readsThePage)).toBeUndefined();
+		expect(mayCall(["Pool:look", `Read:${Access.unrestricted}`], readsThePage)).toBe(false);
 	});
 });
 
@@ -221,50 +223,50 @@ describe("what an action held allows", () => {
 	});
 
 	it("allows a read at the level held and at each narrower level through mayReadAt, and refuses read actions in capabilityAllows at compile time", () => {
-		expect(mayReadAt([readAction(Access.private)], Access.public, undefined, () => false)).toBe(true);
-		expect(mayReadAt([readAction(Access.private)], Access.opened, undefined, () => false)).toBe(true);
+		expect(mayReadAt([readAction(Access.confidential)], Access.unrestricted, undefined, () => false)).toBe(true);
+		expect(mayReadAt([readAction(Access.confidential)], Access.disclosed, undefined, () => false)).toBe(true);
 		expect(
-			mayReadAt([readAction(Access.public)], Access.opened, undefined, () => false),
-			"an opened record is read as a public one is",
+			mayReadAt([readAction(Access.unrestricted)], Access.disclosed, undefined, () => false),
+			"a disclosed record is read as an unrestricted one is",
 		).toBe(true);
 		expect(
-			mayReadAt([readAction(Access.public)], Access.private, undefined, () => false),
+			mayReadAt([readAction(Access.unrestricted)], Access.confidential, undefined, () => false),
 			"and doesn't allow a broader one",
 		).toBe(false);
 		expect(
-			mayReadAt(["Read:everything"], Access.public, undefined, () => false),
+			mayReadAt(["Read:everything"], Access.unrestricted, undefined, () => false),
 			"and a level that doesn't exist doesn't allow a read",
 		).toBe(false);
 		// @ts-expect-error direct readAction is rejected by capabilityAllows
-		void capabilityAllows(["*"], readAction(Access.public));
-		const indirectRead = readAction(Access.private);
+		void capabilityAllows(["*"], readAction(Access.unrestricted));
+		const indirectRead = readAction(Access.confidential);
 		// @ts-expect-error indirect TReadAction binding is rejected by capabilityAllows
 		void capabilityAllows(["*"], indirectRead);
 		// @ts-expect-error literal Read:... action is rejected by capabilityAllows
-		void capabilityAllows(["*"], `Read:${Access.public}`);
+		void capabilityAllows(["*"], `Read:${Access.unrestricted}`);
 	});
 });
 
 describe("the level of a read or a write action", () => {
-	it("is private or public alone, by the type of what builds it, and an action that states opened reads and writes nothing", () => {
-		// @ts-expect-error a reader of public records reads each opened one, so no action reads at opened
-		readAction(Access.opened);
-		// @ts-expect-error a record is opened by a write at public of a record that was private
-		writeAction(Access.opened);
-		const atOpened = [readAction, writeAction].map((action) => action(Access.public).replace(Access.public, Access.opened));
+	it("is confidential or unrestricted alone, by the type of what builds it, and an action that states opened reads and writes nothing", () => {
+		// @ts-expect-error a reader of unrestricted records reads each disclosed one, so no action reads at disclosed
+		readAction(Access.disclosed);
+		// @ts-expect-error a record is opened by a write at unrestricted of a record that was confidential
+		writeAction(Access.disclosed);
+		const atOpened = [readAction, writeAction].map((action) => action(Access.unrestricted).replace(Access.unrestricted, Access.disclosed));
 		expect(readCeilingOf(atOpened)).toBeUndefined();
-		expect(mayReadAt(atOpened, Access.opened, undefined, () => false)).toBe(false);
-		expect(ACCESS_BROADEST_FIRST.map(visibilityOf)).toEqual([Access.private, Access.public, Access.public]);
+		expect(mayReadAt(atOpened, Access.disclosed, undefined, () => false)).toBe(false);
+		expect(ACCESS_BROADEST_FIRST.map(visibilityOf)).toEqual([Access.confidential, Access.unrestricted, Access.unrestricted]);
 		expect(VisibilitySchema.options).toEqual(VISIBILITIES);
 	});
 });
 
 describe("the broadest level a caller reads", () => {
 	it("is the broadest read it holds", () => {
-		expect(readCeilingOf(["*"])).toBe(Access.private);
-		expect(readCeilingOf(["Read:*"])).toBe(Access.private);
-		expect(readCeilingOf(["Pool:enter", readAction(Access.private), readAction(Access.public)])).toBe(Access.private);
-		expect(readCeilingOf([readAction(Access.public)])).toBe(Access.public);
+		expect(readCeilingOf(["*"])).toBe(Access.confidential);
+		expect(readCeilingOf(["Read:*"])).toBe(Access.confidential);
+		expect(readCeilingOf(["Pool:enter", readAction(Access.confidential), readAction(Access.unrestricted)])).toBe(Access.confidential);
+		expect(readCeilingOf([readAction(Access.unrestricted)])).toBe(Access.unrestricted);
 	});
 
 	it("is undefined for a caller that doesn't hold a read", () => {
@@ -277,13 +279,13 @@ describe("the action a delegation lets its holder invoke for a call", () => {
 	const delegation = {
 		parentCapability: `${ZCAP_ROOT_PREFIX}pool`,
 		invocationTarget: "https://pool.example",
-		allowedAction: ["Pool:*", `Read:${Access.private}`],
+		allowedAction: ["Pool:*", `Read:${Access.confidential}`],
 		expires: "2099-01-01T00:00:00Z",
 	};
 
 	it("is an action it lists that allows the call's required action, since a delegation is matched on the actions it names", () => {
 		expect(actionUnder(delegation, "Pool:enter", "https://pool.example/rpc/Pool-enter", NOW)).toBe("Pool:*");
-		expect(actionUnder(delegation, `Read:${Access.public}`, "https://pool.example/rpc/Pool-hours", NOW)).toBe(`Read:${Access.private}`);
+		expect(actionUnder(delegation, `Read:${Access.unrestricted}`, "https://pool.example/rpc/Pool-hours", NOW)).toBe(`Read:${Access.confidential}`);
 		expect(actionUnder(delegation, "Gym:enter", "https://pool.example/rpc/Gym-enter", NOW), "and undefined where it doesn't list an action that allows it").toBeUndefined();
 	});
 
@@ -399,7 +401,7 @@ describe("what a holder delegates to another key", () => {
 	const [POOL, ENTER_POOL] = ["Pool:*", "Pool:enter"];
 	const [VISITOR_ENDS, LIFEGUARD_ENDS, ASKED_EARLIER, ASKED_LATER] = ["2099-01-01T00:00:00Z", "2099-06-01T00:00:00Z", "2098-01-01T00:00:00Z", "2100-01-01T00:00:00Z"];
 	const ROOT = `${ZCAP_ROOT_PREFIX}${encodeURIComponent(target)}`;
-	const lifeguard = { id: "urn:cap:lifeguard", parentCapability: ROOT, invocationTarget: target, allowedAction: [POOL, readAction(Access.private)], expires: LIFEGUARD_ENDS };
+	const lifeguard = { id: "urn:cap:lifeguard", parentCapability: ROOT, invocationTarget: target, allowedAction: [POOL, readAction(Access.confidential)], expires: LIFEGUARD_ENDS };
 	/** A delegation from `parent` that states `stated`, carrying its parent as zcap-LD embeds it. */
 	const under = (parent: TDelegation, stated: TStatedActions, id = "urn:cap:child") => ({
 		id,
@@ -410,26 +412,26 @@ describe("what a holder delegates to another key", () => {
 		proof: { proofPurpose: DELEGATION_PURPOSE, capabilityChain: [ROOT, parent] },
 	});
 	const caveated = (action: string[]): TStatedActions["actionCaveat"] => [{ type: ACTION_CAVEAT, action: action.map((named) => ActionSchema.parse(named)) }];
-	const visitor = { id: "urn:cap:visitor", parentCapability: ROOT, invocationTarget: target, allowedAction: [readAction(Access.public)], expires: VISITOR_ENDS };
+	const visitor = { id: "urn:cap:visitor", parentCapability: ROOT, invocationTarget: target, allowedAction: [readAction(Access.unrestricted)], expires: VISITOR_ENDS };
 
 	it("narrows the first delegation that allows every requested action, and the delegation holds the requested actions and nothing else its parent lists", () => {
-		const narrowed = narrowing([visitor, lifeguard], { wanted: [ENTER_POOL, readAction(Access.public)], expires: ASKED_LATER, target, now: NOW });
+		const narrowed = narrowing([visitor, lifeguard], { wanted: [ENTER_POOL, readAction(Access.unrestricted)], expires: ASKED_LATER, target, now: NOW });
 		if (isWidening(narrowed)) throw new Error("the narrowing was refused");
 		expect(narrowed).toMatchObject({ parent: lifeguard, allowedAction: lifeguard.allowedAction, expires: LIFEGUARD_ENDS });
 		expect(narrowed.actionCaveat, "with a caveat of the requested actions, since the parent lists other actions that allow them").toEqual([
-			{ type: ACTION_CAVEAT, action: [ENTER_POOL, readAction(Access.public)] },
+			{ type: ACTION_CAVEAT, action: [ENTER_POOL, readAction(Access.unrestricted)] },
 		]);
-		expect(delegatedActions(under(lifeguard, narrowed))).toEqual([ENTER_POOL, readAction(Access.public)]);
+		expect(delegatedActions(under(lifeguard, narrowed))).toEqual([ENTER_POOL, readAction(Access.unrestricted)]);
 		expect(
-			narrowing([visitor], { wanted: [readAction(Access.public)], expires: ASKED_EARLIER, target, now: NOW }),
+			narrowing([visitor], { wanted: [readAction(Access.unrestricted)], expires: ASKED_EARLIER, target, now: NOW }),
 			"and at the requested expiry where that is earlier",
 		).toMatchObject({ expires: ASKED_EARLIER });
 	});
 
 	it("lists the requested actions themselves, without a caveat, under a parent that restricts nothing, and holds an area's action it requested", () => {
 		const owner = { id: "urn:cap:owner", parentCapability: ROOT, invocationTarget: target, expires: LIFEGUARD_ENDS };
-		const narrowed = narrowing([owner], { wanted: [ENTER_POOL, readAction(Access.public)], expires: ASKED_EARLIER, target, now: NOW });
-		expect(narrowed).toMatchObject({ allowedAction: [ENTER_POOL, readAction(Access.public)], actionCaveat: LISTED_ALONE });
+		const narrowed = narrowing([owner], { wanted: [ENTER_POOL, readAction(Access.unrestricted)], expires: ASKED_EARLIER, target, now: NOW });
+		expect(narrowed).toMatchObject({ allowedAction: [ENTER_POOL, readAction(Access.unrestricted)], actionCaveat: LISTED_ALONE });
 		const whole = narrowing([lifeguard], { wanted: [POOL], expires: ASKED_EARLIER, target, now: NOW });
 		expect(whole, "and an action the parent lists is delegated whole without a caveat").toMatchObject({ allowedAction: [POOL], actionCaveat: LISTED_ALONE });
 	});
@@ -445,9 +447,9 @@ describe("what a holder delegates to another key", () => {
 		const uncaveated = under(guard, { allowedAction: [POOL], actionCaveat: LISTED_ALONE });
 		expect(delegatedActions(uncaveated), "as a delegation that lists its own actions and states no caveat does").toEqual([ENTER_POOL, "Pool:leave"]);
 		expect(
-			delegatedActions(under(lifeguard, { allowedAction: [readAction(Access.private)], actionCaveat: caveated([readAction(Access.public)]) })),
+			delegatedActions(under(lifeguard, { allowedAction: [readAction(Access.confidential)], actionCaveat: caveated([readAction(Access.unrestricted)]) })),
 			"a read is bounded to a narrower level",
-		).toEqual([readAction(Access.public)]);
+		).toEqual([readAction(Access.unrestricted)]);
 		expect(actionUnder(inner, "Pool:leave", target, NOW), "so a holder invokes nothing for an action outside the caveat").toBeUndefined();
 		expect(actionUnder(inner, ENTER_POOL, target, NOW), "and invokes the action it lists for one within it").toBe(POOL);
 	});
@@ -480,12 +482,12 @@ describe("what a holder delegates to another key", () => {
 	it("states what it narrowed of what it is delegated from: the actions, the target and the end, each as its parent allows it and as it does", () => {
 		const swimmer = { ...under(lifeguard, { allowedAction: [POOL], actionCaveat: caveated([ENTER_POOL]) }), invocationTarget: `${target}/lanes` };
 		expect(attenuationOf(swimmer), "the actions are the held ones, so a caveat narrows them where the listed actions are the parent's").toEqual({
-			action: { from: [POOL, readAction(Access.private)], to: [ENTER_POOL] },
+			action: { from: [POOL, readAction(Access.confidential)], to: [ENTER_POOL] },
 			target: { from: target, to: `${target}/lanes` },
 			expires: { from: LIFEGUARD_ENDS, to: VISITOR_ENDS },
 		});
 		expect(attenuationOf(lifeguard), "the root allows every action at its target, without an end").toEqual({
-			action: { from: [EVERY_ACTION], to: [POOL, readAction(Access.private)] },
+			action: { from: [EVERY_ACTION], to: [POOL, readAction(Access.confidential)] },
 			expires: { from: NEVER_EXPIRES, to: LIFEGUARD_ENDS },
 		});
 	});
@@ -496,8 +498,11 @@ describe("what a holder delegates to another key", () => {
 	});
 
 	it("holds in common only what both of two lists of actions allow", () => {
-		expect(actionsWithin([EVERY_ACTION], [ENTER_POOL, readAction(Access.public)])).toEqual([ENTER_POOL, readAction(Access.public)]);
-		expect(actionsWithin([POOL, readAction(Access.private)], [ENTER_POOL, "Gym:enter", readAction(Access.public)])).toEqual([ENTER_POOL, readAction(Access.public)]);
+		expect(actionsWithin([EVERY_ACTION], [ENTER_POOL, readAction(Access.unrestricted)])).toEqual([ENTER_POOL, readAction(Access.unrestricted)]);
+		expect(actionsWithin([POOL, readAction(Access.confidential)], [ENTER_POOL, "Gym:enter", readAction(Access.unrestricted)])).toEqual([
+			ENTER_POOL,
+			readAction(Access.unrestricted),
+		]);
 		expect(actionsWithin([ENTER_POOL], ["Pool:leave"])).toEqual([]);
 	});
 
@@ -511,65 +516,67 @@ describe("what a holder delegates to another key", () => {
 		});
 		const swimmer = { id: "urn:cap:swimmer", parentCapability: ROOT, invocationTarget: target, allowedAction: [ENTER_POOL], expires: VISITOR_ENDS };
 		expect(
-			narrowing([visitor, swimmer], { wanted: [readAction(Access.public), ENTER_POOL], expires: VISITOR_ENDS, target, now: NOW }),
+			narrowing([visitor, swimmer], { wanted: [readAction(Access.unrestricted), ENTER_POOL], expires: VISITOR_ENDS, target, now: NOW }),
 			"and where each action is held by another delegation, the first one the first delegation lacks",
 		).toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action: ENTER_POOL } });
 	});
 });
 
 describe("the level of a written record", () => {
-	const [READS_PRIVATE, PUBLISHES] = [readAction(Access.private), writeAction(Access.public)];
+	const [READS_PRIVATE, PUBLISHES] = [readAction(Access.confidential), writeAction(Access.unrestricted)];
 	const run = { ceiling: undefined, held: undefined };
-	const reader = { ceiling: Access.private, held: [READS_PRIVATE] };
-	const publicReader = { ceiling: Access.public, held: [readAction(Access.public)] };
-	const PUBLISHED = { type: "Published", levels: [Access.public] };
-	const KEPT = { type: "Kept", levels: [Access.private] };
-	const EVERY = { type: "Every", levels: [Access.private, Access.opened, Access.public] };
+	const reader = { ceiling: Access.confidential, held: [READS_PRIVATE] };
+	const publicReader = { ceiling: Access.unrestricted, held: [readAction(Access.unrestricted)] };
+	const PUBLISHED = { type: "Published", levels: [Access.unrestricted] };
+	const KEPT = { type: "Kept", levels: [Access.confidential] };
+	const EVERY = { type: "Every", levels: [Access.confidential, Access.disclosed, Access.unrestricted] };
 
 	it("is the one level a type declares, stated or not, and refuses a write that states another level", () => {
-		expect(writtenAt(undefined, PUBLISHED, run)).toBe(Access.public);
-		expect(writtenAt(Access.public, PUBLISHED, run)).toBe(Access.public);
-		expect(() => writtenAt(Access.private, PUBLISHED, run), "a type's one level holds for an unbounded write too").toThrow(
-			undeclaredLevelRefusal(PUBLISHED.type, Access.private, PUBLISHED.levels),
+		expect(writtenAt(undefined, PUBLISHED, run)).toBe(Access.unrestricted);
+		expect(writtenAt(Access.unrestricted, PUBLISHED, run)).toBe(Access.unrestricted);
+		expect(() => writtenAt(Access.confidential, PUBLISHED, run), "a type's one level holds for an unbounded write too").toThrow(
+			undeclaredLevelRefusal(PUBLISHED.type, Access.confidential, PUBLISHED.levels),
 		);
-		expect(() => writtenAt(Access.public, KEPT, run)).toThrow(undeclaredLevelRefusal(KEPT.type, Access.public, KEPT.levels));
+		expect(() => writtenAt(Access.unrestricted, KEPT, run)).toThrow(undeclaredLevelRefusal(KEPT.type, Access.unrestricted, KEPT.levels));
 	});
 
 	it("writes a type's one level for a writer whose ceiling is narrower, and refuses it to a writer that reads more and doesn't hold its write", () => {
-		expect(writtenAt(undefined, KEPT, publicReader), "a public reader's record of a private type is private").toBe(Access.private);
+		expect(writtenAt(undefined, KEPT, publicReader), "an unrestricted reader's record of a confidential type is confidential").toBe(Access.confidential);
 		expect(() => writtenAt(undefined, PUBLISHED, reader)).toThrow(PUBLISHES);
-		expect(writtenAt(undefined, PUBLISHED, { ...reader, held: [READS_PRIVATE, PUBLISHES] })).toBe(Access.public);
-		expect(writtenAt(undefined, PUBLISHED, { ...reader, held: [EVERY_ACTION] }), "as it is for a writer holding every action").toBe(Access.public);
+		expect(writtenAt(undefined, PUBLISHED, { ...reader, held: [READS_PRIVATE, PUBLISHES] })).toBe(Access.unrestricted);
+		expect(writtenAt(undefined, PUBLISHED, { ...reader, held: [EVERY_ACTION] }), "as it is for a writer holding every action").toBe(Access.unrestricted);
 	});
 
 	it("is a stated level a type of several levels declares, and refuses a level it doesn't declare", () => {
-		expect(writtenAt(Access.opened, EVERY, run)).toBe(Access.opened);
-		expect(() => writtenAt(Access.opened, { type: "Shared", levels: [Access.private, Access.public] }, run)).toThrow(
-			undeclaredLevelRefusal("Shared", Access.opened, [Access.private, Access.public]),
+		expect(writtenAt(Access.disclosed, EVERY, run)).toBe(Access.disclosed);
+		expect(() => writtenAt(Access.disclosed, { type: "Shared", levels: [Access.confidential, Access.unrestricted] }, run)).toThrow(
+			undeclaredLevelRefusal("Shared", Access.disclosed, [Access.confidential, Access.unrestricted]),
 		);
 	});
 
 	it("is no more widely read than the arguments its step read where it states none, and the one most readers read of those the type declares", () => {
 		const derived = (levels: AccessLevel[], argumentsAt: AccessLevel) => writtenAt(undefined, { type: "Derived", levels }, { ...publicReader, argumentsAt });
-		expect(derived(EVERY.levels, Access.private)).toBe(Access.private);
-		expect(derived(EVERY.levels, Access.opened), "what is derived from an opened value is a new record, which every reader reads as it reads the value").toBe(Access.public);
-		expect(derived(KEPT.levels, Access.opened)).toBe(Access.private);
-		expect(() => derived(PUBLISHED.levels, Access.private)).toThrow(derivedUndeclaredLevelRefusal("Derived", Access.private, PUBLISHED.levels));
-		expect(writtenAt(Access.public, EVERY, { ...publicReader, argumentsAt: Access.private }), "a level the write states").toBe(Access.public);
+		expect(derived(EVERY.levels, Access.confidential)).toBe(Access.confidential);
+		expect(derived(EVERY.levels, Access.disclosed), "what is derived from a disclosed value is a new record, which every reader reads as it reads the value").toBe(
+			Access.unrestricted,
+		);
+		expect(derived(KEPT.levels, Access.disclosed)).toBe(Access.confidential);
+		expect(() => derived(PUBLISHED.levels, Access.confidential)).toThrow(derivedUndeclaredLevelRefusal("Derived", Access.confidential, PUBLISHED.levels));
+		expect(writtenAt(Access.unrestricted, EVERY, { ...publicReader, argumentsAt: Access.confidential }), "a level the write states").toBe(Access.unrestricted);
 	});
 
 	it("is the narrower of a type's broadest level and the writer's ceiling where a write to a type of several levels doesn't state one, so the writer reads back what it wrote", () => {
-		expect(writtenAt(undefined, EVERY, run)).toBe(Access.private);
-		expect(writtenAt(undefined, EVERY, publicReader)).toBe(Access.public);
-		expect(writtenAt(undefined, EVERY, reader)).toBe(Access.private);
-		expect(() => writtenAt(undefined, { type: "Shared", levels: [Access.private, Access.opened] }, { ceiling: Access.public, held: [readAction(Access.public)] })).toThrow(
-			followedUndeclaredLevelRefusal("Shared", Access.public, [Access.private, Access.opened]),
-		);
+		expect(writtenAt(undefined, EVERY, run)).toBe(Access.confidential);
+		expect(writtenAt(undefined, EVERY, publicReader)).toBe(Access.unrestricted);
+		expect(writtenAt(undefined, EVERY, reader)).toBe(Access.confidential);
+		expect(() =>
+			writtenAt(undefined, { type: "Shared", levels: [Access.confidential, Access.disclosed] }, { ceiling: Access.unrestricted, held: [readAction(Access.unrestricted)] }),
+		).toThrow(followedUndeclaredLevelRefusal("Shared", Access.unrestricted, [Access.confidential, Access.disclosed]));
 	});
 
-	it("refuses a stated level more public than the writer's ceiling and names the action it requires", () => {
-		expect(() => writtenAt(Access.public, EVERY, reader)).toThrow(PUBLISHES);
-		expect(() => writtenAt(Access.public, undefined, reader), "as it does for a quad of a type that doesn't declare levels").toThrow(PUBLISHES);
+	it("refuses a stated level more unrestricted than the writer's ceiling and names the action it requires", () => {
+		expect(() => writtenAt(Access.unrestricted, EVERY, reader)).toThrow(PUBLISHES);
+		expect(() => writtenAt(Access.unrestricted, undefined, reader), "as it does for a quad of a type that doesn't declare levels").toThrow(PUBLISHES);
 	});
 
 	it("doesn't refuse a level to a writer that a ceiling doesn't bound or that holds every action, so a store doesn't read a record's level for either writer", () => {
@@ -580,14 +587,14 @@ describe("the level of a written record", () => {
 });
 
 describe("what a read returns", () => {
-	it("is the records a reader of that visibility reads, so a public reader reads each opened record and each public one", () => {
-		expect(levelsWithin(Access.public)).toEqual([Access.opened, Access.public]);
-		expect(levelsWithin(Access.private)).toEqual([Access.private, Access.opened, Access.public]);
+	it("is the records a reader of that visibility reads, so an unrestricted reader reads each disclosed record and each unrestricted one", () => {
+		expect(levelsWithin(Access.unrestricted)).toEqual([Access.disclosed, Access.unrestricted]);
+		expect(levelsWithin(Access.confidential)).toEqual([Access.confidential, Access.disclosed, Access.unrestricted]);
 	});
 
 	it("refuses a record whose level isn't one of the levels, and a record that doesn't state one", () => {
-		expect(() => withinAccess("Private", Access.public)).toThrow(unknownAccessLevelRefusal("Private"));
-		expect(() => withinAccess(undefined, Access.public), "and a record that doesn't state a level").toThrow(STORED_RECORD_WITHOUT_LEVEL);
+		expect(() => withinAccess("Confidential", Access.unrestricted)).toThrow(unknownAccessLevelRefusal("Confidential"));
+		expect(() => withinAccess(undefined, Access.unrestricted), "and a record that doesn't state a level").toThrow(STORED_RECORD_WITHOUT_LEVEL);
 	});
 });
 
@@ -601,13 +608,13 @@ describe("the audience a call reads within", () => {
 
 	it("refuses a call that two audiences confine", () => {
 		expect(narrowedAudience(CIRCLE, "https://a.example/actors/other")).toEqual({
-			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call can read the private records of only one audience. Make the call within one of them`,
+			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call can read the confidential records of only one audience. Make the call within one of them`,
 		});
 	});
 });
 
 describe("exhaustive audience and level checks", () => {
-	const LEVELS = [Access.public, Access.opened, Access.private] as const;
+	const LEVELS = [Access.unrestricted, Access.disclosed, Access.confidential] as const;
 	const AUD_A = "urn:group:a";
 	const AUD_B = "urn:group:b";
 
@@ -615,8 +622,8 @@ describe("exhaustive audience and level checks", () => {
 		const heldCases = [
 			{ name: "none", held: [] as string[], reads: new Set<string>() },
 			{ name: "star", held: [EVERY_ACTION], reads: new Set(LEVELS) },
-			{ name: Access.public, held: [readAction(Access.public)], reads: new Set(levelsWithin(Access.public)) },
-			{ name: Access.private, held: [readAction(Access.private)], reads: new Set(levelsWithin(Access.private)) },
+			{ name: Access.unrestricted, held: [readAction(Access.unrestricted)], reads: new Set(levelsWithin(Access.unrestricted)) },
+			{ name: Access.confidential, held: [readAction(Access.confidential)], reads: new Set(levelsWithin(Access.confidential)) },
 		];
 		for (const { name, held, reads } of heldCases) {
 			for (const level of LEVELS) {
@@ -624,9 +631,9 @@ describe("exhaustive audience and level checks", () => {
 					for (const member of [true, false]) {
 						const inAudience = vi.fn(() => member);
 						const levelAllowed = reads.has(level);
-						const expected = levelAllowed && (audience === undefined || level !== Access.private || member);
+						const expected = levelAllowed && (audience === undefined || level !== Access.confidential || member);
 						expect(mayReadAt(held, level, audience, inAudience), `${name} / ${level} / ${String(audience)} / ${String(member)}`).toBe(expected);
-						expect(inAudience).toHaveBeenCalledTimes(levelAllowed && audience !== undefined && level === Access.private ? 1 : 0);
+						expect(inAudience).toHaveBeenCalledTimes(levelAllowed && audience !== undefined && level === Access.confidential ? 1 : 0);
 					}
 				}
 			}
@@ -658,7 +665,13 @@ describe("exhaustive audience and level checks", () => {
 	});
 
 	it("evaluates writesAtEveryLevel and writtenAt across every ceiling, stated level, and write action", () => {
-		const writeChoices: string[][] = [[], [EVERY_ACTION], [writeAction(Access.public)], [writeAction(Access.private)], [writeAction(Access.private), writeAction(Access.public)]];
+		const writeChoices: string[][] = [
+			[],
+			[EVERY_ACTION],
+			[writeAction(Access.unrestricted)],
+			[writeAction(Access.confidential)],
+			[writeAction(Access.confidential), writeAction(Access.unrestricted)],
+		];
 		for (const ceiling of [undefined, ...VISIBILITIES]) {
 			for (const held of writeChoices) {
 				const bound = { ceiling, held };

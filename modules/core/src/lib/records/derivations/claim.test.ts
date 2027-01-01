@@ -104,7 +104,7 @@ describe("a claim's result", () => {
 
 	it("is stated on the step's record, and a step without a claim doesn't state one", () => {
 		const claim = { ...entailment, verdict: VERDICT.proved, proof: "p" } as const;
-		const start = { [SEQ_PATH_FIELD.id]: "s", accessLevel: Access.private };
+		const start = { [SEQ_PATH_FIELD.id]: "s", accessLevel: Access.confidential };
 		expect(endRecord(start, { status: RECORDED_STATUS.completed, ...entailmentRecorded({ claim }) }, "t")[SEQ_PATH_FIELD.entailment]).toBe(claimText(claim));
 		expect(entailmentRecorded({ members: [] })).toEqual({});
 	});

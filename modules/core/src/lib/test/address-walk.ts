@@ -190,8 +190,8 @@ export async function walkAddresses({ get: requested, holds }: TWalkPorts, { ori
 			}
 		}
 	});
-	// A reader of every level is served each address outside the records, and a reader that may not read private records may be refused one, as it is a source file, which then responds as a record that isn't held does.
-	const servedAll = readsLevel(reads, Access.private);
+	// A reader of every level is served each address outside the records, and a reader that may not read confidential records may be refused one, as it is a source file, which then responds as a record that isn't held does.
+	const servedAll = readsLevel(reads, Access.confidential);
 	const unread = [...linked].filter(([address]) => !read.has(address));
 	await readEach(unread.slice(0, limit), async ([address, from]) => {
 		const { status } = await get(address, ANY_FORMAT);

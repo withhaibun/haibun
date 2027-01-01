@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll } from "vitest";
 import { runUntilKilled } from "../../test/killed-process.js";
 import { describePartNames, describeRenames, describeStoreUpdates } from "../../test/store-update-conformance.js";
+import { describeValueRenames } from "../../test/value-rename-conformance.js";
 import { opensFile } from "./updated-layer.test-fake.js";
 
 const directory = mkdtempSync(join(tmpdir(), "haibun-updates-"));
@@ -17,3 +18,4 @@ describeStoreUpdates("SqliteQuadLayer", true, () => {
 });
 describePartNames("SqliteQuadLayer", () => Promise.resolve({ opens: opensFile(join(directory, `${++files}.sqlite`)) }));
 describeRenames("SqliteQuadLayer", () => Promise.resolve({ opens: opensFile(join(directory, `${++files}.sqlite`)) }));
+describeValueRenames("SqliteQuadLayer", false, () => Promise.resolve({ opens: opensFile(join(directory, `${++files}.sqlite`)) }));

@@ -696,8 +696,8 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				action: () => runningExtension(this.session, this.#extension),
 			},
 			showBrowserRelay: {
-				// The person who attached a browser, and their tabs, are theirs alone, so the read is private.
-				readsAt: Access.private,
+				// The person who attached a browser, and their tabs, are theirs alone, so the read is confidential.
+				readsAt: Access.confidential,
 				gwta: "show the browser relay",
 				description: "Whether a person's browser is attached through the relay, the key that attached it, and its tabs, each with whether actuality controls it.",
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_RELAY_ATTACHMENT },
@@ -709,7 +709,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 			listBrowserTabs: {
 				capability: WEB_PLAYWRIGHT_ACTIONS.listTabs,
-				readsAt: Access.private,
+				readsAt: Access.confidential,
 				gwta: "list the attached browser's tabs",
 				description: "Every tab open in the browser a person attached through the relay, attached or not: its id, and its title and address where a web address served its page.",
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_BROWSER_TABS },
@@ -721,7 +721,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 			readBrowserTab: {
 				capability: WEB_PLAYWRIGHT_ACTIONS.readTab,
-				readsAt: Access.private,
+				readsAt: Access.confidential,
 				gwta: `read the attached browser's tab {tabId: ${DOMAIN_NUMBER}}`,
 				description:
 					"The title, address and text of the page a tab of the attached browser shows, read by the extension without the debugger, so Chrome doesn't show its debugging infobar.",
@@ -801,9 +801,9 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 			canvasIsEmpty: {
 				processGrants: LAUNCHES_BROWSER,
-				// The page is the person's own, so reading its canvas is a private read.
+				// The page is the person's own, so reading its canvas is a confidential read.
 				refutedByRead: true,
-				readsAt: Access.private,
+				readsAt: Access.confidential,
 				gwta: `canvas {what: ${DOMAIN_PAGE_LOCATOR}} is empty`,
 				description:
 					"Checks that the canvas the locator finds is blank. It is refuted when something is drawn on the canvas, and unknown when the canvas doesn't attach in time or has no 2D context.",

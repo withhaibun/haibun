@@ -57,8 +57,8 @@ describe("a clear of a store's own layer", () => {
 describe("a record a store without levels holds", () => {
 	it("is held as it was served, without a stamp or a Revision", async () => {
 		const store = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(EDITS_DOMAINS));
-		await store.merge({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN, accessLevel: Access.private });
-		await store.merge({ accessLevel: Access.private, "@type": DRAFT, id: "d1", title: "Second" });
+		await store.merge({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN, accessLevel: Access.confidential });
+		await store.merge({ accessLevel: Access.confidential, "@type": DRAFT, id: "d1", title: "Second" });
 		expect((await store.readRecord({ label: DRAFT, schema: DraftSchema }, "d1", AccessQuery.all))?.updated).toBeUndefined();
 		expect(await store.query({ namedGraph: REVISION_LABEL })).toEqual([]);
 	});
@@ -69,7 +69,7 @@ describe("a type that keeps its revisions or names its records from a text", () 
 		declareDomain({
 			...draftDefinition,
 			schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), ...fields }),
-			topology: { persistedAs: DRAFT, identity: MADE_HERE, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel }, ...topology },
+			topology: { persistedAs: DRAFT, identity: MADE_HERE, id: "id", accessLevel: Access.unrestricted, properties: { id: LinkRelations.IDENTIFIER.rel }, ...topology },
 		});
 
 	it("is refused where its schema doesn't hold the field an edit is stamped on, or the fields a name is read from and written to", () => {

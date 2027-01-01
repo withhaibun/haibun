@@ -43,7 +43,7 @@ const FINISHES = ActionSchema.parse("TaskStepper:finish");
 const OPENS = ActionSchema.parse("ViewsStepper:open");
 const SWEEPS = ActionSchema.parse("TaskStepper:sweep");
 /** The steps the page holds that show a task or take one, in the pane of a task. */
-const OTHERS = [ActionSchema.parse("GraphStepper:*"), ActionSchema.parse("ResourcesStepper:*"), readAction(Access.private)];
+const OTHERS = [ActionSchema.parse("GraphStepper:*"), ActionSchema.parse("ResourcesStepper:*"), readAction(Access.confidential)];
 
 const taskRead = {
 	vertex: {

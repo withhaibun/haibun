@@ -29,7 +29,7 @@ const note = (card: Partial<TCardProjection>, fields: Record<string, unknown> = 
 	id: "n1",
 	author: ME,
 	generatedAtTime: AT,
-	accessLevel: Access.public,
+	accessLevel: Access.unrestricted,
 	...fields,
 	[CARD_KEY]: { refs: {}, ...card },
 });
@@ -59,7 +59,7 @@ describe("a record's card", () => {
 	});
 
 	it("states the record's access against the levels its type permits, and its time and whether it was edited", () => {
-		expect(cardModel(note({}), NOTE).access).toEqual({ state: ACCESS_STATE.permitted, level: Access.public, expected: NOTE.declared.accessLevels });
+		expect(cardModel(note({}), NOTE).access).toEqual({ state: ACCESS_STATE.permitted, level: Access.unrestricted, expected: NOTE.declared.accessLevels });
 		expect(cardModel(note({}, { accessLevel: undefined }), NOTE).access.state, "a record without a level").toBe(ACCESS_STATE.unknown);
 		expect(cardModel(note({}), NOTE).time).toEqual({ iso: AT, edited: false });
 		expect(cardModel(note({}, { updated: "2026-11-28T11:00:00.000Z" }), NOTE).time?.edited).toBe(true);
@@ -68,7 +68,7 @@ describe("a record's card", () => {
 	it("states the EARL outcome a type declares, as its own field or through the result it reaches, with the record that states it, and none where neither is read", () => {
 		const outcomeOfCard = (label: string, fields: Record<string, unknown>, refs: TCardProjection["refs"] = {}) =>
 			cardModel(
-				{ "@id": `record:${label}/e1`, "@type": label, id: "e1", generatedAtTime: AT, accessLevel: Access.public, ...fields, [CARD_KEY]: { refs } },
+				{ "@id": `record:${label}/e1`, "@type": label, id: "e1", generatedAtTime: AT, accessLevel: Access.unrestricted, ...fields, [CARD_KEY]: { refs } },
 				typeOf(label, earlDomainDefinitions),
 			).outcome;
 		const result = { id: "r1", persistedAs: EARL_LABEL.testResult, displayLabel: EARL_OUTCOME.failed };
@@ -114,7 +114,7 @@ describe("a record's card", () => {
 	it("leads with the title of the record that titles its type, and leaves out a field that holds one value in every record of the type", () => {
 		const TAGGING = typeOf(TAGGING_LABEL, [taggingDomainDefinition, conceptDomainDefinition]);
 		const concept = { id: "verified", persistedAs: CONCEPT_LABEL, displayLabel: "Verified" };
-		const fields = { "@id": recordIri(TAGGING_LABEL, "t1"), "@type": TAGGING_LABEL, id: "t1", motivatedBy: OA_TAGGING, generatedAtTime: AT, accessLevel: Access.public };
+		const fields = { "@id": recordIri(TAGGING_LABEL, "t1"), "@type": TAGGING_LABEL, id: "t1", motivatedBy: OA_TAGGING, generatedAtTime: AT, accessLevel: Access.unrestricted };
 		const card = cardModel({ ...fields, [CARD_KEY]: { refs: { [LinkRelations.HAS_BODY.rel]: [concept] } } }, TAGGING);
 		expect([card.headline, card.summary]).toEqual([concept.displayLabel, []]);
 	});
