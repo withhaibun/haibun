@@ -708,6 +708,17 @@ describe("readCriteria", () => {
 		expect(await outdatedAt("2026-12-06T02:00:00.000Z")).toEqual({ "of an hour": "2026-12-06T01:00:00.000Z" });
 	});
 
+	it("states the actionStatus of each requirement whose type states one", async () => {
+		const { store, ports } = storeWithPorts();
+		const statuses = Object.values(ACTION_STATUS);
+		for (const status of statuses) await store.merge(taskNode(status, status));
+		await store.merge(row("without"));
+		const [tasks, rows] = [await readCriteria(ports, [TASK]), await readCriteria(ports, [ROW])];
+		if ("refused" in tasks || "refused" in rows) throw new Error("the criteria read was refused");
+		expect(Object.fromEntries(tasks.requirements.map(({ id, actionStatus }) => [id, actionStatus]))).toEqual(Object.fromEntries(statuses.map((status) => [status, status])));
+		expect(rows.requirements.map((each) => "actionStatus" in each)).toEqual([false]);
+	});
+
 	it("refuses a requirement type past its bound, with a remedy that opens the type's collection", async () => {
 		const { store, ports } = storeWithPorts();
 		// Each page the reader returns is full, as the pages of a type that holds more records than the bound are.

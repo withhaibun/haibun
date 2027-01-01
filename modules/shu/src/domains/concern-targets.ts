@@ -498,6 +498,9 @@ export const {
 	"graph-source-reason": plain("The reason for the axioms pane's verdict"),
 	"entity-plan": plain("The action of a record's pane that opens the paths to the record: to its criterion, or to the goal of its type"),
 	"unification-chaining": plain("The choice of the direction the Unification view reasons in: backward from its criteria and goals, or forward from what the page holds"),
+	"unification-facet": keyed("The choice of which entries the Unification view lists by one thing they state, by its name: verdict or work"),
+	"unification-facet-choice": keyed("One choice of which entries the Unification view lists, by what it chooses among and the word it lists"),
+	"unification-unjudged": plain("How many records of the requirements' types conform to no test, with a link to them"),
 	"unification-section": keyed(
 		"A section of the Unification view: a requirement's class, a test case's kind, the goals, the steps the page may call now, or what the page reaches, by its key",
 	),

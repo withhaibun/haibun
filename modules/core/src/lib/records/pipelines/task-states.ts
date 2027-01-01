@@ -263,6 +263,7 @@ export async function readCriteria(ports: TTaskStatesPorts, types: readonly stri
 	});
 	const nameOf = new Map(getPersistedDomains(ports.domains).map(({ topology }) => [topology.persistedAs, topology.displayLabel]));
 	const validForOf = fieldsUnder(ports.domains, LinkRelations.VALID_FOR.rel);
+	const statusOf = statusFields(ports.domains);
 	const targetsOf = Map.groupBy(conformsTo, ({ subject }) => addressKey(subject));
 	/** When the evidence of the requirement `read` stopped being valid, where it has: the earliest end of the validity of its tests' latest assertions. */
 	const outdatedOf = ({ address, vertex }: TRead): string | undefined => {
@@ -279,7 +280,14 @@ export async function readCriteria(ports: TTaskStatesPorts, types: readonly stri
 		const field = nameOf.get(address.persistedAs);
 		const named = field === undefined ? undefined : vertex[field];
 		const outdated = outdatedOf(read);
-		return { ...address, name: typeof named === "string" ? named : address.id, ...(outdated === undefined ? {} : { outdated }) };
+		const status = statusOf.get(address.persistedAs);
+		const actionStatus = status === undefined ? undefined : taskOf(read, status)?.actionStatus;
+		return {
+			...address,
+			name: typeof named === "string" ? named : address.id,
+			...(outdated === undefined ? {} : { outdated }),
+			...(actionStatus === undefined ? {} : { actionStatus }),
+		};
 	});
 	return { requirements, conformsTo, partOf, definedBy, tests, partial: !callReadsEveryRecord() };
 }

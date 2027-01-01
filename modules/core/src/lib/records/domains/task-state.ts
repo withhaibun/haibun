@@ -140,6 +140,8 @@ export type TRequirementRecord = TIndividualAddress & {
 	readonly name: string;
 	/** When its evidence stopped being valid (`schema:validFor`), where it has: the requirement is stale from then until its test is asserted again. */
 	readonly outdated?: string;
+	/** Its schema.org ActionStatusType, where its type states one. */
+	readonly actionStatus?: TTaskRecord["actionStatus"];
 };
 
 /** An edge between two records the criteria read states: its subject and its object. */
@@ -190,6 +192,10 @@ export type TRequirement = TRequirementRecord & {
 export type TTestPart = TTestVerdict & { readonly inRead?: TInRead } & Pick<TTestCase, "name" | "kind" | "sourcePath"> & {
 		readonly latest?: Pick<TLatestAssertion, "generatedBy" | "invalidation">;
 	};
+
+/** How many requirements of one type and one actionStatus conform to no test, so nothing judges them. */
+export const UnjudgedSchema = z.object({ persistedAs: z.string().min(1), actionStatus: z.enum(ACTION_STATUS).optional(), count: z.number().int().positive() }).strict();
+export type TUnjudged = z.infer<typeof UnjudgedSchema>;
 
 /** The criteria a unification lists of the requirements: each requirement and each test case that is a part of one, with its verdict. */
 export type TCriteriaVerdicts = { readonly requirements: readonly TRequirement[]; readonly tests: readonly TTestPart[] };

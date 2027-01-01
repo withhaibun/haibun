@@ -198,6 +198,18 @@ describe("verdictsOf", () => {
 		expect(requirements.get("loop b")?.verdict).toBe(VERDICT.proved);
 	});
 
+	it("counts each requirement once, as a criterion or among those no test judges, by its type and its actionStatus", async () => {
+		const terms = await recordTermsOf(DOMAINS, UNSERVED_RECORDS);
+		const requirements = READ.requirements.map((each) => (each.id === "child" ? { ...each, actionStatus: ACTION_STATUS.completed } : each));
+		const read = { ...READ, requirements };
+		const { requirements: judged, unjudged } = await new TestRequirements(reasoner()).verdictsOf({ read, terms, facts: earlFacts(read, TYPES, terms) });
+		expect(unjudged).toEqual([
+			{ persistedAs: ROW, actionStatus: ACTION_STATUS.completed, count: 1 },
+			{ persistedAs: ROW, count: 2 },
+		]);
+		expect(judged.length + 3).toBe(requirements.length);
+	});
+
 	it("leaves unknown a requirement with parts that are part of each other and reach no test, though its own test passed", async () => {
 		const { requirements } = await verdicts();
 		expect(requirements.get("dead parent")?.verdict).toBe(VERDICT.unknown);

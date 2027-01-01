@@ -13,6 +13,7 @@ import { desiredPaneFor, followPaneLink, followPointedLinks, refHref } from "./r
 import { pointedRecord } from "../controllers/page-cell-controller.js";
 import { deepLinkOf } from "../controllers/pane-controller.js";
 import { refOf } from "../derivations/markdown.js";
+import { entryHref } from "../derivations/node-links.js";
 import { hashWithColumns } from "../derivations/address.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { readActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -104,6 +105,8 @@ describe("a link to a pane", () => {
 		it.each([
 			["a record", RECORD, { id: "m-1", type: "Email" }],
 			["a type", TYPE, { id: "Email" }],
+			["a criterion of a record", entryHref("Email:m-1"), { id: "m-1", type: "Email" }],
+			["a goal", entryHref("a-domain"), null],
 			["a step", refHref({ kind: "step", target: { method: stepMethodName("GraphStepper", "query") } }) ?? "", null],
 			["another site", "https://example.com/", null],
 			["a part of a text", "#section-2", null],

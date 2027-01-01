@@ -40,6 +40,7 @@ export const offeredSteps = (
 		features: [],
 		criteria: [],
 		requirementClasses: [],
+		unjudged: [],
 		wholeFeature: NO_FEATURES,
 		suite: { configs: [], features: [], waypoints: [] },
 		forward: [],

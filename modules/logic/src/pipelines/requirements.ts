@@ -11,10 +11,17 @@ import { isPersisted, type TRecordNamespace, type TRegisteredDomain } from "@hai
 import { RDF } from "@haibun/core/lib/domains/vocabularies.js";
 import { isTestCase } from "@haibun/core/lib/domains/earl.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { valueAt } from "@haibun/core/lib/domains/item-at.js";
+import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
-import { PARTIAL_READ_SAID, type TCriteriaRead, type TCriteriaVerdicts, type TRequirement, type TTaskReadRefusal } from "@haibun/core/lib/records/domains/task-state.js";
+import {
+	PARTIAL_READ_SAID,
+	type TCriteriaRead,
+	type TCriteriaVerdicts,
+	type TRequirement,
+	type TTaskReadRefusal,
+	type TUnjudged,
+} from "@haibun/core/lib/records/domains/task-state.js";
 import { toldVerdict } from "@haibun/core/lib/records/derivations/task-state.js";
 import { readCriteria, readTaskStates, type TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import { QUERY_NAMESPACE, RULE_SET } from "../domains/reasoning.js";
@@ -43,8 +50,8 @@ export type TRequirementsRead = { readonly types: readonly string[]; readonly re
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 
 /** The test requirements of a store: the types whose records are requirements, and each requirement that is a criterion with its task
- *  states and verdict, and each test case its targets name, with its verdict. */
-export type TRequirementVerdicts = TCriteriaVerdicts & { readonly types: readonly string[] };
+ *  states and verdict, each test case its targets name, with its verdict, and how many requirements conform to no test. */
+export type TRequirementVerdicts = TCriteriaVerdicts & { readonly types: readonly string[]; readonly unjudged: readonly TUnjudged[] };
 
 /** Why the derivation of `requirement` can't be stated: it isn't a record of a requirement type, or it conforms to no target. */
 export const notRequirementSaid = (requirement: string, types: readonly string[]): string =>
@@ -94,7 +101,7 @@ export class TestRequirements {
 	async requirementVerdicts(ports: TTaskStatesPorts, records: TRecordNamespace): Promise<TRequirementVerdicts | TTaskReadRefusal> {
 		const stated = await this.requirementsRead(ports, records);
 		if ("refused" in stated) return stated;
-		const { requirements, tests } = await this.verdictsOf(stated);
+		const { requirements, tests, unjudged } = await this.verdictsOf(stated);
 		const states = await readTaskStates(
 			ports,
 			requirements.map(({ persistedAs, id }) => ({ persistedAs, id })),
@@ -107,13 +114,13 @@ export class TestRequirements {
 			const holds = [...new Set([...(task.inRead?.holds ?? []), ...(requirement.inRead?.holds ?? [])])];
 			return { ...requirement, taskStates: task.states, ...(holds.length === 0 ? {} : { inRead: { holds } }) };
 		};
-		return { types: stated.types, requirements: requirements.map(stateOf), tests };
+		return { types: stated.types, requirements: requirements.map(stateOf), tests, unjudged };
 	}
 
 	/** Returns each requirement of `stated` that is a criterion, with its relations and its verdict, and each test case its targets name,
 	 *  with its verdict, as the reasoner derives them under `src/rules/earl.n3`: the tests its targets name, the targets it conforms to, and
-	 *  the criteria that are part of it and that it is part of. A requirement part of it that isn't a criterion is a gap its derivation names. */
-	async verdictsOf({ read, terms, facts }: Omit<TRequirementsRead, "types">): Promise<TCriteriaVerdicts> {
+	 *  the criteria that are part of it and that it is part of. A requirement part of it that isn't a criterion is a gap its derivation names, and each that isn't one is counted. */
+	async verdictsOf({ read, terms, facts }: Omit<TRequirementsRead, "types">): Promise<TCriteriaVerdicts & Pick<TRequirementVerdicts, "unjudged">> {
 		const { verdicts, criteria } = earlVerdictsOf(await derivedOf(this.reasoner, REQUIREMENT_RULE_SETS, RULE_SET.earlQuery, facts, "the requirements' verdicts", this.held), terms);
 		// A record the query states nothing of is told neither true nor false, and isn't stale.
 		const verdictOf = (address: TIndividualAddress) => toldVerdict(verdicts.get(keyOf(address)) ?? { verdict: VERDICT.unknown, stale: false }, read.partial);
@@ -149,7 +156,15 @@ export class TestRequirements {
 				...verdictOf({ persistedAs, id }),
 				...(latest === undefined ? {} : { latest: { generatedBy: latest.generatedBy, invalidation: latest.invalidation } }),
 			}));
-		return { requirements, tests };
+		const beside = Map.groupBy(
+			read.requirements.filter((requirement) => !isCriterion(requirement)),
+			({ persistedAs, actionStatus = "" }) => `${persistedAs} ${actionStatus}`,
+		);
+		const unjudged = [...beside.values()].map((held): TUnjudged => {
+			const { persistedAs, actionStatus } = itemAt(held, 0);
+			return { persistedAs, ...(actionStatus === undefined ? {} : { actionStatus }), count: held.length };
+		});
+		return { requirements, tests, unjudged };
 	}
 
 	/** Returns the derivation of the verdict of `requirement`, as the reasoner's proof of it states it: its verdict, the facts its proof read,

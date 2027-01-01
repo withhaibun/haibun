@@ -14,7 +14,7 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { EARL, EARL_TEST_CASE, EARL_TEST_REQUIREMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import type { TCriteriaLinks } from "@haibun/core/lib/records/derivations/criteria.js";
 import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
-import type { TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
+import { TASK_STATE, type TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -29,7 +29,9 @@ import { arriveAt, clearStoredFields, mounted, movedPageClock, nextTask, refusal
 import { dispatchMarkers, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { hashWithColumns } from "../derivations/address.js";
-import { FORWARD } from "../derivations/unification-entries.js";
+import { FORWARD, NOTHING_JUDGES, WHOLE } from "../derivations/unification-entries.js";
+import { EVERY } from "../derivations/entry-filter.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 import { MEANING_SAID } from "./phrase.js";
 import { lackingSaid, READY, reachableSaid } from "../derivations/forward-sections.js";
 import { graphRoute } from "../derivations/graph-shown.js";
@@ -155,6 +157,42 @@ describe("shu-unification", () => {
 		);
 		const holds = [...(panel.shadowRoot?.querySelectorAll(".holds") ?? [])].map((line) => line.textContent.trim());
 		expect(holds).toEqual([FACET_HOLDS.TestRequirement, FACET_HOLDS[TEST_CASE_KIND.waypoint], GOAL_HOLDS].map((said) => `${said} ${MEANING_SAID}`));
+	});
+
+	it("states how far the work of each requirement is beside its verdict, lists those a reader chooses, and counts the records that name no test with a link to them", async () => {
+		const requirements = [
+			requirement("done", { actionStatus: ACTION_STATUS.completed, taskStates: [] }),
+			requirement("to do", { actionStatus: ACTION_STATUS.potential, taskStates: [TASK_STATE.open] }),
+		];
+		const unjudged = [
+			{ persistedAs: REQUIREMENT_TYPE, actionStatus: ACTION_STATUS.completed, count: 2 },
+			{ persistedAs: REQUIREMENT_TYPE, actionStatus: ACTION_STATUS.potential, count: 3 },
+		];
+		const panel = await offeredPanel({ requirementClasses: [REQUIREMENT_TYPE], unjudged }, { requirements, tests: [] });
+		const section = () => sectionOf(panel, CRITERION_CLASS.requirement);
+		const beside = () => panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-unjudged"]));
+		expect(headOf(section())).toBe(`${PHRASE.requirement.said} (2): 1 completed, 1 potential; 2 unknown`);
+		expect(rowOf(panel, addressOf("done"))?.querySelector(".stated-said")?.textContent).toBe(`completed; ${NOTHING_JUDGES}`);
+		expect(rowOf(panel, addressOf("to do"))?.querySelector(".stated-said")?.textContent).toBe(`${TASK_STATE.open}; ${NOTHING_JUDGES}`);
+		expect(beside()?.textContent.replace(/\s+/g, " ").trim()).toBe("5 more Action records name no test, so nothing judges them: 2 completed, 3 potential.");
+		expect(JSON.parse(beside()?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "{}")).toEqual({ domain: REQUIREMENT_TYPE });
+		const choose = async (word: string) => {
+			panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-facet-choice"](`work/${word}`)))?.click();
+			await panel.updateComplete;
+		};
+		await choose("completed");
+		expect([rowOf(panel, addressOf("done")), rowOf(panel, addressOf("to do"))].map((row) => row !== null)).toEqual([true, false]);
+		expect(beside(), "the count is of every record").toBeNull();
+		await choose(EVERY);
+		expect(rowOf(panel, addressOf("to do"))).not.toBeNull();
+	});
+
+	it("lists the whole feature as one row, without a section of its own name around it", async () => {
+		const criterion = recordCriterionAddress(waypointTestCase("report"));
+		const panel = await offeredPanel({ waypoints: [waypoint("report")], wholeFeature: { path: [{ criterion, after: [], among: [] }], reaches: [] } });
+		const row = rowOf(panel, WHOLE);
+		expect(row?.closest("details")).toBeNull();
+		expect(row?.closest(targetSelector(SHU_TARGETS["unification-section"](WHOLE))), "a feature finds it by its section").not.toBeNull();
 	});
 
 	it("opens a list of at most LIST_OPEN_AT entries, keeps a longer one closed, and opens it where the address opens the column of one of its entries", async () => {

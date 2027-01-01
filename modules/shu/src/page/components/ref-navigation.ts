@@ -25,6 +25,7 @@ import { HEADING_ANCHOR_ATTRIBUTE } from "@haibun/core/lib/domains/markdown-pars
 import { UNHELD_LINK } from "./link-styles.js";
 import { unheldMark } from "./unheld-mark.js";
 import { onPointed } from "./pointed.js";
+import { recordOfCurie } from "@haibun/core/lib/records/domains/unit.js";
 import { pointedRecord } from "../controllers/page-cell-controller.js";
 import type { TPointedRecord } from "../domains/page-state.js";
 
@@ -69,10 +70,12 @@ export function refHref(ref: TRef): string | undefined {
 /** The link in an event's path, or undefined where it came through none. */
 const linkOf = (e: Event): HTMLAnchorElement | undefined => e.composedPath().find((target): target is HTMLAnchorElement => target instanceof HTMLAnchorElement);
 
-/** What a graph may draw of the pane a link opens: its record, or its type. */
+/** What a graph may draw of the pane a link opens: its record, the record of its criterion, or its type. */
 function pointedBy(link: HTMLAnchorElement | null | undefined): TPointedRecord | null {
 	const pane = deepLinkOf(link?.getAttribute("href") ?? "")?.pane;
 	if (pane?.paneType === "entity") return { id: pane.id, type: pane.persistedAs };
+	const judged = pane?.paneType === "path" ? recordOfCurie(pane.plan) : undefined;
+	if (judged !== undefined) return { id: judged.id, type: judged.label };
 	return pane?.paneType === "type" ? { id: pane.persistedAs } : null;
 }
 

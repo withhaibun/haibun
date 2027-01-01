@@ -270,7 +270,7 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, fac
 	const read =
 		asOf === undefined
 			? await new TestRequirements(scope.reasoner, heldDerivations(scope.ctx.registry)).requirementVerdicts(taskStates, scope.ctx.world.runtime.records)
-			: { types: [], requirements: [], tests: [] };
+			: { types: [], requirements: [], tests: [], unjudged: [] };
 	if ("refused" in read) return refusedResult(read);
 	const watchedStatements = watched.map(({ address, name, statement, evaluatedBy, verdict }) => ({
 		standingQuery: address,
@@ -295,7 +295,18 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, fac
 	const criteria = criteriaOf(sources, read, criteriaLinks(scope.ctx.world));
 	const requirementClasses = [...read.types];
 	return actionOKWithProducts(
-		UnificationSchema.parse({ ...snapshot, waypoints: entries, watched: watchedStatements, features, findings, suite, criteria, requirementClasses, wholeFeature: joined.whole }),
+		UnificationSchema.parse({
+			...snapshot,
+			waypoints: entries,
+			watched: watchedStatements,
+			features,
+			findings,
+			suite,
+			criteria,
+			requirementClasses,
+			unjudged: [...read.unjudged],
+			wholeFeature: joined.whole,
+		}),
 	);
 }
 

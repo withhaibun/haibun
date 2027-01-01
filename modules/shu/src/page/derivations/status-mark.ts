@@ -41,7 +41,7 @@ export const TASK_STATE_MARKS: Readonly<Record<TTaskState, TEventMarkerStyle>> =
 };
 
 /** The word of each schema.org ActionStatusType a record states (core `queue.ts`), which a reader reads beside its mark. */
-type TActionStatusWord = keyof typeof ACTION_STATUS;
+export type TActionStatusWord = keyof typeof ACTION_STATUS;
 
 /** The mark of each schema.org ActionStatusType, by its word, for a record that holds no task state: a potential one as an open task, an
  *  active one as pending, a completed one as a success that a waypoint's verdict doesn't verify, and a failed one as a fault. Each has a
