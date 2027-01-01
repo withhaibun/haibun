@@ -214,7 +214,7 @@ const within = <E extends Element>(root: ParentNode | null | undefined, selector
 
 /** The card that states what the last turn needs, and a control or a statement in it by its page target. */
 const cardOf = (el: ShuAsk): HTMLElement => within<HTMLElement>(el.shadowRoot, SHU_TAG.PERMISSION_REQUEST);
-const inCard = <E extends HTMLElement = HTMLElement>(el: ShuAsk, target: keyof typeof SHU_TARGETS & `turn-${string}`): E[] => [
+const inCard = <E extends HTMLElement = HTMLElement>(el: ShuAsk, target: Exclude<keyof typeof SHU_TARGETS & `turn-${string}`, "turn-decision">): E[] => [
 	...cardOf(el).querySelectorAll<E>(targetSelector(SHU_TARGETS[target])),
 ];
 const OTHER_STEP = stepMethodName("GraphStepper", "updateVertex");

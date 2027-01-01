@@ -19,6 +19,7 @@
  * Light DOM (createRenderRoot returns this): A-Frame resolves its scene/camera through document.querySelector, which a
  * shadow root would hide: a shadow-mounted scene boots but never attaches its graph.
  */
+import type { TPointedRecord } from "../../domains/page-state.js";
 import { FREE_ARROW_AT } from "../derivations/edge-route.js";
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
@@ -685,7 +686,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		world: this.ctx,
 		three: () => aframeThree(),
 		drag: {
-			hold: () => this.#parts.engine.hold(),
+			// A node the reader places stays where they drop it on the screen, so the picture isn't framed again under it.
+			hold: () => {
+				this.cameraCtl.camera.takeControl();
+				this.#parts.engine.hold();
+			},
 			freeze: () => this.#parts.engine.freeze(),
 			dragReschedules: () => this.mode.dragReschedules,
 			updateGhost: (n) => {
@@ -1849,6 +1854,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	setHoveredNode(id: string | null): void {
 		this.requestFocusAtRest(); // a hover without a pointer over the canvas must still wake the paused loop
 		this.pointer.focused(id === null ? null : (this.nodeMap.get(id) ?? null));
+	}
+
+	/** Hovers the node of the record that a link the reader points at names, as the pointer on the node does, and returns to what was hovered before once they point at none that the graph draws. */
+	pointRecord(record: TPointedRecord | null): void {
+		const node = record === null ? undefined : this.nodeMap.get(record.id);
+		this.requestFocusAtRest();
+		this.pointer.linked(node === undefined || (record?.type !== undefined && node.type !== record.type) ? null : node);
 	}
 
 	/** The current column-view node (the host publishes it through the shared selection system). Sticky focus for

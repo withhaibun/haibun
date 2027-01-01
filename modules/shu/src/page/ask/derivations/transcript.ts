@@ -118,9 +118,10 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 					recordId: turn.sayId,
 					context,
 					calls,
-					needed: stepsNeeded(turn).map(({ allowed: { step, actions }, decision }) => ({
+					needed: stepsNeeded(turn).map(({ allowed: { step, actions }, calls: refused, decision }) => ({
 						step,
 						actions,
+						calledBy: refused.map((call) => call.step),
 						decided: decision !== undefined,
 						...(decision?.grant === undefined ? {} : { grant: { persistedAs: CAPABILITY_LABEL, id: decision.grant.id } }),
 					})),

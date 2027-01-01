@@ -159,6 +159,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		:host([docked]) {
 			position: absolute; left: 0; right: 0; bottom: var(${unsafeCSS(PAGE_STRIP_FOOTPRINT)}, 0px); z-index: 20;
 			flex: none; min-width: 0; max-width: none;
+			/* The pane stands above the page strip, so however tall it is asked to be, its head and its controls stay in the window. */
+			box-sizing: border-box; overflow: hidden; max-height: calc(100% - var(${unsafeCSS(PAGE_STRIP_FOOTPRINT)}, 0px));
 			border-top: var(--shu-border-w) solid var(--shu-border);
 			box-shadow: none;
 		}
@@ -251,8 +253,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		docked: "docked",
 	};
 
-	/** Width, user-minimize, pin, details and the Schema disclosure are kept per column across reloads (ShuElement.persistFields), keyed by the column's identity; `pinned` is a bidirectional attributeField, so restoring it re-asserts the `pinned` attribute the pane strip's prune reads. Maximize isn't kept: the page's route alone states it. */
-	static persistFields = ["width", "height", "minimized", "pinned", "details", "schemaOpen"] as const;
+	/** Width, a docked pane's height and whether it is open, user-minimize, pin, details and the Schema disclosure are kept per column across reloads (ShuElement.persistFields), keyed by the column's identity; `pinned` is a bidirectional attributeField, so restoring it re-asserts the `pinned` attribute the pane strip's prune reads. Maximize isn't kept: the page's route alone states it. */
+	static persistFields = ["width", "height", "dockOpen", "minimized", "pinned", "details", "schemaOpen"] as const;
 
 	/** A pane's persistence identity is its column key (assigned before attach by the pane strip; "query" for the root pane). A pane without one doesn't persist. */
 	protected override get persistKey(): string | null {
@@ -266,9 +268,10 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		return this.#accordionCollapsed;
 	}
 
-	/** Whether a docked pane stands at its strip. A page's click elsewhere closes it, so it is transient, as the accordion's
-	 *  collapse is, and not the reader's persisted minimize. */
-	#dockClosed = true;
+	/** Whether a docked pane stands at its strip, as the reader left it, which is apart from a column's minimize. */
+	get #dockClosed(): boolean {
+		return !(this.state.dockOpen ?? this.state.pinned);
+	}
 
 	/** What docking adds: the open height, the top-edge drag, the footprint, and closing on a click elsewhere. */
 	#dock = new PaneDock(this, {
@@ -288,19 +291,18 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	}
 
 	/** Dock the pane or return it to the strip, open where `open` indicates: a pane the reader docks opens, and a pane docked by
-	 *  an address opens only where it is pinned. A change of placement ends a maximize, which fills the axis the pane
+	 *  an address stands as the reader left it. A change of placement ends a maximize, which fills the axis the pane
 	 *  leaves. */
-	setDocked(docked: boolean, open = this.state.pinned): void {
+	setDocked(docked: boolean, open = this.state.dockOpen): void {
 		if (docked === this.docked) return;
 		this.setMaximized(false);
-		this.setState({ docked });
-		this.#dockClosed = !open;
+		this.setState({ docked, ...(open === undefined ? {} : { dockOpen: open }) });
 		this.#reflectLayout();
 	}
 
 	#setDockClosed(closed: boolean): void {
 		if (closed === this.#dockClosed) return;
-		this.#dockClosed = closed;
+		this.setState({ dockOpen: !closed });
 		this.#reflectLayout();
 	}
 
@@ -308,6 +310,12 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	open(): void {
 		if (this.docked) return this.#setDockClosed(false);
 		if (this.isCollapsed) this.dispatchEvent(new CustomEvent(SHU_EVENT.COLUMN_EXPAND, { bubbles: true, composed: true }));
+	}
+
+	/** Open the pane for what the page's address names, unless the reader returned to an entry of the history, as a reload does, at which they had closed the pane. */
+	openAtArrival(): void {
+		const left = this.persistKey === null ? undefined : returnedPlaces.get()[this.persistKey];
+		if (!this.docked || left?.set.dockOpen !== false) this.open();
 	}
 
 	/** Close a docked pane to its strip. A column closes by its minimize control, which the reader's address records. */
@@ -430,8 +438,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 
 	protected override onConnected(): void {
 		this.#followReturns();
-		// A pane docked before it attached opens where its restored pin indicates, since a pinned pane keeps its state.
-		if (this.docked) this.#dockClosed = !this.state.pinned;
 		this.#reflectLayout(); // persisted width/minimized restored just before this, reflect synchronously so the strip's addPane sees the attributes
 		this.autoListen(this, "pointerdown", this.onPanePress, { capture: true });
 		this.autoListen(this, PRESS_RELEASE, this.onPaneRelease, { capture: true });

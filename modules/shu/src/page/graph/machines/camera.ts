@@ -184,7 +184,7 @@ export function cameraPoseKeepingPointAtPixel(
 
 export class PolymorphicCamera {
 	private lastViewH = 0; // genuine viewport height baseline (onContainerResize only), adjusts fov on a height change to hold the zoom level. Per-instance (resets on reload) so a transient boot height never seeds a wrong fov.
-	private userControlled = false; // a reader's pan, zoom, orbit or node open latches this, from then on only the reader (or the fit button) re-frames; a hover never latches.
+	private userControlled = false; // a reader's pan, zoom, orbit, node open or node drag latches this, from then on only the reader (or the fit button) re-frames; a hover never latches.
 	private pendingFrame: FrameMove | null = null;
 	/** The picture an expanded view keeps where it was drawn, until the view collapses or a framing fits the whole canvas. */
 	private held: TPicture | null = null;
@@ -192,7 +192,7 @@ export class PolymorphicCamera {
 
 	constructor(private deps: CameraDeps) {}
 
-	/** Hand the camera to the reader (a pan, a zoom, an orbit or a node open), which ends the load-time fit. What is still to be
+	/** Hand the camera to the reader (a pan, a zoom, an orbit, a node open or a node's drag), which ends the load-time fit. What is still to be
 	 *  framed, a queued framing or the first fit of a load, is framed now, where the nodes are: the reader's move then starts from
 	 *  the view the scene frames, and the settle that follows doesn't undo it. */
 	takeControl(): void {

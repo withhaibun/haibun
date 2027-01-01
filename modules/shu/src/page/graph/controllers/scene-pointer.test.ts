@@ -78,6 +78,22 @@ describe("ScenePointer", () => {
 		expect([calls.focus, calls.shown]).toEqual([1, [{ record: "a", objects: ["b"] }]]);
 	});
 
+	it.each([[null], ["a"], ["b"]])("hovers the node of each link the reader points at, and returns to the hover before, %s, once they point at none", (before) => {
+		const { pointer, hover, calls } = pointerOf();
+		if (before !== null) pointer.hovered({ node: placed(before) });
+		pointer.linked(null);
+		expect(hover(), "a link to nothing the graph draws").toBe(before);
+		for (const id of ["a", "b", "a"]) {
+			pointer.linked(placed(id));
+			expect(hover()).toBe(id);
+			expect(calls.info.at(-1), "stated as the pointer on the node states it").toBe(id);
+			expect(calls.shown.at(-1)?.record, "with its marks at the edge").toBe(id);
+		}
+		pointer.linked(null);
+		expect(hover()).toBe(before);
+		expect(calls.info.at(-1)).toBe(before);
+	});
+
 	it("ignores a hover while the engine settles", () => {
 		const { pointer, hover } = pointerOf({ engineSettling: () => true });
 		pointer.hovered({ node: placed("a") });

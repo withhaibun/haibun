@@ -143,6 +143,21 @@ export class ScenePointer {
 		this.about(node?.id ?? null);
 	}
 
+	/** What was hovered before the reader pointed at a link to a record, undefined while they point at none. */
+	#beforeLink: string | null | undefined;
+
+	/** The reader points at a link to the record of `node`, or at none, which returns to what was hovered before. */
+	linked(node: FGNode | null): void {
+		const before = this.#beforeLink;
+		if (node === null) {
+			if (before === undefined) return;
+			this.#beforeLink = undefined;
+			return this.focused(before === null ? null : (this.deps.nodeMap().get(before) ?? null));
+		}
+		if (before === undefined) this.#beforeLink = this.deps.hoverId();
+		this.focused(node);
+	}
+
 	/** Ends what is stated of a record or an edge that left the graph. Returns whether a hover ended with it, whose light the graph takes back. */
 	retain(): boolean {
 		const { hoverId, setHoverId, nodeMap, links } = this.deps;

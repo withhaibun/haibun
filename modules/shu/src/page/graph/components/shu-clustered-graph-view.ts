@@ -6,6 +6,7 @@
  * (`rootConcern`) and what slice of the data its scene shows (`buildSceneModel`), and overrides a hook only where it
  * differs, so two hosts of one scene cannot drift apart.
  */
+import { pointedRecord } from "../../controllers/page-cell-controller.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -240,6 +241,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			const type = e.detail.type ?? null;
 			this.scene?.setPreview(type === null ? null : { type });
 		}) as EventListener);
+		// A link the reader points at, in any pane, hovers its record here.
+		this.autoTeardown(pointedRecord.subscribe((record) => this.scene?.pointRecord(record)));
 	}
 	/** What the view opens before it reads its snapshot, so its first read states it. */
 	protected openScenes(): Promise<void> {

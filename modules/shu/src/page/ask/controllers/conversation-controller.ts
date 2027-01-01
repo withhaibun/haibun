@@ -155,6 +155,10 @@ export function scopesFor(asked: TAskedTurn, { actions }: TStepAllowed): TGrantS
 	return use === undefined || endsAt === undefined ? [] : scopesOffered({ running: use.runs !== undefined, endsAt: Date.parse(endsAt), now: pageClock().now() });
 }
 
+/** The refusal of a permission the page signed that doesn't allow the step where the turn uses it. */
+export const unheldPermissionRefusal = (step: string): string =>
+	`the permission for ${step} was signed and recorded, and it allows no call of this turn. Open the agent's Authority settings to see what it states, and allow the step again.`;
+
 /** Allows each of `steps` of the page's turn `asked` to the agent that needs it, for the scope `scope`. */
 export async function allowSteps(asked: TAskedTurn, steps: readonly TStepAllowed[], scope: TGrantScopeName): Promise<void> {
 	const use = useOf(asked);
@@ -163,7 +167,11 @@ export async function allowSteps(asked: TAskedTurn, steps: readonly TStepAllowed
 	// The turn holds the permissions, since one that lasts for the turn allows nothing once the turn has ended.
 	dispatchConversationEvent({
 		type: "decide",
-		decided: steps.flatMap((allowed) => [grantAllowing(asked, allowed)].flatMap((grant) => (grant === undefined ? [] : [{ allowed, grant }]))),
+		decided: steps.map((allowed) => {
+			const grant = grantAllowing(asked, allowed);
+			if (grant === undefined) throw new Error(unheldPermissionRefusal(allowed.step));
+			return { allowed, grant };
+		}),
 	});
 }
 

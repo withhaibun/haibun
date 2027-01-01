@@ -169,7 +169,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		throw new Error(message);
 	}
 
-	/** Open the conversation the route names, with the bar expanded in Ask mode, or leave the conversation when the
+	/** Open the conversation the route names, with the bar in Ask mode and expanded unless the reader returned to where they had closed it, or leave the conversation when the
 	 *  route doesn't name one. A route the conversation already follows doesn't change the conversation. */
 	private followConversationRoute = (): void => {
 		const session = route()[CONVERSATION_PARAM];
@@ -177,7 +177,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		if (session === null) return followed === null ? undefined : closeConversation();
 		if (session === followed) return;
 		this.setState({ mode: "ask" });
-		this.openPane();
+		this.pane?.openAtArrival();
 		void openConversation(session, "update");
 	};
 

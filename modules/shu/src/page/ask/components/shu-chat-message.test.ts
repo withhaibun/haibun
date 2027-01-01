@@ -54,6 +54,10 @@ const callUnder = (grant: TIndividualAddress | undefined, id = "tcall-1") => ({
 	...(grant === undefined ? {} : { grant }),
 });
 
+/** The action that a call was refused for want of, and the step that needs it. */
+const LACKED = ActionSchema.parse("Example:act");
+const NEEDS = { step: GET_INDIVIDUAL, actions: [LACKED], calledBy: [GET_INDIVIDUAL], decided: false };
+
 /** A message's fields that a case doesn't vary: a settled message without text, context or calls, that carries an empty bundle. */
 const SETTLED = { text: "", context: [], calls: [], needed: [], bundle: { patterns: [], accessLevel: Access.confidential }, recordType: NOTE_LABEL };
 
@@ -140,38 +144,51 @@ describe("the order a chat message reads in", () => {
 		expect(called?.compareDocumentPosition(answer as Node) ?? 0, "they precede the response").toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	});
 
-	it("states each grant the turn's calls ran under once, with how many, then what its reader decided of each other step it needed, each a link, and nothing where it has neither", async () => {
-		const lacked = ActionSchema.parse("Example:act");
+	it("states each grant that the turn's calls ran under once, with how many, and each step that still needs permission, each a link, and nothing where it has neither", async () => {
 		const [first, second] = ["urn:grant:1", "urn:grant:2"].map((id) => ({ persistedAs: CAPABILITY_LABEL, id }));
 		const calls = [first, second, first, undefined].map((grant, at) => callUnder(grant, `call-${at}`));
-		const unused = { persistedAs: CAPABILITY_LABEL, id: "urn:grant:3" };
-		const of = { step: GET_INDIVIDUAL, actions: [lacked] };
-		const needed = [
-			{ ...of, decided: true, grant: first },
-			{ ...of, decided: true, grant: unused },
-			{ ...of, decided: true },
-			{ ...of, decided: false },
-		];
-		const el = await rendered({ id: "m1", role: "llm", text: "an answer", calls, needed });
+		const el = await rendered({ id: "m1", role: "llm", text: "an answer", calls, needed: [NEEDS] });
 		const authority = el.querySelector(targetSelector(SHU_TARGETS["turn-held"]));
-		expect(authority?.querySelector("summary")?.textContent).toBe(`${AUTHORITY_LABEL} (5) ${needsPermissionSaid(GET_INDIVIDUAL)}`);
+		expect(authority?.querySelector("summary")?.textContent).toBe(`${AUTHORITY_LABEL} (3) ${needsPermissionSaid(GET_INDIVIDUAL)}`);
 		expect([...(authority?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
 			first,
 			second,
-			unused,
-			...[1, 2].flatMap(() => [{ method: GET_INDIVIDUAL }, { action: lacked }]),
+			{ method: GET_INDIVIDUAL },
+			{ action: LACKED },
 		]);
 		expect([...(authority?.querySelectorAll(targetSelector(SHU_TARGETS["turn-grant"])) ?? [])].map((line) => line.querySelector(SHU_TAG.REF)?.textContent)).toEqual([
 			grantUsedSaid(2),
 			grantUsedSaid(1),
 		]);
-		expect([...(authority?.querySelectorAll(targetSelector(SHU_TARGETS["turn-decision"])) ?? [])].map((line) => line.querySelector(SHU_TAG.REF)?.textContent)).toEqual([
-			allowedBySaid(GET_INDIVIDUAL),
-			deniedSaid(GET_INDIVIDUAL),
-			needsPermissionSaid(GET_INDIVIDUAL),
-		]);
 		expect((await rendered({ id: "m2", role: "llm", text: "an answer" })).querySelector(targetSelector(SHU_TARGETS["turn-held"]))).toBeNull();
 	});
+
+	const GIVEN = { persistedAs: CAPABILITY_LABEL, id: "urn:grant:given" };
+	const DECISIONS = [
+		{ decision: "undecided", states: { decided: false }, said: needsPermissionSaid(GET_INDIVIDUAL), stage: STAGE_STATUS.pending },
+		{ decision: "allowed", states: { decided: true, grant: GIVEN }, said: allowedBySaid(GET_INDIVIDUAL), stage: STAGE_STATUS.completed },
+		{ decision: "declined", states: { decided: true }, said: deniedSaid(GET_INDIVIDUAL), stage: STAGE_STATUS.failed },
+	];
+	it.each(
+		DECISIONS.flatMap((each) => ["running", "completed"].flatMap((status) => [0, 1, 2].map((used) => ({ ...each, status, used })))).filter(
+			({ decision, used }) => decision === "allowed" || used === 0,
+		),
+	)(
+		"states a permission $decision in a $status turn once, in the open where the reader decided it, with the $used calls that used it, and its refused call as that decision left it",
+		async ({ states, said, stage, status, used }) => {
+			const refused = { ...callUnder(undefined, "refused"), ok: false, lacks: LACKED };
+			const made = Array.from({ length: used }, (_, at) => callUnder(GIVEN, `made-${at}`));
+			const doing = status === "running" ? { doing: "responding" } : {};
+			const el = await rendered({ id: "m1", role: "llm", status, calls: [refused, ...made], needed: [{ ...NEEDS, ...states }], ...doing });
+			const lines = [...el.querySelectorAll(targetSelector(SHU_TARGETS["turn-decision"](GET_INDIVIDUAL)))];
+			expect(lines.map((line) => line.querySelector(SHU_TAG.REF)?.textContent)).toEqual([said]);
+			expect(lines[0]?.closest("details") === null, "in the open").toBe(states.decided);
+			expect(lines[0]?.textContent.match(/used for (\d+)/)?.[1]).toBe(used === 0 ? undefined : String(used));
+			expect(el.querySelector(targetSelector(SHU_TARGETS["turn-grant"])), "the permission isn't stated again").toBeNull();
+			const stages = el.querySelector<ShuWaiting>(SHU_TAG.WAITING)?.stages;
+			expect(stages?.[0]).toEqual(status === "running" ? expect.objectContaining({ said, status: stage }) : undefined);
+		},
+	);
 
 	it("links each grant to the graph of who gave it", async () => {
 		onTestFinished(setupShuTest({ may: () => true }).teardown);

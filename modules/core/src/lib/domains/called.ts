@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { ActionSchema } from "./actions.js";
 import { IndividualAddressSchema } from "./references.js";
 
 const TOKENS = z.number().int().nonnegative().optional();
@@ -21,6 +22,8 @@ export const CalledSchema = z.object({
 	record: IndividualAddressSchema,
 	performer: IndividualAddressSchema,
 	request: SentRequestSchema.optional(),
+	/** The action that nothing allowed the call, where it was refused for want of it. */
+	lacks: ActionSchema.optional(),
 	/** The delegation that the call ran under, where it ran under one. */
 	grant: IndividualAddressSchema.optional(),
 });

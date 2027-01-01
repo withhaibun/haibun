@@ -56,8 +56,7 @@ export const paneTitleTpl = (label: string, columnType: string): TemplateResult 
 export const typeRef = (label: string, concern?: TPageConcern, text = label): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: label } }, text, concern);
 
 /** A count, stated in words with its unit (`statedRecords`), as a link to what it counts. */
-export const countRef = (stated: string, href: string, concern?: TPageConcern): TemplateResult =>
-	html`<a class="count" href=${href} data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing}>${stated}</a>`;
+export const countRef = (stated: string, href: string, concern?: TPageConcern): TemplateResult => linkTpl(href, stated, { concern, linkClass: "count" });
 
 /** A record, by its address, as a link to its view. */
 export const recordRef = (address: TIndividualAddress, text?: string, concern?: TPageConcern): TemplateResult =>

@@ -6,7 +6,7 @@ import { SharedCell } from "../adapters/shared-cell.js";
 import { pagePinned } from "../adapters/page-held.js";
 import { INITIAL_SUBJECT, transition as subjectTransition, type TSubjectEvent, type TSubjectState } from "../machines/current-subject.js";
 import { INITIAL_TAP_ACTION, tapActionTransition, type TTapActionEvent, type TTapActionState } from "../machines/tap-action.js";
-import type { TDockedPane, TStripPane } from "../domains/page-state.js";
+import type { TDockedPane, TPointedRecord, TStripPane } from "../domains/page-state.js";
 import { NO_PLACES, type TPlaces } from "../domains/entry-places.js";
 import { INITIAL_ROUTE, type TRouteState } from "../domains/route.js";
 import type { TPageContext } from "../../domains/schemas.js";
@@ -44,6 +44,7 @@ declare global {
 		embeddedPageView: TEmbeddedPageView | null;
 		givenDelegation: TDelegation | null;
 		conversationTarget: TIndividualAddress | null;
+		pointedRecord: TPointedRecord | null;
 		contextLimit: number | null;
 		recordTitles: Readonly<Record<string, TTitleHeld>>;
 	}
@@ -104,6 +105,9 @@ export const givenDelegation = new SharedCell("givenDelegation", null);
 
 /** The record of the model the next question is sent to, whose type's conversation carries the turn, or null until one is chosen. */
 export const conversationTarget = new SharedCell("conversationTarget", null);
+
+/** What the link the reader points at names, which each graph of the page hovers, or null where they point at no such link. `followPointedLinks` alone sets it. */
+export const pointedRecord = new SharedCell("pointedRecord", null);
 
 /** The most tokens of its model's window the reader lets a question use, or null where the model's window alone limits it. */
 export const contextLimit = new SharedCell("contextLimit", null);

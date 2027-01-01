@@ -118,7 +118,7 @@ export const {
 	"turn-reason": plain("The reason an agent gave for the steps it asked its reader to allow"),
 	"turn-review": plain("The disclosure of the calls a turn was refused, each with the control that runs it, and the key that signs a permission"),
 	"turn-deny": plain("The control that declines every step a turn needs"),
-	"turn-decision": plain("A step a turn needed, with what its reader decided: the permission that allows it, that they declined it, or nothing yet"),
+	"turn-decision": keyed("A step a turn needed, by its method, with what its reader decided: the permission that allows it, that they declined it, or nothing yet"),
 	"turn-allow-scope": plain("The choice of what a grant of a step is for: a conversation, a turn, a time or until it is withdrawn"),
 	"turn-allow": plain("The control that allows the agent the steps listed, and sends the question of an ended turn again"),
 	"session-select": plain("The choice of the conversation's session"),

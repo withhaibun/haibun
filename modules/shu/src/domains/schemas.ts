@@ -93,6 +93,8 @@ export const ColumnPaneSchema = z.object({
 	minimized: z.boolean(),
 	maximized: z.boolean(),
 	docked: z.boolean(),
+	// Docked, whether the reader left the pane open or closed it to its strip. Until they did either, a pane is open where it is pinned.
+	dockOpen: z.boolean().optional(),
 	closable: z.boolean(),
 	pinned: z.boolean(),
 	// The pane shows its details: its declaration, and what its view states of its subject beyond its reading.

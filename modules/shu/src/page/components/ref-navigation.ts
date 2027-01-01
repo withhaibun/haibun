@@ -24,6 +24,9 @@ import { revealInDocument } from "./reveal.js";
 import { HEADING_ANCHOR_ATTRIBUTE } from "@haibun/core/lib/domains/markdown-parser.js";
 import { UNHELD_LINK } from "./link-styles.js";
 import { unheldMark } from "./unheld-mark.js";
+import { onPointed } from "./pointed.js";
+import { pointedRecord } from "../controllers/page-cell-controller.js";
+import type { TPointedRecord } from "../domains/page-state.js";
 
 /** The class of a link that opens a pane in the column browser. */
 const COL_LINK = "col-link";
@@ -63,11 +66,29 @@ export function refHref(ref: TRef): string | undefined {
 	return desired ? paneHref(desired) : undefined;
 }
 
+/** The link in an event's path, or undefined where it came through none. */
+const linkOf = (e: Event): HTMLAnchorElement | undefined => e.composedPath().find((target): target is HTMLAnchorElement => target instanceof HTMLAnchorElement);
+
+/** What a graph may draw of the pane a link opens: its record, or its type. */
+function pointedBy(link: HTMLAnchorElement | null | undefined): TPointedRecord | null {
+	const pane = deepLinkOf(link?.getAttribute("href") ?? "")?.pane;
+	if (pane?.paneType === "entity") return { id: pane.id, type: pane.persistedAs };
+	return pane?.paneType === "type" ? { id: pane.persistedAs } : null;
+}
+
+/** States what the link that a reader points at within `page` names, by the pointer or the keyboard focus, which each graph of the page hovers. Every link of a view is an anchor to a pane's address, so each is read here, whichever view wrote it. Returns what ends it. */
+export const followPointedLinks = (page: Element): (() => void) =>
+	onPointed<HTMLAnchorElement | null>(
+		page,
+		(e) => linkOf(e) ?? null,
+		(link) => pointedRecord.set(pointedBy(link)),
+	);
+
 /** Follow a click on a link to a pane, in the capture phase at the page's root: the pane opens beside the one the link
  *  was clicked in, and the elements under the link don't take the click. A link to anything else is left to the browser. */
 export function followPaneLink(e: MouseEvent): void {
 	if (e.button !== 0) return;
-	const link = e.composedPath().find((target): target is HTMLAnchorElement => target instanceof HTMLAnchorElement);
+	const link = linkOf(e);
 	const addressed = link ? deepLinkOf(link.getAttribute("href") ?? "") : null;
 	if (!addressed) return;
 	e.preventDefault();

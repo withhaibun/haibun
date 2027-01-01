@@ -7,6 +7,7 @@ export {
 	pageDrawer,
 	pageStatus,
 	pageTrail,
+	pointedRecord,
 	returnedPlaces,
 	stripPanes,
 	timeCursor,

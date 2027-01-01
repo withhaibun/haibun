@@ -19,6 +19,8 @@ export type TColumnPane = HTMLElement & {
 	/** Takes the steps its views offer and the refusals they draw, by which the pane states what it requires. */
 	readonly access: TStatesAccess;
 	open(): void;
+	/** Opens the pane for what the page's address names, unless the reader returned to where they had closed it. */
+	openAtArrival(): void;
 	/** Takes `part`, which the element of the concern `name` scrolls, and returns the reader to where they were in it. Returns the call that lets it go. */
 	scrolls(name: string, part: TScrolledPart): () => void;
 	requestUpdate(): void;

@@ -9,7 +9,8 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { StepMethodSchema, stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
-import { desiredPaneFor, followPaneLink, refHref } from "./ref-navigation.js";
+import { desiredPaneFor, followPaneLink, followPointedLinks, refHref } from "./ref-navigation.js";
+import { pointedRecord } from "../controllers/page-cell-controller.js";
 import { deepLinkOf } from "../controllers/pane-controller.js";
 import { refOf } from "../derivations/markdown.js";
 import { hashWithColumns } from "../derivations/address.js";
@@ -89,6 +90,40 @@ describe("a link to a pane", () => {
 		expect(deepLinkOf(`${paneHref(itemAt(PANES, 1))}&active=type%3APrincipal`)).toBeNull();
 		expect(deepLinkOf("https://example.com/#?col=type%3AA")).toBeNull();
 		expect(deepLinkOf("#section-2")).toBeNull();
+	});
+
+	describe("pointed at", () => {
+		const ends: Array<() => void> = [];
+		afterEach(() => {
+			for (const end of ends.splice(0)) end();
+			pointedRecord.set(null);
+		});
+		const RECORD = refHref({ kind: REF_DENOTES.individual, target: { persistedAs: "Email", id: "m-1" } }) ?? "";
+		const TYPE = refHref({ kind: REF_DENOTES.type, target: { domain: "Email" } }) ?? "";
+
+		it.each([
+			["a record", RECORD, { id: "m-1", type: "Email" }],
+			["a type", TYPE, { id: "Email" }],
+			["a step", refHref({ kind: "step", target: { method: stepMethodName("GraphStepper", "query") } }) ?? "", null],
+			["another site", "https://example.com/", null],
+			["a part of a text", "#section-2", null],
+		])("states what a link to %s names, by the pointer and by the focus, and nothing once the reader leaves it", (_, href, named) => {
+			const page = document.body.appendChild(document.createElement("div"));
+			ends.push(followPointedLinks(page));
+			const view = page.appendChild(document.createElement("div"));
+			const link = Object.assign(document.createElement("a"), { href });
+			view.attachShadow({ mode: "open" }).append(link);
+			const sent = (from: Element, type: string) => from.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+			for (const type of ["pointermove", "focusin"]) {
+				sent(link, type);
+				expect(pointedRecord.get(), type).toEqual(named);
+				sent(view, type);
+				expect(pointedRecord.get(), `${type} beside it`).toBeNull();
+			}
+			sent(link, "pointermove");
+			page.dispatchEvent(new Event("pointerleave"));
+			expect(pointedRecord.get(), "the pointer left the page").toBeNull();
+		});
 	});
 
 	describe("clicked", () => {

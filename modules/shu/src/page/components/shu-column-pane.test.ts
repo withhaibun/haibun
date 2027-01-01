@@ -14,7 +14,7 @@
  *     while it is collapsed and its spine view is not rendered while it is not
  */
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
-import { describe, it, expect, beforeEach, beforeAll, vi } from "vitest";
+import { describe, it, expect, beforeEach, beforeAll, onTestFinished, vi } from "vitest";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuColumnStrip } from "./shu-column-strip.js";
 import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT } from "../../domains/elements.js";
@@ -998,6 +998,39 @@ describe("a docked pane", () => {
 			pane.dispatchEvent(new FocusEvent("focus"));
 		}
 		expect(asked, "each focus after a press ended elsewhere").toHaveLength(2);
+	});
+
+	const LEFT = { nothing: {}, pinned: { pinned: true }, closed: { dockOpen: false }, opened: { dockOpen: true }, "pinned, closed": { pinned: true, dockOpen: false } };
+	it.each(
+		Object.entries(LEFT).flatMap(([left, fields]) =>
+			(["the page opens it", "an address that names its content", "a return to the address"] as const).map((arrival) => [left, arrival, fields] as const),
+		),
+	)("stands as the reader left it, %s, as %s", async (_, arrival, fields: { pinned?: boolean; dockOpen?: boolean }) => {
+		storeFields(SHU_TAG.COLUMN_PANE, "Left", fields);
+		const left = makePane("Left");
+		left.setDocked(true);
+		document.body.appendChild(left);
+		if (arrival === "a return to the address") returnedPlaces.set({ [paneKeyOf(left)]: { set: fields, scrolled: {}, focused: false } });
+		onTestFinished(() => returnedPlaces.set(NO_PLACES));
+		if (arrival !== "the page opens it") left.openAtArrival();
+		await nextFrame(left);
+		const stood = fields.dockOpen ?? fields.pinned ?? false;
+		// A link to what the pane shows opens it, and a reload of the page where the reader had closed it doesn't.
+		const opens = arrival === "the page opens it" ? stood : arrival === "a return to the address" ? fields.dockOpen !== false : true;
+		expect(!left.isCollapsed).toBe(opens);
+	});
+
+	it.each([
+		["a click elsewhere", () => document.body.click()],
+		["its control", () => pane.applyTapAction("minimize")],
+	])("keeps what %s closed, for the page that opens next", async (_, closes) => {
+		pane.setDocked(true, true);
+		await nextFrame(pane);
+		closes();
+		await nextFrame(pane);
+		expect([pane.isCollapsed, pane.captureSceneState().dockOpen]).toEqual([true, false]);
+		pane.open();
+		expect(pane.captureSceneState().dockOpen).toBe(true);
 	});
 
 	it("opens where it was pinned when it is docked before it attaches, as the page's pane is at a reload", async () => {

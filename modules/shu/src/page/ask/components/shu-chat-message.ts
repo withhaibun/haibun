@@ -10,7 +10,7 @@ import * as z from "zod";
 import { refContext } from "../../controllers/catalog-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { waitingStagesTpl } from "../../components/empty-state.js";
-import { STAGE_STATUS, type TStage } from "../../domains/stage.js";
+import { STAGE_STATUS, type TStage, type TStageStatus } from "../../domains/stage.js";
 import { inTurn } from "../../derivations/stages.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE } from "../../domains/current-subject.js";
@@ -70,6 +70,7 @@ export const chatMessageStyles = css`
 	shu-chat-message[data-role="user"] { background: var(--shu-bg-elevated); border-top: var(--shu-border-w) solid var(--shu-border); }
 	shu-chat-message[data-role="llm"] { background: var(--shu-bg-soft); }
 	shu-chat-message .msg-content { display: flex; flex-direction: column; gap: var(--shu-space-2); min-width: 0; padding-block: var(--shu-space-3); }
+	shu-chat-message .turn-decisions { list-style: none; margin: 0; padding: 0; }
 	shu-chat-message .chat-prompt { font-weight: 600; white-space: pre-wrap; }
 	shu-chat-message .chat-meta { display: flex; flex-wrap: wrap; gap: var(--shu-space-1) var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} }
 	shu-chat-message .chat-meta > span { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
@@ -109,8 +110,10 @@ export const ChatMessageSchema = z.object({
 	context: z.array(z.string()),
 	/** The calls the turn made, each with the record of the call. */
 	calls: z.array(CalledSchema),
-	/** Each step the turn needed its reader's permission for, with the actions it requires, whether the reader decided, and the permission they gave, which a declined one lacks. */
-	needed: z.array(z.object({ step: StepMethodSchema, actions: z.array(ActionSchema), decided: z.boolean(), grant: IndividualAddressSchema.optional() })),
+	/** Each step the turn needed its reader's permission for, with the actions it requires, the steps whose calls were refused for want of it, whether the reader decided, and the permission they gave, which a declined one lacks. */
+	needed: z.array(
+		z.object({ step: StepMethodSchema, actions: z.array(ActionSchema), calledBy: z.array(StepMethodSchema), decided: z.boolean(), grant: IndividualAddressSchema.optional() }),
+	),
 	/** Why the turn failed or stopped; unset for a turn that hasn't failed. */
 	error: z.string().optional(),
 	/** The refusal that ended the turn, with its cause and its remedy, where the page holds it. */
@@ -138,12 +141,14 @@ export const AUTHORITY_LABEL = "Authority";
 type TDecision = TChatMessage["needed"][number];
 /** What a turn's reader decided of a step it needed: that it's allowed, that they declined it, or that it still needs permission. */
 const decisionSaid = ({ step, decided, grant }: TDecision): string => (grant !== undefined ? allowedBySaid : decided ? deniedSaid : needsPermissionSaid)(step);
-/** The line of a step a turn needed: what its reader decided, as the link to the permission where there is one, or as the step with the actions it requires. */
-const decisionTpl = (decision: TDecision): TemplateResult =>
-	html`<li data-concern=${SHU_CONCERNS["turn-decision"]}>${
+/** Where a call stands that was refused for want of a permission, by what its reader decided: it waits, the agent makes it again, or it isn't made. */
+const decisionStatus = ({ decided, grant }: TDecision): TStageStatus => (grant !== undefined ? STAGE_STATUS.completed : decided ? STAGE_STATUS.failed : STAGE_STATUS.pending);
+/** The line of a step a turn needed: what its reader decided, as the link to the permission where there is one, with how many calls used it, or as the step with the actions it requires. */
+const decisionTpl = (decision: TDecision, used: number): TemplateResult =>
+	html`<li data-concern=${SHU_CONCERNS["turn-decision"]} data-concern-key=${decision.step}>${
 		decision.grant === undefined
 			? html`${stepRef(decision.step, decisionSaid(decision))}, which requires ${joined(decision.actions.map((action) => actionRef(action)))}`
-			: html`${grantRef(decision.grant, decisionSaid(decision))} ${authorityLinkTpl("turn", decision.grant)}`
+			: html`${grantRef(decision.grant, decisionSaid(decision))}${used === 0 ? nothing : `, used for ${used === 1 ? "1 call" : `${used} calls`}`} ${authorityLinkTpl("turn", decision.grant)}`
 	}</li>`;
 /** What the link to a grant states of the calls of a turn that ran under it. */
 export const grantUsedSaid = (calls: number): string => (calls === 1 ? "permission for 1 call" : `permission for ${calls} calls`);
@@ -290,16 +295,25 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		return html`<li data-concern=${SHU_CONCERNS["chat-call-request"]}>${said} ${recordRef(record)} ${by} ${promptSaid(request, readerZone().locale) ?? ""}${jsonTpl(JSON.parse(request.shape), "posted", false)}</li>`;
 	}
 
+	/** What the reader decided of each step the turn needed, in the open, since it is what they did in the turn. */
+	// U-DECISION: a step they haven't decided is stated by the card that asks for it and, once its turn has ended, with the turn's authority.
+	private decisionsTemplate(): TemplateResult | typeof nothing {
+		const used = this.grantsUsed();
+		const decided = this.shown.needed.filter((each) => each.decided);
+		if (decided.length === 0) return nothing;
+		return html`<ul class="turn-decisions">${decided.map((each) => decisionTpl(each, used.find(({ grant }) => grant.id === each.grant?.id)?.calls ?? 0))}</ul>`;
+	}
+
 	/** What the turn was made of, each part on a line that states the latest of what it holds: the context it sent, the calls it made and
-	 *  the permissions its reader gave, declined or hasn't decided. They read before the response, since a reader weighing the response reads them first. */
+	 *  its authority: each permission its calls ran under that the reader gave before it, and each step that still needs one. They read before the response, since a reader weighing the response reads them first. */
 	private partsTemplate(): TemplateResult | string {
 		const m = this.shown;
 		const renderer = this.#markdown.renderer;
 		const sent = m.context.at(-1);
 		const called = m.calls.at(-1);
-		const grants = this.grantsUsed();
-		// A permission that a call ran under is stated with its calls.
-		const decisions = m.needed.filter(({ grant }) => !grants.some((used) => used.grant.id === grant?.id));
+		// What the reader decided in the turn stands in the open, so it isn't repeated here.
+		const grants = this.grantsUsed().filter(({ grant }) => !m.needed.some((each) => each.grant?.id === grant.id));
+		const decisions = m.needed.filter((each) => !each.decided);
 		const under = grants.at(-1);
 		const decided = decisions.at(-1);
 		const latest = decided === undefined ? under && grantUsedSaid(under.calls) : decisionSaid(decided);
@@ -321,7 +335,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 				this.turnPart(
 					"authority",
 					AUTHORITY_LABEL,
-					html`<ol>${grants.map(({ grant, calls }) => html`<li data-concern=${SHU_CONCERNS["turn-grant"]}>${grantRef(grant, grantUsedSaid(calls))} ${authorityLinkTpl("turn", grant)}</li>`)}${decisions.map(decisionTpl)}</ol>`,
+					html`<ol>${grants.map(({ grant, calls }) => html`<li data-concern=${SHU_CONCERNS["turn-grant"]}>${grantRef(grant, grantUsedSaid(calls))} ${authorityLinkTpl("turn", grant)}</li>`)}${decisions.map((each) => decisionTpl(each, 0))}</ol>`,
 					{ count: grants.length + decisions.length, latest, concern: pageConcern("turn-held") },
 				),
 		];
@@ -339,10 +353,12 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 
 	/** What the turn under way does now, `doing`, with the calls it made, in turn. */
 	private doingTemplate(calls: readonly TCalled[], doing: string): TemplateResult {
-		const stages: Omit<TStage, "after">[] = calls.map(({ name, ok }) => ({
-			what: name,
-			status: ok === undefined ? STAGE_STATUS.running : ok ? STAGE_STATUS.completed : STAGE_STATUS.failed,
-		}));
+		const stages = calls.map(({ name, ok, lacks }): Omit<TStage, "after"> => {
+			// A call refused for want of a permission stands where its reader's decision puts it, and isn't a failure of the step.
+			const decision = lacks === undefined ? undefined : this.shown.needed.filter(({ calledBy }) => calledBy.some((caller) => caller === name)).at(-1);
+			if (decision !== undefined) return { what: name, said: decisionSaid(decision), status: decisionStatus(decision) };
+			return { what: name, status: ok === undefined ? STAGE_STATUS.running : ok ? STAGE_STATUS.completed : STAGE_STATUS.failed };
+		});
 		return waitingStagesTpl(doing, inTurn(stages));
 	}
 
@@ -378,6 +394,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 					${m.role === "user" ? html`<div class="chat-prompt">${m.text}</div>` : ""}
 					${this.metaTemplate()}
 					${m.doing === undefined ? "" : this.doingTemplate(m.calls, renderer === undefined ? m.doing : renderer.proseText(m.doing, refContext))}
+					${this.decisionsTemplate()}
 					${this.partsTemplate()}
 					${m.role === "llm" && m.text ? html`<div class="chat-text" data-concern=${SHU_CONCERNS["chat-text"]}>${renderer === undefined ? m.text : safeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
 					${m.error === undefined ? "" : m.status === STATUS.stopped ? html`<div class="chat-stopped">${m.error}</div>` : refusalTpl(m.refusal ?? { error: m.error, remedy: SEND_AGAIN })}

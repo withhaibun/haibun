@@ -10,6 +10,9 @@ export type TStripPane = { key: string; label: string; query: boolean; docked: b
 /** The pane docked along the bottom of the page: its key, and whether it is open. */
 export type TDockedPane = { key: string; open: boolean };
 
+/** What a link to a pane names that a graph may draw: a record, by its id and its type, or a type, by its name. */
+export type TPointedRecord = { readonly id: string; readonly type?: string };
+
 /** The title a record states, and the level it is recorded at. */
 export type TTitleHeld = { readonly stated: string; readonly level: AccessLevel };
 

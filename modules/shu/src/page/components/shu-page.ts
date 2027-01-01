@@ -25,7 +25,7 @@ import { paneOpsFor, type TShownLinks } from "../derivations/affordances.js";
 import { BreadcrumbNavSchema } from "../domains/page-state.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
 import { PAGE_OPENING } from "../domains/page-opening.js";
-import { followPaneLink, openRef } from "./ref-navigation.js";
+import { followPaneLink, followPointedLinks, openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { FileDropController } from "../controllers/file-drop-controller.js";
 import { keepFileBy } from "../controllers/file-keeping.js";
@@ -291,6 +291,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		// A click on a pane link opens the linked pane beside the pane that holds it, in the capture phase, before a view under
 		// the link receives the click.
 		this.autoListen(this, "click", followPaneLink as EventListener, { capture: true });
+		this.autoTeardown(followPointedLinks(this));
 		// A view in another bundle opens a pane through this event, since that bundle's panes aren't the page's.
 		this.autoListen(this, SHU_EVENT.PANE_OPEN, ((e: CustomEvent) => {
 			const parsed = PaneOpenSchema.safeParse(e.detail);
