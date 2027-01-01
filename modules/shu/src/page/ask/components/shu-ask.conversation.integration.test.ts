@@ -962,9 +962,12 @@ describe("a question from the history sent again", () => {
 	it("from a stale question cell, opens its session and is sent to the model its turn named, with the records it was about, replying where it replied", async () => {
 		sessionTurns = [readBack("0.1.1"), readBack("0.1.2", "0.1.1", EMAIL.bundle.patterns)];
 		const { pane } = await aPage();
+		const followNewest = vi.fn();
+		pane.append(Object.assign(document.createElement(SHU_TAG.ACTIVITY_HISTORY), { followNewest }));
 		const asked = pane.askAgain({ session: question("0.1.1"), question: question("0.1.2"), targetType: MODEL_TYPE, target: "openai:the-turn-model" });
 		await answerTheSessionRead();
 		await nextTask();
+		expect(followNewest, "a reader who scrolled up sees the turn that their press sent").toHaveBeenCalled();
 		expect(conversationState.get().session).toBe(question("0.1.1"));
 		expect(sent.at(-1)).toMatchObject({ session: question("0.1.1"), inReplyTo: question("0.1.1"), patterns: EMAIL.bundle.patterns, target: "openai:the-turn-model" });
 		stream.finish?.();

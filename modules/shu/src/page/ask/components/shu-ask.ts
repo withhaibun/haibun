@@ -24,13 +24,15 @@ import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js"
 import { TurnEnvelopeSchema, type TTurnEnvelope } from "@haibun/core/lib/conversation/domains/conversation.js";
 import type { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import * as z from "zod";
-import type { TRefusedCall, TStepAllowed, TStepRequest } from "@haibun/core/lib/step-stream-context.js";
+import type { TRefusedCall, TStepAllowed } from "@haibun/core/lib/step-stream-context.js";
 import { nothing, html, css, unsafeCSS, type TemplateResult } from "lit";
-import { PERMISSION_CHANGE } from "../../../domains/schemas.js";
-import { grantRef, signerTpl, type TPermissionChange } from "../../components/shu-permission-change.js";
+import { keyed } from "lit/directives/keyed.js";
+import { grantRef, signerTpl, type TPermissionNeeded } from "./shu-permission-request.js";
+import { stepsNeeded } from "../derivations/steps-needed.js";
+import type { TGrantScopeName } from "../../../domains/grant-scope.js";
 import { customElementsHtml, safeHTML } from "../../derivations/safe-html.js";
 import { ariaFlag, SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { disclosure, iconToggle, shuBaseStyles, SHU_METADATA_CSS } from "../../components/styles.js";
+import { disclosure, iconToggle, shuBaseStyles, SHU_METADATA_CSS, SHU_ROW_LINE_CSS } from "../../components/styles.js";
 import { actsInReplyTo } from "../../domains/links.js";
 import { FileDropController } from "../../controllers/file-drop-controller.js";
 import { keepFileBy } from "../../controllers/file-keeping.js";
@@ -38,7 +40,7 @@ import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { DENOTES, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { noteReadAgain, PageRefused, unheldRecordOf, type TPageRefusal } from "../../domains/refusal.js";
-import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
+import { loadTpl, refusalTpl } from "../../components/load-renders.js";
 import { pageRefusal, refusalOf } from "../../derivations/refusal.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps } from "../../controllers/registry-controller.js";
@@ -65,10 +67,10 @@ import {
 	withoutRecord,
 	agentGrantsInForce,
 	agentsRead,
-	allowAgent,
+	allowSteps,
 	conversationOpening,
 	conversationTarget,
-	givenNow,
+	signedNow,
 	grantAllowing,
 	readAgent,
 	scopesFor,
@@ -94,20 +96,7 @@ import {
 	type TConversationState,
 } from "../controllers/conversation-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
-import {
-	ALLOWED_BY_SAID,
-	ALLOWED_SINCE_REFUSAL,
-	ASK_AGAIN_LABEL,
-	ASK_AGAIN_TITLE,
-	CANCEL_LABEL,
-	DISMISS_LABEL,
-	allowOrDenyLabel,
-	runOrAllowLabel,
-	runRefusedLabel,
-	SHU_ATTR,
-	SHU_TAG,
-	SEE_GRANT_SAID,
-} from "../../../domains/elements.js";
+import { CANCEL_LABEL, DISMISS_LABEL, runRefusedLabel, SHU_ATTR, SHU_TAG, SEE_GRANT_SAID } from "../../../domains/elements.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
@@ -221,6 +210,9 @@ const runKey = (askId: string, { step, args }: TRefusedCall): string => `${step}
  *  or as refused. */
 type TRan = { running: true } | { record: TIndividualAddress } | { assuming: TIndividualAddress } | { refusal: TPageRefusal };
 
+/** What the pane waits for while it reads the agent, with the permissions it has. */
+export const READING_ALLOWED = "Reading what the agent is allowed";
+
 /** Whether a reader may run a refused call: one the reader hasn't run, or one refused again, which its remedy may since have settled. */
 const mayRun = (ran: TRan | undefined): boolean => ran === undefined || "refusal" in ran;
 
@@ -254,15 +246,18 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		.link-completion li[aria-selected="true"], .link-completion li:hover { background: var(--shu-bg-hover); }
 		.link-completion .secondary, .link-unread { font-size: var(--shu-font-sm); color: var(--shu-fg-faded); }
 		.link-unread { flex-basis: 100%; }
-		.ask-files, .turn-authority { flex: 0 0 auto; padding: 0 var(--shu-space-4); margin: 0; ${unsafeCSS(SHU_METADATA_CSS)} }
+		.turn-authority { flex: 0 0 auto; }
+		.ask-files { flex: 0 0 auto; padding: 0 var(--shu-space-4); margin: 0; ${unsafeCSS(SHU_METADATA_CSS)} }
 		.ask-files > .shu-disclosure > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.ask-files img { max-height: 4rem; }
 		:host([data-drop]) { outline: var(--shu-border-w) dashed var(--shu-accent); outline-offset: calc(-1 * var(--shu-border-w)); }
-		.turn-authority { list-style: none; max-height: 60%; overflow-y: auto; }
-		.turn-authority > li, .turn-authority shu-permission-change { display: flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-2); }
-		.turn-authority > li { padding: var(--shu-space-2) 0; }
-		.turn-authority > li + li { border-top: var(--shu-border-w) solid var(--shu-border); }
-		.turn-authority p, .turn-authority shu-permission ul, .authority p { margin: 0; }
+		.turn-authority {
+			display: flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-3); max-height: 60%; overflow-y: auto;
+			margin: 0 var(--shu-space-4); padding: var(--shu-space-3) var(--shu-space-4); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius);
+		}
+		.turn-authority ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--shu-space-3); }
+		.turn-authority p, .authority p { margin: 0; }
+		${unsafeCSS(SHU_ROW_LINE_CSS)}
 		.forking, .turn-given { ${unsafeCSS(SHU_METADATA_CSS)} }
 		.turn-given { flex-basis: 100%; margin: 0; }
 		.send-btn, .stop-btn { flex-shrink: 0; min-height: var(--shu-input-h); }
@@ -366,6 +361,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			conversation.asked?.status,
 			conversation.asked?.refused.length,
 			conversation.asked?.requested,
+			conversation.asked?.denied,
 			conversation.asked?.calls,
 		],
 	);
@@ -507,7 +503,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const uiExtensionTags = [...getActionBarChatExtensionTags(), ...getActionBarAskExtensionTags()];
 		return html`
 			<div class="transcript">${this.noQuestionTemplate()}<slot></slot></div>
-			${this.refusedCallsTemplate(conversation.asked)}
+			${this.permissionTemplate(conversation.asked)}
 			${this.filesTemplate()}
 			${this.#notAdded.map(({ name, refusal }) => html`<div class="ask-files">${fileNotAddedSaid(name)} ${refusalTpl(refusal)}</div>`)}
 			<div class="input-line">
@@ -527,17 +523,24 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		`;
 	}
 
-	/** What sending the question permits the agent in this conversation, and the host that is sent what the agent reads, stated before the question is sent. */
+	/** What sending the question has the page sign, where it signs anything, and the host that is sent what the agent reads, stated before the question is sent. */
 	private givenTemplate(): TemplateResult | typeof nothing {
-		const host = this.#host.page;
 		const target = conversationTarget.get();
-		if (host === undefined || target === null) return nothing;
-		const given = givenNow(target.id, { readLevel: appAccessLevel(), receives: host.receives });
+		if (target === null) return nothing;
+		// The sentence waits for both reads, since without the agent it would leave out the permission that sending signs.
+		const stated = (host: TTargetHost | undefined) =>
+			host === undefined ? nothing : loadTpl(this.#agentRead, html`${READING_ALLOWED}`, () => this.signedTemplate(target.id, host), { inLine: true });
+		return html`<div class="turn-given" data-concern=${SHU_CONCERNS["turn-given"]}>${loadTpl(this.#host, html`Reading which host is sent your question`, stated, { inLine: true })}</div>`;
+	}
+
+	/** What the page signs as a question is sent to `target` now, and that `host` is sent what the agent reads. */
+	private signedTemplate(target: string, host: TTargetHost): TemplateResult {
+		const signs = signedNow(target, { readLevel: appAccessLevel(), receives: host.receives }, this.#conversation.state.session);
 		const sent = html`${recordRef(host.record, host.said)} ${HOST_IS_SENT}.`;
-		if (given === undefined) return html`<p class="turn-given" data-concern=${SHU_CONCERNS["turn-given"]}>${sent}</p>`;
-		const uses = given.uses.map((action) => actionRef(ActionSchema.parse(action)));
-		const reads = [saidTpl(TURN_READS[given.reads]), ...(given.conversation ? [phraseTpl("turnConversation")] : [])];
-		return html`<p class="turn-given" data-concern=${SHU_CONCERNS["turn-given"]}>${phraseTpl("agentPermission")} to use ${joined(uses)} and to read ${joined(reads, " and ")}, ${WHILE_IT_RESPONDS_HERE}. ${sent}</p>`;
+		if (signs === undefined) return sent;
+		const uses = signs.uses.map((action) => actionRef(ActionSchema.parse(action)));
+		const reads = [saidTpl(TURN_READS[signs.reads]), ...(signs.conversation ? [phraseTpl("turnConversation")] : [])];
+		return html`${phraseTpl("agentPermission")} to use ${joined(uses)} and to read ${joined(reads, " and ")}, ${WHILE_IT_RESPONDS_HERE}. ${sent}`;
 	}
 
 	/** The host `target` is sent its questions by, undefined where the page hasn't chosen a target. */
@@ -552,7 +555,9 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private noQuestionTemplate(): TemplateResult | typeof nothing {
 		const conversation = this.#conversation.state;
 		const chosen = chosenConversation();
-		if (chosen === undefined || transcript(conversation, undefined, appAccessLevel()).length > 0) return nothing;
+		if (transcript(conversation, undefined, appAccessLevel()).length > 0) return nothing;
+		// Which steps a question goes through is among what the catalog's read waits for.
+		if (chosen === undefined) return loadTpl(this.#catalog, html`Reading what you can ask here`, () => nothing);
 		if (conversation.status === "opening") return waitingTpl(html`Reading the conversation's turns…`, conversationOpening());
 		const { method } = chosen.steps.ask;
 		const earlier =
@@ -643,62 +648,55 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		this.requestUpdate();
 	};
 
-	// U-DECISION: a refused call stays up front as one line naming its step and the action it lacked, with its arguments, Run, Allow
-	// and the control that shows this key behind its disclosure; the key is linked as its record (`signerTpl`).
-	/** Each step the last turn requested, and each call it was refused, as one line, with the grant that allows it or the control that allows it. */
-	private refusedCallsTemplate(asked: TAskedTurn | null): TemplateResult | typeof nothing {
-		if (asked === null || (asked.refused.length === 0 && asked.requested.length === 0)) return nothing;
-		return html`<ul class="turn-authority">
-			${asked.requested.map(
-				(request) => html`<li data-concern=${SHU_CONCERNS["turn-request"]}>
-				<p>${request.agent === undefined ? "The turn" : recordRef(request.agent)} requested ${stepRef(request.step)}, which requires ${joined(request.actions.map((action) => actionRef(action)))}, because ${request.reason}.</p>
-				${this.permissionTemplate(asked, request, { label: allowOrDenyLabel(request.step), request })}
-			</li>`,
-			)}
-			${asked.refused.map((call) => this.refusedCallTemplate(asked, call))}
-		</ul>`;
+	// U-DECISION: what a turn needs is one card: each step once, one choice, and one press that allows them and goes on with the question. The refused calls, with their arguments and Run, and the key that signs, are behind its disclosure.
+	/** What the last turn needs its reader's permission for, and what the reader decided of it. */
+	private permissionTemplate(asked: TAskedTurn | null): TemplateResult | typeof nothing {
+		const needed = asked === null ? [] : stepsNeeded(asked);
+		if (asked === null || needed.length === 0) return nothing;
+		const again = this.againOf(asked);
+		const needs = needed.map((need): TPermissionNeeded => {
+			const grant = grantAllowing(asked, need.allowed);
+			return { ...need, scopes: scopesFor(asked, need.allowed), grant: grant && { record: grant, scope: this.grantScopeTemplate(grant) } };
+		});
+		const allow = (steps: TStepAllowed[], scope: TGrantScopeName): Promise<void> =>
+			this.whileSending(async () => {
+				await allowSteps(asked, steps, scope);
+				again?.();
+			});
+		const type = this.targetTypeOf(asked.target);
+		// What a reader left out and why a signing was refused are of one turn, so each turn has its own element.
+		return html`${keyed(
+			asked.askId,
+			html`<shu-permission-request class="turn-authority" .agent=${type === undefined ? undefined : { persistedAs: type, id: asked.target }} .needs=${needs} .calls=${this.refusedCallsTemplate(asked)}
+				.allow=${allow} .deny=${(steps: TStepAllowed[]) => dispatchConversationEvent({ type: "deny", steps })} .again=${this.#sending > 0 ? undefined : again}></shu-permission-request>`,
+		)}`;
 	}
 
-	/** One call the turn was refused, with the control that runs it with the page's key. */
-	private refusedCallTemplate(asked: TAskedTurn, call: TRefusedCall): TemplateResult {
-		const { step, action, args, requires } = call;
-		const key = asked.askId === null ? undefined : runKey(asked.askId, call);
-		const ran = key === undefined ? undefined : this.#ran.get(key);
-		const runs = !inFlight(asked.status) && key !== undefined && mayRun(ran) ? this.#offered.named(step) : undefined;
-		const lead = html`<p>${Object.keys(args).length === 0 ? "No inputs." : html`Inputs: <code>${JSON.stringify(args)}</code>`}</p>
-			${runs === undefined || key === undefined ? nothing : html`<p>Run it yourself now, and its result goes with your next question.</p><button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(step), name: runRefusedLabel(step) }, () => void this.#run(key))}>Run ${step} once</button>`}
-			${this.ranTemplate(ran)}`;
-		const beneath = requires.step === step ? nothing : html` It calls ${stepRef(requires.step)}, which requires it.`;
-		return html`<li>
-			<p>${stepRef(step)} was refused because no permission of ${requires.agent === undefined ? "this agent" : recordRef(requires.agent)} allows ${actionRef(action)}.${beneath}</p>
-			${this.permissionTemplate(asked, requires, { label: runOrAllowLabel(step, grantAllowing(asked, requires) !== undefined), lead })}
-		</li>`;
+	/** Each call the turn `asked` was refused, with its arguments and the control that runs it with the page's key. */
+	private refusedCallsTemplate(asked: TAskedTurn): TemplateResult | typeof nothing {
+		const { askId, refused, status } = asked;
+		if (refused.length === 0) return nothing;
+		return html`<p>${inFlight(status) ? "These calls were refused:" : "These calls were refused, and the result of one that you run yourself goes with your next question:"}</p>
+			<ul>${refused.map((call) => {
+				const key = askId === null ? undefined : runKey(askId, call);
+				const ran = key === undefined ? undefined : this.#ran.get(key);
+				const runs = !inFlight(status) && key !== undefined && mayRun(ran) ? this.#offered.named(call.step) : undefined;
+				return html`<li><p>${stepRef(call.step)} ${Object.keys(call.args).length === 0 ? "with no inputs" : html`with <code>${JSON.stringify(call.args)}</code>`}
+					${runs === undefined || key === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${stepControl(runs, { title: runRefusedLabel(call.step), name: runRefusedLabel(call.step) }, () => void this.#run(key))}>Run it once</button>`}</p>
+					${this.ranTemplate(ran)}</li>`;
+			})}</ul>`;
 	}
 
-	/** The grant that allows the agent of the turn `asked` the step `allowed`, with the control that sends the question again, and the control that allows the step where none does. */
-	private permissionTemplate(asked: TAskedTurn, allowed: TStepAllowed, of: { label: string; lead?: TemplateResult; request?: TStepRequest & { denied?: true } }): TemplateResult {
-		const grant = grantAllowing(asked, allowed);
-		const ended = !inFlight(asked.status);
-		return html`${
-			grant === undefined
-				? nothing
-				: html`<p data-concern=${SHU_CONCERNS["turn-allowed"]}>${grantRef(grant, ALLOWED_BY_SAID)} ${this.grantScopeTemplate(grant)}.${ended ? html` ${ALLOWED_SINCE_REFUSAL} ${this.askAgainTemplate(asked)}` : nothing}</p>`
-		}
-			<shu-permission-change .label=${of.label} .concern=${pageConcern("turn-review")} .step=${allowed.step} .actions=${allowed.actions} .scopes=${scopesFor(asked, allowed)} .grant=${grant}
-				.lead=${of.lead ?? nothing} .deniable=${of.request !== undefined} .denied=${of.request?.denied === true}
-				@permission-change=${(e: CustomEvent<TPermissionChange>) => this.onPermissionChange(e.detail, asked, allowed, of.request)}></shu-permission-change>`;
+	/** The type of the target `target`, as the catalog declares it, or else the type of the chosen conversation's targets, or undefined where none is chosen. */
+	private targetTypeOf(target: string): string | undefined {
+		return this.#catalog.page?.targetTypeOf.get(target) ?? chosenConversation()?.targetType;
 	}
 
-	/** The control that sends the question of the ended turn `asked` again, to the model the next question goes to, where the session holds the turn. */
-	private askAgainTemplate(asked: TAskedTurn): TemplateResult | typeof nothing {
-		const conversation = chosenConversation();
-		const { askId, session } = asked;
-		if (inFlight(asked.status) || askId === null || session === null || conversation === undefined) return nothing;
-		const press = (): void => {
-			const target = this.offeredModel();
-			void this.askAgain({ session, question: askId, targetType: this.#catalog.page?.targetTypeOf.get(target) ?? conversation.targetType, target });
-		};
-		return html`<button type="button" data-concern=${SHU_CONCERNS["turn-ask-again"]} ${stepControl(this.#offered.offer(conversation.steps.ask), { title: ASK_AGAIN_TITLE }, press)}>${ASK_AGAIN_LABEL}</button>`;
+	/** Sends the question of the ended turn `asked` again, to the agent that the turn asked, or undefined where the turn runs or the session doesn't hold it. */
+	private againOf({ askId, session, status, target }: TAskedTurn): (() => void) | undefined {
+		const targetType = this.targetTypeOf(target);
+		if (inFlight(status) || askId === null || session === null || targetType === undefined) return undefined;
+		return () => void this.askAgain({ session, question: askId, targetType, target });
 	}
 
 	/** How a call the reader ran ended: the record of its step, which the next question carries; that it was proved under the assertion
@@ -717,12 +715,16 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const grants = target === null ? [] : agentGrantsInForce(target.id);
 		return html`<shu-field label=${AUTHORITY_LABEL}>
 			<div class="authority">
-				${
-					target === null || grants.length === 0
-						? html`<p>${NOTHING_ALLOWED_YET} Signed by ${signerTpl()}.</p>`
-						: html`<p>${recordRef(target)} may use, signed by ${signerTpl()}:</p>
-							<ul>${grants.map((grant) => html`<li data-concern=${SHU_CONCERNS["agent-grant"]}>${this.grantTemplate(grant)}</li>`)}</ul>`
-				}
+				${loadTpl(
+					this.#agentRead,
+					html`${READING_ALLOWED}`,
+					() =>
+						target === null || grants.length === 0
+							? html`<p>${NOTHING_ALLOWED_YET} Signed by ${signerTpl()}.</p>`
+							: html`<p>${recordRef(target)} may use, signed by ${signerTpl()}:</p>
+							<ul>${grants.map((grant) => html`<li data-concern=${SHU_CONCERNS["agent-grant"]}>${this.grantTemplate(grant)}</li>`)}</ul>`,
+					{ inLine: true },
+				)}
 			</div>
 		</shu-field>`;
 	}
@@ -745,14 +747,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** A record as its link, a conversation by the name its instance lists it under. */
 	private namedTemplate(record: TIndividualAddress): TemplateResult {
 		return recordRef(record, record.persistedAs === CONVERSATION_LABEL ? this.#listed.sessions.find(({ session }) => session === record.id)?.label : undefined);
-	}
-
-	/** Allows the agent the step, or denies what it requested. Allowing doesn't run the refused turn again; the reader runs its call, or asks again. */
-	private onPermissionChange(change: TPermissionChange, asked: TAskedTurn, allowed: TStepAllowed, request?: TStepRequest): void {
-		void this.showingRefusal(async () => {
-			if (change.change === PERMISSION_CHANGE.allow) await allowAgent(asked, allowed, change.scope);
-			else if (request !== undefined) dispatchConversationEvent({ type: "deny-request", request });
-		});
 	}
 
 	/** Run a call the turn was refused, with the arguments of the model's call, under the page's own key, as a reply to the turn's
@@ -804,11 +798,13 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private async whileSending(sending: () => Promise<void>): Promise<void> {
 		this.#sending += 1;
 		this.#statesBusy();
+		this.requestUpdate();
 		try {
 			await sending();
 		} finally {
 			this.#sending -= 1;
 			this.#statesBusy();
+			this.requestUpdate();
 		}
 	}
 
@@ -824,7 +820,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** What the reader states about the conversation: the session the questions join. */
 	private settingsTemplate(conversation: TConversationState): TemplateResult {
 		return html`
-			${loadRefusalTpl(this.#sessions)}
+			${loadTpl(this.#sessions, html`Reading the conversations`, () => nothing, { inLine: true })}
 			<shu-field label=${SESSION_LABEL}>
 				<shu-combobox class="session-select" concern=${SHU_CONCERNS["session-select"]} label=${SESSION_LABEL} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
 			</shu-field>
@@ -835,7 +831,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  the reader sets for the next questions. */
 	private agentTemplate(conversation: TConversationState): TemplateResult {
 		return html`
-			${loadRefusalTpl(this.#catalog)}
+			${loadTpl(this.#catalog, html`Reading the models`, () => nothing, { inLine: true })}
 			${
 				this.#models.length > 0
 					? html`<shu-field label=${MODEL_LABEL}><shu-combobox class="model-select" concern=${SHU_CONCERNS["model-select"]} label=${MODEL_LABEL} placeholder="model..." .options=${this.#models.map((m) => ({ value: m.id, label: m.displayName || m.id }))} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
@@ -969,8 +965,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			const taking = takenFrom(askCarries.get(), this.#conversation.state.session);
 			taken = taking.taken;
 			askCarries.set(taking.stays);
-			// The reader's own question returns the transcript to the newest, as sending a message does in any chat.
-			this.querySelector<ShuActivityHistory>(SHU_TAG.ACTIVITY_HISTORY)?.followNewest();
 			const { patterns, inReplyTo } = questionStates(taken, nextQuestion(currentSubjectState.get()));
 			const asking = this.askWith(prompt, patterns, inReplyTo, this.offeredModel());
 			chatInput.value = "";
@@ -992,6 +986,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  model `target`, with the limits the reader set. The view data is the active pane's, whether
 	 *  it is a column of the workspace or the bar through which the reader acts. */
 	private async askWith(prompt: string, patterns: TContextPattern[], inReplyTo: string | undefined, target: string): Promise<TAskedTurn> {
+		// The reader's own question, typed or sent again, returns the transcript to the newest, as sending a message does in any chat.
+		this.querySelector<ShuActivityHistory>(SHU_TAG.ACTIVITY_HISTORY)?.followNewest();
 		// Read once, so the views the turn states and the level it is sent at agree where the reader changes the page's level meanwhile.
 		const readLevel = appAccessLevel();
 		const envelope: TTurnEnvelope = {

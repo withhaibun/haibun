@@ -87,7 +87,7 @@ const EVENT: Record<TConversationEventType, TConversationEvent> = {
 	recorded: { type: "recorded", record: QUESTION },
 	refused: { type: "refused", call: REFUSED },
 	requested: { type: "requested", request: REQUEST },
-	"deny-request": { type: "deny-request", request: REQUEST },
+	deny: { type: "deny", steps: [REQUEST] },
 	stop: { type: "stop", reason: "you stopped it" },
 	ended: { type: "ended" },
 	erred: { type: "erred", refusal: { error: "connection reset", remedy: PAGE_AGAIN } },
@@ -253,6 +253,7 @@ describe("each move of the page's turn", () => {
 			target: TARGET,
 			refused: [],
 			requested: [],
+			denied: [],
 		});
 	});
 

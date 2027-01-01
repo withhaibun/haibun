@@ -31,7 +31,7 @@ import { CalledSchema, type TCalled } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { BundleSchema, ChatMessageViewSchema, type TBundle, type TTurnPart } from "../../../domains/schemas.js";
-import { grantRef } from "../../components/shu-permission-change.js";
+import { grantRef } from "./shu-permission-request.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { safeHTML } from "../../derivations/safe-html.js";
 import type { TCopied } from "../../ports.js";

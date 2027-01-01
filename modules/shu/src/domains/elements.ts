@@ -129,13 +129,15 @@ export const logicViewLabel = (subject: string): string => `${LOGIC_VIEW.name}: 
 /** The accessible name of the control that runs a refused call of `step` with the page's key, which names the step, so a reader
  *  with several refused calls tells their controls apart. */
 export const runRefusedLabel = (step: string): string => `Run ${step} once with this page's key`;
-/** The summary of a refused call's disclosure, which names the step its controls run and, where no grant allows it yet, allow. */
-export const runOrAllowLabel = (step: string, allowed: boolean): string => (allowed ? `Run ${step} once` : `Run or allow ${step}`);
-/** The name of the control that allows an agent a step, and what precedes the choice of what the grant is for. */
-export const allowStepLabel = (step: string): string => `Allow ${step}`;
-export const GRANT_SCOPE_LABEL = "Allow it";
-/** What the line of a requested step states once the reader denied it. */
-export const DENIED_SAID = "Denied.";
+/** The name of the control that allows an agent the steps a turn needs, which also sends the question of an ended turn again, of the one that declines them, of the one that includes a step among several, and what precedes the choice
+ *  of what the permission is for. */
+export const allowLabel = (again: boolean): string => (again ? "Allow and ask again" : "Allow");
+export const DENY_LABEL = "Don't allow";
+export const includeStepLabel = (step: string): string => `Include ${step}`;
+export const GRANT_SCOPE_LABEL = "Use it";
+/** What the page states while its key signs a permission, and what the line of a step states once the reader declined it. */
+export const SIGNING_SAID = "Signing your permission…";
+export const DENIED_SAID = "You didn't allow it.";
 /** What the link to the record of a grant reads as, where an agent's grants are listed. */
 export const SEE_GRANT_SAID = "see or withdraw it";
 /** The name of the control that keeps the text a person edits, by what a press does to its record: `Save` writes the text to the record, and `Fork` makes a new record of it where the
@@ -150,12 +152,8 @@ export const REQUEST_FROM_SAID = "which you can request";
 /** What the change states of the requested actions that this page's key may not delegate. */
 export const undelegableSaid = (actions: readonly string[]): string =>
 	`This key can't delegate ${actions.join(", ")} until an authority delegates ${actions.length === 1 ? "it" : "them"} to this key.`;
-/** What a requested step's or a refused call's line states beside the grant that allows it: the refused call itself wasn't run. */
-export const ALLOWED_SINCE_REFUSAL = "Nothing ran: send your question again.";
-/** What a grant that allows a step is called where its step is named beside it. */
-export const ALLOWED_BY_SAID = "Allowed by a permission";
-/** The summary of a requested step's disclosure, which names the step which its controls allow or deny. */
-export const allowOrDenyLabel = (step: string): string => `Allow or deny ${step}`;
+/** What the link to the permission that allows a step reads as, which names the step, so the links of several steps read apart. */
+export const allowedBySaid = (step: string): string => `Allowed by the permission for ${step}`;
 
 /** The title and accessible name of the control that runs a step's form, and of the one that runs it again once it has run. */
 export const RUN_LABEL = "Run";
@@ -230,7 +228,6 @@ export const SHU_EVENT = {
 	/** A view read what titles the pane it is in, such as a record's title (a `{ label }` detail). */
 	PANE_RELABEL: "pane-relabel",
 	/** A reader allows, denies or withdraws an action a turn may use (a `TPermissionChange` detail). */
-	PERMISSION_CHANGE: "permission-change",
 	STEP_CHOOSE: "step-choose",
 	/** A badge's Discuss control opens the ask about the badge's record, its derivation and the assertion its state rests on (a `TDiscussion` detail). */
 	DISCUSS: "discuss",
@@ -367,7 +364,7 @@ export const SHU_TAG = {
 	PATH_COLUMN: "shu-path-column",
 	ACTION_COLUMN: "shu-action-column",
 	PERMISSION: "shu-permission",
-	PERMISSION_CHANGE: "shu-permission-change",
+	PERMISSION_REQUEST: "shu-permission-request",
 	SOURCE_COLUMN: "shu-source-column",
 	INDEX_SUMMARY: "shu-index-summary",
 	PLAYBACK: "shu-playback",

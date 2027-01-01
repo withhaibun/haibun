@@ -29,7 +29,7 @@ describe("the last request", () => {
 		const [first, other, uncounted] = [request("a", 100), request("b", 200), request("a")];
 		expect(lastRequest([first, other])).toBe(other);
 		expect(lastRequest([first, other], "a")).toBe(first);
-		const turns = [[first, other], [uncounted]].map((calls, at) => ({ ...readBack(String(at)), calls, progress: "", refused: [], requested: [], assuming: null }));
+		const turns = [[first, other], [uncounted]].map((calls, at) => ({ ...readBack(String(at)), calls, progress: "", refused: [], requested: [], denied: [], assuming: null }));
 		expect(lastCounted({ ...CLOSED_CONVERSATION, turns }, "a")).toBe(first);
 	});
 });

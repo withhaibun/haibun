@@ -20,7 +20,7 @@ import type { TTurnRequest } from "./start-turn.js";
 
 /** Where a grant is used: the conversation, by its id, and the turn that runs there, by its question's id, where one does. */
 export type TGrantUse = { session: string; runs?: string | undefined };
-/** What a grant allows at one address, and the step it is for, where it is for one. */
+/** What a grant allows at one address, and the step it is for alone, where it is for one. */
 type TWanted = { target: string; actions: readonly TAction[]; step?: string };
 
 /** The refusal of a question from a page that reads nothing. */
@@ -52,28 +52,40 @@ export class AgentGrants {
 		return ceiling === undefined || this.steps === undefined ? undefined : givenToTurn({ ceiling, readLevel, receives, may: this.scope.may }, actions);
 	}
 
+	/** Returns what a question sent now to the agent of `target` has the page sign, or undefined where the page last read that grants in force in the conversation `session` allow it all. */
+	signedNow(target: string, asking: Pick<TTurnRequest, "readLevel" | "receives">, session: string | null): TGivenToTurn | undefined {
+		const agent = this.scope.agents.get()[target];
+		const given = agent === undefined ? undefined : this.givenBy(asking, agent.actions);
+		return agent === undefined || given === undefined || (session !== null && this.missing(agent, given, session).length === 0) ? undefined : given;
+	}
+
 	/** Records what the question `request` of the conversation `session` needs and no grant in force there allows: one grant over the instance, and one over the conversation's address where the page reads confidential records. */
 	async forQuestion(request: TTurnRequest, session: string): Promise<void> {
 		const agent = await this.read(request.target);
 		if (agent === undefined) return;
 		const given = this.givenBy(request, agent.actions);
 		if (given === undefined) throw new Error(READS_NOTHING_REFUSAL);
-		// The actions of one grant don't count at the target of the other.
+		await this.record(request.target, agent, this.missing(agent, given, session), [this.partOf(CONVERSATION_LABEL, session)]);
+	}
+
+	/** What `given` states and no grant to `agent` in force in the conversation `session` allows. The actions of one grant don't count at the target of the other. */
+	private missing(agent: TTurnAgent, given: TGivenToTurn, session: string): TWanted[] {
 		const wanted: TWanted[] = [
 			{ target: this.scope.origin(), actions: [readAction(given.reads), ...given.uses] as TAction[] },
 			...(given.conversation ? [{ target: this.addressOf(CONVERSATION_LABEL, session), actions: [readAction(Access.confidential)] }] : []),
 		];
-		const missing = wanted.filter((each) => this.allowing(agent, each, { session }) === undefined);
-		await this.record(request.target, agent, missing, [this.partOf(CONVERSATION_LABEL, session)]);
+		return wanted.filter((each) => this.allowing(agent, each, { session }) === undefined);
 	}
 
-	/** Allows the agent of `target` the step `allowed.step`, with each action a call of it requires, for the scope `name`. Throws for the scope of a turn where none runs. */
-	async allow(target: string, { step, actions }: TStepAllowed, name: TGrantScopeName, { session, runs }: TGrantUse): Promise<void> {
+	/** Allows the agent of `target` each of `steps`, by a grant of that step alone with each action a call of it requires, for the scope `name`. Throws for the scope of a turn where none runs. */
+	async allow(target: string, steps: readonly TStepAllowed[], name: TGrantScopeName, { session, runs }: TGrantUse): Promise<void> {
 		const agent = await this.read(target);
-		if (agent === undefined) throw new Error(`${target} can't be allowed ${step}, since its turns act under no grant from this page`);
-		if (name === "turn" && runs === undefined) throw new Error(turnEndedRefusal(step));
+		const named = steps.map(({ step }) => step).join(", ");
+		if (agent === undefined) throw new Error(`${target} can't be allowed ${named}, since its turns act under no grant from this page`);
+		if (name === "turn" && runs === undefined) throw new Error(turnEndedRefusal(named));
 		const whole = name === "conversation" ? [this.partOf(CONVERSATION_LABEL, session)] : name === "turn" ? [this.partOf(NOTE_LABEL, String(runs))] : [];
-		await this.record(target, agent, [{ target: this.scope.origin(), actions }], [{ type: CAVEAT_TYPE.step, step: [step] }, ...whole], grantLasts(name));
+		const wanted = steps.map(({ step, actions }) => ({ target: this.scope.origin(), actions, step }));
+		await this.record(target, agent, wanted, whole, grantLasts(name));
 	}
 
 	/** Returns the grant that allows the agent of `target` the step `allowed.step` where it is used, as the page last read it, or undefined where none does. */
@@ -102,7 +114,17 @@ export class AgentGrants {
 		const { steps } = this;
 		if (steps === undefined || wanted.length === 0) return;
 		const expires = lastsMs === undefined ? {} : { expires: new Date(this.scope.clock.now() + lastsMs).toISOString() };
-		const grants = await Promise.all(wanted.map(({ target: at, actions }) => this.scope.delegate({ controller, wanted: [...actions], target: at, limits, ...expires })));
+		const grants = await Promise.all(
+			wanted.map(({ target: at, actions, step }) =>
+				this.scope.delegate({
+					controller,
+					wanted: [...actions],
+					target: at,
+					limits: step === undefined ? limits : [{ type: CAVEAT_TYPE.step, step: [step] }, ...limits],
+					...expires,
+				}),
+			),
+		);
 		await this.held(target, steps.grant, { [GRANTS_PARAM]: JSON.stringify(grants) }, "agent-grants: record what the reader allows the agent");
 	}
 

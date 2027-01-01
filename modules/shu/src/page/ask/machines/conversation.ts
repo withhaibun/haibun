@@ -130,11 +130,11 @@ export function transition(conversation: TConversationState, event: TConversatio
 			const assuming = new Map<string, TIndividualAddress | null>();
 			const turns = event.turns.map((turn) => {
 				// The response records the context lines its turn sent, so a turn whose response isn't written yet keeps the lines the page held.
-				const { context: sent, refused, requested } = held.get(turn.askId) ?? NOTHING_STATED;
+				const { context: sent, refused, requested, denied } = held.get(turn.askId) ?? NOTHING_STATED;
 				const context = turn.context.length === 0 ? sent : turn.context;
 				const reads = assumingOf(turn.bundle, assuming.get(turn.inReplyTo ?? "") ?? null);
 				assuming.set(turn.askId, reads);
-				return { ...turn, progress: "", context, refused, requested, assuming: reads };
+				return { ...turn, progress: "", context, refused, requested, denied, assuming: reads };
 			});
 			const read = { ...conversation, status: "open" as const, turns };
 			// The store's copy of the page's turn is newer once the turn has ended. Until then the page's copy is newer.
@@ -144,11 +144,8 @@ export function transition(conversation: TConversationState, event: TConversatio
 			return conversation.status === "opening" && conversation.session === event.session ? { ...CLOSED_CONVERSATION, asked } : conversation;
 		case "close":
 			return conversation.status === "closed" ? conversation : { ...CLOSED_CONVERSATION, asked };
-		case "deny-request": {
-			if (!asked) return conversation;
-			const requested = asked.requested.map((request) => (sameRequest(request, event.request) ? { ...request, denied: true as const } : request));
-			return withAsked({ ...conversation, asked: { ...asked, requested } });
-		}
+		case "deny":
+			return asked === null ? conversation : withAsked({ ...conversation, asked: { ...asked, denied: [...asked.denied, ...event.steps] } });
 		case "ask": {
 			if (askRefusal(conversation)) return conversation;
 			const { prompt, patterns, inReplyTo } = event;

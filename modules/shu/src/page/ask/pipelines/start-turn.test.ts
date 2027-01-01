@@ -159,7 +159,7 @@ describe("a step a reader allows the agent", () => {
 
 	it("is one grant of each action the step requires, limited to that step and to what the reader chose", async () => {
 		const grants = new AgentGrants(aPage(PRIVATE_PAGE));
-		for (const scope of ["conversation", "turn", "hour", "standing"] as const) await grants.allow(TARGET, SAVE, scope, use);
+		for (const scope of ["conversation", "turn", "hour", "standing"] as const) await grants.allow(TARGET, [SAVE], scope, use);
 		const common = { controller: AGENT.controller, target: ORIGIN, wanted: SAVE.actions };
 		expect(signed).toEqual([
 			{ ...common, limits: [forSave, within(CONVERSATION_LABEL, "talk")] },
@@ -170,13 +170,13 @@ describe("a step a reader allows the agent", () => {
 	});
 
 	it("is allowed for this turn only while the turn runs", async () => {
-		await expect(new AgentGrants(aPage(PRIVATE_PAGE)).allow(TARGET, SAVE, "turn", { session: "talk" })).rejects.toThrow(turnEndedRefusal(SAVE.step));
+		await expect(new AgentGrants(aPage(PRIVATE_PAGE)).allow(TARGET, [SAVE], "turn", { session: "talk" })).rejects.toThrow(turnEndedRefusal(SAVE.step));
 		expect(signed).toEqual([]);
 	});
 
 	it("is stated by the grant that allows it where it is used, and by none elsewhere or for another step", async () => {
 		const grants = new AgentGrants(aPage(PRIVATE_PAGE));
-		await grants.allow(TARGET, SAVE, "turn", use);
+		await grants.allow(TARGET, [SAVE], "turn", use);
 		expect(grants.allowedBy(TARGET, SAVE, use)?.id).toBe("urn:delegation:1");
 		expect(grants.allowedBy(TARGET, SAVE, { session: "talk" }), "once the turn ended").toBeUndefined();
 		expect(grants.allowedBy(TARGET, { ...SAVE, step: stepMethodName("GraphStepper", "remove") }, use)).toBeUndefined();

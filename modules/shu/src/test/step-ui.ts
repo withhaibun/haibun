@@ -320,11 +320,11 @@ export function createStepUI(wp: WebPlaywright) {
 		return [setValue({ what: `"${prompt}"`, field: T["chat-input"] }), click({ target: T["chat-submit"] }), ...askReplied];
 	}
 
-	/** Allows the agent the step that the last turn requested or was refused, in the conversation, and waits for the grant the instance recorded, which the next call the agent makes runs under. */
-	const stepAllowed: TKirejiStep[] = [click({ target: T["turn-review"] }), click({ target: T["turn-allow"] }), waitFor({ target: T["turn-allowed"] })];
+	/** Allows the agent the steps that the ended turn requested or was refused, in the conversation. The press sends the turn's question again, and the lines wait for its reply. */
+	const stepAllowed: TKirejiStep[] = [click({ target: T["turn-allow"] }), ...askReplied];
 
-	/** Asks `question`, whose call needs an action no grant allows the agent, allows the call's step and asks again. */
-	const askAllowed = (question: string): TKirejiStep[] => [...askExchange(question), ...stepAllowed, ...askExchange(question)];
+	/** Asks `question`, whose call needs an action no grant allows the agent, and allows the call's step, which sends the question again. */
+	const askAllowed = (question: string): TKirejiStep[] => [...askExchange(question), ...stepAllowed];
 
 	/** Wait until the transcript shows exactly `count` turns, the branch the conversation is on: the question that is
 	 *  the nth shown is also the last one shown. */

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The ask's compact surface: a refused call is one line up front with Run and Allow behind its disclosure, what the agent is allowed is
+ * The ask's compact surface: what a turn needs permission for is one card, with Run and the key that signs behind its disclosure, what the agent is allowed is
  * in its settings, a question's files are one line behind an attach icon, and choosing the ask mode focuses the draft.
  */
 import "fake-indexeddb/auto";
@@ -20,21 +20,22 @@ import {
 	nextTask,
 } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
-import { NOTHING_ALLOWED_YET, ShuAsk } from "./shu-ask.js";
+import { NOTHING_ALLOWED_YET, READING_ALLOWED, ShuAsk } from "./shu-ask.js";
 import { forgetPageAuthority } from "../../authority/controllers/page-authority-controller.js";
-import type { ShuPermissionChange } from "../../components/shu-permission-change.js";
+import type { ShuPermissionRequest } from "./shu-permission-request.js";
 import {
-	ALLOWED_SINCE_REFUSAL,
-	allowStepLabel,
+	allowLabel,
 	ASK_AGAIN_LABEL,
 	ASSUMING_PARAM,
 	RPC_METHOD,
-	runOrAllowLabel,
 	runRefusedLabel,
 	undelegableSaid,
 	SHU_ATTR,
 	SHU_TAG,
 	DENIED_SAID,
+	DENY_LABEL,
+	includeStepLabel,
+	SIGNING_SAID,
 } from "../../../domains/elements.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -88,6 +89,7 @@ const ENDED_TURN: TAskedTurn = {
 	target: MODEL,
 	refused: [{ step: STEP, action: LACKED, args: { label: "Note" }, requires: { step: STEP, actions: [LACKED] } }],
 	requested: [],
+	denied: [],
 };
 
 /** The assertion set the branch of a turn runs under, which the turn's question names among its records. */
@@ -108,6 +110,8 @@ let drawer: ReturnType<typeof captureViewDrawer>;
 beforeEach(async () => {
 	drawer = captureViewDrawer();
 	inForce = [];
+	recording = () => undefined;
+	reading = Promise.resolve();
 	agentsRead.set({});
 	proofs.length = 0;
 	proved = () => ({});
@@ -128,14 +132,18 @@ async function anAsk(settings: boolean): Promise<ShuAsk> {
 	// The pane reads the steps, its catalog and its sessions as it opens, and draws as each read ends.
 	await nextTask();
 	await el.updateComplete;
-	// Each permission change is its own element, which draws after the pane does.
-	await Promise.all([...(el.shadowRoot?.querySelectorAll<ShuPermissionChange>(SHU_TAG.PERMISSION_CHANGE) ?? [])].map((change) => change.updateComplete));
+	// The card is its own element, which draws after the pane does.
+	await Promise.all([...(el.shadowRoot?.querySelectorAll<ShuPermissionRequest>(SHU_TAG.PERMISSION_REQUEST) ?? [])].map((card) => card.updateComplete));
 	await nextTask();
 	return el;
 }
 
 /** The grants the instance holds to the agent, which its steps return. */
 let inForce: Record<string, unknown>[] = [];
+/** What the instance does as it records a grant, which a test has refuse it. */
+let recording: () => void = () => undefined;
+/** What the instance waits for before it returns the agent. */
+let reading: Promise<void> = Promise.resolve();
 const requiredBy = (step: string) => requiredAction(CHAT_STEPPER, step, CHAT_DECLARED[step] ?? {});
 const ASKS = requiredBy(CHAT_STEP.ask);
 const TALK = "conversation-1";
@@ -152,13 +160,24 @@ async function grantingPage(holds: readonly string[]): Promise<void> {
 	}));
 	const agentOf = (params: Record<string, unknown>) => {
 		const grants = params[GRANTS_PARAM];
-		if (typeof grants === "string") inForce = [...inForce, ...JSON.parse(grants)];
+		if (typeof grants === "string") {
+			recording();
+			inForce = [...inForce, ...JSON.parse(grants)];
+		}
 		return { ...AGENT, actions: [ASKS], grants: inForce };
 	};
 	t.answers(
 		chatDispatch(
 			(step, params) =>
-				step === CHAT_STEP.sessions ? SESSIONS : step === CHAT_STEP.catalog ? A_CATALOG : step === AGENT_STEP.read || step === AGENT_STEP.grant ? agentOf(params) : {},
+				step === CHAT_STEP.sessions
+					? SESSIONS
+					: step === CHAT_STEP.catalog
+						? A_CATALOG
+						: step === AGENT_STEP.read
+							? reading.then(() => agentOf(params))
+							: step === AGENT_STEP.grant
+								? agentOf(params)
+								: {},
 			{ steps: [...Object.values(CHAT_STEP), ...Object.values(AGENT_STEP)] },
 		),
 	);
@@ -194,22 +213,36 @@ const within = <E extends Element>(root: ParentNode | null | undefined, selector
 	return found;
 };
 
-describe("a refused call", () => {
-	it("is one line naming its step and the action it lacked, with Run, Allow and the key that signs behind its disclosure", async () => {
+/** The card that states what the last turn needs, and a control or a statement in it by its page target. */
+const cardOf = (el: ShuAsk): HTMLElement => within<HTMLElement>(el.shadowRoot, SHU_TAG.PERMISSION_REQUEST);
+const inCard = <E extends HTMLElement = HTMLElement>(el: ShuAsk, target: keyof typeof SHU_TARGETS & `turn-${string}`): E[] => [
+	...cardOf(el).querySelectorAll<E>(targetSelector(SHU_TARGETS[target])),
+];
+const OTHER_STEP = stepMethodName("GraphStepper", "updateVertex");
+
+describe("what a turn was refused", () => {
+	it("is one card that names each step once, with one choice, one press that allows it and one that doesn't, and the calls and the key that signs behind its disclosure", async () => {
 		await grantingPage([LACKED, ASKS]);
-		conversationState.set({ ...CLOSED_CONVERSATION, asked: ENDED_TURN });
+		const [call] = ENDED_TURN.refused;
+		if (call === undefined) throw new Error("the turn was refused no call");
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [call, { ...call, args: { label: "Another" } }] } });
 		const el = await anAsk(false);
-		const line = within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
-		expect(line.querySelector(`${SHU_TAG.REF}[kind="step"]`)?.textContent).toBe(STEP);
-		expect(line.querySelector(`${SHU_TAG.REF}[kind="action"]`)?.textContent).toBe(LACKED);
-		const behind = within<HTMLDetailsElement>(line, "details");
-		expect(behind.open, "Run and Allow are behind the disclosure").toBe(false);
-		expect(within(behind, "summary").textContent.trim(), "the summary names the step it runs or allows").toBe(runOrAllowLabel(STEP, false));
+		const [line, ...more] = inCard(el, "turn-request");
+		expect(more, "two calls of one step are one line").toEqual([]);
+		expect(line?.querySelector(`${SHU_TAG.REF}[kind="step"]`)?.textContent).toBe(STEP);
+		expect(line?.querySelector(`${SHU_TAG.REF}[kind="action"]`)?.textContent).toBe(LACKED);
+		const behind = within<HTMLDetailsElement>(cardOf(el), "details");
+		const upFront = [...cardOf(el).querySelectorAll("button")].filter((button) => !behind.contains(button));
+		expect(upFront.map((button) => button.textContent)).toEqual([allowLabel(true), DENY_LABEL]);
+		expect(cardOf(el).querySelector('input[type="checkbox"]'), "one step needs no choice among steps").toBeNull();
+		expect(behind.open).toBe(false);
 		expect(behind.matches(targetSelector(SHU_TARGETS["turn-review"])), "a feature opens the disclosure by its target").toBe(true);
-		expect(within(behind, targetSelector(SHU_TARGETS["turn-run"])).getAttribute("aria-label")).toBe(runRefusedLabel(STEP));
-		expect(within(behind, targetSelector(SHU_TARGETS["turn-allow"])).textContent).toBe(allowStepLabel(STEP));
+		expect([...behind.querySelectorAll(targetSelector(SHU_TARGETS["turn-run"]))].map((run) => run.getAttribute("aria-label"))).toEqual([
+			runRefusedLabel(STEP),
+			runRefusedLabel(STEP),
+		]);
 		expect(
-			[...within(behind, targetSelector(SHU_TARGETS["turn-allow-scope"])).children].map((option) => option.textContent),
+			[...(inCard(el, "turn-allow-scope")[0]?.children ?? [])].map((option) => option.textContent),
 			"the turn ended, so it isn't offered",
 		).toEqual(["conversation", "quarterHour", "hour", "day", "standing"].map((name) => GRANT_SCOPES[name as keyof typeof GRANT_SCOPES].said));
 		expect(behind.textContent).toContain("Signed by");
@@ -219,16 +252,16 @@ describe("a refused call", () => {
 		expect(pageDrawer.get(), "what it holds opens the page's authority").toBe(PAGE_DRAWER.ACCESS);
 	});
 
-	it("is allowed for the conversation by one grant of its step, which the line then states with the control that asks again, and the call isn't run", async () => {
+	it("is allowed for the conversation by one grant of its step, and the same press sends the question again to the agent it was allowed", async () => {
 		await grantingPage([LACKED, ASKS]);
 		conversationState.set({ ...CLOSED_CONVERSATION, asked: ENDED_TURN });
 		const el = await anAsk(false);
-		const line = () => within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
-		const again = () => line().querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["turn-ask-again"]));
-		expect(line().textContent).not.toContain(ALLOWED_SINCE_REFUSAL);
-		expect(again()).toBeNull();
-		within<HTMLButtonElement>(line(), targetSelector(SHU_TARGETS["turn-allow"])).click();
-		const allowed = await vi.waitFor(() => within(line(), targetSelector(SHU_TARGETS["turn-allowed"])));
+		const again = vi.spyOn(el, "askAgain").mockResolvedValue();
+		inCard(el, "turn-allow")[0]?.click();
+		await el.updateComplete;
+		expect(cardOf(el).textContent, "the press states at once what the page does").toContain(SIGNING_SAID);
+		expect(el.getAttribute(SHU_ATTR.ARIA_BUSY)).toBe("true");
+		const allowed = await vi.waitFor(() => within(cardOf(el), targetSelector(SHU_TARGETS["turn-allowed"])));
 		expect(inForce).toMatchObject([{ controller: AGENT.controller, allowedAction: [LACKED], invocationTarget: pageOrigin(), expires: PAGE_ENDS }]);
 		expect(inForce[0]?.[ZCAP_CAVEAT]).toEqual(
 			expect.arrayContaining([
@@ -236,11 +269,39 @@ describe("a refused call", () => {
 				{ type: CAVEAT_TYPE.partOf, partOf: recordAddress(recordsAt(pageOrigin()), CONVERSATION_LABEL, String(ENDED_TURN.session)) },
 			]),
 		);
-		expect(allowed.textContent).toContain(ALLOWED_SINCE_REFUSAL);
 		expect(JSON.parse(within(allowed, SHU_TAG.REF).getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: CAPABILITY_LABEL, id: inForce[0]?.id });
-		expect(again()?.textContent).toBe(ASK_AGAIN_LABEL);
-		await vi.waitFor(() => expect(within(line(), "summary").textContent.trim()).toBe(runOrAllowLabel(STEP, true)));
-		expect(line().querySelector(targetSelector(SHU_TARGETS["turn-allow"])), "nothing is left to allow").toBeNull();
+		await vi.waitFor(() => expect(again).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ session: ENDED_TURN.session, question: ENDED_TURN.askId, target: MODEL })));
+		await vi.waitFor(() => expect(inCard(el, "turn-ask-again")[0]?.textContent, "a question that wasn't sent can be sent from the card").toBe(ASK_AGAIN_LABEL));
+		expect(inCard(el, "turn-allow"), "nothing is left to allow").toEqual([]);
+	});
+
+	it("signs a grant of each step the reader includes, and none of a step they leave out", async () => {
+		await grantingPage([LACKED, ASKS]);
+		const third = stepMethodName("GraphStepper", "referenceEdge");
+		const refused = [STEP, OTHER_STEP, third].map((step) => ({ step, action: LACKED, args: {}, requires: { step, actions: [LACKED] } }));
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused } });
+		const el = await anAsk(false);
+		vi.spyOn(el, "askAgain").mockResolvedValue();
+		within<HTMLInputElement>(cardOf(el), `[aria-label="${includeStepLabel(OTHER_STEP)}"]`).click();
+		inCard(el, "turn-allow")[0]?.click();
+		await vi.waitFor(() => expect(inCard(el, "turn-allowed")).toHaveLength(2));
+		const steps = inForce.flatMap((grant) => (grant[ZCAP_CAVEAT] as { step?: string[] }[]).flatMap(({ step }) => (step === undefined ? [] : [step])));
+		expect(steps, "each step has a grant of its own").toEqual([[STEP], [third]]);
+	});
+
+	it("shows in the card why the step couldn't be allowed, with the press that allows it still there", async () => {
+		await grantingPage([LACKED, ASKS]);
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: ENDED_TURN });
+		const el = await anAsk(false);
+		const again = vi.spyOn(el, "askAgain").mockResolvedValue();
+		recording = () => {
+			throw new Error("the instance records no permission");
+		};
+		inCard(el, "turn-allow")[0]?.click();
+		const refusal = await vi.waitFor(() => within<HTMLElement & { refusal: TPageRefusal }>(cardOf(el), SHU_TAG.REFUSAL));
+		expect(refusal.refusal.error).toContain("the instance records no permission");
+		expect(inCard(el, "turn-allow")).toHaveLength(1);
+		expect(again).not.toHaveBeenCalled();
 	});
 
 	it("names the step beneath the called one that lacked the action, which is the step allowed", async () => {
@@ -249,9 +310,7 @@ describe("a refused call", () => {
 		const refused = ENDED_TURN.refused.map((call) => ({ ...call, requires: { step: beneath, actions: [LACKED] } }));
 		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused } });
 		const el = await anAsk(false);
-		const line = within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
-		expect([...line.querySelectorAll(`${SHU_TAG.REF}[kind="step"]`)].map((ref) => ref.textContent)).toEqual([STEP, beneath]);
-		expect(within(line, targetSelector(SHU_TARGETS["turn-allow"])).textContent).toBe(allowStepLabel(beneath));
+		expect([...(inCard(el, "turn-request")[0]?.querySelectorAll(`${SHU_TAG.REF}[kind="step"]`) ?? [])].map((ref) => ref.textContent)).toEqual([beneath, STEP]);
 	});
 });
 
@@ -271,15 +330,17 @@ describe("a step request", () => {
 		await grantingPage([LACKED, ASKS]);
 		requesting(LACKED, { status: STATUS.running });
 		const el = await anAsk(false);
-		const line = () => within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
-		expect(line().textContent).toContain("to create the note");
-		expect(line().querySelector(`${SHU_TAG.REF}[kind="step"]`)?.textContent).toBe(STEP);
-		expect(line().querySelector(`${SHU_TAG.REF}[kind="action"]`)?.textContent).toBe(LACKED);
-		expect(line().querySelector(targetSelector(SHU_TARGETS["turn-run"]))).toBeNull();
-		within<HTMLSelectElement>(line(), targetSelector(SHU_TARGETS["turn-allow-scope"])).value = "turn";
-		within<HTMLButtonElement>(line(), targetSelector(SHU_TARGETS["turn-allow"])).click();
-		const allowed = await vi.waitFor(() => within(line(), targetSelector(SHU_TARGETS["turn-allowed"])));
-		expect(allowed.textContent, "a turn that runs goes on, so its question isn't sent again").not.toContain(ALLOWED_SINCE_REFUSAL);
+		const [line] = inCard(el, "turn-request");
+		expect(line?.textContent).toContain("to create the note");
+		expect(line?.querySelector(`${SHU_TAG.REF}[kind="step"]`)?.textContent).toBe(STEP);
+		expect(line?.querySelector(`${SHU_TAG.REF}[kind="action"]`)?.textContent).toBe(LACKED);
+		expect(inCard(el, "turn-run")).toEqual([]);
+		const [allow] = inCard<HTMLButtonElement>(el, "turn-allow");
+		expect(allow?.textContent, "a turn that runs goes on, so its question isn't sent again").toBe(allowLabel(false));
+		within<HTMLSelectElement>(cardOf(el), targetSelector(SHU_TARGETS["turn-allow-scope"])).value = "turn";
+		allow?.click();
+		await vi.waitFor(() => within(cardOf(el), targetSelector(SHU_TARGETS["turn-allowed"])));
+		expect(inCard(el, "turn-ask-again")).toEqual([]);
 		expect(inForce[0]?.[ZCAP_CAVEAT]).toEqual(
 			expect.arrayContaining([{ type: CAVEAT_TYPE.partOf, partOf: recordAddress(recordsAt(pageOrigin()), NOTE_LABEL, String(ENDED_TURN.askId)) }]),
 		);
@@ -306,7 +367,7 @@ describe("a step request", () => {
 		requesting(LACKED);
 		const el = await anAsk(false);
 		within<HTMLButtonElement>(el.shadowRoot, targetSelector(SHU_TARGETS["turn-deny"])).click();
-		await vi.waitFor(() => expect(el.shadowRoot?.querySelector(".turn-authority li")?.textContent).toContain(DENIED_SAID));
+		await vi.waitFor(() => expect(inCard(el, "turn-request")[0]?.textContent).toContain(DENIED_SAID));
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-allow"]))).toBeNull();
 		expect(inForce).toEqual([]);
 	});
@@ -403,6 +464,28 @@ describe("what a question permits its agent", () => {
 			`${PHRASE.agentPermission.said} to use ${ASKS} and to read ${TURN_READS[Access.unrestricted]} and ${PHRASE.turnConversation.said}, ${WHILE_IT_RESPONDS_HERE}.`,
 		);
 		expect(said).toContain(`${MODEL} ${HOST_IS_SENT}`);
+	});
+
+	it("is stated once: where the agent is allowed it in the open conversation already, the line names the host alone", async () => {
+		await grantingPage([readAction(Access.unrestricted), ASKS]);
+		const inTalk = { [ZCAP_CAVEAT]: [{ type: CAVEAT_TYPE.partOf, partOf: recordAddress(recordsAt(pageOrigin()), CONVERSATION_LABEL, TALK) }] };
+		inForce = [aGrant("urn:talk", { allowedAction: [readAction(Access.unrestricted), ASKS], ...inTalk })];
+		conversationState.set({ ...CLOSED_CONVERSATION, status: "open", session: TALK });
+		const el = await anAsk(true);
+		await vi.waitFor(() => expect(within(el.shadowRoot, targetSelector(SHU_TARGETS["turn-given"])).textContent).toContain(HOST_IS_SENT));
+		await vi.waitFor(() => expect(within(el.shadowRoot, targetSelector(SHU_TARGETS["turn-given"])).textContent).not.toContain(PHRASE.agentPermission.said));
+	});
+
+	it("waits for the read of the agent in words, since the line would otherwise leave out what sending permits", async () => {
+		await grantingPage([readAction(Access.unrestricted), ASKS]);
+		let read: () => void = () => undefined;
+		reading = new Promise((resolve) => (read = resolve));
+		const el = await anAsk(true);
+		const said = () => within(el.shadowRoot, targetSelector(SHU_TARGETS["turn-given"])).textContent;
+		await vi.waitFor(() => expect(said()).toContain(READING_ALLOWED));
+		expect(said()).not.toContain(HOST_IS_SENT);
+		read();
+		await vi.waitFor(() => expect(said()).toContain(PHRASE.agentPermission.said));
 	});
 
 	it("doesn't name the conversation where the page reads no confidential record, since the agent then reads none", async () => {

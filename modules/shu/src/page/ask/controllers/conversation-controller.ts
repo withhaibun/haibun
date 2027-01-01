@@ -114,11 +114,10 @@ export const gainedSince = (session: string, turns: number): number => sessions.
 /** The host a question to `target` is sent to, and the records that host is sent. */
 export const targetHost = (target: TIndividualAddress): Promise<TTargetHost> => readTargetHost(catalog(), rowsOnSite, target);
 
-/** What a question sent to `target` now gives its turn. Undefined until the page read the target's agent, where the page reads nothing, and where its turns act under no grant. */
-export function givenNow(target: string, asking: Pick<Turn.TTurnRequest, "readLevel" | "receives">): TGivenToTurn | undefined {
-	const agent = agentsRead.get()[target];
-	return agent === undefined ? undefined : agentGrants().givenBy(asking, agent.actions);
-}
+/** What a question sent to `target` now, in the conversation `session`, has the page sign. Undefined where it signs nothing: until the page read the target's agent, where the page reads nothing, where its turns act under no grant, and
+ *  where the agent is allowed it all there already. */
+export const signedNow = (target: string, asking: Pick<Turn.TTurnRequest, "readLevel" | "receives">, session: string | null): TGivenToTurn | undefined =>
+	agentGrants().signedNow(target, asking, session);
 
 /** Sends a turn's question, and returns the turn's final state. */
 export const startTurn = (request: Turn.TTurnRequest): Promise<TAskedTurn> => Turn.startTurn(turnScope(), request);
@@ -153,11 +152,14 @@ export function scopesFor(asked: TAskedTurn, { actions }: TStepAllowed): TGrantS
 	return use === undefined || endsAt === undefined ? [] : scopesOffered({ running: use.runs !== undefined, endsAt: Date.parse(endsAt), now: pageClock().now() });
 }
 
-/** Allows the agent the step `allowed` of the page's turn `asked`, for the scope `scope`. */
-export async function allowAgent(asked: TAskedTurn, allowed: TStepAllowed, scope: TGrantScopeName): Promise<void> {
+/** Allows each of `steps` of the page's turn `asked` to the agent that needs it, for the scope `scope`. */
+export async function allowSteps(asked: TAskedTurn, steps: readonly TStepAllowed[], scope: TGrantScopeName): Promise<void> {
 	const use = useOf(asked);
-	if (use === undefined) throw new Error(`${allowed.step} can't be allowed yet, since the turn's conversation isn't recorded`);
-	await agentGrants().allow(agentOf(asked, allowed), allowed, scope, use);
+	if (use === undefined) throw new Error(`${steps.map(({ step }) => step).join(", ")} can't be allowed yet, since the turn's conversation isn't recorded`);
+	for (const agent of new Set(steps.map((allowed) => agentOf(asked, allowed)))) {
+		const its = steps.filter((allowed) => agentOf(asked, allowed) === agent);
+		await agentGrants().allow(agent, its, scope, use);
+	}
 }
 
 // The page follows its conversation as soon as a bundle loads the ask: the actions bar's scope holds the conversation's

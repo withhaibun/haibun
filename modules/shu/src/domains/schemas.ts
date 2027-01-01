@@ -150,9 +150,6 @@ export const BreadcrumbSchema = z.object({ queryLabel: z.string(), columns: z.ar
 /** The permissions view's open sections. */
 export const PermissionsSchema = z.object({ opened: z.array(z.enum(HOLDINGS_IN_ORDER)).describe("The categories of what the page holds that a reader opened") });
 
-/** What a reader decides of a step an agent asked for or was refused. A grant is withdrawn in its own record's column. */
-export const PERMISSION_CHANGE = { allow: "allow", deny: "deny" } as const;
-
 /** The part of a response a reader has open: the context it sent, the calls it made, its authority, or none. One is open at a time. */
 export const ChatMessageViewSchema = z.object({ openPart: z.enum(["context", "calls", "authority", ""]) });
 export type TTurnPart = z.infer<typeof ChatMessageViewSchema>["openPart"];
