@@ -1,13 +1,13 @@
-/** What a graph states of the delegations it draws: the box of each, and which of them allow reading a record. */
+/** What a graph states of the delegations it draws: which no longer hold because of another, and which allow reading a record. */
 import { describe, expect, it } from "vitest";
-import { ACTION_CAVEAT, CAPABILITY_LABEL, DELEGATION_PURPOSE, EVERY_ACTION, readAction, ZCAP_ROOT_PREFIX, type TDelegation } from "@haibun/core/lib/domains/actions.js";
-import { Access, LinkRelations, NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { ACTION_CAVEAT, CAPABILITY_LABEL, DELEGATION_PURPOSE, readAction, ZCAP_ROOT_PREFIX, type TDelegation } from "@haibun/core/lib/domains/actions.js";
+import { Access, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
 import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { allowsSaid, DELEGATION_SAID, HOLDER_SAID, NAMED_SAID } from "../../../domains/guide.js";
-import { allowingAt, delegationNotes, readerEdges, readersAt, type TRestsOn } from "./delegations.js";
+import { allowsSaid } from "../../../domains/guide.js";
+import { allowingAt, readerEdges, readersAt, withdrawnBeneath, type TRestsOn } from "./delegations.js";
 import { edgeKey } from "./focus-policy.js";
 
 const SITE = "https://harbour.example";
@@ -37,84 +37,20 @@ const parentEdge = (subject: string, object: string): TQuad => ({
 	accessLevel: Access.private,
 	timestamp: 1,
 });
-const instant = (at: string): string => at.slice(0, 10);
+const link = (subject: string, predicate: string, object: string): TQuad => ({ ...parentEdge(subject, object), predicate, objectType: undefined });
 
-const ORIGIN_KEY = "did:key:instance";
-const [PAGE_KEY, PERSON, TURN_KEY] = ["did:key:page", "did:key:person", "did:key:turn-abcdef"];
-const signed = (id: string, by: string, stated: Partial<TDelegation>, parent: TDelegation | string): TDelegation => {
-	const parentCapability = typeof parent === "string" ? parent : String(parent.id);
-	return {
-		id,
-		parentCapability,
-		invocationTarget: SITE,
-		expires: ENDS,
-		proof: { proofPurpose: DELEGATION_PURPOSE, verificationMethod: `${by}#k`, capabilityChain: [ROOT, parent] },
-		...stated,
-	};
-};
-const link = (subject: string, predicate: string, object: string, objectType?: string): TQuad => ({
-	...parentEdge(subject, object),
-	predicate,
-	...(objectType === undefined ? { objectType: undefined } : { objectType }),
-});
-const page = signed("page", ORIGIN_KEY, { controller: PAGE_KEY, allowedAction: [WRITES, READS, ...["a:stepOne", "a:stepTwo", "a:stepThree", "a:stepFour"]] }, ROOT);
-const turn = signed("turn", PAGE_KEY, { controller: TURN_KEY, allowedAction: [READS], expires: ENDED }, page);
-const drawn = [
-	link(ROOT, "controller", ORIGIN_KEY, PRINCIPAL_LABEL),
-	link(ROOT, LinkRelations.ALLOWED_ACTION.rel, EVERY_ACTION),
-	parentEdge("page", ROOT),
-	parentEdge("turn", "page"),
-];
-const reader = { key: PAGE_KEY, person: PERSON, origin: SITE, now: NOW, instant };
-const notesOf = (quads: TQuad[] = drawn, over: Partial<typeof reader> = {}, documents = documentsOf(page, turn)) => delegationNotes(quads, documents, { ...reader, ...over });
-const drawnOn = (id: string, notes = notesOf()) => notes.get(id)?.lines.flatMap(({ drawn: said }) => (said === undefined ? [] : [said]));
-const wholeOf = (id: string, notes = notesOf()) => notes.get(id)?.lines.map(({ whole }) => whole);
-const { allows, narrowed, until, ends, ended, ago, everything, target: onlyAt, withdrawn, restsOnWithdrawn } = DELEGATION_SAID;
+describe("a delegation that no longer holds because of another", () => {
+	const chain = [parentEdge("page", "owner"), parentEdge("turn", "page"), parentEdge("other", "owner")];
 
-describe("the box of a delegation", () => {
-	it("is titled by who holds it, as the reader knows them, and names the keys that hold it and gave it", () => {
-		const titles = (notes = notesOf()) => [ROOT, "page", "turn"].map((id) => notes.get(id)?.title);
-		expect(titles()).toEqual([HOLDER_SAID.instance, HOLDER_SAID.browser, `${HOLDER_SAID.given} (abcdef)`]);
-		expect(titles(notesOf(drawn, { key: undefined, person: PAGE_KEY }))).toEqual([HOLDER_SAID.instance, HOLDER_SAID.you, `${HOLDER_SAID.program} (abcdef)`]);
-		expect(
-			notesOf()
-				.get("turn")
-				?.names.map(({ as, record }) => [as, record.id]),
-		).toEqual([
-			[NAMED_SAID.holder, TURN_KEY],
-			[NAMED_SAID.giver, PAGE_KEY],
-		]);
+	it("is each that rests on a revoked one, through any number of links, and not the revoked one, whose own record states it", () => {
+		expect([...withdrawnBeneath(chain)]).toEqual([]);
+		expect([...withdrawnBeneath([...chain, link("page", LinkRelations.REVOKED.rel, ENDED)])]).toEqual(["turn"]);
+		expect([...withdrawnBeneath([...chain, link("owner", LinkRelations.REVOKED.rel, ENDED)])]).toEqual(["page", "turn", "other"]);
 	});
 
-	it("titles the key that holds it alike, for a graph that draws the key", () => {
-		expect([ORIGIN_KEY, PAGE_KEY].map((key) => notesOf().get(key))).toEqual([HOLDER_SAID.instance, HOLDER_SAID.browser].map((title) => ({ title, lines: [], names: [] })));
-	});
-
-	it("draws what it allows in one line, the levels first, and how far off its end is, and leaves the rest whole for the reading", () => {
-		expect(drawnOn(ROOT)).toEqual([`${allows} ${everything}`]);
-		expect(drawnOn("page")).toEqual(["read private, post, +4", `${ends} 151d`]);
-		expect(drawnOn("turn")).toEqual([`${ended} 214d ${ago}`, "read private"]);
-		const removed = [WRITES, "a:stepOne", "a:stepTwo", "a:stepThree", "a:stepFour"].join(", ");
-		expect(wholeOf("page")).toEqual([allowsSaid([WRITES, READS, "a:stepOne", "a:stepTwo", "a:stepThree", "a:stepFour"].join(", ")), `${until} ${instant(ENDS)}`]);
-		expect(wholeOf("turn")).toEqual([`${ended} ${instant(ENDED)}`, allowsSaid(READS), `${narrowed} ${removed}`]);
-	});
-
-	it("draws where it is limited to a part of the site, by the path alone", () => {
-		const limited = signed("limited", ORIGIN_KEY, { controller: TURN_KEY, allowedAction: [READS], invocationTarget: `${SITE}/notes` }, ROOT);
-		const notes = notesOf([...drawn, parentEdge("limited", ROOT)], {}, documentsOf(limited));
-		expect(drawnOn("limited", notes)).toEqual(["read private", `${onlyAt} /notes`, `${ends} 151d`]);
-		expect(wholeOf("limited", notes)).toContain(`${onlyAt} ${SITE}/notes`);
-	});
-
-	it("draws first that it was withdrawn, or that one it was made from was, and then not when it would have ended", () => {
-		const notes = notesOf([...drawn, link("page", LinkRelations.REVOKED.rel, ENDED)]);
-		expect(drawnOn("page", notes)).toEqual([withdrawn, "read private, post, +4"]);
-		expect(drawnOn("turn", notes)).toEqual([withdrawn, "read private"]);
-		expect(wholeOf("turn", notes)?.[0], "which of the two it is").toBe(restsOnWithdrawn);
-	});
-
-	it("isn't stated for a delegation whose document the page didn't read, whose links are then drawn", () => {
-		expect([...notesOf(drawn, {}, documentsOf(page)).keys()].filter((id) => id === ROOT || id === "page" || id === "turn")).toEqual([ROOT, "page"]);
+	it("is one that a revoked delegation bounded", () => {
+		const bounded = { ...parentEdge("page", "approval"), predicate: LinkRelations.WAS_DERIVED_FROM.rel };
+		expect([...withdrawnBeneath([...chain, bounded, link("approval", LinkRelations.REVOKED.rel, ENDED)])]).toEqual(["page", "turn"]);
 	});
 });
 

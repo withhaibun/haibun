@@ -53,7 +53,7 @@ export async function recordCopy({ label, id }: TRecordName, shown: Readonly<Rec
 		return href === undefined ? undefined : wholeAddress(href);
 	};
 	return recordCopied(
-		{ name: recordOf(shown, label).titled(), address, fields, ...(alternate === undefined ? {} : { alternate }) },
+		{ name: recordOf(shown, label).statedTitle(), address, fields, ...(alternate === undefined ? {} : { alternate }) },
 		refContext,
 		hrefOf,
 		copiedLinkMarkup,

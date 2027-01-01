@@ -63,18 +63,12 @@ function withReferences(model: GraphModel, references: readonly TUnresolved[], h
 	return nodes.length === 0 ? model : { nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges] };
 }
 
-/** Returns `nodes` with each one of `notes` titled by its note. */
+/** Returns `nodes` with what `notes` states on each. */
 const withNotes = (nodes: GraphModel["nodes"], notes: TNodeNotes): GraphModel["nodes"] =>
 	nodes.map((node) => {
 		const note = notes.get(node.id);
-		return note === undefined ? node : { ...node, displayLabel: note.title, note };
+		return note === undefined ? node : { ...node, ...(note.title === undefined ? {} : { displayLabel: note.title }), note };
 	});
-
-/** Returns whether an edge says more than the note of the node it leads from, which names the records it states by their ids. */
-const beyondNotes = (notes: TNodeNotes) => {
-	const named = new Map([...notes].map(([id, { names }]) => [id, new Set(names.map(({ record }) => record.id))]));
-	return ({ from, to }: GraphModel["edges"][number]): boolean => named.get(from)?.has(to) !== true;
-};
 
 /** Returns whether an edge is between two of the records of `nodes`: the node that stands for the records a sample leaves out links to records it says nothing of. */
 const betweenRecords = (nodes: GraphModel["nodes"]) => {
@@ -87,7 +81,7 @@ type TVisibleGraph = { model: GraphModel; pruned: number };
 
 /**
  * The one derivation of what is shown, in the order the filters compose: hidden types out, the reference nodes in, hidden predicates out,
- * then the edges a node's note states, then the prune over what is left. Every consumer reads it (the draw, the sequence mapper, the still image, the
+ * then what the view states on its nodes, then the prune over what is left. Every consumer reads it (the draw, the sequence mapper, the still image, the
  * JSON-LD, the accessible document), so one filter shows the same graph in every medium.
  */
 export function visibleGraph({
@@ -129,12 +123,7 @@ export function visibleGraph({
 	built = { ...built, nodes: withNotes(built.nodes, nodeNotes) };
 	let pruned = 0;
 	if (prune) {
-		// A record that notes alone link is stated by them, so it takes no node. One that another record links has a node, and each edge to it is then drawn, a note's too.
-		const linking = built.edges.filter(beyondNotes(nodeNotes));
-		const shown =
-			about === undefined
-				? new Set([...[...nodeNotes].flatMap(([id, { names }]) => (names.length > 0 ? [id] : [])), ...linking.flatMap(({ from, to }) => [from, to])])
-				: recordsAbout(about, linking.filter(betweenRecords(built.nodes)), nodeNotes);
+		const shown = about === undefined ? new Set(built.edges.flatMap(({ from, to }) => [from, to])) : recordsAbout(about, built.edges.filter(betweenRecords(built.nodes)));
 		const kept = built.nodes.filter((n) => shown.has(n.id));
 		pruned = built.nodes.length - kept.length;
 		built = { nodes: kept, edges: built.edges.filter(({ from, to }) => shown.has(from) && shown.has(to)) };

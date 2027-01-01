@@ -583,7 +583,7 @@ export const ClusteredQuadsSchema = z.object({ quads: z.array(QuadSchema), clust
 export type TClusteredQuads = z.infer<typeof ClusteredQuadsSchema>;
 
 /** The upper link relations whose fields a graph view draws of a record it samples: the spans and forecasts that size a
- *  node, the status that marks it, and the access level it falls back to when its type declares no category. A view reads
+ *  node, the status that marks it, when it ends and when it was revoked, and the access level it falls back to when its type declares no category. A view reads
  *  each through `isSubPropertyOf`, so a concrete rel of any vocabulary (`prov:startedAtTime`, `schema:startTime`) is drawn
  *  as its parent is. The title, the time a read orders the type by, and the categories a type is counted by come from the
  *  type's own declaration, which `graphSnapshotFields` reads; every other field the record states reaches the reader
@@ -598,6 +598,8 @@ export const GRAPH_SNAPSHOT_RELS = [
 	LinkRelations.FORECAST_END.rel,
 	LinkRelations.FORECAST_UNPLACED.rel,
 	LinkRelations.ACTION_STATUS.rel,
+	LinkRelations.EXPIRES.rel,
+	LinkRelations.REVOKED.rel,
 	LinkRelations.LATITUDE.rel,
 	LinkRelations.LONGITUDE.rel,
 	LinkRelations.AS_WKT.rel,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The reads of the delegations a graph draws, and of those that allow reading the record it is about: each under the page's key, and none for a record the page may not read. */
+/** The read of the delegations that allow reading the record a graph is about: under the page's key, and none for a record the page may not read. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactiveControllerHost } from "lit";
 import { CAPABILITY_LABEL, DELEGATION_PURPOSE, readAction, ZCAP_ROOT_PREFIX, type TDelegation } from "@haibun/core/lib/domains/actions.js";
@@ -13,7 +13,7 @@ import { declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { setupShuTest, stepNames, type TShuTestHandle } from "../../../test/setup.js";
 import { LOAD_STATUS } from "../../domains/load.js";
 import { EDGES_FIELD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import { MAX_REACHING_RECORDS, type TQuad } from "@haibun/core/lib/quad-types.js";
+import { MAX_REACHING_RECORDS } from "@haibun/core/lib/quad-types.js";
 import { DelegationsController } from "./delegations-controller.js";
 
 const QUERY = stepNames("GraphSourceStepper", "graphQuery").method;
@@ -38,15 +38,6 @@ const signed = (id: string, stated: Partial<TDelegation> = {}): TRow => {
 	const body = { id: bodyIdOf({ label: CAPABILITY_LABEL, id }, SIGNED_BODY_KIND), mediaType: MEDIA_TYPE.json, content: JSON.stringify(document) };
 	return { "@type": CAPABILITY_LABEL, id, expires: ENDS, [EDGES_FIELD]: [edgeTo(LinkRelations.IN_REPLY_TO.rel, String(document.parentCapability))], [HAS_BODY_EDGE]: [body] };
 };
-
-const quad = (subject: string, predicate: string, object: string): TQuad => ({
-	subject,
-	predicate,
-	object,
-	namedGraph: CAPABILITY_LABEL,
-	accessLevel: Access.private,
-	timestamp: 0,
-});
 
 describe("the delegations a graph states more of", () => {
 	let handle: TShuTestHandle;
@@ -85,20 +76,6 @@ describe("the delegations a graph states more of", () => {
 		});
 	});
 	afterEach(() => handle.teardown());
-
-	it("reads the signed document of each delegation drawn, once, and states the box of each it read", async () => {
-		capabilities = [signed("a", { controller: "did:key:zA" }), signed("b", { controller: "did:key:zB" }), { "@type": CAPABILITY_LABEL, id: ROOT }];
-		const delegations = new DelegationsController(host, changed);
-		const boxed = () => [...delegations.notesOf(["a", "b"].map((id) => quad(id, LinkRelations.IN_REPLY_TO.rel, ROOT))).keys()].filter((id) => id === "a" || id === "b");
-		delegations.draws(["a", ROOT]);
-		await vi.waitFor(() => expect(boxed()).toEqual(["a"]));
-		delegations.draws(["a", "b"]);
-		await vi.waitFor(() => expect(boxed()).toEqual(["a", "b"]));
-		expect(asked.at(-1)?.named).not.toContain("a");
-		const reads = asked.length;
-		delegations.draws(["b"]);
-		expect(asked).toHaveLength(reads);
-	});
 
 	it("states the delegations that allow reading the record the graph is about, at the record's own level, and leaves out a revoked one", async () => {
 		capabilities = [

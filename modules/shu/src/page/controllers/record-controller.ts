@@ -6,13 +6,26 @@ import { persistedTypeOf, RecordEntity } from "@haibun/core/lib/records/derivati
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import * as Fields from "../derivations/record-fields.js";
 import type { TThreadRow } from "../derivations/spanning-forest.js";
+import { titlesForReader } from "./authority-controller.js";
 import { catalog } from "./catalog-controller.js";
 
 type TRow = Readonly<Record<string, unknown>>;
 
+/** A record as a page shows it, titled as its reader knows it (`titlesForReader`). */
+class PageRecord extends RecordEntity {
+	override titled(linkedTitle?: (edge: string) => string | undefined): string {
+		const [{ name }, stated] = [this, this.statedTitle(linkedTitle)];
+		return name === undefined ? stated : titlesForReader()(name, stated);
+	}
+	/** The title the record itself states, as a copy of it that leaves the page takes it. */
+	statedTitle(linkedTitle?: (edge: string) => string | undefined): string {
+		return super.titled(linkedTitle);
+	}
+}
+
 /** Returns the record `row` states, with its type: the one the row states, or `label` where the view names one. */
-export const recordOf = (row: TRow, label: string | undefined = persistedTypeOf(row)): RecordEntity =>
-	new RecordEntity(() => (label === undefined ? undefined : catalog().type(label)), row);
+export const recordOf = (row: TRow, label: string | undefined = persistedTypeOf(row)): PageRecord =>
+	new PageRecord(() => (label === undefined ? undefined : catalog().type(label)), row);
 
 /** Returns the id of the record `row` states, as a list, a forest or a graph that takes a reading of ids calls it. */
 export const idOf = (row: TRow): string => recordOf(row).id;

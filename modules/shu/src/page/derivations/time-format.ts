@@ -98,6 +98,15 @@ export const spanSaid = (ms: number): string => {
 	return `${n}${unit}`;
 };
 
+/** How far off an instant is stated as a span: one further off, either way, is stated as its date. */
+const NEAR_MS = 30 * DAY_MS;
+/** Returns the instant `at` as it stands to `now`, in the fewest words: `in 12h` or `2d ago` within 30 days, and otherwise its whole date in `zone`, such as `Dec 31, 2098`. */
+export function instantAway(at: number, now: number, { locale, timeZone }: TReaderZone): string {
+	const off = at - now;
+	if (Math.abs(off) > NEAR_MS) return dateFormat(locale, { timeZone, year: "numeric", month: "short", day: "numeric" }).format(at);
+	return off < 0 ? `${spanSaid(-off)} ago` : `in ${spanSaid(off)}`;
+}
+
 /** The locale whose dates read as ISO 8601 writes them, a year first. */
 const ISO_LOCALE = "sv-SE";
 /** Returns the instant `at` in `timeZone` as a native date and time control holds it, such as `2026-12-15T14:00:00`. */

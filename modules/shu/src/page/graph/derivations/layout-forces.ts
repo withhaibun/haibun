@@ -37,9 +37,15 @@ export const chipTextHeight = (n: { isCluster?: boolean }): number => (n.isClust
  *  footprint. The same cap bounds collideRadius below so the collision half-width matches the truncated chip. */
 export const MAX_LABEL_CHARS = 64;
 
-/** Bound a chip/node label to MAX_LABEL_CHARS with an ellipsis: the ONE place a long id (status list, multibase key,
+/** How much of a DID names its method, and how many of its last characters tell it from another. */
+const [DID_METHOD, DID_TAIL] = [/^did:[a-z0-9]+:/, 6];
+
+/** Bound a chip/node label to MAX_LABEL_CHARS with an ellipsis, and a DID to its method and its end, since the DIDs of one method begin alike: the ONE place a long id (status list, multibase key,
  *  embedded JSON) is shortened for display, so the chip's world width stays bounded and matches collideRadius. */
-export const truncateLabel = (s: string): string => ellipsize(s, MAX_LABEL_CHARS);
+export const truncateLabel = (s: string): string => {
+	const method = DID_METHOD.exec(s)?.[0];
+	return method === undefined || s.length <= method.length + DID_TAIL ? ellipsize(s, MAX_LABEL_CHARS) : `${method}…${s.slice(-DID_TAIL)}`;
+};
 
 /** Returns the text of a node's chip: its label, and under it each line its note draws. */
 export const chipText = (label: string, note: TNodeNote | undefined): string => [label, ...(note?.lines ?? []).flatMap(({ drawn }) => drawn ?? [])].join("\n");

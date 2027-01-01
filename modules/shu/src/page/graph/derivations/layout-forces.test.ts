@@ -23,6 +23,10 @@ describe("label sizing: a long id can't inflate the chip or the footprint", () =
 		expect(capped).toBeCloseTo(3 * 0.6 + MAX_LABEL_CHARS * 3 * 0.28, 9);
 	});
 
+	it("truncateLabel states a DID by its method and its end, since the DIDs of one method begin alike", () => {
+		expect(["did:key:z6MkhaXgBZDvotDkL5257", "did:web:harbour.example"].map(truncateLabel)).toEqual(["did:key:…kL5257", "did:web:…xample"]);
+	});
+
 	it("truncateLabel caps the chip text at MAX_LABEL_CHARS with an ellipsis; a short label passes through verbatim", () => {
 		expect(truncateLabel("short label")).toBe("short label");
 		const longId = `u${"A".repeat(87)}`; // an 88-char base64-like @id

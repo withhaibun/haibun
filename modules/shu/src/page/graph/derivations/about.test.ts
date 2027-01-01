@@ -3,7 +3,6 @@
  * any two records that rest on a third, so a sibling that isn't on the way is left out.
  */
 import { describe, expect, it } from "vitest";
-import type { TNodeNotes } from "../../../domains/graph-model.js";
 import { recordsAbout, type TGraphAbout } from "./about.js";
 
 const edge = (from: string, to: string) => ({ from, to });
@@ -21,19 +20,13 @@ const chain = [
 	edge("turned", "turn"),
 	edge("turned", "page"),
 ];
-const about = (record: TGraphAbout, edges: Parameters<typeof recordsAbout>[1], notes: TNodeNotes = new Map()) => [...recordsAbout(record, edges, notes)].sort();
+const about = (record: TGraphAbout, edges: Parameters<typeof recordsAbout>[1]) => [...recordsAbout(record, edges)].sort();
 
 describe("the records a graph about one record holds", () => {
 	it("are what leads to it, through any number of links, and all that those rest on, without what another record of the same parent holds", () => {
 		expect(about({ id: "page" }, chain)).toEqual(["instance", "owned", "owner", "page", "paged", "root", "turn", "turned"]);
 		expect(about({ id: "turn" }, chain), "the turn's key is reached by its own delegation").toEqual(["instance", "owned", "owner", "page", "paged", "root", "turn", "turned"]);
 		expect(about({ id: "other" }, chain)).toEqual(["instance", "other", "owned", "owner", "root", "stranger"]);
-	});
-
-	it("are what the nodes that name it lead to, where a view states it on them in place of a node of its own", () => {
-		const names = (id: string) => ({ title: id, lines: [], names: [{ as: "held by", record: { label: "Principal", id } }] });
-		const undrawn = chain.filter(({ to }) => to !== "page");
-		expect(about({ id: "page" }, undrawn, new Map([["paged", names("page")]]))).toEqual(["instance", "owned", "owner", "paged", "root", "turn", "turned"]);
 	});
 
 	it("are the record alone where no link reaches it, and end where records link to each other in a circle", () => {

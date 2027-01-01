@@ -119,36 +119,19 @@ export const AUTHORITY_SAID = {
 } as const;
 export type TAuthorityPlace = keyof typeof AUTHORITY_SAID;
 
-/** Who holds a permission, as the title of its box in the graph of permissions: the instance, this page's key, the person who signed in, a program this page gave a part of its own
- *  permission to, and any other person or program. */
-export const HOLDER_SAID = {
-	instance: "This instance",
-	browser: PHRASE.browserKey.said,
-	you: "You",
-	given: "A program you gave this to",
-	person: "Another person",
-	program: "Another key",
-} as const;
-/** What a box of the graph of permissions states: what the delegation allows, what the one before it allows and it doesn't, where, until when, and why it no longer holds. */
-export const DELEGATION_SAID = {
-	allows: "allows",
-	narrowed: "no longer allows",
-	target: "only at",
-	until: "until",
-	ends: "ends in",
-	ended: "ended",
-	ago: "ago",
-	withdrawn: "withdrawn",
-	restsOnWithdrawn: "a permission it was made from was withdrawn",
-	everything: "everything",
-} as const;
-/** What a record a box names is to the permission. */
-export const NAMED_SAID = { holder: "held by", giver: "given by" } as const;
+/** The names a reader knows keys by, which title each such key wherever a page shows it: the instance's, this page's, and that of the person who signed in. */
+export const HOLDER_SAID = { instance: "This instance", browser: PHRASE.browserKey.said, you: "You" } as const;
+/** What a graph states of a permission: what it allows, and why it no longer holds. */
+export const DELEGATION_SAID = { allows: "allows", withdrawn: "withdrawn", restsOnWithdrawn: "a permission it was made from was withdrawn" } as const;
+/** Every action, in words beside the sign of it. */
+export const everythingSaid = `everything (${EVERY_ACTION})`;
+/** When a record ends or ended, before how far off that is. */
+export const END_SAID = { ends: "ends", ended: "ended" } as const;
 /** Whether a delegation that allows a read is known to hold: proved, or unknown where the page didn't read each delegation it rests on. */
 export type TReaderVerdict = typeof VERDICT.proved | typeof VERDICT.unknown;
-/** What the graph states that a delegation allows, on its box and on its link to a record it allows reading: every action in words beside the sign of it. */
+/** What the graph states on the link of a delegation to a record it allows reading. */
 export const allowsSaid = (action: string, holds: TReaderVerdict = VERDICT.proved): string =>
-	`${DELEGATION_SAID.allows} ${action === EVERY_ACTION ? `${DELEGATION_SAID.everything} (${action})` : action}${holds === VERDICT.proved ? "" : ", unless a delegation it was made from was revoked, which this page can't read"}`;
+	`${DELEGATION_SAID.allows} ${action === EVERY_ACTION ? everythingSaid : action}${holds === VERDICT.proved ? "" : ", unless a delegation it was made from was revoked, which this page can't read"}`;
 /** What the graph of who may read a record states where it leaves delegations out, by why it does. */
 export const READERS_LEFT_OUT = {
 	access: "You can't read every delegation here, so others may also allow reading this record.",

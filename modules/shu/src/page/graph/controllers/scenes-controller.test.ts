@@ -476,9 +476,9 @@ describe("the authority scene every deployment with authority or assertion recor
 		ui: {},
 	} as unknown as TCatalogSpec;
 
-	it("shows the types that state both what they allow and where, and neither the keys that hold them nor what else states an action", () => {
+	it("shows the types that state both what they allow and where, with each type they link, and nothing else that states an action", () => {
 		declareSpec(authoritySite);
-		expect(typesOf(BUILT_IN_SCENE.authority)).toEqual(["Grant"]);
+		expect(typesOf(BUILT_IN_SCENE.authority)).toEqual(["Credential", "Grant", "Principal"]);
 	});
 
 	it("offers the scene as a tree with labels and pruning enabled and the scene per-type limit", () => {
@@ -501,17 +501,18 @@ describe("the authority scene every deployment with authority or assertion recor
 				Actor: false,
 				Anchor: false,
 				Assertion: false,
-				Credential: false,
+				Credential: true,
 				DIDDocument: false,
 				Email: false,
 				Grant: true,
 				Note: false,
 				Passkey: false,
 				Person: false,
-				Principal: false,
+				Principal: true,
 				Proof: false,
 				SeqPath: false,
 			},
+			predicateOverrides: { delegator: false },
 			perTypeLimit: SCENE_PER_TYPE_LIMIT,
 		});
 	});

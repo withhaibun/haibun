@@ -92,6 +92,7 @@ import type { GraphSceneConfig, GraphSceneModel, GraphSceneChangedDetail, Resche
 import { GRAPH_SCENE_EVENT, type FGNode } from "../domains/graph-types.js";
 import { CAPABILITY_LABEL } from "@haibun/core/lib/domains/actions.js";
 import { DelegationsController } from "../controllers/delegations-controller.js";
+import { NodeNotesController } from "../controllers/node-notes-controller.js";
 import { PaneOpenSchema, addsToSelection, type TPaneOpen } from "../../derivations/pane-kinds.js";
 import "./scene.js";
 import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
@@ -269,7 +270,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		(outcome) => this.scene?.setCellCounts(outcome.ok ? outcome.value : undefined),
 		() => this.takesWindow,
 	);
-	/** The documents of the delegations the graph draws, which its edges state, and who may read the record it is about, where it is about that. */
+	/** What the graph states on its nodes for its reader. */
+	readonly #notes = new NodeNotesController(this, () => this.pushSceneModel());
+	/** The delegations that allow reading the record the graph is about, where it is about that. */
 	readonly #delegations = new DelegationsController(this, () => {
 		for (const { delegation } of this.#delegations.allowing?.readers ?? []) void this.fetchIfMissing(delegation, CAPABILITY_LABEL);
 		this.pushSceneModel();
@@ -746,7 +749,6 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 					${loadRefusalTpl(this.#axioms)}
 					${this.#readsCells ? loadRefusalTpl(this.#cells) : nothing}
 					${this.readRefusalsTpl()}
-					${loadRefusalTpl(this.#delegations.drawn)}
 					${this.#about === undefined ? nothing : loadRefusalTpl(this.#delegations.readers)}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
@@ -937,7 +939,6 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		// What the scene draws changed: the DL view maps the axioms it holds onto it.
 		this.mapAxioms();
 		const drawn = this.usesExternalData || this.scene === null ? [] : [...this.scene.nodeMap.values()].filter(({ isCluster }) => isCluster !== true);
-		this.#delegations.draws(drawn.flatMap(({ id, type }) => (type === CAPABILITY_LABEL ? [id] : [])));
 		this.#readWay(drawn);
 		this.requestUpdate();
 	}
@@ -962,7 +963,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			references: taskStatesShown(this.taskStatesRead).unresolved,
 			about: about === undefined ? undefined : { id: about.id, ...(allowing === undefined ? {} : { readers: allowing.readers.map(({ delegation }) => delegation) }) },
 			edgeNotes: allowing?.notes ?? new Map(),
-			nodeNotes: this.#delegations.notesOf(visibleQuads),
+			nodeNotes: this.#notes.of(visibleQuads, this.knownClusters.values()),
 		};
 	}
 

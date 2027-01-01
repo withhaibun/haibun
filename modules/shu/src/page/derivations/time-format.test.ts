@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { formatCount, formatInstant, isDateValue, notAnInstantRefusal, spanSaid } from "./time-format.js";
+import { formatCount, formatInstant, instantAway, isDateValue, notAnInstantRefusal, spanSaid } from "./time-format.js";
 
 const TORONTO = { locale: "en-CA", timeZone: "America/Toronto" };
 const MONTREAL = { locale: "fr-CA", timeZone: "America/Toronto" };
@@ -41,6 +41,20 @@ describe("a span", () => {
 	it("keeps a unit while the next one would say less, and is rounded to the nearest count", () => {
 		expect([60 * 1000, 90 * MINUTE_MS, 3 * HOUR_MS, 3 * DAY_MS, 7 * DAY_MS - 1000].map(spanSaid)).toEqual(["1m", "90m", "3h", "3d", "7d"]);
 		expect([59_700, -5].map(spanSaid)).toEqual(["1m", "0s"]);
+	});
+});
+
+describe("how far off an instant is", () => {
+	const away = (off: number, zone = TORONTO) => instantAway(NOW.getTime() + off, NOW.getTime(), zone);
+
+	it("is a span within 30 days either way", () => {
+		expect([12 * HOUR_MS, 30 * DAY_MS, 0, -5 * HOUR_MS, -15 * 1000].map((off) => away(off))).toEqual(["in 12h", "in 30d", "in 0s", "5h ago", "15s ago"]);
+	});
+
+	it("is its whole date in the reader's zone beyond 30 days, the year with it", () => {
+		expect(away(31 * DAY_MS)).toMatch(/^Apr\.? 4, 2026$/);
+		expect(away(-31 * DAY_MS)).toMatch(/^Feb\.? 1, 2026$/);
+		expect(away(31 * DAY_MS, MONTREAL)).toBe("4 avr. 2026");
 	});
 });
 

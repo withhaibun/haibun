@@ -3,6 +3,7 @@
  * then hidden predicates, then the prune over what is left. Every medium the scene renders into reads this one
  * derivation, so a chip put away has to disappear from the drawing, the still image and the accessible reading alike.
  */
+import type { TNodeNote } from "../../../domains/graph-model.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { describe, it, expect } from "vitest";
 import { sceneDataHash, visibleGraph, visibleGraphModel, type TSceneData } from "./scene-data.js";
@@ -53,23 +54,19 @@ describe("what a person's filter leaves of the graph", () => {
 		expect(rels(model())).toEqual(["attachment", "sender"]);
 	});
 
-	it("draws the edge from a node to a record its note names where another record links that one, so no part of the graph is cut from the node", () => {
-		const note = { title: "Vid's invoice", lines: [], names: [{ as: "sent by", record: { label: "Principal", id: "person-1" } }] };
-		const linked = [...quads, { ...quad("note-1", "author", "person-1", "Note"), objectType: "Principal" }];
-		const shown = model({ quads: linked, nodeNotes: new Map([["email-1", note]]), prune: true });
-		expect(
-			shown.edges
-				.filter(({ to }) => to === "person-1")
-				.map(({ from }) => from)
-				.sort(),
-		).toEqual(["email-1", "note-1"]);
-	});
-
-	it("draws a node by its note, without an edge to a record the note names, whose node the prune then puts away", () => {
-		const note = { title: "Vid's invoice", lines: [{ drawn: "paid", whole: "paid on Friday" }], names: [{ as: "sent by", record: { label: "Principal", id: "person-1" } }] };
-		const shown = model({ nodeNotes: new Map([["email-1", note]]), prune: true });
-		expect(shown.nodes.find(({ id }) => id === "email-1")).toMatchObject({ displayLabel: note.title, note });
-		expect([ids(shown), rels(shown)]).toEqual([["email-1", "file-1"], ["attachment"]]);
+	it("draws each record a node links to as a node, however the view titles the one that links it, and titles a node by its note where the note states one", () => {
+		const note = { lines: [{ drawn: "paid", whole: "paid on Friday" }] };
+		const shown = model({
+			nodeNotes: new Map<string, TNodeNote>([
+				["email-1", { title: "Vid's invoice", ...note }],
+				["file-1", note],
+			]),
+			prune: true,
+		});
+		expect(ids(shown)).toEqual(["email-1", "file-1", "person-1"]);
+		const [email, file] = ["email-1", "file-1"].map((id) => shown.nodes.find((node) => node.id === id));
+		expect([email?.displayLabel, email?.note?.lines]).toEqual(["Vid's invoice", note.lines]);
+		expect(file?.displayLabel).toBe(model().nodes.find(({ id }) => id === "file-1")?.displayLabel);
 	});
 
 	it("a type put away takes its records with it, and the edges that pointed at them", () => {

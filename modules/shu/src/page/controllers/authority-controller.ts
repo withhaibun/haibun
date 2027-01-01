@@ -4,12 +4,15 @@ import type { ConcernType } from "@haibun/core/lib/records/derivations/concern-t
 import type { ReactiveControllerHost } from "lit";
 import { lacksActionCallRefused, RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
-import { capabilityAllows, delegatedActions, readAction, recordReadAction } from "@haibun/core/lib/domains/actions.js";
+import { capabilityAllows, delegatedActions, delegatorKeyOf, readAction, recordReadAction, ZCAP_ROOT_PREFIX } from "@haibun/core/lib/domains/actions.js";
+import { HOLDER_SAID } from "../../domains/guide.js";
+import { pageOrigin } from "./route-controller.js";
 import { conduit } from "./conduit-controller.js";
 import { deploymentAllowedWithoutDelegation, deploymentVerifiesDelegations } from "./hydration-controller.js";
 import { declaredStep, getAvailableSteps, onStepsHeld, StepsChangedController } from "./registry-controller.js";
 import { DELEGATIONS_READ_METHOD, DelegationsSchema } from "@haibun/core/lib/domains/authority-types.js";
 import { lackedOf } from "../domains/page-calls.js";
+import { readerTitles } from "../derivations/reader-titles.js";
 import { identityOf, type TIdentity } from "../derivations/identity.js";
 import { reads } from "../domains/links.js";
 import { pageAuthorityPort, pageClock } from "../root.js";
@@ -68,6 +71,23 @@ export function identityNow(): TIdentity | undefined {
 	const authority = pageAuthorityPort().held();
 	return authority === undefined ? undefined : identityOf(authority, deploymentVerifiesDelegations(), pageClock().now());
 }
+
+/** Returns the names a reader knows keys by, each by its key: this instance's own, which signed what the page holds from the root over this site, the person the page is signed in as, and the
+ *  page's own. */
+function knownKeys(): ReadonlyMap<string, string> {
+	const held = pageAuthorityPort().held();
+	const root = `${ZCAP_ROOT_PREFIX}${encodeURIComponent(pageOrigin())}`;
+	const issuers = (held?.delegations ?? []).filter(({ parentCapability }) => parentCapability === root).map(delegatorKeyOf);
+	const known = [
+		...issuers.map((key) => [key, HOLDER_SAID.instance] as const),
+		[identityNow()?.person, HOLDER_SAID.you] as const,
+		[held?.controller, HOLDER_SAID.browser] as const,
+	];
+	return new Map(known.flatMap(([key, name]) => (key === undefined ? [] : [[key, name] as const])));
+}
+
+/** Returns the titles that the page's reader knows records by (`readerTitles`), by the keys the page knows now. */
+export const titlesForReader = (): ReturnType<typeof readerTitles> => readerTitles(knownKeys);
 
 /** What the page may do here: who it is taken for, the key it signs as, the actions it holds, and the delegation that granted each action it was delegated. */
 export type TAuthority = { identity?: TIdentity; controller?: string; holds: TAction[]; grantedBy: Record<string, TIndividualAddress> };

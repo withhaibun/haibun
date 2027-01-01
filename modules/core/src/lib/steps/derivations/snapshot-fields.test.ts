@@ -54,6 +54,11 @@ describe("the fields a graph snapshot states", () => {
 		expect(graphSnapshotFields("SeqPath", { ...TASK, countedBy: [] })).not.toContain("level");
 	});
 
+	it("states when a record ends and when it was revoked, whatever its type names those fields, since a graph marks a record that no longer holds", () => {
+		const rels = { ...TASK.rels, expiresAt: LinkRelations.EXPIRES.rel, revoked: LinkRelations.REVOKED.rel };
+		expect(graphSnapshotFields("Permit", { ...TASK, rels })).toEqual(expect.arrayContaining(["expiresAt", "revoked"]));
+	});
+
 	it("states the field a read orders the type's records by as the time that places the node", () => {
 		expect(graphSnapshotFields("Person", { ...TASK, validTime: "email" })).toContain("email");
 	});

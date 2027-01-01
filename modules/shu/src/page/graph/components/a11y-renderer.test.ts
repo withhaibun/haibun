@@ -81,17 +81,11 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect(reads.filter((line) => line.includes("allows Read:public; ends 2050"))).toEqual([expect.stringContaining("attributedTo")]);
 	});
 
-	it("states under a node each line of its note whole, and the way to each record the note names, which has no node of its own", () => {
-		const { renderer, region, onActivate } = harness();
-		const note = {
-			title: "This browser's key",
-			lines: [{ drawn: "allows read, +1", whole: "allows read, write" }],
-			names: [{ as: "held by", record: { label: "Principal", id: "did:key:page" } }],
-		};
+	it("states under a node each line of its note whole", () => {
+		const { renderer, region } = harness();
+		const note = { title: "This browser's key", lines: [{ drawn: "ends in 12h", whole: "ends at noon" }, { whole: "did:key:page" }] };
 		renderer.draw({ nodes: nodes.map((node) => (node.id === "c1" ? { ...node, name: note.title, note } : node)), links: [] });
-		expect([...region.querySelectorAll("li li")].map(({ textContent }) => textContent)).toEqual(["allows read, write", "held by did:key:page"]);
-		region.querySelector<HTMLElement>('li li [data-node-id="did:key:page"]')?.click();
-		expect(onActivate).toHaveBeenCalledWith("did:key:page");
+		expect([...region.querySelectorAll("li li")].map(({ textContent }) => textContent)).toEqual(["ends at noon", "did:key:page"]);
 	});
 
 	it("states on each node's entry, as its tooltip, what the picture states of the node under the pointer", () => {

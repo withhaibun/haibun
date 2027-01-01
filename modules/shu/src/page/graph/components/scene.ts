@@ -1053,7 +1053,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			monochrome: () => this.effective.monochrome,
 			leadsNowhere: (n) => nowhereSaid(n, this.model.quads) !== undefined,
 			essentialsOf: (n) => hoverText(n, this.config.zBasis),
-			onActivate: (id) => this.openNode(id) || this.#openNamed(id),
+			onActivate: (id) => this.openNode(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
 			onFocus: (id) => this.setHoveredNode(id ?? null),
 			reschedulable: (n) => this.mode.dropOf(n) !== undefined,
@@ -1837,13 +1837,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (!n) return false;
 		this.onNodeClick(n);
 		return true;
-	}
-
-	/** Opens the record `id` that a drawn node's note names, which no node of its own stands for. Returns false where none names it. */
-	#openNamed(id: string): boolean {
-		const named = [...this.model.nodeNotes.values()].flatMap(({ names }) => names).find(({ record }) => record.id === id);
-		if (named !== undefined) this.openPane({ paneType: "entity", persistedAs: named.record.label, id });
-		return named !== undefined;
 	}
 
 	/** Set or clear the hovered node as a keyboard reader's focus on an entry of the reading does: the real focus pass, the

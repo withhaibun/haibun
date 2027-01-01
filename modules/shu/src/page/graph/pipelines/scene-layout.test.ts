@@ -152,7 +152,7 @@ describe("the force view of the mailbox", () => {
 	it("places its boxes again once a note makes them larger, so none is drawn over another", async () => {
 		const layout = await laidOut({ viewType: VIEW.treeLr }, { withPeople: false });
 		const lines = Array.from({ length: 40 }, () => ({ drawn: "a line", whole: "a line" }));
-		layout.nodeNotes = new Map(MAILBOX.messages.map(({ id, subject }) => [id, { title: subject, lines, names: [] }]));
+		layout.nodeNotes = new Map(MAILBOX.messages.map(({ id, subject }) => [id, { title: subject, lines }]));
 		await layout.feed(mailboxQuads(MADE, { withPeople: false }));
 		expect(overlappingNodes(layout)).toEqual([]);
 	});

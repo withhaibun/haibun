@@ -510,19 +510,13 @@ export class A11yRenderer implements TGraphRenderer {
 		}
 	}
 
-	/** Returns a line for each thing a node's note states, whole, and one for each record it names, with the way to it. */
+	/** Returns a line for each thing a node's note states, whole. */
 	#noteLines(doc: Document, note: TNodeNote | undefined): HTMLLIElement[] {
-		const line = (...said: (string | Node)[]): HTMLLIElement => {
+		return (note?.lines ?? []).map(({ whole }) => {
 			const li = doc.createElement("li");
-			li.append(...said);
+			li.textContent = whole;
 			return li;
-		};
-		const named = ({ as, record }: TNodeNote["names"][number]): HTMLLIElement => {
-			const way = wayTo(doc, record.id);
-			way.textContent = record.id;
-			return line(`${as} `, way);
-		};
-		return note === undefined ? [] : [...note.lines.map(({ whole }) => line(whole)), ...note.names.map(named)];
+		});
 	}
 
 	/** States on `way`, a way to the node `id`, whether a press opens it. A way that opens nothing keeps its focus, which highlights the node. */

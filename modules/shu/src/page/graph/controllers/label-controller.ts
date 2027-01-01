@@ -69,7 +69,7 @@ export class LabelController {
 					id: node.id,
 					group: this.deps.groupOf(node),
 					links: this.#linksOf(node.id),
-					noted: node.note !== undefined,
+					noted: node.note?.lines.some(({ drawn }) => drawn !== undefined) === true,
 					textPx: chipTextHeight(node) / perPx,
 					at: screen.drawsAt(node),
 					reach,

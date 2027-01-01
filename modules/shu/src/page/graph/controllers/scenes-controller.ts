@@ -173,6 +173,10 @@ const typeOverrides = (types: readonly string[]): Record<string, boolean> => {
 	return Object.fromEntries(catalog().labels.map((type) => [type, shown.has(type)]));
 };
 
+/** Returns the choices that put away the lines of each edge of `types` that states one of `rels`, which a reader shows again in the filter. */
+const linesPutAway = (types: readonly string[], rels: readonly TLinkRelation[]): Record<string, boolean> =>
+	Object.fromEntries(types.flatMap((type) => edgeEntriesOf(type).flatMap(([edge, { rel }]) => (rels.some((put) => put.rel === rel) ? [[edge, false]] : []))));
+
 /** A standard relation, by its name and its term. */
 type TLinkRelation = Pick<(typeof LinkRelations)[keyof typeof LinkRelations], "rel" | "uri">;
 
@@ -203,6 +207,8 @@ const SPINE = { follows: LinkRelations.PRECEDED_BY, partOf: LinkRelations.PART_O
 const TASK = { start: LinkRelations.START_TIME, end: LinkRelations.END_TIME, status: LinkRelations.ACTION_STATUS, after: LinkRelations.INTERVAL_AFTER } as const;
 /** The relations the proof scene reaches along from a record: the targets it conforms to, the records it waits for, and those it is part of. */
 const PROOF_REACH = [LinkRelations.CONFORMS_TO.rel, TASK.after.rel, LinkRelations.PART_OF.rel];
+/** The relations whose lines repeat others of the authority scene: who gave a permission, and whom a key acts for. */
+const REPEATED_IN_AUTHORITY = [LinkRelations.ATTRIBUTED_TO, LinkRelations.ACTED_ON_BEHALF_OF];
 /** Whether a type is not instrumentation, so the authority scene shows what holds and not what a run recorded. */
 const holdsAuthority = (label: string): boolean => catalog().type(label)?.declared.instrumentation !== true;
 
@@ -307,14 +313,16 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: setsOf(types, provedSetOf), perTypeLimit: SCENE_PER_TYPE_LIMIT },
 		}),
 	},
-	// A capability states both what it allows and where (`sec:allowedAction`, `sec:invocationTarget`), so the scene shows the types that state both. Laid out flat as a
-	// tree from the root on the left, each permission under the one it was made from, as a box (`delegationNotes`) that states who holds it. The keys that hold and gave it
-	// are links of the box's hover and record, and no nodes, so the lines are only how a permission rests on another.
+	// A capability states both what it allows and where (`sec:allowedAction`, `sec:invocationTarget`), so the scene shows the types that state both. With them it shows
+	// what a permission links to: the key that holds it, the key that gave it, and the credential it was granted by. A part a permission owns, such as its signed document, is read in
+	// its record. It is laid out flat, as a tree from the root on the left.
+	// X-DECISION: a permission is given by the key that holds the one it was made from, and a key acts for the key that gave it its permission, so the lines of both repeat a way the graph
+	// draws already. The scene opens with those lines put away, and every record they lead to is drawn.
 	[BUILT_IN_SCENE.authority]: {
 		viewType: VIEW.treeLr,
 		among: holdsAuthority,
 		seeds: [[{ relation: LinkRelations.ALLOWED_ACTION }, { relation: LinkRelations.INVOCATION_TARGET }]],
-		reach: {},
+		reach: { out: (_edge, rel) => rel !== LinkRelations.HAS_BODY.rel },
 		state: (types) => ({
 			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: {
 				nodeLabels: true,
@@ -326,7 +334,7 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 				spacing: LAYOUT_SPACING.compact,
 				dragScope: DRAG_SCOPE.component,
 			},
-			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), perTypeLimit: SCENE_PER_TYPE_LIMIT },
+			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), predicateOverrides: linesPutAway(types, REPEATED_IN_AUTHORITY), perTypeLimit: SCENE_PER_TYPE_LIMIT },
 		}),
 	},
 };
