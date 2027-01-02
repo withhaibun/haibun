@@ -615,7 +615,7 @@ export class FeatureVariables {
 	}
 
 	/** Reads a path into the value a CURIE names, `Label:id` or `Label:"id"`. For a type a domain persists, the path reads
-	 *  the record; for a source domain whose value actuality doesn't hold, it reads the declared property, and throws where
+	 *  the record in the store the statement names; for a source domain whose value actuality doesn't hold, it reads the declared property, and throws where
 	 *  the path starts with a field the domain doesn't declare, naming those it declares. */
 	private async curieDotPath(base: string, segments: string[]): Promise<TNavigateResult | { value: undefined; found: false }> {
 		const named = recordOfCurie(base);
@@ -630,7 +630,7 @@ export class FeatureVariables {
 		const { properties, edges } = persisted.topology;
 		const declared = [...Object.keys(properties), ...Object.keys(edges === undefined ? {} : edges), ...READ_STATES];
 		if (!declared.includes(field)) throw new Error(`${noPropertyRefusal(named.label, field)}. Its properties are: ${declared.join(", ")}`);
-		const record = await this.store.readRecord({ label: named.label, schema: persisted.schema }, id, AccessQuery.all);
+		const record = await this.getStore().readRecord({ label: named.label, schema: persisted.schema }, id, AccessQuery.all);
 		if (record === undefined || record === null) return { value: undefined, found: false };
 		// A record's staleness, held correction and task states are read states, which a read states beside its fields, to the call in force.
 		return navigateValue(isReadState(field) ? await withReadStates(this.world.recordStatesPorts(this.world), { label: named.label, id }, record) : record, segments);

@@ -191,6 +191,8 @@ describeRepositoryRules({
 			"modules/core/src/lib/records/derivations/provenance.ts",
 			"modules/core/src/lib/records/derivations/recall.ts",
 			"modules/core/src/lib/records/derivations/record-changes.ts",
+			// An anchor that is copied from another store of this instance was written on the text its writer read there.
+			"modules/core/src/lib/records/pipelines/anchor-digests.ts",
 			"modules/core/src/lib/records/pipelines/earl-assertions.ts",
 			"modules/core/src/steps/wayfare-stepper.ts",
 			"modules/core/src/lib/records/pipelines/facts.ts",

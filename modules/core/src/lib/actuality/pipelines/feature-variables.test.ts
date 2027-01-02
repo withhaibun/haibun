@@ -23,7 +23,7 @@ import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../.
 import { Access, AccessQuery, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL, type Visibility } from "../../domains/resources.js";
 import { EVERY_ACTION, readAction } from "../../domains/actions.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
-import { attributedCall, callerAt, runInCall, runReadingAt } from "../../domains/capability-context.js";
+import { attributedCall, callerAt, runAtStore, runInCall, runReadingAt } from "../../domains/capability-context.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import type { IQuadStore } from "../../steps/ports.js";
@@ -665,6 +665,14 @@ describe("FeatureVariables", () => {
 			const name = 'the "wide" view';
 			await variables.set({ term: name, value: "drawn", domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [0], when: "test" });
 			expect((await variables.resolveVariable({ term: `${SHARED_GRAPH}:${quotedTerm(name)}.value`, origin: Origin.defined }, mockFeatureStep)).value).toBe("drawn");
+		});
+
+		it("reads a field of the record a CURIE names in the store that the statement names, where the default store holds another record of that id", async () => {
+			const [step, path] = [formatRecordName({ actuality: actualityFeatureOf(world.tag), path: [0, 1] }), "stepText"];
+			await writeStepRecord(variables.getStore(), step, 0, { [path]: "in the default store" });
+			await writeStepRecord(variables.openNamedStore("apart"), step, 0, { [path]: "in the named store" });
+			const read = async () => (await variables.resolveVariable({ term: `${SEQ_PATH_LABEL}:"${step}".${path}`, origin: Origin.defined }, mockFeatureStep)).value;
+			expect([await read(), await runInCall(callOfTest(), () => runAtStore("apart", read))]).toEqual(["in the default store", "in the named store"]);
 		});
 
 		it("reads a field of the record a CURIE names, with a quoted id that holds dots, and refuses a field its domain doesn't declare", async () => {

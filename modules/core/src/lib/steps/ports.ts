@@ -20,7 +20,7 @@ import type {
 	TRecordType,
 	TChangesAnnounced,
 } from "./domains/quad-types.js";
-import type { TReadVersion, TRecordName, TWritePort } from "../records/domains/unit.js";
+import type { TReadVersion, TRecordName, TWritePort, TWrittenNodePort } from "../records/domains/unit.js";
 import type { THeldAccess, TRecentAccessOpts } from "../records/domains/access-ring.js";
 import type { TStepWrites } from "./domains/contract.js";
 
@@ -106,7 +106,7 @@ export type TStoreLevels = {
 
 /** A store of quads: core's in-memory store, a backing store with a query engine, a page's copy of what a site served, or another
  *  instance's store. Every method is async, so an in-memory store and a store with a database implement one port. */
-export interface IQuadStore extends TWritePort {
+export interface IQuadStore extends TWritePort, Partial<TWrittenNodePort> {
 	/** True for a store that another instance serves (RemoteQuadStore). A read scoped `"own"` reads what this instance is
 	 *  authoritative for, so it skips such a store: its records are the serving instance's own, in that instance's report. */
 	readonly isRemote?: boolean;

@@ -13,7 +13,7 @@ import { refuseLocalFileIdentity } from "../../records/derivations/outside-ident
 import { attributedWrite, attributedWriter, type TWriter } from "../../records/derivations/recall.js";
 import { provenanceBy } from "../../records/derivations/provenance.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
-import { copiedUnit, refuseStated, unitParts, type TStatedUnit, type TStatesProvenance } from "../../records/derivations/unit-parts.js";
+import { asGenerated, copiedUnit, refuseStated, unitParts, type TStatedUnit, type TStatesProvenance } from "../../records/derivations/unit-parts.js";
 import { ACCESS_KIND, ACCESS_RING_CAPACITY, ACCESS_SCOPE } from "../../records/domains/access-ring.js";
 import { copiesRecords, refuseEngineWrite, refuseRemoval } from "../../records/domains/engine-writes.js";
 import { NODE_KEY, WRITE_VERB, type TMergeNode, type TNode, type TReadVersion, type TRemoval, type TUnitWrite, type TWriteVerb } from "../../records/domains/unit.js";
@@ -67,6 +67,13 @@ export abstract class RecordStore {
 		refuseStated(node, this.partDeclaration, this.provenance(), (name) => this.refuseUnwritable(name, []));
 		const writer = this.writerOfCall();
 		return writer === undefined ? node : attributedWrite(node, verb, this.partDeclaration(node[NODE_KEY.type]), writer, callAttribution(inCall()));
+	}
+
+	/** Returns `node` as its type's keys read it on a create: with the step in progress as what generated it, which the store states on the record's first write. A store that holds a
+	 *  copy of what a site served generates no record, and returns it as it is. */
+	generated(node: TMergeNode): Readonly<Record<string, unknown>> {
+		const writing = this.writing();
+		return writing === undefined ? node : asGenerated(node, node[NODE_KEY.type], writing.currentStep);
 	}
 
 	/** What a write states of what wrote each record, or undefined in a store that holds a copy of what a site served. */

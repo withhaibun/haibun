@@ -163,9 +163,14 @@ function statedIdOf(node: Readonly<Record<string, unknown>>, label: string, idFi
 export type TActivityInFlight = (() => string) | undefined;
 
 /** How a store states what wrote each record: the activity in progress, whether a write leaves out what its node states as its writer, which throws where the write may not
- *  state one, and whether the write writes records as another store holds them (`provenanceBy`). Undefined where the store holds copies of records, whose writers the store that serves them states. */
+ *  state one, whether the write writes records as another store holds them, and whether that store is one of this instance's (`provenanceBy`). Undefined where the store holds copies of records, whose writers the store that serves them states. */
 export type TStatesProvenance =
-	| { readonly activity: () => string; readonly leavesWriterOut: (label: string, key: string) => boolean; readonly keepsRecords: () => boolean }
+	| {
+			readonly activity: () => string;
+			readonly leavesWriterOut: (label: string, key: string) => boolean;
+			readonly keepsRecords: () => boolean;
+			readonly copiesRecords: () => boolean;
+	  }
 	| undefined;
 
 /** Returns the activity that writes a `label` record, as a store's provenance states it: the one in progress, apart from an activity's own record, which states who performed it. */
@@ -247,8 +252,9 @@ function idOf(
 	const stated = statedIdOf(node, label, idField);
 	// C-DECISION: an edit changes the fields that identify a record and leaves the record's id, so a create that writes an edited record as another store holds it, as an import does, keeps
 	// the id it states. Any other create that states the time of an edit is written under the id its fields give, since a caller who chose the id could take the one that another
-	// writer's record has before that record is written. A merge writes over the record the store holds, so it can't state one.
-	const copied = verb === WRITE_VERB.create && provenance?.keepsRecords() !== false;
+	// writer's record has before that record is written. A merge writes over the record the store holds, so it can't state one, unless it copies a record of another store of this instance.
+	const ownCopy = provenance?.copiesRecords() === true;
+	const copied = ownCopy || (verb === WRITE_VERB.create && provenance?.keepsRecords() !== false);
 	if (copied && isEditedCopy(declaration, node) && stated !== undefined) return { id: stated };
 	const forms = derivingForms(identity);
 	const read = verb === WRITE_VERB.update ? node : asGenerated(node, label, provenance?.activity);
@@ -290,7 +296,9 @@ function idOf(
 				edgeOf(declaration, field, value) !== undefined ||
 				[value].flat().every(isReference),
 		);
-	if (stated !== undefined && namesHeld) return { id: stated };
+	// C-DECISION: a read states a text as the Body that holds it, so the fields of a record whose text identifies it don't give its id again. The store of this instance that a copy comes from made
+	// that id, so the copy keeps it. An id that the fields contradict is refused above, whatever store states it.
+	if (stated !== undefined && (namesHeld || ownCopy)) return { id: stated };
 	throw new Error(
 		forms.every((form) => fieldsOfForm(form).join() === idField) ? idSourceMissingRefusal(label, idField) : identityMissingWriteRefusal(label, identitySaid(forms), verb),
 	);

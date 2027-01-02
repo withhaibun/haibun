@@ -9,20 +9,26 @@ import { ACCESS_BROADEST_FIRST, AccessQuery, edgeRanges, isPersisted, type TRegi
 import { contentAddress } from "../domains/content-address.js";
 import { engineFieldsOf, MAKER, makersOf, recordWriterOf, topologyEdges, type TMaker } from "../domains/domain-topology.js";
 import { derivingForms, fieldsOfForm, identitySaid, ITSELF, readsLevel, type TNamedForm } from "../domains/record-identity.js";
+import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { LinkRelations } from "../domains/link-relations.js";
 import { OUTSIDE_ACTIVITY_LABEL, PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "../domains/record-labels.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { errorDetail } from "../domains/util.js";
 import { itemAt } from "../domains/item-at.js";
-import { levelMovedRefusal, runEngineWrite, runImporting, UNDERIVED_ID_ISSUE } from "../records/domains/engine-writes.js";
+import { levelMovedRefusal, runEngineCopy, runEngineWrite, runImporting, UNDERIVED_ID_ISSUE } from "../records/domains/engine-writes.js";
 import { STANDING_QUERY_LABEL } from "../records/domains/invalidation.js";
 import { HELD_OTHERWISE_ISSUE } from "../records/derivations/record-edits.js";
 import { notOpenedRefused } from "../records/derivations/write-levels.js";
 import { derivedIdMismatchRefusal, identifiedBy, identityMissingWriteRefusal, idFromRecord } from "../records/derivations/record-id.js";
 import { isReference, NODE_KEY, recordOfCurie, referencedIds, referenceTo, WRITE_VERB, type TNode } from "../records/domains/unit.js";
-import { recordOf } from "../records/pipelines/record-reads.js";
+import { leveledNode } from "../records/derivations/unit-parts.js";
+import { readUpTo, recordOf } from "../records/pipelines/record-reads.js";
+import { pageBound, recordFieldsOf } from "../steps/domains/quad-types.js";
+import { newStoreChain, QuadStore } from "../steps/pipelines/quad-store.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { EVERY_TYPE_WRITER } from "./every-type-stated.js";
+import { readDeclarationsOf } from "../records/derivations/read-records.js";
+import { OPEN_TEST_LEVELS } from "./declared-types.js";
 import { asItsSigners, statesEngineWriter, writeEveryType, type TEveryType } from "./every-type.js";
 
 /** A name with the fields that state its source, apart from one that is its own source. */
@@ -254,6 +260,23 @@ export function describeIdentities(
 				const ids = owners(part).map(({ persistedAs }) => idFromRecord(part, { label: persistedAs, id: "one" }));
 				expect(new Set(ids).size, part).toBe(ids.length);
 			}
+		});
+
+		it("a copy of a record, as the store that holds it reads it whole, keeps the record's id in another store of this instance", async () => {
+			const lost: string[] = [];
+			for (const { persistedAs: label, id: idField } of types) {
+				const ids = (await readUpTo(held(), { label, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS)).map((record) => String(record[idField]));
+				if (ids.length === 0) continue;
+				const whole = await held().readRecords({ label, named: ids, owned: true, accessLevel: AccessQuery.all, bound: pageBound(ids.length), skipCount: true });
+				for (const record of whole.vertices)
+					for (const verb of [WRITE_VERB.create, WRITE_VERB.merge]) {
+						const into = new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(domains));
+						const node = leveledNode({ ...recordFieldsOf(record), [NODE_KEY.type]: label });
+						const copied = await asWriter(() => runEngineCopy(() => into[verb](node))).catch(errorDetail);
+						if (copied !== record[idField]) lost.push(`${verb} ${label} ${String(record[idField])}: ${copied}`);
+					}
+			}
+			expect(lost).toEqual([]);
 		});
 	});
 }

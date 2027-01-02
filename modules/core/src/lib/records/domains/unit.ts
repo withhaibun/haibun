@@ -137,6 +137,15 @@ export const marksReference = ({ predicate }: { readonly predicate: string }): b
  *  a write replaced the reference with, and a reference another record still reaches, stay. */
 export type TRemoval = TRecordName & { readonly edge?: { readonly rel: string; readonly to: TRecordName }; readonly reference?: true };
 
+/** How a store reads the node of a write before it writes it, for a caller that derives a keyed id from the node. Neither reads what the store holds, and neither writes. A store
+ *  without them is attributed elsewhere, as one that another instance serves is, so a caller reads the node as stated. */
+export type TWrittenNodePort = {
+	/** Returns `node` attributed to its writer. Throws where the caller may not write it. */
+	attributed(verb: TWriteVerb, node: TMergeNode): TMergeNode;
+	/** Returns `node` as its type's keys read it on a create: with the step in progress as what generated it. */
+	generated(node: TMergeNode): Readonly<Record<string, unknown>>;
+};
+
 /** The writes a store makes through its verbs. A write without a verb doesn't type-check, so each write states whether it creates
  *  a record, updates the version it read, or merges fields into what the store holds. */
 export type TWritePort = {

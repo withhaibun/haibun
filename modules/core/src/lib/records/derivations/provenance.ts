@@ -7,7 +7,7 @@
  */
 import { turnTaken } from "../../domains/capability-context.js";
 import { INFLUENCE_LABEL, LinkRelations, SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { carriesDocument, keepsRecords, leavesWriterOut } from "../domains/engine-writes.js";
+import { carriesDocument, copiesRecords, keepsRecords, leavesWriterOut } from "../domains/engine-writes.js";
 import { INFLUENCE_FIELD } from "../domains/influence.js";
 import { influencesOf, UNSTATED_INFLUENCE, type TStatedInfluence } from "./stated-influences.js";
 import { EDGE_TARGET } from "./edge-declarations.js";
@@ -17,7 +17,7 @@ const GENERATED_BY = LinkRelations.WAS_GENERATED_BY.rel;
 const INFLUENCED_BY = LinkRelations.QUALIFIED_INFLUENCE.rel;
 
 /** Returns how a store that links each record to the activity `activity` returns derives a unit's parts. */
-export const provenanceBy = (activity: () => string): NonNullable<TStatesProvenance> => ({ activity, leavesWriterOut, keepsRecords });
+export const provenanceBy = (activity: () => string): NonNullable<TStatesProvenance> => ({ activity, leavesWriterOut, keepsRecords, copiesRecords });
 
 /** Whether a part keeps what its own store states generated its record, as a document's record does. */
 export const keepsItsGeneration = ({ edges }: TPart): boolean => edges.some(({ rel }) => rel === GENERATED_BY);

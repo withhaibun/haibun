@@ -21,6 +21,7 @@ import { heldBodyDigest } from "../../domains/body-digest.js";
 import { isFragment } from "../../domains/media-fragments.js";
 import { fieldRefusal, type RefusalError } from "../../domains/refusal-terms.js";
 import { locateQuoteOffsets } from "../../domains/quote-anchor.js";
+import { copiesRecords } from "../domains/engine-writes.js";
 import type { TRecordName } from "../domains/unit.js";
 import { formsOfBody } from "../derivations/bodies.js";
 import type { TPartDeclaration } from "../derivations/edge-declarations.js";
@@ -114,7 +115,7 @@ const digestRefusal = (issue: TSourceDigestIssue, said: string): RefusalError =>
 /** Refuses each anchor `unit` writes whose source isn't a Body, whose source's digest differs from the Body's, or that is written
  *  without its source or without that digest: an anchor's source and digest are written together, so a write can't state a digest
  *  the check doesn't compare. A source the store doesn't hold is refused as an edited one is. A Body the unit writes states its digest in the unit, as its write stamped it, and each other Body is
- *  read once, through `digestOf`, from the store that writes the unit. */
+ *  read once, through `digestOf`, from the store that writes the unit. A copy of an anchor that another store of this instance holds is on the text its writer read there, so only what it states is checked. */
 export async function assertAnchorsCurrent(unit: TStatedUnit, anchors: readonly TAnchorWrite[], digestOf: (source: TRecordName) => Promise<string | undefined>): Promise<void> {
 	const sourced = anchors.map(({ part, source }) => {
 		if (source === undefined) throw digestRefusal(SOURCE_DIGEST_ISSUE.unsourced, anchorDigestWithoutSourceRefusal(part));
@@ -122,10 +123,11 @@ export async function assertAnchorsCurrent(unit: TStatedUnit, anchors: readonly 
 			throw new Error(`the ${part.label} "${part.id}" gives the ${source.label} "${source.id}" as its source. Its source must be the Body whose text it is written on.`);
 		return { part, source };
 	});
+	const copied = copiesRecords();
 	const written = new Map(
 		unit.parts.flatMap(({ label, id, fields }) => (label === BODY_LABEL && fields[BODY_DIGEST] !== undefined ? [[id, heldBodyDigest(id, fields)] as const] : [])),
 	);
-	const unread = [...new Map(sourced.map(({ source }) => [source.id, source] as const)).values()].filter(({ id }) => !written.has(id));
+	const unread = [...new Map(sourced.map(({ source }) => [source.id, source] as const)).values()].filter(({ id }) => !copied && !written.has(id));
 	const held = new Map([...written, ...(await Promise.all(unread.map(async (source) => [source.id, await digestOf(source)] as const)))]);
 	for (const { part, source } of sourced) {
 		const stated = part.fields[SOURCE_DIGEST];
@@ -136,6 +138,6 @@ export async function assertAnchorsCurrent(unit: TStatedUnit, anchors: readonly 
 			);
 		// A Body the store doesn't hold and a Body edited after its writer read it are refused alike, so a refusal is the same for a writer
 		// whether a Body it can't read exists or not.
-		if (stated !== held.get(source.id)) throw digestRefusal(SOURCE_DIGEST_ISSUE.changed, anchorStaleBodyRefusal(part, source.id));
+		if (!copied && stated !== held.get(source.id)) throw digestRefusal(SOURCE_DIGEST_ISSUE.changed, anchorStaleBodyRefusal(part, source.id));
 	}
 }

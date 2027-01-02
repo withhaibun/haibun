@@ -48,7 +48,7 @@ import { writeOnlyToAudience } from "../records/derivations/audience-writes.js";
 import { notRecordOf } from "../domains/refusal-terms.js";
 import { callerAt, callInForce, nestedOf, runInCall, runInTurn, turnBound, WITHOUT_READ_REFUSAL, type TCallContext } from "../domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
-import { curieOf, keptLevel, referenceTo, WRITE_VERB, type TMergeNode, type TRecordName, type TWritePort } from "../records/domains/unit.js";
+import { curieOf, keptLevel, referenceTo, WRITE_VERB, type TMergeNode, type TRecordName, type TWritePort, type TWrittenNodePort } from "../records/domains/unit.js";
 import { RecordSchema } from "../domains/json-text.js";
 import { unreadLevelRefusal } from "../records/derivations/write-levels.js";
 import { notACollectionRefusal } from "../records/derivations/unit-parts.js";
@@ -183,12 +183,12 @@ type TStatesLevel<P> = P extends AccessQueryLevel | { accessLevel: AccessQueryLe
 	: never;
 /** The store's methods that read at a level their caller states. */
 type TReadAtLevel = {
-	[M in keyof IQuadStore]-?: NonNullable<IQuadStore[M]> extends (...args: infer P) => unknown
+	[M in Exclude<keyof IQuadStore, keyof TWrittenNodePort>]-?: NonNullable<IQuadStore[M]> extends (...args: infer P) => unknown
 		? [{ [K in keyof P]-?: TStatesLevel<P[K]> }[number]] extends [never]
 			? never
 			: M
 		: never;
-}[keyof IQuadStore];
+}[Exclude<keyof IQuadStore, keyof TWrittenNodePort>];
 
 /** The records the suite's reads name: their type and its schema, their ids, the id a read of one record names, and a field of the type. */
 type TNamedRecords = { readonly label: string; readonly schema: z.ZodType; readonly ids: readonly string[]; readonly one: string; readonly field: string };
@@ -224,7 +224,7 @@ const ledgersRead = async <M extends TReadAtLevel>(read: M, store: IQuadStore, a
 	IDS_RETURNED[read](await READS_AT[read](store, LEDGERS, accessLevel));
 
 /** The store's reads that state no level, each of which reads every record its caller does. */
-type TReadOfCaller = Exclude<keyof IQuadStore, keyof TWritePort | TReadAtLevel | "clear" | "close" | "isRemote" | "changesAnnounced" | "searchedTypes">;
+type TReadOfCaller = Exclude<keyof IQuadStore, keyof TWritePort | keyof TWrittenNodePort | TReadAtLevel | "clear" | "close" | "isRemote" | "changesAnnounced" | "searchedTypes">;
 /** Each read of the store that states no level, of the records named. A read the port gains is stated here before the suite compiles. */
 const READS: { [M in TReadOfCaller]: (store: IQuadStore, named: TNamedRecords) => Promise<unknown[]> } = {
 	versionOf: (store, { label, ids }) => Promise.all(ids.map((id) => store.versionOf({ label, id }))),
