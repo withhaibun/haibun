@@ -11,6 +11,7 @@ import { TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { ASSUMING_PARAM, RPC_METHOD } from "../../domains/elements.js";
 import { recordEditOf } from "../derivations/card-model.js";
+import { acts } from "../domains/links.js";
 import { dispatchCellAgain, type TCellAgainScope } from "./cell-again.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
@@ -24,7 +25,8 @@ const EDIT = { method: UPDATE_VERTEX, params: { label: NOTE_LABEL, id: CELL.id }
 const RAN = "1790000000000-0.0.1.2";
 const SET = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
 const EDITED = recordEditOf({ _links: { edit: EDIT }, accessLevel: Access.unrestricted });
-const DISPATCHED = { cell: CELL, statement: STATED, edit: EDITED };
+const KEY = "did:key:z6MkReader";
+const DISPATCHED = { cell: CELL, statement: STATED, author: KEY, edit: EDITED, caller: KEY };
 
 /** A scope whose parts succeed, with each part's calls recorded. */
 const scopeOf = (over: Partial<TCellAgainScope> = {}) => ({
@@ -38,7 +40,7 @@ const scopeOf = (over: Partial<TCellAgainScope> = {}) => ({
 describe("a step cell dispatched again", () => {
 	it("dispatches the cell's step as a reply to the cell, and writes the cell with the step's record through its edit call", async () => {
 		const scope = scopeOf();
-		expect(await dispatchCellAgain(scope, DISPATCHED)).toEqual({ ok: true, value: { seqPath: RAN } });
+		expect(await dispatchCellAgain(scope, DISPATCHED)).toEqual({ ok: true, value: { writtenWith: { persistedAs: SEQ_PATH_LABEL, id: RAN } } });
 		expect(scope.resolve).toHaveBeenCalledWith(STATED.line);
 		expect(scope.dispatch).toHaveBeenCalledWith(expect.objectContaining({ method: RESOLVED.method, params: RESOLVED.values, askedIn: CELL.id }));
 		expect(scope.write).toHaveBeenCalledWith({ ...EDIT, params: { ...EDIT.params, data: { seqPath: RAN, accessLevel: Access.unrestricted } } });
@@ -50,6 +52,14 @@ describe("a step cell dispatched again", () => {
 		expect(outcome.ok).toBe(false);
 		expect(scope.resolve).not.toHaveBeenCalled();
 		expect(scope.dispatch).not.toHaveBeenCalled();
+	});
+
+	it("dispatches the step of a cell that another key wrote as a call of its own, which needs no edit call, and doesn't write the cell", async () => {
+		const scope = scopeOf();
+		const outcome = await dispatchCellAgain(scope, { ...DISPATCHED, author: "did:key:z6MkModel", edit: undefined });
+		expect(outcome).toEqual({ ok: true, value: { ranAs: { persistedAs: SEQ_PATH_LABEL, id: RAN } } });
+		expect(scope.dispatch, "not as a reply to the cell").toHaveBeenCalledWith(acts(RESOLVED.method, RESOLVED.values));
+		expect(scope.write).not.toHaveBeenCalled();
 	});
 
 	it("returns the refusal of a statement that doesn't resolve, with its remedy, and of a refused dispatch, without writing the cell", async () => {

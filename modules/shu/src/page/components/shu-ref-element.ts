@@ -13,7 +13,8 @@
  *   inline-file: show the bytes the record carries, as an image or an audio player by their media type, which is how a markdown image link and a record's attached file read
  *   data-concern, data-concern-key: the page target the reference is, which the host keeps in place of its element's concern
  *
- * A reference to a record that the view's record names and the store holds only as a reference is an absent target (`linkTpl`), still a link.
+ * A reference to a record that the view's record names and the store holds only as a reference is an absent target (`linkTpl`), still a link. A
+ * reference to a record that changed after the view's record was written is marked, so a reader sees which sentence rests on it.
  *
  * A reference to a record whose type declares a `content` call (a File's record) links the record's view, which saves the file, and
  * where it shows the record's file it reads the bytes by the file's own access rules, showing them or the refusal that kept them.
@@ -37,6 +38,7 @@ import { readOutcome } from "../controllers/read-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { MARKED_LINK_STYLES, SHU_LINK_CSS } from "./link-styles.js";
 import { loadedOnFirstUse } from "../controllers/element-controller.js";
+import { changedMark } from "./link-changed-mark.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
 
@@ -87,7 +89,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	/** What the reference shows of the bytes, which the page holds until it lets go of them. */
 	#shown: TShownMedia | undefined = undefined;
 
-	/** The record of the view that holds the reference, which states the records it names that the store doesn't hold. */
+	/** The record of the view that holds the reference, which states the records it names that the store doesn't hold or that changed since. */
 	readonly #record = consumeRecord(this);
 
 	constructor() {
@@ -97,6 +99,14 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	/** Whether the store holds the record `ref` names only as a reference, by the read of the record whose view holds the reference. */
 	#unheld(ref: TRef | undefined): boolean {
 		return ref?.kind === REF_DENOTES.individual && this.#record.value?.unheld.has(recordKey({ label: ref.target.persistedAs, id: ref.target.id })) === true;
+	}
+
+	/** The mark of a reference to a record that changed after the view's record was written. */
+	#changed(ref: TRef | undefined): TemplateResult | undefined {
+		if (ref?.kind !== REF_DENOTES.individual) return undefined;
+		const { persistedAs, id } = ref.target;
+		const change = this.#record.value?.changed.get(recordKey({ label: persistedAs, id }));
+		return change === undefined ? undefined : changedMark(change, id);
 	}
 
 	/** The identifier of what the reference names, where the words it shows don't state it. */
@@ -165,7 +175,8 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		const external = ref === undefined ? undefined : externalOf(ref);
 		const unresolved = ref === undefined ? undefined : unresolvedOf(ref);
 		const shown = ref?.kind === REF_DENOTES.individual ? linkTextOf(ref.target, this.text) : this.text;
-		const words = html`<code>${shown}</code>`;
+		const mark = this.#changed(ref);
+		const words = mark === undefined ? html`<code>${shown}</code>` : html`${mark} <code>${shown}</code>`;
 		const link =
 			element !== undefined
 				? elementLinkTpl(element, words)

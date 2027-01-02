@@ -7,11 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
-import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { RECORD_CHANGE } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ASSUMING_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { SHOW_STEP_DEFINITIONS_METHOD, VALIDATE_STEP_METHOD } from "@haibun/core/lib/step-discovery.js";
-import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { clearStoredFields, makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle, refusalsIn } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
@@ -41,6 +42,12 @@ const STALE = {
 		accessLevel: Access.confidential,
 	}),
 };
+const SOURCE = { persistedAs: NOTE_LABEL, id: "n2" };
+/** The changes that made the cell stale: a source that changed, and a source that a tag added. */
+const CHANGES = [
+	{ record: SOURCE, change: RECORD_CHANGE.changed, atTime: AT },
+	{ record: { persistedAs: "Tagging", id: "t1" }, about: { persistedAs: NOTE_LABEL, id: "n3" }, change: RECORD_CHANGE.added, atTime: AT },
+];
 const control = (root: ParentNode | null | undefined, id: string) => root?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["cell-again"](id)));
 
 describe("a stale cell's control", () => {
@@ -51,7 +58,7 @@ describe("a stale cell's control", () => {
 			vertex: { "@id": recordIri(NOTE_LABEL, CELL.id), id: CELL.id, author: "did:key:z6Mk", generatedAtTime: AT, accessLevel: Access.confidential, statement: STATED },
 			edges: [],
 			incomingCount: counted(0),
-			stale: STALE,
+			stale: { ...STALE, changes: CHANGES },
 			corrected: { correction: null },
 			modelDerived: { verdict: VERDICT.refuted },
 			taskStates: { tasks: [] },
@@ -61,19 +68,23 @@ describe("a stale cell's control", () => {
 	});
 	afterEach(() => handle.teardown());
 
-	it("shows a stale step cell's control beside its stale badge", async () => {
+	it("shows a stale step cell's control beside its stale badge at the top of its view, above each change that made it stale", async () => {
 		const pane = document.body.appendChild(new ShuColumnPane());
 		const el = pane.appendChild(new ShuEntityColumn());
-		pane.applyTapAction("inspect");
 		await el.open(CELL.id, NOTE_LABEL);
 		const cell = await vi.waitFor(() => {
-			const found = pane.shadowRoot?.querySelector<ShuCellAgain>(SHU_TAG.CELL_AGAIN);
+			const found = el.shadowRoot?.querySelector<ShuCellAgain>(SHU_TAG.CELL_AGAIN);
 			if (!found) throw new Error("the cell's control isn't shown yet");
 			return found;
 		});
-		expect(cell.cell).toEqual({ kind: CELL_KIND.step, cell: CELL, statement: STATED });
+		expect(cell.cell).toEqual({ kind: CELL_KIND.step, cell: CELL, statement: STATED, author: "did:key:z6Mk" });
 		await cell.updateComplete;
 		expect(control(cell.shadowRoot, CELL.id)?.textContent).toBe("Evaluate again");
+		const listed = [...(el.shadowRoot?.querySelectorAll<HTMLElement>(concernSelector(pageConcern("record-change"))) ?? [])];
+		expect(listed.map((item) => [item.dataset.concernKey, item.querySelector(SHU_TAG.REF)?.getAttribute("linktarget"), item.textContent?.trim().replace(/\s+/g, " ")])).toEqual([
+			[SOURCE.id, JSON.stringify(SOURCE), expect.stringMatching(/^n2 changed, /)],
+			["n3", JSON.stringify(CHANGES[1]?.about), expect.stringMatching(/^n3 added by a Tagging, /)],
+		]);
 	});
 
 	it("raises the event that sends a question cell's question again to the model its turn named", async () => {

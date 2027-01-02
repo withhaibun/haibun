@@ -88,7 +88,7 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		);
 		declareRegistry({ steps: listed.steps, domains: listed.domains, concerns: catalog, predicates: [] });
 		const host = new RecordHost();
-		host.record.setValue({ address: { persistedAs: EMAIL, id: "e1" }, links: LINKS, unheld: new Set() });
+		host.record.setValue({ address: { persistedAs: EMAIL, id: "e1" }, links: LINKS, unheld: new Set(), changed: new Map() });
 		document.body.appendChild(host);
 		body = new ShuAnnotatedBody();
 		Object.assign(body, { content: CONTENT, mediaType: "text/plain", sourceId: "e1", sourceLabel: EMAIL, quoted: SHOWN });

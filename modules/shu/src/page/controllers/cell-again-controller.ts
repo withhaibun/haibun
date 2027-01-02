@@ -9,6 +9,8 @@ import { dispatchCellAgain, type TCellAgainScope, type TCellDispatch, type TCell
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import { callStep, followCall, followLink } from "./read-controller.js";
 
+export type { TCellRan };
+
 /** The page's calls a step cell's dispatch makes. */
 const PAGE_CELL_SCOPE: TCellAgainScope = {
 	resolve: (line) => callStep(VALIDATE_STEP_METHOD, { text: line }, "cell: resolve the statement a step cell holds", StepValidationSchema),

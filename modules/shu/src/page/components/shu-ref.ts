@@ -15,7 +15,8 @@ import { DENOTES, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { persistedTypeOf } from "../controllers/registry-controller.js";
 import { catalog, nameMediaOf } from "../controllers/catalog-controller.js";
-import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
+import { StepMethodSchema, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
+import { StatedStatementSchema } from "@haibun/core/lib/steps/domains/statement-value.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import { featureAddress } from "../derivations/feature-address.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
@@ -106,6 +107,14 @@ export const featureRef = (path: string, concern?: TPageConcern): TemplateResult
  *  the file's own access rules through the one reference component (`renderRef`'s `inlineFile`). */
 export const fileRef = (address: TIndividualAddress, text?: string, concern?: TPageConcern): TemplateResult =>
 	refTpl({ kind: REF_DENOTES.individual, target: address }, text, concern, true);
+
+/** A statement that a record holds, as its line, which links the step it calls, or undefined where `value` isn't a stated statement. */
+export function statementRef(value: unknown): TemplateResult | undefined {
+	const stated = StatedStatementSchema.safeParse(value).data;
+	if (stated === undefined) return undefined;
+	const method = StepMethodSchema.safeParse(stated.statement.functor).data;
+	return method === undefined ? html`<code>${stated.line}</code>` : stepRef(method, stated.line);
+}
 
 /** What a field of `label` holds: a link to the record it names where the type declares the field an edge, its markdown rendered
  *  inline where the type declares the field's media markdown, and its text otherwise. */

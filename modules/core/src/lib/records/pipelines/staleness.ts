@@ -9,7 +9,7 @@
  * of it flags the later cells of its branch, which are dispatched again in turn. A tick dispatches at most `REDISPATCH_BOUND` cells.
  */
 import * as z from "zod";
-import { Access, ACCESS_BROADEST_FIRST, AccessQuery, statedLevel, type AccessLevel, readMoreWidely } from "../../domains/access-levels.js";
+import { Access, ACCESS_BROADEST_FIRST, AccessQuery, statedLevel, type AccessLevel, moreRestricted, AccessLevelSchema, readMoreWidely } from "../../domains/access-levels.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { canonicalJson } from "../../domains/content-address.js";
 import { runEngineWrite, runOutsideEngineWrite } from "../domains/engine-writes.js";
@@ -28,8 +28,8 @@ import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
 import type { TAttemptOutcome, TQueue, TQueued, TQueueTick } from "../domains/queue.js";
-import { curieOf, NODE_KEY, recordOfCurie, referencedNames, referenceTo, WRITE_VERB, type TNode, type TRecordName } from "../domains/unit.js";
-import type { TStatedUnit } from "../derivations/unit-parts.js";
+import { curieOf, NODE_KEY, recordOfCurie, referencedNames, referenceTo, WRITE_VERB, type TNode, type TRecordName, type TRemoval } from "../domains/unit.js";
+import type { TStatedUnit, TUnitEdge } from "../derivations/unit-parts.js";
 import {
 	INVALIDATION_FANOUT,
 	INVALIDATION_LABEL,
@@ -61,9 +61,10 @@ import {
 	undeclaredWaypointRefused,
 	STANDING_QUERY_LEVELS,
 	writeOf,
+	type TDependent,
 	type TStalenessDeclarations,
 } from "../derivations/dependencies.js";
-import { attemptDue, type TQueueAt, type TQueueStore } from "./queue.js";
+import { attemptDue, refusedAtOnce, type TQueueAt, type TQueueStore } from "./queue.js";
 import { mergeAll, writeUnlessChanged } from "./write-many.js";
 import { recordOf, unreadRecords, type TRecordReader } from "./record-reads.js";
 import type { TReadAsInstance } from "../../steps/ports.js";
@@ -106,11 +107,15 @@ export type TStalenessPorts = {
 	readonly redispatch: (cell: TStepCell) => Promise<TRedispatch>;
 };
 
+/** The dependents one read returned, and how many records it returned, plumbing and instrumentation among them. */
+type TDependents = { readonly reached: number; readonly dependents: readonly TDependent[] };
+const NO_DEPENDENTS: TDependents = { reached: 0, dependents: [] };
+
 /** The step cells one tick dispatched again, which `REDISPATCH_BOUND` bounds. */
 type TRedispatches = { made: number };
 
-/** Reads at most `limit` records that reach `record` through a dependency relation, each with the relations that reach it. */
-async function reachingRecords(ports: TStalenessPorts, { relations }: TStalenessDeclarations, record: TRecordName, limit: number): Promise<readonly Record<string, unknown>[]> {
+/** Reads at most `limit` records that reach `record` through one of `relations`, each with the relations that reach it. */
+async function reachingRecords(ports: TStalenessPorts, relations: readonly string[], record: TRecordName, limit: number): Promise<readonly Record<string, unknown>[]> {
 	if (relations.length === 0) return [];
 	return (
 		await ports.store.readRecords({
@@ -121,6 +126,32 @@ async function reachingRecords(ports: TStalenessPorts, { relations }: TStaleness
 		})
 	).vertices;
 }
+
+/** The records that depend on `record` through one of `relations`, and how many records the read returned, at most one past `INVALIDATION_FANOUT`. */
+async function dependentsOf(ports: TStalenessPorts, declarations: TStalenessDeclarations, record: TRecordName, relations: readonly string[]): Promise<TDependents> {
+	const reaching = await reachingRecords(ports, relations, record, INVALIDATION_FANOUT + 1);
+	return { reached: reaching.length, dependents: reaching.flatMap((vertex) => declarations.dependentOf(vertex) ?? []) };
+}
+
+/** What was derived from each record that a change of `record` adds to or takes from: the targets of the `addsTo` edges that the store holds of it as `held`, and those of the edges `stated`, which the change states. */
+async function derivedFromWhatHolds(
+	ports: TStalenessPorts,
+	declarations: TStalenessDeclarations,
+	record: TRecordName,
+	held: Readonly<Record<string, unknown>> | undefined,
+	stated: readonly TUnitEdge[],
+): Promise<TDependents> {
+	const adds = declarations.addsTo(record.label);
+	const targets = [...adds.flatMap((rel) => referencedNames(held?.[rel])), ...stated.filter(({ rel }) => adds.includes(rel)).map(({ label, id }) => ({ label, id }))];
+	const unique = new Map(targets.map((target) => [curieOf(target), target]));
+	return allDependents(await Promise.all([...unique.values()].map((target) => dependentsOf(ports, declarations, target, declarations.derivations))));
+}
+
+/** The dependents of several reads, each once. */
+const allDependents = (read: readonly TDependents[]): TDependents => ({
+	reached: read.reduce((sum, { reached }) => sum + reached, 0),
+	dependents: [...new Map(read.flatMap(({ dependents }) => dependents).map((dependent) => [curieOf(dependent), dependent])).values()],
+});
 
 /** Reads the standing queries, at most one past `STANDING_QUERY_BOUND`, so a caller reads whether there are more than the bound. */
 async function standingQueries(ports: TStalenessPorts): Promise<TStandingQuery[]> {
@@ -216,19 +247,55 @@ export async function staleInvalidation(ports: TStaleReadPorts, record: TRecordN
  *  read a key the write generates. A created record has no dependents yet and isn't flagged, so a create is matched against the standing
  *  queries alone. */
 export async function invalidationOfWrite(ports: TStalenessPorts, unit: TStatedUnit): Promise<readonly TNode[]> {
-	const { record, verb } = unit;
+	const { record, verb, parts } = unit;
 	const declarations = stalenessDeclarations(ports.domains);
 	if (!declarations.starts(record.label)) return [];
 	const ending = await endOfStepShown(ports, unit);
 	return await ports.asInstance(async () => {
 		const rewritten = verb !== WRITE_VERB.create;
-		const depended = rewritten && (await reachingRecords(ports, declarations, record, 1)).length > 0;
+		const depended = rewritten && (await reachingRecords(ports, declarations.relations, record, 1)).length > 0;
+		const adds = declarations.addsTo(record.label).length > 0;
+		const held = rewritten && adds ? await recordOf(ports.store, record.label, record.id, AccessQuery.all) : undefined;
+		const own = parts.find(({ label, id }) => label === record.label && id === record.id);
+		const derived = adds ? await derivedFromWhatHolds(ports, declarations, record, held, own === undefined ? [] : own.edges) : NO_DEPENDENTS;
 		const flagged = rewritten && !depended && flagsStale(await latestInvalidation(ports.store, record));
 		const keys = new Set(writeKeysOf(record.label, record.id));
+		if (derived.dependents.length > 0) return [...changeInvalidations(ports, record, levelOfChange(held, own?.fields.accessLevel), derived), ...ending];
 		const starts = depended || flagged || (await standingQueries(ports)).some(({ readKeys }) => readKeys !== undefined && readKeys.some((key) => keys.has(key)));
 		// U-DECISION: the root is confidential, since it states which record was written; each invalidation of a dependent states the level
 		// of what its reader reads changed.
 		return [...(starts ? [rootInvalidation(record, ports.now(), Access.confidential)] : []), ...ending];
+	});
+}
+
+// C-DECISION: the dependents that a change takes with it are read before it and written with its root: once the change is made, a removed record has no dependents that a read returns, and an edge that
+// placed the record in a collection can be gone. The other dependents are read at the attempt of the root, as they are for any write.
+/** The invalidations that a change of `record` at `level` joins the queue with: its own, and one of each of `derived`. Where they pass the bound of one invalidation, its own alone, which states the refusal. */
+function changeInvalidations(ports: TStalenessPorts, record: TRecordName, level: AccessLevel, { reached, dependents }: TDependents): readonly TNode[] {
+	const root = rootInvalidation(record, ports.now(), Access.confidential);
+	const children = childInvalidations(root, level, reached, dependents, ports.now());
+	return "refused" in children ? [{ ...root, ...refusedAtOnce(children, ports.now()) }] : [root, ...children.nodes];
+}
+
+/** The level at which a reader reads that a record changed: the more restricted of the level it is held at and the level a write states. */
+function levelOfChange(held: Readonly<Record<string, unknown>> | undefined, stated: unknown): AccessLevel {
+	const levels = [held?.accessLevel, stated].flatMap((level) => AccessLevelSchema.safeParse(level).data ?? []);
+	return levels.length === 0 ? Access.confidential : levels.reduce(moreRestricted);
+}
+
+/** What a removal joins the queue with, read before its transaction opens: its root invalidation with one of each record that depends on what it removes, where there is one. The removal of an edge is a write of its
+ *  record, and the removal of a reference removes no record. */
+export async function invalidationOfRemoval(ports: TStalenessPorts, { label, id, edge, reference }: TRemoval): Promise<readonly TNode[]> {
+	const record = { label, id };
+	if (reference === true) return [];
+	if (edge !== undefined) return await invalidationOfWrite(ports, { verb: WRITE_VERB.update, version: undefined, record, parts: [] });
+	const declarations = stalenessDeclarations(ports.domains);
+	if (!declarations.starts(label)) return [];
+	return await ports.asInstance(async () => {
+		const held = await recordOf(ports.store, label, id, AccessQuery.all);
+		if (held === undefined) return [];
+		const read = allDependents([await dependentsOf(ports, declarations, record, declarations.relations), await derivedFromWhatHolds(ports, declarations, record, held, [])]);
+		return read.dependents.length === 0 ? [] : changeInvalidations(ports, record, levelOfChange(held, undefined), read);
 	});
 }
 
@@ -297,12 +364,8 @@ async function attemptInvalidation(ports: TStalenessPorts, invalidation: TInvali
 	if (held === undefined) return { completed: true };
 	const level = statedLevel(held.accessLevel);
 	const declarations = stalenessDeclarations(ports.domains);
-	const reaching = await ports.asInstance(() => reachingRecords(ports, declarations, record, INVALIDATION_FANOUT + 1));
-	const dependents = reaching.flatMap((vertex) => {
-		const dependent = declarations.dependentOf(vertex);
-		return dependent === undefined ? [] : [dependent];
-	});
-	const children = childInvalidations(invalidation, invalidation.depth === 0 ? level : invalidation.accessLevel, reaching.length, dependents, ports.now());
+	const { reached, dependents } = await ports.asInstance(() => dependentsOf(ports, declarations, record, declarations.relations));
+	const children = childInvalidations(invalidation, invalidation.depth === 0 ? level : invalidation.accessLevel, reached, dependents, ports.now());
 	if ("refused" in children) return { completed: false, ...children, again: false };
 	await atEachLevel(ports, children.nodes, (nodes) =>
 		runEngineWrite(() =>

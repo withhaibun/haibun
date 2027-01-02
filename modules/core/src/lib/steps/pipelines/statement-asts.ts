@@ -59,7 +59,7 @@ export class StatementLines {
 
 	/** The statement a call a transport carries states: its method with its named parameters. A step another host runs proves that
 	 *  host's predicate, so its call doesn't have a statement here. */
-	private astOfCall(method: string, input: Record<string, unknown>): TStatementAst {
+	astOfCall(method: string, input: Record<string, unknown>): TStatementAst {
 		const tool = runRegistry(this.world).named(method);
 		if (tool.stepDef === undefined) throw new Error(`${method} runs at another host, which holds its statement. State a call of a step this process runs.`);
 		const stated = statedLines(tool, input, this.world.domains);

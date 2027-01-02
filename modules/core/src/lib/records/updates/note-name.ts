@@ -1,14 +1,12 @@
 /** The update of the notes to the name that the words of their text give them, which was the start of the text as it is written in markdown. */
 import { HAS_BODY_EDGE } from "../../domains/record-labels.js";
-import { isPersisted } from "../../domains/domain-topology.js";
 import { textName } from "../../domains/discourse-writes.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
-import { noteDomainDefinition as declared, NoteSchema } from "../../domains/note-domain.js";
+import { NoteSchema } from "../../domains/note-domain.js";
 import type { TRecordUpdate } from "../domains/record-updates.js";
+import { NOTE_WITHOUT_DERIVATION } from "./note-derivation.js";
 
-const { topology } = declared;
-if (!isPersisted(topology)) throw new Error("the notes are records of a store, and their type declares no topology that one holds");
-const { nameFrom: _words, ...asWritten } = topology;
+const { nameFrom: _words, ...asWritten } = NOTE_WITHOUT_DERIVATION;
 /** The topology of the notes while a note was named by its text as it is written. */
 export const NOTE_NAMED_AS_WRITTEN = asWritten;
 

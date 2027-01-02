@@ -14,7 +14,7 @@ import { mapDefinitionsToDomains, registerDomains } from "../../domains/domains.
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { VERDICT, verdictOf, type TVerdict } from "../../domains/protocol.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
-import { NODE_KEY, WRITE_VERB, curieOf, referencedNames, referenceTo, type TUnitWrite, type TWriteVerb } from "../domains/unit.js";
+import { NODE_KEY, WRITE_VERB, curieOf, referencedNames, referenceTo, type TNode, type TRecordName, type TUnitWrite, type TWriteVerb } from "../domains/unit.js";
 import { registeredWaypointQuery, rootInvalidation, standingQueryIdOf, waypointQueryIdOf } from "../derivations/dependencies.js";
 import { mergeAll, writeAll } from "./write-many.js";
 import { STORE_WIDE } from "../../actuality/domains/feature-trace.js";
@@ -31,7 +31,9 @@ import {
 	STANDING_QUERY_LABEL,
 	invalidationIdOf,
 } from "../domains/invalidation.js";
-import { invalidationOfWrite, staleInvalidation, stalenessTick, type TRedispatch, type TStalenessPorts } from "./staleness.js";
+import { invalidationOfRemoval, invalidationOfWrite, staleInvalidation, stalenessTick, type TRedispatch, type TStalenessPorts } from "./staleness.js";
+import { stalenessOfRecord } from "./stale-reads.js";
+import { RECORD_CHANGE, type TStaleness } from "../domains/individual-with-edges.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/references.js";
 import { refusalSaid, requestRemedy } from "../../transport/domains/rpc-wire.js";
@@ -847,6 +849,120 @@ describe("the staleness engine", () => {
 		await settled(ports);
 		expect(evaluated).toEqual([PAGES, PAGES]);
 		expect(await store.readRecord(StandingQueryRecord, PAGES, AccessQuery.all)).toMatchObject({ verdict: VERDICT.proved, actionStatus: ACTION_STATUS.completed });
+	});
+
+	describe("of a record derived from a collection", () => {
+		const TAGGER = "did:example:reader";
+		const [COLLECTION, GROUP] = ["trip", "flights"];
+		const taggingOf = (note: string, concept: string) => ({
+			[NODE_KEY.type]: TAGGING_LABEL,
+			motivatedBy: OA_TAGGING,
+			generatedAtTime: AT.toISOString(),
+			accessLevel: Access.unrestricted,
+			[LinkRelations.TARGET.rel]: referenceTo(NOTE_LABEL, note),
+			[LinkRelations.HAS_BODY.rel]: referenceTo(CONCEPT_LABEL, concept),
+			[LinkRelations.ATTRIBUTED_TO.rel]: referenceTo("Principal", TAGGER),
+		});
+		/** A collection with a group that holds one tagged note, a summary derived from both, and a note that used the collection's own record alone. */
+		async function collected() {
+			const { store, ports, later } = engine(new Map(), [noteDomainDefinition, bodyDomainDefinition, conceptDomainDefinition, taggingDomainDefinition, ...INVALIDATION_DOMAINS]);
+			const note = (body: string, edges: Record<string, unknown> = {}) =>
+				store.create({ [NODE_KEY.type]: NOTE_LABEL, author: TAGGER, generatedAtTime: AT.toISOString(), accessLevel: Access.unrestricted, body, ...edges });
+			const concept = (id: string, broader: Record<string, unknown> = {}) =>
+				store.create({ [NODE_KEY.type]: CONCEPT_LABEL, id, prefLabel: id, generatedAtTime: AT.toISOString(), accessLevel: Access.unrestricted, ...broader });
+			return await inTestStep("0.1", async () => {
+				await concept(COLLECTION);
+				await concept(GROUP, { [LinkRelations.BROADER.rel]: referenceTo(CONCEPT_LABEL, COLLECTION) });
+				const held = await note("a booked flight");
+				const summary = await note("the summary", { [LinkRelations.WAS_DERIVED_FROM.rel]: [COLLECTION, GROUP].map((id) => referenceTo(CONCEPT_LABEL, id)) });
+				await note("a question about the collection", { [LinkRelations.USED.rel]: referenceTo(CONCEPT_LABEL, COLLECTION) });
+				const tagging = await runInCall(callerAt({ held: [EVERY_ACTION], principal: TAGGER }), () => store.create(taggingOf(held, GROUP)));
+				return { store, ports, held, summary, tagging, later };
+			});
+		}
+		const edge = (rel: string, label: string, id: string) => ({ rel, label, id, target: EDGE_TARGET.held, replaces: true });
+		const unit = (verb: TWriteVerb, label: string, id: string, edges: ReturnType<typeof edge>[] = []) => ({
+			verb,
+			version: undefined,
+			record: { label, id },
+			parts: [{ label, id, fields: { accessLevel: Access.unrestricted }, edges }],
+		});
+		const named = (nodes: readonly TNode[]) => nodes.map(({ invalidatedType, invalidatedId, depth }) => [invalidatedType, invalidatedId, depth]);
+
+		it("flags it for each way a record joins or leaves the collection, and no record that used the collection's own record alone", async () => {
+			const { ports, summary, tagging } = await collected();
+			const joins = unit(WRITE_VERB.create, TAGGING_LABEL, "t2", [edge(LinkRelations.HAS_BODY.rel, CONCEPT_LABEL, GROUP)]);
+			const narrower = unit(WRITE_VERB.create, CONCEPT_LABEL, "hotels", [edge(LinkRelations.BROADER.rel, CONCEPT_LABEL, COLLECTION)]);
+			const recalled = unit(WRITE_VERB.update, TAGGING_LABEL, tagging);
+			const ways: [string, TRecordName, Promise<readonly TNode[]>][] = [
+				["a tag", joins.record, invalidationOfWrite(ports, joins)],
+				["a narrower concept", narrower.record, invalidationOfWrite(ports, narrower)],
+				["a tag that a person recalls", recalled.record, invalidationOfWrite(ports, recalled)],
+				["a tag that its maker removes", { label: TAGGING_LABEL, id: tagging }, invalidationOfRemoval(ports, { label: TAGGING_LABEL, id: tagging })],
+			];
+			for (const [way, { label, id }, nodes] of ways)
+				expect(named(await nodes), way).toEqual([
+					[label, id, 0],
+					[NOTE_LABEL, summary, 1],
+				]);
+		});
+
+		it("states each change since the record was written: what was added, changed and removed, with the record an annotation is about, until it is written again", async () => {
+			const { store, ports, held, summary, tagging, later } = await collected();
+			const wrote = async (nodes: readonly TNode[]) => {
+				for (const node of nodes) await runEngineWrite(() => store.writeMany([{ verb: WRITE_VERB.create, node }]));
+			};
+			const read = async () => (await stalenessOfRecord(ports, { label: NOTE_LABEL, id: summary })) as Extract<TStaleness, { invalidation: unknown }>;
+			expect(await read(), "before a change").toEqual({ invalidation: null });
+			later();
+			const added = await inTestStep("0.3", async () => {
+				const note = await store.create({
+					[NODE_KEY.type]: NOTE_LABEL,
+					author: TAGGER,
+					generatedAtTime: AT.toISOString(),
+					accessLevel: Access.unrestricted,
+					body: "a booked hotel",
+				});
+				const node = { ...taggingOf(note, COLLECTION), generatedAtTime: ports.now().toISOString() };
+				return { note, tagging: await runInCall(callerAt({ held: [EVERY_ACTION], principal: TAGGER }), () => store.create(node)) };
+			});
+			await wrote(await invalidationOfWrite(ports, unit(WRITE_VERB.create, TAGGING_LABEL, added.tagging, [edge(LinkRelations.HAS_BODY.rel, CONCEPT_LABEL, COLLECTION)])));
+			later();
+			await wrote(await invalidationOfWrite(ports, unit(WRITE_VERB.merge, CONCEPT_LABEL, GROUP)));
+			await settled(ports);
+			later();
+			await wrote(await invalidationOfRemoval(ports, { label: TAGGING_LABEL, id: tagging }));
+			await runAsInstance(() => store.remove({ label: TAGGING_LABEL, id: tagging }));
+			const at = (seconds: number) => new Date(AT.getTime() + seconds * 1_000).toISOString();
+			const address = (persistedAs: string, id: string) => ({ persistedAs, id });
+			expect((await read()).changes, `the collection holds ${held} no more`).toEqual([
+				{ record: address(TAGGING_LABEL, tagging), change: RECORD_CHANGE.removed, atTime: at(3) },
+				{ record: address(CONCEPT_LABEL, GROUP), change: RECORD_CHANGE.changed, atTime: at(2) },
+				{ record: address(TAGGING_LABEL, added.tagging), about: address(NOTE_LABEL, added.note), change: RECORD_CHANGE.added, atTime: at(1) },
+			]);
+			later();
+			await wrote(await invalidationOfWrite(ports, unit(WRITE_VERB.merge, NOTE_LABEL, summary)));
+			expect(await read(), "once it is written again").toEqual({ invalidation: null });
+		});
+
+		it("flags what used a record that is removed, which no later read of the record would return", async () => {
+			const { store, ports, held } = await collected();
+			const reader = await inTestStep("0.2", () =>
+				store.create({
+					[NODE_KEY.type]: NOTE_LABEL,
+					author: TAGGER,
+					generatedAtTime: AT.toISOString(),
+					accessLevel: Access.unrestricted,
+					body: "it used the flight",
+					[LinkRelations.USED.rel]: referenceTo(NOTE_LABEL, held),
+				}),
+			);
+			expect(named(await invalidationOfRemoval(ports, { label: NOTE_LABEL, id: held }))).toEqual([
+				[NOTE_LABEL, held, 0],
+				[NOTE_LABEL, reader, 1],
+			]);
+			expect(await invalidationOfRemoval(ports, { label: NOTE_LABEL, id: reader }), "a record that nothing depends on").toEqual([]);
+		});
 	});
 
 	it("flags a tagging stale when the concept it names as its body is edited", async () => {

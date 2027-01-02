@@ -9,6 +9,7 @@ import { VERDICT } from "../../domains/protocol.js";
 import * as z from "zod";
 import { CountedSchema } from "../../domains/hypermedia.js";
 import { QuadEdgeSchema } from "../../steps/domains/quad-types.js";
+import { IndividualAddressSchema } from "../../domains/references.js";
 import { InvalidationSchema, type TInvalidation } from "./invalidation.js";
 import { RecordFrameSchema, type TRecordFrame } from "./axioms.js";
 import { HeldCorrectionSchema, type THeldCorrection } from "./correction.js";
@@ -33,13 +34,27 @@ export const EDGES_FIELD = "_edges";
 export const STALENESS_UNREAD = { heldCopy: "held-copy" } as const;
 export type TStalenessUnread = (typeof STALENESS_UNREAD)[keyof typeof STALENESS_UNREAD];
 
+/** What became of a record that a stale one depends on, since the stale one was written: it was added to what that one was derived from, changed, or removed from the store or from what that one was derived from. */
+export const RECORD_CHANGE = { added: "added", changed: "changed", removed: "removed" } as const;
+/** A change that made a record stale: the record that was written or removed, what became of it, when, and the record it annotates, as the record that a tagging adds to a collection. */
+export const RecordChangeSchema = z
+	.object({ record: IndividualAddressSchema, about: IndividualAddressSchema.optional(), change: z.enum(RECORD_CHANGE), atTime: z.iso.datetime() })
+	.strict();
+export type TRecordChange = z.infer<typeof RecordChangeSchema>;
+
 /** A record's staleness: the latest invalidation that states it stale to the reader, null where it reads as current, or why the read
- *  didn't read it. */
-export const StalenessSchema = z.union([z.object({ invalidation: InvalidationSchema.nullable() }).strict(), z.object({ unread: z.enum(STALENESS_UNREAD) }).strict()]);
+ *  didn't read it. The read of one stale record states the changes that made it stale, the latest first; a page's read of its rows doesn't. */
+export const StalenessSchema = z.union([
+	z.object({ invalidation: InvalidationSchema.nullable(), changes: z.array(RecordChangeSchema).optional() }).strict(),
+	z.object({ unread: z.enum(STALENESS_UNREAD) }).strict(),
+]);
 export type TStaleness = z.infer<typeof StalenessSchema>;
 
-/** The staleness a read states: `invalidation`, or null where the record reads as current. */
-export const stalenessRead = (invalidation: TInvalidation | undefined): TStaleness => ({ invalidation: invalidation ?? null });
+/** The staleness a read states: `invalidation`, or null where the record reads as current, with the `changes` that made it stale where the read takes them. */
+export const stalenessRead = (invalidation: TInvalidation | undefined, changes?: TRecordChange[]): TStaleness => ({
+	invalidation: invalidation ?? null,
+	...(changes === undefined ? {} : { changes }),
+});
 
 // X-DECISION: the design states a record's correction as a plain nullable. A read states it as a union with `unread`, as `StalenessSchema`
 // states a record's staleness, so a page's held copy, which doesn't read corrections, states why it holds none.

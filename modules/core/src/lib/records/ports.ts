@@ -4,7 +4,7 @@
  */
 import type { THeldShape, TRenamed, TRenamedFields, TRewrite, TStartingUpdate, TUpdateRun } from "./domains/record-updates.js";
 import type { TStoredShapes } from "./domains/stored-shapes.js";
-import type { TNode } from "./domains/unit.js";
+import type { TNode, TRemoval } from "./domains/unit.js";
 import type { IQuadLayer } from "../steps/ports.js";
 import type { TStatedUnit } from "./derivations/unit-parts.js";
 import type { TQueueStore } from "./pipelines/queue.js";
@@ -13,10 +13,15 @@ import type { TQueueStore } from "./pipelines/queue.js";
  *  all. A record the store holds already is left as it is. */
 export type TQueueWrite = (node: TNode) => Promise<void>;
 
-/** A queue's port: `needed` determines what a unit joins the queue with, outside any transaction, since it reads what the store holds;
+/** A queue's port: `needed` determines what a unit joins the queue with, and `neededOfRemoval` what a removal does, each outside any transaction, since it reads what the store holds;
  *  `write` writes each entry as the registering stepper's own act, inside the transaction that writes the unit, so the step that wrote
- *  the unit isn't held to the queue's record. A store calls them in that order, and only where `needed` returned a record. */
-export type TWriteQueuePort = { needed(unit: TStatedUnit): Promise<readonly TNode[]>; write(node: TNode, write: TQueueWrite): Promise<void> };
+ *  the unit isn't held to the queue's record. A store calls them in that order, and only where a record was returned. */
+export type TWriteQueuePort = {
+	needed(unit: TStatedUnit): Promise<readonly TNode[]>;
+	/** A queue without it takes no removal. */
+	neededOfRemoval?(removal: TRemoval): Promise<readonly TNode[]>;
+	write(node: TNode, write: TQueueWrite): Promise<void>;
+};
 
 /** The store the staleness engine runs over, which a store that writes the queues within its transactions states: the store each tick
  *  reads and writes, and `readingKeys`, which runs work and returns its value with the keys of the store's reads while it ran, held apart

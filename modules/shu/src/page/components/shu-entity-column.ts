@@ -76,7 +76,7 @@ import { correctionBadgeTpl, modelDerivedBadgeTpl, stateBadgeTpl } from "./state
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
 import type { TCorrectionRead, TModelDerivation, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
-import { fieldRef, fileRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
+import { fieldRef, fileRef, nameTpl, recordRef, statementRef, typeRef } from "./shu-ref.js";
 import { markdownTpl } from "./shu-markdown.js";
 import { IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
 import type { TIncomingGroup } from "../derivations/card-model.js";
@@ -111,6 +111,8 @@ import { conversations, recordSteps } from "../controllers/registry-controller.j
 import { questionAgainOf } from "../derivations/cell-again.js";
 import type { TForksText } from "../drafts/pipelines/draft-records.js";
 import { staleCellTpl } from "./shu-cell-again.js";
+import { RECORD_CHANGES_CSS, recordChangesTpl } from "./record-changes.js";
+import { changedRecords, changesOf } from "../derivations/record-changes.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
@@ -191,6 +193,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	readonly #timeline = new TimelineViewController(this, { onMove: () => this.requestUpdate() });
 	static styles = [
 		shuBaseStyles,
+		RECORD_CHANGES_CSS,
 		// A statement about where the view came from, not a control: it doesn't have a border, background or radius, which read as
 		// a button.
 		// The view-settings surface shows only while the view's `showControls` holds, as the document column's does.
@@ -240,7 +243,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.vocab { font-size: var(--shu-font-xs); padding: 0 var(--shu-space-1); border-radius: var(--shu-radius); }
 		.vocab-standard { color: var(--shu-accent); background: var(--shu-accent-soft); }
 		.vocab-haibun { color: var(--shu-fg-faded); }
-		.body-container { display: flex; flex-direction: column; flex: 1; min-height: var(--shu-body-min-h); }
+		.body-container { display: flex; flex-direction: column; }
+		/* A framed body doesn't state its height, so it takes the rest of the column. A body the page draws keeps its text's height, so what follows it is beside it. */
+		.body-container:has(> .body-iframe) { flex: 1; min-height: var(--shu-body-min-h); }
 		.body-iframe { flex: 1; width: 100%; min-height: 0; border: none; background: var(--shu-document-bg); }
 		.body-content { ${unsafeCSS(BODY_READING_STYLE)} overflow-wrap: anywhere; }
 		/* U-DECISION: an inverted body takes the surface whose inversion is the theme's own, so a dark theme shows it on --shu-bg rather
@@ -560,7 +565,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	// C-DECISION: a copy the page reads offline states only what the page holds, so a record it lacks may still be in the store, and its link isn't marked.
 	#unheld: ReadonlySet<string> = new Set();
 
-	/** Provides the record the column shows, by its address, the calls it offers and the records it names that the store doesn't hold, where it shows one record. */
+	/** Provides the record the column shows, by its address, the calls it offers, the records it names that the store doesn't hold and those that changed after it was written, where it shows one record. */
 	protected override willUpdate(changed: PropertyValues): void {
 		super.willUpdate(changed);
 		const { persistedAs, individualId, fromStore } = this.state;
@@ -570,7 +575,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (from !== undefined && from.vertex === vertex && from.persistedAs === persistedAs && from.individualId === individualId) return;
 		this.#providedFrom = { vertex, persistedAs, individualId };
 		const address = this.#address;
-		this.#record.setValue(vertex === null || address === undefined ? undefined : { address, links: callsAmongLinksOf(vertex), unheld: this.#unheld });
+		this.#record.setValue(
+			vertex === null || address === undefined ? undefined : { address, links: callsAmongLinksOf(vertex), unheld: this.#unheld, changed: changedRecords(changesOf(this.#stale)) },
+		);
 	}
 
 	/** Scrolls to the element of the body a reference names, once the body shows it. */
@@ -650,12 +657,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 				? html`<shu-record-steps label=${address.persistedAs} record-id=${address.id} .links=${this.vertex._links} .level=${this.vertex[LinkRelations.ACCESS_LEVEL.rel]} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#readAgain}></shu-record-steps>`
 				: nothing;
 
-		// U-DECISION: a record reads in one order whether or not its details show: its identity, its primary actions, why it failed
+		// U-DECISION: a record reads in one order whether or not its details show: its identity, its primary actions, what changed since a stale one was written, why it failed
 		// where it states that, its reading (its body, or its fields where it doesn't hold one), what links it, and then its details,
 		// so opening the details doesn't move the body below the metadata.
 		const refused = this.#statedError === undefined ? nothing : refusalTpl(this.#statedError);
 		const missed = this.#missed === undefined ? nothing : html`${readEarlierTpl(this.#missed)}${pairingForRefusalTpl(this.#missed)}`;
-		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.#outsideTpl()}${missed}${this.renderFromStore()}${identity}${recordStepsBar}${refused}${reading}${this.#renderEditedBody(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
+		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.#outsideTpl()}${missed}${this.renderFromStore()}${identity}${recordStepsBar}${this.#changesTpl()}${refused}${reading}${this.#renderEditedBody(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
 	}
 
 	/** The field that shows the record's id as a link to the record, and the id field where another field shows it. A record whose id field and
@@ -1264,6 +1271,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const carried = (trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]")) ? jsonCarried(trimmed) : undefined;
 		if (carried !== undefined) {
 			const reference = referenceOf(carried);
+			const statement = statementRef(carried);
+			if (statement !== undefined) return statement;
 			return reference === undefined
 				? html`<div class="field-json" data-concern=${SHU_CONCERNS["field-json"]} data-concern-key=${propertyName}>${jsonTpl(carried)}</div>`
 				: recordRef({ persistedAs: reference.name.label, id: reference.name.id });
@@ -1344,11 +1353,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return address;
 	}
 
-	/** The record's stated states, which the pane's shared Details view shows beside the view's declaration: its staleness, its held
+	/** The record's stated states, which the pane's shared Details view shows beside the view's declaration: whether its read read its staleness, its held
 	 *  correction, whether a model took part in it, its task states with what it waits for, and the claims its fields don't show, or null where its read states none. */
 	override inspectionStates(): TemplateResult | null {
 		const stated =
-			(this.#stale !== undefined && this.vertex !== null) ||
+			this.#stalenessUnread() ||
 			this.#corrected !== undefined ||
 			this.#modelDerived !== undefined ||
 			this.#taskStates !== undefined ||
@@ -1362,7 +1371,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const derived =
 			this.#modelDerived === undefined ? nothing : modelDerivedBadgeTpl(this.#modelDerived, this.address(), pageConcern("record-model-derived", this.state.individualId));
 		const tasks = this.#taskStates === undefined ? nothing : taskStatesOfReadTpl(this.#taskStates);
-		return html`${this.staleTpl()}${corrected}${derived}${tasks}${this.#claimsTpl()}`;
+		return html`${this.#stalenessUnread() ? this.#staleTpl() : nothing}${corrected}${derived}${tasks}${this.#claimsTpl()}`;
 	}
 
 	/** The claims the record's fields don't show, each as a badge beside the record's heading: a claim of the whole record, as its consistency
@@ -1384,8 +1393,20 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return stateBadgeTpl({ badge: claimBadge(claim), concern, sentence: claim.test, about: this.address() });
 	}
 
+	/** Whether the record's read didn't read its staleness, as of a copy the page holds. */
+	#stalenessUnread(): boolean {
+		return this.#stale !== undefined && "unread" in this.#stale && this.vertex !== null;
+	}
+
+	/** What changed since the record was written, where its read states it stale: its badge, the control that evaluates it again and the changes. */
+	#changesTpl(): TemplateResult | typeof nothing {
+		const stale = this.#stale;
+		if (stale === undefined || "unread" in stale || stale.invalidation === null) return nothing;
+		return recordChangesTpl(html`${this.#staleTpl()}`, changesOf(stale));
+	}
+
 	/** The staleness badge of the record, where its read states it isn't current, and the control that evaluates a stale cell again. */
-	private staleTpl(): TemplateResult | typeof nothing {
+	#staleTpl(): TemplateResult | typeof nothing {
 		const { vertex } = this;
 		if (this.#stale === undefined || vertex === null) return nothing;
 		return staleCellTpl(this.address(), vertex, this.addressees(), this.#stale, pageConcern("record-staleness", this.state.individualId));

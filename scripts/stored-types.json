@@ -2495,6 +2495,7 @@
 			"groupedAs": "edge: Resource",
 			"attachment": "edge: Resource",
 			"used": "edge: Resource",
+			"wasDerivedFrom": "edge: Resource",
 			"assuming": "edge: AssertionSet",
 			"linksTo": "edge: SpecificResource",
 			"measure": "edge: Resource",

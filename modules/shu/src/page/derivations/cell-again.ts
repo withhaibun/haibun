@@ -1,6 +1,6 @@
 /**
  * What a stale cell of a thread offers to evaluate it again. A step cell, a Note that holds a statement, is dispatched again by the
- * person who reads it, under the page's own key, since the staleness engine leaves a cell whose step writes flagged. A question cell, a Note addressed to a record of a conversation's target type, is sent again to that record, the model its turn
+ * person who reads it, under the page's own key, since the staleness engine leaves a cell whose step writes flagged. The cell states its author, since a page writes only the cells its own key wrote. A question cell, a Note addressed to a record of a conversation's target type, is sent again to that record, the model its turn
  * named. A record that isn't a Note, a Note that reads as current, or a prose Note offers neither. A step cell that states the assertion
  * set it was proved under is proved again under that set.
  */
@@ -16,15 +16,18 @@ import type { TQuestionAgain } from "../../domains/schemas.js";
 /** The kinds of cell a control evaluates again. */
 export const CELL_KIND = { step: "step", question: "question" } as const;
 
-/** A step cell: the cell, the statement it dispatches, and the assertion set it is proved
- *  under, where its Note states one. */
-export type TStepCell = { readonly cell: TIndividualAddress; readonly statement: TStatedStatement; readonly assuming?: TIndividualAddress };
+/** A step cell: the cell, the statement it dispatches, the author of its Note, and the assertion set it is proved
+ *  under, each where its Note states one. */
+export type TStepCell = { readonly cell: TIndividualAddress; readonly statement: TStatedStatement; readonly author?: string; readonly assuming?: TIndividualAddress };
+
+/** Whether another key than `caller` wrote the cell. */
+export const writtenByAnother = ({ author }: TStepCell, caller: string | undefined): boolean => author !== undefined && author !== caller;
 
 /** A stale cell's control: the step cell, or the question cell's turn and the model it is sent to. */
 export type TCellAgain = ({ readonly kind: typeof CELL_KIND.step } & TStepCell) | ({ readonly kind: typeof CELL_KIND.question } & TQuestionAgain);
 
-/** A Note's field a control reads: the statement a step cell holds. */
-const CellFieldsSchema = NoteSchema.pick({ statement: true });
+/** A Note's fields a control reads: the statement a step cell holds, and who wrote it. */
+const CellFieldsSchema = NoteSchema.pick({ statement: true, author: true }).partial();
 
 /**
  * The control the record `record`, held as `vertex` with the records `addressees` its `addressedTo` edges name, offers where `stale`
@@ -42,7 +45,13 @@ export function cellAgainOf(
 	const fields = CellFieldsSchema.parse(vertex);
 	if (fields.statement !== undefined) {
 		const [set] = referencedNames(vertex[NOTE_EDGE.assuming]);
-		return { kind: CELL_KIND.step, cell: record, statement: fields.statement, ...(set === undefined ? {} : { assuming: { persistedAs: set.label, id: set.id } }) };
+		return {
+			kind: CELL_KIND.step,
+			cell: record,
+			statement: fields.statement,
+			...(fields.author === undefined ? {} : { author: fields.author }),
+			...(set === undefined ? {} : { assuming: { persistedAs: set.label, id: set.id } }),
+		};
 	}
 	const again = questionAgainOf(record, vertex, addressees, targetTypes);
 	return again === undefined ? undefined : { kind: CELL_KIND.question, ...again };

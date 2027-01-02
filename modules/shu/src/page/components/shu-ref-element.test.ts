@@ -13,7 +13,7 @@ import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
 import type { TShownRecord } from "../controllers/record-context.js";
 import { RecordHost } from "../controllers/record-context.test-fake.js";
 import { UNHELD_LINK } from "./link-styles.js";
-import { passedStatementTpl, recordRef } from "./shu-ref.js";
+import { passedStatementTpl, recordRef, statementRef } from "./shu-ref.js";
 import "./shu-ref-element.js";
 import type { ShuRef } from "./shu-ref-element.js";
 import { renderRef, type TRef } from "../derivations/markdown.js";
@@ -23,6 +23,9 @@ import { newPage, stepsShown, refusalsIn, stepNames } from "../../test/setup.js"
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import type { TFileCall } from "../controllers/catalog-controller.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { RECORD_CHANGE } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { pageConcern } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
@@ -55,6 +58,7 @@ const naming = (...unheld: TIndividualAddress[]): TShownRecord => ({
 	address: { persistedAs: "Task", id: "t0" },
 	links: {},
 	unheld: new Set(unheld.map(({ persistedAs, id }) => recordKey({ label: persistedAs, id }))),
+	changed: new Map(),
 });
 
 /** Opens a reference in a page that holds the catalog and steps above, and waits until it shows the image it read, or the refusal of that read. A
@@ -95,6 +99,30 @@ describe("<shu-ref>", () => {
 		host.record.setValue(naming());
 		await ref.updateComplete;
 		expect(ref.shadowRoot?.querySelector("a")?.classList.contains(UNHELD_LINK)).toBe(false);
+	});
+
+	it("marks a link to a record that changed after the record that holds the link was written, and no other link", async () => {
+		const host = document.body.appendChild(new RecordHost());
+		const [changed, same] = [
+			{ persistedAs: "Task", id: "t1" },
+			{ persistedAs: "Task", id: "t2" },
+		];
+		host.record.setValue({ ...naming(), changed: new Map([[recordKey({ label: changed.persistedAs, id: changed.id }), RECORD_CHANGE.changed]]) });
+		render(html`${recordRef(changed, "the first")}${recordRef(same, "the second")}`, host);
+		const refs = [...host.querySelectorAll<ShuRef>(SHU_TAG.REF)];
+		await Promise.all(refs.map((ref) => ref.updateComplete));
+		const marks = refs.map((ref) => ref.shadowRoot?.querySelector(`a ${concernSelector(pageConcern("link-changed"))}`)?.getAttribute("title"));
+		expect(marks).toEqual(["changed after this was written", undefined]);
+	});
+
+	it("shows a statement a record holds as its line, which links its step, and takes no other value as a statement", () => {
+		const method = stepMethodName("Permits", "renewPermit");
+		const stated = { statement: { functor: method, args: [], options: [] }, line: "renew the permit" };
+		const host = document.body.appendChild(document.createElement("div"));
+		render(html`${statementRef(stated)}`, host);
+		const ref = host.querySelector(SHU_TAG.REF);
+		expect([ref?.getAttribute("kind"), ref?.getAttribute("linktarget"), ref?.getAttribute("text")]).toEqual(["step", JSON.stringify({ method }), stated.line]);
+		expect([statementRef(stated.line), statementRef({ line: stated.line })]).toEqual([undefined, undefined]);
 	});
 
 	it("passedStatementTpl formats SYMBOLS.passed.glyph with statement and links method and path", () => {

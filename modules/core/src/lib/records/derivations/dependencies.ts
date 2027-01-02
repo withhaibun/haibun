@@ -5,7 +5,8 @@
  * the assertion's level, a Note's reply to the
  * turn or the record it follows (`as:inReplyTo` and the discourse relations), and an annotation's body where the annotation doesn't own
  * it, as a Tagging names its Concept. A relation that owns its target is part of its record's unit and isn't a
- * dependency. The relations are read from the declarations, so a type that states one of these edges joins the engine without a list.
+ * dependency. An edge declared `addsTo` states the reverse: what was derived from its target depends on the record, as a summary of a
+ * collection depends on each tagging that adds to it. The relations are read from the declarations, so a type that states one of these edges joins the engine without a list.
  */
 import { AS_IN_REPLY_TO, DCTERMS_CONFORMS_TO, PROV_USED, PROV_WAS_DERIVED_FROM } from "../../domains/vocabularies.js";
 import { LinkRelations, REL_CONTEXT, type TRel } from "../../domains/link-relations.js";
@@ -45,12 +46,16 @@ import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 const DEPENDENCY_IRIS: ReadonlySet<string> = new Set([PROV_USED, PROV_WAS_DERIVED_FROM, AS_IN_REPLY_TO, DCTERMS_CONFORMS_TO]);
 const DISCOURSE: ReadonlySet<string> = new Set(DISCOURSE_RELS);
 
+/** The relation `key` states, as `edge` declares it or as the vocabulary does where `edge` is undefined. */
+const relationOf = (key: string, edge: TEdgeDef | undefined) => (edge?.rel === undefined ? key : edge.rel);
+/** The IRI of the relation `key` states. */
+const iriOf = (key: string, edge: TEdgeDef | undefined) => (edge?.iri === undefined ? REL_CONTEXT[relationOf(key, edge) as TRel] : edge.iri);
+
 /** Whether the relation `key`, declared as `edge` or written as a vocabulary edge where `edge` is undefined, states a dependency. */
 export function isDependencyEdge(key: string, edge: TEdgeDef | undefined): boolean {
 	if (edge?.owns === true) return false;
-	const rel = edge?.rel === undefined ? key : edge.rel;
-	const iri = edge?.iri === undefined ? REL_CONTEXT[rel as TRel] : edge.iri;
-	return DEPENDENCY_IRIS.has(iri) || DISCOURSE.has(rel) || rel === LinkRelations.HAS_BODY.rel;
+	const rel = relationOf(key, edge);
+	return DEPENDENCY_IRIS.has(iriOf(key, edge)) || DISCOURSE.has(rel) || rel === LinkRelations.HAS_BODY.rel;
 }
 
 /** Whether `key` is the edge of a step cell, a Note that holds a statement, to the record of the step it last ran, whose verdict the cell shows. A Note a step wrote states its
@@ -60,10 +65,13 @@ const showsStep = (key: string, record: Readonly<Record<string, unknown>>): bool
 /** A record that depends on another: its type, its id and its level. */
 export type TDependent = TRecordName & { readonly accessLevel: AccessLevel };
 
-/** What the engine reads of the declarations: the relations a read of a record's dependents follows, whether a write of a type starts an
+/** What the engine reads of the declarations: the relations a read of a record's dependents follows, those among them that state a record
+ *  was derived from another, the edges by which a record of a type adds to what another holds, whether a write of a type starts an
  *  invalidation, and which records a read returns depend on the record it read them for. */
 export type TStalenessDeclarations = {
 	readonly relations: readonly string[];
+	readonly derivations: readonly string[];
+	addsTo(label: string): readonly string[];
 	starts(label: string): boolean;
 	dependentOf(record: Readonly<Record<string, unknown>>): TDependent | undefined;
 };
@@ -87,8 +95,9 @@ export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>
 	const byLabel = new Map(persisted.map((topology) => [topology.persistedAs, topology]));
 	// A store reads the relations its types declare, so a dependency is read through a declared edge. A record of a type that doesn't take
 	// part isn't a dependent, so the edges its type alone declares, as a step record's `askedIn` to its cell, aren't read.
-	const declared = persisted.filter(takesPart).flatMap((topology) => Object.entries(topologyEdges(topology)).flatMap(([key, edge]) => (isDependencyEdge(key, edge) ? [key] : [])));
-	const relations = [...new Set([...declared, ...(byLabel.has(NOTE_LABEL) ? [LinkRelations.SEQ_PATH.rel] : [])])].sort();
+	const declared = persisted.filter(takesPart).flatMap((topology) => Object.entries(topologyEdges(topology)).filter(([key, edge]) => isDependencyEdge(key, edge)));
+	const relations = [...new Set([...declared.map(([key]) => key), ...(byLabel.has(NOTE_LABEL) ? [LinkRelations.SEQ_PATH.rel] : [])])].sort();
+	const derivations = [...new Set(declared.flatMap(([key, edge]) => (iriOf(key, edge) === PROV_WAS_DERIVED_FROM ? [key] : [])))].sort();
 	/** Whether `key` states a dependency for a record of `topology`, as its type declares the edge. */
 	const dependsBy = (topology: THypermediaTopology, key: string) => {
 		const edge = topologyEdges(topology)[key];
@@ -96,6 +105,11 @@ export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>
 	};
 	return {
 		relations,
+		derivations,
+		addsTo: (label) => {
+			const topology = byLabel.get(label);
+			return topology === undefined ? [] : Object.entries(topologyEdges(topology)).flatMap(([key, { addsTo }]) => (addsTo === true ? [key] : []));
+		},
 		starts: (label) => {
 			const topology = byLabel.get(label);
 			return topology !== undefined && startsInvalidation(topology);
@@ -121,9 +135,12 @@ const EVALUATED_FIELDS = ["verdict", "cause", "readKeys", STANDING_QUERY_EDGE.ev
 /** The fields of an invalidation written at `now`: due at once, and generated then. */
 const generatedAt = (now: Date) => ({ ...dueAt(now), generatedAtTime: now.toISOString() });
 
+/** What an invalidation of a dependent states of the one that it follows from. */
+type TInvalidating = Pick<TInvalidation, "id" | "invalidatedType" | "invalidatedId" | "atTime" | "depth">;
+
 /** The invalidation a write of `record` at `atTime` starts: depth 0, confidential, since the instance reads which records were written, and
  *  due at once. */
-export function rootInvalidation(record: TRecordName, atTime: Date, level: AccessLevel): TNode {
+export function rootInvalidation(record: TRecordName, atTime: Date, level: AccessLevel): TNode & TInvalidating {
 	const at = atTime.toISOString();
 	return {
 		[NODE_KEY.type]: INVALIDATION_LABEL,
@@ -153,7 +170,7 @@ export type TChildInvalidations = { readonly nodes: readonly TNode[] } | TCaused
  *  plumbing and instrumentation among them. Refuses a read past `INVALIDATION_FANOUT`, and a child past `INVALIDATION_DEPTH`, whole:
  *  the cause states the bound, the count read or the depth a child would state, and the count the bound holds, and the remedy opens the
  *  upstream record. */
-export function childInvalidations(parent: TInvalidation, upstream: AccessLevel, reached: number, dependents: readonly TDependent[], now: Date): TChildInvalidations {
+export function childInvalidations(parent: TInvalidating, upstream: AccessLevel, reached: number, dependents: readonly TDependent[], now: Date): TChildInvalidations {
 	if (reached <= INVALIDATION_FANOUT && dependents.length === 0) return { nodes: [] };
 	const invalidated = { label: parent.invalidatedType, id: parent.invalidatedId };
 	if (reached > INVALIDATION_FANOUT) return boundRefusal(EXCEEDED_BOUND.dependents, reached, INVALIDATION_FANOUT, opensUpstream(invalidated));

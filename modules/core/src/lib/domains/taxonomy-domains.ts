@@ -41,7 +41,7 @@ export const conceptDomainDefinition: TDomainDefinition = declareDomain({
 			exactMatch: { rel: LinkRelations.EXACT_MATCH.rel, holds: PROPERTY_HOLDS.address },
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 		},
-		edges: { [LinkRelations.BROADER.rel]: { rel: LinkRelations.BROADER.rel, range: CONCEPT_LABEL, reference: true, functional: true } },
+		edges: { [LinkRelations.BROADER.rel]: { rel: LinkRelations.BROADER.rel, range: CONCEPT_LABEL, reference: true, functional: true, addsTo: true } },
 		displayLabel: "prefLabel",
 		// A concept is listed under its broader concept, so an index shows the hierarchy.
 		index: { threadEdges: [LinkRelations.BROADER.rel] },
@@ -81,7 +81,7 @@ export const taggingDomainDefinition: TDomainDefinition = declareDomain({
 		edges: {
 			// The tagged record, or a passage of it; a tagging isn't read more widely than what it tags.
 			[LinkRelations.TARGET.rel]: { rel: LinkRelations.TARGET.rel, range: RESOURCE_LABEL, functional: true, boundsLevel: true },
-			[LinkRelations.HAS_BODY.rel]: { rel: LinkRelations.HAS_BODY.rel, range: CONCEPT_LABEL, functional: true },
+			[LinkRelations.HAS_BODY.rel]: { rel: LinkRelations.HAS_BODY.rel, range: CONCEPT_LABEL, functional: true, addsTo: true },
 			// Who tagged: a principal or an agent, whose record the store may not hold, and who alone removes the tagging.
 			[LinkRelations.ATTRIBUTED_TO.rel]: {
 				rel: LinkRelations.ATTRIBUTED_TO.rel,

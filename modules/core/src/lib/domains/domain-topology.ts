@@ -267,6 +267,9 @@ type TEdgeTraits = {
 	 *  removes the target removes the record with it, and one that restricts the target to fewer readers restricts the record, whatever audience
 	 *  the write is confined to. A target that is opened leaves the record at its level. */
 	dependent?: true;
+	/** Set where the record adds to what the edge's target holds, as a tagging adds its record to a concept and a narrower concept adds its records to a broader one. A write or a removal of the
+	 *  record makes stale each record that was derived from the target. */
+	addsTo?: true;
 	/** Set where the edge records what actuality did, as the host an observed request reached does, and not a feature's data. A
 	 *  step's contract doesn't list a write of it, since actuality writes it while any step is in progress. */
 	observesActuality?: true;

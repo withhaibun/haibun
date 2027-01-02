@@ -26,7 +26,8 @@ import { eachTogether } from "../../pipelines/together.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import type { TSearchCondition } from "../../steps/domains/quad-types.js";
 import { pageBound, SortOrderSchema } from "../../steps/domains/quad-types.js";
-import { dueAgainAt, QUEUE_ORDER, QUEUE_STATUS_FIELD, type TAttemptOutcome, type TAttemptResult, type TQueue, type TQueued, type TQueueTick } from "../domains/queue.js";
+import { dueAgainAt, dueAt, QUEUE_ORDER, QUEUE_STATUS_FIELD, type TAttemptOutcome, type TAttemptResult, type TQueue, type TQueued, type TQueueTick } from "../domains/queue.js";
+import type { TCausedRefusal } from "../../domains/refusal-terms.js";
 import { runOutsideEngineWrite, runWritingOf } from "../domains/engine-writes.js";
 import { NODE_KEY, WRITE_VERB, type TNode, type TReadVersion, type TUnitWrite } from "../domains/unit.js";
 import { AccessQuery } from "../../domains/resources.js";
@@ -128,6 +129,14 @@ const notCompletedFields = (result: TNotCompleted) => ({
 	error: attemptSaid(result),
 	refused: "refused" in result ? result.refused : null,
 	remedy: "refused" in result ? result.remedy : null,
+});
+
+/** The fields of a record that joins its queue as failed at `now`, since what it would have done is refused before an attempt. */
+export const refusedAtOnce = ({ refused, remedy }: TCausedRefusal, now: Date) => ({
+	...dueAt(now),
+	actionStatus: ACTION_STATUS.failed,
+	endedAtTime: now.toISOString(),
+	...notCompletedFields({ completed: false, refused, remedy, again: false }),
 });
 
 /** Attempts `record`: an attempt that throws fails it, with the refusal it threw where it threw one, and one whose record's attempts

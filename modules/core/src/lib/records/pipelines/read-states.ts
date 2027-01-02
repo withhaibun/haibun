@@ -4,20 +4,12 @@
  */
 import { itemAt } from "../../domains/item-at.js";
 import type { TGraphQuery, TGraphQueryResult } from "../../steps/domains/quad-types.js";
-import {
-	CORRECTED_FIELD,
-	correctionRead,
-	MODEL_DERIVED_FIELD,
-	stalenessRead,
-	type TCorrectionRead,
-	type TModelDerivation,
-	type TStaleness,
-} from "../domains/individual-with-edges.js";
+import { CORRECTED_FIELD, correctionRead, MODEL_DERIVED_FIELD, type TCorrectionRead, type TModelDerivation, type TStaleness } from "../domains/individual-with-edges.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { curieOf, NODE_KEY, type TRecordName } from "../domains/unit.js";
 import { correctionsOfRecords } from "./corrections.js";
 import { Influences } from "./influences.js";
-import { rowsWithStale, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
+import { rowsWithStale, stalenessOfRecord, type TStaleRecordsPorts } from "./stale-reads.js";
 import { readTaskStates, taskTypes, type TTaskStatesPorts } from "./task-states.js";
 import type { TTaskStatesRead } from "../domains/task-state.js";
 
@@ -29,12 +21,12 @@ export async function withReadStates<T extends object>(
 	read: T,
 ): Promise<T & { stale: TStaleness; corrected: TCorrectionRead; modelDerived: TModelDerivation; taskStates: TTaskStatesRead }> {
 	const [stale, corrections, derived, taskStates] = await Promise.all([
-		staleOfRecords(ports, [record]),
+		stalenessOfRecord(ports, record),
 		correctionsOfRecords(ports, [record]),
 		new Influences(ports.store).of([record]),
 		taskTypes(ports.domains).has(record.label) ? readTaskStates(ports, [{ persistedAs: record.label, id: record.id }]) : { tasks: [] },
 	]);
-	return { ...read, stale: stalenessRead(stale.get(curieOf(record))), corrected: correctionRead(corrections.get(curieOf(record))), modelDerived: itemAt(derived, 0), taskStates };
+	return { ...read, stale, corrected: correctionRead(corrections.get(curieOf(record))), modelDerived: itemAt(derived, 0), taskStates };
 }
 
 /** The read states that a page's query asks for, which its records don't state unasked. */

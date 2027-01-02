@@ -9,7 +9,7 @@ import { formatInstant, isDateValue, readerZone } from "../derivations/time-form
 import { joined } from "./joined.js";
 import { jsonTpl } from "./json-disclosure.js";
 import { referenceTpl } from "./reference-statement.js";
-import { fieldRef, recordRef } from "./shu-ref.js";
+import { fieldRef, recordRef, statementRef } from "./shu-ref.js";
 
 /** The text cap of a value: past it the value is ellipsized, and its line stays one line. The full value is in the record the line opens. */
 const VALUE_MAX = 50;
@@ -37,6 +37,8 @@ export function fieldValue(value: unknown, label: string | undefined, field: str
 	}
 	const reference = referenceOf(value);
 	if (reference) return { text: reference.text, content: recordRef({ persistedAs: reference.name.label, id: reference.name.id }) };
+	const statement = statementRef(value);
+	if (statement !== undefined) return { text: JSON.stringify(value), content: statement };
 	// A literal object is data, shown as the structure it has, closed so the line stays one line; its text is its JSON.
 	if (value !== null && typeof value === "object") return { text: JSON.stringify(value), content: jsonTpl(value, "", false) };
 	const text = String(value ?? "");

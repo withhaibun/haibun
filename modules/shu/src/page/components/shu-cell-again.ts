@@ -1,7 +1,8 @@
 /**
  * <shu-cell-again>: the control of a stale cell of a thread that evaluates it again. A step cell's control dispatches its step under the
  * page's own key and writes the cell with the step's path, which states it current, and shows the refusal of a part refused; while the
- * dispatch runs the control is disabled. A step cell that states the assertion set it was proved under is proved under that set, which
+ * dispatch runs the control is disabled. A step cell that another key wrote isn't written: its step updates the record it keeps, and the control
+ * links the record of the step that ran. A step cell that states the assertion set it was proved under is proved under that set, which
  * the control states, and isn't written. A question cell's control sends its question again to the model its turn named, through the
  * actions bar's ask, which replies where the question did, so the cell's turn and its response stay as they were and the new turn is a
  * branch beside them.
@@ -13,7 +14,7 @@ import { liveStatus } from "./accessible-attributes.js";
 import { recordRef } from "./shu-ref.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { ASK_AGAIN_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { CELL_KIND, cellAgainOf, type TCellAgain } from "../derivations/cell-again.js";
+import { CELL_KIND, cellAgainOf, writtenByAnother, type TCellAgain } from "../derivations/cell-again.js";
 import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { recordEditOf, type TRecordEdit } from "../derivations/card-model.js";
@@ -22,7 +23,8 @@ import { OfferedSteps, type OfferedStep } from "../controllers/pane-access-contr
 import { stepControl } from "./step-control.js";
 import { VALIDATE_STEP_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { stalenessBadgeTpl } from "./state-badge.js";
-import { evaluateCellAgain } from "../controllers/cell-again-controller.js";
+import { evaluateCellAgain, type TCellRan } from "../controllers/cell-again-controller.js";
+import { pageKey } from "../controllers/authority-controller.js";
 import { defineElement } from "../controllers/element-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js";
@@ -48,10 +50,10 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 	/** The write the cell's read offers of it, which a step cell's dispatch writes it through. */
 	@property({ attribute: false }) accessor edit: TRecordEdit | undefined = undefined;
 
-	/** Whether a step cell's dispatch runs, the refusal of the last one, and the assertion set the last one was proved under. */
+	/** Whether a step cell's dispatch runs, the refusal of the last one, and how the last one ended. */
 	#running = false;
 	#refusal: TPageRefusal | undefined = undefined;
-	#provedAssuming: TIndividualAddress | undefined = undefined;
+	#ran: TCellRan | undefined = undefined;
 
 	readonly #offered = new OfferedSteps(this, () => this.pane);
 
@@ -68,7 +70,10 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 	/** The steps a press calls: those that resolve a step cell's statement and write the cell, or the one that sends a question cell's turn, undefined where the
 	 *  reader hasn't chosen a conversation. */
 	private offered(cell: TCellAgain): OfferedStep | undefined {
-		if (cell.kind === CELL_KIND.step) return this.#offered.named(VALIDATE_STEP_METHOD, ...(this.edit === undefined ? [] : [this.edit({}).method]));
+		if (cell.kind === CELL_KIND.step) {
+			const written = writtenByAnother(cell, pageKey()) ? undefined : this.edit?.({}).method;
+			return this.#offered.named(VALIDATE_STEP_METHOD, ...(written === undefined ? [] : [written]));
+		}
 		const conversation = chosenConversation();
 		return conversation === undefined ? undefined : this.#offered.offer(conversation.steps.ask);
 	}
@@ -86,29 +91,34 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 	private async dispatchStep(cell: Extract<TCellAgain, { kind: typeof CELL_KIND.step }>): Promise<void> {
 		this.#running = true;
 		this.#refusal = undefined;
-		this.#provedAssuming = undefined;
+		this.#ran = undefined;
 		this.requestUpdate();
 		const { kind: _kind, ...dispatched } = cell;
-		const outcome = await evaluateCellAgain({ ...dispatched, edit: this.edit });
+		const outcome = await evaluateCellAgain({ ...dispatched, edit: this.edit, caller: pageKey() });
 		this.#running = false;
 		this.#refusal = outcome.ok ? undefined : outcome.refusal;
-		this.#provedAssuming = outcome.ok && "assuming" in outcome.value ? outcome.value.assuming : undefined;
+		this.#ran = outcome.ok ? outcome.value : undefined;
 		this.requestUpdate();
+	}
+
+	/** How the last dispatch of the cell `key` ended, where the cell wasn't written with it. */
+	#ranTpl(key: string): TemplateResult | typeof nothing {
+		const ran = this.#ran;
+		if (ran === undefined || "writtenWith" in ran) return nothing;
+		if ("ranAs" in ran)
+			return html`<span data-concern=${SHU_CONCERNS["cell-ran-again"]} data-concern-key=${key} ${liveStatus("Its step ran again")}>Its step ran again as ${recordRef(ran.ranAs)}.</span>`;
+		const { assuming } = ran;
+		return html`<span data-concern=${SHU_CONCERNS["cell-proved-assuming"]} data-concern-key=${key} ${liveStatus(`Proved assuming ${assuming.persistedAs} ${assuming.id}`)}>Proved assuming ${recordRef(assuming)}, which records no step.</span>`;
 	}
 
 	render(): TemplateResult {
 		const cell = this.shown;
 		const key = cell.kind === CELL_KIND.step ? cell.cell.id : cell.question;
-		const proved = this.#provedAssuming;
 		const said = CONTROL_SAID[cell.kind];
 		// A row or a card that holds the control selects on a press, so a press on the control stops at it.
 		const stop = (e: Event): void => e.stopPropagation();
 		return html`<button type="button" data-concern=${SHU_CONCERNS["cell-again"]} data-concern-key=${key} ?disabled=${this.#running} @click=${stop} ${stepControl(this.offered(cell), { title: said }, () => this.onPress(cell))}>${said}</button>
-			${
-				proved === undefined
-					? nothing
-					: html`<span data-concern=${SHU_CONCERNS["cell-proved-assuming"]} data-concern-key=${key} ${liveStatus(`Proved assuming ${proved.persistedAs} ${proved.id}`)}>Proved assuming ${recordRef(proved)}, which records no step.</span>`
-			}
+			${this.#ranTpl(key)}
 			${this.#refusal === undefined ? nothing : refusalTpl(this.#refusal)}`;
 	}
 }

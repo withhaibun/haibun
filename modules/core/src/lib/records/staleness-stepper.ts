@@ -33,6 +33,7 @@ import { DOMAIN_INVALIDATION, INVALIDATION_DOMAINS, INVALIDATION_LABEL, STALENES
 import {
 	STALENESS_TYPES,
 	evaluateAtRegistration,
+	invalidationOfRemoval,
 	invalidationOfWrite,
 	staleInvalidation,
 	watchedQuery,
@@ -129,6 +130,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		const name = constructorName(this);
 		holdWriteQueue(world, name, {
 			needed: (unit) => invalidationOfWrite(this.ports(), unit),
+			neededOfRemoval: (removal) => invalidationOfRemoval(this.ports(), removal),
 			write: (node, write) => runEngineWrite(() => writingAsCycle(name, QUEUE_CHANGES, () => write(node))),
 		});
 	}

@@ -75,7 +75,7 @@ describe("the staleness of the records a view shows", () => {
 	it("states a record stale to a reader whose level reads its invalidation, and current to an unrestricted reader where the invalidation is confidential", async () => {
 		const { ports } = await pagesStale(["p1"], Access.confidential);
 		const privately = await runInCall(readerAt(Access.confidential), () => withReadStates(ports, { label: PAGE, id: "p1" }, {}));
-		expect(privately.stale).toEqual(stalenessRead(invalidationOf("p1", Access.confidential)));
+		expect(privately.stale, "no invalidation informed it, so the read states no change").toEqual(stalenessRead(invalidationOf("p1", Access.confidential), []));
 		const publicly = await runInCall(readerAt(Access.unrestricted), () => withReadStates(ports, { label: PAGE, id: "p1" }, {}));
 		expect(publicly.stale, "a confidential invalidation doesn't reach an unrestricted reader").toEqual({ invalidation: null });
 	});
