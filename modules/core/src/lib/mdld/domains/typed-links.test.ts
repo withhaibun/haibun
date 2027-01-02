@@ -4,6 +4,7 @@ import {
 	completedLink,
 	linkDraft,
 	markdownRef,
+	markdownText,
 	parseTextDirective,
 	malformedHrefRefusal,
 	resolveLinkTarget,
@@ -129,6 +130,20 @@ describe("writing a reference", () => {
 
 	it("writes a markdown link whose text keeps its brackets and whose destination is that href", () => {
 		expect(markdownRef("the [draft]", DOCUMENT, "d-1")).toBe(`[the \\[draft\\]](${typedHref(DOCUMENT, "d-1")})`);
+	});
+});
+
+describe("writing a text as markdown", () => {
+	it.each([
+		["two\nlines", "two lines"],
+		["![image](https://elsewhere.example/x.png)", "\\!\\[image\\](https://elsewhere.example/x.png)"],
+		["# a heading", "\\# a heading"],
+		["- an item", "\\- an item"],
+		["1. an item", "1\\. an item"],
+		["<b>*bold* `code` a_b</b>", "\\<b\\>\\*bold\\* \\`code\\` a\\_b\\</b\\>"],
+		["The room is held for 2.5 nights - so far.", "The room is held for 2.5 nights - so far."],
+	])("writes %j as the words it holds", (text, written) => {
+		expect(markdownText(text)).toBe(written);
 	});
 });
 

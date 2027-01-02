@@ -276,6 +276,14 @@ export function typedHref(persistedAs: string, id?: string): string {
  *  opens the type or the record from the link. */
 export const markdownRef = (text: string, persistedAs: string, id?: string): string => markdownLink(text, typedHref(persistedAs, id));
 
+/** Returns markdown that reads as the words of `text` on one line: each character that starts markup is escaped. An address in the text may still be drawn as a link to itself. */
+export const markdownText = (text: string): string =>
+	text
+		.replace(/\s+/g, " ")
+		.trim()
+		.replace(/[\\`*_[\]<>!#|~&]/g, "\\$&")
+		.replace(/^(\d*)([-+.)])/, "$1\\$2");
+
 /** Returns a markdown link to `href`, with square brackets in the link text escaped. */
 export const markdownLink = (text: string, href: string): string => `[${text.replace(/[[\]]/g, "\\$&")}](${href})`;
 
