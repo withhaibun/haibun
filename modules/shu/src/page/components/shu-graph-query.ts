@@ -117,6 +117,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 	static domainSelector = SHU_TAG.GRAPH_QUERY;
 	static attributeFields = SHOW_CONTROLS_FIELD;
+	/** Whether the settings are open is stored, so they stay open until a person closes them. */
+	static persistFields = ["showControls"] as const;
 
 	#query = new QueryController(this);
 	private results: VertexRow[] = [];

@@ -108,7 +108,8 @@ const sharedRowTpl = (concern: TPageConcern, as: TRelated, line?: string): Templ
 	statedEntryTpl({ subject: relatedTpl(as, concern), said: line === "" ? undefined : line });
 
 export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
-	static override persistFields = Object.values(STORED);
+	/** What a person opened and closed, its settings among them, which stays so until they change it. */
+	static override persistFields = [...Object.values(STORED), "showControls"];
 	static attributeFields = SHOW_CONTROLS_FIELD;
 	static observedHtmlAttributes = ["as-of"];
 

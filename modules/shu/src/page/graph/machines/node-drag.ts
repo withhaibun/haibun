@@ -14,7 +14,7 @@ export type NodeDragDeps = {
 	planeHit: (e: PointerEvent, plane: unknown) => XYZ | null; // where the pointer ray crosses that plane
 	nodes: () => Iterable<FGNode>;
 	associated?: (node: FGNode, e: PointerEvent) => Iterable<FGNode>; // extra nodes dragged rigidly alongside the picked node
-	hold: () => void; // engine: apply the pins each tick, keep links tracking
+	hold: (nodes: readonly FGNode[]) => void; // engine: apply the pins each tick, keep links tracking, and take the dragged nodes out of a layout's motion
 	freeze: () => void; // engine: rest
 	setControlsEnabled: (on: boolean) => void; // camera controls off during a press so it never pans
 	dragReschedules: () => boolean; // gantt: z IS time, so a drag slides the bar along z instead of pinning x/y
@@ -81,7 +81,7 @@ export class NodeDrag {
 				n.fx = n.x;
 				n.fy = n.y;
 			}
-			this.d.hold();
+			this.d.hold(members.map((member) => member.node));
 			this.activeState = { node: root, plane: p.plane, off: p.off, members };
 			this.pendingState = undefined;
 		}

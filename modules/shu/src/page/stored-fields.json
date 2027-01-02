@@ -275,6 +275,18 @@
 			"groupsOpen"
 		]
 	},
+	"shu-graph-query": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"showControls": {
+				"type": "boolean"
+			}
+		},
+		"required": [
+			"showControls"
+		]
+	},
 	"shu-graph-source": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
 		"type": "object",
@@ -599,6 +611,18 @@
 			"showControls"
 		]
 	},
+	"shu-type-column": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"showControls": {
+				"type": "boolean"
+			}
+		},
+		"required": [
+			"showControls"
+		]
+	},
 	"shu-unification": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
 		"type": "object",
@@ -616,11 +640,16 @@
 					"type": "string"
 				},
 				"description": "The sections, groups, rows and relations a reader closed, each by its key"
+			},
+			"showControls": {
+				"type": "boolean",
+				"description": "Whether the view shows its settings"
 			}
 		},
 		"required": [
 			"opened",
-			"closed"
+			"closed",
+			"showControls"
 		]
 	},
 	"shu-window-size": {

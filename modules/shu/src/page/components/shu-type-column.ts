@@ -55,6 +55,12 @@ type VertexData = Record<string, unknown>;
 
 export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
+	/** Whether the settings are open is stored, so they stay open until a person closes them. */
+	static persistFields = ["showControls"] as const;
+
+	protected override get persistKey(): string | null {
+		return this.state.persistedAs ?? null;
+	}
 	/** The type and its individuals: an rdfs:Class with its description and the instances currently listed. */
 	summarizeForContext(): TLinkedData | null {
 		const type = this.state.persistedAs;

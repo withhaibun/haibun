@@ -14,12 +14,29 @@ import { setupShuTest, type TShuTestHandle } from "../test/setup.js";
 /** Each module that declares a component, loaded so its element is defined. */
 const modules = import.meta.glob(["./**/components/*.ts", "!./**/*.test.ts", "!./**/*.test-fake.ts"], { eager: true });
 
+/** The views that don't store whether their settings are open, and why. */
+const SETTINGS_NOT_STORED: Readonly<Record<string, string>> = {
+	[SHU_TAG.ASK]: "its settings are a drawer over the page, which a press elsewhere closes",
+	[SHU_TAG.ACTIONS_BAR]: "it states what its question's drawer does",
+	[SHU_TAG.GRAPH_FILTER]: "the graph that holds it opens it",
+	[SHU_TAG.PRODUCT_VIEW]: "the view that holds it opens its settings",
+};
+
 describe("the fields each view stores", () => {
 	let handle: TShuTestHandle;
 	beforeAll(() => {
 		handle = setupShuTest();
 	});
 	afterAll(() => handle.teardown());
+
+	it("hold whether its settings are open, so they stay open until a person closes them, apart from the views that another opens", () => {
+		const shown = Object.values(SHU_TAG).filter((tag) => {
+			const view = customElements.get(tag);
+			return view !== undefined && view.prototype instanceof ShuElement && Object.values((view as unknown as typeof ShuElement).attributeFields).includes("showControls");
+		});
+		const unstored = shown.filter((tag) => !(customElements.get(tag) as unknown as typeof ShuElement).persistFields.includes("showControls"));
+		expect(unstored.toSorted()).toEqual(Object.keys(SETTINGS_NOT_STORED).toSorted());
+	});
 
 	it("hold the JSON Schemas stored-fields.json records, one for each view that states persistFields", async () => {
 		type TStoringView = (new () => ShuElement<z.ZodObject>) & { readonly persistFields: readonly string[] };

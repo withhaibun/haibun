@@ -50,7 +50,7 @@ type TPickControllerDeps = {
 	three: () => TPickThree | undefined;
 	/** The drag's hooks into the scene: the engine, the gantt reschedule, and the pins a drop leaves. */
 	drag: Omit<NodeDragDeps, "pick" | "makePlane" | "planeHit" | "nodes" | "setControlsEnabled">;
-	/** Whether a layout tween owns the nodes, so a press doesn't start a drag. */
+	/** Whether a layout tween moves the nodes, so what the pointer is on changes without it, and a hover isn't stated. A press still takes the node under it. */
 	tweening: () => boolean;
 	/** A click that didn't move past the drag threshold: on the node or the edge the press picked, or on empty space. */
 	clicked: (picked: TPicked, e: MouseEvent) => void;
@@ -102,9 +102,9 @@ export class PickController {
 			this.deps.clicked(press.picked, e);
 		};
 		// Ctrl/meta is the camera's modifier: a modified press orbits, even over a chip, so a dense graph leaves a pixel from
-		// which the camera rotates. A press during a tween or a drag is ignored.
+		// which the camera rotates. A press during a drag is ignored.
 		const onDown = (e: PointerEvent) => {
-			if (e.button !== 0 || this.deps.tweening() || this.drag.dragging || e.ctrlKey || e.metaKey) return;
+			if (e.button !== 0 || this.drag.dragging || e.ctrlKey || e.metaKey) return;
 			this.drag.down(e);
 			if (this.drag.pendingId === null) return;
 			try {

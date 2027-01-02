@@ -7,7 +7,7 @@ import { type FGNode, isPlaced, type XYZ } from "../domains/graph-types.js";
 
 /** The path along which a surface that turns takes a place on it, from `at` at the start of its turn. */
 export type TTurnPath = (at: XYZ, share: number) => XYZ;
-type TActive = { start: number; share: number; turning: TTurnPath | undefined; from: ReadonlyMap<string, XYZ>; to: ReadonlyMap<string, XYZ> };
+type TActive = { start: number; share: number; turning: TTurnPath | undefined; from: ReadonlyMap<string, XYZ>; to: Map<string, XYZ> };
 
 /** Places a node at `at` and pins it there in the plane. */
 const moveTo = (n: FGNode, { x, y, z }: XYZ): void => {
@@ -67,6 +67,11 @@ export class LayoutTween {
 			moveTo(n, { x: at.x + (target.x - end.x) * e, y: at.y + (target.y - end.y) * e, z: at.z + (target.z - end.z) * e });
 		}
 		return e >= 1;
+	}
+
+	/** Leaves the node `id` where it is from now on, as one that a reader takes in the middle of the motion. The others go on to their targets. */
+	release(id: string): void {
+		this.#active?.to.delete(id);
 	}
 
 	/** End the tween: each node rests at its target, and its pin is released, except where `keepsPin` holds, since a node the

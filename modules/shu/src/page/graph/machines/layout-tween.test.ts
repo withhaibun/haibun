@@ -54,6 +54,29 @@ describe("a layout tween", () => {
 		expect(tween.running).toBe(false);
 	});
 
+	it("leaves a node a reader takes where it is, and brings the others to their targets", () => {
+		const nodes = [node("a", 10, 20), node("b", 10, 20)];
+		const tween = new LayoutTween(100, linear);
+		const start = { x: 0, y: 0, z: 7 };
+		tween.begin(
+			0,
+			new Map<string, XYZ>([
+				["a", start],
+				["b", start],
+			]),
+			nodes,
+			null,
+		);
+		tween.step(50, byId(nodes), false);
+		tween.release("a");
+		tween.step(100, byId(nodes), false);
+		tween.finish(nodes, (id) => id === "a");
+		expect(nodes.map(({ x, y, fx, fy }) => [x, y, fx, fy])).toEqual([
+			[5, 10, 5, 10],
+			[10, 20, undefined, undefined],
+		]);
+	});
+
 	it("takes a node along the path of the surface that turns beneath it, to its own target, and leaves one beside the surface where it is", () => {
 		const nodes = [node("on", -10, 0), node("beside", 40, 5)];
 		const tween = new LayoutTween(100, linear);

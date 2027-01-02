@@ -690,11 +690,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		three: () => aframeThree(),
 		drag: {
 			// A node the reader places stays where they drop it on the screen, so the picture isn't framed again under it.
-			hold: () => {
+			hold: (nodes) => {
 				this.cameraCtl.camera.takeControl();
+				for (const { id } of nodes) this.#parts.tween.release(id);
 				this.#parts.engine.hold();
 			},
-			freeze: () => this.#parts.engine.freeze(),
+			freeze: () => {
+				if (!this.#parts.tween.running) this.#parts.engine.freeze(); // a layout still in motion rests the engine as it ends
+			},
 			dragReschedules: () => this.mode.dragReschedules,
 			updateGhost: (n) => {
 				const drop = this.mode.dropOf(n);

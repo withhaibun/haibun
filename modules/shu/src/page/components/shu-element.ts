@@ -61,8 +61,10 @@ import { unwrap as unwrapWrappers } from "@haibun/core/lib/domains/zod-unwrap.js
 export const EmptyStateSchema = z.object({});
 /** The state of a view that holds only whether it shows its settings. */
 export const ShowControlsSchema = z.object({ showControls: z.boolean() });
+/** The state field that holds whether a view's settings are open. */
+const SETTINGS_OPEN = "showControls";
 /** The binding of the settings attribute to `showControls`, which each view that holds the field declares. */
-export const SHOW_CONTROLS_FIELD: Record<string, string> = { [SHU_ATTR.SHOW_CONTROLS]: "showControls" };
+export const SHOW_CONTROLS_FIELD: Record<string, string> = { [SHU_ATTR.SHOW_CONTROLS]: SETTINGS_OPEN };
 
 export type { TLinkedData };
 
@@ -334,12 +336,12 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	/**
 	 * The options this element would carry across a reload, as a scene records them: exactly its `persistFields`, read
 	 * off the live state. A saved view is therefore the same set of choices the element already treats as durable: the
-	 * element doesn't keep a second list in step with this one.
+	 * element doesn't keep a second list in step with this one. Whether its settings are open isn't such a choice: a person opens and closes them, and a scene doesn't.
 	 */
 	captureSceneState(): Record<string, unknown> {
 		const state = this.#fields;
 		const out: Record<string, unknown> = {};
-		for (const field of (this.constructor as typeof ShuElement).persistFields) if (state[field] !== undefined) out[field] = state[field];
+		for (const field of (this.constructor as typeof ShuElement).persistFields) if (field !== SETTINGS_OPEN && state[field] !== undefined) out[field] = state[field];
 		return out;
 	}
 
@@ -359,7 +361,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		if (!parsed.success) throw new Error(sceneOptionRefusal(this.tagName.toLowerCase(), z.prettifyError(parsed.error)));
 	}
 
-	/** Every option the element keeps, as the scene's `fields` state it or as its initial value. */
+	/** Every option the element keeps, as the scene's `fields` state it or as its initial value. Its settings stay open or closed, as the person left them. */
 	#sceneFields(fields: Record<string, unknown>): Partial<z.infer<T>> {
 		const declared = (this.constructor as typeof ShuElement).persistFields;
 		for (const name of Object.keys(fields)) {
@@ -367,7 +369,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		}
 		const initial = this.#initial as Record<string, unknown>;
 		const unstated = Object.fromEntries(declared.filter((name) => !(name in fields)).map((name) => [name, initial[name]]));
-		return { ...unstated, ...fields } as Partial<z.infer<T>>;
+		return Object.fromEntries(Object.entries({ ...unstated, ...fields }).filter(([name]) => name !== SETTINGS_OPEN)) as Partial<z.infer<T>>;
 	}
 
 	/** Whether the element stores its `persistFields` as they change. */

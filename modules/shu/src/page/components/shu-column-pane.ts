@@ -33,7 +33,7 @@ import { ShuElement, type TColumnAction, type TLinkedData, type TTapActions, typ
 import { callsAmongLinksOf } from "../derivations/card-model.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
-import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, DRAG_THRESHOLD_PX, TapActionSchema, LOGIC_VIEW, RPC_METHOD } from "../../domains/elements.js";
+import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, DRAG_THRESHOLD_PX, LOGIC_VIEW, RPC_METHOD } from "../../domains/elements.js";
 import { defineElement, partRead } from "../controllers/element-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { loadTpl } from "./load-renders.js";
@@ -503,8 +503,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	/** Toggle active state. Reflects to the `[active]` host attribute so the `:host([active])` CSS rules apply without re-rendering, and dispatches `VIEW_ACTIVE` to the slotted child so it can adjust selection/update behavior. */
 	setActive(active: boolean): void {
 		if (this.state.active === active) return;
-		const view = this.hostedView;
-		if (!active && view?.isTapActionApplied(TapActionSchema.enum.settings)) view.applyTapAction(TapActionSchema.enum.settings);
 		this.setState({ active }); // the `active` attribute reflects automatically (bidirectional attributeFields), driving :host([active]) CSS
 	}
 

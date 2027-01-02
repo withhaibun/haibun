@@ -37,7 +37,7 @@ class ShuControlledView extends ShuEntityColumn {
 customElements.define("shu-controlled-view-test", ShuControlledView);
 import { ShuTypeColumn } from "./shu-type-column.js";
 import type { EntityColumnSchema } from "../../domains/schemas.js";
-import { applyTapTarget, findTapTarget, type ShuElement } from "./shu-element.js";
+import { applyTapTarget, findTapTarget, SHOW_CONTROLS_FIELD, ShowControlsSchema, ShuElement } from "./shu-element.js";
 import type { TTapAction } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
 import { ShuScrollbar } from "./shu-scrollbar.js";
@@ -305,21 +305,65 @@ describe("shu-column-pane tap actions", () => {
 		pageDrawer.set(null);
 	});
 
-	it("shows a view's controls only while its pane is active, at any depth, and closes its settings as the pane stops being active", async () => {
+	it("shows a view's controls only while its pane is active, at any depth", async () => {
 		const view = pane.appendChild(new ShuControlledView());
 		const host = view.renderRoot.appendChild(document.createElement("div"));
 		const nested = host.appendChild(new ShuControlledView());
 		const shows = (element: ShuControlledView): boolean => element.showsControls;
-		const isApplied = vi.spyOn(view, "isTapActionApplied").mockReturnValue(true);
-		const apply = vi.spyOn(view, "applyTapAction");
 		pane.setActive(true);
 		await nextFrame(pane);
 		expect([shows(view), shows(nested)]).toEqual([true, true]);
 		pane.setActive(false);
-		expect(apply).toHaveBeenCalledWith("settings");
 		await nextFrame(pane);
 		expect([shows(view), shows(nested)]).toEqual([false, false]);
-		isApplied.mockRestore();
+	});
+
+	it("keeps its view's settings open until a person closes them, whatever else the page does", async () => {
+		class ShuSettledView extends ShuElement<typeof ShowControlsSchema> {
+			static override attributeFields = SHOW_CONTROLS_FIELD;
+			static override persistFields = ["showControls"];
+			constructor() {
+				super(ShowControlsSchema, { showControls: false });
+			}
+			summarizeForContext() {
+				return null;
+			}
+			override render() {
+				return html``;
+			}
+		}
+		const tag = "shu-settled-view-test";
+		customElements.define(tag, ShuSettledView);
+		onTestFinished(() => clearStoredFields(tag));
+		let view = pane.appendChild(new ShuSettledView());
+		pane.setActive(true);
+		await nextFrame(pane);
+		view.applyTapAction("settings");
+		const happenings: Array<[string, () => void]> = [
+			["another pane becomes active", () => pane.setActive(false)],
+			["the pane becomes active again", () => pane.setActive(true)],
+			["the pane is minimized", () => pane.applyTapAction("minimize")],
+			["the pane opens again", () => pane.applyTapAction("minimize")],
+			["the view shows a saved scene", () => view.applySceneState({})],
+			["the view shows a scene saved with its settings closed", () => view.applySceneState({ showControls: false })],
+			["the page moves the view", () => pane.appendChild(view)],
+			[
+				"the page makes the view again",
+				() => {
+					view.remove();
+					view = pane.appendChild(new ShuSettledView());
+				},
+			],
+		];
+		for (const [what, happen] of happenings) {
+			happen();
+			await nextFrame(pane);
+			await nextFrame(view);
+			expect(view.isTapActionApplied("settings"), what).toBe(true);
+		}
+		expect(view.captureSceneState(), "a scene holds what the view shows, and not whether its settings are open").toEqual({});
+		view.applyTapAction("settings");
+		expect(view.isTapActionApplied("settings"), "the person closes them").toBe(false);
 	});
 
 	it("holds one settings control in its title bar, Undo Settings, while its view's settings show, which opens their drawer and closes them", async () => {

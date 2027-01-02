@@ -507,9 +507,10 @@ export const features: TKirejiExport = {
 		"The address doesn't name a view that actuality's steps didn't show. This deployment declares the thread column. Actuality's steps didn't open it. An address that named the thread column wouldn't match the records.",
 		`not that matches BrowserPage:0.uri with "*${SHU_TAG.THREAD_COLUMN}*"`,
 
-		"The index beside the views opens on a type that holds the reader's data. A type that records actuality itself, such as the sequence paths of its steps, is hidden until a reader shows it.",
-		page.waitFor(T["query-summary"]),
-		lacksText(T["query-summary"], SEQ_PATH_LABEL, PANES.QUERY),
+		"The index is a narrow strip beside the views, and a press opens it. The address names no type, so the index lists the types that hold records. A type that records actuality itself, such as the sequence paths of its steps, is hidden until a reader shows it.",
+		inElement({ container: PANES.QUERY, what: `click ${T["pane-label"]}` }),
+		page.waitFor(T["index-types"]),
+		lacksText(T["index-types"], SEQ_PATH_LABEL, PANES.QUERY),
 
 		scenario({ scenario: "The views on offer are read from what the deployment declares" }),
 

@@ -5,7 +5,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { DRAG_SCOPE } from "../domains/layout-options.js";
-import { VIEW, VIEW_TYPES } from "../domains/views.js";
+import { VIEW, VIEW_TYPES, type ViewType } from "../domains/views.js";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
 
 /** A chain of three, whose middle node is dragged, and a node linked to none. */
@@ -90,3 +90,39 @@ test.each(LAYOUTS.flatMap((layout) => SCOPES.map(([scope, held, moves]) => [layo
 		expect(mounted.errors()).toEqual([]);
 	},
 );
+
+test("a node taken while a change of layout moves it follows the pointer and stays where it is dropped, and the others reach their places", { timeout: 60_000 }, async () => {
+	const layout = (viewType: ViewType) => mounted.scene((scene, config) => scene.setConfig(config), { viewType, dragScope: DRAG_SCOPE.one });
+	await mounted.scene((scene) => scene.setSelectedSubject(null));
+	await mounted.feed(QUADS);
+	await layout(VIEW.lr);
+	await mounted.atRest();
+	await layout(VIEW.td);
+	// The press and the moves are made within the frame of the page that finds the nodes gliding, since the glide ends before a mouse outside the page arrives.
+	const { at, held } = await mounted.page.evaluate(
+		async ({ id, by }) => {
+			type TPick = { deps: { tweening(): boolean }; drag: { draggedId: string | null }; project(id: string): { x: number; y: number } | null };
+			const { scene } = document.querySelector("shu-polymorphic-graph-view") as unknown as { scene: { pick: TPick; ctx: { canvas: HTMLCanvasElement } } };
+			while (!scene.pick.deps.tweening()) await new Promise(requestAnimationFrame);
+			const at = scene.pick.project(id);
+			if (at === null) throw new Error(`the scene doesn't place ${id}`);
+			const send = (type: string, x: number, y: number) =>
+				scene.ctx.canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: x, clientY: y }));
+			send("pointerdown", at.x, at.y);
+			for (const share of [0.3, 0.6, 1]) {
+				await new Promise(requestAnimationFrame);
+				send("pointermove", at.x + by.x * share, at.y + by.y * share);
+			}
+			const held = scene.pick.drag.draggedId;
+			send("pointerup", at.x + by.x, at.y + by.y);
+			return { at: { x: at.x, y: at.y }, held };
+		},
+		{ id: MIDDLE, by: MOVED },
+	);
+	expect(held, "the pressed node is held").toBe(MIDDLE);
+	await mounted.atRest();
+	const after = await drawn();
+	expect(Math.hypot((after[MIDDLE]?.x ?? 0) - at.x - MOVED.x, (after[MIDDLE]?.y ?? 0) - at.y - MOVED.y), "where it was dropped").toBeLessThan(4);
+	expect((after[FIRST] as TPoint).y, "the others are laid out from the top").not.toBeCloseTo((after[LAST] as TPoint).y, -1);
+	expect(mounted.errors()).toEqual([]);
+});
