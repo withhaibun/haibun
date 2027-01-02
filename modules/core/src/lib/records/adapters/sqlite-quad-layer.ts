@@ -1,4 +1,7 @@
 import { itemAt } from "../../domains/item-at.js";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { PRIVATE_DIRECTORY_MODE } from "../../domains/file-modes.js";
 import { setTimeout } from "node:timers/promises";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import * as z from "zod";
@@ -199,6 +202,7 @@ export class SqliteQuadLayer implements IUpdatedLayer {
 	constructor(opts: TSqliteQuadLayerOptions, opening?: typeof FOR_UPDATE) {
 		if (!Number.isInteger(opts.bound) || opts.bound < 1) throw new Error(storeLimitRefusal(opts.path, opts.bound));
 		this.#opts = opts;
+		if (opts.path !== MEMORY_PATH) mkdirSync(dirname(opts.path), { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
 		this.#db = new DatabaseSync(opts.path, { timeout: STORE_BUSY_WAIT_MS });
 		if (opts.wal && opts.path !== MEMORY_PATH) this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
 		// The layout and the shapes are read, the count taken and its triggers made in one transaction, so no other connection's change falls between them.

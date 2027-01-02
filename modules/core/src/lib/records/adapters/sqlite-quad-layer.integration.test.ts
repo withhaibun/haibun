@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Access, declaredLevels, AccessQuery } from "../../domains/resources.js";
 import { mapDefinitionsToDomains, persistedDomainOf } from "../../domains/domains.js";
@@ -20,6 +20,7 @@ import { isWritten, referenceTo, WRITE_VERB } from "../domains/unit.js";
 import { QuadLayer } from "../machines/quad-layer.js";
 import type { IQuadLayer } from "../../steps/ports.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
+import { PRIVATE_DIRECTORY_MODE } from "../../domains/file-modes.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
 
@@ -77,6 +78,13 @@ describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 			"a disposable file of this layout keeps what it holds",
 		).toEqual(["iss-1"]);
 		await reader.close();
+	});
+
+	it("creates the folder of its file where there is none, which only its own account reads", async () => {
+		const file = join(tempFile("kept"), "attachments", "observations.sqlite");
+		const store = storeOf(file, { wal: true, disposable: false, bound: BOUND });
+		await store.close();
+		expect(statSync(dirname(file)).mode & 0o777).toBe(PRIVATE_DIRECTORY_MODE);
 	});
 
 	it("refuses a new quad once it holds its bound, counting the quads a reopened file holds, and replaces a quad it holds", () => {
