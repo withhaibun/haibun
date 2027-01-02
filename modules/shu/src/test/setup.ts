@@ -22,7 +22,8 @@ import type { TDeclaredEdges } from "@haibun/core/lib/domains/domain-topology.js
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT } from "@haibun/core/lib/domains/earl.js";
-import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
+import { contentHash } from "@haibun/core/lib/domains/content-address.js";
+import { COUNTING_METHOD, LIMITED_TO_METHOD, SHOW_STEP_DEFINITIONS_LINE } from "@haibun/core/lib/step-discovery.js";
 import type { TRecordClaim } from "../page/domains/claims.js";
 import { vi } from "vitest";
 import { MEDIA_TYPE, isAudioFormat } from "@haibun/core/lib/domains/media-types.js";
@@ -46,7 +47,7 @@ import {
 import { readHydration } from "../page/pipelines/hydrate.js";
 import type { TConduit, TEvent, TClock } from "../page/ports.js";
 import { HYPERMEDIA, VERDICT, type THaibunLogLevel, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
-import type { TLink, TStreamChunk } from "../page/domains/links.js";
+import { reads, type TLink, type TStreamChunk } from "../page/domains/links.js";
 import { parsedAnswer, RPC_ROUTE, WITH_THE_SITES_SIGN_IN, type TRpcCall } from "@haibun/core/lib/rpc-wire.js";
 
 // ─── The conduit a test installs ─────────────────────────────────────────────
@@ -80,7 +81,10 @@ export class TestConduit implements TConduit {
 	constructor(private readonly dispatch: TDispatch) {}
 
 	async follow<S extends z.ZodType>(link: TLink, _why: string, schema: S): Promise<z.output<S>> {
-		return parsedAnswer(link.method, TEST_DISPATCH, schema, markedAsDispatched(link.method, await this.dispatch(link.method, link.params ?? {}, link)));
+		// A count of the step definitions states the version of the same list a test declares.
+		const counted = link.method === COUNTING_METHOD && link.params?.statement === SHOW_STEP_DEFINITIONS_LINE;
+		const { method, params = {} } = counted ? reads(SHOW_STEP_DEFINITIONS_METHOD) : link;
+		return parsedAnswer(method, TEST_DISPATCH, schema, markedAsDispatched(method, await this.dispatch(method, params, link)));
 	}
 
 	/** A plain response is the chunk, or the chunks, the stream sends in order; a `DrivenStream` is sent as its case drives it.
@@ -158,7 +162,7 @@ import {
 import { stepRequirements, type TStepReads } from "@haibun/core/lib/domains/actions.js";
 import { steppersOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { ARTIFACTS_ROUTE } from "@haibun/core/lib/domains/run-artifact.js";
-import { buildConcernCatalog, counted, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { buildConcernCatalog, counted, type TTypeCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { Access, LinkRelations, type TDomainDefinition, type TOfferedCall, type TPropertyDef, annotationListOf } from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import * as z from "zod";
@@ -331,11 +335,10 @@ export function stepsShown(
 			recordIds?: Record<string, string>;
 			stepArgs?: Record<string, string>;
 			inputSchema?: TStepDefinition["inputSchema"];
-			outputSchema?: Record<string, unknown>;
 		} & TStepReads
 	>,
 	domains: TStepDefinitions["domains"] = {},
-	concerns: TConcernCatalog = buildConcernCatalog({}, []),
+	concerns: TTypeCatalog = buildConcernCatalog({}, []),
 ): TStepDefinitions {
 	// A step that does not state its input schema requires each of its parameters, and one that doesn't state its description is described as a test's.
 	const described = steps.map((step) =>
@@ -353,8 +356,8 @@ export function stepsShown(
 			answersTheTurn: step.answersTheTurn === true,
 		}),
 	);
-	const definitions = described.map((step) => stepDefinition(step, true));
-	return readStepDefinitions({ steppers: steppersOf(described), steps: definitions, domains, concerns, predicates: [], ...counted(described.length) });
+	const declared = { steppers: steppersOf(described), steps: described.map((step) => stepDefinition(step, true)), domains, concerns, predicates: [] };
+	return readStepDefinitions({ version: contentHash(JSON.stringify(declared)), ...declared, ...counted(described.length) });
 }
 
 /** A dispatch over a run that declares what `shown` returns each time the page reads its steps; any other call throws. */
@@ -399,9 +402,9 @@ export function makeEntityDispatch(over: {
 	derivation?: (params: Record<string, unknown>) => unknown;
 	/** The verdict of each claim the page evaluates, and the refusal a reading returns where the claim doesn't hold. */
 	evaluated?: { verdict: TVerdict; refused: TRefusal };
-	concerns?: TConcernCatalog;
+	concerns?: TTypeCatalog;
 	/** The steps of a conversation actuality offers, with their domains and the conversation target type that a turn is sent to. */
-	asks?: { steps: ReadonlyArray<Parameters<typeof stepsShown>[0][number]>; domains: TStepDefinitions["domains"]; concerns: TConcernCatalog };
+	asks?: { steps: ReadonlyArray<Parameters<typeof stepsShown>[0][number]>; domains: TStepDefinitions["domains"]; concerns: TTypeCatalog };
 }): TDispatch {
 	const claimsOf = (subject: string) => (over.claims === undefined ? [] : over.claims(subject));
 	const { asks } = over;

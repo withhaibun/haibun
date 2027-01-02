@@ -15,7 +15,7 @@ import { actionOK, actionOKWithProducts } from "../lib/domains/util.js";
 import { ASSUMING_MODE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND } from "../lib/domains/earl.js";
 import { writeEarlAssertions } from "../lib/records/pipelines/earl-assertions.js";
 import { referenceTo } from "../lib/records/domains/unit.js";
-import { UNITS_GIVEN } from "../lib/steps/domains/contract.js";
+import { declaresProducts, UNITS_GIVEN } from "../lib/steps/domains/contract.js";
 import { DOMAIN_TEXT } from "../lib/domains/domains.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { UNREAD_ISSUE } from "../lib/steps/derivations/read-statement.js";
@@ -26,7 +26,16 @@ import { productsByReadingRefusal, runRegistry, type StepRegistry } from "../lib
 import { listCountRefusal, timedItemsRefusal } from "../lib/domains/lists.js";
 import { singleFeatureRefusal } from "../lib/domains/features.js";
 import { STEPS_CHANGED, VERDICT, verdictOf, type THaibunEvent } from "../lib/domains/protocol.js";
-import { readStepDefinitions, readStepSummaries, SHOW_STEPS_LINE, SHOW_STEPS_METHOD, type TStepSummaries } from "../lib/steps/domains/step-discovery.js";
+import {
+	readStepDefinitions,
+	readStepSummaries,
+	SHOW_RESULT_SCHEMAS_LINE,
+	SHOW_STEP_DEFINITIONS_LINE,
+	SHOW_STEPS_LINE,
+	SHOW_STEPS_METHOD,
+	ShownResultSchemasSchema,
+	type TStepSummaries,
+} from "../lib/steps/domains/step-discovery.js";
 import type { TStepResult } from "../lib/domains/protocol.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { EVERY_ACTION, lackedAction, readAction, requiredAction } from "../lib/domains/actions.js";
@@ -194,8 +203,22 @@ describe("show steps", () => {
 			"the steppers, domains, concerns and predicates narrow to what the kept step names",
 		).toEqual([{ stepper: "TestSteps", steps: 1 }]);
 		expect(discovery.domains).toEqual({});
-		expect(discovery.concerns).toEqual({ persisted: {}, references: {}, targets: {} });
-		expect(discovery.predicates.map(({ method }) => method)).toEqual(["TestSteps-passes"]);
+		expect(discovery.concerns).toEqual({ persisted: {}, references: {} });
+		expect(discovery.predicates, "a step's method names the predicate it proves, so the list doesn't state it again").toEqual([]);
+	});
+
+	it("leaves each result's schema out of its step's definition, which links it, and a count of the definitions states their version", async () => {
+		const [definitions, schemas, counting] = [SHOW_STEP_DEFINITIONS_LINE, SHOW_RESULT_SCHEMAS_LINE, `counting ${SHOW_STEP_DEFINITIONS_LINE}`];
+		const result = await passWithDefaults([{ path: "/features/test.feature", content: [definitions, schemas, counting].join("\n") }], [Haibun, TestSteps, LogicStepper]);
+		const { steps, version } = readStepDefinitions(productsOfLine(result, definitions));
+		const held = ShownResultSchemasSchema.parse(productsOfLine(result, schemas)).steps.map(({ method }) => method);
+		expect(held).toContain(SHOW_STEPS_METHOD);
+		expect(steps.filter((step) => "outputSchema" in step)).toEqual([]);
+		const linked = steps.flatMap(({ method, _links }) => (_links.resultSchema === undefined ? [] : [{ method, read: _links.resultSchema.params }]));
+		expect(linked).toEqual(held.map((method) => ({ method, read: { text: method, statement: schemas } })));
+		const declaring = steps.filter(declaresProducts).map(({ method }) => method);
+		expect(declaring, "the steps whose contracts declare their products").toEqual(held);
+		expect(readStepDefinitions(productsOfLine(result, counting))).toMatchObject({ version, steps: [], total: steps.length });
 	});
 
 	it("lists every step's summary with the steppers of the steps", async () => {

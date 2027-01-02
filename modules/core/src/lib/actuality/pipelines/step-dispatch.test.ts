@@ -8,7 +8,7 @@ import { dispatchStep, nextSeqPath, proveStatements, releaseSeqPaths, stepperCon
 import { retainedProducts } from "../derivations/step-results.js";
 import { buildStepRegistry, createStepHandler, StepRegistry, stepThrewSaid, type StepTool } from "../../steps/pipelines/step-registry.js";
 import { stepMethodName } from "../../steps/domains/step-method.js";
-import { previewNotReadRefusal, stepDefinitions } from "../../steps/pipelines/discover-steps.js";
+import { previewNotReadRefusal, DeclaredSteps } from "../../steps/pipelines/discover-steps.js";
 import { buildFeatureStepForTransport, validatedFeatureStep } from "../../steps/pipelines/call-step.js";
 import { authorizeToolCapability } from "../../steps/pipelines/gate.js";
 import { DeclaredQuorumSchema, type TDeclaredQuorum } from "../../domains/quorum.js";
@@ -550,12 +550,12 @@ describe("step-dispatch", () => {
 		});
 	});
 
-	describe("stepDefinitions", () => {
+	describe("the definitions of the declared steps", () => {
 		it("returns steps and domains", () => {
 			const w = getDefaultWorld();
 			registerDomains(w, [[declareDomain({ selectors: ["color"], schema: z.enum(["red", "green", "blue"]), values: ["red", "green", "blue"], description: "A colour" })]]);
 			const stepper = new PlainStepper();
-			const discovery = stepDefinitions(w, new StepRegistry([stepper], w), RUN_AUTHORITY);
+			const discovery = new DeclaredSteps(w, new StepRegistry([stepper], w)).definitions(RUN_AUTHORITY);
 			expect(Array.isArray(discovery.steps)).toBe(true);
 			expect(discovery.steps.some((m) => m.method === "PlainStepper-greet")).toBe(true);
 			expect(discovery.domains).toBeDefined();
@@ -566,7 +566,7 @@ describe("step-dispatch", () => {
 			const w = getDefaultWorld();
 			registerDomains(w, [[declareDomain({ selectors: ["size"], schema: z.enum(["small", "medium", "large"]), description: "T-shirt size" })]]);
 			const stepper = new PlainStepper();
-			const discovery = stepDefinitions(w, new StepRegistry([stepper], w), RUN_AUTHORITY);
+			const discovery = new DeclaredSteps(w, new StepRegistry([stepper], w)).definitions(RUN_AUTHORITY);
 			expect(discovery.domains["size"]).toMatchObject({ description: "T-shirt size", values: ["small", "medium", "large"] });
 		});
 	});
@@ -586,14 +586,14 @@ describe("step-dispatch", () => {
 		it("is stated with the domain where it names a read whose parameter takes the domain", () => {
 			const w = getDefaultWorld();
 			registerDomains(w, [[shadeDomain("shadesOf")]]);
-			const discovery = stepDefinitions(w, new StepRegistry([new ShadeStepper()], w), RUN_AUTHORITY);
+			const discovery = new DeclaredSteps(w, new StepRegistry([new ShadeStepper()], w)).definitions(RUN_AUTHORITY);
 			expect(discovery.domains["shade"]?.ui?.preview).toEqual({ method: "ShadeStepper-shadesOf", param: "shade" });
 		});
 
 		it("refuses discovery where it names a step that isn't a read", () => {
 			const w = getDefaultWorld();
 			registerDomains(w, [[shadeDomain("paint")]]);
-			expect(() => stepDefinitions(w, new StepRegistry([new ShadeStepper()], w), RUN_AUTHORITY)).toThrow(
+			expect(() => new DeclaredSteps(w, new StepRegistry([new ShadeStepper()], w)).definitions(RUN_AUTHORITY)).toThrow(
 				previewNotReadRefusal("shade", stepMethodName("ShadeStepper", "paint"), "shade"),
 			);
 		});

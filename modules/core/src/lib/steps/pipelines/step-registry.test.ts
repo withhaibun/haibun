@@ -6,7 +6,7 @@ import * as z from "zod";
 import { StepRegistry, type StepTool, createStepHandler, createStepTool, stepThrewSaid } from "./step-registry.js";
 import { buildFeatureStepForTransport } from "./call-step.js";
 import { refusal } from "./gate.js";
-import { stepDefinitions, stepSummaries, steppersOf } from "./discover-steps.js";
+import { DeclaredSteps, steppersOf } from "./discover-steps.js";
 import { hostScopedMethodName } from "../domains/step-method.js";
 import { AStepper, type TFeatureStep } from "../domains/stepper.js";
 import { StatedRefusalError, actionNotOK, actionOK } from "../../domains/util.js";
@@ -98,8 +98,8 @@ const remoteTool = (stepName: string, pattern: string, capability = `RemoteSteps
 
 /** The definitions shown to a caller holding `held`. `held` defaults to RUN_AUTHORITY. Actuality's own feature holds
  *  RUN_AUTHORITY, which allows every action. */
-const definitionsOf = (world: TWorld, registry: StepRegistry, held: string[] = RUN_AUTHORITY) => stepDefinitions(world, registry, held);
-const summariesOf = (world: TWorld, registry: StepRegistry) => stepSummaries(world, registry, RUN_AUTHORITY);
+const definitionsOf = (world: TWorld, registry: StepRegistry, held: string[] = RUN_AUTHORITY) => new DeclaredSteps(world, registry).definitions(held);
+const summariesOf = (world: TWorld, registry: StepRegistry) => new DeclaredSteps(world, registry).summaries(RUN_AUTHORITY);
 /** The methods of the steps a caller holding `held` may call. */
 const callableMethods = (world: TWorld, registry: StepRegistry, held: string[]) =>
 	definitionsOf(world, registry, held).steps.flatMap(({ capability, callable }) => (callable ? [capability] : []));
@@ -164,10 +164,19 @@ describe("what a read of actuality's declarations shows", () => {
 		).toEqual(["LocalSteps", "host9_RemoteSteps"]);
 	});
 
-	it("shows the predicates of the registry that the steps prove, and precedes, and not a predicate of another host", () => {
+	it("states one version while the steps and the domains don't change, whoever reads them, and another after a step is added", () => {
+		const registry = new StepRegistry([new LocalSteps()], emptyWorld);
+		const { version } = definitionsOf(emptyWorld, registry);
+		expect(definitionsOf(emptyWorld, registry, []).version).toBe(version);
+		expect(definitionsOf(emptyWorld, new StepRegistry([new LocalSteps()], emptyWorld)).version, "and another process that declares the same").toBe(version);
+		registry.inject([remoteTool("write", "write {data}", "Remote:write")]);
+		expect(definitionsOf(emptyWorld, registry).version).not.toBe(version);
+	});
+
+	it("shows each predicate that no definition states, and not one that a step's method names or a predicate of another host", () => {
 		const registry = new StepRegistry([new LocalSteps()], emptyWorld);
 		registry.inject([remoteTool("write", "write {data}", "Remote:write")]);
-		expect(definitionsOf(emptyWorld, registry, []).predicates.map(({ name }) => name)).toEqual(["LocalSteps-passes", "precedes"]);
+		expect(definitionsOf(emptyWorld, registry, []).predicates.map(({ name }) => name)).toEqual(["precedes"]);
 	});
 
 	it("shows every step and domain as a counted list of steps, with the steppers of the steps and the links that read their steps and definitions", () => {
@@ -368,7 +377,7 @@ describe("a read of actuality's declarations states a declared description media
 			domains: { "test-record": { selectors: ["test-record"], schema: RecordSchema, description: "A dated test record.", descriptionMedia: MEDIA_TYPE.markdown } },
 			runtime: { steppers: [] },
 		} as unknown as TWorld;
-		const definitions = stepDefinitions(world, new StepRegistry([new MediaSteps()], world), RUN_AUTHORITY);
+		const definitions = new DeclaredSteps(world, new StepRegistry([new MediaSteps()], world)).definitions(RUN_AUTHORITY);
 		expect(definitions.steps.find(({ method }) => method.includes("describeRecord"))?.descriptionMedia).toBe(MEDIA_TYPE.markdown);
 		expect(definitions.domains["test-record"]?.descriptionMedia).toBe(MEDIA_TYPE.markdown);
 	});

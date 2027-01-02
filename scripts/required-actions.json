@@ -54,6 +54,7 @@
 	"Haibun.pause": "Haibun:pause",
 	"Haibun.prose": "Haibun:prose",
 	"Haibun.scenario": "Haibun:scenario",
+	"Haibun.showResultSchemas": "Read:unrestricted",
 	"Haibun.showSource": "Read:unrestricted",
 	"Haibun.showStepDefinitions": "Read:unrestricted",
 	"Haibun.showSteps": "Read:unrestricted",

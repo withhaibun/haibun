@@ -211,6 +211,13 @@ export function contractProducts<D extends string>({ contract }: { readonly cont
 	return { fields: products as Readonly<Record<string, D>> };
 }
 
+/** Whether the contract declares what its step's products are, by a domain or by fields, so the step has a result schema. A step that returns its statement's
+ *  products doesn't: the statement declares them. */
+export function declaresProducts(step: { readonly contract?: Pick<TStepContract, "products"> }): boolean {
+	const { domain, fields } = contractProducts(step);
+	return domain !== undefined || fields !== undefined;
+}
+
 /** Returns each domain the contract declares its products in: the domain, or the domain of each field. */
 export function productDomains(step: { readonly contract?: Pick<TStepContract, "products"> }): string[] {
 	const { domain, fields } = contractProducts(step);

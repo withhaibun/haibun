@@ -6,7 +6,7 @@ import { domainParts, TYPE_NAMING_DOMAINS } from "@haibun/core/lib/domains/domai
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { parseSeqPath } from "@haibun/core/lib/seq-path.js";
 import { actionsRequired, mayCall, requestsRead, type TRequirements } from "@haibun/core/lib/domains/actions.js";
-import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TTypeCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { contractProducts, productDomains } from "@haibun/core/lib/contract.js";
 import { stepsByName } from "@haibun/core/lib/steps/derivations/step-names.js";
@@ -115,7 +115,7 @@ function groupRank(group: string): number {
 
 /** Returns the domain options of the persisted types `catalog` declares: the declared ones first, then grouped and sorted by the
  *  stepper that declares each, and sorted by label within each group. Throws for a concern whose label reads as a stringified list. */
-export function domainOptions(catalog: TConcernCatalog, domains: Record<string, TDomainDiscoveryInfo>): TDomainOption[] {
+export function domainOptions(catalog: TTypeCatalog, domains: Record<string, TDomainDiscoveryInfo>): TDomainOption[] {
 	const options = Object.values(catalog.persisted).map((concern): TDomainOption => {
 		if (/^\s*\[.*\]\s*$/.test(concern.label)) throw new Error(`the concern label of domain ${concern.domainKey} reads as a stringified list: ${concern.label}`);
 		const info = domains[concern.domainKey];

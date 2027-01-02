@@ -6,9 +6,9 @@
 import type { TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TStepDefinitions } from "@haibun/core/lib/step-discovery.js";
 
-/** What the page reads of actuality's steps: every step actuality declares, their steppers, the domains, the concern catalog and the predicates the steps prove, and whether the
+/** What the page reads of actuality's steps: the version of the list, every step actuality declares, their steppers, the domains, the concern catalog and the predicates the steps prove, and whether the
  *  page may call a step (`mayCall`), by what it holds as it is asked. */
-export type TStepList = Pick<TStepDefinitions, "steps" | "steppers" | "domains" | "concerns" | "predicates"> & { readonly mayCall: (step: TRequirements) => boolean };
+export type TStepList = Pick<TStepDefinitions, "version" | "steps" | "steppers" | "domains" | "concerns" | "predicates"> & { readonly mayCall: (step: TRequirements) => boolean };
 
 /** Where a read came from: the site, or the device's copy of the site's response, saved at `savedAt`. */
 export type TRegistryOrigin = { from: "site" } | { from: "device"; savedAt: number };

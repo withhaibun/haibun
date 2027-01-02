@@ -8,7 +8,7 @@ import { AS_IN_REPLY_TO, expandedIri } from "@haibun/core/lib/domains/vocabulari
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const sourceOf = (concerns: TCatalogSource["concerns"]): TCatalogSource => ({ concerns, domains: {} });
-const EMPTY = sourceOf({ persisted: {}, references: {}, targets: {} });
+const EMPTY = sourceOf({ persisted: {}, references: {} });
 
 describe("the relations' definitions a catalog derives", () => {
 	it("states the core relations' presentation and the RDFS relations", () => {
@@ -62,7 +62,7 @@ describe("a UI component's declaration", () => {
 	it("keeps the declaring domain and its source link beside the presentation", () => {
 		const ui = { component: "shu-example", summary: "Example", inspects: "An example", js: "/assets/shu-example.js" };
 		const source = { package: "@haibun/shu", path: "modules/shu/src/example.ts", line: 12, href: "https://example.test/example.ts#L12" };
-		const catalog = catalogOf({ concerns: { persisted: {}, references: {}, targets: {} }, domains: { example: { ui, _links: { source } } } });
+		const catalog = catalogOf({ concerns: { persisted: {}, references: {} }, domains: { example: { ui, _links: { source } } } });
 		expect(catalog.uiOfComponent("shu-example")).toEqual({ domainKey: "example", ui, source });
 	});
 });

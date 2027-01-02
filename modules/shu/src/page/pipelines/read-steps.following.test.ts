@@ -52,6 +52,21 @@ describe("the steps a page holds", () => {
 		expect(await held).toEqual([PASSES, FAILS]);
 	});
 
+	it("aren't read again when the stream opens and the site states the version the page holds", async () => {
+		const declared = [aStep("passes")];
+		handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? stepsShown(declared) : undefined) });
+		await methodsOf();
+		let reread = 0;
+		onStepsChanged(() => void reread++);
+		handle.eventStream.disconnect();
+		handle.eventStream.reconnect();
+		// The change actuality signals next is read after the opening, so the page holding it has settled both.
+		const settled = new Promise<void>((resolve) => onStepsChanged(() => resolve()));
+		stepsChanged(handle, 1);
+		await settled;
+		expect(reread, "the signal's read alone").toBe(1);
+	});
+
 	it("are read again after a read under way when actuality signals a change during that read", async () => {
 		let declared = [aStep("passes")];
 		let release = (): void => undefined;

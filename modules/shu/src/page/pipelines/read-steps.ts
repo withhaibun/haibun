@@ -2,13 +2,13 @@
  * Reads actuality's steps: the step list, the domains and the concern catalog. The page reads them from the site, caches the
  * response on the device, and reads the device's copy where the site doesn't respond; a site's refusal of the read is
  * returned to the caller, so the page doesn't read from the device what the site refuses. The page reads them again, in the turn of
- * its live reads (`page/adapters/live-reads.ts`), each time actuality signals they changed, and each time its stream opens after its
- * first read began, since a change actuality signals while the stream is closed doesn't reach the page.
+ * its live reads (`page/adapters/live-reads.ts`), each time actuality signals they changed. A change actuality signals while the stream is closed
+ * doesn't reach the page, so each time the stream opens after the first read began, the page reads the version of the list, and the list where that differs.
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { STEPS_CHANGED } from "@haibun/core/lib/domains/protocol.js";
-import { SHOW_STEP_DEFINITIONS_METHOD, ShownStepDefinitionsSchema, readStepDefinitions } from "@haibun/core/lib/step-discovery.js";
+import { COUNTING_METHOD, SHOW_STEP_DEFINITIONS_LINE, SHOW_STEP_DEFINITIONS_METHOD, ShownStepDefinitionsSchema, readStepDefinitions } from "@haibun/core/lib/step-discovery.js";
 import type { Machine } from "@haibun/core/lib/machines/machine.js";
 import { reads } from "../domains/links.js";
 import { REGISTRY_EVENT, REGISTRY_STATUS, type TRegistryEvent, type TRegistryRead, type TRegistryState, type TStepList } from "../machines/registry.js";
@@ -83,20 +83,40 @@ async function discover({ mayCall, log, ...scope }: TReadStepsScope): Promise<TR
 function followActuality(scope: TReadStepsScope): () => void {
 	const stream = scope.stream();
 	const again = (): Promise<void> => readAgain(scope);
+	const whereChanged = async (): Promise<void> => {
+		if (await listChanged(scope)) await again();
+	};
 	const stopSignals = stream.subscribe(
 		() => scope.live().again(again),
 		(event) => event.kind === "control" && event.signal === STEPS_CHANGED,
 	);
 	let subscribed = false;
 	const stopOpenings = stream.opened(() => {
-		if (subscribed) scope.live().again(again);
+		if (subscribed) scope.live().again(whereChanged);
 	});
 	subscribed = true;
 	return () => {
 		stopSignals();
 		stopOpenings();
 		scope.live().withdraw(again);
+		scope.live().withdraw(whereChanged);
 	};
+}
+
+/** Whether the site's list of steps differs from the one the page holds, by its version, which a count of the list states without its items. A page that holds no list, or a
+ *  device's copy of one, reads the list. A failure to read the version is the list's own to report, so the page then reads the list too. */
+async function listChanged(scope: TReadStepsScope): Promise<boolean> {
+	await Promise.allSettled([scope.reads.pending]);
+	const state = scope.registry.state.get();
+	if (state.status !== REGISTRY_STATUS.READ || state.read.from !== "site") return true;
+	const counted = reads(COUNTING_METHOD, { statement: SHOW_STEP_DEFINITIONS_LINE });
+	return await scope
+		.conduit()
+		.follow(counted, "rpc-registry: whether the steps changed while the stream was closed", ShownStepDefinitionsSchema)
+		.then(
+			({ version }) => version !== state.read.list.version,
+			() => true,
+		);
 }
 
 /** Reads actuality's steps again once the read under way ends, since that read may have begun before the change, and reports its own failure. A

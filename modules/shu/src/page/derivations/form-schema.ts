@@ -4,7 +4,7 @@
  * and a parameter that takes a record's data takes the fields and the relations its type declares, once the type is stated. The form draws an
  * input for each property by its kind (`step-form.ts`), and checks the values against the same schema before the call.
  */
-import type { TConcernCatalog, TEdgeConcern, THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TTypeCatalog, TEdgeConcern, THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { STATEMENT_STEPS_DOMAINS } from "@haibun/core/lib/domains/domains.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { DOMAIN_PERSISTED_TYPE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -91,7 +91,7 @@ export type TFormStated = {
 /** Returns the schema of the form of a step, by what `catalog` declares and what the form states. */
 export function formSchemaOf(
 	{ inputSchema: schema, paramDomains, recordData = {}, recordIds = {}, stepArgs = {} }: TFormStep,
-	catalog: TConcernCatalog,
+	catalog: TTypeCatalog,
 	stated: TFormStated,
 ): TInputSchema {
 	const { typeOf, fieldsOf, fields } = stated;

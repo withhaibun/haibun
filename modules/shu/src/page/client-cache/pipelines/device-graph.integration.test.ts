@@ -10,7 +10,7 @@ import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { Access, AccessQuery, type AccessQueryLevel, LinkRelations, type Visibility } from "@haibun/core/lib/domains/resources.js";
-import { ConcernCatalogSchema, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { TypeCatalogSchema, type TTypeCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { readDeclarationsOfCatalog } from "@haibun/core/lib/records/derivations/read-records.js";
 import { equalTo, readUpTo, recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { DeviceGraph } from "./device-graph.js";
@@ -132,7 +132,7 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 	});
 
 	it("counts spatial cell prefixes from the type declarations the device graph holds", async () => {
-		const catalog: TConcernCatalog = ConcernCatalogSchema.parse({
+		const catalog: TTypeCatalog = TypeCatalogSchema.parse({
 			persisted: {
 				Place: {
 					domainKey: "place",
@@ -162,7 +162,6 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 					incomingTallies: [],
 				},
 			},
-			targets: {},
 		});
 		const graph = new DeviceGraph(deviceQuads(`spatial-density-${crypto.randomUUID()}`), () => readDeclarationsOfCatalog(catalog));
 		await graph.merge({ "@type": "Place", "@id": recordIri("Place", "toronto"), id: "toronto", lat: 43.6532, lon: -79.3832, accessLevel: Access.unrestricted });
@@ -383,7 +382,7 @@ describe("a database written under another shape", () => {
 
 describe("the catalog declarations used offline", () => {
 	it("titles each sampled record by its type's declared title, in words where the catalog declares that field markdown", async () => {
-		const catalog: TConcernCatalog = ConcernCatalogSchema.parse({
+		const catalog: TTypeCatalog = TypeCatalogSchema.parse({
 			persisted: {
 				Task: {
 					domainKey: "task",
@@ -413,7 +412,6 @@ describe("the catalog declarations used offline", () => {
 					incomingTallies: [],
 				},
 			},
-			targets: {},
 		});
 		const store = new DeviceGraph(deviceQuads(`catalog-labels-${crypto.randomUUID()}`), () => readDeclarationsOfCatalog(catalog));
 		const uri = "https://rye.example/tasks/mill";

@@ -14,6 +14,7 @@ import { Hono } from "hono";
 import { LinearRouter } from "hono/router/linear-router";
 import { bodyLimit } from "hono/body-limit";
 import { basicAuth } from "hono/basic-auth";
+import { compress } from "hono/compress";
 import { every, except } from "hono/combine";
 import { serve, type HttpBindings, type ServerType } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -180,6 +181,11 @@ export class ServerHono implements IWebServer {
 			const maxSize = provesALargeBody ? REQUEST_BODY_LIMIT_BYTES : UNPROVED_BODY_LIMIT_BYTES;
 			return await bodyLimit({ maxSize, onError: (refused) => refused.text(`A request's body holds at most ${maxSize} bytes, and this one holds more.`, TOO_LARGE) })(c, next);
 		});
+		// The JSON reply to a call is compressed where its caller accepts it: a list of steps is a tenth of its size so. A stream of events isn't, since each event is sent as it
+		// is made, and a document that a shared cache keeps isn't either, since the cache compresses it. A page of another site can't measure a reply that holds both its text and a secret,
+		// since it can't make a caller's proof.
+		const compressed = compress({ contentTypeFilter: (type) => type.startsWith(MEDIA_TYPE.json) });
+		this._app.use("*", (c, next) => (c.req.method === "POST" ? compressed(c, next) : next()));
 		// The server states when it last served a request from outside. A supervisor reads the handshake to read that time and the health address to read
 		// whether the server serves, so neither is such a request.
 		this._app.use("*", async (c, next) => {

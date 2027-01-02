@@ -642,7 +642,8 @@ describe("shu-step-caller", () => {
 		const caller = await aCaller({
 			...stepNames("GoalStepper", "showGoals"),
 			pattern: "show goals",
-			outputSchema: { type: "object", properties: { goals: { type: "array", items: { type: "object" } } } },
+			readsRecordsAt: Access.unrestricted,
+			contract: { read: true, products: "goals" },
 		});
 		await called(caller, {});
 		const table = caller.shadowRoot?.querySelector("table");
@@ -692,10 +693,9 @@ describe("shu-step-caller", () => {
 			...stepNames("LogicStepper", "individualsOf"),
 			pattern: "individuals of {expression: class-expression}",
 			readsRecordsAt: Access.unrestricted,
-			contract: { read: true },
+			contract: { read: true, products: "members" },
 			paramDomains: { expression: "class-expression" },
 			inputSchema: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] },
-			outputSchema: { type: "object", properties: { members: { type: "array", items: { type: "object" } }, total: { type: "number" } } },
 		};
 		const SOME: TStepSpec = { ...MEMBERS, method: stepMethodName("LogicStepper", "someOf"), stepName: "someOf", pattern: "some {expression: class-expression}" };
 		const sent: unknown[] = [];

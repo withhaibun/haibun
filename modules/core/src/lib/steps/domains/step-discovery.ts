@@ -8,7 +8,7 @@
  */
 import * as z from "zod";
 import { OwnRootSchema } from "../../domains/authority-types.js";
-import { ConcernCatalogSchema, CountedFields } from "../../domains/hypermedia.js";
+import { CountedFields, TypeCatalogSchema } from "../../domains/hypermedia.js";
 import { HYPERMEDIA, shownIn } from "../../domains/protocol.js";
 import { actionsRequired, isRead, readAction, RequirementFields, requirementsOf } from "../../domains/actions.js";
 import { StepMethodSchema, type TStepMethod } from "./step-method.js";
@@ -30,10 +30,14 @@ export const SHOW_STEPS_LINE = "show steps";
 export const SHOW_STEPS_METHOD = "Haibun-showSteps" as TStepMethod;
 export const SHOW_STEP_DEFINITIONS_LINE = "show step definitions";
 export const SHOW_STEP_DEFINITIONS_METHOD = "Haibun-showStepDefinitions" as TStepMethod;
+export const SHOW_RESULT_SCHEMAS_LINE = "show result schemas";
+export const SHOW_RESULT_SCHEMAS_METHOD = "Haibun-showResultSchemas" as TStepMethod;
 /** The method of the read of a source file the instance links, and its parameters. */
 export const SHOW_SOURCE_METHOD = "Haibun-showSource" as TStepMethod;
 /** The method of the combinator that keeps the items of a statement's list that hold a text. */
 export const MATCHING_METHOD = "Haibun-matching" as TStepMethod;
+/** The method of the combinator that counts a statement's list and leaves its items out. */
+export const COUNTING_METHOD = "Haibun-counting" as TStepMethod;
 /** The methods of the combinators that keep the first items of a statement's list, and the items after the first. A caller
  *  over a transport reads a window of a list with them, stating the read as a call. */
 export const LIMITED_TO_METHOD = "Haibun-limitedTo" as TStepMethod;
@@ -68,6 +72,7 @@ export const StepValidationSchema = z.discriminatedUnion("valid", [
 /** The product domains of the reads of actuality's declarations. Each holds a list, which the list combinators read. */
 export const DOMAIN_STEP_SUMMARIES = "step-summaries";
 export const DOMAIN_STEP_DEFINITIONS = "step-definitions";
+export const DOMAIN_RESULT_SCHEMAS = "result-schemas";
 /** The product domain of the read of a source file the instance links. */
 export const DOMAIN_SOURCE_FILE = "source-file";
 
@@ -193,13 +198,21 @@ const StepSummarySchema = StepDescriptorSchema.pick({ kind: true, method: true, 
 });
 /** A domain as a summary states it, linking its definition. */
 const DomainSummarySchema = z.object({ description: OptionalText, [HYPERMEDIA.LINKS]: definitionLinksSchema }).strict();
-/** A step as a definition states it, linking its call and, for a step this instance declares, the source that declares it. The read states what each stepper
- *  does once, among its steppers, so the words of a stepper's description don't match each of its steps. */
-const StepDefinitionSchema = StepDescriptorSchema.omit({ stepperDescription: true }).extend({
+/** A step as a definition states it, linking its call, the schema of its result where it declares its products, and, for a step this instance declares, the source
+ *  that declares it. The read states what each stepper does once, among its steppers, so the words of a stepper's description don't match each of its steps. */
+const StepDefinitionSchema = StepDescriptorSchema.omit({ stepperDescription: true, outputSchema: true }).extend({
 	...CallableFields,
-	[HYPERMEDIA.LINKS]: z.object({ call: z.object({ method: z.string() }).strict(), source: SourceLinkSchema.optional() }).strict(),
+	[HYPERMEDIA.LINKS]: z
+		.object({ call: z.object({ method: z.string() }).strict(), resultSchema: matchingLinkSchema(SHOW_RESULT_SCHEMAS_LINE).optional(), source: SourceLinkSchema.optional() })
+		.strict(),
 });
 export type TStepDefinition = z.infer<typeof StepDefinitionSchema>;
+
+/** The JSON Schema of the products of one step that declares them. */
+const ResultSchemaSchema = z.object({ method: StepMethodSchema, outputSchema: z.record(z.string(), z.unknown()) }).strict();
+/** What a read of the result schemas returns: a counted list of each step that declares its products, with their schema. */
+export const ResultSchemasSchema = z.object({ steps: z.array(ResultSchemaSchema), ...CountedFields }).strict();
+export type TResultSchemas = z.infer<typeof ResultSchemasSchema>;
 
 /** A predicate of the registry as a definition states it: its name, its parts with their domains and whether a line may leave
  *  each out, and, where a line states it, the line and the step whose method proves it. A formula names a predicate by its name, with
@@ -226,10 +239,14 @@ export const StepSummariesSchema = z
 	.strict();
 export const StepDefinitionsSchema = z
 	.object({
+		/** The version of the declarations, which differs where what the instance declares differs. A caller that holds a list compares it with a count of the list, which
+		 *  states it without the items. */
+		version: z.string(),
 		steppers: z.array(StepperSummarySchema),
 		steps: z.array(StepDefinitionSchema),
 		domains: z.record(z.string(), DomainDiscoveryInfoSchema),
-		concerns: ConcernCatalogSchema,
+		concerns: TypeCatalogSchema,
+		/** The predicates that no definition states: a step's method names the predicate it proves, whose parts are its pattern's, unless this list names another. */
 		predicates: z.array(PredicateSchema),
 		...CountedFields,
 	})
@@ -257,6 +274,8 @@ export const statesObject = (schema: TStepDescriptor["outputSchema"]): schema is
 export const stepperStepsLink = (stepper: string) => matchingLink(`${stepper}-`, SHOW_STEPS_LINE);
 /** The read of the definitions of the steps whose definitions hold a text. */
 export const definitionLink = (text: string) => matchingLink(text, SHOW_STEP_DEFINITIONS_LINE);
+/** The read of the schemas of the results of the steps whose methods hold a text. */
+const resultSchemaLink = (text: string) => matchingLink(text, SHOW_RESULT_SCHEMAS_LINE);
 
 /** A step as a summary states it, with whether its caller may call it. */
 export const stepSummary = ({ kind, method, stepperName, pattern, description, ...step }: TStepDescriptor, callable: boolean): TStepSummaries["steps"][number] => ({
@@ -289,16 +308,22 @@ export type TDeclaredSources = {
 };
 
 /** A step as a definition states it, with whether its caller may call it, and the source that declares it where this instance does. */
-export const stepDefinition = ({ stepperDescription: _statedOnce, ...step }: TStepDescriptor, callable: boolean, source?: TSourceLink): TStepDefinition => ({
+export const stepDefinition = ({ stepperDescription: _statedOnce, outputSchema, ...step }: TStepDescriptor, callable: boolean, source?: TSourceLink): TStepDefinition => ({
 	...step,
 	callable,
-	[HYPERMEDIA.LINKS]: { call: { method: step.method }, ...(source === undefined ? {} : { source }) },
+	[HYPERMEDIA.LINKS]: {
+		call: { method: step.method },
+		...(outputSchema === undefined ? {} : { resultSchema: resultSchemaLink(step.method) }),
+		...(source === undefined ? {} : { source }),
+	},
 });
 
 /** The products of a read of the step summaries. */
 export const ShownStepSummariesSchema = shownIn(StepSummariesSchema);
 /** The products of a read of the step definitions, which a caller passes to the call that reads them. */
 export const ShownStepDefinitionsSchema = shownIn(StepDefinitionsSchema);
+/** The products of a read of the schemas of results. */
+export const ShownResultSchemasSchema = shownIn(ResultSchemasSchema);
 /** Parses the products of a read of the step summaries. */
 export const readStepSummaries = (products: unknown): TStepSummaries => ShownStepSummariesSchema.parse(products);
 /** Parses the products of a read of the step definitions. */

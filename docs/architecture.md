@@ -586,7 +586,7 @@ that narrow with the items; the products state how many items there are and whet
 its listing from its line's values, and dispatch passes the listing on to the last step of the statement, after the listings of
 any combinator that encloses it. The step whose products domain declares the list returns its list as the listings make it,
 innermost first, and narrows each companion to the items kept, so `matching "<method>", show step definitions` returns only
-the steppers, domains, concerns and predicates that step names. A statement whose last step doesn't return a declared list is
+the steppers, domains, types and predicates that step names. A statement whose last step doesn't return a declared list is
 refused. A read that takes a list query (`takesListQuery`) reads its list by the filters, in the order, from the offset and to
 the limit the first listings state (`listQuery`), at its source, so its count stays its source's count; a graph query takes one
 where it doesn't state its own page or order, and a filter only before the listings page the list. A list's products aren't kept on the step's event or as its fact, since the list is the
@@ -631,9 +631,12 @@ a filter leaves an item out and can't state that it is unknown.
 
 Combinators compose, such as `limited to 1, ordered by "method", matching "Haibun-show", show steps`. The reads of actuality's
 declarations are plain: `show steps` lists every step actuality declares, each with whether its caller may call it
-(`callable`) and the steppers of its steps, and `show step definitions` adds their schemas and the registry's predicates. The
+(`callable`) and the steppers of its steps, and `show step definitions` adds the schemas of their arguments, the persisted types, and each
+predicate that no definition states, since a step's method names the predicate it proves. A definition links the schema of its result, which
+`show result schemas` holds, so a page doesn't load the schemas, and another instance reads them for the tools it states. The
 declarations are derived once for each version of the
-registry's steps, which changes as actuality emits `STEPS_CHANGED`. A summary links its definition as
+registry's steps, which changes as actuality emits `STEPS_CHANGED`. The list states its `version`, and so does a count of it, so a page whose stream opens again reads
+the list only where the version differs. The reply to a call is compressed where its caller accepts it. A summary links its definition as
 `matching "<method>", show step definitions`. The page reads the definitions once and holds the steps it may call beside every
 step, so shu's step and action views state why a page can't call a step and which steps an action allows without another
 read. The declarations derive records a reader reads as any other: the ontology's Class and Property records, which the class

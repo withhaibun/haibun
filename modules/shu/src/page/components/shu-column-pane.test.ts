@@ -92,7 +92,7 @@ describe("shu-column-pane tap actions", () => {
 
 	describe("pane declaration details", () => {
 		it("shows the declaration and marks its view only while the inspect tap action holds", async () => {
-			declareCatalog({ persisted: {}, references: {}, targets: {} });
+			declareCatalog({ persisted: {}, references: {} });
 			const view = new ShuEntityColumn();
 			pane.appendChild(view);
 			document.body.appendChild(pane);
@@ -130,7 +130,7 @@ describe("shu-column-pane tap actions", () => {
 		});
 
 		it("keeps the Schema disclosure open on a fresh pane of the same column, as a reload restores it", async () => {
-			declareCatalog({ persisted: {}, references: {}, targets: {} });
+			declareCatalog({ persisted: {}, references: {} });
 			const schemaOf = (shown: ShuColumnPane) => shown.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["pane-declaration-schema"]));
 			const inspected = async (shown: ShuColumnPane): Promise<HTMLDetailsElement> => {
 				shown.appendChild(new ShuEntityColumn());
@@ -156,7 +156,7 @@ describe("shu-column-pane tap actions", () => {
 		});
 
 		it("shows the states a view states of its record in their own row, so the label column holds only labels", async () => {
-			declareCatalog({ persisted: {}, references: {}, targets: {} });
+			declareCatalog({ persisted: {}, references: {} });
 			const view = new ShuEntityColumn();
 			vi.spyOn(view, "inspectionStates").mockReturnValue(html`<div class="claim">a claim whose test is a long sentence that a label column would widen to</div>`);
 			pane.appendChild(view);
@@ -175,7 +175,7 @@ describe("shu-column-pane tap actions", () => {
 		it("shows the component tag, declared title, concern and both source URLs", async () => {
 			const ui = { component: SHU_TAG.ENTITY_COLUMN, summary: "Record view", inspects: "A record pane", js: "/assets/entity.js" };
 			const source = { package: "@haibun/shu", path: "modules/shu/src/page/components/shu-entity-column.ts", line: 1, href: "https://example.test/entity.ts#L1" };
-			declareCatalog({ persisted: {}, references: {}, targets: {} }, { entity: { ui, _links: { source } } });
+			declareCatalog({ persisted: {}, references: {} }, { entity: { ui, _links: { source } } });
 			const pane = makePane();
 			pane.appendChild(new ShuEntityColumn());
 			document.body.appendChild(pane);
@@ -195,7 +195,7 @@ describe("shu-column-pane tap actions", () => {
 
 		it("links the type a pane presents through its declared domain", async () => {
 			serveThePage();
-			declareCatalog({ persisted: {}, references: {}, targets: {} });
+			declareCatalog({ persisted: {}, references: {} });
 			const view = new ShuTypeColumn();
 			pane.appendChild(view);
 			document.body.appendChild(pane);
@@ -416,7 +416,7 @@ describe("shu-column-pane tap actions", () => {
 	});
 
 	it("shows and undoes the actions bar pane's applied states without activating it", async () => {
-		declareCatalog({ persisted: {}, references: {}, targets: {} });
+		declareCatalog({ persisted: {}, references: {} });
 		pane.appendChild(new ShuActionsBar());
 		await nextFrame(pane);
 		expect(pane.state.active).toBe(false);

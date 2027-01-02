@@ -8,7 +8,8 @@ import * as z from "zod";
 import { getDefaultWorld } from "../../test/lib.js";
 import { registerDomains } from "../../domains/domains.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
-import { concernCatalogOf } from "./discover-steps.js";
+import { concernCatalogOf, DeclaredSteps } from "./discover-steps.js";
+import { StepRegistry } from "./step-registry.js";
 import { pageTargetDeclaredTwiceRefusal } from "../../domains/hypermedia.js";
 import { declareDomain, declareTargets } from "../../domains/declared-at.js";
 import { AStepper, declareSteps } from "../domains/stepper.js";
@@ -74,11 +75,11 @@ describe("the page targets of the concern catalog", () => {
 		expect(() => concernCatalogOf(twice)).toThrow(pageTargetDeclaredTwiceRefusal("shu:chat-submit"));
 	});
 
-	it("leaves the targets out of a narrowed read of the definitions, since a step doesn't name a target", () => {
+	it("stays on the server: no read of the definitions states a page target", () => {
 		const world = getDefaultWorld();
 		world.runtime.steppers = [new TargetsStepper()];
-		const { persisted, references, targets } = concernCatalogOf(world);
-		const narrowed = STEP_DEFINITIONS_LIST.narrows?.concerns?.([], { steps: [], domains: {}, concerns: { persisted, references, targets } }, []);
-		expect(narrowed).toEqual({ persisted: {}, references: {}, targets: {} });
+		const { concerns } = new DeclaredSteps(world, new StepRegistry([new TargetsStepper()], world)).definitions(undefined);
+		const { persisted, references } = concernCatalogOf(world);
+		expect(concerns).toEqual({ persisted, references });
 	});
 });

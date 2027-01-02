@@ -45,16 +45,19 @@ import { provedList, proveStatements, stepperContext } from "../lib/actuality/pi
 import { QuadStore } from "../lib/steps/pipelines/quad-store.js";
 import { declaredSources, remoteQuadStore } from "./root.js";
 import { requestSigner } from "../lib/domains/session-authority.js";
-import { STEP_DEFINITIONS_LIST, STEP_SUMMARIES_LIST, stepDefinitions, stepSummaries } from "../lib/steps/pipelines/discover-steps.js";
+import { RESULT_SCHEMAS_LIST, STEP_DEFINITIONS_LIST, STEP_SUMMARIES_LIST, DeclaredSteps } from "../lib/steps/pipelines/discover-steps.js";
 import { runRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { stepMethodName } from "../lib/steps/domains/step-method.js";
 import { SHOW_STEPS_METHOD, WAYPOINTS_AMONG_STEPS } from "../lib/steps/domains/step-discovery.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
 import { UNITS_GIVEN } from "../lib/steps/domains/contract.js";
 import {
+	DOMAIN_RESULT_SCHEMAS,
 	DOMAIN_SOURCE_FILE,
 	DOMAIN_STEP_DEFINITIONS,
 	DOMAIN_STEP_SUMMARIES,
+	ResultSchemasSchema,
+	SHOW_RESULT_SCHEMAS_LINE,
 	SHOW_STEP_DEFINITIONS_LINE,
 	SHOW_STEP_DEFINITIONS_METHOD,
 	SHOW_STEPS_LINE,
@@ -120,7 +123,8 @@ const DOMAIN_STEP_VALIDATION = "step-validation";
 const DOMAIN_STORE_IN_USE = "store-in-use";
 /** What the reads of actuality's declarations do, which their definitions state. */
 const SHOW_STEPS_DESCRIPTION = `Lists the steps and waypoints that are available, with what each does and the permission it needs. Filter them with \`matching "GraphStepper-", ${SHOW_STEPS_LINE}\`. Before calling one, read its arguments with ${SHOW_STEP_DEFINITIONS_LINE}. ${WAYPOINTS_AMONG_STEPS}`;
-const SHOW_STEP_DEFINITIONS_DESCRIPTION = `Shows how to call steps and waypoints: their arguments, their results, and whether the caller may call them. For one step, use \`matching "Haibun-showSteps", ${SHOW_STEP_DEFINITIONS_LINE}\`. Without a filter, the list is very long. It also has the types and relations that the steps use. ${WAYPOINTS_AMONG_STEPS}`;
+const SHOW_STEP_DEFINITIONS_DESCRIPTION = `Shows how to call steps and waypoints: their arguments, and whether the caller may call them. Each one links the schema of its result. For one step, use \`matching "Haibun-showSteps", ${SHOW_STEP_DEFINITIONS_LINE}\`. Without a filter, the list is very long. It also has the types and relations that the steps use. ${WAYPOINTS_AMONG_STEPS}`;
+const SHOW_RESULT_SCHEMAS_DESCRIPTION = `Shows the JSON Schema of the result of each step that declares one. A step's definition links its own.`;
 
 /** How `ends with` ends a feature. */
 /** The refusal of a read of a file the instance doesn't link, whether or not its host holds the file. */
@@ -210,6 +214,7 @@ class Haibun extends AStepper implements IHasCycles {
 				onHost: "on host",
 				showSteps: "show steps",
 				showStepDefinitions: "show step definitions",
+				showResultSchemas: "show result schemas",
 				showSource: "show the source",
 				matching: "matching",
 				counting: "counting",
@@ -251,7 +256,13 @@ class Haibun extends AStepper implements IHasCycles {
 					selectors: [DOMAIN_STEP_DEFINITIONS],
 					schema: StepDefinitionsSchema,
 					list: STEP_DEFINITIONS_LIST,
-					description: "The definition of every step, with whether a caller may call it, every domain, the concern catalog and the registry's predicates",
+					description: "The definition of every step, with whether a caller may call it, every domain, the persisted types and the predicates that no definition states",
+				}),
+				declareDomain({
+					selectors: [DOMAIN_RESULT_SCHEMAS],
+					schema: ResultSchemasSchema,
+					list: RESULT_SCHEMAS_LIST,
+					description: "The JSON Schema of the result of every step that declares one",
 				}),
 				declareDomain({ selectors: [DOMAIN_SOURCE_FILE], schema: SourceFileSchema, description: "A source file this instance links, with its text" }),
 				declareDomain({ selectors: [DOMAIN_STEP_VALIDATION], schema: StepValidationSchema, description: "Whether a line resolves to exactly one step, and which" }),
@@ -276,6 +287,9 @@ class Haibun extends AStepper implements IHasCycles {
 			if (store instanceof QuadStore) store.dropRemoteConnections();
 		},
 	};
+
+	/** What actuality declares now. */
+	private readonly declared = (): DeclaredSteps => new DeclaredSteps(this.getWorld(), runRegistry(this.getWorld()));
 
 	/** A read of actuality's declarations, which every caller may make before it reads any step's declaration. */
 	private declarationRead(gwta: string, description: string, domain: string, read: () => Record<string, unknown>) {
@@ -341,10 +355,9 @@ class Haibun extends AStepper implements IHasCycles {
 			},
 		},
 
-		showSteps: this.declarationRead(SHOW_STEPS_LINE, SHOW_STEPS_DESCRIPTION, DOMAIN_STEP_SUMMARIES, () => stepSummaries(this.getWorld(), runRegistry(this.getWorld()), shownTo())),
-		showStepDefinitions: this.declarationRead(SHOW_STEP_DEFINITIONS_LINE, SHOW_STEP_DEFINITIONS_DESCRIPTION, DOMAIN_STEP_DEFINITIONS, () =>
-			stepDefinitions(this.getWorld(), runRegistry(this.getWorld()), shownTo()),
-		),
+		showSteps: this.declarationRead(SHOW_STEPS_LINE, SHOW_STEPS_DESCRIPTION, DOMAIN_STEP_SUMMARIES, () => this.declared().summaries(shownTo())),
+		showStepDefinitions: this.declarationRead(SHOW_STEP_DEFINITIONS_LINE, SHOW_STEP_DEFINITIONS_DESCRIPTION, DOMAIN_STEP_DEFINITIONS, () => this.declared().definitions(shownTo())),
+		showResultSchemas: this.declarationRead(SHOW_RESULT_SCHEMAS_LINE, SHOW_RESULT_SCHEMAS_DESCRIPTION, DOMAIN_RESULT_SCHEMAS, () => this.declared().resultSchemas()),
 		showSource: {
 			readsAt: Access.unrestricted,
 			gwta: `show the source {path: ${DOMAIN_TEXT}} of {package: ${DOMAIN_TEXT}}`,

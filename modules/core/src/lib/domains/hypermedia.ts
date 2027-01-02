@@ -481,13 +481,13 @@ export type THypermediaConcern = z.infer<typeof HypermediaConcernSchema>;
 const ReferenceConcernSchema = z.object({ refDomain: z.string(), targetDomain: z.string(), targetPersistedAs: z.string().optional() });
 type TReferenceConcern = z.infer<typeof ReferenceConcernSchema>;
 
-/** All concerns emitted by a running server: the persisted types, the reference domains, and the page targets the steppers
- *  declare, by each target's concern. */
-export const ConcernCatalogSchema = z.object({
-	persisted: z.record(z.string(), HypermediaConcernSchema),
-	references: z.record(z.string(), ReferenceConcernSchema).default({}),
-	targets: z.record(z.string(), ConcernTargetSchema),
-});
+/** The types of a running server, as the step definitions state them to a caller: the persisted types and the reference domains. */
+export const TypeCatalogSchema = z.object({ persisted: z.record(z.string(), HypermediaConcernSchema), references: z.record(z.string(), ReferenceConcernSchema).default({}) });
+export type TTypeCatalog = z.infer<typeof TypeCatalogSchema>;
+
+/** All concerns of a running server: its types, and the page targets the steppers declare, by each target's concern. The server alone reads the
+ *  targets, to find a page's elements, so no caller is sent them. */
+export const ConcernCatalogSchema = TypeCatalogSchema.extend({ targets: z.record(z.string(), ConcernTargetSchema) });
 export type TConcernCatalog = z.infer<typeof ConcernCatalogSchema>;
 
 // ============================================================================

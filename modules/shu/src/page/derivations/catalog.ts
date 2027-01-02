@@ -4,7 +4,7 @@
  */
 import { giveTypeColors } from "../graph/derivations/type-colors.js";
 import { edgeRel as coreEdgeRel, getPropertyDefinitions } from "@haibun/core/lib/domains/resources.js";
-import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TTypeCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
 import type { TRelRange } from "@haibun/core/lib/domains/link-relations.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
@@ -15,7 +15,7 @@ import { ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG } from "../../domain
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
 
 /** What a catalog derives from: the concern catalog and the domains actuality declares, as a read of its steps holds them. */
-export type TCatalogSource = { concerns: TConcernCatalog; domains: Record<string, TDomainDiscoveryInfo> };
+export type TCatalogSource = { concerns: TTypeCatalog; domains: Record<string, TDomainDiscoveryInfo> };
 
 /** What the ontology declares of one relation: its IRI, its range, and how a view shows it. */
 export type TPropertyDefinition = {

@@ -20,7 +20,7 @@ import {
 	uniqueFieldsOf,
 	validTimeFieldOf,
 	type TCardConcern,
-	type TConcernCatalog,
+	type TTypeCatalog,
 	type TCounted,
 	type TQuerySurface,
 	type TTitledBy,
@@ -350,7 +350,7 @@ export const servedIdOf = ({ id, fields }: THeldRecord): string => (typeof field
 /** Returns the read declarations of the types a concern catalog lists. The catalog doesn't list the fields a search reads, and
  *  a store that reads by these declarations doesn't search. A page reads by them: it holds each record with the `@id` the
  *  instance served, and a read states that `@id`, or the record's id where the page holds a record the instance didn't serve. */
-export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclarations {
+export function readDeclarationsOfCatalog(catalog: TTypeCatalog): TReadDeclarations {
 	const concerns = Object.values(catalog.persisted);
 	const derived = new Map<string, TReadDeclaration | undefined>();
 	const declarationOf = (label: string): TReadDeclaration | undefined => {

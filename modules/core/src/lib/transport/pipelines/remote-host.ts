@@ -10,26 +10,47 @@ import { actionNotOK } from "../../domains/util.js";
 import type { StepTool } from "../../steps/pipelines/step-registry.js";
 import { hostScopedMethodName } from "../../steps/domains/step-method.js";
 import { StepArguments } from "../../steps/pipelines/populate-action-args.js";
-import { ShownStepDefinitionsSchema, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, stepperDescriptionOf, type TStepDescriptor } from "../../steps/domains/step-discovery.js";
+import {
+	ShownResultSchemasSchema,
+	ShownStepDefinitionsSchema,
+	SHOW_RESULT_SCHEMAS_METHOD,
+	SHOW_STEP_DEFINITIONS_METHOD,
+	SHOW_STEPS_ACTION,
+	stepperDescriptionOf,
+	type TStepDescriptor,
+} from "../../steps/domains/step-discovery.js";
 import { NO_INPUT } from "../../steps/pipelines/call-step.js";
 import type { TRemoteSteps } from "../ports.js";
 import { refusedResult, type TRpcRefusal } from "../domains/rpc-wire.js";
-import { contractProducts } from "../../steps/domains/contract.js";
+import { contractProducts, declaresProducts } from "../../steps/domains/contract.js";
 
 /** A remote host as this process reads it: its host id, which prefixes its registry keys, and the steps it offers this process. */
 export type TRemoteHost = { hostId: number; descriptors: TStepDescriptor[] };
 
-/** Reads the host id through the handshake, then the steps the host offers this process through the read of the step definitions. Every
- *  caller reads actuality's step declarations through that step. The call is signed like any other, so the host states which of
- *  its steps this process may call there, and only those are registered. */
+/** Reads the host id through the handshake, then the steps the host offers this process, by the reads that every caller makes: the step definitions, and the
+ *  schemas of their results, which a tool of this process states as the host's own does. Each call is signed like any other, so the host states which of its
+ *  steps this process may call there, and only those are registered. */
 export async function readRemoteHost(rpc: TRemoteSteps, remoteUrl: string): Promise<TRemoteHost> {
 	const { hostId } = await rpc.handshake();
-	const shown = await rpc.call(SHOW_STEP_DEFINITIONS_METHOD, NO_INPUT, ShownStepDefinitionsSchema, undefined, SHOW_STEPS_ACTION);
-	if (!shown.served)
-		throw new Error(`the steps of ${remoteUrl} couldn't be read: ${shown.reason}. Check that the host is serving and that this process is allowed ${SHOW_STEPS_ACTION} there.`);
-	const { steps, steppers } = shown.result;
+	const shown = async <S extends z.ZodType>(method: string, schema: S): Promise<z.output<S>> => {
+		const read = await rpc.call(method, NO_INPUT, schema, undefined, SHOW_STEPS_ACTION);
+		if (read.served) return read.result;
+		throw new Error(`the steps of ${remoteUrl} couldn't be read: ${read.reason}. Check that the host is serving and that this process is allowed ${SHOW_STEPS_ACTION} there.`);
+	};
+	const [{ steps, steppers }, results] = await Promise.all([
+		shown(SHOW_STEP_DEFINITIONS_METHOD, ShownStepDefinitionsSchema),
+		shown(SHOW_RESULT_SCHEMAS_METHOD, ShownResultSchemasSchema),
+	]);
+	const outputSchemas = new Map(results.steps.map(({ method, outputSchema }) => [method, outputSchema]));
 	const callable = steps.filter((step) => step.callable);
-	return { hostId, descriptors: callable.map(({ _links, callable: _callable, ...step }) => ({ ...step, stepperDescription: stepperDescriptionOf(steppers, step.method) })) };
+	return {
+		hostId,
+		descriptors: callable.map(({ _links, callable: _callable, ...step }) => ({
+			...step,
+			stepperDescription: stepperDescriptionOf(steppers, step.method),
+			outputSchema: outputSchemas.get(step.method),
+		})),
+	};
 }
 
 /**
@@ -71,7 +92,7 @@ export const unserved = ({ reason, refusal }: { reason: string; refusal?: TRpcRe
  *  whatever the host's response carries in their place. */
 async function callRemote(rpc: TRemoteSteps, descriptor: TStepDescriptor, params: Record<string, unknown>, under: number[]): Promise<TActionResult> {
 	const { method, capability } = descriptor;
-	const answersWithProducts = descriptor.outputSchema !== undefined || contractProducts(descriptor).of !== undefined;
+	const answersWithProducts = declaresProducts(descriptor) || contractProducts(descriptor).of !== undefined;
 	if (!answersWithProducts) {
 		const called = await rpc.call(method, params, z.unknown(), under, capability);
 		return called.served ? { ok: true } : unserved(called);

@@ -14,7 +14,7 @@ import { runRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { waypointsNamedAlikeRefusal } from "../lib/steps/pipelines/waypoint-tools.js";
 import { StepCalls } from "../lib/steps/pipelines/call-step.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "../lib/domains/capability-context.js";
-import { stepDefinitions, stepSummaries } from "../lib/steps/pipelines/discover-steps.js";
+import { DeclaredSteps } from "../lib/steps/pipelines/discover-steps.js";
 import { MATCHING_METHOD, SHOW_STEP_DEFINITIONS_LINE, readStepDefinitions, toolDefinition } from "../lib/steps/domains/step-discovery.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { lackedAction } from "../lib/domains/actions.js";
@@ -55,12 +55,12 @@ async function actuality(): Promise<TActuality> {
 }
 
 const definitionOf = ({ world }: TActuality, { method }: TSought, held: string[] = RUN_AUTHORITY) =>
-	stepDefinitions(world, runRegistry(world), held).steps.find((step) => step.method === method);
+	new DeclaredSteps(world, runRegistry(world)).definitions(held).steps.find((step) => step.method === method);
 
 /** Each way a caller finds a step, which finds a waypoint in the same form. */
 const WAYS: Record<string, (within: TActuality, sought: TSought) => Promise<void> | void> = {
 	"the whole list states it, with its kind": ({ world }, { method, kind, pattern }) => {
-		expect(stepSummaries(world, runRegistry(world), RUN_AUTHORITY).steps.find((step) => step.method === method)).toMatchObject({ kind, pattern, callable: true });
+		expect(new DeclaredSteps(world, runRegistry(world)).summaries(RUN_AUTHORITY).steps.find((step) => step.method === method)).toMatchObject({ kind, pattern, callable: true });
 	},
 	"a read by a word of its description returns its definition": async ({ calls }, { method, word }) => {
 		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => calls.stated(MATCHING_METHOD, { text: word, statement: SHOW_STEP_DEFINITIONS_LINE }));

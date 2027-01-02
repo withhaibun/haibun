@@ -6,7 +6,7 @@ import { AStepper, declareSteps, type CStepper, type IHasCycles, type IStepperCy
 import { caveatRefusal, ELSEWHERE, ELSEWHERE_AT, ELSEWHERE_URL, getDefaultWorld, inPrivateTurn, LOOPBACK_CAVEAT, turnRefusalFrom, underCaveat } from "../lib/test/lib.js";
 import { CAVEATED_ACTION } from "../lib/domains/caveats.js";
 import { addStepperConcerns } from "../lib/actuality/pipelines/executor.js";
-import { stepDefinitions } from "../lib/steps/pipelines/discover-steps.js";
+import { DeclaredSteps } from "../lib/steps/pipelines/discover-steps.js";
 import { StepRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { RUN_AUTHORITY } from "../lib/domains/capability-context.js";
 import type { TStepDescriptor } from "../lib/steps/domains/step-discovery.js";
@@ -95,7 +95,7 @@ describe("the source that declares a step", () => {
 		const world = getDefaultWorld();
 		addStepperConcerns(world, [stepper]);
 		world.runtime.declaredSources = declaredSources([stepper], {}, world);
-		const definitions = stepDefinitions(world, new StepRegistry([stepper], world), RUN_AUTHORITY);
+		const definitions = new DeclaredSteps(world, new StepRegistry([stepper], world)).definitions(RUN_AUTHORITY);
 		const source = definitions.domains["registered-probe"]?._links?.source;
 		const line = source === undefined ? undefined : readFileSync(join(import.meta.dirname, "..", "..", "..", "..", source.path), "utf-8").split("\n")[source.line - 1];
 		expect(world.domains["registered-probe"]?.stepperName, "registration copies the definition with its stepper").toBe("Declaring");
@@ -120,7 +120,7 @@ describe("the source that declares a step", () => {
 			sourcePath: "@haibun/core/modules/core/src/steps/root.integration.test.ts",
 		});
 		const read = JSON.stringify([
-			stepDefinitions(world, new StepRegistry([stepper], world), RUN_AUTHORITY),
+			new DeclaredSteps(world, new StepRegistry([stepper], world)).definitions(RUN_AUTHORITY),
 			buildConcernCatalog(world.domains, []),
 			domainRecords(world.domains),
 			getJsonLdContext(world.domains, HAIBUN_NS),

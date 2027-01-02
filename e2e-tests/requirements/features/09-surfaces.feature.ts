@@ -29,7 +29,14 @@ export const features: TKirejiExport = {
 		`A call writes one SeqPath record, which holds the call's parameters and result, the model and the ask of its turn, its delegation and the read level it ran under.`,
 		'call "VariablesStepper-given" with {"what": "x", "value": "1"} is the line "given x as \\"1\\""',
 
-		scenario({ scenario: "The step definitions list the registry's predicates, and a domain's membership is member_of" }),
+		scenario({ scenario: "A definition links the schema of its step's result, which is a list of its own" }),
+		"Every page and agent loads the definitions as it starts, and needs a result's schema only once it has the result.",
+		'given linking as matching "Haibun-showSource", show step definitions',
+		'variable linking.steps.0._links.resultSchema.params.statement is "show result schemas"',
+		'given linked as matching "Haibun-showSource", show result schemas',
+		'variable linked.steps.0.outputSchema.type is "object"',
+
+		scenario({ scenario: "The step definitions list each predicate that no definition states, and a domain's membership is member_of" }),
 		"given shown as show step definitions",
 		'matches shown.predicates with "*\\"name\\":\\"member_of\\"*\\"method\\":\\"VariablesStepper-isIn\\"*"',
 		'given membership as line "\\"soup\\" is in courses" renders from its term as written',

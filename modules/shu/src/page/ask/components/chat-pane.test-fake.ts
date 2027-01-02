@@ -8,7 +8,7 @@
  */
 
 import type { TLink } from "../../domains/links.js";
-import { buildConcernCatalog, counted, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { buildConcernCatalog, counted, type TTypeCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -127,7 +127,7 @@ export const ASKING = {
  */
 export function chatDispatch(
 	respond: (step: string, params: Record<string, unknown>, link: TLink) => unknown,
-	{ steps = Object.values(CHAT_STEP), concerns = MODELS_ONLY }: { steps?: string[]; concerns?: TConcernCatalog } = {},
+	{ steps = Object.values(CHAT_STEP), concerns = MODELS_ONLY }: { steps?: string[]; concerns?: TTypeCatalog } = {},
 ): TDispatch {
 	const byMethod = new Map<string, string>(steps.map((step) => [stepMethodName(CHAT_STEPPER, step), step]));
 	const listed = stepsShown(

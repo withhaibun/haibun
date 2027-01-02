@@ -10,7 +10,7 @@ import { contextDocumentAddress, HAIBUN_NS, LinkRelations, SCENE_LABEL, SEQ_PATH
 import { getJsonLdContext, type TJsonLdContextDocument } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { SEQ_PATH_FIELD, actualityFeatureOf } from "@haibun/core/lib/seq-path.js";
-import { stepDefinitions } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
+import { DeclaredSteps } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { stepperContext } from "@haibun/core/lib/step-dispatch.js";
 import { NO_INPUT, StepCalls } from "@haibun/core/lib/steps/pipelines/call-step.js";
@@ -192,7 +192,7 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	const viewProducts = await viewProductsOf(scope);
 	// Actuality's declarations ride in the cache as the registry, read as every caller reads them: every step, with whether
 	// the report's writer may call it, which for actuality's own report is every step.
-	const registry = stepDefinitions(world, runRegistry(world), shownTo());
+	const registry = new DeclaredSteps(world, runRegistry(world)).definitions(shownTo());
 	const source = new GraphSource(world);
 	const graph = await source.report();
 	// The report carries the task states of every record of its graph under the clustered read's method, so a view that places tasks

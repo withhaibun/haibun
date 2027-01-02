@@ -482,7 +482,7 @@ describe("HostCalls", () => {
 
 describe("HostCalls.shownStep", () => {
 	it("reads the definitions of the steps that hold the step's name alone, and refuses a call of a step the host doesn't show", async () => {
-		const none = { steps: [], steppers: [], domains: {}, concerns: { persisted: {}, references: {}, targets: {} }, predicates: [], total: 0, saturated: false };
+		const none = { version: "none", steps: [], steppers: [], domains: {}, concerns: { persisted: {}, references: {} }, predicates: [], total: 0, saturated: false };
 		const { fetchImpl, calls } = makeFakeFetch([{ bodyText: JSON.stringify(none) }]);
 		const signs: TRequestSigner = () => Promise.resolve({});
 		const answer = await new HostCalls("http://host", newActualityId(), fetchImpl).shownStep("Stepper-one", ([step]) => step, {}, signs);

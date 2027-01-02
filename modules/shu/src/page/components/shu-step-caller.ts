@@ -22,7 +22,7 @@ import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { pageConcern, SHU_CONCERNS, stepCallKey } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, liveStatus, descriptionOf, labelledAs, roleOf } from "./accessible-attributes.js";
-import { describedWithContract } from "@haibun/core/lib/contract.js";
+import { declaresProducts, describedWithContract } from "@haibun/core/lib/contract.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import { property, state } from "lit/decorators.js";
@@ -35,7 +35,7 @@ import { phraseParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { refusalOf } from "../derivations/refusal.js";
-import { TRACE_SEQ_PATH, TracedSchema, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { productData, TRACE_SEQ_PATH, TracedSchema, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import {
 	ADD_RELATION_LABEL,
 	ADD_ROW_LABEL,
@@ -506,14 +506,13 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		if (this.#previewTerms.get(param) === term) this.previews = { ...this.previews, [param]: { term, outcome } };
 	}
 
-	/** What the preview of `param` read, by the output schema of its read, or its refusal. */
+	/** What the preview of `param` read, by its shape, or its refusal. */
 	#previewTpl(desc: TStepDefinition, param: string): TemplateResult | typeof nothing {
 		const preview = this.#previewOf(desc, param);
 		const shown = this.previews[param];
 		if (preview === undefined || shown === undefined) return nothing;
 		const { outcome } = shown;
-		const outputSchema = findStep(preview.method)?.outputSchema;
-		const body = !outcome.ok ? refusalTpl(outcome.refusal) : outputSchema === undefined ? jsonTpl(outcome.value) : this.#bySchema(outcome.value, outputSchema);
+		const body = outcome.ok ? this.#byShape(productData(RecordSchema.parse(outcome.value))) : refusalTpl(outcome.refusal);
 		return html`<div class="preview" ${liveStatus(`The first ${PREVIEW_BOUND} of ${shown.term}`)} data-concern=${SHU_CONCERNS["step-preview"]} data-concern-key=${this.#concernKey(param)}>${body}</div>`;
 	}
 
@@ -811,31 +810,25 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_CANCEL, { bubbles: true, composed: true }));
 	};
 
-	/** What the call returned, by the step's output schema, or by the domain its products state. */
+	/** What the call returned: a result the step declares by its shape, and any other by the domain its products state. */
 	#renderOutput(desc: TStepDefinition, result: unknown): TemplateResult {
 		const steps = recordStepsOf(result);
-		const body = desc.outputSchema === undefined ? productsTpl(this.step, this.#concernKey(), result) : this.#bySchema(result, desc.outputSchema);
+		const body = declaresProducts(desc) ? this.#byShape(productData(RecordSchema.parse(result))) : productsTpl(this.step, this.#concernKey(), result);
 		return html`${body}${steps}`;
 	}
 
-	#bySchema(data: unknown, schema: Record<string, unknown>): TemplateResult {
-		const jsonSchema = schema as { type?: string; properties?: Record<string, Record<string, unknown>>; items?: Record<string, unknown> };
-		// An object unwraps a container of one property, and otherwise renders each property by its own schema.
-		if (jsonSchema.type === "object" && jsonSchema.properties !== undefined) {
-			const props = Object.entries(jsonSchema.properties);
-			const obj = RecordSchema.parse(data);
-			if (props.length === 1) {
-				const [key, keySchema] = itemAt(props, 0);
-				if (obj[key] !== undefined) return this.#bySchema(obj[key], keySchema);
-			}
-			return html`<dl>${props.filter(([k]) => obj[k] !== undefined).map(([k, kSchema]) => html`<dt>${k}</dt><dd>${this.#bySchema(obj[k], kSchema)}</dd>`)}</dl>`;
+	/** A declared result by the shape of what it holds: a list of records as one table, any other list as its items, an object of one field as that field, and any other
+	 *  object as its fields, each by its own shape. */
+	#byShape(data: unknown): TemplateResult {
+		if (Array.isArray(data)) {
+			const rows = RecordsSchema.safeParse(data);
+			return rows.success ? this.#table(rows.data) : html`<ul>${data.map((v) => html`<li>${this.#cell(v)}</li>`)}</ul>`;
 		}
-		if (jsonSchema.type === "array" && Array.isArray(data)) {
-			if (jsonSchema.items?.type === "object") return this.#table(RecordsSchema.parse(data));
-			return html`<ul>${data.map((v) => html`<li>${this.#cell(v)}</li>`)}</ul>`;
-		}
-		if (typeof data === "string" || typeof data === "number") return html`<span>${String(data)}</span>`;
-		return jsonTpl(data);
+		const fields = RecordSchema.safeParse(data);
+		if (!fields.success) return html`<span>${textOf(data)}</span>`;
+		const stated = Object.entries(fields.data).filter(([, value]) => value !== undefined);
+		if (stated.length === 1) return this.#byShape(itemAt(stated, 0)[1]);
+		return html`<dl>${stated.map(([name, value]) => html`<dt>${name}</dt><dd>${this.#byShape(value)}</dd>`)}</dl>`;
 	}
 
 	/** Rows as one table, its columns every field a row has, since a field one row states another may leave out. */

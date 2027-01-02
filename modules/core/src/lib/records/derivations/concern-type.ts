@@ -15,7 +15,7 @@ import {
 	ownedEdgesOf,
 	parseTimestampValue,
 	titledByOf,
-	type TConcernCatalog,
+	type TTypeCatalog,
 	type THypermediaConcern,
 	type TTitleSource,
 	type TTitledBy,
@@ -299,7 +299,7 @@ export class ConcernCatalogModel {
 	/** The category fields of every type, each once. */
 	readonly categoryFields: readonly string[];
 
-	constructor(readonly concerns: TConcernCatalog) {
+	constructor(readonly concerns: TTypeCatalog) {
 		this.#types = new Map(Object.entries(concerns.persisted).map(([label, declared]) => [label, new ConcernType(declared)]));
 		this.edgeRels = Object.fromEntries(this.types.flatMap(({ declared }) => Object.entries(declared.edges).map(([edge, { rel }]) => [edge, rel])));
 		const weights = [...actorEdgeWeights(this.types, LinkRelations.IN_ROLE_OF.rel, roleRels())];

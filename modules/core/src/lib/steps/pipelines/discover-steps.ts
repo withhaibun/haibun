@@ -8,12 +8,29 @@ import { jsonSchemaFor } from "../../domains/json-schema-of.js";
 import { keptEntries, listOf, type TListItem } from "../../domains/lists.js";
 import { phraseParts } from "../domains/phrase.js";
 import { runSteppers, type TWorld } from "../../actuality/domains/world.js";
-import { ConcernCatalogSchema, buildConcernCatalog, counted } from "../../domains/hypermedia.js";
+import { TypeCatalogSchema, buildConcernCatalog, counted } from "../../domains/hypermedia.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
+import { contentHash } from "../../domains/content-address.js";
 import { isPersisted, type TRegisteredDomain } from "../../domains/resources.js";
-import { type TDomainDiscoveryInfo, type TStepDefinitions, type TStepDescriptor, type TStepSummaries, type TStepperSummary } from "../domains/step-discovery.js";
+import {
+	type TDomainDiscoveryInfo,
+	type TResultSchemas,
+	type TStepDefinitions,
+	type TStepDescriptor,
+	type TStepSummaries,
+	type TStepperSummary,
+} from "../domains/step-discovery.js";
 import { hostOfMethodName, hostScopedMethodName } from "../domains/step-method.js";
-import { StepDefinitionsSchema, StepSummariesSchema, declaredCount, domainSummary, stepDefinition, stepSummary, stepperStepsLink } from "../domains/step-discovery.js";
+import {
+	ResultSchemasSchema,
+	StepDefinitionsSchema,
+	StepSummariesSchema,
+	declaredCount,
+	domainSummary,
+	stepDefinition,
+	stepSummary,
+	stepperStepsLink,
+} from "../domains/step-discovery.js";
 import { heldPerEntries, recordEntries, sameEntries } from "../derivations/held-per-entries.js";
 import type { StepRegistry } from "./step-registry.js";
 import type { TSourceLink } from "../../domains/source-link.js";
@@ -34,7 +51,7 @@ export const concernCatalogOf = heldPerEntries(
 /** Each stepper that the steps name, in the order the steps name them. Each entry holds the stepper's description, the
  *  number of its steps in `steps` and the link that reads the summaries of its steps. A stepper that another host declares
  *  is named with that host's prefix. steppersOf returns every stepper of actuality when it reads every step of a
- *  registry. stepSummaries and stepDefinitions return this list with the steps. */
+ *  registry. `DeclaredSteps` returns this list with the steps. */
 export function steppersOf(steps: TStepDescriptor[]): TStepperSummary[] {
 	const byStepper = new Map<string, TStepperSummary>();
 	for (const step of steps) {
@@ -48,8 +65,9 @@ export function steppersOf(steps: TStepDescriptor[]): TStepperSummary[] {
 }
 
 /** What actuality declares to every caller, apart from whether the caller may call each step: each step, the steppers of the
- *  steps and every domain, as summaries and as definitions, with the concern catalog and the registry's predicates. */
+ *  steps and every domain, as summaries and as definitions, with the types and the predicates that no step's definition states, and the version of it all. */
 type TDeclarations = {
+	version: string;
 	steps: TStepDescriptor[];
 	steppers: TStepperSummary[];
 	summaryDomains: TStepSummaries["domains"];
@@ -74,21 +92,22 @@ function declarationsOf(world: TWorld, registry: StepRegistry): TDeclarations {
 	if (held !== undefined && held.version === registry.version && sameEntries(held.domains, domains)) return held.declarations;
 	const steps = registry.descriptors();
 	const entries = Object.entries(world.domains);
-	const { persisted, references, targets } = concernCatalogOf(world);
-	const declarations = {
+	const { persisted, references } = concernCatalogOf(world);
+	const declared = {
 		steps,
 		steppers: steppersOf(steps),
 		summaryDomains: Object.fromEntries(entries.map(([key, { description }]) => [key, domainSummary(key, description)])),
 		definitionDomains: Object.fromEntries(entries.map(([key, domain]) => [key, domainDiscoveryInfo(key, domain, world.runtime.declaredSources?.domain(domain), steps)])),
-		concerns: { persisted, references, targets },
+		concerns: { persisted, references },
 		// A step another host runs proves that host's predicates.
 		predicates: predicatesOf(
 			steps.flatMap(({ method, stepperName, stepName }) => {
 				const { stepDef } = registry.named(method);
 				return stepDef === undefined ? [] : [{ stepperName, actionName: stepName, step: stepDef }];
 			}),
-		),
+		).filter(({ name, method }) => name !== method),
 	};
+	const declarations = { ...declared, version: contentHash(JSON.stringify(declared)) };
 	heldDeclarations.set(registry, { version: registry.version, domains, declarations });
 	return declarations;
 }
@@ -96,33 +115,44 @@ function declarationsOf(world: TWorld, registry: StepRegistry): TDeclarations {
 /** Whether a caller holding `held` may call each step of the declarations. */
 const callableTo = (steps: readonly TStepDescriptor[], held: string | string[] | undefined): boolean[] => steps.map((step) => mayCall(held, step));
 
-/**
- * The summaries of every step actuality declares, each with whether a caller holding `held` may call it, with the steppers
- * of the steps and every domain, as a counted list of steps. A step the caller can't call is listed, so a link to it leads to
- * the action it requires; a caller narrows the list with the list combinators. The registry is actuality's registry, which
- * holds the steps a transport injected.
- */
-export function stepSummaries(world: TWorld, registry: StepRegistry, held: string | string[] | undefined): TStepSummaries {
-	const { steps, steppers, summaryDomains } = declarationsOf(world, registry);
-	const callable = callableTo(steps, held);
-	return { steppers, steps: steps.map((step, at) => stepSummary(step, callable[at] === true)), domains: summaryDomains, ...counted(steps.length) };
-}
+/** The reads of what actuality declares: its steps as summaries and as definitions, and the schemas of their results. The registry is actuality's, which holds the steps a
+ *  transport injected. Each read lists every step: one that its caller can't call is listed, so a link to it leads to the action it requires, and a caller narrows the
+ *  list with the list combinators. */
+export class DeclaredSteps {
+	constructor(
+		private readonly world: TWorld,
+		private readonly registry: StepRegistry,
+	) {}
 
-/** The definitions of every step actuality declares, each with whether a caller holding `held` may call it and the source that
- *  declares it where actuality's runtime holds the declared sources, with the steppers of the steps, every domain, the concern catalog and
- *  the registry's predicates, as a counted list of steps. */
-export function stepDefinitions(world: TWorld, registry: StepRegistry, held: string | string[] | undefined): TStepDefinitions {
-	const { steps, steppers, definitionDomains, concerns, predicates } = declarationsOf(world, registry);
-	const callable = callableTo(steps, held);
-	const sources = world.runtime.declaredSources;
-	return {
-		steppers,
-		steps: steps.map((step, at) => stepDefinition(step, callable[at] === true, sources?.step(step))),
-		domains: definitionDomains,
-		concerns,
-		predicates,
-		...counted(steps.length),
-	};
+	/** The summaries, each with whether a caller holding `held` may call it, with the steppers of the steps and every domain, as a counted list of steps. */
+	summaries(held: string | string[] | undefined): TStepSummaries {
+		const { steps, steppers, summaryDomains } = declarationsOf(this.world, this.registry);
+		const callable = callableTo(steps, held);
+		return { steppers, steps: steps.map((step, at) => stepSummary(step, callable[at] === true)), domains: summaryDomains, ...counted(steps.length) };
+	}
+
+	/** The definitions, each with whether a caller holding `held` may call it and the source that declares it where actuality's runtime holds the declared
+	 *  sources, with the steppers of the steps, every domain, the types and the predicates that no definition states, as a counted list of steps. */
+	definitions(held: string | string[] | undefined): TStepDefinitions {
+		const { version, steps, steppers, definitionDomains, concerns, predicates } = declarationsOf(this.world, this.registry);
+		const callable = callableTo(steps, held);
+		const sources = this.world.runtime.declaredSources;
+		return {
+			version,
+			steppers,
+			steps: steps.map((step, at) => stepDefinition(step, callable[at] === true, sources?.step(step))),
+			domains: definitionDomains,
+			concerns,
+			predicates,
+			...counted(steps.length),
+		};
+	}
+
+	/** The schema of the result of each step that declares its products, as a counted list. */
+	resultSchemas(): TResultSchemas {
+		const steps = declarationsOf(this.world, this.registry).steps.flatMap(({ method, outputSchema }) => (outputSchema === undefined ? [] : [{ method, outputSchema }]));
+		return { steps, ...counted(steps.length) };
+	}
 }
 
 /** The fields of a listed step that name what it names: its method, its pattern, and, at the definition detail, the domain
@@ -160,15 +190,14 @@ export const STEP_DEFINITIONS_LIST = listOf(StepDefinitionsSchema, "steps", {
 		concerns: (items, products, matched) => {
 			const named = namedDomains(items);
 			const domains = StepDefinitionsSchema.shape.domains.parse(products.domains);
-			const { persisted, references } = ConcernCatalogSchema.parse(products.concerns);
+			const { persisted, references } = TypeCatalogSchema.parse(products.concerns);
 			const kept = keptEntries(references, named);
 			const types = new Set(
 				[...[...named].map((key) => domains[key]?.persistedAs), ...Object.values(kept).map(({ targetPersistedAs }) => targetPersistedAs)].filter((type) => type !== undefined),
 			);
 			// A caller that matches a persisted type's label reads that type's concern, whether or not a kept step names the type.
 			for (const type of Object.keys(persisted)) if (matched.some((text) => text.toLowerCase() === type.toLowerCase())) types.add(type);
-			// A step doesn't name a page target, so a narrowed read doesn't hold one.
-			return { persisted: Object.fromEntries(Object.entries(persisted).filter(([type]) => types.has(type))), references: kept, targets: {} };
+			return { persisted: Object.fromEntries(Object.entries(persisted).filter(([type]) => types.has(type))), references: kept };
 		},
 		predicates: (items, products) => {
 			const methods = new Set(namingSteps(items).map(({ method }) => method));
@@ -176,6 +205,9 @@ export const STEP_DEFINITIONS_LIST = listOf(StepDefinitionsSchema, "steps", {
 		},
 	},
 });
+
+/** The list of a read of the schemas of results: its steps. */
+export const RESULT_SCHEMAS_LIST = listOf(ResultSchemasSchema, "steps");
 
 /** The refusal of a domain whose preview names a step that isn't a read of a parameter the domain takes. */
 export const previewNotReadRefusal = (key: string, method: string, param: string): string =>
