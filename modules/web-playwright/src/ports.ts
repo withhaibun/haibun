@@ -12,7 +12,7 @@ import type { TRelayAttachment } from "./domains/relay.js";
 export type Debuggee = { tabId?: number; extensionId?: string; targetId?: string };
 /** A debugger's target with the CDP session of a message. */
 export type DebuggerSession = Debuggee & { sessionId?: string };
-export type Tab = { id?: number; index: number; windowId: number; openerTabId?: number; url?: string; title?: string; active: boolean; pinned: boolean };
+export type Tab = { id?: number; index: number; windowId: number; openerTabId?: number; url?: string; title?: string; active: boolean; pinned: boolean; discarded?: boolean };
 
 /** How actuality obtains its browser: the context options, the profile a persistent context keeps (empty for one Playwright
  *  makes and removes), the browser to launch and its launch options, each step's timeout where it isn't Playwright's, the

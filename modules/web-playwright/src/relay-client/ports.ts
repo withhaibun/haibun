@@ -30,7 +30,9 @@ export type TChromeApi = {
 		onCreated: TChromeEvent<[tab: Tab]>;
 		onRemoved: TChromeEvent<[tabId: number, removeInfo: { windowId: number; isWindowClosing: boolean }]>;
 	};
-	scripting: { executeScript<R>(injection: { target: { tabId: number }; func: () => R }): Promise<Array<{ result?: R }>> };
+	scripting: {
+		executeScript<A extends unknown[], R>(injection: { target: { tabId: number }; func: (...args: A) => R; args: A; injectImmediately?: boolean }): Promise<Array<{ result?: R }>>;
+	};
 };
 
 /** A clock that runs a task once a span passes. */
