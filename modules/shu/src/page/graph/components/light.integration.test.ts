@@ -138,3 +138,55 @@ test("draws each change at once for a reader who prefers reduced motion", { time
 	await watched("leave");
 	await mounted.page.emulateMedia({ reducedMotion: "no-preference" });
 });
+
+test("lights what stands for what a link names, and a node marks the links to what it stands for", { timeout: 60_000 }, async () => {
+	const more = `cluster:${PERSON_TYPE}`;
+	await mounted.page.evaluate(
+		({ tag, type, person }) => {
+			const { scene } = document.querySelector(tag) as unknown as { scene: { model: object; setModel(model: unknown): void } };
+			scene.setModel({ ...scene.model, clusters: [{ type, totalCount: 8, sampledCount: 1, omittedCount: 7, sampledSubjects: [person], displayLabels: {} }] });
+		},
+		{ tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, type: PERSON_TYPE, person: PERSON },
+	);
+	await mounted.atRest();
+	const nodes = [LETTER, REPLY, PERSON, more] as string[];
+	/** The nodes that are as bright as the brightest, once the graph rests with the link pointed at. */
+	const lit = async (record: { id: string; type?: string } | null) => {
+		await mounted.scene((scene, at) => scene.pointRecord(at), record);
+		await mounted.atRest();
+		return mounted.page.evaluate(
+			({ tag, ids }) => {
+				const { scene } = document.querySelector(tag) as unknown as { scene: TWatched };
+				const lights = ids.map((id) => scene.nodeMap.get(id)?.__visual?.opacity ?? 0);
+				return ids.filter((_, at) => (lights[at] ?? 0) >= Math.max(...lights) - 0.01);
+			},
+			{ tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, ids: nodes },
+		);
+	};
+	for (const [what, record, stands] of [
+		["a type", { id: PERSON_TYPE }, [PERSON, more]],
+		["a record that isn't drawn", { id: "another-person", type: PERSON_TYPE }, [PERSON, more]],
+		["a type the graph doesn't hold", { id: "Invoice" }, nodes],
+		["nothing", null, nodes],
+	] as const)
+		expect(await lit(record), what).toEqual(stands);
+	expect(await lit({ id: LETTER, type: "Email" }), "a drawn record is hovered itself").not.toContain(more);
+	await lit(null);
+
+	const marked = await mounted.page.evaluate(
+		({ tag, more, type }) => {
+			const { scene } = document.querySelector(tag) as unknown as { scene: { nodeMap: Map<string, unknown>; statePointed(at: { node?: unknown }): void } };
+			const root = [...document.querySelectorAll(`${tag} *`)].find(({ shadowRoot }) => shadowRoot !== null)?.shadowRoot; // a view draws its links in its own root
+			const link = root?.appendChild(Object.assign(document.createElement("a"), { href: `#?col=type%3A${type}` })) as HTMLElement;
+			scene.statePointed({ node: scene.nodeMap.get(more) });
+			const states = [getComputedStyle(link).outlineStyle];
+			scene.statePointed({});
+			states.push(getComputedStyle(link).outlineStyle);
+			link.remove();
+			return states;
+		},
+		{ tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, more, type: PERSON_TYPE },
+	);
+	expect(marked).toEqual(["solid", "none"]);
+	expect(mounted.errors()).toEqual([]);
+});

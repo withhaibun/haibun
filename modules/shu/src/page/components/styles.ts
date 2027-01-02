@@ -23,7 +23,7 @@
 
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { css, html, nothing, unsafeCSS, type CSSResult, type CSSResultGroup, type TemplateResult } from "lit";
-import { ARRIVAL_CSS, GRAPH_MARK_CSS, RELATION_LINE, RELATION_NAME_CSS } from "./graph-marks.js";
+import { ARRIVAL_CSS, RELATION_LINE, RELATION_NAME_CSS } from "./declaration-styles.js";
 import { MARKED_LINK_STYLES, SHU_LINK_CSS } from "./link-styles.js";
 import { FONT_PX, FONT_STACK } from "../../domains/typography.js";
 import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
@@ -391,7 +391,6 @@ export const SHU_BASE = `
 		display: inline-flex; align-items: center; min-height: var(--shu-control-target);
 	}
 	${SHU_LINK_CSS}
-	${GRAPH_MARK_CSS}
 	${RELATION_NAME_CSS}
 	${ARRIVAL_CSS}
 	.col-link { color: var(--shu-link); cursor: pointer; }

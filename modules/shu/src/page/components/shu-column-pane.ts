@@ -50,7 +50,6 @@ import { PaneDock } from "./pane-dock.js";
 import type { ShuScrollbar } from "./shu-scrollbar.js";
 import { catalog, hasCatalog } from "../controllers/catalog-controller.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
-import { graphMarkTpl, MARK_SHAPE } from "./graph-marks.js";
 import { describedTpl, domainRef, originLink, paneTitleTpl, sourceRef, typeRef } from "./shu-ref.js";
 import { paneKeyOf, paneTypeOf } from "../derivations/pane-kinds.js";
 import type { TPanePlace, TScrolledPart } from "../domains/entry-places.js";
@@ -177,8 +176,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		:host([docked][collapsed][active]), :host([active]) .pane-header { background: var(--shu-accent-soft); color: var(--shu-accent); }
 		:host([docked][collapsed]) .pane-header { display: contents; writing-mode: horizontal-tb; }
 		:host([docked][collapsed]) .pane-label { flex: 0 1 auto; }
-		:host([docked][collapsed]) .pane-spine { order: 1; flex: 1; min-width: 0; align-self: stretch; justify-content: flex-start; }
-		:host([docked][collapsed]) .column-actions { order: 2; margin-left: auto; }
+		:host([docked][collapsed]) .pane-spine { flex: 1; min-width: 0; align-self: stretch; justify-content: flex-start; }
 		:host([docked]) .resize-handle { top: 0; left: 0; right: 0; width: auto; height: var(--shu-resize-w); cursor: row-resize; }
 		:host([docked]) .resize-handle::after { top: 0; left: 0; right: 0; bottom: auto; width: auto; height: 2px; }
 		:host([docked]) .resize-handle:hover::after, :host([docked]) .resize-handle.dragging::after { width: auto; height: 4px; }
@@ -938,7 +936,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 						: nothing
 				}
 				<button type="button" class="text ${CLASS.LABEL}" data-concern=${SHU_CONCERNS["pane-label"]} ${controlState(ARIA_PARTS.expanded, !collapsed)}
-					title=${stateTitle} @click=${this.onTitlePress}>${type === undefined || this.dataset.columnKey === undefined ? nothing : graphMarkTpl(type === label ? MARK_SHAPE.type : MARK_SHAPE.record, type)}${paneTitleTpl(label, columnType)}</button>
+					title=${stateTitle} @click=${this.onTitlePress}>${paneTitleTpl(label, columnType)}</button>
 				${type === undefined || type === label ? nothing : typeRef(type)}
 				${this.#lacksTpl()}
 				${this.showsViewControls ? this.renderTapUndoButtons() : nothing}

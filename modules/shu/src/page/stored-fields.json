@@ -461,8 +461,8 @@
 			"dragScope": {
 				"type": "string",
 				"enum": [
-					"component",
 					"one",
+					"component",
 					"hops1",
 					"hops2",
 					"group"

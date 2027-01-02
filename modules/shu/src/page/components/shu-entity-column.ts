@@ -3,7 +3,6 @@
  * Fetches individual+edges via RPC on open. Renders once per navigation.
  * HATEOAS rel-based links, each addressing the pane it opens. Fully type-agnostic, driven by schema metadata.
  */
-import { graphMarkTpl, MARK_SHAPE } from "./graph-marks.js";
 import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { settingsAreaCss, settingsAreaTpl } from "./settings-area.js";
@@ -617,7 +616,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		let reading: TemplateResult;
 		let stated: TemplateResult;
 		if (isStub) {
-			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${graphMarkTpl(MARK_SHAPE.type, address.persistedAs)}${address.persistedAs}</span><span class="entity-id">${address.id}</span></div>`;
+			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${address.persistedAs}</span><span class="entity-id">${address.id}</span></div>`;
 			reading = html``;
 			stated = html`${this.renderRoles()}`;
 			this.#unplaced = this.#claims;

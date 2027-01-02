@@ -562,6 +562,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private selectedSubject: string | null = null; // sticky: the current column-view node (via the shared selection system)
 	private hoverSubject: string | null = null; // transient: the hovered node
 	private preview: TGraphPreview | null = null;
+	/** The type a link the reader points at lights, undefined where they don't point at one. */
+	#pointedType: string | undefined;
 	/** The camera's pose before a search framed its found nodes, so clearing the search restores it. */
 	#searchPose: TCameraPose | undefined = undefined;
 	/** The search the scene draws a node for now: its words and the ids it found, kept so a settle draws the node where the nodes stopped. */
@@ -1337,7 +1339,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Essentials for the node or the edge under the pointer, overlaid above the controls, the mark of each link of the page to the node, and the cursor of a control over one that a press opens. */
 	private statePointed({ node, edge }: TPicked): void {
-		markLinksTo(node);
+		markLinksTo(node?.isCluster ? { id: node.type } : node); // a cluster stands for records of its type
 		const nowhere = node && nowhereSaid(node, this.model.quads);
 		if (this.fgCanvas) this.fgCanvas.style.cursor = edge !== undefined || (node !== undefined && nowhere === undefined) ? "pointer" : "";
 		if (edge !== undefined) return this.showInfo(linkText(edge, (id) => this.nodeMap.get(id)?.name));
@@ -1866,12 +1868,17 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.pointer.focused(id === null ? null : (this.nodeMap.get(id) ?? null));
 	}
 
-	/** Hovers the node of the record that a link the reader points at names, as the pointer on the node does, and returns to what was hovered before once they point at none that the graph draws. A graph that follows shows the node where it is read, and then returns its view. */
+	/** Hovers the node of the record that a link the reader points at names, as the pointer on the node does, and returns to what was hovered before once the link they point at isn't to a record the graph draws.
+	 *  For a link to a type, or to a record the graph doesn't draw, it lights the nodes of the type, as the type's entry in the legend does, since one of them stands for the record. A graph that follows shows the node where it is read, and then returns its view. */
 	pointRecord(record: TPointedRecord | null): void {
 		const node = record === null ? undefined : this.nodeMap.get(record.id);
 		this.requestFocusAtRest();
 		const named = node === undefined || (record?.type !== undefined && node.type !== record.type) ? null : node;
 		this.pointer.linked(named);
+		const type = named === null ? (record?.type ?? record?.id) : undefined;
+		const lit = type !== undefined && [...this.nodeMap.values()].some((drawn) => drawn.type === type) ? type : undefined;
+		if (lit !== this.#pointedType) this.setPreview(lit === undefined ? null : { type: lit });
+		this.#pointedType = lit;
 		this.cameraCtl.point(named?.id ?? null);
 	}
 

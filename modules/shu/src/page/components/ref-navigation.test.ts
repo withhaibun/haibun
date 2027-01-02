@@ -105,6 +105,8 @@ describe("a link to a pane", () => {
 
 		it.each([
 			["a record", RECORD, { id: "m-1", type: "Email" }],
+			["the records that link to a record", paneHref({ paneType: "filter-incoming", persistedAs: "Email", subject: "m-1" }), { id: "m-1", type: "Email" }],
+			["a record's thread", paneHref({ paneType: "thread", persistedAs: "Email", subject: "m-1" }), { id: "m-1", type: "Email" }],
 			["a type", TYPE, { id: "Email" }],
 			["a criterion of a record", entryHref("Email:m-1"), { id: "m-1", type: "Email" }],
 			["a goal", entryHref("a-domain"), null],
@@ -138,6 +140,8 @@ describe("a link to a pane", () => {
 				paneHref({ ...pane, selector: { exact: "quoted text" } }),
 				paneHref(pane, { [GRAPH_PARAM.QUERIES]: [`${persistedAs}:a`] }),
 				entryHref(`${persistedAs}:${id}`),
+				paneHref({ paneType: "filter-incoming", persistedAs, subject: id }),
+				paneHref({ paneType: "thread", persistedAs, subject: id }),
 			];
 		};
 		const records = [

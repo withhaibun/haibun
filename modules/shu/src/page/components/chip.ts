@@ -15,7 +15,7 @@ import { FOLDER_TAB } from "./folder-tab-styles.js";
 import { CHIP_COUNT, CHIP_STATE, CHIP_STATES, type TChipCount, type TChipState, type TStateMark } from "../../domains/chip-states.js";
 import { accessibleAttributes, decorative, descriptionOf, labelledAs } from "./accessible-attributes.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
-import { RELATION_LINE } from "./graph-marks.js";
+import { RELATION_LINE } from "./declaration-styles.js";
 import { pointedAt } from "./pointed.js";
 
 /** One chip: its identity, what it shows, whether it is drawn, and (optionally) how many it stands for, how many of those the host draws, its

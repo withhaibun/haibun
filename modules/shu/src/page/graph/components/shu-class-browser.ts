@@ -21,7 +21,7 @@
  * this host.
  */
 import "../../components/shu-field.js";
-import { RELATION_NAME_CSS } from "../../components/graph-marks.js";
+import { RELATION_NAME_CSS } from "../../components/declaration-styles.js";
 import { ShownNameSchema } from "../../../domains/schemas.js";
 import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
 import { DECLARATION_SAID, SHU_TAG, STEP_DOMAINS_SAID } from "../../../domains/elements.js";

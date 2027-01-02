@@ -79,7 +79,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		// The presenter fills all column height left by the header and description, scrolling any excess within its own box.
 		css`
 			:host { ${unsafeCSS(SHU_PANE_HEIGHT_CSS)} }
-			.type-desc { padding: var(--shu-space-3) var(--shu-space-4); margin: 0; color: var(--shu-fg-muted); --shu-ref-font: var(--shu-font-reading); --shu-ref-font-size: 1em; --shu-ref-mark: none; }
+			.type-desc { padding: var(--shu-space-3) var(--shu-space-4); margin: 0; color: var(--shu-fg-muted); --shu-ref-font: var(--shu-font-reading); --shu-ref-font-size: 1em; }
 			.system-schema-note { padding: 0 var(--shu-space-4) var(--shu-space-2); margin: 0; color: var(--shu-fg-faded); font-size: 0.85em; font-style: italic; }
 			::slotted(shu-product-view) { display: block; flex: 1 1 auto; min-height: 160px; overflow: auto; border-bottom: var(--shu-border-w) solid var(--shu-border); }
 			.instances { flex: 0 0 auto; padding: var(--shu-space-3) var(--shu-space-4); }

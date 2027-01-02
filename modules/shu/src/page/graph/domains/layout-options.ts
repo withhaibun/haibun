@@ -76,8 +76,9 @@ export const LAYOUT_OPTIONS = {
 	}),
 	dragScope: option({
 		label: "drag",
-		values: { [DRAG_SCOPE.component]: "connected", [DRAG_SCOPE.one]: "individual", [DRAG_SCOPE.hops1]: "1 hop", [DRAG_SCOPE.hops2]: "2 hops", [DRAG_SCOPE.group]: "group" },
-		initial: DRAG_SCOPE.component,
+		values: { [DRAG_SCOPE.one]: "individual", [DRAG_SCOPE.component]: "connected", [DRAG_SCOPE.hops1]: "1 hop", [DRAG_SCOPE.hops2]: "2 hops", [DRAG_SCOPE.group]: "group" },
+		// U-DECISION: a drag moves the node that is pressed. In a connected graph, a drag of all that is connected looks like a pan of the picture.
+		initial: DRAG_SCOPE.one,
 		concern: SHU_CONCERNS["polymorphic-drag-scope"],
 		relayout: false,
 	}),

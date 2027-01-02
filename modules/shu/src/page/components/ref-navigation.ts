@@ -75,10 +75,14 @@ const linkOf = (e: Event): HTMLAnchorElement | undefined => e.composedPath().fin
 /** The selector of a link to an address of the page. */
 const PANE_LINK = `a[href^="${HASH_START}"]`;
 
-/** What a graph may draw of the pane a link opens: its record, the record of its criterion, or its type. */
+/** The kinds of pane that list what relates to one record. */
+const ABOUT_A_RECORD = ["filter-incoming", "thread"] as const;
+
+/** What a graph may draw of the pane a link opens: its record, the record it is about, the record of its criterion, or its type. */
 function pointedBy(link: HTMLAnchorElement | null | undefined): TPointedRecord | null {
 	const pane = deepLinkOf(link?.getAttribute("href") ?? "")?.pane;
 	if (pane?.paneType === "entity") return { id: pane.id, type: pane.persistedAs };
+	if (pane?.paneType === "filter-incoming" || pane?.paneType === "thread") return { id: pane.subject, type: pane.persistedAs };
 	const judged = pane?.paneType === "path" ? recordOfCurie(pane.plan) : undefined;
 	if (judged !== undefined) return { id: judged.id, type: judged.label };
 	return pane?.paneType === "type" ? { id: pane.persistedAs } : null;
@@ -91,7 +95,8 @@ export function linksNaming({ id, type }: TPointedRecord): string[] {
 	if (type === undefined) return [`${PANE_LINK}${ofType}`];
 	const record: DesiredPane = { paneType: "entity", persistedAs: type, id };
 	const inPart = `[href*=${JSON.stringify(columnTextOf(`${columnEntryOf(record)}${PART_DIRECTIVE}`))}]`;
-	return [ofType, ending(record), ending({ paneType: "path", plan: curieOf({ label: type, id }) }), inPart].map((address) => `${PANE_LINK}${address}`);
+	const about = ABOUT_A_RECORD.map((paneType) => ending({ paneType, persistedAs: type, subject: id }));
+	return [ofType, ending(record), ...about, ending({ paneType: "path", plan: curieOf({ label: type, id }) }), inPart].map((address) => `${PANE_LINK}${address}`);
 }
 
 /** Marks each link of the page that names `record`, whichever pane holds it, as a graph hovers it, or none. */

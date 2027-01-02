@@ -13,5 +13,5 @@ export const markLinks = (selectors: readonly string[]): void =>
 	MARKED_LINK_STYLES.styleSheet?.replaceSync(
 		selectors.length === 0
 			? ""
-			: `${selectors.join(", ")} { background: var(--shu-accent-soft); outline: var(--shu-border-w) solid var(--shu-accent); text-decoration: underline; }`,
+			: `${selectors.join(", ")} { background: color-mix(in oklch, var(--shu-accent) 24%, var(--shu-bg)); outline: calc(var(--shu-border-w) * 2) solid var(--shu-accent); text-decoration: none; }`,
 	);

@@ -3,7 +3,6 @@
  * graph filter offers them for the records each type's sample draws. The field's value is a `value` restriction in a class
  * expression (`subSearchesOf`, `searchExpression`), so both state the same query.
  */
-import { graphMarkTpl, MARK_SHAPE } from "./graph-marks.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
@@ -118,7 +117,7 @@ export function typeQueriesTpl(
 		const states = (next: string | null): void => change(withQueryOf(queries, type, next));
 		const controls: TSubSearchControls = { control: subSearch, option, keyOf: (field) => subSearchKey(type, field), nameOf: plainField };
 		return html`<span class=${types.length > 1 ? `types ${FIELD_ROW_CLASS}` : "one-type"} ${roleOf("group", type)}>
-			${types.length > 1 ? html`<span class="type" ${decorative()}>${graphMarkTpl(MARK_SHAPE.type, type)}${type}</span>` : nothing}
+			${types.length > 1 ? html`<span class="type" ${decorative()}>${type}</span>` : nothing}
 			${subSearchSelects(type, x, controls, (field, values) => states(withSubSearch(type, x, field, values)))}
 			${writtenExpressionField(type, x, expression, type, (written) => states(withWritten(type, x, written)))}
 		</span>`;
