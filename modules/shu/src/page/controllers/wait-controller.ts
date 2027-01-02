@@ -2,7 +2,9 @@
  *  each second. */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { SAID_FROM_MS } from "../derivations/stages.js";
-import type { TStage } from "../domains/stage.js";
+import { STAGE_STATUS, type TStage } from "../domains/stage.js";
+import type { TReadShape } from "../derivations/read-shape.js";
+import { readShapeOf } from "./registry-controller.js";
 import { SHU_ATTR } from "../../domains/elements.js";
 import { componentsAround } from "../domains/element-shapes.js";
 import { pageClock, pageLoads } from "../root.js";
@@ -57,8 +59,13 @@ export class WaitController implements ReactiveController {
 		return pageClock().elapsed() - this.#began;
 	}
 
-	/** Returns the loads that every read of the page waits for, and those of the read that `reading` stops. */
-	stages(reading: AbortSignal | undefined): { needed: readonly TStage[]; made: readonly TStage[] } {
-		return { needed: pageLoads().needed(), made: reading === undefined ? [] : pageLoads().of(reading) };
+	/** Returns the loads that every read of the page waits for and that aren't done, those of the read that `reading` stops, and the graph of the data it reads, where the page can tell it. */
+	stages(reading: AbortSignal | undefined): { needed: readonly TStage[]; made: readonly TStage[]; shape?: TReadShape | undefined } {
+		const needed = pageLoads()
+			.needed()
+			.filter(({ status }) => status !== STAGE_STATUS.completed);
+		if (reading === undefined) return { needed, made: [] };
+		const made = pageLoads().of(reading);
+		return { needed, made, shape: readShapeOf(made, pageLoads().typesOf(reading)) };
 	}
 }

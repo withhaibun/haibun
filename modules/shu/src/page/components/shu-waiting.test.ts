@@ -6,12 +6,15 @@ import * as z from "zod";
 import { DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
+import { declareSpec } from "../../test/catalog-fixture.js";
+import { pageLoads } from "../root.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { movedPageClock, newPage, setupShuTest, type TManualClock, type TShuTestHandle } from "../../test/setup.js";
 import { conduit } from "../controllers/conduit-controller.js";
 import { reads } from "../domains/links.js";
 import { stageSaid } from "../derivations/stages.js";
-import { LOAD_SAID, STAGE_STATUS, type TStage } from "../domains/stage.js";
+import { LOAD_SAID, STAGE_SAID, STAGE_STATUS, type TStage } from "../domains/stage.js";
 import { waitingTpl } from "./empty-state.js";
 import { refHref } from "./ref-navigation.js";
 import type { ShuWaiting } from "./shu-waiting.js";
@@ -59,18 +62,28 @@ describe("<shu-waiting>", () => {
 		expect(marks(waiting)).toEqual([]);
 	});
 
-	it("draws what it waits for between the loads that every read needs, done, and its view's own read, which links its step, and no load of another view", async () => {
+	it("draws the loads of its view's read, each with a link to its step, and no load of another view or one that is done for every read, where the page can't tell the data it reads", async () => {
 		await read(DELEGATIONS_READ_METHOD);
 		await read(SHOW_STEP_DEFINITIONS_METHOD);
 		const { signal } = new AbortController();
 		void read(READS, signal);
 		void read(READS, new AbortController().signal);
 		const waiting = await wait(signal);
-		expect(marks(waiting)).toEqual([...needed(STAGE_STATUS.completed, STAGE_STATUS.completed), said(WHY, STAGE_STATUS.running)]);
-		expect(names(waiting), "a load that is done keeps its mark alone").toEqual(["showLanes"]);
+		expect(marks(waiting)).toEqual([said(WHY, STAGE_STATUS.running)]);
+		expect(names(waiting)).toEqual(["showLanes"]);
 		expect(waiting.shadowRoot?.querySelector(".branch a")?.getAttribute("href")).toBe(refHref({ kind: "step", target: { method: StepMethodSchema.parse(READS) } }));
-		const parts = [...(waiting.shadowRoot?.querySelector(".figure")?.children ?? [])].map(({ className }) => className);
-		expect(parts, "what it waits for is in the centre").toEqual(["needs", "focus", "branch"]);
+	});
+
+	it("draws the data its read returns in place of its loads: a mark for each type, which links to it and states where its records are", async () => {
+		declareSpec({ types: ["Lane", "Swimmer"], edgeRanges: { Lane: { heldBy: ["Swimmer"] } } });
+		const { signal } = new AbortController();
+		pageLoads().reads(signal, ["Lane", "Swimmer"]);
+		void read(READS, signal);
+		const waiting = await wait(signal);
+		const links = [...(waiting.shadowRoot?.querySelectorAll(".read a") ?? [])];
+		expect(links.map((link) => link.getAttribute("aria-label")).sort()).toEqual(["Lane", "Swimmer"].map((label) => `${label}: ${STAGE_SAID[STAGE_STATUS.running]}`));
+		expect(links.map((link) => link.getAttribute("href")).sort()).toEqual(["Lane", "Swimmer"].map((domain) => refHref({ kind: REF_DENOTES.type, target: { domain } })).sort());
+		expect([waiting.shadowRoot?.querySelectorAll(".read line").length, marks(waiting)]).toEqual([1, []]);
 	});
 
 	it("names the load that every read waits for in words while it is under way, and not by its step", async () => {

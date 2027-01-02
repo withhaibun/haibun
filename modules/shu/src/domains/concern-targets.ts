@@ -497,6 +497,7 @@ export const {
 	"graph-source-verdict": plain("The verdict of the axioms pane's statement"),
 	"graph-source-reason": plain("The reason for the axioms pane's verdict"),
 	"entity-plan": plain("The action of a record's pane that opens the paths to the record: to its criterion, or to the goal of its type"),
+	"wait-type": keyed("A type of record that a view's read returns, in the figure of its wait, by the type"),
 	"wait-stage": keyed("What a view still waits for, in the figure of its wait, by the step it calls"),
 	"unification-query": keyed("A sub-search of the records the Unification view lists, by the type and the field"),
 	"unification-query-option": keyed("One value of a sub-search of the Unification view, by the type and the field"),

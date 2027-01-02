@@ -18,7 +18,7 @@ import { LoadController } from "./load-controller.js";
 import { pageWindow } from "./page-window-controller.js";
 import { paneOfEntry } from "./pane-controller.js";
 import { unificationRead } from "./read-controller.js";
-import { findDomain, heldDeclaredStepsOf, persistedTypeOf } from "./registry-controller.js";
+import { findDomain, heldDeclaredStepsOf, persistedTypeOf, statesReads } from "./registry-controller.js";
 import { route } from "./route-controller.js";
 import { TypeChangesController } from "./type-changes-controller.js";
 
@@ -47,6 +47,7 @@ export class UnificationController extends LoadController<TUnification> {
 		// C-DECISION: a replay at a step takes no window, which a step refuses beside `as of`, so the page's window doesn't narrow it.
 		const takesWindow = (): boolean => asOf() === undefined;
 		const reads = async (signal: AbortSignal) => {
+			statesReads(signal, (persisted) => unificationReads([], persisted));
 			const read = await unificationRead(asOf(), takesWindow() ? pageWindow() : undefined, signal);
 			return read.ok ? { ok: true as const, value: this.#noted(read.value) } : read;
 		};

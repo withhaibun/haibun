@@ -2,7 +2,7 @@
 /** A graph view's own scene and filter: the ones its light DOM renders, never those of a graph view nested in it. A graph view's reads of its
  *  snapshot, a refusal of which the view draws while it shows what an earlier read returned, and the page's window of time each read selects by. */
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import type { TemplateResult } from "lit";
+import { html, type TemplateResult } from "lit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { Access } from "@haibun/core/lib/domains/resources.js";
@@ -62,7 +62,7 @@ class ReadsView extends ShuClusteredGraphView<typeof ReadsStateSchema> {
 		return null;
 	}
 	override render(): TemplateResult {
-		return this.readStatesTpl();
+		return html`${this.waitTpl()}${this.readStatesTpl()}`;
 	}
 }
 customElements.define("reads-view", ReadsView);

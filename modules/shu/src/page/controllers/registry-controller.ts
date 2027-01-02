@@ -12,7 +12,7 @@ import { PAGE_CALL_ACTIONS } from "../domains/page-calls.js";
 import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
 import { hostOfMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { ownRootActions } from "@haibun/core/lib/steps/derivations/own-root.js";
-import { conversationTarget, pageRegistry, registryScope } from "../root.js";
+import { conversationTarget, pageLoads, pageRegistry, registryScope } from "../root.js";
 import { readSteps } from "../pipelines/read-steps.js";
 import { heldSteps } from "../pipelines/held-catalog.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
@@ -23,6 +23,8 @@ import { catalogOf } from "../derivations/catalog.js";
 import { conversationsOf, fileStepOf, type TConversation } from "../ask/derivations/ask-steps.js";
 import { isOffline } from "./hydration-controller.js";
 import type { TCallLink, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
+import { readShape, type TReadShape } from "../derivations/read-shape.js";
+import type { TStage } from "../domains/stage.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 
 /** Reads actuality's steps where the page doesn't hold them, and returns them. */
@@ -65,6 +67,18 @@ export function findStep(name: string): TStepDefinition | undefined {
 export function fileKeepingStep(): TStepDefinition | undefined {
 	const list = heldList();
 	return list === undefined ? undefined : fileStepOf(list, (step) => hostOfMethodName(step.method) === undefined);
+}
+
+/** States that the read that `signal` stops reads records of the types that `typesOf` returns of those the site declares, where the read's calls don't name them, so the wait for it draws them. */
+export function statesReads(signal: AbortSignal, typesOf: (persisted: TStepList["concerns"]["persisted"]) => Iterable<string>): void {
+	const list = heldList();
+	if (list !== undefined) pageLoads().reads(signal, typesOf(list.concerns.persisted));
+}
+
+/** Returns the graph of the data that a read whose calls are `stages` waits for, which states that it reads `stated`, or undefined where the page can't tell it, as before its first read of the steps. */
+export function readShapeOf(stages: readonly TStage[], stated: readonly string[]): TReadShape | undefined {
+	const list = heldList();
+	return list === undefined ? undefined : readShape(list, stages, stated);
 }
 
 /** Returns the method of the step `name` names. Throws where the page doesn't hold it. */

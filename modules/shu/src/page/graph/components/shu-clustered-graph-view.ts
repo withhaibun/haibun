@@ -22,6 +22,8 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
+import { statesReads } from "../../controllers/registry-controller.js";
+import { waitingTpl } from "../../components/empty-state.js";
 import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
 import { joinedTaskStates, readSoFar, type TReadSoFar } from "../derivations/snapshot-parts.js";
 import { graphDrawing } from "../controllers/drawing-controller.js";
@@ -40,7 +42,7 @@ import { pageWindow, pageWindowStated } from "../../controllers/page-window-cont
 import { ClockController } from "../../controllers/clock-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
-import { loadTpl, refusalTpl } from "../../components/load-renders.js";
+import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
 import { refusalOf } from "../../derivations/refusal.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
@@ -158,10 +160,16 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** How many times the view was put on the page. */
 	#connections = 0;
 
+	/** The wait for the first part of the graph's read, over the scene, which is empty until that part is drawn. */
+	protected waitTpl(): TemplateResult | typeof nothing {
+		if (this.usesExternalData || this.readInParts !== undefined || !(this.snapshot.pending || this.snapshot.running)) return nothing;
+		return html`<div class="graph-wait">${waitingTpl(html`Reading the records this graph shows…`, this.snapshot.signal)}</div>`;
+	}
+
 	/** The scene a host draws in, another each time the host is put on the page, since a scene ends as it leaves the page. The host gives it
 	 *  everything it draws from: its model and its selection here, and what a host adds in `onGraphConnected`. */
 	protected sceneTpl(): TemplateResult {
-		return html`<div class="graph-area">${keyed(this.#connections, html`<shu-graph-scene></shu-graph-scene>`)}</div>`;
+		return html`<div class="graph-area">${this.waitTpl()}${keyed(this.#connections, html`<shu-graph-scene></shu-graph-scene>`)}</div>`;
 	}
 
 	/** The slice of the snapshot this host's scene shows: the whole graph, or the part of it that a scoped host shows. */
@@ -486,6 +494,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			if (JSON.stringify(pageWindow) !== JSON.stringify(this.#readIn)) this.#readsEveryType = true;
 			this.#readIn = pageWindow;
 			const types = this.#readsEveryType || !this.narrowsRefetchToVisible ? undefined : this.#visibleTypes();
+			statesReads(signal, (persisted) => types ?? Object.keys(persisted));
 			return readOutcome(() =>
 				this.data.readSnapshot(
 					this.cgState.perTypeLimit,
@@ -524,7 +533,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 
 	/** The wait for the view's first read of its records, the refusals of its reads, each with its remedy, and what the site doesn't serve, which a host draws where it states how its graph stands. */
 	protected readStatesTpl(): TemplateResult {
-		const read = this.usesExternalData ? nothing : loadTpl(this.snapshot, html`Reading the records this graph shows`, () => nothing, { inLine: true });
+		const read = this.usesExternalData ? nothing : loadRefusalTpl(this.snapshot);
 		const unread =
 			this.#markedUnread === undefined || this.#states(this.#markedUnread.subject)
 				? nothing

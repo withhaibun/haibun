@@ -18,7 +18,7 @@ import { LoadController } from "./load-controller.js";
 import { pageSelection } from "./page-window-controller.js";
 import { paneOfEntry } from "./pane-controller.js";
 import { holdingsRead } from "./read-controller.js";
-import { domainsOfType } from "./registry-controller.js";
+import { domainsOfType, statesReads } from "./registry-controller.js";
 import { route } from "./route-controller.js";
 import { currentSubjectState } from "./subject-controller.js";
 import { TypeChangesController } from "./type-changes-controller.js";
@@ -43,7 +43,9 @@ export class HoldingsController extends LoadController<THoldings> {
 	constructor(host: ReactiveControllerHost, { ended, follows = true }: { ended?: (outcome: TCallOutcome<THoldings>) => void; follows?: boolean } = {}) {
 		const read = async (signal: AbortSignal): Promise<TCallOutcome<THoldings>> => {
 			const step = await outcomeOf(() => callableStep(RPC_METHOD.SHOW_HOLDINGS));
-			return step.ok ? await holdingsRead(pageSelection(), signal) : step;
+			if (!step.ok) return step;
+			statesReads(signal, holdingReads);
+			return await holdingsRead(pageSelection(), signal);
 		};
 		super(host, read, ended, () => true);
 		if (!follows) return;

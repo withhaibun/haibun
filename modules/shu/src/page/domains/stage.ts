@@ -5,11 +5,12 @@ import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 export const STAGE_STATUS = { pending: STATUS.pending, running: STATUS.running, completed: STATUS.completed, failed: STATUS.failed } as const;
 export type TStageStatus = (typeof STAGE_STATUS)[keyof typeof STAGE_STATUS];
 
-/** A stage: what it does, such as the step it calls, the words that state it where that is a name that a reader doesn't read, why it is made, where it is, the stages it waited for, and how long it has lasted in milliseconds, where that is measured. */
+/** A stage: what it does, such as the step it calls, the words that state it where that is a name that a reader doesn't read, why it is made, the values it is made with, where it is, the stages it waited for, and how long it has lasted in milliseconds, where that is measured. */
 export type TStage = {
 	readonly what: string;
 	readonly said?: string;
 	readonly why?: string;
+	readonly params?: Readonly<Record<string, unknown>> | undefined;
 	readonly status: TStageStatus;
 	readonly after: readonly string[];
 	readonly lasted?: number;

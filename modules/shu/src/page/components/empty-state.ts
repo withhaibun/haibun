@@ -39,7 +39,7 @@ export const waitingInLineTpl = (reading: TemplateResult, of?: AbortSignal): Tem
 export const waitingStagesTpl = (doing: string, stages: readonly TStage[]): TemplateResult => html`<shu-waiting .stages=${stages}>${doing}</shu-waiting>`;
 
 /** A wait for a read, stating what it reads. */
-export const waitingTpl = (reading: TemplateResult, of?: AbortSignal): TemplateResult => html`<div class="empty">${waitingInLineTpl(reading, of)}</div>`;
+export const waitingTpl = (reading: TemplateResult, of?: AbortSignal): TemplateResult => html`<div class="empty"><shu-waiting whole .reading=${of}>${reading}</shu-waiting></div>`;
 
 /** The control that reads again what a view couldn't read. */
 export const readAgainControl = (readAgain: () => void): TLeadsOn => html`<button type="button" @click=${readAgain}>Read again</button>`;
