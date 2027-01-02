@@ -79,7 +79,7 @@ import { writerOf, writesManually } from "../records/derivations/recall.js";
 import { ASSUMING_MODE, EARL_LABEL, EARL_MODE } from "./earl.js";
 import { PRINCIPAL_LABEL } from "./record-labels.js";
 import { isRefusal } from "./util.js";
-import { callOfTest, aTurn, TURN_MODEL } from "../test/lib.js";
+import { callOfTest, aTurn, personCall, TURN_MODEL } from "../test/lib.js";
 import { ActionSchema, EVERY_ACTION, NamedActionSchema, readAction, writeAction } from "./actions.js";
 import { Access, AccessQuery, NOTE_LABEL, ceilingFor } from "./resources.js";
 import { HOLDER_KIND, type THolderKind } from "./caveats.js";
@@ -623,6 +623,11 @@ describe("acting for a principal", () => {
 		const acting = runInCall(callerAt({ held, principal: undefined }), () => runActingFor("did:example:sender", () => [actingFor(), inCall()?.held]));
 		expect(acting).toEqual([{ root: false, controller: "did:example:sender" }, held]);
 		expect(() => runActingFor("did:example:sender", () => undefined)).toThrow(actingOutsideCallRefusal("did:example:sender"));
+	});
+	it("isn't the principal's direct call, whoever made the call, and the instance's own call stays the instance's", () => {
+		const kindOf = () => runActingFor("did:example:sender", () => inCall()?.callerKind);
+		expect(runInCall(personCall("did:example:person", [EVERY_ACTION]), kindOf)).toBe(CALLER_KIND.agent);
+		expect(runAsInstance(kindOf)).toBe(CALLER_KIND.instance);
 	});
 	it("names the person a proved key's delegation rests on beside the key, and no person for a software agent's", () => {
 		const held = [readAction(Access.confidential)];

@@ -43,6 +43,8 @@ export const conceptDomainDefinition: TDomainDefinition = declareDomain({
 		},
 		edges: { [LinkRelations.BROADER.rel]: { rel: LinkRelations.BROADER.rel, range: CONCEPT_LABEL, reference: true, functional: true } },
 		displayLabel: "prefLabel",
+		// A concept is listed under its broader concept, so an index shows the hierarchy.
+		index: { threadEdges: [LinkRelations.BROADER.rel] },
 	},
 });
 

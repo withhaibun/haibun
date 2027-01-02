@@ -74,6 +74,8 @@ export type TInvokedBy = z.infer<typeof InvokedBySchema>;
  *  keeps its kind or narrows it to `agent`, and never states `direct` again. */
 export const CALLER_KIND = { direct: "direct", agent: "agent", instance: "instance" } as const;
 export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
+/** The kind of a call derived from one of the kind `kind`, which isn't a request that a key signed. */
+const undirected = (kind: TCallerKind): TCallerKind => (kind === CALLER_KIND.direct ? CALLER_KIND.agent : kind);
 
 /** A step in flight: its path, the action it requires, which it acts as another party for (`actingParty`), the level its logs report at, the writes its contract allows, the outermost step of its call, and the
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
@@ -537,7 +539,7 @@ export function startedCall(starter: TCallContext | undefined, held: string[]): 
 	} = starter ?? ACTUALITY_CALL;
 	return {
 		...holding(kept, held),
-		callerKind: kept.callerKind === CALLER_KIND.direct ? CALLER_KIND.agent : kept.callerKind,
+		callerKind: undirected(kept.callerKind),
 		...(kept.principal === undefined ? {} : { outside: true }),
 		...(isOwnWork(starter) ? { startedHolding: held } : {}),
 		readScope: heldScope(kept.readScope, held),
@@ -683,16 +685,17 @@ export function attributedFor(): TActingFor | undefined {
 	return actingFor() ?? (call !== undefined && call.outside !== true ? { root: true } : undefined);
 }
 
-/** Runs `within` acting for `principal`, outside actuality's own call, holding what the call holds: a removal the store attributes then
- *  admits only `principal`'s records, as a federated Undo removes only its sender's reaction. It narrows what the call may do. */
 /** The refusal of narrowing a principal's acting outside a call in progress, which says to run it inside a call. */
 export const actingOutsideCallRefusal = (principal: string): string =>
 	`acting for ${principal} is possible only inside a call in progress, because it narrows what that call may do. Run it inside a call`;
 
+/** Runs `within` acting for `principal`, outside actuality's own call, holding what the call holds: a removal the store attributes then
+ *  admits only `principal`'s records, as a federated Undo removes only its sender's reaction. It narrows what the call may do. What it writes is
+ *  automatic, whoever made the call, since `principal` didn't sign it, so it doesn't restate a claim that a person corrected. */
 export function runActingFor<T>(principal: string, within: () => T): T {
 	const call = inCall();
 	if (call === undefined) throw new Error(actingOutsideCallRefusal(principal));
-	return runInCall({ ...call, outside: true, principal }, within);
+	return runInCall({ ...call, outside: true, principal, callerKind: undirected(call.callerKind) }, within);
 }
 
 /** Returns `call` with the writes its step's contract allows replaced by `writes`, as a step's call states them once its arguments
