@@ -2,6 +2,7 @@
  * The read of task states over a store: each state from the records, edges, assertions and invalidations the store holds, a fixed
  * count of store reads whatever the count of records, the refusal of a set past the bound, and the records that conform to a waypoint.
  */
+import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { MADE_HERE } from "../../domains/record-identity.js";
 import { describe, expect, it } from "vitest";
 import { runEngineWrite } from "../domains/engine-writes.js";
@@ -115,7 +116,7 @@ const DOMAINS = [
 			id: "id",
 			subClassOf: EARL_TEST_REQUIREMENT,
 			accessLevel: [Access.confidential, Access.unrestricted],
-			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, validFor: LinkRelations.VALID_FOR.rel },
+			properties: { id: LinkRelations.IDENTIFIER.rel, name: { rel: LinkRelations.NAME.rel, mediaType: MEDIA_TYPE.markdown }, validFor: LinkRelations.VALID_FOR.rel },
 			displayLabel: "name",
 			edges: {
 				[LinkRelations.PART_OF.rel]: { rel: LinkRelations.PART_OF.rel, range: ROW, reference: true },
@@ -645,6 +646,15 @@ describe("readCriteria", () => {
 		await store.merge(row("untested", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, "features/untested.feature") }));
 		await store.merge(taskNode("a task", ACTION_STATUS.potential));
 		expect(await read(ports)).toEqual([{ id: "untested", conformsTo: ["features/untested.feature"], partOf: [], tests: [] }]);
+	});
+
+	it.each([
+		["`show waypoints` follows [the plan](plan.md#a)", "show waypoints follows the plan"],
+		["![](picture.png)", "titled"],
+	])("names a requirement by the words of its title, as every label of a record does: %s", async (name, said) => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(row("titled", { name }));
+		expect(await readCriteria(ports, [ROW])).toMatchObject({ requirements: [{ id: "titled", name: said }] });
 	});
 
 	it("reads the requirements a requirement is part of, and each test case its targets name with its latest outcome", async () => {

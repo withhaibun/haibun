@@ -7,7 +7,7 @@
 import { css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import * as z from "zod";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
-import { recordCriterionAddress, type TBinding, type TFieldBinding } from "@haibun/core/lib/domains/goal-resolution.js";
+import { type TBinding, type TFieldBinding } from "@haibun/core/lib/domains/goal-resolution.js";
 import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
@@ -19,10 +19,10 @@ import { findStep, persistedTypeOf } from "../controllers/registry-controller.js
 import { chooseStep } from "../controllers/step-choice.js";
 import { UnificationController } from "../controllers/unification-controller.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
-import { entryHref, nodeLinks } from "../derivations/node-links.js";
+import { nodeLinks } from "../derivations/node-links.js";
 import { pathNodeIds } from "../derivations/project-goal-paths.js";
 import { safeHTML } from "../derivations/safe-html.js";
-import type { TEntry, TEntryPath, TEntryReach, TEntryRelation, TEntryStatement, TRelated } from "../derivations/unification-entries.js";
+import { nodeAddress, type TEntry, type TEntryPath, type TEntryReach, type TEntryRelation, type TEntryStatement, type TRelated } from "../derivations/unification-entries.js";
 import {
 	needsSaid,
 	NO_PATH_SAID,
@@ -43,12 +43,12 @@ import { VIEW } from "../graph/domains/views.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { openGraphNode } from "./graph-node-link.js";
 import { joined } from "./joined.js";
+import { relatedTpl } from "./related.js";
 import { loadTpl } from "./load-renders.js";
-import { linkTpl } from "./ref-navigation.js";
 import { resolvedOverTpl } from "./resolved-over.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { describedTpl } from "./shu-markdown.js";
-import { domainRef, factIdRef, recordRef, requestRef, sourceRef, stepRef, termRef, typeRef } from "./shu-ref.js";
+import { domainRef, factIdRef, recordRef, requestRef, stepRef, termRef } from "./shu-ref.js";
 import { PHRASE } from "../../domains/guide.js";
 import { statementTpl } from "./statement.js";
 import { stateBadgeTpl } from "./state-badge.js";
@@ -222,11 +222,10 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 		return html`<span data-concern=${concern} data-concern-key=${key}>${relation}${termSaid}: ${joined(to.map((related) => this.#relatedTpl(related)))}</span>`;
 	}
 
+	/** A thing the entry relates to. A fact's link has no target of its own. */
 	#relatedTpl(related: TRelated): TemplateResult {
-		if ("entry" in related) return linkTpl(entryHref(related.entry), related.name, { concern: pageConcern("path-related", related.entry) });
-		if ("record" in related) return recordRef(related.record, related.name, pageConcern("path-related", recordCriterionAddress(related.record)));
-		if ("source" in related) return sourceRef(related.source, pageConcern("path-related", related.source.href), related.name);
-		return "type" in related ? typeRef(related.type, pageConcern("path-related", related.type), related.name) : html`${safeHTML(factIdRef(related.fact))}`;
+		const at = nodeAddress(related) ?? ("source" in related ? related.source.href : undefined);
+		return relatedTpl(related, at === undefined ? undefined : pageConcern("path-related", at));
 	}
 
 	/** What the column states of a record it plans no path to: the steps that each produce a record of its type, where the page may call one,

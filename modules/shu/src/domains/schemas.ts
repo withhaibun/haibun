@@ -157,8 +157,8 @@ export const ChatMessageViewSchema = z.object({ openPart: z.enum(["context", "ca
 export type TTurnPart = z.infer<typeof ChatMessageViewSchema>["openPart"];
 export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(CLIENT_CACHE_SECTION)) });
 export const UnificationViewSchema = z.object({
-	opened: z.array(z.string()).describe("The sections and the groups a reader opened, each by its key"),
-	closed: z.array(z.string()).describe("The sections and the groups a reader closed, each by its key"),
+	opened: z.array(z.string()).describe("The sections, groups, rows and relations a reader opened, each by its key"),
+	closed: z.array(z.string()).describe("The sections, groups, rows and relations a reader closed, each by its key"),
 	showControls: z.boolean().describe("Whether the view shows its settings"),
 });
 

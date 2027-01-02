@@ -25,11 +25,26 @@ import { SHU_SYMBOLS } from "../../domains/symbols.js";
 import { declareFakeGraphPresenter } from "../../graph-presenter.test-fake.js";
 import { declareGraphSpec, declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
-import { arriveAt, clearStoredFields, mounted, movedPageClock, nextTask, refusalsIn, pageLacksStep, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import {
+	arriveAt,
+	clearStoredFields,
+	mounted,
+	movedPageClock,
+	nextTask,
+	refusalsIn,
+	pageLacksStep,
+	setupShuTest,
+	stepNames,
+	stepsShown,
+	type TShuTestHandle,
+} from "../../test/setup.js";
 import { dispatchMarkers, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { hashWithColumns } from "../derivations/address.js";
-import { FORWARD, WHOLE } from "../derivations/unification-entries.js";
+import { ENTRY_RELATION, FORWARD, stepAddress, WHOLE } from "../derivations/unification-entries.js";
+import { trailKey } from "../derivations/outline.js";
+import { featureTestId } from "@haibun/core/lib/records/domains/suite.js";
+import { REACHED as SHARED } from "@haibun/core/lib/domains/whole-feature.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { MEANING_SAID } from "./phrase.js";
 import { lackingSaid, READY, reachableSaid } from "../derivations/forward-sections.js";
@@ -41,7 +56,8 @@ import { VIEW } from "../graph/domains/views.js";
 import type { TEvent } from "../ports.js";
 import { layoutLinkSaid } from "./layout-links.js";
 import { productsMismatchPrefix } from "./shu-element.js";
-import { LIST_OPEN_AT, NOTHING_REACHED, ShuUnification } from "./shu-unification.js";
+import { LIST_OPEN_AT } from "./open-lists.js";
+import { NOTHING_REACHED, ShuUnification } from "./shu-unification.js";
 import { badgeSaid } from "./state-badge.js";
 
 /** A requirement's relations where it relates nothing. */
@@ -193,12 +209,64 @@ describe("shu-unification", () => {
 		expect(route()[GRAPH_PARAM.QUERIES]).toEqual([]);
 	});
 
-	it("lists the whole feature as one row, without a section of its own name around it", async () => {
-		const criterion = recordCriterionAddress(waypointTestCase("report"));
-		const panel = await offeredPanel({ waypoints: [waypoint("report")], wholeFeature: { path: [{ criterion, after: [], among: [] }], reaches: [] } });
-		const row = rowOf(panel, WHOLE);
-		expect(row?.closest("details")).toBeNull();
-		expect(row?.closest(targetSelector(SHU_TARGETS["unification-section"](WHOLE))), "a feature finds it by its section").not.toBeNull();
+	/** A feature that wrote a report, which a step returns and a requirement is tested by. */
+	const FEATURE = {
+		config: "suite/tests/config.json",
+		path: "/a.feature",
+		name: "a",
+		outcome: EARL_OUTCOME.passed,
+		at: "2026-12-07T00:00:00.000Z",
+		generatedBy: `${ACTUALITY_FEATURE}.1.1`,
+		cause: null,
+	};
+	const FEATURE_CASE = { persistedAs: EARL_LABEL.testCase, id: featureTestId(FEATURE) };
+	const [TESTED, WRITER] = [addressOf("audit"), recordCriterionAddress(FEATURE_CASE)];
+	const ISSUE = { ...stepNames("Issue", "issueReport"), pattern: "issue a report", contract: { read: false as const, products: "report" } };
+	const joinedPanel = (): Promise<ShuUnification> => {
+		declareRegistry(stepsShown([UNIFICATION_STEP, ISSUE]));
+		return offeredPanel(
+			{
+				suite: { configs: [FEATURE.config], features: [FEATURE], waypoints: [] },
+				wholeFeature: { path: [{ criterion: WRITER, after: [], among: [] }], reaches: [{ criterion: WRITER, did: SHARED.generated, of: { concern: "report" } }] },
+				goals: [unknownGoal("report")],
+			},
+			{ requirements: [requirement("audit", { tests: [FEATURE_CASE] })], tests: [] },
+		);
+	};
+
+	it("walks from a requirement to the feature that tests it, the goal that feature wrote and the step that returns it, and ends where the way comes back", async () => {
+		const panel = await joinedPanel();
+		const nodeAt = (trail: string[]) => panel.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["outline-node"](trailKey(trail))));
+		const relationsAt = (trail: string[]) => [...(nodeAt(trail)?.querySelector(".beneath")?.children ?? [])].map((list) => headOf(list as HTMLDetailsElement));
+		const step = stepAddress(ISSUE.method);
+		const way = [
+			[TESTED, [`${ENTRY_RELATION.tests} (1): 1 proved`]],
+			[WRITER, [`${ENTRY_RELATION.wrote} prov:generated (1): 1 unknown`]],
+			["report", [`${ENTRY_RELATION.returnedBy} (1)`]],
+		] as const;
+		const trail: string[] = [];
+		for (const [address, relations] of way) {
+			trail.push(address);
+			expect([nodeAt(trail)?.open, relationsAt(trail)], "a row opens nothing by itself").toEqual([false, []]);
+			await press(panel, nodeAt(trail), true);
+			expect(relationsAt(trail), `what ${address} relates to beside what it was reached from`).toEqual(relations);
+		}
+		expect(nodeAt([...trail, step]), "a step that leads back alone ends the way").toBeNull();
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-related"](trailKey([...trail, step]))))?.getAttribute("linkTarget")).toBe(
+			JSON.stringify({ method: ISSUE.method }),
+		);
+		for (const address of [TESTED, WRITER, "report"])
+			expect(panel.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["unification-entry"](address))), "an entry has one place, whatever leads to it").toHaveLength(1);
+		await press(panel, nodeAt([TESTED]), false);
+		expect(relationsAt([TESTED])).toEqual([]);
+	});
+
+	it("links the features in review order from the features' section, and lists them as no section or row of their own", async () => {
+		const panel = await joinedPanel();
+		const link = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-entry-link"](WHOLE)));
+		expect(link?.textContent).toBe(UNIFICATION_SECTION[WHOLE]);
+		expect(link?.closest("details")).toBe(sectionOf(panel, TEST_CASE_KIND.feature));
+		expect(rowOf(panel, WHOLE)).toBeNull();
 	});
 
 	it("opens a list of at most LIST_OPEN_AT entries, keeps a longer one closed, and opens it where the address opens the column of one of its entries", async () => {
@@ -223,7 +291,7 @@ describe("shu-unification", () => {
 		expect(headOf(sectionOf(panel, "goal"))).toBe(`${PHRASE.goal.said} (2): 2 unknown`);
 	});
 
-	it("lists the entries of a group beneath the entry it stands under, once, and opens the group where the address opens one's column", async () => {
+	it("lists a part beneath the entry it is part of, once, and opens the way to it where the address opens its column", async () => {
 		const at = (id: string) => ({ persistedAs: REQUIREMENT_TYPE, id });
 		const requirements = [
 			requirement("build", { parts: [at("frame")] }),
@@ -231,14 +299,15 @@ describe("shu-unification", () => {
 			requirement("frame", { wholes: [at("build"), at("paint")] }),
 		];
 		const panel = await offeredPanel({ requirementClasses: [REQUIREMENT_TYPE] }, { requirements, tests: [] });
-		const group = () => groupOf(panel, addressOf("build"));
-		expect(headOf(group())).toBe("Parts of build (1): 1 unknown");
-		expect(panel.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["unification-entry"](addressOf("frame")))), "a part is drawn once").toHaveLength(1);
-		expect(group()?.contains(rowOf(panel, addressOf("frame")) ?? null)).toBe(true);
-		await press(panel, group(), false);
-		expect(rowOf(panel, addressOf("frame")), "a closed group draws none of its entries").toBeNull();
+		const parts = () =>
+			panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["outline-relation"](trailKey([addressOf("build")], ENTRY_RELATION.parts)))}`);
+		expect(headOf(sectionOf(panel, CRITERION_CLASS.requirement)), "the section counts a part too").toBe(`${PHRASE.requirement.said} (3): 3 unknown`);
+		expect(rowOf(panel, addressOf("frame")), "a closed row draws none of its parts").toBeNull();
 		arriveAt(entryHref(addressOf("frame")));
-		await vi.waitFor(() => expect(group()?.open).toBe(true));
+		await vi.waitFor(() => expect(headOf(parts())).toBe(`${ENTRY_RELATION.parts} schema:hasPart (1): 1 unknown`));
+		expect(parts()?.contains(rowOf(panel, addressOf("frame")) ?? null)).toBe(true);
+		expect(rowOf(panel, addressOf("frame"))?.hasAttribute("data-selected")).toBe(true);
+		expect(panel.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["unification-entry"](addressOf("frame")))), "a part has one place").toHaveLength(1);
 	});
 
 	it("lists the features of a config under the config's name", async () => {
@@ -394,8 +463,8 @@ describe("shu-unification", () => {
 			arriveAt(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }));
 			const { panel } = await forwardPanel(taking);
 			await vi.waitFor(() => expect(headOf(sectionOf(panel, READY))).toBe(`${PHRASE.ready.said} (3)`));
-			const steps = [...(sectionOf(panel, READY)?.querySelectorAll("li") ?? [])];
-			const said = (step: HTMLElement) => [step.querySelector("shu-ref")?.getAttribute("text"), step.querySelector(".takes")?.textContent.trim()];
+			const steps = [...(sectionOf(panel, READY)?.querySelectorAll<HTMLElement>(".stated-entry") ?? [])];
+			const said = (step: HTMLElement) => [step.querySelector("shu-ref")?.getAttribute("text"), step.querySelector(".stated-said")?.textContent.trim()];
 			expect(steps.map(said)).toEqual([
 				["Acts-makenear", "uses held"],
 				["Acts-makeletter", "uses held; you enter address"],

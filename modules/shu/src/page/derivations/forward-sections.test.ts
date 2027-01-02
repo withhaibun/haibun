@@ -10,7 +10,7 @@ import { holdingsShown } from "../../test/holdings-fixture.js";
 import { offeredSteps, unknownGoal } from "../../test/unification-fixture.js";
 import { accessNeeded } from "./access-needed.js";
 import { forwardSectionsOf, reachableSaid } from "./forward-sections.js";
-import { entriesOf, FORWARD, goalDeclared, type TEntrySources } from "./unification-entries.js";
+import { FORWARD, goalDeclared, type TEntrySources, unificationGraphOf } from "./unification-entries.js";
 
 const step = (stepName: string, from: string[] = [], supplies: string[] = []) => ({
 	method: stepMethodName("Acts", stepName),
@@ -37,7 +37,7 @@ const lacking = (steps: { stepName: string; requires: string; domains: string[] 
 	});
 const asDomain = (domain: string): string => domain;
 const sources: TEntrySources = { typeOf: asDomain, declaredOf: () => undefined, steps: [] };
-const entries = entriesOf(UnificationSchema.parse(offeredSteps("1790000000000-1", { goals: ["report", "letter", "stamp"].map(unknownGoal) })), sources);
+const { entries } = unificationGraphOf(UnificationSchema.parse(offeredSteps("1790000000000-1", { goals: ["report", "letter", "stamp"].map(unknownGoal) })), sources);
 const entryOf = (outcome: TReachedOutcome) => {
 	const listed = entries.find(({ address }) => address === outcomeAddress(outcome));
 	return listed ?? (outcome.kind === OUTCOME.domain ? goalDeclared(outcome.domain, entries, sources) : undefined);

@@ -18,7 +18,7 @@ import { asMarkup, joinedHtml, markupName, NO_HTML, safeHTML, safeMarkup, type T
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { shuBaseStyles, SHU_METADATA_CSS, SHU_VIEWPORT_CSS } from "./styles.js";
+import { DEPTH_LINE, shuBaseStyles, SHU_METADATA_CSS, SHU_VIEWPORT_CSS } from "./styles.js";
 import { carriedArtifacts, generateDocumentMarkdown, stepAncestors, stepShowing } from "@haibun/core/lib/domains/document-content.js";
 import "./shu-artifact-frame.js";
 import { ShuArtifactFrame } from "./shu-artifact-frame.js";
@@ -122,7 +122,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 			.doc-row { padding: var(--shu-space-2) var(--shu-space-4); border-radius: var(--shu-radius); cursor: pointer; transition: background 0.15s; }
 			.doc-row:hover { background: var(--shu-bg-hover); }
 			.log-row { font-family: var(--shu-font-family); font-size: var(--shu-font-sm); font-weight: 500; color: var(--shu-fg); line-height: 1.5; border-left: var(--shu-space-1) solid transparent; padding: var(--shu-space-2) 0; margin-left: calc(2 * var(--shu-space-6)); }
-			.log-row.nested { border-left-color: var(--shu-border); padding-left: var(--shu-space-3); }
+			.log-row.nested { border-left: ${unsafeCSS(DEPTH_LINE)}; padding-left: var(--shu-space-3); }
 			.log-row.show-connector { position: relative; }
 			.log-row.show-connector::before { content: ""; position: absolute; left: calc(-1 * var(--shu-border-w)); top: 0; width: var(--shu-space-4); height: var(--shu-border-w); background: var(--shu-border); }
 			.h-1 { height: var(--shu-space-5); }

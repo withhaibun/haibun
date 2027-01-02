@@ -608,14 +608,14 @@
 				"items": {
 					"type": "string"
 				},
-				"description": "The sections and the groups a reader opened, each by its key"
+				"description": "The sections, groups, rows and relations a reader opened, each by its key"
 			},
 			"closed": {
 				"type": "array",
 				"items": {
 					"type": "string"
 				},
-				"description": "The sections and the groups a reader closed, each by its key"
+				"description": "The sections, groups, rows and relations a reader closed, each by its key"
 			}
 		},
 		"required": [

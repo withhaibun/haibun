@@ -59,8 +59,8 @@ const discussKey = ({ concern, key }: TPageConcern): string => (key === undefine
  *  `⊠ refuted: the feature's run failed`. */
 export const badgeSaid = (state: TBadgeState, sentence: string): string => `${SYMBOLS[state].glyph} ${state}: ${sentence}`;
 
-/** The badge `shown` describes, with the control `beside` it: a control that states the state and opens its derivation. */
-function badgeTpl({ badge: { state, derivation }, concern, sentence }: TBadgeShown, beside: TemplateResult | typeof nothing): TemplateResult {
+/** The badge `shown` describes, with the control `beside` it: a control that states the state and opens its derivation, as a chip or, where `look` is the text's, as its mark and word alone. */
+function badgeTpl({ badge: { state, derivation }, concern, sentence }: TBadgeShown, beside: TemplateResult | typeof nothing, look: "badge" | "text" = "badge"): TemplateResult {
 	const said = badgeSaid(state, sentence);
 	// A row, a card or a line that holds a badge selects on a press, so a press on the badge's controls stops at them.
 	const open = (e: Event) => {
@@ -68,14 +68,14 @@ function badgeTpl({ badge: { state, derivation }, concern, sentence }: TBadgeSho
 		openDerivation(e, derivation);
 	};
 	return html`<span class="state-badge badge-${state}"
-		><button type="button" class="badge" data-state=${state} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} data-copy=${said} title=${said} ${labelledAs(`${state}: ${sentence}`)} @click=${open}
+		><button type="button" class=${look} data-state=${state} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} data-copy=${said} title=${said} ${labelledAs(`${state}: ${sentence}`)} @click=${open}
 			><span ${decorative()}>${SYMBOLS[state].glyph}</span> ${state}</button
 		>${beside}</span
 	>`;
 }
 
-/** Returns the badge of an entry in a list, which leaves the Discuss control to the entry's own view, so the list doesn't repeat it on each entry. */
-export const listedBadgeTpl = (shown: TBadgeShown): TemplateResult => badgeTpl(shown, nothing);
+/** Returns the badge of an entry in a list, whose mark and word stand without a chip, since each row has one, and which leaves the Discuss control to the entry's own view, so the list doesn't repeat it on each entry. */
+export const listedBadgeTpl = (shown: TBadgeShown): TemplateResult => badgeTpl(shown, nothing, "text");
 
 /** Returns the badge `shown` describes, with its Discuss control where actuality offers the step that sends a turn. */
 export function stateBadgeTpl(shown: TBadgeShown): TemplateResult {

@@ -13,7 +13,7 @@ import { causeSaid, REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { BADGE_STATE, requirementDerivation, stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
-import { SCHEMA_HAS_PART, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
+import { PROV_USED, SCHEMA_HAS_PART, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 import type { TCriteriaLinks } from "@haibun/core/lib/records/derivations/criteria.js";
 import { rootInvalidation } from "@haibun/core/lib/records/derivations/dependencies.js";
 import { InvalidationSchema, STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
@@ -21,6 +21,7 @@ import { featureTestId, type TSuiteFeature } from "@haibun/core/lib/records/doma
 import { TASK_STATE, type TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
 import { UNREAD_ISSUE } from "@haibun/core/lib/steps/derivations/read-statement.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { stepNames as stepsNamed, stepsShown } from "../../test/setup.js";
 import { offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { criterionNodeKind, NODE_KIND } from "../domains/graph.js";
 import { entryHref, nodeLinks } from "./node-links.js";
@@ -29,7 +30,6 @@ import { inReadSaid } from "./task-states.js";
 import { invalidationDerivation } from "./state-badge.js";
 import {
 	ENTRY_RELATION,
-	entriesOf,
 	entryAt,
 	LAST_EVALUATION_HOLDS,
 	NO_CAUSE_RECORDED,
@@ -38,11 +38,16 @@ import {
 	NOT_EVALUATED_YET,
 	NOTHING_JUDGES,
 	PROOF_HOLDS,
+	edgesAmong,
+	nodeAddress,
 	sectionsOf,
+	stepAddress,
+	typeAddress,
 	STALE_SAID,
 	type TEntry,
 	WHOLE,
 	noStepReturnsSaid,
+	unificationGraphOf,
 } from "./unification-entries.js";
 import { factSaid } from "./record-said.js";
 
@@ -53,7 +58,7 @@ const typeOf = (domain: string): string => domain.replace(/-vertex$/, "");
 const declaredOf = (domain: string) => ({ persistedAs: typeOf(domain) });
 
 const readOf = (offered: Partial<TOffered>, read?: TCriteriaVerdicts, links?: TCriteriaLinks) => UnificationSchema.parse(offeredSteps(ACTUALITY, offered, read, links));
-const entriesIn = (...stated: Parameters<typeof readOf>): TEntry[] => entriesOf(readOf(...stated), { typeOf, declaredOf, steps: [] });
+const entriesIn = (...stated: Parameters<typeof readOf>): readonly TEntry[] => unificationGraphOf(readOf(...stated), { typeOf, declaredOf, steps: [] }).entries;
 const only = (...stated: Parameters<typeof readOf>): TEntry => itemAt(entriesIn(...stated), 0);
 const relation = ({ relations }: TEntry, name: string) => relations.find((stated) => stated.relation === name);
 const requirement = (id: string, stated: Partial<TCriteriaVerdicts["requirements"][number]> = {}): TCriteriaVerdicts["requirements"][number] => ({
@@ -195,7 +200,7 @@ describe("the entries of the unification", () => {
 		]);
 	});
 
-	it("states of a requirement what judges it, its task states and each relation, and stands it in the group of the first requirement it is part of", () => {
+	it("states of a requirement what judges it, its task states and each relation, without a group where the requirements are of one type", () => {
 		const plan = { persistedAs: "File", id: "docs/plan.md" };
 		const source: TSourceLink = { package: "p", path: "docs/plan.md", line: 1, href: "https://example.org/docs/plan.md#L1" };
 		const requirements = [
@@ -212,7 +217,7 @@ describe("the entries of the unification", () => {
 		expect(frame.why).toBe(NOTHING_JUDGES);
 		expect(frame.states).toEqual([{ relation: ENTRY_RELATION.targets, term: LinkRelations.CONFORMS_TO.uri, to: [{ record: plan, name: plan.id }, { source }] }]);
 		expect(relation(frame, ENTRY_RELATION.wholes)?.to).toEqual([build, paint].map(({ address: entry, name }) => ({ entry, name })));
-		expect([build.group, paint.group, frame.group]).toEqual([undefined, undefined, { key: build.address, name: "Parts of build" }]);
+		expect([build.group, paint.group, frame.group]).toEqual([undefined, undefined, undefined]);
 	});
 
 	it("states beside an unknown verdict what the records the reader may read state of a requirement and of a test", () => {
@@ -232,12 +237,6 @@ describe("the entries of the unification", () => {
 		expect(alone?.why).toBe(`judged by 1 test: 1 ${VERDICT.refuted}; the last backup is too old`);
 		expect(alone?.group).toBeUndefined();
 		expect(requirementsOf(required, requirement("build")).map(({ group }) => group?.name)).toEqual(expect.arrayContaining(["DeploymentRequirement", address("build").persistedAs]));
-	});
-
-	it("stands a requirement only a cycle of parts reaches in no group, so each is listed", () => {
-		const looped = (id: string, other: string) => requirement(id, { parts: [address(other)], wholes: [address(other)] });
-		const [a, b] = entriesIn({}, { requirements: [looped("a", "b"), looped("b", "a")], tests: [] });
-		expect([a?.group, b?.group?.key]).toEqual([undefined, a?.address]);
 	});
 
 	it("opens the invalidation that flags a stale entry, else the step its latest assertion was generated by, else its record", () => {
@@ -298,6 +297,100 @@ describe("the entries of the unification", () => {
 	});
 });
 
+describe("the unification as one graph", () => {
+	const feature = (path: string, name: string): TSuiteFeature => ({ config: CONFIG, path, name, outcome: EARL_OUTCOME.passed, at: "2026-12-06T00:00:00.000Z", cause: null });
+	const [issues, reads] = [feature("/issues.feature", "issues"), feature("/reads.feature", "reads")];
+	const caseOf = (one: TSuiteFeature) => ({ persistedAs: EARL_LABEL.testCase, id: featureTestId(one) });
+	const criterionOf = (one: TSuiteFeature) => recordCriterionAddress(caseOf(one));
+	const issue = {
+		...stepsNamed("Issue", "issueReport"),
+		pattern: "issue a report for {key}",
+		paramDomains: { key: "key-vertex" },
+		contract: { read: false as const, products: "report-vertex" },
+	};
+	const readOther = {
+		...stepsNamed("Issue", "readOther"),
+		pattern: "read {other} in {words}",
+		paramDomains: { other: "other-vertex", words: "string" },
+		contract: { read: true as const, products: "key-vertex" },
+		readsRecordsAt: Access.unrestricted,
+	};
+	const graph = unificationGraphOf(
+		readOf(
+			{
+				waypoints: [waypoint("report held", { usedBy: [reads.path, "/elsewhere.feature"], establishedBy: [issues.path] })],
+				suite: { configs: [CONFIG], features: [issues, reads], waypoints: [] },
+				wholeFeature: {
+					path: [issues, reads].map((one) => ({ criterion: criterionOf(one), after: [], among: [] })),
+					reaches: [
+						{ criterion: criterionOf(issues), did: REACHED.generated, of: { concern: "report-vertex" } },
+						{ criterion: criterionOf(reads), did: REACHED.used, of: { concern: "report-vertex" } },
+						{ criterion: criterionOf(reads), did: REACHED.used, of: { concern: "other-vertex" } },
+					],
+				},
+				goals: [
+					{
+						domain: "report-vertex",
+						description: "Report",
+						resolution: { goal: "report-vertex", verdict: VERDICT.unknown, factIds: [], plans: [], unmet: "no key", unmetChain: ["report-vertex", "key-vertex"] },
+					},
+					unknownGoal("key-vertex"),
+				],
+			},
+			{
+				requirements: [
+					requirement("audit", { tests: [caseOf(issues), waypointTestCase("report held")], parts: [address("sign")] }),
+					requirement("sign", { wholes: [address("audit")] }),
+				],
+				tests: [],
+			},
+		),
+		{ typeOf, declaredOf, steps: stepsShown([issue, readOther]).steps },
+	);
+	const nodes = new Map([...graph.entries, ...graph.shared].map((node) => [node.address, node.relations]));
+	const edges = [...nodes].flatMap(([from, relations]) => edgesAmong(relations).flatMap(({ relation, to }) => to.map((related) => ({ from, relation, to: nodeAddress(related) }))));
+
+	it("states each edge at both its ends, each a node, so a reader follows it from either", () => {
+		const {
+			record: _,
+			type: __,
+			file: ___,
+			subject: ____,
+			targets: _____,
+			watchedAs: ______,
+			provedBy: _______,
+			reviewed: ________,
+			untested: _________,
+			...EDGES
+		} = ENTRY_RELATION;
+		expect(new Set(edges.map(({ relation }) => relation))).toEqual(new Set<string>(Object.values(EDGES)));
+		for (const { from, relation, to } of edges)
+			expect(
+				edges.filter((back) => back.from === to && back.to === from),
+				`${from} ${relation} ${to}`,
+			).not.toEqual([]);
+	});
+
+	it("leads from a requirement along its edges to each other node", () => {
+		const reached = new Set<string | undefined>([recordCriterionAddress(address("sign"))]);
+		for (const from of reached) for (const edge of edges) if (edge.from === from) reached.add(edge.to);
+		expect(reached).toEqual(new Set([...nodes.keys()].filter((node) => node !== WHOLE)));
+	});
+
+	it("joins entries by what isn't an entry: a step, a type that no step returns, and the record of a feature the suite doesn't list", () => {
+		expect(graph.shared.map(({ address }) => address)).toEqual([
+			stepAddress(stepMethodName("Issue", "issueReport")),
+			stepAddress(stepMethodName("Issue", "readOther")),
+			`record:${recordCriterionAddress({ persistedAs: FEATURE_WAYPOINTS_LABEL, id: "/elsewhere.feature" })}`,
+			typeAddress("other"),
+		]);
+		expect(itemAt(graph.shared, 3).relations).toEqual([
+			{ relation: ENTRY_RELATION.readBy, term: PROV_USED, to: [{ entry: criterionOf(reads), name: reads.path }] },
+			{ relation: ENTRY_RELATION.takenBy, to: [{ step: readOther.method, name: readOther.method }] },
+		]);
+	});
+});
+
 describe("the sections of the unification", () => {
 	it("holds the requirements, each kind of test case and the goals, and orders each as C9 states: what failed, then what is stale, proved, and unknown", () => {
 		const stated = readOf(
@@ -308,7 +401,7 @@ describe("the sections of the unification", () => {
 			},
 			{ requirements: [requirement("hang", { tests: [watchedTestCase("open")] })], tests: [] },
 		);
-		const sections = sectionsOf(stated, entriesOf(stated, { typeOf, declaredOf, steps: [] }));
+		const sections = sectionsOf(stated, unificationGraphOf(stated, { typeOf, declaredOf, steps: [] }).entries);
 		expect(sections.map(({ key, types, entries }) => [key, types, entries.map(({ name }) => name)])).toEqual([
 			[CRITERION_CLASS.requirement, ["Action"], ["hang"]],
 			[TEST_CASE_KIND.watchedStatement, [], ["the broken", "the held", "the open"]],

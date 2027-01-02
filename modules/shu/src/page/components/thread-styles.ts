@@ -3,7 +3,7 @@
  * column and the post timeline share them.
  */
 import { css, unsafeCSS } from "lit";
-import { SHU_METADATA_CSS } from "./styles.js";
+import { depthCss, SHU_METADATA_CSS } from "./styles.js";
 
 // The badge's background is a theme surface, so its text is the ordinary foreground. A type-colour swatch is dark in both themes.
 export const threadStyles = css`
@@ -17,5 +17,5 @@ export const threadStyles = css`
 	.thread-card .meta { display: flex; flex-wrap: wrap; gap: var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} }
 	.thread-card .sender { color: var(--shu-fg); font-weight: 500; }
 	.thread-card .edited { font-style: italic; }
-	.indent { margin-left: 20px; border-left: 2px solid var(--shu-border); padding-left: var(--shu-space-2); }
+	${unsafeCSS(depthCss(".indent"))}
 `;

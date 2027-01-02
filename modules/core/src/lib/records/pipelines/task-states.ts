@@ -12,6 +12,9 @@ import { relOfProperty } from "../../domains/domain-topology.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, isTestCase, TEST_CASE_SOURCE, TEST_SUBJECT_SOURCE, TestCaseSchema, TestResultSchema, VERDICT_OF_OUTCOME } from "../../domains/earl.js";
 import type { TIndividualAddress } from "../../domains/references.js";
 import { holdsOneOf } from "../../steps/domains/quad-types.js";
+import { plainText } from "../../domains/markdown-parser.js";
+import { MEDIA_TYPE } from "../../domains/media-types.js";
+import { titledByOf } from "../../domains/title-sources.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
 import {
@@ -261,7 +264,7 @@ export async function readCriteria(ports: TTaskStatesPorts, types: readonly stri
 				: { latest: { assertion: latest.assertion, result: latest.result, outcome: latest.outcome, generatedBy: latest.generatedBy, invalidation: latest.invalidation } }),
 		};
 	});
-	const nameOf = new Map(getPersistedDomains(ports.domains).map(({ topology }) => [topology.persistedAs, topology.displayLabel]));
+	const titledBy = new Map(getPersistedDomains(ports.domains).map(({ topology }) => [topology.persistedAs, titledByOf(topology)]));
 	const validForOf = fieldsUnder(ports.domains, LinkRelations.VALID_FOR.rel);
 	const targetsOf = Map.groupBy(conformsTo, ({ subject }) => addressKey(subject));
 	/** When the evidence of the requirement `read` stopped being valid, where it has: the earliest end of the validity of its tests' latest assertions. */
@@ -276,10 +279,11 @@ export async function readCriteria(ports: TTaskStatesPorts, types: readonly stri
 	};
 	const requirements = reads.map((read): TRequirementRecord => {
 		const { address, vertex } = read;
-		const field = nameOf.get(address.persistedAs);
-		const named = field === undefined ? undefined : vertex[field];
+		const title = titledBy.get(address.persistedAs);
+		const stated = title === undefined ? undefined : vertex[title.key];
+		const named = typeof stated !== "string" ? "" : title?.mediaType === MEDIA_TYPE.markdown ? plainText(stated) : stated;
 		const outdated = outdatedOf(read);
-		return { ...address, name: typeof named === "string" ? named : address.id, ...(outdated === undefined ? {} : { outdated }) };
+		return { ...address, name: named || address.id, ...(outdated === undefined ? {} : { outdated }) };
 	});
 	return { requirements, conformsTo, partOf, definedBy, tests, partial: !callReadsEveryRecord() };
 }

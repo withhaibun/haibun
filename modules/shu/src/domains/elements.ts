@@ -23,7 +23,7 @@ export const DECLARATION_SAID = "declaration";
 
 /** The label of each section of the Unification view: the whole feature, then each facet of its criteria, then the goals of the logic program, then those of its forward direction. */
 export const UNIFICATION_SECTION: Record<TCriterionFacet | "whole-feature" | "goal" | "ready" | "reachable" | "lacking", string> = {
-	"whole-feature": "Whole feature",
+	"whole-feature": "Features in review order",
 	[CRITERION_CLASS.requirement]: PHRASE.requirement.said,
 	[TEST_CASE_KIND.waypoint]: "Waypoints",
 	[TEST_CASE_KIND.watchedStatement]: "Watched statements",

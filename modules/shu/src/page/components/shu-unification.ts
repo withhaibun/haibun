@@ -1,8 +1,9 @@
 /**
- * ShuUnification: the Unification view, which lists the entries of the unification, each requirement, test case and goal, in one section for each kind, each
- * section stating what its entries are, in words and in the notation of their logic. Every entry is one row: the badge of its verdict, its name, which links to the entry's own column,
- * and why it holds its verdict. What a section's entries are is behind its own disclosure. The column states what the entry states and relates to, and how to reach it. An entry that stands in a group, as a
- * requirement in the one it is part of or a feature in the config that runs it, is listed beneath that group.
+ * ShuUnification: the Unification view, which lists the unification as one graph a reader walks. A walk starts in a section, one for each kind of entry: the requirements, each kind of test case and the
+ * goals. Every entry is one row: its verdict's mark and word, its name, which links to the entry's own column, and why it holds its verdict. A press on a row opens its relations beneath it, each
+ * leading to the rows at its other end, which open the same way, so a requirement leads to its tests, a test to the feature that runs it, and a goal to the steps that return it (`relation-outline.ts`).
+ * An entry that is part of another is listed beneath it, and a feature under the config that runs it. What a section's entries are, in words and in the notation of their logic, is behind its own
+ * disclosure.
  *
  * The view reasons in one of two directions, which the page's address states. Backward, it lists each criterion and goal. Forward, it lists the steps the page may call now, the goals
  * that steps reach from what the page holds, and those they would reach with one action it lacks. Both list the same entries in the same rows, and a row opens the same column.
@@ -15,7 +16,7 @@ import { ShownUnificationSchema } from "@haibun/core/lib/domains/goal-resolution
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
-import { repeat } from "lit/directives/repeat.js";
+import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { PHRASE } from "../../domains/guide.js";
@@ -31,8 +32,21 @@ import { SignalController } from "../controllers/signal-controller.js";
 import { openPlan, UnificationController } from "../controllers/unification-controller.js";
 import { forwardSectionsOf, READY, readyStepsOf, sectionPhrase, type TReadySteps } from "../derivations/forward-sections.js";
 import { entryHref } from "../derivations/node-links.js";
+import { placesOf, trailKey, type TOutlineRelation, type TTrail } from "../derivations/outline.js";
 import { safeHTML } from "../derivations/safe-html.js";
-import { sectionsListing, stateTally, type TEntry, type TSection } from "../derivations/unification-entries.js";
+import {
+	ENTRY_RELATION,
+	edgesAmong,
+	nodeAddress,
+	sectionsListing,
+	stateTally,
+	stepAddress,
+	type TEntry,
+	type TEntryGroup,
+	type TEntryRelation,
+	type TRelated,
+	type TSection,
+} from "../derivations/unification-entries.js";
 import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";
 import { CHAINING, CHAINING_PARAM, GRAPH_PARAM, type TChaining } from "../domains/route.js";
 import { layoutsDrawing } from "../graph/controllers/scenes-controller.js";
@@ -43,7 +57,10 @@ import { joined } from "./joined.js";
 import { layoutLinksTpl } from "./layout-links.js";
 import { loadTpl } from "./load-renders.js";
 import { MEANING_SAID, phraseTpl, saidTpl } from "./phrase.js";
+import { OpenLists, openListTpl } from "./open-lists.js";
 import { linkTpl } from "./ref-navigation.js";
+import { relatedTpl } from "./related.js";
+import { outlineTpl, RELATION_OUTLINE_CSS, type TOutline } from "./relation-outline.js";
 import { resolvedOverTpl } from "./resolved-over.js";
 import { revealInDocument } from "./reveal.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
@@ -51,11 +68,7 @@ import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element
 import { stepRef, termRef, typeRef } from "./shu-ref.js";
 import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
 import { STATED_ENTRY_CSS, statedEntryTpl } from "./stated-entry.js";
-import { disclosure, listWith, SHU_METADATA_CSS, SHU_NARROW_CONTAINER, SHU_ROW_LINE_CSS, shuBaseStyles, shuFieldRowStyles } from "./styles.js";
-
-/** The most entries a section or a group opens with before a reader opens or closes it: a longer one stays closed until a reader opens it or
- *  opens the column of one of its entries. */
-export const LIST_OPEN_AT = 12;
+import { beneathTpl, disclosure, SHU_METADATA_CSS, SHU_NARROW_CONTAINER, SHU_ROW_LINE_CSS, shuBaseStyles, shuFieldRowStyles } from "./styles.js";
 
 /** The directions the view reasons in, each with what it lists. */
 const DIRECTIONS: readonly TSegmentedChoice<TChaining>[] = [
@@ -90,6 +103,18 @@ const STORED = { opened: "opened", closed: "closed" } as const;
 /** The name of the disclosure that states what a section's entries are. */
 export const ABOUT_SECTION = "what these are";
 
+/** The edges of a node, by the addresses they lead to. What else an entry relates to, as its file or its type, its column links. */
+const walkedOf = (relations: readonly TEntryRelation[]): TOutlineRelation[] =>
+	edgesAmong(relations)
+		.map(({ to, ...relation }) => ({ ...relation, to: to.flatMap((related) => nodeAddress(related) ?? []) }))
+		.filter(({ to }) => to.length > 0);
+/** The addresses of what is part of an entry. */
+const partsOf = ({ relations }: TEntry): readonly string[] => walkedOf(relations).find(({ relation }) => relation === ENTRY_RELATION.parts)?.to ?? [];
+
+/** The row of a node that isn't an entry: its name, which links its view, and the line that states it where it has one. */
+const sharedRowTpl = (concern: TPageConcern, as: TRelated, line?: string): TemplateResult =>
+	statedEntryTpl({ subject: relatedTpl(as, concern), said: line === "" ? undefined : line });
+
 export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	static override persistFields = Object.values(STORED);
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -103,6 +128,13 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	readonly #selected = new SelectedRecordsController(this);
 	/** The values that the sub-searches of the view's settings offer. */
 	readonly #values = new SubSearchValuesController(this);
+	/** The sections, groups, rows and relations the reader opened and closed. */
+	readonly #lists = new OpenLists(
+		() => this.state,
+		(pressed) => this.setState(pressed),
+	);
+	/** The entry whose column the address opens, as the view last drew. */
+	#current: string | undefined;
 	/** The entry whose row the view last brought into view. */
 	#revealed: string | undefined;
 
@@ -125,24 +157,25 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		css`
 		:host { display: block; padding: var(--shu-space-3) var(--shu-space-4); }
 		${unsafeCSS(STATED_ENTRY_CSS)}
+		${unsafeCSS(RELATION_OUTLINE_CSS)}
 		.head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2) var(--shu-space-4); margin-bottom: var(--shu-space-3); }
 		.holds, .narrowed { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; }
 		.queries { display: flex; flex-direction: column; gap: var(--shu-space-2); margin-bottom: var(--shu-space-3); }
 		.queries .type { font-weight: 600; }
-		.about { ${unsafeCSS(SHU_METADATA_CSS)} margin: 0 0 var(--shu-space-2) var(--shu-space-3); }
+		.about { display: flex; flex-wrap: wrap; gap: 0 var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} margin: 0 0 var(--shu-space-2) var(--shu-space-3); }
 		/* Each verdict, name and reason stands in its column, so a reader scans one of them down the list. */
-		.entries { container-type: inline-size; display: flex; flex-direction: column; }
-		.entries .stated-entry { display: grid; grid-template-columns: 8em minmax(0, 2fr) minmax(0, 3fr); align-items: baseline; column-gap: var(--shu-space-3); padding-block: var(--shu-space-1); }
+		.entries { container-type: inline-size; }
+		.entries .stated-entry { display: grid; grid-template-columns: 8em minmax(0, 2fr) minmax(0, 3fr); align-items: baseline; column-gap: var(--shu-space-3); }
 		.entries .stated-line { display: contents; }
+		.entries .stated-subject { grid-column: 2; }
+		.entries .stated-entry:not([data-state]) .stated-subject { grid-column: 1 / 3; }
 		@container ${unsafeCSS(SHU_NARROW_CONTAINER)} {
 			.entries .stated-entry { grid-template-columns: 8em minmax(0, 1fr); }
 			.entries .stated-said { grid-column: 2; }
 		}
-		.ready { margin: 0; padding: 0; list-style: none; }
-		.takes, .notation { color: var(--shu-fg-muted); }
+		.notation { color: var(--shu-fg-muted); }
+		.about .shu-disclosure { margin-block: 0; }
 		${unsafeCSS(SHU_ROW_LINE_CSS)}
-		.group { margin-left: var(--shu-space-3); padding-left: var(--shu-space-3); border-left: var(--shu-border-w) solid var(--shu-border); }
-		.group > .shu-disclosure { margin-block: var(--shu-space-1); }
 	`,
 	];
 
@@ -284,92 +317,98 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			${loadTpl(this.#selected, html`Reading which records these select`, () => nothing, { pending: () => nothing, inLine: true })}`;
 	}
 
-	/** What a section's entries are, in words and in the notation of their logic, where a reader opens it. */
-	#aboutTpl(key: string, holds: string, notation: TemplateResult | typeof nothing): TemplateResult {
+	/** What a section's entries are, in words and in the notation of their logic, where a reader opens it, and the link to the entry that states them together where there is one. */
+	#aboutTpl(key: string, holds: string, notation: TemplateResult | typeof nothing, overview?: TEntry): TemplateResult {
 		const about = `about ${key}`;
-		const { opened } = this.state;
-		return html`<div class="about">${disclosure(ABOUT_SECTION, html`<div class="holds">${saidTpl(holds)} ${meaningTpl(key)}</div>${notation}`, opened.includes(about), { onToggle: (opens) => this.setState({ opened: listWith(opened, about, opens) }) })}</div>`;
+		const meaning = disclosure(ABOUT_SECTION, html`<div class="holds">${saidTpl(holds)} ${meaningTpl(key)}</div>${notation}`, this.#lists.isOpen(about, false), {
+			onToggle: (opens) => this.#lists.keep(about, opens),
+		});
+		return html`<div class="about">${meaning}${overview === undefined ? nothing : this.#nameTpl(overview)}</div>`;
 	}
 
 	/** The sections the view lists, or `none` where no section holds an entry. */
 	#sectionsTpl(none: TemplateResult): TemplateResult | typeof nothing {
 		const sections = this.#sections;
+		this.#current = this.#unification.entryAt(openPlan())?.address;
 		if (sections.length === 0) return this.#everySection.length === 0 ? none : nothing;
-		const current = this.#openEntry()?.address;
-		return html`${sections.map((section) => this.#sectionTpl(section, current))}`;
+		return html`${sections.map((section) => this.#sectionTpl(section))}`;
 	}
 
-	/** A section: what its entries are, in one line, then each entry, those that stand in a group beneath it. */
-	#sectionTpl(section: TSection, current: string | undefined): TemplateResult {
-		const { key, label, holds, entries } = section;
-		const addresses = new Set(entries.map(({ address }) => address));
-		const under = new Map<string | undefined, TEntry[]>();
-		for (const entry of entries) under.set(entry.group?.key, [...(under.get(entry.group?.key) ?? []), entry]);
-		const groupTpl = (group: string): TemplateResult | typeof nothing => {
-			const held = under.get(group);
-			const name = held?.[0]?.group?.name;
-			if (held === undefined || name === undefined) return nothing;
-			return html`<div class="group">${this.#listTpl(group, name, held, pageConcern("unification-group", group), () => rowsTpl(held))}</div>`;
+	/** A section: what its entries are, in one line, then an outline of its entries from which a reader walks on, those in a group beneath its name. */
+	#sectionTpl(section: TSection): TemplateResult {
+		const { key, label, holds, entries, overview } = section;
+		const places = placesOf(entries, partsOf);
+		const under = Map.groupBy(
+			entries.filter(({ address }) => places.get(address)?.length === 1),
+			({ group }) => group?.key,
+		);
+		const outline = this.#outlineOf(entries, places);
+		const addressesIn = (group: string | undefined): string[] => (under.get(group) ?? []).map(({ address }) => address);
+		const groups = [...new Map(entries.flatMap(({ group }) => (group === undefined ? [] : [[group.key, group]]))).values()];
+		const groupTpl = (group: TEntryGroup): TemplateResult => {
+			const held = entries.filter((entry) => entry.group?.key === group.key);
+			const stated = { ...group, count: held.length, tally: stateTally(held.map(({ state }) => state)), concern: pageConcern("unification-group", group.key) };
+			return openListTpl(this.#lists, stated, () => beneathTpl(outlineTpl(outline, addressesIn(group.key))));
 		};
-		const rowsTpl = (held: readonly TEntry[]): TemplateResult =>
-			html`${repeat(
-				held,
-				({ address }) => address,
-				(entry) => html`${this.#rowTpl(entry, entry.address === current)}${groupTpl(entry.address)}`,
-			)}`;
-		// A section whose one entry has its name is that entry, whose column states what it is.
-		if (entries.length === 1 && entries[0]?.name === label)
-			return html`<div class="entries" data-concern=${SHU_CONCERNS["unification-section"]} data-concern-key=${key}>${rowsTpl(entries)}</div>`;
-		const headed = [...under.keys()].filter((group): group is string => group !== undefined && !addresses.has(group));
-		return this.#listTpl(
-			key,
-			label,
-			entries,
-			pageConcern("unification-section", key),
-			() =>
-				html`${this.#aboutTpl(key, holds, notationTpl(section))}<div class="entries" data-copy=${JSON.stringify(entries, null, 2)}>${rowsTpl(under.get(undefined) ?? [])}${headed.map(groupTpl)}</div>`,
+		const stated = { key, name: label, count: entries.length, tally: stateTally(entries.map(({ state }) => state)), concern: pageConcern("unification-section", key) };
+		return openListTpl(
+			this.#lists,
+			stated,
+			() => html`${this.#aboutTpl(key, holds, notationTpl(section), overview)}<div class="entries">${outlineTpl(outline, addressesIn(undefined))}${groups.map(groupTpl)}</div>`,
 		);
 	}
 
-	/** The steps the page may call now, each a link to the step with what it takes. */
+	/** The steps the page may call now, each with what it takes, from which a reader walks on to the goals it takes and returns. */
 	#readyTpl(ready: TReadySteps | undefined): TemplateResult | typeof nothing {
 		if (ready === undefined) return nothing;
 		const { label, holds, total, steps } = ready;
-		const stepTpl = ({ method, takes }: TReadySteps["steps"][number]): TemplateResult =>
-			html`<li>${stepRef(method, undefined, pageConcern("unification-ready", method))}${takes === "" ? nothing : html` <span class="takes">${takes}</span>`}</li>`;
-		return this.#disclosedTpl(
-			READY,
-			label,
-			{ count: total },
-			pageConcern("unification-section", READY),
-			() => html`${this.#aboutTpl(READY, holds, nothing)}<ul class="ready">${steps.map(stepTpl)}</ul>`,
+		const takes = new Map(steps.map(({ method, takes }) => [stepAddress(method), { method, takes }]));
+		const outline = this.#outlineOf([], new Map());
+		const rowTpl = (trail: TTrail): TemplateResult => {
+			const step = trail.length === 1 ? takes.get(trail[0] ?? "") : undefined;
+			return step === undefined ? outline.rowTpl(trail) : sharedRowTpl(pageConcern("unification-ready", step.method), { step: step.method, name: step.method }, step.takes);
+		};
+		return openListTpl(
+			this.#lists,
+			{ key: READY, name: label, count: total, concern: pageConcern("unification-section", READY) },
+			() => html`${this.#aboutTpl(READY, holds, nothing)}<div class="entries">${outlineTpl({ ...outline, rowTpl }, [...takes.keys()])}</div>`,
 		);
 	}
 
-	/** A section or a group of `entries`, with their count and the tally of their states. */
-	#listTpl(key: string, name: TemplateResult | string, entries: readonly TEntry[], concern: TPageConcern, body: () => TemplateResult): TemplateResult {
-		return this.#disclosedTpl(key, name, { count: entries.length, tally: stateTally(entries.map(({ state }) => state)) }, concern, body);
+	/** The unification as an outline that lists `listed`, each at its trail in `places`. */
+	#outlineOf(listed: readonly TEntry[], places: ReadonlyMap<string, TTrail>): TOutline {
+		const held = new Map(listed.map((entry) => [entry.address, entry]));
+		const entryOf = (address: string): TEntry | undefined => held.get(address) ?? this.#unification.entryOf(address);
+		return {
+			relationsOf: (address) => walkedOf((entryOf(address) ?? this.#unification.shared.get(address))?.relations ?? []),
+			rowTpl: (trail) => {
+				const address = trail.at(-1) ?? "";
+				const entry = entryOf(address);
+				if (entry !== undefined) return this.#rowTpl(entry, trailKey(places.get(address) ?? []) === trailKey(trail) ? undefined : trail);
+				const { as, line } = valueAt(this.#unification.shared, address, "the nodes of the unification");
+				return sharedRowTpl(pageConcern("unification-related", trailKey(trail)), as, line);
+			},
+			tally: (addresses) => stateTally(addresses.flatMap((address) => entryOf(address)?.state ?? [])) || undefined,
+			lists: this.#lists,
+		};
 	}
 
-	/** A list the view opens where it is short, and else where a reader opens it. */
-	#disclosedTpl(key: string, name: TemplateResult | string, stated: { count: number; tally?: string }, concern: TPageConcern, body: () => TemplateResult): TemplateResult {
-		const { opened, closed } = this.state;
-		const open = opened.includes(key) || (!closed.includes(key) && stated.count <= LIST_OPEN_AT);
-		return disclosure(name, open ? body() : html``, open, {
-			...stated,
-			concern,
-			onToggle: (opens) => this.setState({ opened: listWith(opened, key, opens), closed: listWith(closed, key, !opens) }),
-		});
+	/** An entry's name, which links to its column. */
+	#nameTpl({ address, name }: TEntry, trail?: TTrail): TemplateResult {
+		const concern = trail === undefined ? pageConcern("unification-entry-link", address) : pageConcern("unification-related-link", trailKey(trail));
+		return linkTpl(entryHref(address), name, { concern, title: address, current: this.#current === address });
 	}
 
-	/** An entry's row: the badge of its verdict, its name, which links to its column, and why it holds its verdict. */
-	#rowTpl({ address, name, state, why, derivation, about }: TEntry, current: boolean): TemplateResult {
+	/** An entry's row: its verdict's badge, its name and why it holds its verdict. Each entry has one place in its section, and `trail` states the way to a row of it beneath another. */
+	#rowTpl(entry: TEntry, trail?: TTrail): TemplateResult {
+		const { address, name, state, why, derivation, about } = entry;
+		const key = trail === undefined ? address : trailKey(trail);
 		return statedEntryTpl({
-			concern: pageConcern("unification-entry", address),
+			concern: trail === undefined ? pageConcern("unification-entry", key) : pageConcern("unification-related", key),
 			badge: { badge: { state, derivation }, concern: pageConcern("unification-entry-state", address), sentence: `${name}: ${why}`, about },
-			subject: linkTpl(entryHref(address), name, { concern: pageConcern("unification-entry-link", address), title: address, current }),
+			subject: this.#nameTpl(entry, trail),
 			said: why,
-			selected: current,
+			selected: this.#current === address,
 		});
 	}
 
@@ -384,13 +423,18 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const entry = this.#openEntry();
 		if (entry?.address === this.#revealed) return;
 		const row = entry === undefined ? null : this.renderRoot.querySelector<HTMLElement>(concernSelector(pageConcern("unification-entry", entry.address)));
-		if (entry !== undefined && row === null) {
-			const holding = [entry.section, ...this.#unification.groupsOf(entry)];
-			this.setState({ opened: [...new Set([...this.state.opened, ...holding])], closed: this.state.closed.filter((key) => !holding.includes(key)) });
-			return;
-		}
+		if (entry !== undefined && row === null) return this.#lists.open(this.#holding(entry));
 		this.#revealed = entry?.address;
 		if (row !== null) requestAnimationFrame(() => revealInDocument(row, { block: "nearest", inline: "nearest", behavior: "auto" }));
+	}
+
+	/** The keys of the lists that hold `entry`: its section, the group of the entry it is part of or its own, and each row and relation on the way from there. */
+	#holding({ address, section }: TEntry): string[] {
+		const entries = this.#sections.find(({ key }) => key === section)?.entries ?? [];
+		const trail = placesOf(entries, partsOf).get(address) ?? [];
+		const group = entries.find((entry) => entry.address === trail[0])?.group?.key;
+		const above = trail.slice(0, -1).map((_, at) => trail.slice(0, at + 1));
+		return [section, ...(group === undefined ? [] : [group]), ...above.flatMap((way) => [trailKey(way), trailKey(way, ENTRY_RELATION.parts)])];
 	}
 }
 

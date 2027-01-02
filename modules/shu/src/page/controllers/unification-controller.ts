@@ -9,7 +9,7 @@ import type { TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { typeOfPlan } from "../derivations/unification-plan.js";
-import { entriesOf, entryAt, goalDeclared, sectionsOf, type TEntry, type TEntrySources, type TSection } from "../derivations/unification-entries.js";
+import { entryAt, goalDeclared, sectionsOf, type TEntry, type TEntrySources, type TSection, type TSharedNode, unificationGraphOf } from "../derivations/unification-entries.js";
 import { unificationKeeping, unificationReads } from "../derivations/unification-read.js";
 import { COLUMN_PARAM } from "../domains/route.js";
 import { catalog } from "./catalog-controller.js";
@@ -32,12 +32,13 @@ export const openPlan = (): string | undefined =>
 		.flatMap((pane) => (pane.paneType === "path" ? [pane.plan] : []))
 		.at(-1);
 
-/** The entries of a unification and the sections that hold them, with the unification and the steps they were derived from. */
+/** The graph of a unification and the sections that hold its entries, with the unification and the steps they were derived from. */
 type TDerived = {
 	readonly from: readonly [TUnification, readonly TStepDefinition[]];
 	readonly entries: readonly TEntry[];
 	readonly byAddress: ReadonlyMap<string, TEntry>;
 	readonly sections: readonly TSection[];
+	readonly shared: ReadonlyMap<string, TSharedNode>;
 };
 
 export class UnificationController extends LoadController<TUnification> {
@@ -80,11 +81,17 @@ export class UnificationController extends LoadController<TUnification> {
 	/** Derives the entries again where the unification, or the steps the page holds, changed. */
 	#derive(): Omit<TDerived, "from"> {
 		const { page } = this;
-		if (page === undefined) return { entries: [], byAddress: new Map(), sections: [] };
+		if (page === undefined) return { entries: [], byAddress: new Map(), sections: [], shared: new Map() };
 		const { steps } = this.#sources();
 		if (this.#derived === undefined || this.#derived.from[0] !== page || this.#derived.from[1] !== steps) {
-			const entries = entriesOf(page, this.#sources());
-			this.#derived = { from: [page, steps], entries, byAddress: new Map(entries.map((entry) => [entry.address, entry])), sections: sectionsOf(page, entries) };
+			const { entries, shared } = unificationGraphOf(page, this.#sources());
+			this.#derived = {
+				from: [page, steps],
+				entries,
+				byAddress: new Map(entries.map((entry) => [entry.address, entry])),
+				sections: sectionsOf(page, entries),
+				shared: new Map(shared.map((node) => [node.address, node])),
+			};
 		}
 		return this.#derived;
 	}
@@ -115,15 +122,14 @@ export class UnificationController extends LoadController<TUnification> {
 		return plan === undefined ? undefined : entryAt(this.entries, plan, persistedTypeOf, typeOfPlan);
 	}
 
-	/** The groups `entry` stands in, from its own outward. */
-	groupsOf(entry: TEntry): string[] {
-		const groups: string[] = [];
-		for (let { group } = entry; group !== undefined && !groups.includes(group.key); ) {
-			const { key } = group;
-			groups.push(key);
-			group = this.entries.find(({ address }) => address === key)?.group;
-		}
-		return groups;
+	/** The entry at `address`, by itself. */
+	entryOf(address: string): TEntry | undefined {
+		return this.#derive().byAddress.get(address);
+	}
+
+	/** The nodes of the unification that aren't entries, by their addresses. */
+	get shared(): ReadonlyMap<string, TSharedNode> {
+		return this.#derive().shared;
 	}
 
 	/** Notes the actuality the unification is of, whose facts the view shows, so a fact's step opens there, and returns it with each term

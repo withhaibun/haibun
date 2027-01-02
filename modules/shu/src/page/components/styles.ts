@@ -236,6 +236,21 @@ export const disclosure = (
 /** `list` holding `member` where `holds`, else without it, as a disclosure's owner keeps the keys of its open disclosures. */
 export const listWith = <T>(list: readonly T[], member: T, holds: boolean): T[] => [...list.filter((held) => held !== member), ...(holds ? [member] : [])];
 
+/** The width of a disclosure's marker, under whose middle the line of what stands beneath it runs. */
+export const MARKER_W = "calc(var(--shu-font-md) * 1.5)";
+/** The line that states that what is beside it stands beneath another thing. A vertical line of a view states depth alone: a state has its mark and its word. */
+export const DEPTH_LINE = "calc(var(--shu-border-w) * 2) solid var(--shu-border)";
+/** The styles of what stands beneath another thing, where `selector` selects it: its line runs under the middle of that thing's marker, and each line over what is pointed at takes the accent, so they
+ *  state the way there. */
+export const depthCss = (selector: string): string => `
+	${selector} { margin-left: calc(${MARKER_W} / 2 - var(--shu-border-w)); padding-left: calc(${MARKER_W} / 2); border-left: ${DEPTH_LINE}; }
+	${selector}:is(:hover, :focus-within) { border-left-color: var(--shu-accent); }
+`;
+const BENEATH = "beneath";
+export const DEPTH_CSS = depthCss(`.${BENEATH}`);
+/** Returns `inner` as what stands beneath what precedes it, in a view that includes `DEPTH_CSS`. */
+export const beneathTpl = (inner: TemplateResult): TemplateResult => html`<div class=${BENEATH}>${inner}</div>`;
+
 /** A line of a record's parts, such as its task states or its links to the graph, each spaced from the next and on one baseline. */
 export const SHU_ROW_LINE_CSS = ".row-line { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; }";
 export const SHU_ACCENT_CSS = "background: var(--shu-accent); color: var(--shu-accent-fg);";
@@ -300,7 +315,10 @@ export const STATE_BADGE_CSS = `
 	.state-badge button.badge { font-weight: 600; }
 	.state-badge button.badge-discuss { color: var(--shu-fg-muted); background: var(--shu-bg-elevated); border-color: var(--shu-border); }
 	${Object.entries(STATE_TOKEN)
-		.map(([state, token]) => `.state-badge button.badge[data-state="${state}"] { color: var(${token}); background: var(${softOf(token)}); border-color: var(${token}); }`)
+		.map(
+			([state, token]) => `.state-badge button.badge[data-state="${state}"] { color: var(${token}); background: var(${softOf(token)}); border-color: var(${token}); }
+	.state-badge button.text[data-state="${state}"] { color: var(${token}); }`,
+		)
 		.join("\n\t")}
 `;
 
