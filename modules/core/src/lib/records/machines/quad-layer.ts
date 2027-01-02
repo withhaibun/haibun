@@ -94,6 +94,12 @@ export class QuadLayer implements IQuadLayer {
 		return heldOrEmpty(this.#byReached.get(recordKey(name)));
 	}
 
+	/** The names of the records that no write has reached since `time`, in one page. */
+	writtenBefore(time: number): TRecordName[][] {
+		const old = [...this.#bySubject.values()].filter((quads) => [...quads].every(({ timestamp }) => timestamp < time));
+		return [old.flatMap(([quad]) => (quad === undefined ? [] : [{ label: quad.namedGraph, id: quad.subject }]))];
+	}
+
 	/** Removes each quad `matches` selects among `candidates`, and returns them. */
 	removeWhere(candidates: Iterable<TQuad>, matches: (quad: TQuad) => boolean): TQuad[] {
 		const removed = [...candidates].filter(matches);

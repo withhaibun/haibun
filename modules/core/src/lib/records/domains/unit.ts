@@ -90,6 +90,13 @@ export function referencedName(value: unknown): TRecordName | undefined {
 	return keys.length === 1 && keys[0] === NODE_KEY.id ? recordOfCurie((value as TReference)[NODE_KEY.id]) : undefined;
 }
 
+/** Returns the records that the references of a node name, those of the records it embeds among them. */
+export const namesWithin = (value: unknown): TRecordName[] => {
+	const name = referencedName(value);
+	if (name !== undefined) return [name];
+	return typeof value === "object" && value !== null ? Object.values(value).flatMap(namesWithin) : [];
+};
+
 /** The record a value under an edge names, where its caller's words state which: an address as a step returns it, a typed CURIE, or the id of a record of the edge's one range. */
 function meantBy(ranges: readonly string[], value: unknown): TRecordName | undefined {
 	const address = IndividualAddressSchema.strict().safeParse(value);

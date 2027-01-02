@@ -9,14 +9,16 @@ import { Access, declaredLevels, AccessQuery } from "../../domains/resources.js"
 import { mapDefinitionsToDomains, persistedDomainOf } from "../../domains/domains.js";
 import { readDeclarationsOf } from "../derivations/read-records.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
-import { CONFORMANCE_DOMAINS, CONFORMANCE_TYPES, describeQuadStore } from "../../test/quad-store-conformance.js";
+import { CONFORMANCE_DOMAINS, CONFORMANCE_RELATIONS, CONFORMANCE_TYPES, describeQuadStore } from "../../test/quad-store-conformance.js";
 import { describeStoreWriters } from "../../test/store-writers-conformance.js";
 import { OPEN_TEST_LEVELS, TEST_LEVELS } from "../../test/declared-types.js";
 import { runSpatialConformance } from "../../test/spatial-conformance.js";
 import { describeEngineFields, ENGINE_FIELDS_DOMAINS } from "../../test/engine-fields-conformance.js";
 import { SqliteQuadLayer, storeFullStatement, storeLimitRefusal, storeLayoutRefusal, storeShapeRefusal } from "./sqlite-quad-layer.js";
 import { UNITS_PER_TRANSACTION } from "../pipelines/write-many.js";
-import { isWritten, WRITE_VERB } from "../domains/unit.js";
+import { isWritten, referenceTo, WRITE_VERB } from "../domains/unit.js";
+import { QuadLayer } from "../machines/quad-layer.js";
+import type { IQuadLayer } from "../../steps/ports.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
@@ -348,5 +350,62 @@ describe("the quads of a graph a read of their object reads", () => {
 			"the edges alone, of every graph",
 		).toEqual(["c1", "n1"]);
 		layer.close();
+	});
+});
+
+/** The layers a store keeps its quads in. */
+const LAYERS: [string, () => IQuadLayer][] = [
+	["memory", () => new QuadLayer()],
+	["a file", () => new SqliteQuadLayer({ path: ":memory:", wal: false, disposable: false, bound: BOUND, shapes: {} })],
+];
+
+describe.each(LAYERS)("the records of a layer in %s that weren't written since a time", (_, opened) => {
+	const WRITTEN = 1000;
+	const written = (subject: string, predicate: string, timestamp: number): TQuad => ({
+		namedGraph: "Note",
+		subject,
+		predicate,
+		object: predicate,
+		accessLevel: Access.confidential,
+		timestamp,
+	});
+
+	it("are those whose every quad is older, over every page, while each page is removed before the next is read", () => {
+		const layer = opened();
+		const old = Array.from({ length: 1200 }, (_each, n) => `old-${n}`);
+		for (const subject of old) layer.add(written(subject, "title", WRITTEN - 1));
+		layer.add(written("edited", "title", WRITTEN - 1));
+		layer.add(written("edited", "body", WRITTEN));
+		const named: string[] = [];
+		for (const page of layer.writtenBefore(WRITTEN)) {
+			named.push(...page.map(({ id }) => id));
+			for (const { label, id } of page) layer.removeWhere(layer.ofSubject(label, id), () => true);
+		}
+		expect(named.sort()).toEqual(old.sort());
+		expect([...layer].map(({ subject }) => subject)).toEqual(["edited", "edited"]);
+	});
+});
+
+describe.each(LAYERS)("a store in %s that removes the records that weren't written since a time", (_, opened) => {
+	const later = () => Date.now() + 1;
+	const held = (layer: IQuadLayer) => [...new Set([...layer].map(({ namedGraph, subject }) => `${namedGraph}:${subject}`))];
+	const memo = (id: string, fields: Record<string, unknown> = {}) => ({
+		"@type": CONFORMANCE_TYPES.memo,
+		"@id": id,
+		accessLevel: Access.confidential,
+		generatedAtTime: new Date().toISOString(),
+		...fields,
+	});
+
+	it("removes each, and the references that nothing reaches then, and counts the records", async () => {
+		const layer = opened();
+		const observed = new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(domains), undefined, layer);
+		await observed.merge({ "@type": CONFORMANCE_TYPES.issue, "@id": "unheld", accessLevel: Access.confidential });
+		await observed.merge(memo("m1", { content: "The first memo", [CONFORMANCE_RELATIONS.addressedTo]: referenceTo(CONFORMANCE_TYPES.issue, "unheld") }));
+		await observed.merge(memo("m2"));
+		expect(await observed.removeWrittenBefore(0)).toEqual({ removed: 0, refused: [] });
+		expect(held(layer), "two memos and a reference").toHaveLength(3);
+		expect(await observed.removeWrittenBefore(later())).toEqual({ removed: 2, refused: [] });
+		expect(held(layer)).toEqual([]);
 	});
 });

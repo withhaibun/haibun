@@ -25,9 +25,13 @@ import {
 /** The verbs that write a unit of a batch. */
 type TUnitVerbs = Pick<TWritePort, "create" | "update" | "merge">;
 
-/** A unit of a batch with what writes it: a store that writes it, or the caller's own write of it, which returns the record it wrote.
- *  A unit the caller refused before its write holds what the refusal threw. */
-export type TRoutedUnit = TUnitThrough | TOwnUnit<TWrittenRecord> | { caught: unknown };
+/** A unit of a batch with what writes it: a store that writes it, or the caller's own write of it, which returns the record it wrote, or
+ *  the store that writes it where its type was routed there since. A unit the caller refused before its write holds what the refusal threw. */
+export type TRoutedUnit = TUnitThrough | TOwnRouted | { caught: unknown };
+/** The caller's own write of a routed unit. */
+type TOwnRouted = { own: () => Promise<TOwnWritten>; atOnce?: () => { done: TWrittenRecord } | undefined };
+/** How a caller's own write of a unit ends. */
+export type TOwnWritten = TWrittenRecord | TUnitThrough;
 
 /** A unit the caller writes or removes itself. `atOnce` does so without an await, as a transaction of several units needs, and returns
  *  undefined where the unit has a check that awaits a read, which `own` then makes. */
@@ -97,7 +101,7 @@ async function endEach<T>(units: readonly TOwnUnit<T>[], commits: TBatchCommits 
 type TUnitThrough = { write: TUnitWrite; through: TUnitVerbs & Pick<TWritePort, "writeMany"> };
 
 /** Whether a store's writeMany writes a routed unit. */
-const isThrough = (unit: TRoutedUnit): unit is TUnitThrough => "through" in unit;
+const isThrough = (unit: TRoutedUnit | TOwnWritten): unit is TUnitThrough => "through" in unit;
 
 /** Writes one unit of a batch through its verb, and returns the id of its record. */
 function writeUnitOf(port: TUnitVerbs, unit: TUnitWrite): Promise<string> {
@@ -122,13 +126,19 @@ function runThrough(routed: readonly TRoutedUnit[], at: number, through: Pick<TW
 	return run;
 }
 
+/** Writes a unit as the caller does, or through the store its type was routed to since, and returns how it ended. */
+async function endOwn({ own }: TOwnRouted): Promise<TUnitWritten> {
+	const done = await own();
+	return isThrough(done) ? itemAt(outcomeOfEach([done.write], await done.through.writeMany([done.write])), 0) : done;
+}
+
 /** The units of a run that start at `at` and that the caller writes itself, up to the first unit it doesn't. */
-function runOwn(routed: readonly TRoutedUnit[], at: number): TOwnUnit<TWrittenRecord>[] {
-	const run: TOwnUnit<TWrittenRecord>[] = [];
+function runOwn(routed: readonly TRoutedUnit[], at: number): TOwnUnit<TUnitWritten>[] {
+	const run: TOwnUnit<TUnitWritten>[] = [];
 	for (let next = at; next < routed.length; next++) {
 		const unit = itemAt(routed, next);
 		if (!("own" in unit)) break;
-		run.push(unit);
+		run.push({ ...unit, own: () => endOwn(unit) });
 	}
 	return run;
 }
@@ -154,7 +164,7 @@ export async function writeRouted(routed: readonly TRoutedUnit[], commits?: TBat
  *  caller reads its cause, such as a record that changed since its read. */
 export function writeRoutedOne(unit: TRoutedUnit): Promise<string> {
 	if (isThrough(unit)) return writeUnitOf(unit.through, unit.write);
-	if ("own" in unit) return unit.own().then(({ id }) => id);
+	if ("own" in unit) return unit.own().then((done) => (isThrough(done) ? writeUnitOf(done.through, done.write) : done.id));
 	return Promise.reject(unit.caught instanceof Error ? unit.caught : new Error(errorDetail(unit.caught)));
 }
 

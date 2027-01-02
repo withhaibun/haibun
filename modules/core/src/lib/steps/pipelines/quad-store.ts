@@ -90,7 +90,7 @@ import {
 	type TWrittenRecord,
 	marksReference,
 } from "../../records/domains/unit.js";
-import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
+import { removeEach, writeRouted, writeRoutedOne, type TOwnWritten, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import {
 	answeredRecord,
 	comparesHeld,
@@ -132,9 +132,6 @@ export const heldByStoreLabel = (label: string, backed: boolean): string => `${l
 /** The refusal of a record whose parts more than one store holds, naming the store that holds each type. */
 export const ownedByDifferentStoresRefusal = (record: TRecordName, held: readonly string[]): string =>
 	`${record.label} "${record.id}" owns records that different stores hold: ${held.join(", ")}. Register one store for every type of the unit`;
-/** The refusal of a write whose record's type was routed to a backing store after the write began and before it was applied. */
-export const routedSinceRefusal = (record: TRecordName): string =>
-	`${record.label} records were routed to another store while the write of ${record.label} "${record.id}" was in progress, so nothing is written. Write it again`;
 /** The field of a registration that names the types it routes. */
 const ROUTED_TYPES_FIELD = "types";
 /** The issue of a registration that routes a type without its parts, or without a type whose held records own the routed ones. */
@@ -355,7 +352,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		try {
 			const unit = this.unitOf(write);
 			const backing = this.backingOf(unit);
-			return backing === undefined ? { own: () => this.writeOwn(unit), atOnce: () => this.writeOwnAtOnce(unit) } : { write, through: backing };
+			return backing === undefined ? { own: () => this.writeOwn(unit, write), atOnce: () => this.writeOwnAtOnce(unit) } : { write, through: backing };
 		} catch (caught) {
 			return { caught };
 		}
@@ -486,18 +483,23 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 * first, against the verb's version, the step's contract and the types' unique sets, and then applied without an await, so a
 	 * reader, a carry at a scenario's end or a backing registration during the write never reads a unit that is half written. The reads
 	 * the changes are computed from and the changes are made in one transaction of the layer, so another process that writes the same
-	 * file writes nothing between them.
+	 * file writes nothing between them. A store can be registered while a check awaits a read, so the route is read again where nothing
+	 * awaits, and a unit whose type was routed since is returned with the store that checks and writes it.
 	 */
-	private async writeOwn(unit: TStatedUnit): Promise<TWrittenRecord> {
+	private async writeOwn(unit: TStatedUnit, write: TUnitWrite): Promise<TOwnWritten> {
 		// A unit is refused outside the caller's audience or its levels before a check that reads what the store holds.
 		this.writableOwnUnit(unit);
 		for (const check of this.awaitedChecks(unit)) await check();
-		return this.applyOwnWhole(unit, await this.backedLevels(unit));
+		const backed = await this.backedLevels(unit);
+		const through = this.backingOf(unit);
+		return through === undefined ? this.applyOwnWhole(unit, backed) : { write, through };
 	}
 
-	/** Writes a unit as `writeOwn` does, without an await, or returns undefined where one of the unit's checks awaits a read. */
+	/** Writes a unit as `writeOwn` does, without an await, or returns undefined where one of the unit's checks awaits a read, or where its type was routed to another store since. */
 	private writeOwnAtOnce(unit: TStatedUnit): { done: TWrittenRecord } | undefined {
-		return this.backedBounds(unit).length === 0 && this.awaitedChecks(unit).next().done === true ? { done: this.applyOwnWhole(unit, new Map()) } : undefined;
+		return this.backingOf(unit) === undefined && this.backedBounds(unit).length === 0 && this.awaitedChecks(unit).next().done === true
+			? { done: this.applyOwnWhole(unit, new Map()) }
+			: undefined;
 	}
 
 	/** The checks of a unit that await a read, in the order they run: the digests its anchors name, each target a backing store holds, and
@@ -537,8 +539,6 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Checks and applies a unit's changes to this store's own layer, and returns its written record: the part of `applyOwnWhole` that
 	 *  runs in the transaction. */
 	private applyOwn(stated: TStatedUnit, taken: () => ReturnType<typeof takenValues> | undefined, backed: ReadonlyMap<string, AccessLevel>): TStoredRecord {
-		// A store can be registered while a check of the unit awaits a read, so the route is read again where nothing awaits.
-		if (this.backingOf(stated) !== undefined) throw new Error(routedSinceRefusal(stated.record));
 		const unit = this.writableOwnUnit(stated);
 		this.versions.check([{ name: unit.record, version: unit.version, held: comparesHeld(stated, this.levelRule(), this.recordLevelOf(unit.record)), taken }]);
 		const heldBefore = this.holds(unit.record);
@@ -744,6 +744,23 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const backing = this.storeFor(removal.label);
 		if (backing) return await backing.remove(removal);
 		for (const { backing: holder, part } of this.removeOwn(removal)) await holder.remove(part);
+	}
+
+	/** Removes each record of this store's own layer that no write has reached since `time`, in epoch milliseconds, with what it owns, and then each such reference that no edge reaches.
+	 *  Returns how many records it removed, and why it kept each of the others. */
+	// C-DECISION: a record's age is that of its latest write, so a record merged again, as a page visited again is, starts its time anew. A reference that a newer record reaches stays.
+	async removeWrittenBefore(time: number): Promise<{ removed: number; refused: string[] }> {
+		const refused: string[] = [];
+		let removed = 0;
+		for (const old of this.quads.writtenBefore(time)) {
+			// A record another one owns, such as a page's text, goes with its owner, whose own age decides.
+			const ended = await this.removeMany(old.filter((name) => this.holds(name) && this.ownersOf(name).length === 0));
+			const kept = ended.flatMap((one) => ("refused" in one ? [one.refused] : []));
+			refused.push(...kept);
+			removed += ended.length - kept.length;
+		}
+		for (const old of this.quads.writtenBefore(time)) await this.removeMany(old.filter((name) => !this.holds(name)).map((name) => ({ ...name, reference: true })));
+		return { removed, refused };
 	}
 
 	/** Makes a removal as `remove` does, without an await, or returns undefined where the removal may reach a backing store. */

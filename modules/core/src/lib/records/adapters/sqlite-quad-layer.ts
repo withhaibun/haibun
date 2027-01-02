@@ -1,3 +1,4 @@
+import { itemAt } from "../../domains/item-at.js";
 import { setTimeout } from "node:timers/promises";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import * as z from "zod";
@@ -64,6 +65,9 @@ const SqliteErrorSchema = z.object({ errcode: z.number() });
  *  target's id beside the edge, so the object's type is in a quad's key, where SQLite would hold each null apart from every other. */
 const LITERAL = "";
 
+/** The records a read of old records names in one page. */
+const OLD_RECORDS_PAGE = 500;
+
 const MEMORY_PATH = ":memory:";
 
 /** The columns of the table of quads, and the key that names one. */
@@ -123,6 +127,12 @@ CREATE TRIGGER IF NOT EXISTS quads_held_removed AFTER DELETE ON quads BEGIN UPDA
 /** The read of each quad's row, whose conditions follow. */
 const SELECT_QUADS = `SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads`;
 
+/** The named graphs of the quads, each found from the one before it by the index of the key, so the read takes as long as there are graphs, however many quads each holds. */
+const GRAPHS_SQL = `WITH RECURSIVE held(named_graph) AS (
+	SELECT MIN(named_graph) FROM quads
+	UNION ALL SELECT (SELECT MIN(named_graph) FROM quads WHERE named_graph > held.named_graph) FROM held WHERE held.named_graph IS NOT NULL
+) SELECT named_graph FROM held WHERE named_graph IS NOT NULL`;
+
 /** The type of a quad's object as its row states it. */
 const typeOf = ({ objectType }: TQuad): string => (objectType === undefined ? LITERAL : objectType);
 
@@ -179,6 +189,7 @@ export class SqliteQuadLayer implements IUpdatedLayer {
 	readonly #selectByGraphPredicateStmt: StatementSync;
 	readonly #selectByGraphPredicateObjectStmt: StatementSync;
 	readonly #selectByGraphObjectStmt: StatementSync;
+	readonly #writtenBeforeStmt: StatementSync;
 
 	/** Opens a file whose records are updated to the shapes this version declares before anything else reads them. */
 	static forUpdate(opts: TSqliteQuadLayerOptions): SqliteQuadLayer {
@@ -208,13 +219,17 @@ export class SqliteQuadLayer implements IUpdatedLayer {
 		this.#heldStmt = this.#db.prepare("SELECT 1 FROM quads WHERE named_graph = ? AND subject = ? AND predicate = ? AND object_json = ? AND object_type = ?");
 		this.#countStmt = this.#db.prepare(`SELECT CAST(value AS INTEGER) AS held FROM meta WHERE key = '${HELD_KEY}'`);
 		this.#selectAllStmt = this.#db.prepare(`${SELECT_QUADS} ORDER BY rowid ASC`);
-		this.#selectGraphsStmt = this.#db.prepare("SELECT DISTINCT named_graph FROM quads");
+		this.#selectGraphsStmt = this.#db.prepare(GRAPHS_SQL);
 		this.#selectByGraphStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? ORDER BY rowid ASC`);
 		this.#selectBySubjectStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? AND subject = ? ORDER BY rowid ASC`);
 		this.#selectBySubjectAllStmt = this.#db.prepare(`${SELECT_QUADS} WHERE subject = ? ORDER BY rowid ASC`);
 		this.#selectByPredicateStmt = this.#db.prepare(`${SELECT_QUADS} WHERE predicate = ? ORDER BY rowid ASC`);
 		this.#selectByGraphPredicateStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? AND predicate = ? ORDER BY rowid ASC`);
 		this.#selectByGraphPredicateObjectStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? AND predicate = ? AND object_json = ? ORDER BY rowid ASC`);
+		this.#writtenBeforeStmt = this.#db.prepare(
+			`SELECT DISTINCT subject FROM quads AS held INDEXED BY idx_quads_graph_time WHERE named_graph = ? AND timestamp < ? AND subject > ?
+			 AND NOT EXISTS (SELECT 1 FROM quads WHERE named_graph = held.named_graph AND subject = held.subject AND timestamp >= ?) ORDER BY subject LIMIT ?`,
+		);
 		this.#selectByGraphObjectStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? AND object_json = ? ORDER BY rowid ASC`);
 	}
 
@@ -380,6 +395,20 @@ export class SqliteQuadLayer implements IUpdatedLayer {
 
 	edgesTo({ label, id }: TRecordName): TQuad[] {
 		return this.candidates({ object: id }).filter(({ objectType }) => objectType === label);
+	}
+
+	/** Reads by the index of time, so a store of many recent records is read for its old ones alone. */
+	*writtenBefore(time: number): Generator<TRecordName[]> {
+		for (const label of this.graphs())
+			for (let after = "", names = this.#oldOf(label, time, after); names.length > 0; names = this.#oldOf(label, time, after)) {
+				yield names;
+				after = itemAt(names, names.length - 1).id;
+			}
+	}
+
+	/** The next page of the subjects of a graph after `after`, in the order of their names, that no write has reached since `time`. */
+	#oldOf(label: string, time: number, after: string): TRecordName[] {
+		return this.#writtenBeforeStmt.all(label, time, after, time, OLD_RECORDS_PAGE).map((row) => ({ label, id: SubjectRowSchema.parse(row).subject }));
 	}
 
 	removeWhere(candidates: Iterable<TQuad>, matches: (quad: TQuad) => boolean): TQuad[] {

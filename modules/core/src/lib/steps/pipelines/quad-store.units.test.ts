@@ -10,6 +10,7 @@ import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { OUTSIDE_ACTIVITY_LABEL } from "../../domains/record-labels.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { ChangedSinceRead, referenceTo, WRITE_VERB, type TUnitWrite } from "../../records/domains/unit.js";
+import { writeAll } from "../../records/pipelines/write-many.js";
 import {
 	heldByStoreLabel,
 	newStoreChain,
@@ -19,7 +20,6 @@ import {
 	ROUTED_AWAY_ISSUE,
 	routedAwayRefusal,
 	routedApartRefusal,
-	routedSinceRefusal,
 	unheldTargetRefusal,
 } from "./quad-store.js";
 import { EDGE_RANGE_ISSUE, embeddedTypeRefusal, unownedEmbeddingRefusal } from "../../records/derivations/unit-parts.js";
@@ -231,20 +231,22 @@ describe("a unit the in-memory store writes", () => {
 		);
 	});
 
-	it("refuses a write that began before its record's type, or a part's, was routed to another store", async () => {
+	it("writes a record whose type was routed to another store since the write began to that store, and refuses one whose part was", async () => {
 		const CASE = "Case";
 		const types = () => declaredTypes({ [CASE]: { edges: edgeDeclarationsOf({ holds: { range: NOTE, owns: true } }) }, ...NOTES });
 		const [store, backing] = [new QuadStore(newStoreChain(), undefined, types), new QuadStore(newStoreChain(), undefined, types)];
 		await store.create({ "@type": NOTE, id: "n1", accessLevel: Access.confidential });
-		const messageOf = (write: Promise<string>) => write.then(() => undefined, errorDetail);
+		const messageOf = (write: Promise<unknown>) => write.then(() => undefined, errorDetail);
 		const begun = [
 			store.create({ "@type": CASE, id: "k1", holds: referenceTo(NOTE, "n1"), accessLevel: Access.confidential }),
-			store.create({ "@type": NOTE, id: "n2", accessLevel: Access.confidential }),
+			store.create({ "@type": NOTE, id: "n2", title: "n2", accessLevel: Access.confidential }),
+			writeAll(store, [{ verb: WRITE_VERB.merge, node: { "@type": NOTE, id: "n3", title: "n3", accessLevel: Access.confidential } }]),
 		].map(messageOf);
 		await store.registerStore(backing, [NOTE]);
 		const spanning = ownedByDifferentStoresRefusal({ label: CASE, id: "k1" }, [heldByStoreLabel(CASE, false), heldByStoreLabel(NOTE, true)]);
-		expect(await Promise.all(begun)).toEqual([spanning, routedSinceRefusal({ label: NOTE, id: "n2" })]);
-		expect([await store.query({ subject: "k1" }), await store.query({ subject: "n2" })], "neither is held").toEqual([[], []]);
+		expect(await Promise.all(begun)).toEqual([spanning, undefined, undefined]);
+		expect(await store.query({ subject: "k1" }), "the refused one isn't held").toEqual([]);
+		for (const id of ["n2", "n3"]) expect(await backing.get(id, "title", NOTE), "the store that holds the type holds it").toBe(id);
 	});
 
 	it("keeps the route each type had where the store of a later route refuses a record", async () => {
