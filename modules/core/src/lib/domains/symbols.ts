@@ -47,7 +47,7 @@ export const SYMBOLS = {
 	// What a control's step requires, and which option it holds.
 	chosen: { glyph: "☑", label: "chosen", title: "The option the control holds" },
 	locked: { glyph: "🔒", label: "locked", title: "Its step requires an action that its reader doesn't hold" },
-	allowed: { glyph: "🔓", label: "allowed", title: "The held action that allowed the step" },
+	allowed: { glyph: "🔑", label: "allowed", title: "The held action that allowed the step" },
 	// The acts of a discussion, each a relation of a message to what it responds to.
 	measure: { glyph: "📊", label: "measure", title: "Measures what it responds to" },
 	narrate: { glyph: "💬", label: "narrate", title: "Narrates what it responds to" },
