@@ -1,7 +1,8 @@
 /**
  * The specification of a window of time, which every store of records runs: a page, its count, a count by group and a graph's sample each hold the records
  * written within the window, by the time each was generated or by the time it is about, and those its callers accessed or read within it, where the store
- * records its accesses. A window compares instants, so its ends are stated in any offset.
+ * records its accesses. A window compares instants, so its ends are stated in any offset. A read may also leave out the records that were recalled, whenever
+ * they were written.
  */
 import { MADE_HERE } from "../domains/record-identity.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -21,6 +22,7 @@ import { WRITER_DEFINITIONS } from "./declared-types.js";
 export const VISIT = "Visit";
 const STARTED_ON = "startedOn";
 const IN_REPLY_TO = LinkRelations.IN_REPLY_TO.rel;
+const RECALLED = LinkRelations.INVALIDATED_AT_TIME.rel;
 const VisitSchema = PersistedVertexSchema.extend({
 	id: z.string(),
 	title: z.string(),
@@ -28,6 +30,7 @@ const VisitSchema = PersistedVertexSchema.extend({
 	[STARTED_ON]: z.string().optional(),
 	[IN_REPLY_TO]: z.array(z.string()).optional(),
 	generatedAtTime: z.string(),
+	[RECALLED]: z.string().optional(),
 }).strict();
 const TIME_COLUMN = "TIMESTAMPTZ";
 /** A type whose records are about a time other than the one they were generated at, which orders them. */
@@ -49,6 +52,7 @@ export const WINDOW_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsT
 					status: LinkRelations.TAG.rel,
 					[STARTED_ON]: LinkRelations.STARTED_AT_TIME.rel,
 					generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+					[RECALLED]: RECALLED,
 				},
 				edges: { [IN_REPLY_TO]: { rel: IN_REPLY_TO, range: VISIT, reference: true } },
 				sortColumns: { [STARTED_ON]: TIME_COLUMN, generatedAtTime: TIME_COLUMN, status: "TEXT" },
@@ -140,6 +144,28 @@ export function describeTimeWindow(
 				quads.some(({ subject }) => subject === SPRING),
 				"a record outside the window isn't sampled",
 			).toBe(false);
+		});
+
+		it("leaves out the records that were recalled, and their count, where a read asks for those that hold, whichever way the read selects its records", async () => {
+			const store = await holdingVisits();
+			const RECALLED_VISIT = "recalled";
+			await store.merge({ "@type": VISIT, id: RECALLED_VISIT, title: "A recalled visit", accessLevel: Access.unrestricted, ...VISITS.winter, [RECALLED]: MARCH });
+			const selections = [
+				{ label: VISIT },
+				{ label: VISIT, references: { label: VISIT, id: SPRING, via: [IN_REPLY_TO] } },
+				{ references: { label: VISIT, id: SPRING } },
+				{ label: VISIT, named: [RECALLED_VISIT, WINTER] },
+			];
+			for (const selection of selections) {
+				const found = async (stated: object) => {
+					const { vertices, total } = await store.readRecords(GraphQuerySchema.parse({ ...selection, accessLevel: AccessQuery.all, bound: pageBound(MAX_PAGE_ROWS), ...stated }));
+					expect(total, JSON.stringify(selection)).toBe(vertices.length);
+					return vertices.map(({ id }) => String(id)).sort();
+				};
+				const every = await found({});
+				expect(every, JSON.stringify(selection)).toContain(RECALLED_VISIT);
+				expect(await found({ withoutRecalled: true }), JSON.stringify(selection)).toEqual(every.filter((id) => id !== RECALLED_VISIT));
+			}
 		});
 
 		it("refuses a window that runs backward, and a window on a read that takes no narrowing", async () => {

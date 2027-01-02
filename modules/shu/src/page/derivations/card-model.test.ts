@@ -84,13 +84,16 @@ describe("a record's card", () => {
 		expect(cardModel(note({}), NOTE).outcome, "a type that declares no outcome").toBeUndefined();
 	});
 
-	it("shows the body's excerpt, without a headline its text opens with, else a summary of the record's fields", () => {
+	it("shows the body's excerpt, without the name its text gives it, else a summary of the record's fields", () => {
 		const withBody = cardModel(
-			note({ body: { text: "Retries now record each attempt.", mediaType: "text/markdown", truncated: true, totalChars: 900 } }, { name: "Retries now record each…" }),
+			note(
+				{ body: { text: "- [Retries](/?col=n2) now record each attempt.", mediaType: "text/markdown", truncated: true, totalChars: 900 } },
+				{ name: "Retries now record each…" },
+			),
 			NOTE,
 		);
-		expect(withBody.body).toEqual({ text: "Retries now record each attempt.", truncated: true, markdown: true });
-		expect(withBody.headline, "the name the body opens with").toBeUndefined();
+		expect(withBody.body).toEqual({ text: "- [Retries](/?col=n2) now record each attempt.", truncated: true, markdown: true });
+		expect(withBody.headline, "the name taken from the text").toBeUndefined();
 		expect(withBody.summary).toEqual([]);
 		const bare = cardModel(note({}, { seqPath: "0.1.2", startedAtTime: AT, endedAtTime: AT }), NOTE);
 		expect(bare.summary.length).toBeLessThanOrEqual(MAX_SUMMARY_FIELDS);
@@ -136,6 +139,35 @@ describe("a group of the records that reach a record", () => {
 		expect(group).toMatchObject({ from: NOTE_LABEL, edge: "mentions", phrase: "mentions", counts: { total: 7, saturated: true } });
 		expect(group?.cards.map((card) => card.address)).toEqual([{ persistedAs: NOTE_LABEL, id: "n1" }]);
 		expect(incomingGroupOf(relation, { vertices: [], total: 0, saturated: false }, NOTE)).toBeUndefined();
+	});
+});
+
+describe("a tagging's card on its concept's page", () => {
+	const TAGGING = typeOf(TAGGING_LABEL, [taggingDomainDefinition, conceptDomainDefinition]);
+	const concept = { id: "trip", persistedAs: CONCEPT_LABEL, displayLabel: "Trip" };
+	const tagged = { id: "e1", persistedAs: NOTE_LABEL, displayLabel: "Museum hours" };
+	const tagging = (refs: TCardProjection["refs"]) => ({
+		...{ "@id": "record:tagging/t1", "@type": TAGGING_LABEL, id: "t1", motivatedBy: OA_TAGGING, generatedAtTime: AT, accessLevel: Access.unrestricted },
+		[CARD_KEY]: { refs: { [LinkRelations.HAS_BODY.rel]: [concept], ...refs } },
+	});
+	const cardThrough = (edge: string, refs: TCardProjection["refs"]) =>
+		incomingGroupOf({ edge, phrase: edge }, { vertices: [tagging(refs)], total: 1, saturated: false }, TAGGING)?.cards[0];
+
+	it("is headed by the record it tags and opens it, since its own title is the page's, and keeps its own title where the reader doesn't read that record", () => {
+		const target = { [LinkRelations.TARGET.rel]: [tagged] };
+		expect(cardThrough(LinkRelations.HAS_BODY.rel, target)).toMatchObject({
+			address: { persistedAs: TAGGING_LABEL, id: "t1" },
+			headline: "Museum hours",
+			headlineOf: { persistedAs: NOTE_LABEL, id: "e1" },
+		});
+		for (const [edge, refs] of [
+			[LinkRelations.TARGET.rel, target],
+			[LinkRelations.HAS_BODY.rel, {}],
+		] as const) {
+			const card = cardThrough(edge, refs);
+			expect(card?.headline, edge).toBe("Trip");
+			expect(card?.headlineOf, edge).toBeUndefined();
+		}
 	});
 });
 

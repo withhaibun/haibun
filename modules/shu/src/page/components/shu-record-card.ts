@@ -70,6 +70,9 @@ const parentTpl = (edge: TParentEdge): TemplateResult => recordRef({ persistedAs
 // C-DECISION: a card's read states the label of each record it names, and not whether the store holds the record, so a card marks none. The record's view does.
 const NONE_MARKED = { unheld: new Set<string>(), changed: new Map<string, never>() };
 
+/** The record a card opens: the one its headline names, which is its own unless another titles it (`headlineOf`). */
+export const openedByCard = (model: Pick<TCardModel, "address" | "headlineOf">): TCardModel["address"] => (model.headlineOf === undefined ? model.address : model.headlineOf);
+
 export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	/** The card is part of the stream that shows it, which summarizes the records it shows for a conversation. */
 	summarizeForContext(): TLinkedData | null {
@@ -109,6 +112,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 				-webkit-box-orient: vertical;
 				overflow: hidden;
 			}
+			.card-text.whole { display: block; }
 			.card-headline { font-weight: 600; color: var(--shu-fg); }
 			.card-body { color: var(--shu-fg-muted); user-select: text; }
 			.relations, .summary { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
@@ -130,6 +134,9 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: false }) accessor place: TCardPlace | undefined = undefined;
 	/** Whether the card's scope holds records of more than one level, where a card marks a level its type permits. */
 	@property({ type: Boolean }) accessor mixedAccess = false;
+
+	/** Whether the card shows the whole of the text its read returned, rather than its first lines. */
+	@property({ type: Boolean }) accessor whole = false;
 
 	/** The record the card shows, which its counts read. */
 	readonly #record = provideRecord(this);
@@ -206,15 +213,16 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		// states which record it is, and a step finds it by its role and that name.
 		const name = model.headline ?? model.body?.text;
 		const time = model.time;
+		const opened = openedByCard(model);
 		const text =
 			model.headline === undefined && model.body === undefined
 				? nothing
-				: html`<p class="card-text">${model.headline === undefined ? nothing : html`<span class="card-headline" data-concern=${SHU_CONCERNS["card-headline"]}>${recordRef(model.address, model.headline)}</span>`}${
+				: html`<div class="card-text ${this.whole ? "whole" : ""}">${model.headline === undefined ? nothing : html`<span class="card-headline" data-concern=${SHU_CONCERNS["card-headline"]}>${recordRef(opened, model.headline)}</span>`}${
 						model.body === undefined
 							? nothing
-							: html`${model.headline === undefined ? nothing : CARD_TEXT_SEPARATOR}<span class="card-body" data-concern=${SHU_CONCERNS["card-body"]}>${model.body.markdown ? markdownTpl(model.body.text) : model.body.text}</span>`
-					}</p>`;
-		return html`<article class="record ${this.selected ? "selected" : ""}" ${labelledAs(name)} data-concern=${SHU_CONCERNS.card} data-concern-key=${id} data-opens=${paneHref({ paneType: "entity", persistedAs: model.address.persistedAs, id })} tabindex="-1" @click=${this.#onPress} @keydown=${this.#onKey}>
+							: html`${model.headline === undefined ? nothing : CARD_TEXT_SEPARATOR}<span class="card-body" data-concern=${SHU_CONCERNS["card-body"]}>${model.body.markdown ? markdownTpl(model.body.text, this.whole) : model.body.text}</span>`
+					}</div>`;
+		return html`<article class="record ${this.selected ? "selected" : ""}" ${labelledAs(name)} data-concern=${SHU_CONCERNS.card} data-concern-key=${id} data-opens=${paneHref({ paneType: "entity", ...opened })} tabindex="-1" @click=${this.#onPress} @keydown=${this.#onKey}>
 			<header class="card-line">
 				${model.actor === undefined ? nothing : html`<span class="actor">${slotTpl(model.actor)}</span>`}
 				${
@@ -251,21 +259,22 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		return links.length === 0 ? nothing : html`<div class="relations">${links}</div>`;
 	}
 
-	/** The card's counts, and in a thread its depth past the deepest indent and the control of its replies. */
+	/** The card's counts, and in a thread its depth past the deepest indent and the control of the records nested under it. */
 	#footer(model: TCardModel, place: TCardPlace | undefined): TemplateResult | typeof nothing {
 		// A grouped tally shows each group by its value, each marked where the caller holds a record of it; another shows its count.
 		// A thread shows a record's replies under it, with the control that collapses them, so its count of replies isn't shown again.
-		// U-DECISION: the control states its replies as a card's count does, through statedCount and the replies tally's label, in the
+		// U-DECISION: the control states its replies as a card's count does, through statedCount and the label of the tally that threads, in the
 		// footer's font, and its expanded state through aria-expanded and its marker, so a reply count reads alike in a card and a thread.
 		// A card that isn't selected shows the counts that hold a record; a selected card offers each count that takes a reader's record.
 		const held = this.selected ? model.counts : model.counts.filter((count) => count.total > 0);
+		const threading = model.counts.find((count) => count.threads);
 		const shown = place === undefined ? held : held.filter((count) => !count.threads);
 		const counts = shown.length === 0 ? nothing : html`<shu-record-counts .counts=${shown} ?selected=${this.selected}></shu-record-counts>`;
 		const branch =
 			place === undefined || !place.hasChildren
 				? nothing
 				: html`<button type="button" class="link shu-disclosure-marker" data-concern=${SHU_CONCERNS["card-branch"]} data-concern-key=${model.address.id} ${controlState(ARIA_PARTS.expanded, !place.collapsed)} @click=${this.#toggleBranch}>
-						${statedCount(REPLIES_TALLY_LABEL, place.descendantCount)}
+						${statedCount(threading === undefined ? REPLIES_TALLY_LABEL : threading.label, place.descendantCount)}
 					</button>`;
 		const deeper = place === undefined || place.overflowDepth === 0 ? nothing : html`<span class="depth">depth ${place.visualDepth + place.overflowDepth}</span>`;
 		// A selected card offers the record's calls beside its counts, as its column does.

@@ -18,9 +18,22 @@ export const DEFAULT_INDEX_LAYOUT: TIndexLayout = INDEX_LAYOUT.table;
 export const MAX_CARD_PREVIEW_CHARS = 800;
 export const DEFAULT_CARD_PREVIEW_CHARS = 400;
 
+/** The records of `type` whose edge `edge` reaches a record, as its pane lists them: under `title`, such as the groups of a collection, and, where `whole` is set,
+ *  before the others and each with its text, such as the note that summarizes it. */
+const LinkedFromSchema = z.object({ type: z.string().min(1), edge: z.string().min(1), title: z.string().min(1), whole: z.literal(true).optional() }).strict();
+export type TLinkedFrom = z.infer<typeof LinkedFromSchema>;
+
+/** The statement that the waypoint that starts a record takes the one value a reader fills above the index. */
+export const STARTS_WITH_ONE_INPUT = "a waypoint that starts a record names one placeholder, which a reader fills above the index";
+/** The library waypoint that creates a record of a type from one value, such as a collection from its name, and what it does. */
+const StartsSchema = z
+	.object({ waypoint: z.string().min(1), summary: z.string().min(1) })
+	.strict()
+	.refine(({ waypoint }) => waypointPlaceholders(waypoint).length === 1, { message: STARTS_WITH_ONE_INPUT, path: ["waypoint"] });
+
 /** How the index shows a type's records (`THypermediaTopology.index`): the layout it opens in, the edges that thread a record under
  *  another record of its type, the characters of a body a card shows, the field each slot of a card's header takes, the fields a
- *  record pane shows first, in order, and whether the index opens on the type. A catalog refuses `landing` on two types. */
+ *  record pane shows first, in order, the links from other records it lists first, and whether the index opens on the type. A catalog refuses `landing` on two types. */
 export const IndexViewSchema = z
 	.object({
 		defaultLayout: IndexLayoutSchema.optional(),
@@ -30,6 +43,11 @@ export const IndexViewSchema = z
 		/** Set where the index opens on this type. A type that doesn't state it leaves the choice to `landingTypeOf`. */
 		landing: z.literal(true).optional(),
 		threadEdges: z.array(z.string().min(1)).min(1).optional(),
+		/** The links from other records that a record pane lists first, in this order, each under the title that says what its records are to this one. An edge that
+		 *  reaches any resource is listed only where a type states it here. */
+		linkedFrom: z.array(LinkedFromSchema).min(1).optional(),
+		/** How a reader creates a record of the type from its index, so an index without records offers the first one. */
+		starts: StartsSchema.optional(),
 		bodyPreviewChars: z.number().int().positive().max(MAX_CARD_PREVIEW_CHARS).optional(),
 		cardSlots: z
 			.object({ actor: z.string().min(1).optional(), scope: z.string().min(1).optional(), headline: z.string().min(1).optional() })
@@ -114,11 +132,15 @@ const FixedValuesSchema = z.record(z.string(), z.string()).readonly().optional()
 /** The placeholders of a waypoint's outcome that take the record's type and its id, where the outcome names the record that offers the call. */
 const WaypointRecordSchema = z.object({ label: z.string().min(1).optional(), id: z.string().min(1).optional() }).strict();
 
-/** The placeholders of a waypoint's call that the record and a reader's selection fill. */
-type TFilledPlaceholders = { record?: { label?: string; id?: string }; selection?: string };
+/** The placeholders of a waypoint's call that take a record, and those the record, the records it reaches and a reader's selection fill. */
+type TWaypointRecord = { label?: string; id?: string };
+type TFilledPlaceholders = { record?: TWaypointRecord; reached?: Readonly<Record<string, TWaypointRecord>>; selection?: string };
 
-/** Returns the placeholders of a waypoint's call that the record and a reader's selection fill. */
-const filledPlaceholders = (call: TFilledPlaceholders): string[] => [call.record?.label, call.record?.id, call.selection].filter((name): name is string => name !== undefined);
+/** Returns the placeholders of a waypoint's call that the record, the records it reaches and a reader's selection fill. */
+const filledPlaceholders = ({ record, reached, selection }: TFilledPlaceholders): string[] =>
+	[...[record, ...Object.values(reached === undefined ? {} : reached)].flatMap((named) => [named?.label, named?.id]), selection].filter(
+		(name): name is string => name !== undefined,
+	);
 
 /** Returns why a waypoint's call is refused: it names a placeholder its outcome doesn't, names one placeholder twice, or leaves more than
  *  one placeholder open, where a page fills one input. */
@@ -130,7 +152,7 @@ function waypointOfferRefusals(call: TFilledPlaceholders & { waypoint: string })
 	return [
 		...(unheld.length > 0 ? [`the waypoint "${call.waypoint}" doesn't name ${unheld.join(", ")}; name its placeholders ${slots.join(", ")}`] : []),
 		...(new Set(named).size < named.length ? [`the call of "${call.waypoint}" names one placeholder for two of the record, its id and the selection`] : []),
-		...(open.length > 1 ? [`the call of "${call.waypoint}" leaves ${open.join(", ")} open, where a page fills one input; name the others in record or selection`] : []),
+		...(open.length > 1 ? [`the call of "${call.waypoint}" leaves ${open.join(", ")} open, where a page fills one input; name the others in record, reached or selection`] : []),
 	];
 }
 
@@ -142,6 +164,9 @@ const WaypointOfferSchema = z
 	.object({
 		waypoint: z.string().min(1),
 		record: WaypointRecordSchema.optional(),
+		/** The placeholders that take the record at the end of each of these edges, as a tagging's move names the record it tags and the concept it tags it with.
+		 *  A record that doesn't state one of the edges doesn't offer the call. */
+		reached: z.record(z.string(), WaypointRecordSchema).optional(),
 		/** The placeholder that takes the passage a reader selects in the record's text, where the call annotates a passage of it. */
 		selection: z.string().min(1).optional(),
 		summary: z.string(),

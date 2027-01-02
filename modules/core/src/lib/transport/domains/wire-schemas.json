@@ -4855,6 +4855,9 @@
 						"displayLabel": {
 							"type": "string"
 						},
+						"nameFrom": {
+							"type": "string"
+						},
 						"declared": {
 							"default": false,
 							"type": "boolean"
@@ -5027,6 +5030,26 @@
 												},
 												"additionalProperties": false
 											},
+											"reached": {
+												"type": "object",
+												"propertyNames": {
+													"type": "string"
+												},
+												"additionalProperties": {
+													"type": "object",
+													"properties": {
+														"label": {
+															"type": "string",
+															"minLength": 1
+														},
+														"id": {
+															"type": "string",
+															"minLength": 1
+														}
+													},
+													"additionalProperties": false
+												}
+											},
 											"selection": {
 												"type": "string",
 												"minLength": 1
@@ -5106,6 +5129,55 @@
 										"type": "string",
 										"minLength": 1
 									}
+								},
+								"linkedFrom": {
+									"minItems": 1,
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"type": {
+												"type": "string",
+												"minLength": 1
+											},
+											"edge": {
+												"type": "string",
+												"minLength": 1
+											},
+											"title": {
+												"type": "string",
+												"minLength": 1
+											},
+											"whole": {
+												"type": "boolean",
+												"const": true
+											}
+										},
+										"required": [
+											"type",
+											"edge",
+											"title"
+										],
+										"additionalProperties": false
+									}
+								},
+								"starts": {
+									"type": "object",
+									"properties": {
+										"waypoint": {
+											"type": "string",
+											"minLength": 1
+										},
+										"summary": {
+											"type": "string",
+											"minLength": 1
+										}
+									},
+									"required": [
+										"waypoint",
+										"summary"
+									],
+									"additionalProperties": false
 								},
 								"bodyPreviewChars": {
 									"type": "integer",

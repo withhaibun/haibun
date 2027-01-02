@@ -4,7 +4,7 @@
  */
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { DEFAULT_SORT_ORDER, edgeReach, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TOfferedCall } from "@haibun/core/lib/domains/index-view.js";
+import type { TIndexView, TOfferedCall } from "@haibun/core/lib/domains/index-view.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pageRegistry, registryScope } from "../page/root.js";
@@ -44,6 +44,8 @@ export type TCatalogSpec = {
 	links?: Record<string, Record<string, TOfferedCall>>;
 	/** The media type of each content field of each type, as its topology declares it. */
 	fieldMedia?: Record<string, Record<string, string>>;
+	/** How the index and the record pane show each type's records, as its topology states it. */
+	index?: Record<string, TIndexView>;
 };
 
 /** The media type `spec` declares for the content field `field` of `label`, as a property's concern states it. */
@@ -102,6 +104,7 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			links: spec.links?.[label] ?? {},
 			description: label,
 			incomingTallies: [],
+			index: spec.index?.[label],
 		};
 	}
 	return { persisted, references: {}, targets: {} };

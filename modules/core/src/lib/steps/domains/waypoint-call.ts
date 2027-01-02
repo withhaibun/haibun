@@ -17,6 +17,10 @@ export const WAYPOINT_ENSURE_METHOD = stepMethodName(WAYFARE_STEPPER, "ensure");
 /** A statement as a call of a waypoint states it: the waypoint's outcome and a value for each of its placeholders. */
 export const WaypointCallSchema = z.object({ waypoint: z.string().min(1), params: z.record(z.string(), z.string()) }).strict();
 export type TWaypointCall = z.infer<typeof WaypointCallSchema>;
+/** The parameters of the `ensure` step that call the waypoint `waypoint` with `params`. */
+export const waypointParams = (waypoint: string, params: TWaypointCall["params"] = {}): Record<typeof WAYPOINT_OUTCOME_PARAM, TWaypointCall> => ({
+	[WAYPOINT_OUTCOME_PARAM]: { waypoint, params },
+});
 
 /** Returns the names of the placeholders of the waypoint outcome `outcome`, in the order the outcome names them. */
 export const waypointPlaceholders = (outcome: string): string[] => phraseParts(outcome).map(({ name }) => name);

@@ -67,6 +67,8 @@ export type TCardModel = {
 	access: TRecordAccess;
 	time?: { iso: string; edited: boolean };
 	headline?: string;
+	/** The record the headline names, where it isn't the card's own: a tagging on its concept's page is headed by the record it tags, and opens it. */
+	headlineOf?: TIndividualAddress;
 	/** The excerpt of the record's body, and whether its media type is markdown. */
 	body?: { text: string; truncated: boolean; markdown: boolean };
 	/** The fields a card summarizes, each with whether its declared media is markdown. */
@@ -201,8 +203,17 @@ function outcomeOf(concern: THypermediaConcern, record: Readonly<Record<string, 
 	return result === undefined ? undefined : { outcome: EarlOutcomeSchema.parse(result.displayLabel), statedBy: { persistedAs: result.persistedAs, id: result.id } };
 }
 
-/** Returns the card of `record`, a record of `type`. */
-export function cardModel(record: Readonly<Record<string, unknown>>, type: ConcernType): TCardModel {
+/** Returns the record that titles a card on the page of the record it reaches through the edge `through`, where the card's type is titled by that very
+ *  edge, as a tagging is by its concept: every such card would repeat the page's own title, so the record it targets titles it. Undefined for another
+ *  card, and where the caller doesn't read the target. */
+function targetTitling(type: ConcernType, card: TCardProjection, through: string | undefined): TCardProjection["refs"][string][number] | undefined {
+	if (through === undefined || type.declared.displayLabel !== through) return undefined;
+	const target = type.edgeOf(LinkRelations.TARGET.rel);
+	return target === undefined ? undefined : card.refs[target]?.[0];
+}
+
+/** Returns the card of `record`, a record of `type`, as the page of the record that its edge `through` reaches shows it, where one is stated. */
+export function cardModel(record: Readonly<Record<string, unknown>>, type: ConcernType, through?: string): TCardModel {
 	const concern = type.declared;
 	const card = cardOf(record);
 	const slots = cardSlotsOf(concern);
@@ -215,10 +226,10 @@ export function cardModel(record: Readonly<Record<string, unknown>>, type: Conce
 	// A card's headline is the field its card states, else the field that titles its type (`titledByOf`).
 	const headlineField = slots.headline === undefined ? concern.displayLabel : slots.headline;
 	const headlineSlot = headlineField === undefined ? undefined : slotOf(concern, record, card, headlineField, []);
-	const bodyText = card.body?.text;
-	// A headline the body's text opens with, as a type that names a record by its body states it, isn't shown twice.
-	const repeats = (headline: string) => bodyText !== undefined && bodyText.trimStart().startsWith(headline.replace(/…$/, "").trim());
-	const headline = headlineSlot === undefined || repeats(headlineSlot.shown.text) ? undefined : headlineSlot.shown.text;
+	// A name taken from the record's text isn't shown beside the text.
+	const repeats = card.body !== undefined && concern.nameFrom !== undefined && headlineField === LinkRelations.NAME.rel;
+	const titling = targetTitling(type, card, through);
+	const headline = titling !== undefined ? titling.displayLabel : headlineSlot === undefined || repeats ? undefined : headlineSlot.shown.text;
 	// C-DECISION: a field whose schema states one value holds it in every record of the type, as a tagging's motivation, so it says nothing of this one.
 	const fixed = Object.entries(SchemaPropertiesSchema.parse(concern.jsonSchema).properties).flatMap(([field, stated]) => ("const" in stated ? [field] : []));
 	// A field a slot already shows isn't summarized again.
@@ -266,6 +277,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, type: Conce
 		access: accessOf(concern, record),
 		...(at === undefined ? {} : { time: { iso: at, edited: updated !== undefined && updated !== at } }),
 		...(headline === undefined ? {} : { headline }),
+		...(titling === undefined ? {} : { headlineOf: { persistedAs: titling.persistedAs, id: titling.id } }),
 		...(card.body === undefined ? {} : { body: { text: card.body.text, truncated: card.body.truncated, markdown: card.body.mediaType === MEDIA_TYPE.markdown } }),
 		summary: summary.slice(0, MAX_SUMMARY_FIELDS),
 		counts,
@@ -280,18 +292,29 @@ export function cardModel(record: Readonly<Record<string, unknown>>, type: Conce
 }
 
 /** The records of one type that reach a record through one of its edges, as the record's column shows them: the type, the edge, the
- *  phrase the edge reads as, how many records there are, and the card of each record the read returned. */
-export type TIncomingGroup = { from: string; edge: string; phrase: string; counts: TCounted; cards: TCardModel[] };
+ *  phrase the edge reads as, how many records there are, the card of each record the read returned, and the title and the form in which
+ *  the reached type lists the group, where it states them. */
+export type TIncomingGroup = { from: string; edge: string; phrase: string; title?: string; whole?: true; counts: TCounted; cards: TCardModel[] };
 
 /** Returns the group of the records `page` returns, each a record of `type` whose edge `edge` reaches the record the group is of,
  *  or undefined where no record does. A page read as cards states each record's card. */
 export function incomingGroupOf(
-	{ edge, phrase }: { edge: string; phrase: string },
+	{ edge, phrase, title, whole }: Pick<TIncomingGroup, "edge" | "phrase" | "title" | "whole">,
 	page: TCounted & { vertices: readonly Readonly<Record<string, unknown>>[] },
 	type: ConcernType,
 ): TIncomingGroup | undefined {
 	const counts = CountedSchema.parse(page);
-	return counts.total === 0 ? undefined : { from: type.label, edge, phrase, counts, cards: page.vertices.map((record) => cardModel(record, type)) };
+	return counts.total === 0
+		? undefined
+		: {
+				from: type.label,
+				edge,
+				phrase,
+				...(title === undefined ? {} : { title }),
+				...(whole === undefined ? {} : { whole }),
+				counts,
+				cards: page.vertices.map((record) => cardModel(record, type, edge)),
+			};
 }
 
 /** The records a record generated (`prov:generated`), as its selected row shows them: how many there are, and the card of each record the

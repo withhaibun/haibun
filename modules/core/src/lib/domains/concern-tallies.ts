@@ -4,6 +4,7 @@
  */
 import { HAS_BODY_EDGE, INDEX_LAYOUT, isReplyEdge, isSubPropertyOf, RESOURCE_LABEL, isWaypointOffer, waypointInputOf, type TIncomingTally } from "./resources.js";
 import type { THypermediaConcern } from "./hypermedia.js";
+import type { TLinkedFrom } from "./index-view.js";
 import { persistedDomainNamed } from "./context-terms.js";
 
 /** An outgoing edge of a concern, as the catalog states it. */
@@ -184,6 +185,18 @@ export function assertIndexView(concern: Pick<THypermediaConcern, "label" | "dom
 	const record = index.record === undefined ? [] : index.record;
 	for (const field of record) if (concern.properties[field] === undefined && concern.edges[field] === undefined) throw new Error(recordPaneUnknownRefusal(label, domainKey, field));
 	if (new Set(record).size < record.length) throw new Error(recordFieldTwiceRefusal(label, domainKey));
+}
+
+/** The refusal of a record pane that lists first the links of an edge the other type doesn't declare to this one. */
+export const linkedFromRefusal = (label: string, domainKey: string, { type, edge }: Pick<TLinkedFrom, "type" | "edge">): string =>
+	`${persistedDomainNamed(label, domainKey)} lists first the links of ${type}'s edge ${edge}, and ${type} declares no such edge to a ${label}. Name an edge that ${type} declares to ${label} or to ${RESOURCE_LABEL} in index.linkedFrom`;
+
+/** Throws where the index of `concern`'s type lists first the links of an edge that a type of the catalog doesn't declare to it. */
+export function assertLinkedFrom({ label, domainKey, index }: THypermediaConcern, persisted: Readonly<Record<string, THypermediaConcern>>): void {
+	for (const listed of index?.linkedFrom === undefined ? [] : index.linkedFrom) {
+		const edge = persisted[listed.type]?.edges[listed.edge];
+		if (edge === undefined || !reachesItsType(label, edge)) throw new Error(linkedFromRefusal(label, domainKey, listed));
+	}
 }
 
 /** Returns the properties and edges a record pane of `concern`'s type shows first, in order: the fields its index states in `record`,

@@ -53,7 +53,7 @@ import { DEFAULT_SORT_ORDER, mediaTypeOfDef, relOf, SORT_ORDER } from "./type-fi
 import { isSubPropertyOf } from "./link-relations.js";
 import { assertColumnsFree } from "./declared-names.js";
 import { coordinateFieldsOf, isVocabularyEdge, QuerySurfaceSchema, REACHED_BY, SPATIAL_CELL_FIELD, type TQuerySurface, type TReachedBy } from "./query-surface.js";
-import { assertIndexView, assertTallies } from "./concern-tallies.js";
+import { assertIndexView, assertLinkedFrom, assertTallies } from "./concern-tallies.js";
 import { statedLandings } from "./type-groups.js";
 import {
 	assertBoundPrefixes,
@@ -444,6 +444,8 @@ const HypermediaConcernSchema = z.object({
 	/** The property or edge that titles this type (`topology.displayLabel`): a property by its value, an edge by the
 	 *  title of the record at which it points. Absent for a type titled by the cross-domain rdfs:label / as:name / content. */
 	displayLabel: z.string().optional(),
+	/** The content field whose text names each record (`topology.nameFrom`), so a view that shows the text doesn't repeat the name. */
+	nameFrom: z.string().optional(),
 	/** True when declared at runtime (`declare type`) vs by a compiled stepper. */
 	declared: z.boolean().default(false),
 	/** True when the type records actuality itself (`topology.instrumentation`), which a view hides by default. */
@@ -615,6 +617,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			properties,
 			edges,
 			...displayLabelOf(topology),
+			...(topology.nameFrom === undefined ? {} : { nameFrom: topology.nameFrom }),
 			enums: enumValuesOf(domain.schema),
 			queryable: queryableFields({ schema: domain.schema, topology }),
 			sortable: sortableFields({ schema: domain.schema, topology }),
@@ -636,7 +639,10 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		assertIndexView(persisted[label]);
 		assertColumnsFree(label, persisted[label].queryable);
 	}
-	for (const concern of Object.values(persisted)) assertTallies(concern, persisted);
+	for (const concern of Object.values(persisted)) {
+		assertTallies(concern, persisted);
+		assertLinkedFrom(concern, persisted);
+	}
 	statedLandings(persisted);
 
 	// Reference domains: non-persisted composites whose `topology.ranges.id`

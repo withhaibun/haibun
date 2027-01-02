@@ -12,6 +12,7 @@ import { PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { CONCEPT_DOMAIN, CONCEPT_LABEL, TAGGING_DOMAIN, TAGGING_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
 import { MAKER, PROPERTY_HOLDS } from "./domain-topology.js";
+import { INDEX_LAYOUT } from "./index-view.js";
 import type { TDomainDefinition } from "./domain-definition.js";
 import type { TRecordType } from "../steps/domains/quad-types.js";
 
@@ -23,6 +24,9 @@ export const ConceptSchema = PersistedVertexSchema.extend({
 	generatedAtTime: z.string(),
 });
 export type TConcept = z.infer<typeof ConceptSchema>;
+
+/** What a concept's narrower concepts are to it, as its count and its pane name them. */
+const CONCEPT_GROUPS = "Groups";
 
 export const conceptDomainDefinition: TDomainDefinition = declareDomain({
 	noun: { singular: "concept", plural: "concepts" },
@@ -44,7 +48,12 @@ export const conceptDomainDefinition: TDomainDefinition = declareDomain({
 		edges: { [LinkRelations.BROADER.rel]: { rel: LinkRelations.BROADER.rel, range: CONCEPT_LABEL, reference: true, functional: true, addsTo: true } },
 		displayLabel: "prefLabel",
 		// A concept is listed under its broader concept, so an index shows the hierarchy.
-		index: { threadEdges: [LinkRelations.BROADER.rel] },
+		incomingTallies: [{ id: "groups", fromLabel: CONCEPT_LABEL, edgeRel: LinkRelations.BROADER.rel, label: CONCEPT_GROUPS }],
+		index: {
+			defaultLayout: INDEX_LAYOUT.thread,
+			threadEdges: [LinkRelations.BROADER.rel],
+			linkedFrom: [{ type: CONCEPT_LABEL, edge: LinkRelations.BROADER.rel, title: CONCEPT_GROUPS }],
+		},
 	},
 });
 

@@ -13,7 +13,7 @@ import type { TStepList } from "../machines/registry.js";
 import { stepNamed } from "./steps.js";
 import { namedStepAction, requestsRead, requirementsOf } from "@haibun/core/lib/domains/actions.js";
 import { replacePlaceholders } from "@haibun/core/lib/steps/domains/phrase.js";
-import { WAYPOINT_OUTCOME_PARAM, WaypointCallSchema, type TWaypointCall } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { WAYPOINT_OUTCOME_PARAM, waypointParams, WaypointCallSchema, type TWaypointCall } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
 /** The words that open a clause of a step's phrase: a taken parameter after one is named as the record, and an operation's label leaves
  *  one out with the input it takes. */
@@ -129,7 +129,7 @@ export function pressedParams(link: TFollowed, filled: Readonly<Record<string, s
 	if (fills === undefined) return { ...bound, ...filled };
 	const waypoint = waypointCallOf(link, call);
 	const passage = selection === undefined || selected === undefined ? {} : { [selection]: selected };
-	return { ...bound, [WAYPOINT_OUTCOME_PARAM]: { waypoint: waypoint.waypoint, params: { ...waypoint.params, ...filled, ...passage } } };
+	return { ...bound, ...waypointParams(waypoint.waypoint, { ...waypoint.params, ...filled, ...passage }) };
 }
 
 /**
@@ -169,7 +169,9 @@ function verbOf(step: TStepList["steps"][number], link: TFollowed, label: string
 /** Returns the link to `step` that `link` names, as a record of `label` offers it. */
 function stepLink(step: TStepList["steps"][number], link: TFollowed, label: string, summary: string, kaname: boolean, invoke: TCallLink["invoke"]): TRecordStep {
 	const asks = requestsRead(step) ? STEP_ASKS.read : STEP_ASKS.act;
-	const unboundCount = openInputsOf(step, link).length;
+	const open = openInputsOf(step, link);
+	const unboundCount = open.length;
+	const requiredCount = link.waypointFills === undefined ? open.filter((param) => step.inputSchema.required?.includes(param)).length : unboundCount;
 	return {
 		method: step.method,
 		params: link.params === undefined ? {} : link.params,
@@ -180,7 +182,7 @@ function stepLink(step: TStepList["steps"][number], link: TFollowed, label: stri
 		...(step.descriptionMedia === undefined ? {} : { descriptionMedia: step.descriptionMedia }),
 		...(kaname ? { kaname: true as const } : {}),
 		unboundCount,
-		invoke: invokeOf({ method: step.method, asks, unboundCount }, invoke),
+		invoke: invokeOf({ method: step.method, asks, unboundCount, requiredCount }, invoke),
 		...(link.fields === undefined ? {} : { fields: link.fields }),
 		...(link.waypointFills === undefined ? {} : { waypointFills: link.waypointFills }),
 	};

@@ -169,7 +169,7 @@ export const screenshotLabel = (position: number | string): string => `Screensho
 
 /** The order the thread layout reads in (`THREAD_ORDER`), which its layout control states as its title, since the reader's sort
  *  doesn't apply to it. */
-export const THREAD_ORDER_STATED = "Threads by their latest response, newest first";
+export const THREAD_ORDER_STATED = "Nested, latest first";
 
 /** The display label of each index layout control. */
 export const INDEX_LAYOUT_LABEL: Readonly<Record<TIndexLayout, string>> = { [INDEX_LAYOUT.table]: "Table", [INDEX_LAYOUT.cards]: "Cards", [INDEX_LAYOUT.thread]: "Threaded" };

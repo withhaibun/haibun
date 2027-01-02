@@ -78,9 +78,9 @@ import type { TCorrectionRead, TModelDerivation, TStaleness } from "@haibun/core
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
 import { fieldRef, fileRef, nameTpl, recordRef, statementRef, typeRef } from "./shu-ref.js";
 import { markdownTpl } from "./shu-markdown.js";
-import { IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
-import type { TIncomingGroup } from "../derivations/card-model.js";
-import "./shu-record-card.js";
+import { incomingGroupKey, IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
+import type { TCardModel, TIncomingGroup } from "../derivations/card-model.js";
+import { openedByCard } from "./shu-record-card.js";
 import { recordLevel } from "@haibun/core/lib/quad-types.js";
 import { phraseTpl } from "./phrase.js";
 import { deploymentHasSharedCaches } from "../controllers/hydration-controller.js";
@@ -116,7 +116,7 @@ import { changedRecords, changesOf } from "../derivations/record-changes.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
-import { referencedIds, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { curieOf, referencedIds, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { RDF_TYPE_TERM } from "@haibun/core/lib/domains/vocabularies.js";
 import { safeHTML } from "../derivations/safe-html.js";
 
@@ -185,6 +185,11 @@ export const READ_WITH_TEXT = instructed("read the body by a step that returns i
 
 /** The statement of a record whose copy lists a body in `media` and doesn't hold its text, as a graph view's sample of the record doesn't. */
 export const bodyWithoutTextRefusal = (media: string): string => `this copy of the record doesn't hold the text of its ${media} body`;
+
+/** The control that shows `more` further records of a group. */
+export const showMoreSaid = (more: number): string => `Show ${more} more`;
+/** Names a card by its record, so a column tells which of its cards is selected. */
+const cardKey = ({ address: { persistedAs, id } }: Pick<TCardModel, "address">): string => curieOf({ label: persistedAs, id });
 
 export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -942,8 +947,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** The records that reach the record, in a group for each relation that points at its type: the relation, how many records reach it
-	 *  through the relation, and the card of the first. The count links to every record that reaches the record, where it holds more than
-	 *  the cards show. A refusal of a group's read reads again with its control. */
+	 *  through the relation, and the card of the first. A control shows more of them, and the count links to every record that reaches the
+	 *  record, where it holds more than the cards show. A group the type gives a title is headed by it, and one it shows
+	 *  whole shows the text of its records. A refusal of a group's read reads again with its control. */
 	private renderIncoming(): TemplateResult | typeof nothing {
 		const address = this.#address;
 		const { groups, refusal } = this.#incoming;
@@ -951,21 +957,26 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const all = paneHref({ paneType: "filter-incoming", persistedAs: address.persistedAs, subject: address.id });
 		const groupTpl = (group: TIncomingGroup): TemplateResult => {
 			const total = statedTotal(group.counts);
+			const more = this.#incoming.moreOf(group);
 			const count = group.counts.total > group.cards.length || group.counts.saturated ? linkTpl(all, `(${total})`) : html`<span class="ref-count">(${total})</span>`;
-			return html`<section class="incoming-group" data-concern=${SHU_CONCERNS["entity-incoming"]} data-concern-key=${`${group.from}:${group.edge}`}>
-				<h3 class="section-label">${typeRef(group.from)} ${group.phrase} ${count}</h3>
-				${group.cards.map((model) => html`<shu-record-card .model=${model} @row-click=${this.#onCardPress}></shu-record-card>`)}
+			return html`<section class="incoming-group" data-concern=${SHU_CONCERNS["entity-incoming"]} data-concern-key=${incomingGroupKey(group)}>
+				<h3 class="section-label">${group.title === undefined ? html`${typeRef(group.from)} ${group.phrase}` : group.title} ${count}</h3>
+				${group.cards.map((model) => html`<shu-record-card .model=${model} .whole=${group.whole === true} .selected=${this.pressedCard === cardKey(model)} @row-click=${(e: Event) => this.#onCardPress(e, model)}></shu-record-card>`)}
+				${more > 0 ? html`<button type="button" class="link" data-concern=${SHU_CONCERNS["entity-incoming-more"]} @click=${() => void this.#incoming.showMore(group)}>${showMoreSaid(more)}</button>` : nothing}
 			</section>`;
 		};
 		return html`<div class="incoming">${groups.map(groupTpl)}${refusal === undefined ? nothing : refusalTpl(refusal)}</div>`;
 	}
 
-	/** Opens the record of the card a reader pressed, as a press on a card of the index opens it. */
-	#onCardPress = (e: Event): void => {
-		const { individualId, label } = (e as CustomEvent<{ individualId: string; label: string }>).detail;
+	/** The card a reader pressed last, which shows the calls its record offers, as a selected card of the index does. */
+	@state() private accessor pressedCard: string | undefined = undefined;
+
+	/** Selects the card a reader pressed and opens the record it is headed by, as a press on a card of the index does. */
+	#onCardPress(e: Event, model: TCardModel): void {
 		e.stopPropagation();
-		openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: label, id: individualId } });
-	};
+		this.pressedCard = cardKey(model);
+		openRef(e, { kind: REF_DENOTES.individual, target: openedByCard(model) });
+	}
 
 	/** The record's outgoing links. `declared` takes the links its type declares, with what links here and its replies, which
 	 *  close its reading; otherwise the links the store adds to every record, such as its provenance, which its details hold. */

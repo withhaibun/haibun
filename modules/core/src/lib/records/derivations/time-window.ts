@@ -1,4 +1,5 @@
-/** Derives which records a window of time holds: the conditions that place a record in it, which every store compares as it compares a read's filters. */
+/** Derives which records a window of time holds: the conditions that place a record in it, which every store compares as it compares a read's filters. It also
+ *  derives which records still hold: those that don't state when they were recalled. */
 import { satisfies, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import { TIME_BASIS, WINDOW_BY, type TTimeWindow } from "../domains/time-window.js";
 import type { TReadDeclaration, THeldRecord } from "./read-records.js";
@@ -6,7 +7,7 @@ import type { TReadDeclaration, THeldRecord } from "./read-records.js";
 /** The ids of the records of a type that a window's accesses name. */
 export type TAccessed = (label: string) => ReadonlySet<string>;
 /** What a window reads of a type's declaration: the fields that hold a record's valid time and the time it was generated. */
-type TPlacedBy = Pick<TReadDeclaration, "validTimeField" | "created">;
+type TPlacedBy = Pick<TReadDeclaration, "validTimeField" | "created" | "recalled">;
 /** One way a window holds a record: the record states none of `absent`, and satisfies each of `conditions`. */
 export type TPlacing = { absent: readonly string[]; conditions: readonly TSearchCondition[] };
 /** What a window holds of a type: the records its accesses name, or those that one of its placings holds. */
@@ -53,3 +54,11 @@ export function inWindow(
 		return held.placings.some(({ absent, conditions }) => !absent.some(states) && conditions.every((condition) => satisfies(fields[condition.predicate], condition)));
 	};
 }
+
+/** Returns whether a held record still holds: its type declares no field for when it stopped holding, or the record states none. For the stores that select their records in memory. */
+export const standing =
+	(declarations: { of(label: string): TPlacedBy | undefined }) =>
+	({ label, fields }: Pick<THeldRecord, "label" | "fields">): boolean => {
+		const recalled = declarations.of(label)?.recalled;
+		return recalled === undefined || fields[recalled] === undefined || fields[recalled] === null;
+	};

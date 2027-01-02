@@ -107,17 +107,20 @@ export const fileCallOf = (label: string, id: string): TFileCall | undefined => 
 	return call === undefined || !("param" in call) ? undefined : { method: call.method, params: { [call.param]: id }, summary: call.summary };
 };
 
-/** An edge of a type that points at records of another: the type it starts from, the edge, and the phrase the edge reads as. */
-export type TIncomingRelation = { from: string; edge: string; phrase: string };
+/** An edge of a type that points at records of another: the type it starts from, the edge, and the phrase the edge reads as. `title` says what its records are
+ *  to the record they reach, and `whole` that each is shown with its text, where the reached type states them (`index.linkedFrom`). */
+export type TIncomingRelation = { from: string; edge: string; phrase: string; title?: string; whole?: true };
 
-/** Returns the relations that reach records of `label`: each edge of a type outside the hidden groups whose range names `label`, in the
- *  catalog's declared order, with the phrase its declaration gives it, else its name. */
+/** Returns the relations that reach records of `label`: those its index lists first, in its order with those shown whole before the others, and then each other edge of a type outside the
+ *  hidden groups whose range names `label`, in the catalog's declared order, each with the phrase its declaration gives it, else its name. */
 export function incomingRelationsOf(label: string): TIncomingRelation[] {
-	return catalog().types.flatMap((from) =>
-		from.group !== undefined
-			? []
-			: Object.entries(from.declared.edges).flatMap(([edge, { targets }]) =>
-					targets.includes(label) ? [{ from: from.label, edge, phrase: catalog().edgePhrase(edge) ?? edge }] : [],
-				),
-	);
+	const relationOf = (from: string, edge: string) => ({ from, edge, phrase: catalog().edgePhrase(edge) ?? edge });
+	const stated = catalog().type(label)?.declared.index?.linkedFrom;
+	const first = (stated === undefined ? [] : stated)
+		.map(({ type, edge, title, whole }) => ({ ...relationOf(type, edge), title, ...(whole === undefined ? {} : { whole }) }))
+		.sort((a, b) => Number(b.whole === true) - Number(a.whole === true));
+	const ranged = catalog()
+		.types.filter(({ group }) => group === undefined)
+		.flatMap((from) => Object.entries(from.declared.edges).flatMap(([edge, { targets }]) => (targets.includes(label) ? [relationOf(from.label, edge)] : [])));
+	return [...first, ...ranged.filter(({ from, edge }) => !first.some((one) => one.from === from && one.edge === edge))];
 }

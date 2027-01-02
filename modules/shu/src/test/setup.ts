@@ -333,11 +333,11 @@ export function stepsShown(
 	domains: TStepDefinitions["domains"] = {},
 	concerns: TConcernCatalog = buildConcernCatalog({}, []),
 ): TStepDefinitions {
-	// A step that doesn't state its input schema takes an empty object, and one that doesn't state its description is described as a test's.
+	// A step that does not state its input schema requires each of its parameters, and one that doesn't state its description is described as a test's.
 	const described = steps.map((step) =>
 		StepDescriptorSchema.parse({
 			kind: ENTRY_KIND.step,
-			inputSchema: { type: "object" as const, properties: {}, required: [] },
+			inputSchema: { type: "object" as const, properties: {}, required: Object.keys(step.paramDomains ?? {}) },
 			description: TEST_STEP,
 			...step,
 			// Each step requires what a step of actuality would: what it declares, a read at its level for a read, and otherwise its name.

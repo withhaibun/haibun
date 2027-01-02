@@ -25,6 +25,7 @@ import { digestedFilterRefusal } from "./type-fields.js";
 import {
 	cardSlotUnknownRefusal,
 	recordFieldTwiceRefusal,
+	linkedFromRefusal,
 	recordPaneUnknownRefusal,
 	threadDefaultWithoutEdgeRefusal,
 	threadNotReachingRefusal,
@@ -44,6 +45,7 @@ import { inlineInputRefusal, runsImmediatelyRefusal } from "./call-links.js";
 import { declaredFieldIri, fieldsUnnamedRefusal, prefixUnboundRefusal, tagUnclaimedRefusal, termSharedRefusal } from "./context-terms.js";
 import { HOLDING, type THolding } from "./holding.js";
 import { itemAt } from "./item-at.js";
+import { RESOURCE_LABEL } from "./resource-identity.js";
 import { contentHash } from "./content-address.js";
 import type { TDomainDefinition, THypermediaTopology, TIncomingTally } from "./resources.js";
 import { mapDefinitionsToDomains } from "./domains.js";
@@ -657,6 +659,18 @@ describe("a type's index declaration", () => {
 		expect(() => concernOf({ record: ["name", "name"] })).toThrow(recordFieldTwiceRefusal(POST, "post"));
 	});
 
+	it("lists first the links of another type's edge that reaches the type or any resource, and refuses an edge that reaches neither", () => {
+		const replies = { type: POST, edge: "inReplyTo", title: "Replies" };
+		expect(concernOf({ linkedFrom: [replies] }).index?.linkedFrom).toEqual([replies]);
+		expect(concernOf({ linkedFrom: [replies] }, RESOURCE_LABEL).index?.linkedFrom, "an edge to any resource").toHaveLength(1);
+		for (const listed of [
+			{ type: POST, edge: "mentions" },
+			{ type: POST, edge: "unknown" },
+			{ type: "Unknown", edge: "mentions" },
+		])
+			expect(() => concernOf({ linkedFrom: [{ ...listed, title: "Listed" }] }), JSON.stringify(listed)).toThrow(linkedFromRefusal(POST, "post", listed));
+	});
+
 	it("carries a type's landing statement and its configuration flag to the catalog", () => {
 		expect(concernOf({ landing: true }).index?.landing).toBe(true);
 		expect(concernOf().configuration, "a type that doesn't state configuration").toBe(false);
@@ -800,7 +814,7 @@ describe("a type's tallies", () => {
 });
 
 describe("how a page runs a step a record offers", () => {
-	const step = (asks: "read" | "act", unboundCount: number) => ({ method: "Notes-replyToNote", asks, unboundCount });
+	const step = (asks: "read" | "act", unboundCount: number, requiredCount = unboundCount) => ({ method: "Notes-replyToNote", asks, unboundCount, requiredCount });
 	it("runs a read the record fills at once, and opens the form of another step that doesn't state a way", () => {
 		expect(invokeOf(step("read", 0), undefined)).toBe("direct");
 		expect(invokeOf(step("act", 0), undefined), "an act runs at once only where it states it").toBe("form");
@@ -809,6 +823,7 @@ describe("how a page runs a step a record offers", () => {
 
 	it("runs a call as it states where its inputs fit, and refuses a way they don't", () => {
 		expect(invokeOf(step("act", 0), "direct")).toBe("direct");
+		expect(invokeOf(step("act", 1, 0), "direct"), "the input left open is optional").toBe("direct");
 		expect(invokeOf(step("act", 1), "inline")).toBe("inline");
 		expect(invokeOf(step("act", 2), "form")).toBe("form");
 		expect(() => invokeOf(step("act", 1), "direct")).toThrow(runsImmediatelyRefusal("Notes-replyToNote", 1));

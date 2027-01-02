@@ -105,10 +105,11 @@ function talliesWith(where: string, held: readonly TIncomingTally[] | undefined,
 	return [...(held === undefined ? [] : held), ...added];
 }
 
-/** Returns `held` with the fields of `added`, refusing a field both state with different values. */
+/** Returns `held` with the fields of `added`, refusing a field both state with different values. The links a pane lists first are those of both, `held`'s first. */
 function indexWith(where: string, held: TIndexView | undefined, added: TIndexView): TIndexView {
 	if (held === undefined) return added;
-	const differing = Object.entries(added).filter(([key, value]) => key in held && canonicalJson(held[key as keyof TIndexView]) !== canonicalJson(value));
+	const { linkedFrom, ...fields } = added;
+	const differing = Object.entries(fields).filter(([key, value]) => key in held && canonicalJson(held[key as keyof TIndexView]) !== canonicalJson(value));
 	if (differing.length > 0)
 		throw new Error(
 			indexConflictRefusal(
@@ -116,7 +117,8 @@ function indexWith(where: string, held: TIndexView | undefined, added: TIndexVie
 				differing.map(([key]) => key),
 			),
 		);
-	return { ...held, ...added };
+	if (linkedFrom === undefined) return { ...held, ...fields };
+	return { ...held, ...fields, linkedFrom: held.linkedFrom === undefined ? linkedFrom : [...held.linkedFrom, ...linkedFrom] };
 }
 
 /** Throws where a tally of `definitions` resolves its actor through a resolver that `resolvers` doesn't name. */

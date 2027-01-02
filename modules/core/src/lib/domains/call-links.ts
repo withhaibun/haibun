@@ -88,11 +88,11 @@ export const inlineInputRefusal = (method: string, unboundCount: number): string
 
 /**
  * Returns how a page runs a step a record offers: a read whose inputs the record fills runs at once, and a call states it runs at
- * once (`direct`) where the record fills its inputs, or with one field in place (`inline`) where one input remains. Another call
- * opens its step's form. Throws where a call states a way its step's inputs don't fit, since a page wouldn't run it as stated.
+ * once (`direct`) where the record fills the inputs it requires, or with one field in place (`inline`) where one input remains.
+ * Another call opens its step's form. Throws where a call states a way its step's inputs don't fit, since a page wouldn't run it as stated.
  */
-export function invokeOf(step: Pick<TRecordStep, "method" | "asks" | "unboundCount">, stated: TCallInvoke | undefined): TCallInvoke {
-	if (stated === CALL_INVOKE.direct && step.unboundCount !== 0) throw new Error(runsImmediatelyRefusal(step.method, step.unboundCount));
+export function invokeOf(step: Pick<TRecordStep, "method" | "asks" | "unboundCount"> & { requiredCount: number }, stated: TCallInvoke | undefined): TCallInvoke {
+	if (stated === CALL_INVOKE.direct && step.requiredCount !== 0) throw new Error(runsImmediatelyRefusal(step.method, step.requiredCount));
 	if (stated === CALL_INVOKE.inline && step.unboundCount !== 1) throw new Error(inlineInputRefusal(step.method, step.unboundCount));
 	if (stated !== undefined) return stated;
 	return step.asks === STEP_ASKS.read && step.unboundCount === 0 ? CALL_INVOKE.direct : CALL_INVOKE.form;

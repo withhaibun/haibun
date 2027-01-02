@@ -202,6 +202,9 @@ export const GraphQueryFieldsSchema = z
 		/** When true, each record of the page states under `MODEL_DERIVED_FIELD` the models that took part in it, read in two bounded reads over
 		 *  the page (`Influences`). Only the page sets it. */
 		derivations: uiOnly(z.literal(true).optional()),
+		/** When true, the read and its count leave out each record that states when it stopped holding (`invalidatedAtTime`), as a recalled tagging does. Only
+		 *  the page sets it. */
+		withoutRecalled: uiOnly(z.literal(true).optional()),
 	})
 	.strict();
 

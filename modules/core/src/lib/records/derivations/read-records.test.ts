@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { referenceTo } from "../domains/unit.js";
 import { cardPageRefusal, everyEdgeRefusal, offeredLinksOf, readFromRecords, REACHED_EDGES_REFUSAL, type THeldRecord } from "./read-records.js";
 import { declaredTypes } from "../../test/declared-types.js";
 import { GraphQuerySchema, ID_PREFIX_REACH, MAX_REACHED_EDGES, OUTGOING_EDGE_LIMIT, pageBound, typeBound } from "../../steps/domains/quad-types.js";
@@ -26,6 +27,17 @@ const WAYPOINT_CALLS = {
 const outcome = (waypoint: string, params: Record<string, string>) => ({ [WAYPOINT_OUTCOME_PARAM]: { waypoint, params } });
 
 describe("offeredLinksOf", () => {
+	it("fills a waypoint's placeholders with the records the record's edges reach, and doesn't offer the call where an edge is unstated", () => {
+		const calls = {
+			move: { waypoint: "move {label} {id} from {from} to {to}", reached: { hasTarget: { label: "label", id: "id" }, hasBody: { id: "from" } }, summary: "Move it" },
+		};
+		const edges = { hasTarget: [referenceTo("Email", "<a@b>")], hasBody: [referenceTo("Concept", "trip")] };
+		expect(offeredLinksOf(calls, "Tagging", "t1", edges)).toMatchObject({
+			move: { params: { [WAYPOINT_OUTCOME_PARAM]: { waypoint: calls.move.waypoint, params: { label: "Email", id: "<a@b>", from: "trip" } } }, waypointFills: { input: "to" } },
+		});
+		expect(offeredLinksOf(calls, "Tagging", "t1", { hasTarget: edges.hasTarget })).toEqual({});
+	});
+
 	it("offers a call that takes the record by its id, a call whose params the record's fields hold, and a call's fixed values", () => {
 		expect(offeredLinksOf(CALLS, "Request", "req-1", { activity: "a-1", inbox: "https://example.org/inbox" })).toEqual({
 			approve: { method: "Stepper-approve", params: { request: { id: "req-1" } }, summary: "Approve this request" },

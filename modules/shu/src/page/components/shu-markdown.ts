@@ -21,6 +21,8 @@ export class ShuMarkdown extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The markdown text the element renders. */
 	@property({ attribute: false }) accessor text = "";
+	/** Whether the text shows as blocks, its lists and paragraphs, as a card that shows the whole of its text does, rather than in a line. */
+	@property({ type: Boolean }) accessor blocks = false;
 	readonly #markdown = new MarkdownRendererController(this);
 
 	constructor() {
@@ -35,11 +37,13 @@ export class ShuMarkdown extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		const renderer = this.#markdown.renderer;
 		// A code span carries no padding of its own, so the punctuation around it stays as the source writes it.
-		return renderer === undefined ? html`${this.text}` : html`${safeHTML(renderer.renderRefProse(this.text, refContext))}`;
+		return renderer === undefined
+			? html`${this.text}`
+			: html`${safeHTML(this.blocks ? renderer.renderRefBody(this.text, refContext) : renderer.renderRefProse(this.text, refContext))}`;
 	}
 }
 
 defineElement(SHU_TAG.MARKDOWN, ShuMarkdown);
 
-/** A record's markdown text, rendered inline through `<shu-markdown>`. */
-export const markdownTpl = (text: string): TemplateResult => html`<shu-markdown .text=${text}></shu-markdown>`;
+/** A record's markdown text, rendered through `<shu-markdown>`: inline, or as blocks. */
+export const markdownTpl = (text: string, blocks = false): TemplateResult => html`<shu-markdown .text=${text} .blocks=${blocks}></shu-markdown>`;

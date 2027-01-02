@@ -6,6 +6,7 @@ import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/conc
 import type { TGraphShown } from "../derivations/graph-shown.js";
 import { catalog, graphOfTypes, hasCatalog, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
+import { state } from "lit/decorators.js";
 import { ref, createRef } from "lit/directives/ref.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { INDEX_LAYOUT_LABEL, SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
@@ -44,7 +45,10 @@ import type { ConcernType } from "@haibun/core/lib/records/derivations/concern-t
 import { rowTypeOf } from "../derivations/record-fields.js";
 import { idOf } from "../controllers/record-controller.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
-import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles } from "./styles.js";
+import { SHU_VIEWPORT_CSS, disclosure, listWith, shuBaseStyles } from "./styles.js";
+import { WAYPOINT_ENSURE_METHOD, waypointParams, waypointPlaceholders } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { CALL_INVOKE } from "@haibun/core/lib/domains/index-view.js";
+import { offeredCallForm } from "./offered-call.js";
 import { emptyState, waitingInLineTpl, waitingTpl } from "./empty-state.js";
 import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
 import type { ShuResultTable } from "./shu-result-table.js";
@@ -675,13 +679,31 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const shown = streamed
 			? html`<shu-record-stream ${ref(this.#stream)} .layout=${this.#layout as TStreamLayout} @row-click=${this.onRowClick}></shu-record-stream>`
 			: html`<shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table>`;
-		return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${refusal === undefined ? nothing : readEarlierTpl(refusal)}${this.#countRefusal()}${shown}</div>`;
+		return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${refusal === undefined ? nothing : readEarlierTpl(refusal)}${this.#countRefusal()}${this.#starts()}${shown}</div>`;
 	}
 
 	/** Why the groups weren't counted, where their count read was refused: the rows show without their counts. */
 	#countRefusal(): TemplateResult | typeof nothing {
 		if (this.#countRead === undefined) return nothing;
 		return loadRefusalTpl(this.#counts);
+	}
+
+	/** Whether the reader opened or closed the form that starts a record, and undefined until they do. */
+	@state() private accessor startsOpen: boolean | undefined = undefined;
+
+	/** The form that creates a record of the index's type from one value, where the type states how its index starts one. It is open where the index lists no
+	 *  record. The record it creates is listed once it is written. */
+	#starts(): TemplateResult | typeof nothing {
+		const starts = this.indexedType?.index?.starts;
+		if (starts === undefined) return nothing;
+		const [input] = waypointPlaceholders(starts.waypoint);
+		const call = { method: WAYPOINT_ENSURE_METHOD, params: waypointParams(starts.waypoint), invoke: CALL_INVOKE.inline, waypointFills: { input } };
+		const closed = (): void => void (this.startsOpen = undefined);
+		const open = this.startsOpen === undefined ? this.#counted?.total === 0 : this.startsOpen;
+		return disclosure(starts.summary, offeredCallForm(call, starts.summary, { succeeded: closed, cancelled: closed }), open, {
+			onToggle: (shown) => void (this.startsOpen = shown),
+			concern: pageConcern("index-starts"),
+		});
 	}
 
 	/** The index where the address holds no query: each type a reader opens as a link to it, and one chip for each group of types the index

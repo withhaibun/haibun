@@ -93,6 +93,13 @@ describe("what a stepper adds to a type another package declares", () => {
 		expect(topologyOf([POSTS]).incomingTallies, "the declaration it adds to").toBeUndefined();
 	});
 
+	it("lists the links a pane shows first of the type and of each stepper that adds some", () => {
+		const replies = { type: POST, edge: "inReplyTo", title: "Replies" };
+		const notes = { type: "Note", edge: "wasDerivedFrom", title: "Summary", whole: true as const };
+		const added = (stepperName: string, linkedFrom: [typeof replies | typeof notes]) => ({ stepperName, augment: { [POST]: { index: { linkedFrom } } } });
+		expect(topologyOf(augmentedDomains([POSTS], [added("Replies", [replies]), added("Summaries", [notes])])).index?.linkedFrom).toEqual([replies, notes]);
+	});
+
 	it("refuses a type actuality doesn't declare, a link or a tally the type holds, and an index field the type states as another value", () => {
 		expect(() => augmentedDomains([POSTS], [{ stepperName: "Likes", augment: { Boost: { links: { like: LIKE } } } }])).toThrow(undeclaredTypeRefusal("Likes", "Boost"));
 		expect(() => augmentedDomains([POSTS], [{ stepperName: "Likes", augment: { [POST]: { links: { reply: LIKE } } } }])).toThrow(

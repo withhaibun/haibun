@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { typeNotDeclaredRefusal } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { catalog, incomingRelationsOf } from "./catalog-controller.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
@@ -14,6 +14,21 @@ describe("the relations that reach a type and the fields its record pane shows f
 		});
 		expect(incomingRelationsOf("Person").map(({ from, edge }) => `${from}.${edge}`)).toEqual(["Mail.from", "Mail.cc"]);
 		expect(incomingRelationsOf("Mail")).toEqual([]);
+	});
+
+	it("lists first the edges the type's index names, each under its title, with those it shows whole before the others", () => {
+		const groups = { type: "Collection", edge: "broader", title: "Groups" };
+		const summary = { type: "Note", edge: "about", title: "Summary", whole: true as const };
+		declareSpec({
+			types: ["Collection", "Note", "Mail"],
+			edgeRanges: { Mail: { filedIn: ["Collection"] }, Collection: { broader: ["Collection"] }, Note: { about: [RESOURCE_LABEL] } },
+			index: { Collection: { linkedFrom: [groups, summary] } },
+		});
+		expect(incomingRelationsOf("Collection").map(({ from, edge, title, whole }) => ({ type: from, edge, title, whole }))).toEqual([
+			summary,
+			{ ...groups, whole: undefined },
+			{ type: "Mail", edge: "filedIn", title: undefined, whole: undefined },
+		]);
 	});
 
 	it("lists the properties and then the edges a type declares, in its order", () => {

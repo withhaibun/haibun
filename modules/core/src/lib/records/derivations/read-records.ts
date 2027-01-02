@@ -74,6 +74,7 @@ import {
 	type THeldBy,
 	type TContentField,
 	type TOfferedCall,
+	type TWaypointOffer,
 	waypointInputOf,
 	isWaypointOffer,
 	type TRecordIdentity,
@@ -84,14 +85,15 @@ import { idNamesNode, recordWriterOf, type TSignsAs, type TWrittenByEngine } fro
 import { classFieldOf, type TClassField } from "../../domains/context-terms.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { readIdOf, recordIri } from "./record-iri.js";
-import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../../steps/domains/waypoint-call.js";
+import { WAYPOINT_ENSURE_METHOD, waypointParams } from "../../steps/domains/waypoint-call.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "../../steps/domains/card-projection.js";
 import { edgeDeclarationsOf, isCollection, removedByOf, type TEdgeDeclaration } from "./edge-declarations.js";
 import { threadOrdered } from "./thread-order.js";
 import { itemAt } from "../../domains/item-at.js";
 import { recordNode } from "./unit-parts.js";
+import { referencedNames, type TRecordName } from "../domains/unit.js";
 import { firstEdges } from "./stated-edges.js";
-import { inWindow, type TAccessed } from "./time-window.js";
+import { inWindow, standing, type TAccessed } from "./time-window.js";
 import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
 import { positionFromFields } from "./spatial-cell.js";
 import { relOf } from "../../domains/type-fields.js";
@@ -120,6 +122,8 @@ export type TReadDeclaration = {
 	created?: string;
 	/** The field that holds when what a record records happened (`validTimeFieldOf`), which places it in a window by that basis. */
 	validTimeField?: string;
+	/** The field that holds when a record stopped holding (`invalidatedAtTime`), as a recalled tagging states it, where the type declares one. */
+	recalled?: string;
 	/** The fields a store counts the type's records by (`countedBy`): the state and the level of a record, which a graph snapshot
 	 *  states as the marks it draws. Absent where the declarations come from a concern catalog, which states no categories. */
 	countedBy?: readonly string[];
@@ -172,12 +176,19 @@ export type TReadDeclaration = {
 
 /** Returns the params of a call a record of type `label`, id `id` and fields `record` offers: the record by its id under the call's
  *  `param`; under each of its `params` the record's field of that name, beside the values the call fixes; or a waypoint's call with the
- *  record's type and id under the outcome's placeholders that take them. Returns undefined where the record doesn't hold one of the fields. */
+ *  record's type and id, and those of the records its edges reach, under the outcome's placeholders that take them. Returns undefined where the record
+ *  doesn't hold one of the fields or the edges. */
 function offeredParams(call: TOfferedCall, label: string, id: unknown, record: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined {
 	if ("param" in call) return { [call.param]: { id } };
 	if (isWaypointOffer(call)) {
-		const named = [...(call.record?.label === undefined ? [] : [[call.record.label, label]]), ...(call.record?.id === undefined ? [] : [[call.record.id, String(id)]])];
-		return { [WAYPOINT_OUTCOME_PARAM]: { waypoint: call.waypoint, params: Object.fromEntries(named) } };
+		const taking = (slots: TWaypointOffer["record"], name: TRecordName) => [
+			...(slots?.label === undefined ? [] : [[slots.label, name.label]]),
+			...(slots?.id === undefined ? [] : [[slots.id, name.id]]),
+		];
+		const reached = Object.entries(call.reached === undefined ? {} : call.reached).map(([edge, slots]) => ({ slots, name: referencedNames(record[edge])[0] }));
+		const named = [...taking(call.record, { label, id: String(id) }), ...reached.flatMap(({ slots, name }) => (name === undefined ? [] : taking(slots, name)))];
+		if (reached.some(({ name }) => name === undefined)) return undefined;
+		return waypointParams(call.waypoint, Object.fromEntries(named));
 	}
 	const held = call.params.flatMap((param) => (record[param] === undefined ? [] : [[param, record[param]] as const]));
 	return held.length === call.params.length ? { ...call.values, ...Object.fromEntries(held) } : undefined;
@@ -232,7 +243,7 @@ function withUniversalLabel(rels: Record<string, string>): Record<string, string
 }
 
 /** The field that `rels` states holds the time a record was generated. */
-const createdIn = (rels: Readonly<Record<string, string>>): string | undefined => Object.entries(rels).find(([, rel]) => rel === LinkRelations.GENERATED_AT_TIME.rel)?.[0];
+const fieldIn = (rels: Readonly<Record<string, string>>, named: string): string | undefined => Object.entries(rels).find(([, rel]) => rel === named)?.[0];
 
 /** The read declarations derived from a set of domains, and the count of registrations into the domains when they were derived. */
 const declarationsFor = new WeakMap<Record<string, TRegisteredDomain>, { registration: number; declarations: TReadDeclarations }>();
@@ -265,7 +276,8 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			surface: querySurface(domain),
 			defaultSort: sortFieldOf(domain.topology),
 			sortable: sortableFields(domain),
-			created: createdIn(rels),
+			created: fieldIn(rels, LinkRelations.GENERATED_AT_TIME.rel),
+			recalled: fieldIn(rels, LinkRelations.INVALIDATED_AT_TIME.rel),
 			validTimeField: validTimeFieldOf(domain.topology),
 			countedBy: domain.topology.countedBy ?? [],
 			schema: domain.schema,
@@ -343,7 +355,8 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 			identity: concern.identity,
 			surface: { label, properties, references, rels: classified },
 			defaultSort: concern.defaultOrder.field,
-			created: createdIn(rels),
+			created: fieldIn(rels, LinkRelations.GENERATED_AT_TIME.rel),
+			recalled: fieldIn(rels, LinkRelations.INVALIDATED_AT_TIME.rel),
 			validTimeField: concern.validTimeField,
 			sortable: concern.sortable,
 			...(title ? { title } : {}),
@@ -526,11 +539,12 @@ function reachingRefusal(query: TStatedQuery): string | undefined {
 	const { reachedFrom } = query;
 	if (!reachedFrom) return undefined;
 	if (reachedFrom.records.length > MAX_REACHING_RECORDS) return reachingOverLimitRefusal(reachedFrom.records.length);
-	const { label, filters, window, textQuery, sortBy, named, references, referencedBy } = query;
+	const { label, filters, window, withoutRecalled, textQuery, sortBy, named, references, referencedBy } = query;
 	const perType = query.bound.per === BOUND_PER.type ? query.bound : undefined;
 	const stated = Object.entries({
 		label,
 		window,
+		withoutRecalled,
 		textQuery,
 		sortBy,
 		[BOUND_PER_FIELD]: perType,
@@ -943,6 +957,7 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 	const filters =
 		label === undefined || declared === undefined ? [] : query.filters.map((filter) => filterOf(filter, label, declared.surface.references, declarations.types, declared.rels));
 	const within = query.window === undefined ? () => true : inWindow(query.window, declarations, accessed);
+	const stands = query.withoutRecalled === true ? standing(declarations) : () => true;
 	const order = readOrder(query, declared?.defaultSort);
 	// The caller's bound already applies to `records`, among them the records the read names or follows, so the level the read states selects its page alone.
 	const selected = readableBy<never>({ ceiling: undefined }, query.accessLevel);
@@ -951,6 +966,7 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 			(query.label === undefined || record.label === query.label) &&
 			filters.every((holds) => holds(record)) &&
 			within(record) &&
+			stands(record) &&
 			isReadable(selected, { level: record.level, label: record.label }) &&
 			(query.after === undefined || compareHeld(record.id, query.after) > 0),
 	);

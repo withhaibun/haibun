@@ -5,31 +5,40 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
-import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/steps/domains/step-discovery.js";
-import { ShuEntityColumn } from "./shu-entity-column.js";
+import { showMoreSaid, ShuEntityColumn } from "./shu-entity-column.js";
+import type { ShuRecordCard } from "./shu-record-card.js";
+import * as z from "zod";
 import { makeEntityDispatch, mounted, refusalsIn, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { catalogOf, GRAPH_READ_STEPS, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
-import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+
+/** The title the Person type gives the notes about a person. */
+const NOTES_TITLE = "What is noted";
 
 const SPEC: TCatalogSpec = {
 	types: ["Person", "Mail", "Note"],
 	rels: { Person: { name: "name" }, Mail: { subject: "name", from: "linksTo" }, Note: { subject: "name", about: "linksTo" } },
 	edgeRanges: { Mail: { from: ["Person"] }, Note: { about: ["Person"] } },
 	titledBy: { Mail: { key: "subject", through: false } },
+	index: { Person: { linkedFrom: [{ type: "Note", edge: "about", title: NOTES_TITLE }] } },
 };
 const GRAPH_QUERY = GRAPH_READ_STEPS.filter(({ stepName }) => stepName === "graphQuery");
 const REFUSED = "the store has no room for the read";
-const CARDS = [1, 2].map((at) => ({
+const cardNumbered = (at: number) => ({
 	"@id": recordIri("Mail", `m${at}`),
 	id: `m${at}`,
 	subject: `mail ${at}`,
 	generatedAtTime: "2026-12-01T10:00:00.000Z",
 	[CARD_KEY]: { refs: {} },
-}));
+});
+const CARDS = [1, 2].map(cardNumbered);
+/** What the tests read of a query: how many records it asks for. */
+const QUERY_LIMIT = z.object({ query: z.object({ bound: z.object({ limit: z.number() }) }) });
 
 describe("shu-entity-column the records that reach it", () => {
 	let handle: TShuTestHandle;
@@ -62,7 +71,7 @@ describe("shu-entity-column the records that reach it", () => {
 				if (method === GRAPH_QUERY[0]?.method) {
 					queries.push(params);
 					if (refused !== undefined && JSON.stringify(params).includes(`"via":["${refused}"]`)) throw new Error(REFUSED);
-					return { vertices: held, ...counted(held.length) };
+					return { vertices: held.slice(0, QUERY_LIMIT.parse(params).query.bound.limit), ...counted(held.length) };
 				}
 				return inner(method, params, link);
 			},
@@ -83,7 +92,26 @@ describe("shu-entity-column the records that reach it", () => {
 		});
 		expect(group.querySelectorAll(SHU_TAG.RECORD_CARD)).toHaveLength(CARDS.length);
 		expect(group.querySelector(".ref-count")?.textContent).toBe(`(${CARDS.length})`);
-		expect(JSON.stringify(queries[0])).toContain('"via":["from"]');
+		expect(JSON.stringify(queries)).toContain('"via":["from"]');
+		const headings = [...(el.shadowRoot?.querySelectorAll(".incoming-group h3") ?? [])].map((heading) => heading.textContent?.replace(/\s+/g, " ").trim());
+		expect(headings[0], "a group the type gives a title is listed first, under the title alone").toBe(`${NOTES_TITLE} (${CARDS.length})`);
+	});
+
+	it("shows more of one group on a press of its control, and selects the card a reader presses", async () => {
+		held = Array.from({ length: 8 }, (_, at) => cardNumbered(at));
+		const el = await mounted(new ShuEntityColumn());
+		await el.open("p1", "Person");
+		const group = () => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-incoming"]("Mail:from")));
+		const cards = () => [...(group()?.querySelectorAll<ShuRecordCard>(SHU_TAG.RECORD_CARD) ?? [])];
+		const more = () => group()?.querySelector<HTMLElement>(concernSelector({ concern: SHU_CONCERNS["entity-incoming-more"] }));
+		await vi.waitFor(() => expect(more()?.textContent).toBe(showMoreSaid(held.length - cards().length)));
+		more()?.click();
+		await vi.waitFor(() => expect(cards()).toHaveLength(held.length));
+		expect(more(), "nothing is left to show").toBeNull();
+		cards()[1]
+			?.shadowRoot?.querySelector<HTMLElement>(concernSelector({ concern: SHU_CONCERNS.card }))
+			?.click();
+		await vi.waitFor(() => expect(cards().map(({ selected }) => selected)).toEqual(held.map((_, at) => at === 1)));
 	});
 
 	it("reads its groups again where the record is read again, so a record written since shows beside the count", async () => {
