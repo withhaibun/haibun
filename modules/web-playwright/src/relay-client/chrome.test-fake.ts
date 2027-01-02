@@ -33,6 +33,8 @@ export class ChromeOverCdp implements TChromeApi {
 	private nextTabId = 1;
 	private pending = new Map<number, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
 	private pages = new Map<number, TTargetInfo>();
+	/** The tabs whose page the browser removed from memory, where a script waits until the person opens the tab. */
+	readonly discarded = new Set<number>();
 	private tabOfTarget = new Map<string, number>();
 	private sessionOfTab = new Map<number, string>();
 	/** Each CDP session the fake holds, and the tab that holds it: the tab's own session, or a child of it. */
@@ -89,9 +91,12 @@ export class ChromeOverCdp implements TChromeApi {
 		};
 		this.scripting = {
 			// A function runs in the tab's page through a session of its own, as Chrome runs an extension's script.
-			executeScript: async <R>({ target, func }: { target: { tabId: number }; func: () => R }) => {
+			executeScript: async <A extends unknown[], R>({ target, func, args }: { target: { tabId: number }; func: (...args: A) => R; args: A }) => {
+				if (this.discarded.has(target.tabId)) return await new Promise<never>(() => undefined);
 				const { sessionId } = (await this.cdp("Target.attachToTarget", { targetId: this.target(target.tabId).targetId, flatten: true })) as { sessionId: string };
-				const evaluated = (await this.cdp("Runtime.evaluate", { expression: `(${func.toString()})()`, returnByValue: true }, sessionId)) as { result: { value: R } };
+				const evaluated = (await this.cdp("Runtime.evaluate", { expression: `(${func.toString()})(...${JSON.stringify(args)})`, returnByValue: true }, sessionId)) as {
+					result: { value: R };
+				};
 				await this.cdp("Target.detachFromTarget", { sessionId });
 				return [{ result: evaluated.result.value }];
 			},
@@ -201,6 +206,16 @@ export class ChromeOverCdp implements TChromeApi {
 	private tab(tabId: number): Tab {
 		const info = this.target(tabId);
 		const opener = info.openerId === undefined ? undefined : this.tabOfTarget.get(info.openerId);
-		return { id: tabId, index: tabId - 1, windowId: 1, active: true, pinned: false, url: info.url, title: info.title, ...(opener === undefined ? {} : { openerTabId: opener }) };
+		return {
+			id: tabId,
+			index: tabId - 1,
+			windowId: 1,
+			active: true,
+			pinned: false,
+			discarded: this.discarded.has(tabId),
+			url: info.url,
+			title: info.title,
+			...(opener === undefined ? {} : { openerTabId: opener }),
+		};
 	}
 }

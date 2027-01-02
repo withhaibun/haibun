@@ -20,7 +20,7 @@ export const CONJUNCTION_PATTERN = `{statements: ${DOMAIN_CONJUNCTS}}`;
 /** The pattern of the step that proves the statements `or` joins. */
 export const DISJUNCTION_PATTERN = `{alternatives: ${DOMAIN_ALTERNATIVES}}`;
 /** The pattern of the step that proves an implication. */
-export const IMPLICATION_PATTERN = `${IMPLICATION_WORDS.if}{condition: ${DOMAIN_STATEMENT}}${IMPLICATION_WORDS.then}{action: ${DOMAIN_STATEMENT}}`;
+export const IMPLICATION_PATTERN = `${IMPLICATION_WORDS.if}{condition: ${DOMAIN_STATEMENT}}${IMPLICATION_WORDS.then}{action: ${DOMAIN_STATEMENT}}` as const;
 
 /** A connective that joins any count of statements: the words between two of them, its step's pattern with the place that holds them, how loosely each of them may
  *  hold together, and how loosely they hold together once it joins them. */

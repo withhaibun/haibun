@@ -23,7 +23,8 @@
 
 import { EXTENSION_COMMAND, type TRelayMessage } from "../../adapters/relay-wire.js";
 import * as z from "zod";
-import { TabSchema } from "../../domains/relay.js";
+import { TAB_TEXT_LIMIT, TabSchema, type TBrowserTabText } from "../../domains/relay.js";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import type { Tab } from "../../ports.js";
 import type { TClock, TChromeApi, TRelayChannel, TRelayTabs } from "../ports.js";
 
@@ -34,7 +35,6 @@ const isChromeEvent = (v: unknown): v is TChromeEvent =>
 const ProtocolCommandSchema = z.object({ id: z.number(), method: z.string(), params: z.unknown().optional() });
 type ProtocolCommand = z.infer<typeof ProtocolCommandSchema>;
 const DebuggeeSchema = z.object({ tabId: z.number().optional(), extensionId: z.string().optional(), targetId: z.string().optional() });
-type TBrowserTabText = { id: number; title: string; url: string; text: string };
 
 /** Whether a chrome.* method is the debugger's, which reaches only a tab the relay may use. */
 const isDebuggerMethod = (method: string): boolean => method.startsWith("chrome.debugger.");
@@ -49,8 +49,14 @@ const ALLOWED_CHROME_COMMANDS = new Set([
 	"chrome.tabs.query",
 ]);
 
-/** What a tab's page shows, read in the tab: its title, its address and its text. */
-const readThePage = () => ({ title: document.title, url: location.href, text: document.querySelector("body")?.innerText ?? "" });
+/** Why a tab whose page the browser removed from memory isn't read. */
+const DISCARDED_TAB = "the browser removed the page from memory, as it does for a tab that wasn't used for some time. Open the tab, then read it again";
+
+/** What a tab's page shows, read in the tab: its title, its address, the first `limit` characters of its text, and how many it has. */
+const readThePage = (limit: number) => {
+	const text = document.querySelector("body")?.innerText ?? "";
+	return { title: document.title, url: location.href, text: text.slice(0, limit), textLength: text.length };
+};
 
 /** The chrome.* events the extension forwards to the relay, each with its positional parameters. */
 const CHROME_EVENT_METHODS = ["chrome.debugger.onEvent", "chrome.debugger.onDetach", "chrome.tabs.onCreated", "chrome.tabs.onRemoved"];
@@ -228,9 +234,18 @@ export class ChromeRelayConnection {
 		return result === undefined ? {} : result;
 	}
 
-	/** A tab's text, read by a function the extension runs in the tab, without the debugger. */
+	/** A tab's text, read by a function the extension runs in the tab, without the debugger, or why the browser doesn't let it run there. */
 	async #readTab(tabId: number): Promise<TBrowserTabText> {
-		const [injected] = await this.#chrome.scripting.executeScript({ target: { tabId }, func: readThePage });
+		const { title, url, discarded } = await this.#chrome.tabs.get(tabId);
+		const tab = { id: tabId, title, url };
+		// A script waits for the page of a tab to load, and the browser loads a page it discarded only when the person opens the tab, so the read would never end.
+		if (discarded === true) return { ...tab, unread: DISCARDED_TAB };
+		// A browser keeps an extension out of some pages, such as those of its own store.
+		const ran = await this.#chrome.scripting
+			.executeScript({ target: { tabId }, func: readThePage, args: [TAB_TEXT_LIMIT], injectImmediately: true })
+			.catch((error: unknown) => ({ unread: errorDetail(error) }));
+		if ("unread" in ran) return { ...tab, ...ran };
+		const [injected] = ran;
 		if (!injected?.result) throw new Error(`${EXTENSION_COMMAND.readTab}: tab ${tabId} didn't return its page`);
 		return { id: tabId, ...injected.result };
 	}

@@ -26,7 +26,7 @@ import { ChromeOverCdp } from "./relay-client/chrome.test-fake.js";
 import { RelayConnection } from "./relay-client/root.js";
 import { openRelayChannel } from "./relay-client/adapters/relay-channel.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
-import { DOMAIN_LINK, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { causeSaid, REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
@@ -76,6 +76,14 @@ class PersonsExtension extends AStepper {
 				} catch (e) {
 					return errorDetail(e).includes(String(why)) ? OK : actionNotOK(`the relay refused the attachment for another reason: ${errorDetail(e)}`);
 				}
+			},
+		},
+		discards: {
+			description: TEST_STEP,
+			gwta: `the person's browser discards tab {tabId: ${DOMAIN_NUMBER}}`,
+			action: ({ tabId }) => {
+				chrome.discarded.add(tabId);
+				return OK;
 			},
 		},
 		ends: {
@@ -152,6 +160,12 @@ describe("the browser relay", () => {
 			`given opened as open "${siteUrl}" in a tab of the attached browser`,
 			"given listed as list the attached browser's tabs",
 			'variable "listed.tabs.1.id" exists',
+			"given shown as read the attached browser's tab opened.id",
+			"variable shown.text exists",
+			"the person's browser discards tab opened.id",
+			"given asleep as read the attached browser's tab opened.id",
+			"variable asleep.unread exists",
+			"not that variable asleep.text exists",
 			"close the attached browser's tab opened.id",
 			"the person's extension ends its attachment",
 			`the person's extension attaches their tab at "${base}", signed by "extension"`,
@@ -161,7 +175,7 @@ describe("the browser relay", () => {
 			`the person's extension is told its attachment ended because "${fakeGrant("extension")} was revoked"`,
 		].join("\n");
 		const result = await passWithDefaults([{ path: "/features/relay.feature", content: feature }], steppers, options(port));
-		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((s) => !s.ok))).toBe(true);
+		expect(result.ok, `${result.failure?.error.message} ${JSON.stringify(result.featureResults[0]?.stepResults.filter((s) => !s.ok))}`).toBe(true);
 	});
 
 	it("refuses a step that needs the browser while a browser isn't attached and states why", { timeout: 60_000 }, async () => {
