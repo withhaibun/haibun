@@ -43,7 +43,7 @@ import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resou
 import { bodyIdOf, DEFAULT_BODY_KIND } from "../records/derivations/bodies.js";
 import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
-import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, outsideNamedRecords, readAction, widenedInAudience } from "../domains/actions.js";
+import { actionsToReadAndWrite, EVERY_ACTION, heldOutsideAudience, outsideAudience, outsideNamedRecords, readAction, widenedInAudience } from "../domains/actions.js";
 import { writeOnlyToAudience } from "../records/derivations/audience-writes.js";
 import { notRecordOf } from "../domains/refusal-terms.js";
 import { callerAt, callInForce, nestedOf, runInCall, runInTurn, turnBound, WITHOUT_READ_REFUSAL, type TCallContext } from "../domains/capability-context.js";
@@ -59,6 +59,7 @@ import { REFUSAL_CAUSE } from "../domains/refusal-terms.js";
 import { equalTo, readUpTo } from "../records/pipelines/record-reads.js";
 import { mergeAll } from "../records/pipelines/write-many.js";
 import type { IQuadStore } from "../steps/ports.js";
+import { runEngineCopy } from "../records/domains/engine-writes.js";
 import { ACCESS_SCOPE, type THeldAccess } from "../records/domains/access-ring.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "../steps/domains/card-projection.js";
 import { GraphQuerySchema, pageBound, type TClusteredQuads, type TDensityResult, type TGraphQuery, type TRecordsPage } from "../steps/domains/quad-types.js";
@@ -909,6 +910,20 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				expect(batched, `a batch that names another maker by ${caller}`).toMatchObject([{ caused: refusalOf(MARK, caller) }]);
 				expect(await store.query({ namedGraph: MARK, subject: caller, predicate: LinkRelations.ATTRIBUTED_TO.rel }), caller).toMatchObject([{ object: ALICE }]);
 			}
+		});
+
+		it("keeps who made each record as another store of the instance states it, whoever has it copied", async () => {
+			const store = await make(AUDIENCE_DOMAINS);
+			const mark = { "@type": MARK, generatedAtTime: WRITTEN, accessLevel: Access.confidential };
+			const copied = { ...mark, id: "copied", [LinkRelations.ATTRIBUTED_TO.rel]: referenceTo(LEDGER, ALICE) };
+			const makersOf = async (id: string) => (await store.query({ namedGraph: MARK, subject: id, predicate: LinkRelations.ATTRIBUTED_TO.rel })).map(({ object }) => object);
+			await runInCall(callerAt({ held: [EVERY_ACTION], principal: BOB }), () =>
+				runEngineCopy(async () => {
+					await store.create(copied);
+					await store.create({ ...mark, id: "unattributed" });
+				}),
+			);
+			expect({ copied: await makersOf("copied"), unattributed: await makersOf("unattributed") }).toEqual({ copied: [ALICE], unattributed: [] });
 		});
 	});
 }

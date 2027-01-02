@@ -7,10 +7,10 @@ import { MADE_HERE } from "../../domains/record-identity.js";
 import { OBSERVED, type TStoreObserver } from "../../actuality/domains/feature-trace.js";
 import { AccessLevelSchema } from "../../domains/access-levels.js";
 import { LinkRelations } from "../../domains/link-relations.js";
-import { assumedWriteRefusal, attributedFor, callAssuming, callAttribution, inCall } from "../../domains/capability-context.js";
+import { assumedWriteRefusal, callAssuming, callAttribution, inCall } from "../../domains/capability-context.js";
 import { withTheirParts, type TPartDeclaration } from "../../records/derivations/edge-declarations.js";
 import { refuseLocalFileIdentity } from "../../records/derivations/outside-identity.js";
-import { attributedWrite, writerOf, type TWriter } from "../../records/derivations/recall.js";
+import { attributedWrite, attributedWriter, type TWriter } from "../../records/derivations/recall.js";
 import { provenanceBy } from "../../records/derivations/provenance.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { copiedUnit, refuseStated, unitParts, type TStatedUnit, type TStatesProvenance } from "../../records/derivations/unit-parts.js";
@@ -75,10 +75,10 @@ export abstract class RecordStore {
 		return writing === undefined ? undefined : provenanceBy(writing.currentStep);
 	}
 
-	/** The writer of the call in force, where the instance acting as itself is attributed to the principal it acts as. */
+	/** The writer of the call in force, where the instance acting as itself is attributed to the principal it acts as, or undefined where the store keeps a record as attributed elsewhere (`attributedWriter`). */
 	protected writerOfCall(): TWriter | undefined {
 		const writing = this.writing();
-		return writing === undefined ? undefined : writerOf(attributedFor(), writing.instancePrincipal);
+		return writing === undefined ? undefined : attributedWriter(writing.instancePrincipal);
 	}
 
 	/** Throws for a write under `assuming`, since a hypothesis writes no record. */

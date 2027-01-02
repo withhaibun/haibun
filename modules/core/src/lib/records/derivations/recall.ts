@@ -26,6 +26,7 @@ import {
 	type TWriteVerb,
 } from "../domains/unit.js";
 import { ASSERTION_SET_EDGE, ASSERTION_SET_FIELD, attestationId, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, isQuorumTest } from "../../domains/earl.js";
+import { copiesRecords } from "../domains/engine-writes.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { refusalError, CausedRefusal, PROVE_KEY, REMEDY } from "../../transport/domains/rpc-wire.js";
@@ -89,6 +90,10 @@ export const writerOf = (acting: TActingFor | undefined, instancePrincipal: () =
 		: acting.root
 			? { asItself: true, principal: instancePrincipal() }
 			: { asItself: false, principal: acting.controller };
+
+/** Returns the writer that a store attributes the write in progress to, or undefined where the write copies a record of another store of this instance (`copiesRecords`): a copy states who made the
+ *  record and how, as that store holds it, so it isn't attributed to whoever has it copied, and no rule about its maker refuses it. */
+export const attributedWriter = (instancePrincipal: () => string | undefined): TWriter | undefined => (copiesRecords() ? undefined : writerOf(attributedFor(), instancePrincipal));
 
 /** The edges of a type's declaration that a write's attribution reads: the types each reaches, and whether it names whoever made the record. */
 type TAttributingEdges = Readonly<Record<string, Pick<TEdgeDeclaration, "ranges" | "maker" | "removedByMaker">>>;
@@ -309,19 +314,19 @@ export function attributedWrite(node: TMergeNode, verb: TWriteVerb, declaration:
 	return attributedNode(asserted, verb, declaration, writer);
 }
 
-/** A call that writes: whom it acts for, its writer, and how it attributes what it writes. */
-export type TWritingCall = { readonly acting: TActingFor | undefined; readonly writer: TWriter; readonly attribution: TCallAttribution };
+/** A call that writes: whom it acts for, its writer, which a copy has none of (`attributedWriter`), and how it attributes what it writes. */
+export type TWritingCall = { readonly acting: TActingFor | undefined; readonly writer: TWriter | undefined; readonly attribution: TCallAttribution };
 
 /** Returns the call in progress as a store reads who writes, where the instance acting as itself is attributed to the principal `instancePrincipal` returns. */
 export const writingCall = (instancePrincipal: () => string | undefined): TWritingCall => ({
 	acting: actingFor(),
-	writer: writerOf(attributedFor(), instancePrincipal),
+	writer: attributedWriter(instancePrincipal),
 	attribution: callAttribution(inCall()),
 });
 
 /**
  * Returns the fields that a write of what the held record `owner` owns states of the owner: its level, and what a merge of the owner itself states of its maker (`attributedWrite`), such as an
- * assertion's mode. Refuses the write as that merge is refused, where the owner names a maker other than the writer: `held` are the principals it names. The instance acting as itself states
+ * assertion's mode. Refuses the write as that merge is refused, where the owner names a maker other than the writer: `held` are the principals it names. The instance acting as itself, and a copy, state
  * its level alone.
  */
 export function ownerAttribution(
@@ -330,7 +335,7 @@ export function ownerAttribution(
 	held: readonly string[],
 	{ acting, writer, attribution }: TWritingCall,
 ): TLeveledFields {
-	if (writer.asItself || declaration === undefined) return fields;
+	if (writer === undefined || writer.asItself || declaration === undefined) return fields;
 	const merged = attributedWrite({ [NODE_KEY.type]: label, [NODE_KEY.id]: id, ...fields }, WRITE_VERB.merge, declaration, writer, attribution);
 	const { [NODE_KEY.type]: _type, [NODE_KEY.id]: _id, accessLevel: _level, ...stated } = merged;
 	const names = Object.entries(stated).flatMap(([rel, value]) => (rel in declaration.edges ? referencedIds(value).map((to) => ({ rel, id: to })) : []));
