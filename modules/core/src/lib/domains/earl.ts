@@ -89,16 +89,6 @@ export const INSTANCE_TESTED_KINDS: ReadonlySet<unknown> = new Set([TEST_CASE_KI
 /** The assertors this instance names as itself: actuality, its reasoner, its staleness engine, and what proves the requirements of its deployment. */
 export const INSTANCE_ASSERTORS: ReadonlySet<string> = new Set([HAIBUN_URN.actuality, HAIBUN_URN.reasoner, HAIBUN_URN.stalenessEngine, HAIBUN_URN.deployment]);
 
-/** What the test cases of each kind are, in EARL's terms, as a view's section of them states it in one line. */
-export const TEST_CASE_KIND_HOLDS: Record<TTestCaseKind, string> = {
-	[TEST_CASE_KIND.waypoint]: "Named results that steps can bring about. Each is judged by the last time its steps ran.",
-	[TEST_CASE_KIND.watchedStatement]: "Statements that someone is watching. Each is checked again when a record it depends on changes.",
-	[TEST_CASE_KIND.feature]: "Automated tests, written as features. Each is judged by its last run.",
-	[TEST_CASE_KIND.claim]: "Statements made by records. Each is judged from the facts this instance has.",
-	[TEST_CASE_KIND.quorum]: "Decisions that need several approvals. Each is met once enough of them have been given.",
-	[TEST_CASE_KIND.check]: "Checks reported by a tool or a person, such as an accessibility rule.",
-};
-
 /** What a requirement is, in EARL's terms, as a view's section of requirements states it in one line. */
 export const TEST_REQUIREMENT_HOLDS = "What must be true. A requirement is proved once all of its tests and all of its parts are proved.";
 

@@ -29,7 +29,7 @@ import { labelledAs } from "../../components/accessible-attributes.js";
 import { waitingInLineTpl } from "../../components/empty-state.js";
 import { refusalTpl } from "../../components/load-renders.js";
 import { optionTpl } from "../../components/option.js";
-import { MEANING_SAID, phraseTpl } from "../../components/phrase.js";
+import { meaningTpl } from "../../components/phrase.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
 import { disclosure } from "../../components/styles.js";
@@ -138,7 +138,7 @@ export class ShuPermissionRequest extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	private detailsTemplate(): TemplateResult {
-		const inner = html`${this.calls}<p>Signed by ${signerTpl()}. ${phraseTpl("allowingAgent", MEANING_SAID)}</p>`;
+		const inner = html`${this.calls}<p>Signed by ${signerTpl()}. ${meaningTpl("allowingAgent")}</p>`;
 		return disclosure("Details", inner, this.#open, {
 			concern: pageConcern("turn-review"),
 			onToggle: (open) => {

@@ -89,7 +89,7 @@ export class UnificationController extends LoadController<TUnification> {
 				from: [page, steps],
 				entries,
 				byAddress: new Map(entries.map((entry) => [entry.address, entry])),
-				sections: sectionsOf(page, entries),
+				sections: sectionsOf(entries),
 				shared: new Map(shared.map((node) => [node.address, node])),
 			};
 		}

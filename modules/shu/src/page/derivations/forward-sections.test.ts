@@ -93,7 +93,7 @@ describe("the sections of the forward direction", () => {
 
 	it("state how many more there are where the read lists the nearest alone", () => {
 		const held = holdingsShown({}, { reachable: reachable(240, [{ domain: "report", round: 1, by: [step("write")] }]) });
-		expect(forwardSectionsOf(held, entryOf, asDomain)[0]?.holds).toContain("These are the nearest 1 of 240 results.");
+		expect(forwardSectionsOf(held, entryOf, asDomain)[0]?.cut).toBe("These are the nearest 1 of 240 results.");
 	});
 
 	it("list a goal that the unification was last read before, by what its declaration states", () => {

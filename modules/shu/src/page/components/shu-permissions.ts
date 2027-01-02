@@ -16,7 +16,7 @@ import { MORE_ACCESS_SAID, PHRASE } from "../../domains/guide.js";
 import type { TIdentity } from "../derivations/identity.js";
 import { instantSaid } from "../controllers/clock-controller.js";
 import { accessWaysTpl } from "./pairing-link.js";
-import { MEANING_SAID, phraseTpl, saidTpl } from "./phrase.js";
+import { meaningTpl, phraseTpl, saidTpl } from "./phrase.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
@@ -213,7 +213,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	private groupTpl(category: THeldCategory["category"], count: string, body: TemplateResult): TemplateResult {
 		const { opened } = this.state;
 		const { phrase } = HOLDING_SAID[category];
-		return disclosure(`${PHRASE[phrase].said} (${count})`, html`<p>${phraseTpl(phrase, MEANING_SAID)}</p>${body}`, opened.includes(category), {
+		return disclosure(`${PHRASE[phrase].said} (${count})`, html`<p>${meaningTpl(phrase)}</p>${body}`, opened.includes(category), {
 			onToggle: (opens) => this.setState({ opened: listWith(opened, category, opens) }),
 			concern: pageConcern("permissions-holding", category),
 		});

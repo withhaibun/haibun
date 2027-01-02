@@ -10,9 +10,7 @@ import { EARL_LABEL, TEST_CASE_KIND, watchedTestCase } from "@haibun/core/lib/do
 import {
 	CRITERION_CLASS,
 	CRITERION_FACETS,
-	FACET_HOLDS,
 	facetOf,
-	GOAL_HOLDS,
 	LINT_FINDING,
 	recordCriterionAddress,
 	type TBinding,
@@ -24,15 +22,13 @@ import {
 	type TWaypointEntry,
 } from "@haibun/core/lib/domains/goal-resolution.js";
 import { DomainKeySchema, isPrimitiveDomain, normalizeDomainKey } from "@haibun/core/lib/domains/domains.js";
-import { PROGRAM_SYMBOL } from "@haibun/core/lib/domains/logic-symbols.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { individualRemedy, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { BADGE_STATE, requirementDerivation, stepDerivation, type TBadgeDerivation, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
-import { EARL_SUBJECT, EARL_TEST_CASE, EARL_TEST_REQUIREMENT, PROV_GENERATED, PROV_USED, SCHEMA_HAS_PART, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
-import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
+import { EARL_SUBJECT, PROV_GENERATED, PROV_USED, SCHEMA_HAS_PART, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { REACHED, type TShared } from "@haibun/core/lib/domains/whole-feature.js";
 import { verdictOfEach } from "@haibun/core/lib/records/derivations/task-state.js";
@@ -119,16 +115,13 @@ export type TEntry = {
 /** An entry before its name is told apart from the others': the text that does so where another entry has the same name. */
 type TNamed = TEntry & { readonly apart: string };
 
-/** A section of the unification: its label, the notation of what its entries are, the types it holds and the term their class is under, what an entry of it
- *  is in one line, and its entries, in the order their states rank. */
+/** A section of the unification: its label, and its entries, in the order their states rank. The guide states what its entries are (`sectionPhrase`). */
 export type TSection = {
-	readonly key: TSectionKey;
+	readonly key: Exclude<TSectionKey, typeof WHOLE>;
 	readonly label: string;
-	readonly types: readonly string[];
-	readonly notation?: string;
-	readonly term?: string;
-	readonly holds: string;
 	readonly entries: readonly TEntry[];
+	/** How many of what the read derived it lists, where it lists the first of them alone. */
+	readonly cut?: string;
 	/** The entry that states the section's entries taken together, which the section links. */
 	readonly overview?: TEntry;
 };
@@ -612,28 +605,14 @@ const plansOfDeclared = (steps: readonly TStepDefinition[], domain: string): TPl
 		.filter((step) => productDomains(step).some((produced) => normalizeDomainKey(produced) === domain))
 		.map(({ stepperName, stepName, pattern }) => ({ steps: [{ stepperName, stepName, gwta: pattern, produces: domain }], bindings: [] }));
 
-/** What each section's entries are, in the notation of their logic, with the term of their class where a vocabulary has one. */
-const NOTATION = {
-	requirement: { notation: DL_SYMBOL.subsumedBy, term: EARL_TEST_REQUIREMENT },
-	testCase: { notation: DL_SYMBOL.member, term: EARL_TEST_CASE },
-	goal: { notation: `${PROGRAM_SYMBOL.query} domain, Body ${PROGRAM_SYMBOL.derives} Goal` },
-} as const;
-const notationOf = (key: Exclude<TEntrySection, typeof WHOLE>): { readonly notation: string; readonly term?: string } => {
-	if (key === GOALS) return NOTATION.goal;
-	return key === CRITERION_CLASS.requirement ? NOTATION.requirement : NOTATION.testCase;
-};
-
-/** Returns the sections of `u` that hold an entry of `entries`: the criteria's facets in the order `CRITERION_FACETS` states, then the goals. The features' section links the entry that states
+/** Returns the sections that hold an entry of `entries`: the criteria's facets in the order `CRITERION_FACETS` states, then the goals. The features' section links the entry that states
  *  them together, in the order a review reads them. */
-export const sectionsOf = ({ requirementClasses }: Pick<TUnification, "requirementClasses">, entries: readonly TEntry[]): TSection[] => {
+export const sectionsOf = (entries: readonly TEntry[]): TSection[] => {
 	const whole = entries.find(({ section }) => section === WHOLE);
 	return ([...CRITERION_FACETS, GOALS] as const)
 		.map((key) => ({
 			key,
 			label: UNIFICATION_SECTION[key],
-			types: key === CRITERION_CLASS.requirement ? requirementClasses : [],
-			...notationOf(key),
-			holds: key === GOALS ? GOAL_HOLDS : FACET_HOLDS[key],
 			entries: entries.filter(({ section }) => section === key).sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state]),
 			...(key === TEST_CASE_KIND.feature && whole !== undefined ? { overview: whole } : {}),
 		}))

@@ -8,7 +8,7 @@ import { pageProvesDelegation } from "../controllers/authority-controller.js";
 import { deploymentPairingPage } from "../controllers/hydration-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { servedUnder } from "../domains/view-script.js";
-import { MEANING_SAID, phraseTpl, saidTpl } from "./phrase.js";
+import { meaningTpl, phraseTpl, saidTpl } from "./phrase.js";
 import { linkTpl } from "./ref-navigation.js";
 import { reloadTpl } from "./reload-control.js";
 import "./shu-page-key.js";
@@ -24,7 +24,7 @@ function signInLink(): TemplateResult | undefined {
 export function accessWaysTpl(signedIn: boolean, controller: string | undefined): TemplateResult {
 	const signIn = signedIn ? undefined : signInLink();
 	return html`<ul>
-		${signIn === undefined ? nothing : html`<li>${signIn}: ${saidTpl(PHRASE.signIn.means)} ${phraseTpl("signIn", MEANING_SAID)}</li>`}
+		${signIn === undefined ? nothing : html`<li>${signIn}: ${saidTpl(PHRASE.signIn.means)} ${meaningTpl("signIn")}</li>`}
 		<li>${phraseTpl("askForAccess")}: ${saidTpl(PHRASE.askForAccess.means)}${controller === undefined ? nothing : html`<shu-page-key controller=${controller}></shu-page-key>`}${reloadTpl()}</li>
 		<li>${phraseTpl("approveCall")}: ${saidTpl(PHRASE.approveCall.means)}</li>
 	</ul>`;

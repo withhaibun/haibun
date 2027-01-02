@@ -14,7 +14,7 @@ import { TextEditorSchema } from "../../../domains/schemas.js";
 import { liveStatus } from "../../components/accessible-attributes.js";
 import { refusalTpl } from "../../components/load-renders.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { MEANING_SAID, phraseTpl } from "../../components/phrase.js";
+import { meaningTpl, phraseTpl } from "../../components/phrase.js";
 import { recordRef, typeRef } from "../../components/shu-ref.js";
 import { shuBaseStyles } from "../../components/styles.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -160,7 +160,7 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 		return html`<div class="draft-bar">
 				<button type="button" title=${forks ? FORK_TITLE : SAVE_TITLE} data-concern=${SHU_CONCERNS["draft-save"]} ?disabled=${!unsaved || this.state.saving} @click=${() => void this.#save()}>${forks ? FORK_LABEL : SAVE_LABEL}</button>
 				<span data-concern=${SHU_CONCERNS["draft-status"]} ${liveStatus("draft")}>${said}</span>
-				${KEPT_HERE.has(view.status) ? phraseTpl("unsentWords", MEANING_SAID) : nothing}
+				${KEPT_HERE.has(view.status) ? meaningTpl("unsentWords") : nothing}
 				${writersTpl(view)}
 			</div>
 			${
@@ -175,7 +175,7 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 			<div class="draft-notes">
 				<p>${forks ? forkNote() : saveNote()}</p>
 				${view.incomplete ? html`<p>${INCOMPLETE}</p>` : nothing}
-				${view.othersWait ? html`<p>${OTHERS_WAIT} ${phraseTpl("unsentWords", MEANING_SAID)}</p>` : nothing}
+				${view.othersWait ? html`<p>${OTHERS_WAIT} ${meaningTpl("unsentWords")}</p>` : nothing}
 				${view.unreadable.length > 0 ? html`<p>${unreadableSaid(view.unreadable)}</p>` : nothing}
 			</div>`;
 	}

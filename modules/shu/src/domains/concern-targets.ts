@@ -531,8 +531,6 @@ export const {
 	"graph-source-call-state": keyed("The verdict of a call of the derivation the axioms pane shows, which opens that call's own derivation, by its step's record"),
 
 	// The Unification view and the domain chain.
-	"unification-term": keyed("The EARL class a section's criteria hold under, linked to its IRI, by the section's facet"),
-	"unification-class": keyed("A type whose class is a subclass of earl:TestRequirement, linked to its view, by its label"),
 	"unification-empty": plain("The Unification view's statement that it holds no goal"),
 	"class-browser-steps": plain("A type pane's view of the step domains: what the unification's lint found, above the domain chain's graph"),
 	"domain-chain-findings": plain("The domain chain's section of what the unification's lint found"),

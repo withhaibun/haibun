@@ -1,9 +1,9 @@
 /**
  * The page's live reads: each read the page makes again because the event stream reported a change of what it shows. The pages that follow a site
  * share its store with the steps that write to it, so a page that read again at each write would slow the writes it follows. The page makes one live
- * read at a time, in the order the changes came, and then leaves the store alone for `REST_PER_READ` times as long as that read took. So a page's
- * live reads take at most one part in `1 + REST_PER_READ` of the store's time, however many views follow it, however long each read takes and however
- * often the store is written. A read a reader asks for, such as an open, a search or a sort, isn't a live read, and starts at once.
+ * read at a time, in the order the changes came, and then leaves the store alone for `REST_PER_READ` times as long as that read took, and for `REST_MOST_MS`
+ * at most. So a page's live reads take at most one part in `1 + REST_PER_READ` of the store's time while each is short, however many views follow it and however
+ * often the store is written, and a store that is slow to respond doesn't leave a view on what it held before for longer still. A read a reader asks for, such as an open, a search or a sort, isn't a live read, and starts at once.
  */
 import type { TClock, TLiveRead, TLiveReads } from "../ports.js";
 
@@ -12,6 +12,10 @@ export const BURST_MS = 250;
 
 /** How many times as long as a live read took the page waits before it starts the next. */
 export const REST_PER_READ = 3;
+
+/** The longest the page waits after a live read before it starts the next, in milliseconds. */
+// C-DECISION: a read is long where many steps write at once, which is when what a view shows is oldest, so the wait doesn't grow with a read of more than a second.
+export const REST_MOST_MS = 3000;
 
 export class LiveReads implements TLiveReads {
 	/** The reads that wait for their turn, in the order their changes came, each with the instant the burst of its change ends. */
@@ -64,7 +68,7 @@ export class LiveReads implements TLiveReads {
 		} finally {
 			this.#reading = false;
 			const ended = this.clock.elapsed();
-			this.#rested = ended + (ended - began) * REST_PER_READ;
+			this.#rested = ended + Math.min((ended - began) * REST_PER_READ, REST_MOST_MS);
 			this.#setTurn();
 		}
 	}

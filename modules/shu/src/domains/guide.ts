@@ -10,6 +10,7 @@ import { TERM } from "@haibun/core/lib/domains/glossary.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import {
 	AS_COLLECTION,
+	EARL_TEST_CASE,
 	PROV_PERSON,
 	PROV_SOFTWARE_AGENT,
 	PROV_DELEGATION,
@@ -142,6 +143,9 @@ export const PHRASE = {
 	needsChecking: { said: "Needs checking", means: "Records whose verdict isn't settled, for example because something they depend on changed after the last check." },
 	ready: { said: "Steps you can run now", means: "You have what these need, and permission to run them. Open a step to run it." },
 	reachable: { said: "Results you can reach", means: "Running one step, or a few in order, would produce these. The nearest come first. Nothing has been run yet." },
+	watchedStatement: { said: "Watched statements", means: "Statements that someone is watching. Each is checked again when a record it depends on changes.", term: EARL_TEST_CASE },
+	claim: { said: "Claims", means: "Statements made by records. Each is judged from the facts this instance has.", term: EARL_TEST_CASE },
+	check: { said: "Checks", means: "Results that a tool or a person reported, such as whether a page meets an accessibility rule.", term: EARL_TEST_CASE },
 	lacking: {
 		said: "Results that need permission",
 		means: "Each of these needs one permission that you don't have, or a change request that others grant. Open one to see which, and to ask for it.",
@@ -197,6 +201,11 @@ export const GUIDE: readonly TGuideSection[] = [
 			{ key: "paneAccess" },
 			{ key: "permissionGraph", more: "It opens from each place that uses a permission, and shows the delegations of that place alone." },
 		],
+	},
+	{
+		heading: "What is checked",
+		says: "Each requirement is checked by tests, and each test has a verdict. The verdict of a waypoint comes from the last time its steps ran, and that of a feature from its last run. A quorum is met once enough of its approvals have been given.",
+		phrases: [{ key: "watchedStatement" }, { key: "claim" }, { key: "check" }],
 	},
 	{
 		heading: ASKING_SAID,

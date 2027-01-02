@@ -10,9 +10,6 @@ import { pageConcern } from "../../domains/concern-targets.js";
 import { servedAt } from "../domains/view-script.js";
 import { externalLinkTpl, linkTpl, refHref, type TLinkAttributes } from "./ref-navigation.js";
 
-/** What the link to a phrase's paragraph says where the phrase itself names a control beside it, whose press does something else. */
-export const MEANING_SAID = "What does this mean?";
-
 const attributesOf = (key: TPhraseKey): TLinkAttributes => ({ concern: pageConcern("guide-phrase", key), title: PHRASE[key].means, linkClass: "term" });
 /** The address of the pane that shows the guide at the paragraph on `key`. */
 const guideHref = (key: TPhraseKey): string | undefined => refHref({ kind: REF_DENOTES.individual, target: { ...GUIDE_RECORD, selector: elementFragment(guideAnchor(key)) } });
@@ -20,6 +17,11 @@ const guideHref = (key: TPhraseKey): string | undefined => refHref({ kind: REF_D
 /** Returns the phrase of `key` as a link to its paragraph of the guide. `said` is its words where the sentence it is in needs another form of them. */
 export const phraseTpl = (key: TPhraseKey, said: string = PHRASE[key].said): TemplateResult | string =>
 	servedAt() === undefined ? said : linkTpl(guideHref(key), said, attributesOf(key));
+
+/** What the link to the paragraph of `key` says where the phrase itself names a control or a list beside it, whose press does something else. It names the phrase, so each such link of a view has a name of its own. */
+export const meaningSaid = (key: TPhraseKey): string => `What does “${PHRASE[key].said}” mean?`;
+/** Returns the link that says it. */
+export const meaningTpl = (key: TPhraseKey): TemplateResult | string => phraseTpl(key, meaningSaid(key));
 
 /** Returns the link from a page that has no panes, such as a sign-in page, to the paragraph on `key`, which the app served at `app` opens in a pane. */
 export const phraseLinkTpl = (app: string, key: TPhraseKey, said: string): TemplateResult => externalLinkTpl(`${app}${guideHref(key)}`, said, attributesOf(key));

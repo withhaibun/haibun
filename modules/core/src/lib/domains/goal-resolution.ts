@@ -20,7 +20,7 @@ import { LEVEL_STATUS } from "../actuality/domains/level-status.js";
 import { CauseSchema } from "../actuality/domains/feature-trace.js";
 import { SuiteRunsSchema } from "../records/domains/suite.js";
 import { OpenDeclarationSchema } from "../transport/domains/rpc-wire.js";
-import { TEST_CASE_KIND, TEST_CASE_KIND_HOLDS, TEST_REQUIREMENT_HOLDS } from "./earl.js";
+import { TEST_CASE_KIND } from "./earl.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
 import { curieOf } from "../records/domains/unit.js";
 import { IN_READ_FIELD, InReadSchema, TaskStateSchema } from "../records/domains/task-state.js";
@@ -221,8 +221,6 @@ export const facetOf = ({ class: stated, kind }: Pick<TCriterion, "class" | "kin
 	if (kind === undefined) throw new Error("a criterion that is a test case states its kind, and this one states none");
 	return kind;
 };
-/** What the criteria of each facet are, in one line, declared once beside each class and kind. */
-export const FACET_HOLDS: Record<TCriterionFacet, string> = { [CRITERION_CLASS.requirement]: TEST_REQUIREMENT_HOLDS, ...TEST_CASE_KIND_HOLDS };
 
 /** Where a feature's status is read: its level in this actuality, once the level ends; the trace the last recorded actuality states of
  *  it, which the repository's store of records holds; or neither, where the feature has no recorded verdict. */

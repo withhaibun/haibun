@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { manualClock, nextTask } from "../../test/setup.js";
-import { BURST_MS, LiveReads, REST_PER_READ } from "./live-reads.js";
+import { BURST_MS, LiveReads, REST_MOST_MS, REST_PER_READ } from "./live-reads.js";
 
 /** How long a read of the test takes, in milliseconds. */
 const READ_MS = 1000;
@@ -20,9 +20,9 @@ function followed() {
 		};
 		return { read, changed: () => live.again(read) };
 	};
-	/** Ends the read under way after it took `READ_MS`. */
-	const ends = async () => {
-		advance(READ_MS);
+	/** Ends the read under way after it took `took`. */
+	const ends = async (took = READ_MS) => {
+		advance(took);
 		underWay?.();
 		await Promise.resolve();
 		await Promise.resolve();
@@ -57,6 +57,20 @@ describe("the page's live reads", () => {
 		expect(started, "and while the store is left alone").toHaveLength(1);
 		advance(1);
 		expect(started[1]).toEqual({ name: "counts", at: BURST_MS + READ_MS * (1 + REST_PER_READ) });
+	});
+
+	it("leave the store alone for a bounded time after a long read, so a view of a store that is written all along shows what was written", async () => {
+		const { advance, started, view, ends } = followed();
+		const [listing, counts] = [view("listing"), view("counts")];
+		const long = 10 * READ_MS;
+		listing.changed();
+		advance(BURST_MS);
+		counts.changed();
+		await ends(long);
+		advance(REST_MOST_MS - 1);
+		expect(started).toHaveLength(1);
+		advance(1);
+		expect(started[1]).toEqual({ name: "counts", at: BURST_MS + long + REST_MOST_MS });
 	});
 
 	it("take at most one part in 1 + REST_PER_READ of the store's time, however many views follow it and however often it is written", async () => {

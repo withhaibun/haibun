@@ -53,10 +53,9 @@ import { layoutsDrawing } from "../graph/controllers/scenes-controller.js";
 import { VIEW } from "../graph/domains/views.js";
 import { emptyState } from "./empty-state.js";
 import type { TGraphShown } from "./graph-shown.js";
-import { joined } from "./joined.js";
 import { layoutLinksTpl } from "./layout-links.js";
 import { loadTpl } from "./load-renders.js";
-import { MEANING_SAID, phraseTpl, saidTpl } from "./phrase.js";
+import { meaningTpl } from "./phrase.js";
 import { OpenLists, openListTpl } from "./open-lists.js";
 import { linkTpl } from "./ref-navigation.js";
 import { relatedTpl } from "./related.js";
@@ -65,10 +64,10 @@ import { resolvedOverTpl } from "./resolved-over.js";
 import { revealInDocument } from "./reveal.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
-import { stepRef, termRef, typeRef } from "./shu-ref.js";
+import { stepRef } from "./shu-ref.js";
 import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
 import { STATED_ENTRY_CSS, statedEntryTpl } from "./stated-entry.js";
-import { beneathTpl, disclosure, SHU_METADATA_CSS, SHU_NARROW_CONTAINER, SHU_ROW_LINE_CSS, shuBaseStyles, shuFieldRowStyles } from "./styles.js";
+import { beneathTpl, SHU_METADATA_CSS, SHU_NARROW_CONTAINER, SHU_ROW_LINE_CSS, shuBaseStyles, shuFieldRowStyles } from "./styles.js";
 
 /** The directions the view reasons in, each with what it lists. */
 const DIRECTIONS: readonly TSegmentedChoice<TChaining>[] = [
@@ -77,18 +76,6 @@ const DIRECTIONS: readonly TSegmentedChoice<TChaining>[] = [
 ];
 /** What the forward direction states where no step leads anywhere from what the page holds. */
 export const NOTHING_REACHED = "No step leads further from what you have now.";
-
-/** The notation of what a section's entries are: its types, the symbol of the logic it holds under, and the term of its class. */
-const notationTpl = ({ types, notation, term, key }: TSection): TemplateResult | typeof nothing =>
-	notation === undefined
-		? nothing
-		: html`<div class="notation">${joined(types.map((label) => typeRef(label, pageConcern("unification-class", label))))} ${notation} ${term === undefined ? nothing : termRef(term, pageConcern("unification-term", key))}</div>`;
-
-/** The link to what a section's name means. */
-const meaningTpl = (key: string): TemplateResult | string | typeof nothing => {
-	const phrase = sectionPhrase(key);
-	return phrase === undefined ? nothing : phraseTpl(phrase, MEANING_SAID);
-};
 
 /** The page targets of the view's queries. */
 const QUERY_CONCERNS: TTypeQueryConcerns = {
@@ -99,9 +86,6 @@ const QUERY_CONCERNS: TTypeQueryConcerns = {
 
 /** The fields of the view that the page stores across reloads. */
 const STORED = { opened: "opened", closed: "closed" } as const;
-
-/** The name of the disclosure that states what a section's entries are. */
-export const ABOUT_SECTION = "what these are";
 
 /** The edges of a node, by the addresses they lead to. What else an entry relates to, as its file or its type, its column links. */
 const walkedOf = (relations: readonly TEntryRelation[]): TOutlineRelation[] =>
@@ -159,7 +143,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		${unsafeCSS(STATED_ENTRY_CSS)}
 		${unsafeCSS(RELATION_OUTLINE_CSS)}
 		.head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2) var(--shu-space-4); margin-bottom: var(--shu-space-3); }
-		.holds, .narrowed { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; }
+		.narrowed { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; }
 		.queries { display: flex; flex-direction: column; gap: var(--shu-space-2); margin-bottom: var(--shu-space-3); }
 		.queries .type { font-weight: 600; }
 		.about { display: flex; flex-wrap: wrap; gap: 0 var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} margin: 0 0 var(--shu-space-2) var(--shu-space-3); }
@@ -173,8 +157,6 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			.entries .stated-entry { grid-template-columns: 8em minmax(0, 1fr); }
 			.entries .stated-said { grid-column: 2; }
 		}
-		.notation { color: var(--shu-fg-muted); }
-		.about .shu-disclosure { margin-block: 0; }
 		${unsafeCSS(SHU_ROW_LINE_CSS)}
 	`,
 	];
@@ -317,13 +299,9 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			${loadTpl(this.#selected, html`Reading which records these select`, () => nothing, { pending: () => nothing, inLine: true })}`;
 	}
 
-	/** What a section's entries are, in words and in the notation of their logic, where a reader opens it, and the link to the entry that states them together where there is one. */
-	#aboutTpl(key: string, holds: string, notation: TemplateResult | typeof nothing, overview?: TEntry): TemplateResult {
-		const about = `about ${key}`;
-		const meaning = disclosure(ABOUT_SECTION, html`<div class="holds">${saidTpl(holds)} ${meaningTpl(key)}</div>${notation}`, this.#lists.isOpen(about, false), {
-			onToggle: (opens) => this.#lists.keep(about, opens),
-		});
-		return html`<div class="about">${meaning}${overview === undefined ? nothing : this.#nameTpl(overview)}</div>`;
+	/** The link to what the guide states of a section's entries, how many of them it lists where it leaves some out, and the link to the entry that states them together where there is one. */
+	#aboutTpl(key: TSection["key"] | typeof READY, cut: string | undefined, overview?: TEntry): TemplateResult {
+		return html`<div class="about">${meaningTpl(sectionPhrase(key))}${cut ? html`<span>${cut}</span>` : nothing}${overview === undefined ? nothing : this.#nameTpl(overview)}</div>`;
 	}
 
 	/** The sections the view lists, or `none` where no section holds an entry. */
@@ -336,7 +314,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	/** A section: what its entries are, in one line, then an outline of its entries from which a reader walks on, those in a group beneath its name. */
 	#sectionTpl(section: TSection): TemplateResult {
-		const { key, label, holds, entries, overview } = section;
+		const { key, label, cut, entries, overview } = section;
 		const places = placesOf(entries, partsOf);
 		const under = Map.groupBy(
 			entries.filter(({ address }) => places.get(address)?.length === 1),
@@ -354,14 +332,14 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return openListTpl(
 			this.#lists,
 			stated,
-			() => html`${this.#aboutTpl(key, holds, notationTpl(section), overview)}<div class="entries">${outlineTpl(outline, addressesIn(undefined))}${groups.map(groupTpl)}</div>`,
+			() => html`${this.#aboutTpl(key, cut, overview)}<div class="entries">${outlineTpl(outline, addressesIn(undefined))}${groups.map(groupTpl)}</div>`,
 		);
 	}
 
 	/** The steps the page may call now, each with what it takes, from which a reader walks on to the goals it takes and returns. */
 	#readyTpl(ready: TReadySteps | undefined): TemplateResult | typeof nothing {
 		if (ready === undefined) return nothing;
-		const { label, holds, total, steps } = ready;
+		const { label, cut, total, steps } = ready;
 		const takes = new Map(steps.map(({ method, takes }) => [stepAddress(method), { method, takes }]));
 		const outline = this.#outlineOf([], new Map());
 		const rowTpl = (trail: TTrail): TemplateResult => {
@@ -371,7 +349,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return openListTpl(
 			this.#lists,
 			{ key: READY, name: label, count: total, concern: pageConcern("unification-section", READY) },
-			() => html`${this.#aboutTpl(READY, holds, nothing)}<div class="entries">${outlineTpl({ ...outline, rowTpl }, [...takes.keys()])}</div>`,
+			() => html`${this.#aboutTpl(READY, cut)}<div class="entries">${outlineTpl({ ...outline, rowTpl }, [...takes.keys()])}</div>`,
 		);
 	}
 

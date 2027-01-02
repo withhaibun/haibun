@@ -9,23 +9,28 @@ import { CRITERION_CLASS } from "@haibun/core/lib/domains/goal-resolution.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { UNIFICATION_SECTION } from "../../domains/elements.js";
-import { PHRASE, type TPhraseKey } from "../../domains/guide.js";
+import type { TPhraseKey } from "../../domains/guide.js";
 import { accessNeeded, listed } from "./access-needed.js";
 import { counted, FORWARD, GOALS, type TEntry, type TForwardSection, type TSection } from "./unification-entries.js";
 
 /** The key of the list of the steps the page may call now, which precedes the sections. */
 export const READY = "ready";
-/** The phrase that explains each section's name, where the guide has one. The guide explains each kind of test together. */
-const SECTION_PHRASE: Readonly<Record<string, TPhraseKey>> = {
+/** The phrase that explains each section's name, which the guide has for each. */
+const SECTION_PHRASE = {
 	[CRITERION_CLASS.requirement]: "requirement",
-	...Object.fromEntries(Object.values(TEST_CASE_KIND).map((kind) => [kind, "test"])),
+	[TEST_CASE_KIND.waypoint]: "waypoint",
+	[TEST_CASE_KIND.watchedStatement]: "watchedStatement",
+	[TEST_CASE_KIND.feature]: "feature",
+	[TEST_CASE_KIND.claim]: "claim",
+	[TEST_CASE_KIND.quorum]: "quorum",
+	[TEST_CASE_KIND.check]: "check",
 	[GOALS]: "goal",
 	[READY]: "ready",
 	[FORWARD.reachable]: "reachable",
 	[FORWARD.lacking]: "lacking",
-};
-/** Returns the phrase of the guide that explains the section `key`, or undefined where the guide has none. */
-export const sectionPhrase = (key: string): TPhraseKey | undefined => SECTION_PHRASE[key];
+} as const satisfies Record<TSection["key"] | typeof READY, TPhraseKey>;
+/** Returns the phrase of the guide that explains the section `key`. */
+export const sectionPhrase = (key: keyof typeof SECTION_PHRASE): TPhraseKey => SECTION_PHRASE[key];
 
 type TNameOf = (domain: string) => string;
 /** What the steps of a path lack of one kind, each once, in the order the path calls them. */
@@ -54,17 +59,17 @@ export function reachableSaid({ path, by }: Pick<TReachable["outcomes"][number],
 export const lackingSaid = ({ path }: TLacking["steps"][number], nameOf: TNameOf): string => `${accessNeeded(itemAt(path, path.length - 1).lacks)}; then ${pathSaid(path, nameOf)}`;
 
 /** The list of the steps the page may call now, each with what it takes, as the view draws it. */
-export type TReadySteps = Pick<TSection, "label" | "holds"> & { readonly total: number; readonly steps: readonly { readonly method: TStepMethod; readonly takes: string }[] };
+export type TReadySteps = Pick<TSection, "label" | "cut"> & { readonly total: number; readonly steps: readonly { readonly method: TStepMethod; readonly takes: string }[] };
 /** Returns the steps the page may call now, or undefined where there are none. `nameOf` names a domain a step takes. */
 export function readyStepsOf({ total, steps }: TReady, nameOf: TNameOf): TReadySteps | undefined {
 	if (total === 0) return undefined;
-	const cut = steps.length < total ? ` These are the first ${steps.length} of ${total}.` : "";
+	const cut = steps.length < total ? `These are the first ${steps.length} of ${total}.` : "";
 	const stated = steps.map((step) => ({ method: step.method, takes: takesSaid([step], nameOf) }));
-	return { label: UNIFICATION_SECTION[READY], holds: `${PHRASE.ready.means}${cut}`, total, steps: stated };
+	return { label: UNIFICATION_SECTION[READY], cut, total, steps: stated };
 }
 
 /** What a section states where the read lists the nearest of what it derived. */
-const cutSaid = (listed: number, total: number, of: string): string => (listed < total ? ` These are the nearest ${listed} of ${total} ${of}.` : "");
+const cutSaid = (listed: number, total: number, of: string): string => (listed < total ? `These are the nearest ${listed} of ${total} ${of}.` : "");
 
 /** Returns the sections of what `holdings` reaches, each of whose entries is `entryOf` its outcome: a goal's entry, also where the unification was read before the goal was declared, or a
  *  criterion's, or undefined for a criterion the unification was read before, which its next read lists. `nameOf` names a domain that a step takes, which needn't be a goal. */
@@ -75,13 +80,7 @@ export function forwardSectionsOf({ reachable, lacking }: THoldings, entryOf: (o
 	};
 	const nearest = new Map<string, { outcome: TReachedOutcome; step: TLacking["steps"][number] }>();
 	for (const step of lacking.steps) for (const outcome of step.outcomes) if (!nearest.has(outcomeAddress(outcome))) nearest.set(outcomeAddress(outcome), { outcome, step });
-	const section = (key: TForwardSection, listing: readonly TEntry[], cut: string): TSection => ({
-		key,
-		label: UNIFICATION_SECTION[key],
-		types: [],
-		holds: `${PHRASE[key].means}${cut}`,
-		entries: listing,
-	});
+	const section = (key: TForwardSection, listing: readonly TEntry[], cut: string): TSection => ({ key, label: UNIFICATION_SECTION[key], cut, entries: listing });
 	return [
 		section(
 			FORWARD.reachable,

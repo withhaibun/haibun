@@ -1,17 +1,15 @@
 // @vitest-environment jsdom
 /** The Unification view: the sections and groups it lists its entries in, the reads it follows, and the graph it opens. What each kind of entry states is
  *  `unification-entries.test.ts`'s, and what every kind of row and column has in common is `unification-workflow.test.ts`'s. */
-import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
-import { CRITERION_CLASS, DOMAIN_UNIFICATION, FACET_HOLDS, GOAL_HOLDS, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
+import { CRITERION_CLASS, DOMAIN_UNIFICATION, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { LackingSchema, OUTCOME, REACHABLE, ReachableSchema, ReadySchema, type THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { LACK } from "@haibun/core/lib/domains/lacks.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { BUILT_IN_SCENE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { EARL, EARL_TEST_CASE, EARL_TEST_REQUIREMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import type { TCriteriaLinks } from "@haibun/core/lib/records/derivations/criteria.js";
 import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { type TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
@@ -20,6 +18,8 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { PHRASE } from "../../domains/guide.js";
+import { PAGE_BUNDLE_JS } from "../../domains/serving.js";
+import { setPageBundleUrl } from "../domains/view-script.js";
 import { RPC_METHOD, SHU_ATTR, SHU_EVENT, SHU_TAG, UNIFICATION_SECTION } from "../../domains/elements.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 import { declareFakeGraphPresenter } from "../../graph-presenter.test-fake.js";
@@ -46,7 +46,6 @@ import { trailKey } from "../derivations/outline.js";
 import { featureTestId } from "@haibun/core/lib/records/domains/suite.js";
 import { REACHED as SHARED } from "@haibun/core/lib/domains/whole-feature.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { MEANING_SAID } from "./phrase.js";
 import { lackingSaid, READY, reachableSaid } from "../derivations/forward-sections.js";
 import { graphRoute, graphShownBy } from "../derivations/graph-shown.js";
 import { route } from "../controllers/route-controller.js";
@@ -154,7 +153,8 @@ describe("shu-unification", () => {
 	});
 	afterEach(() => handle.teardown());
 
-	it("heads each section with its name, the count of its entries and the tally of their verdicts, and states beneath it what they are and the ontology they hold under", async () => {
+	it("heads each section with its name, the count of its entries and the tally of their verdicts, and links what the guide states of them", async () => {
+		setPageBundleUrl(new URL(PAGE_BUNDLE_JS, "https://site.example/").href);
 		const panel = await offeredPanel(
 			{ requirementClasses: [REQUIREMENT_TYPE, "Row"], goals: [unknownGoal("g")], waypoints: [waypoint("report")] },
 			{ requirements: [requirement("mix")], tests: [] },
@@ -162,17 +162,17 @@ describe("shu-unification", () => {
 		expect(headOf(sectionOf(panel, CRITERION_CLASS.requirement))).toBe(`${PHRASE.requirement.said} (1): 1 unknown`);
 		expect(headOf(sectionOf(panel, TEST_CASE_KIND.waypoint))).toBe(`${UNIFICATION_SECTION[TEST_CASE_KIND.waypoint]} (1): 1 proved`);
 		expect(headOf(sectionOf(panel, "goal")), "a goal isn't a test case").toBe(`${PHRASE.goal.said} (1): 1 unknown`);
-		const notations = [...(panel.shadowRoot?.querySelectorAll(".notation") ?? [])].map((line) => line.textContent.replace(/\s+/g, " ").trim());
-		expect(notations).toEqual([`Action, Row ⊑ ${EARL_TEST_REQUIREMENT}`, `∈ ${EARL_TEST_CASE}`, "?- domain, Body ⊢ Goal"]);
-		const types = [...(sectionOf(panel, CRITERION_CLASS.requirement)?.querySelectorAll(`.notation ${SHU_TAG.REF}`) ?? [])].map((ref) =>
-			JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
-		);
-		expect(types, "each type links its view, which states its axioms").toEqual([{ domain: REQUIREMENT_TYPE }, { domain: "Row" }]);
-		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-term"](CRITERION_CLASS.requirement)))?.getAttribute("href")).toBe(
-			termPage(EARL.TestRequirement),
-		);
-		const holds = [...(panel.shadowRoot?.querySelectorAll(".holds") ?? [])].map((line) => line.textContent.trim());
-		expect(holds).toEqual([FACET_HOLDS.TestRequirement, FACET_HOLDS[TEST_CASE_KIND.waypoint], GOAL_HOLDS].map((said) => `${said} ${MEANING_SAID}`));
+		for (const [key, phrase] of [
+			[CRITERION_CLASS.requirement, "requirement"],
+			[TEST_CASE_KIND.waypoint, "waypoint"],
+			["goal", "goal"],
+		] as const)
+			expect(
+				sectionOf(panel, key)
+					?.querySelector(`.about ${targetSelector(SHU_TARGETS["guide-phrase"](phrase))}`)
+					?.getAttribute("title"),
+				key,
+			).toBe(PHRASE[phrase].means);
 	});
 
 	it("lists the records that the page's queries select, whatever types and fields they name, and each record of a type without a query", async () => {

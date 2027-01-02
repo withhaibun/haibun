@@ -401,11 +401,11 @@ describe("the sections of the unification", () => {
 			},
 			{ requirements: [requirement("hang", { tests: [watchedTestCase("open")] })], tests: [] },
 		);
-		const sections = sectionsOf(stated, unificationGraphOf(stated, { typeOf, declaredOf, steps: [] }).entries);
-		expect(sections.map(({ key, types, entries }) => [key, types, entries.map(({ name }) => name)])).toEqual([
-			[CRITERION_CLASS.requirement, ["Action"], ["hang"]],
-			[TEST_CASE_KIND.watchedStatement, [], ["the broken", "the held", "the open"]],
-			["goal", [], ["g"]],
+		const sections = sectionsOf(unificationGraphOf(stated, { typeOf, declaredOf, steps: [] }).entries);
+		expect(sections.map(({ key, entries }) => [key, entries.map(({ name }) => name)])).toEqual([
+			[CRITERION_CLASS.requirement, ["hang"]],
+			[TEST_CASE_KIND.watchedStatement, ["the broken", "the held", "the open"]],
+			["goal", ["g"]],
 		]);
 	});
 });
