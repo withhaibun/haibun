@@ -10,8 +10,11 @@ export function stepsNeeded({ requested, refused, decided }: Pick<TTurn, "reques
 	const steps = new Map<string, Omit<TStepNeeded, "decision">>();
 	const needed = (of: TStepAllowed): Omit<TStepNeeded, "decision"> => {
 		const key = stepKey(of);
-		const { step, agent } = of;
+		const { step, agent, notAllowable } = of;
 		const held = steps.get(key) ?? { allowed: { step, actions: [], ...(agent === undefined ? {} : { agent }) }, reasons: [], calls: [] };
+		// A person's own permissions change while a turn runs, so the step stands as it was stated last.
+		if (notAllowable === undefined) delete held.allowed.notAllowable;
+		else held.allowed.notAllowable = notAllowable;
 		held.allowed.actions = [...new Set([...held.allowed.actions, ...of.actions])];
 		steps.set(key, held);
 		return held;

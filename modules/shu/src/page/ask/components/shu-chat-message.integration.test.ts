@@ -46,6 +46,8 @@ beforeAll(async () => {
 		},
 		{ viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 },
 	);
+	// The places are measured once drawn, and not while an opened part comes in.
+	await opened.page.emulateMedia({ reducedMotion: "reduce" });
 	await opened.page.goto(opened.url);
 	await opened.page.waitForFunction((tag) => customElements.get(tag) !== undefined, SHU_TAG.CHAT_MESSAGE);
 	await opened.page.evaluate(({ tag, message }) => document.querySelector("main")?.append(Object.assign(document.createElement(tag), { message })), {

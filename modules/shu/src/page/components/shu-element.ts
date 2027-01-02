@@ -81,6 +81,7 @@ export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; a
  *  and its press. */
 import type { OfferedStep } from "../controllers/pane-access-controller.js";
 export type TColumnAction = { concern: TPageConcern; label: string; title: string; asks: TRecordStep["asks"]; offered: OfferedStep; act: () => void };
+import { watchColumn } from "../controllers/column-watch.js";
 import { PreferencesController } from "../controllers/preferences-controller.js";
 import { discardStoredFields } from "../controllers/setting-controller.js";
 import { onStepsHeld, StepsChangedController } from "../controllers/registry-controller.js";
@@ -177,6 +178,8 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 
 	#collapsedColumn = false;
 	#activeColumn = true;
+	/** Whether the view draws by its column being the active pane, or by its column being collapsed, so a view that draws by neither, as a reference does, isn't drawn again as they change. */
+	#drawsByColumn = false;
 
 	/**
 	 * Whether the column hosting this view is collapsed to its strip, rather than open.
@@ -190,12 +193,14 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	 * since the strip doesn't show content for a thumb to measure.
 	 */
 	protected get columnCollapsed(): boolean {
+		this.#drawsByColumn = true;
 		return this.#collapsedColumn;
 	}
 
 	/** Whether this view shows its own controls, such as its settings: where the pane hosting it, at any depth, is the active pane,
 	 *  where that pane never takes activation, as the actions bar's doesn't, or where a pane doesn't host it. */
 	protected get columnActive(): boolean {
+		this.#drawsByColumn = true;
 		return this.#activeColumn;
 	}
 
@@ -214,7 +219,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 			const active = (pane as HTMLElement & { activates?: boolean }).activates === false || pane.hasAttribute(SHU_ATTR.ACTIVE);
 			if (active !== this.#activeColumn) {
 				this.#activeColumn = active;
-				this.requestUpdate();
+				if (this.#drawsByColumn) this.requestUpdate();
 			}
 			const collapsed = pane.hasAttribute(SHU_ATTR.COLLAPSED);
 			if (collapsed !== this.#collapsedColumn) {
@@ -222,13 +227,11 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 				// The view takes its column's closing here, before any render: a collapsed pane may unassign the view's slot,
 				// so the unassigned spine view's render may come only late, which would otherwise eat the change of state.
 				this.onColumnCollapse(collapsed);
-				this.requestUpdate();
+				if (this.#drawsByColumn) this.requestUpdate();
 			}
 		};
 		read();
-		const observer = new MutationObserver(read);
-		observer.observe(pane, { attributes: true, attributeFilter: [SHU_ATTR.COLLAPSED, SHU_ATTR.ACTIVE] });
-		this.#teardowns.push(() => observer.disconnect());
+		this.#teardowns.push(watchColumn(pane, read));
 	}
 
 	/** The context patterns of what this view shows, where it shows a record or a type: what the reader is on while this

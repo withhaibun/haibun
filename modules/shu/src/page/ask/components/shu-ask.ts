@@ -658,7 +658,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if (asked === null || needed.length === 0) return nothing;
 		const again = this.againOf(asked);
 		const needs = needed
-			.filter(({ decision, allowed }) => decision === undefined && grantAllowing(asked, allowed) === undefined)
+			.filter(({ decision, allowed }) => decision === undefined && allowed.notAllowable === undefined && grantAllowing(asked, allowed) === undefined)
 			.map((need): TPermissionNeeded => ({ ...need, scopes: scopesFor(asked, need.allowed) }));
 		const allow = (steps: TStepAllowed[], scope: TGrantScopeName): Promise<void> =>
 			this.whileSending(async () => {
@@ -676,7 +676,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	/** Each call the turn `asked` was refused, with its arguments and the control that runs it with the page's key. */
 	private refusedCallsTemplate(asked: TAskedTurn): TemplateResult | typeof nothing {
-		const { askId, refused, status } = asked;
+		const { askId, status } = asked;
+		const refused = asked.refused.filter(({ requires }) => requires.notAllowable === undefined);
 		if (refused.length === 0) return nothing;
 		return html`<p>${inFlight(status) ? "These calls were refused:" : "These calls were refused, and the result of one run here is sent with the next question:"}</p>
 			<ul>${refused.map((call) => {

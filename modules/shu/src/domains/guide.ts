@@ -78,6 +78,17 @@ export const PHRASE = {
 			"Signs a permission for this one step and this one agent, for the chosen time. No other model can use it. The agent can use it from its next call, even while it is responding. The agent's settings list every permission in force. To withdraw one, open its record.",
 		term: PROV_DELEGATION,
 	},
+	notAllowable: {
+		said: "can't be allowed here",
+		means:
+			"A person can give an agent only a permission that their own permissions include. The page names the missing one. Open it to see who has it and to ask for it, or open the graph of permissions to see where the permissions here come from.",
+		term: PROV_DELEGATION,
+	},
+	unreadInTurn: {
+		said: "isn't available to this model",
+		means:
+			"The step reads confidential records of the whole instance, and the host of this model is sent only the confidential records that a permission names. A model whose host is sent confidential records can use the step.",
+	},
 	contextLimit: {
 		said: "Context limit (tokens)",
 		means: "The most tokens that one question and its reply may use, including the conversation, its records and what the page shows. Leave it empty to use the model's own limit.",
@@ -209,6 +220,8 @@ export const GUIDE: readonly TGuideSection[] = [
 			{ key: "turnConversation", more: "The host always receives this conversation, since the question is part of it." },
 			{ key: "agentInstructions" },
 			{ key: "allowingAgent", more: "A permission without a chosen time ends no later than this browser's own access." },
+			{ key: "notAllowable" },
+			{ key: "unreadInTurn" },
 			{ key: "contextLimit" },
 			{ key: "toolRounds" },
 		],

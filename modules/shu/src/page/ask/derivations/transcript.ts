@@ -118,11 +118,12 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 					recordId: turn.sayId,
 					context,
 					calls,
-					needed: stepsNeeded(turn).map(({ allowed: { step, actions }, calls: refused, decision }) => ({
+					needed: stepsNeeded(turn).map(({ allowed: { step, actions, notAllowable }, calls: refused, decision }) => ({
 						step,
 						actions,
 						calledBy: refused.map((call) => call.step),
 						decided: decision !== undefined,
+						...(notAllowable === undefined ? {} : { notAllowable }),
 						...(decision?.grant === undefined ? {} : { grant: { persistedAs: CAPABILITY_LABEL, id: decision.grant.id } }),
 					})),
 					// The turn is being sent until it reports its progress.

@@ -4,9 +4,9 @@
  * control that returns them to the newest. What it shows as it follows is the browser's layout, which
  * `shu-activity-history.integration.test.ts` tests.
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, onTestFinished } from "vitest";
 import { answer, question, readBack } from "../ask/components/chat-pane.test-fake.js";
-import { setupShuTest, arriveAt } from "../../test/setup.js";
+import { movedPageClock, nextTask, setupShuTest, arriveAt, type TManualClock } from "../../test/setup.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { CLOSED_CONVERSATION, conversationState, dispatchConversationEvent } from "../ask/controllers/conversation-controller.js";
@@ -31,13 +31,19 @@ function readTurns(turns: number): void {
 	dispatchConversationEvent({ type: "read", session: SESSION, turns: Array.from({ length: turns }, (_, at) => readBack(`0.1.${at + 1}`, at === 0 ? undefined : `0.1.${at}`)) });
 }
 
-/** A history mounted on a session of `turns` turns. */
-async function aHistory(turns: number): Promise<ShuActivityHistory> {
+/** A history mounted on a session of `turns` turns, as it begins to draw them. */
+function mountedOn(turns: number): ShuActivityHistory {
 	conversationState.set(CLOSED_CONVERSATION);
 	dispatchConversationEvent({ type: "open", session: SESSION });
 	readTurns(turns);
 	const history = new ShuActivityHistory();
 	document.body.replaceChildren(history);
+	return history;
+}
+
+/** A history that has drawn a session of `turns` turns. */
+async function aHistory(turns: number): Promise<ShuActivityHistory> {
+	const history = mountedOn(turns);
 	await history.updateComplete;
 	return history;
 }
@@ -181,4 +187,41 @@ describe("the actions bar's history", () => {
 	});
 
 	afterEach(() => teardown());
+});
+
+describe("the actions bar's history of a long conversation", () => {
+	const TURNS = 12;
+	const ORDER = Array.from({ length: TURNS }, (_, at) => question(`0.1.${at + 1}`));
+	let time: TManualClock;
+	beforeEach(() => {
+		arriveAt("");
+		time = movedPageClock();
+		// Each entry takes longer to draw than the history draws before the browser shows the page.
+		let at = 0;
+		time.clock.elapsed = () => (at += 20);
+		onTestFinished(setupShuTest().teardown);
+		declareSpec({ types: [NOTE_LABEL] });
+		timeCursor.set(null);
+		currentSubjectState.set(INITIAL_SUBJECT);
+	});
+	const waits = (history: ShuActivityHistory) => history.querySelector(SHU_TAG.WAITING)?.textContent ?? null;
+
+	it.each(["as it is read", "as the bar opens on it again"])("shows its newest entry at once and states how many it shows, and then each older one above it, %s", async (when) => {
+		const history = mountedOn(TURNS);
+		await nextTask();
+		if (when !== "as it is read") {
+			history.remove();
+			document.body.append(history);
+			await nextTask();
+		}
+		expect(history.querySelectorAll(SHU_TAG.CHAT_MESSAGE), "one entry is drawn before the browser shows the page").toHaveLength(1);
+		expect(history.querySelector<ShuChatMessage>(SHU_TAG.CHAT_MESSAGE)?.message?.recordId).toBe(answer(`0.1.${TURNS}`));
+		expect(waits(history)).toContain(`1 of ${TURNS * 2}`);
+		alsoAsked(TURNS + 1);
+		await nextTask();
+		expect(shownQuestions(history), "a turn asked meanwhile stands at the end").toEqual([question(`0.1.${TURNS + 1}`)]);
+		for (let part = 1; part < TURNS * 2; part++) await time.turn();
+		expect(shownQuestions(history)).toEqual([...ORDER, question(`0.1.${TURNS + 1}`)]);
+		expect(waits(history), "nothing is left to draw").toBeNull();
+	});
 });

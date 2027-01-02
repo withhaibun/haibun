@@ -25,12 +25,15 @@ import { authorityLinkTpl } from "../../components/authority-link.js";
 import { linkTpl } from "../../components/ref-navigation.js";
 import { actionRef, patternRef, recordRef, relationRef, stepRef } from "../../components/shu-ref.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { PHRASE, type TPhraseKey } from "../../../domains/guide.js";
+import { phraseTpl } from "../../components/phrase.js";
+import { pageKey } from "../../controllers/authority-controller.js";
 import { joined } from "../../components/joined.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { CalledSchema, type TCalled } from "@haibun/core/lib/domains/called.js";
+import { LinkRelations, principalAddress } from "@haibun/core/lib/domains/resources.js";
+import { CalledSchema, NotAllowableSchema, type TCalled, type TNotAllowable } from "@haibun/core/lib/domains/called.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
-import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { StepMethodSchema, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { BundleSchema, ChatMessageViewSchema, type TBundle, type TTurnPart } from "../../../domains/schemas.js";
 import { grantRef } from "./shu-permission-request.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
@@ -110,9 +113,16 @@ export const ChatMessageSchema = z.object({
 	context: z.array(z.string()),
 	/** The calls the turn made, each with the record of the call. */
 	calls: z.array(CalledSchema),
-	/** Each step the turn needed its reader's permission for, with the actions it requires, the steps whose calls were refused for want of it, whether the reader decided, and the permission they gave, which a declined one lacks. */
+	/** Each step the turn needed its reader's permission for, with the actions it requires, the steps whose calls were refused for want of it, whether the reader decided, the permission they gave, which a declined one lacks, and why they can't allow it, where they can't. */
 	needed: z.array(
-		z.object({ step: StepMethodSchema, actions: z.array(ActionSchema), calledBy: z.array(StepMethodSchema), decided: z.boolean(), grant: IndividualAddressSchema.optional() }),
+		z.object({
+			step: StepMethodSchema,
+			actions: z.array(ActionSchema),
+			calledBy: z.array(StepMethodSchema),
+			decided: z.boolean(),
+			grant: IndividualAddressSchema.optional(),
+			notAllowable: NotAllowableSchema.optional(),
+		}),
 	),
 	/** Why the turn failed or stopped; unset for a turn that hasn't failed. */
 	error: z.string().optional(),
@@ -137,19 +147,42 @@ export type TChatMessage = z.infer<typeof ChatMessageSchema>;
 /** The label of what an agent may do: in its settings for the next turns, and in a message for the turn it responds in. */
 export const AUTHORITY_LABEL = "Authority";
 
+/** What the page calls the permissions of its own key where a step needs one that they don't include. */
+export const OWN_PERMISSIONS_SAID = "the permissions here";
+
 /** A step a turn needed, as its message holds it. */
 type TDecision = TChatMessage["needed"][number];
-/** What a turn's reader decided of a step it needed: that it's allowed, that they declined it, or that it still needs permission. */
-const decisionSaid = ({ step, decided, grant }: TDecision): string => (grant !== undefined ? allowedBySaid : decided ? deniedSaid : needsPermissionSaid)(step);
+/** The phrase of the guide that explains why the reader can't allow a step, by the reason. */
+const NOT_ALLOWABLE_PHRASE = { lacks: "notAllowable", unread: "unreadInTurn" } as const satisfies Record<TNotAllowable["because"], TPhraseKey>;
+/** What a turn states first of a step that its reader can't allow. */
+export const notAllowableHereSaid = (step: string, { because }: Pick<TNotAllowable, "because">): string => `${step} ${PHRASE[NOT_ALLOWABLE_PHRASE[because]].said}`;
+/** What a turn's reader decided of a step it needed: that it's allowed, that they declined it, that it still needs permission, or that it isn't theirs to decide. */
+const decisionSaid = ({ step, decided, grant, notAllowable }: TDecision): string =>
+	notAllowable !== undefined ? notAllowableHereSaid(step, notAllowable) : (grant !== undefined ? allowedBySaid : decided ? deniedSaid : needsPermissionSaid)(step);
 /** Where a call stands that was refused for want of a permission, by what its reader decided: it waits, the agent makes it again, or it isn't made. */
-const decisionStatus = ({ decided, grant }: TDecision): TStageStatus => (grant !== undefined ? STAGE_STATUS.completed : decided ? STAGE_STATUS.failed : STAGE_STATUS.pending);
+const decisionStatus = ({ decided, grant, notAllowable }: TDecision): TStageStatus =>
+	grant !== undefined ? STAGE_STATUS.completed : decided || notAllowable !== undefined ? STAGE_STATUS.failed : STAGE_STATUS.pending;
 /** The line of a step a turn needed: what its reader decided, as the link to the permission where there is one, with how many calls used it, or as the step with the actions it requires. */
 const decisionTpl = (decision: TDecision, used: number): TemplateResult =>
+	decision.notAllowable !== undefined ? notAllowableTpl(decision.step, decision.notAllowable) : decidedTpl(decision, used);
+/** The line of a step that the reader can't allow, each part of the reason a link: the step, the paragraph of the guide on the rule, each action that is missing, and the graph of where the permissions here come from. */
+function notAllowableTpl(step: TStepMethod, notAllowable: TNotAllowable): TemplateResult {
+	const key = pageKey();
+	const own = key === undefined ? undefined : authorityLinkTpl("key", principalAddress(key), { said: OWN_PERMISSIONS_SAID });
+	return html`<li data-concern=${SHU_CONCERNS["turn-decision"]} data-concern-key=${step}>${stepRef(step)} ${phraseTpl(NOT_ALLOWABLE_PHRASE[notAllowable.because])}${
+		notAllowable.because === "lacks"
+			? html`. It requires ${joined(notAllowable.actions.map((action) => actionRef(action)))}, which ${own ?? OWN_PERMISSIONS_SAID} don't include.`
+			: "."
+	}</li>`;
+}
+const decidedTpl = (decision: TDecision, used: number): TemplateResult =>
 	html`<li data-concern=${SHU_CONCERNS["turn-decision"]} data-concern-key=${decision.step}>${
 		decision.grant === undefined
 			? html`${stepRef(decision.step, decisionSaid(decision))}, which requires ${joined(decision.actions.map((action) => actionRef(action)))}`
 			: html`${grantRef(decision.grant, decisionSaid(decision))}${used === 0 ? nothing : `, used for ${used === 1 ? "1 call" : `${used} calls`}`} ${authorityLinkTpl("turn", decision.grant)}`
 	}</li>`;
+/** Whether nothing is left for the reader to decide of a step: they decided, or it isn't theirs to. */
+const settled = ({ decided, notAllowable }: TDecision): boolean => decided || notAllowable !== undefined;
 /** What the link to a grant states of the calls of a turn that ran under it. */
 export const grantUsedSaid = (calls: number): string => (calls === 1 ? "permission for 1 call" : `permission for ${calls} calls`);
 
@@ -299,7 +332,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 	// U-DECISION: a step they haven't decided is stated by the card that asks for it and, once its turn has ended, with the turn's authority.
 	private decisionsTemplate(): TemplateResult | typeof nothing {
 		const used = this.grantsUsed();
-		const decided = this.shown.needed.filter((each) => each.decided);
+		const decided = this.shown.needed.filter(settled);
 		if (decided.length === 0) return nothing;
 		return html`<ul class="turn-decisions">${decided.map((each) => decisionTpl(each, used.find(({ grant }) => grant.id === each.grant?.id)?.calls ?? 0))}</ul>`;
 	}
@@ -313,7 +346,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		const called = m.calls.at(-1);
 		// What the reader decided in the turn stands in the open, so it isn't repeated here.
 		const grants = this.grantsUsed().filter(({ grant }) => !m.needed.some((each) => each.grant?.id === grant.id));
-		const decisions = m.needed.filter((each) => !each.decided);
+		const decisions = m.needed.filter((each) => !settled(each));
 		const under = grants.at(-1);
 		const decided = decisions.at(-1);
 		const latest = decided === undefined ? under && grantUsedSaid(under.calls) : decisionSaid(decided);

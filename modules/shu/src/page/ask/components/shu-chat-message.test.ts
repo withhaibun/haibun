@@ -19,7 +19,9 @@ import { paneHref } from "../../derivations/pane-kinds.js";
 import { stubViews } from "../../../test/pane-strip.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
 import { allowedBySaid, deniedSaid, needsPermissionSaid } from "../../../domains/elements.js";
-import { AUTHORITY_LABEL, ChatMessageSchema, grantUsedSaid, ShuChatMessage } from "./shu-chat-message.js";
+import { PAGE_BUNDLE_JS } from "../../../domains/serving.js";
+import { setPageBundleUrl } from "../../domains/view-script.js";
+import { AUTHORITY_LABEL, ChatMessageSchema, grantUsedSaid, notAllowableHereSaid, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
 import { SHU_TAG, SHU_VIEW_TITLE } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
@@ -188,6 +190,26 @@ describe("the order a chat message reads in", () => {
 			expect(el.querySelector(targetSelector(SHU_TARGETS["turn-grant"])), "the permission isn't stated again").toBeNull();
 			const stages = el.querySelector<ShuWaiting>(SHU_TAG.WAITING)?.stages;
 			expect(stages?.[0]).toEqual(status === "running" ? expect.objectContaining({ said, status: stage }) : undefined);
+		},
+	);
+
+	it.each([
+		{ notAllowable: { because: "lacks", actions: [LACKED] }, links: [GET_INDIVIDUAL, LACKED], own: 1, phrase: "notAllowable" },
+		{ notAllowable: { because: "unread" }, links: [GET_INDIVIDUAL], own: 0, phrase: "unreadInTurn" },
+	] as const)(
+		"states in the open why its reader can't allow a step ($notAllowable.because), each part a link: the step, the guide, each missing action and the permissions here",
+		async (row) => {
+			onTestFinished(setupShuTest({ may: () => true }).teardown);
+			setPageBundleUrl(new URL(PAGE_BUNDLE_JS, "https://site.example/").href);
+			declareDelegations();
+			const el = await rendered({ id: "m1", role: "llm", text: "an answer", needed: [{ ...NEEDS, decided: false, notAllowable: row.notAllowable }] });
+			const line = el.querySelector(targetSelector(SHU_TARGETS["turn-decision"](GET_INDIVIDUAL)));
+			expect(line?.closest("details"), "in the open").toBeNull();
+			expect(line?.textContent).toContain(notAllowableHereSaid(GET_INDIVIDUAL, row.notAllowable));
+			expect([...(line?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => ref.textContent)).toEqual(row.links);
+			expect(line?.querySelectorAll(targetSelector(SHU_TARGETS["guide-phrase"](row.phrase)))).toHaveLength(1);
+			expect(line?.querySelectorAll(targetSelector(SHU_TARGETS["authority-link"]("key")))).toHaveLength(row.own);
+			expect(el.querySelector(targetSelector(SHU_TARGETS["turn-held"])), "it isn't repeated in the closed part").toBeNull();
 		},
 	);
 

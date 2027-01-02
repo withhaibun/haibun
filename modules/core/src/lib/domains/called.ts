@@ -28,3 +28,10 @@ export const CalledSchema = z.object({
 	grant: IndividualAddressSchema.optional(),
 });
 export type TCalled = z.infer<typeof CalledSchema>;
+
+/** Why the person who asked can't allow a step to the agent: `lacks` states each action it requires that their own permissions don't include, and `unread` that it reads confidential records which the turn may not read. */
+export const NotAllowableSchema = z.discriminatedUnion("because", [
+	z.object({ because: z.literal("lacks"), actions: z.array(ActionSchema).min(1) }),
+	z.object({ because: z.literal("unread") }),
+]);
+export type TNotAllowable = z.infer<typeof NotAllowableSchema>;

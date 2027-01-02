@@ -18,7 +18,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { TIndividualAddress } from "../../domains/references.js";
-import type { TCalled } from "../../domains/called.js";
+import type { TCalled, TNotAllowable } from "../../domains/called.js";
 import type { TStepMethod } from "../../steps/domains/step-method.js";
 import type { TAction } from "../../domains/actions.js";
 
@@ -26,8 +26,8 @@ import type { TAction } from "../../domains/actions.js";
  *  takes: the step that lacked the action, which is the called one or one beneath it, and each action a call of that step requires. The caller may run the call under its own key, or allow that step. */
 export type TRefusedCall = { step: TStepMethod; action: TAction; args: Record<string, unknown>; requires: TStepAllowed };
 
-/** What allowing a step takes: the step, each action a call of it requires, and the agent that lacks it, where that is another agent than the one the caller asked: one that the asked agent's turn called. */
-export type TStepAllowed = { step: TStepMethod; actions: TAction[]; agent?: TIndividualAddress };
+/** What allowing a step takes: the step, each action a call of it requires, and the agent that lacks it, where that is another agent than the one the caller asked: one that the asked agent's turn called. `notAllowable` states why nobody is asked for it, where they can't allow it. */
+export type TStepAllowed = { step: TStepMethod; actions: TAction[]; agent?: TIndividualAddress; notAllowable?: TNotAllowable };
 
 /** A step a turn requests to call from the person who sent its question: each action a call of it requires, and the reason it gives. */
 export type TStepRequest = TStepAllowed & { reason: string };

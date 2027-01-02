@@ -261,12 +261,16 @@ const turnsShown = (history: HTMLElement) => [
 ];
 const pickSession = (_pane: Driven, value: string) => inside(drawer.root, ".session-select").dispatchEvent(new CustomEvent("combo-change", { detail: { value } }));
 
+/** Settles once the page's history has drawn its entries. */
+const historyDrawn = async (): Promise<unknown> => document.querySelector<ShuActivityHistory>(SHU_TAG.ACTIVITY_HISTORY)?.updateComplete;
+
 /** Type the question and submit it, as a reader does, and let the turn start. */
 async function submit(pane: Driven, prompt: string): Promise<void> {
 	chatInput(pane).value = prompt;
 	void pane.submitChat();
 	await nextTask();
 	await pane.updateComplete;
+	await historyDrawn();
 }
 
 /** Resolve the oldest session read that the page awaits. */
@@ -276,6 +280,7 @@ async function answerTheSessionRead(failure?: string): Promise<void> {
 	if (!oldest) throw new Error("the page hasn't made a session read to resolve");
 	oldest(failure);
 	await nextTask();
+	await historyDrawn();
 }
 
 describe("a step request in a streamed turn", () => {

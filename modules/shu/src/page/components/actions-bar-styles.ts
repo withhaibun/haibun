@@ -32,6 +32,7 @@ const STYLES = css`
 	.mode-select { flex-shrink: 0; width: auto; min-width: 5em; }
 	shu-activity-history { display: flex; flex-direction: column-reverse; font-size: inherit; padding: var(--shu-space-3) var(--shu-space-4); width: 100%; min-width: 0; flex: 1; min-height: 0; overflow-y: auto; }
 	shu-activity-history > .entries { display: flex; flex-direction: column; flex-shrink: 0; }
+	shu-activity-history > .earlier { order: 1; flex-shrink: 0; padding-block: var(--shu-space-2); }
 	shu-activity-history .arrived { position: sticky; bottom: 0; align-self: center; }
 	shu-search-summary { display: block; cursor: pointer; padding: var(--shu-space-1) var(--shu-space-3); border-radius: var(--shu-radius); }
 	shu-search-summary:hover { background: var(--shu-bg-elevated); }

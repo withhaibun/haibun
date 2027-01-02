@@ -6,6 +6,9 @@
  * the bar removes when it closes. Each message is placed where it first appeared and updated in place, which keeps the
  * records in time order. The actions bar holds ONE instance for its lifetime.
  *
+ * A long conversation holds thousands of references, which take seconds to draw. The history draws its entries from the newest
+ * back, for a part of a frame at a time, and states how many it has drawn, so the bar opens at once at the end its reader reads from.
+ *
  * The history follows the live edge through the shared scroll controller. Its scroller is laid out from its end
  * (`actions-bar-styles.ts`), so the browser itself keeps the newest entry shown as entries arrive, as their text is drawn
  * and as the bar changes size, and a scroll away from the end is the reader's. The history holds their place once they
@@ -24,6 +27,8 @@ import { ariaFlag, copiedData, ShuElement, type TLinkedData, EmptyStateSchema } 
 import { ShuChatMessage } from "../ask/components/shu-chat-message.js";
 import { CHAT_VIEW_PARAM, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
+import { waitingInLineTpl } from "./empty-state.js";
+import { FrameParts } from "../controllers/frame-parts.js";
 import { ScrollFollowController } from "../controllers/scroll-follow-controller.js";
 import { arrivedStatement, AT_END_PX } from "../domains/scroll-follow.js";
 import { SignalController } from "../controllers/signal-controller.js";
@@ -63,8 +68,16 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 	#stated = -1;
 	/** The press a reader who scrolled away takes back to the end, which states what arrived meanwhile. */
 	#arrived = this.#arrivedControl();
+	/** Where the entries that aren't drawn yet stand among the others. */
+	#place = document.createComment("");
 	/** The entries in the order they arrived, and the control after them. The scroller lays its children out from its end, so it holds this one alone. */
 	#entries = this.#entriesHeld();
+	/** The entries that aren't drawn yet, the oldest first, each of which is older than every drawn entry after `#place`. */
+	#undrawn: HTMLElement[] = [];
+	/** Ends the drawing under way, where there is one, as the history leaves the page. */
+	#drawing: AbortController | undefined;
+	/** Settles once every entry is drawn. */
+	#drawn: Promise<void> = Promise.resolve();
 	#conversation = new SignalController(this, conversationState, () => this.syncTranscript());
 	/** The current message is the active record, and the branch shown ends at the turn to which the next question replies. */
 	#subject = new SubjectController(
@@ -81,8 +94,15 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		return this;
 	}
 
+	/** The history is up to date once its entries are drawn. */
+	protected override async getUpdateComplete(): Promise<boolean> {
+		await this.#drawn;
+		return super.getUpdateComplete();
+	}
+
 	protected onConnected(): void {
 		if (this.#entries.parentNode !== this) this.appendChild(this.#entries);
+		this.#draw();
 		// The end is at zero, and each place above it is less than zero.
 		this.autoListen(this, "scroll", () => this.#follow.setAtBottom(-this.scrollTop <= AT_END_PX), { passive: true });
 		this.autoListen(this, "click", (e) => {
@@ -98,21 +118,56 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		}
 	}
 
+	/** The history leaves the page as the bar closes, and draws its entries again as it returns. */
+	protected override onDisconnected(): void {
+		this.#drawing?.abort();
+		this.#drawing = undefined;
+		this.#undrawn = this.#held();
+		this.#entries.replaceChildren(this.#place, this.#arrived);
+	}
+
 	/** Show `part`, which the reader opened at the end, from its start where it doesn't fit above the end. Short of the end the reader reads the part there. */
 	#showStartOf(part: Element): void {
 		this.scrollTop += Math.min(0, part.getBoundingClientRect().top - this.getBoundingClientRect().top);
 	}
 
+	/** Every entry in order, those that aren't drawn yet included. */
+	#held(): HTMLElement[] {
+		return [...this.#entries.childNodes].flatMap((node) => (node === this.#place ? this.#undrawn : node instanceof HTMLElement && node !== this.#arrived ? [node] : []));
+	}
+
+	/** Draws the entries that aren't drawn yet, the newest first, until they all are or the history leaves the page. The browser shows what is drawn after each part. */
+	#draw(): void {
+		if (this.#drawing === undefined && this.isConnected) this.#drawn = this.#drawEach((this.#drawing = new AbortController()));
+	}
+
+	async #drawEach(drawing: AbortController): Promise<void> {
+		const parts = new FrameParts();
+		for (let entry = this.#undrawn.pop(); entry !== undefined; entry = this.#undrawn.pop()) {
+			this.#place.after(entry);
+			if (entry instanceof ShuElement) await entry.updateComplete;
+			if (drawing.signal.aborted) return;
+			this.requestUpdate();
+			if (this.#undrawn.length > 0 && parts.spent) await parts.next();
+			if (drawing.signal.aborted) return;
+		}
+		this.#drawing = undefined;
+	}
+
 	/** Append an activity record, which arrived after the place of a reader who scrolled away. */
 	append(entry: HTMLElement): void {
 		if (!entry.dataset.entryAt) entry.dataset.entryAt = String(Date.now());
-		this.#place(entry);
+		this.#add([entry]);
 		this.syncTranscript();
 	}
 
-	/** Place an entry after the others and before the control the reader returns by. */
-	#place(entry: HTMLElement): void {
-		this.#entries.insertBefore(entry, this.#arrived);
+	/** Adds `entries` after the others and before the control the reader returns by. */
+	#add(entries: readonly HTMLElement[]): void {
+		// What arrives while earlier entries are still to be drawn is newer than each of them, and stands after those that are drawn.
+		if (this.isConnected && this.#undrawn.length > 0) return this.#arrived.before(...entries);
+		if (this.isConnected) this.#arrived.before(this.#place);
+		this.#undrawn.push(...entries);
+		this.#draw();
 	}
 
 	/** Return to the newest entry and follow from there, as the reader's own question does. */
@@ -130,7 +185,7 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 	#entriesHeld(): HTMLElement {
 		const entries = document.createElement("div");
 		entries.className = "entries";
-		entries.append(this.#arrived);
+		entries.append(this.#place, this.#arrived);
 		return entries;
 	}
 
@@ -155,7 +210,8 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	#recomputePlace(entries: ReturnType<typeof transcript>): void {
-		const appended = Array.from(this.querySelectorAll<HTMLElement>("[data-entry-at]"))
+		const appended = this.#held()
+			.filter((el) => el.dataset.entryAt !== undefined)
 			.map((el) => Number(el.dataset.entryAt))
 			.filter((at) => Number.isFinite(at));
 		const afterTurns = entries.filter((entry) => entry.message.role === "user" && !this.#view.shows(entry.askedAt)).length;
@@ -185,8 +241,10 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		for (const [key, held] of this.#messages) {
 			if (keys.has(key)) continue;
 			held.el.remove();
+			this.#undrawn = this.#undrawn.filter((entry) => entry !== held.el);
 			this.#messages.delete(key);
 		}
+		const added: ShuChatMessage[] = [];
 		const current = this.#subject.record?.id;
 		this.#recomputePlace(entries);
 		for (const { message, shown, askedAt } of entries) {
@@ -195,7 +253,7 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 			if (!held) {
 				held = { el: new ShuChatMessage(), given: "" };
 				this.#messages.set(message.id, held);
-				this.#place(held.el);
+				added.push(held.el);
 			}
 			const given = JSON.stringify(message);
 			if (held.given !== given) {
@@ -206,12 +264,16 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 			held.el.hidden = !visible;
 			ariaFlag(held.el, SHU_ATTR.ARIA_CURRENT, current !== undefined && message.recordId === current);
 		}
+		if (added.length > 0) this.#add(added);
 		this.requestUpdate();
 	}
 
+	// U-DECISION: the wait stands above the entries, where those still to be drawn will, so none that is drawn moves.
 	render(): TemplateResult {
 		this.statePlace();
-		return html``;
+		if (this.#undrawn.length === 0) return html``;
+		const count = this.#held().length;
+		return html`<div class="earlier">${waitingInLineTpl(html`Showing ${count - this.#undrawn.length} of ${count} entries`)}</div>`;
 	}
 }
 
