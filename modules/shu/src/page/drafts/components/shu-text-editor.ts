@@ -32,7 +32,7 @@ import { DraftTextView, type TQuotedRange } from "./draft-text-view.js";
 const SAVE_TITLE = "Write this text to the record, with the changes of everyone who edited it";
 const FORK_TITLE = "Send this text as a new record that replies where this one did";
 const saveNote = (): TemplateResult => html`A save keeps the text it replaces as a ${typeRef(REPLACED_TEXT_LABEL)}. ${phraseTpl("sharedText")}`;
-const forkNote = (): TemplateResult => html`This record was sent, so your text goes out as a ${phraseTpl("fork", "fork")} of it.`;
+const forkNote = (): TemplateResult => html`This record was already sent, so this text will be sent as a ${phraseTpl("fork", "fork")} of it.`;
 
 /** The states in which this device holds words that the site doesn't, which the guide explains. */
 const KEPT_HERE: ReadonlySet<TDraftStatus> = new Set([DRAFT_STATUS.unreachable, DRAFT_STATUS.refused]);

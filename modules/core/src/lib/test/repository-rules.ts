@@ -107,6 +107,8 @@ import {
 	ownProducts,
 	undeclaredEffects,
 	actualityContracts,
+	FIRST_SENTENCE_WORDS,
+	longFirstSentences,
 	steppersIn,
 	steppersUnder,
 	undeclaredLists,
@@ -702,6 +704,12 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const own = [...(await steppersUnder(repository, rules.stepperRoots)), ...(await steppersIn(repository, rules.testSteppers))].map(({ stepper }) => stepper);
 				const fix = `state the line as a step declares it; ${LINT_FINDING_FIX[LINT_FINDING.UNREAD_PARAMETERS]}; ${LINT_FINDING_FIX[LINT_FINDING.OWN_WAYFARE_PROOF]}`;
 				expect(described(await libraryWaypointFindings(repository, [...own, ...(await builtSteppersOf(rules.declaredWith))])), fix).toEqual([]);
+			});
+
+			it("describe each step so that its first sentence is enough to choose it by", async () => {
+				if (!touchesStepSurface) return;
+				const fix = `say what the step does in a first sentence of at most ${FIRST_SENTENCE_WORDS} words, and put the rest after it`;
+				expect(described(longFirstSentences(await steppersUnder(repository, rules.stepperRoots))), fix).toEqual([]);
 			});
 
 			it("list each write beyond a step's products in its contract's changes, have dispatch write each step's stored products, and state what a step does outside the store", async () => {

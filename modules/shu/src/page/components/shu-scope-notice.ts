@@ -14,8 +14,8 @@ import { shuBaseStyles } from "./styles.js";
 export const SCOPE_NOTICE = { outside: "outside", window: "window", horizon: "horizon", asOf: "as-of", moment: "moment" } as const;
 export type TScopeNotice = (typeof SCOPE_NOTICE)[keyof typeof SCOPE_NOTICE];
 
-/** What a control of a notice does: it shows what is recorded now, widens the window to a record's time, or shows the records of every time. */
-export const NOTICE_CONTROL = { now: "Back to now", include: "Include this record's time", every: "Show every time" } as const;
+/** What a control of a notice does: it shows what is recorded now, widens the window to a record's time, or opens the setting of the window. */
+export const NOTICE_CONTROL = { now: "Back to now", include: "Include this record's time", change: "Change the time window" } as const;
 export type TNoticeControl = { does: keyof typeof NOTICE_CONTROL; press: () => void };
 
 export class ShuScopeNotice extends ShuElement<typeof EmptyStateSchema> {

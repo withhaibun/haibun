@@ -162,7 +162,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 					: html`<shu-field label=${`${SHU_SYMBOLS.group.glyph} group`} trailing>
 							<input type="checkbox" data-concern=${SHU_CONCERNS["polymorphic-grouped"]} .checked=${o.grouped} @change=${(e: Event) => this.onChange({ grouped: (e.target as HTMLInputElement).checked })}>
 						</shu-field>
-						<shu-field label="by">
+						<shu-field label="group by">
 							<select data-concern=${SHU_CONCERNS["polymorphic-group-by"]} @change=${(e: Event) => this.onChange({ groupBy: (e.target as HTMLSelectElement).value })}>
 								${this.groupByAxes.map((axis) => this.renderAxis(axis))}
 							</select>

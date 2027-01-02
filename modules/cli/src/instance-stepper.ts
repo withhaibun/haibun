@@ -537,7 +537,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				processGrants: FORKS_HAIBUN,
 				gwta: `start a haibun instance from {where: ${RUN_DOMAIN.place}} on port {port: ${DOMAIN_NUMBER}} as host {hostId: ${DOMAIN_NUMBER}}`,
 				description:
-					"Starts an instance that serves, in a child of this process: it forks the CLI from a config `where` names, on the given port as the given host id, and waits until the instance responds to the action.begin handshake as serving. The products carry the instance's url, its site principal and its host id; the step fails when the config doesn't exist, the child exits, a step of the child's actuality fails, its features end before the instance serves, or the instance reports a different host id.",
+					"Starts another haibun instance from a config, and waits until it responds. Returns its address, site and host id. Fails when it ends or a step fails before it responds.",
 				capability: SUPERVISOR_CAPABILITIES.launch,
 				contract: { products: INSTANCE_DOMAIN.started, changes: [] },
 				action: async ({ where, port, hostId }, step) =>
@@ -548,7 +548,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				processGrants: FORKS_HAIBUN,
 				gwta: `start haibun instances {launches: ${INSTANCE_DOMAIN.launches}} together`,
 				description:
-					"Starts each instance the list names as `start a haibun instance` starts one, all at once, so their starts take as long as the slowest. It waits until every instance serves. The products carry each instance's url, site principal and host id; when the step fails, it lists each instance that didn't start serving, and each instance that did stays up until the feature closes.",
+					"Starts several haibun instances at the same time, and waits until all respond. Returns the address, site and host id of each. When some fail, they are listed, and the others keep running until the feature ends.",
 				capability: SUPERVISOR_CAPABILITIES.launch,
 				contract: { products: INSTANCE_DOMAIN.startedTogether, changes: [] },
 				action: async ({ launches }, step) => {
@@ -569,7 +569,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				gwta: `provision the space {space: ${PEER_SPACE_DOMAIN.request}} from {template: ${RUN_DOMAIN.place}}`,
 				capability: SUPERVISOR_CAPABILITIES.launch,
 				description:
-					"Provisions a space for its owners from a template, a config file that spaces extend and that isn't run itself, such as space.base.json, beside the features each space runs, and starts it: it writes the space's directory under SPACES_DIR by its name, with a config that extends the template's and states the space's owners, origins, port and quorum, and starts an instance there, which writes its data in that directory alone. The products carry the space's instance as `start a haibun instance` returns it, and this process's store records the space with the status serving. The step is refused when SPACES_DIR isn't set, when the template isn't a config file, can't be read or its steppers can't be loaded, when the space's quorum is larger than its number of distinct owners, when the quorum is above one and the template's steppers don't declare QUORUM, or when this process already has the space and it isn't stopped. The space stops after it has served no request for IDLE_STOP_SECONDS, and a request to its port starts it again.",
+					"Creates a space for a group of owners, as its own instance, and starts it. The template is a config file, such as space.base.json. The space keeps its records in its own folder under SPACES_DIR. It stops after IDLE_STOP_SECONDS without a request, and starts again at the next one. Fails when SPACES_DIR isn't set, when the template can't be used, or when the quorum is larger than the number of owners.",
 				contract: { products: INSTANCE_DOMAIN.started, changes: [] },
 				action: ({ space, template }) => this.provisioned(space, template),
 			},
@@ -577,7 +577,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				gwta: `stop the space {space: ${PEER_SPACE_DOMAIN.name}}`,
 				capability: SUPERVISOR_CAPABILITIES.stop,
 				description:
-					"Stops a space this process provisioned, whether it serves or is idle. It ends the space's instance and doesn't listen on its port afterwards, so a request from an open page doesn't start the space again. The space starts again only when it is provisioned again, for example with owners an operator adds once they have enrolled their passkeys. The space's record shows that it stopped. Refused when this process didn't provision the space, or when the space is starting or already stopped this way.",
+					"Stops a space that this process created. Requests no longer start it. To use it again, provision it again. Refused while it is starting, or when it is already stopped.",
 				contract: { actionType: OUTSIDE_ACTION.update, changes: [field(PEER_SPACE_RECORD_DOMAIN, "status"), field(PEER_SPACE_RECORD_DOMAIN, "generatedAtTime")] },
 				action: ({ space }) => this.stopped(space),
 			},
@@ -586,7 +586,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				gwta: `restart the haibun instance on port {port: number}`,
 				capability: SUPERVISOR_CAPABILITIES.launch,
 				description:
-					"Stop an instance this process launched, and launch it again with the same bases, config, port and host id. The step waits until the instance serves. An instance serves its source as it was when the instance started, so a change to that source takes effect after a restart. The process that restarts an instance is never the instance it restarts.",
+					"Restarts an instance that this process started, and waits until it responds. It keeps its config, port and host id. Use it after changing source code. An instance can't restart itself.",
 				contract: { products: INSTANCE_DOMAIN.started, changes: [] },
 				action: async ({ port }, step) => {
 					const held = this.launchedInstance(port);
@@ -609,7 +609,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				gwta: `reach the steps of the haibun instance on port {port: number}`,
 				readsQualifiers: ["signingAs"],
 				description:
-					"Register the steps of an instance this process launched, under the instance's host id. A caller then calls one as `on host {id}, <step>`, and it is dispatched and gated as a local step is. The instance lists only the steps that this process's capabilities at the instance allow. Reading the steps requires a read capability, and the instance delegates that capability to its launcher's key. The steps stay registered across a restart, since a restart keeps the instance's port and host id.",
+					"Makes the steps of an instance that this process started available here. Call them with `on host {id}, <step>`. Only steps that this process has permission for are listed. They stay available when the instance restarts.",
 				contract: { actionType: OUTSIDE_ACTION.send, changes: [] },
 				action: async ({ port }) => {
 					this.launchedInstance(port);
@@ -623,7 +623,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				gwta: `start a haibun run of {where: ${RUN_DOMAIN.place}} matching {filter: ${RUN_DOMAIN.featureFilter}} from {from: ${RUN_DOMAIN.place}} on port {port: ${DOMAIN_NUMBER}} as run {run: ${RUN_DOMAIN.name}} host {hostId: ${DOMAIN_NUMBER}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
 				description:
-					"Run features from a directory in a child of this process. The filter selects the features. The step doesn't await the child, so the caller can watch it while it executes (see `read the haibun run`). The child starts in the `from` directory, because a config's relative stepper paths and a base's served files resolve against the directory in which a run starts. That directory is usually the base itself. For a base whose runs start in its parent directory, it is that parent. The child's web server takes the given port, so two runs can execute at once without both taking a default port. Port zero leaves a run on the ports its features declare. With host zero, a run ends when its features finish. With a host above zero, a run stays up and takes that host id, and this process registers its steps. A caller then calls one of those steps as `on host {id}, <step>`, without a second calling mechanism. A run that stays up needs a port of its own, since a caller can't reach a run that doesn't have an address.",
+					"Starts features in a separate process, and returns without waiting for them. The filter selects the features. Follow them with `read the haibun run`. `from` is the folder to start in, usually the one with the config. `port` is the port of its web server, or 0 for the ports that its features state. `host` is 0 for a process that ends with its features. Any other number keeps it running under that number, and `on host {id}, <step>` then calls its steps. A process that keeps running needs a port of its own.",
 				contract: { products: RUN_DOMAIN.started, changes: [] },
 				action: async ({ where, filter, from, port, run, hostId }) => {
 					const standing = hostId > 0;
@@ -667,7 +667,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				gwta: `start a haibun run stating {statements: ${RUN_STATEMENTS_DOMAIN}} over {where: ${RUN_DOMAIN.place}} as run {run: ${RUN_DOMAIN.name}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
 				description:
-					"Runs statements in a child of this process, without a feature file, as haibun-cli runs each --statement. The child reads the config and the backgrounds of the named directory, starts in that directory, executes the statements in order and ends. Its features don't run. A caller reads its output and waits for its end by the name given. The statements can do whatever the child may do, so a feature of this instance alone states them, and any other call is refused.",
+					"Runs a few statements in a separate process, without a feature file. It uses the config and backgrounds of the given folder. Use the name it returns to read its output or wait for it. Only a feature of this instance can use this step.",
 				contract: { products: RUN_DOMAIN.started, changes: [] },
 				action: async ({ statements, where, run }) => {
 					if (!isOwnWork(inCall())) return refusedResult(fieldRefusal(RUN_FIELD.statements, STATEMENTS_OF_CALLER_REFUSAL));
@@ -681,8 +681,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			showInstances: {
 				capability: SUPERVISOR_CAPABILITIES.read,
 				gwta: "show the haibun instances",
-				description:
-					"Lists the instances this process launched, including its spaces, and the runs it started. Each instance entry gives its host id, its origin, its label (the space's name for a space) and its status, which is the space's status for a space and serving otherwise. Each run entry gives its status: running or ended.",
+				description: "Lists the instances, spaces and runs that this process started. Each has its status, and each instance has its address and host id.",
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_INSTANCES },
 				action: () =>
 					Promise.resolve(
@@ -704,8 +703,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				// The caller receives the output in the products. The retained event records the output's length rather than
 				// writing the text again.
 				retainProducts: (products: Record<string, unknown>) => ({ ...products, output: `${typeof products.output === "string" ? products.output.length : 0} chars` }),
-				description:
-					"A run's process output since a cursor, whether it is still running, and the counts and first failure accrued from its events. The process output is the only record of a run that fails before it serves. A serving run's events carry seqPaths and outcomes. The returned cursor is where the next read starts, so a read doesn't return the same output twice.",
+				description: "Shows the output of a run since the last read, its test counts and its first failure. Pass the returned cursor to the next read.",
 				contract: { actionType: OUTSIDE_ACTION.check, products: RUN_DOMAIN.read, changes: [] },
 				action: ({ run, cursor }) => this.readRun(run, cursor),
 			},
@@ -715,7 +713,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				waitsForEvent: true,
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
-					"Passes once a run has exited, or, for a run that stays up, once it reports that its features finished, and returns readRun's products since the cursor. A run that doesn't stay up ends with its process, so its exit code is read once it passes. It waits for that event up to the time limit of the `until` around it, and returns as soon as one arrives, so `until` calls it once. When the limit passes first, it fails with a message that the haibun run hasn't finished. The caller can then read that run, wait again, or stop it with `stop the haibun run`.",
+					"Waits for a haibun run to finish, and returns its output since the cursor. Use it with `until`, which sets the longest wait. A run that stays up counts as finished when its features have ended. When the time is up, wait again, read its output, or end it with `stop the haibun run`.",
 				refutedByRead: true,
 				contract: { actionType: OUTSIDE_ACTION.check, products: RUN_DOMAIN.read, changes: [] },
 				action: ({ run, cursor }) => this.runEnded(run, remainingWait(this.getWorld()), cursor),

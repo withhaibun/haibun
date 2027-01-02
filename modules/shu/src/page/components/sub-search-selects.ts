@@ -3,15 +3,17 @@
  * graph filter offers them for the records each type's sample draws. The field's value is a `value` restriction in a class
  * expression (`subSearchesOf`, `searchExpression`), so both state the same query.
  */
+import { graphMarkTpl, MARK_SHAPE } from "./graph-marks.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
-import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import type { TSelectOption } from "../derivations/catalog.js";
 import { catalog, getSelectValues, hasSelectValues, subSearchFields } from "../controllers/catalog-controller.js";
 import { searchExpression, subSearchesOf, type TSubSearches } from "../derivations/index-query.js";
 import { fieldLabel } from "../../domains/aria.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import { decorative, roleOf } from "./accessible-attributes.js";
+import { settingsLinkTpl } from "./settings-area.js";
 import { FIELD_ROW_CLASS } from "./styles.js";
 import "./shu-field.js";
 import "./shu-choices.js";
@@ -63,9 +65,6 @@ export function subSearchSelects(label: string | undefined, x: string | null, co
 	);
 }
 
-/** The word of the control that ends what the queries select. */
-export const EVERY_RECORD = "show every record";
-
 /** The class expression each type's records are selected by, for the types that state one. */
 export type TTypeQueries = Readonly<Record<string, string>>;
 /** How a surface offers the queries of several types: the concerns of its sub-searches, of their options and of its written expressions, each keyed by its type. */
@@ -77,16 +76,34 @@ const withQueryOf = (queries: TTypeQueries, type: string, x: string | null): TTy
 	return x === null ? others : { ...others, [type]: x };
 };
 
-/** Returns what narrows the records of `types` by `queries`: each sub-search and each written expression, with its value. Each field is named with its type where there are several. */
-export const narrowedBy = (types: readonly string[], queries: TTypeQueries): { field: string; value: string }[] =>
+/** What narrows the records of a type: a sub-search or the written expression, with its value, and the field it restricts, which the written expression doesn't have. */
+type TNarrowing = { readonly type: string; readonly restricts?: string; readonly field: string; readonly value: string };
+
+/** Returns what narrows the records of `types` by `queries`. Each field is named with its type where there are several. */
+export const narrowedBy = (types: readonly string[], queries: TTypeQueries): TNarrowing[] =>
 	types.flatMap((type) => {
 		const { selected, written } = subSearchesOfType(type, queries[type] ?? null);
-		const narrowing = [
-			...Object.entries(selected).map(([field, values]) => ({ field, value: values.join(" or ") })),
-			...(written === undefined ? [] : [{ field: expressionLabel(), value: written }]),
+		const named = (field: string): string => (types.length > 1 ? `${type} ${field}` : field);
+		return [
+			...Object.entries(selected).map(([restricts, values]) => ({ type, restricts, field: named(restricts), value: values.join(" or ") })),
+			...(written === undefined ? [] : [{ type, field: named(expressionLabel()), value: written }]),
 		];
-		return narrowing.map(({ field, value }) => ({ field: types.length > 1 ? `${type} ${field}` : field, value }));
 	});
+
+/** Returns the parts of a view's summary that state what narrows the records of `types`, each of which opens the control of it, among those `concerns` names, through `open`. */
+export const narrowedParts = (
+	types: readonly string[],
+	queries: TTypeQueries,
+	{ subSearch, expression }: TTypeQueryConcerns,
+	open: (setting: TPageConcern) => void,
+): TemplateResult[] =>
+	narrowedBy(types, queries).map(({ type, restricts, field, value }) => {
+		const setting = restricts === undefined ? { concern: expression, key: type } : { concern: subSearch, key: subSearchKey(type, restricts) };
+		return settingsLinkTpl(`${field}: ${value}`, pageConcern("settings-summary-part", setting.key), () => open(setting));
+	});
+
+/** The key of the sub-search of `field` among those of several types. */
+const subSearchKey = (type: string, field: string): string => `${type}-${field}`;
 
 /** The controls of the query of each of `types`: the sub-searches of the fields that offer values and the expression that states the query, which a reader reads and changes. Each type's
  *  controls stand in a group named by its type, which is shown beside them where there are several. Each sub-search is keyed by the type, a hyphen and the field. `change` takes every query as the reader changed it. */
@@ -99,9 +116,9 @@ export function typeQueriesTpl(
 	return types.map((type) => {
 		const x = queries[type] ?? null;
 		const states = (next: string | null): void => change(withQueryOf(queries, type, next));
-		const controls: TSubSearchControls = { control: subSearch, option, keyOf: (field) => `${type}-${field}`, nameOf: plainField };
-		return html`<span class="types ${FIELD_ROW_CLASS}" ${roleOf("group", type)}>
-			${types.length > 1 ? html`<span class="type" ${decorative()}>${type}</span>` : nothing}
+		const controls: TSubSearchControls = { control: subSearch, option, keyOf: (field) => subSearchKey(type, field), nameOf: plainField };
+		return html`<span class=${types.length > 1 ? `types ${FIELD_ROW_CLASS}` : "one-type"} ${roleOf("group", type)}>
+			${types.length > 1 ? html`<span class="type" ${decorative()}>${graphMarkTpl(MARK_SHAPE.type, type)}${type}</span>` : nothing}
 			${subSearchSelects(type, x, controls, (field, values) => states(withSubSearch(type, x, field, values)))}
 			${writtenExpressionField(type, x, expression, type, (written) => states(withWritten(type, x, written)))}
 		</span>`;

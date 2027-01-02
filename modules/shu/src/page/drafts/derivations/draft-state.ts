@@ -30,7 +30,7 @@ const WRITTEN_PARTS = 200;
 export const REPLACED_CHANGES = 3;
 
 /** The refusal of a draft whose first text the caller may not read. */
-export const UNREAD_START = "this draft starts from an earlier text that your key may not read, so its text can't be shown";
+export const UNREAD_START = "this draft starts from an earlier text that this browser's permissions don't allow reading, so it can't be shown";
 /** The refusal of a draft that holds more than a page computes. */
 export const PAST_COMPUTED = `this draft holds more than ${DRAFT_CHANGES} changes or ${DRAFT_OCTETS} bytes, or its text was replaced or saved so often that a page would compare more than ${COMPARED_CHARACTERS} characters, more than a page computes. Remove the draft, and start another from the text the record holds`;
 

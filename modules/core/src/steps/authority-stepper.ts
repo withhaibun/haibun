@@ -144,7 +144,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		nameConnectingSite: {
 			exact: "name a connecting site",
 			description:
-				"Assigns a connecting site a unique principal, did:site:<mine>.<n>, under this site's own principal, and writes this site's and the assigned principals to the store as Principal individuals. It returns the assigned principal as the site product, and refuses where a store isn't available or the store's principal list saturates.",
+				"Gives another instance that connects to this one an identifier of its own. It is used when both have the same identifier. The new one starts with this instance's and adds a number, such as did:site:0.1. Both are saved as Principal records. Fails when there is no store, or when the store has too many principals to list.",
 			capability: AUTHORITY_CAPABILITIES.name,
 			contract: { products: { site: DOMAIN_PRINCIPAL_REF }, changes: [recordChange(PRINCIPAL_LABEL)] },
 			// Site principals are unique within a federation. An instance with the default identity (did:site:0) requests a
@@ -170,8 +170,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			capability: DELEGATIONS_READ_ACTION,
 			gwta: "delegations to the caller",
 			contract: { products: DOMAIN_DELEGATIONS },
-			description:
-				"Returns the signed delegations that this instance recorded to the key that signs the call, as the documents a holder presents. The step omits a revoked delegation. A key's holder reads the delegations to determine what the key may do here. The step returns only the calling key's delegations.",
+			description: "Lists the permissions given to the key that made the call, as signed delegations. Withdrawn ones are left out.",
 			action: async () => {
 				const controller = inCall()?.principal;
 				if (!controller) return actionNotOK("the call doesn't prove a key, and the delegation read returns only the signing key's delegations. Sign the call.");
@@ -195,7 +194,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			gwta: qualifierPattern(QUALIFIER.holdingOnly),
 			contract: { products: { of: "what" }, changes: [] },
 			description:
-				"Proves a statement as the same caller with only those of the listed actions that its caller holds. The actions are comma-separated. A statement can do less than its caller and never more, so a feature can state a caller that holds some actions and not others. A refusal names the action the caller lacks.",
+				"Runs a statement with fewer permissions than the caller has. Only the listed actions, separated by commas, are allowed, and only those the caller already has. Use it to see what someone with fewer permissions could do. A refusal says which action is missing.",
 			reading: READING.within,
 			context: async ({ actions }) => {
 				const narrowed = await heldOfCall(this.getWorld(), actions as string[]);
@@ -208,7 +207,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			gwta: qualifierPattern(QUALIFIER.confirming),
 			contract: { products: { of: "statement" }, changes: [] },
 			description:
-				'Proves a statement whose calls take the listed actions only once a person confirms them. The actions are comma-separated, such as `GraphStepper:deleteTyped`. A call of one is refused, and its refusal states how to propose the call as a change request. A person who grants that change request with their passkey confirms it, and the statement `invoke granted change request` then runs the call. A grant by a software agent doesn\'t confirm it. The calls of a model that the statement asks are held in the same way, so a rule such as `if … then confirming …, ask model …` lets a model propose an action and not take it. An action that no step requires is refused, with the nearest action that one does. An action\'s name holds that action alone, so read which other steps change or remove records of a type, each with the action it requires: `whose "contract.changes" is "Person", show step definitions` lists the ones that name the type, and `whose "contract.changesAnyType" is "true", show step definitions` the ones that take any type. A process or a page acts apart from the call that starts it, so the statement is refused where it starts one. The lines of a saved declaration run apart too, so a save is refused where one reaches a listed action. The key that a delegation names calls apart as well, so a delegation is refused where it allows a listed action.',
+				'Runs a statement, and refuses the listed actions until a person has approved them. List the actions with commas, such as `GraphStepper:deleteTyped`. The refusal says how to propose it as a change request. A person approves the change request with their passkey, and `invoke granted change request` then runs the call. An agent\'s approval doesn\'t count. To find other steps that change records of a type, use `whose "contract.changes" is "Person", show step definitions`, and for steps that can change any type, `whose "contract.changesAnyType" is "true", show step definitions`. The listed actions can\'t be used to start a process or a page, save a declaration or delegate a permission, since those act later without this check.',
 			reading: READING.within,
 			// The steps are read as the statement is proved, since an instance that this process launched registers its steps here once it serves.
 			context: ({ actions }) =>
@@ -219,7 +218,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: qualifierPattern(QUALIFIER.readingAt),
 			contract: { products: { of: "statement" }, changes: [] },
-			description: `Proves a statement as the same caller, with each of its reads bounded to the level stated. The statement keeps the caller's other actions. A level is ${VISIBILITIES.map((level) => `\`${level}\``).join(" or ")}, since a reader limited to ${Access.unrestricted} reads each ${Access.disclosed} record too, and the statement reads at the narrowest level stated around it, as \`reading at ${Access.unrestricted}, show held calls\`. A step's arguments are read as the statement's author reads them, and a record the step derives from an argument above the level stated is stored at the argument's level, unless \`at access\` states another. A level the caller doesn't read at is refused, and the refusal names the read action the caller lacks.`,
+			description: `Runs a statement that can read only up to the given access level, ${VISIBILITIES.map((level) => `\`${level}\``).join(" or ")}. Example: \`reading at ${Access.unrestricted}, show held calls\`. At ${Access.unrestricted}, ${Access.disclosed} records are also read: those are records that were confidential and were then made readable by everyone. The caller's other permissions stay the same. Fails when the caller isn't allowed to read at that level, and says which permission is missing. A record made from a more confidential argument is saved at the argument's level, unless \`at access\` gives another.`,
 			reading: READING.within,
 			context: async ({ level }) => {
 				const reads = readAction(level);
@@ -231,7 +230,8 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			capability: READS_NOTHING_ITSELF,
 			gwta: `holding capability {cap: ${DOMAIN_JSON}} over {target: ${DOMAIN_LINK}}, {what: statement}`,
 			contract: { products: { of: "what" }, changes: [] },
-			description: "Proves a statement under a signed capability that the registered verifier verifies, as the principal it names and with the actions it delegates.",
+			description:
+				"Runs a statement with the permissions of a signed capability, and no others. A capability is a JSON document that gives a permission to one person or program. The statement runs as that person or program. Refused when the signature isn't valid.",
 			reading: READING.within,
 			context: ({ cap, target }) => this.underCapability(cap, String(target)),
 		},
@@ -239,7 +239,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: qualifierPattern(QUALIFIER.signingAs),
 			description:
-				"Proves the statement with each request it sends to another host, such as a step `on host` runs, signed with the key this process holds for the key named, under a delegation that host recorded to it. A process that holds two keys, such as a launcher holding two owners' keys, acts as either. Refused where this process doesn't hold the key, so it grants no authority the process doesn't hold. A caller outside this instance, such as a page or another host's statement, signs with its own key, or with the key of a party that delegated `Authority:signRequest` to it.",
+				"Runs a statement whose requests to other hosts are signed with the named key. Use it when this process has several keys. The other host must have given that key a permission. Fails when this process doesn't have the key. A caller outside this instance can use only its own key, or the key of someone who gave it `Authority:signRequest`.",
 			contract: { actionType: OUTSIDE_ACTION.control, products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
 			context: async ({ key }) => {

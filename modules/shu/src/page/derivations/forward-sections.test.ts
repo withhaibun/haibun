@@ -49,12 +49,12 @@ describe("why a domain is reachable", () => {
 		[
 			"what a step takes, and what its caller supplies",
 			{ round: 1, by: [step("post", ["letter", "stamp"], ["address"])] },
-			"1 step away: run post (uses letter and stamp; you enter address)",
+			"1 step away: run post (uses letter and stamp; asks for address)",
 		],
 		[
 			"each step of the path, and what its caller supplies along it once",
 			{ round: 2, by: [step("post", ["letter"], ["address"])], path: [step("write", ["paper"], ["words", "address"]), step("post", ["letter"], ["address"])] },
-			"2 steps away: run write, then post (uses letter; you enter words and address)",
+			"2 steps away: run write, then post (uses letter; asks for words and address)",
 		],
 		["one other step that returns it", { round: 1, by: [step("write"), step("print")] }, "1 step away: run write. 1 other step produces it too"],
 		["the count of the other steps", { round: 1, by: [step("write"), step("print"), step("copy")] }, "1 step away: run write. 2 other steps produce it too"],

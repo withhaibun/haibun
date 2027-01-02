@@ -17,6 +17,9 @@ import {
 	addressReads,
 	ACTUALITY_CONTRACT,
 	actualityContracts,
+	FIRST_SENTENCE_WORDS,
+	LONG_FIRST_SENTENCE,
+	longFirstSentences,
 	COMPARATOR_NAME,
 	DECLARED_STEPS,
 	declaredSteps,
@@ -376,6 +379,26 @@ class ContractingStepper extends AStepper {
 }
 
 describe("the contract lines about types of actuality", () => {
+	it("finds a step whose description begins with a sentence too long to choose the step by, and counts a code span as one word", () => {
+		const described = (description: string) => {
+			class DescribedStepper extends AStepper {
+				description = "A stepper whose step has the description given";
+				steps = declareSteps({ shown: { exact: "shown", description, contract: {}, readsAt: Access.unrestricted, action: () => OK } });
+			}
+			return longFirstSentences([{ file: STEPPER_FILE, stepper: new DescribedStepper() }]);
+		};
+		const most = Array(FIRST_SENTENCE_WORDS).fill("word").join(" ");
+		expect(described(`${most}. ${most} more.`)).toEqual([]);
+		expect(
+			described(
+				`Shows \`a b c d\` ${Array(FIRST_SENTENCE_WORDS - 2)
+					.fill("word")
+					.join(" ")}.`,
+			),
+		).toEqual([]);
+		expect(described(`${most} more.`)).toEqual([{ file: STEPPER_FILE, finding: `${LONG_FIRST_SENTENCE}: DescribedStepper.shown` }]);
+	});
+
 	it("flag a step holding a line about a type that observes actuality, apart from a line about a type that doesn't", () => {
 		const stepper = new ContractingStepper();
 		expect(keysOf(actualityContracts([{ stepper }], declaredSteps([{ file: STEPPER_FILE, stepper }])), ACTUALITY_CONTRACT)).toEqual([

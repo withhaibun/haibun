@@ -195,16 +195,13 @@ describe("the queries that narrow each type's sample", () => {
 		declareSpec({ types: [] });
 	});
 
-	it("reports a type's query to the host, keeps it, and draws every record again once it is cleared", async () => {
+	it("reports a type's query to the host, and keeps it", async () => {
 		const el = await mount(false);
 		const reported: Array<Record<string, string>> = [];
 		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => reported.push((e as CustomEvent<{ queries: Record<string, string> }>).detail.queries));
 		el.setQueries({ Email: 'folder value "Drafts"' });
 		expect(reported.at(-1)).toEqual({ Email: 'folder value "Drafts"' });
 		expect(el.state.queries).toEqual({ Email: 'folder value "Drafts"' });
-		await el.updateComplete;
-		el.shadowRoot?.querySelector<HTMLButtonElement>(`[data-concern="${SHU_CONCERNS["graph-filter-queries-clear"]}"]`)?.click();
-		expect(reported.at(-1)).toEqual({});
 	});
 });
 

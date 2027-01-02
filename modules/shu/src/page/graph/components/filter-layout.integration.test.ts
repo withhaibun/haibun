@@ -138,7 +138,7 @@ const canvasBox = async (): Promise<{ x: number; y: number; w: number; h: number
 		return { x: at.x, y: at.y, w: at.width, h: at.height };
 	}, VIEW);
 
-test("places each filter disclosure beside its chips, with shown/total on the line below its name", { timeout: 30_000 }, async () => {
+test("places each filter disclosure beside its chips, with shown/total beside its name", { timeout: 30_000 }, async () => {
 	await host((embedded, quads) => embedded.setQuads(quads), ALL);
 	await mounted.draws(RECORDS.length);
 	const filter = mounted.page.locator(`${VIEW} shu-graph-filter`);
@@ -160,7 +160,7 @@ test("places each filter disclosure beside its chips, with shown/total on the li
 		});
 		expect(Math.abs(boxes.nameTop - boxes.rowTop), `${name}'s name and chips begin on the same row`).toBeLessThan(5);
 		expect(boxes.rowLeft, `${name}'s chips stand beside its name`).toBeGreaterThanOrEqual(boxes.nameRight);
-		expect(boxes.countTop, `${name}'s count is on the next line`).toBeGreaterThanOrEqual(boxes.nameBottom);
+		expect(boxes.countTop, `${name}'s count is on the line of its name`).toBeLessThan(boxes.nameBottom);
 	}
 	await settings.click();
 });

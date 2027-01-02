@@ -110,7 +110,7 @@ export function turnEnded(before: TChatStatus | undefined, after: TChatStatus | 
 }
 
 /** The stop reason of a turn the reader stopped. */
-export const STOPPED_BY_THE_READER = "you stopped it";
+export const STOPPED_BY_THE_READER = "stopped by the person who asked";
 
 // X-DECISION: a turn's envelope doesn't state a hypothesis, so a branch's set is the assertion set its question names among its records,
 // or else the set the turn it replies to runs under.

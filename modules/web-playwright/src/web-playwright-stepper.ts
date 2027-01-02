@@ -471,21 +471,22 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				action: ({ target }) => hoverOver(this.session, target),
 			},
 			wheelOver: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: `wheel {deltaY: ${DOMAIN_NUMBER}} over {target: ${DOMAIN_PAGE_TARGET}} at {across: ${DOMAIN_NUMBER}},{down: ${DOMAIN_NUMBER}}`,
 				description:
-					"Turns the mouse wheel by deltaY pixels (a negative value turns it forward), with the pointer placed inside the element the target locates. Across and down give the pointer's position as fractions of the element's width and height.",
+					"Turns the mouse wheel over an element, by a number of pixels. A negative number scrolls up. `across` and `down` give the pointer's position, as fractions of the element's width and height.",
 				contract: { changes: [] },
 				...ANSWERED_BY_THE_PAGE,
 				action: ({ deltaY, target, across, down }) => wheelOver(this.session, target, deltaY, { across, down }),
 			},
 			dragOver: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: `drag {target: ${DOMAIN_PAGE_TARGET}} at {across: ${DOMAIN_NUMBER}},{down: ${DOMAIN_NUMBER}} by {dx: ${DOMAIN_NUMBER}},{dy: ${DOMAIN_NUMBER}}`,
-				description:
-					"Presses the pointer at a point inside the element the target locates, moves it by dx and dy pixels, and releases. Across and down give the starting point as fractions of the element's width and height.",
+				description: "Drags from a point in an element by a number of pixels. `across` and `down` give the starting point, as fractions of the element's width and height.",
 				contract: { changes: [] },
 				...ANSWERED_BY_THE_PAGE,
 				action: ({ target, across, down, dx, dy }) => dragOver(this.session, target, { across, down }, dx, dy),
@@ -574,8 +575,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.read,
 				gwta: `in {container: ${DOMAIN_PAGE_TARGET}}, {what: ${DOMAIN_STATEMENT}}`,
-				description:
-					"Runs the statement inside the element the target finds, or inside the document an iframe shows when the element is an iframe. The target is any page target: a concern's target, a role, a label or a locator. The statement is any step, including another `in`, so `in X, take an accessibility snapshot` reads only X.",
+				description: "Runs a statement inside one element or frame of the page. Example: `in X, take an accessibility snapshot`.",
 				contract: { changes: [] },
 				reading: READING.within,
 				context: ({ container }) => Promise.resolve(<T>(run: () => Promise<T>) => withinContainer(this.session, container, run)),
@@ -614,7 +614,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: "reload page",
-				description: "Reloads the page, and waits for it as a navigation does, for its document to parse and a moment to render.",
+				description: "Reloads the page and waits for it to open.",
 				contract: { changes: [] },
 				action: () => reload(this.session),
 			},
@@ -651,7 +651,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			// BROWSER
 			usingBrowserVar: {
 				gwta: `using {browser: ${DOMAIN_BROWSER_TYPE}} browser`,
-				description: "Sets which browser actuality launches, starting with the next page it opens, so the steps that follow run in the named browser.",
+				description: "Chooses the browser to use, from the next page that opens.",
 				contract: { changes: [] },
 				action: ({ browser }) => {
 					this.#options = { ...this.#browserOptions, browserType: browser };
@@ -671,8 +671,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			loadBrowserExtension: {
 				descriptionMedia: MEDIA_TYPE.markdown,
 				gwta: `load the browser extension at {where: ${DOMAIN_FILE_TREE}}`,
-				description:
-					"Loads the unpacked extension in the directory `where` into the browser actuality launches, starting with the next page it opens. Returns the extension's id and origin, which are derived from the key in its manifest, so a step can open the extension's pages. Fails where a step may not read an entry of the directory, since the browser reads each of them.",
+				description: "Loads an unpacked browser extension from a folder. It is available from the next page that opens. Returns the extension's id and origin.",
 				alsoRequires: [READ_FILES_ACTION],
 				contract: { products: DOMAIN_BROWSER_EXTENSION, changes: [] },
 				action: ({ where }) => {
@@ -690,8 +689,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.read,
 				gwta: "show the browser extension",
-				description:
-					"Returns the extension the browser runs: its worker, once the worker has started, and the side panel its toolbar button opens, as the worker reports it. The step fails when the worker doesn't start.",
+				description: "Shows the loaded browser extension: its worker and its side panel. Fails when the extension doesn't start.",
 				contract: { actionType: OUTSIDE_ACTION.read, changes: [], products: DOMAIN_RUNNING_BROWSER_EXTENSION },
 				action: () => runningExtension(this.session, this.#extension),
 			},
@@ -699,7 +697,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				// The person who attached a browser, and their tabs, are theirs alone, so the read is confidential.
 				readsAt: Access.confidential,
 				gwta: "show the browser relay",
-				description: "Whether a person's browser is attached through the relay, the key that attached it, and its tabs, each with whether actuality controls it.",
+				description: "Shows whether a person's browser is connected, and which of its tabs are in use.",
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_RELAY_ATTACHMENT },
 				action: () =>
 					this.#withRelay((relay) => {
@@ -711,7 +709,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				capability: WEB_PLAYWRIGHT_ACTIONS.listTabs,
 				readsAt: Access.confidential,
 				gwta: "list the attached browser's tabs",
-				description: "Every tab open in the browser a person attached through the relay, attached or not: its id, and its title and address where a web address served its page.",
+				description: "Lists the open tabs of the connected browser. Each has its id, title and address.",
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_BROWSER_TABS },
 				action: () =>
 					this.#withRelay(async (relay) => {
@@ -723,15 +721,14 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				capability: WEB_PLAYWRIGHT_ACTIONS.readTab,
 				readsAt: Access.confidential,
 				gwta: `read the attached browser's tab {tabId: ${DOMAIN_NUMBER}}`,
-				description:
-					"The title, address and text of the page a tab of the attached browser shows, read by the extension without the debugger, so Chrome doesn't show its debugging infobar.",
+				description: "Reads the title, address and text of a tab of the connected browser.",
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_BROWSER_TAB_TEXT },
 				action: ({ tabId }) => this.#withRelay(async (relay) => actionOKWithProducts(await new RelayTabs(relay).read(tabId))),
 			},
 			openBrowserTab: {
 				capability: WEB_PLAYWRIGHT_ACTIONS.openTab,
 				gwta: `open {url: ${DOMAIN_LINK}} in a tab of the attached browser`,
-				description: "Opens a tab in the browser a person attached through the relay, where actuality's steps may then act as they act in the tab the person attached.",
+				description: "Opens an address in a new tab of the connected browser. Later steps can use that tab.",
 				contract: { products: DOMAIN_BROWSER_TAB, changes: [] },
 				action: ({ url }) => {
 					this.session.opening.requireInTab(new URL(url));
@@ -763,8 +760,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: "expect a download",
-				description:
-					"Starts waiting for the page's next download and returns at once, so the step that causes the download can run next. The step that receives the download then reports whether it arrived.",
+				description: "Waits in the background for the page's next download. Use it just before the step that starts the download.",
 				contract: { changes: [] },
 				action: () => expectDownload(this.session),
 			},
@@ -784,7 +780,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: `accept next dialog to {where: ${DOMAIN_VARIABLE_NAME}}`,
-				description: "From this step on, accepts each dialog the page opens, and stores its message, type and default value in the named variable.",
+				description: "Accepts the dialogs that the page opens from now on. The message, type and default value of each are saved in the named variable.",
 				contract: { changes: [] },
 				action: async ({ where }, featureStep) => {
 					const { shared, eventLogger } = this.getWorld();
@@ -823,7 +819,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				...PAGE_READ,
 				gwta: "take a screenshot",
-				description: "Takes a screenshot of the page, saves it in actuality's storage, and returns where the image is stored and its media type.",
+				description: "Takes a screenshot of the page and saves it. Returns its address and media type.",
 				contract: { products: DOMAIN_IMAGE_REFERENCE, changes: [] },
 				action: async (_args, featureStep) => actionOKWithProducts(await captureScreenshot(this.session, this.getWorld(), this.storage, "action", featureStep)),
 			},
@@ -832,8 +828,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				...PAGE_READ,
 				gwta: "take an accessibility snapshot",
-				description:
-					'Reads the page as Playwright\'s aria snapshot in its AI mode: YAML naming each element\'s role and accessible name, and its reference, such as [ref=e2], which `click "e2" by "reference"` clicks. Its links name the steps that act on what it read, and a caller of each of those receives this read.',
+				description: 'Lists the elements of the page, with the role, name and reference of each. Use a reference to act on an element: `click "e2" by "reference"`.',
 				contract: { actionType: OUTSIDE_ACTION.read, changes: [], products: DOMAIN_ACCESSIBILITY_SNAPSHOT },
 				action: async () => actionOKWithProducts(await readThePage(this.session, this.snapshotLinks())),
 			},
@@ -853,7 +848,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: `add a virtual authenticator where user verification {outcome: ${DOMAIN_USER_VERIFICATION_OUTCOME}}`,
 				description:
-					"Adds a virtual authenticator (WebAuthn Level 3, section 11.2) to the page over the DevTools protocol: CTAP2 over the internal transport, with discoverable credentials and user verification, the person's presence simulated, and its check of the person passing or failing. On a page that already has one, it sets whether the check passes, so a passkey made earlier can be used with the check failing. A test of a relying party's passkey ceremonies uses it; a production page never does.",
+					"Adds a simulated passkey device to the page, for testing sign-in. It succeeds or fails to verify the person, as chosen. Use the step again to change that for the same device.",
 				contract: { changes: [] },
 				action: async ({ outcome }) => {
 					await virtualAuthenticator(this.session, this.authenticators, outcome);
@@ -864,7 +859,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: `requests matching {pattern: ${DOMAIN_URL_GLOB}} are {state: ${DOMAIN_REQUEST_STATE}}`,
-				description: `Blocks, holds or allows the requests this page makes, by URL glob, for the rest of the feature: what a view does when its server is unreachable, and what it does when the server responds again. ${Object.values(REQUEST_STATE).join(" or ")}.`,
+				description: `Blocks, delays or allows the page's requests to matching addresses. The state is ${Object.values(REQUEST_STATE).join(" or ")}. Use it to test what a page does when its server doesn't respond.`,
 				contract: { changes: [] },
 				action: async ({ pattern, state }) => {
 					await routeRequests(this.session, pattern, state);
@@ -898,7 +893,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 				gwta: `use Authorization {scheme: ${DOMAIN_AUTHORIZATION_SCHEME}} header with {credentials: ${DOMAIN_AUTHORIZATION_CREDENTIALS}}`,
-				description: `From this step on, sends an Authorization header with the given scheme and credentials on every request the page's context makes, whatever its host. A token of one service is stated with \`${QUALIFIER.bearing.phrase}\`, which sends it with the requests of one statement alone.`,
+				description: `Sends an Authorization header with every later request of the page, to any host. To send a token to one service only, use \`${QUALIFIER.bearing.phrase}\`.`,
 				contract: { changes: [] },
 				action: async ({ scheme, credentials }) => {
 					await setExtraHTTPHeaders(this.session, { [AUTHORIZATION]: authorization(scheme, credentials) });
@@ -909,8 +904,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 				gwta: `request OAuth 2.0 access token from {endpoint: ${DOMAIN_LINK}}`,
-				description:
-					"Requests an OAuth 2.0 access token from the endpoint inside the page, sends it as the bearer of every later request the page makes, and returns the endpoint's response as the step's product. A response without the access token fails the step.",
+				description: "Requests an OAuth 2.0 access token, and sends it with every later request of the page. Fails when the response has no token.",
 				contract: { products: DOMAIN_HTTP_RESPONSE, changes: [] },
 				action: ({ endpoint }, featureStep) => requestToken(this.#rest, featureStep, endpoint),
 			},
@@ -918,18 +912,17 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 				gwta: `perform OAuth 2.0 logout from {endpoint: ${DOMAIN_LINK}}`,
-				description:
-					"Logs the page out of OAuth 2.0 through the endpoint, so the later requests the page makes drop the extra headers, and returns the endpoint's response as the step's product.",
+				description: "Logs out of OAuth 2.0. Later requests no longer have the access token. Returns the response.",
 				contract: { products: DOMAIN_HTTP_RESPONSE, changes: [] },
 				action: ({ endpoint }, featureStep) => logout(this.#rest, featureStep, endpoint),
 			},
 			acceptEndpointRequest: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 				readsQualifiers: ["bearing"],
 				gwta: `accept {accept: ${DOMAIN_MEDIA_TYPE}} using ${HTTP} {method: ${DOMAIN_HTTP_METHOD_WITHOUT_BODY}} to {endpoint: ${DOMAIN_LINK}}( as {name: ${DOMAIN_TEXT}})?`,
-				description:
-					"Makes the HTTP request of the method to the endpoint inside the page, with the Accept header set to the media type named, optionally saving a binary response with the given name, and returns its response as the step's product.",
+				description: "Makes an HTTP request from the page for a given media type. Add `as` with a name to save a binary response. Returns the response.",
 				// The response is the step's product, and the HttpRequest, HttpHost and HttpClient records the request observes
 				// are observation records, which actuality writes as its own bookkeeping, leaving the step's change list empty.
 				contract: { products: DOMAIN_HTTP_RESPONSE, changes: [] },
@@ -944,7 +937,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				// The step that only reads takes the line of a safe method, and the step with a payload the line that states one.
 				fallback: true,
 				description:
-					"Makes the HTTP request of the method to the endpoint inside the page and returns its response as the step's product. A method that sends a body sends an empty JSON body where the step omits it.",
+					"Makes an HTTP request with a method that can change something, such as POST, and returns the response. An empty JSON body is sent when the method needs one. For GET and HEAD, the step that changes nothing is used.",
 				contract: { products: DOMAIN_HTTP_RESPONSE, changes: [] },
 				action: ({ method, endpoint }, featureStep) => request(this.#rest, featureStep, endpoint, method),
 			},
@@ -954,7 +947,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				readsQualifiers: ["bearing"],
 				gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_SAFE_METHOD}} to {endpoint: ${DOMAIN_LINK}}`,
 				description:
-					"Fetches the URL of the endpoint by a safe method, GET or HEAD, and returns its response as the step's product. It only reads, so a waypoint's proof can use it. When the endpoint doesn't respond, the step is refused with the cause of the failed fetch.",
+					"Makes an HTTP GET or HEAD request and returns the response. It changes nothing, so a waypoint can use it as its proof. When there is no response, the refusal gives the cause.",
 				contract: { actionType: OUTSIDE_ACTION.check, changes: [], products: DOMAIN_HTTP_RESPONSE },
 				action: ({ method, endpoint }, featureStep) => request(this.#rest, featureStep, endpoint, method),
 			},
@@ -963,7 +956,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 				readsQualifiers: ["bearing"],
 				gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_METHOD_WITH_BODY}} to {endpoint: ${DOMAIN_LINK}} with {payload: ${DOMAIN_JSON}}`,
-				description: "Makes the HTTP request of the method to the endpoint inside the page with the JSON payload and returns its response as the step's product.",
+				description: "Makes an HTTP request from the page with a JSON body, and returns the response.",
 				contract: { products: DOMAIN_HTTP_RESPONSE, changes: [] },
 				action: ({ method, endpoint, payload }, featureStep) =>
 					request(this.#rest, featureStep, endpoint, method, { postData: JSON.stringify(payload), headers: { "Content-Type": MEDIA_TYPE.json } }),

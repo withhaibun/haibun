@@ -10,6 +10,7 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { INITIAL_THEME, PAGE_SETTING_KEY, SCALES, THEME_FIELD, THEMES, ThemeSwitchSchema, type TThemeSettings } from "../domains/settings.js";
 import { readSetting } from "../controllers/setting-controller.js";
+import "./shu-field.js";
 import "./shu-window-size.js";
 
 /** Sets the theme and the scale on the document's root element. The `auto` theme doesn't set a theme, so the page follows
@@ -40,8 +41,6 @@ class ShuThemeSwitch extends ShuElement<typeof ThemeSwitchSchema> {
 			color: var(--shu-fg);
 			font: inherit; font-size: var(--shu-font-sm);
 		}
-		.segmented + .segmented { margin-left: var(--shu-space-3); }
-		.label { color: var(--shu-fg-muted); padding: 0 var(--shu-space-2); }
 	`,
 	];
 
@@ -62,12 +61,9 @@ class ShuThemeSwitch extends ShuElement<typeof ThemeSwitchSchema> {
 
 	render(): TemplateResult {
 		return html`
-			<span class="label">theme</span>
-			${this.segmentedChoice(THEME_FIELD.theme, THEMES)}
-			<span class="label">size</span>
-			${this.segmentedChoice(THEME_FIELD.scale, SCALES)}
-			<span class="label">window</span>
-			<shu-window-size></shu-window-size>
+			<shu-field label="theme">${this.segmentedChoice(THEME_FIELD.theme, THEMES)}</shu-field>
+			<shu-field label="size">${this.segmentedChoice(THEME_FIELD.scale, SCALES)}</shu-field>
+			<shu-field label="window"><shu-window-size></shu-window-size></shu-field>
 		`;
 	}
 }

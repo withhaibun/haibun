@@ -11,18 +11,22 @@ import { GIT_DIR } from "../domains/protocol.js";
 import { isProseFile, proseBlocks, type TProseBlock, type TProseKind } from "./prose-sources.js";
 
 export type { TProseKind } from "./prose-sources.js";
-export const PROSE_RULE_IDS = ["the-run", "banned-word", "em-dash", "first-person"] as const;
+export const PROSE_RULE_IDS = ["the-run", "banned-word", "em-dash", "first-person", "second-person"] as const;
 export type TProseRuleId = (typeof PROSE_RULE_IDS)[number];
 /** The JSON schema of a `prose.allowed.json` allowance file. */
 export const ProseAllowanceSchema = z.object({
 	[SCHEMA_KEY]: z.string().optional(),
 	persons: z.array(z.string().min(1)),
-	entries: z.array(z.object({ file: z.string().min(1), rule: z.enum(PROSE_RULE_IDS), text: z.string().min(1), reason: z.string().min(1) })),
+	entries: z.array(z.object({ file: z.string().min(1), rule: z.enum(PROSE_RULE_IDS), text: z.string().min(1).optional(), reason: z.string().min(1) })),
 });
 /** A line of prose, with the number of the source line where it starts. */
 export type TProseSegment = { line: number; text: string; kind: TProseKind };
-/** A violation a file holds on purpose: the file by its path from the repository root, the rule, text of the segment that contains the match, and why. */
-export type TAllowed = { file: string; rule: TProseRuleId; text: string; reason: string };
+/**
+ * A violation a file holds on purpose: the file by its path from the repository root, the rule, text of the segment that
+ * contains the match, and why. An entry without a text allows each violation of the rule in the file, as one whose texts
+ * are all sent to a model.
+ */
+export type TAllowed = { file: string; rule: TProseRuleId; text?: string; reason: string };
 /** What a consumer allows: the violations its files hold on purpose, and the names of the fixture persons its prose names as subjects. */
 export type TAllowance = { entries: readonly TAllowed[]; persons: readonly string[] };
 export type TProseViolation = { line: number; rule: TProseRuleId; kind: TProseKind; match: string; text: string };
@@ -222,6 +226,12 @@ export const PROSE_RULES: readonly TProseRule[] = [
 		instead: "Name the subject: the code, the module, the person or the reader.",
 		allows: (found) => insideQuote(found) || romanNumeral(found) || attributed(found),
 	},
+	{
+		id: "second-person",
+		pattern: /\b(?:you|yours?|yourself|yourselves)\b/gi,
+		instead: 'Give an instruction as a command, such as "Sign in to approve this", or describe the situation by its subject.',
+		allows: (found) => found.block.kind !== "string" || insideQuote(found) || attributed(found),
+	},
 ];
 
 /** The prose of a file a rule reads, a segment per line, in source order. */
@@ -264,7 +274,8 @@ function scan(path: string, text: string, allowance: TAllowance): TScan {
 				if (segment === undefined || lineStart === undefined) throw new Error(`${path}: a match at ${start} lies outside the lines of its block`);
 				const column = start - lineStart;
 				const entry = allowedHere.find(
-					(candidate) => candidate.rule === rule.id && covers(segment.text, candidate.text, column, Math.min(end - start, segment.text.length - column)),
+					(candidate) =>
+						candidate.rule === rule.id && (candidate.text === undefined || covers(segment.text, candidate.text, column, Math.min(end - start, segment.text.length - column))),
 				);
 				if (entry !== undefined) {
 					used.add(entry);
@@ -295,8 +306,7 @@ function isAllowed(entry: unknown): entry is TAllowed {
 		typeof file === "string" &&
 		file !== "" &&
 		PROSE_RULE_IDS.some((id) => id === rule) &&
-		typeof text === "string" &&
-		text !== "" &&
+		(text === undefined || (typeof text === "string" && text !== "")) &&
 		typeof reason === "string" &&
 		reason.trim() !== ""
 	);
@@ -311,14 +321,14 @@ export const unknownAllowanceKeysRefusal = (source: string, unknownKeys: string[
 	`${source} holds ${unknownKeys.join(", ")}, which isn't one of ${ALLOWANCE_KEYS.join(", ")}`;
 /** The refusal of an allowance whose entry at `index` isn't an allowed entry. */
 export const entryRefusal = (source: string, index: number): string =>
-	`${source} entry ${index} isn't { file, rule, text, reason } with text, a reason, and a rule of ${PROSE_RULE_IDS.join(", ")}`;
+	`${source} entry ${index} isn't { file, rule, text?, reason } with a reason, and a rule of ${PROSE_RULE_IDS.join(", ")}`;
 /** The refusal of an allowance whose persons aren't an array of names. */
 export const personsRefusal = (source: string): string => `${source} "persons" isn't an array of names`;
-/** The refusal of the allowed entries that match no violation in the files a call reads, each listed as its file, rule and text. */
+/** The refusal of the allowed entries that match no violation in the files a call reads, each listed as its file, rule, and text where it states one. */
 export const staleEntriesRefusal = (stale: readonly TAllowed[]): string =>
-	`An allowed entry doesn't match a violation, so its text has changed or the violation is gone: ${stale.map((entry) => `${entry.file} ${entry.rule} "${entry.text}"`).join("; ")}`;
+	`An allowed entry doesn't match a violation, so its text has changed or the violation is gone: ${stale.map(({ file, rule, text }) => `${file} ${rule}${text === undefined ? "" : ` "${text}"`}`).join("; ")}`;
 
-/** The allowance a parsed JSON value states: `entries`, each checked for a file, a rule, the text and a reason, and `persons`, each a name. */
+/** The allowance a parsed JSON value states: `entries`, each checked for a file, a rule, the text where it states one, and a reason, and `persons`, each a name. */
 export function allowanceFrom(value: unknown, source: string): TAllowance {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(notAllowanceRefusal(source));
 	const fields: Record<string, unknown> = { ...value };

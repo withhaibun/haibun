@@ -18,7 +18,7 @@ const TITLE_OPTION = "TITLE";
 /** The title of a recorded feature where the TITLE option doesn't state one, as the option documents. */
 const RECORDED_TITLE = "Recorded Session";
 /** The refusal of a start while a recording runs, which would take its page. */
-export const RECORDING_RUNS = "a recording runs already: end it with `stop recording` before you start another";
+export const RECORDING_RUNS = "a recording runs already: end it with `stop recording` before starting another";
 /** The refusal of `stop recording` where no recording runs. */
 export const NO_RECORDING = "no recording runs, so none stops: start one with `record interactions to` a feature file";
 
@@ -48,7 +48,7 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 			startRecording: {
 				alsoRequires: [WRITE_FILES_ACTION],
 				gwta: `record interactions to {file: ${DOMAIN_FILE_PATH}}`,
-				description: `Starts a recording of web-playwright's page to the feature file at the path, with the title the TITLE option states. Each interaction is logged and appended to the file as the lines of web-playwright's steps that reproduce it, and a navigation to the address the page is at, or to an about: page, isn't recorded. A password that is entered isn't recorded: its line reads a variable you set in the environment. Fails where web-playwright isn't loaded, and where a recording runs already.`,
+				description: `Starts a recording of web-playwright's page to the feature file at the path, with the title the TITLE option states. Each interaction is logged and appended to the file as the lines of web-playwright's steps that reproduce it, and a navigation to the address the page is at, or to an about: page, isn't recorded. A password that is entered isn't recorded: its line reads a variable that must be set in the environment. Fails where web-playwright isn't loaded, and where a recording runs already.`,
 				// The recording is an in-memory value that the feature file accumulates; the step doesn't write a store record.
 				contract: { changes: [] },
 				action: async ({ file }): Promise<TActionResult> => {
@@ -65,7 +65,7 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 			stopRecording: {
 				gwta: "stop recording",
 				description:
-					"Stops capturing the page, and ends the recording once its file holds each interaction's lines, and logs the count of the interactions it captured. Fails where no recording runs, and where an interaction's lines couldn't be written to the file, listing each one.",
+					"Stops recording the page's interactions. The recording ends once its file holds the lines of every interaction, and the number of interactions is logged. Fails where no recording runs, and where an interaction's lines couldn't be written to the file, listing each one.",
 				contract: { changes: [] },
 				action: async (): Promise<TActionResult> => {
 					if (!this.recording) return actionNotOK(NO_RECORDING);

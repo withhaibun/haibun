@@ -8,6 +8,8 @@ import { RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { html, css, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import * as z from "zod";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
+import { settingsAreaCss, settingsAreaTpl } from "./settings-area.js";
+import "./shu-field.js";
 import { SHU_SOFT_SELECTION_CSS, SHU_SLOTTED_VIEW_CSS, SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { threadStyles } from "./thread-styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
@@ -132,7 +134,8 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		threadStyles,
 		css`
 			:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} }
-			:host(:not([data-show-controls])) .toolbar { display: none; }
+			${unsafeCSS(settingsAreaCss())}
+			:host(:not([data-show-controls])) .settings-area { display: none; }
 			.thread-card { cursor: pointer; }
 			.thread-card:hover { background: var(--shu-bg-hover); border-color: var(--shu-border-strong); }
 			.thread-card.current { ${unsafeCSS(SHU_SOFT_SELECTION_CSS)} }
@@ -279,8 +282,9 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	private threadTemplate(): TemplateResult {
 		const { mode, depth } = this.state;
 		return html`
-			<div class="toolbar">
-				${this.segmentedChoice(
+			${settingsAreaTpl(
+				"Thread settings",
+				html`${this.segmentedChoice(
 					"mode",
 					(["tree", ...(graphPresenterTag() ? ["graph" as const] : [])] as const).map((value) => ({
 						value,
@@ -288,9 +292,9 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 						concern: pageConcern("thread-mode", value),
 					})),
 				)}
-				<label>depth <input type="number" .value=${String(depth)} min="1" max="99" style="width:40px" @change=${this.onDepthChange}></label>
-				<span class="count">${this.thread.length} items</span>
-			</div>
+				<shu-field label="depth"><input type="number" .value=${String(depth)} min="1" max="99" @change=${this.onDepthChange}></shu-field>
+				<span class="count">${this.thread.length} items</span>`,
+			)}
 			<div class="content-area">${
 				mode === "graph"
 					? html`<div class="graph-container"><slot name=${THREAD_GRAPH.slot}></slot></div>`

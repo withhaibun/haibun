@@ -259,7 +259,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			// C-DECISION: a text that reads as a statement is the statement `givenProducts` proves. A variable of the same words is written in backticks.
 			fallback: true,
 			description:
-				"Binds the name to a value for the lines after it. The value is a text in quotes, whose `{name}` places are filled, a number, texts or numbers with `and` between them, a text of a domain, as `Levels:\"info\"`, a page's target, JSON, a count of `random characters`, another name, `x + n` or `x - n`, or `the value after x`, the next member of the ordered set of x, which stays at the last member. It refuses where a name isn't set, a value it adds isn't a number, or the domain rejects the value.",
+				'Gives a name to a value, for use in later lines. The value can be a text in quotes with `{name}` filled in, a number, several values joined by `and`, a value of a set as `Levels:"info"`, an element of a page, JSON, `random characters`, another name, or the result of a step. `x + n` and `x - n` calculate, and `the value after x` gives the next member of an ordered set.',
 			action: ({ what, value }, featureStep) => this.bind(what, value, featureStep),
 		},
 		givenProducts: {
@@ -282,7 +282,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			gwta: `declare( ${ORDERED})? set {domain: ${DOMAIN_DOMAIN_NAME}} as {members: ${DOMAIN_SET_MEMBERS}}`,
 			description:
-				"Registers a set of the stated texts and numbers, or of the members of the sets it names, so a value of it is one of them. An `ordered set` orders its members by their position. It refuses where the name is already registered or a set it names isn't declared.",
+				"Creates a named set of values. The members are texts, numbers or the members of other sets. With `ordered`, they can be compared by position. Refused when the name is already used.",
 			action: ({ domain, members }, featureStep) => this.declareSet(domain, members, featureStep),
 		},
 		declareType: {
@@ -291,14 +291,14 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			onWritten: (products) => this.#unwritten.apply(products),
 			gwta: `declare type {domain: ${DOMAIN_DOMAIN_NAME}} by {spec: ${DOMAIN_HYPERMEDIA_DECLARATION}}`,
 			description:
-				"Registers the domain as a persisted hypermedia domain from the declaration, a JSON-LD context or its prose shorthand, deriving its topology and schema, and the declared types that don't share a record with it, and saves the line as a saved declaration, which each feature's start declares again after a restart. It refuses where the domain is already registered from another line or origin, the declaration doesn't parse or it names a type that isn't declared.",
+				"Creates a new type of record from a JSON-LD context, which names its fields and links. The type is saved, and is available again after a restart. Refused when the name is already used, the declaration can't be read, or it uses an unknown type.",
 			action: ({ domain, spec }, featureStep) => this.declareSavedType(domain, spec, featureStep),
 		},
 		parseUrl: {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `parse URL {url: ${DOMAIN_LINK}}`,
 			description:
-				"Reads a URL into its parts, as the URL Standard names them: its href, origin, protocol, host, hostname, port, pathname, search and hash, and each query parameter by its name. `given {what} as parse URL {url}` holds them, so a line reads a parameter a redirect carries. Refuses text that isn't a URL.",
+				"Splits a URL into its parts: href, origin, protocol, host, hostname, port, pathname, search, hash and each query parameter. Use `given {what} as parse URL {url}` to keep them.",
 			refutedByRead: true,
 			contract: { actionType: OUTSIDE_ACTION.control, products: DOMAIN_URL_PARTS, changes: [] },
 			action: ({ url }) => {
@@ -348,7 +348,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			readsQualifiers: ["asOf"],
 			descriptionMedia: MEDIA_TYPE.markdown,
 			description:
-				"Holds where the order of the variable's domain puts its value before the value, precedes(D, x, v): an ordered set's order, a number's or a date's. The value may be `the time of verification`, or a time before it, such as `P14D before the time of verification`: a time that hasn't passed by then is unknown, and its refusal states when it passes.",
+				"Checks that a variable comes before a value. This works for numbers, dates and ordered sets. To compare with now, use `the time of verification`, or for example `P14D before the time of verification`. When the time hasn't come yet, the result is unknown and says when to check again.",
 			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, COMPARES.lessThan.operator),
 		},
 		isMoreThan: {
@@ -360,7 +360,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			readsQualifiers: ["asOf"],
 			descriptionMedia: MEDIA_TYPE.markdown,
 			description:
-				"Holds where the order of the variable's domain puts the value before its value, precedes(D, v, x): an ordered set's order, a number's or a date's. The value may be `the time of verification`, or a time before it, such as `P14D before the time of verification`.",
+				"Checks that a variable comes after a value. This works for numbers, dates and ordered sets. To compare with now, use `the time of verification`, or for example `P14D before the time of verification`.",
 			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, COMPARES.moreThan.operator),
 		},
 		exists: {
@@ -422,8 +422,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			predicate: PREDICATE.memberOf,
 			// A quantifier's line, such as every x in D is S, matches this pattern too, and a quantifier takes the line.
 			fallback: true,
-			description:
-				"Holds where the value is a member of the set the name names: an item of the list a line binds it to, or a member of the declared set: member_of(V, D). It is unknown where the name names no set.",
+			description: "Checks that a value is in a list or a set. Unknown when there is no list or set with that name.",
 			action: async ({ value, domain }) => {
 				const set = await this.getWorld().shared.setMembers(domain);
 				if (isRefusal(set)) return actionNotOK(set.refused);

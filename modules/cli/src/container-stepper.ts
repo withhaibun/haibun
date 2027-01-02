@@ -45,7 +45,7 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 				processGrants: RUNS_DOCKER,
 				gwta: `start container {name: ${CONTAINER_DOMAIN.name}} from image {image: ${CONTAINER_DOMAIN.image}} on the host's network with {environment: ${CONTAINER_DOMAIN.environment}} once {ready: ${DOMAIN_LINK}} answers`,
 				description:
-					"Starts a container from the image, on the host's network with the environment, and waits until a GET of the address returns a success status. The feature removes the container, with its storage, as it closes. Fails when the image doesn't start, when another process already runs a container with that name, or when a GET of the address hasn't succeeded within the time limit. In the last case the container is removed.",
+					"Starts a container from the image and waits until a GET of the address returns a success status. The container uses the host's network and the environment given. The feature removes the container, with its storage, as it closes. Fails when the image doesn't start, when another process already runs a container with that name, or when a GET of the address hasn't succeeded within the time limit. In the last case the container is removed.",
 				capability: CONTAINER_CAPABILITIES.start,
 				contract: { products: CONTAINER_DOMAIN.started, changes: [] },
 				action: async ({ name, image, environment, ready }) => {
@@ -69,7 +69,7 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 			runInContainer: {
 				processGrants: RUNS_DOCKER,
 				gwta: `run {command: ${CONTAINER_DOMAIN.command}} in container {name: ${CONTAINER_DOMAIN.name}}`,
-				description: "Runs the command, given as a list of its arguments, in a container this feature started, and returns the command's output. Fails when the command fails.",
+				description: "Runs a command in a container this feature started, and returns its output. The command is given as a list of its arguments. Fails when the command fails.",
 				capability: CONTAINER_CAPABILITIES.run,
 				contract: { products: CONTAINER_DOMAIN.output, changes: [] },
 				action: async ({ command, name }) => {

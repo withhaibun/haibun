@@ -84,7 +84,7 @@ export class ShuPermissionRequest extends ShuElement<typeof EmptyStateSchema> {
 		if (this.needs.length === 0) return html`${controls}${refusal}`;
 		// A request of several steps gives one reason for them all, which is stated once.
 		const shared = (this.needs[0]?.reasons ?? []).filter((reason) => this.needs.every(({ reasons }) => reasons.includes(reason)));
-		return html`<p>${this.agent === undefined ? "The agent" : recordRef(this.agent)} needs your permission to use:</p>
+		return html`<p>${this.agent === undefined ? "The agent" : recordRef(this.agent)} asks for permission to use:</p>
 			${shared.map(reasonTpl)}
 			<ul>${this.needs.map((need) => this.needTemplate({ ...need, reasons: need.reasons.filter((reason) => !shared.includes(reason)) }, offered.length > 1 && offered.includes(need)))}</ul>
 			${controls}${refusal}${this.detailsTemplate()}`;

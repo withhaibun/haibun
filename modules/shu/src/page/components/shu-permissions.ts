@@ -50,9 +50,9 @@ const READ_LEVEL_TITLE = PHRASE.level.means;
 /** The event by which the panel gives the access indicator what it read, so the indicator counts what the panel shows. */
 export const HOLDINGS_READ = "holdings-read";
 /** What a category states where the panel lists nothing in it. */
-export const NOTHING_HELD = "None that you can read.";
+export const NOTHING_HELD = "None that can be shown here.";
 /** The text of the link to the forward direction of the Unification view. */
-export const FORWARD_SAID = "See what you can do next";
+export const FORWARD_SAID = "See what can be done next";
 
 /** A record held, and the verdict it is held at with why where it isn't settled. */
 const recordTpl = ({ persistedAs, id, title, verdict, why }: THeldRecord): TemplateResult =>
@@ -72,9 +72,9 @@ function identityTpl(identity: TIdentity, controller: string | undefined): Templ
 		<p>${saidTpl(PHRASE[kind].means)}</p>
 		<dl>
 			${person === undefined ? nothing : html`<dt>Recorded as</dt><dd>${recordRef(principalAddress(person))}</dd>`}
-			${allowsTpl("You can read", reads.length === 0 ? "nothing" : `${reads.join(", ")} records`)}
-			${unread.length === 0 ? nothing : allowsTpl("Hidden from you", `${unread.join(", ")} records`)}
-			${allowsTpl("You can run", everyStep ? "every step" : "the steps that your permissions below allow")}
+			${allowsTpl("Can read", reads.length === 0 ? "nothing" : `${reads.join(", ")} records`)}
+			${unread.length === 0 ? nothing : allowsTpl("Can't read", `${unread.join(", ")} records`)}
+			${allowsTpl("Can run", everyStep ? "every step" : "the steps that the permissions below allow")}
 			${until === undefined ? nothing : allowsTpl(kind === "ended" ? "Ended" : "Until", instantSaid(until))}
 		</dl>
 		${controller === undefined ? nothing : html`<p>${authorityLinkTpl("key", principalAddress(controller))}</p>`}
@@ -169,7 +169,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 
 	render(): TemplateResult {
 		return html`
-			${loadTpl(this.#held, html`Checking who you are here`, ({ identity, controller }) => (identity === undefined ? html`` : identityTpl(identity, controller)))}
+			${loadTpl(this.#held, html`Checking who is signed in`, ({ identity, controller }) => (identity === undefined ? html`` : identityTpl(identity, controller)))}
 			<div class="level">
 				${phraseTpl("level")}
 				<label for="read-level">Show</label>
@@ -180,7 +180,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 
 			<div class="awaiting-row" ?hidden=${this.awaiting <= 0}>
 				<span class="awaiting-count">${this.awaiting}</span>
-				<span>${this.#awaits.holds(this.awaiting <= 0 ? "" : this.awaiting === 1 ? "change request awaits your decision" : "change requests await your decision")}</span>
+				<span>${this.#awaits.holds(this.awaiting <= 0 ? "" : this.awaiting === 1 ? "change request waits for a decision" : "change requests wait for a decision")}</span>
 				${this.awaitingRef === null ? nothing : refTpl(this.awaitingRef, "read them", pageConcern("permissions-awaiting"))}
 			</div>
 			${this.#held.page === undefined ? nothing : this.renderHeld(this.#held.page)}
@@ -192,12 +192,12 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 		const { controller, holds, identity } = held;
 		return html`
 			${controller === undefined || identity?.kind === "unchecked" || (identity !== undefined && mayGetMore(identity)) ? nothing : html`<h3>${phraseTpl("browserKey")}</h3><shu-page-key controller=${controller}></shu-page-key>`}
-			<h3>What you have here</h3>
+			<h3>Available here</h3>
 			${loadTpl(
 				this.#holdings,
-				html`Reading what you have here`,
+				html`Loading what is available here`,
 				({ categories }) => html`
-					<p>${linkTpl(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }), FORWARD_SAID, { concern: pageConcern("permissions-forward"), title: "Opens the steps you can run now, and the results they lead to" })}</p>
+					<p>${linkTpl(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }), FORWARD_SAID, { concern: pageConcern("permissions-forward"), title: "Opens the steps that can run now, and the results they lead to" })}</p>
 					${heldWithOpen({ categories }).categories.map((category) => this.categoryTpl(held, category))}`,
 				{ failed: (refusal) => html`${this.groupTpl(HOLDING.authority, `${holds.length}`, this.actionsTpl(held, holds))}${refusalTpl(refusal)}` },
 			)}

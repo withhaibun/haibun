@@ -76,8 +76,8 @@ export type TRelated =
 /** A relation of an entry: its name, the term of its vocabulary where one states it, and what it relates the entry to. */
 export type TEntryRelation = { readonly relation: string; readonly term?: string; readonly to: readonly TRelated[] };
 
-/** What an entry states of itself: a text in its medium, a line of the step language, or a relation. */
-export type TEntryStatement = { readonly text: string; readonly media?: string } | { readonly line: string } | TEntryRelation;
+/** What an entry states of itself: a text in its medium, with the type it describes where it is a type's description, a line of the step language, or a relation. */
+export type TEntryStatement = { readonly text: string; readonly media?: string; readonly of?: string } | { readonly line: string } | TEntryRelation;
 
 /** One path to an entry: the step it starts with and that step's arguments, each step with its line, or what it does where the page words it, and the inputs of the last. */
 export type TEntryPath = {
@@ -447,11 +447,11 @@ function wholeEntry({ wholeFeature, criteria, findings }: TUnification, { typeOf
 /** Why a goal is unknown that no step the page may call returns, or whose proof needs a domain that none returns. */
 const notReturnedSaid = (lacking: string, goal: string, steps: TGoal["resolution"]["lacking"] = []): string =>
 	[
-		`no step this page may call returns ${lacking === goal ? "it" : `${lacking}, which it needs`}`,
+		`no step available here returns ${lacking === goal ? "it" : `${lacking}, which it needs`}`,
 		...steps.map(({ stepName, lacks }) => `${stepName} does, and ${accessNeeded(lacks)}`),
 	].join("; ");
 /** What a goal's column states where no declared step returns what it lacks. */
-export const noStepReturnsSaid = (lacking: string): string => `No step this instance declares returns ${lacking}. Declare one that does.`;
+export const noStepReturnsSaid = (lacking: string): string => `No step of this instance returns ${lacking}. Add a step that does.`;
 
 type TGoal = TUnification["goals"][number];
 
@@ -479,16 +479,16 @@ function goalEntry({ domain, description, resolution }: TGoal, sources: TEntrySo
 		why:
 			verdict === VERDICT.proved
 				? record === undefined
-					? `${counted(factIds.length, "fact")} ${factIds.length === 1 ? "holds" : "hold"} of it`
+					? `shown by ${counted(factIds.length, "recorded fact")}`
 					: RECORD_HELD
 				: unmet === undefined
-					? `no fact holds of it, and ${counted(plans.length, "plan")} would prove it`
+					? `nothing recorded shows it yet. ${counted(plans.length, "sequence")} of steps can produce it`
 					: cyclic
 						? unmet
 						: notReturnedSaid(lacking, domain, resolution.lacking),
 		derivation: typeCollectionRemedy(typeOf(domain)),
 		about: null,
-		states: name === description ? [] : [{ text: description, media: declaredOf(domain)?.descriptionMedia }],
+		states: name === description ? [] : [{ text: description, media: declaredOf(domain)?.descriptionMedia, of: typeOf(domain) }],
 		relations: relating(
 			{ relation: ENTRY_RELATION.type, to: [{ type: typeOf(domain), name }] },
 			{ relation: ENTRY_RELATION.provedBy, to: [...factIds.map((fact) => ({ fact })), ...(record === undefined ? [] : [{ record, name: recordSaid(record) }])] },
@@ -510,7 +510,7 @@ function goalEntry({ domain, description, resolution }: TGoal, sources: TEntrySo
 }
 
 /** Why the entry of a goal states no verdict where the page's read of the unification is older than the step that returns it. */
-export const NOT_READ_YET = "the unification was last read before a step that returns it was declared";
+export const NOT_READ_YET = "a step that returns it was added after this view was last updated";
 
 /** A name with the text that tells it apart from another entry's. */
 const apartSaid = (name: string, apart: string): string => `${name} (${apart})`;

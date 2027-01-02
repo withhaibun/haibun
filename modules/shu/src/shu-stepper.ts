@@ -69,7 +69,7 @@ const GRAPH_VIEW_READS = [SCENE_PARAM, ...Object.values(GRAPH_PARAM), ...Object.
 const VIEW_FIELD = "view";
 export const VIEW_UNDECLARED = "names a view no domain declares";
 /** What the step that shows a view states of its own reads, in its description: a caller reads from it that the step returns an address and no record. */
-export const VIEW_READS_NO_RECORD = "The step reads no record: the page that follows the link reads what the view shows, as its own reader, within what that reader may read.";
+export const VIEW_READS_NO_RECORD = "The step itself returns no record. The page loads what the view shows, with the permissions of whoever uses the page.";
 /** States that no domain declares the view `title`, with the views declared. */
 export const viewUndeclaredSaid = (title: string, declared: readonly string[]): string => `No domain declares the view ${title}. The views declared are ${declared.join(", ")}.`;
 
@@ -255,8 +255,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 	steps = declareSteps({
 		serveShuApp: {
 			gwta: `serve shu app at {path: ${DOMAIN_ROUTE}}`,
-			description:
-				"Mounts the shu app on the feature's web server at the path, with the page's bundles, their chunks and source maps, and the JSON-LD context the page reads. Fails when the web server isn't loaded, or the path doesn't start with a slash, or the path ends with one.",
+			description: "Serves the web page of this instance, called shu, at a path of its web server. The path starts with a slash and doesn't end with one.",
 			// A mount is the server's in-memory state; the step doesn't write a store record.
 			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
 			action: ({ path }) => {
@@ -280,7 +279,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			capability: READS_NOTHING_ITSELF,
 			gwta: `show view {view: ${DOMAIN_VIEW_TITLE}}( at {address: ${DOMAIN_VIEW_ADDRESS}})?`,
 			descriptionMedia: MEDIA_TYPE.markdown,
-			description: `Opens a view of the shu app, by the title its declaration states, at the address where one is given: the parameters of the page's address that the view's declaration names, as a link's query writes them, such as \`g-layout=globe&g-focus=Note:n1\`. Returns the address as a link, which the page follows as it follows a press on a link, so a step, a link and a saved line open the same view. ${VIEW_READS_NO_RECORD} Refuses a view no domain declares, with the views declared, a parameter the view doesn't read, with those it reads, and a value its parameter doesn't take.`,
+			description: `Opens a view of this instance's web page, by its title. \`at\` gives the parameters of its address, such as \`g-layout=globe&g-focus=Note:n1\`. Returns a link, which an open page follows. ${VIEW_READS_NO_RECORD} Refused for a view or a parameter that doesn't exist, with a list of those that do.`,
 			// The product names the view its link opens, so actuality records the view as shown, and the page follows the link.
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_VIEW_LINK },
 			action: ({ view, address }) => {
@@ -292,8 +291,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		},
 		getGraphLayout: {
 			gwta: "get graph layout",
-			description:
-				"Returns where the graph view placed each node: the nodes and edges as pipe-delimited tokens, and the clusters with the count of each type's records and the count sampled. Fails, stating why the layout wasn't read, where the read throws.",
+			description: "Returns where the graph view placed each record and link. Also gives the number of records of each type, and how many are shown.",
 			readsRecordsAt: Access.unrestricted,
 			contract: { products: DOMAIN_GRAPH_LAYOUT },
 			action: async () => {

@@ -15,7 +15,7 @@ import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidat
 import { type TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { PHRASE } from "../../domains/guide.js";
 import { PAGE_BUNDLE_JS } from "../../domains/serving.js";
@@ -50,7 +50,7 @@ import { lackingSaid, READY, reachableSaid } from "../derivations/forward-sectio
 import { graphRoute, graphShownBy } from "../derivations/graph-shown.js";
 import { route } from "../controllers/route-controller.js";
 import { entryHref } from "../derivations/node-links.js";
-import { CHAINING, CHAINING_PARAM, GRAPH_PARAM, STATE_PARAM } from "../domains/route.js";
+import { CHAINING, CHAINING_PARAM, STATE_PARAM } from "../domains/route.js";
 import type { ShuChoices } from "./shu-choices.js";
 import { VIEW } from "../graph/domains/views.js";
 import type { TEvent } from "../ports.js";
@@ -205,9 +205,17 @@ describe("shu-unification", () => {
 		expect(asked).toEqual([expect.objectContaining({ label: PLANET, expression: 'colour value "red"', named: ["mars", "venus"] })]);
 		expect(graphShownBy(route()).queries, "the graph draws by the same query").toEqual({ [PLANET]: 'colour value "red"' });
 
-		panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-queries-clear"]))?.click();
-		await vi.waitFor(() => expect(listed()).toEqual(["mars", "venus", "io"]));
-		expect(route()[GRAPH_PARAM.QUERIES]).toEqual([]);
+		const part = () => panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["settings-summary-part"](PLANET)));
+		expect(part(), "open settings state what narrows the list, so no line repeats it").toBeNull();
+		panel.removeAttribute(SHU_ATTR.SHOW_CONTROLS);
+		await panel.updateComplete;
+		expect(part()?.textContent).toContain('colour value "red"');
+		part()?.click();
+		await vi.waitFor(() =>
+			expect(panel.shadowRoot?.activeElement?.getAttribute("data-concern"), "the line opens the settings at the control of what it states").toBe(
+				SHU_CONCERNS["unification-expression"],
+			),
+		);
 	});
 
 	it("lists the entries of each kind that are in a state the reader chooses, which the address states, with how many are in each", async () => {
@@ -252,9 +260,6 @@ describe("shu-unification", () => {
 					"an entry of another kind is selected by its state too",
 				).toBe(true);
 		}
-		await choose(VERDICT.refuted);
-		panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-queries-clear"]))?.click();
-		await panel.updateComplete;
 		expect([listed(), panel.shadowRoot?.querySelectorAll(".stated-entry[data-state]").length]).toEqual([[...ids, "old"], every]);
 	});
 
@@ -516,7 +521,7 @@ describe("shu-unification", () => {
 			const said = (step: HTMLElement) => [step.querySelector("shu-ref")?.getAttribute("text"), step.querySelector(".stated-said")?.textContent.trim()];
 			expect(steps.map(said)).toEqual([
 				["Acts-makenear", "uses held"],
-				["Acts-makeletter", "uses held; you enter address"],
+				["Acts-makeletter", "uses held; asks for address"],
 				["Acts-grant", undefined],
 			]);
 			expect(panel.shadowRoot?.textContent, "a page whose steps lead nowhere further says so beneath them").toContain(NOTHING_REACHED);

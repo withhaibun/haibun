@@ -37,6 +37,7 @@ const ALLOWED_FILE = "docs/allowed.md";
 const THE_RUN = "the-run";
 const BANNED_WORD = "banned-word";
 const FIRST_PERSON = "first-person";
+const SECOND_PERSON = "second-person";
 const EM_DASH = "em-dash";
 const DASH_SAMPLE = "a—b";
 const PERSONS = { entries: [], persons: ["Wren", "Lawrence"] };
@@ -67,6 +68,11 @@ describe("each rule", () => {
 			"It is honest. Honestly it is. Being straight. The altitude. A fold. It folds. Folded. Folding. A seam. Seams. The blast radius. Bake it. It bakes. Baked. Baking. A load-bearing line. Earn it. It earns. Earned. Earning. Paying. A cost. Costs. Armed.",
 		);
 		expect(rulesOf(violations)).toEqual(Array(24).fill(BANNED_WORD));
+	});
+
+	it("reports a string that addresses its reader, and leaves a comment and a quoted word", () => {
+		expect(rulesOf(violationsIn(SOURCE, 'const SAID = "You can read your records here.";'))).toEqual([SECOND_PERSON, SECOND_PERSON]);
+		expect(violationsIn(SOURCE, '// It is for you.\nconst SAID = "Records that can be read here.";')).toEqual([]);
 	});
 
 	it("reports each form of `mint`, which names a financial act rather than what the code does", () => {
@@ -362,6 +368,13 @@ describe("allowance", () => {
 		expect(violationsIn(ALLOWED_FILE, "The store is honest.", allow("docs/other.md", BANNED_WORD, "The store is honest"))).toHaveLength(1);
 		expect(violationsIn(ALLOWED_FILE, "The store is honest.", allow(ALLOWED_FILE, THE_RUN, "The store is honest"))).toHaveLength(1);
 		expect(violationsIn(ALLOWED_FILE, "The store is honest.", allow(ALLOWED_FILE, BANNED_WORD, "The store"))).toHaveLength(1);
+	});
+
+	it("removes each violation of the rule in the file where the entry states no text", () => {
+		const whole: TAllowance = { entries: [{ file: ALLOWED_FILE, rule: BANNED_WORD, reason: "The sample allows the whole file." }], persons: [] };
+		const text = "The store is honest.\n\nThe page is honest.";
+		expect(violationsIn(ALLOWED_FILE, text, whole)).toEqual([]);
+		expect(violationsIn("docs/other.md", text, whole)).toHaveLength(2);
 	});
 
 	it("checks an allowance for entries, each with a file, a rule, the text and a reason, and for persons, each a name", () => {

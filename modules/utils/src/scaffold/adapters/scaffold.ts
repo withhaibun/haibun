@@ -103,7 +103,7 @@ export async function scaffoldHaibun(dest: string, opts?: { out?: typeof console
 		}
 	}
 
-	out(`\n${String(localDest.name)} scaffolded for Haibun.\nNext you should these commands:\n\nnpm i\nnpm run build\nnpm test\n`);
+	out(`\n${String(localDest.name)} scaffolded for Haibun.\nNext, run these commands:\n\nnpm i\nnpm run build\nnpm test\n`);
 	return;
 
 	async function readPackageName() {

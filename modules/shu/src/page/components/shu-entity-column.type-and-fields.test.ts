@@ -211,7 +211,7 @@ describe("shu-entity-column type and fields", () => {
 		expect(time?.getAttribute("datetime")).toBe(sent);
 		expect(time?.textContent).not.toBe(sent);
 		const [declared, others] = [...(root?.querySelectorAll(targetSelector(SHU_TARGETS["entity-fields"])) ?? [])];
-		const namesIn = (table: Element | undefined): (string | undefined)[] => [...(table?.querySelectorAll("td.field-name") ?? [])].map((td) => td.textContent.trim());
+		const namesIn = (table: Element | undefined): (string | undefined)[] => [...(table?.querySelectorAll("td.relation-cell") ?? [])].map((td) => td.textContent.trim());
 		expect(namesIn(declared), "the declared fields the record states").toEqual(["id"]);
 		expect(namesIn(others), "every other field, in full, in the details").toEqual(Array.from({ length: 8 }, (_, at) => `field${at}`));
 		expect(root?.textContent).toContain("Example");
@@ -233,7 +233,7 @@ describe("shu-entity-column type and fields", () => {
 		expect(status?.textContent.trim()).toContain("PotentialActionStatus");
 		expect(status?.previousElementSibling?.textContent.trim(), "the key field is named by its predicate").toBe("status");
 		const [declared] = [...(root?.querySelectorAll(targetSelector(SHU_TARGETS["entity-fields"])) ?? [])];
-		expect([...(declared?.querySelectorAll("td.field-name") ?? [])].map((td) => td.textContent.trim())).toEqual(["id"]);
+		expect([...(declared?.querySelectorAll("td.relation-cell") ?? [])].map((td) => td.textContent.trim())).toEqual(["id"]);
 	});
 
 	it("shows a reference group's first targets and collapses the rest behind a disclosure naming how many", () => {
@@ -283,10 +283,10 @@ describe("shu-entity-column type and fields", () => {
 		const label = el.shadowRoot
 			?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("statusListIndex")))
 			?.closest("tr")
-			?.querySelector(".field-name");
+			?.querySelector(".relation-cell");
 		expect(label?.textContent.trim(), "a field's label reads as its name alone").toBe("statusListIndex");
 		// rdf:type renders as the standard @type keyword, each class an explorable link.
-		expect(html).toContain(">@type</td>");
+		expect(html).toContain(">@type</span>");
 		expect(html).toContain(typeHref("CommercialPermit"));
 		// Who may see the record is shown in its details as its field, without a heading of its own.
 		const governance = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-governance"]));

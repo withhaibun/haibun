@@ -50,7 +50,8 @@ import { PaneDock } from "./pane-dock.js";
 import type { ShuScrollbar } from "./shu-scrollbar.js";
 import { catalog, hasCatalog } from "../controllers/catalog-controller.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
-import { domainRef, originLink, paneTitleTpl, sourceRef, typeRef } from "./shu-ref.js";
+import { graphMarkTpl, MARK_SHAPE } from "./graph-marks.js";
+import { describedTpl, domainRef, originLink, paneTitleTpl, sourceRef, typeRef } from "./shu-ref.js";
 import { paneKeyOf, paneTypeOf } from "../derivations/pane-kinds.js";
 import type { TPanePlace, TScrolledPart } from "../domains/entry-places.js";
 import { queryComposed } from "../domains/element-shapes.js";
@@ -128,6 +129,9 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			background: var(--shu-bg);
 			isolation: isolate;
 		}
+		/* A pane comes out of the one it was opened from, whose edge to it is drawn down its side. */
+		:host(:not([docked], [collapsed])) { animation: pane-comes 260ms ease-out; }
+		:host(:not([docked], [collapsed], [column-type="query"]))::before { content: ""; position: absolute; inset: 0 auto 0 0; z-index: 2; width: calc(var(--shu-border-w) * 2); background: var(--shu-pred); pointer-events: none; transform-origin: top; animation: edge-drawn 360ms ease-out; }
 		:host([is-last]) .resize-handle { display: none; }
 		:host([is-last]) { box-shadow: none; }
 		:host([collapsed]) {
@@ -720,7 +724,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			<dl>
 				<dt>Tag</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-tag"]}><code>${view.localName}</code></dd>
 				${typeof ui?.summary === "string" ? html`<dt>Title</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-title"]}>${ui.summary}</dd>` : nothing}
-				${typeof ui?.description === "string" ? html`<dt>Description</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-description"]}>${ui.description}</dd>` : nothing}
+				${typeof ui?.description === "string" ? html`<dt>Description</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-description"]}>${describedTpl({ description: ui.description })}</dd>` : nothing}
 				${declaration ? html`<dt>Concern</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-concern"]}>${domainRef(declaration.domainKey)}</dd>` : nothing}
 				${types !== undefined && types.length > 0 ? html`<dt>Type</dt><dd>${types.map((type, i) => html`${i ? ", " : ""}${domainRef(DomainKeySchema.parse(type), i === 0 ? pageConcern("pane-declaration-type") : undefined)}`)}</dd>` : nothing}
 				${typeof ui?.js === "string" ? html`<dt>Component</dt><dd><span>Source: </span>${originLink(ui.js, pageConcern("pane-component-source"))}</dd>` : nothing}
@@ -934,7 +938,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 						: nothing
 				}
 				<button type="button" class="text ${CLASS.LABEL}" data-concern=${SHU_CONCERNS["pane-label"]} ${controlState(ARIA_PARTS.expanded, !collapsed)}
-					title=${stateTitle} @click=${this.onTitlePress}>${paneTitleTpl(label, columnType)}</button>
+					title=${stateTitle} @click=${this.onTitlePress}>${type === undefined || this.dataset.columnKey === undefined ? nothing : graphMarkTpl(type === label ? MARK_SHAPE.type : MARK_SHAPE.record, type)}${paneTitleTpl(label, columnType)}</button>
 				${type === undefined || type === label ? nothing : typeRef(type)}
 				${this.#lacksTpl()}
 				${this.showsViewControls ? this.renderTapUndoButtons() : nothing}

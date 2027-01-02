@@ -7,7 +7,9 @@ import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import * as z from "zod";
-import { shuBaseStyles, SHU_METADATA_CSS, SHU_VIEWPORT_CSS } from "./styles.js";
+import { settingsAreaCss, settingsAreaTpl } from "./settings-area.js";
+import "./shu-field.js";
+import { shuBaseStyles, SHU_VIEWPORT_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { eventMarkerStyle, markFor } from "../derivations/event-marker.js";
 import type { TEventMarkerStyle } from "../derivations/status-mark.js";
@@ -195,11 +197,8 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		// follows the image itself to see it whole.
 		css`
 		:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} font-family: var(--shu-font-reading); font-size: var(--shu-font-md); }
-		:host(:not([data-show-controls])) .toolbar { display: none; }
-		.toolbar { display: flex; gap: var(--shu-space-3); align-items: center; padding: var(--shu-space-2) var(--shu-space-4); flex: 0 0 auto;
-			background: var(--shu-bg-soft); border-bottom: var(--shu-border-w) solid var(--shu-border); }
-		.toolbar select { font-size: var(--shu-font-sm); padding: var(--shu-space-1) var(--shu-space-2); }
-		.toolbar .count { margin-left: auto; ${unsafeCSS(SHU_METADATA_CSS)} }
+		${unsafeCSS(settingsAreaCss())}
+		:host(:not([data-show-controls])) .settings-area { display: none; }
 		.log-rows { flex: 1; overflow: auto; }
 		.log-row { display: grid; grid-template-columns: calc(10 * var(--shu-font-md)) 1fr; border-bottom: var(--shu-border-w) solid var(--shu-border); font-size: var(--shu-font-sm); line-height: 1.4; }
 		.log-row:hover { background: var(--shu-bg-hover); }
@@ -395,11 +394,13 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 			${
 				spine
 					? nothing
-					: html`<div class="toolbar" data-concern=${SHU_CONCERNS["monitor-log-stream"]}>
-				<label>level <select data-action="level" @change=${this.onLevelChange}>${LEVEL_ORDER.map((offered) => optionTpl(offered, level))}</select></label>
-				<label><input type="checkbox" data-concern=${SHU_CONCERNS["monitor-substeps"]} .checked=${this.state.substeps} @change=${this.onSubstepsChange} /> substeps</label>
-				<span class="count">${total} rows</span>
-			</div>`
+					: settingsAreaTpl(
+							"Monitor settings",
+							html`<shu-field label="level"><select data-action="level" @change=${this.onLevelChange}>${LEVEL_ORDER.map((offered) => optionTpl(offered, level))}</select></shu-field>
+				<shu-field label="substeps" trailing><input type="checkbox" data-concern=${SHU_CONCERNS["monitor-substeps"]} .checked=${this.state.substeps} @change=${this.onSubstepsChange} /></shu-field>
+				<span class="count">${total} rows</span>`,
+							pageConcern("monitor-log-stream"),
+						)
 			}
 			${
 				total === 0 && !spine

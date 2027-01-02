@@ -20,6 +20,8 @@
  * Light DOM: the scene resolves its A-Frame camera through document.querySelector, and its chrome positions against
  * this host.
  */
+import "../../components/shu-field.js";
+import { RELATION_NAME_CSS } from "../../components/graph-marks.js";
 import { ShownNameSchema } from "../../../domains/schemas.js";
 import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
 import { DECLARATION_SAID, SHU_TAG, STEP_DOMAINS_SAID } from "../../../domains/elements.js";
@@ -48,7 +50,7 @@ import { LoadController } from "../../controllers/load-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
 import { loadTpl } from "../../components/load-renders.js";
 import { emptyState } from "../../components/empty-state.js";
-import { recordRef, typeRef } from "../../components/shu-ref.js";
+import { recordRef, declaredTermRef, typeRef } from "../../components/shu-ref.js";
 import { LOAD_STATUS } from "../../domains/load.js";
 import { catalog } from "../../controllers/catalog-controller.js";
 import { typeDeclarationOf, type TTypeDeclaration } from "../derivations/type-declaration.js";
@@ -124,12 +126,14 @@ const BROWSER_CSS = `
 	shu-class-browser .declaration-view h3 { ${SHU_PANEL_HEADING_CSS} }
 	shu-class-browser .declaration-view p { margin: 0; max-width: var(--shu-reading-w); }
 	shu-class-browser .declaration-view dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-4); margin: 0; }
-	shu-class-browser .declaration-view dt { ${SHU_METADATA_CSS} }
+	${RELATION_NAME_CSS}
 	shu-class-browser .declaration-view dd { margin: 0; overflow-wrap: anywhere; font-family: var(--shu-font-family); font-size: var(--shu-font-sm); }
 	shu-class-browser .declaration-view table { border-collapse: collapse; font-size: var(--shu-font-sm); }
 	shu-class-browser .declaration-view th { ${SHU_METADATA_CSS} text-align: left; font-weight: normal; }
 	shu-class-browser .declaration-view :is(th, td) { padding: var(--shu-space-1) var(--shu-space-3) var(--shu-space-1) 0; vertical-align: baseline; }
 	shu-class-browser .declaration-view td.code { font-family: var(--shu-font-family); }
+	shu-class-browser .declaration-view a { color: var(--shu-link); text-decoration: none; }
+	shu-class-browser .declaration-view a:hover { text-decoration: underline; }
 	shu-class-browser .step-domains { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 	shu-class-browser .step-domains .findings { flex: none; max-height: 40%; overflow: auto; padding: 0 var(--shu-space-3); }
 	shu-class-browser .step-domains .chain-graph { flex: 1; min-height: 0; overflow: hidden; }
@@ -151,16 +155,16 @@ const declarationTpl = ({
 	edges,
 }: TTypeDeclaration): TemplateResult => html`<div class="declaration-view" data-concern=${SHU_CONCERNS["class-browser-declaration"]}>
 	<dl>
-		<dt>id</dt><dd>${idField}</dd>
-		<dt>identified by</dt><dd>${identity}</dd>
-		<dt>access levels</dt><dd>${accessLevels.join(", ")}</dd>
+		<dt class="relation-cell"><span>id</span></dt><dd>${idField}</dd>
+		<dt class="relation-cell"><span>identified by</span></dt><dd>${identity}</dd>
+		<dt class="relation-cell"><span>access levels</span></dt><dd>${accessLevels.join(", ")}</dd>
 	</dl>
 	<h3>Properties (${properties.length})</h3>
 	<table><thead><tr><th>field</th><th>term</th><th>relation</th></tr></thead>
-		<tbody>${properties.map(({ field, term, rel }) => html`<tr><td class="code">${field}</td><td class="code">${term}</td><td>${rel}</td></tr>`)}</tbody></table>
+		<tbody>${properties.map(({ field, term, rel }) => html`<tr><td class="relation-cell"><span>${field}</span></td><td class="code">${declaredTermRef(term, pageConcern("class-browser-term", field))}</td><td>${rel}</td></tr>`)}</tbody></table>
 	<h3>Edges (${edges.length})</h3>
 	<table><thead><tr><th>field</th><th>term</th><th>relation</th><th>points at</th></tr></thead>
-		<tbody>${edges.map(({ field, term, rel, targets }) => html`<tr><td class="code">${field}</td><td class="code">${term}</td><td>${rel}</td><td>${targets.map((target) => html`${typeRef(target, pageConcern("class-browser-edge-target", target))} `)}</td></tr>`)}</tbody></table>
+		<tbody>${edges.map(({ field, term, rel, targets }) => html`<tr><td class="relation-cell"><span>${field}</span></td><td class="code">${declaredTermRef(term, pageConcern("class-browser-term", field))}</td><td>${rel}</td><td>${targets.map((target) => html`${typeRef(target, pageConcern("class-browser-edge-target", target))} `)}</td></tr>`)}</tbody></table>
 </div>`;
 
 class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
@@ -274,11 +278,9 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			<div class="view-root">
 			<div class="view-head">
 				<div class="view-controls">
-					<label>show
-						<select data-concern=${SHU_CONCERNS["class-browser-mode"]} @change=${(e: Event) => this.setMode((e.target as HTMLSelectElement).value as ViewMode)}>
+					<shu-field label="show"><select data-concern=${SHU_CONCERNS["class-browser-mode"]} @change=${(e: Event) => this.setMode((e.target as HTMLSelectElement).value as ViewMode)}>
 							${MODES.map((m) => optionTpl(m, mode, MODE_LABELS[m]))}
-						</select>
-					</label>
+						</select></shu-field>
 					${
 						// The browser's layout is fixed (BROWSER_CONFIG), so it doesn't have options to settle behind the ⚙, only the
 						// two actions every graph host offers, and only while a graph is on screen.

@@ -17,7 +17,7 @@ const STORED_FIELDS_PREFIX = "shu-prefs-";
 export const storedFieldsKey = (tag: string): string => `${STORED_FIELDS_PREFIX}${tag}`;
 /** Why a page keeps what its reader chooses only until the reader leaves it. */
 export const STORAGE_REFUSED_SAID =
-	"This browser refuses storage to this site, so the page keeps its layout and settings only until you leave it. Allow the site to store data to keep them.";
+	"This browser refuses storage to this site, so the layout and settings of this page are lost when it is closed. To keep them, allow this site to store data.";
 /** The most instances a tag's item holds. */
 const MAX_INSTANCES = 24;
 /** The trailing pause before a write. A drag that resizes a column changes its width on each frame and writes once. */

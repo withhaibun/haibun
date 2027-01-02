@@ -27,7 +27,8 @@ import { HISTORY, navigate, route, routeCell } from "../controllers/route-contro
 import { pageQueries, SelectedRecordsController } from "../controllers/selected-records-controller.js";
 import { SubSearchValuesController } from "../controllers/sub-search-values-controller.js";
 import { graphRoute } from "../derivations/graph-shown.js";
-import { EVERY_RECORD, narrowedBy, typeQueriesTpl, type TTypeQueries, type TTypeQueryConcerns } from "./sub-search-selects.js";
+import { settingsAreaCss, settingsAreaTpl, settingsLinkTpl, settingsSummaryTpl } from "./settings-area.js";
+import { narrowedParts, typeQueriesTpl, type TTypeQueries, type TTypeQueryConcerns } from "./sub-search-selects.js";
 import { SignalController } from "../controllers/signal-controller.js";
 import { openPlan, UnificationController } from "../controllers/unification-controller.js";
 import { forwardSectionsOf, READY, readyStepsOf, sectionPhrase, type TReadySteps } from "../derivations/forward-sections.js";
@@ -48,7 +49,7 @@ import {
 	type TSection,
 } from "../derivations/unification-entries.js";
 import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";
-import { CHAINING, CHAINING_PARAM, GRAPH_PARAM, STATE_PARAM, type TChaining, type TRoutePatch } from "../domains/route.js";
+import { CHAINING, CHAINING_PARAM, GRAPH_PARAM, STATE_PARAM, type TChaining } from "../domains/route.js";
 import { layoutsDrawing } from "../graph/controllers/scenes-controller.js";
 import { VIEW } from "../graph/domains/views.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -79,7 +80,7 @@ const DIRECTIONS: readonly TSegmentedChoice<TChaining>[] = [
 	{ value: CHAINING.forward, label: PHRASE.forwardChaining.said, title: PHRASE.forwardChaining.means, concern: pageConcern("unification-direction", CHAINING.forward) },
 ];
 /** What the forward direction states where no step leads anywhere from what the page holds. */
-export const NOTHING_REACHED = "No step leads further from what you have now.";
+export const NOTHING_REACHED = "No other step can run with the information and permissions available now.";
 
 /** The page targets of the view's queries. */
 const QUERY_CONCERNS: TTypeQueryConcerns = {
@@ -150,9 +151,9 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		${unsafeCSS(STATED_ENTRY_CSS)}
 		${unsafeCSS(RELATION_OUTLINE_CSS)}
 		.head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2) var(--shu-space-4); margin-bottom: var(--shu-space-3); }
-		.narrowed { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; }
-		.queries { display: flex; flex-direction: column; gap: var(--shu-space-2); margin-bottom: var(--shu-space-3); }
-		.queries .type { font-weight: 600; }
+		${unsafeCSS(settingsAreaCss())}
+		:is(.settings-area, .settings-summary) { margin-inline: 0; padding-inline: var(--shu-space-3); }
+		.settings-area .type { font-weight: 600; }
 		.about { display: flex; flex-wrap: wrap; gap: 0 var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} margin: 0 0 var(--shu-space-2) var(--shu-space-3); }
 		/* Each verdict, name and reason stands in its column, so a reader scans one of them down the list. */
 		.entries { container-type: inline-size; }
@@ -269,7 +270,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						concern: pageConcern("unification-empty"),
 					}),
 			})}
-			${u === undefined ? nothing : html`<div class="head">${this.#directionTpl()}${this.#forward ? nothing : layoutLinksTpl(this.#criteriaTypes(), 2)}</div>${this.#queriesTpl()}`}
+			${u === undefined ? nothing : html`<div class="head">${this.#directionTpl()}${this.#forward ? nothing : layoutLinksTpl(this.#criteriaTypes(), 2)}</div>${this.#settingsTpl()}`}
 			${
 				u === undefined
 					? nothing
@@ -319,16 +320,23 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		></shu-field>`;
 	}
 
-	/** What narrows the entries: their states and the page's queries of the types of their records, which the view's settings change as the graph's filter does, and the read of what those select. */
-	#queriesTpl(): TemplateResult {
+	/** The view's settings while they are open, and in their place what narrows the entries while they are closed: their states, and the page's queries of the types of their records, which the settings
+	 *  change as the graph's filter does. Beside them stands the read of what those select. */
+	#settingsTpl(): TemplateResult {
 		const types = this.#criteriaTypes();
 		const { [STATE_PARAM]: inStates } = route();
-		const narrowed = [...(inStates.length === 0 ? [] : [{ field: STATE_SAID, value: inStates.join(" or ") }]), ...narrowedBy(types, pageQueries())];
-		const states = (queries: TTypeQueries, also: TRoutePatch = {}): void =>
-			navigate({ [GRAPH_PARAM.QUERIES]: graphRoute({ queries })[GRAPH_PARAM.QUERIES], ...also }, { history: HISTORY.push });
-		const every = (): void => states(Object.fromEntries(Object.entries(pageQueries()).filter(([type]) => !types.includes(type))), { [STATE_PARAM]: [] });
-		return html`${this.showControls ? html`<div class="queries">${this.#stateTpl()}${typeQueriesTpl(types, pageQueries(), QUERY_CONCERNS, (queries) => states(queries))}</div>` : nothing}
-			${narrowed.length === 0 ? nothing : html`<div class="narrowed">${narrowed.map(({ field, value }) => `${field}: ${value}`).join(" · ")} <button type="button" data-concern=${SHU_CONCERNS["unification-queries-clear"]} @click=${every}>${EVERY_RECORD}</button></div>`}
+		const change = (queries: TTypeQueries): void => navigate({ [GRAPH_PARAM.QUERIES]: graphRoute({ queries })[GRAPH_PARAM.QUERIES] }, { history: HISTORY.push });
+		const open = (setting: TPageConcern): void => void this.openSetting(setting);
+		const states = pageConcern("unification-state");
+		const narrowed = (): TemplateResult[] => [
+			...(inStates.length === 0 ? [] : [settingsLinkTpl(`${STATE_SAID}: ${inStates.join(" or ")}`, pageConcern("settings-summary-part", STATE_SAID), () => open(states))]),
+			...narrowedParts(types, pageQueries(), QUERY_CONCERNS, open),
+		];
+		return html`${
+			this.showControls
+				? settingsAreaTpl("Unification settings", html`${this.#stateTpl()}${typeQueriesTpl(types, pageQueries(), QUERY_CONCERNS, change)}`)
+				: settingsSummaryTpl(narrowed(), pageConcern("settings-summary"))
+		}
 			${loadTpl(this.#selected, html`Reading which records these select`, () => nothing, { pending: () => nothing, inLine: true })}`;
 	}
 

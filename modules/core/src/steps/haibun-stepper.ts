@@ -119,8 +119,8 @@ const StoreInUseSchema = z.object({ site: z.string(), types: z.array(z.string())
 const DOMAIN_STEP_VALIDATION = "step-validation";
 const DOMAIN_STORE_IN_USE = "store-in-use";
 /** What the reads of actuality's declarations do, which their definitions state. */
-const SHOW_STEPS_DESCRIPTION = `Lists every step and every waypoint actuality declares: each one's kind, method, pattern and description, the capability it requires, whether its caller may call it and the link to its definition, with every domain and the steppers of the steps. A method names its stepper and a hyphen first. Narrow the list with the matching combinator, as in \`matching "GraphStepper-", ${SHOW_STEPS_LINE}\`, and read the definition of a step you call with ${SHOW_STEP_DEFINITIONS_LINE}. ${WAYPOINTS_AMONG_STEPS}`;
-const SHOW_STEP_DEFINITIONS_DESCRIPTION = `Lists the definition of every step and every waypoint actuality declares: each one's kind, its argument and product schemas, whether its caller may call it and the link to its call, with every domain, the concern catalog and the registry's predicates, which a formula names. Read one step's definition with the matching combinator, as in \`matching "Haibun-showSteps", ${SHOW_STEP_DEFINITIONS_LINE}\`; a narrowed read returns only the domains, concerns and predicates its steps name. ${WAYPOINTS_AMONG_STEPS}`;
+const SHOW_STEPS_DESCRIPTION = `Lists the steps and waypoints that are available, with what each does and the permission it needs. Filter them with \`matching "GraphStepper-", ${SHOW_STEPS_LINE}\`. Before calling one, read its arguments with ${SHOW_STEP_DEFINITIONS_LINE}. ${WAYPOINTS_AMONG_STEPS}`;
+const SHOW_STEP_DEFINITIONS_DESCRIPTION = `Shows how to call steps and waypoints: their arguments, their results, and whether the caller may call them. For one step, use \`matching "Haibun-showSteps", ${SHOW_STEP_DEFINITIONS_LINE}\`. Without a filter, the list is very long. It also has the types and relations that the steps use. ${WAYPOINTS_AMONG_STEPS}`;
 
 /** How `ends with` ends a feature. */
 /** The refusal of a read of a file the instance doesn't link, whether or not its host holds the file. */
@@ -300,6 +300,7 @@ class Haibun extends AStepper implements IHasCycles {
 			readsRecordsAt: Access.unrestricted,
 			gwta,
 			description,
+			descriptionMedia: MEDIA_TYPE.markdown,
 			contract: { products: STATEMENT_PRODUCTS },
 			...stage,
 			action: ({ statement }: { statement: TFeatureStep[] }, featureStep: TFeatureStep) => proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, statement),
@@ -331,8 +332,7 @@ class Haibun extends AStepper implements IHasCycles {
 		onHost: {
 			gwta: qualifierPattern(QUALIFIER.onHost),
 			readsQualifiers: ["signingAs"],
-			description:
-				"Proves the statement at the host by the host's id: each step of the statement, with the contexts and combinators it states, is sent to that host, which opens each context against its own store under the caller's verified call. A waypoint's outcome is applied here, with the lines of its proof sent to the host. It returns the statement's products.",
+			description: "Runs a statement on another connected host, and returns its result. The caller needs the permissions on that host.",
 			// A proof judges the step by its statement, but the step itself is a write: it requires its own action, and it is dispatched and recorded as one.
 			purityOfStatement: true,
 			contract: { actionType: OUTSIDE_ACTION.send, products: STATEMENT_PRODUCTS, changes: [] },
@@ -349,7 +349,7 @@ class Haibun extends AStepper implements IHasCycles {
 			readsAt: Access.unrestricted,
 			gwta: `show the source {path: ${DOMAIN_TEXT}} of {package: ${DOMAIN_TEXT}}`,
 			description:
-				"Returns the text of a source file this instance links: a feature, module, document or rule set that git lists in a checkout the instance was loaded from. The path is from the top of its repository, and the package is the one that holds the file, as a source link states them. The step refuses any other file, and a caller that doesn't read the level the option SOURCES_LEVEL states of the sources.",
+				"Shows the text of a source file of this instance, such as a feature or a module. Give the path in the repository and the package, as a source link does. Needs permission to read at the level that the option SOURCES_LEVEL sets.",
 			contract: { products: DOMAIN_SOURCE_FILE },
 			action: ({ path, package: pkg }) => {
 				const level = VisibilitySchema.parse(getStepperOption(this, SOURCES_LEVEL, this.getWorld()));
@@ -362,7 +362,7 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 		matching: this.listCombinator(
 			`matching {text: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_CLAUSE}}`,
-			"Keeps the items of the statement's list that hold every word of the text, each in one of their values, compared without regard to case, and counts them. A word added to the text narrows the items.",
+			"Keeps the items of a list that contain every given word. Capital letters don't matter.",
 			{ transformsList: ({ text }) => matchingItems(text) },
 		),
 		counting: this.listCombinator(
@@ -377,12 +377,12 @@ class Haibun extends AStepper implements IHasCycles {
 		),
 		orderedBy: this.listCombinator(
 			`ordered by {field: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_CLAUSE}}`,
-			"Orders the items of the statement's list by the values of a field they hold, as a graph read orders them: numbers by size and any other value by its text, with an item that doesn't hold the field first.",
+			"Sorts a list by a field, lowest first. Numbers are sorted by size, other values as text. Items without the field are first.",
 			{ transformsList: ({ field }) => orderedItems(field, false), listQuery: ({ field }) => ({ order: { field, descending: false } }) },
 		),
 		orderedByDescending: this.listCombinator(
 			`ordered by {field: ${DOMAIN_TEXT}} descending, {statement: ${DOMAIN_CLAUSE}}`,
-			"Orders the items of the statement's list by the values of a field they hold, the greatest first, with an item that doesn't hold the field last.",
+			"Sorts a list by a field, highest first. Numbers are sorted by size, other values as text. Items without the field are last.",
 			{ transformsList: ({ field }) => orderedItems(field, true), listQuery: ({ field }) => ({ order: { field, descending: true } }) },
 		),
 		skipping: this.listCombinator(
@@ -392,12 +392,12 @@ class Haibun extends AStepper implements IHasCycles {
 		),
 		limitedPer: this.listCombinator(
 			`limited to {count: ${DOMAIN_NUMBER}} per {field: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_CLAUSE}}`,
-			"Keeps the first items of the statement's list for each value of a field they hold, up to the count, and counts what it keeps, so a count of 1 for each value counts the values.",
+			"Keeps up to a number of items for each value of a field. With 1, the result has one item for each value.",
 			{ transformsList: ({ count, field }) => perFieldItems(count, field) },
 		),
 		whose: this.listCombinator(
 			`whose {field: ${DOMAIN_TEXT}} {comparison: ${DOMAIN_FIELD_COMPARISON}}, {statement: ${DOMAIN_CLAUSE}}`,
-			"Keeps the items of the statement's list whose value of a field, or of a field path such as record.hasBody, compares with a value, and counts them: matches holds the text without regard to case, is equals it, falls under equals a concept, a narrower concept or an exact match of either, and is more than and is less than order by it, numbers by size and any other value by its text.",
+			"Keeps the items of a list whose field matches a value. The field can be a path, such as record.hasBody. Use `matches` for contained text, `is` for an equal value, `is more than` and `is less than` for numbers or text, and `falls under` for a concept and its narrower concepts.",
 			{
 				// U-DECISION (reactions-and-tags step 6): the step resolves the caller and expands a concept as it runs, so a store's read compares the field with their ids.
 				resolvesValues: async (values) => ({
@@ -410,12 +410,12 @@ class Haibun extends AStepper implements IHasCycles {
 		),
 		exactly: this.listCombinator(
 			`exactly {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_CLAUSE}}`,
-			"Returns the statement's list where it holds exactly the count of items, and is refused with the count it holds otherwise. Under until, it waits for the count.",
+			"Requires a list to have exactly a number of items, and returns it. A refusal gives the actual number. With `until`, waits for that number.",
 			{ transformsList: ({ count }) => exactlyItems(count) },
 		),
 		atLeast: this.listCombinator(
 			`at least {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_CLAUSE}}`,
-			"Returns the statement's list where it holds at least the count of items, and is refused with the count it holds otherwise. Whether a list that was read in part holds that many is unknown. Under until, it waits for the count.",
+			"Requires a list to have at least a number of items, and returns it. A refusal gives the actual number. With `until`, waits for enough items.",
 			{ transformsList: ({ count }) => atLeastItems(count) },
 		),
 		since: this.listCombinator(
@@ -433,7 +433,7 @@ class Haibun extends AStepper implements IHasCycles {
 			readsRecordsAt: Access.unrestricted,
 			gwta: qualifierPattern(QUALIFIER.asOf),
 			description:
-				"Proves the statement as of a step of actuality, so a read the statement makes that reads actuality at a step, such as the affordances, reads it at that step; or as of a time, so a comparison with the time of verification compares with that time. A statement proved as of a time is a read.",
+				"Runs a statement as of an earlier step or time. Reads return what was recorded then, and comparisons with the current time use that time. Nothing can be changed.",
 			contract: { products: STATEMENT_PRODUCTS },
 			reading: READING.within,
 			context: ({ asOf }, featureStep) => this.asOfContext(asOf, featureStep),
@@ -442,15 +442,16 @@ class Haibun extends AStepper implements IHasCycles {
 			capability: READS_NOTHING_ITSELF,
 			gwta: qualifierPattern(QUALIFIER.atAccess),
 			description:
-				"Proves the statement with each new record a step derives stored at the access level stated, where the step's input doesn't state the record's level. The level is as stated even where the step reads an argument at a more confidential one. A record a caller states writes the level it states, and a held record writes the level it is held at. The record's type and the caller's capability still bound the level, so a statement isn't written wider than its caller may write.",
+				"Runs a statement and saves the records it creates at the given access level. A record that gives its own level keeps it. The caller must be allowed to write at the level.",
 			contract: { products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
 			context: ({ accessLevel }) => Promise.resolve(<T>(run: () => Promise<T>) => runWritingAt(AccessLevelSchema.parse(accessLevel), run)),
 		},
 		assuming: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `assuming {${ASSUMING_PLACEHOLDER.set}: ${DOMAIN_INDIVIDUAL_ADDRESS}}, {${ASSUMING_PLACEHOLDER.statements}: ${DOMAIN_STATEMENT}}`,
 			description:
-				"Proves the statements under the hypothesis an AssertionSet states: each read of EARL assertions returns the set's members as assertions, in addition to the stored ones or in place of those of the same subject and test case, as the set's mode states. The statements are reads, run as a caller that holds read actions alone, write no record and aren't recorded. Refuses a set the caller doesn't read, and an assuming inside another.",
+				"Checks statements as if a set of test results were true. The results are in a record of type AssertionSet, whose address is `set`. They are added to the recorded ones or replace them, as that record says. Nothing is changed or recorded. It can't contain another `assuming`.",
 			readsRecordsAt: Access.unrestricted,
 			contract: { products: { of: ASSUMING_PLACEHOLDER.statements } },
 			reading: READING.within,
@@ -463,7 +464,7 @@ class Haibun extends AStepper implements IHasCycles {
 			// as `not that {subject} states {outcome} against {test}` is the negation's.
 			fallback: true,
 			description:
-				"Holds where the EARL assertions of the subject and the test case the caller reads state the outcome, of the assertions that prevail: a manual one over an automatic one. Is refuted where they state another outcome, unknown where none states the test, and a contradiction where the prevailing assertions state different outcomes. Under assuming, it reads the set's members with the stored assertions.",
+				"Checks the recorded result of a test for a subject. A person's result is used before an automatic one. Unknown when there is no result, and a contradiction when results disagree.",
 			readsRecordsAt: Access.unrestricted,
 			contract: {},
 			action: async ({ subject, outcome, test }) => this.statesOutcome(String(subject), EarlOutcomeSchema.parse(outcome), String(test)),
@@ -479,7 +480,7 @@ class Haibun extends AStepper implements IHasCycles {
 			capability: READS_NOTHING_ITSELF,
 			gwta: qualifierPattern(QUALIFIER.bearing),
 			description:
-				"Proves the statement with each HTTP request its steps make sending the token as a bearer token (RFC 6750), in place of an Authorization header an earlier step set. A request after the statement doesn't send it, so one service's key doesn't reach another service. Events and records state the token obscured.",
+				"Runs a statement with a bearer token on its HTTP requests. Requests after the statement don't have the token, so it isn't sent to another service. The token is hidden in logs and records.",
 			contract: { products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
 			context: ({ token }) => Promise.resolve(<T>(run: () => Promise<T>) => runBearing(String(token), run)),
@@ -488,7 +489,7 @@ class Haibun extends AStepper implements IHasCycles {
 			capability: READS_NOTHING_ITSELF,
 			gwta: `for each {what: ${DOMAIN_MEMBER_NAME}} of {list: ${DOMAIN_STATEMENT}}: {statement: ${DOMAIN_STATEMENT}}`,
 			description:
-				"Proves the statement after the colon for each item of the list's statement, as its combinators make the list, with the item bound to the variable: its id, and each of its fields as variable.field. Holds where the statement holds for every item, and is refused with the first item's refusal otherwise.",
+				"Runs a statement for each item of a list. The name is the item's id, and name.field is one of its fields. Stops at the first item that fails, and gives its reason.",
 			contract: { changes: [] },
 			action: async ({ what, list, statement }, featureStep) => {
 				const ctx = stepperContext(this.getWorld(), this.steppers);
@@ -506,7 +507,7 @@ class Haibun extends AStepper implements IHasCycles {
 			readsAt: Access.unrestricted,
 			gwta: `validate step {text: ${DOMAIN_TEXT}}`,
 			description:
-				"Whether a line resolves to exactly one of the steps the caller may call, and which method that step is, with the reading of each value whose domain states one and, for a claim, the reasoning task, the axiom in OWL 2 functional and Manchester syntax and the entailment in DL notation; otherwise why the line doesn't resolve to one of them or resolves to more than one.",
+				"Checks whether a line is a step that the caller may run, without running it. Returns the step's method and how its values are understood, or why the line doesn't match exactly one step.",
 			contract: { products: DOMAIN_STEP_VALIDATION },
 			action: ({ text }) => {
 				const validation = validateStep(text, this.steppers, shownTo(), actingFor() !== undefined);
@@ -547,7 +548,7 @@ class Haibun extends AStepper implements IHasCycles {
 		backgrounds: {
 			gwta: `${BACKGROUNDS_HEADING}: {names: ${DOMAIN_BACKGROUND_NAMES}}`,
 			description:
-				"Proves the lines of the named backgrounds, which the line holds parsed one level below it, so the backgrounds' steps and waypoints apply in the feature. It refuses where a background name doesn't resolve to a single feature or the lines fail.",
+				"Includes other background files in this feature. Their steps run here, and their waypoints can be used. Fails when a name isn't found, or is the name of several files.",
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			action: async (_names, featureStep) => {
 				const world = this.getWorld();
@@ -586,7 +587,7 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 		endsWith: {
 			gwta: `ends with {result: ${DOMAIN_ENDING}}`,
-			description: "Ends the feature with the stated result: it passes where the result is OK and fails where the result is not OK.",
+			description: "Ends the feature here with the given result. It passes when the result is OK and fails otherwise.",
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			action: ({ result }) => (result === ENDING.ok ? actionOK() : actionNotOK(`the feature states that it ends with ${result}, so this step fails`)),
 		},

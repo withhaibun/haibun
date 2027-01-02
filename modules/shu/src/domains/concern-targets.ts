@@ -154,7 +154,6 @@ export const {
 	"graph-filter-query": keyed("A sub-search of a type in the graph filter, by the type, a hyphen and its field, narrowing the records the graph draws of the type"),
 	"graph-filter-query-option": keyed("A value of a graph filter sub-search, by its type, a hyphen, the field, a hyphen, `option`, a hyphen and the value"),
 	"graph-filter-expression": keyed("The class expression that states which records of a type the graph draws, by the type, which a reader writes"),
-	"graph-filter-queries-clear": plain("The graph filter's control that draws every record of each type, clearing the sub-searches"),
 	"graph-filter-row": keyed("A row of the graph filter that opens to its chips: the classes, the properties, or a group of hidden types, by its label"),
 	"graph-filter-solo": plain("The graph filter's control that shows one type alone"),
 	"graph-filter-search": plain("The graph filter's field of the words a search matches against the drawn nodes"),
@@ -180,6 +179,8 @@ export const {
 	"query-layout": keyed("The control or the link that shows the index in a layout, by the layout"),
 	"query-stream": plain("The cards or the threads of the index, which a card or thread layout shows in place of the table"),
 	"query-summary": plain("The line above the index's records that states its type, sub-searches, order, access and count"),
+	"settings-summary": plain("The line that states what narrows a view while its settings are closed"),
+	"settings-summary-part": keyed("One thing that narrows a view while its settings are closed, whose press opens its setting, by the key of the setting's control"),
 	"query-summary-part": keyed("A part of the index's summary that a setting changes, by the local name of the setting's control and its key"),
 	"query-sort": plain("The field the index orders its records by, in its settings"),
 	"query-group": plain("The field the index groups its records by, in its settings"),
@@ -298,6 +299,7 @@ export const {
 	"settings-window-size": plain("The setting of the window's size"),
 
 	// A type's or a domain's view.
+	"description-edge": keyed("The name of an edge in the description of its type, which links to the type of the records it names, by the edge"),
 	"type-description": plain("What a type is, on its view"),
 	"type-system-schema": plain("A type's schema, on its view"),
 	"type-schema-graph": plain("The graph of a type's schema, on its view"),
@@ -420,6 +422,7 @@ export const {
 	"class-browser-rotate-xy": plain("The class browser's control that rotates the graph about its vertical axis"),
 	"class-browser-rotate-z": plain("The class browser's control that rotates the graph about its depth axis"),
 	"class-browser-individual": keyed("A link to a record in the type pane's list of the type's individuals, by the record's id"),
+	"class-browser-term": keyed("The term of a field in the class browser's declaration, which links to the page that explains it, by the field"),
 	"class-browser-edge-target": keyed("A link to a type that an edge of the declared type points at, by the type"),
 	"class-browser-individuals": plain("The class browser's view of individuals"),
 	"class-browser-declaration": plain("The class browser's view of the type's declaration: its description, id, keys, access levels, properties and edges"),
@@ -504,7 +507,6 @@ export const {
 	"unification-query": keyed("A sub-search of the records the Unification view lists, by the type and the field"),
 	"unification-query-option": keyed("One value of a sub-search of the Unification view, by the type and the field"),
 	"unification-expression": keyed("The class expression that selects which records of a type the Unification view lists, by the type"),
-	"unification-queries-clear": plain("The control that lists every record again in the Unification view"),
 	"unification-chaining": plain("The choice of the direction the Unification view reasons in: backward from its criteria and goals, or forward from what the page holds"),
 	"unification-section": keyed(
 		"A section of the Unification view: a requirement's class, a test case's kind, the goals, the steps the page may call now, or what the page reaches, by its key",

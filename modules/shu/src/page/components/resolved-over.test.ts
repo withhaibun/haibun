@@ -9,7 +9,10 @@ import { RPC_METHOD } from "../../domains/elements.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { arriveAt, setupShuTest, stepNames, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { offeredSteps, unknownGoal } from "../../test/unification-fixture.js";
+import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { selectWindow } from "../controllers/page-window-controller.js";
+import { EVERY_TIME } from "../domains/page-window.js";
+import { PAGE_DRAWER } from "../domains/settings.js";
 import { AS_NOW_SAID } from "./resolved-over.js";
 import { ShuPathColumn } from "./shu-path-column.js";
 import { SCOPE_NOTICE, type ShuScopeNotice } from "./shu-scope-notice.js";
@@ -53,15 +56,17 @@ describe("a unification resolved over a window of time", () => {
 	it.each([
 		["the list of its entries", openList],
 		["the column of one entry", openColumn],
-	])("is read in the page's window by %s, which states the window, and over every fact as a reader shows every time", async (_view, open) => {
+	])("is read in the page's window by %s, which states the window, and offers the setting of the window", async (_view, open) => {
 		selectWindow({ at: ENDS, span: "1h" });
 		const view = open();
 		const notice = () => view.shadowRoot?.querySelector<ShuScopeNotice>(targetSelector(SHU_TARGETS["scope-notice"](SCOPE_NOTICE.window)));
 		await vi.waitFor(() => expect(notice()?.textContent).toContain(AS_NOW_SAID));
 		expect(reads).toEqual([HOUR_BEFORE]);
 		notice()
-			?.controls.find(({ does }) => does === "every")
+			?.controls.find(({ does }) => does === "change")
 			?.press();
+		expect(pageDrawer.get()).toBe(PAGE_DRAWER.PLAYBACK);
+		selectWindow({ at: null, span: EVERY_TIME });
 		await vi.waitFor(() => expect(reads).toEqual([HOUR_BEFORE, undefined]));
 		await vi.waitFor(() => expect(notice()).toBeNull());
 	});

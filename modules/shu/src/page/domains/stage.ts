@@ -17,7 +17,7 @@ export type TStage = {
 };
 
 /** The words of the loads that every read of the page waits for. */
-export const LOAD_SAID = { permissions: "your permissions", steps: "the steps you can use" } as const;
+export const LOAD_SAID = { permissions: "permissions", steps: "the list of steps" } as const;
 
 /** What a stage's mark says of it, which a reader who points at it and one who hears it are told alike. */
 export const STAGE_SAID: Readonly<Record<TStageStatus, string>> = {

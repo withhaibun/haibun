@@ -33,7 +33,7 @@ export type TListPage = {
 /** What a list, its links and its form say. */
 export const LIST_SAID = { all: "All types", search: "Search", show: "Show", from: "From", to: "To", previous: "Previous page", next: "Next page", none: "No records." } as const;
 /** What the link from a record to the list of its type says. */
-export const listOfSaid = (label: string): string => `Every ${label} you can read`;
+export const listOfSaid = (label: string): string => `All ${label} records that can be read here`;
 /** What the count of a list says. */
 const countSaid = ({ total }: Pick<TListPage, "total">): string =>
 	total === undefined ? "More records than this instance counts." : `${total} ${total === 1 ? "record" : "records"}.`;

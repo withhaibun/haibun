@@ -257,8 +257,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			capability: READS_NOTHING_ITSELF,
 			gwta: CONJUNCTION_PATTERN,
 			descriptionMedia: MEDIA_TYPE.markdown,
-			description:
-				"Holds where each statement `and` joins holds, proved in order, so a later statement reads what an earlier one gave a name to: A ∧ B ∧ C. A waypoint's proof that counts a list and then compares the count joins the two.",
+			description: "Checks that every statement joined with `and` is true. They are checked in order, so a later one can use a name that an earlier one sets.",
 			contract: { changes: [] },
 			reading: READING.allOf,
 		},
@@ -267,7 +266,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: NOT_THAT_GWTA,
 			description:
-				"Holds where its statement is refuted, is refuted where its statement is proved, and is unknown or a contradiction where its statement is: ¬P. It negates a step's line and a statement of facts, such as `not that {capability} is revoked`. A missing fact makes a statement refuted only where its relation is declared complete. A call that is refused before it runs, since an argument doesn't read, its context doesn't open or its caller may not make it, isn't judged, so its negation is unknown: state such a refusal with unknown whether or is refused as. Its products hold why its statement was refuted: the refusal's cause with its fields and its remedy, or the cause failed, and the failing step's seqPath, so a feature confirms the cause with given … as not that … and then variable ….cause and its fields.",
+				"Checks that a statement is false. Example: `not that {capability} is revoked`. When the statement is unknown, the result is unknown. A missing fact counts as false only when the relation is declared to be complete, and as unknown otherwise. For a call that was refused before it ran, use `is refused` or `unknown whether`. To read the reason of a failure, write `given x as not that …`, and then read `variable x.cause`.",
 			contract: { products: DOMAIN_REFUSAL, changes: [] },
 			reading: READING.notThat,
 		},
@@ -275,14 +274,14 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			capability: READS_NOTHING_ITSELF,
 			gwta: `unknown whether {statements: ${DOMAIN_CLAUSE}}`,
 			description:
-				"Holds where its statement is unknown, such as a call the gate refused, a goal without a fact or a claim the records don't entail, and is refuted where its statement has any other verdict. Its products hold why its statement is unknown: the refusal's cause with its fields, such as the action a refused call lacked or a claim's witness, and its remedy, or the cause failed, and the failing step's seqPath.",
+				"Checks that a statement is neither proved nor refuted. This includes a refused call, and a goal that nothing has settled. The result says why it is unknown and how to resolve it.",
 			contract: { products: DOMAIN_REFUSAL, changes: [] },
 			reading: READING.unknownWhether,
 		},
 		refused: {
 			capability: READS_NOTHING_ITSELF,
 			gwta: `{statements: ${DOMAIN_CLAUSE}} is refused( lacking {action: ${DOMAIN_STEP_ACTION}})?( as {cause: ${DOMAIN_REFUSAL_CAUSE}})?`,
-			description: `Holds where its statement is unknown because a call was refused, and the refusal lacks the named action and has the named cause where the line names them, such as \`holding only "Read:${Access.unrestricted}", given x as "2" is refused lacking "VariablesStepper:given"\`. It is refuted where its statement is proved, is refuted, is unknown without a refusal, or is refused otherwise, and a contradiction stays one. Its products hold the refusal\'s cause, its typed fields and its remedy.`,
+			description: `Checks that a call is refused. Add \`lacking\` for the missing permission and \`as\` for the cause: \`holding only "Read:${Access.unrestricted}", given x as "2" is refused lacking "VariablesStepper:given"\`. The result has the cause and how to resolve it.`,
 			descriptionMedia: MEDIA_TYPE.markdown,
 			contract: { products: DOMAIN_REFUSAL, changes: [] },
 			reading: READING.refused,
@@ -305,31 +304,31 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			capability: READS_NOTHING_ITSELF,
 			gwta: RESOLVE_STATEMENT,
 			description:
-				"Proves a goal over the producer rules that the steps' signatures state, without calling a step. Returns its verdict, the facts that prove it, the plans that would prove it, and a proved goal's proof as statements. A goal that lacks both a fact and a plan is unknown, and the first sub-goal it couldn't prove is proved under it.",
+				"Checks whether a goal has been reached, and lists the steps that would reach it. Runs none of them. When nothing leads to the goal, it returns the first thing that is missing.",
 			contract: { products: DOMAIN_GOAL_RESOLUTION, changes: [] },
 			action: ({ goal }, featureStep) => resolved(this.goalScope(), featureStep, goal, RESOLVE_STATEMENT),
 		},
 		ensure: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			capability: READS_NOTHING_ITSELF,
 			gwta: `ensure {goal: ${DOMAIN_DOMAIN_GOAL}}`,
 			unique: true,
 			description:
-				"Proves a domain goal, and where only its plan would prove it, calls each step of its first plan under this step and proves the goal again. A plan whose steps take a value from the caller is advanced one step at a time with plan. A line that states a waypoint's outcome ensures the waypoint.",
+				"Makes sure that a record of a kind exists, by running the steps that create it. Does nothing when one exists. Give the kind as its domain. When a step needs a value from the caller, use `plan` and `advance plan` instead. For a waypoint, use `ensure` with its name.",
 			contract: { products: DOMAIN_GOAL_RESOLUTION, changes: [] },
 			action: ({ goal }, featureStep) => ensured(this.goalScope(), featureStep, goal),
 		},
 		plan: {
 			gwta: `plan {goal: ${DOMAIN_DOMAIN_KEY}}`,
 			descriptionMedia: MEDIA_TYPE.markdown,
-			description:
-				"Writes a plan toward a goal that isn't proved: the steps that would prove it, stored as facts of the plan's graph and owned by the principal that begins it. Returns the step that the next `advance plan` calls and the parameters that step takes.",
+			description: "Finds the steps that lead to a goal, and saves them in order. Returns the first step and the values it needs. Run each step with `advance plan`.",
 			contract: { products: DOMAIN_PLAN_PROGRESS, changes: PLAN_CHANGES },
 			action: ({ goal }, featureStep) => planBegun(this.goalScope(), featureStep, goal),
 		},
 		advancePlan: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `advance plan {plan: ${DOMAIN_PLAN_ID}} with {args: ${DOMAIN_JSON_OBJECT}}`,
-			description:
-				"Calls the next step of a plan, as the plan is now, under this step with the values given, and records the fact that step asserted. Only the principal that began the plan may advance it, since the values are that principal's.",
+			description: "Runs the next step of a sequence that `plan` saved, with the given values. Only whoever ran `plan` can do this.",
 			contract: { products: DOMAIN_PLAN_PROGRESS, changes: PLAN_CHANGES },
 			action: ({ plan, args }, featureStep) => planAdvanced(this.goalScope(), featureStep, plan, args),
 		},
@@ -339,7 +338,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			readsRecordsAt: Access.unrestricted,
 			readsQualifiers: ["asOf"],
 			description:
-				"Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step, or in a window of time. Actuality records a call of it, and its products open the Unification view. The view reads it again after a step to follow actuality, and a call that requests a read isn't recorded.",
+				"Shows which steps can run now, and how to reach each goal. Each goal says whether it is reached. Use `as of` or a window of time to see this for an earlier time.",
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_UNIFICATION },
 			action: ({ window }, featureStep) => unificationAt(this.goalScope(), featureStep, { asOf: stepAsOf(), window }, taskStatesPorts(this.getWorld())),
 		},
@@ -347,7 +346,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: `show holdings( of {selection: ${DOMAIN_RECORD_SELECTION}})?`,
 			readsRecordsAt: Access.unrestricted,
 			description:
-				"Returns what the caller holds, by category. Who it is, its capabilities and its credentials are the records that name the caller as their holder, with the actions it holds. Facts are those the caller reads, whoever stated them. Open work is what it reads that names no other holder. The last category is what the caller reads that isn't settled. From the domains held it returns each domain that steps lead to, labelled reachable and not proved, since no step is called, and each step that leads on but for one action the caller lacks. Each record and count is one the caller reads, stored at the level and written in the window of time the line selects. The actions it holds are listed whatever the line selects.",
+				"Shows what the caller has: identities, permissions, credentials, facts and open work. Also lists what needs checking, what can be reached from here, and the steps that need one more permission.",
 			contract: { products: DOMAIN_HOLDINGS },
 			action: async ({ selection }) => actionOKWithProducts(await holdingsOf(this.goalScope(), selection, taskStatesPorts(this.getWorld()))),
 		},
@@ -355,7 +354,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			capability: READS_NOTHING_ITSELF,
 			gwta: `show derivation of {statement: ${DOMAIN_STATEMENT}}`,
 			description:
-				"Proves a statement of one step under this step, and returns its verdict, the records its proof wrote, the calls among them with the actions that allowed each, and the line of the first goal it couldn't prove.",
+				"Runs a statement and explains its result. Returns its verdict, the records it used, the calls it made with the permission that allowed each, and the first thing it couldn't prove.",
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_DERIVATION },
 			action: async ({ statement }, featureStep) => {
 				if (statement.length !== 1) return actionNotOK(`\`${featureStep.in}\` contains ${statement.length} steps. Give exactly one step to show its derivation.`);
@@ -366,15 +365,14 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			readsRecordsAt: Access.confidential,
 			gwta: `derivation of step {step: ${DOMAIN_INDIVIDUAL_ADDRESS}}`,
 			description:
-				"Reads the derivation of a step actuality recorded, from the records its proof wrote, without proving it again: its verdict, the frames of its records, the calls among them with the actions that allowed each, and the line of the first goal it couldn't prove.",
+				"Explains the result of a step that already ran. Returns its verdict, the records it used, the calls it made with the permission that allowed each, and the first thing it couldn't prove.",
 			contract: { products: DOMAIN_DERIVATION },
 			action: async ({ step }) => actionOKWithProducts(await derivationOfRecord(this.getWorld(), this.steppers, reasoner(), step)),
 		},
 		requirementDerivation: {
 			readsRecordsAt: Access.confidential,
 			gwta: `derivation of requirement {requirement: ${DOMAIN_INDIVIDUAL_ADDRESS}}`,
-			description:
-				"Derives the verdict of a test requirement through the reasoner, from the tests it conforms to and the requirements that are part of it, and returns its proof: the verdict, the frames of the facts the proof read and of the statements it derived, and the parts beneath it that aren't told true.",
+			description: "Explains why a requirement is or isn't met. Returns its verdict, the tests and parts it depends on, and those that aren't proved.",
 			contract: { products: DOMAIN_DERIVATION },
 			action: async ({ requirement }) => {
 				const { ctx } = this.goalScope();
@@ -389,8 +387,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		individualsOf: {
 			readsRecordsAt: Access.unrestricted,
 			gwta: `individuals of {expression: ${DOMAIN_CLASS_EXPRESSION}}`,
-			description:
-				"Returns the records a class expression entails as its members, through the reasoner over the ontology and the records an expression's names reach, under the caller's authority. A member the records don't entail may exist.",
+			description: "Lists the records that belong to a class. The class is an expression in Manchester syntax. Only readable records are used, so there may be others.",
 			contract: { products: DOMAIN_ENTAILED_MEMBERS },
 			action: async ({ expression }) => {
 				return actionOKWithProducts(countedMembers(await this.members(expression)));
@@ -400,7 +397,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			readsRecordsAt: Access.unrestricted,
 			gwta: `individual {address: ${DOMAIN_INDIVIDUAL_ADDRESS}} is a {expression: ${DOMAIN_CLASS_EXPRESSION}}`,
 			description:
-				"An instance check: holds where the reasoner entails ClassAssertion(E X), the record at an address as a member of a class expression, and is refuted where the membership implies two classes an axiom states disjoint, naming the axioms. A membership the records don't entail and don't contradict is unknown, which isn't false in the open world, so the claim fails closed.",
+				"Checks that a record is a member of a class. Refuted when that would contradict a declaration, which the result gives. Unknown when the records don't settle it.",
 			contract: { products: DOMAIN_CLAIM },
 			entails: (terms) => claimEntailment({ individual: valueAt(terms, "address", CLAIM_TERMS), expression: valueAt(terms, "expression", CLAIM_TERMS) }, this.getWorld().domains),
 			action: ({ address, expression }) => instanceChecked(this.claimScope(), address, expression),
@@ -409,7 +406,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			readsRecordsAt: Access.unrestricted,
 			gwta: `every {sub: ${DOMAIN_CLASS_EXPRESSION}} is a {sup: ${DOMAIN_CLASS_EXPRESSION}}`,
 			description:
-				"A subsumption check: holds where the ontology entails SubClassOf(E1 E2), that every member of the first class expression is a member of the second, and is refuted where the records entail a member of the first and the two expressions are entailed disjoint. Fails closed otherwise, and its products hold the witness as data: the subsumption that isn't entailed and the entailed members of the first that the second doesn't hold.",
+				"Checks that every member of one class is also a member of another. Refuted when a record shows that it can't be, and unknown when it doesn't follow from the declarations. The result lists the members that don't fit.",
 			contract: { products: DOMAIN_CLAIM },
 			entails: (terms) => claimEntailment({ sub: valueAt(terms, "sub", CLAIM_TERMS), sup: valueAt(terms, "sup", CLAIM_TERMS) }, this.getWorld().domains),
 			action: ({ sub, sup }) => subsumptionChecked(this.claimScope(), sub, sup),
@@ -418,7 +415,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			readsRecordsAt: Access.unrestricted,
 			gwta: `some {expression: ${DOMAIN_CLASS_EXPRESSION}}`,
 			description:
-				"An instance retrieval: holds where the reasoner entails a named individual as a member of a class expression, which its products name as the witness. Without one the claim is unknown, which isn't false in the open world, so it fails closed.",
+				"Checks that at least one record belongs to a class, and returns it. The class is an expression in Manchester syntax. Unknown when none is found, since there may be one that isn't recorded.",
 			contract: { products: DOMAIN_ENTAILED_MEMBERS },
 			entails: (terms) => claimEntailment({ some: valueAt(terms, "expression", CLAIM_TERMS) }, this.getWorld().domains),
 			action: ({ expression }) => retrievalChecked(this.claimScope(), expression),
@@ -428,7 +425,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			readsRecordsAt: Access.unrestricted,
 			gwta: `feature {feature: ${DOMAIN_CLAIMED_FEATURE}} entails {claim: ${DOMAIN_CONTRACT_CLAIM}}`,
 			description:
-				"A claim over a background's contracts: binds each parameter of its steps that an earlier step's products don't supply to a fresh individual of its declared domain, chains the steps' `requires` and `states` in order, and holds where the relations' rules derive the claim, a statement as `relation(variable, …)`, for every value of those domains. It is refuted where a contract states the claim's negation, and unknown otherwise, naming the first fact between the claim's individuals that the chain doesn't derive.",
+				"Checks that the steps of a feature always lead to a result, whatever their values. It uses what each step requires and promises, and runs nothing. Refuted when a step promises the opposite. When it can't be shown, the result gives the first missing fact.",
 			contract: { products: DOMAIN_CLAIM },
 			action: ({ feature, claim }) => featureClaim(this.getWorld(), this.steppers, reasoner(), feature, claim),
 		},
@@ -436,8 +433,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			refutedByRead: true,
 			readsAt: Access.unrestricted,
 			gwta: `line {line: ${DOMAIN_TEXT}} renders from its term as written`,
-			description:
-				"Parses a line to its statement through the step it resolves to, renders the statement as its canonical line through the same step's pattern, and holds where the line is its canonical line.",
+			description: "Checks that a step is written in its standard form. It reads the line, writes it again in the standard form, and compares the two.",
 			contract: { products: DOMAIN_LINE_STATEMENT },
 			action: ({ line }) => {
 				const lines = new StatementLines(this.getWorld(), this.steppers);
@@ -454,8 +450,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			contract: {},
 			readsAt: Access.unrestricted,
 			gwta: `call {method: ${DOMAIN_STEP_METHOD}} with {input: ${DOMAIN_JSON_OBJECT}} is the line {line: ${DOMAIN_TEXT}}`,
-			description:
-				"Holds where a call made over a transport (a method with its named parameters) and a line parse to the same statement, as a model's tool call and the equivalent line do.",
+			description: "Checks that a call and a written line mean the same thing. Use it to compare an agent's tool call with a line of a feature.",
 			action: ({ method, input, line }) => {
 				const lines = new StatementLines(this.getWorld(), this.steppers);
 				const { call, written, same } = lines.callAndLine(method, input, line);

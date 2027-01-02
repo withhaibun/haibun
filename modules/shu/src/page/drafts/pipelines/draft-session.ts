@@ -66,7 +66,7 @@ const OPENING: TDraftView = { status: DRAFT_STATUS.opening, held: false, writers
 /** The refusal of a draft that holds the most changes a page adds to. The words stay on the device until a person saves the text. */
 export const MOST_CHANGES: TPageRefusal = {
 	error: `this draft holds ${SENT_CHANGES} changes, the most before its text is saved`,
-	remedy: instructed("save the text, and the words you typed are sent"),
+	remedy: instructed("save the text again to send it"),
 };
 /** The refusal of a change that holds more octets than an update may. */
 export const MOST_OCTETS: TPageRefusal = {

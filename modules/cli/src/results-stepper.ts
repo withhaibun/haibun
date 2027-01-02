@@ -25,7 +25,7 @@ export default class ResultsStepper extends AStepper implements IHasCycles {
 			processGrants: [PROCESS_GRANT.childProcess],
 			gwta: `import the test results of repository {path: ${DOMAIN_REPOSITORY}}`,
 			description:
-				"Reads each actualities.json file of a git repository and records how each feature ended, as an EARL assertion that links the feature's file. Only runs of the feature as its file is now count: it failed if any of them failed, passed if at least one passed and none failed, and is untested otherwise. A feature whose latest assertion already states how it ended isn't asserted again.",
+				"Imports the test results of a git repository. It reads the actualities.json files and records for each feature whether it passed. Only results of the feature's current text count, and one failure makes it failed. A feature without such a result is untested.",
 			alsoRequires: [READ_FILES_ACTION],
 			contract: { assumed: true, changes: [] },
 			readsQualifiers: ["atAccess"],

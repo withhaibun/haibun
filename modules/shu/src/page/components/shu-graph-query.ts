@@ -1,8 +1,3 @@
-/**
- * <shu-graph-query>: the query of the graph store, as the page's route states it, and its rows in a result table: sorted,
- * read a window at a time, and selected one or several at a time.
- */
-import type { LitElement } from "lit";
 import { roleOf } from "./accessible-attributes.js";
 import { endsFeature, mayArrive } from "../derivations/reference.js";
 import { taskStatesReads, unresolvedOfRow } from "../derivations/task-states.js";
@@ -49,7 +44,7 @@ import type { ConcernType } from "@haibun/core/lib/records/derivations/concern-t
 import { rowTypeOf } from "../derivations/record-fields.js";
 import { idOf } from "../controllers/record-controller.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
-import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS } from "./styles.js";
+import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles } from "./styles.js";
 import { emptyState, waitingInLineTpl, waitingTpl } from "./empty-state.js";
 import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
 import type { ShuResultTable } from "./shu-result-table.js";
@@ -79,11 +74,11 @@ import "./shu-index-summary.js";
 import "./shu-chip-group.js";
 import type { TChip } from "./shu-chip-group.js";
 import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch, withWritten, writtenExpressionField } from "./sub-search-selects.js";
-import { foundRef, joinedParts, summaryParts, summaryPartKey } from "./shu-index-summary.js";
+import { settingsAreaCss, settingsAreaTpl, settingsLinkTpl, settingsSummaryTpl } from "./settings-area.js";
+import { foundRef, summaryParts, summaryPartKey } from "./shu-index-summary.js";
 import { INDEX_ORDER, indexGroupFields, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, type TIndexOrder } from "../derivations/index-query.js";
 import { accessOf, accessScope, accessScopeText, selectsLevel, type TAccessScope } from "../derivations/access.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
-import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { optionTpl } from "./option.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
@@ -113,13 +108,11 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		css`
 		:host { height: 100%; overflow: hidden; }
 		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
-		.index-settings { padding: var(--shu-space-1) var(--shu-space-2); }
-		.index-summary { padding: var(--shu-space-1) var(--shu-space-2); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); overflow-wrap: anywhere; }
-		.index-summary .count { color: var(--shu-fg); font-weight: 500; }
+		${unsafeCSS(settingsAreaCss())}
+		.settings-summary .count { color: var(--shu-fg); font-weight: 500; }
 		.empty { padding: var(--shu-space-3); display: flex; flex-direction: column; gap: var(--shu-space-3); align-items: flex-start; }
 		.type-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-4); }
 	`,
-		shuFieldRowStyles,
 	];
 
 	static domainSelector = SHU_TAG.GRAPH_QUERY;
@@ -706,7 +699,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		);
 		const listed = listedTypes(catalog().concerns.persisted, shown);
 		return emptyState({
-			message: "The address doesn't name a type or a search, so these are the types whose records you can list.",
+			message: "This address names no type and no search, so these are the types whose records can be listed.",
 			concern: pageConcern("index-types"),
 			next: html`<ul class="type-list">${listed.map((type) => html`<li>${typeRef(type, pageConcern("address-type", type))}</li>`)}</ul>
 				${
@@ -736,24 +729,11 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		return shown.ok ? indexOrder(viewQuery(), this.indexedType, shown.layout) : undefined;
 	}
 
-	// U-DECISION: a part of the summary names its setting by the page target of the setting's control, as the view drawer finds the control
-	// it returns the focus to, so the summary and the settings don't hold a second name for one control.
-	/** Shows the Index settings and moves the focus to the control `setting` names, which the part of the summary that states it opens. */
-	#openSetting = async (setting: TPageConcern): Promise<void> => {
-		if (!this.showControls) this.setState({ showControls: true });
-		await this.updateComplete;
-		const control = this.renderRoot.querySelector<HTMLElement>(concernSelector(setting));
-		if (control === null) throw new Error(`the Index settings have no control ${summaryPartKey(setting)}, which a press on the summary tried to open`);
-		// A control that is an element of its own, such as a field of several choices, takes the focus once it has drawn.
-		await (control as Partial<Pick<LitElement, "updateComplete">>).updateComplete;
-		control.focus();
-	};
-
-	/** The line above the records, outside the settings: the type as a link to it, each sub-search, the text, the order, the access of
-	 *  the records and the count. A part a setting changes opens that setting's control. */
-	#summary(): TemplateResult {
+	/** The line above the records, outside the settings: the access of the records and the count, after the type as a link to it, each sub-search, the text and the order
+	 *  while the settings, which state those, are closed. A part a setting changes opens that setting's control. */
+	#summary(): TemplateResult | typeof nothing {
 		const control = (text: string, setting: TPageConcern) =>
-			html`<button type="button" class="link" data-concern=${SHU_CONCERNS["query-summary-part"]} data-concern-key=${summaryPartKey(setting)} @click=${() => void this.#openSetting(setting)}>${text}</button>`;
+			settingsLinkTpl(text, pageConcern("query-summary-part", summaryPartKey(setting)), () => void this.openSetting(setting));
 		// U-DECISION: the access the summary states is of the records the index read, its first page, which the count bounds.
 		const counted = this.#counted;
 		const access = counted === null || counted.total === 0 ? [] : [accessScopeText(this.#accessScope)];
@@ -764,7 +744,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// to wait for: the list of types and the refusal are what shows.
 		const awaited = this.holdsQuery && this.#refusal === undefined ? [waitingInLineTpl(html`Reading the records…`, this.#page.signal)] : [];
 		const count = counted === null ? awaited : [foundRef(counted, shown)];
-		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery(), control), ...access, ...count])}</div>`;
+		return settingsSummaryTpl([...(this.showControls ? [] : summaryParts(viewQuery(), control)), ...access, ...count], pageConcern("query-summary"));
 	}
 
 	/** The Index settings, in its column while the settings tap action shows them: the type, its sub-searches, the class expression,
@@ -774,7 +754,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const concern = this.indexedType;
 		const shown = resolveLayout(route().layout, concern);
 		const label = this.qLabel;
-		return html`<div class="index-settings ${FIELD_ROW_CLASS}" data-concern=${SHU_CONCERNS["index-settings"]}>
+		const fields = html`
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.label)}
 				><shu-combobox concern=${SHU_CONCERNS["type-select"]} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#typeOptions} .value=${label === undefined ? "" : label}
 					@combo-change=${(e: CustomEvent<{ value: string }>) => this.chooseType(e.detail.value)}></shu-combobox
@@ -784,8 +764,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.layout)}
 				>${segmentedGroup(fieldLabel(ViewQuerySchema.shape.layout), availableLayouts(concern).map(layoutChoice), shown.ok ? shown.layout : undefined, (layout) => this.#showAs(layout))}</shu-field
 			>
-			${this.#orderSettings()}
-		</div>`;
+			${this.#orderSettings()}`;
+		return settingsAreaTpl("Index settings", fields, pageConcern("index-settings"));
 	}
 
 	/** The order of the Index settings: the category field the records are grouped by (`indexGroupFields`), the field among the type's

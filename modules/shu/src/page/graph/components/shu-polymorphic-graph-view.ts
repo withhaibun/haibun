@@ -10,7 +10,7 @@ import { accessScope, quadsAccess, type TAccessScope } from "../../derivations/a
 import { levelsOf } from "../../client-cache/derivations/quads.js";
 import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
-import { LOGIC_VIEW, logicViewLabel, RPC_METHOD, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
+import { LOGIC_VIEW, logicViewLabel, RPC_METHOD, SETTINGS_GROUP, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
@@ -22,7 +22,7 @@ import { graphRoute, graphShownBy, NO_GRAPH_HINT, type TGraphShown } from "../..
 import type { TRecord } from "../../domains/current-subject.js";
 import { activeEntry } from "../../derivations/current-subject.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import type { TFilterReport } from "./shu-graph-filter.js";
+import { FILTER_QUERIES, type TFilterReport } from "./shu-graph-filter.js";
 import { applyScene, captureScene, checkedScene, readScene, savedScenes, sceneSave, shownState, type TSceneView } from "../controllers/scenes-controller.js";
 import { sceneType, type TScene, type TSceneState } from "../derivations/scenes.js";
 
@@ -80,7 +80,9 @@ import { TIME_BASIS, WINDOW_BY, type TTimeWindow } from "@haibun/core/lib/record
 import { SPATIAL_CELL_FIELD } from "@haibun/core/lib/domains/query-surface.js";
 import "./shu-polymorphic-settings.js";
 import { viewHeadCss, viewActions, rotateControls, SETTINGS_GROUP_NAMES } from "./view-head.js";
+import { settingsAreaTpl, settingsSummaryTpl } from "../../components/settings-area.js";
 import { iconToggle, shuButtonCss } from "../../components/styles.js";
+import { narrowedParts } from "../../components/sub-search-selects.js";
 import { enterTopLayer, leaveTopLayer } from "../../components/top-layer.js";
 import type { TGraphRoom } from "../controllers/graph-scope.js";
 import { frameRole } from "../../components/accessible-attributes.js";
@@ -98,7 +100,6 @@ import { NodeNotesController } from "../controllers/node-notes-controller.js";
 import { PaneOpenSchema, addsToSelection, type TPaneOpen } from "../../derivations/pane-kinds.js";
 import "./scene.js";
 import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
-import "./shu-graph-filter.js";
 
 // A cursor move re-styles (depth re-place, positions pinned), fast, so it paints promptly. NOT the streamed-data
 // window (which would stack to ~1s); the base coalesces continuous scrubbing to this before it reaches onTimeCursorPaint.
@@ -770,7 +771,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				</div>
 			</div>
 			${this.renderSettingsRow(open)}
-			<shu-graph-filter ?data-show-controls=${this.state.openSettings === "filters" || this.showControls}></shu-graph-filter>
+			${this.#showsFilter ? nothing : this.#narrowedTpl()}
+			<shu-graph-filter ?data-show-controls=${this.#showsFilter}></shu-graph-filter>
 			${this.sceneTpl()}
 			</div>
 		`;
@@ -806,8 +808,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (!open || open === "filters") return html``;
 		// The layout group opens with the two head-on aims, which are actions rather than options, so the host renders
 		// them; the options beside them are the settings element's own.
-		return html`<div class="settings-row">
-			${open === "layout" ? rotateControls({ xyConcern: pageConcern("polymorphic-rotate-xy"), zConcern: pageConcern("polymorphic-rotate-z"), onRotate: (aim) => this.rotateTo(aim) }) : ""}
+		const fields = html`${open === "layout" ? rotateControls({ xyConcern: pageConcern("polymorphic-rotate-xy"), zConcern: pageConcern("polymorphic-rotate-z"), onRotate: (aim) => this.rotateTo(aim) }) : ""}
 			<shu-polymorphic-settings
 				.group=${open}
 				.options=${this.sceneConfig}
@@ -822,8 +823,21 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				.onSaveScene=${this.onSaveScene}
 				.onApplyScene=${this.onApplyScene}
 			></shu-polymorphic-settings>
-			${open === "scenes" ? loadRefusalTpl(this.#scenes) : nothing}
-		</div>`;
+			${open === "scenes" ? loadRefusalTpl(this.#scenes) : nothing}`;
+		return settingsAreaTpl(`Graph ${open}`, fields);
+	}
+
+	/** What narrows the graph's records while the filter, which states it, is closed. Each part opens the filter. */
+	#narrowedTpl(): TemplateResult | typeof nothing {
+		const queries = this.filterEl?.report.queries ?? {};
+		return settingsSummaryTpl(
+			narrowedParts(Object.keys(queries), queries, FILTER_QUERIES, () => this.openGroup(SETTINGS_GROUP.filters)),
+			pageConcern("settings-summary"),
+		);
+	}
+
+	get #showsFilter(): boolean {
+		return this.state.openSettings === SETTINGS_GROUP.filters || this.showControls;
 	}
 
 	/** Open a settings group's row (closing any other: the groups are exclusive), or close the open one. */
@@ -839,8 +853,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (!this.usesExternalData) this.setAttribute(SHU_ATTR.FOLLOWS, String(this.state.follow));
 		const f = this.filterEl;
 		if (!f) return;
-		if (this.state.openSettings === "filters" || this.showControls) f.setAttribute("data-show-controls", "");
-		else f.removeAttribute("data-show-controls");
+		f.toggleAttribute(SHU_ATTR.SHOW_CONTROLS, this.#showsFilter);
 	}
 
 	/** The view's own root: every feature that drives the graph waits for it. */

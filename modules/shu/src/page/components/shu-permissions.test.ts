@@ -217,14 +217,7 @@ describe("what a reader may do here", () => {
 		const allowed = [...section.querySelectorAll("dl > *")].map((said) => said.textContent.trim());
 		expect(section.compareDocumentPosition(el.shadowRoot?.querySelector(SHU_TAG.PAGE_KEY) as Node) & Node.DOCUMENT_POSITION_FOLLOWING, "before all else").toBeTruthy();
 		expect(section.querySelector("h2")?.textContent.trim()).toBe(PHRASE.visitor.said);
-		expect(allowed).toEqual([
-			"You can read",
-			"unrestricted records",
-			"Hidden from you",
-			"confidential, disclosed records",
-			"You can run",
-			"the steps that your permissions below allow",
-		]);
+		expect(allowed).toEqual(["Can read", "unrestricted records", "Can't read", "confidential, disclosed records", "Can run", "the steps that the permissions below allow"]);
 		const ways = section.querySelector("details");
 		expect([ways?.open, ways?.querySelector("summary")?.textContent.trim()]).toEqual([true, MORE_ACCESS_SAID]);
 		expect(ways?.textContent).toContain(PHRASE.askForAccess.said);

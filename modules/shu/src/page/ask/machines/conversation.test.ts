@@ -32,6 +32,7 @@ import {
 	type TConversationEvent,
 	type TConversationEventType,
 	type TConversationState,
+	STOPPED_BY_THE_READER,
 } from "../domains/conversation.js";
 import { CLOSED_CONVERSATION, askRefusal, transition, turnOf } from "./conversation.js";
 import { transcript } from "../derivations/transcript.js";
@@ -88,7 +89,7 @@ const EVENT: Record<TConversationEventType, TConversationEvent> = {
 	refused: { type: "refused", call: REFUSED },
 	requested: { type: "requested", request: REQUEST },
 	decide: { type: "decide", decided: [{ allowed: REQUEST }] },
-	stop: { type: "stop", reason: "you stopped it" },
+	stop: { type: "stop", reason: STOPPED_BY_THE_READER },
 	ended: { type: "ended" },
 	erred: { type: "erred", refusal: { error: "connection reset", remedy: PAGE_AGAIN } },
 };
@@ -306,11 +307,11 @@ describe("each move of the page's turn", () => {
 
 	it("`stop` keeps the turn in flight with the first reason, and `erred` then ends it as stopped with that reason before the error", () => {
 		const stopping = transition(transition(TURN_AT.running, EVENT.stop), { type: "stop", reason: "a second reason" });
-		expect(stopping.asked).toMatchObject({ status: "running", stoppedBy: "you stopped it" });
-		expect(transition(stopping, EVENT.erred).asked).toMatchObject({ status: "stopped", error: "you stopped it: connection reset" });
+		expect(stopping.asked).toMatchObject({ status: "running", stoppedBy: STOPPED_BY_THE_READER });
+		expect(transition(stopping, EVENT.erred).asked).toMatchObject({ status: "stopped", error: `${STOPPED_BY_THE_READER}: connection reset` });
 		expect(on("open", "read", "ask", "stop", "erred").asked, "a turn stopped before its step started").toMatchObject({
 			status: "stopped",
-			error: "you stopped it: connection reset",
+			error: `${STOPPED_BY_THE_READER}: connection reset`,
 		});
 	});
 

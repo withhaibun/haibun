@@ -16,7 +16,7 @@
  * settings toggle is the single switch for revealing every settings surface.
  */
 import { SHU_CONCERNS, pageConcern } from "../../../domains/concern-targets.js";
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ariaOnControl } from "../../../domains/aria.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
@@ -36,7 +36,8 @@ import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { FILTER_TERM, predicateTerm } from "../../../domains/filter-terms.js";
 import { descriptionOf, labelledAs, valuedAs } from "../../components/accessible-attributes.js";
-import { EVERY_RECORD, narrowedBy, typeQueriesTpl, type TTypeQueryConcerns } from "../../components/sub-search-selects.js";
+import { SETTINGS_EDGE_CSS } from "../../components/settings-area.js";
+import { narrowedBy, typeQueriesTpl, type TTypeQueryConcerns } from "../../components/sub-search-selects.js";
 import { SubSearchValuesController } from "../../controllers/sub-search-values-controller.js";
 import "../../components/shu-chip-group.js";
 import { aboutRow, FILTER_CHIPS, FILTER_ROW, FILTER_ROW_CONTROLS, FILTER_ROWS, FILTER_VIEW_ROW, SELECTED_FOLLOWS, type TFilterRow } from "../domains/filter-rows.js";
@@ -53,7 +54,7 @@ import { TimelineViewController } from "../../controllers/timeline-view-controll
 import { CHIP_COUNT_HEAD } from "../../../domains/chip-states.js";
 
 /** The page targets of the filter's queries. */
-const FILTER_QUERIES: TTypeQueryConcerns = {
+export const FILTER_QUERIES: TTypeQueryConcerns = {
 	subSearch: SHU_CONCERNS["graph-filter-query"],
 	option: SHU_CONCERNS["graph-filter-query-option"],
 	expression: SHU_CONCERNS["graph-filter-expression"],
@@ -125,13 +126,15 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { container-type: inline-size; --shu-field-control-width: 120px; padding: var(--shu-space-2) var(--shu-space-4); background: var(--shu-bg); border-bottom: var(--shu-border-w) solid var(--shu-border); }
+			:host { container-type: inline-size; --shu-field-control-width: 120px; ${unsafeCSS(SETTINGS_EDGE_CSS)} }
 			:host(:not([data-show-controls])) { display: none; }
-			:host([data-show-controls]) { display: grid; row-gap: var(--shu-space-2); }
-			shu-chip-group + shu-chip-group { padding-top: var(--shu-space-2); border-top: var(--shu-border-w) solid var(--shu-border); }
+			:host([data-show-controls]) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-3) var(--shu-space-5); }
+			/* A row of controls or of chips takes the whole line, and the closed rows share one. */
+			shu-chip-group, .shu-disclosure[open] { flex: 1 1 100%; min-width: 0; }
+			.shu-disclosure:not([open]) { padding: 0 var(--shu-space-2); background: var(--shu-bg); border-radius: var(--shu-radius); box-shadow: var(--shu-lift); }
 			.shu-disclosure { display: flow-root; margin: 0; }
-			.shu-disclosure[open] > summary { float: left; width: min(var(--shu-chip-name-width, 12em), 40%); }
-			.filter-count { display: block; font-weight: normal; }
+			.shu-disclosure[open] > summary { float: left; min-width: min(var(--shu-chip-name-width, 12em), 40%); white-space: nowrap; }
+			.filter-count { font-weight: normal; }
 			/* What the row's declaration puts at the right end travels in the chip row's trailing slot; the wrapper carries the slot alone, so the control itself is laid out in the row. */
 			[slot="trailing"] { display: contents; }
 			.types .type { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
@@ -348,12 +351,6 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		return types.length === 0 ? nothing : html`${typeQueriesTpl(types, this.state.queries, FILTER_QUERIES, (queries) => this.setQueries(queries))}`;
 	}
 
-	/** Draws every record of each type's sample: the queries are cleared. */
-	private clearQueries = (): void => {
-		this.setState({ queries: {} });
-		this.dispatchChange();
-	};
-
 	/** The "solo" tool: press it, then a type or property chip, and only that one shows (the rest hide). */
 	private toggleSolo = (): void => {
 		const soloWaiting = !this.state.soloWaiting;
@@ -404,10 +401,9 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		const renderPanel = (chip: TChip): TemplateResult | typeof nothing => this.panelOf(typesOf.get(chip.id) ?? []);
 		const predicateChips = derivePredicates(visibleQuads).map((p): TChip => {
 			const { label, iri } = predicateTerm(p.predicate, (predicate) => catalog().predicateIri(predicate));
-			return { id: p.predicate, label, checked: !hiddenPreds.has(p.predicate), count: counted(p.count), ...(iri === undefined ? {} : { description: iri }) };
+			return { id: p.predicate, label, relation: true, checked: !hiddenPreds.has(p.predicate), count: counted(p.count), ...(iri === undefined ? {} : { description: iri }) };
 		});
 		if (this.state.showControls) this.#values.offer(offered.drawn);
-		const queried = Object.keys(this.state.queries).length > 0;
 		this.#limits = limitStops(
 			clusters.filter(({ type }) => !hiddenTypes.has(type)).map(({ totalCount }) => totalCount),
 			this.state.perTypeLimit,
@@ -416,10 +412,9 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		const control: Record<string, TemplateResult> = {
 			words: html`<shu-field label="words">
 				<input type="search" data-concern=${SHU_CONCERNS["graph-filter-search"]} .value=${this.state.searchWords} @input=${this.onSearch} />
-				<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-search-count"]}>${this.state.searchCount} found</span>
+				<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-search-count"]} ?hidden=${this.state.searchWords === ""}>${this.state.searchCount} found</span>
 			</shu-field>`,
-			showOnly: html`<button type="button" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} ${labelledAs(FILTER_TERM.showOnly.label)} ${descriptionOf(FILTER_TERM.showOnly.iri)} title=${FILTER_TERM.showOnly.iri} @click=${this.toggleSolo}>1️⃣</button>`,
-			clearQueries: html`<button type="button" data-concern=${SHU_CONCERNS["graph-filter-queries-clear"]} ?disabled=${!queried} @click=${this.clearQueries}>${EVERY_RECORD}</button>`,
+			showOnly: html`<button type="button" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} ${labelledAs(FILTER_TERM.showOnly.label)} ${descriptionOf(FILTER_TERM.showOnly.iri)} title=${FILTER_TERM.showOnly.iri} @click=${this.toggleSolo}>${FILTER_TERM.showOnly.label}</button>`,
 			schema: html`<shu-field label=${`${FILTER_TERM.types.label} & ${FILTER_TERM.properties.label}`} trailing>
 				<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />
 			</shu-field>`,
@@ -463,7 +458,6 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 				this.filterDisclosure(name, this.chipRow(name, predicateChips, { onToggle: this.onPredicateToggle, hideName: true }), this.state.propertiesOpen, (propertiesOpen) =>
 					this.setState({ propertiesOpen }),
 				),
-			[FILTER_ROW.settings]: (name) => this.controlRow(name, FILTER_ROW.settings, control),
 		};
 		return this.rows(FILTER_ROWS.map((declared) => rendered[declared.row]({ label: declared.label, about: aboutRow(declared) })));
 	}

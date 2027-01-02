@@ -47,7 +47,7 @@ import { relatedTpl } from "./related.js";
 import { loadTpl } from "./load-renders.js";
 import { resolvedOverTpl } from "./resolved-over.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
-import { describedTpl } from "./shu-markdown.js";
+import { describedTpl } from "./shu-ref.js";
 import { domainRef, factIdRef, recordRef, requestRef, stepRef, termRef } from "./shu-ref.js";
 import { PHRASE } from "../../domains/guide.js";
 import { statementTpl } from "./statement.js";
@@ -212,7 +212,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 
 	#statementTpl(stated: TEntryStatement): TemplateResult {
 		if ("to" in stated) return this.#relationTpl(stated);
-		return "line" in stated ? statementTpl(stated) : describedTpl({ description: stated.text, descriptionMedia: stated.media });
+		return "line" in stated ? statementTpl(stated) : describedTpl({ description: stated.text, descriptionMedia: stated.media }, stated.of);
 	}
 
 	/** A relation of the entry: its name, its term, and each thing it relates the entry to. */
@@ -267,7 +267,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 			if (binding.kind === "fact") return html`<span class="binding-fact">${domainRef(binding.domain)}#${safeHTML(factIdRef(binding.factId))}</span>`;
 			if ("record" in binding) return html`<span class="binding-fact">${domainRef(binding.domain)}: ${recordRef(binding.record)}</span>`;
 			if (binding.kind === "composite") return this.#compositeTpl(binding.domain, binding.fields, [...path, String(i)]);
-			return html`<span class="binding-arg">${domainRef(binding.domain)} (you supply)</span>`;
+			return html`<span class="binding-arg">${domainRef(binding.domain)} (to be entered)</span>`;
 		};
 		return html`<div>inputs: ${joined(bindings.map(bindingTpl))}</div>`;
 	}
@@ -280,7 +280,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 			if (field.kind === "fact") return html`${safeHTML(factIdRef(field.factId))}`;
 			if ("record" in field) return recordRef(field.record);
 			if (field.kind === "composite") return this.#compositeTpl(field.fieldDomain || domain, field.fields, [...path, domain, field.fieldName]);
-			return html`<code class="binding-arg">(you supply)</code>`;
+			return html`<code class="binding-arg">(to be entered)</code>`;
 		};
 		// U-DECISION: a field's domain is a resource of its own, so it links its view through domainRef; a primitive field's type stays text.
 		const typeSaid = ({ fieldDomain, fieldType }: TFieldBinding): TemplateResult | string => (fieldDomain === "" ? fieldType || "value" : domainRef(fieldDomain));

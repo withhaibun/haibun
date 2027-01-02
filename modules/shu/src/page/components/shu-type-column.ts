@@ -23,7 +23,7 @@ import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { loadTpl } from "./load-renders.js";
 import type { TGraphShown } from "../derivations/graph-shown.js";
-import { catalog, graphOfTypes, refContext } from "../controllers/catalog-controller.js";
+import { catalog, graphOfTypes } from "../controllers/catalog-controller.js";
 import { arrayWindowedSource, type WindowedSource } from "../derivations/windowed-source.js";
 
 /** How many of a type's individuals one read returns. The column lists every individual the type has, a page at a time
@@ -35,7 +35,7 @@ import type { ShuResultTable } from "./shu-result-table.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { findDomain, stepsJoining } from "../controllers/registry-controller.js";
-import { stepRef } from "./shu-ref.js";
+import { describedTpl, stepRef } from "./shu-ref.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 
 import { openRef } from "./ref-navigation.js";
@@ -45,11 +45,9 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { ShuProductView } from "./shu-product-view.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { renderRefProse } from "../derivations/markdown-render.js";
 import "./shu-result-table.js";
 import { RDFS_CLASS } from "@haibun/core/lib/domains/vocabularies.js";
 import { pageBound } from "@haibun/core/lib/quad-types.js";
-import { safeHTML } from "../derivations/safe-html.js";
 
 const TypeColumnSchema = z.object({ persistedAs: ShownNameSchema, showControls: z.boolean() });
 
@@ -81,7 +79,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		// The presenter fills all column height left by the header and description, scrolling any excess within its own box.
 		css`
 			:host { ${unsafeCSS(SHU_PANE_HEIGHT_CSS)} }
-			.type-desc { padding: var(--shu-space-3) var(--shu-space-4); margin: 0; color: var(--shu-fg-muted); }
+			.type-desc { padding: var(--shu-space-3) var(--shu-space-4); margin: 0; color: var(--shu-fg-muted); --shu-ref-font: var(--shu-font-reading); --shu-ref-font-size: 1em; --shu-ref-mark: none; }
 			.system-schema-note { padding: 0 var(--shu-space-4) var(--shu-space-2); margin: 0; color: var(--shu-fg-faded); font-size: 0.85em; font-style: italic; }
 			::slotted(shu-product-view) { display: block; flex: 1 1 auto; min-height: 160px; overflow: auto; border-bottom: var(--shu-border-w) solid var(--shu-border); }
 			.instances { flex: 0 0 auto; padding: var(--shu-space-3) var(--shu-space-4); }
@@ -219,7 +217,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		const persisted = catalog().labels.includes(type);
 		const graphView = hasPresenter ? html`<slot></slot>` : nothing;
 		return html`
-			${desc ? html`<p class="type-desc" data-concern=${SHU_CONCERNS["type-description"]}>${safeHTML(renderRefProse(desc, refContext))}</p>` : ""}
+			${desc ? html`<p class="type-desc" data-concern=${SHU_CONCERNS["type-description"]}>${describedTpl({ description: desc, descriptionMedia: domain?.descriptionMedia }, type)}</p>` : ""}
 			${catalog().isSystemType(type) ? html`<p class="system-schema-note" data-concern=${SHU_CONCERNS["type-system-schema"]}>A system schema, defined in haibun's own vocabulary.</p>` : ""}
 			${domain?.values?.length ? html`<p class="joins" data-concern=${SHU_CONCERNS["type-values"]}><span class="section-label">Values</span> ${domain.values.map((value, i) => html`${i ? ", " : ""}<code>${value}</code>`)}</p>` : ""}
 			${this.renderJoins(type)}

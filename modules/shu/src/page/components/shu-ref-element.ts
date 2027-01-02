@@ -18,6 +18,7 @@
  * A reference to a record whose type declares a `content` call (a File's record) links the record's view, which saves the file, and
  * where it shows the record's file it reads the bytes by the file's own access rules, showing them or the refusal that kept them.
  */
+import { GRAPH_MARK_CSS, markOfRef } from "./graph-marks.js";
 import { labelledAs } from "./accessible-attributes.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
@@ -69,6 +70,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		:host([inline-file]) { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--shu-space-2); margin: var(--shu-space-2) 0; }
 		.ref-line { display: inline-flex; align-items: center; gap: var(--shu-space-2); }
 		${unsafeCSS(SHU_LINK_CSS)}
+		${unsafeCSS(GRAPH_MARK_CSS)}
 		/* A view whose text a ref is part of states the ref's font through these, which cross the ref's shadow root. */
 		.unresolved { text-decoration: underline dotted; cursor: help; }
 		code { font-family: var(--shu-ref-font, var(--shu-font-family)); font-size: var(--shu-ref-font-size, var(--shu-font-sm)); }
@@ -165,7 +167,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		const external = ref === undefined ? undefined : externalOf(ref);
 		const unresolved = ref === undefined ? undefined : unresolvedOf(ref);
 		const shown = ref?.kind === REF_DENOTES.individual ? linkTextOf(ref.target, this.text) : this.text;
-		const words = html`<code>${shown}</code>`;
+		const words = html`${markOfRef(ref)}<code>${shown}</code>`;
 		const link =
 			element !== undefined
 				? elementLinkTpl(element, words)

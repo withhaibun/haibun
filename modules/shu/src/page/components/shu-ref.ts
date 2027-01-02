@@ -4,7 +4,10 @@
  * `shu-ref-element.ts` defines, and are free of it, so a module that renders a reference imports in any context.
  */
 import { termPage } from "@haibun/core/lib/domains/vocabularies.js";
-import type { TPageConcern } from "../../domains/concern-targets.js";
+import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js";
+import { valueAt } from "@haibun/core/lib/domains/item-at.js";
+import { namedParts, TERM, type TTermKey } from "@haibun/core/lib/domains/glossary.js";
+import { phraseTpl, saidTpl } from "./phrase.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
 import { calledMethod, factSeqPath } from "@haibun/core/lib/seq-path.js";
@@ -55,6 +58,40 @@ export const paneTitleTpl = (label: string, columnType: string): TemplateResult 
 /** A type, as a link to its pane: its label stays text, as a type's label is not a name that holds markdown. */
 export const typeRef = (label: string, concern?: TPageConcern, text = label): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: label } }, text, concern);
 
+/** The edges of `label` by the words of their names, each with the one other type whose records it names. */
+const edgesNamed = (label: string): ReadonlyMap<string, string> =>
+	new Map(
+		Object.entries(catalog().type(label)?.declared.edges ?? {}).flatMap(
+			([
+				edge,
+				{
+					targets: [range, ...others],
+					open,
+				},
+			]) => (range === undefined || range === label || others.length > 0 || open ? [] : [[wordsOf(edge), range] as const]),
+		),
+	);
+/** Returns a field's name as words: `parentCapability` as `parent capability`. */
+const wordsOf = (field: string): string => field.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+const isTerm = (key: string): key is TTermKey => Object.hasOwn(TERM, key);
+
+/** A declared description in the media its declaration states: through `<shu-markdown>` where it is markdown, whose links its author states, and else as its text, with each term of the glossary linked
+ *  to the paragraph that explains it. In the description of the type `of`, the name of an edge links to the type of the records it names, as a capability's `controller` links to `Principal`. */
+export function describedTpl({ description, descriptionMedia }: { description: string; descriptionMedia?: string }, of?: string): TemplateResult {
+	if (descriptionMedia === MEDIA_TYPE.markdown) return markdownTpl(description);
+	const edges = of === undefined ? new Map<string, string>() : edgesNamed(of);
+	if (edges.size === 0) return saidTpl(description);
+	const keys = new Map([...edges.keys()].map((edge) => [edge, `${EDGE_KEY}${edge}`] as const));
+	return html`${namedParts(description, keys).map(({ text, key }) => {
+		if (key === undefined) return text;
+		if (isTerm(key)) return phraseTpl(key, text);
+		const edge = key.slice(EDGE_KEY.length);
+		return typeRef(valueAt(edges, edge, "the edges of the described type"), pageConcern("description-edge", edge), text);
+	})}`;
+}
+/** What the key of an edge begins with, which tells it from a term's. */
+const EDGE_KEY = "edge ";
+
 /** A count, stated in words with its unit (`statedRecords`), as a link to what it counts. */
 export const countRef = (stated: string, href: string, concern?: TPageConcern): TemplateResult => linkTpl(href, stated, { concern, linkClass: "count" });
 
@@ -84,6 +121,10 @@ export const originLink = (origin: string, concern?: TPageConcern): TemplateResu
 /** A vocabulary term, by its compact IRI, as a link to the page on which its vocabulary explains the term. */
 export const termRef = (compact: string, concern?: TPageConcern): TemplateResult =>
 	externalLinkTpl(termPage(iriIn(namespacesOfType({}), compact)), compact, { concern, linkClass: "term" });
+
+/** A declared term, by its compact IRI, as a link where core's vocabularies bind its prefix, and as its text where the site declares the term itself. */
+export const declaredTermRef = (compact: string, concern: TPageConcern): TemplateResult | string =>
+	Object.hasOwn(namespacesOfType({}), compact.split(":")[0] ?? "") ? termRef(compact, concern) : compact;
 
 /** A declaration's source, which opens in a pane where the instance serves it and in a tab of its own under another address, named `said`, or by its package, path and line where `said` is undefined, which its tooltip states either way. */
 export const sourceRef = (source: TSourceLink, concern?: TPageConcern, said?: string): TemplateResult =>

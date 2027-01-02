@@ -27,7 +27,8 @@
               "the-run",
               "banned-word",
               "em-dash",
-              "first-person"
+              "first-person",
+              "second-person"
             ]
           },
           "text": {
@@ -42,7 +43,6 @@
         "required": [
           "file",
           "rule",
-          "text",
           "reason"
         ],
         "additionalProperties": false

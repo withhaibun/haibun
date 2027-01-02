@@ -270,7 +270,7 @@ describe("the entries of the unification", () => {
 		expect(held).toMatchObject({
 			address: "report-vertex",
 			state: VERDICT.proved,
-			why: "2 facts hold of it",
+			why: "shown by 2 recorded facts",
 			derivation: typeCollectionRemedy("report"),
 			states: [{ text: "Audit report" }],
 		});
@@ -279,14 +279,14 @@ describe("the entries of the unification", () => {
 		const ofRecord = only({ goals: [goal({ verdict: VERDICT.proved, record })] });
 		expect([ofRecord.why, relation(ofRecord, ENTRY_RELATION.provedBy)?.to]).toEqual([RECORD_HELD, [{ record, name: "r1" }]]);
 		const lacking = only({ goals: [goal({ unmet: "no step makes a key", unmetChain: ["report-vertex", "key-vertex"] })] });
-		expect([lacking.name, lacking.why]).toEqual(["report", "no step this page may call returns key-vertex, which it needs"]);
+		expect([lacking.name, lacking.why]).toEqual(["report", "no step available here returns key-vertex, which it needs"]);
 		const grantable: NonNullable<TOffered["goals"][number]["resolution"]["lacking"]>[number] = {
 			method: stepMethodName("Acts", "sign"),
 			stepName: "sign",
 			lacks: [{ kind: LACK.action, action: ActionSchema.parse("Acts:sign") }],
 		};
 		const grants = only({ goals: [goal({ unmet: "no step", unmetChain: ["report-vertex"], lacking: [grantable] })] });
-		expect(grants.why, "the step that returns it, and what its access lacks").toBe("no step this page may call returns it; sign does, and needs the permission Acts:sign");
+		expect(grants.why, "the step that returns it, and what its access lacks").toBe("no step available here returns it; sign does, and needs the permission Acts:sign");
 		expect(lacking.reach(nodeLinks({ goals: new Set(), typeOf, stepShownAs: () => "Step" }))).toMatchObject({ paths: [], none: noStepReturnsSaid("key-vertex") });
 		expect(relation(lacking, ENTRY_RELATION.lacks)?.to).toEqual([{ type: "key", name: "key" }]);
 		const steps = [{ stepperName: "Issue", stepName: "issueReport", gwta: "issue a report", produces: "report" }];

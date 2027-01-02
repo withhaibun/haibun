@@ -42,7 +42,7 @@ const lackedOf = <K extends TLack["kind"]>(path: readonly TPathStep[], kind: K):
 function takesSaid(path: readonly TPathStep[], nameOf: TNameOf): string {
 	const { from } = itemAt(path, path.length - 1);
 	const supplied = lackedOf(path, LACK.domain).map(({ domain }) => nameOf(domain));
-	return [...(from.length === 0 ? [] : [`uses ${listed(from.map(nameOf))}`]), ...(supplied.length === 0 ? [] : [`you enter ${listed(supplied)}`])].join("; ");
+	return [...(from.length === 0 ? [] : [`uses ${listed(from.map(nameOf))}`]), ...(supplied.length === 0 ? [] : [`asks for ${listed(supplied)}`])].join("; ");
 }
 /** The steps of a path in the order a person runs them, and what they use. */
 function pathSaid(path: readonly TPathStep[], nameOf: TNameOf): string {

@@ -10,7 +10,7 @@ import { SHU_SYMBOLS } from "../../domains/symbols.js";
 /** What a view reports of one of its drawers. `from` identifies the drawer, since a view may hold several. */
 export type TViewDrawerUpdate =
 	| { owner: HTMLElement; from: ViewDrawerController; shown: false }
-	| { owner: HTMLElement; from: ViewDrawerController; shown: true; control: HTMLElement; content: () => TemplateResult; close: () => void };
+	| { owner: HTMLElement; from: ViewDrawerController; shown: true; title: string; control: HTMLElement; content: () => TemplateResult; close: () => void };
 
 /** `symbol` marks a drawer that holds something other than the view's settings, which opens from its own toggle wherever the view stands. */
 type TViewDrawerOptions = { concern: TPageConcern; title: string; symbol?: TSymbol; shown: () => boolean; setShown: (shown: boolean) => void; content: () => TemplateResult };
@@ -74,7 +74,7 @@ export class ViewDrawerController implements ReactiveController {
 	#reportShown(pane: TColumnPane | undefined): boolean {
 		const selector = pane === undefined ? concernSelector(this.#options.concern) : targetSelector(SHU_TARGETS["tap-undo"]("settings"));
 		const control = (pane ?? this.#host).renderRoot.querySelector<HTMLElement>(selector);
-		if (control !== null) this.#report({ owner: this.#host, from: this, shown: true, control, content: this.#options.content, close: this.#close });
+		if (control !== null) this.#report({ owner: this.#host, from: this, shown: true, title: this.#options.title, control, content: this.#options.content, close: this.#close });
 		return control !== null;
 	}
 

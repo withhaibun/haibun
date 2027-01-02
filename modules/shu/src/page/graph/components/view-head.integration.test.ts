@@ -195,7 +195,7 @@ test("keeps every control of each settings group within a narrow column", { time
 					const { right } = host.getBoundingClientRect();
 					const within = (root: ParentNode): HTMLElement[] =>
 						[...root.querySelectorAll<HTMLElement>("*")].flatMap((el) => [el, ...(el.shadowRoot === null ? [] : within(el.shadowRoot))]);
-					const controls = [...host.querySelectorAll(".settings-row, shu-graph-filter")]
+					const controls = [...host.querySelectorAll(".settings-area, shu-graph-filter")]
 						.flatMap((row) => [...within(row), ...(row.shadowRoot === null ? [] : within(row.shadowRoot))])
 						.filter((el) => el.matches("input, select, button, a, .name") && el.getClientRects().length > 0);
 					const past = controls

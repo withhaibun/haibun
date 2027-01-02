@@ -415,7 +415,7 @@ export function undeclaredRefusal(read: string, label: string, undeclared: reado
 /** The note of a refusal whose fields a text search reads, which names the search as the route that reaches them. */
 function searchNoteOf(fields: readonly string[], searched: readonly string[]): string {
 	const bySearch = fields.filter((field) => searched.includes(field));
-	return bySearch.length > 0 ? ` ${bySearch.join(", ")} ${bySearch.length === 1 ? "is" : "are"} indexed for text search: use a textQuery with the words you need.` : "";
+	return bySearch.length > 0 ? ` ${bySearch.join(", ")} ${bySearch.length === 1 ? "is" : "are"} indexed for text search: use a textQuery with the words to find.` : "";
 }
 
 /** Why a read is refused for ordering by a field outside its type's sortable fields, naming the fields that order its records. */

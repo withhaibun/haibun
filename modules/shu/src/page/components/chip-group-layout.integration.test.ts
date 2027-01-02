@@ -71,7 +71,7 @@ const mountRows = (wideKey: string, narrowKey: string): Promise<unknown> =>
 				if (trailing) {
 					const button = document.createElement("button");
 					button.slot = "trailing";
-					button.textContent = "show every record";
+					button.textContent = "show only";
 					el.append(button);
 				}
 				document.body.append(el);

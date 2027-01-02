@@ -136,8 +136,8 @@ export const DENY_LABEL = "Don't allow";
 export const includeStepLabel = (step: string): string => `Include ${step}`;
 export const GRANT_SCOPE_LABEL = "Use it";
 /** What the page states while its key signs a permission, and what the line of a step states once the reader declined it. */
-export const SIGNING_SAID = "Signing your permission…";
-export const deniedSaid = (step: string): string => `You didn't allow ${step}`;
+export const SIGNING_SAID = "Signing the permission…";
+export const deniedSaid = (step: string): string => `Declined: ${step}`;
 /** What a turn's authority states first of a step that its reader hasn't decided. */
 export const needsPermissionSaid = (step: string): string => `Needs permission for ${step}`;
 /** What the link to the record of a grant reads as, where an agent's grants are listed. */
@@ -150,7 +150,7 @@ export const FORK_LABEL = PHRASE.fork.said;
 export const ASK_AGAIN_LABEL = "Ask again";
 export const ASK_AGAIN_TITLE = "Send this question again, in a new turn that replies where the question did";
 /** What precedes the key that can delegate an action which the page's key doesn't hold. */
-export const REQUEST_FROM_SAID = "which you can request";
+export const REQUEST_FROM_SAID = "which can be requested";
 /** What the change states of the requested actions that this page's key may not delegate. */
 export const undelegableSaid = (actions: readonly string[]): string =>
 	`This key can't delegate ${actions.join(", ")} until an authority delegates ${actions.length === 1 ? "it" : "them"} to this key.`;
@@ -315,7 +315,7 @@ export const PAGE_KEY_DB = "haibun-page-key";
 export const SERVED_RECORD_ID = "shu-served-record";
 
 /** What follows the link to the page that pairs a browser's key, where a record wasn't read. */
-export const PAIR_READS_SAID = "to read the records you were given access to.";
+export const PAIR_READS_SAID = "to read confidential records.";
 
 /** The element a report holds each shared document in, keyed by its address, so a page opened from the file reads a term's
  *  vocabulary without a site to fetch it from. */

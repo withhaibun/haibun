@@ -1,7 +1,8 @@
 /**
  * The page strip's styles: the strip, its status, its breadcrumb, its corner controls and the popover they open.
  */
-import { css, type CSSResultGroup } from "lit";
+import { css, unsafeCSS, type CSSResultGroup } from "lit";
+import { settingsAreaCss } from "./settings-area.js";
 import { shuBaseStyles } from "./styles.js";
 
 // The page's chrome along the bottom, in the app's flow below the columns. A docked pane stands above it.
@@ -31,12 +32,15 @@ const STYLES = css`
 		display: none;
 		padding: var(--shu-space-2) var(--shu-space-3);
 		background: var(--shu-bg-elevated); color: var(--shu-fg);
-		border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius);
-		box-shadow: 0 1px 4px var(--shu-shadow);
+		border: none; border-radius: var(--shu-radius);
+		box-shadow: var(--shu-lift-over);
 		overflow: auto;
 	}
 	.corner-popover:popover-open { display: inline-flex; flex-wrap: wrap; align-items: flex-start; }
-	.view-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-3); min-width: 0; max-width: 100%; }
+	${unsafeCSS(settingsAreaCss())}
+	/* An area has a surface of its own, which the drawer that holds it is as large as. */
+	.corner-popover:has(> .settings-area) { padding: 0; gap: var(--shu-space-2); }
+	.corner-popover > .settings-area { margin: 0; }
 	shu-breadcrumb { flex: 1; font-size: var(--shu-font-md); min-width: 0; overflow: hidden; }
 	.corner-controls {
 		display: inline-flex; align-items: stretch; gap: var(--shu-space-1); flex-shrink: 0; font-size: var(--shu-font-xs);

@@ -8,6 +8,8 @@
  * dimming, click-to-scrub, jump-to-row from another view, and failed-step glyphs on the rail all operate on the rows.
  * Product views are embedded inside their row (once per element, so the virtualizer recycling a row does not re-open it).
  */
+import { settingsAreaCss, settingsAreaTpl } from "./settings-area.js";
+import "./shu-field.js";
 import { decorative } from "./accessible-attributes.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { externalLinkMarkup } from "./ref-navigation.js";
@@ -18,7 +20,7 @@ import { asMarkup, joinedHtml, markupName, NO_HTML, safeHTML, safeMarkup, type T
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { DEPTH_LINE, shuBaseStyles, SHU_METADATA_CSS, SHU_VIEWPORT_CSS } from "./styles.js";
+import { DEPTH_LINE, shuBaseStyles, SHU_VIEWPORT_CSS } from "./styles.js";
 import { carriedArtifacts, generateDocumentMarkdown, stepAncestors, stepShowing } from "@haibun/core/lib/domains/document-content.js";
 import "./shu-artifact-frame.js";
 import { ShuArtifactFrame } from "./shu-artifact-frame.js";
@@ -135,8 +137,8 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 			.thumb-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(calc(10 * var(--shu-space-6)), 100%), 1fr)); gap: var(--shu-space-2); }
 			.thumb-row > * { margin: 0; }
 			shu-artifact-frame { margin: var(--shu-space-3) 0; }
-			.doc-controls { padding: var(--shu-space-2) var(--shu-space-4); ${unsafeCSS(SHU_METADATA_CSS)} flex-shrink: 0; }
-			:host(:not([data-show-controls])) .doc-controls { display: none; }
+			${unsafeCSS(settingsAreaCss())}
+			:host(:not([data-show-controls])) .settings-area { display: none; }
 		`,
 	];
 
@@ -401,11 +403,10 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 
 	render(): TemplateResult {
 		return html`
-			<div class="doc-controls">
-				<label>level <select @change=${this.onLevelChange}>
-					${HAIBUN_LOG_LEVELS.map((level) => optionTpl(level, this.state.level))}
-				</select></label>
-			</div>
+			${settingsAreaTpl(
+				"Document settings",
+				html`<shu-field label="level"><select @change=${this.onLevelChange}>${HAIBUN_LOG_LEVELS.map((level) => optionTpl(level, this.state.level))}</select></shu-field>`,
+			)}
 			${
 				// U-DECISION: a document without an event at its level states what it reads while it reads, then that actuality doesn't hold
 				// one, or why actuality couldn't be read, through the one pathway, with the monitor as its next operation.

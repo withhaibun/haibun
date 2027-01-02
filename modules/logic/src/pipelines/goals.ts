@@ -211,7 +211,7 @@ export async function planAdvanced(scope: TGoalScope, parent: TFeatureStep, plan
 	if (held.owner !== inCall()?.principal) {
 		const began = held.owner === undefined ? "a caller without a principal" : held.owner;
 		return actionNotOK(
-			`\`${parent.in}\` tries to advance a plan that ${began} began, and only the caller that began a plan may advance it. Begin a plan of your own with \`plan "${held.goal}"\`.`,
+			`\`${parent.in}\` tries to advance a plan that ${began} began, and only the caller that began a plan may advance it. Begin another plan with \`plan "${held.goal}"\`.`,
 		);
 	}
 	const resolution = await resolutionOf(scope, held.goal);

@@ -333,6 +333,20 @@ export function unexercised(repository: string, steps: readonly TDeclaredStep[])
 export const unlistedChanges = (steps: readonly TDeclaredStep[]): TFound[] =>
 	steps.filter(({ read, listsChanges }) => !read && !listsChanges).map(({ file, stepper, key }) => ({ file, finding: `${UNLISTED_CHANGES}: ${stepper}.${key}` }));
 
+/** The most words of a description's first sentence, by which a person or an agent chooses a step. */
+export const FIRST_SENTENCE_WORDS = 20;
+export const LONG_FIRST_SENTENCE = `has a description whose first sentence is longer than ${FIRST_SENTENCE_WORDS} words`;
+const CODE_SPAN = /`[^`]*`/g;
+const SENTENCE_END = /[.!?](?:\s|$)/;
+
+/** Each step whose description begins with a sentence too long to choose the step by. A code span is counted as one word. */
+export const longFirstSentences = (steppers: readonly { file: string; stepper: AStepper }[]): TFound[] =>
+	steppers.flatMap(({ file, stepper }) =>
+		Object.entries(stepper.steps)
+			.filter(([, { description = "" }]) => (description.replace(CODE_SPAN, "code").split(SENTENCE_END)[0] ?? "").trim().split(/\s+/).length > FIRST_SENTENCE_WORDS)
+			.map(([key]) => ({ file, finding: `${LONG_FIRST_SENTENCE}: ${constructorName(stepper)}.${key}` })),
+	);
+
 export const ACTUALITY_CONTRACT = "names a type of actuality in its contract, which actuality records on its own";
 
 /** Each step holding a contract line about records of a type or edges of a relation that declare `observesActuality`: calls

@@ -557,12 +557,12 @@ describe("the page strip's corners", () => {
 		const page = aCornersPage();
 		const access = () => control(page.host, SHU_TARGETS["access-indicator"]);
 		renderControls(page);
-		expect(access().title, "a page that didn't read what it holds states no count").not.toContain("You have");
+		expect(access().title, "a page that didn't read what it holds states no count").not.toContain("Available:");
 		const held = holdingsShown({ identity: [heldOf("principal-individual", "Principal", ["did:example:a"], 7)] });
 		page.host.dispatchEvent(new CustomEvent(HOLDINGS_READ, { detail: held }));
 		renderControls(page);
 		expect(access().textContent.trim()).toBe("all");
-		expect(access().title).toContain(`You have ${holdingsSaid(held)}.`);
+		expect(access().title).toContain(`Available: ${holdingsSaid(held)}.`);
 		expect(holdingsSaid(held)).toBe("7 identities, 0 permissions, 0 credentials, 0 records, 0 open items, 0 to check");
 		expect(access().title).toContain(ACCESS_OPENS_SAID);
 	});
@@ -584,11 +584,11 @@ describe("the page strip's corners", () => {
 			renderControls(page);
 			return control(page.host, SHU_TARGETS["access-indicator"]);
 		};
-		expect(access().title).not.toContain("You have");
+		expect(access().title).not.toContain("Available:");
 		await nextTask();
 		expect(calls, "a page that nobody asks makes no read of what it holds").toEqual([]);
 		access().dispatchEvent(new Event(reaches, { bubbles: true }));
-		await vi.waitFor(() => expect(access().title).toContain(`You have ${holdingsSaid(held)}.`));
+		await vi.waitFor(() => expect(access().title).toContain(`Available: ${holdingsSaid(held)}.`));
 		access().dispatchEvent(new Event(leaves));
 		access().dispatchEvent(new Event(reaches, { bubbles: true }));
 		await nextTask();

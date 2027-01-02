@@ -102,7 +102,7 @@ describe("confirming", () => {
 	it("takes only an action that a step requires, and names the nearest one in place of another", async () => {
 		expect(
 			await holds(
-				'given refused as unknown whether confirming "Ping:protectd", protected ping\nvariable refused.issue is "no step requires Ping:protectd. Did you mean Ping:protected?"',
+				'given refused as unknown whether confirming "Ping:protectd", protected ping\nvariable refused.issue is "no step requires Ping:protectd. The nearest action is Ping:protected."',
 			),
 		).toBe(true);
 		expect(await holds('confirming "Ping:protectd", protected ping')).toBe(false);

@@ -114,7 +114,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `serve mcp tools at {path: ${DOMAIN_ROUTE}}`,
 			description:
-				"Serves each step the caller is allowed to call as an MCP tool on the feature's web server at the path. A tool call goes through the server's dispatch and is verified the same way as an `/rpc` call. The endpoint listens on the port its PORT option sets, or on the web server's port when PORT isn't set. When that port is already listening, the endpoint shares it.",
+				"Offers this instance's steps as MCP tools at the path on the feature's web server. Each caller is offered the steps it is allowed to call. A tool call goes through the server's dispatch and is verified the same way as an `/rpc` call. The endpoint listens on the port its PORT option sets, or on the web server's port when PORT isn't set. When that port is already listening, the endpoint shares it.",
 			// The endpoint is the server's in-memory state; the step doesn't write a store record.
 			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
 			action: async ({ path }) => {

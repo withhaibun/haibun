@@ -124,10 +124,10 @@ describe("names", () => {
 		});
 	});
 	it("suggests the nearest name, a field the class declares, and the inverse where a restriction reads against its property's direction", () => {
-		expect(nameRefusal(parseClassExpression("Stepp"), vocabulary)).toBe("the ontology has no class named Stepp. Did you mean Step?");
-		expect(nameRefusal(parseClassExpression("isPartof some Step"), vocabulary)).toBe("the ontology has no property named isPartof. Did you mean isPartOf?");
+		expect(nameRefusal(parseClassExpression("Stepp"), vocabulary)).toBe("the ontology has no class named Stepp. The nearest name is Step.");
+		expect(nameRefusal(parseClassExpression("isPartof some Step"), vocabulary)).toBe("the ontology has no property named isPartof. The nearest name is isPartOf.");
 		expect(nameRefusal(parseClassExpression('Email and foldr value "x"'), vocabulary)).toBe(
-			"Email has no field, and the ontology has no property, named foldr. Did you mean folder?",
+			"Email has no field, and the ontology has no property, named foldr. The nearest name is folder.",
 		);
 		expect(nameRefusal(parseClassExpression("isPartOf some Note"), vocabulary)).toBe(
 			"isPartOf reaches Step, and Note is in its other direction. Write `inverse isPartOf some Note`.",

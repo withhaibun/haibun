@@ -295,7 +295,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			// current text makes the statements about it stale. The step fails and lists each passage that doesn't resolve.
 			gwta: `check citations resolve`,
 			description:
-				"Re-anchors every stored anchored passage against its source's current text and returns how many citations it checked. It fails and lists each passage that doesn't resolve, including one whose source doesn't hold text. It is refused while a reading's reference names a record the store doesn't hold, and lists each with its remedies.",
+				"Checks that every quoted passage still occurs in its source. Lists those that don't, and returns how many were checked. Refused when a cited record doesn't exist.",
 			readsRecordsAt: Access.confidential,
 			contract: { products: DOMAIN_CITATIONS_CHECKED },
 			action: async () => {
@@ -340,8 +340,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			// citation predicate. It lists the requirements actuality evidenced and the outcome of each, without a separate
 			// report.
 			gwta: `statements with {rel: ${DOMAIN_LINK_REL}}`,
-			description:
-				"Returns the statements made with the stated relation, each with the reading that asserted it and the line that contains that reading. A coverage table is this read with the citation relation.",
+			description: "Lists every statement that links to something by a relation, with its text. For example, it lists which statements cite which document.",
 			readsRecordsAt: Access.confidential,
 			contract: { products: DOMAIN_STATEMENTS },
 			action: async ({ rel }) => {
@@ -352,8 +351,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 		note: {
 			gwta: `note on {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}} with {text: ${DOMAIN_TEXT}}`,
 			kaname: true,
-			description:
-				"Writes a note holding the text on the record, authored by the instance's principal, and links it to the record with a narrate edge. It returns the note's id and the record's conversation root.",
+			description: "Adds a note to a record. Returns the ids of the note and its discussion.",
 			recordIds: { id: "label" },
 			contract: { products: DOMAIN_NOTE_CREATED, changes: DISCOURSE_CHANGES },
 			action: async ({ label, id, text }) => {
@@ -369,7 +367,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			gwta: `annotate {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}} quoting {exact: ${DOMAIN_TEXT}} with {text: ${DOMAIN_TEXT}}`,
 			kaname: true,
 			description:
-				"Writes an annotation that quotes the passage in the record and holds the note as its body, resolving the quote to one occurrence by an optional prefix and suffix. It returns the note's id, the anchor's specific resource, and the record's conversation root.",
+				"Adds a note to a passage of a record. Quote the passage exactly. When it occurs more than once, add the text before or after it. Returns the ids of the note, the passage and the discussion.",
 			recordIds: { id: "label" },
 			contract: { products: DOMAIN_ANNOTATION_CREATED, changes: DISCOURSE_CHANGES },
 			// The gwta binds label, id, exact and text. UI authoring calls this action over RPC with optional link passages
@@ -382,7 +380,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			// steps stay unambiguous.
 			gwta: `annotate {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}} linking {exact: ${DOMAIN_TEXT}} to {linkExact: ${DOMAIN_TEXT}} with {text: ${DOMAIN_TEXT}}`,
 			description:
-				"Writes an annotation that anchors on the passage and cross-references the linked passage in the record, with the note as its body. It returns the note's id, the anchor's specific resource, the linked passage, and the record's conversation root.",
+				"Adds a note to a passage that links it to another passage of the same record. Quote both passages exactly. Returns the ids of the note, both passages and the discussion.",
 			recordIds: { id: "label" },
 			contract: { products: DOMAIN_ANNOTATION_CREATED, changes: DISCOURSE_CHANGES },
 			action: async ({ label, id, exact, linkExact, text }) => this.runAnnotate({ label, id, exact, text, links: [{ exact: linkExact }] }),
@@ -393,7 +391,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			// time-placed views (gantt) show it at that time. Each link renders as a cross-reference a reader can follow in the document.
 			gwta: `annotate note {data: ${ANNOTATION_NOTE_DOMAIN}}`,
 			description:
-				"Writes an annotation from the note value, which states the anchored passage and either the body, the period and the cross-referenced passages, or a concept that tags the passage, at the record's level, in one value. It returns the note's or the tagging's id, the anchor's specific resource, the linked passages, and the record's conversation root.",
+				"Adds a note or a tag to a passage of a record, from one JSON value. The value has the passage, and either a text, with a time span and linked passages if needed, or a concept to tag it with. Returns the ids of the note or tag, the passages and the discussion.",
 			contract: { products: DOMAIN_ANNOTATION_CREATED, changes: ANNOTATION_CHANGES },
 			action: async ({ data }) => this.runAnnotate(data),
 		},
@@ -401,7 +399,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			// X-DECISION: the step returns the correction it wrote, or the claim it removed, by its address, so a reader reads which by its type.
 			gwta: withModifiers(`recall {record: ${DOMAIN_INDIVIDUAL_ADDRESS}}`, { because: MODIFIER_USE.required }),
 			description:
-				"Recalls the claim the record states, for the reason. A claim the caller made is removed, which writes no correction. Another's claim is kept, and a failed EARL assertion of the claim's test case, made by the caller, at the claim's level, is written beside it. A person's own call writes it manual, which is the claim's correction: the claim states its invalidatedAtTime, and a later proof, turn and view read it. An agent's or the instance's call writes it automatic, which is an assertion alone and doesn't mark the claim. Returns the assertion, or the removed claim. Refuses a record the caller doesn't read, and one whose type doesn't declare a claim.",
+				"Withdraws a claim, with a reason. The caller's own claim is deleted. Someone else's claim stays, with a failed test result added beside it. When a person does this, the claim is also marked as no longer valid. An agent's objection doesn't mark it.",
 			// X-DECISION: the step writes the invalidatedAtTime of the claim its argument names, of any type that declares a claim, so its
 			// contract lists the types of the units it gives the store; the correction's EARL records record what actuality did.
 			contract: { products: DOMAIN_INDIVIDUAL_ADDRESS, changes: [UNITS_GIVEN] },
@@ -412,7 +410,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			gwta: `get annotations for {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}}`,
 			kaname: true,
 			description:
-				"Returns each record that links to a passage of the record by a relation its type declares, such as a Note's hasTarget or an extraction's citesAsEvidence, with the passage's quote, the record, its text where it has one, and the passages it links. The products state each kind, a type and its relation, with its count, which a view offers as the kinds it shows.",
+				"Lists the notes and other records attached to passages of a record. Each has its quoted passage, its text, and the passages it links to. Also counts them by kind.",
 			recordIds: { id: "label" },
 			contract: { products: DOMAIN_ANNOTATIONS },
 			action: async ({ label, id }) => {

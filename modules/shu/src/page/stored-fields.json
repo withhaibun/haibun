@@ -44,7 +44,7 @@
 				"type": "integer",
 				"minimum": 0,
 				"maximum": 99,
-				"description": "Tool calls"
+				"description": "Tool call rounds"
 			},
 			"contextLimit": {
 				"description": "Context limit (tokens)",

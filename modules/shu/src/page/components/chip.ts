@@ -15,10 +15,11 @@ import { FOLDER_TAB } from "./folder-tab-styles.js";
 import { CHIP_COUNT, CHIP_STATE, CHIP_STATES, type TChipCount, type TChipState, type TStateMark } from "../../domains/chip-states.js";
 import { accessibleAttributes, decorative, descriptionOf, labelledAs } from "./accessible-attributes.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
+import { RELATION_LINE } from "./graph-marks.js";
 import { pointedAt } from "./pointed.js";
 
 /** One chip: its identity, what it shows, whether it is drawn, and (optionally) how many it stands for, how many of those the host draws, its
- *  swatch, the controls its panel holds, its description, the page target its box is, and whether it is the page's selected one. A count that
+ *  swatch, whether it stands for a relation, which draws in the relation colour over its line and not as a record, the controls its panel holds, its description, the page target its box is, and whether it is the page's selected one. A count that
  *  stopped at its ceiling renders as a floor. The chip's box is named by its label alone, so a reader finds a chip by the name of what it
  *  shows, whatever its count. */
 export type TChip = {
@@ -28,6 +29,7 @@ export type TChip = {
 	count?: TCounted;
 	drawn?: number;
 	color?: string;
+	relation?: boolean;
 	controls?: TChipControls;
 	description?: string;
 	concern?: TChipConcern;
@@ -56,6 +58,7 @@ const STATE_CLASS: Partial<Record<TChipState, string>> = { [CHIP_STATE.opened]: 
 export const chipStyles = css`
 	.chip { --folder-color: var(--chip-color); display: inline-flex; align-items: center; gap: var(--shu-space-1); cursor: pointer; font-size: var(--shu-font-sm); min-height: var(--shu-control-target); padding: var(--shu-space-1) var(--shu-space-2); border-radius: var(--shu-radius); border: var(--shu-border-w) solid var(--shu-border); color: var(--shu-fg); }
 	.chip[data-swatch] { color: var(--shu-fg-on-swatch); background: var(--chip-color); }
+	.chip[data-relation] { color: var(--shu-pred); background: var(--shu-control-fill, transparent); border-color: transparent; border-bottom: ${unsafeCSS(RELATION_LINE)}; border-radius: 0; }
 	.chip:hover { filter: brightness(0.95); }
 	.chip input[type="checkbox"] { margin: 0; flex-shrink: 0; }
 	.chip button.body { --shu-link: currentColor; display: inline-flex; align-items: center; gap: var(--shu-space-1); min-width: 0; min-height: 0; }
@@ -115,6 +118,7 @@ export function renderChip(chip: TChip, { open, panelId, shows }: { open: boolea
 		class=${classes}
 		data-states=${states.join(" ")}
 		?data-swatch=${chip.color !== undefined}
+		?data-relation=${chip.relation === true}
 		data-chip=${chip.id}
 		title=${chip.description ?? nothing}
 		style=${chip.color === undefined ? nothing : `--chip-color:${chip.color}`}

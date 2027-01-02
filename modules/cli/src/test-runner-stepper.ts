@@ -347,11 +347,12 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	steps = declareSteps(
 		{
 			runTest: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: FORKS_HAIBUN,
 				gwta: `run the tests in {where: ${RUN_DOMAIN.place}} matching {filter: ${RUN_DOMAIN.featureFilter}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
 				description:
-					"Start a test run of the named features. The products give its name and the id of its actuality's record, which the supervisor writes from the test run's events, so later findings can reference it. Only one test run is in flight at a time: starting another while one is in flight is refused with the id of that test run. Features that already ran with their dependencies as they are now don't run again until a dependency changes or a caller notes a change.",
+					"Starts the tests that match a name. Returns the name and the id of the test run. Only one test run is possible at a time. Tests that already ran aren't run again until something they depend on changes, or `note that the tests … have changed` is used.",
 				// The products are the started test run, so `run-started` is a goal. Resolving it selects this step as a plan,
 				// so the resolver offers starting a test run as a step.
 				contract: { products: RUN_DOMAIN.started, changes: [recordChange(PRINCIPAL_LABEL)] },
@@ -361,8 +362,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				processGrants: FORKS_HAIBUN,
 				gwta: `run the test {test: ${refDomainKey(TEST_CASE_DOMAIN)}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
-				description:
-					"Start a test run of the feature a test case names, in the config that declares it, so a view that shows the test case runs it again from there. The limits of a test run of named features apply. A test case that isn't a feature's, such as a waypoint's, is refused.",
+				description: "Runs the feature behind a test again. Only one test run is possible at a time. Refused for a test that isn't a feature, such as a waypoint.",
 				contract: { products: RUN_DOMAIN.started, changes: [recordChange(PRINCIPAL_LABEL)] },
 				action: async ({ test }) => {
 					const { config, path } = featureOfTestId(test.id);
@@ -402,7 +402,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				waitsForEvent: true,
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
-					"Passes once the test run in flight has ended and passed, and returns its status and the end of its output. It waits for the test run to end, up to the time limit of the `until` around it, as in `until the test run has passed within 300s`. The supervisor responds when the test run exits or its features finish, so `until` calls this step once whatever the limit. When a test run ends without passing, this step fails with its last output and `until` ends at once. When the limit passes first, the step fails, so a test run that hangs doesn't block the process.",
+					"Waits for the current test run to end, and checks that it passed. Use it as `until the test run has passed within 300s`. When the tests fail, it ends at once with their last output.",
 				refutedByRead: true,
 				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_READ, changes: [] },
 				action: async () => {
@@ -428,8 +428,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 			examineTestRun: {
 				gwta: `examine the test run`,
 				capability: SUPERVISOR_CAPABILITIES.read,
-				description:
-					"Examine the test run in flight or else the last test run started: how it ended, each step that failed with its seqPath and the id of its SeqPath record, which a note on the finding names, the artifact paths of the latest images it captured, and the artifact path of its report. Each field comes from the test run's own events, as the supervisor read them. Output formatted for a person doesn't carry step events, so its feature and step counts are zero, and the report shows the outcome.",
+				description: "Shows how the current or last test run went. Returns its result, each failed step with the id of its record, its latest screenshots and its report.",
 				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_EXAMINED, changes: [] },
 				action: async () => {
 					const tracked = this.lastRun;
@@ -447,7 +446,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				// doesn't exist instead of starting one.
 				offeredBeforeDiscovery: () => this.lastRun !== undefined,
 				description:
-					"Call one of the standing test run's own steps by its method name on the test run's host. Calling showSteps on that host returns those names, and a wrong name fails with names that host registers. The step runs on the test run under the same capability check as any step, and returns results from the test run's own records, not from actuality's. Parameters are name=value pairs or JSON. A step that takes one parameter also accepts a bare value or a bare object, and an object parameter accepts its JSON text. Use this for each question about the test and not about actuality. Every other step reads from actuality.",
+					"Calls a step on a test that is running in another process. Use it to ask about the test and not about this instance. Calling showSteps first lists the steps it has. Give the values as name=value or JSON, or the value alone when there is only one.",
 				// A model receives the `text` product of a tool call, so `text` holds the summary. `answer` holds the full
 				// response and a listing's entries for a caller that requests them.
 				contract: { actionType: OUTSIDE_ACTION.send, products: DOMAIN_TEST_RUN_ANSWER, changes: [] },
@@ -499,7 +498,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 			noteSourceChanged: {
 				gwta: `note that the tests in {where: ${RUN_DOMAIN.place}}( matching {filter: ${RUN_DOMAIN.featureFilter}})? have changed`,
 				description:
-					"Note that a change was applied to the features of a base, or to those the filter names where the line states one, so they run again even when their dependencies look unchanged, together with each feature that depends on what they write. Without this note, the supervisor refuses to run features again while their dependencies are unchanged, because that test run would repeat the last outcome whether it passed or failed.",
+					"Says that tests should run again, even if nothing seems to have changed. Otherwise tests aren't run again until something they depend on changes. Tests that depend on them run again too.",
 				// The note clears the group's evidence in its repository's store of records, a file the feature's own store doesn't hold.
 				contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 				action: async ({ where, filter }) => {

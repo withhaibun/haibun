@@ -119,7 +119,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 		repeatStatement: {
 			gwta: `repeating every {interval: ${DOMAIN_DURATION}}, {${REPEATED}: ${DOMAIN_STATEMENT}}`,
 			description:
-				"Proves the statement, and then proves it again at each interval while the feature runs, such as an import of a document that another program changes. It returns the id of the urakata that repeats it, which stops it. It fails, and repeats nothing, where the first proof fails. A later proof that fails is logged once, until one holds again. Each proof is proved inside each statement around the repetition, such as one that states the level its records are stored at. The proofs hold the actions that the statement requires, and the records they write name the urakata's work, since actuality doesn't record the steps of each proof.",
+				"Runs a statement now, and again at each interval until the feature ends. For example, it can import a document each time another program changes it. Returns the id that stops it. Nothing is repeated when the first attempt fails. Later failures are logged once, and it keeps trying.",
 			contract: { products: { id: URAKATA_ID_DOMAIN }, changes: [recordChange(URAKATA_LABEL)] },
 			action: async ({ interval, statement }: { interval: number; statement: TFeatureStep[] }, featureStep: TFeatureStep) => {
 				const world = this.getWorld();
@@ -144,7 +144,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 
 		showUrakata: {
 			gwta: "show urakata",
-			description: "Returns the urakata running in the feature, each with what it is, when it started, its tick and error counts, and its stop time.",
+			description: "Lists the background tasks. Each has its start time, how often it ran, its errors, and when it stopped.",
 			readsAt: Access.confidential,
 			contract: { products: DOMAIN_URAKATA_LIST },
 			action: () => {
@@ -189,7 +189,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 		everyUrakataTicks: {
 			gwta: "every urakata ticks",
 			description:
-				"Checks that the latest tick of each urakata of the feature succeeded, and that none stopped for a reason of its own, such as a permission that ended. An urakata that a step stopped isn't counted. When one fails, the message gives its id and its error.",
+				"Checks that every background task (urakata) is still repeating. Tasks that were stopped on purpose don't count. The message names a task that failed, with its error.",
 			refutedByRead: true,
 			readsAt: Access.confidential,
 			contract: {},

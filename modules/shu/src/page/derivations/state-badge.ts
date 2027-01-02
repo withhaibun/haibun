@@ -75,7 +75,7 @@ export const correctionOfRow = (row: Readonly<Record<string, unknown>>): TCorrec
 /** The sentence of the unknown badge of a record whose read didn't state whether a model took part in it, by why it didn't. */
 const DERIVATION_UNREAD_SENTENCE: Record<TDerivationUnread, string> = {
 	[DERIVATION_UNREAD.heldCopy]: "this page read the record from the copy it holds, which doesn't read whether a model took part in it",
-	[DERIVATION_UNREAD.unreadable]: "you can't read whether a model took part in it",
+	[DERIVATION_UNREAD.unreadable]: "no access to see whether a model took part in it",
 };
 
 /** The badge of `record` where a model took part in what it states, which names each model and opens the first one's influence, or where the read doesn't state it, which shows `unknown`.

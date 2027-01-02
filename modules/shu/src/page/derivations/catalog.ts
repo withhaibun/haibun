@@ -2,6 +2,7 @@
  * The concern catalog a page holds (SH27): core's catalog of the types (`concern-type.ts`), with what the ontology declares of each relation,
  * and the components the concerns and the domains declare. A new read of actuality's steps is a new source, so the page derives it again.
  */
+import { giveTypeColors } from "../graph/derivations/type-colors.js";
 import { edgeRel as coreEdgeRel, getPropertyDefinitions } from "@haibun/core/lib/domains/resources.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
@@ -198,9 +199,13 @@ export class PageCatalog extends ConcernCatalogModel {
 
 const derived = new WeakMap<TCatalogSource, PageCatalog>();
 
-/** Returns the catalog of `source`, derived at the first call for the source. */
+/** Returns the catalog of `source`, derived at the first call for the source, which gives each of its types a colour of its own. */
 export function catalogOf(source: TCatalogSource): PageCatalog {
-	const catalog = derived.get(source) ?? new PageCatalog(source);
+	const held = derived.get(source);
+	if (held !== undefined) return held;
+	const catalog = new PageCatalog(source);
 	derived.set(source, catalog);
+	const grouped = new Set(catalog.groups.flatMap(({ types }) => types));
+	giveTypeColors(catalog.types.map(({ label }) => label).sort((a, b) => Number(grouped.has(a)) - Number(grouped.has(b)) || a.localeCompare(b)));
 	return catalog;
 }

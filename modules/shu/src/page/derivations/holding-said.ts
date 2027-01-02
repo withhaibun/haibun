@@ -42,7 +42,7 @@ export const countSaid = ({ total, saturated }: { total: number; saturated: bool
 export const holdingsSaid = ({ categories }: THoldingCounts): string => categories.map((held) => `${countSaid(held)} ${HOLDING_SAID[held.category].counted}`).join(", ");
 
 /** What the access indicator's title ends with: what a press opens. */
-export const ACCESS_OPENS_SAID = "Press to see who you are here, what you can do, and how to get more access.";
+export const ACCESS_OPENS_SAID = "Press to see who is signed in, what they can do, and how to get more access.";
 
 /** Returns the access indicator's label: who the page is taken for, and the level its records are filtered by where the reader chose one. */
 export const accessLabel = (identity: TIdentity | undefined, level: AccessQueryLevel): string =>
@@ -52,9 +52,9 @@ export const accessLabel = (identity: TIdentity | undefined, level: AccessQueryL
 export function accessSaid(identity: TIdentity | undefined, level: AccessQueryLevel, held: THoldingCounts | undefined, awaiting: number): string {
 	return [
 		...(identity === undefined ? [] : [`${PHRASE[identity.kind].said}.`]),
-		level === AccessQuery.all ? "Showing every record you can read." : `Showing only records at the access level ${level}.`,
-		...(held === undefined ? [] : [`You have ${holdingsSaid(held)}.`]),
-		...(awaiting > 0 ? [`${awaiting} waiting for your decision.`] : []),
+		level === AccessQuery.all ? "Showing every record that can be read here." : `Showing only records at the access level ${level}.`,
+		...(held === undefined ? [] : [`Available: ${holdingsSaid(held)}.`]),
+		...(awaiting > 0 ? [`${awaiting} waiting for a decision.`] : []),
 		ACCESS_OPENS_SAID,
 	].join(" ");
 }

@@ -26,7 +26,7 @@ import { actionRef, domainRef, originLink, sourceRef } from "./shu-ref.js";
 import { loadTpl } from "./load-renders.js";
 import { holderTpl } from "./held.js";
 import { PROV_PLAN } from "@haibun/core/lib/domains/vocabularies.js";
-import { describedTpl } from "./shu-markdown.js";
+import { describedTpl } from "./shu-ref.js";
 
 const StateSchema = z.object({ method: StepMethodSchema.or(z.literal("")) });
 

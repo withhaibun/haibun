@@ -196,7 +196,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			readsRecordsAt: Access.unrestricted,
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: withModifiers(`get {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}}`, { as: MODIFIER_USE.optional }),
-			description: `Returns the record of the given type and id with the graph's context and the calls its reader may follow, the edges either way, how many edges point at it and leave it, the invalidation that states it stale or null where it reads as current, and the frame of a Class or Property record, from the store this instance holds. With \`as\` and the media type ${MEDIA_TYPE.jsonld}, it also returns the record as the text of a JSON-LD document. Fails where the record isn't held, stating each record that names it and the collection that lists the records the instance holds.`,
+			description: `Reads one record, with its links to and from other records. Also returns what the caller can do with it, and whether it is out of date. Add \`as\` with ${MEDIA_TYPE.jsonld} to also get it as JSON-LD text. Fails when there is no such record, and lists the records that link to it.`,
 			recordIds: { id: "label" },
 			fallback: true,
 			formats: [{ mediaType: MEDIA_TYPE.jsonld }],
@@ -218,8 +218,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		getSelectValues: {
 			readsRecordsAt: Access.unrestricted,
 			gwta: `get select values for {label: ${DOMAIN_PERSISTED_TYPE}}`,
-			description:
-				"Returns, for each field of the type, the options a sub-search selects from: an enum's values, the values a field holds, and the records of the one type an edge reaches, each valued by its address and labelled by its display name; a field whose values are more than the sub-search's bound is left out. Fails where a filter topology isn't registered for the type.",
+			description: "Lists the values to choose from when filtering records of a type. Fields with too many values are left out.",
 			contract: { products: DOMAIN_SELECT_VALUES },
 			action: async ({ label }) => {
 				const values = await this.graph().selectValues(label);
@@ -231,7 +230,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type( after {offset: ${DOMAIN_NUMBER}})?( of {types: ${DOMAIN_TYPE_NAMES}})?( selecting {selection: ${DOMAIN_SAMPLE_SELECTION}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
 			description:
-				"Returns the clustered sample a graph view draws, of at most the count of records of each type, within the limit its call reads at, which `reading at` narrows, and of the records its selection states, at the access level each is stored at, in its window of time and by the class expression of its type: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Each sampled record states the fields its view draws and its link, and no other field: a field the view doesn't draw reaches the reader through that link, which is how a report reads whole records of the graph it carries. Reads only the types named where the line names them, the part of the sample after the first `offset` records of each type where the line states it, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
+				"Returns a sample of records and links for drawing a graph. It has at most the given number of each type, with the number left out. Each record has only the fields that a graph shows. Read the record itself for the rest. `of` names the types to include, `selecting` chooses records by a filter for each type, `over` chooses between this instance and all connected ones, and `after` continues from an earlier sample. The records are returned as quads: record, field, value and type.",
 			contract: { products: DOMAIN_CLUSTERED_QUADS },
 			// The sampled graph is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,
@@ -250,7 +249,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			readsRecordsAt: Access.unrestricted,
 			gwta: `show axioms of {view: ${DOMAIN_VIEW_SHOWN}}`,
 			description:
-				"Returns the axioms of what a view shows: an individual frame for each record with its class and facts, a class frame for each type with its superclasses, and a property frame for each link relation with the unions of its domain and range, each in Manchester syntax and DL notation. A graph view's axioms state what it reads; the axioms of the records a view presents state those records and each record their edges reach, read in one windowed read. Either is returned beside what it states.",
+				"Explains what a view shows, in formal logic. Returns each record with its type and facts, each type with its broader types, and each relation with the types it connects, in Manchester syntax and DL notation.",
 			contract: { products: DOMAIN_LOGIC_VIEW },
 			// The description is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,
@@ -259,7 +258,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		clusteredGraphHoldsFromSite: {
 			gwta: `clustered graph holds {type: ${DOMAIN_PERSISTED_TYPE}} {subject: ${DOMAIN_RECORD_ID}} from site {site: ${DOMAIN_PRINCIPAL_REF}}`,
 			description:
-				"Checks that this instance's merged view holds the individual of the given type and subject, served by the given site, over the same clustered surface a graph view draws, and returns the subject with the site that serves it. It is refuted where the view doesn't hold the subject or a different site serves it, and unknown where the instance has no record of the subject and where the view samples the type's records and the subject isn't in the sample.",
+				"Checks that the graph view of this instance contains a record of another instance. Refuted when it is missing or comes from a different instance. Unknown when the view loaded only some of the records of that type.",
 			recordIds: { subject: "type" },
 			refutedByRead: true,
 			readsRecordsAt: Access.unrestricted,
@@ -272,8 +271,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		federateGraphReads: {
 			gwta: `federate graph reads from {where: ${DOMAIN_LINK}}`,
 			readsQualifiers: ["signingAs"],
-			description:
-				"Merges the peer instance at the link into this instance's view, stamping each of the peer's subjects with its site principal so the view groups by site, and returns the site of the federated reads. Fails, stating why, where the reads weren't federated.",
+			description: "Adds another instance's records to this instance's graph. They are grouped by the site they come from. Returns that site.",
 			// Reads-first federation: a peer instance's clustered reads merge into this one's view, each of the peer's subjects
 			// stamped with its site principal, so the view groups by site. The merged reads are the quad store's in-memory
 			// sources; where the peer's principal collides with this site's default, naming a unique one writes the two

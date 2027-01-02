@@ -23,6 +23,7 @@
 
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { css, html, nothing, unsafeCSS, type CSSResult, type CSSResultGroup, type TemplateResult } from "lit";
+import { ARRIVAL_CSS, GRAPH_MARK_CSS, RELATION_LINE, RELATION_NAME_CSS } from "./graph-marks.js";
 import { MARKED_LINK_STYLES, SHU_LINK_CSS } from "./link-styles.js";
 import { FONT_PX, FONT_STACK } from "../../domains/typography.js";
 import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
@@ -39,63 +40,63 @@ const LIGHT_PALETTE = `
 		color-scheme: light;
 		--shu-invert: 0;
 		--shu-bg: #ffffff;
-		--shu-bg-soft: #fafafa;
-		--shu-bg-elevated: #f4f4f4;
-		--shu-bg-input: #f0f0f0;
-		--shu-bg-hover: rgba(0, 0, 0, 0.06);
-		--shu-fg: #111111;
-		--shu-fg-muted: #555555;
-		--shu-fg-faded: #606060;
-		--shu-border: #d0d0d0;
-		--shu-border-strong: #767676;
-		--shu-accent: #1a6b3c;
+		--shu-bg-soft: #f7f2eb;
+		--shu-bg-elevated: #e6dccf;
+		--shu-bg-input: #efe7dc;
+		--shu-bg-hover: rgba(92, 68, 40, 0.09);
+		--shu-fg: #1a1510;
+		--shu-fg-muted: #43392e;
+		--shu-fg-faded: #483e33;
+		--shu-border: #cdbfae;
+		--shu-border-strong: #6b5e4f;
+		--shu-accent: #2b4a1d;
 		--shu-accent-fg: #ffffff;
-		--shu-accent-soft: #e8f5e9;
-		--shu-link: #155fbd;
-		--shu-pred: #71569b;
-		--shu-error: #c00000;
+		--shu-accent-soft: #dfe8d2;
+		--shu-link: #17456a;
+		--shu-pred: #652f0e;
+		--shu-error: #a10f0f;
 		--shu-bg-error-soft: #fdecec;
-		--shu-success: #076e2d;
+		--shu-success: #0a5c2a;
 		--shu-bg-success-soft: #d8edd8;
-		--shu-warn: #765400;
+		--shu-warn: #614500;
 		--shu-bg-warn-soft: #fdf6e3;
 		--shu-border-warn: #f0e0a0;
-		--shu-info: #2848a8;
+		--shu-info: #2c4a7c;
 		--shu-bg-info-soft: #d8e1f0;
 		--shu-border-info: #c8d0e0;
-		--shu-confidential: #a01a1a;
-		--shu-shadow: rgba(0, 0, 0, 0.18);`;
+		--shu-confidential: #8f1414;
+		--shu-shadow: rgba(72, 52, 28, 0.18);`;
 
 /** The dark theme's colours, which the page takes where the OS prefers dark and where `data-theme="dark"` chooses them. */
 const DARK_PALETTE = `
 		color-scheme: dark;
 		--shu-invert: 1;
-		--shu-bg: #161616;
-		--shu-bg-soft: #1d1d1d;
-		--shu-bg-elevated: #232323;
-		--shu-bg-input: #2a2a2a;
-		--shu-bg-hover: rgba(255, 255, 255, 0.08);
-		--shu-fg: #e6e6e6;
-		--shu-fg-muted: #b0b0b0;
-		--shu-fg-faded: #a0a0a0;
-		--shu-border: #383838;
-		--shu-border-strong: #888888;
-		--shu-accent: #4db77a;
-		--shu-accent-fg: #0e1a13;
-		--shu-accent-soft: #1f3a28;
-		--shu-link: #6ab7ff;
-		--shu-pred: #b88ed4;
-		--shu-error: #ff7474;
+		--shu-bg: #14110e;
+		--shu-bg-soft: #1c1814;
+		--shu-bg-elevated: #2b251e;
+		--shu-bg-input: #312a23;
+		--shu-bg-hover: rgba(255, 232, 200, 0.09);
+		--shu-fg: #f5efe6;
+		--shu-fg-muted: #d3c8b9;
+		--shu-fg-faded: #cabfb0;
+		--shu-border: #4b4237;
+		--shu-border-strong: #a89a88;
+		--shu-accent: #b4d197;
+		--shu-accent-fg: #151b0f;
+		--shu-accent-soft: #2c3823;
+		--shu-link: #a9cdea;
+		--shu-pred: #e9b98f;
+		--shu-error: #ff9a92;
 		--shu-bg-error-soft: #3a1f1f;
-		--shu-success: #5cd28c;
+		--shu-success: #74dca0;
 		--shu-bg-success-soft: #1f3a28;
-		--shu-warn: #e6b13a;
+		--shu-warn: #f0c25a;
 		--shu-bg-warn-soft: #3a2f1a;
 		--shu-border-warn: #6a521a;
-		--shu-info: #6ab7ff;
+		--shu-info: #9cc6ee;
 		--shu-bg-info-soft: #1f2a3a;
 		--shu-border-info: #3a4a6a;
-		--shu-confidential: #ff7474;
+		--shu-confidential: #ff9a92;
 		--shu-shadow: rgba(0, 0, 0, 0.5);`;
 
 /** Design tokens. Apply at `:host` on every shu component (and at `:root` on the page for context). Override via:
@@ -129,6 +130,8 @@ export const SHU_TOKENS = `
 		--shu-font-md: calc(${FONT_PX.md}px * var(--shu-scale));
 		--shu-font-lg: calc(${FONT_PX.lg}px * var(--shu-scale));
 		--shu-radius: 3px;
+		--shu-lift: 0 1px 2px var(--shu-shadow);
+		--shu-lift-over: 0 8px 28px var(--shu-shadow);
 		--shu-border-w: 1px;
 		--shu-control-target: max(24px, calc(24px * var(--shu-scale)));
 		--shu-icon-btn: var(--shu-control-target);
@@ -139,7 +142,6 @@ export const SHU_TOKENS = `
 		--shu-chip-count-width: 6ch;
 		--shu-list-max-h: calc(240px * var(--shu-scale));
 		--shu-choices-max-w: 28ch;
-		--shu-field-gap: var(--shu-space-6);
 		--shu-resize-w: 10px;
 		--shu-scrollbar-w: 32px;
 		--shu-spine-w: calc(44px * var(--shu-scale));
@@ -238,8 +240,8 @@ export const listWith = <T>(list: readonly T[], member: T, holds: boolean): T[] 
 
 /** The width of a disclosure's marker, under whose middle the line of what stands beneath it runs. */
 export const MARKER_W = "calc(var(--shu-font-md) * 1.5)";
-/** The line that states that what is beside it stands beneath another thing. A vertical line of a view states depth alone: a state has its mark and its word. */
-export const DEPTH_LINE = "calc(var(--shu-border-w) * 2) solid var(--shu-border)";
+/** The line that states that what is beside it stands beneath another thing, which is a relation of the two. A vertical line of a view states depth alone: a state has its mark and its word. */
+export const DEPTH_LINE = RELATION_LINE;
 /** The styles of what stands beneath another thing, where `selector` selects it: its line runs under the middle of that thing's marker, and each line over what is pointed at takes the accent, so they
  *  state the way there. */
 export const depthCss = (selector: string): string => `
@@ -255,15 +257,15 @@ export const beneathTpl = (inner: TemplateResult): TemplateResult => html`<div c
 export const SHU_ROW_LINE_CSS = ".row-line { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; }";
 export const SHU_ACCENT_CSS = "background: var(--shu-accent); color: var(--shu-accent-fg);";
 export const SHU_SOFT_SELECTION_CSS = "background: var(--shu-accent-soft); border-color: var(--shu-accent);";
-/** A row of named fields: each field stands further from the next than its name stands from its control, so a name reads with its own.
+/** A row of named fields: each field has an edge of its own, which tells it from the next.
  *  A component that draws fields of its own, or of its host's, includes these styles and gives the row this class. */
 export const FIELD_ROW_CLASS = "field-row";
-export const shuFieldRowStyles: CSSResult = css`.field-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2) var(--shu-field-gap); }`;
+export const shuFieldRowStyles: CSSResult = css`.field-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-3) var(--shu-space-5); }`;
 /** The condition of a container too narrow for a name column beside its content, under which a named row states its name above its content. */
 export const SHU_NARROW_CONTAINER = "(max-width: 32em)";
 /** The surface of a list that opens over the page, at the control that opens it (`placeAt`). */
 export const SHU_POPOVER_CSS =
-	"position: fixed; inset: auto; margin: 0; max-height: var(--shu-list-max-h); overflow: auto; background: var(--shu-bg); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); box-shadow: 0 2px 8px var(--shu-shadow);";
+	"position: fixed; inset: auto; margin: 0; max-height: var(--shu-list-max-h); overflow: auto; background: var(--shu-bg); color: var(--shu-fg); border: none; border-radius: var(--shu-radius); box-shadow: var(--shu-lift-over);";
 /** Text that stands on one line and ends with an ellipsis where it is wider than its element. */
 export const SHU_TRUNCATE_CSS = "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
 export const SHU_METADATA_CSS = "font-size: var(--shu-font-sm); color: var(--shu-fg-muted);";
@@ -328,17 +330,17 @@ const CONTROL_SIZE_CSS = "font: inherit; min-width: var(--shu-control-target); m
 /** The fill of a control that is pressed or open, or that does what its form is for. */
 const FILLED_CSS = `${SHU_ACCENT_CSS} border-color: var(--shu-accent);`;
 
-/** The looks of a native button that `button` selects, which are all the looks a button of the page has. Without a class it is bordered on the elevated background. Its
+/** The looks of a native button that `button` selects, which are all the looks a button of the page has. Without a class it is a tinted fill, whose edge shows only in the colours a reader's system forces. Its
  *  class names another look: `primary` is filled, for the action a form is for; `link` reads as a link, in the link colour its surroundings state; `text` reads as the text it
  *  holds, such as the title that opens and closes its pane; `pane-icon` is a square that holds a symbol; `pill` is a pill beside the text it qualifies. A button that is pressed, or that has open what it opens, is filled, apart from a link, which is bold where it is pressed or current, and a text. A shadow root's
  *  base sheet states them for every button, and a page rendered in the document states them for its own. A component places a button and states no look of its own. */
 export const shuButtonCss = (button: string): string =>
-	`${button} { ${CONTROL_SIZE_CSS} padding: 0 var(--shu-space-3); color: var(--shu-fg); background: var(--shu-bg-elevated); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius); cursor: pointer; }
+	`${button} { ${CONTROL_SIZE_CSS} padding: 0 var(--shu-space-3); color: var(--shu-fg); background: var(--shu-control-fill, var(--shu-bg-elevated)); border: var(--shu-border-w) solid transparent; border-radius: var(--shu-radius); box-shadow: var(--shu-control-line, none); cursor: pointer; }
 	${button}.pane-icon {
 		width: var(--shu-icon-btn); height: var(--shu-icon-btn); padding: 0; margin: 0; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; vertical-align: middle;
-		${SHU_METADATA_CSS} line-height: 1; background: var(--shu-bg);
+		${SHU_METADATA_CSS} line-height: 1; background: transparent;
 	}
-	${button}.pill { ${CHIP_CSS} color: var(--shu-fg-muted); border-color: var(--shu-border); }
+	${button}.pill { ${CHIP_CSS} color: var(--shu-fg-muted); }
 	${button}:hover:not(:disabled) { color: var(--shu-fg); background: var(--shu-bg-hover); }
 	${button}:disabled { color: var(--shu-fg-faded); cursor: default; }
 	${button}:is(.primary, [aria-pressed="true"], [aria-expanded="true"]):not(:disabled, .link, .text) { ${FILLED_CSS} }
@@ -350,17 +352,21 @@ export const shuButtonCss = (button: string): string =>
 	${button}.link[aria-disabled="true"] { color: var(--shu-fg); cursor: default; text-decoration: none; }
 	${button}.link:is([aria-pressed="true"], [aria-current="true"]) { font-weight: 600; }`;
 
+/** The look of a control that takes a value, within `scope`: one line around one fill, which what holds the control states (`--shu-control-edge`, `--shu-control-fill`, `--shu-control-line`). */
+export const shuEntryCss = (scope: string): string =>
+	`${scope} :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"])) { padding: 0 var(--shu-space-2); color: var(--shu-fg); background-color: var(--shu-control-fill, var(--shu-bg)); border: var(--shu-border-w) solid var(--shu-control-edge, var(--shu-border-strong)); border-radius: var(--shu-radius); box-shadow: var(--shu-control-line, none); }`;
+
 /** A choice of one value among a few (`segmentedGroup`): a row of joined buttons, of which that of the chosen value is filled. */
 // C-DECISION: the base sheet states it, since any component can draw the group, and one that left the styles out drew each choice alike.
 const SHU_SEGMENTED_CSS = `
 	.segmented {
 		display: inline-flex;
-		border: var(--shu-border-w) solid var(--shu-border-strong);
+		background: var(--shu-control-fill, var(--shu-bg-elevated));
 		border-radius: var(--shu-radius);
 		overflow: hidden;
+		box-shadow: var(--shu-control-line, none);
 	}
-	.segmented > button { color: var(--shu-fg-muted); background: transparent; border: none; border-radius: 0; font-size: var(--shu-font-sm); }
-	.segmented > button + button { border-left: var(--shu-border-w) solid var(--shu-border); }
+	.segmented > button { color: var(--shu-fg-muted); background: transparent; border-radius: 0; box-shadow: none; font-size: var(--shu-font-sm); }
 `;
 
 /** Base reset + element defaults reused by every shu component. Tokens must be in scope (i.e. `${SHU_TOKENS}` precedes this in the template). */
@@ -375,6 +381,7 @@ export const SHU_BASE = `
 		line-height: 1.5;
 	}
 	input, select, textarea { ${CONTROL_SIZE_CSS} }
+	${shuEntryCss("")}
 	${shuButtonCss("button")}
 	${SHU_SEGMENTED_CSS}
 	input[type="checkbox"], input[type="radio"], ::slotted(input[type="checkbox"]), ::slotted(input[type="radio"]) {
@@ -384,17 +391,20 @@ export const SHU_BASE = `
 		display: inline-flex; align-items: center; min-height: var(--shu-control-target);
 	}
 	${SHU_LINK_CSS}
+	${GRAPH_MARK_CSS}
+	${RELATION_NAME_CSS}
+	${ARRIVAL_CSS}
 	.col-link { color: var(--shu-link); cursor: pointer; }
 	.col-link:hover, .pred-link:hover { text-decoration: underline; }
 	.error { color: var(--shu-error); }
-	.pred-link { ${SHU_METADATA_CSS} font-family: var(--shu-font-reading); cursor: pointer; }
+	.pred-link { font-size: var(--shu-font-sm); color: var(--shu-pred); font-family: var(--shu-font-reading); cursor: pointer; }
 	${tapCss(":host([data-tap-target]),", ':host([data-tap-action="copy"]) [data-copy]:not([data-copy=""]),')}
 	:host([data-tap-active]) { ${TAP_ACTIVE_CSS} }
 	pre, code, kbd, samp { font-family: var(--shu-font-family); }
 	code { background: var(--shu-bg-elevated); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); color: var(--shu-fg); }
 	/* A grid's track is as wide as its longest word, so a value breaks anywhere, which counts each letter as a word. */
 	dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-3); margin: 0; }
-	dt { color: var(--shu-fg-muted); }
+	dt { color: var(--shu-pred); }
 	dd { margin: 0; overflow-wrap: anywhere; }
 	.empty { color: var(--shu-fg-faded); font-style: italic; font-size: var(--shu-font-sm); padding: var(--shu-space-3) 0; }
 	.banner { padding: var(--shu-space-3) var(--shu-space-4); border-radius: var(--shu-radius); margin: var(--shu-space-2) 0; font-size: var(--shu-font-sm); display: flex; align-items: center; gap: var(--shu-space-4); }
@@ -439,11 +449,6 @@ export function iconToggle(
 		${face}
 	</button>`;
 }
-
-/** A row whose children are each a distinct control: a rule between them, so the row reads as separate settings rather
- *  than a run of words. Takes the row's selector, since a light-DOM host scopes its rules by tag and a shadow-DOM
- *  component does not: one declaration either way. */
-export const shuRowSeparated = (selector: string): string => `${selector} > * + * { border-left: var(--shu-border-w) solid var(--shu-border); padding-left: var(--shu-space-3); }`;
 
 /** Inject the token sheet into `document.head` so detached overlays (combobox dropdowns, tooltips, modals rendered into document.body) and any plain page chrome can read the same `--shu-…` variables that shadow-DOM components inherit via :host. Idempotent, repeat calls are no-ops. The SPA boot calls this once before any component mounts. */
 export function installShuTokens(): void {

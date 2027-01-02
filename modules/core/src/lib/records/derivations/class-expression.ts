@@ -253,12 +253,12 @@ export function namesOf(expression: TClassExpression): { classes: string[]; prop
 }
 
 /** The refusal of a class that the ontology doesn't hold, with the nearest class it holds. */
-export const unknownClassRefusal = (name: string, nearestName: string): string => `the ontology has no class named ${name}. Did you mean ${nearestName}?`;
+export const unknownClassRefusal = (name: string, nearestName: string): string => `the ontology has no class named ${name}. The nearest name is ${nearestName}.`;
 
 /** The refusal of a property that the ontology, or the classes `scope` names, doesn't hold, with the nearest property the ontology holds. */
 export const unknownPropertyRefusal = (scope: readonly string[], name: string, nearestName: string): string => {
 	const holder = scope.length === 0 ? "the ontology has no property named" : `${scope.join(" and ")} has no field, and the ontology has no property, named`;
-	return `${holder} ${name}. Did you mean ${nearestName}?`;
+	return `${holder} ${name}. The nearest name is ${nearestName}.`;
 };
 
 /** The named classes an expression's restrictions read within: the classes an `and` names beside them, and those around it. */

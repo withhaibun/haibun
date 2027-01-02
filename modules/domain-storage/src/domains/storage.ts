@@ -215,8 +215,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		},
 		hasRoom: {
 			gwta: `disk has {gigabytes: ${DOMAIN_NUMBER}} GB free`,
-			description:
-				"Checks that the disk that holds what this instance keeps, which is its root folder of state, or the directory it runs in where none is set, has at least this many gigabytes free. When it has less, the message gives what is free.",
+			description: "Checks that the disk with this instance's data has enough free space. The message gives the amount that is free.",
 			readsAt: Access.confidential,
 			refutedByRead: true,
 			contract: {},

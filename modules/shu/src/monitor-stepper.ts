@@ -291,9 +291,10 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 
 	steps = declareSteps({
 		savesShuTo: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `saves shu( ${UNCOMPRESSED})? to {where: ${DOMAIN_FILE_PATH}}`,
 			description:
-				"Write the standalone shu HTML report to the given path. Invokable any time during a feature; endFeature writes once more so the final file always reflects all of actuality. Uncompressed, the report's payload is plain JSON, so the redacted text can be read and audited directly, and the write is a one-off that doesn't become the feature's output.",
+				"Saves a report of the whole actuality as one HTML file. It can be used at any time during a feature, and the file is updated at the end. With `uncompressed`, the data in the file is plain JSON that can be searched, and the file isn't updated.",
 			alsoRequires: [WRITE_FILES_ACTION],
 			// The report is a file, and the artifact branch's paths the storage derives; the step doesn't write a store record.
 			contract: { actionType: OUTSIDE_ACTION.create, products: DOMAIN_SHU_REPORT, changes: [] },
@@ -308,8 +309,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		},
 		logClient: {
 			gwta: `log client {event: ${DOMAIN_LOG_EVENT}}`,
-			description:
-				"Receive a diagnostic the page states and write it to actuality's event log at the level the page states, its source before its message. A page's report to actuality isn't recorded as a step: observing the running system isn't actuality's own activity. A recorded diagnostic would be a step whose events reach the page and prompt the page to log the step it is logging.",
+			description: "Receives a log message from a page, and writes it to the log. Used by the page itself.",
 			contract: { actionType: OUTSIDE_ACTION.inform, changes: [] },
 			// A page is delegated the report's own action, which a read of what actuality records would widen.
 			capability: CLIENT_LOG_ACTION,
@@ -321,8 +321,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		},
 		recordClientBlips: {
 			gwta: `record client blips {batch: ${DOMAIN_CLIENT_BLIPS}}`,
-			description:
-				"Receive a batch of fine-grained occurrences the SPA recorded and put each into actuality's blip channel, in the order the browser recorded them. A page's report to actuality: actuality doesn't retain a blip, so it doesn't record a batch's arrival either. A recorded batch would be a step whose events reach the page and repaint a scene that then records what it drew.",
+			description: "Receives the times and counts that a page measured, such as how long a list took to load. Used by the page itself. They aren't saved.",
 			contract: { actionType: OUTSIDE_ACTION.inform, changes: [] },
 			// A blip reaches actuality's telemetry, so a caller holds the report's own action and the read of what actuality records, as its
 			// own page does.

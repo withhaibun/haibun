@@ -9,6 +9,7 @@ import { live } from "lit/directives/live.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { labelledAs } from "./accessible-attributes.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 import { defineElement } from "../controllers/element-controller.js";
 import type { TSelectOption } from "../derivations/catalog.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
@@ -29,6 +30,8 @@ export class ShuChoices extends ShuElement<typeof EmptyStateSchema> {
 		css`
 			:host { display: inline-block; font: inherit; }
 			button { max-width: var(--shu-choices-max-w); ${unsafeCSS(SHU_TRUNCATE_CSS)} }
+			/* The mark that the button opens a list is the look of the control, and not a part of what the button states. */
+			button::after { content: " ${unsafeCSS(SHU_SYMBOLS.expanded.glyph)}" / ""; }
 			[popover] { ${unsafeCSS(SHU_POPOVER_CSS)} padding: var(--shu-space-2) var(--shu-space-3); }
 			/* One choice to a line: a grid places each label on its own row, whatever display a label takes. */
 			[popover]:popover-open { display: grid; justify-items: start; }

@@ -6,15 +6,14 @@
 import { FILTER_TERM } from "../../../domains/filter-terms.js";
 import { CHIP_COUNT, type TChipCount } from "../../../domains/chip-states.js";
 
-/** The filter's rows: the search and the tools, the classes, the groups of types a view hides, the properties, and the settings of the sample. */
-export const FILTER_ROW = { tools: "tools", types: "types", groups: "groups", properties: "properties", settings: "settings" } as const;
+/** The filter's rows: the search and the tools, the classes, the groups of types a view hides, and the properties. */
+export const FILTER_ROW = { tools: "tools", types: "types", groups: "groups", properties: "properties" } as const;
 export type TFilterRow = (typeof FILTER_ROW)[keyof typeof FILTER_ROW];
 
 /** The controls of a row that holds controls rather than chips, in the order a reader reads them: those that lead the row, and those that stand
  *  at its right end. Each key names a control the filter builds; the row's declaration alone states which trail. */
 export const FILTER_ROW_CONTROLS: Partial<Record<TFilterRow, { leading: readonly string[]; trailing: readonly string[] }>> = {
-	[FILTER_ROW.tools]: { leading: ["words"], trailing: ["showOnly", "clearQueries"] },
-	[FILTER_ROW.settings]: { leading: ["schema", "perTypeLimit"], trailing: ["quads"] },
+	[FILTER_ROW.tools]: { leading: ["words", "perTypeLimit", "schema", "showOnly"], trailing: ["quads"] },
 };
 
 /** The row of the view's own settings, which the host fills through the filter's `view-settings` slot. It is not one of `FILTER_ROWS`, since the
@@ -27,7 +26,7 @@ export const FILTER_VIEW_ROW: { label: string; about: string } = {
 /** The rows in the order a reader reads them, each with the name its name column states, the IRI of the standard term it is named by where
  *  one names it, what it holds, and what its chips count, which its name shows on hover and focus. */
 export const FILTER_ROWS: readonly { row: TFilterRow; label: string; iri?: string; about: string; counts?: string }[] = [
-	{ row: FILTER_ROW.tools, label: "search", about: "Find records by their words, show one type alone, or clear every field that narrows a type." },
+	{ row: FILTER_ROW.tools, label: "records", about: "Find records by their words, set how many of each class the graph loads, and show one type alone." },
 	{ ...FILTER_TERM.types, row: FILTER_ROW.types, about: "The classes of the records in the graph.", counts: "records of each class" },
 	{
 		...FILTER_TERM.groups,
@@ -36,7 +35,6 @@ export const FILTER_ROWS: readonly { row: TFilterRow; label: string; iri?: strin
 		counts: "types of each group",
 	},
 	{ ...FILTER_TERM.properties, row: FILTER_ROW.properties, about: "The predicates of the statements in the graph.", counts: "statements of each predicate" },
-	{ row: FILTER_ROW.settings, label: "sample", about: "How many records of each class the graph loads." },
 ];
 
 /** Returns what a row's name shows on hover: what the row holds, what its chips count, and the IRI of the standard term it is named by. */

@@ -177,7 +177,7 @@ const ChatSchema = z.object({
 });
 
 /** What the agent's settings state of an agent the reader allows nothing yet. */
-export const NOTHING_ALLOWED_YET = "This agent is allowed nothing yet, and your first question in a conversation permits it what the line beside Send states.";
+export const NOTHING_ALLOWED_YET = "This agent has no permissions until the first question of a conversation gives it those listed beside Send.";
 
 /** What an empty transcript states, and the label of its control that shows the earlier conversations. */
 export const NO_QUESTION_YET = "This conversation doesn't hold a question yet.";
@@ -529,7 +529,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		// The sentence waits for both reads, since without the agent it would leave out the permission that sending signs.
 		const stated = (host: TTargetHost | undefined) =>
 			host === undefined ? nothing : loadTpl(this.#agentRead, html`${READING_ALLOWED}`, () => this.signedTemplate(target.id, host), { inLine: true });
-		return html`<div class="turn-given" data-concern=${SHU_CONCERNS["turn-given"]}>${loadTpl(this.#host, html`Reading which host is sent your question`, stated, { inLine: true })}</div>`;
+		return html`<div class="turn-given" data-concern=${SHU_CONCERNS["turn-given"]}>${loadTpl(this.#host, html`Loading where the question will be sent`, stated, { inLine: true })}</div>`;
 	}
 
 	/** What the page signs as a question is sent to `target` now, and that `host` is sent what the agent reads. */
@@ -560,7 +560,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const chosen = chosenConversation();
 		if (transcript(conversation, undefined, appAccessLevel()).length > 0) return nothing;
 		// Which steps a question goes through is among what the catalog's read waits for.
-		if (chosen === undefined) return loadTpl(this.#catalog, html`Reading what you can ask here`, () => nothing);
+		if (chosen === undefined) return loadTpl(this.#catalog, html`Loading the models and agents`, () => nothing);
 		if (conversation.status === "opening") return waitingTpl(html`Reading the conversation's turns…`, conversationOpening());
 		const { method } = chosen.steps.ask;
 		const earlier =
@@ -678,7 +678,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private refusedCallsTemplate(asked: TAskedTurn): TemplateResult | typeof nothing {
 		const { askId, refused, status } = asked;
 		if (refused.length === 0) return nothing;
-		return html`<p>${inFlight(status) ? "These calls were refused:" : "These calls were refused, and the result of one that you run yourself goes with your next question:"}</p>
+		return html`<p>${inFlight(status) ? "These calls were refused:" : "These calls were refused, and the result of one run here is sent with the next question:"}</p>
 			<ul>${refused.map((call) => {
 				const key = askId === null ? undefined : runKey(askId, call);
 				const ran = key === undefined ? undefined : this.#ran.get(key);
@@ -708,7 +708,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if ("record" in ran) return html`<span data-concern=${SHU_CONCERNS["turn-ran"]}>Ran as ${recordRef(ran.record)}, which the next question includes.</span>`;
 		if ("assuming" in ran)
 			return html`<span data-concern=${SHU_CONCERNS["turn-proved-assuming"]}>Proved under the assumption ${recordRef(ran.assuming)}, with no step recorded.</span>`;
-		return html`<p>You ran it, and it was refused:</p>${refusalTpl(ran.refusal, { target: SHU_CONCERNS["turn-run-refusal"] })}`;
+		return html`<p>This call was refused again:</p>${refusalTpl(ran.refusal, { target: SHU_CONCERNS["turn-run-refusal"] })}`;
 	}
 
 	/** What the reader allows the agent that questions go to, in its settings under Authority: each grant in force, linked to the record that withdraws it. Each turn's message states the grants its calls ran under. */

@@ -42,7 +42,7 @@ export const SKIPPING_METHOD = "Haibun-skipping" as TStepMethod;
 /** The line of the read of what holds and of what its caller may call next, which the logic stepper declares. */
 export const SHOW_UNIFICATION_LINE = "show unification";
 /** What each first read a transport offers states of the waypoints, and of the read of what holds. */
-export const WAYPOINTS_AMONG_STEPS = `The list holds each waypoint among the steps, with the kind \`${ENTRY_KIND.waypoint}\` and a method that begins with \`${WAYPOINTS_LISTED_AS}-\`: a waypoint is found, read and called as a step is. \`${SHOW_UNIFICATION_LINE}\` returns what holds and what its caller may call next.`;
+export const WAYPOINTS_AMONG_STEPS = `Waypoints are in the same list, and are called in the same way as steps. Their kind is \`${ENTRY_KIND.waypoint}\`, and their methods begin with \`${WAYPOINTS_LISTED_AS}-\`. To see which steps can run next, or lead to a result, use \`${SHOW_UNIFICATION_LINE}\`.`;
 
 /** The action the reads of actuality's declarations require: an unrestricted read. A caller reads them before it reads any step's
  *  declaration, so a caller names this action without a prior read. */
@@ -346,7 +346,7 @@ export const stepperLine = (stepper: string, steps: number, description: string)
 const withSteppers = (ask: string, steppers: TStepperSummary[]): string =>
 	steppers.length === 0
 		? ask
-		: `${ask}\n\nSteppers, each with how many of its steps you may look up:\n${steppers.map((entry) => stepperLine(entry.stepper, entry.steps, entry.description)).join("\n")}`;
+		: `${ask}\n\nSteppers, each with how many of its steps can be looked up:\n${steppers.map((entry) => stepperLine(entry.stepper, entry.steps, entry.description)).join("\n")}`;
 
 /** The instructions a caller receives before its first request. They name the step that reads actuality's declarations.
  *  They list each stepper of the steps the caller holds, with its name, what it does and how many of its steps the caller
@@ -361,6 +361,6 @@ export function stepsInstructions(steppers: TStepperSummary[]): string {
  *  definition links its call, which the caller then makes. A text that matches more than `mostLinked` steps returns their summaries
  *  without their calls, so the caller narrows it. They list each stepper of the steps the caller holds. */
 export function definitionsInstructions(steppers: TStepperSummary[], mostLinked: number): string {
-	const ask = `Call ${MATCHING_DEFINITIONS_CALL} to read the definitions of the steps and the waypoints a request needs; each definition links its call, which you then make. A text that matches more than ${mostLinked} steps returns each one's method, pattern and the first sentence of its description without its call: pass the method of the one you choose as the text. ${MATCHING_TEXT} ${WAYPOINTS_AMONG_STEPS}`;
+	const ask = `Call ${MATCHING_DEFINITIONS_CALL} to read the definitions of the steps and the waypoints a request needs; each definition links its call, to be made next. A text that matches more than ${mostLinked} steps returns each one's method, pattern and the first sentence of its description without its call: pass the method of the one chosen as the text. ${MATCHING_TEXT} ${WAYPOINTS_AMONG_STEPS}`;
 	return withSteppers(ask, steppers);
 }

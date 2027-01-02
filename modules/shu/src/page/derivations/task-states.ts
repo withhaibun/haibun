@@ -16,7 +16,7 @@ import { endsFeature, mayArrive } from "./reference.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** Returns what the records a reader may read state, in the words every view shows beside a verdict or states that the reader isn't told. */
-export const inReadSaid = ({ holds }: TInRead): string => `${holds.join(", ")} in the records you may read`;
+export const inReadSaid = ({ holds }: TInRead): string => `${holds.join(", ")} in the records that can be read here`;
 
 /** What a view shows of a read of task states: the values the read states of each record (its states and its prerequisites) by its id,
  *  each prerequisite a task states that the store doesn't hold as a record, and the read's refusal where it was refused. */

@@ -103,6 +103,9 @@ describe("the base sheet", () => {
 					contrast(foreground, background, 4.5);
 				contrast("border-strong", background, 3);
 			}
+			// A reader reads names, values, relations, links and controls for long, on each surface that holds them, so these meet the enhanced contrast (WCAG 1.4.6).
+			for (const background of ["bg", "bg-soft", "bg-elevated"])
+				for (const foreground of ["fg", "fg-muted", "fg-faded", "link", "pred", "accent"]) contrast(foreground, background, 7);
 			for (const status of ["error", "success", "warn", "info"]) contrast(status, `bg-${status}-soft`, 4.5);
 			contrast("accent-fg", "accent", 4.5);
 			contrast("accent-fg", Access.confidential, 4.5);
@@ -113,7 +116,7 @@ describe("the base sheet", () => {
 describe("design-token cascade", () => {
 	test("SHU_TOKENS owns the token declarations", () => {
 		expect(SHU_TOKENS).toMatch(/--shu-bg:\s*#ffffff/);
-		expect(SHU_TOKENS).toMatch(/--shu-bg:\s*#161616/);
+		expect(SHU_TOKENS).toMatch(/--shu-bg:\s*#14110e/);
 		expect(SHU_TOKENS).toMatch(/:root\[data-theme="dark"\]/);
 	});
 

@@ -133,7 +133,6 @@ export const views = {
 	graphReadsActor: (view: string, name: string) => `graph ${targetTerm(view)} reads actor ${name}`,
 	graphReadsEdge: (view: string, predicate: string) => `graph ${targetTerm(view)} reads an edge ${predicate}`,
 	graphFilterReads: (view: string, type: string, text: string) => `the filter of graph ${targetTerm(view)} reads ${type} as ${text}`,
-	showEveryRecord: (view: string) => `show every record in graph ${targetTerm(view)}`,
 	graphIsAtRest: (view: string) => `graph ${targetTerm(view)} is at rest`,
 	graphIsMonochrome: (view: string) => `graph ${targetTerm(view)} is drawn in monochrome`,
 	graphPlacesRecords: (view: string, count: string) => `graph ${targetTerm(view)} places ${count} records on its calendar`,
@@ -217,7 +216,6 @@ const COUNT_LOCATOR = concernLocator(SHU_CONCERNS["chip-group-count"], { text: "
 const COUNT_NAMED = `given ${COUNT} as ${typedTerm(DOMAIN_PAGE_LOCATOR, COUNT_LOCATOR)}`;
 /** The variables that hold the controls a filter column and a graph's filter press, to draw a column's records and to draw every record. */
 const DRAW = "shu graph draw control";
-const CLEAR = "shu graph clear control";
 const NODE_NAMED = `given ${NODE} as ${typedTerm(DOMAIN_PAGE_LOCATOR, NODE_LOCATOR)}`;
 const EDGE_NAMED = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_ROLE, roleTarget(ROLE.button, "read edge {predicate} from {source} to {target}", { exactly: true }))}`;
 /** The attribute a graph's reading carries while it is shown. */
@@ -544,14 +542,13 @@ export const backgrounds: TKirejiExport = {
 			views.graphFigureLists(VIEW, "{figure}", "{total}"),
 		),
 
-		"A graph's filter states on each chip how many records of it the graph shows of how many it holds, as its row's name column names the count, and its control draws every record again.",
+		"A graph's filter states on each chip how many records of it the graph shows of how many it holds, as its row's name column names the count.",
 		...proved(
 			"Read what a chip's count states",
 			[COUNT_NAMED, expecting("{text}"), holdsTextOf(COUNT, EXPECTED)],
 			views.graphFilterReads(VIEW, "{type}", "{text}"),
 			readAtOnce.present(holdingInPlace(COUNT_LOCATOR, "{text}")),
 		),
-		...proved("Show every record", [named(CLEAR, T["graph-filter-queries-clear"]), ...inView(VIEW, `click ${CLEAR}`)], views.showEveryRecord(VIEW)),
 
 		"A graph's head shows which of its toggles are on and which settings group is open, and a group's icon opens and closes its row of controls.",
 		...proved(

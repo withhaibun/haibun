@@ -6,8 +6,10 @@ import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.j
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { heldSaid, narrows, statedWindow, windowAt, windowLabel, windowSaid, windowWith } from "../derivations/page-window.js";
 import { readerZone } from "../derivations/time-format.js";
-import { EVERY_TIME, type TPageWindow } from "../domains/page-window.js";
+import type { TPageWindow } from "../domains/page-window.js";
 import { pageClock, timeCursor } from "../root.js";
+import { PAGE_DRAWER } from "../domains/settings.js";
+import { pageDrawer } from "./page-cell-controller.js";
 import { HISTORY, navigate, route, routeCell } from "./route-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
 
@@ -54,8 +56,8 @@ export function selectWindow(patch: Partial<TPageWindow>): void {
 	navigate({ ...at, ...patch, offset: 0 }, { history: HISTORY.push });
 }
 
-/** Shows the records of every time. */
-export const showEveryTime = (): void => selectWindow({ at: null, span: EVERY_TIME });
+/** Opens the setting of the page's window of time. */
+export const openWindowSetting = (): void => pageDrawer.set(PAGE_DRAWER.PLAYBACK);
 
 /** Widens the page's window to hold the instant `time`. */
 export const includeInWindow = (time: number): void => selectWindow(windowWith(statedWindow(route()), time, pageClock().now()));

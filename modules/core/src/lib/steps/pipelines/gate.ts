@@ -73,7 +73,7 @@ const ARGUMENT_ACTIONS = [READ_FILES_ACTION, WRITE_FILES_ACTION] as const;
 export function unrequiredRefusal(field: string, actions: readonly TAction[], steps: readonly TRequirements[]): TFieldRefusal | undefined {
 	const required = new Set<TAction>([...steps.flatMap(actionsRequired), ...ARGUMENT_ACTIONS]);
 	const unrequired = actions.find((action) => !required.has(action));
-	return unrequired === undefined ? undefined : fieldRefusal(field, `no step requires ${unrequired}. Did you mean ${nearest(unrequired, [...required])}?`);
+	return unrequired === undefined ? undefined : fieldRefusal(field, `no step requires ${unrequired}. The nearest action is ${nearest(unrequired, [...required])}.`);
 }
 
 /** Refuses the call in progress where it may not do what `action` names, which only some calls of a step require, as an argument of the

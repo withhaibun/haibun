@@ -3,6 +3,7 @@
  * A chat message reads in the order its turn was made: what the response was made of comes before the response. A question
  * links to the records it carries, so a reader opens what was asked about from the message itself.
  */
+import { STOPPED_BY_THE_READER } from "../domains/conversation.js";
 import { mounted, refusalsIn, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 import { authorityLinks, declareDelegations } from "../../../test/authority-fixture.js";
 import { AUTHORITY_SAID } from "../../../domains/guide.js";
@@ -127,8 +128,8 @@ describe("a request a turn sent its model", () => {
 describe("how a turn that didn't complete reads", () => {
 	it("draws why a failed turn failed as every refusal is drawn, and states a turn its reader stopped in words alone", async () => {
 		expect(refusalsIn(await rendered({ id: "m1", role: "llm", status: "failed", error: "connection reset" }))).toMatchObject([{ error: "connection reset" }]);
-		const stopped = await rendered({ id: "m2", role: "llm", status: "stopped", error: "you stopped it: aborted" });
-		expect([refusalsIn(stopped), stopped.querySelector(".chat-stopped")?.textContent]).toEqual([[], "you stopped it: aborted"]);
+		const stopped = await rendered({ id: "m2", role: "llm", status: "stopped", error: `${STOPPED_BY_THE_READER}: aborted` });
+		expect([refusalsIn(stopped), stopped.querySelector(".chat-stopped")?.textContent]).toEqual([[], `${STOPPED_BY_THE_READER}: aborted`]);
 	});
 });
 

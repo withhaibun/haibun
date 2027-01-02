@@ -260,7 +260,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			saveDeclaration: {
 				descriptionMedia: MEDIA_TYPE.markdown,
 				description:
-					"Saves a declaration: its lines as a feature states them, the lines of a waypoint's wayfare and then its waypoint line, with its proof where the line states one. Each line is parsed once, as it is saved, and the waypoint's rule is stated at once and applies in every feature. One list of lines holds every part a feature declares, read through the waypoint line's own pattern, so the step doesn't state a placeholder of its own for the outcome or the proof, and the word `declaration` keeps its pattern apart from other steps whose lines start with `save`. It refuses a line that doesn't resolve to one step, a list whose last line isn't its one waypoint line, a line that requires an action its caller doesn't hold or every action, an outcome that is already a rule's and a rule that applies itself again. The record lists the actions that the lines require and the reads of its author, and every run of the lines holds those of them that its caller holds, so an action that only an argument of a line determines, such as a read of a `file:` address, isn't among them. The lines sign as no party but under a delegation of the action to whoever runs them, and such a delegation lets the lines choose what is signed under that action. The lines go on running under that list after the delegation of whoever saved them ends, until `remove the saved declaration` removes the record. Saving the same lines again returns the existing record where it lists those actions, and records them where it doesn't.",
+					"Saves a waypoint, so it can be used in every feature. Give the lines of its steps and then its waypoint line, as a feature has them, with `with proof` if it has one. Each line must match one step that the caller has permission for. Whoever uses the waypoint needs the same permissions. It keeps working until `remove the saved declaration`, also after the permissions of its author end. Refused when another waypoint has the same line, or when it would use itself.",
 				gwta: `save declaration {statements: ${DOMAIN_STATEMENT_LINES}}`,
 				capability: WAYFARE_ACTIONS.saveDeclaration,
 				contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
@@ -325,8 +325,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			},
 			afterEvery: {
 				gwta: `after every {stepperName: ${DOMAIN_STEPPER_NAME}}, {statement: ${DOMAIN_STATEMENT}}`,
-				description:
-					"States a rule over step records: after each step of the stepper that a feature's line states, the statement is proved under that step, apart from a step of the statement's own action. It is proved inside each statement around the rule, such as one that states the level its records are stored at, and holds the actions that it requires.",
+				description: "Checks a statement after each step of a stepper. It applies to the steps written in the feature.",
 				contract: { changes: [] },
 				action: ({ stepperName }, featureStep) => {
 					const statement = getStepTerm(featureStep, "statement");
@@ -352,8 +351,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				},
 			},
 			ensure: {
-				description:
-					"Proves a waypoint's outcome: where its proof doesn't hold, its wayfare runs and its proof is proved again, P ∨ (¬P ∧ [A]P). The record of the waypoint states each part of the proof.",
+				description: "Makes sure a waypoint has been reached. Checks its proof, runs its steps if the proof fails, and then checks again.",
 				gwta: `${ENSURE} {${WAYPOINT_OUTCOME_PARAM}: ${DOMAIN_CLAUSE}}`,
 				// An ensure of a waypoint whose proof reads registers the proof as the waypoint's standing query within its own call.
 				contract: { changes: [recordChange(STANDING_QUERY_LABEL)] },
@@ -361,7 +359,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			},
 			apply: {
 				description:
-					"Applies the rule of a waypoint whose outcome a line unifies with: the outcome's pattern parses the line, and each placeholder takes the line's term. The line alone proves the rule's proof and runs its wayfare where the proof doesn't hold, P ∨ [A]. In a proof, the line is a goal that the rule's proof proves.",
+					"Reaches a waypoint when a feature contains its name as a line. Checks its proof first, and runs its steps only when the proof fails. Written without a name of its own: the line is the name of the waypoint.",
 				rules: () => this.inScope().filter(({ after }) => after === undefined),
 				// A step's own pattern takes a line that an outcome starting with a placeholder also parses, such as not {outcome}.
 				fallback: true,

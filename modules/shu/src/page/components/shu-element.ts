@@ -85,7 +85,7 @@ import { onStepsHeld, StepsChangedController } from "../controllers/registry-con
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
 import { closestComposed } from "../domains/element-shapes.js";
-import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
+import { concernOfElement, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ElementScroll } from "../controllers/element-scroll.js";
 import type { TScrolledPart } from "../domains/entry-places.js";
 import { consumeColumnPane, relabelColumnPane, type TColumnPane } from "../controllers/column-pane-context.js";
@@ -744,6 +744,20 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		if (showControls) this.pane?.open();
 		this.setState({ showControls } as unknown as Partial<z.infer<T>>);
 	}
+
+	// U-DECISION: a part of a summary names its setting by the page target of the setting's control, as the view drawer finds the control
+	// it returns the focus to, so the summary and the settings don't hold a second name for one control.
+	/** Shows this view's settings and moves the focus to the control `setting` names, which the part of the view's summary that states it opens. */
+	protected openSetting = async (setting: TPageConcern): Promise<void> => {
+		if (!this.showControls) this.#toggleControls();
+		await this.updateComplete;
+		const control = this.renderRoot.querySelector<HTMLElement>(concernSelector(setting));
+		if (control === null)
+			throw new Error(`the settings of <${this.localName}> have no control ${setting.concern} ${setting.key ?? ""}, which a press on its summary tried to open`);
+		// A control that is an element of its own, such as a field of several choices, takes the focus once it has drawn.
+		await (control as Partial<Pick<LitElement, "updateComplete">>).updateComplete;
+		control.focus();
+	};
 
 	/** Opens the logic view that explains the records this view presents (review X6, L2). */
 	explain(): void {

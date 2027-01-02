@@ -4,7 +4,8 @@
  * is open at a time. The popover floats in the top layer above the strip, so it doesn't cover a docked pane's input line.
  */
 import { ObserverController } from "../controllers/observer-controller.js";
-import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { pageConcern, SHU_CONCERNS, SHU_TARGETS, type TShuConcern } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, roleOf, labelledAs } from "./accessible-attributes.js";
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
@@ -31,7 +32,9 @@ import { columnActionsPane, pageDrawer } from "../controllers/page-cell-controll
 import { PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js";
 import { applyTapTarget, findTapTarget, ShuElement, type TColumnAction } from "./shu-element.js";
 import { STEP_ASKS } from "@haibun/core/lib/domains/hypermedia.js";
+import { settingsAreaTpl } from "./settings-area.js";
 import { iconToggle } from "./styles.js";
+import { PHRASE } from "../../domains/guide.js";
 import { stepControl } from "./step-control.js";
 import type { TViewDrawerUpdate } from "../controllers/view-drawer-controller.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
@@ -78,6 +81,9 @@ const CORNER_DISMISS: Record<TCorner, typeof CLICK_AWAY | "panel"> = {
 	[CORNER.COLUMN_ACTIONS]: CLICK_AWAY,
 	[CORNER.VIEW_SETTINGS]: CLICK_AWAY,
 };
+
+/** The control of the strip above which a corner stands where something elsewhere in the page opens it. */
+const OPENS_AT: Partial<Record<TCorner, TShuConcern>> = { [CORNER.ACCESS]: SHU_CONCERNS["access-indicator"], [CORNER.PLAYBACK]: SHU_CONCERNS["time-offset"] };
 
 /**
  * The time cursor's position along actuality: the moment it is at, out of actuality's length, "11/40s". A bare "11s"
@@ -223,8 +229,9 @@ export class PageStripCorners implements ReactiveController {
 	}
 
 	hostUpdated(): void {
-		// A remedy opens the authority panel from elsewhere in the page, so the panel shows above its own indicator.
-		if (this.#open === CORNER.ACCESS && this.#trigger === null && this.#host.isConnected) return this.#show(this.#accessIndicator());
+		// A remedy opens the authority panel from elsewhere in the page, and a notice opens the setting of the window of time, so each shows above its own control.
+		const opensAt = this.#open === null ? undefined : OPENS_AT[this.#open];
+		if (opensAt !== undefined && this.#trigger === null && this.#host.isConnected) return this.#show(this.#stripControl(opensAt));
 		if (this.#open !== CORNER.COLUMN_ACTIONS) return;
 		const pane = this.#columnPane();
 		if (pane === null) return this.close();
@@ -317,9 +324,9 @@ export class PageStripCorners implements ReactiveController {
 			this.#open === CORNER.VIEW_SETTINGS
 				? this.#viewSettingsTemplate()
 				: this.#open === CORNER.SETTINGS
-					? html`<shu-theme-switch></shu-theme-switch>`
+					? settingsAreaTpl(PAGE_SETTINGS_TITLE, html`<shu-theme-switch></shu-theme-switch>`)
 					: this.#open === CORNER.PLAYBACK
-						? html`<shu-time-window></shu-time-window><shu-playback></shu-playback>`
+						? html`${settingsAreaTpl(PHRASE.timeWindow.said, html`<shu-time-window></shu-time-window>`)}${settingsAreaTpl("Playback", html`<shu-playback></shu-playback>`)}`
 						: this.#open === CORNER.STATUS
 							? html`<p class="status-full" data-copy=${this.#status}>${this.#status}</p>`
 							: this.#open === CORNER.TAP_ACTIONS
@@ -339,7 +346,7 @@ export class PageStripCorners implements ReactiveController {
 
 	#viewSettingsTemplate(): TemplateResult {
 		if (this.#viewDrawer === null) throw new Error("the view settings drawer was opened while no view is connected to supply its settings");
-		return html`<div class="view-settings">${this.#viewDrawer.content()}</div>`;
+		return settingsAreaTpl(this.#viewDrawer.title, this.#viewDrawer.content());
 	}
 
 	#onViewDrawer = (event: Event): void => {
@@ -381,7 +388,7 @@ export class PageStripCorners implements ReactiveController {
 				expanded: this.#open === CORNER.SETTINGS,
 				press: this.toggleSettings,
 			})}
-			<button class="access-indicator" ${labelledAs(`${access}: your access`)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
+			<button class="access-indicator" ${labelledAs(`${access}: identity and permissions`)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
 				title=${accessSaid(identity, level, this.#held === undefined ? undefined : heldWithOpen(this.#held), awaiting)} ${pointedAt(CORNER.ACCESS, this.#readHeld)} data-concern=${SHU_CONCERNS["access-indicator"]} @click=${this.toggle(CORNER.ACCESS)}>${access}
 				${awaiting > 0 ? html`<span class="awaiting-count">${awaiting}</span>` : nothing}</button>
 
@@ -505,10 +512,10 @@ export class PageStripCorners implements ReactiveController {
 	}
 
 	/** The access indicator, above which the authority panel opens. Throws before the strip renders it. */
-	#accessIndicator(): HTMLElement {
-		const indicator = this.#host.renderRoot.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["access-indicator"]));
-		if (indicator === null) throw new Error("the page strip hasn't rendered the access indicator, so the authority panel has no place to open");
-		return indicator;
+	#stripControl(concern: TShuConcern): HTMLElement {
+		const control = this.#host.renderRoot.querySelector<HTMLElement>(concernSelector({ concern }));
+		if (control === null) throw new Error(`the page strip hasn't rendered its control ${concern}, so what it opens has no place to open`);
+		return control;
 	}
 
 	/** The popover the corners share, once rendered. */

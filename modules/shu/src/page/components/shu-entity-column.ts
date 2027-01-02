@@ -3,8 +3,11 @@
  * Fetches individual+edges via RPC on open. Renders once per navigation.
  * HATEOAS rel-based links, each addressing the pane it opens. Fully type-agnostic, driven by schema metadata.
  */
+import { graphMarkTpl, MARK_SHAPE } from "./graph-marks.js";
 import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { settingsAreaCss, settingsAreaTpl } from "./settings-area.js";
+import "./shu-field.js";
 import { taskStatesOfReadTpl } from "./task-states-mark.js";
 import type { TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { labelledAs } from "./accessible-attributes.js";
@@ -94,7 +97,7 @@ import { readPageAgain, refusedRead, refusalAmong, type TPageRefusal } from "../
 import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
 import { SCOPE_NOTICE, scopeNoticeTpl, type TNoticeControl } from "./shu-scope-notice.js";
 import { WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
-import { includeInWindow, pageWindowSaid, pageWindowStated, selectWindow, showEveryTime } from "../controllers/page-window-controller.js";
+import { includeInWindow, pageWindowSaid, pageWindowStated, selectWindow, openWindowSetting } from "../controllers/page-window-controller.js";
 import { WindowMembershipController } from "../controllers/window-membership-controller.js";
 import { placedAt } from "../derivations/page-window.js";
 import { referenceTpl } from "./reference-statement.js";
@@ -224,9 +227,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.roles-explanation .section-label { display: block; ${unsafeCSS(SHU_METADATA_CSS)} margin-bottom: var(--shu-space-1); }
 		.role-phrase { color: var(--shu-fg-muted); min-width: calc(6 * var(--shu-space-6)); }
 		.ref-count { color: var(--shu-fg-faded); }
-		.entity-controls { padding: var(--shu-space-1) 0 var(--shu-space-2); border-bottom: var(--shu-border-w) solid var(--shu-border); margin-bottom: var(--shu-space-2); }
-		:host(:not([data-show-controls])) .entity-controls { display: none; }
-		.annotation-toggle { display: flex; gap: var(--shu-space-2); align-items: center; ${unsafeCSS(SHU_METADATA_CSS)} cursor: pointer; }
+		${unsafeCSS(settingsAreaCss())}
+		.settings-area { margin-inline: 0; }
+		:host(:not([data-show-controls])) .settings-area { display: none; }
 		.content-toolbar { display: flex; gap: var(--shu-space-2); padding: var(--shu-space-1) 0; align-items: center; }
 		.hidden { display: none; }
 		.detail-table { width: 100%; border-collapse: collapse; }
@@ -234,7 +237,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.fields-table { margin: var(--shu-space-1) 0 var(--shu-space-2); }
 		.field-json { margin: 0; padding: var(--shu-space-2); background: var(--shu-bg-soft); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
 		.literal-body { margin: var(--shu-space-2) 0 0; padding: var(--shu-space-2); background: var(--shu-bg-soft); border-radius: var(--shu-radius); white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
-		.field-name { white-space: nowrap; color: var(--shu-fg-muted); width: calc(5 * var(--shu-space-6)); font-size: var(--shu-font-sm); }
+		.relation-cell { width: calc(5 * var(--shu-space-6)); }
 		.vocab { font-size: var(--shu-font-xs); padding: 0 var(--shu-space-1); border-radius: var(--shu-radius); }
 		.vocab-standard { color: var(--shu-accent); background: var(--shu-accent-soft); }
 		.vocab-haibun { color: var(--shu-fg-faded); }
@@ -440,7 +443,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const time = stated.by === WINDOW_BY.written ? placedAt(this.vertex, catalog().type(this.state.persistedAs)?.validTimeField, stated.basis) : undefined;
 		const controls: TNoticeControl[] = [
 			...(stated.at === null ? [] : [{ does: "now" as const, press: () => selectWindow({ at: null }) }]),
-			...(time === undefined ? [{ does: "every" as const, press: showEveryTime }] : [{ does: "include" as const, press: () => includeInWindow(time) }]),
+			...(time === undefined ? [{ does: "change" as const, press: openWindowSetting }] : [{ does: "include" as const, press: () => includeInWindow(time) }]),
 		];
 		return scopeNoticeTpl(SCOPE_NOTICE.outside, html`This record is outside the window of time the page shows: ${pageWindowSaid()?.said}.`, controls);
 	}
@@ -614,7 +617,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		let reading: TemplateResult;
 		let stated: TemplateResult;
 		if (isStub) {
-			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${address.persistedAs}</span><span class="entity-id">${address.id}</span></div>`;
+			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${graphMarkTpl(MARK_SHAPE.type, address.persistedAs)}${address.persistedAs}</span><span class="entity-id">${address.id}</span></div>`;
 			reading = html``;
 			stated = html`${this.renderRoles()}`;
 			this.#unplaced = this.#claims;
@@ -688,7 +691,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  lacks reads as an empty value with the status of the claim that names it. */
 	#fieldRow(k: string, value: string | string[] | undefined): TemplateResult {
 		if (value !== undefined && this.isTypeField(k)) return this.typeRow(k, value);
-		return html`<tr><td class="field-name">${this.predicateLink(k)}</td><td data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${this.#fieldValues(k, value)}</td></tr>`;
+		return html`<tr><td class="relation-cell"><span>${this.predicateLink(k)}</span></td><td data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${this.#fieldValues(k, value)}</td></tr>`;
 	}
 
 	/** The values of the field `k`, with the passages that quote them and the status of the claims of the field. */
@@ -1200,13 +1203,13 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private renderColumnSettings(): TemplateResult {
 		if (this.annotatableBody() === null) return html``;
 		const count = this.annotationsList.length;
-		return html`<div class="entity-controls" data-concern=${SHU_CONCERNS["entity-controls"]}>
-			<label class="annotation-toggle"
-				><input type="checkbox" data-concern=${SHU_CONCERNS["annotation-toggle"]} .checked=${this.state.showAnnotations} @change=${this.onToggleAnnotations} /> Show annotations${
-					count > 0 ? html` (${count})` : html``
-				}</label
-			>
-		</div>`;
+		return settingsAreaTpl(
+			"Record settings",
+			html`<shu-field label=${count > 0 ? `show annotations (${count})` : "show annotations"} trailing
+				><input type="checkbox" data-concern=${SHU_CONCERNS["annotation-toggle"]} .checked=${this.state.showAnnotations} @change=${this.onToggleAnnotations}
+			/></shu-field>`,
+			pageConcern("entity-controls"),
+		);
 	}
 
 	private onToggleAnnotations(e: Event): void {
@@ -1220,12 +1223,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// U-DECISION: a governance field reads as a row of the field table, its name in one cell and its value in the next, so a name and
 		// its value don't run together, as "accessLevelprivate" did.
 		const rows = Object.entries(governanceFields(this.vertex, persistedAs)).map(
-			([k, v]) => html`<tr><td class="field-name">${k}</td><td>${this.fieldValueTpl(v, k)}${this.revokedTpl(persistedAs, k, v)}</td></tr>`,
+			([k, v]) => html`<tr><td class="relation-cell"><span>${k}</span></td><td>${this.fieldValueTpl(v, k)}${this.revokedTpl(persistedAs, k, v)}</td></tr>`,
 		);
 		const level = this.vertex[LinkRelations.ACCESS_LEVEL.rel];
 		const copies =
 			deploymentHasSharedCaches() && level !== undefined
-				? html`<tr><td class="field-name">${phraseTpl("sharedCaches")}</td><td>${readByEveryone(level) ? SHARED_CACHES_KEEP : SHARED_CACHES_KEEP_NONE}</td></tr>`
+				? html`<tr><td class="relation-cell"><span>${phraseTpl("sharedCaches")}</span></td><td>${readByEveryone(level) ? SHARED_CACHES_KEEP : SHARED_CACHES_KEEP_NONE}</td></tr>`
 				: nothing;
 		return rows.length === 0 ? nothing : html`<table class="detail-table fields-table" data-concern=${SHU_CONCERNS["entity-governance"]}>${rows}${copies}</table>`;
 	}
@@ -1318,7 +1321,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (terms.length === 0) return nothing;
 		const rows = terms.map(
 			({ field, iri, vocabulary }) =>
-				html`<tr><td class="field-name">${field}</td><td><span class="vocab vocab-${vocabulary.source}" data-concern=${SHU_CONCERNS.vocab} data-concern-key=${field}>${vocabulary.prefix}</span> ${iri}</td></tr>`,
+				html`<tr><td class="relation-cell"><span>${field}</span></td><td><span class="vocab vocab-${vocabulary.source}" data-concern=${SHU_CONCERNS.vocab} data-concern-key=${field}>${vocabulary.prefix}</span> ${iri}</td></tr>`,
 		);
 		return this.recordDisclosure(VOCABULARY_KEY, pageConcern("record-vocabulary"), "Vocabulary", html`<table class="detail-table fields-table">${rows}</table>`, terms.length);
 	}
@@ -1428,7 +1431,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			.flat()
 			.filter((c) => c)
 			.map((c) => linkTpl(refHref({ kind: REF_DENOTES.type, target: { domain: c } }), c, { concern: pageConcern("type-value") }));
-		return html`<tr><td class="field-name">@type</td><td data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${propertyName}>${listed(links, LIST_SEPARATOR)}</td></tr>`;
+		return html`<tr><td class="relation-cell"><span>@type</span></td><td data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${propertyName}>${listed(links, LIST_SEPARATOR)}</td></tr>`;
 	}
 
 	/** A field's value as a link: to the record an edge of that relation points at, or else to the records whose field

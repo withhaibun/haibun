@@ -12,7 +12,8 @@
  */
 import { type TPageConcern } from "../../../domains/concern-targets.js";
 import { html, type TemplateResult } from "lit";
-import { iconToggle, shuButtonCss, shuRowSeparated } from "../../components/styles.js";
+import { settingsAreaCss } from "../../components/settings-area.js";
+import { iconToggle, shuButtonCss, shuEntryCss } from "../../components/styles.js";
 import { SETTINGS_GROUP, type TSettingsGroup } from "../../../domains/elements.js";
 import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
@@ -40,12 +41,11 @@ export function viewHeadCss(host: string): string {
 	${host} .view-root { display: flex; flex-flow: column; height: 100%; overflow: hidden; }
 	${host} .view-head { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--shu-space-2); font-size: var(--shu-font-sm); padding: var(--shu-space-2) var(--shu-space-3) 0; border-bottom: var(--shu-border-w) solid var(--shu-border); }
 	${host} .view-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2); color: var(--shu-fg); padding-bottom: var(--shu-space-1); }
-	${host} :is(.view-controls, .settings-row) select { background: var(--shu-bg-soft); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-sm); padding: var(--shu-space-1) var(--shu-space-3); cursor: pointer; }
-	${shuButtonCss(`${host} :is(.view-controls, .settings-row) button`)}
-	${host} :is(.view-controls, .settings-row) label { display: inline-flex; align-items: center; gap: var(--shu-space-1); }
-	${host} .settings-row :is(input, shu-field) { vertical-align: middle; }
-	${shuRowSeparated(`${host} .settings-row`)}
-	${host} .settings-row { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--shu-space-3); font-size: var(--shu-font-sm); color: var(--shu-fg); padding: var(--shu-space-2) var(--shu-space-3); border-bottom: var(--shu-border-w) solid var(--shu-border); background: var(--shu-bg-soft); }
+	${shuEntryCss(`${host} :is(.view-controls, .settings-area)`)}
+	${host} :is(.view-controls, .settings-area) :is(select, input) { font: inherit; font-size: var(--shu-font-sm); }
+	${shuButtonCss(`${host} :is(.view-controls, .settings-area, .settings-summary) button`)}
+	${settingsAreaCss(host)}
+	${host} .settings-area :is(shu-polymorphic-settings, form) { display: contents; }
 	${host} .graph-area { position: relative; flex: 1 1 auto; min-height: 0; }
 	${host} .graph-wait { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; container-type: size; }
 `;

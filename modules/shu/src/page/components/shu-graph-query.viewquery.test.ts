@@ -433,7 +433,17 @@ describe("shu-graph-query → viewQuery", () => {
 			};
 			return { el, done, services };
 		}
+		/** What the summary states, where it states anything. */
 		const summary = (el: ShuGraphQuery) => byTarget(el, SHU_TARGETS["query-summary"])?.textContent.replace(/\s+/g, " ").trim();
+		/** What the summary states once the settings are closed, which then states what they set. They are open again after. */
+		const closedSummary = async (el: ShuGraphQuery) => {
+			el.applyTapAction("settings");
+			await el.updateComplete;
+			const said = summary(el);
+			el.applyTapAction("settings");
+			await el.updateComplete;
+			return said;
+		};
 
 		it("states a count being read within the summary's line, so the settings under it keep their place", async () => {
 			const { el, done } = await anIndex("#?label=Email");
@@ -459,7 +469,7 @@ describe("shu-graph-query → viewQuery", () => {
 				await el.executeQuery();
 				await el.updateComplete;
 				expect(byTarget(el, SHU_TARGETS["index-types"]), "the types a reader opens").toBeDefined();
-				expect(summary(el)).toBe("");
+				expect(await closedSummary(el)).toBeUndefined();
 			} finally {
 				await done();
 			}
@@ -470,17 +480,18 @@ describe("shu-graph-query → viewQuery", () => {
 			try {
 				const sort = byTarget<HTMLSelectElement>(el, SHU_TARGETS["query-sort"]);
 				expect([...(sort?.options ?? [])].map((option) => option.value)).toEqual(catalog.persisted.Email?.sortable);
-				expect(summary(el)).toContain(`generatedAtTime ${ORDER_DIRECTION.desc}`);
+				expect(summary(el), "the open settings state the order themselves").not.toContain("generatedAtTime");
+				expect(await closedSummary(el)).toContain(`generatedAtTime ${ORDER_DIRECTION.desc}`);
 				byTarget<HTMLButtonElement>(el, SHU_TARGETS["query-order"]("asc"))?.click();
 				await el.updateComplete;
 				expect(new URLSearchParams(window.location.hash.slice(2)).get("order")).toBe("asc");
-				expect(summary(el)).toContain(`generatedAtTime ${ORDER_DIRECTION.asc}`);
+				expect(await closedSummary(el)).toContain(`generatedAtTime ${ORDER_DIRECTION.asc}`);
 				byTarget<HTMLButtonElement>(el, SHU_TARGETS["query-layout"]("cards"))?.click();
 				await el.executeQuery();
 				await vi.waitFor(() => expect(customElements.get(SHU_TAG.RECORD_STREAM)).toBeDefined());
 				await el.updateComplete;
 				expect([viewQuery().layout, viewQuery().order]).toEqual(["cards", "asc"]);
-				expect(summary(el), "the order holds across a layout").toContain(`generatedAtTime ${ORDER_DIRECTION.asc}`);
+				expect(await closedSummary(el), "the order holds across a layout").toContain(`generatedAtTime ${ORDER_DIRECTION.asc}`);
 				expect(summary(el), "the records' one level, stated once").toContain(Access.confidential);
 			} finally {
 				await done();
@@ -517,7 +528,7 @@ describe("shu-graph-query → viewQuery", () => {
 				await el.updateComplete;
 				expect(viewQuery().x).toBe('(subject value "Minutes") and (folder value "INBOX")');
 				expect(byTarget<HTMLInputElement>(el, SHU_TARGETS.expression)?.value, "the expression a reader wrote").toBe('subject value "Minutes"');
-				expect(summary(el)).toContain("folder: INBOX");
+				expect(await closedSummary(el)).toContain("folder: INBOX");
 			} finally {
 				await done();
 			}
@@ -538,6 +549,8 @@ describe("shu-graph-query → viewQuery", () => {
 					byTarget<HTMLButtonElement>(el, SHU_TARGETS["query-summary-part"](part))?.click();
 					await vi.waitFor(() => expect(el.shadowRoot?.activeElement?.matches(targetSelector(setting))).toBe(true));
 					expect(byTarget(el, SHU_TARGETS["index-settings"]), "the part opens the settings").toBeDefined();
+					el.applyTapAction("settings");
+					await el.updateComplete;
 				}
 			} finally {
 				await done();

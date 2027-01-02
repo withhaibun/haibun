@@ -2,8 +2,10 @@
  * <shu-field>: one named control: a name and the control it names, on one line, centred against each other.
  *
  * Every settings row is a run of these, so a select, a checkbox and a text box share the same centre line whatever
- * their intrinsic heights are: the alignment is set once here rather than by each row's own markup. `trailing`
- * puts the name after the control, which is the place of a checkbox's name.
+ * their intrinsic heights are: the alignment is set once here rather than by each row's own markup. A field
+ * reads as the declaration it is: its name is the relation, whose line leads to its value, as a record's own fields read.
+ * Its value stands on a tile, which states that it can be changed. `trailing` puts the name after the control, which is
+ * the place of a checkbox's name.
  *
  * A field that states its `term`, the IRI of the declaration its control reads, names the control by a link to it.
  *
@@ -17,9 +19,10 @@ import { setAccessible } from "./accessible-attributes.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { PHRASE, type TPhraseKey } from "../../domains/guide.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { html, css, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
+import { CHANGEABLE_LINE } from "./graph-marks.js";
 import { shuBaseStyles } from "./styles.js";
 import { phraseTpl } from "./phrase.js";
 import { externalLinkTpl } from "./ref-navigation.js";
@@ -48,12 +51,16 @@ export class ShuField extends ShuElement<z.ZodObject> {
 		shuBaseStyles,
 		css`
 			/* A field wider than what holds it states its name above its control, so neither leaves a narrow column. */
-			:host { display: inline-flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: var(--shu-space-1); min-height: var(--shu-control-target); font-size: var(--shu-font-sm); color: var(--shu-fg); }
+			:host { display: inline-flex; flex-wrap: wrap; max-width: 100%; align-items: center; min-height: var(--shu-control-target); font-size: var(--shu-font-sm); color: var(--shu-fg); }
 			/* The control itself is the target a reader presses, and where a row states one width for its controls, it takes that too. */
 			::slotted(input), ::slotted(select), ::slotted(textarea) { min-height: var(--shu-control-target); min-width: var(--shu-field-control-width, 0); }
-			.name { display: inline-flex; align-items: center; min-height: var(--shu-control-target); color: var(--shu-fg-muted); white-space: nowrap; }
+			.name { display: inline-flex; align-items: center; min-height: var(--shu-control-target); }
 			slot { display: contents; }
-			::slotted(*) { vertical-align: middle; margin: 0; max-width: 100%; }
+			/* What can be changed is the value alone, which stands on a tile over the accent's line. */
+			::slotted(*) { vertical-align: middle; margin: 0; max-width: 100%; --shu-control-edge: transparent; --shu-control-line: ${unsafeCSS(CHANGEABLE_LINE)}; }
+			/* A value that is true or false is its box, whose name follows it on the one tile. */
+			:host([trailing]) { gap: var(--shu-space-2); padding: 0 var(--shu-space-3); background: var(--shu-control-fill, transparent); border-radius: var(--shu-radius); box-shadow: ${unsafeCSS(CHANGEABLE_LINE)}; }
+			:host([trailing]) .name::after { content: none; }
 		`,
 	];
 
@@ -70,10 +77,10 @@ export class ShuField extends ShuElement<z.ZodObject> {
 		// The name of a control that reads a declared term, or that a phrase of the guide explains, is a link to what states it, which its press opens.
 		const name =
 			this.phrase !== undefined
-				? html`<span class="name">${phraseTpl(this.phrase)}</span>`
+				? html`<span class="name relation-name">${phraseTpl(this.phrase)}</span>`
 				: this.term === undefined
-					? html`<span class="name" @click=${this.pressControl}>${this.label}</span>`
-					: html`<span class="name">${externalLinkTpl(termPage(this.term), this.label, { title: this.term })}</span>`;
+					? html`<span class="name relation-name" @click=${this.pressControl}>${this.label}</span>`
+					: html`<span class="name relation-name">${externalLinkTpl(termPage(this.term), this.label, { title: this.term })}</span>`;
 		return html`${this.trailing ? html`<slot @slotchange=${this.nameControl}></slot>${name}` : html`${name}<slot @slotchange=${this.nameControl}></slot>`}`;
 	}
 
