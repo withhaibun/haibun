@@ -50,7 +50,8 @@ import { lackingSaid, READY, reachableSaid } from "../derivations/forward-sectio
 import { graphRoute, graphShownBy } from "../derivations/graph-shown.js";
 import { route } from "../controllers/route-controller.js";
 import { entryHref } from "../derivations/node-links.js";
-import { CHAINING, CHAINING_PARAM, GRAPH_PARAM } from "../domains/route.js";
+import { CHAINING, CHAINING_PARAM, GRAPH_PARAM, STATE_PARAM } from "../domains/route.js";
+import type { ShuChoices } from "./shu-choices.js";
 import { VIEW } from "../graph/domains/views.js";
 import type { TEvent } from "../ports.js";
 import { layoutLinkSaid } from "./layout-links.js";
@@ -207,6 +208,54 @@ describe("shu-unification", () => {
 		panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-queries-clear"]))?.click();
 		await vi.waitFor(() => expect(listed()).toEqual(["mars", "venus", "io"]));
 		expect(route()[GRAPH_PARAM.QUERIES]).toEqual([]);
+	});
+
+	it("lists the entries of each kind that are in a state the reader chooses, which the address states, with how many are in each", async () => {
+		const ids = ["done", "wrong", "open"];
+		const requirements = [
+			requirement("done", { verdict: VERDICT.proved }),
+			requirement("wrong", { verdict: VERDICT.refuted }),
+			requirement("open"),
+			requirement("old", { verdict: VERDICT.proved, stale: true }),
+		];
+		const panel = await offeredPanel({ requirementClasses: [REQUIREMENT_TYPE], waypoints: [waypoint("report")] }, { requirements, tests: [] });
+		const listed = () => [...ids, "old"].filter((id) => rowOf(panel, addressOf(id)) !== null);
+		panel.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
+		await panel.updateComplete;
+		const choices = panel.shadowRoot?.querySelector<ShuChoices>(targetSelector(SHU_TARGETS["unification-state"]));
+		if (choices === null || choices === undefined) throw new Error("the settings offer no choice of states");
+		await choices.updateComplete;
+		expect(choices.options.map(({ value }) => value)).toEqual([...Object.values(VERDICT), "stale"]);
+		expect(choices.options.find(({ value }) => value === VERDICT.refuted)?.label).toBe("refuted (1)");
+		const choose = async (...states: string[]) => {
+			choices.onChoose(states);
+			await panel.updateComplete;
+		};
+		const every = panel.shadowRoot?.querySelectorAll(".stated-entry[data-state]").length;
+		for (const [states, expected] of [
+			[[VERDICT.proved], ["done"]],
+			[[VERDICT.refuted], ["wrong"]],
+			[[VERDICT.unknown], ["open"]],
+			[
+				[VERDICT.refuted, VERDICT.unknown],
+				["wrong", "open"],
+			],
+			[["stale"], ["old"]],
+			[[], [...ids, "old"]],
+		] as const) {
+			await choose(...states);
+			expect([listed(), route()[STATE_PARAM]], states.join()).toEqual([expected, states]);
+			const shown = [...(panel.shadowRoot?.querySelectorAll<HTMLElement>(".stated-entry[data-state]") ?? [])].map(({ dataset }) => dataset.state);
+			if (states.length > 0)
+				expect(
+					shown.every((state) => (states as readonly (string | undefined)[]).includes(state)),
+					"an entry of another kind is selected by its state too",
+				).toBe(true);
+		}
+		await choose(VERDICT.refuted);
+		panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-queries-clear"]))?.click();
+		await panel.updateComplete;
+		expect([listed(), panel.shadowRoot?.querySelectorAll(".stated-entry[data-state]").length]).toEqual([[...ids, "old"], every]);
 	});
 
 	/** A feature that wrote a report, which a step returns and a requirement is tested by. */

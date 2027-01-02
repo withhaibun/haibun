@@ -4,6 +4,7 @@
  * out. A view writes a change of the route as a patch of these parameters (`pipelines/route.ts`) and follows the state's signal.
  */
 import * as z from "zod";
+import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { CHAT_VIEW_PARAM, CONVERSATION_PARAM } from "../../domains/elements.js";
 import { recordOfCurie } from "@haibun/core/lib/records/domains/unit.js";
 import { VIEW_TYPES } from "../graph/domains/views.js";
@@ -32,6 +33,9 @@ export const CHAINING_PARAM = "chaining";
 export const CHAINING = { backward: "backward", forward: "forward" } as const;
 export type TChaining = (typeof CHAINING)[keyof typeof CHAINING];
 
+/** The parameter that names a state of the entries that the Unification view lists, stated once for each. */
+export const STATE_PARAM = "state";
+
 /** A parameter whose text names a type before a colon, and what it states of the type after it. */
 const ofType = z.string().refine((value) => recordOfCurie(value) !== undefined, { error: "states no type before a colon" });
 
@@ -48,6 +52,7 @@ export const RouteStateSchema = z.object({
 	[GRAPH_PARAM.FOCUS]: ofType.nullable().default(null).describe("The record the graph marks"),
 	[GRAPH_PARAM.ABOUT]: z.enum(GRAPH_ABOUT).nullable().default(null).describe("What the graph shows about the record it marks: who may read it"),
 	[CHAINING_PARAM]: z.enum(CHAINING).default(CHAINING.backward).describe("The direction the Unification view reasons in"),
+	[STATE_PARAM]: z.array(z.enum(BADGE_STATE)).default([]).describe("The states of the entries that the Unification view lists, each state where none is stated"),
 	[CONVERSATION_PARAM]: text("The conversation the ask shows, by its session"),
 	[CHAT_VIEW_PARAM]: z.coerce.number().int().nullable().default(null).describe("The instant the conversation is read at, in epoch milliseconds"),
 	// The columns and then the active pane end an address.

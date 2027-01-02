@@ -24,6 +24,7 @@ const EVERY: TRouteState = RouteStateSchema.parse({
 	ask: "0.1.5",
 	"ask-at": 1795959955463,
 	chaining: CHAINING.forward,
+	state: ["refuted", "unknown"],
 	"g-layout": "lr",
 	"g-type": ["Email", "Action"],
 	"g-query": ["Email:folder%20value%20'INBOX'"],

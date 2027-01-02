@@ -48,10 +48,14 @@ import {
 	type TSection,
 } from "../derivations/unification-entries.js";
 import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";
-import { CHAINING, CHAINING_PARAM, GRAPH_PARAM, type TChaining } from "../domains/route.js";
+import { CHAINING, CHAINING_PARAM, GRAPH_PARAM, STATE_PARAM, type TChaining, type TRoutePatch } from "../domains/route.js";
 import { layoutsDrawing } from "../graph/controllers/scenes-controller.js";
 import { VIEW } from "../graph/domains/views.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import type { TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
 import { emptyState } from "./empty-state.js";
+import "./shu-choices.js";
+import "./shu-field.js";
 import type { TGraphShown } from "./graph-shown.js";
 import { layoutLinksTpl } from "./layout-links.js";
 import { loadTpl } from "./load-renders.js";
@@ -83,6 +87,9 @@ const QUERY_CONCERNS: TTypeQueryConcerns = {
 	option: SHU_CONCERNS["unification-query-option"],
 	expression: SHU_CONCERNS["unification-expression"],
 };
+
+/** The name of the setting that selects entries by their state, which each entry states whatever it is of. */
+const STATE_SAID = "state";
 
 /** The fields of the view that the page stores across reloads. */
 const STORED = { opened: "opened", closed: "closed" } as const;
@@ -175,10 +182,12 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return !this.hasAttribute("as-of") && route()[CHAINING_PARAM] === CHAINING.forward;
 	}
 
-	/** The sections the view lists, with each entry whose record the page's queries select and each that isn't a record. */
+	/** The sections the view lists, with each entry in a state the page's address states, whose record the page's queries select or that isn't a record. */
 	get #sections(): readonly TSection[] {
 		const recordAt = new Map((this.#unification.page?.criteria ?? []).map(({ address, record }) => [address, record]));
-		return sectionsListing(this.#everySection, ({ address }) => {
+		const states = new Set(route()[STATE_PARAM]);
+		return sectionsListing(this.#everySection, ({ address, state }) => {
+			if (states.size > 0 && !states.has(state)) return false;
 			const record = recordAt.get(address);
 			return record === undefined || this.#selected.selects(record);
 		});
@@ -288,13 +297,37 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return segmentedGroup("The direction the view reasons in", DIRECTIONS, route()[CHAINING_PARAM], choose, pageConcern("unification-chaining"));
 	}
 
-	/** What narrows the entries: the page's queries of the types of their records, which the view's settings change as the graph's filter does, and the read of what they select. */
+	/** The setting of which states the view lists: each verdict, and each other state that an entry is in, with how many are. */
+	#stateTpl(): TemplateResult {
+		const counts = Map.groupBy(
+			this.#everySection.flatMap(({ entries }) => entries),
+			({ state }) => state,
+		);
+		const options = [...new Set<TBadgeState>([...Object.values(VERDICT), ...counts.keys()])].map((state) => ({
+			value: state,
+			label: `${state} (${counts.get(state)?.length ?? 0})`,
+		}));
+		return html`<shu-field label=${STATE_SAID}
+			><shu-choices
+				data-concern=${SHU_CONCERNS["unification-state"]}
+				.name=${STATE_SAID}
+				.options=${options}
+				.chosen=${route()[STATE_PARAM]}
+				.optionConcern=${SHU_CONCERNS["unification-state-option"]}
+				.onChoose=${(values: TBadgeState[]) => navigate({ [STATE_PARAM]: values }, { history: HISTORY.push })}
+			></shu-choices
+		></shu-field>`;
+	}
+
+	/** What narrows the entries: their states and the page's queries of the types of their records, which the view's settings change as the graph's filter does, and the read of what those select. */
 	#queriesTpl(): TemplateResult {
 		const types = this.#criteriaTypes();
-		const narrowed = narrowedBy(types, pageQueries());
-		const states = (queries: TTypeQueries): void => navigate({ [GRAPH_PARAM.QUERIES]: graphRoute({ queries })[GRAPH_PARAM.QUERIES] }, { history: HISTORY.push });
-		const every = (): void => states(Object.fromEntries(Object.entries(pageQueries()).filter(([type]) => !types.includes(type))));
-		return html`${this.showControls ? html`<div class="queries">${typeQueriesTpl(types, pageQueries(), QUERY_CONCERNS, states)}</div>` : nothing}
+		const { [STATE_PARAM]: inStates } = route();
+		const narrowed = [...(inStates.length === 0 ? [] : [{ field: STATE_SAID, value: inStates.join(" or ") }]), ...narrowedBy(types, pageQueries())];
+		const states = (queries: TTypeQueries, also: TRoutePatch = {}): void =>
+			navigate({ [GRAPH_PARAM.QUERIES]: graphRoute({ queries })[GRAPH_PARAM.QUERIES], ...also }, { history: HISTORY.push });
+		const every = (): void => states(Object.fromEntries(Object.entries(pageQueries()).filter(([type]) => !types.includes(type))), { [STATE_PARAM]: [] });
+		return html`${this.showControls ? html`<div class="queries">${this.#stateTpl()}${typeQueriesTpl(types, pageQueries(), QUERY_CONCERNS, (queries) => states(queries))}</div>` : nothing}
 			${narrowed.length === 0 ? nothing : html`<div class="narrowed">${narrowed.map(({ field, value }) => `${field}: ${value}`).join(" · ")} <button type="button" data-concern=${SHU_CONCERNS["unification-queries-clear"]} @click=${every}>${EVERY_RECORD}</button></div>`}
 			${loadTpl(this.#selected, html`Reading which records these select`, () => nothing, { pending: () => nothing, inLine: true })}`;
 	}

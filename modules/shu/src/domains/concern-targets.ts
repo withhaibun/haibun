@@ -499,6 +499,8 @@ export const {
 	"entity-plan": plain("The action of a record's pane that opens the paths to the record: to its criterion, or to the goal of its type"),
 	"wait-type": keyed("A type of record that a view's read returns, in the figure of its wait, by the type"),
 	"wait-stage": keyed("What a view still waits for, in the figure of its wait, by the step it calls"),
+	"unification-state": plain("The states of the entries that the Unification view lists"),
+	"unification-state-option": keyed("One state of the entries that the Unification view lists, by the state"),
 	"unification-query": keyed("A sub-search of the records the Unification view lists, by the type and the field"),
 	"unification-query-option": keyed("One value of a sub-search of the Unification view, by the type and the field"),
 	"unification-expression": keyed("The class expression that selects which records of a type the Unification view lists, by the type"),
