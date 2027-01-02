@@ -25,6 +25,7 @@ import { digestedFilterRefusal } from "./type-fields.js";
 import {
 	cardSlotUnknownRefusal,
 	recordFieldTwiceRefusal,
+	inputTypeUndeclaredRefusal,
 	linkedFromRefusal,
 	recordPaneUnknownRefusal,
 	threadDefaultWithoutEdgeRefusal,
@@ -606,7 +607,7 @@ describe("a text a type indexes by its digest", () => {
 describe("a type's index declaration", () => {
 	const POST = "Post";
 	/** A Post that replies to a Post and mentions any record, and the index the case declares for it. */
-	const posts = (index?: THypermediaTopology["index"], reply: string = POST) =>
+	const posts = (index?: THypermediaTopology["index"], reply: string = POST, links?: THypermediaTopology["links"]) =>
 		mapDefinitionsToDomains(
 			[
 				declareDomain({
@@ -621,6 +622,7 @@ describe("a type's index declaration", () => {
 						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel },
 						edges: { inReplyTo: { rel: LinkRelations.IN_REPLY_TO.rel, range: reply }, mentions: { rel: LinkRelations.MENTIONS.rel, range: "Other" } },
 						...(index === undefined ? {} : { index }),
+						...(links === undefined ? {} : { links }),
 					},
 				}),
 			],
@@ -669,6 +671,13 @@ describe("a type's index declaration", () => {
 			{ type: "Unknown", edge: "mentions" },
 		])
 			expect(() => concernOf({ linkedFrom: [{ ...listed, title: "Listed" }] }), JSON.stringify(listed)).toThrow(linkedFromRefusal(POST, "post", listed));
+	});
+
+	it("refuses a call whose input names a record of a type that isn't declared", () => {
+		const merging = (inputType: string) =>
+			buildConcernCatalog(posts(undefined, POST, { merge: { waypoint: "merge {id} into {into}", record: { id: "id" }, inputType, summary: "Merge" } }), []);
+		expect(() => merging(POST)).not.toThrow();
+		expect(() => merging("Unknown")).toThrow(inputTypeUndeclaredRefusal(POST, "merge", "Unknown"));
 	});
 
 	it("carries a type's landing statement and its configuration flag to the catalog", () => {

@@ -1,8 +1,8 @@
 /**
  * The records the page shows (`page/domains/entity.ts`), each kept current: a record opens from the copy the page holds and
  * reads through the site on each open, and its notes read by the same provenance. An observed quad updates a field of a
- * held record in place, an observed edge of a record a view shows, an invalidation of it, and a write of a stale one read the
- * record again, and a note anchored in it from any page reads its notes again. The stream opening again after a break reads each record a
+ * held record in place, an observed edge of a record a view shows, an edge that reaches it from a record it lists, an invalidation of it, and a
+ * write of a stale one read the record again, and a note anchored in it from any page reads its notes again. The stream opening again after a break reads each record a
  * view shows, since the page didn't observe the writes between. Each read again takes its turn among the page's live reads
  * (`page/adapters/live-reads.ts`). A record no view shows is read again as it next opens, and the page holds a bounded number of them.
  */
@@ -50,6 +50,10 @@ export const MOST_UNSHOWN = 50;
  *  installs where the page has an event stream. */
 export type TRecordStore = { entries: Map<string, TEntry>; followers: Set<TRecordFollower>; unsubscribe: (() => void) | undefined };
 
+/** An observed edge, which names the type of the record it reaches. */
+export type TReachingEdge = TQuad & { objectType: string };
+const isReaching = (quad: TQuad): quad is TReachingEdge => quad.objectType !== undefined && quad.objectType !== "";
+
 /** What an open reads: the store, whether the page carries a record of actuality, the subscription to observed quads where
  *  the page has an event stream, with the stream opening again after a break, the page's live reads, the read of a record, the reads of notes, and
  *  a diagnostic report. */
@@ -60,6 +64,8 @@ export type TOpenScope = {
 	live: TLiveReads;
 	readAt: (label: string, id: string, accessLevel: AccessQueryLevel, signal?: AbortSignal) => Promise<TCallOutcome<TIndividualWithEdges>>;
 	annotations: TAnnotationScope;
+	/** Whether the record an edge reaches lists the record the edge is of. A record a read writes about itself isn't listed, so a read doesn't cause the next one. */
+	lists: (edge: TReachingEdge) => boolean;
 	report: (message: string) => void;
 };
 
@@ -131,7 +137,8 @@ function awaitsStep({ view: { refusal, entity } }: TEntry): boolean {
 
 /** Applies observed quads. A field quad updates the held copy in place, without a read, apart from a record read as stale, which its
  *  write states current, a record whose read is under way, which may state the field as it was before, and a record that moved to a level its read
- *  doesn't return, so each is read again. An invalidation's edge to a held record states that record stale, so it is read again too. A record
+ *  doesn't return, so each is read again. An invalidation's edge to a held record states that record stale, so it is read again too, and so is a record
+ *  that lists the record an edge to it is of, as a collection lists its groups and its summary. A record
  *  whose read was refused is read again as it is written, and one that awaits a step of a running feature as a feature ends. An edge quad of a record the page
  *  holds or reads changes what the record links, as its bodies, so the record is read again: a read that started before the
  *  edge was written doesn't hold it. A record a view shows that names a written record as a reference is read again too, so its link to that record
@@ -149,9 +156,9 @@ function onQuads(scope: TOpenScope, quads: TQuad[]): void {
 		}
 		if (q.objectType === SPECIFIC_RESOURCE_LABEL) linkedPassages.add(String(q.object));
 		const entry = scope.store.entries.get(subjectKey(q));
-		if (q.objectType) {
-			const invalidated = q.predicate === INVALIDATION_EDGE.invalidated ? scope.store.entries.get(recordKey({ label: q.objectType, id: String(q.object) })) : undefined;
-			if (invalidated) restructured.add(invalidated);
+		if (isReaching(q)) {
+			const reached = scope.store.entries.get(recordKey({ label: q.objectType, id: String(q.object) }));
+			if (reached && (q.predicate === INVALIDATION_EDGE.invalidated || scope.lists(q))) restructured.add(reached);
 			if (entry) restructured.add(entry);
 			continue;
 		}

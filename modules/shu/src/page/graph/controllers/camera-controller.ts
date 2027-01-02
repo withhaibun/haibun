@@ -398,8 +398,10 @@ export class CameraController {
 		};
 	}
 
-	/** Returns the pixel the canvas draws a node at, also where something covers it, or null where the node is outside the canvas or isn't placed. */
+	/** Returns the pixel the canvas draws a node at, also where something covers it, or null where the node is outside the canvas or isn't placed. The camera takes the canvas's size and place first,
+	 *  since a control that appears beside the canvas moves it before the next frame does. */
 	pixelOf(id: string): TClientPoint | null {
+		this.camera.syncViewport();
 		const [at, canvas] = [this.deps.projection()(id), this.deps.world.canvas?.getBoundingClientRect()];
 		return at !== null && canvas !== undefined && at.inFront && within(at, canvas) ? at : null;
 	}

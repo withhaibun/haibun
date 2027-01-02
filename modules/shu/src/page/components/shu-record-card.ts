@@ -130,6 +130,8 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: false }) accessor model: TCardModel | undefined = undefined;
 	/** Whether the record is selected. */
 	@property({ type: Boolean }) accessor selected = false;
+	/** Whether the record is one of several selected ones, whose calls their list offers once (`<shu-selected-steps>`), so the card doesn't offer its own. */
+	@property({ type: Boolean }) accessor oneOfSeveral = false;
 	/** The record's place in a thread, where the card shows a thread. */
 	@property({ attribute: false }) accessor place: TCardPlace | undefined = undefined;
 	/** Whether the card's scope holds records of more than one level, where a card marks a level its type permits. */
@@ -266,10 +268,11 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		// U-DECISION: the control states its replies as a card's count does, through statedCount and the label of the tally that threads, in the
 		// footer's font, and its expanded state through aria-expanded and its marker, so a reply count reads alike in a card and a thread.
 		// A card that isn't selected shows the counts that hold a record; a selected card offers each count that takes a reader's record.
-		const held = this.selected ? model.counts : model.counts.filter((count) => count.total > 0);
+		const offers = this.selected && !this.oneOfSeveral;
+		const held = offers ? model.counts : model.counts.filter((count) => count.total > 0);
 		const threading = model.counts.find((count) => count.threads);
 		const shown = place === undefined ? held : held.filter((count) => !count.threads);
-		const counts = shown.length === 0 ? nothing : html`<shu-record-counts .counts=${shown} ?selected=${this.selected}></shu-record-counts>`;
+		const counts = shown.length === 0 ? nothing : html`<shu-record-counts .counts=${shown} ?selected=${offers}></shu-record-counts>`;
 		const branch =
 			place === undefined || !place.hasChildren
 				? nothing
@@ -278,7 +281,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 					</button>`;
 		const deeper = place === undefined || place.overflowDepth === 0 ? nothing : html`<span class="depth">depth ${place.visualDepth + place.overflowDepth}</span>`;
 		// A selected card offers the record's calls beside its counts, as its column does.
-		const steps = this.selected
+		const steps = offers
 			? html`<shu-record-steps compact label=${model.address.persistedAs} record-id=${model.address.id} .links=${model.links} .level=${model.access.level}></shu-record-steps>`
 			: nothing;
 		if (counts === nothing && branch === nothing && deeper === nothing && steps === nothing) return nothing;

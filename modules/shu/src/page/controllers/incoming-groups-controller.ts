@@ -2,15 +2,18 @@
  * IncomingGroupsController: the records that reach the record a view shows, in one group for each relation that points at its type. A
  * view follows a record, and the controller reads, for each edge the catalog declares with the record's type in its range, the first
  * records whose edge reaches the record, as cards, with the count the read states. A record that was recalled is left out, and its count with it.
+ * A write of a record a group shows, such as a new name or its recall, reads the groups again. A new record of a group changes the record the view follows, which the view reads again.
  */
 import type { ReactiveControllerHost } from "lit";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "@haibun/core/lib/steps/domains/card-projection.js";
-import { pageBound } from "@haibun/core/lib/steps/domains/quad-types.js";
-import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { pageBound, subjectKey } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
+import { curieOf, recordKey, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { incomingGroupOf, type TIncomingGroup } from "../derivations/card-model.js";
 import { refusalAmong, type TPageRefusal } from "../domains/refusal.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { catalog, incomingRelationsOf, type TIncomingRelation } from "./catalog-controller.js";
+import { hasEventStream, subscribeBatchedEvents } from "./event-stream-controller.js";
 import { FollowedReadController } from "./followed-read-controller.js";
 import { queryRead } from "./read-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
@@ -40,12 +43,32 @@ export class IncomingGroupsController extends FollowedReadController<TRecordName
 	/** The groups a reader asked for more of, by their keys, and the record they are of. */
 	readonly #opened = new Set<string>();
 	#of: string | undefined;
+	#unsubscribe: (() => void) | undefined;
 
 	constructor(host: ReactiveControllerHost) {
 		super(host, async (record) => {
 			const cardsOf = (relation: TIncomingRelation): number => (this.#opened.has(incomingGroupKey(relation)) ? MAX_CARD_PAGE_ROWS : INCOMING_GROUP_CARDS);
 			return { ok: true, value: await Promise.all(incomingRelationsOf(record.label).map((relation) => groupRead(record, relation, cardsOf(relation)))) };
 		});
+	}
+
+	override hostConnected(): void {
+		super.hostConnected();
+		if (!hasEventStream()) return;
+		// The view reads the record it follows again once a broken stream opens again, and the groups are read after it.
+		this.#unsubscribe = subscribeBatchedEvents({
+			onBatch: (events) => {
+				const shown = new Set(this.groups.flatMap(({ cards }) => cards.map(({ address: { persistedAs, id } }) => recordKey({ label: persistedAs, id }))));
+				if (shown.size > 0 && extractQuadsFromEvents(events).some((quad) => shown.has(subjectKey(quad)))) this.reread();
+			},
+			onReconnect: () => undefined,
+		});
+	}
+
+	override hostDisconnected(): void {
+		this.#unsubscribe?.();
+		this.#unsubscribe = undefined;
+		super.hostDisconnected();
 	}
 
 	override follow(followed: TRecordName | undefined, from?: object): Promise<void> {

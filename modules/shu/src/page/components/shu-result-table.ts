@@ -198,9 +198,9 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		return this.selectedIds;
 	}
 
-	deselectAll(): void {
-		if (this.selectedIds.size === 0) return;
-		this.selectedIds.clear();
+	/** Selects the records `ids` and no other. */
+	selectRecords(ids: Iterable<string>): void {
+		this.selectedIds = new Set(ids);
 		this.requestUpdate();
 	}
 
@@ -305,8 +305,9 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		const heading = this.#groupHeadingTpl(index, v);
 		const dim = this.#isFutureRow(v) ? TIME_SYNC_CLASS.FUTURE : "";
 		const selected = vid && this.selectedIds.has(vid) ? "selected" : "";
+		// Several selected records offer their calls once, beside their count, so a row shows its own where it alone is selected.
 		const detail =
-			selected && vid && vlabel
+			selected && this.selectedIds.size === 1 && vid && vlabel
 				? html`<div class="row-detail" ${tablePart(TABLE_ROLE.cell, { colspan: this.#props.length })} @click=${(e: Event) => e.stopPropagation()}>
 						<shu-row-detail .record=${{ label: vlabel, id: vid }} .row=${v}></shu-row-detail>
 					</div>`
@@ -446,7 +447,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	#onAreaClick = (e: Event): void => {
 		if (!this.state.selectable) return;
 		if ((e.target as HTMLElement).closest(`.${ROW_CLASS}`)) return; // handled by #onRowClick
-		this.deselectAll();
+		this.selectRecords([]);
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.ROW_CLICK, { detail: { individualId: null, deselect: true }, bubbles: true, composed: true }));
 	};
 }

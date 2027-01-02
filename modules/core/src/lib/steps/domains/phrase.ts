@@ -2,7 +2,7 @@
  * The grammar of a step's phrase: a placeholder `{name}` or `{name: domain}` names a part and the domain it takes. A
  * placeholder that doesn't name a domain takes a string.
  */
-import { DOMAIN_STRING, paramDomainKey } from "../../domains/domains.js";
+import { DOMAIN_STRING, paramDomainKey } from "../../domains/domain-key.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TStepperStep } from "./stepper.js";
 
@@ -16,8 +16,7 @@ const OPTIONAL_GROUP = /\([^(]*?\)\?/g;
  *  leave it out. */
 export type TPart = Readonly<{ name: string; domain: string; optional: boolean }>;
 
-/** A placeholder's name and domain, from the text inside its braces. A placeholder that doesn't name a domain takes the string
- *  domain, read as the function runs: `domains.ts` reaches this module through its imports, so the module doesn't read its bindings as it loads. */
+/** A placeholder's name and domain, from the text inside its braces. A placeholder that doesn't name a domain takes the string domain. */
 export function placeholderOf(pair: string): Omit<TPart, "optional"> {
 	const parts = pair.split(":").map((part) => part.trim());
 	const domain = parts[1];

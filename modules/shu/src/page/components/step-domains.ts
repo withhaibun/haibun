@@ -5,11 +5,9 @@
 import { html, type TemplateResult } from "lit";
 import { ref } from "lit/directives/ref.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
-import { SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
+import { viewsLinkTpl } from "./views-link.js";
 import { graphPresenterTag } from "../controllers/presenter-controller.js";
-import { paneHref } from "../derivations/pane-kinds.js";
 import type { StepDomainsController } from "../graph/controllers/step-domains-controller.js";
-import { linkTpl } from "./ref-navigation.js";
 import { emptyState } from "./empty-state.js";
 import { loadTpl } from "./load-renders.js";
 import { lintFindingsTpl } from "./lint-findings.js";
@@ -31,10 +29,7 @@ export const stepDomainsTpl = (steps: StepDomainsController, findings: TFindings
 				${
 					graphPresenterTag()
 						? html`<div class="chain-graph" data-concern=${SHU_CONCERNS["domain-chain-graph"]} ${ref(steps.graphRef)}></div>`
-						: emptyState({
-								message: "The site doesn't declare a graph view that draws the chain.",
-								next: html`The ${linkTpl(paneHref({ paneType: "component", tag: SHU_TAG.VIEWS_PICKER, label: SHU_VIEW_TITLE.views }), "views")} it declares.`,
-							})
+						: emptyState({ message: "The site doesn't declare a graph view that draws the chain.", next: html`The ${viewsLinkTpl("views")} it declares.` })
 				}
 			</div>`,
 	);

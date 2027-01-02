@@ -44,6 +44,8 @@ import type { TRefusalCauseName } from "./refusal-terms.js";
 import { unwrapToShape } from "./zod-unwrap.js";
 import type { TWorld } from "../actuality/domains/world.js";
 
+import { asDomainKey, DOMAIN_STRING, domainParts, normalizeDomainKey } from "./domain-key.js";
+export * from "./domain-key.js";
 import { assertNamesFree } from "./declared-names.js";
 import { declaredFormsError } from "./property-forms.js";
 import { isCustomElementName } from "./domain-definition.js";
@@ -72,7 +74,6 @@ const ONE_STATEMENT_DOMAINS: readonly string[] = [DOMAIN_STATEMENT, DOMAIN_CLAUS
 export const STATEMENT_STEPS_DOMAINS: readonly string[] = [...ONE_STATEMENT_DOMAINS, DOMAIN_CONJUNCTS, DOMAIN_ALTERNATIVES];
 /** Whether a parameter of the domain takes one statement, of whatever form the domain takes. */
 export const takesOneStatement = (domain: string | undefined): boolean => domain !== undefined && ONE_STATEMENT_DOMAINS.includes(domain);
-export const DOMAIN_STRING = "string";
 /** The domain of a term: the domain its parameter declares, or text where its parameter doesn't declare a domain. */
 export const domainOfTerm = (declared: string | undefined): string => (declared === undefined ? DOMAIN_STRING : declared);
 /** Free text a person writes: a note, a question, a reason or a passage quoted, read as written. */
@@ -203,9 +204,6 @@ export const DOMAIN_BACKGROUND_NAMES = "background-names";
 /** A token whose bearer holds what it delegates, sent as `Authorization: Bearer` (RFC 6750). */
 export const DOMAIN_BEARER_TOKEN = "bearer-token";
 
-/** What separates the parts of a union domain's key. */
-export const DOMAIN_UNION = " | ";
-
 /**
  * The TypeScript type of the value each domain coerces, by the domain's key. `declareSteps` types an action's arguments from it.
  * The module that exports a domain's key adds the domain's entry to this interface by module augmentation. A step's pattern
@@ -298,9 +296,6 @@ export interface DomainInputTypes {
 /** The domain of a value JSON states, as a dot path reads one and a call sends one: a number compares as a number, text as text, and a list, an object, a boolean or null as the
  *  JSON it is. */
 export const jsonValueDomain = (value: unknown): string => (typeof value === "number" ? DOMAIN_NUMBER : typeof value === "string" ? DOMAIN_STRING : DOMAIN_JSON);
-
-/** The domains a domain key names: itself, or each part of a union. */
-export const domainParts = (domainKey: string): string[] => domainKey.split(DOMAIN_UNION);
 
 /** Primitive domains: a caller supplies their values, a step doesn't produce one, and they aren't nodes of the typed
  *  step graph, since every step would connect through them. */
@@ -493,12 +488,6 @@ export const registerStepperNames = (world: TWorld, names: string[]) => {
 	countRegistration(world.domains);
 };
 
-export const asDomainKey = (domains: string[]) => domains.sort().join(DOMAIN_UNION);
-
-/** The key of a union of two or more domains: its parts joined by DOMAIN_UNION. A step's parameter of a union domain receives
- *  the resolved TStepValue, and `declareSteps` reads that from this type. */
-type TUnionDomainKey = `${string}${typeof DOMAIN_UNION}${string}`;
-
 /** The phrase of a schema that lacks the field an edit is stamped on. */
 export const editFieldUnheldPhrase = (field: string): string => `${field}, which an edit sets`;
 /** The phrase of a schema that lacks the name field a text fills. */
@@ -508,30 +497,6 @@ export const nameFromUnheldPhrase = (nameFrom: string): string => `${nameFrom}, 
 /** The refusal of a type whose schema lacks the fields its topology states, naming each field and what states it. */
 export const schemaMissingRefusal = (persistedAs: string, unheld: readonly string[]): string =>
 	`the type ${persistedAs}'s schema is missing ${unheld.join(", or ")}. Declare the field in the schema`;
-/** The key of the union of the domains, in the order `asDomainKey` states them. Throws where fewer than two domains are given,
- *  since one domain's key is the domain's own. */
-export function unionDomainKey(domains: readonly string[]): TUnionDomainKey {
-	const [first, ...rest] = [...domains].sort();
-	if (first === undefined || rest.length === 0)
-		throw new Error(`a union domain needs two or more domains, and ${JSON.stringify(domains)} has fewer. For one domain, use the domain's own key`);
-	return `${first}${DOMAIN_UNION}${rest.join(DOMAIN_UNION)}`;
-}
-
-/** The domain key a step parameter takes: the domain its phrase names, with a union's parts in order. */
-export const paramDomainKey = (declared: string): string => normalizeDomainKey(asDomainKey(domainParts(declared)));
-
-export const normalizeDomainKey = (domain: string) => {
-	// Split on the union separator, not on '/' which is used in variable names
-	const parts = domain
-		.split(DOMAIN_UNION)
-		.map((selector) => selector.trim())
-		.filter(Boolean);
-	const normalized = asDomainKey(parts);
-	if (domain !== normalized) {
-		throw Error(`the domain key "${domain}" has its parts out of order. Write it as "${normalized}"`);
-	}
-	return normalized;
-};
 
 const sanitizeToken = (value: string) => value.trim();
 

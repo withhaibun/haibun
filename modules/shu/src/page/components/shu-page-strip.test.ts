@@ -11,7 +11,8 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { ShuPageStrip } from "./shu-page-strip.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-breadcrumb.js";
-import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
+import { paneHref } from "../derivations/pane-kinds.js";
 import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { activePane, dockedPane, pageContext, pageDrawer, pageStatus, pageTrail, stripPanes } from "../controllers/page-cell-controller.js";
 import { openAuthority } from "../controllers/remedy-controller.js";
@@ -96,6 +97,13 @@ describe("the page strip", () => {
 		await strip.updateComplete;
 		expect(strip.shadowRoot?.querySelector(SHU_TAG.COMBOBOX), "the Index settings hold the type").toBeNull();
 		expect(trailOf(strip).queryLabel, "the search and its count").toBe("Email: 3");
+	});
+
+	it("links to the views the instance declares, so a reader reaches each from any screen", async () => {
+		const strip = await mountStrip();
+		const link = control(strip, SHU_TARGETS["views-link"]);
+		expect(link.textContent).toBe(SHU_VIEW_TITLE.views);
+		expect(link.getAttribute("href")).toBe(paneHref({ paneType: "component", tag: SHU_TAG.VIEWS_PICKER, label: SHU_VIEW_TITLE.views }));
 	});
 
 	it("shows the page's status", async () => {

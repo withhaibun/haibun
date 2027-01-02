@@ -142,9 +142,13 @@ const filledPlaceholders = ({ record, reached, selection }: TFilledPlaceholders)
 		(name): name is string => name !== undefined,
 	);
 
-/** Returns why a waypoint's call is refused: it names a placeholder its outcome doesn't, names one placeholder twice, or leaves more than
- *  one placeholder open, where a page fills one input. */
-function waypointOfferRefusals(call: TFilledPlaceholders & { waypoint: string }): string[] {
+/** The refusal of a waypoint's call that states the type of an input it doesn't have. */
+export const inputTypeWithoutInputRefusal = (waypoint: string, inputType: string): string =>
+	`the call of "${waypoint}" states that its input names a ${inputType}, and leaves no placeholder open. Remove inputType`;
+
+/** Returns why a waypoint's call is refused: it names a placeholder its outcome doesn't, names one placeholder twice, leaves more than
+ *  one placeholder open, where a page fills one input, or states the type of an input it doesn't have. */
+function waypointOfferRefusals(call: TFilledPlaceholders & { waypoint: string; inputType?: string }): string[] {
 	const slots = waypointPlaceholders(call.waypoint);
 	const named = filledPlaceholders(call);
 	const unheld = named.filter((name) => !slots.includes(name));
@@ -153,6 +157,7 @@ function waypointOfferRefusals(call: TFilledPlaceholders & { waypoint: string })
 		...(unheld.length > 0 ? [`the waypoint "${call.waypoint}" doesn't name ${unheld.join(", ")}; name its placeholders ${slots.join(", ")}`] : []),
 		...(new Set(named).size < named.length ? [`the call of "${call.waypoint}" names one placeholder for two of the record, its id and the selection`] : []),
 		...(open.length > 1 ? [`the call of "${call.waypoint}" leaves ${open.join(", ")} open, where a page fills one input; name the others in record, reached or selection`] : []),
+		...(call.inputType !== undefined && open.length === 0 ? [inputTypeWithoutInputRefusal(call.waypoint, call.inputType)] : []),
 	];
 }
 
@@ -169,6 +174,8 @@ const WaypointOfferSchema = z
 		reached: z.record(z.string(), WaypointRecordSchema).optional(),
 		/** The placeholder that takes the passage a reader selects in the record's text, where the call annotates a passage of it. */
 		selection: z.string().min(1).optional(),
+		/** The type of the record whose id the open input takes. A page suggests the records of that type, and a reader may state an id that no record has where the waypoint creates it. */
+		inputType: z.string().min(1).optional(),
 		summary: z.string(),
 		changedBy: ChangedBySchema,
 		...OfferFields,

@@ -233,6 +233,21 @@ export function startsAtLevel(list: TStepList, { method, params = {}, fields }: 
 	return Object.fromEntries(Object.entries(startOf(method, params)).map(([param, start]) => [param, JSON.stringify(start)]));
 }
 
+/** A call that several records offer under one rel: the first record's, and the calls of the others, which take the same input. */
+export type TSharedCall = { rel: string; step: TRecordStep; others: readonly TRecordStep[] };
+
+/** Returns the calls that each of several records offers and that a reader fills in place, by the steps of each record: each is a call of a library waypoint under one rel. */
+export function sharedCalls(ofEach: ReadonlyArray<readonly TRecordStep[]>): TSharedCall[] {
+	const [first, ...rest] = ofEach;
+	if (first === undefined || rest.length === 0) return [];
+	return first.flatMap((step) => {
+		const { rel } = step;
+		if (rel === undefined || step.waypointFills === undefined || step.invoke !== CALL_INVOKE.inline) return [];
+		const others = rest.flatMap((steps) => steps.filter((other) => other.rel === rel).slice(0, 1));
+		return others.length === rest.length ? [{ rel, step, others }] : [];
+	});
+}
+
 /** The relations of a record's links that the page follows to show or copy the record, so it doesn't offer them as steps. */
 const READ_BY_THE_PAGE: ReadonlySet<string> = new Set([RECORD_REL.self, RECORD_REL.collection, RECORD_REL.describes, RECORD_REL.alternate]);
 

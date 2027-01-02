@@ -72,6 +72,7 @@ async function openedRecord(edges: TQuadEdge[], first?: Awaited<ReturnType<TOpen
 			declaresRelation: () => false,
 			properties: () => undefined,
 		},
+		lists: ({ namedGraph, predicate }) => namedGraph === "Note" && predicate === "about",
 		report: (message) => {
 			throw new Error(message);
 		},
@@ -115,4 +116,13 @@ describe("a record whose edge names a record held as a reference", () => {
 		await send(quad(named.label, named.id, "name"));
 		expect(readAt).toHaveBeenCalledTimes(2);
 	});
+});
+
+it("reads a record again as a record it lists links to it, and not as one it doesn't list does", async () => {
+	const { readAt, send } = await openedRecord([]);
+	const reaching = (type: string): TQuad => ({ ...quad(type, "n1", "about"), object: EMAIL.id, objectType: EMAIL.label });
+	await send(reaching("SeqPath"));
+	expect(readAt).toHaveBeenCalledTimes(1);
+	await send(reaching("Note"));
+	expect(readAt).toHaveBeenCalledTimes(2);
 });

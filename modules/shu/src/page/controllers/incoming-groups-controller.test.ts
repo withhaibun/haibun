@@ -3,9 +3,11 @@
 import { expect, it, vi } from "vitest";
 import { Access, AccessQuery, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
-import { newPage } from "../../test/setup.js";
+import { movedPageClock, newPage, setupShuTest } from "../../test/setup.js";
+import type { TEvent } from "../ports.js";
 import { aControllerHost } from "../components/controller-host.test-fake.js";
 import { INCOMING_GROUP_CARDS, IncomingGroupsController } from "./incoming-groups-controller.js";
 import { selectAccessLevel } from "./view-query-controller.js";
@@ -53,4 +55,30 @@ it("leaves out recalled records, and shows more of a group until the view follow
 	await groups.follow({ label: "Task", id: "t2" });
 	expect(shown()).toEqual([[INCOMING_GROUP_CARDS, 30 - INCOMING_GROUP_CARDS]]);
 	expect(queried.mock.calls.every(([query]) => (query as { withoutRecalled?: true }).withoutRecalled === true)).toBe(true);
+});
+
+it("reads the groups again as a record they show is written, and not as another record is", async () => {
+	queried.mockClear();
+	queried.mockResolvedValue({ ok: true, value: { vertices: [{ "@id": "record:note/n1", "@type": "Note", id: "n1", [CARD_KEY]: { refs: {} } }], total: 1, saturated: false } });
+	newPage();
+	const time = movedPageClock();
+	const page = setupShuTest();
+	declareGraphSpec({
+		types: ["Task", "Note"],
+		rels: { Task: { name: "name" }, Note: { name: "name", about: LinkRelations.MENTIONS.rel } },
+		edgeRanges: { Note: { about: ["Task"] } },
+	});
+	const host = aControllerHost();
+	const groups = new IncomingGroupsController(host);
+	host.connect();
+	await groups.follow({ label: "Task", id: "t1" });
+	const named = (id: string): TEvent =>
+		quadObservation(`${id}.q`, 1, [{ accessLevel: Access.confidential, subject: id, predicate: "name", object: "Renamed", namedGraph: "Note", timestamp: 1 }]) as unknown as TEvent;
+	page.emit(named("n2"));
+	await time.idle();
+	expect(queried).toHaveBeenCalledTimes(1);
+	page.emit(named("n1"));
+	await time.idle();
+	expect(queried).toHaveBeenCalledTimes(2);
+	page.teardown();
 });

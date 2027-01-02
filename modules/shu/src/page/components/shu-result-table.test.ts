@@ -279,6 +279,9 @@ describe("shu-result-table", () => {
 		expect(details, "only the selected row shows its detail").toHaveLength(1);
 		expect(itemAt(details, 0).record).toEqual({ label: "Person", id: "0" });
 		expect(itemAt(details, 0).row?.name).toBe("n0");
+		el.selectRecords(["0", "1"]);
+		await rowsDrawn(el);
+		expect(q(el, SHU_TAG.ROW_DETAIL), "several selected rows offer their calls once, beside their count").toHaveLength(0);
 	});
 
 	it("keeps each row's element with its record as a record arrives above it, and draws a record its source lists twice in both places", async () => {

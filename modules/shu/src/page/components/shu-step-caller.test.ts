@@ -16,6 +16,7 @@ import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/doma
 import { deriveNamingDomains, DOMAIN_RECORD_ID, mapDefinitionsToDomains, refDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { Access, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { noteDomainDefinition } from "@haibun/core/lib/domains/note-domain.js";
+import { WAYPOINT_ENSURE_METHOD, waypointParams } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { SEARCH_DEBOUNCE_MS } from "../controllers/clock-controller.js";
@@ -23,7 +24,7 @@ import { HISTORY, navigate } from "../controllers/route-controller.js";
 import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
 import { catalog } from "../controllers/catalog-controller.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
-import { persistedTypeDefinition, stepsShown, refusalsIn, stepNames, nextTask, pageLacksStep, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { persistedTypeDefinition, stepsShown, refusalsIn, stepNames, nextTask, pageLacksStep, setupShuTest, stateInline, type TShuTestHandle } from "../../test/setup.js";
 import { requiredActionOf, undeclaredStepRefusal } from "../controllers/registry-controller.js";
 import "./shu-step-caller.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
@@ -343,6 +344,36 @@ describe("shu-step-caller", () => {
 			{ label: NOTE, id: "note-1", rating: "high" },
 			{ label: NOTE, id: "note-1", rating: "low" },
 		]);
+	});
+
+	it("suggests the records that a waypoint's input names, as the store finds them for what a reader types, and takes an id that no record has", async () => {
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin), []);
+		const ENSURE: TStepSpec = { ...stepNames("WayfareStepper", "ensure"), method: WAYPOINT_ENSURE_METHOD, pattern: "ensure {outcome}", paramDomains: { outcome: "statement" } };
+		const sent: unknown[] = [];
+		page.siteAnswers((method, params) => {
+			if (method === WAYPOINT_ENSURE_METHOD) sent.push(params);
+			const held = [
+				{ "@type": NOTE, id: "trip", title: "Summer trip" },
+				{ "@type": NOTE, id: "taxes", title: "Taxes" },
+			];
+			return rpcAnswer(method === GRAPH_QUERY.method ? { vertices: held, edges: [], total: held.length, saturated: false } : {}, 200);
+		});
+		declareRegistry(stepsShown([ENSURE, GRAPH_QUERY], {}, concerns));
+		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
+		const TAG = "tag {id} as {concept}";
+		for (const [name, value] of Object.entries({ step: ENSURE.method, inline: "", verb: "tag", params: JSON.stringify(waypointParams(TAG, { id: "m1" })) }))
+			caller.setAttribute(name, value);
+		caller.fills = { input: "concept", inputType: NOTE };
+		document.body.appendChild(caller);
+		const input = await vi.waitFor(() => control<HTMLInputElement>(caller, "concept"));
+		await vi.waitFor(() =>
+			expect([...(input.list?.options ?? [])].map(({ value, label }) => [value, label])).toEqual([
+				["trip", "Summer trip"],
+				["taxes", "Taxes"],
+			]),
+		);
+		await stateInline(document.body, "a new one");
+		await vi.waitFor(() => expect(sent).toEqual([waypointParams(TAG, { id: "m1", concept: "a new one" })]));
 	});
 
 	it("offers the records of the type chosen last where the read of the type chosen before ends after it", async () => {

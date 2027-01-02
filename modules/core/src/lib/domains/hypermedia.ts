@@ -53,7 +53,7 @@ import { DEFAULT_SORT_ORDER, mediaTypeOfDef, relOf, SORT_ORDER } from "./type-fi
 import { isSubPropertyOf } from "./link-relations.js";
 import { assertColumnsFree } from "./declared-names.js";
 import { coordinateFieldsOf, isVocabularyEdge, QuerySurfaceSchema, REACHED_BY, SPATIAL_CELL_FIELD, type TQuerySurface, type TReachedBy } from "./query-surface.js";
-import { assertIndexView, assertLinkedFrom, assertTallies } from "./concern-tallies.js";
+import { assertIndexView, assertInputTypes, assertLinkedFrom, assertTallies } from "./concern-tallies.js";
 import { statedLandings } from "./type-groups.js";
 import {
 	assertBoundPrefixes,
@@ -642,6 +642,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 	for (const concern of Object.values(persisted)) {
 		assertTallies(concern, persisted);
 		assertLinkedFrom(concern, persisted);
+		assertInputTypes(concern, persisted);
 	}
 	statedLandings(persisted);
 

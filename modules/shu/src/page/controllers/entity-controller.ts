@@ -14,7 +14,7 @@ import { subscribeBatchedEvents } from "./event-stream-controller.js";
 import { isOffline } from "./hydration-controller.js";
 import { reportToRun } from "./client-log-controller.js";
 import { cachedGraph } from "../client-cache/controllers/device-controller.js";
-import { catalog } from "./catalog-controller.js";
+import { catalog, incomingRelationsOf } from "./catalog-controller.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 
 /** What an open of a record reads: the page's records, its reads and calls, its stream of observed quads, its live reads, and its report. */
@@ -33,6 +33,7 @@ const scope = (): OpenRecord.TOpenScope => ({
 		},
 		properties: (label) => catalog().type(label)?.properties,
 	},
+	lists: ({ objectType, namedGraph, predicate }) => incomingRelationsOf(objectType).some(({ from, edge }) => from === namedGraph && edge === predicate),
 	report: (message) => reportToRun("warn", "open-record", message),
 });
 

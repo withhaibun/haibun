@@ -5054,6 +5054,10 @@
 												"type": "string",
 												"minLength": 1
 											},
+											"inputType": {
+												"type": "string",
+												"minLength": 1
+											},
 											"summary": {
 												"type": "string"
 											},

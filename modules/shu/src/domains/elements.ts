@@ -269,6 +269,8 @@ export const SHU_EVENT = {
 	// A reader authored an annotation from a body view (select text → annotate). The host reloads, so the annotation renders at its anchor.
 	ANNOTATION_CREATED: "annotation-created",
 	SORT_CHANGE: "sort-change",
+	/** A reader selects each record that the index lists. */
+	SELECT_ALL: "select-all",
 	STATE_CHANGE: "state-change",
 	/** A view updates or closes its settings in the page's shared drawer. */
 	VIEW_DRAWER: "view-drawer",
@@ -405,6 +407,8 @@ export const SHU_TAG = {
 	/** The offers a column shows at a passage a reader selects in it: the ask control, and a note on the record the passage is of. */
 	SELECTION_OFFERS: "shu-selection-offers",
 	RECORD_STEPS: "shu-record-steps",
+	/** The calls that each of several selected records offers. */
+	SELECTED_STEPS: "shu-selected-steps",
 	ROW_DETAIL: "shu-row-detail",
 } as const;
 

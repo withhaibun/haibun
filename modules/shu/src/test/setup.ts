@@ -17,6 +17,7 @@
  */
 
 import { ENTRY_KIND } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import type { TIndexView } from "@haibun/core/lib/domains/index-view.js";
 import type { TDeclaredEdges } from "@haibun/core/lib/domains/domain-topology.js";
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
@@ -268,6 +269,7 @@ export function persistedTypeDefinition(
 		subClassOf,
 		links,
 		displayLabel,
+		index,
 	}: {
 		selector?: string;
 		description?: string;
@@ -278,6 +280,7 @@ export function persistedTypeDefinition(
 		subClassOf?: string;
 		links?: Record<string, TOfferedCall>;
 		displayLabel?: string;
+		index?: TIndexView;
 	} = {},
 ): TDomainDefinition {
 	const schema = z.object({ id: z.string(), generatedAtTime: z.string(), ...Object.fromEntries(Object.keys(properties).map((field) => [field, z.string()])), ...fields });
@@ -295,6 +298,7 @@ export function persistedTypeDefinition(
 			...(subClassOf === undefined ? {} : { subClassOf }),
 			...(links === undefined ? {} : { links }),
 			...(displayLabel === undefined ? {} : { displayLabel }),
+			...(index === undefined ? {} : { index }),
 		},
 		// A feature's `declare type` declaration marks what it registers this way.
 		...(declared ? { ui: { declared: true } } : {}),

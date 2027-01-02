@@ -5,7 +5,7 @@ import { declaredTypes } from "../../test/declared-types.js";
 import { GraphQuerySchema, ID_PREFIX_REACH, MAX_REACHED_EDGES, OUTGOING_EDGE_LIMIT, pageBound, typeBound } from "../../steps/domains/quad-types.js";
 import { referencedIds } from "../domains/unit.js";
 import { MAX_CARD_PAGE_ROWS } from "../../steps/domains/card-projection.js";
-import { CALL_INVOKE, OfferedCallSchema } from "../../domains/index-view.js";
+import { CALL_INVOKE, inputTypeWithoutInputRefusal, OfferedCallSchema } from "../../domains/index-view.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../../steps/domains/waypoint-call.js";
 import * as z from "zod";
 import { AccessQuery } from "../../domains/resources.js";
@@ -81,25 +81,34 @@ describe("offeredLinksOf", () => {
 		});
 	});
 
-	it("refuses a waypoint's call that names a placeholder its outcome doesn't, names one twice, or leaves more than one open", () => {
+	it("refuses a waypoint's call that names a placeholder its outcome doesn't, names one twice, leaves more than one open, or states the type of an input it doesn't have", () => {
 		const parsed = (call: Record<string, unknown>) => OfferedCallSchema.safeParse({ summary: "s", ...call }).error?.message;
 		expect(parsed({ waypoint: "like {label} {id}", record: { label: "type", id: "id" } })).toContain(`doesn't name type`);
 		expect(parsed({ waypoint: "like {label} {id}", record: { label: "label", id: "label" } })).toContain("names one placeholder for two");
 		expect(parsed({ waypoint: "react {emoji} to {label} {id}" })).toContain("leaves emoji, label, id open");
 		expect(parsed(WAYPOINT_CALLS.recall)).toBeUndefined();
+		expect(parsed({ waypoint: "like {label} {id}", record: { label: "label", id: "id" }, inputType: "Concept" })).toContain(
+			JSON.stringify(inputTypeWithoutInputRefusal("like {label} {id}", "Concept")),
+		);
 		expect(parsed({ waypoint: "tag passage {exact} of {label} {id} as {concept}", record: { label: "label", id: "id" }, selection: "label" })).toContain(
 			"names one placeholder for two",
 		);
 	});
 
 	it("offers a waypoint's call whose passage a reader selects, leaving the one placeholder a reader fills open", () => {
-		const tagPassage = { waypoint: "tag passage {exact} of {label} {id} as {concept}", record: { label: "label", id: "id" }, selection: "exact", summary: "Tag a passage" };
+		const tagPassage = {
+			waypoint: "tag passage {exact} of {label} {id} as {concept}",
+			record: { label: "label", id: "id" },
+			selection: "exact",
+			inputType: "Concept",
+			summary: "Tag a passage",
+		};
 		expect(offeredLinksOf(OfferedCallsSchema.parse({ tagPassage }), "Note", "n-1", {})).toEqual({
 			tagPassage: {
 				method: WAYPOINT_ENSURE_METHOD,
 				params: outcome(tagPassage.waypoint, { label: "Note", id: "n-1" }),
 				summary: "Tag a passage",
-				waypointFills: { input: "concept", selection: "exact" },
+				waypointFills: { input: "concept", inputType: "Concept", selection: "exact" },
 			},
 		});
 	});

@@ -19,7 +19,12 @@ import {
 	movedPageClock,
 	nextTask,
 	arriveAt,
+	callFormIn,
 } from "../../test/setup.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { WAYPOINT_ENSURE_METHOD } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { lockedStepTitle } from "./step-control.js";
+import { requiredActionOf } from "../controllers/registry-controller.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import { QueryController } from "../controllers/query-controller.js";
@@ -215,6 +220,37 @@ describe("shu-graph-query → viewQuery", () => {
 		const el = make();
 		el.restoreSearch(ViewQuerySchema.parse({ q: "INBOX", label: "Email" }));
 		expect([viewQuery().q, viewQuery().label]).toEqual(["INBOX", "Email"]);
+	});
+
+	it("offers a reader who lacks the action the locked control that starts a record, and no form or refusal, and another reader the form, where it lists none", async () => {
+		const starts = { summary: "Start a memo", waypoint: "start memo {name}" };
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo", { index: { starts } })], resolveOrigin), []);
+		const shown = async (may: boolean) => {
+			const services = setupShuTest({
+				dispatch: declaringSteps(() => stepsShown([{ ...stepNames("WayfareStepper", "ensure"), pattern: "ensure {outcome}" }], {}, catalog)),
+				may: () => may,
+			});
+			vi.spyOn(QueryController.prototype, "run").mockResolvedValue({ vertices: [], total: 0, saturated: false });
+			navigate({ label: "Memo" }, { history: HISTORY.replace });
+			const el = document.body.appendChild(make());
+			try {
+				await el.loadMetadata();
+				await el.executeQuery();
+				await nextTask();
+				await el.updateComplete;
+				const control = el.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["index-starts"]));
+				return {
+					lacked: control?.title === lockedStepTitle(starts.summary, ActionSchema.parse(requiredActionOf(WAYPOINT_ENSURE_METHOD))),
+					form: callFormIn(el) !== null,
+					refusals: refusalsIn(el).length,
+				};
+			} finally {
+				el.remove();
+				services.teardown();
+			}
+		};
+		expect(await shown(false)).toEqual({ lacked: true, form: false, refusals: 0 });
+		expect(await shown(true)).toEqual({ lacked: false, form: true, refusals: 0 });
 	});
 
 	it("keeps layout controls in its column's settings, which stay shown when a query is refused", async () => {

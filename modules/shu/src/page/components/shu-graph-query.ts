@@ -49,6 +49,9 @@ import { SHU_VIEWPORT_CSS, disclosure, listWith, shuBaseStyles } from "./styles.
 import { WAYPOINT_ENSURE_METHOD, waypointParams, waypointPlaceholders } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { CALL_INVOKE } from "@haibun/core/lib/domains/index-view.js";
 import { offeredCallForm } from "./offered-call.js";
+import { stepControl } from "./step-control.js";
+import { operationLabel, stepVerb } from "../derivations/record-steps.js";
+import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import { emptyState, waitingInLineTpl, waitingTpl } from "./empty-state.js";
 import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
 import type { ShuResultTable } from "./shu-result-table.js";
@@ -76,6 +79,7 @@ import "./shu-field.js";
 import "./shu-combobox.js";
 import "./shu-index-summary.js";
 import "./shu-chip-group.js";
+import "./shu-selected-steps.js";
 import type { TChip } from "./shu-chip-group.js";
 import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch, withWritten, writtenExpressionField } from "./sub-search-selects.js";
 import { settingsAreaCss, settingsAreaTpl, settingsLinkTpl, settingsSummaryTpl } from "./settings-area.js";
@@ -137,6 +141,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	#metadata: Promise<void> = Promise.resolve();
 	/** The query's row count and whether that count stopped at a ceiling, or null until a read states it: a count not yet read is not zero. */
 	#counted: TCounted | null = null;
+	readonly #offered = new OfferedSteps(this, () => this.pane);
 	#source: WindowedSource<VertexRow> = arrayWindowedSource<VertexRow>([], []);
 	#installedSource: WindowedSource<VertexRow> | null = null;
 	/** The view the installed source was given: a table or a stream remounted with the same source takes it again. */
@@ -326,10 +331,14 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 	/** Deselect all rows and revert to query context. */
 	deselectAll(): void {
-		if (this.selectedIds.size === 0) return;
-		this.selectedIds.clear();
-		this.#table.value?.deselectAll();
-		this.#stream.value?.select(undefined);
+		if (this.selectedIds.size > 0) this.#selectRecords([]);
+	}
+
+	/** Selects the records `ids` and no other, here and in the table or the stream that shows them. */
+	#selectRecords(ids: readonly string[]): void {
+		this.selectedIds = new Set(ids);
+		for (const shown of [this.#table.value, this.#stream.value]) shown?.selectRecords(ids);
+		this.requestUpdate();
 		this.dispatchContextChange();
 	}
 
@@ -589,12 +598,12 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	private onRowClick = (e: Event): void => {
 		const { individualId: vid, label, deselect, ctrlKey } = (e as CustomEvent<{ individualId: string | null; label?: string; deselect?: boolean; ctrlKey?: boolean }>).detail;
 		if (deselect === true) {
-			this.selectedIds.clear();
-			this.dispatchContextChange();
+			this.#selectRecords([]);
 			return;
 		}
 		if (vid === null) return;
 		this.selectedIds = selectedAfter(this.selectedIds, vid, ctrlKey === true);
+		this.requestUpdate();
 		this.dispatchContextChange();
 		// The result table is the source, since the pruning of the columns starts from the query's pane.
 		if (this.selectedIds.size > 0)
@@ -679,7 +688,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const shown = streamed
 			? html`<shu-record-stream ${ref(this.#stream)} .layout=${this.#layout as TStreamLayout} @row-click=${this.onRowClick}></shu-record-stream>`
 			: html`<shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table>`;
-		return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${refusal === undefined ? nothing : readEarlierTpl(refusal)}${this.#countRefusal()}${this.#starts()}${shown}</div>`;
+		return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${refusal === undefined ? nothing : readEarlierTpl(refusal)}${this.#countRefusal()}${this.#starts()}${this.#selected()}${shown}</div>`;
 	}
 
 	/** Why the groups weren't counted, where their count read was refused: the rows show without their counts. */
@@ -688,19 +697,30 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		return loadRefusalTpl(this.#counts);
 	}
 
+	/** How many records are selected, a control that selects every listed one, and the calls that each of several selected records offers. */
+	#selected(): TemplateResult | typeof nothing {
+		if (this.selectedIds.size === 0) return nothing;
+		const rows = residentRows(this.#source, Number.POSITIVE_INFINITY);
+		const all = rows.map(idOf);
+		return html`<shu-selected-steps .records=${rows.filter((row) => this.selectedIds.has(idOf(row)))} .listed=${rows.length} @select-all=${() => this.#selectRecords(all)}></shu-selected-steps>`;
+	}
+
 	/** Whether the reader opened or closed the form that starts a record, and undefined until they do. */
 	@state() private accessor startsOpen: boolean | undefined = undefined;
 
 	/** The form that creates a record of the index's type from one value, where the type states how its index starts one. It is open where the index lists no
-	 *  record. The record it creates is listed once it is written. */
+	 *  record. The record it creates is listed once it is written. A reader who may not make the call sees its locked control, which opens the pane's access. */
 	#starts(): TemplateResult | typeof nothing {
 		const starts = this.indexedType?.index?.starts;
 		if (starts === undefined) return nothing;
 		const [input] = waypointPlaceholders(starts.waypoint);
 		const call = { method: WAYPOINT_ENSURE_METHOD, params: waypointParams(starts.waypoint), invoke: CALL_INVOKE.inline, waypointFills: { input } };
 		const closed = (): void => void (this.startsOpen = undefined);
+		const offered = this.#offered.named(call.method);
+		if (offered.lacks !== undefined)
+			return html`<button type="button" data-concern=${SHU_CONCERNS["index-starts"]} ${stepControl(offered, { title: starts.summary }, () => void (this.startsOpen = true))}>${starts.summary}</button>`;
 		const open = this.startsOpen === undefined ? this.#counted?.total === 0 : this.startsOpen;
-		return disclosure(starts.summary, offeredCallForm(call, starts.summary, { succeeded: closed, cancelled: closed }), open, {
+		return disclosure(starts.summary, offeredCallForm(call, operationLabel(stepVerb(starts.waypoint, [])), { succeeded: closed, cancelled: closed }), open, {
 			onToggle: (shown) => void (this.startsOpen = shown),
 			concern: pageConcern("index-starts"),
 		});

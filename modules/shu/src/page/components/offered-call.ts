@@ -11,11 +11,16 @@ import { remedyInputs } from "../derivations/step-form.js";
 import "./shu-step-caller.js";
 
 /** Returns the form of the call `link` names, titled `verb`. `succeeded` receives what the call returned, and `cancelled` follows a reader who closes the
- *  form. */
+ *  form. `others` are the calls of the same step that other records offer, which the form makes with the same input. */
 export const offeredCallForm = (
 	link: Pick<TCallLink, "method" | "params" | "invoke" | "waypointFills" | "fields">,
 	verb: string,
-	{ succeeded, cancelled, values = {} }: { succeeded: (e: CustomEvent<unknown>) => void; cancelled: () => void; values?: Record<string, string> },
+	{
+		succeeded,
+		cancelled,
+		values = {},
+		others = [],
+	}: { succeeded: (e: CustomEvent<unknown>) => void; cancelled: () => void; values?: Record<string, string>; others?: ReadonlyArray<Pick<TCallLink, "params" | "waypointFills">> },
 ): TemplateResult => html`<shu-step-caller
 	step=${link.method}
 	params=${JSON.stringify(link.params === undefined ? {} : link.params)}
@@ -24,6 +29,7 @@ export const offeredCallForm = (
 	.values=${values}
 	.fills=${link.waypointFills}
 	.fields=${link.fields}
+	.others=${others}
 	@step-success=${succeeded}
 	@step-cancel=${cancelled}
 ></shu-step-caller>`;

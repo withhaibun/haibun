@@ -7,9 +7,9 @@ import { RequirementFields, requirementsOf, type TRequirements } from "./actions
 import { CALL_INVOKE, CallInvokeSchema, type TCallInvoke } from "./resources.js";
 import { describedWithContract, type TContractSentences } from "../steps/domains/contract.js";
 
-/** The placeholders of a link's waypoint call (`WAYPOINT_ENSURE_METHOD`) that a page fills: the one a reader or a count fills, and the
- *  one that takes the passage a reader selects in the record's text. */
-export const WaypointFillsSchema = z.object({ input: z.string().min(1).optional(), selection: z.string().min(1).optional() }).strict();
+/** The placeholders of a link's waypoint call (`WAYPOINT_ENSURE_METHOD`) that a page fills: the one a reader or a count fills, with the type of the record
+ *  it names where it names one, and the one that takes the passage a reader selects in the record's text. */
+export const WaypointFillsSchema = z.object({ input: z.string().min(1).optional(), inputType: z.string().min(1).optional(), selection: z.string().min(1).optional() }).strict();
 export type TWaypointFills = z.infer<typeof WaypointFillsSchema>;
 
 /** The IANA link relations a dereferenced record states among its links: `self` reads the record again, `collection` reads its

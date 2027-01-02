@@ -112,7 +112,7 @@ import { stepControl } from "./step-control.js";
 import { reads } from "../domains/links.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { filledCall, oneOpenInput } from "../derivations/record-steps.js";
-import type { TWaypointFills } from "@haibun/core/lib/domains/call-links.js";
+import type { TCallLink, TWaypointFills } from "@haibun/core/lib/domains/call-links.js";
 import { isEntered } from "../domains/keys.js";
 import { optionTpl } from "./option.js";
 import { keyed } from "lit/directives/keyed.js";
@@ -145,7 +145,7 @@ function recordStepsOf(data: unknown): TemplateResult | typeof nothing {
 	const label = typeof obj["@type"] === "string" ? obj["@type"] : obj._type;
 	const id = typeof obj.id === "string" ? obj.id : obj["@id"];
 	if (typeof label !== "string" || label === "" || typeof id !== "string" || id === "") return nothing;
-	return html`<shu-record-steps compact label=${label} record-id=${id} .links=${obj._links as Record<string, import("@haibun/core/lib/domains/hypermedia.js").TCallLink> | undefined}></shu-record-steps>`;
+	return html`<shu-record-steps compact label=${label} record-id=${id} .links=${obj._links as Record<string, TCallLink> | undefined}></shu-record-steps>`;
 }
 
 /** Products by their domain, as the step form presents them: the summary as the heading with the domain and the records the call
@@ -224,6 +224,12 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	@property() accessor verb = "";
 	/** Where the fixed parameters state a waypoint's call, the placeholders of the call the inline form and the press fill. */
 	@property({ attribute: false }) accessor fills: TWaypointFills | undefined = undefined;
+	/** The calls of the same step that the form makes after its own, each with the input a reader filled, as where several records are tagged at once. */
+	@property({ attribute: false }) accessor others: ReadonlyArray<Pick<TCallLink, "params" | "waypointFills">> = [];
+	/** The calls the form has yet to make, the one under way or refused first. */
+	#left: ReadonlyArray<Record<string, unknown>> = [];
+	/** The calls made before one was refused, each as its JSON text. Sent again, the form makes the others alone. */
+	readonly #made = new Set<string>();
 	/** The fields of a record's data that the call can state, where the link the form follows lists them. */
 	@property({ attribute: false }) accessor fields: readonly string[] | undefined = undefined;
 	/** The values its inputs start with, by parameter, each a term a statement gave it, which a reader changes before the call. */
@@ -407,8 +413,17 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		return this.#call.call(method, params, pageConcern("step-call", this.#concernKey()));
 	}
 
-	/** States what the call returned or why it was refused, and reveals the form where it stays on the page. */
+	/** Makes the next of the calls the form holds. After the last of them, and where one is refused, states what the call returned or why it was refused, and reveals the form where it stays on the page. */
 	async #ended(outcome: TCallOutcome<unknown>): Promise<void> {
+		if (outcome.ok) {
+			const [made, next] = this.#left;
+			this.#left = this.#left.slice(1);
+			if (next !== undefined) {
+				this.#made.add(JSON.stringify(made));
+				return this.#send(this.step, next);
+			}
+			this.#made.clear();
+		}
 		if (outcome.ok) dispatchAffordanceFromResponse(outcome.value, this);
 		// U-DECISION: the event carries the whole refusal, so a view that shows it in place of the form offers the same remedy.
 		const [said, detail] = outcome.ok ? [SHU_EVENT.STEP_SUCCESS, outcome.value] : [SHU_EVENT.STEP_ERROR, outcome.refusal];
@@ -746,11 +761,20 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const prop = this.#schemaOf(desc).properties?.[name];
 		const kind = inputKindOf(prop);
 		if (kind === INPUT_KIND.choice || kind === INPUT_KIND.record) return this.#named(name, this.#inputFor(name, prop, name));
+		const type = this.fills?.inputType;
+		if (type !== undefined) return this.#named(name, html`${this.#suggestedField(name, type)}${this.#fieldError(name)}`);
 		const field =
 			desc.paramDomains[name] === DOMAIN_TEXT
 				? html`<textarea name=${name} data-concern=${SHU_CONCERNS["step-inline-field"]} data-concern-key=${this.#concernKey()} rows="3"></textarea>`
 				: html`<input name=${name} data-concern=${SHU_CONCERNS["step-inline-field"]} data-concern-key=${this.#concernKey()} />`;
 		return this.#named(name, html`${field}${this.#fieldError(name)}`);
+	}
+
+	/** A line that suggests the ids of the records of `type` by their titles, as the store finds them for what the reader types, and takes an id that no record has. */
+	#suggestedField(name: string, type: string): TemplateResult {
+		const { options, search } = this.#records.of(type);
+		return html`<input name=${name} list="suggested" autocomplete="off" @input=${(e: Event) => search((e.target as HTMLInputElement).value)} data-concern=${SHU_CONCERNS["step-inline-field"]} data-concern-key=${this.#concernKey()} />
+			<datalist id="suggested">${options.map(({ value, label }) => optionTpl(value, undefined, label))}</datalist>`;
 	}
 
 	/** The link the form follows: its fixed parameters, and the placeholders of a waypoint's call it fills. */
@@ -770,7 +794,10 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const desc = this.#definitionFor("a call filled in place");
 		const call = `the call ${this.step}, filled in place,`;
 		const value = values[oneOpenInput(desc, this.#link, call)];
-		void this.#send(desc.method, filledCall(desc, this.#link, value, call));
+		const calls = [this.#link, ...this.others].map((link) => filledCall(desc, link, value, call));
+		const unmade = calls.filter((params) => !this.#made.has(JSON.stringify(params)));
+		this.#left = unmade.length > 0 ? unmade : calls;
+		void this.#send(desc.method, itemAt(this.#left, 0));
 	};
 
 	/** Sends the inline form on Ctrl or Cmd with Enter, and closes it on Escape. */

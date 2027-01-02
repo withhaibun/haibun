@@ -199,6 +199,16 @@ export function assertLinkedFrom({ label, domainKey, index }: THypermediaConcern
 	}
 }
 
+/** The refusal of a waypoint's call whose input names a record of a type no persisted type is declared as. */
+export const inputTypeUndeclaredRefusal = (label: string, link: string, inputType: string): string =>
+	`${label}'s link ${link} takes a ${inputType} in its input, and no persisted type ${inputType} is declared. Declare the type, or remove inputType from the link`;
+
+/** Throws where a call that `concern`'s type offers takes, in its input, a record of a type the catalog doesn't hold. */
+export function assertInputTypes({ label, links }: THypermediaConcern, persisted: Readonly<Record<string, THypermediaConcern>>): void {
+	for (const [link, call] of Object.entries(links))
+		if (isWaypointOffer(call) && call.inputType !== undefined && persisted[call.inputType] === undefined) throw new Error(inputTypeUndeclaredRefusal(label, link, call.inputType));
+}
+
 /** Returns the properties and edges a record pane of `concern`'s type shows first, in order: the fields its index states in `record`,
  *  or, where it doesn't state them, every property and then every edge in the order the type declares them. */
 export const primaryFieldsOf = (concern: Pick<THypermediaConcern, "properties" | "edges" | "index">): readonly string[] =>

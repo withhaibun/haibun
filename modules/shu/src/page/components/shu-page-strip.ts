@@ -24,6 +24,7 @@ import { iconToggle } from "./styles.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
+import { viewsLinkTpl } from "./views-link.js";
 import "./shu-breadcrumb.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
@@ -133,6 +134,7 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 			${dockToggle}
 			${this.#corners.statusTemplate()}
 			<shu-breadcrumb></shu-breadcrumb>
+			${viewsLinkTpl()}
 			${this.#corners.controlsTemplate()}
 		</div>`;
 	}

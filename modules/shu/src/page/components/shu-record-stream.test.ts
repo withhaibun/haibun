@@ -177,6 +177,21 @@ describe("the records of the index as cards and threads", () => {
 		expect(presses, "a press on the link to the author's origin").toHaveLength(1);
 	});
 
+	it("offers a record's own calls on its card where it alone is selected", async () => {
+		const stream = await mount("cards", [note("a", []), note("bb", [])]);
+		const offering = () =>
+			cardsOf(stream)
+				.filter((card) => card.shadowRoot?.querySelector(SHU_TAG.RECORD_STEPS))
+				.map((card) => card.model?.address.id);
+		stream.selectRecords(["a"]);
+		await settle(stream);
+		expect(offering()).toEqual(["a"]);
+		stream.selectRecords(["a", "bb"]);
+		await settle(stream);
+		expect(cardsOf(stream).every((card) => card.selected)).toBe(true);
+		expect(offering()).toEqual([]);
+	});
+
 	it("selects the card of a record another view activates, where the record is of its type", async () => {
 		currentSubjectState.set(INITIAL_SUBJECT);
 		const stream = await mount("thread", [note("a", []), note("bb", ["a"])]);

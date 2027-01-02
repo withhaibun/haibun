@@ -71,7 +71,7 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 	/** Selects the card of the page's active record `record` where it is a record of the stream's type. */
 	#selectActive(record: SubjectController["record"]): void {
 		if (record === null || record.label !== this.type?.label || this.#selected.has(record.id)) return;
-		this.select(record.id);
+		this.selectRecords([record.id]);
 	}
 
 	constructor() {
@@ -89,9 +89,9 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 		this.#thread();
 	}
 
-	/** Selects the record `id` alone, as the subject the page states, or clears the selection. */
-	select(id: string | undefined): void {
-		this.#selected = id === undefined ? new Set() : new Set([id]);
+	/** Selects the records `ids` and no other. */
+	selectRecords(ids: Iterable<string>): void {
+		this.#selected = new Set(ids);
 		this.requestUpdate();
 	}
 
@@ -193,11 +193,11 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 		if (row === undefined) return html`<shu-record-card data-row=${at}></shu-record-card>`;
 		if (this.layout !== INDEX_LAYOUT.thread) {
 			const model = this.#modelOf(row as TRecord);
-			return html`<shu-record-card data-row=${at} .model=${model} ?selected=${this.#selected.has(model.address.id)} ?mixedAccess=${this.mixedAccess}></shu-record-card>`;
+			return html`<shu-record-card data-row=${at} .model=${model} ?selected=${this.#selected.has(model.address.id)} ?oneOfSeveral=${this.#selected.size > 1} ?mixedAccess=${this.mixedAccess}></shu-record-card>`;
 		}
 		const place = row as TThreadRow<TRecord>;
 		const model = this.#modelOf(place.item);
-		return html`<shu-record-card data-row=${at} class=${place.depth === 0 ? "root" : "reply"} .model=${model} .place=${place} ?selected=${this.#selected.has(model.address.id)}
+		return html`<shu-record-card data-row=${at} class=${place.depth === 0 ? "root" : "reply"} .model=${model} .place=${place} ?selected=${this.#selected.has(model.address.id)} ?oneOfSeveral=${this.#selected.size > 1}
 			?mixedAccess=${this.mixedAccess}></shu-record-card>`;
 	};
 
