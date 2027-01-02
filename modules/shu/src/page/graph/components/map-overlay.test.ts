@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { READ_STATE } from "../domains/views.js";
 import { ISO_BORDERS, NO_BORDERS } from "../domains/borders.js";
-import { attributionOf } from "../derivations/world-lines.js";
 import { parseWktGeometry } from "../derivations/spatial-geometry.js";
 import { INITIAL_PALETTE } from "./scene-theme.js";
 import { stubUndrawnCanvas } from "../../../test/undrawn-canvas.js";
@@ -34,7 +33,7 @@ vi.mock("troika-three-text", () => ({
 }));
 
 describe("MapOverlay", () => {
-	it("draws borders, graticule, polygon regions, attribution, and outOfPicture station label", () => {
+	it("draws borders, graticule, polygon regions and the station of records with no coordinates, and leaves the source of its lines to the legend", () => {
 		const parts = worldParts();
 		const overlay = new MapOverlay(parts);
 		overlay.draw({
@@ -68,8 +67,7 @@ describe("MapOverlay", () => {
 			unplacedCount: 2,
 		});
 		const labels = overlay.labels().map((l) => (l.object as unknown as { text: string }).text);
-		expect(labels.some((t) => t.includes(attributionOf(ISO_BORDERS)))).toBe(true);
-		expect(labels.some((t) => t.includes(READ_STATE.outOfPicture) && t.includes("2"))).toBe(true);
+		expect(labels).toEqual([`${READ_STATE.noCoordinates}: 2`]);
 		const [ground, borders] = [parts.named("shu-basemap-ground"), parts.named("shu-basemap-borders")];
 		overlay.draw({ map: DEFAULT_FLAT_MAP, palette: INITIAL_PALETTE, borders: ISO_BORDERS, shapes: [], selectedId: null });
 		expect(parts.root.children, "the basemap and the map's marks").toHaveLength(2);

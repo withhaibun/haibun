@@ -475,6 +475,7 @@ export const {
 	"polymorphic-prune": plain("The control that prunes the graph"),
 	"polymorphic-expand": plain("The control that shows a graph embedded in a view in the whole window, and returns it to its place"),
 	"polymorphic-hold": plain("The control that keeps the graph's places and its camera through a filter change"),
+	"polymorphic-legend": plain("The control that shows or hides what the layout states of itself, such as its span of time or its places"),
 	"polymorphic-read": plain("The control that reads the graph aloud"),
 	"polymorphic-axioms": plain("The head control that opens the axioms of what the graph shows in a pane of their own"),
 	"polymorphic-dl": plain("The head toggle of the DL view: the graph's nodes and edges with the axioms the ontology states of them"),

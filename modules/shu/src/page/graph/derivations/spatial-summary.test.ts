@@ -31,6 +31,6 @@ describe("spatial summary", () => {
 		const a = buildSpatialSummary({ ...base, places: new Map([["a", { x: 10, y: 10, unplaced: true }]]) }, "a", ISO_BORDERS);
 		const b = buildSpatialSummary({ ...base, places: new Map([["b", { x: 10, y: 10, unplaced: true }]]) }, "b", ISO_BORDERS);
 		expect(a).toBe(b);
-		expect(a).toContain(READ_STATE.outOfPicture);
+		expect(a).toContain(READ_STATE.noCoordinates);
 	});
 });

@@ -193,6 +193,9 @@ export type TQuat4 = { readonly x: number; readonly y: number; readonly z: numbe
 /** Identity unit quaternion (no rotation). */
 export const IDENTITY_QUAT: TQuat4 = { x: 0, y: 0, z: 0, w: 1 };
 
+/** Whether two unit quaternions are the same turn. */
+export const isSameTurn = (a: TQuat4, b: TQuat4): boolean => a.x === b.x && a.y === b.y && a.z === b.z && a.w === b.w;
+
 /** A position on the three axes. */
 export type XYZ = { x: number; y: number; z: number };
 

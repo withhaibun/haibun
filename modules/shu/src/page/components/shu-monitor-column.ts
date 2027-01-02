@@ -39,7 +39,7 @@ import { VIEW } from "../graph/domains/views.js";
 import { cursorMark, rowAtCursor, timedRows, type TScrollMarker, type TTimedRows } from "../derivations/rail.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { requestPaneFrom } from "../controllers/pane-controller.js";
-import { addsToSelection, type DesiredPane } from "../derivations/pane-kinds.js";
+import { addsToSelection, paneHref, type DesiredPane } from "../derivations/pane-kinds.js";
 import { AS_ORDERED_COLLECTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { optionTpl } from "./option.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
@@ -446,9 +446,10 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 			: r.path
 				? html`<span class="seqpath">[${r.path.join(".")}] </span>`
 				: "";
+		const opening = opens(r);
 		return html`<div class="log-row${cls}" data-concern=${concern}>
 			<span class="time-group" data-concern=${SHU_CONCERNS["moment"]} @click=${this.onTimeClick(r.timestamp)}>${stepPath}<span class="time">${r.time}</span></span>
-			<span class="row-content" @click=${this.onRowClick(r)}>${r.status === RECORDED_STATUS.running ? stageMarkTpl({ what: r.step, status: STAGE_STATUS.running, after: [] }) : html`<span class="icon" title=${r.symbol.title}>${r.symbol.glyph}</span>`} <span class="step">${r.step}</span> <span class="msg">${r.message}</span>${dispatchText ? html` <span class="dispatch">${dispatchText}</span>` : ""}${capability ? html` <span class="capability" title="the held action that allowed this step">${capability}</span>` : ""}${produced}</span>
+			<span class="row-content" data-opens=${opening === undefined ? nothing : paneHref(opening)} @click=${this.onRowClick(r)}>${r.status === RECORDED_STATUS.running ? stageMarkTpl({ what: r.step, status: STAGE_STATUS.running, after: [] }) : html`<span class="icon" title=${r.symbol.title}>${r.symbol.glyph}</span>`} <span class="step">${r.step}</span> <span class="msg">${r.message}</span>${dispatchText ? html` <span class="dispatch">${dispatchText}</span>` : ""}${capability ? html` <span class="capability" title="the held action that allowed this step">${capability}</span>` : ""}${produced}</span>
 		</div>`;
 	};
 }

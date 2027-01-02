@@ -75,7 +75,7 @@ describe("spatial placement", () => {
 		expect(places.get("linked")).toMatchObject({ latitude: 43.65, longitude: -79.38 });
 	});
 
-	it("places unlocated, hidden-place, and unsupported-CRS records in the outOfPicture station", () => {
+	it("places unlocated, hidden-place, and unsupported-CRS records in the noCoordinates station", () => {
 		const res = resolveSpatialPlacement(
 			[
 				{ id: "unlocated", type: "GeoEvent", properties: {} },

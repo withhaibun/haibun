@@ -68,6 +68,8 @@ export interface GraphSceneConfig extends TLayoutChoice {
 	/** Hold the accessible document open beside the scene. It is always there and always current: a keyboard reader
 	 *  tabs into it, and this shows it to everyone else too. */
 	readAsDocument: boolean;
+	/** Show the legend of a layout that states one. */
+	legend: boolean;
 }
 
 /** One vertex the host must persist for a gantt-bar reschedule: the vertex to rewrite and its new start and end. */
@@ -124,4 +126,5 @@ export const DEFAULT_CONFIG: GraphSceneConfig = {
 	follow: false,
 	prune: false,
 	readAsDocument: false,
+	legend: true,
 };

@@ -32,6 +32,7 @@ export const SHU_SYMBOLS = {
 	prune: { glyph: "✂", label: "prune", title: "prune nodes without an edge" },
 	hold: { glyph: "⚓", label: "hold", title: "keep each record's place and the camera when the filter changes" },
 	guide: { glyph: "🧭", label: "guide", title: "guide: every node and what it links to, as a list to read and navigate by" },
+	legend: { glyph: "\u2139\uFE0E", label: "info", title: "info: what the layout shows, such as its span of time or its places, and the source of its map" },
 	axioms: { glyph: "⊢", label: "axioms", title: `${LOGIC_VIEW.explain} the graph: the axioms of what it shows, in a pane of their own, in the ${LOGIC_VIEW.name}` },
 	layout: { glyph: "∠", label: "layout", title: "layout: orientation, the view, grouping, depth, labels" },
 	filters: { glyph: "∇", label: "filters", title: "filters: types, properties, limits" },

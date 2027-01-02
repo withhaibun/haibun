@@ -5,7 +5,7 @@
  * `geosparql:asWKT` and `schema:box` geometries via `spatial-geometry.ts`, and follows declared edges to a place
  * (`PLACE_LINK_RELS`) strictly in declaration order over
  * visible nodes alone. A record whose linked `Place` is hidden by access control resolves identically to an
- * unplaced record, and both sit in the `READ_STATE.outOfPicture` margin station beside the map frame, with a record
+ * unplaced record, and both sit in the `READ_STATE.noCoordinates` margin station beside the map frame, with a record
  * beyond the latitude that the map's projection reaches.
  */
 import type { GeoPermissibleObjects } from "d3-geo";
@@ -28,7 +28,7 @@ export type TSpatialNodeInput = { readonly id: string; readonly type: string; re
 
 export type TSpatialEdgeInput = { readonly from: string; readonly to: string; readonly predicate: string };
 
-/** Bounding box of the `READ_STATE.outOfPicture` margin station on the `z = 0` plane. */
+/** Bounding box of the `READ_STATE.noCoordinates` margin station on the `z = 0` plane. */
 export type TStationBounds = { readonly xMin: number; readonly xMax: number; readonly yMin: number; readonly yMax: number };
 
 /** A resolved placed or unplaced node on the flat map plane. */
@@ -138,7 +138,7 @@ function stationLayout(unplacedIds: readonly string[], map: TFlatMap): { slots: 
 	return { slots, bounds: { xMin, xMax, yMin, yMax } };
 }
 
-/** Places all visible nodes onto the flat map plane (`z = 0`), placing unlocated and out-of-range records into `READ_STATE.outOfPicture`. */
+/** Places all visible nodes onto the flat map plane (`z = 0`), placing unlocated and out-of-range records into `READ_STATE.noCoordinates`. */
 export function resolveSpatialPlacement(
 	nodes: readonly TSpatialNodeInput[],
 	edges: readonly TSpatialEdgeInput[],

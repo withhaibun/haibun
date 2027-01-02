@@ -5,7 +5,7 @@
  * WKT and `schema:box` state straight edges in `(lon, lat)` and may carry a CRS prefix:
  * - Default (no prefix) and `CRS84` use `(lon, lat)` axis order.
  * - `EPSG:4326` uses `(lat, lon)` axis order (GeoSPARQL 1.1) and is swapped to `(lon, lat)`.
- * - Any other declared CRS returns `undefined` so the record goes to `READ_STATE.outOfPicture`.
+ * - Any other declared CRS returns `undefined` so the record goes to `READ_STATE.noCoordinates`.
  *
  * Edges are linearly densified in `(lon, lat)` before `d3-geo` reads them (so parallels like `50°N` stay straight
  * instead of bowing along a great circle), and each polygon's rings are oriented independently by planar signed area

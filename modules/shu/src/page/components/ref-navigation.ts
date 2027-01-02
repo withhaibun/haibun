@@ -18,7 +18,7 @@ import { deepLinkOf, followDeepLink, requestPaneFrom } from "../controllers/pane
 import { addsToSelection, columnEntryOf, paneHref, type DesiredPane } from "../derivations/pane-kinds.js";
 import { catalog } from "../controllers/catalog-controller.js";
 import type { TEvidence } from "../domains/claims.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
 import { revealInDocument } from "./reveal.js";
 import { PART_DIRECTIVE } from "@haibun/core/lib/mdld/domains/typed-links.js";
@@ -72,15 +72,19 @@ export function refHref(ref: TRef): string | undefined {
 /** The link in an event's path, or undefined where it came through none. */
 const linkOf = (e: Event): HTMLAnchorElement | undefined => e.composedPath().find((target): target is HTMLAnchorElement => target instanceof HTMLAnchorElement);
 
-/** The selector of a link to an address of the page. */
-const PANE_LINK = `a[href^="${HASH_START}"]`;
+/** What opens a pane on a press, each as the attribute that holds the pane's address and the selector of its elements: a link to an address of the page, and a row or a card, which isn't a link. */
+const PANE_OPENERS = [
+	["href", `a[href^="${HASH_START}"]`],
+	[SHU_ATTR.OPENS, `[${SHU_ATTR.OPENS}]`],
+] as const;
 
 /** The kinds of pane that list what relates to one record. */
 const ABOUT_A_RECORD = ["filter-incoming", "thread"] as const;
 
-/** What a graph may draw of the pane a link opens: its record, the record it is about, the record of its criterion, or its type. */
-function pointedBy(link: HTMLAnchorElement | null | undefined): TPointedRecord | null {
-	const pane = deepLinkOf(link?.getAttribute("href") ?? "")?.pane;
+/** What a graph may draw of the pane that an element opens, a link, a row or a card: its record, the record it is about, the record of its criterion, or its type. */
+function pointedBy(opener: Element | null | undefined): TPointedRecord | null {
+	const address = PANE_OPENERS.find(([, selector]) => opener?.matches(selector))?.[0];
+	const pane = address === undefined ? undefined : deepLinkOf(opener?.getAttribute(address) ?? "")?.pane;
 	if (pane?.paneType === "entity") return { id: pane.id, type: pane.persistedAs };
 	if (pane?.paneType === "filter-incoming" || pane?.paneType === "thread") return { id: pane.subject, type: pane.persistedAs };
 	const judged = pane?.paneType === "path" ? recordOfCurie(pane.plan) : undefined;
@@ -88,26 +92,27 @@ function pointedBy(link: HTMLAnchorElement | null | undefined): TPointedRecord |
 	return pane?.paneType === "type" ? { id: pane.persistedAs } : null;
 }
 
-/** Returns the selectors of the links that `pointedBy` reads as `record`. An address ends with its pane (`RouteStateSchema`), so the view's state before it is any, and a part of the record may follow the record. */
+/** Returns the selectors of the links, the rows and the cards that `pointedBy` reads as `record`. An address ends with its pane (`RouteStateSchema`), so the view's state before it is any, and a part of the record may follow the record. */
 export function linksNaming({ id, type }: TPointedRecord): string[] {
-	const ending = (pane: DesiredPane): string => `[href$=${JSON.stringify(columnTextOf(columnEntryOf(pane)))}]`;
+	const ending = (pane: DesiredPane): string => `$=${JSON.stringify(columnTextOf(columnEntryOf(pane)))}`;
+	const openersOf = (...addresses: string[]): string[] => PANE_OPENERS.flatMap(([attribute, selector]) => addresses.map((address) => `${selector}[${attribute}${address}]`));
 	const ofType = ending({ paneType: "type", persistedAs: id });
-	if (type === undefined) return [`${PANE_LINK}${ofType}`];
+	if (type === undefined) return openersOf(ofType);
 	const record: DesiredPane = { paneType: "entity", persistedAs: type, id };
-	const inPart = `[href*=${JSON.stringify(columnTextOf(`${columnEntryOf(record)}${PART_DIRECTIVE}`))}]`;
+	const inPart = `*=${JSON.stringify(columnTextOf(`${columnEntryOf(record)}${PART_DIRECTIVE}`))}`;
 	const about = ABOUT_A_RECORD.map((paneType) => ending({ paneType, persistedAs: type, subject: id }));
-	return [ofType, ending(record), ...about, ending({ paneType: "path", plan: curieOf({ label: type, id }) }), inPart].map((address) => `${PANE_LINK}${address}`);
+	return openersOf(ofType, ending(record), ...about, ending({ paneType: "path", plan: curieOf({ label: type, id }) }), inPart);
 }
 
-/** Marks each link of the page that names `record`, whichever pane holds it, as a graph hovers it, or none. */
+/** Marks each link, row and card of the page that names `record`, whichever pane holds it, as a graph hovers it, or none. */
 export const markLinksTo = (record: TPointedRecord | undefined): void => markLinks(record === undefined ? [] : linksNaming(record));
 
-/** States what the link that a reader points at within `page` names, by the pointer or the keyboard focus, which each graph of the page hovers. Every link of a view is an anchor to a pane's address, so each is read here, whichever view wrote it. Returns what ends it. */
+/** States what the link, the row or the card that a reader points at within `page` names, by the pointer or the keyboard focus, which each graph of the page hovers. Each holds the address of the pane it opens, so each is read here, whichever view wrote it. A link in a row is read before the row, which is read where the link names nothing a graph draws. Returns what ends it. */
 export const followPointedLinks = (page: Element): (() => void) =>
-	onPointed<HTMLAnchorElement | null>(
+	onPointed<Element | null>(
 		page,
-		(e) => linkOf(e) ?? null,
-		(link) => pointedRecord.set(pointedBy(link)),
+		(e) => e.composedPath().find((target): target is Element => target instanceof Element && pointedBy(target) !== null) ?? null,
+		(opener) => pointedRecord.set(pointedBy(opener)),
 	);
 
 /** Follow a click on a link to a pane, in the capture phase at the page's root: the pane opens beside the one the link

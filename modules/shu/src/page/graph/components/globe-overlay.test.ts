@@ -101,7 +101,7 @@ describe("globe-overlay and globe-surface", () => {
 		expect(placement.arcSegments.length).toBeGreaterThan(0);
 
 		const summary = buildGlobeSummary(placement, "unplaced", ISO_BORDERS);
-		expect(summary).toContain(READ_STATE.outOfPicture);
+		expect(summary).toContain(READ_STATE.noCoordinates);
 		expect(summary).toContain(attributionOf(ISO_BORDERS));
 		expect(summary).toContain("of loaded records");
 		expect(summary).not.toContain("hidden-private");
@@ -157,9 +157,8 @@ describe("globe-overlay and globe-surface", () => {
 				.map((part) => Number(part.toFixed(6)));
 		expect(turnOf("shu-globe-columns")).toEqual([0.1, 0.2, 0.3, 0.92]);
 		expect(turnOf("shu-basemap"), "the ground is turned with the marks on it").toEqual(turnOf("shu-globe-columns"));
-		expect(overlay.labels().length).toBe(2);
-		expect(mocks.createdTexts).toContain(attributionOf(ISO_BORDERS));
-		expect(mocks.createdTexts).toContain(`${READ_STATE.outOfPicture} (2)`);
+		expect(overlay.labels().length).toBe(1);
+		expect(mocks.createdTexts).toEqual([`${READ_STATE.noCoordinates}: 2`]);
 
 		const nextRotation = { x: 0, y: 0.5, z: 0, w: 0.866 };
 		overlay.draw({ palette: INITIAL_PALETTE, borders: ISO_BORDERS, radius: 120, rotation: nextRotation, density, unplacedCount: 1, xrPresenting: false });

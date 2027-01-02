@@ -94,13 +94,13 @@ describe("the calendar's axis legend", () => {
 			attribution: "Natural Earth 1:110m Cultural & Physical Vectors (Public Domain, world-atlas@2.0.2)",
 		});
 		expect(out.lines).toEqual([
-			"2 placed records, 1 out of the picture.",
+			"2 placed records, 1 with no coordinates.",
 			"Areas: 43.6°N, 79.4°W: 1; 48.9°N, 2.4°E: 1; and 2 more areas.",
 			"Natural Earth 1:110m Cultural & Physical Vectors (Public Domain, world-atlas@2.0.2).",
 		]);
 		expect(out.links).toEqual([
 			["placed", "2 placed records", ["toronto", "paris"]],
-			["outOfPicture", "1 out of the picture", ["hidden"]],
+			["noCoordinates", "1 with no coordinates", ["hidden"]],
 			["cell-dpz", "43.6°N, 79.4°W: 1", ["toronto"]],
 			["cell-u09", "48.9°N, 2.4°E: 1", ["paris"]],
 		]);

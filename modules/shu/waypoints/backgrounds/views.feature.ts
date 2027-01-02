@@ -119,7 +119,7 @@ export const views = {
 	graphShowsActiveNode: (view: string) => `graph ${targetTerm(view)} shows an active node`,
 	graphNodeHoldsState: (view: string, id: string, state: string) => `node ${id} of graph ${targetTerm(view)} holds state ${state}`,
 	graphNodeIsDimmed: (view: string, id: string) => `node ${id} of graph ${targetTerm(view)} is dimmed`,
-	graphNodeIsOutOfPicture: (view: string, id: string) => `node ${id} of graph ${targetTerm(view)} is out of the picture`,
+	graphNodeIsOutsideViewport: (view: string, id: string) => `node ${id} of graph ${targetTerm(view)} is outside the viewport`,
 	graphNodeIsDrawnTallerThan: (view: string, id: string, px: string) => `node ${id} of graph ${targetTerm(view)} is drawn taller than ${px} px`,
 	turnWheelOverGraph: (view: string, deltaY: string, across: string, down: string) => `turn the wheel ${deltaY} over graph ${targetTerm(view)} at ${across},${down}`,
 	dragGraph: (view: string, across: string, down: string, dx: string, dy: string) => `pan graph ${targetTerm(view)} from ${across},${down} by ${dx},${dy}`,
@@ -234,7 +234,7 @@ const EDGE_LABEL = "{predicate} → ";
 /** A node's entry of the reading states each state as a chip after its chip's text, as "a@test.com dimmed". */
 const DIMMED_STATE = READ_STATE.dimmed;
 /** The state a node's entry of the reading states while the picture doesn't show the node. */
-const OUT_OF_PICTURE = READ_STATE.outOfPicture;
+const OUTSIDE_VIEWPORT = READ_STATE.outsideViewport;
 /** The canvas a graph draws its picture on, in the variable `TARGET`, which a wheel and a drag reach as a reader's pointer does. */
 const GRAPH_CANVAS = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${SHU_TAG.GRAPH_SCENE} canvas`)}`;
 /** The chip of the state `{state}` in the entry of the node `{id}` of a graph's reading. */
@@ -482,10 +482,10 @@ export const backgrounds: TKirejiExport = {
 		),
 		...proved("Drag a graph", [GRAPH_CANVAS, ...inView(VIEW, `drag ${TARGET} at {across},{down} by {dx},{dy}`)], views.dragGraph(VIEW, "{across}", "{down}", "{dx}", "{dy}")),
 		...inReading(
-			"Read a node the picture doesn't show",
-			[NODE_NAMED, holdsText(NODE, OUT_OF_PICTURE)],
-			views.graphNodeIsOutOfPicture(VIEW, "{id}"),
-			readAtOnce.holdsText(NODE_IN_PLACE, `"${OUT_OF_PICTURE}"`),
+			"Read a node outside the viewport",
+			[NODE_NAMED, holdsText(NODE, OUTSIDE_VIEWPORT)],
+			views.graphNodeIsOutsideViewport(VIEW, "{id}"),
+			readAtOnce.holdsText(NODE_IN_PLACE, `"${OUTSIDE_VIEWPORT}"`),
 		),
 		"The reading states on each node's entry the height in px the picture draws the node at once the camera rests, so a zoom is read as the change in height a person sees.",
 		...inReading(

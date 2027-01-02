@@ -437,6 +437,8 @@ export const SHU_ATTR = {
 	TAP_UNDO: "data-tap-undo",
 	/** On the tap actions' toolbar, whose presses prime an action rather than apply one. */
 	TAP_TOOLBAR: "data-tap-toolbar",
+	/** On an element that isn't a link and opens a pane on a press, such as a table's row or a card: the address of that pane, which the page reads as it reads a link's. */
+	OPENS: "data-opens",
 	DATA_COPY: "data-copy",
 	DATA_MINIMIZED: "data-minimized",
 	/** On a view opened at a moment of actuality's history: that moment, which the view shows (`TimelineViewController`). */

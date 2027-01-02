@@ -24,6 +24,7 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { originLink, recordRef } from "./shu-ref.js";
 import { externalLinkTpl } from "./ref-navigation.js";
+import { paneHref } from "../derivations/pane-kinds.js";
 import { markdownTpl } from "./shu-markdown.js";
 import { accessMarkTpl } from "./shu-access-level.js";
 import { marksRecord } from "../derivations/access.js";
@@ -213,7 +214,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 							? nothing
 							: html`${model.headline === undefined ? nothing : CARD_TEXT_SEPARATOR}<span class="card-body" data-concern=${SHU_CONCERNS["card-body"]}>${model.body.markdown ? markdownTpl(model.body.text) : model.body.text}</span>`
 					}</p>`;
-		return html`<article class="record ${this.selected ? "selected" : ""}" ${labelledAs(name)} data-concern=${SHU_CONCERNS.card} data-concern-key=${id} tabindex="-1" @click=${this.#onPress} @keydown=${this.#onKey}>
+		return html`<article class="record ${this.selected ? "selected" : ""}" ${labelledAs(name)} data-concern=${SHU_CONCERNS.card} data-concern-key=${id} data-opens=${paneHref({ paneType: "entity", persistedAs: model.address.persistedAs, id })} tabindex="-1" @click=${this.#onPress} @keydown=${this.#onKey}>
 			<header class="card-line">
 				${model.actor === undefined ? nothing : html`<span class="actor">${slotTpl(model.actor)}</span>`}
 				${

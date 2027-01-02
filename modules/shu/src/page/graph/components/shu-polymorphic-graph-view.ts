@@ -176,6 +176,8 @@ const PolymorphicStateSchema = z.object({
 	hold: z.boolean(),
 	/** Hold the accessible reading of the graph open beside the scene. */
 	readAsDocument: z.boolean(),
+	/** Show what the layout states of itself: the span of its time or the places on its map, its counts, and the source of its map. */
+	legend: z.boolean(),
 	/** The DL view: the graph's nodes and edges with the axioms that the ontology states of them. */
 	dl: z.boolean(),
 	/** Which settings group's row is open under the head, exclusive; null keeps the head to one row. Transient
@@ -204,6 +206,7 @@ const POLYMORPHIC_INITIAL_STATE: z.input<typeof PolymorphicStateSchema> = {
 	prune: false,
 	hold: false,
 	readAsDocument: false,
+	legend: true,
 	dl: false,
 	openSettings: null,
 	expanded: false,
@@ -240,6 +243,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		"prune",
 		"hold",
 		"readAsDocument",
+		"legend",
 		"dl",
 		"showControls",
 	] as const;
@@ -252,6 +256,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private offered: readonly TLayoutOptionKey[] = [];
 	/** What the graph shows, as the scene last counted it, which the status line states. */
 	private counts: GraphSceneChangedDetail["counts"] | null = null;
+	/** Whether the layout states a legend, which its control then shows or hides. */
+	#statesLegend = false;
 	/** What this browser gives the scene to draw with, read once as the view is made: where it hands no WebGL2 adapter, nothing of the
 	 *  graph reaches the screen, and the status line states the lack rather than the counts of a drawing it was never given. */
 	readonly #drawing = graphDrawing();
@@ -720,6 +726,17 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 								onToggle: (on) => this.setOption({ hold: on }),
 							},
 							{ concern: pageConcern("polymorphic-read"), symbol: SHU_SYMBOLS.guide, on: this.state.readAsDocument, onToggle: (on) => this.setOption({ readAsDocument: on }) },
+							...(this.#statesLegend
+								? [
+										{
+											concern: pageConcern("polymorphic-legend"),
+											symbol: SHU_SYMBOLS.legend,
+											label: SHU_SYMBOLS.legend.label,
+											on: this.state.legend,
+											onToggle: (on: boolean) => this.setOption({ legend: on }),
+										},
+									]
+								: []),
 							...(axioms === undefined
 								? []
 								: [
@@ -946,6 +963,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.offersGrouping = d.offersGrouping;
 		this.offered = d.options;
 		this.counts = d.counts;
+		this.#statesLegend = d.axisLegend !== null;
 		this.#reschedulable = d.reschedulable;
 		// U-DECISION: the graph states its records' access once, on the status line above both of its media, the canvas and the
 		// guide, as the index states it above its records; a record's own level stays in its pane's Details.
@@ -1016,6 +1034,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			follow: s.follow,
 			prune: s.prune,
 			readAsDocument: s.readAsDocument,
+			legend: s.legend,
 		};
 		return this.sceneConfig;
 	}

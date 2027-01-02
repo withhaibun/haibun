@@ -17,7 +17,7 @@ import { entryHref } from "../derivations/node-links.js";
 import { hashWithColumns } from "../derivations/address.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { readActualityFeature } from "../client-cache/controllers/device-controller.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { addsToSelection, type DesiredPane, paneHref } from "../derivations/pane-kinds.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
 import { stubViews } from "../../test/pane-strip.js";
@@ -25,6 +25,13 @@ import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { GRAPH_PARAM } from "../domains/route.js";
 
 const S = stepMethodName("S", "s");
+
+/** An element that opens the pane at `address` on a press and isn't a link, as a table's row is. */
+const openerOf = (address: string): HTMLElement => {
+	const opener = document.createElement("div");
+	opener.setAttribute(SHU_ATTR.OPENS, address);
+	return opener;
+};
 
 describe("refHref", () => {
 	it("addresses one column view, not the reader's trail of columns", () => {
@@ -113,11 +120,27 @@ describe("a link to a pane", () => {
 			["a step", refHref({ kind: "step", target: { method: stepMethodName("GraphStepper", "query") } }) ?? "", null],
 			["another site", "https://example.com/", null],
 			["a part of a text", "#section-2", null],
-		])("states what a link to %s names, by the pointer and by the focus, and nothing once the reader leaves it", (_, href, named) => {
+		])("states what a link, a row or a card that opens %s names, by the pointer and by the focus, and nothing once the reader leaves it", (_, href, named) => {
+			for (const opener of [Object.assign(document.createElement("a"), { href }), openerOf(href)]) statesWhatIsPointedAt(opener, named);
+		});
+
+		it("reads a link in a row before the row, and the row where the link names nothing a graph draws", () => {
+			const page = document.body.appendChild(document.createElement("div"));
+			ends.push(followPointedLinks(page));
+			const row = page.appendChild(openerOf(RECORD));
+			for (const [href, named] of [
+				[TYPE, { id: "Email" }],
+				["https://example.com/", { id: "m-1", type: "Email" }],
+			] as const) {
+				row.appendChild(Object.assign(document.createElement("a"), { href })).dispatchEvent(new Event("pointermove", { bubbles: true, composed: true }));
+				expect(pointedRecord.get(), href).toEqual(named);
+			}
+		});
+
+		const statesWhatIsPointedAt = (link: HTMLElement, named: unknown): void => {
 			const page = document.body.appendChild(document.createElement("div"));
 			ends.push(followPointedLinks(page));
 			const view = page.appendChild(document.createElement("div"));
-			const link = Object.assign(document.createElement("a"), { href });
 			view.attachShadow({ mode: "open" }).append(link);
 			const sent = (from: Element, type: string) => from.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
 			for (const type of ["pointermove", "focusin"]) {
@@ -129,7 +152,7 @@ describe("a link to a pane", () => {
 			sent(link, "pointermove");
 			page.dispatchEvent(new Event("pointerleave"));
 			expect(pointedRecord.get(), "the pointer left the page").toBeNull();
-		});
+		};
 	});
 
 	it("names the links to a record by the rule that reads what a link names, whatever part or state the address adds", () => {
@@ -156,8 +179,9 @@ describe("a link to a pane", () => {
 			"#section-2",
 			"https://example.com/",
 		];
-		const links = hrefs.map((href) => Object.assign(document.createElement("a"), { href }));
-		const named = (link: HTMLAnchorElement) => {
+		const links = hrefs.flatMap((href) => [Object.assign(document.createElement("a"), { href }), openerOf(href)]);
+		const addressOf = (opener: HTMLElement) => opener.getAttribute("href") ?? opener.getAttribute(SHU_ATTR.OPENS);
+		const named = (link: HTMLElement) => {
 			const end = followPointedLinks(link);
 			link.dispatchEvent(new Event("pointermove", { bubbles: true, composed: true }));
 			const at = pointedRecord.get();
@@ -169,11 +193,8 @@ describe("a link to a pane", () => {
 				const at = named(link);
 				return at?.id === id && (at.type === undefined || at.type === type);
 			});
-			expect(expected.length, id).toBeGreaterThanOrEqual(4);
-			expect(
-				links.filter((link) => link.matches(linksNaming({ id, type }).join(", "))).map(({ href }) => href),
-				id,
-			).toEqual(expected.map(({ href }) => href));
+			expect(expected.length, id).toBeGreaterThanOrEqual(8);
+			expect(links.filter((link) => link.matches(linksNaming({ id, type }).join(", "))).map(addressOf), id).toEqual(expected.map(addressOf));
 		}
 	});
 

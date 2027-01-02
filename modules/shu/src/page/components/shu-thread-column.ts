@@ -40,7 +40,7 @@ import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TThreadRow } from ".
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
 import { virtualColumnCss } from "./shu-virtual-column.js";
 import { decorative } from "./accessible-attributes.js";
-import { addsToSelection } from "../derivations/pane-kinds.js";
+import { addsToSelection, paneHref } from "../derivations/pane-kinds.js";
 import type { TThreadEdge, TThreadVertex } from "../domains/related-records.js";
 import { relatedRecords } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -366,7 +366,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		]);
 		const hasKnownContent = !!(sender || date || preview);
 		const extraFields = Object.entries(v).filter(([k, val]) => !isProjectionKey(k) && !shown.has(k) && val !== undefined && val !== null && val !== "");
-		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label ?? nothing} tabindex="-1" @click=${label === undefined ? nothing : this.onCardClick(id, label)} @keydown=${label === undefined ? nothing : this.onCardKey(id, label)}>
+		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label ?? nothing} data-opens=${label === undefined ? nothing : paneHref({ paneType: "entity", persistedAs: label, id })} tabindex="-1" @click=${label === undefined ? nothing : this.onCardClick(id, label)} @keydown=${label === undefined ? nothing : this.onCardKey(id, label)}>
 			${label === undefined ? "" : html`<span class="type-badge">${typeRef(label, pageConcern("thread-item-type"))}</span>${this.staleTpl(v, id, label)}`}
 			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, pageConcern("thread-sender")) : label !== undefined && isNoteType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-concern=${SHU_CONCERNS["thread-edited"]} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
 			<div class="subject">${nameTpl(name, nameMediaOf(label))}</div>

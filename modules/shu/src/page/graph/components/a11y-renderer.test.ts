@@ -423,10 +423,10 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: (id) => shown.has(id), drawnHeightPx: () => null, offscreen: { objects: new Set() } }),
 		});
 		renderer.draw({ nodes, links });
-		expect([statesOf(region, "c1"), statesOf(region, "c2")]).toEqual([[], [READ_STATE.outOfPicture]]);
+		expect([statesOf(region, "c1"), statesOf(region, "c2")]).toEqual([[], [READ_STATE.outsideViewport]]);
 		shown = new Set(["c2"]);
 		renderer.mark();
-		expect([statesOf(region, "c1"), statesOf(region, "c2")]).toEqual([[READ_STATE.outOfPicture], []]);
+		expect([statesOf(region, "c1"), statesOf(region, "c2")]).toEqual([[READ_STATE.outsideViewport], []]);
 	});
 
 	it("states the height each node is drawn at, as the camera rests after a zoom, and drops it where the camera can't measure it", () => {

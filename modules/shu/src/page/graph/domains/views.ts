@@ -117,7 +117,10 @@ export const READ_STATE = {
 	joinedAtEdge: "linked to records shown at the edge",
 	atEdge: "shown at the edge",
 	reference: "not held",
-	outOfPicture: "out of the picture",
+	/** A node that the graph draws and the camera doesn't show. */
+	outsideViewport: "outside the viewport",
+	/** A record that a map or a globe can't place. Its coordinates aren't stated, or this reader can't read them, and the text is the same for both, so it doesn't reveal that a place is confidential. */
+	noCoordinates: "no coordinates",
 	nowhere: "leads nowhere",
 } as const;
 /** How an accessible reading states that the picture is drawn in monochrome. */

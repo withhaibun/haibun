@@ -132,6 +132,8 @@ export class CameraController {
 	#readerMoves = false;
 	/** The view the reader had before the camera showed them a node they point at elsewhere, which returns as they point away. */
 	#pointedFrom: TCameraPose | undefined;
+	/** The node a reader points at elsewhere, which the camera shows again where the layout moves it. */
+	#pointed: string | null = null;
 
 	constructor(private readonly deps: TCameraControllerDeps) {
 		const { world } = deps;
@@ -203,7 +205,7 @@ export class CameraController {
 		let gesturing = false;
 		controls.addEventListener("start", () => {
 			[gesturing, this.#readerMoves] = [true, true];
-			this.#pointedFrom = undefined; // the view is the reader's from here, so none returns
+			[this.#pointedFrom, this.#pointed] = [undefined, null]; // the view is the reader's from here, so none returns
 			this.camera.takeControl();
 			this.deps.markDirty("camera");
 		});
@@ -286,7 +288,7 @@ export class CameraController {
 	 */
 	keepFollowedInView(): void {
 		const id = this.deps.activeId();
-		if (this.#readerMoves || this.#pointedFrom !== undefined || !this.deps.follows() || id === null) return;
+		if (this.#readerMoves || this.#pointed !== null || !this.deps.follows() || id === null) return;
 		const shown = this.shows(id);
 		if (shown) this.#leftOutside = null;
 		if (this.#aimedAt !== id || (!shown && this.#leftOutside !== id)) this.follow(id);
@@ -305,14 +307,16 @@ export class CameraController {
 	 *  they point away, returns the view they had, where they didn't move it themselves, and follows the active node from it. */
 	point(nodeId: string | null): void {
 		const n = nodeId === null || !this.deps.follows() ? undefined : this.deps.world.nodeMap.get(nodeId);
+		const wasPointed = this.#pointed !== null;
+		this.#pointed = n?.id ?? null;
 		if (n === undefined) {
 			const from = this.#pointedFrom;
-			if (from === undefined) return;
 			this.#pointedFrom = undefined;
-			this.camera.restorePose(from, "follow");
-			return this.keepFollowedInView();
+			if (from !== undefined) this.camera.restorePose(from, "follow");
+			if (wasPointed && this.deps.layoutRests()) this.keepFollowedInView();
+			return;
 		}
-		if (!isPlaced(n)) return;
+		if (!isPlaced(n) || !this.deps.layoutRests()) return; // the node is shown where the layout brings it, once it rests
 		const readAt = chipTextHeight(n) / READABLE_LABEL_PX;
 		const drawnAt = this.camera.worldPerPxAt(n);
 		if (this.shows(n.id) && drawnAt !== null && drawnAt <= readAt) return;
@@ -338,6 +342,7 @@ export class CameraController {
 	 *  view, since the layout may have moved it or brought it into the graph. */
 	settled(): void {
 		if (this.deps.layoutRests()) this.camera.applyPendingFrame();
+		if (this.#pointed !== null) this.point(this.#pointed);
 		this.keepFollowedInView();
 	}
 
@@ -374,6 +379,7 @@ export class CameraController {
 
 	/** Rotate to a head-on aim: `xy` faces the layout plane, `z` faces the depth axis, so time reads left to right. */
 	rotateTo(aim: "xy" | "z"): void {
+		this.camera.takeControl(); // the aim is the reader's, so a layout that comes to rest later doesn't fit the graph from the front again
 		this.camera.reframe(aim === "xy" ? FRAME.front : FRAME.side, "rotate");
 	}
 

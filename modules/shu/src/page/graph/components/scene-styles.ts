@@ -1,7 +1,7 @@
 /** The styles of the graph scene's light DOM: its overlays, the canvas, the reading and the library's buttons. The scene renders in the light DOM, which a shadow root's styles don't reach. The scene is a grid: the axis legend and the compass beside it take a row above the canvas, so the legend doesn't cover the drawing, and the reading, where it is shown, takes a column of its own beside them. */
 import { EFFECT_MS } from "../domains/effects.js";
 import { html } from "lit";
-import { REDUCED_MOTION_QUERY, shuButtonCss } from "../../components/styles.js";
+import { REDUCED_MOTION_QUERY, SHU_LINK_CSS, shuButtonCss } from "../../components/styles.js";
 
 /** The scene's `<style>` element. */
 export const SCENE_STYLES = html`
@@ -13,7 +13,7 @@ export const SCENE_STYLES = html`
 	shu-graph-scene #polymorphic-compass { position: absolute; top: var(--shu-space-5); left: var(--shu-space-5); width: 72px; height: 72px; z-index: 9; pointer-events: none; opacity: 0.9; }
 	shu-graph-scene #polymorphic-audio { position: absolute; top: var(--shu-space-5); right: var(--shu-space-5); z-index: 9; height: 32px; max-width: 50%; }
 	shu-graph-scene:has(#polymorphic-axis-legend) #polymorphic-audio { top: auto; bottom: calc(var(--shu-icon-btn) + var(--shu-space-5) * 2); }
-	shu-graph-scene #polymorphic-axis-legend { grid-area: 1 / 2; display: flex; flex-wrap: wrap; align-self: center; justify-content: flex-end; gap: var(--shu-space-1) var(--shu-space-5); min-width: 0; user-select: text; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-4); border-right: 3px solid var(--shu-accent); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); }
+	shu-graph-scene #polymorphic-axis-legend { grid-area: 1 / 2; display: flex; flex-wrap: wrap; align-self: center; justify-content: flex-end; gap: var(--shu-space-1) var(--shu-space-5); min-width: 0; user-select: text; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-4); border-right: 3px solid var(--shu-accent); font-family: inherit; font-size: var(--shu-font-sm); color: var(--shu-fg); ${SHU_LINK_CSS} }
 	shu-graph-scene:has(#polymorphic-axis-legend) #polymorphic-compass { position: static; grid-area: 1 / 1; margin: var(--shu-space-2) var(--shu-space-3); }
 	shu-graph-scene #polymorphic-axis-legend .axis-row { margin: 0; }
 	shu-graph-scene #polymorphic-canvas { grid-area: 2 / 1 / -1 / -1; position: relative; min-height: 0; overflow: hidden; }

@@ -36,6 +36,7 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { idOf, isVisibleKey, recordOf, recordsOfRows, type TShownRecords } from "../controllers/record-controller.js";
 import { persistedTypeOf } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { fieldValue } from "./field-value.js";
+import { paneHref } from "../derivations/pane-kinds.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { groupCountKeyOf, groupHeadingOf } from "../derivations/row-groups.js";
 import { decorative, tablePart } from "./accessible-attributes.js";
@@ -300,6 +301,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		const rowIndex = index + 2;
 		const vid = idOf(v);
 		const vlabel = persistedTypeOf(v);
+		const rowType = vlabel ?? this.persistedAs;
 		const heading = this.#groupHeadingTpl(index, v);
 		const dim = this.#isFutureRow(v) ? TIME_SYNC_CLASS.FUTURE : "";
 		const selected = vid && this.selectedIds.has(vid) ? "selected" : "";
@@ -315,6 +317,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				${tablePart(TABLE_ROLE.row, { rowindex: rowIndex, selected: selected === "selected" })}
 				data-individual-id=${vid}
 				data-persisted-as=${vlabel ?? nothing}
+				data-opens=${this.state.selectable && vid && rowType ? paneHref({ paneType: "entity", persistedAs: rowType, id: vid }) : nothing}
 				data-row=${index}
 				tabindex="-1"
 				@click=${(e: Event) => this.#onRowClick(e, vid, vlabel)}
@@ -322,9 +325,9 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			>
 			${this.#props.map((p, j) => {
 				const concern = j === 0 ? SHU_CONCERNS[index === 0 ? "query-row-first" : "query-row"] : nothing;
-				const level = p === LinkRelations.ACCESS_LEVEL.rel ? recordAccessTpl(vlabel ?? this.persistedAs, v) : undefined;
+				const level = p === LinkRelations.ACCESS_LEVEL.rel ? recordAccessTpl(rowType, v) : undefined;
 				if (level !== undefined) return html`<span class="td" ${tablePart(TABLE_ROLE.cell)} data-concern=${concern}>${level}</span>`;
-				const value = fieldValue(v[p], vlabel ?? this.persistedAs, p);
+				const value = fieldValue(v[p], rowType, p);
 				const cellClass = this.#instantColumns.has(p) ? "td instant" : "td";
 				return html`<span class=${cellClass} ${tablePart(TABLE_ROLE.cell)} title=${value.text} data-concern=${concern}>${value.content}${j === 0 ? this.#readStatesTpl(v) : nothing}</span>`;
 			})}

@@ -1,5 +1,5 @@
 /**
- * What a flat map draws over its basemap: the regions, the attribution, and the box of the `READ_STATE.outOfPicture` station beside it. They come in
+ * What a flat map draws over its basemap: the regions and the box of the `READ_STATE.noCoordinates` station beside it. They come in
  * once the basemap has arrived at the map's projection.
  * Reuses the scene's own `super-three` instance via structural types (no direct `three` import) and styles
  * strictly from `TScenePalette` (`scene-theme.ts`) so light, dark, and monochrome themes all contrast properly.
@@ -16,7 +16,6 @@ import {
 	type TProjectedPolygon,
 } from "../derivations/spatial-projection.js";
 import { flatSurface } from "../derivations/world-surface.js";
-import { attributionOf } from "../derivations/world-lines.js";
 import type { TSpatialShape, TStationBounds } from "../derivations/spatial-placement.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
 import { type Basemap, lineSegments, type WaterThree } from "./basemap.js";
@@ -138,23 +137,11 @@ export class MapOverlay {
 			labels.push(plane);
 		}
 
-		const attribution = makeTroikaText(attributionOf(borders), {
-			fontSize: Math.max(2.6, ENCLOSURE_LABEL_HEIGHT * 0.45),
-			color: palette.edgeLabel,
-			renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
-			anchor: { x: "left", y: "top" },
-			emphasis: false,
-			laidOut: this.deps.laidOut,
-		});
-		attribution.object.position.set(-map.width / 2, -map.height / 2 - 4, -0.3);
-		group.add(attribution.object);
-		labels.push(attribution);
-
 		if (options.stationBounds !== undefined) {
 			const b = options.stationBounds;
 			group.add(lineSegments(T, stationOutlinePoints(b, -0.4), palette.edgeLine, 0.55));
 			const count = options.unplacedCount ?? 0;
-			const title = `${READ_STATE.outOfPicture} (${count})`;
+			const title = `${READ_STATE.noCoordinates}: ${count}`;
 			const label = makeTroikaText(title, {
 				fontSize: Math.max(3.6, ENCLOSURE_LABEL_HEIGHT * 0.65),
 				color: palette.edgeLabel,

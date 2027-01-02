@@ -1,7 +1,7 @@
 /**
  * Human-readable, capped accessible text summary for `VIEW.map`.
  * Formats each density bucket from core's `cellBoundsOf` as degrees north/south and east/west (never raw geohash codes),
- * caps the number of listed areas, reports unlocated and hidden-place records identically under `READ_STATE.outOfPicture`,
+ * caps the number of listed areas, reports unlocated and hidden-place records identically under `READ_STATE.noCoordinates`,
  * and states the source of its lines and whose borders it draws (`attributionOf`).
  */
 import { cellBoundsOf } from "@haibun/core/lib/records/derivations/spatial-cell.js";
@@ -36,13 +36,13 @@ export function buildSpatialSummary(placement: TSpatialPlacement, selectedId: st
 	lines.push(
 		`Flat map (${PROJECTION_LABELS[placement.map.projection]}): ${placedCount} placed ${placedCount === 1 ? "record" : "records"}${
 			shapeCount > 0 ? `, ${shapeCount} ${shapeCount === 1 ? "region" : "regions"}` : ""
-		}, ${unplacedCount} ${READ_STATE.outOfPicture}.`,
+		}, ${unplacedCount} with ${READ_STATE.noCoordinates}.`,
 	);
 
 	if (selectedId !== null) {
 		const place = placement.places.get(selectedId);
 		if (place === undefined || place.unplaced === true) {
-			lines.push(`Selected record: ${READ_STATE.outOfPicture}.`);
+			lines.push(`Selected record: ${READ_STATE.noCoordinates}.`);
 		} else {
 			lines.push(`Selected record: ${formatLatLon(place.latitude, place.longitude)}.`);
 		}

@@ -5,7 +5,7 @@
  * change of borders builds the borders alone.
  */
 import type { TBorderChoice } from "../domains/borders.js";
-import { IDENTITY_QUAT, type TQuat4, type XYZ } from "../domains/graph-types.js";
+import { IDENTITY_QUAT, isSameTurn, type TQuat4, type XYZ } from "../domains/graph-types.js";
 import { applyQuaternion, inverseTurn, multiplyQuaternions, turnBetween } from "../derivations/globe-projection.js";
 import { type PaintedThree, paintedTexture } from "../derivations/painted-texture.js";
 import { bordersOf, coastline, landRings } from "../derivations/world-lines.js";
@@ -202,8 +202,7 @@ export class Basemap {
 	/** Sets out for `next` from where the basemap is drawn. */
 	#aim(next: TWorldSurface): void {
 		const surface = this.#surface as TWorldSurface;
-		const { x, y, z, w } = next.rotation;
-		const turns = surface.rotation.x !== x || surface.rotation.y !== y || surface.rotation.z !== z || surface.rotation.w !== w;
+		const turns = !isSameTurn(surface.rotation, next.rotation);
 		if (next.form === surface.form && !turns) return;
 		const now = this.rotation;
 		const turnsAlone = next.form === surface.form && !this.unrolling;

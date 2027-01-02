@@ -476,7 +476,7 @@ export class A11yRenderer implements TGraphRenderer {
 				...(isReference(n) ? [{ state: READ_STATE.reference, mark: REFERENCE_MARK_STYLE }] : []),
 				...(pinned(n.id) ? [{ state: READ_STATE.pinned }] : []),
 				...(tierOf(n) === DIMMED ? [{ state: READ_STATE.dimmed }] : []),
-				...(shows(n.id) ? [] : [{ state: READ_STATE.outOfPicture }]),
+				...(shows(n.id) ? [] : [{ state: READ_STATE.outsideViewport }]),
 				...(this.nowhere.has(n.id) ? [{ state: READ_STATE.nowhere }] : []),
 				...(offscreen.objects.has(n.id) ? [{ state: READ_STATE.atEdge }] : offscreen.record === n.id ? [{ state: READ_STATE.joinedAtEdge }] : []),
 			];

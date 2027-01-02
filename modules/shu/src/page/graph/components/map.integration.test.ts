@@ -4,7 +4,12 @@
  */
 import { beforeAll, expect, test } from "vitest";
 import { LARGEST_LABEL_PX } from "../derivations/readable-labels.js";
-import { VIEW } from "../domains/views.js";
+import { VIEW, type ViewType } from "../domains/views.js";
+import { attributionOf } from "../derivations/world-lines.js";
+import { ISO_BORDERS } from "../domains/borders.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
+import { SHU_TAG } from "../../../domains/elements.js";
 import { LOCATION_QUADS, mountPolymorphicPage, PLACES, REGION, type TMountedPage, type TPixel } from "../../../test/polymorphic-page.js";
 
 /** A turn of the wheel that brings a map several times nearer. */
@@ -62,5 +67,31 @@ test("a label over the map or the globe is never drawn higher than the most a re
 	await mounted.scene((scene, viewType) => scene.setConfig({ viewType }), VIEW.globe);
 	await mounted.atRest();
 	expect(await highest()).toBeLessThanOrEqual(LARGEST_LABEL_PX + ROUNDING_PX);
+	expect(mounted.errors(), "page errors").toEqual([]);
+});
+
+test("the head's info control shows or hides what a layout states of itself, for each layout that states it, and a layout that states nothing has no control", {
+	timeout: 60_000,
+}, async () => {
+	const at = (concern: string) => mounted.page.locator(concernSelector({ concern }));
+	const [control, legend] = [at(SHU_CONCERNS["polymorphic-legend"]), at(SHU_CONCERNS["polymorphic-axis-legend"])];
+	const choose = async (viewType: ViewType) => {
+		await mounted.page.evaluate(({ tag, viewType }) => (document.querySelector(tag) as unknown as { setOption(change: { viewType: string }): void }).setOption({ viewType }), {
+			tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW,
+			viewType,
+		});
+		await mounted.atRest();
+	};
+	await choose(VIEW.force);
+	expect([await control.count(), await legend.count()], VIEW.force).toEqual([0, 0]);
+	await choose(VIEW.map);
+	expect(await legend.innerText()).toContain(attributionOf(ISO_BORDERS));
+	await control.click();
+	for (const viewType of [VIEW.map, VIEW.globe]) {
+		await choose(viewType);
+		expect([await control.getAttribute("aria-pressed"), await legend.count()], `${viewType}, hidden`).toEqual(["false", 0]);
+	}
+	await control.click();
+	expect([await control.getAttribute("aria-pressed"), await legend.isVisible()], "shown again").toEqual(["true", true]);
 	expect(mounted.errors(), "page errors").toEqual([]);
 });

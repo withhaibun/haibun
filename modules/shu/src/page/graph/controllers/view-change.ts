@@ -48,6 +48,7 @@ export class ViewChange {
 	#framing: FrameMove | null = null;
 	#held: { readonly id: string; readonly at: TClientPoint; readonly view: TChosenView } | undefined;
 	#apart = 0;
+	#turns = false;
 
 	constructor(private readonly deps: TViewChangeDeps) {}
 
@@ -66,9 +67,15 @@ export class ViewChange {
 		this.#framing = framing;
 	}
 
+	/** The next change turns the ground of the view to a record under a camera that stays, so it holds no record at its pixel. */
+	turn(): void {
+		this.#turns = true;
+	}
+
 	/** Each record of the chosen view has its place: the world and the camera set out with them. */
 	begin(): void {
-		const id = this.deps.selectedId();
+		const id = this.#turns ? null : this.deps.selectedId();
+		this.#turns = false;
 		const at = id === null ? null : this.deps.camera().pixelOf(id);
 		this.#held = id === null || at === null ? undefined : { id, at, view: this.deps.view() };
 		if (this.#held === undefined && this.#framing !== null) this.deps.camera().camera.queueFrame(this.#framing);

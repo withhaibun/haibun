@@ -9,9 +9,13 @@ export const SHU_LINK_CSS = `a { color: var(--shu-link); text-decoration: none; 
 export const MARKED_LINK_STYLES: CSSResult = css``;
 
 /** Marks the links that `selectors` match, in place of those marked before. */
-export const markLinks = (selectors: readonly string[]): void =>
-	MARKED_LINK_STYLES.styleSheet?.replaceSync(
+export const markLinks = (selectors: readonly string[]): void => {
+	const { styleSheet } = MARKED_LINK_STYLES;
+	// A view in the light DOM draws its links in the document, which adopts the sheet as a root does.
+	if (styleSheet !== undefined && !document.adoptedStyleSheets?.includes(styleSheet)) document.adoptedStyleSheets = [...(document.adoptedStyleSheets ?? []), styleSheet];
+	styleSheet?.replaceSync(
 		selectors.length === 0
 			? ""
 			: `${selectors.join(", ")} { background: color-mix(in oklch, var(--shu-accent) 24%, var(--shu-bg)); outline: calc(var(--shu-border-w) * 2) solid var(--shu-accent); text-decoration: none; }`,
 	);
+};

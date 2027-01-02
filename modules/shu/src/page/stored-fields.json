@@ -512,6 +512,9 @@
 			"readAsDocument": {
 				"type": "boolean"
 			},
+			"legend": {
+				"type": "boolean"
+			},
 			"dl": {
 				"type": "boolean"
 			},
@@ -541,6 +544,7 @@
 			"prune",
 			"hold",
 			"readAsDocument",
+			"legend",
 			"dl",
 			"showControls"
 		]

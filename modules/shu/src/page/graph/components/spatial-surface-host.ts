@@ -19,6 +19,9 @@ import type { TMapLegendData } from "./map-surface.js";
 import type { GlobeThree } from "./globe-overlay.js";
 import type { TScenePalette } from "./scene-theme.js";
 
+/** A record that a surface which turns shows to the camera: its id, and the turn of the camera, so the record faces it from wherever the reader took it. */
+export type TFacing = { readonly id: string; readonly camera: TQuat4 };
+
 /** What a spatial surface places and draws. */
 export type TSpatialSurfaceDrawInput = {
 	readonly nodes: readonly TSpatialNodeInput[];
@@ -28,6 +31,8 @@ export type TSpatialSurfaceDrawInput = {
 	readonly borders: TBorderChoice;
 	readonly projection: TMapProjection;
 	readonly selectedId: string | null;
+	/** The record a reader points at outside the graph. */
+	readonly facing?: TFacing;
 	/** The store's count of each cell. Without it, a surface counts the records the page has loaded. */
 	readonly cells?: readonly TCellCount[];
 	/** The pictures of placed records the scene has read through their Files' content links. */

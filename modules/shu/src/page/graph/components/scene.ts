@@ -95,7 +95,7 @@ import { SceneController } from "../controllers/scene-controller.js";
 import { sceneModes } from "./scene-mode.js";
 import { FRAME, READ_STATE } from "../domains/views.js";
 import type { TCellCount } from "../domains/scene-mode.js";
-import { defaultSurfaceLoaders, SpatialSurfaceHost, type TSpatialSurfaceFrame } from "./spatial-surface-host.js";
+import { defaultSurfaceLoaders, SpatialSurfaceHost, type TFacing, type TSpatialSurfaceFrame } from "./spatial-surface-host.js";
 import type { GlobeThree } from "./globe-overlay.js";
 import type { TSpatialCatalog } from "../derivations/spatial-placement.js";
 import { readRecordFile } from "../../controllers/file-controller.js";
@@ -116,7 +116,7 @@ import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../dom
 import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { GRAPH_EXPANSION_BLIP, GRAPH_FRAMING_BLIP, GRAPH_MORPH_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
-import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, drawnK, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
+import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, drawnK, linkEndId, isPlaced, isSameTurn, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { type ForceContext, layoutInput, placeAt, standAt } from "../derivations/force-layout.js";
 import { connectedComponentOf } from "../derivations/connected-component.js";
 import { scaledExtent } from "../derivations/grouping.js";
@@ -564,6 +564,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private preview: TGraphPreview | null = null;
 	/** The type a link the reader points at lights, undefined where they don't point at one. */
 	#pointedType: string | undefined;
+	/** The record a reader points at outside the graph, which the globe turns to. */
+	#facing: TFacing | undefined;
 	/** The camera's pose before a search framed its found nodes, so clearing the search restores it. */
 	#searchPose: TCameraPose | undefined = undefined;
 	/** The search the scene draws a node for now: its words and the ids it found, kept so a settle draws the node where the nodes stopped. */
@@ -937,7 +939,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.#viewChange.choose(mode.fitMove);
 			this.#placeSpatial();
 		}
-		if (patch.readAsDocument !== undefined && patch.readAsDocument !== prev.readAsDocument) this.requestUpdate();
+		if (this.config.readAsDocument !== prev.readAsDocument || this.config.legend !== prev.legend) this.requestUpdate();
 		const zBasisChanged = patch.zBasis !== undefined && patch.zBasis !== prev.zBasis;
 		if (zBasisChanged && this.labelAsZ) this.nodeRebuildPending = true;
 		const prevLabelAsZ = prevMode.forces.labelAsZ ?? prev.labelAsZ;
@@ -966,7 +968,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	override render(): TemplateResult {
-		const legend = this.mode.axisLegend();
+		const legend = this.config.legend ? this.mode.axisLegend() : null;
 		// The orbit compass is a minimal wire XYZ indicator in the upper-left, transparent to pointer events. The axis legend
 		// shows only where the layout gives the axes meaning (gantt: x is the time span, y the task rows), in a row above the
 		// canvas with the compass. The canvas is pinned to its grid cell and clipped: A-Frame may size its buffer larger, but it never overflows or pushes scrollbars, and
@@ -1882,7 +1884,22 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const lit = type !== undefined && [...this.nodeMap.values()].some((drawn) => drawn.type === type) ? type : undefined;
 		if (lit !== this.#pointedType) this.setPreview(lit === undefined ? null : { type: lit });
 		this.#pointedType = lit;
+		this.#face(named?.id); // before the camera, which shows the node once the globe has turned it
 		this.cameraCtl.point(named?.id ?? null);
+	}
+
+	/** Turns the globe to the node `id` as a reader points at it elsewhere, whether or not the graph follows, since a place on its far side can't be seen otherwise, and back to the chosen record without one. A view whose ground doesn't turn stays. */
+	#face(id: string | undefined): void {
+		const [before, camera] = [this.#spatial.frame?.rotation, this.fgCamera?.quaternion];
+		if (this.#facing?.id === id) return;
+		this.#facing = id === undefined || camera === undefined ? undefined : { id, camera: { x: camera.x, y: camera.y, z: camera.z, w: camera.w } };
+		if (before === undefined) return;
+		const after = this.#placeSpatial()?.rotation;
+		if (after !== undefined && !isSameTurn(before, after)) {
+			this.#viewChange.turn();
+			this.relayout();
+		}
+		this.#drawSpatial();
 	}
 
 	/** The current column-view node (the host publishes it through the shared selection system). Sticky focus for
@@ -2139,6 +2156,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			borders: this.config.borders,
 			projection: this.config.projection,
 			selectedId: this.selectedSubject,
+			facing: this.#facing,
 			cells: this.#cellCounts,
 			pictures: this.#picturesOf(model),
 			xrPresenting: this.fgRenderer?.xr?.isPresenting === true,

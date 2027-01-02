@@ -706,7 +706,7 @@ describe("a report opens on the type the reader was looking at", () => {
 			expect(weeks).toBeGreaterThan(0);
 			const reading = await readingAtRest(page);
 			for (const bar of RYE_BARS) expect(reading).toContain(bar);
-			expect(reading, "the frame holds every bar once the calendar comes to rest").not.toContain(READ_STATE.outOfPicture);
+			expect(reading, "the frame holds every bar once the calendar comes to rest").not.toContain(READ_STATE.outsideViewport);
 			await page.screenshot({ path: `${reportPath(fileKey)}.png` });
 		});
 	});
@@ -768,7 +768,7 @@ describe("a report's calendar of a weekly event", () => {
 			]);
 			const reading = await readingAtRest(page);
 			expect(reading).toContain(meeting.name);
-			expect(reading, "the frame holds the event once the calendar comes to rest").not.toContain(READ_STATE.outOfPicture);
+			expect(reading, "the frame holds the event once the calendar comes to rest").not.toContain(READ_STATE.outsideViewport);
 			await page.screenshot({ path: `${reportPath(fileKey)}.png` });
 		});
 	});

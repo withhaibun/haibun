@@ -3,7 +3,14 @@
  * `globe-projection.ts`, `instanced-marks.ts`, `globe-overlay.ts`, `d3-geo`, and `world-borders.ts` out of
  * `shu-bundle.js` (0 bytes added to pages without a globe) and out of the initial `shu-polymorphic-graph-view.js` chunk.
  */
-import { applyQuaternion, DEFAULT_GLOBE_RADIUS, globeGreatCircleArcSegments, latLonToSphere, quaternionFacingLatLon } from "../derivations/globe-projection.js";
+import {
+	applyQuaternion,
+	DEFAULT_GLOBE_RADIUS,
+	globeGreatCircleArcSegments,
+	latLonToSphere,
+	multiplyQuaternions,
+	quaternionFacingLatLon,
+} from "../derivations/globe-projection.js";
 import { extentCorners, IDENTITY_QUAT, type TQuat4, type XYZ } from "../domains/graph-types.js";
 import type { TCellCount } from "../domains/scene-mode.js";
 import { positionFromFields } from "@haibun/core/lib/records/derivations/spatial-cell.js";
@@ -24,7 +31,7 @@ import { READ_STATE } from "../domains/views.js";
 import { LIFT } from "./basemap.js";
 import { GlobeOverlay } from "./globe-overlay.js";
 import { mapLegendOf } from "./map-surface.js";
-import type { ISpatialSurface, TSpatialSurfaceFrame, TSurfaceParts } from "./spatial-surface-host.js";
+import type { ISpatialSurface, TFacing, TSpatialSurfaceFrame, TSurfaceParts } from "./spatial-surface-host.js";
 
 /** One placed or unplaced node on the 3D globe (after applying `rotation` so `anchorId` faces `+z`). */
 export type TGlobeNodePlace =
@@ -45,6 +52,8 @@ export type TGlobePlacement = {
 
 export type TGlobePlaceOptions = {
 	readonly anchorId?: string | null;
+	/** The record a reader points at, turned to face the camera in place of `anchorId` where it has a place. */
+	readonly facing?: TFacing;
 	readonly radius?: number;
 	/** The store's count of each cell. Without it, the columns count the records the page has loaded. */
 	readonly cells?: readonly TCellCount[] | undefined;
@@ -103,8 +112,10 @@ export function resolveGlobePlacement(
 		if (p.unplaced !== true) placedCoords.set(id, { latitude: p.latitude, longitude: p.longitude, cellKey: p.cellKey });
 	}
 
-	const anchorPos = options.anchorId != null ? placedCoords.get(options.anchorId) : undefined;
-	const rotation = anchorPos === undefined ? IDENTITY_QUAT : quaternionFacingLatLon(anchorPos.latitude, anchorPos.longitude);
+	const pointedPos = options.facing === undefined ? undefined : placedCoords.get(options.facing.id);
+	const anchorPos = pointedPos ?? (options.anchorId != null ? placedCoords.get(options.anchorId) : undefined);
+	const toFront = anchorPos === undefined ? IDENTITY_QUAT : quaternionFacingLatLon(anchorPos.latitude, anchorPos.longitude);
+	const rotation = pointedPos === undefined || options.facing === undefined ? toFront : multiplyQuaternions(options.facing.camera, toFront);
 
 	const places = new Map<string, TGlobeNodePlace>();
 	for (const [id, coords] of placedCoords) {
@@ -135,12 +146,12 @@ export function buildGlobeSummary(placement: TGlobePlacement, selectedId: string
 	lines.push(
 		`Globe: ${placedCount} placed ${placedCount === 1 ? "record" : "records"}${
 			shapeCount > 0 ? `, ${shapeCount} ${shapeCount === 1 ? "region" : "regions"}` : ""
-		}, ${unplacedCount} ${READ_STATE.outOfPicture}.`,
+		}, ${unplacedCount} with ${READ_STATE.noCoordinates}.`,
 	);
 	if (selectedId !== null) {
 		const place = placement.places.get(selectedId);
 		if (place === undefined || place.unplaced === true) {
-			lines.push(`Selected record: ${READ_STATE.outOfPicture}.`);
+			lines.push(`Selected record: ${READ_STATE.noCoordinates}.`);
 		} else {
 			lines.push(`Selected record: ${formatLatLon(place.latitude, place.longitude)}.`);
 		}
@@ -167,7 +178,7 @@ export function createGlobeSurface(deps: TSurfaceParts): ISpatialSurface {
 	return {
 		place(input): TSpatialSurfaceFrame {
 			const { palette, borders, selectedId, xrPresenting } = input;
-			const placement = resolveGlobePlacement(input.nodes, input.edges, input.catalog, { anchorId: selectedId, cells: input.cells });
+			const placement = resolveGlobePlacement(input.nodes, input.edges, input.catalog, { anchorId: selectedId, facing: input.facing, cells: input.cells });
 			const { radius, rotation, shapes, arcSegments, density, places } = placement;
 			return {
 				draw: () =>

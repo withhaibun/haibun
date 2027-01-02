@@ -11,7 +11,6 @@ import type { TBorderChoice } from "../domains/borders.js";
 import { READ_STATE } from "../domains/views.js";
 import { applyQuaternion, collectGlobeGeoJsonSegments, DEFAULT_GLOBE_RADIUS, globeCellColumnTransform, latLonToSphere } from "../derivations/globe-projection.js";
 import { globeSurface } from "../derivations/world-surface.js";
-import { attributionOf } from "../derivations/world-lines.js";
 import type { TSpatialDensityBucket, TSpatialShape } from "../derivations/spatial-placement.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
 import { type Basemap, lineSegments, type TTurned, turnTo, type WaterThree } from "./basemap.js";
@@ -151,18 +150,6 @@ export class GlobeOverlay {
 		labelsGroup.name = "shu-globe-labels";
 		// WebGL labels via `troika-three-text` render inside stereo WebXR headsets as well as desktop browsers.
 		const labelScale = options.xrPresenting === true ? 1.15 : 1;
-		const attribution = makeTroikaText(attributionOf(borders), {
-			fontSize: Math.max(2.6, ENCLOSURE_LABEL_HEIGHT * 0.45) * labelScale,
-			color: palette.edgeLabel,
-			renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
-			anchor: { x: "center", y: "top" },
-			emphasis: false,
-			laidOut: this.deps.laidOut,
-		});
-		attribution.object.position.set(0, -radius - 10, 0);
-		labelsGroup.add(attribution.object);
-		labels.push(attribution);
-
 		for (const picture of options.pictures ?? []) {
 			const plane = makePicturePlane(
 				T,
@@ -177,7 +164,7 @@ export class GlobeOverlay {
 
 		const unplacedCount = options.unplacedCount ?? 0;
 		if (unplacedCount > 0) {
-			const stationLabel = makeTroikaText(`${READ_STATE.outOfPicture} (${unplacedCount})`, {
+			const stationLabel = makeTroikaText(`${READ_STATE.noCoordinates}: ${unplacedCount}`, {
 				fontSize: Math.max(3.6, ENCLOSURE_LABEL_HEIGHT * 0.65) * labelScale,
 				color: palette.edgeLabel,
 				renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
