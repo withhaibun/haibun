@@ -274,18 +274,28 @@ const DATATYPE_BY_JSON_TYPE: Readonly<Record<string, string>> = /* @__PURE__ */ 
 /** The JSON Schema `format` of a text field and the datatype of its values. */
 const DATATYPE_BY_FORMAT: Readonly<Record<string, string>> = /* @__PURE__ */ (() => ({ "date-time": XSD_DATE_TIME }))();
 
+/** The keywords of a JSON Schema that restrict a value to a kind. A schema that states none of them takes any JSON. */
+const KIND_KEYWORDS = ["type", "anyOf", "oneOf", "allOf", "enum", "const", "not", "$ref"] as const;
+
 /** Returns the type the served context coerces a field's values to, as the field's JSON Schema states it: a date-time string as
- *  xsd:dateTime, an integer as xsd:integer, a boolean as xsd:boolean, and a structured value, or a list of them, as one JSON literal.
- *  A field of another kind, and a field that holds a list of plain values, don't coerce: a plain string is xsd:string, and a number
- *  that isn't an integer is a decimal or a double by its value. */
+ *  xsd:dateTime, an integer as xsd:integer, a boolean as xsd:boolean, and a structured value, a list of them, or any JSON as one JSON
+ *  literal. A field that takes one of several schemas has the datatype that they share. A field of another kind, and a field that holds a
+ *  list of plain values, don't coerce: a plain string is xsd:string, and a number that isn't an integer is a decimal or a double by its value. */
 export function datatypeOfField(field: unknown): string | undefined {
 	if (typeof field !== "object" || field === null) return undefined;
-	const { type, format, anyOf, items } = field as { type?: unknown; format?: unknown; anyOf?: unknown; items?: unknown };
-	if (Array.isArray(anyOf)) {
-		const held = anyOf.filter((entry) => !(typeof entry === "object" && entry !== null && (entry as { type?: unknown }).type === "null"));
-		return held.length === 1 ? datatypeOfField(held[0]) : undefined;
+	const { type, format, anyOf, oneOf, items } = field as { type?: unknown; format?: unknown; anyOf?: unknown; oneOf?: unknown; items?: unknown };
+	if (!KIND_KEYWORDS.some((keyword) => keyword in field)) return JSON_LD_JSON;
+	const forms = anyOf ?? oneOf;
+	if (Array.isArray(forms)) {
+		const held = forms.filter((entry) => !(typeof entry === "object" && entry !== null && (entry as { type?: unknown }).type === "null"));
+		const [shared, ...others] = new Set(held.map(datatypeOfField));
+		return others.length === 0 ? shared : undefined;
 	}
 	if (typeof format === "string" && DATATYPE_BY_FORMAT[format] !== undefined) return DATATYPE_BY_FORMAT[format];
 	if (type === "array") return datatypeOfField(items) === JSON_LD_JSON ? JSON_LD_JSON : undefined;
 	return typeof type === "string" ? DATATYPE_BY_JSON_TYPE[type] : undefined;
 }
+
+/** Returns the properties of a type that each hold a JSON literal, by the type's JSON Schema. A document of a record states such a value as the record holds it. */
+export const jsonFieldsOf = (properties: Readonly<Record<string, unknown>>, { properties: schemas }: { properties?: unknown }): ReadonlySet<string> =>
+	new Set(Object.entries(schemas ?? {}).flatMap(([field, schema]) => (field in properties && datatypeOfField(schema) === JSON_LD_JSON ? [field] : [])));

@@ -142,6 +142,8 @@ export type TPartDeclaration = {
 	readonly idNamesNode?: true;
 	/** The field that states the classes of a record beside the type's own, where the type declares one. */
 	readonly classes?: TClassField;
+	/** The fields that each hold a JSON literal, which a document states as the record holds it. */
+	readonly json?: ReadonlySet<string>;
 	/** The fields and edges that state the claim a record of the type makes, where the type declares one. */
 	readonly claim?: { readonly key: readonly string[] };
 	/** Each declared property's vocabulary rel, used to normalize aliases such as `geo:lat` and `geo:long` on write. */

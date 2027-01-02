@@ -81,8 +81,9 @@ import {
 	type TRegisteredDomain,
 	declaredEdgeRel,
 } from "../../domains/resources.js";
-import { idNamesNode, recordWriterOf, type TSignsAs, type TWrittenByEngine } from "../../domains/domain-topology.js";
-import { classFieldOf, type TClassField } from "../../domains/context-terms.js";
+import { idNamesNode, recordWriterOf, type THypermediaTopology, type TSignsAs, type TWrittenByEngine } from "../../domains/domain-topology.js";
+import { classFieldOf, jsonFieldsOf, type TClassField } from "../../domains/context-terms.js";
+import { jsonSchemaFor } from "../../domains/json-schema-of.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { readIdOf, recordIri } from "./record-iri.js";
 import { WAYPOINT_ENSURE_METHOD, waypointParams } from "../../steps/domains/waypoint-call.js";
@@ -172,6 +173,8 @@ export type TReadDeclaration = {
 	idNamesNode?: true;
 	/** The field that states the classes of a record beside the type's own, where the type declares one. */
 	classes?: TClassField;
+	/** The properties that each hold a JSON literal (`jsonFieldsOf`). */
+	json?: ReadonlySet<string>;
 };
 
 /** Returns the params of a call a record of type `label`, id `id` and fields `record` offers: the record by its id under the call's
@@ -251,6 +254,68 @@ function withUniversalLabel(rels: Record<string, string>): Record<string, string
 /** The field that `rels` states holds the time a record was generated. */
 const fieldIn = (rels: Readonly<Record<string, string>>, named: string): string | undefined => Object.entries(rels).find(([, rel]) => rel === named)?.[0];
 
+/** Returns what reads and writes of a persisted type's records need of its domain, which each store derives here. */
+export function readDeclarationOf(domain: Pick<TRegisteredDomain, "schema"> & { topology: THypermediaTopology }): TReadDeclaration {
+	const label = domain.topology.persistedAs;
+	const { id, heldBy, digests, identity, claim, links, observesActuality, keepsRevisions, writtenOnce, nameFrom } = domain.topology;
+	const writer = recordWriterOf(domain.topology);
+	const title = titledByOf(domain.topology);
+	const unique = uniqueFieldsOf(label, domain.topology);
+	const classes = classFieldOf(domain.topology);
+	const contents = contentFieldsOf(domain.topology.properties);
+	const hostOnly = hostOnlyFieldsOf(domain.topology.properties);
+	const engineFields = engineFieldsOf(domain.topology);
+	const removedBy = removedByOf(domain.topology);
+	const signerFields = signerFieldsOf(domain.topology);
+	const levelBound = levelBoundOf(domain.topology);
+	const rels = withUniversalLabel(Object.fromEntries(Object.entries(domain.topology.properties).map(([field, def]) => [field, relOf(def)])));
+	return {
+		id,
+		surface: querySurface(domain),
+		defaultSort: sortFieldOf(domain.topology),
+		sortable: sortableFields(domain),
+		created: fieldIn(rels, LinkRelations.GENERATED_AT_TIME.rel),
+		recalled: fieldIn(rels, LinkRelations.INVALIDATED_AT_TIME.rel),
+		validTimeField: validTimeFieldOf(domain.topology),
+		countedBy: domain.topology.countedBy ?? [],
+		schema: domain.schema,
+		edges: edgeDeclarationsOf(topologyEdges(domain.topology)),
+		concern: {
+			label,
+			index: domain.topology.index,
+			...(domain.topology.displayLabel === undefined ? {} : { displayLabel: domain.topology.displayLabel }),
+			incomingTallies: domain.topology.incomingTallies ?? [],
+			properties: domain.topology.properties,
+			edges: Object.fromEntries(
+				Object.entries(topologyEdges(domain.topology)).map(([field, edge]) => [field, { rel: declaredEdgeRel(label, field, edge), targets: edgeRanges(edge) }]),
+			),
+		},
+		...(heldBy ? { heldBy } : {}),
+		...(title ? { title } : {}),
+		rels,
+		...(unique.length > 0 ? { unique } : {}),
+		...(digests === undefined ? {} : { digests }),
+		identity,
+		...(claim === undefined ? {} : { claim }),
+		...(contents.length === 0 ? {} : { contents }),
+		...(hostOnly.length === 0 ? {} : { hostOnly }),
+		...(links === undefined || Object.keys(links).length === 0 ? {} : { links }),
+		...(observesActuality === undefined ? {} : { observesActuality }),
+		...(writer === undefined ? {} : { writtenByEngine: writer }),
+		...(engineFields === undefined ? {} : { engineFields }),
+		...(removedBy === undefined ? {} : { removedBy }),
+		...(signerFields === undefined ? {} : { signerFields }),
+		...(levelBound === undefined ? {} : { levelBound }),
+		...(keepsRevisions === undefined ? {} : { keepsRevisions }),
+		...(writtenOnce === undefined ? {} : { writtenOnce }),
+		...(isCollection(domain.topology) ? { collection: true as const } : {}),
+		...(nameFrom === undefined ? {} : { nameFrom }),
+		...(idNamesNode(domain.topology) ? { idNamesNode: true as const } : {}),
+		...(classes === undefined ? {} : { classes }),
+		json: jsonFieldsOf(domain.topology.properties, jsonSchemaFor(`type ${label}`, domain.schema, "output")),
+	};
+}
+
 /** The read declarations derived from a set of domains, and the count of registrations into the domains when they were derived. */
 const declarationsFor = new WeakMap<Record<string, TRegisteredDomain>, { registration: number; declarations: TReadDeclarations }>();
 
@@ -262,72 +327,15 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 	if (held?.registration === registration) return held.declarations;
 	const persisted = Object.values(domains).flatMap(({ schema, topology }) => (isPersisted(topology) ? [{ schema, topology }] : []));
 	const derived = new Map<string, TReadDeclaration | undefined>();
-	const declarationOf = (label: string): TReadDeclaration | undefined => {
-		const domain = persistedDomainOf(domains, label);
-		if (!domain) return undefined;
-		const { id, heldBy, digests, identity, claim, links, observesActuality, keepsRevisions, writtenOnce, nameFrom } = domain.topology;
-		const writer = recordWriterOf(domain.topology);
-		const title = titledByOf(domain.topology);
-		const unique = uniqueFieldsOf(label, domain.topology);
-		const classes = classFieldOf(domain.topology);
-		const contents = contentFieldsOf(domain.topology.properties);
-		const hostOnly = hostOnlyFieldsOf(domain.topology.properties);
-		const engineFields = engineFieldsOf(domain.topology);
-		const removedBy = removedByOf(domain.topology);
-		const signerFields = signerFieldsOf(domain.topology);
-		const levelBound = levelBoundOf(domain.topology);
-		const rels = withUniversalLabel(Object.fromEntries(Object.entries(domain.topology.properties).map(([field, def]) => [field, relOf(def)])));
-		return {
-			id,
-			surface: querySurface(domain),
-			defaultSort: sortFieldOf(domain.topology),
-			sortable: sortableFields(domain),
-			created: fieldIn(rels, LinkRelations.GENERATED_AT_TIME.rel),
-			recalled: fieldIn(rels, LinkRelations.INVALIDATED_AT_TIME.rel),
-			validTimeField: validTimeFieldOf(domain.topology),
-			countedBy: domain.topology.countedBy ?? [],
-			schema: domain.schema,
-			edges: edgeDeclarationsOf(topologyEdges(domain.topology)),
-			concern: {
-				label,
-				index: domain.topology.index,
-				...(domain.topology.displayLabel === undefined ? {} : { displayLabel: domain.topology.displayLabel }),
-				incomingTallies: domain.topology.incomingTallies ?? [],
-				properties: domain.topology.properties,
-				edges: Object.fromEntries(
-					Object.entries(topologyEdges(domain.topology)).map(([field, edge]) => [field, { rel: declaredEdgeRel(label, field, edge), targets: edgeRanges(edge) }]),
-				),
-			},
-			...(heldBy ? { heldBy } : {}),
-			...(title ? { title } : {}),
-			rels,
-			...(unique.length > 0 ? { unique } : {}),
-			...(digests === undefined ? {} : { digests }),
-			identity,
-			...(claim === undefined ? {} : { claim }),
-			...(contents.length === 0 ? {} : { contents }),
-			...(hostOnly.length === 0 ? {} : { hostOnly }),
-			...(links === undefined || Object.keys(links).length === 0 ? {} : { links }),
-			...(observesActuality === undefined ? {} : { observesActuality }),
-			...(writer === undefined ? {} : { writtenByEngine: writer }),
-			...(engineFields === undefined ? {} : { engineFields }),
-			...(removedBy === undefined ? {} : { removedBy }),
-			...(signerFields === undefined ? {} : { signerFields }),
-			...(levelBound === undefined ? {} : { levelBound }),
-			...(keepsRevisions === undefined ? {} : { keepsRevisions }),
-			...(writtenOnce === undefined ? {} : { writtenOnce }),
-			...(isCollection(domain.topology) ? { collection: true as const } : {}),
-			...(nameFrom === undefined ? {} : { nameFrom }),
-			...(idNamesNode(domain.topology) ? { idNamesNode: true as const } : {}),
-			...(classes === undefined ? {} : { classes }),
-		};
-	};
 	const declarations: TReadDeclarations = {
 		types: unique(persisted.map(({ topology }) => topology.persistedAs)),
 		relations: unique([...PROVENANCE_RELS, LinkRelations.CONTEXT.rel, ...persisted.flatMap(({ topology }) => (topology.edges === undefined ? [] : Object.keys(topology.edges)))]),
 		idOf: ({ label, id }) => recordIri(label, id),
 		of(label) {
-			if (!derived.has(label)) derived.set(label, declarationOf(label));
+			if (!derived.has(label)) {
+				const domain = persistedDomainOf(domains, label);
+				derived.set(label, domain === undefined ? undefined : readDeclarationOf(domain));
+			}
 			return derived.get(label);
 		},
 	};

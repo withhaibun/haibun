@@ -13,7 +13,7 @@
 import * as z from "zod";
 import { IdentityFormSchema, namedByItself } from "./record-identity.js";
 import { ConcernTargetSchema, type TConcernTargetDeclaration } from "./domain-definition.js";
-import { RDFS_CLASS, hbnTerm, RDF_PROPERTY, RDF_TYPE_TERM, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
+import { JSON_LD_JSON, RDFS_CLASS, hbnTerm, RDF_PROPERTY, RDF_TYPE_TERM, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
 import {
 	CLASS_LABEL,
 	DOMAIN_PERSISTED_TYPE,
@@ -1128,14 +1128,16 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 			// A path the instance serves expands under the origin of the records, so a context without their namespace leaves it a path.
 			const vocab = valueVocabOf(def, records);
 			const node: Record<string, unknown> = { "@id": uri };
-			if (vocab !== undefined) {
+			const datatype = datatypeOfField(fieldSchemas?.[prop]);
+			if (datatype === JSON_LD_JSON) {
+				node["@type"] = datatype;
+			} else if (vocab !== undefined) {
 				node["@type"] = "@vocab";
 				node["@context"] = { "@vocab": vocab };
 			} else if (linkRel === "item") {
 				node["@type"] = "@id";
-			} else {
-				const datatype = datatypeOfField(fieldSchemas?.[prop]);
-				if (datatype !== undefined) node["@type"] = datatype;
+			} else if (datatype !== undefined) {
+				node["@type"] = datatype;
 			}
 			put(prop, node);
 			declareField(uri, linkRel, rel, undefined);

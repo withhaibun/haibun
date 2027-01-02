@@ -4,6 +4,7 @@
  * SHACL shape stay functions of the server's modules, which take the declaration, since a page loads neither.
  */
 import { CallLinksSchema, type TCallLink } from "../../domains/call-links.js";
+import { jsonFieldsOf } from "../../domains/context-terms.js";
 import { primaryFieldsOf, threadEdgesOf } from "../../domains/concern-tallies.js";
 import { locatingField, MAKER } from "../../domains/domain-topology.js";
 import {
@@ -90,11 +91,12 @@ export class ConcernType {
 	}
 	/** What a node of a document reads of the type (`documentNode`). */
 	get asNode(): TNodeDeclaration {
-		const { idField: id, idNamesNode, classes, edges, jsonSchema } = this.declared;
+		const { idField: id, idNamesNode, classes, edges, jsonSchema, properties } = this.declared;
 		return {
 			id,
 			...(idNamesNode === undefined ? {} : { idNamesNode }),
 			...(classes === undefined ? {} : { classes }),
+			json: jsonFieldsOf(properties, jsonSchema),
 			fields: new Set(Object.keys(jsonSchema.properties ?? {})),
 			edges: Object.fromEntries(Object.entries(edges).map(([edge, { targets, open }]) => [edge, { ranges: open ? [] : targets }])),
 		};

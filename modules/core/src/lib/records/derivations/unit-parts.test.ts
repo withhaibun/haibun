@@ -1,5 +1,6 @@
 import { derivedId, derivedIdMismatchRefusal, identityMissingRefusal, identityMissingWriteRefusal } from "./record-id.js";
 import { identitySaid, ITSELF, MADE_HERE } from "../../domains/record-identity.js";
+import { JSON_VALUES } from "../../test/json-values.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { keptLevel, referenceSaid, referenceTo, WRITE_VERB, type TKeptLevel } from "../domains/unit.js";
@@ -192,6 +193,12 @@ describe("the parts of a unit", () => {
 		expect(() =>
 			unitParts(WRITE_VERB.merge, { accessLevel: Access.confidential, "@type": MESSAGE, id: "m4", wroteBy: referenceTo(PERSON, "alice") }, undefined, declarationOf, undefined),
 		).toThrow(undeclaredEdgeRefusal(MESSAGE, "wroteBy"));
+	});
+
+	it.each(JSON_VALUES.map((value) => [value]))("writes %j as the value of a field that holds any JSON, and no edge", (value) => {
+		const kept = partDeclarationOf({ id: "id", identity: MADE_HERE, schema: z.object({ id: z.string(), value: z.unknown() }), edges: {}, json: new Set(["value"]) });
+		const { parts } = unitParts(WRITE_VERB.merge, { accessLevel: Access.confidential, "@type": MESSAGE, id: "m5", value }, undefined, () => kept, undefined);
+		expect(parts.map(({ fields, edges }) => ({ value: fields.value, edges }))).toEqual([{ value, edges: [] }]);
 	});
 
 	it.each([WRITE_VERB.create, WRITE_VERB.merge, WRITE_VERB.update])(

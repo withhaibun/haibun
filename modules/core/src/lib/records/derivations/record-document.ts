@@ -23,7 +23,7 @@ export const partsOfDomains = (domains: Record<string, TRegisteredDomain>): TPar
 };
 
 /** What a node of a document reads of a type's declaration, which a store's declaration and the one a page reads both state. */
-export type TNodeDeclaration = Pick<TPartDeclaration, "id" | "idNamesNode" | "classes"> & TEdgeFields<Pick<TEdgeDeclaration, "ranges">>;
+export type TNodeDeclaration = Pick<TPartDeclaration, "id" | "idNamesNode" | "classes" | "json"> & TEdgeFields<Pick<TEdgeDeclaration, "ranges">>;
 /** Returns what a node reads of the declaration of a type, by its label, or undefined for a type its reader doesn't declare. */
 export type TNodeDeclarationOf = (label: string) => TNodeDeclaration | undefined;
 
@@ -34,7 +34,8 @@ const iriReference = ({ label, id }: { label: string; id: string }): { "@id": st
  * Returns a record a read states, with its edges and the records it owns, as a JSON-LD node. Each value is stated as the document holds
  * it: a reference by its target's record IRI, a record the read embeds as a node, and a literal as it is. A literal under an edge field
  * of the record's type is the id of the edge's target, as a write reads it (`edgeFieldOf`), and the node states it as a reference too. A
- * JSON-LD processor reads the id alone as a relative IRI and drops its statement. A class a record states is stated by its IRI. The node leaves out the record's links, the calls its
+ * JSON-LD processor reads the id alone as a relative IRI and drops its statement. The value of a field that holds a JSON literal is stated
+ * whole, whatever it holds (`jsonFieldsOf`). A class a record states is stated by its IRI. The node leaves out the record's links, the calls its
  * type offers a reader, which each read derives from the type and no record states. Where a published context of the type names the record
  * by its id field, the node states its `@id` alone, since a JSON-LD processor refuses a node named twice.
  */
@@ -53,7 +54,9 @@ export const documentNode =
 		};
 		const named = declaration?.idNamesNode === true && record[NODE_KEY.id] !== undefined;
 		const fields = Object.entries(record).filter(([key]) => key !== HYPERMEDIA.LINKS && !(named && key === declaration.id));
-		return Object.fromEntries(fields.map(([key, value]) => [key, Array.isArray(value) ? value.map((one) => stated(key, one)) : stated(key, value)]));
+		return Object.fromEntries(
+			fields.map(([key, value]) => [key, declaration?.json?.has(key) === true ? value : Array.isArray(value) ? value.map((one) => stated(key, one)) : stated(key, value)]),
+		);
 	};
 
 /** Returns the JSON-LD document that states `records`, each a record a read states with its `@id` and its `@type`, as nodes under `@graph`, with its `@context` by the address of the context

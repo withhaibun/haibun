@@ -4,6 +4,7 @@ import { Access, LinkRelations, type THypermediaTopology } from "../../domains/r
 import { recordsAt } from "../../domains/resource-identity.js";
 import { SOURCES_PATH } from "../../domains/served-paths.js";
 import { NAMESPACE } from "../../domains/vocabularies.js";
+import { JSON_VALUES } from "../../test/json-values.js";
 import { StatedFields } from "./stated-fields.js";
 
 const VOCAB = "https://vocabulary.example/";
@@ -57,6 +58,16 @@ describe("StatedFields", () => {
 		["a field the schema doesn't hold, as it is stated", "other", ["one"], ["one"]],
 	])("reads %s", (_, field, stated, value) => {
 		expect(fields.read(field, stated, records)).toEqual(value);
+	});
+
+	it.each(JSON_VALUES.map((value) => [value]))("reads %j, a value of a field that holds any JSON, as it is stated", (value) => {
+		expect(new StatedFields(topology, z.object({ id: z.string(), said: z.unknown() })).read("said", value, records)).toEqual(value);
+	});
+
+	it("reads one structured value as a list where the field holds a list of them", () => {
+		const parts = new StatedFields(topology, z.object({ id: z.string(), said: z.array(z.object({ part: z.string() })) }));
+		expect(parts.read("said", { part: "a" })).toEqual([{ part: "a" }]);
+		expect(parts.read("said", [{ part: "a" }])).toEqual([{ part: "a" }]);
 	});
 
 	it("names the fields that hold a list and that a record requires", () => {

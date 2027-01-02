@@ -397,7 +397,7 @@ function refuseKeys({ node, label, declaration }: TStatedNode, provenance: TStat
 		const address = declared === undefined ? undefined : targets.find((target) => IndividualAddressSchema.strict().safeParse(target).success);
 		if (declared !== undefined && address !== undefined) throw refusalError(fieldRefusal(key, EDGE_RANGE_ISSUE), referenceNotTypedRefusal(label, key, declared.ranges, address));
 		if (declared !== undefined && (targets.some(isRecord) || (targets.length === 0 && declaration?.lists.has(key) !== true))) continue;
-		if (targets.some(isReference)) throw new Error(undeclaredEdgeRefusal(label, key));
+		if (declaration?.json?.has(key) !== true && targets.some(isReference)) throw new Error(undeclaredEdgeRefusal(label, key));
 		if (declaration?.fields?.has(key) !== false) continue;
 		if (declared === undefined) throw undeclaredKeyRefusal(label, key);
 		// The type has the edge alone, so a target named by text would be stored as a field no reader follows.
@@ -671,6 +671,7 @@ export function partDeclarationOf({
 	claim,
 	idNamesNode,
 	classes,
+	json,
 	rels,
 }: Pick<
 	TReadDeclaration,
@@ -694,6 +695,7 @@ export function partDeclarationOf({
 	| "claim"
 	| "idNamesNode"
 	| "classes"
+	| "json"
 	| "rels"
 >): TPartDeclaration {
 	const digested = {
@@ -714,6 +716,7 @@ export function partDeclarationOf({
 		...(claim === undefined ? {} : { claim }),
 		...(idNamesNode === undefined ? {} : { idNamesNode }),
 		...(classes === undefined ? {} : { classes }),
+		...(json === undefined ? {} : { json }),
 		...(rels === undefined ? {} : { rels }),
 	};
 	if (schema === undefined) return { id, fields: undefined, lists: new Set(), required: new Set(), edges, ...digested };

@@ -3,12 +3,14 @@ import { resolveOrigin } from "../../adapters/source-files.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { HYPERMEDIA, VERDICT } from "../../domains/protocol.js";
 import { readingDomainDefinition } from "../../domains/resource-domains.js";
-import { Access, isPersisted, NOTE_LABEL, READING_LABEL, noteDomainDefinition } from "../../domains/resources.js";
+import { Access, FACT_LABEL, isPersisted, NOTE_LABEL, READING_LABEL, noteDomainDefinition } from "../../domains/resources.js";
 import { CORRECTED_FIELD, DERIVATION_UNREAD, MODEL_DERIVED_FIELD, STALE_FIELD, correctionRead, stalenessRead } from "../domains/individual-with-edges.js";
 import { buildConcernCatalog } from "../../domains/hypermedia.js";
 import { contextDocumentAddress, HAIBUN_NS } from "../../domains/resource-identity.js";
 import { ConcernCatalogModel } from "./concern-type.js";
 import { referenceTo } from "../domains/unit.js";
+import { factDomainDefinition } from "../domains/facts.js";
+import { JSON_VALUES } from "../../test/json-values.js";
 import { documentNode, partsOfDomains, recordDocument, recordsDocument } from "./record-document.js";
 import { recordIri } from "./record-iri.js";
 
@@ -36,6 +38,17 @@ describe("documentNode", () => {
 		const about = referenceTo(NOTE_LABEL, "https://example.org/a note");
 		const named = { "@id": recordIri(NOTE_LABEL, "https://example.org/a note") };
 		expect(documentNode(partOf)({ ...reading, about: [about], hasBody: { "@type": "Body", id: "b", about } })).toMatchObject({ about: [named], hasBody: { about: named } });
+	});
+});
+
+describe("a field that holds any JSON", () => {
+	const facts = mapDefinitionsToDomains([factDomainDefinition, noteDomainDefinition], resolveOrigin);
+	const catalog = new ConcernCatalogModel(buildConcernCatalog(facts, []));
+
+	it.each(JSON_VALUES.map((value) => [value]))("states %j as the record holds it, by the domains of a store and by the catalog a page reads", (value) => {
+		const fact = { "@type": FACT_LABEL, id: "fact-1", value };
+		expect(documentNode(partsOfDomains(facts))(fact)).toEqual(fact);
+		expect(documentNode((label) => catalog.type(label)?.asNode)(fact)).toEqual(fact);
 	});
 });
 

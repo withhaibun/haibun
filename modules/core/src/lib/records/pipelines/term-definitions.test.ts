@@ -61,6 +61,8 @@ describe("datatypeOfField", () => {
 		expect(datatypeOfField({ anyOf: [{ type: "boolean" }, { type: "null" }] })).toBe(XSD_BOOLEAN);
 		expect(datatypeOfField({ type: "object" })).toBe(JSON_LD_JSON);
 		expect(datatypeOfField({ anyOf: [{ type: "array", items: { type: "object" } }, { type: "null" }] }), "a list of structured values is one JSON literal").toBe(JSON_LD_JSON);
+		expect(datatypeOfField({ oneOf: [{ type: "object" }, { type: "object" }] }), "one of several structured values").toBe(JSON_LD_JSON);
+		expect(datatypeOfField({ description: "what a step returned" }), "any JSON").toBe(JSON_LD_JSON);
 		expect([{ type: "string" }, { type: "number" }, { type: "array", items: { type: "integer" } }, { anyOf: [{ type: "integer" }, { type: "string" }] }, undefined]).toSatisfy(
 			(fields: unknown[]) => fields.every((field) => datatypeOfField(field) === undefined),
 		);
