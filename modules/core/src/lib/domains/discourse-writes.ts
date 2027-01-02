@@ -4,6 +4,7 @@
  */
 import { contentAddress } from "./content-address.js";
 import { itemAt } from "./item-at.js";
+import { documentText } from "./markdown-parser.js";
 import { isFragment } from "./media-fragments.js";
 import { quoteOccurrences, type TTextRange } from "./quote-anchor.js";
 import type { IQuadStore } from "../steps/ports.js";
@@ -31,9 +32,10 @@ export type TQuotedBody = TAnchorSource & { readonly forms: readonly string[] };
 /** The maximum length of a name read from a text. The name is the text on one line, truncated, so a graph view titles the record by
  *  its text and not its id. */
 const TEXT_NAME_MAX = 60;
-/** The name a text gives the record it is the text of (`THypermediaTopology.nameFrom`): the text on one line, truncated. */
+/** The name a text gives the record it is the text of (`THypermediaTopology.nameFrom`): the words of its markdown on one line, truncated, so no name holds a part of a link. A text without words, such as
+ *  an image that states no alternative text, names the record as it is written. */
 export function textName(text: string): string {
-	const oneLine = text.replace(/\s+/g, " ").trim();
+	const oneLine = documentText(text) || text.replace(/\s+/g, " ").trim();
 	return oneLine.length > TEXT_NAME_MAX ? `${oneLine.slice(0, TEXT_NAME_MAX - 1)}…` : oneLine;
 }
 

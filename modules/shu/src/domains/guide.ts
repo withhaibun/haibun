@@ -4,7 +4,7 @@
  * same constants, so one thing is said one way. The page shows a phrase as a link to its paragraph (`phraseTpl`).
  */
 import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
-import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
+import { headingAnchor } from "@haibun/core/lib/domains/markdown-parser.js";
 import { Access, type Visibility } from "@haibun/core/lib/domains/access-levels.js";
 import { TERM } from "@haibun/core/lib/domains/glossary.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";

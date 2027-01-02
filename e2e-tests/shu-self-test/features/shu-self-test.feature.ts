@@ -34,7 +34,7 @@ import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
-import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
+import { headingAnchor } from "@haibun/core/lib/domains/markdown-parser.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";

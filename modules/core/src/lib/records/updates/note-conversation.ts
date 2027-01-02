@@ -1,14 +1,11 @@
 /** The updates of the notes: from the shape they had before the type's schema stated the conversation a note is part of, and from the shape that stated it as the id of its first question. */
 import * as z from "zod";
 import { CONVERSATION_LABEL } from "../../domains/record-labels.js";
-import { isPersisted } from "../../domains/domain-topology.js";
 import { LinkRelations } from "../../domains/link-relations.js";
-import { noteDomainDefinition as declared, NoteSchema } from "../../domains/note-domain.js";
+import { NoteSchema } from "../../domains/note-domain.js";
 import type { TRecordUpdate } from "../domains/record-updates.js";
+import { NOTE_NAMED_AS_WRITTEN as topology } from "./note-name.js";
 import { NODE_KEY, referencedNames, referenceTo, type TNode } from "../domains/unit.js";
-
-const { topology } = declared;
-if (!isPersisted(topology)) throw new Error("the notes are records of a store, and their type declares no topology that one holds");
 
 const IN = LinkRelations.CONTEXT.rel;
 /** The topology of the notes while a property stated their conversation, which an edge states now. */

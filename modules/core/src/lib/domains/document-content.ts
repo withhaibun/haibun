@@ -5,6 +5,7 @@
 import { EVENT_KIND, EVENT_TYPE, HAIBUN_LOG_LEVELS, headingOf, isProseStep, type TArtifactEvent, type THaibunEvent, type THaibunLogLevel } from "./protocol.js";
 import { parseRecordName } from "../actuality/domains/seq-path.js";
 import * as z from "zod";
+import { headingAnchor } from "./markdown-parser.js";
 import { SHU_VOCABULARY } from "./vocabularies.js";
 
 /** The artifacts a step's rendered record carries: what it produced, and what it carries for steps the document doesn't
@@ -50,17 +51,6 @@ const SPACER = '\n<div class="h-1"></div>\n';
 
 /** The concern of a heading's block, shu's page target `doc-heading`, which the block keys by the heading's anchor. */
 const DOC_HEADING_CONCERN = `${SHU_VOCABULARY.prefix}:doc-heading`;
-
-/** Returns a heading's anchor for a link: lower case, with each sequence of characters other than a-z and 0-9 replaced by
- *  one hyphen, and without leading or trailing hyphens. A feature that lists its own scenarios links to them by anchor.
- *  An author writes an anchor before actuality exists. Actuality assigns block ids as its steps run, so an author can't
- *  write them in advance. */
-export function headingAnchor(title: string): string {
-	return title
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "");
-}
 
 /**
  * Returns the markdown and data-attribute HTML of the document view. The document holds the lines of features, what was logged while they

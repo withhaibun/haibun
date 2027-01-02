@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { generateDocumentMarkdown, headingAnchor, stepAncestors } from "./document-content.js";
+import { generateDocumentMarkdown, stepAncestors } from "./document-content.js";
+import { headingAnchor } from "./markdown-parser.js";
 import { isResourceAddress, isWebAddress, pathSegment, segmentText, webOriginOf } from "./web-address.js";
 import type { THaibunEvent } from "./protocol.js";
 import { HTTP_REQUEST } from "./vocabularies.js";

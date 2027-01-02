@@ -3,7 +3,6 @@
  * label shows the words a markdown source writes and not its markup.
  */
 import MarkdownIt from "markdown-it";
-import { headingAnchor } from "./document-content.js";
 
 /**
  * The profiles a text is read in, each a sink of its own: `statements` reads the facts a text states, so a bare URL stays prose and
@@ -21,6 +20,17 @@ export type TMarkdownProfile = keyof typeof MARKDOWN_PROFILE;
 
 /** The attribute a heading carries its anchor in, which a link to the heading's element reads. */
 export const HEADING_ANCHOR_ATTRIBUTE = "data-heading";
+
+/** Returns a heading's anchor for a link: lower case, with each sequence of characters other than a-z and 0-9 replaced by
+ *  one hyphen, and without leading or trailing hyphens. A feature that lists its own scenarios links to them by anchor.
+ *  An author writes an anchor before actuality exists. Actuality assigns block ids as its steps run, so an author can't
+ *  write them in advance. */
+export function headingAnchor(title: string): string {
+	return title
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "");
+}
 
 const parsers = new Map<TMarkdownProfile, MarkdownIt>();
 
@@ -42,11 +52,17 @@ export function markdownOf(profile: TMarkdownProfile): MarkdownIt {
 
 /** The text a parsed token writes: its own where it is text or code, a space where it breaks a line, else what its children write. */
 const writtenBy = (token: ReturnType<MarkdownIt["parse"]>[number]): string => {
-	if (token.type === "text" || token.type === "code_inline") return token.content;
+	if (token.type === "text" || token.type === "code_inline" || token.type === "fence" || token.type === "code_block") return token.content;
 	if (token.type === "softbreak" || token.type === "hardbreak") return " ";
 	return token.children === null ? "" : token.children.map(writtenBy).join("");
 };
 
+/** Returns the words that `tokens` write, with `between` between two of them. */
+const wordsOf = (tokens: ReturnType<MarkdownIt["parse"]>, between: string): string => tokens.map(writtenBy).join(between).replace(/\s+/g, " ").trim();
+
 /** Returns the words `markdown` writes, without its markup: a link reads as its text, code and emphasis as what they hold, an image as
  *  its alternative text, and each run of white space as one space. */
-export const plainText = (markdown: string): string => markdownOf("statements").parseInline(markdown, {}).map(writtenBy).join("").replace(/\s+/g, " ").trim();
+export const plainText = (markdown: string): string => wordsOf(markdownOf("statements").parseInline(markdown, {}), "");
+
+/** Returns the words that a whole document writes, as `plainText` reads a line: its headings, list items and paragraphs follow each other without the marks that start them. */
+export const documentText = (markdown: string): string => wordsOf(markdownOf("statements").parse(markdown, {}), " ");

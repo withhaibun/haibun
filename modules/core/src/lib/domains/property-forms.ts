@@ -79,6 +79,7 @@ function idFormOf({ identity, observesActuality, subClassOf }: THypermediaTopolo
 function propertyFormOf({ topology, schema }: TDeclared, field: string, def: TPropertyDef): string | undefined {
 	const [rel, stated] = [relOfProperty(def), unwrapToShape(schema)?.[field]];
 	if (field === topology.id) return idFormOf(topology);
+	if (field === LinkRelations.NAME.rel && topology.nameFrom !== undefined) return `${FIELD_FORM.name}: the words of ${topology.nameFrom}`;
 	if (isHostOnly(rel)) return FIELD_FORM.hostOnly;
 	if (servedUnder(rel) !== undefined) return FIELD_FORM.source;
 	if (contentFieldsOf({ [field]: def }).length > 0) return FIELD_FORM.content;
