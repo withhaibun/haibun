@@ -33,6 +33,7 @@ import {
 	declaredBaseOptions,
 	processBaseEnvToOptionsAndErrors,
 } from "@haibun/core/lib/domains/base-options.js";
+import { stateFoldersOf } from "../domains/external-directories.js";
 import { declaredPorts, offsetPorts, opensAPort } from "../domains/listening-ports.js";
 import { actualityTag } from "@haibun/core/lib/domains/ttag.js";
 import { Runner } from "@haibun/core/lib/pipelines/runner.js";
@@ -143,7 +144,8 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	// Whether a config's steppers open a port is whether it serves, and a run that serves binds one, which the model refuses a process that
 	// holds no network. The launcher reads it from the same declarations PORT_OFFSET moves, so a config's grant and its server state one
 	// thing about its port.
-	const serves = opensAPort(await ports.steppers([...specl.steppers, ...parsed.withSteppers]));
+	const steppers = await ports.steppers([...specl.steppers, ...parsed.withSteppers]);
+	const serves = opensAPort(steppers);
 	// A run holds the permissions its config grants it under Node's permission model: this process, which holds every permission, starts
 	// the same command line under them, and returns its status (review C1).
 	// X-DECISION: a rehearsal starts its permitted process too, since collecting features imports .feature.ts files, which run under the permissions the config grants.
@@ -155,7 +157,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const reader = new ConfigReader(ports.fs);
 		let directories: Record<TFileUse, string[]> & { state: string[] };
 		try {
-			directories = statedDirectories(launch.options, runDir, reader, ports.fs, parsed.dryRun);
+			directories = statedDirectories(launch.stated, optionsByName(createSteppers(steppers)), runDir, reader, ports.fs, parsed.dryRun);
 		} catch (e) {
 			console.error(`\n${SYMBOLS.failed.glyph} ${errorDetail(e)}`);
 			return 1;
@@ -388,21 +390,30 @@ function clear(clears: readonly string[], fs: TConfigFiles, rehearsal: boolean):
 	}
 }
 
-/** Returns the directories whose files a config's steps may read and may write, and the root folder of state its process writes, by their paths from the directory it runs in. Node grants a directory only where it is there as the
+/** The options that a launcher reads from its config and its environment: none where it prints what a config holds and runs nothing. */
+type TStated = Pick<TProtoOptions, "moduleOptions"> & { options: Partial<TBaseOptions> };
+
+/** Returns the directories whose files a config's steps may read and may write, and the folders of state its process writes, which are the root folder and each that an option of `declared` names elsewhere, by their paths from the directory it runs in. Node grants a directory only where it is there as the
  *  process starts, so each is there first: one in the config's own directory, or that steps may write, is made, which a rehearsal leaves out, and any other that isn't there throws. */
 // C-DECISION: a command needs nothing prepared, so what a config keeps beside itself is made where a checkout doesn't hold it. A directory elsewhere that steps may only read belongs to
 // something else, so where it isn't there its path is a mistake, and an empty directory in its place would hide that.
 function statedDirectories(
-	options: Partial<TBaseOptions>,
+	{ options, moduleOptions }: TStated,
+	declared: Readonly<Record<string, TStepperOption>>,
 	runDir: string,
 	reader: ConfigReader,
 	fs: TConfigFiles,
 	rehearsal: boolean,
 ): Record<TFileUse, string[]> & { state: string[] } {
 	const located = (stated: readonly string[] = []): string[] => reader.locate(stated, runDir).map((dir) => path.resolve(runDir, dir));
-	// The root folder of state is the process's to write and no step's, so it is `state` and not in `write`.
+	// A folder of state is the process's to write and no step's, so it is `state` and not in `write`. The process already writes each that is in its own directory.
 	const root = options[STATE_DIRECTORY];
-	const directories = { read: located(options.READ_DIRECTORIES), write: located(options.WRITE_DIRECTORIES), state: root === undefined ? [] : [path.resolve(runDir, root)] };
+	const elsewhereKept = stateFoldersOf(moduleOptions, declared).filter((dir) => confinePath(runDir, dir) === null);
+	const directories = {
+		read: located(options.READ_DIRECTORIES),
+		write: located(options.WRITE_DIRECTORIES),
+		state: [...(root === undefined ? [] : [root]), ...elsewhereKept].map((dir) => path.resolve(runDir, dir)),
+	};
 	const absent = [...new Set([...directories.read, ...directories.write, ...directories.state])].filter((dir) => !fs.existsSync(dir));
 	const elsewhere = absent.find((dir) => ![runDir, ...directories.write, ...directories.state].some((own) => confinePath(own, dir) !== null));
 	if (elsewhere !== undefined) throw new Error(absentDirectoryRefusal(elsewhere));
@@ -480,30 +491,27 @@ async function launchRead(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliP
  *  options its configuration states and the verification handed over. */
 type TLaunch =
 	| { status: number }
-	| { env: NodeJS.ProcessEnv; options: Partial<TBaseOptions>; verification?: undefined }
-	| { env: NodeJS.ProcessEnv; options: Partial<TBaseOptions>; verification: NonNullable<TVerified>; verificationInput: TVerificationInput };
+	| { env: NodeJS.ProcessEnv; stated: TStated; verification?: undefined }
+	| { env: NodeJS.ProcessEnv; stated: TStated; verification: NonNullable<TVerified>; verificationInput: TVerificationInput };
 async function launched(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare): Promise<TLaunch> {
-	if (r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return { env: shell, options: {} };
+	if (r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return { env: shell, stated: { options: {}, moduleOptions: {} } };
 	const read = await launchRead(r, shell, ports, share);
 	if ("status" in read) return read;
 	const {
 		held,
 		verification,
 		planning,
-		start: {
-			verificationInput,
-			stated: { options },
-		},
+		start: { verificationInput, stated },
 	} = read;
 	if (held !== undefined) return { status: held };
 	// A rehearsal's process plans against the verification it is handed, and its launcher records nothing after it ends.
 	if (r.parsed.dryRun)
 		return planning === undefined
-			? { env: shell, options }
-			: { env: { ...shell, [VERIFICATION_HANDOFF]: ports.actualities.handOver(planning, itemAt(ports.permission.scratch(shell), 0)) }, options };
-	if (verification === undefined || verificationInput === undefined) return { env: shell, options };
+			? { env: shell, stated }
+			: { env: { ...shell, [VERIFICATION_HANDOFF]: ports.actualities.handOver(planning, itemAt(ports.permission.scratch(shell), 0)) }, stated };
+	if (verification === undefined || verificationInput === undefined) return { env: shell, stated };
 	const handoff = ports.actualities.handOver(verification, itemAt(ports.permission.scratch(shell), 0));
-	return { env: { ...shell, [VERIFICATION_HANDOFF]: handoff }, options, verification, verificationInput };
+	return { env: { ...shell, [VERIFICATION_HANDOFF]: handoff }, stated, verification, verificationInput };
 }
 
 /** Holds the options of a run's start for its steppers and features to read, with its ports moved by its offset and its site key resolved,

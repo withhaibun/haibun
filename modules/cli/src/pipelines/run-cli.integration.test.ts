@@ -1,4 +1,4 @@
-import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { AStepper, declareSteps, keepsPath } from "@haibun/core/lib/steps/domains/stepper.js";
 import { EVENTS_CHANNEL, KEY_ENV } from "../domains/run.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
@@ -34,7 +34,7 @@ import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibu
 import * as lib from "./run-cli.js";
 import * as command from "./run-command.js";
 import { ConfigReader, extendsItselfRefusal, readsDotenv, repeatedStepperRefusal } from "./specl.js";
-import { CATEGORY_STATES, OPTION_CATEGORY, baseRead, notAnOptionRefusal, processBaseEnvToOptionsAndErrors } from "@haibun/core/lib/domains/base-options.js";
+import { CATEGORY_STATES, OPTION_CATEGORY, baseRead, notAnOptionRefusal, processBaseEnvToOptionsAndErrors, stateFolder } from "@haibun/core/lib/domains/base-options.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { lineMatchesNoStepRefusal } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { cliPorts } from "../root.js";
@@ -860,6 +860,31 @@ describe("a run's permissions", () => {
 		expect(existsSync(join(dir, "../state"))).toBe(true);
 		expect(notices).toContain(lib.madeDirectoriesNotice([join(dir, "../state")]));
 		expect(started[0]?.write).toContain(join(dir, "../state"));
+	});
+
+	it("makes each folder of state that an option names outside the config's directory, and grants its process the write of it, and of no path that an option only names", async () => {
+		class Keeps extends AStepper {
+			description = "keeps attachments and reads accounts";
+			options = {
+				ATTACHMENTS: { base: stateFolder("attachments"), desc: "a folder of state", parse: stringOrError, keeps: keepsPath },
+				ACCOUNTS: { base: OPTION_CATEGORY.state, desc: "a file that a person writes", parse: stringOrError, keeps: keepsPath },
+			};
+			steps = declareSteps({});
+		}
+		const dir = join(testTempDir("permitted-"), "group");
+		mkdirSync(dir);
+		const [attachments, accounts] = ["attachments", "accounts.json"].map((name) => join(dir, "..", name));
+		const moduleOptions = { [getStepperOptionName(Keeps, "ATTACHMENTS")]: attachments, [getStepperOptionName(Keeps, "ACCOUNTS")]: accounts };
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], moduleOptions }));
+		const started: TGrants[] = [];
+		const run = (_args: readonly string[], grants: TGrants) => (started.push(grants), Promise.resolve(0));
+		const permission = { ...cliPorts().permission, held: () => false, run, reportedGrants: () => ({ grants: [] }) };
+		const said = vitest.spyOn(console, "info").mockImplementation(() => undefined);
+		const status = await lib.runCli([dir], {}, { ...cliPorts(), steppers: () => Promise.resolve([Keeps]), permission });
+		said.mockRestore();
+		expect({ status, made: existsSync(String(attachments)) }).toEqual({ status: 0, made: true });
+		expect(started.map(({ write }) => [write.includes(String(attachments)), write.includes(String(accounts))])).toEqual(started.map(() => [true, false]));
+		expect(started.length).toBeGreaterThan(0);
 	});
 
 	it("grants a run the temporary directory TMPDIR states, and no other", () => {
