@@ -16,7 +16,7 @@ import { DOMAIN_STRING, registerDomains } from "@haibun/core/lib/domains/domains
 import { Origin } from "@haibun/core/lib/domains/protocol.js";
 import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
 import ShuStepper, { MOUNT_PATH_LEADING_SLASH, VIEW_READS_NO_RECORD, VIEW_UNDECLARED, viewUndeclaredSaid } from "./shu-stepper.js";
-import { COLUMN_PARAM, GRAPH_ABOUT, GRAPH_PARAM, INITIAL_ROUTE, SCENE_PARAM, type TRouteParam, type TRoutePatch } from "./page/domains/route.js";
+import { COLUMN_PARAM, GRAPH_ABOUT, GRAPH_FOLLOW, GRAPH_PARAM, INITIAL_ROUTE, SCENE_PARAM, type TRouteParam, type TRoutePatch } from "./page/domains/route.js";
 import { malformedCause, statedBy, statedByQuery } from "./page/derivations/address.js";
 import { paneHref } from "./page/derivations/pane-kinds.js";
 import { unreadSaid, VIEW_ADDRESS_FIELD, VIEW_ADDRESS_ISSUE } from "./pipelines/view-address.js";
@@ -43,6 +43,7 @@ const SAMPLES: Partial<Record<TRouteParam, string>> = {
 	[GRAPH_PARAM.QUERIES]: "Note:published",
 	[GRAPH_PARAM.FOCUS]: "Note:n1",
 	[GRAPH_PARAM.ABOUT]: GRAPH_ABOUT.readers,
+	[GRAPH_PARAM.FOLLOW]: GRAPH_FOLLOW.on,
 	at: "2026-01-01T00:00:00Z",
 	span: "1h",
 	by: Object.values(WINDOW_BY).find((by) => by !== INITIAL_ROUTE.by),
@@ -280,6 +281,12 @@ describe("what a deployment's shu reads of itself", () => {
 				expect(Object.keys(statedBy(href).patch).sort(), `${title} at ${name} states its pane and that parameter`).toEqual([COLUMN_PARAM, name].sort());
 			}
 		}
+	});
+
+	it("states each parameter of the graph, with the values it takes, where a caller reads the step's address", () => {
+		const said = world.domains[DOMAIN_VIEW_ADDRESS]?.description;
+		for (const name of world.domains[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]?.ui?.address ?? []) expect(said, name).toMatch(new RegExp(`\\x60${name}\\x60: [A-Z]`));
+		for (const value of [...Object.values(VIEW), ...Object.values(GRAPH_FOLLOW)]) expect(said, value).toContain(value);
 	});
 
 	it("takes a value a line fills into an address as one value of its parameter, where the value holds a separator of the query", async () => {

@@ -16,7 +16,7 @@ import { SubjectController } from "../../controllers/subject-controller.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import type { TPresenterNodeClick } from "../../ports.js";
 import { HISTORY, navigate, route, routeCell } from "../../controllers/route-controller.js";
-import { ACTIVE_PARAM, GRAPH_PARAM, ROUTE_PARAMS, SCENE_PARAM, type TRoutePatch, type TRouteState } from "../../domains/route.js";
+import { ACTIVE_PARAM, GRAPH_FOLLOW, GRAPH_PARAM, ROUTE_PARAMS, SCENE_PARAM, type TRoutePatch, type TRouteState } from "../../domains/route.js";
 import { patched, routeHash } from "../../derivations/address.js";
 import { graphRoute, graphShownBy, NO_GRAPH_HINT, type TGraphShown } from "../../derivations/graph-shown.js";
 import type { TRecord } from "../../domains/current-subject.js";
@@ -1214,6 +1214,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		// state, such as showing the reading beside a built-in scene, keeps the view at the scene, until a return sets the option to its initial value.
 		if (Object.keys(change).some((option) => this.sceneOptions.has(option))) this.leaveScene();
 		if (change.viewType !== undefined && !this.usesExternalData && route()[GRAPH_PARAM.LAYOUT] !== null) this.#restates({ [GRAPH_PARAM.LAYOUT]: change.viewType });
+		if (change.follow !== undefined && !this.usesExternalData && route()[GRAPH_PARAM.FOLLOW] !== null)
+			this.#restates({ [GRAPH_PARAM.FOLLOW]: GRAPH_FOLLOW[change.follow ? "on" : "off"] });
 		this.setState(change);
 		this.configureScene();
 		if (this.#readsCells && !countedBefore) void this.#cells.refresh();

@@ -31,6 +31,7 @@ import {
 	viewNotOnPageRefusal,
 	SCENE_PER_TYPE_LIMIT,
 } from "./scenes-controller.js";
+import { GRAPH_FOLLOW } from "../../domains/route.js";
 import { clearStoredFields } from "../../../test/setup.js";
 import { FORCE_LAYOUT, SceneLayout, type TLayoutOptions } from "../../../test/scene-layout.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -557,5 +558,7 @@ describe("the options that show a stated graph", () => {
 		expect(shownState({ scene: "any", focus }, { scene: unpruned })[view]).toMatchObject({ follow: false, prune: true });
 		expect(shownState({ scene: "any" }, { scene: unpruned })[view]).toMatchObject({ prune: false });
 		expect(shownState({ focus }, { saved: unpruned })[view]).toMatchObject({ follow: true, prune: false });
+		expect(shownState({ focus, follow: GRAPH_FOLLOW.off }, { saved: unpruned })[view], "an address that states whether it follows decides").toMatchObject({ follow: false });
+		expect(shownState({ follow: GRAPH_FOLLOW.on }, { saved: unpruned })[view]).toMatchObject({ follow: true });
 	});
 });

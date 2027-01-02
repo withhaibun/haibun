@@ -25,6 +25,7 @@ import { paneOpsFor, type TShownLinks } from "../derivations/affordances.js";
 import { BreadcrumbNavSchema } from "../domains/page-state.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
 import { PAGE_OPENING } from "../domains/page-opening.js";
+import { GRAPH_FOLLOW, GRAPH_PARAM } from "../domains/route.js";
 import { followPaneLink, followPointedLinks, openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { FileDropController } from "../controllers/file-drop-controller.js";
@@ -165,15 +166,15 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	// X-DECISION: the events the page follows are the steps of other callers: a feature's line, another reader's call, a call of a model's turn. The address
 	// one returns opens a view the page doesn't show, as a step that shows a view always has. A view the page shows is where its reader has it, so the
 	// control that keeps the view with its reader's active record decides: the page follows the address at once where the view states that control on or
-	// holds none, and leaves the view where it states it off. The call that returned the address offers it as a link in both cases. A reader's own call is
-	// followed where its response returns (`dispatchAffordanceFromResponse`), as a press is.
+	// holds none, and leaves the view where it states it off, unless the address itself turns the control on, as a model states where its reader asks it to move the graph. The
+	// call that returned the address offers it as a link in every case. A reader's own call is followed where its response returns (`dispatchAffordanceFromResponse`), as a press is.
 	/** Holds the address each step of another caller returned for a view, for the call that returned it to offer, and follows the latest at once as a press on a link
 	 *  does, beside the panes the page shows, unless the page shows the view and the view states that it doesn't follow. */
 	#takeShownLink({ href, offered }: TShownLinks): void {
 		for (const link of offered) holdShownLink(link.path, link.href);
 		const link = deepLinkOf(href);
 		const shown = link === null ? undefined : this.#paneElement(paneIdOf(link.pane))?.querySelector(`[${SHU_ATTR.FOLLOWS}]`);
-		if (shown?.getAttribute(SHU_ATTR.FOLLOWS) !== String(false)) followShownLink(this, href);
+		if (link?.route[GRAPH_PARAM.FOLLOW] === GRAPH_FOLLOW.on || shown?.getAttribute(SHU_ATTR.FOLLOWS) !== String(false)) followShownLink(this, href);
 	}
 
 	#activeTapElement: HTMLElement | null = null;

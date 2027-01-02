@@ -4,6 +4,8 @@
  */
 import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { refusalError } from "@haibun/core/lib/rpc-wire.js";
+import * as z from "zod";
+import { RouteStateSchema } from "../page/domains/route.js";
 import { malformedCause, statedByQuery } from "../page/derivations/address.js";
 import { paneHref } from "../page/derivations/pane-kinds.js";
 
@@ -18,6 +20,19 @@ export const VIEW_ADDRESS_ISSUE = { unread: "states a parameter the view doesn't
 /** States that `view` doesn't read the parameters `unread`, with the parameters it reads. */
 export const unreadSaid = ({ title, reads }: TAddressedView, unread: readonly string[]): string =>
 	`${title} doesn't read ${unread.join(", ")}. It reads ${reads.length === 0 ? "no parameter of the address" : reads.join(", ")}.`;
+
+/** States each parameter of `reads` with what it does and the values it takes, as the schema of the page's address declares them, so a caller that hasn't seen the page reads what an address may state. */
+export function addressSaid(reads: TAddressedView["reads"]): string {
+	const { properties = {} } = z.toJSONSchema(RouteStateSchema, { io: "input" });
+	return reads
+		.map((name) => {
+			const declared = properties[name];
+			const said = typeof declared === "object" ? declared : {};
+			const values = [said, ...(said.anyOf ?? [])].flatMap((form) => (typeof form === "object" && form.enum !== undefined ? form.enum : []));
+			return `\`${name}\`: ${said.description}${values.length === 0 ? "" : ` (${values.join(", ")})`}`;
+		})
+		.join(". ");
+}
 
 /** Returns the address that opens `view` at what `stated` states, the parameters of an address as a link's query writes them. Refuses a parameter
  *  the view doesn't read, with those it reads, and a value its parameter doesn't take. */

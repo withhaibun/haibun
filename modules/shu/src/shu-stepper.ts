@@ -45,9 +45,10 @@ import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { refusalError } from "@haibun/core/lib/rpc-wire.js";
-import { GRAPH_PARAM, SCENE_PARAM } from "./page/domains/route.js";
+import { VIEW } from "./page/graph/domains/views.js";
+import { GRAPH_FOLLOW, GRAPH_PARAM, SCENE_PARAM } from "./page/domains/route.js";
 import { PageWindowSchema } from "./page/domains/page-window.js";
-import { viewHref, type TAddressedView } from "./pipelines/view-address.js";
+import { addressSaid, viewHref, type TAddressedView } from "./pipelines/view-address.js";
 import { WRITES_VALUE } from "@haibun/core/lib/steps/domains/value-text.js";
 import { DOMAIN_VIEW_ADDRESS, DOMAIN_VIEW_LINK, DOMAIN_VIEW_TITLE, ViewAddressSchema, ViewLinkSchema, ViewTitleSchema } from "./domains/view-link.js";
 
@@ -194,7 +195,8 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 					selectors: [DOMAIN_VIEW_ADDRESS],
 					schema: ViewAddressSchema,
 					writes: WRITES_VALUE.query,
-					description: "What an address states of a view: its parameters, as a link's query writes them, with each value a line fills in percent-encoded",
+					descriptionMedia: MEDIA_TYPE.markdown,
+					description: `What a view shows: its parameters, joined by \`&\` as in a link, with each value a line fills in percent-encoded. The graph reads each of these. ${addressSaid(GRAPH_VIEW_READS)}.`,
 				}),
 				declareDomain({ selectors: [DOMAIN_VIEW_LINK], schema: ViewLinkSchema, description: "The address that opens a view at what a step stated of it" }),
 				declareDomain({
@@ -279,7 +281,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			capability: READS_NOTHING_ITSELF,
 			gwta: `show view {view: ${DOMAIN_VIEW_TITLE}}( at {address: ${DOMAIN_VIEW_ADDRESS}})?`,
 			descriptionMedia: MEDIA_TYPE.markdown,
-			description: `Opens a view of this instance's web page, by its title. \`at\` gives the parameters of its address, such as \`g-layout=globe&g-focus=Note:n1\`. Returns a link, which an open page follows. ${VIEW_READS_NO_RECORD} Refused for a view or a parameter that doesn't exist, with a list of those that do.`,
+			description: `Opens a view of the web page that a person has open, or changes what it shows. \`show view "${SHU_VIEW_TITLE.graph}" at "${GRAPH_PARAM.LAYOUT}=${VIEW.globe}&${GRAPH_PARAM.FOCUS}=Note:n1&${GRAPH_PARAM.FOLLOW}=${GRAPH_FOLLOW.on}"\` turns the globe to a record and keeps the graph following. Call it again for each place to show. Without \`${GRAPH_PARAM.FOLLOW}=${GRAPH_FOLLOW.on}\`, a graph whose follow control is off stays where the person has it, and they are offered the link that this returns. ${VIEW_READS_NO_RECORD} Refused for a view or a parameter that doesn't exist, with a list of those that do.`,
 			// The product names the view its link opens, so actuality records the view as shown, and the page follows the link.
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_VIEW_LINK },
 			action: ({ view, address }) => {

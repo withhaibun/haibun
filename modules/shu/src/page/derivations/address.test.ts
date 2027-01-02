@@ -30,6 +30,7 @@ const EVERY: TRouteState = RouteStateSchema.parse({
 	"g-query": ["Email:folder%20value%20'INBOX'"],
 	"g-focus": "Email:msg-1",
 	"g-about": "readers",
+	"g-follow": "on",
 	col: ["e:Email:msg-1~max", SHU_TAG.MONITOR_COLUMN],
 	active: SHU_TAG.MONITOR_COLUMN,
 });

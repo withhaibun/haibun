@@ -25,7 +25,7 @@ import {
 import { CLICK_MODE, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, roleTarget, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
 import { DRAWN_IN_MONOCHROME, READ_STATE, VIEW as LAYOUT } from "@haibun/shu/page/graph/domains/views.js";
-import { GRAPH_PARAM } from "@haibun/shu/page/domains/route.js";
+import { GRAPH_FOLLOW, GRAPH_PARAM } from "@haibun/shu/page/domains/route.js";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
@@ -140,6 +140,7 @@ export const views = {
 	graphForecastsFinish: (view: string, day: string, figures: string) => `graph ${targetTerm(view)} forecasts its finish ${day} from ${figures}`,
 	graphFigureLists: (view: string, figure: string, total: string) => `figure ${figure} of graph ${targetTerm(view)} lists ${total}`,
 	graphFollows: (view: string) => `graph ${targetTerm(view)} follows its active node`,
+	setGraphFollows: (state: string) => `turn the graph's follow control ${state}`,
 	showRecordOnGlobe: (label: string, id: string) => `show ${label} ${id} on the globe`,
 	openGraphSettings: (view: string, group: string) => `open the ${group} settings of graph ${targetTerm(view)}`,
 	closeGraphSettings: (view: string, group: string) => `close the ${group} settings of graph ${targetTerm(view)}`,
@@ -562,8 +563,14 @@ export const backgrounds: TKirejiExport = {
 		"A person, a feature or a model asks for a record on the globe by one line. The line is composed of the step that shows a view at an address, so it returns the link a reply or a saved line states, and the page that follows the link reads the record as its own reader.",
 		...proved(
 			"Show a record, such as a place, at its location on the globe",
-			[`show view "${SHU_VIEW_TITLE.graph}" at "${GRAPH_PARAM.LAYOUT}=${LAYOUT.globe}&${GRAPH_PARAM.FOCUS}={label}:{id}"`],
+			[`show view "${SHU_VIEW_TITLE.graph}" at "${GRAPH_PARAM.LAYOUT}=${LAYOUT.globe}&${GRAPH_PARAM.FOCUS}={label}:{id}&${GRAPH_PARAM.FOLLOW}=${GRAPH_FOLLOW.on}"`],
 			views.showRecordOnGlobe("{label}", "{id}"),
+		),
+		"The graph's follow control decides whether the graph moves to each record that becomes active. A person presses it, and a line or a model sets it by the same step.",
+		...proved(
+			"Turn the graph's follow control on or off, so the graph moves to each active record or stays",
+			[`show view "${SHU_VIEW_TITLE.graph}" at "${GRAPH_PARAM.FOLLOW}={state}"`],
+			views.setGraphFollows("{state}"),
 		),
 
 		"A graph's layout settings choose what groups its nodes, the type, the actor, or any edge a drawn record names another by, and each node's line in the reading states the group the picture draws it in.",

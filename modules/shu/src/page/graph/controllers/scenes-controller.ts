@@ -37,6 +37,7 @@ import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW, type ViewType } from "../domains/views.js";
 import { DRAG_SCOPE, EDGE_STYLE, LAYOUT_SPACING } from "../domains/layout-options.js";
 import { anyOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
+import { GRAPH_FOLLOW } from "../../domains/route.js";
 import { typesOfGroups } from "../derivations/graph-filter.js";
 import { UNFINISHED_STATUSES } from "@haibun/core/lib/domains/action-status.js";
 
@@ -61,8 +62,9 @@ const FilterChoicesSchema = z.looseObject({ overrides: z.record(z.string(), z.bo
 /** Returns the options that show `shown`: over those of `scene`, whose own queries stay in force beside the stated ones, or over the reader's `saved` choices,
  *  whose queries give way to the stated ones. The types stated are the ones drawn, and where none is stated, the type of a query or of the marked record is
  *  drawn beside the reader's choice. A layout is laid out afresh, so it leaves the places a reader dragged nodes to. A scene about a record is
- *  pruned to that record's way (`recordsAbout`), which the camera frames whole, and any other graph follows the record marked. */
-export function shownState({ layout, types, queries, focus }: TGraphShown, from: { scene: TSceneState } | { saved: TSceneState }): TSceneState {
+ *  pruned to that record's way (`recordsAbout`), which the camera frames whole, and any other graph follows the record marked. Where `shown`
+ *  states whether the graph follows, that decides. */
+export function shownState({ layout, types, queries, focus, follow }: TGraphShown, from: { scene: TSceneState } | { saved: TSceneState }): TSceneState {
 	const base = "scene" in from ? from.scene : from.saved;
 	const filter = FilterChoicesSchema.parse(base[SHU_TAG.GRAPH_FILTER] ?? {});
 	const drawn = [...Object.keys(queries ?? {}), ...(focus === undefined ? [] : [focus.label])];
@@ -74,6 +76,7 @@ export function shownState({ layout, types, queries, focus }: TGraphShown, from:
 			...base[SHU_TAG.POLYMORPHIC_GRAPH_VIEW],
 			...(layout === undefined ? {} : { viewType: layout, pins: {} }),
 			...(focus === undefined ? {} : "scene" in from ? { follow: false, prune: true } : { follow: true }),
+			...(follow === undefined ? {} : { follow: follow === GRAPH_FOLLOW.on }),
 		},
 		[SHU_TAG.GRAPH_FILTER]: { ...filter, overrides, queries: narrowed },
 	};
