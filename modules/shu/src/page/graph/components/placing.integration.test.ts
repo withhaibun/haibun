@@ -1,10 +1,12 @@
 /** The page while a graph is placed, in a real browser: the layout is computed in a worker, so the page draws its frames and answers its reader until each node has its place. */
 import { expect, test } from "vitest";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
 import { LABEL_FONT } from "../../../domains/serving.js";
-import { LAY_OUT_AGAIN } from "../domains/layout.js";
+import { LAY_OUT_AGAIN, LAYING_OUT } from "../domains/layout.js";
+import { VIEW, type ViewType } from "../domains/views.js";
 
 /** So many that placing them takes several frames. */
 const COUNT = 3_000;
@@ -117,6 +119,39 @@ test("a label font that can't be read is stated with a control that reads it and
 		await mounted.atRest();
 		expect(await named(mounted)).toEqual(["a", "b", "c"]);
 		expect(mounted.errors()).toEqual([]);
+	} finally {
+		await mounted.close();
+	}
+});
+
+test("a layout that takes long states the records it lays out, and the reader's next choice of view ends it", { timeout: 110_000 }, async () => {
+	const count = 1_200;
+	const mounted = await mountPolymorphicPage();
+	try {
+		const choose = (view: ViewType) => mounted.scene((scene, viewType) => scene.setConfig({ viewType }), view);
+		const wait = mounted.page.locator("shu-polymorphic-graph-view .view-status shu-waiting");
+		const ids = Array.from({ length: count }, (_, i) => `record-${i}`);
+		const replies = ids
+			.slice(1)
+			.map((subject, i) => ({
+				subject,
+				namedGraph: "Email",
+				predicate: "inReplyTo",
+				object: `record-${i >> 1}`,
+				objectType: "Email",
+				timestamp: 0,
+				accessLevel: Access.confidential,
+			}));
+		await mounted.feed([...quadsNamed(ids), ...replies]);
+		await mounted.atRest();
+		expect(await wait.count(), "a graph at rest isn't being laid out").toBe(0);
+		await choose(VIEW.stress);
+		await expect.poll(() => wait.allInnerTexts(), { timeout: 20_000 }).toEqual([expect.stringContaining(LAYING_OUT)]);
+		await choose(VIEW.tree);
+		await expect.poll(() => wait.count(), { timeout: 30_000 }).toBe(0);
+		await mounted.atRest();
+		const drawn = await mounted.scene((scene) => [...(scene as unknown as { nodeMap: Map<string, { x?: number }> }).nodeMap.values()].filter(({ x }) => x !== undefined).length);
+		expect([drawn, await refusal(mounted).count(), mounted.errors()]).toEqual([count, 0, []]);
 	} finally {
 		await mounted.close();
 	}

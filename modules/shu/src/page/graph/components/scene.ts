@@ -795,6 +795,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		},
 		begins: () => this.#beginView(),
 		beginTween: (from, nodes) => this.layoutTween.begin(from, nodes),
+		endPlacing: () => this.#parts.layout.dispose(),
 		laidOut: (failed) => this.#states("layout", failed),
 	});
 	/** The refusals that stand of what the graph's drawing needs. */
@@ -1288,7 +1289,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.dispatchEvent(new CustomEvent<TGraphEdgeChosen>(GRAPH_SCENE_EVENT.EDGE_CHOSEN, { detail, bubbles: true, composed: true }));
 	}
 
-	/** Places the nodes in the scene's own layout (ELK for structured views within each mode's caps, d3-force-3d otherwise). z is assigned from data in
+	/** Places the nodes in the scene's own layout (ELK for structured views, d3-force-3d otherwise). z is assigned from data in
 	 *  toGraphData: the time axis in gantt, the recorded-time depth otherwise. */
 	private async placeNodes(nodes: FGNode[], links: FGLink[], damped: boolean, stands?: ReadonlyMap<string, XYZ>): Promise<() => void> {
 		const activeMode = this.mode;
@@ -1311,7 +1312,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const input = elk ?? layoutInput(nodes, links, context, damped);
 		const placing = this.#parts.layout.place(input);
 		const arranged = stands && standAt(nodes, stands);
-		const result = await placing;
+		if (!damped) this.#statesPlacing(nodes.length); // a reader waits for the first layout and for one they chose, and not for a record that arrives
+		const result = await placing.finally(() => this.#statesPlacing());
 		return () => {
 			arranged?.();
 			if (elk !== undefined) {
@@ -1661,6 +1663,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.#measure = await labelMeasure([]);
 			this.#states("label font", { cause, again: () => void again() });
 		}
+	}
+
+	/** States to the host that `count` nodes are being placed, or that none are. */
+	#statesPlacing(count?: number): void {
+		this.dispatchEvent(new CustomEvent<number | undefined>(GRAPH_SCENE_EVENT.PLACING, { detail: count, bubbles: true, composed: true }));
 	}
 
 	/** States to the host that `part` of the graph's drawing failed, with the control that lays the graph out again, or that it is as it should be. */

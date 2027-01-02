@@ -40,6 +40,7 @@ function repaintOf(patch: Partial<TRepaintDeps> = {}) {
 		releasePins: () => void log.push("release"),
 		groupAnchors: () => void log.push("anchors"),
 		pinPlaced: (existing) => void log.push(`pin:${[...existing].join(",")}`),
+		endPlacing: () => void log.push("end placing"),
 		place: (_n, _l, damped) => {
 			log.push(`place:${damped}`);
 			return Promise.resolve(() => void log.push("placed"));
@@ -264,6 +265,30 @@ describe("RepaintController", () => {
 		}
 		expect([reported, refused]).toEqual([[broken, broken], []]);
 		vi.unstubAllGlobals();
+	});
+
+	it.each([
+		["a feed", (ctl: RepaintController) => ctl.repaint()],
+		["a layout change", (ctl: RepaintController) => ctl.repaintLayout()],
+	])("ends the placement of %s for a layout that the reader chooses meanwhile, and waits with data until it is placed", async (_, begin) => {
+		let end = (): void => undefined;
+		let places = 0;
+		const { ctl, log, timers } = repaintOf({
+			place: () => (++places > 1 ? Promise.resolve(() => undefined) : new Promise((_resolve, reject) => (end = () => reject(new SupersededLayoutError())))),
+			endPlacing: () => end(),
+		});
+		begin(ctl);
+		await placed();
+		ctl.repaint();
+		timers.at(-1)?.();
+		await placed();
+		expect([places, log.includes("draw")], "data that arrives doesn't end it").toEqual([1, false]);
+		ctl.scheduleLayout();
+		timers.at(-1)?.();
+		await placed();
+		timers.at(-1)?.();
+		await placed();
+		expect([places, ctl.arranging, log.filter((l) => l === "draw")]).toEqual([2, false, ["draw"]]);
 	});
 
 	it("waits with a later change, of the data or of the layout, until the nodes of the one before it are placed, and states itself pending until they are drawn", async () => {

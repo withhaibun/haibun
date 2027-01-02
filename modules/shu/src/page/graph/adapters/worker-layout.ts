@@ -15,14 +15,15 @@ const failed = (message: string): Error => refusalError(fieldRefusal("viewType",
 
 type TActive = { id: number; resolve: (result: TLayoutResult) => void; reject: (cause: Error) => void };
 
-/** One worker computes the placements. A job has no time limit: a newer request or `dispose` ends it, and an answer is taken only by the id of its request. */
+/** One worker computes the placements. A job has no time limit: a newer request or `dispose` ends it with its worker, which takes no message while it computes, and an answer is taken only by the id of its
+ *  request. */
 export class WorkerLayout implements IGraphLayout {
 	#worker: Worker | undefined;
 	#active: TActive | undefined;
 	#sent = 0;
 
 	place(input: TLayoutInput): Promise<TLayoutResult> {
-		this.#end(({ reject }) => reject(new SupersededLayoutError()));
+		if (this.#active !== undefined) this.dispose();
 		const worker = (this.#worker ??= this.#started());
 		const transfer = input.kind === "force" ? Object.values(input).flatMap((v) => (ArrayBuffer.isView(v) ? [v.buffer] : [])) : [];
 		const request: TLayoutWorkerRequest = { id: ++this.#sent, input };

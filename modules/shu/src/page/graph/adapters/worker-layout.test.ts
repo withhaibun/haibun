@@ -57,17 +57,21 @@ describe("WorkerLayout", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("ends an earlier job as a newer one is sent to the same worker, and takes a result by its request alone", async () => {
-		const { layout, worker } = started();
+	it("ends the worker of a job that a newer one replaces, so the newer one doesn't wait for it, and keeps a worker whose job has ended", async () => {
+		const { layout } = started();
 		const first = layout.place(SAMPLE_INPUT);
 		const second = layout.place(SAMPLE_INPUT);
 		await expect(first).rejects.toSatisfy(isSupersededLayout);
-		worker().answer(0, 1);
-		worker().answer(1, 2);
+		const [replaced, current] = FakeWorker.instances as [FakeWorker, FakeWorker];
+		expect([replaced.terminated, current.terminated, current.sent.length]).toEqual([true, false, 1]);
+		current.answer(0, 2);
 		await expect(second).resolves.toEqual({ places: new Float64Array([2, 0]) });
-		expect([FakeWorker.instances.length, worker().terminated]).toEqual([1, false]);
+		const third = layout.place(SAMPLE_INPUT);
+		current.answer(1, 3);
+		await expect(third).resolves.toEqual({ places: new Float64Array([3, 0]) });
+		expect([FakeWorker.instances.length, current.terminated]).toEqual([2, false]);
 		layout.dispose();
-		expect(worker().terminated).toBe(true);
+		expect(current.terminated).toBe(true);
 	});
 
 	it("gives a job no time limit", async () => {

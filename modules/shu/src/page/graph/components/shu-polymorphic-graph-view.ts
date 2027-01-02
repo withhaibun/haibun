@@ -86,6 +86,8 @@ import type { TGraphRoom } from "../controllers/graph-scope.js";
 import { frameRole } from "../../components/accessible-attributes.js";
 import type { TSettingsGroup } from "../../../domains/elements.js";
 import { READERS_LEFT_OUT } from "../../../domains/guide.js";
+import { waitingStagesTpl } from "../../components/empty-state.js";
+import { LAYING_OUT } from "../domains/layout.js";
 
 import type { ShuGraphScene } from "./scene.js";
 import type { GraphSceneConfig, GraphSceneModel, GraphSceneChangedDetail, RescheduleUpdate } from "../domains/scene-model.js";
@@ -330,6 +332,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private rescheduleRefusal: TPageRefusal | null = null;
 	/** What of the scene's drawing failed, as it states it. */
 	private sceneRefusals: readonly TPageRefusal[] = [];
+	/** How many records the scene places now. */
+	#placing: number | undefined;
 
 	constructor() {
 		super(PolymorphicStateSchema, POLYMORPHIC_INITIAL_STATE);
@@ -759,6 +763,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit } }, () => void this.snapshot.refresh()) }) : nothing}
 				</div>
 				<div class="view-status">
+					${this.#placing === undefined ? nothing : waitingStagesTpl(`${LAYING_OUT} ${this.#placing} records…`, [])}
 					${this.#drawing.draws ? this.#countsTpl(drawing) : html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`}
 					${leavesOut === undefined ? nothing : html`<span data-concern=${SHU_CONCERNS["graph-readers-left-out"]} title=${READERS_LEFT_OUT[leavesOut]}>${READERS_LEFT_OUT[leavesOut]}</span>`}
 					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!("label" in this.latestStep && this.latestStep.label)}>${"label" in this.latestStep ? this.latestStep.label : ""}</span>
@@ -853,6 +858,10 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		}) as EventListener);
 		this.autoListen(this, GRAPH_SCENE_EVENT.REFUSED, ((e: CustomEvent<readonly TPageRefusal[]>) => {
 			this.sceneRefusals = e.detail;
+			this.requestUpdate();
+		}) as EventListener);
+		this.autoListen(this, GRAPH_SCENE_EVENT.PLACING, ((e: CustomEvent<number | undefined>) => {
+			this.#placing = e.detail ?? undefined; // an event without a detail states null
 			this.requestUpdate();
 		}) as EventListener);
 		this.autoListen(this, GRAPH_SCENE_EVENT.SCENE_CHANGED, ((e: CustomEvent<GraphSceneChangedDetail>) => this.onSceneChanged(e.detail)) as EventListener);

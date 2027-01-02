@@ -83,5 +83,8 @@ export type TPlaces = TNumbers;
 /** Placement output from the layout worker: node coordinates plus optional routed edge polylines keyed by edge id. */
 export type TLayoutResult = { places: TPlaces; edgeRoutes?: Record<string, TEdgeBend[]> };
 
+/** What a graph states that it does while its records are placed. */
+export const LAYING_OUT = "Laying out";
+
 /** The control of a refusal that lays the graph out again. */
 export const LAY_OUT_AGAIN = "Lay the graph out again";

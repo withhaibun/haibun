@@ -160,6 +160,8 @@ export const GRAPH_SCENE_EVENT = {
 	SCENE_CHANGED: "graph-scene-changed",
 	/** What of the graph's drawing failed changed: the refusals that stand (`TPageRefusal[]`), each with the control that lays the graph out again. */
 	REFUSED: "graph-scene-refused",
+	/** The scene started to place its nodes, or ended: how many it places, or undefined once it ended. */
+	PLACING: "graph-scene-placing",
 	/** An edge a reader chose: its linkKey, stored predicate, and the type that declares the relation. */
 	EDGE_CHOSEN: "graph-edge-chosen",
 	/** The reader pressed the empty space of the graph. */

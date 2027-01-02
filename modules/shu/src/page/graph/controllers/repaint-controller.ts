@@ -57,6 +57,8 @@ export type TRepaintDeps = {
 	pinPlaced: (existing: ReadonlySet<string>, nodes: FGNode[]) => void;
 	/** Computes the nodes' places from where they are, and returns what takes them there. With `stands`, a node that has a place there stays at it until then. */
 	place: (nodes: FGNode[], links: FGLink[], damped: boolean, stands?: ReadonlyMap<string, XYZ>) => Promise<() => void>;
+	/** Ends the placement that is computed now, if there is one, which fails as superseded. */
+	endPlacing: () => void;
 	settle: () => void;
 	draw: (nodes: FGNode[], links: FGLink[]) => void;
 	markDirty: (cause: TWakeCause) => void;
@@ -266,7 +268,10 @@ export class RepaintController {
 	 *  where it lands over one eased tween, without physics moving the nodes. A new node appears at its target. Until the places are there the picture is the one before the change, and a glide under way goes on. */
 	repaintLayout(): void {
 		const d = this.deps;
-		if (this.#repainting) return this.scheduleLayout();
+		if (this.#repainting) {
+			d.endPlacing(); // the chosen layout places every node, so nothing waits for the one before it
+			return this.scheduleLayout();
+		}
 		if (d.awaitsView()) return;
 		this.#arranging = false;
 		if (!d.canFeed()) return;
