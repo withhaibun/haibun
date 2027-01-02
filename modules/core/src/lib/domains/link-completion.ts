@@ -38,7 +38,7 @@ export function linkReads(draft: TLinkDraft, vocab: TLinkVocabulary, accessLevel
  *  with the part it typed, and then the other records that hold its words, the first `LINK_HITS` of them. Where a read is refused, it
  *  reads none and states why. */
 export async function searchedLinkTargets(draft: TLinkDraft, vocab: TLinkVocabulary, accessLevel: AccessQueryLevel, read: TLinkRead): Promise<TLinkTargets> {
-	const pages = await Promise.all(linkReads(draft, vocab, accessLevel).map(read));
+	const pages = await Promise.all(linkReads(draft, vocab, accessLevel).map((query) => read(query)));
 	const refused = pages.find((page) => "refused" in page);
 	if (refused !== undefined && "refused" in refused) return { unread: `the store refused link completion's search: ${refused.refused}` };
 	const [text, byId] = pages.flatMap((page) => ("refused" in page ? [] : [page]));

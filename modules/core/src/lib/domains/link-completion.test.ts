@@ -34,6 +34,16 @@ const LEVEL = Access.disclosed;
 const draft = (words: string) => ({ from: 0, words, rel: LinkRelations.MENTIONS.rel });
 
 describe("link completion's search", () => {
+	it("gives a surface's read its query alone, since a read takes what stops it after its query", async () => {
+		const given: unknown[][] = [];
+		const read = (...args: unknown[]): ReturnType<TLinkRead> => {
+			given.push(args);
+			return Promise.resolve({ vertices: [], total: 0, saturated: false });
+		};
+		await searchedLinkTargets(draft("proof-1@bakery"), vocab, LEVEL, read);
+		expect(given).toEqual(linkReads(draft("proof-1@bakery"), vocab, LEVEL).map((query) => [query]));
+	});
+
 	it("searches every type but instrumentation for the draft's words, at the level its surface reads records at, for a page of hits", () => {
 		expect(linkReads(draft("the oven"), vocab, LEVEL)).toEqual([{ textQuery: "the oven", types: ["Action", "File"], accessLevel: LEVEL, bound: pageBound(LINK_HITS) }]);
 	});
