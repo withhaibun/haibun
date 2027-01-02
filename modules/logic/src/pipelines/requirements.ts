@@ -42,15 +42,15 @@ export type TRequirementsRead = { readonly types: readonly string[]; readonly re
 
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 
-/** The test requirements of a store: the types whose records are requirements, and each requirement that is a criterion with its task
+/** The test requirements of a store: the types whose records are requirements, and each requirement with its task
  *  states and verdict, and each test case its targets name, with its verdict. */
 export type TRequirementVerdicts = TCriteriaVerdicts & { readonly types: readonly string[] };
 
-/** Why the derivation of `requirement` can't be stated: it isn't a record of a requirement type, or it conforms to no target. */
+/** Why the derivation of `requirement` can't be stated: it isn't a record of a requirement type. */
 export const notRequirementSaid = (requirement: string, types: readonly string[]): string =>
 	`${requirement} isn't a test requirement: only records of ${types.length === 0 ? "a type whose class is a subclass of earl:TestRequirement" : types.join(", ")} are. Open a record of one of them.`;
-export const notCriterionSaid = (requirement: string): string =>
-	`${requirement} conforms to no test, directly or through a requirement that is part of it, so no verdict is derived for it. State the test it conforms to with conformsTo.`;
+/** Why a requirement that no test is part of is unknown, and what states a test of it. */
+export const untestedSaid = (requirement: string): string => `${requirement} conforms to no test, directly or through a requirement that is part of it, which conformsTo states`;
 
 /** Why a requirement is stale: its evidence stopped being valid at `outdated`, or what shows it, or a part of it, isn't current. */
 const staleSaid = (outdated: string | undefined): string =>
@@ -89,7 +89,7 @@ export class TestRequirements {
 		return { types, read, terms, facts: earlFacts(read, types, terms) };
 	}
 
-	/** Returns the test requirements of the store `ports` reads, each requirement that is a criterion with its relations, its task states where
+	/** Returns the test requirements of the store `ports` reads, each requirement with its relations, its task states where
 	 *  its type states an actionStatus, and its verdict, or the refusal of either read. */
 	async requirementVerdicts(ports: TTaskStatesPorts, records: TRecordNamespace): Promise<TRequirementVerdicts | TTaskReadRefusal> {
 		const stated = await this.requirementsRead(ports, records);
@@ -110,11 +110,11 @@ export class TestRequirements {
 		return { types: stated.types, requirements: requirements.map(stateOf), tests };
 	}
 
-	/** Returns each requirement of `stated` that is a criterion, with its relations and its verdict, and each test case its targets name,
+	/** Returns each requirement of `stated`, with its relations and its verdict, and each test case its targets name,
 	 *  with its verdict, as the reasoner derives them under `src/rules/earl.n3`: the tests its targets name, the targets it conforms to, and
-	 *  the criteria that are part of it and that it is part of. A requirement part of it that isn't a criterion is a gap its derivation names. */
+	 *  the requirements that are part of it and that it is part of. */
 	async verdictsOf({ read, terms, facts }: Omit<TRequirementsRead, "types">): Promise<TCriteriaVerdicts> {
-		const { verdicts, criteria } = earlVerdictsOf(await derivedOf(this.reasoner, REQUIREMENT_RULE_SETS, RULE_SET.earlQuery, facts, "the requirements' verdicts", this.held), terms);
+		const verdicts = earlVerdictsOf(await derivedOf(this.reasoner, REQUIREMENT_RULE_SETS, RULE_SET.earlQuery, facts, "the requirements' verdicts", this.held), terms);
 		// A record the query states nothing of is told neither true nor false, and isn't stale.
 		const verdictOf = (address: TIndividualAddress) => toldVerdict(verdicts.get(keyOf(address)) ?? { verdict: VERDICT.unknown, stale: false }, read.partial);
 		const definedBy = Map.groupBy(read.definedBy, ({ object }) => keyOf(object));
@@ -123,11 +123,9 @@ export class TestRequirements {
 		const testsOf = (target: TIndividualAddress): TIndividualAddress[] =>
 			(isTestCase(target) ? [target] : (definedBy.get(keyOf(target)) ?? []).map(({ subject }) => subject)).filter((test) => held.has(keyOf(test)));
 		const conforming = Map.groupBy(read.conformsTo, ({ subject }) => keyOf(subject));
-		const isCriterion = (address: TIndividualAddress) => criteria.has(keyOf(address));
-		const criterionEdges = read.partOf.filter(({ subject, object }) => isCriterion(subject) && isCriterion(object));
-		const [parts, wholes] = [Map.groupBy(criterionEdges, ({ object }) => keyOf(object)), Map.groupBy(criterionEdges, ({ subject }) => keyOf(subject))];
+		const [parts, wholes] = [Map.groupBy(read.partOf, ({ object }) => keyOf(object)), Map.groupBy(read.partOf, ({ subject }) => keyOf(subject))];
 		const once = (addresses: readonly TIndividualAddress[]) => [...new Map(addresses.map((address) => [keyOf(address), address])).values()];
-		const requirements = read.requirements.filter(isCriterion).map((requirement): TRequirement => {
+		const requirements = read.requirements.map((requirement): TRequirement => {
 			const targets = (conforming.get(keyOf(requirement)) ?? []).map(({ object }) => object);
 			return {
 				...requirement,
@@ -153,8 +151,7 @@ export class TestRequirements {
 	}
 
 	/** Returns the derivation of the verdict of `requirement`, as the reasoner's proof of it states it: its verdict, the facts its proof read,
-	 *  the statements it derived, and the gaps beneath it where it isn't proved; or the refusal of the read. Throws where it isn't a requirement
-	 *  or a criterion. */
+	 *  the statements it derived, and the gaps beneath it where it isn't proved; or the refusal of the read. Throws where it isn't a requirement. */
 	async requirementDerivation(ports: TTaskStatesPorts, records: TRecordNamespace, requirement: TIndividualAddress): Promise<TDerivation | TTaskReadRefusal> {
 		const stated = await this.requirementsRead(ports, records);
 		if ("refused" in stated) return stated;
@@ -162,7 +159,7 @@ export class TestRequirements {
 		const key = keyOf(requirement);
 		if (!read.requirements.some((one) => keyOf(one) === key)) throw new Error(notRequirementSaid(key, types));
 		const individual = individualOf(terms, requirement);
-		const told = [EARL_TERM.criterion, EARL_TERM.hasTrue, EARL_TERM.hasFalse, EARL_TERM.stale].map((term) =>
+		const told = [EARL_TERM.hasTrue, EARL_TERM.hasFalse, EARL_TERM.stale, EARL_TERM.gap].map((term) =>
 			ruleText([pattern(individual, term, "?v")], [pattern(individual, term, "?v")]),
 		);
 		const gaps = ruleText(
@@ -172,22 +169,23 @@ export class TestRequirements {
 		const sources = [...REQUIREMENT_RULE_SETS.map(this.reasoner.rules), facts].join("\n");
 		const text = await derive(this.reasoner, sources, [...told, gaps].join("\n"), true, {}, "a requirement's derivation reads only its own facts");
 		const proof = proofOf(text);
-		const given = (term: { value: string }) => proof.gives.some(({ subject, predicate }) => subject.equals(individual) && predicate.value === term.value);
-		if (!given(EARL_TERM.criterion)) throw new Error(notCriterionSaid(key));
 		const derivedVerdict = valueAt(
 			earlVerdictsOf(
 				proof.gives.filter(({ subject }) => subject.equals(individual)),
 				terms,
-			).verdicts,
+			),
 			key,
-			"the verdict of a criterion its proof states",
+			"the verdict of a requirement, which its proof states as a truth value or a gap",
 		);
 		const { verdict, stale, inRead } = toldVerdict(derivedVerdict, read.partial);
 		const gapsOf = proof.gives.filter(({ predicate }) => predicate.equals(EARL_TERM.gap)).map(({ subject }) => terms.recordAt(subject));
-		const named = [...new Set(gapsOf.flatMap((record) => (record === undefined ? [] : [curieOf({ label: record.persistedAs, id: record.id })])))];
+		const gapNames = new Set(gapsOf.flatMap((record) => (record === undefined ? [] : [curieOf({ label: record.persistedAs, id: record.id })])));
+		const untested = gapNames.delete(key);
+		const named = [...gapNames];
 		const { assumptions, derived } = proofFrames([{ proof, terms }], { persistedAs: requirement.persistedAs, id: requirement.id });
 		const frames = [...assumptions, ...derived];
 		const causes = [
+			...(untested ? [untestedSaid(key)] : []),
 			...(verdict === VERDICT.proved || named.length === 0 ? [] : [`${named.join(", ")}, part of ${key}, ${named.length === 1 ? "isn't" : "aren't"} told true`]),
 			...(inRead === undefined ? [] : [PARTIAL_READ_SAID]),
 			...(stale ? [staleSaid(read.requirements.find((one) => keyOf(one) === key)?.outdated)] : []),

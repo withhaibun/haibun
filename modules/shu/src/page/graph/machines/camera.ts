@@ -361,13 +361,16 @@ export class PolymorphicCamera {
 	 *  direction AND the distance are untouched. That is what following a node needs: the zoom level is the reader's,
 	 *  and it must not change as the active node moves, or a label readable on one node is unreadable on the next.
 	 *  `offsetPx` places the point that many pixels right/up of the canvas centre instead of at it, for a reader whose
-	 *  centre is under an overlay, the clear part of the canvas is where "showing" happens. */
-	centerOn(pos: XYZ, offsetPx?: { dxPx: number; dyPx: number }): void {
+	 *  centre is under an overlay, the clear part of the canvas is where "showing" happens. Where the point would be drawn with
+	 *  more than `mostPerPx` of the world in a pixel, the camera comes near enough along its direction to draw it with that. */
+	centerOn(pos: XYZ, offsetPx?: { dxPx: number; dyPx: number }, mostPerPx = Number.POSITIVE_INFINITY): void {
 		const refs = this.orbitRefs();
 		const { x, y, z } = pos;
 		if (!refs) return;
 		finite("center", { x, y, z });
 		const { t, p } = refs;
+		const perPx = this.worldPerPxAt(t); // the point comes to the target's distance, whatever its depth was
+		const nearer = perPx === null ? 1 : Math.min(1, mostPerPx / perPx);
 		// Aiming the point away from where the target projects is aiming the target the same distance the other way, along the camera's own screen axes (matrixWorld columns 0/1, as a pan reads them).
 		// The matrix is forced current first: between a redraw's reframe and the next rendered frame it is stale, and
 		// stale axes aim the offset along an orientation the camera no longer has (the pickNodeAt lesson).
@@ -379,15 +382,15 @@ export class PolymorphicCamera {
 			const cam = this.deps.camera();
 			cam?.updateMatrixWorld?.(true);
 			const m = cam?.matrixWorld?.elements;
-			const wpp = this.worldPerPxAt(t); // the point comes to the target's distance, whatever its depth was
-			if (m && wpp !== null) {
+			if (m && perPx !== null) {
+				const wpp = perPx * nearer;
 				ox = (m[0] * dxPx + m[4] * dyPx) * wpp;
 				oy = (m[1] * dxPx + m[5] * dyPx) * wpp;
 				oz = (m[2] * dxPx + m[6] * dyPx) * wpp;
 			}
 		}
 		finite("center offset", { ox, oy, oz });
-		p.set(p.x + (x - ox - t.x), p.y + (y - oy - t.y), p.z + (z - oz - t.z));
+		p.set(x - ox + (p.x - t.x) * nearer, y - oy + (p.y - t.y) * nearer, z - oz + (p.z - t.z) * nearer);
 		t.set(x - ox, y - oy, z - oz);
 		this.deps.controls()?.update();
 		this.framed("follow");
@@ -421,13 +424,13 @@ export class PolymorphicCamera {
 	}
 
 	/** Put the camera back where capturePose held it. */
-	restorePose(pose: TCameraPose): void {
+	restorePose(pose: TCameraPose, cause: TFramingCause): void {
 		const refs = this.orbitRefs();
 		if (refs === null) return;
 		refs.t.set(pose.t.x, pose.t.y, pose.t.z);
 		refs.p.set(pose.p.x, pose.p.y, pose.p.z);
 		this.deps.controls()?.update();
-		this.framed("search");
+		this.framed(cause);
 	}
 
 	/** The ONE fit kernel every framing move runs through: recentre on the points' bounds and back the camera off along

@@ -15,12 +15,12 @@ import { runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
 import { NODE_KEY, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
-import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import LogicStepper from "../logic-stepper.js";
-import { notCriterionSaid } from "./requirements.js";
+import { untestedSaid } from "./requirements.js";
 
 const ROW = "Row";
 const OUTCOME = "Visits are counted";
@@ -104,8 +104,14 @@ describe("the step that derives a requirement's verdict", () => {
 		expect(result.ok, result.failure?.error.message).toBe(true);
 	});
 
-	it("refuses a row that conforms to no test", async () => {
-		const result = await failWithDefaults(feature(['row "bare" conforms to waypoint ""', `derivation of requirement ${address("bare")}`]), STEPPERS);
-		expect(JSON.stringify(result.featureResults), "the feature's result states why").toContain(JSON.stringify(notCriterionSaid(`${ROW}:bare`)).slice(1, -1));
+	it("derives that a row which conforms to no test is unknown, and states why", async () => {
+		const lines = [
+			'row "bare" conforms to waypoint ""',
+			`given derived as derivation of requirement ${address("bare")}`,
+			'variable derived.verdict is "unknown"',
+			`variable derived.reason is ${JSON.stringify(untestedSaid(`${ROW}:bare`))}`,
+		];
+		const result = await passWithDefaults(feature(lines), STEPPERS);
+		expect(result.ok, result.failure?.error.message).toBe(true);
 	});
 });

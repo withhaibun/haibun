@@ -1859,11 +1859,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.pointer.focused(id === null ? null : (this.nodeMap.get(id) ?? null));
 	}
 
-	/** Hovers the node of the record that a link the reader points at names, as the pointer on the node does, and returns to what was hovered before once they point at none that the graph draws. */
+	/** Hovers the node of the record that a link the reader points at names, as the pointer on the node does, and returns to what was hovered before once they point at none that the graph draws. A graph that follows shows the node where it is read, and then returns its view. */
 	pointRecord(record: TPointedRecord | null): void {
 		const node = record === null ? undefined : this.nodeMap.get(record.id);
 		this.requestFocusAtRest();
-		this.pointer.linked(node === undefined || (record?.type !== undefined && node.type !== record.type) ? null : node);
+		const named = node === undefined || (record?.type !== undefined && node.type !== record.type) ? null : node;
+		this.pointer.linked(named);
+		this.cameraCtl.point(named?.id ?? null);
 	}
 
 	/** The current column-view node (the host publishes it through the shared selection system). Sticky focus for

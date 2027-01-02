@@ -9,6 +9,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { SHU_TAG } from "../../../domains/elements.js";
 import type { TCameraPose } from "../domains/graph-types.js";
+import { READABLE_LABEL_PX } from "../derivations/readable-labels.js";
 import { BOX, mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
 
 const NODES = Array.from({ length: 144 }, (_, i) => `n-${i}`);
@@ -221,4 +222,59 @@ test("a click on empty space makes the page's entry empty, so a record isn't act
 	const state = await mounted.subjectState();
 	expect(state.scopes.page?.entry.record, "the page's entry doesn't name a record").toBeNull();
 	expect(state.scopes.page?.entry.bundle.patterns).toEqual([]);
+});
+
+test.each([[null], [FOLLOWED]])(
+	"a link a reader points at brings its node into view at a readable size while the graph follows %s, and the view they had returns as they leave it",
+	{ timeout: 60_000 },
+	async (active) => {
+		const point = (id: string | null) => mounted.scene((scene, id) => scene.pointRecord(id === null ? null : { id }), id);
+		await mounted.scene((scene) => {
+			scene.setSelectedSubject(null);
+			scene.fitGraph();
+		});
+		await follow(true);
+		if (active !== null) await mounted.select(active);
+		await mounted.atRest();
+		const held = await mounted.cameraHeld();
+		for (const id of ["n-3", "n-140", "n-71"]) {
+			await point(id);
+			await mounted.atRest();
+			const [at, box] = [await mounted.projection(id), await mounted.canvasBox()];
+			expect([at.x > box.x && at.x < box.x + box.w, at.y > box.y && at.y < box.y + box.h], `${id} is in view`).toEqual([true, true]);
+			expect((await mounted.textHeights([id]))[id], `${id} is read`).toBeGreaterThanOrEqual(READABLE_LABEL_PX - 0.1);
+		}
+		await point(null);
+		await mounted.atRest();
+		expect(depthOf(await mounted.cameraHeld())).toBeCloseTo(depthOf(held), 3);
+		for (const axis of ["x", "y", "z"] as const) expect((await mounted.cameraHeld()).t[axis], axis).toBeCloseTo(held.t[axis], 3);
+
+		await point("n-3");
+		await mounted.atRest();
+		await panLeft(100);
+		const panned = await mounted.cameraHeld();
+		await point(null);
+		await mounted.atRest();
+		expect(depthOf(await mounted.cameraHeld()), "a view the reader moves while they point stays theirs").toBeCloseTo(depthOf(panned), 3);
+
+		await follow(false);
+		const still = await mounted.cameraHeld();
+		await point("n-140");
+		await mounted.atRest();
+		expect(depthOf(await mounted.cameraHeld()), "a graph that doesn't follow keeps its view").toBeCloseTo(depthOf(still), 2);
+		// The reader's own pan comes to rest over the last thousandths of a unit.
+		for (const axis of ["x", "y", "z"] as const) expect((await mounted.cameraHeld()).t[axis], axis).toBeCloseTo(still.t[axis], 2);
+		await point(null);
+	},
+);
+
+test("a node opened from its link is followed at the reader's zoom once they leave the link", { timeout: 60_000 }, async () => {
+	await following();
+	const zoom = depthOf(await mounted.cameraHeld());
+	await mounted.scene((scene) => scene.pointRecord({ id: "n-3" }));
+	await mounted.select("n-3");
+	await mounted.scene((scene) => scene.pointRecord(null));
+	await mounted.atRest();
+	expect((await centred("n-3")).centred).toBe(true);
+	expect(depthOf(await mounted.cameraHeld())).toBeCloseTo(zoom, 3);
 });

@@ -26,7 +26,6 @@ import { HISTORY, navigate, route, routeCell } from "../controllers/route-contro
 import { pageQueries, SelectedRecordsController } from "../controllers/selected-records-controller.js";
 import { SubSearchValuesController } from "../controllers/sub-search-values-controller.js";
 import { graphRoute } from "../derivations/graph-shown.js";
-import { paneHref } from "../derivations/pane-kinds.js";
 import { EVERY_RECORD, narrowedBy, typeQueriesTpl, type TTypeQueries, type TTypeQueryConcerns } from "./sub-search-selects.js";
 import { SignalController } from "../controllers/signal-controller.js";
 import { openPlan, UnificationController } from "../controllers/unification-controller.js";
@@ -127,7 +126,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		:host { display: block; padding: var(--shu-space-3) var(--shu-space-4); }
 		${unsafeCSS(STATED_ENTRY_CSS)}
 		.head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2) var(--shu-space-4); margin-bottom: var(--shu-space-3); }
-		.holds, .others, .narrowed { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; }
+		.holds, .narrowed { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; }
 		.queries { display: flex; flex-direction: column; gap: var(--shu-space-2); margin-bottom: var(--shu-space-3); }
 		.queries .type { font-weight: 600; }
 		.about { ${unsafeCSS(SHU_METADATA_CSS)} margin: 0 0 var(--shu-space-2) var(--shu-space-3); }
@@ -285,16 +284,6 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			${loadTpl(this.#selected, html`Reading which records these select`, () => nothing, { pending: () => nothing, inLine: true })}`;
 	}
 
-	/** Every record of each of a section's types, of which the section lists those that are criteria: each type's own list, by the page's query of it. */
-	#othersTpl({ types }: TSection): TemplateResult | typeof nothing {
-		const queries = pageQueries();
-		const listTpl = (type: string): TemplateResult => {
-			const { [type]: expression } = queries;
-			return expression === undefined ? typeRef(type) : linkTpl(paneHref({ paneType: "filter-query", persistedAs: type, expression }), `${type} (${expression})`);
-		};
-		return types.length === 0 ? nothing : html`<div class="others">Every record of these types: ${types.map((type) => html`${listTpl(type)} `)}</div>`;
-	}
-
 	/** What a section's entries are, in words and in the notation of their logic, where a reader opens it. */
 	#aboutTpl(key: string, holds: string, notation: TemplateResult | typeof nothing): TemplateResult {
 		const about = `about ${key}`;
@@ -338,7 +327,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			entries,
 			pageConcern("unification-section", key),
 			() =>
-				html`${this.#aboutTpl(key, holds, notationTpl(section))}<div class="entries" data-copy=${JSON.stringify(entries, null, 2)}>${rowsTpl(under.get(undefined) ?? [])}${headed.map(groupTpl)}</div>${this.#othersTpl(section)}`,
+				html`${this.#aboutTpl(key, holds, notationTpl(section))}<div class="entries" data-copy=${JSON.stringify(entries, null, 2)}>${rowsTpl(under.get(undefined) ?? [])}${headed.map(groupTpl)}</div>`,
 		);
 	}
 

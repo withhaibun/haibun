@@ -1,6 +1,6 @@
 /**
  * Test requirements through the reasoner: the types whose class is a subclass of earl:TestRequirement, directly or through another type,
- * the verdict of each requirement as Belnap's conjunction of its parts, the criteria among the requirements, and the proof of one
+ * the verdict of each requirement as Belnap's conjunction of its parts, and the proof of one
  * requirement's verdict.
  */
 import { MADE_HERE } from "@haibun/core/lib/domains/record-identity.js";
@@ -27,7 +27,7 @@ import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-por
 import { reasoner } from "../root.js";
 import { earlFacts } from "../derivations/earl-rules.js";
 import { recordTermsOf } from "./record-terms.js";
-import { TestRequirements, notCriterionSaid, notRequirementSaid } from "./requirements.js";
+import { TestRequirements, notRequirementSaid, untestedSaid } from "./requirements.js";
 
 const [ROW, SECTION, DOCUMENT, NOTE] = ["Row", "Section", "Document", "Remark"];
 const Identified = PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string() });
@@ -191,23 +191,21 @@ describe("verdictsOf", () => {
 		expect(requirements.get("gapped")?.verdict).toBe(VERDICT.unknown);
 	});
 
-	it("lists as criteria only the requirements that conform to a target, directly or through a part, and reads a cycle of parts once", async () => {
+	it("lists every requirement, and leaves unknown each that no test is part of, alone, as a part of another or in a cycle of parts", async () => {
 		const { requirements } = await verdicts();
-		expect(requirements.has("child"), "a requirement that conforms to no target isn't a criterion").toBe(false);
-		expect(requirements.get("loop a")?.verdict).toBe(VERDICT.proved);
-		expect(requirements.get("loop b")?.verdict).toBe(VERDICT.proved);
+		expect([...requirements.keys()].sort()).toEqual(READ.requirements.map(({ id }) => id).sort());
+		for (const id of ["child", "dead a", "dead b", "dead parent"]) expect(requirements.get(id), id).toEqual({ verdict: VERDICT.unknown, stale: false });
 	});
 
-	it("leaves unknown a requirement with parts that are part of each other and reach no test, though its own test passed", async () => {
+	it("reads a cycle of parts that reaches a test once", async () => {
 		const { requirements } = await verdicts();
-		expect(requirements.get("dead parent")?.verdict).toBe(VERDICT.unknown);
-		expect(requirements.has("dead a"), "requirements that reach no test aren't criteria").toBe(false);
+		expect([requirements.get("loop a")?.verdict, requirements.get("loop b")?.verdict]).toEqual([VERDICT.proved, VERDICT.proved]);
 	});
 
-	it("lists as a requirement's parts its tests and the criteria that are part of it, and not a requirement that isn't a criterion", async () => {
+	it("lists as a requirement's parts its tests and each requirement that is part of it", async () => {
 		const { parts } = await verdicts();
-		expect(parts.get("gapped")).toEqual(["one"]);
-		expect(parts.get("dead parent")).toEqual(["passed"]);
+		expect(parts.get("gapped")).toEqual(["child", "one"]);
+		expect(parts.get("dead parent")).toEqual(["dead a", "passed"]);
 	});
 
 	it("lists of a requirement's tests those the caller reads, and names the other by the target it conforms to, which leaves it unknown", async () => {
@@ -365,11 +363,16 @@ describe("requirementDerivation", () => {
 		expect(derivation.reason).toContain(`${EARL_LABEL.testCase}:${WAYPOINT}`);
 	});
 
-	it("refuses a record that isn't a requirement, and a requirement that conforms to no test", async () => {
+	it("states that a requirement no test is part of is unknown, and why", async () => {
+		const derivation = await new TestRequirements(reasoner()).requirementDerivation(await stored(), UNSERVED_RECORDS, row("heading"));
+		if ("refused" in derivation) throw new Error(derivation.refused.cause);
+		expect([derivation.verdict, derivation.reason]).toEqual([VERDICT.unknown, untestedSaid(`${ROW}:heading`)]);
+	});
+
+	it("refuses a record that isn't a requirement", async () => {
 		const ports = await stored();
 		await expect(new TestRequirements(reasoner()).requirementDerivation(ports, UNSERVED_RECORDS, { persistedAs: NOTE, id: "remark" })).rejects.toThrow(
 			notRequirementSaid(`${NOTE}:remark`, TYPES),
 		);
-		await expect(new TestRequirements(reasoner()).requirementDerivation(ports, UNSERVED_RECORDS, row("heading"))).rejects.toThrow(notCriterionSaid(`${ROW}:heading`));
 	});
 });

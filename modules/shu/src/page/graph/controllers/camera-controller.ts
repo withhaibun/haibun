@@ -13,6 +13,8 @@ import { isPlaced, type FGLink, type FGNode, type TCameraPose, type XYZ } from "
 import { PolymorphicCamera, clearStripOffset, coveredTogether, type GanttExtent, type TRect, type TScreenAxes } from "../machines/camera.js";
 import type { TClientPoint, TDrawnAt } from "../derivations/project.js";
 import type { TFramingCause, TWakeCause } from "../../../domains/graph-blips.js";
+import { chipTextHeight } from "../derivations/layout-forces.js";
+import { READABLE_LABEL_PX } from "../derivations/readable-labels.js";
 import type { TSceneCamera } from "../ports.js";
 import type { RenderContext } from "../components/render-context.js";
 
@@ -128,6 +130,8 @@ export class CameraController {
 	#leftOutside: string | null = null;
 	/** Whether the reader is moving the camera: from a gesture's start until the camera rests after it. */
 	#readerMoves = false;
+	/** The view the reader had before the camera showed them a node they point at elsewhere, which returns as they point away. */
+	#pointedFrom: TCameraPose | undefined;
 
 	constructor(private readonly deps: TCameraControllerDeps) {
 		const { world } = deps;
@@ -199,6 +203,7 @@ export class CameraController {
 		let gesturing = false;
 		controls.addEventListener("start", () => {
 			[gesturing, this.#readerMoves] = [true, true];
+			this.#pointedFrom = undefined; // the view is the reader's from here, so none returns
 			this.camera.takeControl();
 			this.deps.markDirty("camera");
 		});
@@ -281,7 +286,7 @@ export class CameraController {
 	 */
 	keepFollowedInView(): void {
 		const id = this.deps.activeId();
-		if (this.#readerMoves || !this.deps.follows() || id === null) return;
+		if (this.#readerMoves || this.#pointedFrom !== undefined || !this.deps.follows() || id === null) return;
 		const shown = this.shows(id);
 		if (shown) this.#leftOutside = null;
 		if (this.#aimedAt !== id || (!shown && this.#leftOutside !== id)) this.follow(id);
@@ -291,11 +296,35 @@ export class CameraController {
 	 *  followed once it is. */
 	follow(nodeId: string): void {
 		const n = this.deps.world.nodeMap.get(nodeId);
-		if (n === undefined || !isPlaced(n)) return;
+		if (this.#pointedFrom !== undefined || n === undefined || !isPlaced(n)) return; // a node chosen while the reader points at one is followed as they point away
 		[this.#aimedAt, this.#leftOutside] = [nodeId, null];
+		this.#centre(n);
+	}
+
+	/** Shows the node a reader points at outside the graph, while the graph follows: in the clear part of the canvas, near enough to read its label. A node that reads where it is stays there. Null, as
+	 *  they point away, returns the view they had, where they didn't move it themselves, and follows the active node from it. */
+	point(nodeId: string | null): void {
+		const n = nodeId === null || !this.deps.follows() ? undefined : this.deps.world.nodeMap.get(nodeId);
+		if (n === undefined) {
+			const from = this.#pointedFrom;
+			if (from === undefined) return;
+			this.#pointedFrom = undefined;
+			this.camera.restorePose(from, "follow");
+			return this.keepFollowedInView();
+		}
+		if (!isPlaced(n)) return;
+		const readAt = chipTextHeight(n) / READABLE_LABEL_PX;
+		const drawnAt = this.camera.worldPerPxAt(n);
+		if (this.shows(n.id) && drawnAt !== null && drawnAt <= readAt) return;
+		this.#pointedFrom ??= this.camera.capturePose() ?? undefined;
+		this.#centre(n, readAt);
+	}
+
+	/** Centres a node in the clear part of the canvas, at the reader's zoom, or nearer where that draws more of the world in a pixel than `mostPerPx`. */
+	#centre(n: FGNode & XYZ, mostPerPx?: number): void {
 		const canvas = this.deps.world.canvas?.getBoundingClientRect();
 		const covered = canvas === undefined ? null : this.#coveredRect(canvas);
-		this.camera.centerOn(n, canvas === undefined || covered === null ? undefined : (clearStripOffset(canvas, covered) ?? undefined));
+		this.camera.centerOn(n, canvas === undefined || covered === null ? undefined : (clearStripOffset(canvas, covered) ?? undefined), mostPerPx);
 	}
 
 	/** An overlay opened or closed, which changes the clear part of the canvas: aim the followed node there again. */
@@ -327,7 +356,7 @@ export class CameraController {
 
 	/** Put the camera back where capturePose held it. */
 	restorePose(pose: TCameraPose): void {
-		this.camera.restorePose(pose);
+		this.camera.restorePose(pose, "search");
 	}
 
 	/** Aim the camera under `mode` so `worldPt` projects to exact client pixel `targetPx` (used for hold-to-morph). */

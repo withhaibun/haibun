@@ -15,9 +15,9 @@ import { REASONER_NAMESPACE } from "../domains/reasoning.js";
 import { literalOf, pattern, patternText, termIn, type TN3Pattern, type TRecordTerms } from "./n3.js";
 
 const h = termIn(REASONER_NAMESPACE);
-/** The terms of a requirement's derivation, as `src/rules/earl.n3` names them: a criterion, the truth values it is told, its staleness, a
+/** The terms of a requirement's derivation, as `src/rules/earl.n3` names them: the truth values it is told, its staleness, a
  *  gap, and a part. */
-export const EARL_TERM = { criterion: h("criterion"), hasTrue: h("hasTrue"), hasFalse: h("hasFalse"), stale: h("stale"), gap: h("gap"), partOf: h("partOf") };
+export const EARL_TERM = { hasTrue: h("hasTrue"), hasFalse: h("hasFalse"), stale: h("stale"), gap: h("gap"), partOf: h("partOf") };
 const yes = literalOf(true);
 
 /** The terms the facts read: each record's individual and each type's class. */
@@ -59,8 +59,8 @@ export function earlFacts(read: TCriteriaRead, types: readonly string[], terms: 
 /** A record's verdict as the query states it: its verdict, from the truth values it is told, and whether it is stale. */
 export type TEarlVerdict = { readonly verdict: TVerdict; readonly stale: boolean };
 
-/** Returns the verdict of each record the query's quads state, by the record's CURIE, and the CURIEs of the criteria among them. */
-export function earlVerdictsOf(quads: readonly Quad[], terms: TEarlTerms): { verdicts: ReadonlyMap<string, TEarlVerdict>; criteria: ReadonlySet<string> } {
+/** Returns the verdict of each record the query's quads state, by the record's CURIE. */
+export function earlVerdictsOf(quads: readonly Quad[], terms: TEarlTerms): ReadonlyMap<string, TEarlVerdict> {
 	const told = new Map<string, Set<string>>();
 	const keyOf = (term: Term): string => {
 		const record = terms.recordAt(term);
@@ -71,10 +71,9 @@ export function earlVerdictsOf(quads: readonly Quad[], terms: TEarlTerms): { ver
 		const key = keyOf(subject);
 		told.set(key, new Set([...(told.get(key) ?? []), predicate.value]));
 	}
-	const verdicts = new Map(
+	return new Map(
 		[...told].map(
 			([key, held]) => [key, { verdict: belnapVerdict(held.has(EARL_TERM.hasTrue.value), held.has(EARL_TERM.hasFalse.value)), stale: held.has(EARL_TERM.stale.value) }] as const,
 		),
 	);
-	return { verdicts, criteria: new Set([...told].flatMap(([key, held]) => (held.has(EARL_TERM.criterion.value) ? [key] : []))) };
 }
