@@ -7,13 +7,13 @@
 		"wayfare-stepper",
 		"@haibun/web-playwright/web-playwright",
 		"@haibun/web-server-hono/web-server-stepper",
+		"@haibun/web-server-hono/test/every-caller-stepper",
 		"@haibun/shu/shu-stepper",
 		"@haibun/shu/graph-source-stepper",
 		"@haibun/storage-fs/storage-fs"
 	],
 	"moduleOptions": {
 		"HAIBUN_O_WEBSERVERSTEPPER_RPC": "true",
-		"HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION": "Read:confidential,VariablesStepper:declareType,VariablesStepper:given,WayfareStepper:saveDeclaration",
 		"HAIBUN_O_WEBSERVERSTEPPER_PORT": "8245"
 	}
 }

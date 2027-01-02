@@ -13,7 +13,6 @@
 	],
 	"options": { "READ_DIRECTORIES": "files/mcp-client" },
 	"moduleOptions": {
-		"HAIBUN_O_WEBSERVERSTEPPER_PORT": "8129",
-		"HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION": "Read:unrestricted"
+		"HAIBUN_O_WEBSERVERSTEPPER_PORT": "8129"
 	}
 }

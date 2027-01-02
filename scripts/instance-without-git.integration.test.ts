@@ -18,6 +18,7 @@ import { SHOW_SOURCE_METHOD, SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/l
 import { RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
 import { freePort } from "@haibun/core/lib/test/lib.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
 
 const REPOSITORY = join(import.meta.dirname, "..");
 const SCOPE = "@haibun";
@@ -46,14 +47,13 @@ function installed(port: number): string {
 	}
 	const instance = join(top, "instance");
 	mkdirSync(join(instance, "features"), { recursive: true });
-	const moduleOptions = {
-		HAIBUN_O_WEBSERVERSTEPPER_RPC: "true",
-		HAIBUN_O_WEBSERVERSTEPPER_PORT: String(port),
-		HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION: readAction(Access.confidential),
-	};
-	const steppers = [`${SCOPE}/web-server-hono/web-server-stepper`];
+	const moduleOptions = { HAIBUN_O_WEBSERVERSTEPPER_RPC: "true", HAIBUN_O_WEBSERVERSTEPPER_PORT: String(port) };
+	const steppers = ["web-server-stepper", "test/every-caller-stepper"].map((stepper) => `${SCOPE}/web-server-hono/${stepper}`);
 	writeFileSync(join(instance, "config.json"), JSON.stringify({ extends: `${SCOPE}/cli/config.base.json`, steppers, moduleOptions }));
-	writeFileSync(join(instance, "features", "serves.feature"), 'Feature: Serves its steps\nwebserver is listening for "an instance without git"\n');
+	writeFileSync(
+		join(instance, "features", "serves.feature"),
+		["Feature: Serves its steps", everyCallerMay(readAction(Access.confidential)), 'webserver is listening for "an instance without git"', ""].join("\n"),
+	);
 	return instance;
 }
 

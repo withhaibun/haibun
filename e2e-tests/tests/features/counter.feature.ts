@@ -5,6 +5,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import WebPlaywright from "@haibun/web-playwright";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
+import { VISITORS_READ, visitorsCanRead } from "@haibun/web-server-hono/domains/web-server.js";
 
 const { scenario } = withAction(new Haibun());
 const { given, is } = withAction(new VariablesStepper());
@@ -16,6 +17,7 @@ export const features: TKirejiExport = {
 		"Backgrounds: int/web-server, service/counter, int/counter",
 		"This scenario is written twice, here and as counter.feature, so the two ways of writing a feature are shown to describe one run. The two copies aren't redundant: together they are the only proof that gherkin and kireji express the same thing.",
 		"given username as 10 random characters",
+		visitorsCanRead(VISITORS_READ.unrestricted),
 		'serve files at "/static" from "files/counter"',
 		'webserver is listening for "counter-ts"',
 		'start the "tally" route at "/count"',

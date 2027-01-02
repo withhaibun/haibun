@@ -20,6 +20,9 @@ import {
 	SIGNATURE_WITHOUT_ADDRESS,
 	STORE_CLOSING_REFUSAL,
 } from "./capability-verifier.js";
+import { OPEN_SERVING } from "../test/server-of-test.js";
+import { VISITORS_READ } from "../domains/web-server.js";
+import { VISITOR_ACCESS_WITHDRAWN, VisitorAccess } from "../machines/visitor-access.js";
 import { StoreClosingError } from "@haibun/core/lib/domains/store-closing.js";
 import { readAction, widening } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
@@ -60,7 +63,7 @@ const readerVerifier = (): IAuthorityVerifier =>
 
 /** What a deployment allows without a delegation when it doesn't state an action, and when anyone may read it. */
 const READ_PUBLIC = `Read:${Access.unrestricted}`;
-const serving = (allowedWithoutDelegation: string[]) => ({ allowedWithoutDelegation, origins: [], originalUrlSecret: undefined });
+const serving = (allowedWithoutDelegation: string[]) => ({ ...OPEN_SERVING, allowedWithoutDelegation });
 const NOBODY = serving([]);
 const PUBLIC_SITE = serving([READ_PUBLIC]);
 
@@ -238,6 +241,7 @@ describe("what a request carries to a boundary", () => {
 		expect(await grantedCapabilityForRequest(presentingNothing, runtimeWith(authority), PUBLIC_SITE), "and anyone may read a public site").toEqual({
 			allowedAction: [READ_PUBLIC],
 			held: [READ_PUBLIC],
+			untilWithdrawn: PUBLIC_SITE.withdrawn,
 		});
 	});
 
@@ -248,7 +252,7 @@ describe("what a request carries to a boundary", () => {
 		const unproven = { method: "POST", url: "http://site.test:8123/rpc/x", headers: fromAnotherSite };
 		expect(await grantedCapabilityForRequest(unproven, runtimeWith(authority), PUBLIC_SITE), "another site's page isn't the caller").toEqual({ allowedAction: [], held: [] });
 		const retrieved = { method: "GET", url: "http://site.test:8123/pub/image.png", headers: { host: "site.test:8123", "sec-fetch-site": "cross-site" } };
-		const readsPublic = { allowedAction: [READ_PUBLIC], held: [READ_PUBLIC] };
+		const readsPublic = { allowedAction: [READ_PUBLIC], held: [READ_PUBLIC], untilWithdrawn: PUBLIC_SITE.withdrawn };
 		for (const allowed of [PUBLIC_SITE, { ...PUBLIC_SITE, allowedWithoutDelegation: ["*"] }, { ...PUBLIC_SITE, allowedWithoutDelegation: [readAction(Access.confidential)] }])
 			expect(await grantedCapabilityForRequest(retrieved, runtimeWith(authority), allowed), "another site's page loads what everyone reads, and no more").toEqual(readsPublic);
 		expect(await grantedCapabilityForRequest(retrieved, runtimeWith(authority), NOBODY), "where the deployment lets everyone read it").toEqual({ allowedAction: [], held: [] });
@@ -279,7 +283,7 @@ const runtimeTracking = (): TRuntime => {
 	authority.registerVerifier(trackingVerifier());
 	return runtimeWith(authority);
 };
-const SHARED = { allowedWithoutDelegation: [], origins: [], originalUrlSecret: "shared" };
+const SHARED = { ...OPEN_SERVING, originalUrlSecret: "shared" };
 const attestation = (url: string, sig: string) => ({ ...signedRequest(ACTION), headers: { ...signedRequest(ACTION).headers, "x-original-url": url, "x-original-url-sig": sig } });
 
 describe("the address a proof covers", () => {
@@ -352,8 +356,31 @@ describe("a call held open under an authority", () => {
 		const { runtime } = getDefaultWorld();
 		const ended: string[] = [];
 		const restsOn: TRestsOn = { capabilities: [], controllers: [], delegators: [], delegation: { label: "Capability", id: "urn:test" }, holder: "prov:SoftwareAgent" };
-		endWhenLapsed(runtime, restsOn, new AbortController().signal, (reason) => ended.push(reason));
+		endWhenLapsed(runtime, { restsOn }, new AbortController().signal, (reason) => ended.push(reason));
 		expect(ended).toEqual([AUTHORITY_GONE]);
+	});
+
+	it("ends once what every visitor may do is withdrawn, where the caller may do it as a visitor alone", async () => {
+		const visitors = new VisitorAccess();
+		visitors.set(VISITORS_READ.unrestricted);
+		const site = { ...OPEN_SERVING, allowedWithoutDelegation: visitors.allowed, withdrawn: visitors.withdrawn };
+		const verifying = (allowedAction: string[]) => {
+			const authority = new SessionAuthority(actualityClock());
+			authority.registerVerifier(stubVerifier({ verify: () => Promise.resolve({ ok: true, principal: READER, allowedAction, invoked: ACTION }) }));
+			return runtimeWith(authority);
+		};
+		const signed = signedRequest(ACTION);
+		const callers = {
+			visitor: await grantedCapabilityForRequest({ ...signed, headers: {} }, verifying([]), site),
+			"holds another action": await grantedCapabilityForRequest(signed, verifying([ACTION]), site),
+			"holds the read": await grantedCapabilityForRequest(signed, verifying([ACTION, READ_PUBLIC]), site),
+		};
+		const ended: string[] = [];
+		for (const [caller, authority] of Object.entries(callers))
+			endWhenLapsed(getDefaultWorld().runtime, authority, new AbortController().signal, (reason) => ended.push(`${caller}: ${reason}`));
+		expect(ended).toEqual([]);
+		visitors.set(VISITORS_READ.none);
+		expect(ended).toEqual(["visitor", "holds another action"].map((caller) => `${caller}: ${VISITOR_ACCESS_WITHDRAWN}`));
 	});
 });
 

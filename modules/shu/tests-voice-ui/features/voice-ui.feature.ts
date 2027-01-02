@@ -9,6 +9,8 @@ import { createStepUI, focusedOn } from "@haibun/shu/test/step-ui.js";
 import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
 import { DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
 import { VOICE_UI_TEST_COMPONENT } from "@haibun/shu/test/voice-ui-test-stepper.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const wp = new WebPlaywright();
 const { serveShuApp } = withAction(new ShuStepper());
@@ -28,6 +30,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Setup" }),
 		serveShuApp({ path: '"/spa"' }),
 		serveTestComponent({}),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "voice-ui-test"',
 
 		scenario({ scenario: "Open the SPA and enter step mode" }),

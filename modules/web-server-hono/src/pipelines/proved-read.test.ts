@@ -1,4 +1,5 @@
 /** What the reader of a request reads at a route that serves records: what the request's proof states, and the unrestricted records. */
+import { OPEN_SERVING } from "../test/server-of-test.js";
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
@@ -31,7 +32,7 @@ async function readsOf(headers: Record<string, string>, verdict: TVerdict, allow
 	authority.registerVerifier(stubVerifier({ verify: () => Promise.resolve(verdict) }));
 	let call: TCallContext | Response | undefined;
 	const app = new Hono().get("/records/:type/:id", async (c) => {
-		call = await calls(c, { ...runtime, keys: { ...runtime.keys, [AUTHORITY_KEY]: authority } }, { allowedWithoutDelegation, origins: [], originalUrlSecret: undefined });
+		call = await calls(c, { ...runtime, keys: { ...runtime.keys, [AUTHORITY_KEY]: authority } }, { ...OPEN_SERVING, allowedWithoutDelegation });
 		return call instanceof Response ? call : c.text("read");
 	});
 	const response = await app.request(AT, { headers });

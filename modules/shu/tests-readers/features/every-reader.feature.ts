@@ -9,6 +9,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import EveryAddressStepper, { lineHolding, readerAt, statedAsJson } from "@haibun/shu/test/every-address-stepper.js";
 import McpStepper from "@haibun/web-server-hono/mcp-stepper.js";
+import { VISITORS_READ, visitorsCanRead } from "@haibun/web-server-hono/domains/web-server.js";
 
 const { feature, scenario } = withAction(new Haibun());
 const { serveShuApp } = withAction(new ShuStepper());
@@ -26,7 +27,7 @@ export const features: TKirejiExport = {
 	"No reader is returned a text above the level it reads": [
 		feature({ feature: "Each caller that reads less than all of an instance is returned nothing above what it reads" }),
 		"The instance holds texts that nothing else states. Each one names the value it stands in, such as a type and its field, and ends with a mark of its level, so a response that states one shows that value. Where a caller doesn't read that level, the feature fails and names the request, the caller and the text. One decision, `isReturned`, says which levels a caller doesn't read, as it says what a call returns to its caller.",
-		"An instance allows every caller the actions its `ALLOW_WITHOUT_DELEGATION` names. This group's config names the read of unrestricted records, so a caller that proves no key reads at unrestricted. It reads a disclosed record as it reads an unrestricted one.",
+		"A caller that proves no key is a visitor. The line that states what visitors can read lets this one read unrestricted records, and it reads a disclosed record as it reads an unrestricted one.",
 		"The surfaces are read from what the instance declares: its types, its addresses with their formats, and its steps. A type, an address or a step added later is asked without a change to this feature.",
 		"A response without a confidential text shows something only where the same request returns one to a caller that reads at confidential. So that caller makes each request too, and a surface that returns it none is stated in the log as not asked, with the reason, and is listed in the result as `notAsked`.",
 		"The callers hold no action beside a read, since a call of every step that acts would change the instance this feature reads. [The tests of dispatch](../../../web-server-hono/src/pipelines/dispatch-call.test.ts) call a step as a caller that holds the step's action and may not read the level of its value.",
@@ -39,6 +40,7 @@ export const features: TKirejiExport = {
 		"A stand-in authority accepts each caller's name for the read of its level. What a proof verifies as is the subject of other tests.",
 		...VISIBILITIES.map((level) => `accept authority from "${readerAt(level)}" for "${readAction(level)}"`),
 		serveShuApp({ path: '"/spa"' }),
+		visitorsCanRead(VISITORS_READ.unrestricted),
 		'webserver is listening for "every-reader"',
 		serveMcpTools({ path: `"${MCP}"` }),
 		"A record of each type is written at the level of its type that the most callers read, and another at confidential where the type has that level too. A type whose records are named by what the feature states has one record.",

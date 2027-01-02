@@ -7,7 +7,16 @@ import { DOMAIN_LABEL } from "@haibun/core/lib/records/domains/domain-record.js"
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { inStep, readerAt, runInCall, verifiedCallerAt, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
-import { DECLARED_GROUP, droppedByQuads, MOST_GROUPS, groupsOfRecords, recordGroup, TYPES_GROUP, typeGroup } from "@haibun/core/lib/records/derivations/cache-groups.js";
+import {
+	DECLARED_GROUP,
+	droppedByQuads,
+	MOST_GROUPS,
+	groupsOfRecords,
+	instanceGroup,
+	recordGroup,
+	TYPES_GROUP,
+	typeGroup,
+} from "@haibun/core/lib/records/derivations/cache-groups.js";
 import { CHANGES_ANNOUNCED, quadObservations, removalObservation, type TQuad } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
@@ -195,6 +204,16 @@ describe("what a shared cache may keep", () => {
 		expect(drops).toEqual([]);
 		await stepThat(withdrawal);
 		expect(drops).toEqual([groupsField(LETTERS_GROUP)]);
+	});
+
+	it("drops every response once what every reader may read changes, and keeps none that was made while it changed", async () => {
+		const [letter, other] = [recordGroup(LETTER), recordGroup(OTHER)];
+		await respond([letter]);
+		await respond([other]);
+		caches.readersChanged();
+		await caches.confirmed();
+		expect(drops).toEqual([groupsField([instanceGroup("https://example.org")])]);
+		expect(await respond([letter], { during: () => caches.readersChanged() })).toEqual({ [CACHE_FIELD.control]: CACHED.revalidated });
 	});
 
 	it("drops what an earlier process of the instance sent as it starts, and logs a cache that didn't confirm it", async () => {

@@ -4,6 +4,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { ZCAP_ROOT_PREFIX } from "@haibun/core/lib/domains/actions.js";
 import { RPC_ROUTE, remedySaid, requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { configuredServiceHost } from "@haibun/shu/test/step-ui.js";
+import { VISITORS_READ, visitorsCanRead } from "@haibun/web-server-hono/domains/web-server.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const { feature, scenario } = withAction(new Haibun());
@@ -40,6 +41,15 @@ export const features: TKirejiExport = {
 		`rpc call "TestServer-protectedRpcPing" to "${RPC}" is refused as "unproven"`,
 		`rpc call "TestServer-protectedRpcPing" to "${RPC}" signed by "ranger" for "TestServer:protected"`,
 		`rpc call "TestServer-protectedAdminRpcPing" to "${RPC}" signed by "ranger" for "TestServer:protected" is refused lacking "TestServer:admin"`,
+
+		scenario({ scenario: "A visitor without an identity reads nothing until the site's owner states that visitors can" }),
+		"The setting has two values, so a site can't let a visitor do anything beyond reading its unrestricted records. A step states it, and requires every action, so the record of the actuality shows who opened the site and when.",
+		`rpc call "TestServer-rpcPing" to "${RPC}" is refused as "unproven"`,
+		visitorsCanRead(VISITORS_READ.unrestricted),
+		`rpc call "TestServer-rpcPing" to "${RPC}"`,
+		`rpc call "TestServer-protectedRpcPing" to "${RPC}" is refused as "unproven"`,
+		visitorsCanRead(VISITORS_READ.none),
+		`rpc call "TestServer-rpcPing" to "${RPC}" is refused as "unproven"`,
 
 		scenario({ scenario: "A presented capability allows only the actions it delegates" }),
 		"The verifier checks the presenter against the document's controller.",

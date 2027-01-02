@@ -117,11 +117,17 @@ export class SharedCaches implements TSharedCaches {
 			this.#asksAgain ??= this.#drop([], unconfirmedDropSaid).finally(() => (this.#asksAgain = undefined));
 			return revalidated;
 		}
-		// A record that changed while the response was made may be stated as it was before.
-		if (!this.named || groups === undefined || groups.some((group) => serving.changed.has(group))) return revalidated;
+		if (!this.named || groups === undefined) return revalidated;
 		const named = [...groups, this.#instance];
+		// What changed while the response was made, a record or what every reader may read, may be stated as it was before.
+		if (named.some((group) => serving.changed.has(group))) return revalidated;
 		serving.kept = new Set(named);
 		return { ...revalidated, [CACHE_FIELD.shared]: KEPT_BY_SHARED_CACHES, [CACHE_FIELD.groups]: groupsField(named) };
+	}
+
+	/** Drops every response that a cache may hold of this instance, since what every reader may read changed. The step in progress waits for it (`confirmed`). */
+	readersChanged(): void {
+		this.#changed({ groups: new Set([this.#instance]), withdraws: true });
 	}
 
 	#remember(groups: ReadonlySet<string>): void {

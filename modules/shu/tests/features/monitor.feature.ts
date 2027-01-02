@@ -18,6 +18,8 @@ import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { VIEW_BLIPS, VIEW_THUMB_BLIP } from "@haibun/shu/domains/blips.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const wp = new WebPlaywright();
 const { serveShuApp } = withAction(new ShuStepper());
@@ -58,6 +60,7 @@ export const features: TKirejiExport = {
 		"The monitor stepper buffers actuality's events and serves them via RPC.",
 		"The show view step opens the monitor, a log stream column in the SPA.",
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "monitor-test"',
 
 		scenario({ scenario: "Buffer many events of actuality" }),

@@ -18,7 +18,7 @@ import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION } from "@haibun/web-server-hono/domains/web-server.js";
+import { VISITORS_READ, visitorsCanRead } from "@haibun/web-server-hono/domains/web-server.js";
 import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/test/serving-instance.js";
 import { ROBOTS_ROUTE, SITEMAP_ROUTE } from "../derivations/sitemap.js";
 import { HYDRATION_ID, SERVED_RECORD_ID } from "../domains/elements.js";
@@ -63,8 +63,11 @@ const madeAt = (day: number): string => new Date(Date.UTC(2026, 0, 1 + day)).toI
 const served = (allows: boolean): Promise<TServingInstance> =>
 	servingInstance({
 		steppers: [Haibun, ResourcesStepper, LogicStepper, ShuStepper, AuthorityStepper, GraphSourceStepper, FakeAuthorityStepper, LettersStepper],
-		options: allows ? { [WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION]: readAction(Access.unrestricted) } : {},
-		lines: [`serve shu app at "${APP}"`, `accept authority from "${READER}" for "${readAction(Access.confidential)}"`],
+		lines: [
+			...(allows ? [visitorsCanRead(VISITORS_READ.unrestricted)] : []),
+			`serve shu app at "${APP}"`,
+			`accept authority from "${READER}" for "${readAction(Access.confidential)}"`,
+		],
 		holds: async (world) => {
 			const hold = (id: string, day: number, accessLevel: AccessLevel, name: string) =>
 				world.shared.getStore().merge({ "@type": LETTER, id, name, generatedAtTime: madeAt(day), accessLevel });

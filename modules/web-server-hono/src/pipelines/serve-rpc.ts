@@ -66,10 +66,10 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		if ("refused" in caller) return caller.refused;
 		/** The call of a caller whose proof passed the gate: its reply, its served method or its step, and the outcome or refusal it returns. */
 		const servedCall = async (): Promise<unknown> => {
-			const { capabilityAction: allowedAction, restsOn } = caller;
+			const { capabilityAction: allowedAction } = caller;
 			// A streamed call is held open only while the authority it was allowed under holds.
 			const stream = streamContext.getStore();
-			if (stream) verifier.endWhenLapsed(restsOn, stream.signal, stream.end);
+			if (stream) verifier.endWhenLapsed(caller, stream.signal, stream.end);
 
 			// A method of a served family passes the gate that a step's call passes, by the action it declares. A request invokes one action, so the method's is
 			// that one, and a caller that lacks it is told the key to request it from.
@@ -137,12 +137,13 @@ export const streamServedRefusal = (method: string): TRpcRefusal =>
 	);
 
 /** What names one call for the outcomes this instance holds: the key its verified caller proved, where a caller that proved no key is
- *  named by that fact, the id the call states in the bytes its proof covers, and the digest of every other field the call stated: its
+ *  named by what it holds, the id the call states in the bytes its proof covers, and the digest of every other field the call stated: its
  *  method, its parameters, the path it acts under, and the level, audience and types it reads. Every send of one call states one id over one
- *  set of fields, since a client proves the same bytes again, and another call differs in at least one of these three. */
+ *  set of fields, since a client proves the same bytes again, and another call differs in at least one of these three. What a
+ *  visitor holds changes as the site's owner opens or closes the site, so a visitor's call after that change reads no outcome of one before it. */
 function servedCallName(caller: TCaller, call: TRpcRequest): string {
 	const { id, jsonrpc: _jsonrpc, ...stated } = call;
-	return `${caller.principal ?? "no key"}\n${id}\n${contentHash(canonicalJson(stated))}`;
+	return `${caller.principal ?? `no key, holding ${canonicalJson(caller.held)}`}\n${id}\n${contentHash(canonicalJson(stated))}`;
 }
 
 /**

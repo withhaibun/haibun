@@ -6,6 +6,8 @@ import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { CLIENT_CACHE_SECTION } from "@haibun/shu/domains/elements.js";
 import { cacheSectionOpen, namedTarget, readTerm } from "@haibun/shu/test/step-ui.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const wp = new WebPlaywright();
 const { click, gotoPage } = withAction(wp);
@@ -23,6 +25,7 @@ export const features: TKirejiExport = {
 
 		"This is a second actuality on the same reader's profile, so this device holds the records of the earlier actuality beside the ones being written now. The client cache view lists both actualities, names each by the features it ran, and marks which the page is reading.",
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "reading an actuality this device holds"',
 		gotoPage({ name: `"${host}/spa"` }),
 		'show view "Monitor"',

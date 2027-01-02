@@ -228,5 +228,6 @@
 	"WebServerStepper.asksToSignIn": "WebServerStepper:asksToSignIn",
 	"WebServerStepper.isListening": "WebServerStepper:isListening",
 	"WebServerStepper.serveFilesAt": "WebServerStepper:serveFilesAt,Storage:files.read",
-	"WebServerStepper.stopInstance": "WebServer:stop"
+	"WebServerStepper.stopInstance": "WebServer:stop",
+	"WebServerStepper.visitorsCanRead": "*"
 }

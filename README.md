@@ -107,26 +107,29 @@ the feature, and logs the report's address as `shu standalone report: file://…
 
 shu is haibun's browser interface. It shows what the features did: each step and whether it passed, what each step
 saved (a screenshot, an accessibility report), and the records the steps wrote. The monitor is the stepper that
-serves shu for the features the command runs. The features themselves don't change.
+serves shu for the features the command runs.
 
-This runs the same feature and serves shu for it, from the same directory:
+shu refuses a browser that an owner hasn't given access. To watch on a machine that other people can't reach, first add this line at the top of
+[the feature](e2e-tests/tests/features/a11y-pass.feature), which lets every browser that reaches the port read the page and call its steps:
+
+`every caller of this test may take "*"`
+
+This then runs the feature and serves shu for it, from the same directory:
 
 ```
 HAIBUN_STAY=always \
 HAIBUN_O_MONITORSTEPPER_PORT=7777 \
-HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION='*' \
-npx haibun-cli --with-steppers=@haibun/shu/shu-stepper,@haibun/shu/monitor-stepper,@haibun/shu/graph-source-stepper,@haibun/shu/client-cache-stepper tests a11y-pass
+npx haibun-cli --with-steppers=@haibun/shu/shu-stepper,@haibun/shu/monitor-stepper,@haibun/shu/graph-source-stepper,@haibun/shu/client-cache-stepper,@haibun/web-server-hono/test/every-caller-stepper tests a11y-pass
 ```
 
-The three settings:
+The two settings:
 
 | Setting | What it does |
 |---|---|
 | `HAIBUN_O_MONITORSTEPPER_PORT=7777` | The port the monitor serves shu on. The page is `http://localhost:7777/monitor`. Without this setting, the monitor doesn't serve a page. |
 | `HAIBUN_STAY=always` | Keeps the command running after the last feature, so the page can still be read. Stop it with Ctrl-C. Without this setting, the command and the page end with the last feature. |
-| `HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION='*'` | Lets any browser that reaches the port read the page and call its steps. Without it, shu refuses a browser that an owner hasn't given access. Use `'*'` only on a machine that other people can't reach. |
 
-The four steppers:
+The five steppers:
 
 | Stepper | What it adds |
 |---|---|
@@ -134,6 +137,7 @@ The four steppers:
 | `@haibun/shu/shu-stepper` | The shu page itself. |
 | `@haibun/shu/graph-source-stepper` | The page's reads of the records the steps wrote. |
 | `@haibun/shu/client-cache-stepper` | The list of the features the page has read, where an earlier feature is opened again. |
+| `@haibun/web-server-hono/test/every-caller-stepper` | The line that lets every browser read the page and call its steps. It is for tests alone, and a deployment doesn't load it. |
 
 As it starts, the command logs the page's address:
 

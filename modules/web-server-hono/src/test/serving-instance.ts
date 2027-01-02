@@ -5,22 +5,22 @@ import { declareSteps, type CStepper } from "@haibun/core/lib/steps/domains/step
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
-import { DEF_PROTO_OPTIONS, freePort, getTestWorldWithOptions, testWithWorld } from "@haibun/core/lib/test/lib.js";
+import { freePort, getTestWorldWithOptions, reachingFiles, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import WebServerStepper from "../web-server-stepper.js";
 
-/** What a test states of the instance: the steppers it loads beside the web server, its module options, the lines its feature runs before it
+/** What a test states of the instance: the steppers it loads beside the web server, its module options, the directories its steps may read, the lines its feature runs before it
  *  serves, and the records its store holds, written within a step as a stepper's action writes them. */
-type TServingInstanceOf = { steppers: CStepper[]; options?: Record<string, string>; lines: readonly string[]; holds?: (world: TWorld) => Promise<void> };
+type TServingInstanceOf = { steppers: CStepper[]; options?: Record<string, string>; reads?: string[]; lines: readonly string[]; holds?: (world: TWorld) => Promise<void> };
 
 /** A served instance: its origin, its world, and what ends its feature. */
 export type TServingInstance = { origin: string; world: TWorld; stop: () => Promise<void> };
 
 /** Starts the instance, and returns it once it serves. Throws the feature's failure where it ends before that. */
-export async function servingInstance({ steppers, options = {}, lines, holds }: TServingInstanceOf): Promise<TServingInstance> {
+export async function servingInstance({ steppers, options = {}, reads = [], lines, holds }: TServingInstanceOf): Promise<TServingInstance> {
 	const port = await freePort();
-	const world = getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), ...options } });
+	const world = getTestWorldWithOptions({ options: reachingFiles({ read: reads }), moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), ...options } });
 	const serving = Promise.withResolvers<void>();
 	const stopped = Promise.withResolvers<void>();
 	class ServesUntilStopped extends AStepper {

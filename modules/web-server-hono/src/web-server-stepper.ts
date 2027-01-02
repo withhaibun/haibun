@@ -2,10 +2,10 @@ import { OPTION_CATEGORY } from "@haibun/core/lib/domains/base-options.js";
 import { MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
-import { actionNotOK, getStepperOptionName, intOrError, boolOrError, errorDetail } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, intOrError, boolOrError, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { AStepper, CycleWhen, type IHasCycles, type IHasOptions, type TEndActuality, type TEndFeature, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
-import { actionList } from "@haibun/core/lib/domains/actions.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { recordsAt } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_TEXT, DOMAIN_FILE_TREE, DOMAIN_ROUTE, DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
@@ -18,7 +18,11 @@ import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
 import {
 	DEFAULT_PORT,
+	DOMAIN_VISITORS_READ,
 	endpointDomainDefinition,
+	VISITORS_CAN_READ,
+	VISITORS_READ,
+	visitorsReadDomainDefinition,
 	HEALTH_ROUTE,
 	ROUTE,
 	originsParsed,
@@ -30,6 +34,7 @@ import {
 	WEB_SERVER_CAPABILITIES,
 	WEB_SERVER_STEPPER,
 } from "./domains/web-server.js";
+import { VisitorAccess, type TVisitorAccess } from "./machines/visitor-access.js";
 import { FOLLOWER_WRITES_IN_FLIGHT } from "./machines/follower.js";
 import { capabilityVerifier, largeBodyRefusal } from "./pipelines/capability-verifier.js";
 import { SSETransport } from "./pipelines/event-stream.js";
@@ -47,20 +52,22 @@ import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const cycles = (wss: WebServerStepper): IStepperCycles => ({
 	getConcerns: () => ({
-		domains: [endpointDomainDefinition],
+		domains: [endpointDomainDefinition, visitorsReadDomainDefinition],
 		phrases: {
 			stopInstance: "stop this instance because",
 			asksToSignIn: "every visitor is prompted to sign in",
 			isListening: "webserver is listening for",
 			serveFilesAt: "serve files at",
+			visitorsCanRead: VISITORS_CAN_READ,
 		},
 	}),
 	async startFeature() {
 		const { runtime } = wss.getWorld();
+		// The start of the shared caches drops what they kept while an earlier feature was open to visitors.
+		wss.visitors.set(VISITORS_READ.none);
 		if (wss.webserver === undefined) wss.webserver = wss.newServer();
 		else wss.webserver.clearMounted();
 		const webserver = wss.webserver;
@@ -146,11 +153,6 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			desc: "The address at which each shared cache in front of this server, such as Varnish, takes drops, separated by commas, such as http://cache:8081. The server then states that these caches may keep what every reader may read, and drops what a change made out of date. When unset, a shared cache asks the server before each use of what it holds",
 			parse: originsParsed("CACHES", CACHES_HOLD),
 		},
-		ALLOW_WITHOUT_DELEGATION: {
-			base: OPTION_CATEGORY.run,
-			desc: `Actions every caller may take without a delegation, separated by commas, in addition to what the caller's delegation allows. For example, Read:${Access.unrestricted} makes a site anyone may read. When unset, a caller may take only the actions its proof allows, and a caller that proves no key may call only steps that require no action`,
-			parse: (input: string) => (actionList(input).length > 0 ? { result: input } : { parseError: "ALLOW_WITHOUT_DELEGATION: name at least one action, comma-separated" }),
-		},
 		RPC: {
 			base: OPTION_CATEGORY.run,
 			desc: "Whether each feature's server serves RPC calls to actuality's steps from the feature's start: true or false. When true, each file served from a folder is sent with the artifact policy, so a page among those files can't run a script. When unset, the server doesn't serve RPC",
@@ -178,8 +180,10 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	};
 	port: number = DEFAULT_PORT;
 	hostname: string = LOOPBACK_INTERFACE;
+	/** What a visitor without an identity may do on each server of this instance. */
+	visitors: TVisitorAccess = new VisitorAccess();
 	/** The origins each feature's server is reached at, what every caller may do without a delegation, and whom every route admits by HTTP basic auth. */
-	serving: TServing = { origins: [], pageOrigins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined };
+	serving: TServing = this.servingBy({ origins: [], pageOrigins: [], admitted: [], originalUrlSecret: undefined });
 	/** What decides which responses a shared cache may keep. */
 	caches!: SharedCaches;
 	/** Whether each feature's server serves RPC calls to actuality's steps. */
@@ -191,7 +195,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		const settings = serverSettings(this, world);
 		this.port = settings.port;
 		this.hostname = settings.hostname;
-		this.serving = settings.serving;
+		this.serving = this.servingBy(settings.serving);
 		this.rpc = settings.rpc;
 		// A record's address is under the first origin the server is reached at, whichever of its origins a reader reaches it at.
 		const servedAt = servedOrigins(world.moduleOptions);
@@ -235,6 +239,18 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 				return OK;
 			},
 		},
+		visitorsCanRead: {
+			descriptionMedia: MEDIA_TYPE.markdown,
+			gwta: `${VISITORS_CAN_READ} {reads: ${DOMAIN_VISITORS_READ}}`,
+			capability: EVERY_ACTION,
+			description: `States what a visitor without an identity can read on this site: \`${VISITORS_READ.none}\` or \`${VISITORS_READ.unrestricted}\`. Each feature starts with \`${VISITORS_READ.none}\`, so a site that is open to visitors states it in the feature it starts with. With \`${VISITORS_READ.unrestricted}\`, a visitor reads the unrestricted records and the files the site serves, and can do nothing else. Setting it back to \`${VISITORS_READ.none}\` also ends the event streams that visitors have open and drops what shared caches keep.`,
+			// What visitors read is the server's in-memory state, and the step's own record states who set it.
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
+			action: ({ reads }) => {
+				if (this.visitors.set(reads)) this.caches.readersChanged();
+				return OK;
+			},
+		},
 		serveFilesAt: {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `serve files at {where: ${DOMAIN_ROUTE}} from {loc: ${DOMAIN_FILE_TREE}}`,
@@ -247,6 +263,20 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ where, loc }) => this.mounting(`the files of ${loc} at ${where}`, (server) => server.addFolder(loc, where, filesFrom(loc), ...this.servedFolderGates(server))),
 		},
 	});
+
+	/** What a server of this instance serves by the settings of its options, with what visitors may do as it is when a request arrives. */
+	private servingBy(settings: Omit<TServing, "allowedWithoutDelegation" | "withdrawn">): TServing {
+		const visitors = () => this.visitors;
+		return {
+			...settings,
+			get allowedWithoutDelegation() {
+				return visitors().allowed;
+			},
+			get withdrawn() {
+				return visitors().withdrawn;
+			},
+		};
+	}
 
 	/** The feature's server, which its start cycle made. */
 	private server(): IWebServer {
@@ -266,8 +296,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	/** The middleware each request for a file of a folder a step serves on `server` passes: the read the file requires, and the
 	 *  artifact policy while the feature's server dispatches `/rpc` calls, as the RPC option states. */
 	private servedFolderGates(server: IWebServer): MiddlewareHandler[] {
-		const allowingOption = getStepperOptionName(this, "ALLOW_WITHOUT_DELEGATION");
-		return servedFolderGates({ runtime: this.getWorld().runtime, served: server, allowingOption, dispatchesRpc: () => this.stepRegistry !== undefined });
+		return servedFolderGates({ runtime: this.getWorld().runtime, served: server, dispatchesRpc: () => this.stepRegistry !== undefined });
 	}
 
 	/** A server for this instance: its files, its store, and who it admits, as every server of this instance has them. */

@@ -2,7 +2,7 @@ import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { steps } from "@haibun/logic/waypoints/backgrounds/steps.feature.ts";
 import { RPC_ROUTE } from "@haibun/core/lib/rpc-wire.js";
-import { DEFAULT_PORT } from "@haibun/web-server-hono/domains/web-server.js";
+import { DEFAULT_PORT, VISITORS_READ, visitorsCanRead } from "@haibun/web-server-hono/domains/web-server.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { movedPort } from "@haibun/core/lib/held-module-options.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
@@ -23,6 +23,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A read made from outside isn't recorded as actuality's step" }),
 		`A read a transport carries outside a step is the caller's, and a read a transport carries within a step, such as a model's tool call during a turn, is that step's act, which actuality records.`,
+		visitorsCanRead(VISITORS_READ.unrestricted),
 		'webserver is listening for "records"',
 		`no record of "Haibun-validateStep" is left by rpc call "Haibun-validateStep" to "${RPC}" with {"text": "line x renders from its term as written"}`,
 

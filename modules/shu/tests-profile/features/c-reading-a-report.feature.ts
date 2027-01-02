@@ -7,6 +7,8 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { PANES, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const wp = new WebPlaywright();
 const { gotoPage } = withAction(wp);
@@ -26,6 +28,7 @@ export const features: TKirejiExport = {
 
 		"A report is this page with the actuality it reports carried inside it: the graph the actuality wrote, which is the actuality, and the site's declarations. A person opens it from its file, where the views that were open show what it carries and ask no site for anything ([a report opened from its file](../../src/polymorphic-report.integration.test.ts)). A step opens no file of the host, so this feature saves the report and doesn't open it.",
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "reading a report of this actuality"',
 		gotoPage({ name: `"${host}/spa"` }),
 		'show view "Monitor"',

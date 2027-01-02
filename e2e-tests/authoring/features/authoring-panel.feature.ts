@@ -14,6 +14,9 @@ import { SAVED_DECLARATION_LABEL } from "@haibun/core/lib/domains/saved-declarat
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { UNDECLARED_DISJOINT } from "@haibun/core/lib/actuality/pipelines/declared-types.js";
+import { readAction, writeAction } from "@haibun/core/lib/domains/actions.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
 
 const { feature, scenario } = withAction(new Haibun());
 
@@ -48,6 +51,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Serve Shu and open the Authoring view" }),
 		'serve shu app at "/haibun"',
+		everyCallerMay(`${readAction(Access.confidential)},${writeAction(Access.unrestricted)},VariablesStepper:declareType,VariablesStepper:given,WayfareStepper:saveDeclaration`),
 		'webserver is listening for "authoring-panel"',
 		`go to the "${configuredServiceHost()}/haibun${hashWithColumns([SHU_TAG.AUTHORING], { active: SHU_TAG.AUTHORING })}" webpage`,
 		`wait for ${TYPE.run}`,

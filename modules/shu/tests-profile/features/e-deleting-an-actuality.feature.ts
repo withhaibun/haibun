@@ -9,6 +9,8 @@ import { SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targ
 import { CLIENT_CACHE_SECTION } from "@haibun/shu/domains/elements.js";
 import { cacheSectionOpen, readTerm } from "@haibun/shu/test/step-ui.js";
 import { concernLocator } from "@haibun/shu/test/step-ui.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const wp = new WebPlaywright();
 const { click, gotoPage } = withAction(wp);
@@ -31,6 +33,7 @@ export const features: TKirejiExport = {
 
 		"A device holds every actuality a reader has read at this address, and a reader removes one of them by deleting it. The list carries a delete control on every actuality but the one being read, so a reader never deletes what a view is drawing. The oldest actuality this device holds is the group's first, and it is listed with the one being read.",
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "deleting an actuality this device holds"',
 		gotoPage({ name: `"${host}/spa"` }),
 		'show view "Client cache"',

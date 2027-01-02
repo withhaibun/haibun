@@ -99,8 +99,10 @@ export interface IWebServer extends IRouteRegistry {
 	/** Runs `respond`, which makes a response from records, with the one decision of which cache may keep it. */
 	keeping(c: Context, respond: (keeps: TKeeps) => Promise<Response>): Promise<Response>;
 	clearMounted(): void;
-	/** The actions every caller may take without a delegation, beside what it proves: an empty list, unless the deployment states one. */
+	/** The actions every caller may take without a delegation now, beside what it proves: an empty list, unless the site lets visitors read its unrestricted records. */
 	readonly allowedWithoutDelegation: readonly string[];
+	/** Aborts once what every caller may do now without a delegation is withdrawn. */
+	readonly withdrawn: AbortSignal;
 	/** The origins the server is reached at, each with its scheme: the hosts it serves beside loopback names in development. */
 	readonly origins: readonly string[];
 	/** The shared secret verifying a trusted proxy's original-address header, or undefined when unset. */
@@ -120,7 +122,7 @@ export type TAuthorizedRequest = { method?: string; url?: string; headers?: TReq
 
 /** What a server states about its callers: what each may do without a delegation, the origins of its own pages, and the
  * shared secret verifying a trusted proxy's original-address header. */
-export type TServed = Pick<IWebServer, "allowedWithoutDelegation" | "origins" | "originalUrlSecret">;
+export type TServed = Pick<IWebServer, "allowedWithoutDelegation" | "withdrawn" | "origins" | "originalUrlSecret">;
 
 /** What a request is authorized for, `allowedAction`, and what its caller holds, `held`, which bounds what it reads and is shown.
  *  A proof states who made it, `principal`, and what it rests on, `restsOn`. A presented proof that fails, or that the
@@ -130,6 +132,8 @@ export type TRequestAuthority = {
 	held: string[];
 	principal?: string;
 	restsOn?: TRestsOn;
+	/** Set where a part of `held` rests on what every visitor may do alone: aborts once that is withdrawn. */
+	untilWithdrawn?: AbortSignal;
 	refused?: string;
 	/** The cause and remedy of a refused proof, where the verifier states them as data, such as a person's assertion that doesn't bind the
 	 *  request it arrived with. */
@@ -142,6 +146,9 @@ export type TRequestAuthority = {
 	/** The request whose signature the verifier verified, as its proof covers it, which an attestation stores as its proof. */
 	signedRequest?: TSignedRequest;
 };
+
+/** What of a request's authority can end while a call it allowed is open. */
+export type TLapsing = Pick<TRequestAuthority, "restsOn" | "untilWithdrawn">;
 
 /**
  * The verifier of the authority each request presents to a server: what the request may do and who proved it, a route's
@@ -156,9 +163,9 @@ export type TCapabilityVerifier = {
 	allowing(c: Context, action: string): Promise<TRequestAuthority | Response>;
 	/** Who a refusal names the lacked action to: a caller whose proof holds a delegation, which can request what it lacks. */
 	delegateOf(authority: Pick<TRequestAuthority, "held" | "principal">): string | undefined;
-	/** Ends a call held open, through `end`, once a capability what it rests on names is revoked or expires; watching stops
-	 *  when `signal` aborts. */
-	endWhenLapsed(restsOn: TRestsOn | undefined, signal: AbortSignal, end: (reason: string) => void): void;
+	/** Ends a call held open, through `end`, once a capability what it rests on names is revoked or expires, or what every visitor may do, which it rests on, is
+	 *  withdrawn; watching stops when `signal` aborts. */
+	endWhenLapsed(authority: TLapsing, signal: AbortSignal, end: (reason: string) => void): void;
 };
 
 /** Reads the response an address gives a request without a sign-in. */

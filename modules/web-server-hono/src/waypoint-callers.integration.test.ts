@@ -11,6 +11,8 @@ import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import McpStepper from "./mcp-stepper.js";
 import WebServerStepper from "./web-server-stepper.js";
+import EveryCallerStepper, { everyCallerMay } from "./test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { AStepper, type CStepper } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
@@ -59,15 +61,16 @@ function callingStepper(caller: (port: number) => Promise<Omit<TFound, "greeted"
 async function foundBy(caller: (port: number) => Promise<Omit<TFound, "greeted">>, served: string[], steppers: CStepper[]): Promise<TFound> {
 	const port = await freePort();
 	const { CallerStepper, held } = callingStepper(caller);
-	const feature = { path: "/features/waypoint-callers.feature", content: [...served, `a caller at port ${port} finds the waypoint and calls it`, ...WAYFARE].join("\n") };
-	// Actuality can't verify a delegation, so the deployment allows every action without one, as a haibun-only run does.
+	const feature = {
+		path: "/features/waypoint-callers.feature",
+		content: [everyCallerMay(EVERY_ACTION), ...served, `a caller at port ${port} finds the waypoint and calls it`, ...WAYFARE].join("\n"),
+	};
 	const moduleOptions = {
 		[getStepperOptionName(WebServerStepper, "PORT")]: String(port),
 		[getStepperOptionName(WebServerStepper, "RPC")]: "true",
 		[getStepperOptionName(McpStepper, "PORT")]: String(port),
-		[getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION")]: "*",
 	};
-	const result = await passWithDefaults([feature], [WebServerStepper, ...steppers, CallerStepper, WayfareStepper, VariablesStepper, Haibun, LogicStepper], {
+	const result = await passWithDefaults([feature], [WebServerStepper, ...steppers, CallerStepper, WayfareStepper, VariablesStepper, Haibun, LogicStepper, EveryCallerStepper], {
 		...DEF_PROTO_OPTIONS,
 		moduleOptions,
 	});

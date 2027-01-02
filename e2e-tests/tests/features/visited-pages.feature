@@ -6,6 +6,7 @@ Scenario: All visited pages start with allowed prefix
     This scenario checks that every page the browser visits matches an allowed URL pattern.
     
     Backgrounds: int/web-server
+    visitors without an identity can read "unrestricted"
     serve files at "/static" from "files/visited-pages"
     webserver is listening for "visited-pages"
     

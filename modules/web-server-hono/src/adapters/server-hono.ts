@@ -115,7 +115,6 @@ export class ServerHono implements IWebServer {
 	/** The `/rpc` method families served, by their prefix. */
 	private rpcFamilies = new Map<string, Record<string, TRpcMethod>>();
 	private _port?: number;
-	readonly allowedWithoutDelegation: readonly string[];
 	readonly origins: readonly string[];
 	readonly originalUrlSecret: string | undefined;
 	/** When the server last served a request from outside, or null before it serves one. */
@@ -136,10 +135,17 @@ export class ServerHono implements IWebServer {
 		private readonly within: TFindsWithin,
 		private readonly caches: TSharedCaches,
 	) {
-		this.allowedWithoutDelegation = serving.allowedWithoutDelegation;
 		this.origins = serving.origins;
 		this.originalUrlSecret = serving.originalUrlSecret;
 		this.createApp();
+	}
+
+	get allowedWithoutDelegation(): readonly string[] {
+		return this.serving.allowedWithoutDelegation;
+	}
+
+	get withdrawn(): AbortSignal {
+		return this.serving.withdrawn;
 	}
 
 	private createApp(): void {

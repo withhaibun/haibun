@@ -27,6 +27,7 @@ import { DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import WebServerStepper from "./web-server-stepper.js";
+import EveryCallerStepper, { everyCallerMay } from "./test/every-caller-stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** A delegation from a grant: its id. */
@@ -121,10 +122,10 @@ describe("a call that its step's contract refuses", () => {
 				[getStepperOptionName(WebServerStepper, "PORT")]: String(port),
 				[getStepperOptionName(WebServerStepper, "RPC")]: "true",
 				[getStepperOptionName(McpStepper, "PORT")]: String(port),
-				[getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION")]: "Delegating:delegate",
 			},
 		};
 		const content = [
+			everyCallerMay("Delegating:delegate"),
 			'serve mcp tools at "/mcp"',
 			'webserver is listening for "contract-refusal"',
 			...GrantStatedSchema.options.flatMap((grant) => [
@@ -132,7 +133,11 @@ describe("a call that its step's contract refuses", () => {
 				`call the delegate tool from the "${grant}" grant at "http://localhost:${port}/mcp"`,
 			]),
 		].join("\n");
-		const result = await passWithDefaults([{ path: "/features/contract-refusal.feature", content }], [WebServerStepper, McpStepper, Delegating, Calling, LogicStepper], options);
+		const result = await passWithDefaults(
+			[{ path: "/features/contract-refusal.feature", content }],
+			[WebServerStepper, McpStepper, Delegating, Calling, LogicStepper, EveryCallerStepper],
+			options,
+		);
 		expect(result.ok).toBe(true);
 		const calling = result.world.runtime.steppers?.find((stepper) => stepper instanceof Calling);
 		const { refusals, toolRefusals } = calling as Calling;

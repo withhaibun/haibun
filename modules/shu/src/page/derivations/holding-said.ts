@@ -48,12 +48,15 @@ export const ACCESS_OPENS_SAID = "Press to see who is signed in, what they can d
 export const accessLabel = (identity: TIdentity | undefined, level: AccessQueryLevel): string =>
 	[...(identity === undefined ? [] : [PHRASE[identity.kind].said]), ...(level === AccessQuery.all && identity !== undefined ? [] : [level])].join(" · ");
 
+/** What the access indicator's title states before its counts. */
+export const AVAILABLE_SAID = "Available:";
+
 /** Returns the access indicator's title: who the page is taken for, the records it shows, what it holds where that was read, what awaits a decision, and what a press opens. */
 export function accessSaid(identity: TIdentity | undefined, level: AccessQueryLevel, held: THoldingCounts | undefined, awaiting: number): string {
 	return [
 		...(identity === undefined ? [] : [`${PHRASE[identity.kind].said}.`]),
 		level === AccessQuery.all ? "Showing every record that can be read here." : `Showing only records at the access level ${level}.`,
-		...(held === undefined ? [] : [`Available: ${holdingsSaid(held)}.`]),
+		...(held === undefined ? [] : [`${AVAILABLE_SAID} ${holdingsSaid(held)}.`]),
 		...(awaiting > 0 ? [`${awaiting} waiting for a decision.`] : []),
 		ACCESS_OPENS_SAID,
 	].join(" ");

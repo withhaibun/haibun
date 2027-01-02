@@ -49,6 +49,9 @@ import { waypointNodeKind } from "@haibun/shu/page/domains/graph.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
+import { readAction } from "@haibun/core/lib/domains/actions.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
 
 const wp = new WebPlaywright();
 const { click, gotoPage, reloadPage, inElement, setValue, selectionOption } = withAction(wp);
@@ -124,6 +127,7 @@ export const features: TKirejiExport = {
 		"A haibun server serves the SPA and exposes each stepper step as an RPC method. This scenario sets variables and writes notes for the later scenarios to read.",
 		'saves shu to "capture/shu.html"',
 		serveShuApp({ path: '"/haibun"' }),
+		everyCallerMay(`${readAction(Access.confidential)},WayfareStepper:ensure,WayfareStepper:applyWaypoint,VariablesStepper:given`),
 		`webserver is listening for "shu-self-test"`,
 		"The set steps write variables. Each note step writes a Note record and asserts a fact of its products domain. The graph view and the column browser show the Note records. The Unification view shows a goal as satisfied where the store holds a fact of the goal's domain.",
 		given({ what: "secret-password", value: `"${SECRETS.TEST_PASSWORD}"` }),

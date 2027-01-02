@@ -4,6 +4,7 @@ Scenario: A recording writes the lines that reproduce what the page did
     Backgrounds: int/web-server, service/counter, int/counter
 
     A recording captures the counter page as a person uses it. Each interaction becomes the lines of the steps that reproduce it, in the order the page made them.
+    visitors without an identity can read "unrestricted"
     serve files at "/static" from "files/counter"
     webserver is listening for "recorder"
     start the "tally" route at "/count"

@@ -5,6 +5,8 @@ import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import McpStepper from "./mcp-stepper.js";
 import WebServerStepper from "./web-server-stepper.js";
+import EveryCallerStepper, { everyCallerMay } from "./test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
@@ -72,19 +74,18 @@ describe("McpStepper tools", () => {
 		const feature = {
 			path: "/features/tools.feature",
 			content: `
+${everyCallerMay(EVERY_ACTION)}
 serve mcp tools at "/mcp"
 verify mcp tools on port ${port}
 `,
 		};
 
-		// Actuality can't verify a delegation, so the deployment allows every action without one, as a haibun-only run does.
-		const moduleOptions = {
-			[getStepperOptionName(WebServerStepper, "PORT")]: String(port),
-			[getStepperOptionName(McpStepper, "PORT")]: String(port),
-			[getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION")]: "*",
-		};
+		const moduleOptions = { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), [getStepperOptionName(McpStepper, "PORT")]: String(port) };
 
-		const result = await passWithDefaults([feature], [WebServerStepper, McpStepper, TestStepper, Haibun, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
+		const result = await passWithDefaults([feature], [WebServerStepper, McpStepper, TestStepper, Haibun, LogicStepper, EveryCallerStepper], {
+			...DEF_PROTO_OPTIONS,
+			moduleOptions,
+		});
 
 		if (!result.ok) {
 			throw new Error(JSON.stringify(result.featureResults, null, 2));

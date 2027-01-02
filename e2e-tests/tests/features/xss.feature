@@ -3,6 +3,7 @@ Scenario: Check against URI xss exploit
 
     Backgrounds: int/web-server, service/xss
 
+    visitors without an identity can read "unrestricted"
     serve files from "files/xss"
     webserver is listening for "xss"
     accept next dialog to "clicked"

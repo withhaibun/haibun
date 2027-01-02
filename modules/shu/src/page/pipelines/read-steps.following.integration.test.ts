@@ -3,6 +3,8 @@
  * A page open on actuality reads actuality's steps again when actuality adds to them: actuality signals the change on its
  * stream, and the page reads its steps again over RPC. Actuality adds steps while a page is open when it starts another host.
  */
+import EveryCallerStepper, { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { heldOwnRootActions, requirementsOfCall } from "../controllers/registry-controller.js";
 import { SSE_ROUTE } from "@haibun/core/lib/rpc-wire.js";
 import { describe, it } from "vitest";
@@ -94,19 +96,17 @@ describe("a page open on a run", () => {
 		const base = `http://localhost:${port}`;
 		const world = getTestWorldWithOptions({
 			...DEF_PROTO_OPTIONS,
-			// This actuality doesn't verify a delegation, so the deployment allows every action without one, as haibun alone does.
 			moduleOptions: {
 				...DEF_PROTO_OPTIONS.moduleOptions,
 				[getStepperOptionName(WebServerStepper, "PORT")]: String(port),
-				[getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION")]: "*",
 				[getStepperOptionName(WebServerStepper, "RPC")]: "true",
 			},
 		});
 		const feature = {
 			path: "/features/rpc-registry-following.feature",
-			content: `webserver is listening for "a page following actuality's steps"\npage at "${base}" reads actuality's steps\nrun adds another host's step\npage holds the added step\n`,
+			content: `${everyCallerMay(EVERY_ACTION)}\nwebserver is listening for "a page following actuality's steps"\npage at "${base}" reads actuality's steps\nrun adds another host's step\npage holds the added step\n`,
 		};
-		const result = await testWithWorld(world, [feature], [WebServerStepper, ShuStepper, MonitorStepper, StorageFS, Haibun, StepsPage, LogicStepper]);
+		const result = await testWithWorld(world, [feature], [WebServerStepper, ShuStepper, MonitorStepper, StorageFS, Haibun, StepsPage, LogicStepper, EveryCallerStepper]);
 		if (!result.ok)
 			throw new Error(JSON.stringify({ failure: result.failure, steps: result.featureResults.map((f) => f.stepResults.filter((s) => !s.ok).map((s) => [s.in, s.errorMessage])) }));
 	});

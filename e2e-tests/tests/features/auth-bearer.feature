@@ -27,6 +27,7 @@ Feature: Auth-bearer Authentication
     given Unauthorized as 401
     given Bad Request as 400
 
+    visitors without an identity can read "unrestricted"
     serve files at "/static" from "files/rest"
     webserver is listening for "auth-bearer"
     make auth scheme "bearer"

@@ -11,6 +11,9 @@ import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_PAGE_LOCATOR, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { UNDECLARED_DISJOINT } from "@haibun/core/lib/actuality/pipelines/declared-types.js";
+import { readAction, writeAction } from "@haibun/core/lib/domains/actions.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
 
 /** X-DECISION: the page proves no key, and a step's validation names the action a step lacks only for a caller that proved a key, so this
  *  feature proves the person's side of the declaring steps' gate through the configuration's allowance.
@@ -30,6 +33,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Serve Shu and open the step input" }),
 		'serve shu app at "/haibun"',
+		everyCallerMay(`${readAction(Access.confidential)},${writeAction(Access.unrestricted)},VariablesStepper:declareType,VariablesStepper:given,WayfareStepper:saveDeclaration`),
 		'webserver is listening for "authoring"',
 		`go to the "${configuredServiceHost()}/haibun" webpage`,
 		views.openStepInput(),

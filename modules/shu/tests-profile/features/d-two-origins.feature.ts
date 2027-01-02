@@ -6,6 +6,8 @@ import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { CLIENT_CACHE_SECTION } from "@haibun/shu/domains/elements.js";
 import { cacheSectionOpen, openCacheSection, readTerm } from "@haibun/shu/test/step-ui.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const wp = new WebPlaywright();
 const { gotoPage } = withAction(wp);
@@ -24,6 +26,7 @@ export const features: TKirejiExport = {
 		"What a reader holds of an actuality is held by their browser under the address they read it at, and a browser keeps one reader's storage apart from another's by that address. This is what keeps two readers of two deployments from seeing each other's actualities, and it is the browser that does it rather than anything written here.",
 		"This actuality and the one before it were both read at the same address on this profile, so the cache view there lists the earlier one by what it ran.",
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "what a reader holds is held per address"',
 		gotoPage({ name: `"${firstAddress}/spa"` }),
 		'show view "Client cache"',

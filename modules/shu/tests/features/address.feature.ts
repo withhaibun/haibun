@@ -14,6 +14,8 @@ import { SHU_TARGETS } from "@haibun/shu/domains/concern-targets.js";
 import { typeNotHeldCause } from "@haibun/shu/page/derivations/view-query.js";
 import { holdsText } from "@haibun/shu/test/step-ui.js";
 import { captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const wp = new WebPlaywright();
 const { serveShuApp } = withAction(new ShuStepper());
@@ -35,6 +37,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Setup" }),
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "address-test"',
 		'exactly 1, whose "path" matches "/spa", show shu apps',
 

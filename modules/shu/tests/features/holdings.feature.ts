@@ -12,13 +12,15 @@ import { Access, AccessQuery, type AccessQueryLevel } from "@haibun/core/lib/dom
 import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { HOLDING_SAID, SHU_ATTR, UNIFICATION_SECTION } from "@haibun/shu/domains/elements.js";
 import { PHRASE } from "@haibun/shu/domains/guide.js";
-import { ACCESS_OPENS_SAID, accessSaid } from "@haibun/shu/page/derivations/holding-said.js";
+import { ACCESS_OPENS_SAID, AVAILABLE_SAID, accessSaid } from "@haibun/shu/page/derivations/holding-said.js";
 import { routeHash } from "@haibun/shu/page/derivations/address.js";
 import { READY } from "@haibun/shu/page/derivations/forward-sections.js";
 import { FORWARD, GOALS } from "@haibun/shu/page/derivations/unification-entries.js";
 import { CHAINING, CHAINING_PARAM } from "@haibun/shu/page/domains/route.js";
 import { attributeMatches, holdsText, inState, pageFollowsActuality, stateIs } from "@haibun/shu/test/step-ui.js";
 import { capturedWith, captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const { serveShuApp } = withAction(new ShuStepper());
 const { gotoPage, click, hoverOver, setValue, goBack, reloadPage, resizeWindow } = withAction(new WebPlaywright());
@@ -28,7 +30,7 @@ const { feature, scenario } = withAction(new Haibun());
 const APP = `${configuredServiceHost()}/spa${routeHash({ label: SEQ_PATH_LABEL, access: AccessQuery.all })}`;
 /** The title of the access indicator at `level`: the records shown, a count of each category of what the page holds, and what a press opens. */
 const titleAt = (level: AccessQueryLevel): string =>
-	`*${accessSaid(undefined, level, undefined, 0).replace(ACCESS_OPENS_SAID, "")}You have *${HOLDINGS_IN_ORDER.map((category) => HOLDING_SAID[category].counted).join("*")}*${ACCESS_OPENS_SAID}`;
+	`*${accessSaid(undefined, level, undefined, 0).replace(ACCESS_OPENS_SAID, "")}${AVAILABLE_SAID} *${HOLDINGS_IN_ORDER.map((category) => HOLDING_SAID[category].counted).join("*")}*${ACCESS_OPENS_SAID}`;
 /** Waits until the view reasons in `direction`, by the choice it draws and by the page's address. */
 const reasons = (direction: string): string[] => [
 	stateIs(T["unification-direction"](direction), SHU_ATTR.ARIA_PRESSED, "true"),
@@ -53,6 +55,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Setup" }),
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "holdings-test"',
 
 		scenario({ scenario: "The access indicator states what the page holds, in six categories, and what it opens" }),

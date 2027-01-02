@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import EveryCallerStepper, { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { describe, expect, it } from "vitest";
 import { artifactFileOf } from "@haibun/core/lib/domains/capture-locator.js";
 import { freePort, getTestWorldWithOptions, testWithWorld, DEF_PROTO_OPTIONS } from "@haibun/core/lib/test/lib.js";
@@ -79,13 +81,10 @@ class ReadsTheMonitorStepper extends AStepper {
 
 describe("the monitor serves the shu views of actuality on its own port", () => {
 	it("serves the app and actuality's records from before the first feature to its end, and stops serving when it ends", { timeout: 60_000 }, async () => {
-		const world = getTestWorldWithOptions({
-			...DEF_PROTO_OPTIONS,
-			moduleOptions: { [getStepperOptionName(MonitorStepper, "PORT")]: String(PORT), [getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION")]: "*" },
-		});
+		const world = getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, moduleOptions: { [getStepperOptionName(MonitorStepper, "PORT")]: String(PORT) } });
 		const features = [
 			{ path: "/features/a.feature", content: 'Feature: The first feature\ngiven first as "one"' },
-			{ path: "/features/b.feature", content: "Feature: The second feature\nread the monitor" },
+			{ path: "/features/b.feature", content: `Feature: The second feature\n${everyCallerMay(EVERY_ACTION)}\nread the monitor` },
 		];
 		const result = await testWithWorld(world, features, [
 			Haibun,
@@ -97,6 +96,7 @@ describe("the monitor serves the shu views of actuality on its own port", () => 
 			GraphSourceStepper,
 			StorageFS,
 			ReadsTheMonitorStepper,
+			EveryCallerStepper,
 			LogicStepper,
 		]);
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);

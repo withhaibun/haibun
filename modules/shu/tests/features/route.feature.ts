@@ -22,6 +22,8 @@ import { malformedCause } from "@haibun/shu/page/derivations/address.js";
 import { activeColumnActions, columnAction, createStepUI, holdsText, pageFollowsActuality, stateIs } from "@haibun/shu/test/step-ui.js";
 import { captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const wp = new WebPlaywright();
 const { serveShuApp } = withAction(new ShuStepper());
@@ -78,6 +80,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Setup" }),
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "route-test"',
 
 		scenario({ scenario: "Back closes the record a press opened, and Forward opens it again" }),

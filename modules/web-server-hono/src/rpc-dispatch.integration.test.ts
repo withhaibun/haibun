@@ -38,6 +38,8 @@ import { actionNotOK, actionOKWithProducts, getFromRuntime, getStepperOptionName
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FAKE_DELEGATOR, FakeInvoker, SIGNING_AS_ITSELF, fakeGrant } from "@haibun/core/lib/test/fake-authority.js";
 import WebServerStepper from "./web-server-stepper.js";
+import { VISITORS_READ, visitorsCanRead } from "./domains/web-server.js";
+import EveryCallerStepper, { everyCallerMay } from "./test/every-caller-stepper.js";
 import { notARead, WEBSERVER } from "./domains/web-server.js";
 import type { IWebServer } from "./ports.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -727,20 +729,18 @@ class RpcVerifyStepper extends AStepper {
 	});
 }
 
-/** A server on `port` that serves RPC, where every caller holds `allowedWithoutDelegation`, where the case states it: an empty list otherwise. */
-/** What a deployment allows every caller where each may ping: the step, and the read of the unrestricted level that the step states of what it returns. */
+/** What every caller may do in a case where each may ping: the step, and the read of the unrestricted level that the step states of what it returns. */
 const PING_ALLOWED = `PingStepper:ping,${readAction(Access.unrestricted)}`;
 
-function makeOptions(port: number, allowedWithoutDelegation?: string) {
-	return {
-		...DEF_PROTO_OPTIONS,
-		moduleOptions: {
-			[getStepperOptionName(WebServerStepper, "PORT")]: String(port),
-			[getStepperOptionName(WebServerStepper, "RPC")]: "true",
-			...(allowedWithoutDelegation ? { [getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION")]: allowedWithoutDelegation } : {}),
-		},
-	};
+function makeOptions(port: number) {
+	return { ...DEF_PROTO_OPTIONS, moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), [getStepperOptionName(WebServerStepper, "RPC")]: "true" } };
 }
+
+/** Returns `feature` with every caller allowed `actions` without a proof. */
+const allowing = (actions: string, feature: { path: string; content: string }) => ({ ...feature, content: `${everyCallerMay(actions)}\n${feature.content}` });
+
+/** Returns `feature` on a site that lets a visitor read its unrestricted records. */
+const visited = (feature: { path: string; content: string }) => ({ ...feature, content: `${visitorsCanRead(VISITORS_READ.unrestricted)}\n${feature.content}` });
 
 /** What actuality narrated about the calls it served, so a case can state which of them it narrates. */
 const narrated: string[] = [];
@@ -951,7 +951,7 @@ rpc call to "${base}/${NOTICE_COUNT_METHOD}" without a capability invocation is 
 rpc call to "${base}/${STORE_READ_METHOD}" without a capability invocation is refused with the read action it lacks
 `,
 		};
-		const result = await passWithDefaults([feature], [...steppers, NoticeStepper], makeOptions(port, `${NOTICE_COUNT_ACTION},${STORE_READ}`));
+		const result = await passWithDefaults([allowing(`${NOTICE_COUNT_ACTION},${STORE_READ}`, feature)], [...steppers, NoticeStepper, EveryCallerStepper], makeOptions(port));
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
 	});
 
@@ -964,7 +964,7 @@ webserver is listening for "other-actuality"
 rpc call to "http://localhost:${port}/rpc/PingStepper-ping" and its event stream are refused for another actuality, naming the one it holds
 `,
 		};
-		const result = await passWithDefaults([feature], steppers, makeOptions(port, `PingStepper:ping,${FOLLOWS_THE_RUN}`));
+		const result = await passWithDefaults([allowing(`PingStepper:ping,${FOLLOWS_THE_RUN}`, feature)], [...steppers, EveryCallerStepper], makeOptions(port));
 		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
@@ -980,7 +980,7 @@ rpc call to "http://localhost:${port}/rpc/ReadStepper-viewed" with method "ReadS
 run narrated the calls that acted on it or viewed it and not the call that read it
 `,
 		};
-		const result = await passWithDefaults([feature], steppers, makeOptions(port, PING_ALLOWED));
+		const result = await passWithDefaults([allowing(PING_ALLOWED, feature)], [...steppers, EveryCallerStepper], makeOptions(port));
 		expect(result.ok).toBe(true);
 	});
 
@@ -994,7 +994,7 @@ rpc read at "http://localhost:${port}/rpc/ReadStepper-viewed" of "ReadStepper-vi
 run didn't narrate "ReadStepper-viewed"
 `,
 		};
-		const result = await passWithDefaults([feature], steppers, makeOptions(port, `Read:${Access.unrestricted}`));
+		const result = await passWithDefaults([visited(feature)], [...steppers], makeOptions(port));
 		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
@@ -1013,7 +1013,7 @@ rpc read at "http://localhost:${port}/rpc/PingStepper-protectedRpcPing" of "Ping
 rpc read at "http://localhost:${port}/rpc/Nowhere-nothing" of "Nowhere-nothing" without a capability invocation is refused as a call outside its capabilities
 `,
 		};
-		const result = await passWithDefaults([feature], steppers, makeOptions(port, PING_ALLOWED));
+		const result = await passWithDefaults([allowing(PING_ALLOWED, feature)], [...steppers, EveryCallerStepper], makeOptions(port));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1032,7 +1032,7 @@ rpc call to "http://localhost:${port}/rpc/${SIGN_IN_CHECK_METHOD}" checking the 
 `,
 		};
 		try {
-			const result = await passWithDefaults([feature], steppers, makeOptions(port, READS_PUBLIC));
+			const result = await passWithDefaults([visited(feature)], [...steppers], makeOptions(port));
 			expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 			expect(requests, "the requests the stated address received").toBe(0);
 		} finally {
@@ -1085,7 +1085,7 @@ webserver is listening for "rpc-step-exec"
 rpc call to "http://localhost:${port}/rpc/PingStepper-ping" with method "PingStepper-ping" succeeds
 `,
 		};
-		const result = await passWithDefaults([feature], steppers, makeOptions(port, PING_ALLOWED));
+		const result = await passWithDefaults([allowing(PING_ALLOWED, feature)], [...steppers, EveryCallerStepper], makeOptions(port));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1117,7 +1117,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" with method
 rpc call to "http://localhost:${port}/rpc/PingStepper-adminPing" with method "PingStepper-adminPing" without a capability invocation is refused
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, PING_ALLOWED));
+		const result = await passWithDefaults([allowing(PING_ALLOWED, feature)], [...signedSteppers, EveryCallerStepper], makeOptions(port));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1134,7 +1134,7 @@ the quorum lists the probe action
 probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" is refused outside an invoked change request
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, `${PROBE_ACTION},Read:${Access.unrestricted}`));
+		const result = await passWithDefaults([allowing(`${PROBE_ACTION},Read:${Access.unrestricted}`, feature)], [...signedSteppers, EveryCallerStepper], makeOptions(port));
 		expect(result.ok, JSON.stringify(result.failure ?? "")).toBe(true);
 	});
 
@@ -1151,7 +1151,7 @@ rpc read at "${url}" signed by "owner" for "Read:${Access.confidential}" reads a
 rpc read asking for "unrestricted" at "${url}" signed by "owner" for "Read:${Access.confidential}" reads at "unrestricted"
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, `Read:${Access.unrestricted}`));
+		const result = await passWithDefaults([visited(feature)], [...signedSteppers], makeOptions(port));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1270,7 +1270,7 @@ steps shown at "http://localhost:${port}/rpc/${SHOW_STEP_DEFINITIONS_METHOD}" pr
 rpc call to "http://localhost:${port}/rpc/Injected-ping" with method "Injected-ping" succeeds
 `,
 		};
-		const result = await passWithDefaults([feature], [...steppers, Injects], makeOptions(port, PING_ALLOWED));
+		const result = await passWithDefaults([allowing(PING_ALLOWED, feature)], [...steppers, Injects, EveryCallerStepper], makeOptions(port));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1331,7 +1331,7 @@ rpc call to "http://localhost:${port}/rpc/Injected-ping" with method "Injected-p
 		}
 
 		const feature = { path: "/features/call-paths.feature", content: `webserver is listening for "rpc-call-paths"\ncalls under a page's place at "http://localhost:${port}"\n` };
-		const result = await passWithDefaults([feature], [WebServerStepper, CallPathsStepper, LogicStepper], makeOptions(port, "CallPathsStepper:*"));
+		const result = await passWithDefaults([allowing("CallPathsStepper:*", feature)], [WebServerStepper, CallPathsStepper, LogicStepper, EveryCallerStepper], makeOptions(port));
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
 		expect(observed.whileWaiting, "a call under a place where another call runs runs at a path of its own").toBeUndefined();
 		const [waiting, nesting] = observed.paths;
@@ -1372,7 +1372,7 @@ rpc call to "http://localhost:${port}/rpc/Injected-ping" with method "Injected-p
 		}
 
 		const feature = { path: "/features/begin-action.feature", content: `webserver is listening for "rpc-begin-action"\nbegin an action at "http://localhost:${port}/rpc"\n` };
-		const r = await passWithDefaults([feature], [WebServerStepper, PingStepper, BeginActionStepper, LogicStepper], makeOptions(port, PING_ALLOWED));
+		const r = await passWithDefaults([allowing(PING_ALLOWED, feature)], [WebServerStepper, PingStepper, BeginActionStepper, LogicStepper, EveryCallerStepper], makeOptions(port));
 		expect(r.ok, JSON.stringify(r.failure)).toBe(true);
 		expect(Object.keys(observed.handshake ?? {}).sort(), "the handshake states discovery alone").toEqual(Object.keys(HandshakeSchema.shape).sort());
 		expect(observed.allocatedBy, "the action's place and its first call's path, then the later call's path").toEqual({ handshake: 0, refused: 0, began: 2, later: 1 });
@@ -1410,7 +1410,11 @@ webserver is listening for "rpc-missing-seqpath"
 rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succeeds
 `,
 		};
-		const r = await passWithDefaults([feature], [WebServerStepper, PingStepper, MissingSeqPathStepper, LogicStepper], makeOptions(port, PING_ALLOWED));
+		const r = await passWithDefaults(
+			[allowing(PING_ALLOWED, feature)],
+			[WebServerStepper, PingStepper, MissingSeqPathStepper, LogicStepper, EveryCallerStepper],
+			makeOptions(port),
+		);
 		expect(r.ok).toBe(true);
 		// External callers without a feature-step context get a server-synthesised seqPath; the call succeeds.
 		expect(rpcResponse?.error).toBeUndefined();
@@ -1452,7 +1456,11 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succ
 				`waypoint ${outcome} with variable greeted is {who}`,
 			].join("\n"),
 		};
-		const r = await passWithDefaults([feature], [WebServerStepper, WaypointCallStepper, WayfareStepper, VariablesStepper, Haibun, LogicStepper], makeOptions(port, "*"));
+		const r = await passWithDefaults(
+			[allowing("*", feature)],
+			[WebServerStepper, WaypointCallStepper, WayfareStepper, VariablesStepper, Haibun, LogicStepper, EveryCallerStepper],
+			makeOptions(port),
+		);
 		expect(r.ok, JSON.stringify(r.failure)).toBe(true);
 		const [byValues, byLine, unresolved] = answers;
 		expect([byValues?.error, byLine?.error]).toEqual([undefined, undefined]);
@@ -1495,7 +1503,11 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succ
 				`waypoint ${outcome} with variable greeted is "Ada"`,
 			].join("\n"),
 		};
-		const r = await passWithDefaults([feature], [WebServerStepper, WaypointQueryStepper, WayfareStepper, VariablesStepper, Haibun, LogicStepper], makeOptions(port, "*"));
+		const r = await passWithDefaults(
+			[allowing("*", feature)],
+			[WebServerStepper, WaypointQueryStepper, WayfareStepper, VariablesStepper, Haibun, LogicStepper, EveryCallerStepper],
+			makeOptions(port),
+		);
 		expect(r.ok, JSON.stringify(r.failure)).toBe(true);
 		expect(queries).toEqual([outcome]);
 	});
@@ -1584,7 +1596,7 @@ rpc call to "http://localhost:${port}/rpc/Nowhere-nothing" with method "Nowhere-
 rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" with method "PingStepper-protectedPing" succeeds when signed by "agent" for "PingStepper:protected"
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, READS_PUBLIC));
+		const result = await passWithDefaults([visited(feature)], [...signedSteppers], makeOptions(port));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1599,7 +1611,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" with method
 rpc call to "http://localhost:${port}/rpc/PingStepper-adminPing" with method "PingStepper-adminPing" is denied for capability "PingStepper:admin" when signed by "agent" for "PingStepper:protected"
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, READS_PUBLIC));
+		const result = await passWithDefaults([visited(feature)], [...signedSteppers], makeOptions(port));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1614,7 +1626,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" with method
 rpc call to "http://localhost:${port}/rpc/PingStepper-adminPing" with method "PingStepper-adminPing" is denied for capability "PingStepper:admin" when signed by "agent" for "PingStepper:protected"
 `,
 		};
-		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, READS_PUBLIC));
+		const result = await passWithDefaults([visited(feature)], [...signedSteppers], makeOptions(port));
 		expect(result.ok).toBe(true);
 	});
 
@@ -1681,7 +1693,11 @@ webserver is listening for "stream-rpc"
 stream rpc call to "http://localhost:${port}/rpc/StreamingStepper-stream3" method "StreamingStepper-stream3" emits chunks
 `,
 		};
-		const result = await passWithDefaults([feature], [WebServerStepper, StreamingStepper, StreamingRpcVerifyStepper, LogicStepper], makeOptions(port, "StreamingStepper:stream3"));
+		const result = await passWithDefaults(
+			[allowing("StreamingStepper:stream3", feature)],
+			[WebServerStepper, StreamingStepper, StreamingRpcVerifyStepper, LogicStepper, EveryCallerStepper],
+			makeOptions(port),
+		);
 		expect(result.ok).toBe(true);
 		// All three streamed chunks arrived via streamContext.emit; the stream doesn't hold a terminal "products" record because dispatch was OK.
 		expect(collectedChunks).toEqual([{ status: "starting" }, { text: "alpha" }, { text: "beta" }]);
@@ -1756,9 +1772,9 @@ stream rpc call to "http://localhost:${port}/rpc/StreamingStepper-lack" method "
 `,
 		};
 		const result = await passWithDefaults(
-			[feature],
-			[WebServerStepper, StreamingStepper, StreamingErrorVerifyStepper, LogicStepper],
-			makeOptions(port, "StreamingStepper:refuse,StreamingStepper:fail,StreamingStepper:lack"),
+			[allowing("StreamingStepper:refuse,StreamingStepper:fail,StreamingStepper:lack", feature)],
+			[WebServerStepper, StreamingStepper, StreamingErrorVerifyStepper, LogicStepper, EveryCallerStepper],
+			makeOptions(port),
 		);
 		expect(result.ok).toBe(true);
 		expect(collectedChunks.slice(0, 2).map((chunk) => chunk.error)).toEqual(["StreamingStepper-refuse: nope", "StreamingStepper-fail: the step threw: broke"]);

@@ -5,6 +5,7 @@
  * loopback addresses, the origins a server is reached at and the hosts it serves, and the headers of a request that
  * presents authority.
  */
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { instructed } from "@haibun/core/lib/domains/refusal-terms.js";
 import { namedByItself } from "@haibun/core/lib/domains/record-identity.js";
 import * as z from "zod";
@@ -38,8 +39,27 @@ export const WEB_SERVER_PORT_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPP
 export const WEB_SERVER_ORIGINS_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_ORIGINS`;
 /** The web server's CACHES option: the address at which each shared cache in front of the server takes drops, comma-separated. */
 export const WEB_SERVER_CACHES_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_CACHES`;
-/** The environment variable that names the actions a caller takes without a delegation, which a deployed service doesn't set. */
-export const WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION = `${MODULE_OPTION_PREFIX}${WEB_SERVER_STEPPER.toUpperCase()}_ALLOW_WITHOUT_DELEGATION`;
+/** What a visitor without an identity can read on a site: no record, or its unrestricted records. */
+export const VISITORS_READ = { none: "none", unrestricted: Access.unrestricted } as const;
+const VisitorsReadSchema = z.enum(VISITORS_READ);
+export type TVisitorsRead = z.output<typeof VisitorsReadSchema>;
+/** The domain of what a visitor without an identity can read. */
+export const DOMAIN_VISITORS_READ = "visitors-read";
+declare module "@haibun/core/lib/domains/domains.js" {
+	interface DomainTypes {
+		[DOMAIN_VISITORS_READ]: TVisitorsRead;
+	}
+}
+export const visitorsReadDomainDefinition: TDomainDefinition = declareDomain({
+	selectors: [DOMAIN_VISITORS_READ],
+	schema: VisitorsReadSchema,
+	descriptionMedia: MEDIA_TYPE.markdown,
+	description: `What a visitor without an identity can read: \`${VISITORS_READ.none}\`, or the \`${VISITORS_READ.unrestricted}\` records.`,
+});
+/** The words of the step that states what visitors read, before the value. */
+export const VISITORS_CAN_READ = "visitors without an identity can read";
+/** The line by which a site's owner states what visitors read. */
+export const visitorsCanRead = (reads: TVisitorsRead): string => `${VISITORS_CAN_READ} "${reads}"`;
 
 /** The origin of the web server at the port the group's config states, on loopback, so a feature's browser reaches the server the
  *  feature serves and a proxy that fronts a deployment on the same host isn't involved. Read as a feature loads; throws where the config doesn't state one. */
@@ -185,6 +205,10 @@ export const notARead = (method: string): TRpcRefusal => ({
 
 /** The runtime key that holds the web server of the feature in progress. */
 export const WEBSERVER = "webserver";
+
+/** The actions every caller may take without a delegation now, by the server that `runtime` holds: none where it holds no server, which no caller reaches. */
+export const allowedToEveryCaller = (runtime: Readonly<Record<string, unknown>>): readonly string[] =>
+	(runtime[WEBSERVER] as { allowedWithoutDelegation: readonly string[] } | undefined)?.allowedWithoutDelegation ?? [];
 
 export const RouteTypeSchema = z.enum(["get", "post", "put", "delete", "head", "options"]);
 export type TRouteTypes = z.infer<typeof RouteTypeSchema>;

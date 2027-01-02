@@ -8,6 +8,7 @@
 		"blips-stepper",
 		"wayfare-stepper",
 		"@haibun/web-server-hono/web-server-stepper",
+		"@haibun/web-server-hono/test/every-caller-stepper",
 		"@haibun/web-playwright/web-playwright",
 		"@haibun/storage-fs/storage-fs",
 		"@haibun/cli/instance-stepper",
@@ -22,7 +23,6 @@
 	"moduleOptions": {
 		"HAIBUN_O_WEBSERVERSTEPPER_RPC": "true",
 		"HAIBUN_O_WEBSERVERSTEPPER_PORT": "8237",
-		"HAIBUN_O_MONITORSTEPPER_PORT": "8238",
-		"HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION": "*"
+		"HAIBUN_O_MONITORSTEPPER_PORT": "8238"
 	}
 }

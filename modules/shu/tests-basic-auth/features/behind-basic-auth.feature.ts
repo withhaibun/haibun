@@ -6,6 +6,8 @@ import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { configuredServiceHost, createStepUI, signedInAddress } from "@haibun/shu/test/step-ui.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const webPlaywright = new WebPlaywright();
 const { serveShuApp } = withAction(new ShuStepper());
@@ -25,6 +27,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "The instance refuses every request that doesn't sign in" }),
 		serveShuApp({ path: `"${APP}"` }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "behind-basic-auth-test"',
 		"A request that doesn't sign in is refused before the instance reads it. A service checks this of each address that reaches it over TLS, and stops where an address responds without requiring a sign-in.",
 		everyVisitorSignsIn({ address: `"${host}${APP}"` }),

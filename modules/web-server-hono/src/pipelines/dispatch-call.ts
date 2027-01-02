@@ -34,12 +34,12 @@ import { confinedToRecords } from "@haibun/core/lib/domains/held-delegations.js"
 import { recordsFields } from "@haibun/core/lib/domains/readable.js";
 import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { z } from "zod";
-import type { TAuthorizedRequest, TCapabilityVerifier, TRequestAuthority } from "../ports.js";
+import type { TAuthorizedRequest, TCapabilityVerifier, TLapsing, TRequestAuthority } from "../ports.js";
 import { proofRefusal } from "./capability-verifier.js";
 
 /** Who a call is, as the context of its call states it, with the actions it presents and `delegate`, the key a remedy names as the one to
  *  delegate to. */
-export type TCaller = TBoundaryCaller & { capabilityAction: string[]; delegate: string | undefined } & z.BRAND<"BoundaryCaller">;
+export type TCaller = TBoundaryCaller & Pick<TLapsing, "untilWithdrawn"> & { capabilityAction: string[]; delegate: string | undefined } & z.BRAND<"BoundaryCaller">;
 
 /** The refusal of a call that acts and states a model's turn where the request has no proof that covers it. */
 export const UNPROVED_TURN =
@@ -72,6 +72,7 @@ export function boundaryCaller(
 		held: own.held,
 		principal,
 		restsOn,
+		...(authority.untilWithdrawn === undefined ? {} : { untilWithdrawn: authority.untilWithdrawn }),
 		delegate: verifier.delegateOf(authority),
 		...(authority.caveats === undefined ? {} : { caveats: authority.caveats }),
 		...(authority.signedRequest === undefined ? {} : { signedRequest: authority.signedRequest }),

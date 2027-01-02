@@ -10,6 +10,8 @@ import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { activeColumnActions, holdsText, pageFollowsActuality } from "@haibun/shu/test/step-ui.js";
 import { captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const { feature, scenario } = withAction(new Haibun());
 const { serveShuApp } = withAction(new ShuStepper());
@@ -25,6 +27,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Setup" }),
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "proof-test"',
 
 		scenario({ scenario: "EYE derives a line's outcome from the N3 served at its record's address" }),

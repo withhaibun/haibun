@@ -23,6 +23,8 @@ import { callKey, createStepUI, holdsText, pageFollowsActuality, stateIs, stepCa
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
 import WebPlaywright from "@haibun/web-playwright";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const { serveShuApp } = withAction(new ShuStepper());
 const webPlaywright = new WebPlaywright();
@@ -82,6 +84,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Setup" }),
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "nodes-test"',
 		wayfareHeading("Open the shutter"),
 		'given shutter as "closed"',

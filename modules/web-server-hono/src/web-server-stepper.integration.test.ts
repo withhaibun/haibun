@@ -8,12 +8,12 @@ import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName, actionNotOK, inheritedOptionNames } from "@haibun/core/lib/domains/util.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
+import EveryCallerStepper, { everyCallerMay, reachedWithoutSignInRefusal } from "./test/every-caller-stepper.js";
 import WebServerStepper from "./web-server-stepper.js";
 import { BASIC_AUTH_OPTION } from "@haibun/core/lib/domains/basic-auth.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";
 import { DOMAIN_LINK, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
-import { READS_A_SERVED_FOLDER, readAction } from "@haibun/core/lib/domains/actions.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
 import { PAGE_ORIGINS_OPTION, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
 import { ARTIFACT_POLICY } from "@haibun/core/lib/domains/run-artifact.js";
 import { REFUSED_INVOCATION } from "@haibun/core/lib/rpc-wire.js";
@@ -30,8 +30,9 @@ import {
 	statedPageOrigins,
 	WEB_SERVER_ORIGINS_OPTION,
 	WEB_SERVER_PORT_OPTION,
+	VISITORS_READ,
+	visitorsCanRead,
 } from "./domains/web-server.js";
-import { widenedWithoutAuthRefusal } from "./pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -85,7 +86,7 @@ class VerifyStepper extends AStepper {
 			gwta: `fetch from {url: ${DOMAIN_LINK}} is refused with the read it requires as its remedy`,
 			action: async ({ url }) => {
 				const res = await fetch(String(url));
-				const refused = servedFileRefusal(new URL(String(url)).pathname, ALLOWING);
+				const refused = servedFileRefusal(new URL(String(url)).pathname);
 				const body: unknown = await res.json();
 				return res.status === REFUSED_INVOCATION && JSON.stringify(body) === JSON.stringify(refused)
 					? OK
@@ -103,13 +104,11 @@ class VerifyStepper extends AStepper {
 	});
 }
 
-/** The option through which a deployment allows a read without a delegation. */
-const ALLOWING = getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION");
-/** A deployment that serves its files to every browser. */
-const SERVES_A_SITE = { [ALLOWING]: READS_A_SERVED_FOLDER };
+/** The line of a site that serves its files to every browser. */
+const SERVES_A_SITE = visitorsCanRead(VISITORS_READ.unrestricted);
 
 describe("what an instance a run launches holds", () => {
-	it("states its port, origins, secrets and what it allows without a delegation in its own configuration, rather than holding its launcher's", () => {
+	it("states its port, origins and secrets in its own configuration, rather than holding its launcher's", () => {
 		expect(inheritedOptionNames([new WebServerStepper()])).toEqual([]);
 	});
 });
@@ -135,23 +134,18 @@ describe("the origins a page may read from", () => {
 });
 
 describe("WebServerStepper Integration", () => {
-	it("refuses a wildcard or a read wider than public to every caller of a server other hosts reach without basic auth, and allows it on this machine or behind basic auth", async () => {
-		const ALLOW = getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION");
-		const options = (moduleOptions: Record<string, string>) => ({ ...DEF_PROTO_OPTIONS, moduleOptions: { [ALLOW]: "*", ...moduleOptions } });
-		const INTERFACE = getStepperOptionName(WebServerStepper, "INTERFACE");
-		for (const allowed of ["*", "Read:*", readAction(Access.confidential)]) {
-			const open = await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [ALLOW]: allowed }));
-			expect(open.ok, allowed).toBe(false);
-			expect(JSON.stringify(open.failure)).toContain(widenedWithoutAuthRefusal("0.0.0.0"));
-		}
-		expect(
-			(await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [ALLOW]: readAction(Access.unrestricted) }))).ok,
-			"an unrestricted read",
-		).toBe(true);
-		expect((await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "127.0.0.1" }))).ok, "on this machine").toBe(true);
-		expect((await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [BASIC_AUTH_OPTION]: "reader:secret" }))).ok, "behind basic auth").toBe(
-			true,
-		);
+	it("lets no test open every action to other hosts that don't sign in", async () => {
+		const opened = async (options: Record<string, string>) => {
+			const moduleOptions = Object.fromEntries(
+				Object.entries({ PORT: String(await freePort()), ...options }).map(([name, value]) => [getStepperOptionName(WebServerStepper, name), value]),
+			);
+			const feature = { path: "/features/opened.feature", content: everyCallerMay(EVERY_ACTION) };
+			return passWithDefaults([feature], [WebServerStepper, EveryCallerStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
+		};
+		const everyHost = { INTERFACE: "0.0.0.0" };
+		expect(JSON.stringify((await opened(everyHost)).failure)).toContain(reachedWithoutSignInRefusal("0.0.0.0"));
+		expect((await opened({ ...everyHost, BASIC_AUTH: "reader:a-password" })).ok).toBe(true);
+		expect((await opened({})).ok).toBe(true);
 	});
 
 	it("refuses to start in production without the origins it is reached at, stating the cause and the remedy, and starts where it names them", async () => {
@@ -210,13 +204,14 @@ fetch from "http://localhost:${port}/pub/hello.txt" is refused with the read it 
 		const served = (policy: string) => ({
 			path: "/features/policy.feature",
 			content: `
+${SERVES_A_SITE}
 webserver is listening for "webserverstepper serves under the artifact policy"
 serve files at "/pub" from "${SERVED}"
 fetch from "${hello}" includes "Hello World"
 fetch from "${hello}" carries the policy "${policy}"
 `,
 		});
-		const moduleOptions = { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), ...SERVES_A_SITE };
+		const moduleOptions = { [getStepperOptionName(WebServerStepper, "PORT")]: String(port) };
 		const plain = await passWithDefaults([served(reachPolicy([]))], [WebServerStepper, VerifyStepper, LogicStepper], { ...reaching, moduleOptions });
 		expect(plain.ok, JSON.stringify(plain.failure)).toBe(true);
 		const rpc = { ...moduleOptions, [getStepperOptionName(WebServerStepper, "RPC")]: "true" };
@@ -232,13 +227,14 @@ fetch from "${hello}" carries the policy "${policy}"
 		const feature = {
 			path: "/features/test.feature",
 			content: `
+${SERVES_A_SITE}
 webserver is listening for "webserverstepper serves files"
 serve files at "/pub" from "${SERVED}"
 fetch from "http://localhost:${port}/pub/hello.txt" includes "Hello World"
 `,
 		};
 
-		const moduleOptions = { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), ...SERVES_A_SITE };
+		const moduleOptions = { [getStepperOptionName(WebServerStepper, "PORT")]: String(port) };
 
 		const result = await passWithDefaults([feature], [WebServerStepper, VerifyStepper, LogicStepper], { ...reaching, moduleOptions });
 		if (!result.ok) {

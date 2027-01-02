@@ -20,6 +20,7 @@ Feature: Auth-basic Authentication
     given OK as 200
     given Unauthorized as 401
 
+    visitors without an identity can read "unrestricted"
     serve files at "/static" from "files/rest"
     webserver is listening for "auth-basic"
     make auth scheme "basic"

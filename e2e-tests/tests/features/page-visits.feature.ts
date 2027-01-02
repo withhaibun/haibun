@@ -6,6 +6,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SITE_NAME } from "@haibun/core/lib/domains/resources.js";
 
 import { haibunUrl, knowsTheSitePages, PAGES_DIRECTORY, PAGES_ROUTE, pagesVisited } from "../backgrounds/page-visits-bg.feature.ts";
+import { VISITORS_READ, visitorsCanRead } from "@haibun/web-server-hono/domains/web-server.js";
 
 const { ensure } = withAction(new WayfareStepper());
 const { is } = withAction(new VariablesStepper());
@@ -22,6 +23,7 @@ export const features: TKirejiExport = {
 		"after every WayfareStepper, show unification",
 
 		scenario({ scenario: "Visit pages with parameterized waypoints" }),
+		visitorsCanRead(VISITORS_READ.unrestricted),
 		`serve files at "${PAGES_ROUTE}" from "${PAGES_DIRECTORY}"`,
 		`webserver is listening for "page visits"`,
 		ensure({ outcome: knowsTheSitePages }),

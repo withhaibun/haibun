@@ -4,6 +4,8 @@ import { HAIBUN_STATED } from "@haibun/core/lib/test/every-type-stated.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import EveryAddressStepper, { statedAsJson } from "@haibun/shu/test/every-address-stepper.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const { feature, scenario } = withAction(new Haibun());
 const { serveShuApp } = withAction(new ShuStepper());
@@ -19,6 +21,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Setup" }),
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "every-address"',
 		givenProducts({ what: "written", statement: writeEveryType({ stated: statedAsJson(HAIBUN_STATED) }) }),
 

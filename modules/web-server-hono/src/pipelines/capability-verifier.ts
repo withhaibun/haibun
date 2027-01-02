@@ -8,17 +8,17 @@ import type { MiddlewareHandler } from "hono";
 import { authorityRefusal, callRefused, REFUSED_INVOCATION, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { sentByAnotherSite } from "@haibun/core/lib/request-context.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
-import { actionsWithin, audienceFields, capabilityAllows, mayReadAt, readAction } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, actionsWithin, audienceFields, capabilityAllows, mayCall, mayReadAt, readAction } from "@haibun/core/lib/domains/actions.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { getAuthority } from "@haibun/core/lib/domains/session-authority.js";
-import { OPENING_REQUEST, provesDelegation, type TAuthorityEvidence, type TRestsOn, type TVerdict } from "@haibun/core/lib/domains/authority-types.js";
+import { OPENING_REQUEST, provesDelegation, type TAuthorityEvidence, type TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import type { TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { isStoreClosing } from "@haibun/core/lib/domains/store-closing.js";
 import { carriedSignature, SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
 import { PRESENTED_ASSERTION_HEADER, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
-import type { Context, TAuthorizedRequest, TCapabilityVerifier, TRequestAuthority, TRequestHeaders, TServed } from "../ports.js";
+import type { Context, TAuthorizedRequest, TCapabilityVerifier, TLapsing, TRequestAuthority, TRequestHeaders, TServed } from "../ports.js";
 import { recordsFields } from "@haibun/core/lib/domains/readable.js";
 
 /** The headers a trusted proxy that re-addresses a request states the address its caller actually used with: the address,
@@ -129,7 +129,7 @@ export async function largeBodyRefusal(c: Context, runtime: TRuntime, { original
 }
 
 export async function grantedCapabilityForRequest(request: TAuthorizedRequest | undefined, runtime: TRuntime, served: TServed): Promise<TRequestAuthority> {
-	const { allowedWithoutDelegation, origins, originalUrlSecret } = served;
+	const { allowedWithoutDelegation, withdrawn, origins, originalUrlSecret } = served;
 	// What is allowed without a delegation is allowed to a caller. A page of another site sending a request through a
 	// reader's browser isn't that caller, and it can't present a proof, so it is allowed the unrestricted read alone, and only for a GET or a HEAD.
 	// C-DECISION: another site's page may load what this deployment lets everyone read, such as an image of a published site. The page can't
@@ -138,7 +138,7 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 	const headers = request?.headers;
 	if (headers === undefined || headerOf(headers, PRESENTED_AUTHORITY_HEADER) === undefined) {
 		const allowed = sentByAnotherSite(headers, origins) ? allowedToAnotherSite(request?.method, allowedWithoutDelegation) : [...allowedWithoutDelegation];
-		return { allowedAction: allowed, held: allowed };
+		return { allowedAction: allowed, held: allowed, ...(allowed.length === 0 ? {} : { untilWithdrawn: withdrawn }) };
 	}
 	const { body } = request ?? {};
 	const presented = await presentedVerdict({ ...request, headers }, runtime, originalUrlSecret, (opening) => ({ kind: "request", ...opening, body }));
@@ -158,6 +158,7 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 		held: [...allowedWithoutDelegation, ...verdict.allowedAction],
 		principal: verdict.principal,
 		restsOn: verdict.restsOn,
+		...(allowedWithoutDelegation.every((action) => mayCall(verdict.allowedAction, { capability: ActionSchema.parse(action) })) ? {} : { untilWithdrawn: withdrawn }),
 		...(verdict.caveats === undefined ? {} : { caveats: verdict.caveats }),
 		// A capability over one audience confines its holder's reads to that audience on every path.
 		...audienceFields(verdict.audience),
@@ -217,20 +218,25 @@ export const requiring = (action: string, runtime: TRuntime, served: TServed): M
 /** Why a call held open ends where actuality no longer holds the authority that allowed it. */
 export const AUTHORITY_GONE = "the authority this call was allowed under is no longer available, which happens when its feature ends";
 
+/** Calls `end` with why once `lapsed` aborts, or at once where it has, until `signal` aborts. */
+function endOn(lapsed: AbortSignal, signal: AbortSignal, end: (reason: string) => void): void {
+	if (lapsed.aborted) return end(String(lapsed.reason));
+	lapsed.addEventListener("abort", () => end(String(lapsed.reason)), { once: true, signal });
+}
+
 /**
  * Holds a call open only while the authority it was allowed under holds: `end` receives the reason once a capability its
- * proof rests on is revoked or expires, and watching stops when `signal` aborts. A call allowed without a proof doesn't
- * rest on a capability that lapses. Actuality lets go of its authority as a feature ends, so a call allowed just before that ends
+ * proof rests on is revoked or expires, or once what every visitor may do is withdrawn from a call that rests on it, and watching stops when `signal` aborts. Actuality lets go of its authority as a feature ends, so a call allowed just before that ends
  * here, where its authority is gone.
  */
-export function endWhenLapsed(runtime: TRuntime, restsOn: TRestsOn | undefined, signal: AbortSignal, end: (reason: string) => void): void {
+export function endWhenLapsed(runtime: TRuntime, { restsOn, untilWithdrawn }: TLapsing, signal: AbortSignal, end: (reason: string) => void): void {
+	if (untilWithdrawn !== undefined) endOn(untilWithdrawn, signal, end);
 	if (!restsOn) return;
 	const authority = getAuthority(runtime);
 	if (authority === undefined) return end(AUTHORITY_GONE);
 	const held = authority.holdWhile(restsOn);
 	signal.addEventListener("abort", held.release, { once: true });
-	if (held.signal.aborted) end(String(held.signal.reason));
-	else held.signal.addEventListener("abort", () => end(String(held.signal.reason)), { once: true });
+	endOn(held.signal, signal, end);
 }
 
 /** The capability verifier of a server whose callers `served` states, through actuality's authority in `runtime`. */
@@ -239,7 +245,7 @@ export function capabilityVerifier(runtime: TRuntime, served: TServed): TCapabil
 		authorityOf: (request) => grantedCapabilityForRequest(request, runtime, served),
 		allowing: (c, action) => authorityAllowing(c, action, runtime, served),
 		delegateOf: (authority) => delegateOf(authority, served),
-		endWhenLapsed: (restsOn, signal, end) => endWhenLapsed(runtime, restsOn, signal, end),
+		endWhenLapsed: (authority, signal, end) => endWhenLapsed(runtime, authority, signal, end),
 	};
 }
 

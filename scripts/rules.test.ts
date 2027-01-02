@@ -1,7 +1,6 @@
 /** This repository held to the rules every repository built on haibun holds itself to, which core's rule suite states. */
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION } from "@haibun/web-server-hono/domains/web-server.js";
 import { join, relative } from "node:path";
 import { describePart, describeRepositoryRules } from "@haibun/core/lib/test/repository-rules.js";
 import { COMPILER_REASONS, OXLINT_REASONS } from "@haibun/core/lib/test/tool-settings.js";
@@ -240,7 +239,7 @@ describeRepositoryRules({
 	configFiles: [":(glob)**/config*.json"],
 	suite: () => suiteConfigFiles(join(REPOSITORY, "e2e.json"), fileSystem).map((config) => relative(REPOSITORY, config)),
 	suiteSample: "modules/shu/tests",
-	readers: { stepper: "@haibun/shu/test/every-address-stepper", allowedOption: WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION },
+	readers: { stepper: "@haibun/shu/test/every-address-stepper", everyCaller: "@haibun/web-server-hono/test/every-caller-stepper" },
 	firstRead: ["README.md", "AGENTS.md", "CLAUDE.md", "docs/architecture.md", "docs/develop_haibun.md", "docs/new_modules.md"],
 	declarations: {
 		roots: Object.values(packages).map(({ directory }) => `${directory}/${BUILD}`),
@@ -396,7 +395,6 @@ describeRepositoryRules({
 		"modules/shu/src/page/ask/derivations/given-to-turn.ts": "whether a page gives a turn the read of its own conversation",
 		"modules/shu/src/page/controllers/record-titles-controller.ts": "whether a page shows a title it holds at the level its reader chose",
 		"modules/web-server-hono/src/pipelines/shared-caches.ts": "whether a shared cache may keep a response",
-		"modules/web-server-hono/src/pipelines/server-settings.ts": "whether a server that other hosts reach allows a confidential read without a sign-in",
 	},
 	envReaders: ["modules/cli/src/cli.ts", "modules/core/src/lib/actuality/domains/held-module-options.ts", "modules/tooling/src/adapters/bundles.ts"],
 	// The one read and the base options' read of the environment; the command line and the supervisor, which read each declared option of the steppers a run loads; and the web

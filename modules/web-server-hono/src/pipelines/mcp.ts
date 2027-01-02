@@ -166,7 +166,7 @@ async function servedRequest(parts: TMcpParts, c: Context, caller: TCaller): Pro
 		const held = new AbortController();
 		held.signal.addEventListener("abort", () => (stopListening(), void mcpServer.close()), { once: true });
 		c.req.raw.signal.addEventListener("abort", () => held.abort("the client left"), { once: true });
-		parts.verifier.endWhenLapsed(caller.restsOn, held.signal, (reason) => held.abort(reason));
+		parts.verifier.endWhenLapsed(caller, held.signal, (reason) => held.abort(reason));
 		const opened = await transport.handleRequest(context);
 		if (!opened) throw new Error("[MCP] the event stream wasn't opened. The request's Accept header must include text/event-stream.");
 		return opened;

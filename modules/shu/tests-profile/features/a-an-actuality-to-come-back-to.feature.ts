@@ -7,6 +7,8 @@ import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { CLIENT_CACHE_SECTION } from "@haibun/shu/domains/elements.js";
 import { openCacheSection } from "@haibun/shu/test/step-ui.js";
+import { everyCallerMay } from "@haibun/web-server-hono/test/every-caller-stepper.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 
 const wp = new WebPlaywright();
 const { gotoPage } = withAction(wp);
@@ -25,6 +27,7 @@ export const features: TKirejiExport = {
 
 		"A reader's browser keeps one profile across the actualities it watches, which is what makes a finished actuality readable later. This feature is the whole of an actuality of its own, and it is the one they will come back to: the page reads it while it happens, and what a page reads it holds, so this device holds its records. The group's other features are a second actuality on the same profile.",
 		serveShuApp({ path: '"/spa"' }),
+		everyCallerMay(EVERY_ACTION),
 		'webserver is listening for "an actuality to come back to"',
 		gotoPage({ name: `"${host}/spa"` }),
 		'show view "Monitor"',
